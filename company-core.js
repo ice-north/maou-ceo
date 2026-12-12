@@ -63,20 +63,34 @@
   // 置ける魔物の数（山地は少しせまい）
   function capacity(d){return Math.floor(dungeonSizes[d.size].capacity*(d.terrain==="mountain"?0.8:1));}
   // ダンジョンの作り方：穴を掘る（洞くつ）・建物を建てる（塔）・地図にある廃墟を使う
-  //   洞くつ：山や森は安く、平地は高い。中は真っ黒で暗い
-  //   塔：平地は安く、山は高い。中は真っ黒から掘るが、窓とランプで全部明るい
-  //   廃墟：地図に数か所だけ。直して使うので安く、中の形が最初からできていて、昔からのうわさで認知度も高い。動かせない
+  //   洞くつ：いちばん安い（山はとくに安い）。中は暗く、かたい岩（d.rocks）があって思ったとおりには掘れない
+  //   塔：いちばん高い。岩がなく自由に作れ、窓とランプで全部明るく、豪華なので見て回る楽しさが大きい（joy×LUXURY_JOY）
+  //   廃墟：地図に数か所だけ。構造（掘ったマス）は決まっていて、内装（パーツ）を変えるだけ。広げられず、動かせない。昔からのうわさで認知度が高い
   const dungeonKinds={
-    cave:{name:"洞くつ",verb:"穴を掘る",factors:{plains:1.8,forest:0.92,mountain:0.62,swamp:1.08,coast:1.15},hint:"山や森で安い・中は暗い"},
-    tower:{name:"塔",verb:"建物を建てる",factors:{plains:1.1,forest:1.35,mountain:1.75,swamp:1.5,coast:1.3},lit:true,hint:"平地で安い・中が明るい"},
-    ruin:{name:"廃墟",verb:"廃墟を使う",factors:{plains:0.5,forest:0.5,mountain:0.5,swamp:0.5,coast:0.5},fixed:true,hint:"地図の廃墟だけ。安く、中の形ができている。動かせない"}
+    cave:{name:"洞くつ",verb:"穴を掘る",factors:{plains:1,forest:0.8,mountain:0.62,swamp:0.95,coast:0.9},rocks:true,hint:"いちばん安い・暗くて岩がある"},
+    tower:{name:"塔",verb:"建物を建てる",factors:{plains:1.5,forest:1.7,mountain:2.1,swamp:1.9,coast:1.7},lit:true,luxury:true,hint:"高い・自由に作れて明るく豪華"},
+    ruin:{name:"廃墟",verb:"廃墟を使う",factors:{plains:1.1,forest:1.1,mountain:1.1,swamp:1.1,coast:1.1},fixed:true,hint:"形は決まっていて内装だけ変えられる"}
   };
+  const LUXURY_JOY=1.4;
+  // かたい岩：洞くつを掘ると、ところどころに掘れない岩のかたまりがある（ダンジョンごとに決まる）。
+  // おてほんのマスには出ない。広げたときは、ふえた所にだけ岩ができる
+  function hashText(text){let h=2166136261;for(const c of String(text)){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;}
+  function makeRocks(d,oldSize=0){
+    const n=dungeonSizes[d.size].cells,old=oldSize?dungeonSizes[oldSize].cells:0,template=defaultRooms(),rocks=new Set();
+    let v=hashText(`${d.id}|${d.size}`);const random=()=>{v=Math.imul(v^(v>>>15),2246822507)+0x6D2B79F5>>>0;return v/4294967296;};
+    const inNew=(x,y)=>x>=0&&y>=0&&x<n&&y<n&&(x>=old||y>=old)&&!template[at(x,y)];
+    const blobs=Math.round((n*n-old*old)/60);
+    for(let b=0;b<blobs;b++){const cx=Math.floor(random()*n),cy=Math.floor(random()*n),r=1+Math.floor(random()*2);
+      for(let y=cy-r;y<=cy+r;y++)for(let x=cx-r;x<=cx+r;x++)if(Math.abs(x-cx)+Math.abs(y-cy)<=r&&inNew(x,y)&&random()<0.85)rocks.add(at(x,y));}
+    return[...rocks].sort((a,b)=>a-b);
+  }
+  function validRocks(d){const{cols,rows}=roomArea(d);return Array.isArray(d.rocks)&&d.rocks.length<=GRID_CELLS&&d.rocks.every((c,i)=>Number.isSafeInteger(c)&&c>=0&&c%GRID_W<cols&&Math.floor(c/GRID_W)<rows&&(i===0||c>d.rocks[i-1])&&d.rooms?.[c]==="")&&(dungeonKinds[d.kind]?.rocks||d.rocks.length===0);}
   const RUIN_AWARENESS=60;
   function constructionCost(terrain,size,kind="cave"){const factors=(dungeonKinds[kind]||dungeonKinds.cave).factors;return Math.round(dungeonSizes[size].base*(factors[terrain]||1));}
   // 広げるときは、廃墟も新しく掘る（洞くつと同じ値段）
-  function expandKind(d){return d.kind==="ruin"?"cave":d.kind;}
-  function expansionQuote(d,size,limit){if(!Number.isInteger(size)||size<=d.size||size>Math.min(MAX_SIZE,limit))return null;const k=expandKind(d);return Math.max(20,constructionCost(d.terrain,size,k)-constructionCost(d.terrain,d.size,k));}
-  function expand(s,id,size,limit){const d=s.dungeons.find(d=>d.id===id),cost=d?expansionQuote(d,size,limit):null;if(locked(s)||!d||cost===null||s.material<cost)return{ok:false,message:"研究の上限と必要な素材を確認してください。"};s.material-=cost;d.investedMaterials+=cost;d.size=size;return{ok:true,message:`${d.name}を${dungeonSizes[size].name}（${dungeonSizes[size].cells}×${dungeonSizes[size].cells}マス）に広げました。中の形・社員・魔物・宝はそのままです。`};}
+  // 廃墟は構造が決まっているので広げられない
+  function expansionQuote(d,size,limit){if(d.kind==="ruin"||!Number.isInteger(size)||size<=d.size||size>Math.min(MAX_SIZE,limit))return null;return Math.max(20,constructionCost(d.terrain,size,d.kind)-constructionCost(d.terrain,d.size,d.kind));}
+  function expand(s,id,size,limit){const d=s.dungeons.find(d=>d.id===id),cost=d?expansionQuote(d,size,limit):null;if(locked(s)||!d||cost===null||s.material<cost)return{ok:false,message:"研究の上限と必要な素材を確認してください。"};s.material-=cost;d.investedMaterials+=cost;const oldSize=d.size;d.size=size;if(dungeonKinds[d.kind].rocks)d.rocks=[...d.rocks,...makeRocks(d,oldSize)].sort((a,b)=>a-b);return{ok:true,message:`${d.name}を${dungeonSizes[size].name}（${dungeonSizes[size].cells}×${dungeonSizes[size].cells}マス）に広げました。中の形・社員・魔物・宝はそのままです。`};}
   function relocationQuote(d,terrain){if(d.kind==="ruin")return null;return Math.max(10,Math.ceil(constructionCost(d.terrain,d.size,d.kind)*0.15))+Math.max(0,constructionCost(terrain,d.size,d.kind)-constructionCost(d.terrain,d.size,d.kind));}
   function relocate(s,id,location){const d=s.dungeons.find(d=>d.id===id);if(d?.kind==="ruin")return{ok:false,message:"廃墟は動かせません。"};if(locked(s)||!d||!location.reachable||location.blocked||!Number.isFinite(location.x)||!Number.isFinite(location.y)||location.x<0||location.x>2400||location.y<0||location.y>1400||!["plains","forest","mountain","swamp","coast"].includes(location.terrain))return{ok:false,message:"街から道がつながる、他の施設から離れた陸地をえらぼう。"};const cost=relocationQuote(d,location.terrain);if(s.material<cost)return{ok:false,message:`移転には素材${cost}が必要です。`};s.material-=cost;d.x=location.x;d.y=location.y;d.terrain=location.terrain;d.investedMaterials+=cost;d.threat=0;let overflow=Math.max(0,Object.values(d.garrison||{}).reduce((a,b)=>a+b,0)-capacity(d));for(const[key,n]of Object.entries(d.garrison||{})){const returned=Math.min(n,overflow);d.garrison[key]-=returned;s.monsters[key]=(s.monsters[key]||0)+returned;overflow-=returned;}return{ok:true,message:`${d.name}を移転しました。社員・宝を引き継ぎ、入りきらない魔物は手持ちへ戻りました。`};}
   function demolitionQuote(d){return Math.floor((d.investedMaterials||0)/2)+(d.chest?chestCost(d.chest):0);}
@@ -199,7 +213,7 @@
     if(dungeonKinds[d.kind]?.lit)lit.fill(true);else g.forEach((v,i)=>{if((v==="torch"||v==="entrance")&&inside(i))light(i);});
     // 明るい部屋では一息つける（ストレスが少しへる）
     const stress=g.map((v,i)=>!inside(i)||v===""?null:v==="entrance"?0:Math.round((roomParts[v].stress+(lit[i]?(roomParts[v].room?-LIT_REST:0):DARK_STRESS))*100)/100);
-    return{stress,lit,entranceStress:d.entranceWide?0:NARROW_ENTRANCE_STRESS,visitorFactor:d.entranceWide?1:NARROW_ENTRANCE_VISITORS};
+    return{stress,lit,entranceStress:d.entranceWide?0:NARROW_ENTRANCE_STRESS,visitorFactor:d.entranceWide?1:NARROW_ENTRANCE_VISITORS,joyFactor:dungeonKinds[d.kind]?.luxury?LUXURY_JOY:1};
   }
   // ダンジョンの形の評価（0〜100点・星1〜5）。来る冒険者の数にかかる（0.8〜1.2倍）
   //   バイパス（ぐるっと回れる道）・宝箱の数・明るさ・通路と部屋のつりあい（長すぎる通路、広すぎる部屋は減点）
@@ -253,10 +267,10 @@
     return{ok:true,message:`${d.name}の入口を広げた。入りやすくなり、来る人が少し増えます。`};
   }
   // 全部うめて、真っ黒な方眼紙にもどす（使った素材はもどらない）
-  function resetRooms(s,id){const d=s.dungeons.find(d=>d.id===id);if(locked(s)||!d)return{ok:false,message:"今はダンジョンの中を変えられません。"};d.rooms=emptyRooms();return{ok:true,message:`${d.name}の中を真っ黒な方眼紙にもどした。`};}
+  function resetRooms(s,id){const d=s.dungeons.find(d=>d.id===id);if(locked(s)||!d)return{ok:false,message:"今はダンジョンの中を変えられません。"};if(d.kind==="ruin")return{ok:false,message:"廃墟の形は変えられません。"};d.rooms=emptyRooms();return{ok:true,message:`${d.name}の中を真っ黒な方眼紙にもどした。`};}
   // おてほんの形にする（部屋とたいまつの素材がかかる。前の形の素材はもどらない）
   const TEMPLATE_COST=layoutCost(defaultRooms());
-  function templateRooms(s,id){const d=s.dungeons.find(d=>d.id===id);if(locked(s)||!d)return{ok:false,message:"今はダンジョンの中を変えられません。"};
+  function templateRooms(s,id){const d=s.dungeons.find(d=>d.id===id);if(locked(s)||!d)return{ok:false,message:"今はダンジョンの中を変えられません。"};if(d.kind==="ruin")return{ok:false,message:"廃墟の形は変えられません。"};
     if(s.material<TEMPLATE_COST)return{ok:false,message:`おてほんには素材${TEMPLATE_COST}が必要です。`};
     s.material-=TEMPLATE_COST;d.rooms=defaultRooms();return{ok:true,message:`${d.name}をおてほんの形にした。ここから自分なりに作りかえよう。`};}
   // 1マスにパーツを置く（""で岩にもどす）。ボスと入口は1つだけなので、置き直すと前の場所はボスなら部屋、入口なら通路になる
@@ -267,6 +281,8 @@
     if(!Number.isSafeInteger(index)||index<0||index>=GRID_CELLS||x>=cols||y>=rows)return{ok:false,message:"そこはまだ掘れません。ダンジョンを大きくすると使えます。"};
     if(part!==""&&!roomParts[part])return{ok:false,message:"そのパーツはありません。"};
     const g=[...roomsOf(d)];if(g[index]===part)return{ok:true,changed:false,message:""};
+    if(d.rocks.includes(index))return{ok:false,message:"かたい岩があって掘れません。よけて掘ろう。"};
+    if(d.kind==="ruin"&&(g[index]===""||part===""))return{ok:false,message:"廃墟の壁はこわせず、新しく掘ることもできません。床の上の内装だけ変えられます。"};
     if(g[index]==="entrance")return{ok:false,message:"入口は消せません。別のふちに入口を置くと、そこへ動きます。"};
     if(part==="entrance"&&!onEdge(index,cols,rows))return{ok:false,message:"入口は、使える広さのいちばん外側のマスに置こう。"};
     const cost=part?roomParts[part].cost:0;
@@ -293,7 +309,7 @@
     if(!(s.lord&&n(s.lord.power)&&Number.isSafeInteger(s.lord.rank)&&s.lord.rank>=0&&s.lord.rank<ranks.length&&Number.isSafeInteger(s.lord.celebrated)&&s.lord.celebrated>=0&&s.lord.celebrated<=s.lord.rank))return false;
     if(typeof s.introSeen!=="boolean"||!s.saleDraft||typeof s.saleDraft!=="object"||Array.isArray(s.saleDraft))return false;
     if(!Array.isArray(s.dungeons)||!Array.isArray(s.mines))return false;
-    if(!s.dungeons.every(d=>Boolean(dungeonSizes[d.size])&&Boolean(dungeonKinds[d.kind])&&(d.kind==="ruin"?typeof d.ruinId==="string"&&/^ruin-\d+$/.test(d.ruinId):d.ruinId===null)&&validRooms(d.rooms)&&insideArea(d)&&validChest(d.chest)&&typeof d.entranceWide==="boolean"&&Number.isFinite(d.awareness)&&d.awareness>=0&&d.awareness<=100&&(d.rumorMonth===undefined||n(d.rumorMonth))&&id(d.bossId)&&id(d.subBossId)&&id(d.managerId)&&n(d.investedMaterials)))return false;
+    if(!s.dungeons.every(d=>Boolean(dungeonSizes[d.size])&&Boolean(dungeonKinds[d.kind])&&validRocks(d)&&(d.kind==="ruin"?typeof d.ruinId==="string"&&/^ruin-\d+$/.test(d.ruinId):d.ruinId===null)&&validRooms(d.rooms)&&insideArea(d)&&validChest(d.chest)&&typeof d.entranceWide==="boolean"&&Number.isFinite(d.awareness)&&d.awareness>=0&&d.awareness<=100&&(d.rumorMonth===undefined||n(d.rumorMonth))&&id(d.bossId)&&id(d.subBossId)&&id(d.managerId)&&n(d.investedMaterials)))return false;
     if(!s.mines.every(m=>n(m.investedMaterials)))return false;
     if(!Array.isArray(s.people)||s.people.length>500||!s.people.every(p=>typeof p.id==="string"&&/^person-\d+$/.test(p.id)&&typeof p.name==="string"&&p.name.length<=50&&!/[<>"&]/.test(p.name)&&typeof p.race==="string"&&!/[<>"&]/.test(p.race)&&n(p.level)&&p.level>=1&&n(p.xp)&&n(p.injury)&&n(p.absence)&&n(p.wage)))return false;
     const ids=new Set(s.people.map(p=>p.id)),used=new Set();if(ids.size!==s.people.length)return false;
@@ -301,5 +317,5 @@
     return true;
   }
 
-  return{chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,ruinRooms,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,placeRoom,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
+  return{chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,placeRoom,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
 });

@@ -172,9 +172,9 @@ test('operating month stores level-free souls valued at standard rates',()=>{
   assert.equal(run('r.revenue'),run('CompanyCore.soulValue(state.soulLots)'));
 });
 test('old-format saves are refused without touching the game, kept aside, and reported',()=>{
-  run(`reset();state.dungeons=[fixture()];persistCompany(true);globalThis.raw=JSON.parse(localStorage.getItem(SAVE_KEY+'-manual'));raw.version=9;localStorage.setItem(SAVE_KEY+'-manual',JSON.stringify(raw));localStorage.setItem(SAVE_KEY+'-manual-old',null);globalThis.live=state;`);
+  run(`reset();state.dungeons=[fixture()];persistCompany(true);globalThis.raw=JSON.parse(localStorage.getItem(SAVE_KEY+'-manual'));raw.version=10;localStorage.setItem(SAVE_KEY+'-manual',JSON.stringify(raw));localStorage.setItem(SAVE_KEY+'-manual-old',null);globalThis.live=state;`);
   assert.equal(run('loadCompany(true)'),false);assert.equal(run('state===live'),true);assert.equal(run('savedStatus(true)'),'old');
-  run('persistCompany(true)');assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual-old')).version"),9);
+  run('persistCompany(true)');assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual-old')).version"),10);
   assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual')).version"),run('CompanyStorage.VERSION'));assert.equal(run('savedStatus(true)'),'ok');
   assert.equal(run("CompanyStorage.inspect('{bad',validCompany)"),'broken');assert.equal(run("CompanyStorage.inspect(null,validCompany)"),'empty');
 });
@@ -370,5 +370,8 @@ test('the map has ruins; using one makes a pre-dug, well-known dungeon that cann
   assert.equal(run(`validCompany({...state,build:{...state.build,kind:'castle'}})`),false);assert.equal(run(`(()=>{const m={...state.map};delete m.ruins;return validCompany({...state,map:m});})()`),false);
   run(`state.build.kind='tower';state.build.size=1;state.build.armed=true;const c=state.map.cities[0];buildAt({x:c.x+150,y:c.y});`);
   if(run('state.dungeons.length')===2){assert.equal(run('state.dungeons[1].kind'),'tower');assert.equal(run('state.dungeons[1].rooms.some(Boolean)'),false);}
+  if(run('state.dungeons.length')===2)assert.equal(run('state.dungeons[1].rocks.length'),0,'a tower has no rocks');assert.equal(run('state.dungeons[0].rocks.length'),0,'a ruin has no rocks');
+  run(`state.build.kind='cave';state.build.size=1;state.build.armed=true;globalThis.before=state.dungeons.length;const c2=state.map.cities[1]||state.map.cities[0];buildAt({x:c2.x-150,y:c2.y});`);
+  assert.ok(run("state.dungeons.length")>run("before"),"cave built");{assert.ok(run('state.dungeons.at(-1).rocks.length')>10,'a new cave has hard rocks');assert.equal(run('validCompany(state)'),true);}
 });
 console.log(JSON.stringify({passed:results.length,checks:results},null,2));

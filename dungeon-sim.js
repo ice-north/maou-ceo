@@ -70,7 +70,7 @@
         next=plan.shift();
       }
       cell=next;const first=!visited.has(cell);visited.add(cell);
-      stress=Math.max(0,stress+(input.comfort.stress[cell]??0));if(first)joy+=map.g[cell]==="path"?JOY_NEW_PATH:JOY_NEW_ROOM;
+      stress=Math.max(0,stress+(input.comfort.stress[cell]??0));if(first)joy+=(map.g[cell]==="path"?JOY_NEW_PATH:JOY_NEW_ROOM)*(input.comfort.joyFactor??1);
       const part=map.g[cell];
       steps.push({cell,event:"walk",hp,stress,joy});
       if(first&&part==="lair"&&!fought.has(cell)){fought.add(cell);if(!fight(lairPower,"lair")){outcome="defeated";break;}}

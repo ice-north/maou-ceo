@@ -32,7 +32,8 @@ function roomsApply(index, painting) {
   const result = CompanyCore.placeRoom(state, d.id, index, roomsEditor.tool);
   if (!result.ok) {
     // なぞっている途中で入口を通っても止めない
-    if (painting && d.rooms[index] === "entrance") return true;
+    // 岩や廃墟の壁もとばして、なぞり続けられるようにする
+    if (painting && (d.rooms[index] === "entrance" || d.rocks.includes(index) || (d.kind === "ruin" && (d.rooms[index] === "" || roomsEditor.tool === "")))) return true;
     addLog(result.message); roomsPaint = null; render(); return false;
   }
   if (result.changed) {
@@ -103,6 +104,14 @@ function roomsKey(e) {
   if (e.key === "Enter" || e.key === " ") { e.preventDefault(); roomsEditor.keyboard = true; if (roomsEditor.tool !== "move" && !roomsLocked()) roomsApply(roomsEditor.cursor, false); else drawRoomsCanvas(); return; }
   if (e.key === "+" || e.key === "=") { e.preventDefault(); roomsZoom(1); }
   if (e.key === "-") { e.preventDefault(); roomsZoom(-1); }
+}
+
+// 作り方ごとの説明：洞くつ＝岩と暗さ、塔＝自由で明るく豪華、廃墟＝形は決まっていて内装だけ
+function roomsLead(d) {
+  const common = "冒険者は入口から流れこみ、まだ見ていない所と宝箱を目ざして歩きます。ぐるっと回れる道（バイパス）・たくさんの宝箱・明るい道は評価が上がり、長すぎる通路や広すぎる部屋は下がります。";
+  if (d.kind === "ruin") return `廃墟は壁がこわせないので、新しく掘ることはできません。床の上のパーツ（たいまつ・巣・ワナ・宝箱・ボス・入口）だけ置きかえられます。${common}`;
+  if (d.kind === "tower") return `塔は岩がなく、好きな形に組めます。中はぜんぶ明るく、豪華なので冒険者が見て回るのを楽しみます。入口からボスの部屋までつなげて、宝箱も置こう（ドラッグでまとめて作れる）。${common}`;
+  return `洞くつは暗いので、たいまつで明るくしよう。灰色のかたい岩は掘れないので、よけて通路と部屋を掘ろう（ドラッグでまとめて掘れる）。入口からボスの部屋までつなげて、宝箱も置こう。${common}`;
 }
 
 function roomToolInfo(tool) {
@@ -257,6 +266,13 @@ function drawRoomsCanvas() {
     for (let i = 0; i <= area.rows; i += step) { ctx.moveTo(0, i * z + 0.5); ctx.lineTo(w, i * z + 0.5); }
     ctx.stroke();
   }
+  // 洞くつのかたい岩（掘れない）は灰色のごつごつで見せる
+  for (const i of d.rocks) {
+    const x = (i % N) * z, y = Math.floor(i / N) * z;
+    ctx.fillStyle = "#5d5650"; ctx.fillRect(x, y, z, z);
+    ctx.fillStyle = "#857c73"; ctx.fillRect(x + z * 0.15, y + z * 0.15, z * 0.45, z * 0.35);
+    ctx.fillStyle = "#3b3631"; ctx.fillRect(x + z * 0.5, y + z * 0.6, z * 0.4, z * 0.3);
+  }
   // 入口を置くときは、置けるふちを光らせる
   if (roomsEditor.tool === "entrance") { const lw = Math.max(2, z / 4); ctx.strokeStyle = "rgba(240,199,94,.7)"; ctx.lineWidth = lw; ctx.strokeRect(lw / 2, lw / 2, w - lw, h - lw); }
   const pad = Math.max(1, z * 0.22);
@@ -316,7 +332,7 @@ function renderRoomsEditor() {
     body.dataset.dungeon = d.id;
     roomsEditor.fitZoom = true;
     body.innerHTML = `
-      <p class="roomsLead">方眼紙に、入口から通路と部屋を掘ろう（ドラッグでまとめて掘れる）。ボスの部屋までつなげて、宝箱も置こう。冒険者は入口から流れこみ、まだ見ていない所と宝箱を目ざして歩きます。ぐるっと回れる道（バイパス）・たくさんの宝箱・明るい道は評価が上がり、長すぎる通路や広すぎる部屋は下がります。</p>
+      <p class="roomsLead">${roomsLead(d)}</p>
       <p class="roomsAdvice warn roomsLockNote" hidden>月末の確認中は変えられません。</p>
       <div class="roomTools" role="toolbar" aria-label="置くパーツ"></div>
       <div class="roomsMain">
@@ -336,7 +352,9 @@ function renderRoomsEditor() {
   document.getElementById("roomsTitle").textContent = `${d.name}の中を作る`;
   const stats = CompanyCore.roomStats(d), f = forecastBattle(d), locked = roomsLocked();
   body.querySelector(".roomsLockNote").hidden = !locked;
-  body.querySelector(".roomTools").innerHTML = ROOM_TOOLS.map((tool) => {
+  // 廃墟は壁がこわせないので「けす」を出さない
+  if (d.kind === "ruin" && roomsEditor.tool === "") roomsEditor.tool = "torch";
+  body.querySelector(".roomTools").innerHTML = ROOM_TOOLS.filter((tool) => !(d.kind === "ruin" && tool.id === "")).map((tool) => {
     const info = roomToolInfo(tool), active = roomsEditor.tool === tool.id;
     return `<button class="roomTool${active ? " active" : ""}" data-room-tool="${tool.id}" aria-pressed="${active}" title="${info.hint}">${uiIcon(tool.icon)}<span>${info.name}</span>${info.cost ? `<small>素材${info.cost}</small>` : ""}</button>`;
   }).join("");
@@ -366,7 +384,7 @@ function renderRoomsEditor() {
     ${ready ? outcomeBarHTML(f.counts) : ""}
     <div class="roomFacts">${facts}</div>
     <p class="hint">大きさ「${CompanyCore.dungeonSizes[d.size].name}」${stats.cols}×${stats.rows}マス。広げると右と下に増えます。素材 ${state.material}</p>
-    <div class="actionRow"><button data-rooms="peek" ${ready ? "" : "disabled"}>${uiIcon("castle")}のぞいてみる</button>${stats.entranceWide ? "" : `<button data-rooms="entrance" ${locked || state.material < CompanyCore.ENTRANCE_COST ? "disabled" : ""}>${uiIcon("door")}入口を広げる 素材${CompanyCore.ENTRANCE_COST}</button>`}<button data-rooms="template" ${locked || state.material < CompanyCore.TEMPLATE_COST ? "disabled" : ""}>${uiIcon("build")}おてほん 素材${CompanyCore.TEMPLATE_COST}</button><button class="quietAction" data-rooms="reset" ${locked || !d.rooms.some(Boolean) ? "disabled" : ""}>全部うめる</button></div>`;
+    <div class="actionRow"><button data-rooms="peek" ${ready ? "" : "disabled"}>${uiIcon("castle")}のぞいてみる</button>${stats.entranceWide ? "" : `<button data-rooms="entrance" ${locked || state.material < CompanyCore.ENTRANCE_COST ? "disabled" : ""}>${uiIcon("door")}入口を広げる 素材${CompanyCore.ENTRANCE_COST}</button>`}${d.kind === "ruin" ? "" : `<button data-rooms="template" ${locked || state.material < CompanyCore.TEMPLATE_COST ? "disabled" : ""}>${uiIcon("build")}おてほん 素材${CompanyCore.TEMPLATE_COST}</button><button class="quietAction" data-rooms="reset" ${locked || !d.rooms.some(Boolean) ? "disabled" : ""}>全部うめる</button>`}</div>`;
   // 開いたときは、使える広さが入るいちばん大きな拡大にする（小さすぎるときは10マス単位で見て回る）
   if (roomsEditor.fitZoom) {
     const wrap = body.querySelector(".roomCanvasWrap"), area = CompanyCore.roomArea(d);

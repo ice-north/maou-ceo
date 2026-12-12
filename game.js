@@ -428,7 +428,7 @@ function newDungeon(fields) {
   return {
     garrison: {}, bossId: null, subBossId: null, managerId: null,
     chest: CompanyCore.emptyChest(), retreat: "safe", integrity: 3, operatingMonths: 0,
-    rating: 3.0, threat: 0, awareness: 45, kind: "cave", ruinId: null, rooms: CompanyCore.emptyRooms(), entranceWide: false, lastWalk: [],
+    rating: 3.0, threat: 0, awareness: 45, kind: "cave", ruinId: null, rooms: CompanyCore.emptyRooms(), rocks: [], entranceWide: false, lastWalk: [],
     reviews: [], story: { visitors: 0, souls: 0, escaped: 0, loot: 0, months: 0 },
     last: { visitors: 0, souls: 0, avgLevel: 0, revenue: 0, cost: 0, profit: 0, margin: 0, raidLoss: 0, bossReached: 0, bossDown: 0, upkeep: 0, taken: CompanyCore.emptyChest() },
     ...fields,
@@ -658,7 +658,7 @@ function renderBuildPanel() {
   els.sizeChoices.hidden = state.build.type === "mine";
   const freeRuins = state.map.ruins.filter((r) => !state.dungeons.some((d) => d.ruinId === r.id)).length;
   const kinds = choiceGroupHTML('id="kindSelect"', "作り方", Object.entries(CompanyCore.dungeonKinds).map(([id, k]) => ({
-    value: id, disabled: id === "ruin" && !freeRuins, html: `<b>${k.verb}</b><small>${k.name}</small><small>${id === "ruin" ? (freeRuins ? `安い・形あり（のこり${freeRuins}）` : "空きなし") : k.hint}</small>`,
+    value: id, disabled: id === "ruin" && !freeRuins, html: `<b>${k.verb}</b><small>${k.name}</small><small>${id === "ruin" ? (freeRuins ? `内装だけ変えられる（のこり${freeRuins}）` : "空きなし") : k.hint}</small>`,
   })), state.build.kind);
   const sizes = state.build.kind === "ruin" ? `<p class="hint">${CompanyCore.dungeonKinds.ruin.hint}。大きさは廃墟ごとに決まっています。</p>` : choiceGroupHTML('id="sizeSelect"', "ダンジョンの大きさ", [1, 2, 3].map((size) => {
     const info = CompanyCore.dungeonSizes[size];
@@ -847,6 +847,7 @@ function buildAt(point) {
       ...(ruin ? { name: `${ruin.name}ダンジョン`, rooms: CompanyCore.ruinRooms(), awareness: CompanyCore.RUIN_AWARENESS } : {}),
       bossId: state.dungeons.length === 0 ? state.people.find((p) => !CompanyCore.assignment(state, p.id))?.id || null : null,
     });
+    if (CompanyCore.dungeonKinds[dungeon.kind].rocks) dungeon.rocks = CompanyCore.makeRocks(dungeon);
     state.dungeons.push(dungeon);
     state.selected = { type: "dungeon", id: dungeon.id };
     addLog(ruin ? `${ruin.name}を直してダンジョンにした。中の形は昔のまま残っています。魔物と宝を置けば営業できます。` : `${dungeon.name}（${CompanyCore.dungeonKinds[dungeon.kind].name}）を建設。中を作り、魔物と宝を置くと営業を始められます。`);
