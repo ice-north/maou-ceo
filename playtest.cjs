@@ -129,8 +129,8 @@ const assert = require('node:assert/strict');
         const frame1=await send('Page.captureScreenshot',{format:'png'});await new Promise(r=>setTimeout(r,500));const frame2=await send('Page.captureScreenshot',{format:'png'});
         assert.notEqual(frame1.data,frame2.data,'Adventure scene must animate');fs.writeFileSync('playtest-adventure.png',Buffer.from(frame2.data,'base64'));
         await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await capture('playtest-adventure-mobile.png');assert.equal(await ev('document.documentElement.scrollWidth>innerWidth'),false);await send('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
-        await click('[data-experience="speed"]');assert.equal(await ev('document.querySelector(".replayScene").classList.contains("replayFast")'),true);
-        await click('[data-experience="skip"]');assert.equal(await ev('document.getElementById("replayResult").hidden'),false);assert.equal(await ev('state.maka'),money);await click('[data-experience="close"]');
+        await click('[data-patrol="speed"]');assert.equal(await ev('patrolSession.speed'),4);
+        await click('[data-patrol="skip"]');await new Promise(r=>setTimeout(r,300));assert.equal(await ev('document.getElementById("patrolSummary").hidden'),false);assert.equal(await ev('state.maka'),money);await click('[data-patrol="close"]');
         assert.ok(await ev('state.dungeons[0].reviews.length>0'));
       }
       await click('#closeCompanyModal');await sellAll();

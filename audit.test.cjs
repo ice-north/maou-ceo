@@ -7,9 +7,11 @@ const experience = fs.readFileSync('experience.js','utf8');
 const core = fs.readFileSync('company-core.js','utf8');
 const storageSource = fs.readFileSync('company-storage.js','utf8');
 const ui = fs.readFileSync('company-ui.js','utf8');
+const patrolCore = fs.readFileSync('patrol-core.js','utf8');
+const patrolView = fs.readFileSync('patrol-view.js','utf8');
 const storage = new Map();
 const context = vm.createContext({console,localStorage:{getItem:k=>storage.get(k) || null,setItem:(k,v)=>storage.set(k,v)}});
-vm.runInContext([core,storageSource,ui,game,experience,management].join('\n'),context);
+vm.runInContext([core,storageSource,ui,game,experience,patrolCore,patrolView,management].join('\n'),context);
 const run = code => vm.runInContext(code,context);
 run(`render=()=>{}; function reset(){state=initialState(4);prepareCompany();} function fixture(id='d1'){return {id,name:id,x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,floors:1,garrison:{'slime:lv1':22},monsters:22,staff:{boss:false,manager:false},boss:'boss',treasure:'coins',treasureStock:20,rating:3,threat:0,integrity:3,retreat:'safe',operatingMonths:1,bossState:{name:'boss',level:1,xp:0,injury:0,absence:0},last:{visitors:0,souls:0,avgLevel:0,revenue:0,cost:0,profit:0,margin:0}};} reset(); function souls(c){state.soulLots=CompanyCore.soulTypes.map(t=>({id:t.id,quality:t.quality,count:c[t.id]||0}));state.saleDraft={};syncSouls();}`);
 const results=[];
@@ -216,5 +218,28 @@ test('hero and awareness save data is validated',()=>{
   assert.equal(run("validCompany({...state,introSeen:'yes'})"),false);
   assert.equal(run('validCompany({...state,dungeons:[{...state.dungeons[0],awareness:150}]})'),false);
   assert.equal(run('validCompany(state)'),true);
+});
+test('patrol forecast uses monthly formulas without changing the company',()=>{
+  run(`reset();state.dungeons=[fixture()];globalThis.before=JSON.stringify(state);globalThis.fc=forecastMonth(state.dungeons[0]);`);
+  assert.equal(run('JSON.stringify(state)===before'),true);assert.ok(run('fc.visitors>0'));assert.equal(run('fc.souls+fc.escaped'),run('fc.visitors'));
+  assert.equal(run('fc.souls'),run('Math.round(fc.visitors*forecastBattle(state.dungeons[0]).rate)'));
+  run(`state.dungeons[0].treasureStock=0;`);assert.equal(run('forecastMonth(state.dungeons[0]).visitors'),0);
+});
+test('patrol scene matches the recorded month in proportion and counts',()=>{
+  run(`reset();state.dungeons=[fixture()];globalThis.rep=operatingMonth(state.dungeons[0],()=>0.5);globalThis.pl=PatrolCore.plan(patrolInput(state.dungeons[0],rep));`);
+  assert.equal(run('pl.actual.visitors'),run('rep.visitors'));assert.equal(run('pl.actual.souls'),run('rep.souls'));
+  assert.equal(run("pl.adventurers.filter(a=>a.visits.some(v=>v.event==='fall')).length"),run('pl.counts.defeated'));
+  assert.equal(run("pl.adventurers.flatMap(a=>a.visits.flatMap(v=>v.kills||[])).length"),run('pl.counts.monstersFallen'));
+  assert.equal(run('pl.counts.defeated'),run('PatrolCore.scaled(rep.visitors,rep.souls,pl.counts.adventurers)'));
+  assert.equal(run("pl.adventurers.filter(a=>a.fate==='escaped').every(a=>a.visits[a.visits.length-1].room===pl.map.entrance)"),true);
+  assert.equal(run('JSON.stringify(PatrolCore.plan(patrolInput(state.dungeons[0],rep)))===JSON.stringify(pl)'),true);
+});
+test('patrol events narrate every fall, escape and loot',()=>{
+  run(`reset();state.dungeons=[fixture()];globalThis.rep=operatingMonth(state.dungeons[0],()=>0.5);globalThis.pl=PatrolCore.plan(patrolInput(state.dungeons[0],rep));globalThis.ev=patrolEvents(pl);`);
+  assert.equal(run("ev.filter(e=>e.kind==='defeated').length"),run('pl.counts.defeated'));
+  assert.equal(run("ev.filter(e=>e.kind==='escaped').length"),run('pl.counts.escaped'));
+  assert.equal(run("ev.filter(e=>e.kind==='loot').length"),run('pl.counts.looters'));
+  assert.equal(run("ev.filter(e=>e.kind==='monster').reduce((n,e)=>n+e.count,0)"),run('pl.counts.monstersFallen'));
+  assert.equal(run('ev.every((e,i)=>!i||ev[i-1].t<=e.t)'),true);
 });
 console.log(JSON.stringify({passed:results.length,checks:results},null,2));

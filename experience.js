@@ -145,27 +145,10 @@ function rankUpHTML() {
   return `<div class="rankUp">${HERO_SVG}<p class="rankUpName">「${rank.name}」</p><p>${rank.bonus}</p>${next?`<p class="hint">つぎの称号「${next.name}」：魔力${next.power}・配下${next.followers}（いま魔力${state.lord.power}・配下${CompanyCore.followers(state)}）</p>`:"<p>あなたこそが、この時代の魔王だ！</p>"}<div class="storyChoices"><button data-experience="celebrate">つづける</button></div></div>`;
 }
 
-let replaySession=null;
-function replayHTML(report) {
-  const count=Math.min(6,report.visitors);
-  const defeated=Math.round(count*report.souls/Math.max(1,report.visitors));
-  return `<div class="replayScene" role="img" aria-label="今月の冒険のダイジェスト"><div class="dungeonRoom entranceRoom">入口</div><div class="dungeonRoom battleRoom"><span class="monsterSprite"></span><b>魔物</b></div><div class="dungeonRoom treasureRoom"><span class="treasureSprite"></span><b>宝</b></div>${Array.from({length:count},(_,i)=>`<span class="adventurerSprite traveler-${i%2} ${i<defeated?"defeatedTraveler":"survivingTraveler"}" style="--delay:${i*0.15}s"></span>`).join("")}</div><p class="replayCaption" aria-live="polite">${report.visitors?"冒険者が入口からやってきた！":"今月は冒険者が来ませんでした。"}</p><div class="replayControls"><button data-experience="speed">早送り ×２</button><button data-experience="skip">結果を見る・スキップ</button></div><div id="replayResult" hidden><div class="resultFlow"><span>来た人<b>${report.visitors}人</b></span><span>倒した人<b>${report.souls}人</b></span><span>帰った人<b>${report.escaped}人</b></span></div><p>魂 ${report.souls}個 / 魔物の消費 ${report.monsterLoss}匹 / 宝の持ち帰り ${report.treasureLoss}個</p><p>${report.reason}</p></div>`;
-}
-
-function completeReplay() {
-  if(!replaySession)return;
-  clearTimeout(replaySession.timer);
-  const root=document.getElementById("experienceModal");
-  root.querySelector(".replayScene")?.classList.add("replayFinished");
-  const result=root.querySelector("#replayResult");if(result)result.hidden=false;
-  const caption=root.querySelector(".replayCaption");if(caption)caption.textContent="今月の冒険が終わりました。結果をたしかめよう。";
-}
-
 function closeExperience() {
   if(!state.introSeen)state.introSeen=true;
   if(state.lord&&state.lord.celebrated<state.lord.rank)state.lord.celebrated=state.lord.rank;
-  if(replaySession)clearTimeout(replaySession.timer);
-  replaySession=null;state.eventOpen=false;state.scoreOpen=false;
+  state.eventOpen=false;state.scoreOpen=false;
   document.getElementById("experienceModal")?.setAttribute("hidden","");
 }
 
@@ -176,16 +159,13 @@ function renderExperience() {
       const action=e.target.closest("[data-experience]")?.dataset.experience;
       if(e.target===root||action==="close")closeExperience();
       if(action==="event"){if(resolveStoryEvent(Number(e.target.closest("[data-choice]").dataset.choice))){closeExperience();render();}}
-      if(action==="skip")completeReplay();
       if(action==="prologueNext"||action==="prologueBack"){prologuePage=clamp(prologuePage+(action==="prologueNext"?1:-1),0,PROLOGUE.length-1);renderExperience();}
       if(action==="prologueDone"){state.introSeen=true;prologuePage=0;closeExperience();render();}
       if(action==="celebrate"){closeExperience();render();}
       if(action==="continue"){const result=CompanyCore.continueScenario(state);addLog(result.message);if(result.ok)closeExperience();render();}
-      if(action==="speed"&&replaySession){root.querySelector(".replayScene").classList.add("replayFast");clearTimeout(replaySession.timer);replaySession.timer=setTimeout(completeReplay,1800);e.target.disabled=true;e.target.textContent="早送り中 ×２";}
     });
     document.addEventListener("keydown",e=>{if(e.key==="Escape")closeExperience();});
   }
-  if(replaySession)return;
   const intro=!state.introSeen;
   const event=!intro&&state.eventOpen?pendingStoryEvent():null;
   const rankUp=!intro&&!event&&state.lord&&state.lord.rank>state.lord.celebrated;
@@ -197,11 +177,7 @@ function renderExperience() {
 }
 
 function openAdventureReplay(index) {
-  const report=state.monthReport[index];if(!report)return;
-  closeExperience();renderExperience();
-  const root=document.getElementById("experienceModal");root.hidden=false;
-  document.getElementById("experienceTitle").textContent=`${report.name}の冒険ダイジェスト`;
-  document.getElementById("experienceBody").innerHTML=replayHTML(report);
-  replaySession={timer:setTimeout(completeReplay,4600)};
-  if(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)completeReplay();
+  const report=state.monthReport[index],d=state.dungeons[index];
+  if(!report||!d||d.name!==report.name)return;
+  openPatrol(`${report.name}の巡回：${state.settlement?.month??state.turn-1}か月目の記録`,patrolInput(d,report),"この月の営業の記録です。");
 }

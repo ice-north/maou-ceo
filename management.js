@@ -178,6 +178,7 @@ function renderDungeonDetail(d) {
     ].map(([label, value]) => `<div class="kpi"><span>${label}</span><strong>${value}</strong></div>`).join("")}</div>
     <div class="detailTabs" role="tablist" aria-label="ダンジョンのメニュー"><button id="tab-prepare" role="tab" aria-selected="true" aria-controls="panel-prepare" data-detail-tab="prepare">営業のじゅんび</button><button id="tab-results" role="tab" aria-selected="false" aria-controls="panel-results" data-detail-tab="results">先月のけっか</button></div>
     <div id="panel-prepare" role="tabpanel" aria-labelledby="tab-prepare">
+    <button class="patrolButton" data-patrol-forecast="1">ダンジョンをのぞく（来月の予想）</button>
     <nav class="prepNavigation" aria-label="準備するもの"><button data-prep-jump="monsters">魔物の準備へ</button><button data-prep-jump="treasure">宝の準備へ</button></nav>
     <div id="prepare-monsters" class="managementSection"><h3>１ 魔物をえらぶ</h3>
       <label class="wide" for="monsterChoice">種類と強さ</label><select id="monsterChoice">${monsterRanks().map((key) => `<option value="${key}">${monsterLabel(key)}（１匹${monsterCost(key)}魔貨）</option>`).join("")}</select>
@@ -203,6 +204,7 @@ function renderDungeonDetail(d) {
     </details><div class="dungeonIdentity"><b>${dungeonIdentity(d)}</b><details><summary>名前をつける</summary><label>ダンジョン名 <input id="dungeonName" maxlength="24" aria-label="ダンジョン名"></label><button data-manage="rename">名前を変える</button></details></div>
     <p class="hint">${route ? `冒険者が来る街：${route.city.name} / 道のり：${route.d < 145 ? "近い" : route.d < 300 ? "ほどよい" : "遠い"}` : "街から陸の道がつながっていません。冒険者は来られません。"}</p></div>
     <div id="panel-results" role="tabpanel" aria-labelledby="tab-results" hidden>
+      ${last.visitors ? '<button class="patrolButton" data-patrol-last="1">先月の様子を見る</button>' : ""}
       <div class="resultFlow"><span>来た人 <b>${last.visitors}人</b></span><span>倒した人 <b>${last.souls}人</b></span><span>帰った人 <b>${last.escaped || 0}人</b></span></div>
       <div class="moneyResult ${last.profit < 0 ? "loss" : "gain"}"><span>営業のもうけ（ねうち）</span><strong>${signedNumber(last.profit)}</strong></div>
       <p>魂のねうち ${last.revenue} − 消耗品や運営の費用 ${last.cost}</p><p class="hint">魂は売ってはじめて魔貨になります。この店が今月直接払った運営費は${last.upkeep || 0}魔貨です。会社全体のお金の増減は月次報告で見られます。</p>
@@ -345,6 +347,18 @@ function placeTreasure(d, id, quantity) {
   state.tutorial.treasure = true;
   addLog(`${d.name}: ${t.name}を${quantity}個補充。`);
   return true;
+}
+
+// Same formulas as operatingMonth, without randomness or changes, for the patrol preview.
+function forecastMonth(d) {
+  const near = cityAccess(d.x, d.y), boss = d.bossState, garrison = totalGarrison(d);
+  const hasBoss = d.bossId===undefined||Boolean(CompanyCore.person(state,d.bossId));
+  const open = Boolean(near) && hasBoss && !boss.injury && d.integrity > 0 && garrison > 0 && d.treasureStock > 0;
+  const treasure = d.treasureStock > 0 ? TREASURES.find((t) => t.id === d.treasure) : TREASURES[0];
+  const visitors = open ? Math.min(dungeonCapacity(d) * 2, Math.round(dungeonDemand(d.x,d.y,d.terrain,treasure,d.rating,near)*(state.monthEffect?.visitors||1)*CompanyCore.awarenessFactor(d))) : 0;
+  const f = forecastBattle(d), souls = Math.round(visitors * f.rate), escaped = visitors - souls;
+  const effects = CompanyCore.monsterEffects(d,f.level,MONSTERS,monsterPower);
+  return { forecast:true, visitors, souls, escaped, avgLevel:f.level, treasureTaken:Math.min(d.treasureStock, Math.ceil(escaped / 4)), monsterLoss:Math.min(garrison, visitors ? Math.max(1, Math.round(escaped * f.level / (12 + f.power / 8) * effects.lossFactor)) : 0) };
 }
 
 function operatingMonth(d, random) {
@@ -529,7 +543,7 @@ function renderManagement() {
     body.innerHTML=cashReportHTML()+body.innerHTML;
     body.querySelectorAll(".moneyResult span").forEach(label=>{if(label.textContent==="今月のもうけ")label.textContent="営業のもうけ（ねうち）";});
     body.querySelectorAll(".reportEntry").forEach((entry,index)=>{
-      const button=document.createElement("button");button.dataset.replay=String(index);button.textContent="この月の冒険を見る";entry.prepend(button);
+      const button=document.createElement("button");button.dataset.replay=String(index);button.className="patrolButton";button.textContent="この月の巡回を見る（冒険者と魔物の戦い）";entry.prepend(button);
     });
   }
   document.getElementById("scoreCompany").hidden=!state.outcome;
@@ -630,6 +644,8 @@ document.getElementById("cancelBuild").onclick = () => { state.build.armed = fal
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") { state.build.armed = false; state.selected = null; state.resourcesOpen = false; state.marketOpen = false; state.reportOpen = false; render(); } });
 els.detailBody.addEventListener("change", (e) => { if (e.target.id === "retreatPolicy") { const d = findSelected(); if (d) d.retreat = e.target.value; persistCompany(); } });
 els.detailBody.addEventListener("click", (e) => {
+  if (e.target.closest("[data-patrol-last]")) { const d = findSelected(); if (d) openPatrol(`${d.name}の巡回：先月の記録`, patrolInput(d, d.last), "先月の営業の記録です。"); return; }
+  if (e.target.closest("[data-patrol-forecast]")) { const d = findSelected(); if (d) openPatrol(`${d.name}の巡回：来月の予想`, patrolInput(d, forecastMonth(d)), "今の準備で営業したときの予想です（実際は運で少し変わります）。"); return; }
   const button = e.target.closest("[data-manage]");
   if (!button || state.outcome || state.settlement) return;
   const d = findSelected(); if (!d) return;
