@@ -46,20 +46,7 @@
           <div class="buildOptions">
             <button id="buildTypeDungeon" class="buildChoice active" type="button" data-icon="castle"><span class="label">ダンジョン</span></button>
             <button id="buildTypeMine" class="buildChoice" type="button" data-icon="pickaxe"><span class="label">素材を掘る工場</span></button>
-            <label>広さ
-              <select id="sizeSelect">
-                <option value="1">小</option>
-                <option value="2">中</option>
-                <option value="3">大</option>
-              </select>
-            </label>
-            <label>階層
-              <select id="floorSelect">
-                <option value="1">1層</option>
-                <option value="2">2層</option>
-                <option value="3">3層</option>
-              </select>
-            </label>
+            <div id="sizeChoices" class="sizeChoices"></div>
             <button id="startBuildBtn" class="primary" type="button">場所をえらぶ</button>
           </div>
           <p id="buildHint" class="hint"></p>

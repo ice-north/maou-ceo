@@ -46,7 +46,7 @@ const FORECAST_VISITORS=40;
 let forecastMemo={key:"",value:null};
 function forecastBattle(d) {
   const level=adventurerLevel(d),p=dungeonPowers(d,level);
-  const key=JSON.stringify([d.id,state.turn,level,p.monster,p.boss,d.rooms,d.entranceWide,d.chest,d.size,d.floors]);
+  const key=JSON.stringify([d.id,state.turn,level,p.monster,p.boss,d.rooms,d.entranceWide,d.chest,d.size]);
   if(forecastMemo.key===key)return forecastMemo.value;
   const rooms=CompanyCore.roomStats(d);
   const sim=DungeonSim.run(simInput(d,FORECAST_VISITORS,level,`forecast|${d.id}|${state.turn}`));

@@ -360,3 +360,19 @@ body { background: #120d1b; }
 .out-stressed { background: #8a4fb0; }
 .out-bored { background: #6f8090; }
 .out-defeated { background: #b3402f; }
+
+/* スクロールバーは見せない（ホイール・指・「うごかす」で動かせる） */
+html, body, * { scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+/* ドロップダウンのかわりの「えらぶボタン」 */
+.choiceLabel { margin: 6px 0 2px; font-weight: 700; font-size: 13px; }
+.choiceGroup { display: flex; flex-wrap: wrap; gap: 6px; }
+.choiceGroup .choice { display: grid; justify-items: center; align-content: center; gap: 1px; min-height: 44px; padding: 5px 10px; color: #3a2a10; background: #fff8e6; border: 2px solid #c9b27a; border-radius: 10px; font-size: 13px; line-height: 1.25; text-align: center; }
+.choiceGroup .choice b { font-weight: 700; }
+.choiceGroup .choice small { font-size: 11px; color: #6b5527; }
+.choiceGroup .choice[aria-checked="true"] { background: linear-gradient(180deg, #ffe18a, #e9b43f); border-color: #8a5a00; box-shadow: 0 0 0 2px #fff3c4 inset; }
+.choiceGroup .choice:disabled { opacity: .5; }
+.sizeChoices .choiceGroup { flex-wrap: nowrap; }
+.sizeChoices .choice { flex: 1 1 0; min-width: 0; }
+.hireRow { display: grid; gap: 6px; }

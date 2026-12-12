@@ -62,3 +62,32 @@ function applyIcons(root) {
     el.querySelector(":scope > .uiIcon").dataset.name = el.dataset.icon;
   });
 }
+
+// ドロップダウンのかわりの「えらぶボタン」。えらんだ値は隠し入力に入り、input・change を出すので、今までどおり .value で読める。
+// options: [{value, html, disabled}]。inputAttrs は隠し入力につける属性（id="..." や data-... など）
+function choiceGroupHTML(inputAttrs, label, options, selected) {
+  const value = options.some((o) => String(o.value) === String(selected) && !o.disabled) ? String(selected) : String(options.find((o) => !o.disabled)?.value ?? options[0]?.value ?? "");
+  return `<div class="choiceGroup" role="radiogroup" aria-label="${label}"><input type="hidden" ${inputAttrs} value="${value}">${options.map((o) => `<button type="button" class="choice" role="radio" data-choice-value="${o.value}" aria-checked="${String(o.value) === value}" ${o.disabled ? "disabled" : ""}>${o.html}</button>`).join("")}</div>`;
+}
+// 隠し入力の値に合わせて、押されているボタンを直す
+function syncChoices(root) {
+  if (typeof document === "undefined") return;
+  (root || document).querySelectorAll(".choiceGroup").forEach((group) => {
+    const input = group.querySelector("input[type=hidden]");
+    group.querySelectorAll("[data-choice-value]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.choiceValue === input.value)));
+  });
+}
+if (typeof document !== "undefined") {
+  document.addEventListener("click", (e) => {
+    const button = e.target.closest?.("[data-choice-value]");
+    if (!button || button.disabled) return;
+    const group = button.closest(".choiceGroup"), input = group?.querySelector("input[type=hidden]");
+    if (!input || input.value === button.dataset.choiceValue) return;
+    input.value = button.dataset.choiceValue;
+    syncChoices(group.parentElement);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  // プログラムから値を入れて change を出したときも、ボタンを合わせる
+  document.addEventListener("change", (e) => { if (e.target.matches?.(".choiceGroup > input[type=hidden]")) syncChoices(e.target.closest(".choiceGroup").parentElement); }, true);
+}

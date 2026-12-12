@@ -69,12 +69,12 @@ function validCompany(s) {
   const counts = (v) => v && typeof v === "object" && !Array.isArray(v) && Object.entries(v).every(([key,n]) => /^\w+:lv[1-5]$/.test(key) && MONSTERS.some(m => key.startsWith(`${m.id}:lv`)) && integer(n));
   if (!s || !integer(s.seed) || !integer(s.turn, 1, CompanyCore.scenario(s).months+1) || !integer(s.maka) || !integer(s.material) || !counts(s.monsters)) return false;
   if (!s.research || !integer(s.research.monsterTypes, 1, MONSTERS.length) || !integer(s.research.monsterLevel, 1, MAX_MONSTER_LEVEL) || !s.demons || !integer(s.demons.training)) return false;
-  if (!s.build || !["dungeon","mine"].includes(s.build.type) || !integer(s.build.size,1,5) || !integer(s.build.floors,1,5)) return false;
+  if (!s.build || !["dungeon","mine"].includes(s.build.type) || !integer(s.build.size,1,CompanyCore.MAX_SIZE) || Object.keys(s.build).length !== 4) return false;
   if (!s.view || !number(s.view.x,-1e7,1e7) || !number(s.view.y,-1e7,1e7) || !number(s.view.scale,0.65,3.2)) return false;
   if (!s.map || !list(s.map.lands, p => list(p, point,1000) && p.length >= 3,100) || !s.map.lands.length) return false;
   if (!list(s.map.cities,c => point(c) && text(c.id) && text(c.name) && number(c.size),100) || !list(s.map.resources,r => point(r) && ["ore","mana"].includes(r.type) && number(r.power),1000) || !list(s.map.terrainMarks,m => point(m) && TERRAIN[m.terrain] && number(m.scale,0.1,10))) return false;
   const facility = d => point(d) && text(d.id) && text(d.name) && TERRAIN[d.terrain];
-  if (!list(s.dungeons,d => facility(d) && integer(d.size,1,5) && integer(d.floors,1,5) && counts(d.garrison) && number(d.rating,1,5) && number(d.threat,0,100) && d.last && Object.entries(d.last).every(([k,v]) => k === "reason" ? text(v) : k === "taken" ? CompanyCore.validChest(v) : number(v,-1e9)) && integer(d.integrity,0,3) && ["safe","hold"].includes(d.retreat) && integer(d.operatingMonths) && DungeonSim.validWalk(d.lastWalk))) return false;
+  if (!list(s.dungeons,d => facility(d) && integer(d.size,1,CompanyCore.MAX_SIZE) && !("floors" in d) && counts(d.garrison) && number(d.rating,1,5) && number(d.threat,0,100) && d.last && Object.entries(d.last).every(([k,v]) => k === "reason" ? text(v) : k === "taken" ? CompanyCore.validChest(v) : number(v,-1e9)) && integer(d.integrity,0,3) && ["safe","hold"].includes(d.retreat) && integer(d.operatingMonths) && DungeonSim.validWalk(d.lastWalk))) return false;
   if (!list(s.mines,m => facility(m) && integer(m.yield) && integer(m.total))) return false;
   if (!list(s.log,text,100)) return false;
   if (!list(s.monthReport,r => text(r.name) && Object.entries(r).every(([k,v]) => ["name","reason"].includes(k) ? text(v) : k === "taken" ? CompanyCore.validChest(v) : number(v,-1e9)))) return false;
@@ -173,7 +173,7 @@ function renderDungeonDetail(d) {
     <button class="roomsButton${rooms.ok ? "" : " needsRooms"}" data-manage="rooms">${uiIcon("build")}<span>ダンジョンの中を作る<small>${rooms.ok ? `1マスのストレス ${rooms.stressPerStep.toFixed(1)}・くらいマス${rooms.dark}・入口${rooms.entranceWide ? "広い" : "せまい"}` : rooms.problem}</small></span></button>
     <nav class="prepNavigation" aria-label="準備するもの"><button data-prep-jump="monsters">魔物の準備へ</button><button data-prep-jump="treasure">宝の準備へ</button></nav>
     <div id="prepare-monsters" class="managementSection"><h3>１ 魔物をえらぶ</h3>
-      <label class="wide" for="monsterChoice">種類と強さ</label><select id="monsterChoice">${monsterRanks().map((key) => `<option value="${key}">${monsterLabel(key)}（１匹${monsterCost(key)}魔貨）</option>`).join("")}</select>
+      <p class="wide choiceLabel">種類と強さ</p><div class="wide">${choiceGroupHTML('id="monsterChoice"', "魔物の種類と強さ", monsterRanks().map((key) => ({ value: key, html: `<b>${monsterLabel(key)}</b><small>１匹${monsterCost(key)}魔貨</small>` })), d.orderDraft?.monsterChoice)}</div>
       <label class="quantityLabel">何匹？<input id="monsterQuantity" type="number" min="1" max="999" value="5" aria-label="魔物数量"></label>
       <div class="quantityPresets wide" aria-label="魔物の数"><button data-quantity="monsterQuantity" data-count="1">１匹</button><button data-quantity="monsterQuantity" data-count="5">５匹</button><button data-quantity="monsterQuantity" data-count="10">10匹</button><button data-quantity="monsterQuantity" data-count="available">置けるだけ</button></div>
       <p id="monsterCostPreview" class="wide costPreview"></p>
@@ -182,7 +182,7 @@ function renderDungeonDetail(d) {
     </div>
     <div id="prepare-treasure" class="managementSection"><h3>２ 宝箱に入れる</h3>
       <p class="wide chestNow">いまの中身：<b>${CompanyCore.chestText(d.chest)}</b></p>
-      <label class="wide" for="treasureChoice">入れる物</label><select id="treasureChoice">${CompanyCore.CHEST_IDS.map((id) => { const t = CompanyCore.chestItems[id]; return `<option value="${id}">${t.name}・素材${t.cost}</option>`; }).join("")}</select>
+      <p class="wide choiceLabel">入れる物</p><div class="wide">${choiceGroupHTML('id="treasureChoice"', "宝箱に入れる物", CompanyCore.CHEST_IDS.map((id) => { const t = CompanyCore.chestItems[id]; return { value: id, html: `<b>${t.name}</b><small>素材${t.cost}</small>` }; }), d.orderDraft?.treasureChoice)}</div>
       <p id="treasureHint" class="wide hint"></p>
       <label class="quantityLabel">何個？<input id="treasureQuantity" type="number" min="1" max="999" value="3" aria-label="宝数量"></label><div class="quantityPresets wide" aria-label="宝の数"><button data-quantity="treasureQuantity" data-count="1">１個</button><button data-quantity="treasureQuantity" data-count="3">３個</button><button data-quantity="treasureQuantity" data-count="5">５個</button><button data-quantity="treasureQuantity" data-count="available">作れるだけ</button></div><p id="treasureCostPreview" class="wide costPreview"></p><button class="wide" data-manage="treasure">作って宝箱に入れる</button>
       <p class="wide hint">いい宝ほど強い冒険者が来て、持ち帰られると口コミで評判が上がります。中身が地味だと、ものたりなく感じます。</p>
@@ -192,7 +192,7 @@ function renderDungeonDetail(d) {
     <details id="prepare-boss" class="bossSettings"><summary>ボス・守りの設定</summary>
     <p>${boss.name} Lv${boss.level} ${boss.injury ? `負傷・あと${boss.injury}か月` : "勤務中"}</p>
     <button data-manage="roster">社員名簿で採用・任命・育成</button>
-    <label>強い敵が来たら <select id="retreatPolicy"><option value="safe" ${d.retreat === "safe" ? "selected" : ""}>早めに逃げる</option><option value="hold" ${d.retreat === "hold" ? "selected" : ""}>最後まで戦う</option></select></label>
+    <p class="choiceLabel">強い敵が来たら</p>${choiceGroupHTML('id="retreatPolicy"', "強い敵が来たら", [{ value: "safe", html: "早めに逃げる" }, { value: "hold", html: "最後まで戦う" }], d.retreat)}
     <p class="hint">早めに逃げると魔物とボスの被害が減りますが、残った宝の半分と建物のじょうぶさ１を失います。最後まで戦うと宝と建物を守れますが、魔物の被害とボスのお休みが増えます。</p>
     <div class="actionRow"><button data-manage="roster">サブボス・管理官を任命</button><button data-manage="repair">修復 素材20</button></div>
     <button data-manage="facilities">店舗一覧で移転・拡張・解体</button>
@@ -215,9 +215,10 @@ function renderDungeonDetail(d) {
   if (d.orderDraft) {
     for (const id of ["monsterChoice", "monsterQuantity", "treasureChoice", "treasureQuantity"]) {
       const element = document.getElementById(id);
-      if (d.orderDraft[id] !== undefined) element.value = d.orderDraft[id];
+      if (d.orderDraft[id] !== undefined && element.type !== "hidden") element.value = d.orderDraft[id];
     }
   }
+  syncChoices(els.detailBody);
   updatePreparationPreview();
   if(!state.outcome&&!state.settlement&&(!totalGarrison(d)||!CompanyCore.chestGoods(d)))focusPreparation(!totalGarrison(d)?"monsters":"treasure");
 }
@@ -450,7 +451,7 @@ function operatingMonth(d, random) {
   if (open) { boss.xp += killed; if (boss.xp >= boss.level * 12) { boss.xp -= boss.level * 12; boss.level++; } }
   if (visitors > 0) d.operatingMonths = (d.operatingMonths || 0) + 1;
   const logistics = Math.ceil(Math.max(0, distanceToCity - 220) / 100);
-  const baseUpkeep=2+d.size+d.floors+logistics;
+  const baseUpkeep=2+d.size*2+logistics;
   const upkeep = d.integrity > 0 ? Math.ceil(baseUpkeep*(d.managerId?0.7:1))+CompanyCore.salary(state,d) : 0;
   const paid = Math.min(state.maka, upkeep);
   state.maka -= paid; state.debt += upkeep - paid;

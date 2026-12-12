@@ -16,7 +16,7 @@ const storage = new Map();
 const context = vm.createContext({console,localStorage:{getItem:k=>storage.get(k) || null,setItem:(k,v)=>storage.set(k,v)}});
 vm.runInContext([core,storageSource,sim,ui,icons,game,experience,patrolCore,patrolView,roomsView,management].join('\n'),context);
 const run = code => vm.runInContext(code,context);
-run(`render=()=>{}; function reset(){state=initialState(4);prepareCompany();} function fixture(id='d1'){const boss={id:'person-'+(state.nextId++),name:'boss',race:'鬼族',level:1,xp:0,injury:0,absence:0,wage:1};state.people.push(boss);const d=newDungeon({id,name:id,x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,floors:1,investedMaterials:100,garrison:{'slime:lv1':22},bossId:boss.id,chest:{...CompanyCore.emptyChest(),coins:20},operatingMonths:1,awareness:70});d.bossState=boss;return d;} reset(); function souls(c){state.soulLots=CompanyCore.soulTypes.map(t=>({id:t.id,quality:t.quality,count:c[t.id]||0}));state.saleDraft={};syncSouls();}`);
+run(`render=()=>{}; function reset(){state=initialState(4);prepareCompany();} function fixture(id='d1'){const boss={id:'person-'+(state.nextId++),name:'boss',race:'鬼族',level:1,xp:0,injury:0,absence:0,wage:1};state.people.push(boss);const d=newDungeon({id,name:id,x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,investedMaterials:100,garrison:{'slime:lv1':22},bossId:boss.id,chest:{...CompanyCore.emptyChest(),coins:20},operatingMonths:1,awareness:70});d.bossState=boss;return d;} reset(); function souls(c){state.soulLots=CompanyCore.soulTypes.map(t=>({id:t.id,quality:t.quality,count:c[t.id]||0}));state.saleDraft={};syncSouls();}`);
 const results=[];
 function test(name,fn){fn();results.push(name);}
 test('invalid save leaves live state untouched',()=>{
@@ -172,9 +172,9 @@ test('operating month stores level-free souls valued at standard rates',()=>{
   assert.equal(run('r.revenue'),run('CompanyCore.soulValue(state.soulLots)'));
 });
 test('old-format saves are refused without touching the game, kept aside, and reported',()=>{
-  run(`reset();state.dungeons=[fixture()];persistCompany(true);globalThis.raw=JSON.parse(localStorage.getItem(SAVE_KEY+'-manual'));raw.version=7;localStorage.setItem(SAVE_KEY+'-manual',JSON.stringify(raw));localStorage.setItem(SAVE_KEY+'-manual-old',null);globalThis.live=state;`);
+  run(`reset();state.dungeons=[fixture()];persistCompany(true);globalThis.raw=JSON.parse(localStorage.getItem(SAVE_KEY+'-manual'));raw.version=8;localStorage.setItem(SAVE_KEY+'-manual',JSON.stringify(raw));localStorage.setItem(SAVE_KEY+'-manual-old',null);globalThis.live=state;`);
   assert.equal(run('loadCompany(true)'),false);assert.equal(run('state===live'),true);assert.equal(run('savedStatus(true)'),'old');
-  run('persistCompany(true)');assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual-old')).version"),7);
+  run('persistCompany(true)');assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual-old')).version"),8);
   assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual')).version"),run('CompanyStorage.VERSION'));assert.equal(run('savedStatus(true)'),'ok');
   assert.equal(run("CompanyStorage.inspect('{bad',validCompany)"),'broken');assert.equal(run("CompanyStorage.inspect(null,validCompany)"),'empty');
 });
@@ -289,15 +289,15 @@ test('guide leads to the next store, a mine first when materials are short, and 
 test('dungeon rooms: broken paths close the store, guide to the editor, and the editor renders',()=>{
   run(`reset();state.dungeons=[fixture()];const d=state.dungeons[0];d.bossId=state.people[0].id;d.rooms=CompanyCore.defaultRooms();state.tutorial.rooms=true;`);
   assert.equal(run('forecastMonth(state.dungeons[0]).visitors>0'),true);
-  run(`state.dungeons[0].rooms[24*50+1]="";`);
+  run(`state.dungeons[0].rooms[9*50+1]="";`);
   assert.equal(run('CompanyCore.roomStats(state.dungeons[0]).ok'),false);
   assert.equal(run('forecastMonth(state.dungeons[0]).visitors'),0);
   assert.equal(run('nextCompanyTask().action'),'rooms');
   assert.ok(run('operatingMonth(state.dungeons[0],()=>0.5).reason').includes('道がつながっていない'));
   run(`state.dungeons[0].rooms=CompanyCore.defaultRooms();`);
-  run(`state.dungeons[0].size=2;state.dungeons[0].floors=3;`);
+  run(`state.dungeons[0].size=2;`);
   const calm=run('forecastBattle(state.dungeons[0]).counts.stressed');
-  run(`{const g=state.dungeons[0].rooms;globalThis.detour=[[9,27],[9,28],[9,29],[9,30],[9,31],[10,31],[11,31],[12,31],[13,31],[14,31],[14,30],[14,29],[14,28],[14,27],[14,26]].map(([x,y])=>y*50+x);g[24*50+11]="";detour.forEach(c=>g[c]="path");}`);
+  run(`{const g=state.dungeons[0].rooms;globalThis.detour=[[9,12],[9,13],[9,14],[9,15],[9,16],[10,16],[11,16],[12,16],[13,16],[14,16],[14,15],[14,14],[14,13],[14,12],[14,11]].map(([x,y])=>y*50+x);g[9*50+11]="";detour.forEach(c=>g[c]="path");}`);
   assert.ok(run('forecastBattle(state.dungeons[0]).counts.stressed')>calm,'long dark narrow paths stress adventurers');
   run(`{const g=state.dungeons[0].rooms;detour.forEach(c=>g[c]="room");g[detour[2]]="torch";g[detour[6]]="torch";state.material=100;CompanyCore.widenEntrance(state,state.dungeons[0].id);}`);
   assert.ok(run('forecastBattle(state.dungeons[0]).counts.stressed')<=calm,'lit rooms and a wide entrance calm them');

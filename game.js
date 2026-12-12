@@ -58,8 +58,7 @@ const els = typeof document==="undefined"?{}:{
   resetBtn: document.getElementById("resetBtn"),
   buildTypeDungeon: document.getElementById("buildTypeDungeon"),
   buildTypeMine: document.getElementById("buildTypeMine"),
-  sizeSelect: document.getElementById("sizeSelect"),
-  floorSelect: document.getElementById("floorSelect"),
+  sizeChoices: document.getElementById("sizeChoices"),
   startBuildBtn: document.getElementById("startBuildBtn"),
   buildHint: document.getElementById("buildHint"),
   researchPanel: document.getElementById("researchPanel"),
@@ -347,11 +346,11 @@ function totalDemonCount() {
 }
 
 function demonSkillLevel() {
-  return Math.min(4, Math.floor((state.demons?.training || 0) / 2));
+  return Math.min(CompanyCore.MAX_SIZE - 1, Math.floor((state.demons?.training || 0) / 2));
 }
 
 function maxDungeonScale() {
-  return 1 + demonSkillLevel();
+  return Math.min(CompanyCore.MAX_SIZE, 1 + demonSkillLevel());
 }
 
 function strongestMonsterLabel(collection) {
@@ -386,7 +385,7 @@ function initialState(seed = Math.floor(Date.now() % 1000000)) {
     dungeons: [],
     mines: [],
     map: generateMap(seed),
-    build: { type: "dungeon", size: 1, floors: 1, armed: false, relocateId: null },
+    build: { type: "dungeon", size: 1, armed: false, relocateId: null },
     view: { x: 0, y: 0, scale: 1, dragging: false, moved: false },
     selected: null,
     log: ["最初のダンジョンを建てる場所を選んでください。街に近すぎると危険、遠すぎると客が来ません。"],
@@ -418,12 +417,11 @@ function newDungeon(fields) {
 function buildCostAt(x, y) {
   const terrain = terrainAt(x, y);
   if (state.build.type === "mine") return Math.round(42 * (terrain === "mountain" ? 0.75 : 1.1));
-  const base = 48 + state.build.size * 26 + state.build.floors * 18;
-  return Math.round(base * (TERRAIN[terrain]?.cost ?? 1));
+  return CompanyCore.constructionCost(terrain, state.build.size);
 }
 
 function dungeonCapacity(dungeon) {
-  return Math.floor((dungeon.size * 16 + dungeon.floors * 16) * (dungeon.terrain === "mountain" ? 0.8 : 1));
+  return CompanyCore.capacity(dungeon);
 }
 
 function miningPreview(x, y) {
@@ -616,21 +614,16 @@ function renderMine(mine) {
 }
 
 function renderBuildPanel() {
-  const scaleLabels = ["小", "中", "大", "巨大", "魔城級"];
   const maxScale = maxDungeonScale();
   state.build.size = clamp(state.build.size, 1, maxScale);
-  state.build.floors = clamp(state.build.floors, 1, maxScale);
-  els.sizeSelect.innerHTML = scaleLabels
-    .slice(0, maxScale)
-    .map((label, index) => `<option value="${index + 1}">${label}</option>`)
-    .join("");
-  els.floorSelect.innerHTML = Array.from({ length: maxScale }, (_, index) => `<option value="${index + 1}">${index + 1}層</option>`).join("");
-  els.sizeSelect.value = String(state.build.size);
-  els.floorSelect.value = String(state.build.floors);
+  // 大きさ：小・中・大のボタン（研究で大きいものが作れるようになる）
+  els.sizeChoices.hidden = state.build.type === "mine";
+  els.sizeChoices.innerHTML = choiceGroupHTML('id="sizeSelect"', "ダンジョンの大きさ", [1, 2, 3].map((size) => {
+    const info = CompanyCore.dungeonSizes[size];
+    return { value: size, disabled: size > maxScale, html: `<b>${info.name}</b><small>${info.cells}×${info.cells}マス</small><small>${size > maxScale ? "研究で解放" : `素材${info.base}前後`}</small>` };
+  }), state.build.size);
   els.buildTypeDungeon.classList.toggle("active", state.build.type === "dungeon");
   els.buildTypeMine.classList.toggle("active", state.build.type === "mine");
-  els.sizeSelect.disabled = state.build.type === "mine";
-  els.floorSelect.disabled = state.build.type === "mine";
   const sample = buildCostAt(WORLD_W / 2, WORLD_H / 2);
   els.buildHint.textContent = state.build.armed
     ? "地図で場所をえらぼう。海には作れません。"
@@ -670,13 +663,13 @@ function renderResearchPanel() {
       <button class="smallButton" data-research="level" type="button" ${!canLevelResearch || state.material < levelCost ? "disabled" : ""}>
         Lv研究 ${levelDone ? "完了" : `素材${levelCost}`}
       </button>
-      <button class="smallButton" data-research="demon" type="button" ${demonSkillLevel()>=4 || totalDemonCount() <= 0 || state.maka < trainingCost ? "disabled" : ""}>
-        建設の研究 ${demonSkillLevel()>=4?"完了":`魔貨${trainingCost}`}
+      <button class="smallButton" data-research="demon" type="button" ${demonSkillLevel()>=CompanyCore.MAX_SIZE-1 || totalDemonCount() <= 0 || state.maka < trainingCost ? "disabled" : ""}>
+        建設の研究 ${demonSkillLevel()>=CompanyCore.MAX_SIZE-1?"完了":`魔貨${trainingCost}`}
       </button>
     </div>
     <div class="researchMeta">
       <span>魔物 ${state.research.monsterTypes}/${MONSTERS.length}${nextMonster ? ` 次: ${nextMonster.name}` : ""} / Lv${state.research.monsterLevel}</span>
-      <span>建設上限 ${maxDungeonScale()}</span>
+      <span>建てられる大きさ ${CompanyCore.dungeonSizes[maxDungeonScale()].name}まで</span>
     </div>
   `;
 }
@@ -798,7 +791,6 @@ function buildAt(point) {
       y: point.y,
       terrain,
       size: state.build.size,
-      floors: state.build.floors,
       bossId: state.dungeons.length === 0 ? state.people.find((p) => !CompanyCore.assignment(state, p.id))?.id || null : null,
     });
     state.dungeons.push(dungeon);
@@ -811,7 +803,7 @@ function buildAt(point) {
 function researchMonsters(kind) {
   if(state.outcome||state.settlement)return;
   if (kind === "demon") {
-    if(demonSkillLevel()>=4)return;
+    if(demonSkillLevel()>=CompanyCore.MAX_SIZE-1)return;
     const cost = demonTrainingCost();
     if (totalDemonCount() <= 0 || state.maka < cost) return;
     const oldSkill = demonSkillLevel();
@@ -819,7 +811,7 @@ function researchMonsters(kind) {
     state.demons.training += 2;
     const newSkill = demonSkillLevel();
     addLog(newSkill > oldSkill
-      ? `建設の研究が完了。建設スキルLv${newSkill}に上がり、規模${maxDungeonScale()}まで建設可能になりました。`
+      ? `建設の研究が完了。建設スキルLv${newSkill}に上がり、「${CompanyCore.dungeonSizes[maxDungeonScale()].name}」のダンジョンまで建てられるようになりました。`
       : `魔族を鍛錬。次の建設スキルまであと${2 - (state.demons.training % 2)}回。`);
     return;
   }
@@ -928,12 +920,9 @@ els.buildTypeMine.addEventListener("click", () => {
   state.build.type = "mine";
   renderBuildPanel();
 });
-els.sizeSelect.addEventListener("change", () => {
-  state.build.size = Number(els.sizeSelect.value);
-  renderBuildPanel();
-});
-els.floorSelect.addEventListener("change", () => {
-  state.build.floors = Number(els.floorSelect.value);
+els.sizeChoices.addEventListener("change", (e) => {
+  if (e.target.id !== "sizeSelect") return;
+  state.build.size = Number(e.target.value);
   renderBuildPanel();
 });
 els.startBuildBtn.addEventListener("click", () => {
