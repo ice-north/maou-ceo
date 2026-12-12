@@ -414,7 +414,7 @@ function newDungeon(fields) {
   return {
     garrison: {}, bossId: null, subBossId: null, managerId: null,
     treasure: "none", treasureStock: 0, retreat: "safe", integrity: 3, operatingMonths: 0,
-    rating: 3.0, threat: 0, awareness: 45, rooms: CompanyCore.defaultRooms(),
+    rating: 3.0, threat: 0, awareness: 45, rooms: CompanyCore.defaultRooms(), entranceWide: false, lastWalk: [],
     reviews: [], story: { visitors: 0, souls: 0, escaped: 0, loot: 0, months: 0 },
     last: { visitors: 0, souls: 0, avgLevel: 0, revenue: 0, cost: 0, profit: 0, margin: 0, raidLoss: 0, upkeep: 0 },
     ...fields,

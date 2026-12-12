@@ -1,7 +1,7 @@
 "use strict";
 
-// Patrol view: watch adventurers and monsters walk, meet and fight. Everything shown comes from PatrolCore.plan,
-// which is scaled from the monthly numbers, so the scene explains the calculation instead of decorating it.
+// Patrol view: watch adventurers walk, fight and go home. Everything shown is a real walk from DungeonSim
+// (kept by DungeonSim.sample, so the mix of outcomes matches the month), turned into a timeline by PatrolCore.plan.
 const PATROL_W=720,PATROL_H=420;
 const PATROL_COLORS={slime:"#5fbf6a",bat:"#7b5ca8",snake:"#c9a227",zombie:"#7f9a74",skeleton:"#e8e2d0"};
 let patrolSession=null;
@@ -12,22 +12,20 @@ function patrolRoomRects(map){
 }
 function patrolSlot(rect,index,total,spread=0.28){const a=index/Math.max(1,total)*Math.PI*2+0.6,r=total>1?rect.w*spread:0;return{x:rect.cx+Math.cos(a)*r,y:rect.cy+Math.sin(a)*r*0.8};}
 
+const PATROL_LEAVE={satisfied:"満足して帰っていった（いい口コミを書いてくれそう）",pinch:"ピンチになって逃げ帰った",stressed:"せまくて暗い道にうんざりして帰った",bored:"見る所がなくて、ものたりなそうに帰った"};
 function patrolEvents(plan){
   const events=[],name=id=>{if(id==="boss")return plan.boss?`ボス${plan.boss.name}`:"ボス";if(id==="trap")return "わな";const m=plan.monsters.find(m=>m.id===id);return m?monsterLabel(m.key):"魔物";};
   for(const a of plan.adventurers){
     const label=`冒険者Lv${a.level}`;
     a.visits.forEach((v,k)=>{
       if(k===0)events.push({t:v.arrive,text:`${label}が入口からやってきた`});
-      if(v.event==="fight")events.push({t:v.arrive,text:`${label}が${name(v.opponent)}と戦っている！`});
-      if(v.event==="win")events.push({t:v.leave,text:`${label}が${name(v.opponent)}をたおした`,kind:"monster",count:v.kills.length});
+      if(v.event==="win")events.push({t:v.leave,text:v.kills?.length?`${label}が${name(v.opponent)}をたおした`:`${label}が${name(v.opponent)}と戦って先へ進んだ`,kind:v.kills?.length?"monster":null,count:v.kills?.length||0});
       if(v.event==="fall")events.push({t:v.leave,text:`${label}が${name(v.opponent)}にやられ、魂になった！`,kind:"defeated"});
+      if(v.event==="trap")events.push({t:v.leave,text:`${label}がワナにかかった！`});
       if(v.event==="loot")events.push({t:v.leave,text:`${label}が宝を見つけた！`,kind:"loot"});
-      if(v.event==="fall"&&v.kills?.length)events.push({t:v.leave,text:`相打ちで魔物も${v.kills.length}匹たおれた`,kind:"monster",count:v.kills.length});
+      if(v.event==="empty")events.push({t:v.leave,text:`${label}は宝を見つけられなかった`});
     });
-    if(a.fate==="escaped"){
-      if(!a.loot){const deepest=a.visits.reduce((best,v)=>plan.map.path.indexOf(v.room)>plan.map.path.indexOf(best.room)?v:best,a.visits[0]);events.push({t:deepest.leave,text:`${label}は宝をあきらめて引き返した`});}
-      events.push({t:a.end,text:`${label}が生きて帰った（口コミを書いてくれそう）`,kind:"escaped"});
-    }
+    if(a.fate==="escaped")events.push({t:a.end,text:`${label}が${PATROL_LEAVE[a.reason]}`,kind:"escaped"});
   }
   return events.sort((x,y)=>x.t-y.t);
 }
@@ -74,16 +72,16 @@ function drawPatrol(ctx,s){
   const {plan,rects,time:t}=s;ctx.clearRect(0,0,PATROL_W,PATROL_H);
   ctx.fillStyle="#1d2b26";ctx.fillRect(0,0,PATROL_W,PATROL_H);
   ctx.strokeStyle="#5b4a37";ctx.lineCap="round";
-  for(const [a,b] of plan.map.edges){ctx.lineWidth=rects[a].cell*0.18;ctx.beginPath();ctx.moveTo(rects[a].cx,rects[a].cy);ctx.lineTo(rects[b].cx,rects[b].cy);ctx.stroke();}
-  plan.map.rooms.forEach((room,i)=>{const r=rects[i];ctx.fillStyle=room.kind==="treasure"?"#6b5a2e":room.kind==="boss"?"#4b2f5c":room.kind==="entrance"?"#2f5a48":room.kind==="lair"?"#3d4a5c":room.kind==="trap"?"#5c3a33":"#4a4136";ctx.strokeStyle="#20382f";ctx.lineWidth=3;ctx.beginPath();ctx.roundRect?ctx.roundRect(r.x,r.y,r.w,r.h,8):ctx.rect(r.x,r.y,r.w,r.h);ctx.fill();ctx.stroke();
+  for(const [a,b] of plan.map.edges){const wide=[a,b].some(i=>["wide","entrance"].includes(plan.map.rooms[i].kind));ctx.lineWidth=rects[a].cell*(wide?0.3:0.14);ctx.beginPath();ctx.moveTo(rects[a].cx,rects[a].cy);ctx.lineTo(rects[b].cx,rects[b].cy);ctx.stroke();}
+  plan.map.rooms.forEach((room,i)=>{const r=rects[i];ctx.fillStyle=room.kind==="treasure"?"#6b5a2e":room.kind==="boss"?"#4b2f5c":room.kind==="entrance"?"#2f5a48":room.kind==="lair"?"#3d4a5c":room.kind==="trap"?"#5c3a33":room.kind==="torch"?"#5a4a2c":room.kind==="wide"?"#504636":"#4a4136";ctx.strokeStyle="#20382f";ctx.lineWidth=3;ctx.beginPath();ctx.roundRect?ctx.roundRect(r.x,r.y,r.w,r.h,8):ctx.rect(r.x,r.y,r.w,r.h);ctx.fill();ctx.stroke();
     if(room.kind==="trap"){ctx.fillStyle="#c9b7a4";for(let k=0;k<3;k++){const bx=r.x+r.w*(0.25+k*0.25),by=r.y+r.h*0.82;ctx.beginPath();ctx.moveTo(bx-r.w*0.08,by);ctx.lineTo(bx,by-r.h*0.22);ctx.lineTo(bx+r.w*0.08,by);ctx.fill();}}
-    const label={entrance:"入口",treasure:"宝の部屋",boss:"ボスの部屋",lair:"魔物部屋",trap:"ワナ"}[room.kind];if(label){ctx.fillStyle="#fff3d8";ctx.font=`bold ${Math.max(11,r.cell*0.13)}px sans-serif`;ctx.textAlign="center";ctx.fillText(label,r.cx,r.y+Math.max(13,r.cell*0.15));}});
-  const tr=rects[plan.map.treasure],looted=plan.adventurers.filter(a=>a.visits.some(v=>v.event==="loot"&&v.leave<=t)).length;
-  ctx.fillStyle=looted&&looted>=plan.counts.looters?"#7a6a45":"#e4b33d";ctx.strokeStyle="#20382f";ctx.lineWidth=2;ctx.fillRect(tr.cx-12,tr.cy+tr.h*0.12,24,16);ctx.strokeRect(tr.cx-12,tr.cy+tr.h*0.12,24,16);
+    const label={entrance:"入口",treasure:"宝の部屋",boss:"ボスの部屋",lair:"魔物部屋",trap:"ワナ",torch:"たいまつ"}[room.kind];if(label){ctx.fillStyle="#fff3d8";ctx.font=`bold ${Math.max(11,r.cell*0.13)}px sans-serif`;ctx.textAlign="center";ctx.fillText(label,r.cx,r.y+Math.max(13,r.cell*0.15));}});
+  if(plan.map.treasure>=0){const tr=rects[plan.map.treasure],looted=plan.adventurers.filter(a=>a.visits.some(v=>v.event==="loot"&&v.leave<=t)).length;
+  ctx.fillStyle=looted&&looted>=plan.counts.looters?"#7a6a45":"#e4b33d";ctx.strokeStyle="#20382f";ctx.lineWidth=2;ctx.fillRect(tr.cx-12,tr.cy+tr.h*0.12,24,16);ctx.strokeRect(tr.cx-12,tr.cy+tr.h*0.12,24,16);}
   const size=Math.max(9,Math.min(18,rects[0].cell*0.125));
   // Who is fighting whom right now.
   const fighting=new Map();
-  for(const a of plan.adventurers){const pos=patrolPosition(a,t,rects);if(pos&&!pos.moving&&["fight","win","fall"].includes(pos.visit.event))fighting.set(pos.visit.opponent,{a,v:pos.visit});}
+  for(const a of plan.adventurers){const pos=patrolPosition(a,t,rects);if(pos&&!pos.moving&&["win","fall"].includes(pos.visit.event))fighting.set(pos.visit.opponent,{a,v:pos.visit});}
   const byRoom=new Map();plan.monsters.forEach(m=>{if(m.fallAt!==null&&t>=m.fallAt)return;const list=byRoom.get(m.room)||[];list.push(m);byRoom.set(m.room,list);});
   for(const [room,list] of byRoom)list.forEach((m,i)=>{const r=rects[room],f=fighting.get(m.id),seed=Number(m.id.slice(1))*1.7;const slot=f?{x:r.cx+r.w*0.16,y:r.cy-r.h*0.05}:{x:r.cx+Math.sin(t*0.6+seed)*r.w*0.3,y:r.cy+Math.cos(t*0.45+seed*1.3)*r.h*0.22};const shake=f?Math.sin(t*40)*2:0;let hp;if(f){const p=(t-f.v.arrive)/(f.v.leave-f.v.arrive);hp=f.v.kills?.includes(m.id)?1-p:1-p*0.35;}drawMonster(ctx,m.key,slot.x+shake,slot.y,size,t,hp);if(f)drawSpark(ctx,slot.x,slot.y-size*0.4,t);});
   for(const m of plan.monsters){if(m.fallAt===null||t<m.fallAt||t>m.fallAt+0.8)continue;const slot=rects[m.room];const p=(t-m.fallAt)/0.8;ctx.fillStyle=`rgba(255,255,255,${1-p})`;for(let i=0;i<6;i++){const a=i/6*Math.PI*2;ctx.beginPath();ctx.arc(slot.cx+Math.cos(a)*p*24,slot.cy+Math.sin(a)*p*24,3,0,7);ctx.fill();}}
@@ -96,18 +94,21 @@ function drawPatrol(ctx,s){
     }
     let {x,y}=pos.p;
     const carrying=a.loot&&a.visits.some(v=>v.event==="loot"&&v.leave<=t);
-    const inFight=!pos.moving&&["fight","win","fall"].includes(pos.visit.event);
+    const inFight=!pos.moving&&["win","fall"].includes(pos.visit.event);
     if(pos.moving)y+=Math.abs(Math.sin(t*12+i))*-3;
     else if(inFight){const r=rects[pos.room];x=r.cx-r.w*0.16+(i%3-1)*size*0.5;y=r.cy+r.h*0.08+(i%2)*size;}
     else{const o=patrolSlot(rects[pos.room],i,plan.adventurers.length,0.32);x=o.x;y=o.y+size*0.6;}
     drawAdventurer(ctx,x+(inFight?Math.sin(t*38+i)*2:0),y,size,a,t,carrying);
-    if(inFight){const p=(t-pos.visit.arrive)/(pos.visit.leave-pos.visit.arrive);drawHp(ctx,x,y-size*1.3,size*2,pos.visit.event==="fall"?1-p:1-p*0.4);}
+    // 体力（実際に歩いた記録の値）とストレス
+    const v=pos.visit||a.visits.filter(q=>q.leave<=t).pop()||a.visits[0],p=pos.moving?1:Math.min(1,(t-v.arrive)/Math.max(0.01,v.leave-v.arrive));
+    drawHp(ctx,x,y-size*1.3,size*2,v.hpBefore+(v.hpAfter-v.hpBefore)*p);
+    if(v.stress>0.6){ctx.fillStyle=v.stress>=1?"#e05a4a":"#e0a94a";ctx.font=`bold ${Math.round(size*0.9)}px sans-serif`;ctx.textAlign="center";ctx.fillText("💢",x+size*0.9,y-size*1.4);}
   });
 }
 
 function patrolStatus(s){
   const t=s.time,done=s.events.filter(e=>e.t<=t),count=k=>done.filter(e=>e.kind===k).reduce((n,e)=>n+(e.count||1),0),c=s.plan.counts;
-  document.getElementById("patrolCounters").innerHTML=`<span>倒れた冒険者 <b>${count("defeated")}/${c.defeated}</b></span><span>生きて帰った <b>${count("escaped")}/${c.escaped}</b></span><span>宝の持ち帰り <b>${count("loot")}/${c.looters}</b></span><span>やられた魔物 <b>${count("monster")}/${c.monstersFallen}</b></span>`;
+  document.getElementById("patrolCounters").innerHTML=`<span>倒れた冒険者 <b>${count("defeated")}/${c.defeated}</b></span><span>帰った <b>${count("escaped")}/${c.escaped}</b></span><span>宝の持ち帰り <b>${count("loot")}/${c.looters}</b></span><span>やられた魔物 <b>${count("monster")}/${c.monstersFallen}</b></span>`;
   const log=document.getElementById("patrolLog"),recent=done.slice(-3).reverse().map(e=>`<li>${e.text}</li>`).join("");
   const fresh=done.length-Number(log.dataset.size||0);
   if(fresh>0&&fresh<=2&&!s.paused){const e=done[done.length-1],sound={defeated:"soul",monster:"pop",loot:"coin"}[e.kind];if(sound)playSound(sound);}
@@ -147,10 +148,11 @@ function openPatrol(title,input,note){
   const plan=PatrolCore.plan(input),canvas=document.getElementById("patrolCanvas"),ratio=window.devicePixelRatio||1;
   canvas.width=PATROL_W*ratio;canvas.height=PATROL_H*ratio;const ctx=canvas.getContext("2d");ctx.setTransform(ratio,0,0,ratio,0,0);
   const a=plan.actual,c=plan.counts;
-  canvas.setAttribute("aria-label",`${title}。冒険者${c.adventurers}人のうち${c.defeated}人が倒れ、${c.escaped}人が帰り、${c.looters}人が宝を持ち帰った。魔物は${c.monstersFallen}匹やられた。`);
+  canvas.setAttribute("aria-label",`${title}。冒険者${c.adventurers}人のうち、満足${c.satisfied}人、ピンチ${c.pinch}人、ストレス${c.stressed}人、ものたりない${c.bored}人が帰り、${c.defeated}人が倒れた。`);
   document.getElementById("patrolTitle").textContent=title;
-  document.getElementById("patrolNote").textContent=`${note} 画面は代表の冒険者${c.adventurers}人・魔物${c.monsters}匹で、割合は実際の数字と同じです。実際の数字：来た人${a.visitors}人／倒した人${a.souls}人／帰った人${a.escaped}人／宝の持ち帰り${a.treasureTaken}個／魔物の消費${a.monsterLoss}匹。`;
-  document.getElementById("patrolSummary").innerHTML=!a.visitors?"<b>冒険者は来ませんでした。</b><p>魔物・宝・ボス・街への道がそろっているか確かめよう。</p>":`<b>${a.souls/Math.max(1,a.visitors)>0.55?"倒しすぎ！ 生きて帰る人が少ないと、口コミが広がりません。":a.souls/Math.max(1,a.visitors)<0.25?"ぬるめ。帰る人は多いけれど、魂はあまり取れません。":"ちょうどいい！ ほどよく倒し、ほどよく帰しました。"}</b>`;
+  document.getElementById("patrolNote").textContent=`${note} 画面は実際に歩いた冒険者から帰り方の割合を保って選んだ${c.adventurers}人です。実際の数字：来た人${a.visitors}人／倒した人${a.souls}人／帰った人${a.escaped}人／宝の持ち帰り${a.treasureTaken}個／魔物の消費${a.monsterLoss}匹。`;
+  const counts={satisfied:a.satisfied||0,pinch:a.pinch||0,stressed:a.stressed||0,bored:a.bored||0,defeated:a.souls||0},m=DungeonSim.mood(counts);
+  document.getElementById("patrolSummary").innerHTML=!a.visitors?"<b>冒険者は来ませんでした。</b><p>魔物・宝・ボス・街への道がそろっているか確かめよう。</p>":`<b>満足度 ${m.score}（${m.label}）</b>${outcomeBarHTML(counts)}<p>${m.cause==="defeated"?"倒しすぎ！ 生きて帰る人が少ないと、口コミが広がりません。":m.cause==="stressed"&&m.score<70?"ストレスで帰る人が多い。広い通路・たいまつ・入口を広げよう。":m.cause==="bored"&&m.score<70?"ものたりない人が多い。魔物部屋や見る所を足そう。":m.score>=70?"ちょうどいい！ ほどよく戦って、楽しんで帰りました。":"もう少し。帰り方のバランスを見てみよう。"}</p>`;
   root.querySelector('[data-patrol="pause"]').textContent="一時停止";root.querySelector('[data-patrol="speed"]').textContent="速さ ×2";
   document.getElementById("patrolSummary").hidden=true;document.getElementById("patrolLog").dataset.size="";
   root.hidden=false;
@@ -159,11 +161,12 @@ function openPatrol(title,input,note){
   patrolSession.frame=requestAnimationFrame(patrolLoop);
 }
 
-function patrolInput(d,report){
+function patrolInput(d,report,walk){
   const garrison={...(d.garrison||{})},current=Object.values(garrison).reduce((n,c)=>n+c,0);
   if(!current&&report.monsterLoss)garrison["slime:lv1"]=report.monsterLoss;
   const monsterTotal=Math.max(1,(current||0)+(report.forecast?0:report.monsterLoss||0));
   const boss=d.bossId?d.bossState:null;
   const area=CompanyCore.roomArea(d);
-  return{seedText:`${d.id}|${state.turn}|${report.visitors}|${report.souls}`,size:d.size,floors:d.floors,rooms:CompanyCore.roomsOf(d),roomCols:area.cols,roomRows:area.rows,roomWidth:CompanyCore.ROOM_GRID,visitors:report.visitors,souls:report.souls,treasureTaken:report.treasureTaken??report.treasureLoss??0,monsterLoss:report.monsterLoss||0,garrison,bossName:boss?.name,bossLevel:boss?.level,avgLevel:report.avgLevel||forecastBattle(d).level,monsterTotal};
+  return{rooms:CompanyCore.roomsOf(d),roomCols:area.cols,roomRows:area.rows,roomWidth:CompanyCore.ROOM_GRID,walk:walk||report.walk||[],garrison,monsterTotal,monsterLoss:report.monsterLoss||0,bossName:boss?.name,bossLevel:boss?.level,
+    actual:{visitors:report.visitors,souls:report.souls,escaped:report.escaped||0,treasureTaken:report.treasureTaken??report.treasureLoss??0,monsterLoss:report.monsterLoss||0,satisfied:report.satisfied||0,pinch:report.pinch||0,stressed:report.stressed||0,bored:report.bored||0}};
 }

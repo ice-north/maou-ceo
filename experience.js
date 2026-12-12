@@ -24,25 +24,59 @@ function validExperience(s) {
   return s.dungeons.every(d=>(d.story&&["visitors","souls","escaped","loot","months"].every(k=>integer(d.story[k])))&&Array.isArray(d.reviews)&&d.reviews.length<=8&&d.reviews.every(r=>integer(r.month)&&integer(r.level)&&Number.isInteger(r.stars)&&r.stars>=1&&r.stars<=5&&typeof r.text==="string"&&r.text.length<=200&&!/[<>]/.test(r.text)));
 }
 
-function forecastBattle(d) {
+// 次に来る冒険者のLv（宝の魅力・首都・イベント）
+function adventurerLevel(d) {
   const route=cityAccess(d.x,d.y);
   const treasure=d.treasureStock ? TREASURES.find(t=>t.id===d.treasure) : TREASURES[0];
-  const level=Math.max(1,Math.round(2+treasure.lure/3+(route?.city.capital?1:0)+(state.monthEffect?.level||0)));
+  return Math.max(1,Math.round(2+treasure.lure/3+(route?.city.capital?1:0)+(state.monthEffect?.level||0)));
+}
+// 魔物全体の強さ（魔物部屋に分かれて住む）とボスの強さ
+function dungeonPowers(d,level) {
   const effects=CompanyCore.monsterEffects(d,level,MONSTERS,monsterPower);
+  const monster=effects.power*CompanyCore.rankPowerFactor(state)+CompanyCore.subBossPower(state,d);
+  const boss=CompanyCore.person(state,d.bossId)?d.bossState.level:0;
+  return {monster,boss,total:monster+boss*2,effects};
+}
+// DungeonSim に渡す入力（ダンジョンの中の形・居心地・魔物と宝）
+function simInput(d,visitors,level,seed) {
+  const area=CompanyCore.roomArea(d),p=dungeonPowers(d,level);
+  return {rooms:CompanyCore.roomsOf(d),cols:area.cols,rows:area.rows,comfort:CompanyCore.roomComfort(d),visitors,level,monsterPower:p.monster,bossPower:p.boss,treasureStock:d.treasureStock,seed};
+}
+const FORECAST_VISITORS=40;
+let forecastMemo={key:"",value:null};
+function forecastBattle(d) {
+  const level=adventurerLevel(d),p=dungeonPowers(d,level);
+  const key=JSON.stringify([d.id,state.turn,level,p.monster,p.boss,d.rooms,d.entranceWide,d.treasureStock,d.size,d.floors]);
+  if(forecastMemo.key===key)return forecastMemo.value;
   const rooms=CompanyCore.roomStats(d);
-  const power=(effects.power*CompanyCore.rankPowerFactor(state)+(d.bossId===null?0:d.bossState.level*2)+CompanyCore.subBossPower(state,d))*rooms.power;
-  const pressure=level*10;
-  const rate=clamp(power/(power+pressure),0.03,0.96);
-  const satisfaction=CompanyCore.satisfaction(rate,1,d.treasureStock>0?1:0);
-  return {level,power,pressure,rate,satisfaction,warning:!rooms.ok?`ダンジョンの中：${rooms.problem}`:!totalGarrison(d)?"魔物を置くと営業できます":!d.treasureStock?"宝を入れると冒険者が来ます":rate>0.55?"倒しすぎ注意！ 生きて帰る人が減ると、満足度と人気が下がります":level*3>power?"冒険者が強すぎてボスがけがをしそう。魔物を増やそう":rate<0.25?"ぬるめ。魂が少なく、冒険者も少し物足りません":"ちょうどいい！ 戦って、ほどよく帰ってくれそうです"};
+  const sim=DungeonSim.run(simInput(d,FORECAST_VISITORS,level,`forecast|${d.id}|${state.turn}`));
+  const mood=DungeonSim.mood(sim.counts),shares={};
+  for(const k of DungeonSim.OUTCOMES)shares[k]=sim.counts[k]/FORECAST_VISITORS;
+  const pressure=level*10,rate=shares.defeated;
+  const warning=!rooms.ok?`ダンジョンの中：${rooms.problem}`:!totalGarrison(d)?"魔物を置くと営業できます":!d.treasureStock?"宝を入れると冒険者が来ます"
+    :mood.cause==="defeated"?"倒しすぎ注意！ 生きて帰る人が減ると、満足度と人気が下がります"
+    :level*3>p.total?"冒険者が強すぎてボスがけがをしそう。魔物を増やそう"
+    :mood.cause==="stressed"&&mood.score<70?"せまい・くらい道でストレスがたまっています。広い通路・たいまつ・入口を広げよう"
+    :mood.cause==="bored"&&mood.score<70?"見る所や手ごたえが少なく、ものたりないようです。魔物部屋や道を足そう"
+    :mood.score>=70?"ちょうどいい！ 戦って、楽しんで、ほどよく帰ってくれそうです":"もう少し。帰り方のバランスを見てみよう";
+  const value={level,power:p.total,pressure,rate,counts:sim.counts,shares,mood,satisfaction:mood.score,warning,sim};
+  forecastMemo={key,value};
+  return value;
+}
+
+const OUTCOME_SHORT={satisfied:"満足",pinch:"ピンチ",stressed:"ストレス",bored:"ものたりない",defeated:"倒れた"};
+function outcomeBarHTML(counts) {
+  const total=DungeonSim.OUTCOMES.reduce((n,k)=>n+(counts[k]||0),0)||1;
+  const parts=DungeonSim.OUTCOMES.filter(k=>counts[k]).map(k=>{const pct=Math.round(counts[k]/total*100);return `<span class="out-${k}" style="flex:${counts[k]}" title="${DungeonSim.LABELS[k]} ${pct}%">${pct>=12?`${OUTCOME_SHORT[k]}${pct}%`:""}</span>`;}).join("");
+  const legend=DungeonSim.OUTCOMES.map(k=>`<li><i class="out-${k}"></i>${OUTCOME_SHORT[k]} ${Math.round((counts[k]||0)/total*100)}%</li>`).join("");
+  return `<div class="outcomeBar" role="img" aria-label="${DungeonSim.OUTCOMES.map(k=>`${OUTCOME_SHORT[k]}${Math.round((counts[k]||0)/total*100)}%`).join("、")}">${parts}</div><ul class="outcomeLegend">${legend}</ul>`;
 }
 
 function battleComparisonHTML(d) {
   const f=forecastBattle(d),max=Math.max(f.power,f.pressure,1);
   const effect=state.monthEffect;
   const notice=effect?`<p class="eventEffect">次の１か月だけ：${effect.level?`冒険者Lv＋${effect.level}`:`来訪者${effect.visitors===0.5?"半分":"25%アップ"}`}</p>`:"";
-  const marker=Math.round(f.rate*100);
-  const meter=`<div class="balanceMeter" role="img" aria-label="倒す割合の予想 ${marker}%：${CompanyCore.satisfactionLabel(f.satisfaction,f.rate)}"><div class="balanceZones"><span class="zoneSoft">ぬるい</span><span class="zoneGood">ちょうどいい</span><span class="zoneHard">倒しすぎ</span></div><i style="left:${marker}%"></i></div><p class="balanceText">倒す割合の予想 <b>${marker}%</b> ／ 予想満足度 <b>${f.satisfaction}</b>（${CompanyCore.satisfactionLabel(f.satisfaction,f.rate)}）</p>`;
+  const meter=`<p class="balanceText">冒険者${FORECAST_VISITORS}人を歩かせた予想 ／ 予想満足度 <b>${f.satisfaction}</b>（${f.mood.label}）</p>${outcomeBarHTML(f.counts)}`;
   return `<section class="battleComparison"><b>次に来る冒険者の予想：Lv${f.level}</b>${notice}${meter}<div class="strengthRow"><span>ダンジョンの守り</span><meter min="0" max="${max}" value="${f.power}">${Math.round(f.power)}</meter><strong>${Math.round(f.power)}</strong></div><div class="strengthRow"><span>冒険者の戦力</span><meter min="0" max="${max}" value="${f.pressure}">${f.pressure}</meter><strong>${f.pressure}</strong></div><p>${f.warning}</p></section>`;
 }
 
@@ -66,11 +100,15 @@ function recordExperience(d,report) {
   if(report.visitors)d.story.months++;
   // Reviews are written only by survivors, and refer to this month's actual result.
   if(!report.escaped)return;
+  const alive=Math.max(1,report.escaped),share=k=>(report[k]||0)/alive;
   let stars=4,text="仲間は倒れたけど、宝を見つけて帰ってこられた！";
   if(report.souls/Math.max(1,report.visitors)>0.72){stars=1;text="難しすぎる！ 仲間がたくさん倒れてしまった。";}
-  else if(!report.treasureLoss){stars=2;text="宝を探したけど、持ち帰れなかった。次はあるといいな。";}
-  else if(report.souls/report.visitors<0.12){stars=3;text="宝は手に入ったけど、少し簡単すぎたかな。";}
+  else if(share("stressed")>0.35){stars=2;text="道がせまくて暗くて、つかれた……。もっと歩きやすいといいのに。";}
+  else if(share("bored")>0.4){stars=2;text="見る所が少なくて、ものたりなかった。";}
+  else if(!taken){stars=3;text="宝を探したけど、持ち帰れなかった。でも冒険は楽しかった。";}
+  else if(share("pinch")>0.45){stars=4;text="あぶなかった！ ぎりぎりで逃げ帰ったけど、ドキドキした。";}
   else if(report.avgLevel>=10){stars=5;text="手ごわい魔物と勝負！ 苦労したぶん、宝がうれしい。";}
+  else if(share("satisfied")>0.55){stars=5;text="ほどよく戦えて宝も見つかった。また来たい！";}
   d.reviews.unshift({month:state.turn,level:report.avgLevel,stars,text});d.reviews=d.reviews.slice(0,8);
 }
 
@@ -256,5 +294,5 @@ function renderExperience() {
 function openAdventureReplay(index) {
   const report=state.monthReport[index],d=state.dungeons[index];
   if(!report||!d||d.name!==report.name)return;
-  openPatrol(`${report.name}の巡回：${state.settlement?.month??state.turn-1}か月目の記録`,patrolInput(d,report),"この月の営業の記録です。");
+  openPatrol(`${report.name}の巡回：${state.settlement?.month??state.turn-1}か月目の記録`,patrolInput(d,report,d.lastWalk),"この月の営業の記録です。");
 }

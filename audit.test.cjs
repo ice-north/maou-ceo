@@ -6,6 +6,7 @@ const management = fs.readFileSync('management.js','utf8');
 const experience = fs.readFileSync('experience.js','utf8');
 const core = fs.readFileSync('company-core.js','utf8');
 const storageSource = fs.readFileSync('company-storage.js','utf8');
+const sim = fs.readFileSync('dungeon-sim.js','utf8');
 const ui = fs.readFileSync('company-ui.js','utf8');
 const patrolCore = fs.readFileSync('patrol-core.js','utf8');
 const patrolView = fs.readFileSync('patrol-view.js','utf8');
@@ -13,7 +14,7 @@ const icons = fs.readFileSync('ui-icons.js','utf8');
 const roomsView = fs.readFileSync('rooms-view.js','utf8');
 const storage = new Map();
 const context = vm.createContext({console,localStorage:{getItem:k=>storage.get(k) || null,setItem:(k,v)=>storage.set(k,v)}});
-vm.runInContext([core,storageSource,ui,icons,game,experience,patrolCore,patrolView,roomsView,management].join('\n'),context);
+vm.runInContext([core,storageSource,sim,ui,icons,game,experience,patrolCore,patrolView,roomsView,management].join('\n'),context);
 const run = code => vm.runInContext(code,context);
 run(`render=()=>{}; function reset(){state=initialState(4);prepareCompany();} function fixture(id='d1'){const boss={id:'person-'+(state.nextId++),name:'boss',race:'鬼族',level:1,xp:0,injury:0,absence:0,wage:1};state.people.push(boss);const d=newDungeon({id,name:id,x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,floors:1,investedMaterials:100,garrison:{'slime:lv1':22},bossId:boss.id,treasure:'coins',treasureStock:20,operatingMonths:1,awareness:70});d.bossState=boss;return d;} reset(); function souls(c){state.soulLots=CompanyCore.soulTypes.map(t=>({id:t.id,quality:t.quality,count:c[t.id]||0}));state.saleDraft={};syncSouls();}`);
 const results=[];
@@ -171,10 +172,10 @@ test('operating month stores level-free souls valued at standard rates',()=>{
   assert.equal(run('r.revenue'),run('CompanyCore.soulValue(state.soulLots)'));
 });
 test('old-format saves are refused without touching the game, kept aside, and reported',()=>{
-  run(`reset();state.dungeons=[fixture()];persistCompany(true);globalThis.raw=JSON.parse(localStorage.getItem(SAVE_KEY+'-manual'));raw.version=3;localStorage.setItem(SAVE_KEY+'-manual',JSON.stringify(raw));localStorage.setItem(SAVE_KEY+'-manual-old',null);globalThis.live=state;`);
+  run(`reset();state.dungeons=[fixture()];persistCompany(true);globalThis.raw=JSON.parse(localStorage.getItem(SAVE_KEY+'-manual'));raw.version=4;localStorage.setItem(SAVE_KEY+'-manual',JSON.stringify(raw));localStorage.setItem(SAVE_KEY+'-manual-old',null);globalThis.live=state;`);
   assert.equal(run('loadCompany(true)'),false);assert.equal(run('state===live'),true);assert.equal(run('savedStatus(true)'),'old');
-  run('persistCompany(true)');assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual-old')).version"),3);
-  assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual')).version"),4);assert.equal(run('savedStatus(true)'),'ok');
+  run('persistCompany(true)');assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual-old')).version"),4);
+  assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual')).version"),run('CompanyStorage.VERSION'));assert.equal(run('savedStatus(true)'),'ok');
   assert.equal(run("CompanyStorage.inspect('{bad',validCompany)"),'broken');assert.equal(run("CompanyStorage.inspect(null,validCompany)"),'empty');
 });
 test('saves keep only canonical data and rebuild aliases on load',()=>{
@@ -207,10 +208,12 @@ test('rank goal gates the starter win and rank never drops when monsters are los
   assert.equal(run('r1'),1);assert.equal(run('state.lord.rank'),1);
 });
 test('satisfaction rewards a fair fight and drives rating and awareness',()=>{
-  assert.equal(run('CompanyCore.satisfaction(0.4,5,1)'),100);assert.ok(run('CompanyCore.satisfaction(0.9,5,1)')<25);assert.equal(run('CompanyCore.satisfaction(0.4,0,1)'),0);
-  assert.ok(run('CompanyCore.satisfaction(0.4,5,0)')<run('CompanyCore.satisfaction(0.4,5,1)'));
   run(`reset();globalThis.f=fixture();f.awareness=50;globalThis.rep=operatingMonth(f,()=>0.5);`);
   assert.equal(run('rep.satisfaction'),run('f.last.satisfaction'));assert.ok(run('rep.reason').includes('満足度'));assert.ok(run('Number.isFinite(f.awareness)'));
+  assert.equal(run('rep.satisfaction'),run('DungeonSim.mood({satisfied:rep.satisfied,pinch:rep.pinch,stressed:rep.stressed,bored:rep.bored,defeated:rep.souls}).score'));
+  assert.equal(run('rep.satisfied+rep.pinch+rep.stressed+rep.bored'),run('rep.escaped'));
+  assert.equal(run('DungeonSim.validWalk(f.lastWalk)&&f.lastWalk.length>0'),true);assert.equal(run('validCompany(state)'),true);
+  assert.equal(run(`validCompany({...state,dungeons:[{...f,lastWalk:[{level:1,outcome:'nope',loot:false,steps:[[0,'enter',100,0]],back:[]}]}]})`),false);
 });
 test('awareness scales visitors and rumors are paid once per month',()=>{
   run(`reset();globalThis.low=fixture();low.awareness=0;globalThis.high=fixture('h');high.awareness=100;globalThis.vl=operatingMonth(low,()=>0.5).visitors;globalThis.vh=operatingMonth(high,()=>0.5).visitors;`);
@@ -236,20 +239,23 @@ test('hero and awareness save data is validated',()=>{
 test('patrol forecast uses monthly formulas without changing the company',()=>{
   run(`reset();state.dungeons=[fixture()];globalThis.before=JSON.stringify(state);globalThis.fc=forecastMonth(state.dungeons[0]);`);
   assert.equal(run('JSON.stringify(state)===before'),true);assert.ok(run('fc.visitors>0'));assert.equal(run('fc.souls+fc.escaped'),run('fc.visitors'));
-  assert.equal(run('fc.souls'),run('Math.round(fc.visitors*forecastBattle(state.dungeons[0]).rate)'));
+  assert.equal(run('fc.souls+fc.satisfied+fc.pinch+fc.stressed+fc.bored'),run('fc.visitors'));assert.equal(run('DungeonSim.validWalk(fc.walk)'),true);
+  assert.equal(run('JSON.stringify(forecastMonth(state.dungeons[0]))===JSON.stringify(fc)'),true);
   run(`state.dungeons[0].treasureStock=0;`);assert.equal(run('forecastMonth(state.dungeons[0]).visitors'),0);
 });
 test('patrol scene matches the recorded month in proportion and counts',()=>{
-  run(`reset();state.dungeons=[fixture()];globalThis.rep=operatingMonth(state.dungeons[0],()=>0.5);globalThis.pl=PatrolCore.plan(patrolInput(state.dungeons[0],rep));`);
+  run(`reset();state.dungeons=[fixture()];globalThis.rep=operatingMonth(state.dungeons[0],()=>0.5);globalThis.pl=PatrolCore.plan(patrolInput(state.dungeons[0],rep,state.dungeons[0].lastWalk));`);
   assert.equal(run('pl.actual.visitors'),run('rep.visitors'));assert.equal(run('pl.actual.souls'),run('rep.souls'));
+  assert.equal(run('pl.counts.adventurers'),run('state.dungeons[0].lastWalk.length'));
   assert.equal(run("pl.adventurers.filter(a=>a.visits.some(v=>v.event==='fall')).length"),run('pl.counts.defeated'));
   assert.equal(run("pl.adventurers.flatMap(a=>a.visits.flatMap(v=>v.kills||[])).length"),run('pl.counts.monstersFallen'));
-  assert.equal(run('pl.counts.defeated'),run('PatrolCore.scaled(rep.visitors,rep.souls,pl.counts.adventurers)'));
+  for(const k of ['satisfied','pinch','stressed','bored'])assert.equal(run(`pl.counts.${k}>0`),run(`rep.${k}>0`),k);
+  assert.equal(run('pl.counts.defeated>0'),run('rep.souls>0'));
   assert.equal(run("pl.adventurers.filter(a=>a.fate==='escaped').every(a=>a.visits[a.visits.length-1].room===pl.map.entrance)"),true);
-  assert.equal(run('JSON.stringify(PatrolCore.plan(patrolInput(state.dungeons[0],rep)))===JSON.stringify(pl)'),true);
+  assert.equal(run('JSON.stringify(PatrolCore.plan(patrolInput(state.dungeons[0],rep,state.dungeons[0].lastWalk)))===JSON.stringify(pl)'),true);
 });
 test('patrol events narrate every fall, escape and loot',()=>{
-  run(`reset();state.dungeons=[fixture()];globalThis.rep=operatingMonth(state.dungeons[0],()=>0.5);globalThis.pl=PatrolCore.plan(patrolInput(state.dungeons[0],rep));globalThis.ev=patrolEvents(pl);`);
+  run(`reset();state.dungeons=[fixture()];globalThis.rep=operatingMonth(state.dungeons[0],()=>0.5);globalThis.pl=PatrolCore.plan(patrolInput(state.dungeons[0],rep,state.dungeons[0].lastWalk));globalThis.ev=patrolEvents(pl);`);
   assert.equal(run("ev.filter(e=>e.kind==='defeated').length"),run('pl.counts.defeated'));
   assert.equal(run("ev.filter(e=>e.kind==='escaped').length"),run('pl.counts.escaped'));
   assert.equal(run("ev.filter(e=>e.kind==='loot').length"),run('pl.counts.looters'));
@@ -289,9 +295,13 @@ test('dungeon rooms: broken paths close the store, guide to the editor, and the 
   assert.equal(run('nextCompanyTask().action'),'rooms');
   assert.ok(run('operatingMonth(state.dungeons[0],()=>0.5).reason').includes('道がつながっていない'));
   run(`state.dungeons[0].rooms=CompanyCore.defaultRooms();`);
-  const base=run('forecastBattle(state.dungeons[0]).power');
-  run(`state.dungeons[0].rooms[5]="lair";state.dungeons[0].rooms[6]="lair";`);
-  assert.ok(run('forecastBattle(state.dungeons[0]).power')>base,'more lairs make monsters stronger');
+  run(`state.dungeons[0].size=2;state.dungeons[0].floors=3;`);
+  const calm=run('forecastBattle(state.dungeons[0]).counts.stressed');
+  run(`{const g=state.dungeons[0].rooms;[5,10,11,12,13,14,9,4].forEach(c=>g[c]="path");}`);
+  assert.ok(run('forecastBattle(state.dungeons[0]).counts.stressed')>calm,'long dark narrow paths stress adventurers');
+  run(`{const g=state.dungeons[0].rooms;[5,10,11,12,13,14,9,4].forEach(c=>g[c]="wide");g[11]="torch";g[13]="torch";state.material=100;CompanyCore.widenEntrance(state,state.dungeons[0].id);}`);
+  assert.ok(run('forecastBattle(state.dungeons[0]).counts.stressed')<=calm,'wide lit paths and a wide entrance calm them');
+  assert.ok(run('roomsAdvice(state.dungeons[0],CompanyCore.roomStats(state.dungeons[0]),forecastBattle(state.dungeons[0])).text').length>0);
   assert.equal(run('typeof renderRoomsEditor'),'function');
   assert.equal(run('patrolInput(state.dungeons[0],forecastMonth(state.dungeons[0])).rooms.length'),25);
 });
