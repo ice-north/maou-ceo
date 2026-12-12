@@ -97,7 +97,7 @@ function recordExperience(d,report) {
   stats.visitors+=report.visitors;stats.souls+=report.souls;stats.escaped+=report.escaped;
   const taken=report.treasureTaken??report.treasureLoss;
   stats.losses+=report.monsterLoss;stats.loot+=taken;stats.raids+=report.raidLoss;
-  if(report.raidLoss||report.reason.includes("ボス負傷"))stats.injuries++;
+  if(report.raidLoss||report.bossDown||report.reason.includes("ボス負傷"))stats.injuries++;
   d.story.visitors+=report.visitors;d.story.souls+=report.souls;d.story.escaped+=report.escaped;d.story.loot+=taken;
   if(report.visitors)d.story.months++;
   // Reviews are written only by survivors, and refer to this month's actual result.

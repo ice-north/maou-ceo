@@ -376,3 +376,14 @@ html, body, * { scrollbar-width: none; }
 .sizeChoices .choiceGroup { flex-wrap: nowrap; }
 .sizeChoices .choice { flex: 1 1 0; min-width: 0; }
 .hireRow { display: grid; gap: 6px; }
+.roomRating { display: grid; gap: 4px; padding: 8px 10px; background: #3a2f4a; border-radius: 8px; }
+.roomRating > p { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 0; }
+.roomRating > p span { font-size: 12px; color: #cdbfe0; }
+.roomRating > p b { font-size: 20px; color: #f0c75e; letter-spacing: 1px; }
+.roomRating > p b i { font-style: normal; color: #5d4c73; }
+.roomRating > p small { font-size: 12px; color: #f6efe0; }
+.roomRating ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.roomRating li { display: grid; grid-template-columns: 6.5em minmax(0, 1fr) 3.5em; align-items: center; gap: 6px; font-size: 12px; }
+.roomRating li b { text-align: right; font-size: 12px; }
+.roomRating meter { width: 100%; height: 10px; }
+.roomRatingTip { margin: 0; font-size: 13px; color: #fff1c2; }

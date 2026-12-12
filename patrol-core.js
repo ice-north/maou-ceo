@@ -14,7 +14,7 @@
     const rooms=order.map((cell,id)=>({id,cell,x:cell%N,y:Math.floor(cell/N),kind:grid[cell],dark:Boolean(lit)&&!lit[cell]}));
     const edges=[];for(const cell of order)for(const n of near(cell))if(idOf.get(n)>idOf.get(cell))edges.push([idOf.get(cell),idOf.get(n)]);
     const find=kind=>rooms.findIndex(r=>r.kind===kind);
-    return{cols,rows,rooms,edges,idOf,entrance:0,treasure:find("treasure"),boss:find("boss")};
+    return{cols,rows,rooms,edges,idOf,entrance:0,treasure:find("treasure"),treasures:rooms.filter(r=>r.kind==="treasure").map(r=>r.id),boss:find("boss")};
   }
 
   // input: {rooms, roomCols, roomRows, roomWidth, walk, garrison, monsterTotal, monsterLoss, bossName, bossLevel, actual}

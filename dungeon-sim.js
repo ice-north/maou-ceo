@@ -7,7 +7,7 @@
   const W=50,H=50,CELLS=W*H,MAX_STEPS=800;
   const HP_BASE=20,HP_PER_LEVEL=6,PINCH=0.3;
   const STRESS_BASE=26,JOY_BASE=10;
-  const DAMAGE=1.4,BOSS_MULTIPLIER=3,AMBUSH_CHANCE=0.1,TRAP_DAMAGE=0.12,FIND_TREASURE=0.6;
+  const DAMAGE=1.4,BOSS_MULTIPLIER=25,BOSS_BASE=3,BOSS_BEAT_HP=0.6,BOSS_BRAVE=0.1,AMBUSH_CHANCE=0.1,TRAP_DAMAGE=0.12,FIND_TREASURE=0.6;
   // ミミック：冒険者の力の6割の強さでおそいかかる。だまされるとストレス
   const MIMIC_POWER=0.6,MIMIC_STRESS=8;
   // 戦いの楽しさは手ごたえ（受けたダメージ）しだい。楽勝だとあまり楽しくない
@@ -28,20 +28,25 @@
     // 道のり（from から各マスまで）
     const distFrom=from=>{const dist=new Int32Array(CELLS).fill(-1);if(from<0)return dist;const q=[from];dist[from]=0;for(let k=0;k<q.length;k++)for(const n of nb[q[k]])if(dist[n]<0){dist[n]=dist[q[k]]+1;q.push(n);}return dist;};
     // from から、条件に合う一番近いマスまでの道（from は入れない）。なければ null
-    const pathTo=(from,goal)=>{const prev=new Int32Array(CELLS).fill(-2),q=[from];prev[from]=-1;
-      for(let k=0;k<q.length;k++){const c=q[k];if(c!==from&&goal(c)){const p=[];for(let i=c;i!==from;i=prev[i])p.push(i);return p.reverse();}for(const n of nb[c])if(prev[n]===-2){prev[n]=c;q.push(n);}}return null;};
+    // avoid：通らないマス（ボスをこわがる人はボスのマスを通らない）
+    const pathTo=(from,goal,avoid=-1)=>{const prev=new Int32Array(CELLS).fill(-2),q=[from];prev[from]=-1;
+      for(let k=0;k<q.length;k++){const c=q[k];if(c!==from&&goal(c)){const p=[];for(let i=c;i!==from;i=prev[i])p.push(i);return p.reverse();}for(const n of nb[c])if(prev[n]===-2&&n!==avoid){prev[n]=c;q.push(n);}}return null;};
     const route=(from,to)=>from===to?[from]:(()=>{const p=pathTo(from,c=>c===to);return p?[from,...p]:[];})();
     const entrance=g.indexOf("entrance"),fromEntrance=distFrom(entrance),reach=[];for(let i=0;i<CELLS;i++)if(fromEntrance[i]>=0)reach.push(i);
-    const t=g.indexOf("treasure"),treasure=t>=0&&fromEntrance[t]>=0?t:-1;
-    return{g,open,near,distFrom,pathTo,route,reach,entrance,treasure,toTreasure:treasure>=0?distFrom(treasure):null,lairs:reach.filter(i=>g[i]==="lair")};
+    // 宝箱はいくつでも置ける。toTreasure はいちばん近い宝箱までの道のり
+    const treasures=reach.filter(i=>g[i]==="treasure");let toTreasure=null;
+    if(treasures.length){toTreasure=new Int32Array(CELLS).fill(-1);const q=[...treasures];treasures.forEach(i=>{toTreasure[i]=0;});for(let k=0;k<q.length;k++)for(const n of nb[q[k]])if(toTreasure[n]<0){toTreasure[n]=toTreasure[q[k]]+1;q.push(n);}}
+    const b=g.indexOf("boss");return{g,open,near,distFrom,pathTo,route,reach,entrance,treasures,toTreasure,boss:b>=0&&fromEntrance[b]>=0?b:-1,lairs:reach.filter(i=>g[i]==="lair")};
   }
 
   function walkOne(map,input,random,id,shared){
     const level=Math.max(1,Math.round(input.level+(random()*3|0)-1)),hpMax=HP_BASE+level*HP_PER_LEVEL;
     const stressLimit=STRESS_BASE+level,goal=JOY_BASE+Math.round(level/2);
-    let hp=hpMax,stress=input.comfort.entranceStress,joy=0,cell=map.entrance,outcome=null,carried="";
+    let hp=hpMax,stress=input.comfort.entranceStress,joy=0,cell=map.entrance,outcome=null,carried="",sawChest=false;
     const visited=new Set([cell]),fought=new Set(),steps=[{cell,event:"enter",hp,stress,joy}];
     const pressure=level*10,toTreasure=map.toTreasure,deadEnds=new Set();let plan=[];
+    // ボスの部屋に入る勇気がある人は少ない。ほかの人はボスのマスに近づかない（ボスが倒されたあとは関係ない）
+    const brave=random()<BOSS_BRAVE,avoid=()=>brave||shared.bossDown?-1:map.boss;
     const lairPower=map.lairs.length?input.monsterPower/map.lairs.length:0;
     const fight=(power,opponent)=>{
       // ダメージはばらつきが大きい（たまに大けが）。弱い魔物でも運が悪いと倒れ、強い魔物でも運がよければ帰れる
@@ -51,14 +56,14 @@
     };
     for(let n=0;n<MAX_STEPS&&!outcome;n++){
       // 次のマス：まだ見ていない所。宝がありそうなら6割は宝の方へ。なければ、まだ見ていない所まで引き返す
-      const fresh=map.near(cell).filter(i=>!visited.has(i));
+      const fresh=map.near(cell).filter(i=>!visited.has(i)&&i!==avoid());
       let next;
       if(fresh.length){plan=[];
         if(toTreasure&&shared.chestLeft>0&&random()<0.6)next=fresh.reduce((a,b)=>toTreasure[b]<toTreasure[a]?b:a);
         else next=fresh[Math.floor(random()*fresh.length)];
       }else{
         // まだ見ていない一番近い所までの道。見る所がもうなければ帰る
-        if(!plan.length)plan=map.pathTo(cell,i=>!visited.has(i))||[];
+        if(!plan.length){const a=avoid();plan=map.pathTo(cell,i=>!visited.has(i)&&i!==a,a)||[];}
         if(!plan.length){outcome=joy>=goal?"satisfied":"bored";break;}
         // 行き止まり（細い通路のつきあたり）はがっかりする
         if(map.g[cell]==="path"&&map.near(cell).length<=1&&!deadEnds.has(cell)){deadEnds.add(cell);stress+=DEAD_END_STRESS;steps.push({cell,event:"deadEnd",hp,stress,joy});}
@@ -69,12 +74,18 @@
       const part=map.g[cell];
       steps.push({cell,event:"walk",hp,stress,joy});
       if(first&&part==="lair"&&!fought.has(cell)){fought.add(cell);if(!fight(lairPower,"lair")){outcome="defeated";break;}}
-      else if(first&&part==="boss"&&input.bossPower>0){if(!fight(input.bossPower*BOSS_MULTIPLIER,"boss")){outcome="defeated";break;}}
+      // ボスにたどり着く人はたまにしかいない。ボスを倒されると、その月はもう戦えない（このあとしばらくお休み）
+      else if(first&&part==="boss"&&input.bossPower>0&&!shared.bossDown){shared.bossReached++;if(!fight((input.bossPower+BOSS_BASE)*BOSS_MULTIPLIER,"boss")){outcome="defeated";break;}
+        // 体力をたっぷり残して勝てるほど強い冒険者だけがボスを倒す。そうでなければボスに追い返される
+        if(hp>=hpMax*BOSS_BEAT_HP)shared.bossDown=true;else{outcome="pinch";break;}}
       else if(first&&!map.lairs.length&&input.monsterPower>0&&["path","room","torch"].includes(part)&&random()<AMBUSH_CHANCE){if(!fight(input.monsterPower/3,"ambush")){outcome="defeated";break;}}
       else if(first&&part==="trap"){const damage=Math.round(hpMax*TRAP_DAMAGE*(0.5+random())*10)/10;if(damage>=hp){hp=0;steps.push({cell,event:"fall",opponent:"trap",hp,stress,joy,damage});outcome="defeated";break;}hp=Math.round((hp-damage)*10)/10;steps.push({cell,event:"trap",hp,stress,joy,damage});}
       else if(first&&part==="treasure"){
+        sawChest=true;
+        // 持ち帰れる宝は1人1つ。もう持っている人は、のぞくだけ
+        if(carried){}
         // 宝箱を見つけたら、入っている数に比例して中身が決まる
-        if(shared.chestLeft>0&&random()<FIND_TREASURE){
+        else if(shared.chestLeft>0&&random()<FIND_TREASURE){
           let r=random()*shared.chestLeft,id=null;for(const k of Object.keys(shared.chest)){r-=shared.chest[k];if(r<0){id=k;break;}}id??=Object.keys(shared.chest).find(k=>shared.chest[k]>0);
           const item=input.items[id];
           if(item.mimic){stress+=MIMIC_STRESS;if(!fight(pressure*MIMIC_POWER,"mimic")){outcome="defeated";break;}shared.chest[id]--;shared.chestLeft--;shared.mimicsBeaten++;}
@@ -84,7 +95,7 @@
       if(hp<hpMax*PINCH)outcome="pinch";
       else if(stress>=stressLimit)outcome="stressed";
       // 冒険者は宝さがしに来ている。宝箱を見るまでは、楽しくても帰らない
-      else if(joy>=goal&&(map.treasure<0||visited.has(map.treasure)))outcome="satisfied";
+      else if(joy>=goal&&(!map.treasures.length||sawChest))outcome="satisfied";
     }
     outcome??=joy>=goal?"satisfied":"bored";
     // 倒れた人が持っていた宝は、ダンジョンに残る（宝箱にもどる）
@@ -96,7 +107,7 @@
   // input: {rooms, cols, rows, comfort, visitors, level, monsterPower, bossPower, chest:{中身:数}, items:CompanyCore.chestItems, seed}
   function run(input){
     const map=grid(input),random=rng(typeof input.seed==="number"?input.seed:hashText(input.seed||"dungeon"));
-    const chest={...(input.chest||{})},shared={chest,chestLeft:Object.values(chest).reduce((n,v)=>n+v,0),wins:0,mimicsBeaten:0},adventurers=[];
+    const chest={...(input.chest||{})},shared={chest,chestLeft:Object.values(chest).reduce((n,v)=>n+v,0),wins:0,mimicsBeaten:0,bossReached:0,bossDown:false},adventurers=[];
     // 入口がない形には誰も入れない
     const visitors=map.entrance<0?0:Math.max(0,input.visitors|0);
     for(let i=0;i<visitors;i++)adventurers.push(walkOne(map,input,random,i,shared));
@@ -105,7 +116,7 @@
     const taken=Object.fromEntries(Object.keys(input.chest||{}).map(k=>[k,0]));adventurers.forEach(a=>{if(a.loot)taken[a.loot]++;});
     const treasureTaken=Object.values(taken).reduce((n,v)=>n+v,0);
     const avgStress=visitors?Math.round(adventurers.reduce((n,a)=>n+a.steps[a.steps.length-1].stress/a.stressLimit,0)/visitors*100):0;
-    return{adventurers,counts,visitors,treasureTaken,taken,chestLeft:chest,mimicsBeaten:shared.mimicsBeaten,mimicFalls:adventurers.filter(a=>a.steps.some(s=>s.event==="fall"&&s.opponent==="mimic")).length,wins:shared.wins,avgStress};
+    return{adventurers,counts,visitors,treasureTaken,taken,chestLeft:chest,mimicsBeaten:shared.mimicsBeaten,mimicFalls:adventurers.filter(a=>a.steps.some(s=>s.event==="fall"&&s.opponent==="mimic")).length,wins:shared.wins,avgStress,bossReached:shared.bossReached,bossDown:shared.bossDown};
   }
 
   // 満足度（0〜100）：生きて帰った人の気分の平均から、倒しすぎをひく

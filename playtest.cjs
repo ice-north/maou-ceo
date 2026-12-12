@@ -57,7 +57,10 @@ const assert = require('node:assert/strict');
     await openBuild();await click('#startBuildBtn');await worldClick(site);assert.equal(await ev('state.dungeons.length'),1);
     const firstId=await ev('state.dungeons[0].id');await click('#companyAdminBtn');await set('[data-assignment="'+hiredId+'"]',firstId+'|subBoss');await click('[data-admin="assign"][data-id="'+hiredId+'"]');assert.equal(await ev('state.dungeons[0].subBossId'),hiredId);await capture('playtest-roster.png');await click('[data-admin="close"]');
     await click('#closeDetailBtn');await click('.dungeonHit');assert.equal(await ev('document.getElementById("detailPanel").hidden'),false);
-    await click('#closeDetailBtn');await click('#guideAction');assert.equal(await ev('document.activeElement.id'),'prepare-monsters');
+    // 新しいダンジョンは真っ黒な方眼紙。案内から中を作る画面を開き、おてほんで掘る
+    const digTemplate=async()=>{assert.equal(await ev('document.getElementById("roomsModal").hidden'),false);await click('[data-rooms="template"]');assert.equal(await ev('CompanyCore.roomStats(roomsDungeon()).ok'),true);await click('[data-rooms="close"]');assert.equal(await ev('document.getElementById("roomsModal").hidden'),true);};
+    await click('#closeDetailBtn');await click('#guideAction');await digTemplate();
+    await click('#guideAction');assert.equal(await ev('document.activeElement.id'),'prepare-monsters');
     assert.ok(await ev(()=>{const b=document.querySelector('[data-manage="buy"]').getBoundingClientRect(),p=document.getElementById('detailPanel').getBoundingClientRect();return b.top>=p.top&&b.bottom<=p.bottom;}),'Buy button must be visible after guide');
     await click('#tab-results');assert.equal(await ev('document.getElementById("panel-results").hidden'),false);await click('#tab-prepare');
     assert.equal(await ev('document.querySelectorAll(".strengthRow meter").length'),2);
@@ -91,6 +94,8 @@ const assert = require('node:assert/strict');
       if(month>1){
         if(month===9){
           const materialShortage=await ev('Math.max(0,120-state.material)');if(materialShortage){await click('#resourceShop');await set('#materialQuantity',materialShortage);await click('[data-company="materials"]');await click('#closeCompanyModal');}
+          // ボスが倒されて休業した月があると現金が少ないことがある。研究の前に魂を売っておく
+          if(await ev('state.maka<demonTrainingCost()')){await sellAll();if(await ev('!document.getElementById("companyModal").hidden'))await click('#closeCompanyModal');}
           await click('[data-drawer="research"]');await click('[data-research="demon"]');await click('[data-research="level"]');assert.equal(await ev('state.research.monsterTypes'),1);assert.equal(await ev('state.research.monsterLevel'),2);await click('[data-drawer="research"]');
           await click('#companyAdminBtn');await click('[data-admin-page="facilities"]');await set('#expandSize-'+firstId,2);await click('[data-admin="expand"][data-id="'+firstId+'"]');assert.equal(await ev('state.dungeons[0].size'),2);await capture('playtest-facilities.png');await click('[data-admin="close"]');
           await click('#companyAdminBtn');const secondId=await ev('state.dungeons[1].id'),previousBoss=await ev('state.dungeons[1].bossId');await set('[data-assignment="'+hiredId+'"]',secondId+'|boss');await click('[data-admin="assign"][data-id="'+hiredId+'"]');assert.equal(await ev('state.dungeons[1].bossId'),hiredId);if(previousBoss)assert.equal(await ev(id=>CompanyCore.assignment(state,id),previousBoss),null);await click('[data-admin="close"]');
@@ -113,12 +118,13 @@ const assert = require('node:assert/strict');
         }
         if(month===4){
           const second=await visibleSite();assert.ok(second,'Second visible site');
-          const missing=await ev('Math.max(0,110-state.material)');
+          const missing=await ev('Math.max(0,110+CompanyCore.TEMPLATE_COST-state.material)');
           if(missing){await click('#resourceShop');await set('#materialQuantity',missing);await click('[data-company="materials"]');await click('#closeCompanyModal');}
           // 地図によっては建てられない候補もあるので、次の候補も試す
           for(let k=0;k<6&&await ev('state.dungeons.length')<2;k++){const spot=k?await visibleSite(k):second;if(!spot)break;await openBuild();if(!await ev('state.build.armed'))await click('#startBuildBtn');await worldClick(spot);}
           assert.equal(await ev('state.dungeons.length'),2);if(await ev('state.build.armed'))await click('#cancelBuild');await click('#closeDetailBtn');
           const secondBossTarget=await ev('state.dungeons[1].id');await click('#companyAdminBtn');await click('[data-admin="hire"]');const employee=await ev('state.people.at(-1).id');await set('[data-assignment="'+employee+'"]',secondBossTarget+'|boss');await click('[data-admin="assign"][data-id="'+employee+'"]');await click('[data-admin="close"]');
+          await ev(id=>{state.selected={type:'dungeon',id};render();},secondBossTarget);await click('[data-manage="rooms"]');await digTemplate();await click('#closeDetailBtn');
         }
         const ids=await ev('state.dungeons.map(d=>d.id)');
         await closeDrawers();

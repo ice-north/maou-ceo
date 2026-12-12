@@ -16,7 +16,7 @@ const storage = new Map();
 const context = vm.createContext({console,localStorage:{getItem:k=>storage.get(k) || null,setItem:(k,v)=>storage.set(k,v)}});
 vm.runInContext([core,storageSource,sim,ui,icons,game,experience,patrolCore,patrolView,roomsView,management].join('\n'),context);
 const run = code => vm.runInContext(code,context);
-run(`render=()=>{}; function reset(){state=initialState(4);prepareCompany();} function fixture(id='d1'){const boss={id:'person-'+(state.nextId++),name:'boss',race:'鬼族',level:1,xp:0,injury:0,absence:0,wage:1};state.people.push(boss);const d=newDungeon({id,name:id,x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,investedMaterials:100,garrison:{'slime:lv1':22},bossId:boss.id,chest:{...CompanyCore.emptyChest(),coins:20},operatingMonths:1,awareness:70});d.bossState=boss;return d;} reset(); function souls(c){state.soulLots=CompanyCore.soulTypes.map(t=>({id:t.id,quality:t.quality,count:c[t.id]||0}));state.saleDraft={};syncSouls();}`);
+run(`render=()=>{}; function reset(){state=initialState(4);prepareCompany();} function fixture(id='d1'){const boss={id:'person-'+(state.nextId++),name:'boss',race:'鬼族',level:1,xp:0,injury:0,absence:0,wage:1};state.people.push(boss);const d=newDungeon({id,name:id,x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,investedMaterials:100,garrison:{'slime:lv1':22},bossId:boss.id,chest:{...CompanyCore.emptyChest(),coins:20},operatingMonths:1,awareness:70,rooms:CompanyCore.defaultRooms()});d.bossState=boss;return d;} reset(); function souls(c){state.soulLots=CompanyCore.soulTypes.map(t=>({id:t.id,quality:t.quality,count:c[t.id]||0}));state.saleDraft={};syncSouls();}`);
 const results=[];
 function test(name,fn){fn();results.push(name);}
 test('invalid save leaves live state untouched',()=>{
@@ -344,5 +344,20 @@ test('every icon used by the screen exists and renders as hidden-from-readers SV
   const html=fs.readFileSync('index.html','utf8');const names=[...html.matchAll(/data-icon="([a-zA-Z]+)"/g)].map(m=>m[1]);
   for(const n of ['calendar','coin','material','monster','crown','soul','target','shop','debt','hourglass','mute',...names])assert.ok(run(`uiIcon('${n}')`).includes('<svg'),n);
   assert.equal(run("uiIcon('nothing')"),'');assert.ok(run("uiIcon('coin')").includes('aria-hidden'));
+});
+test('a new dungeon starts as black paper and the guide asks to dig it',()=>{
+  run(`reset();globalThis.fresh=newDungeon({id:'n',name:'n',x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,investedMaterials:100});`);
+  assert.equal(run('fresh.rooms.some(Boolean)'),false);assert.equal(run('fresh.rooms.length'),2500);
+  run(`const b={id:'person-'+(state.nextId++),name:'b',race:'鬼族',level:1,xp:0,injury:0,absence:0,wage:1};state.people.push(b);fresh.bossId=b.id;fresh.garrison={'slime:lv1':5};fresh.chest.coins=5;state.dungeons=[fresh];prepareCompany();`);
+  assert.equal(run('validCompany(state)'),true);assert.equal(run('nextCompanyTask().action'),'rooms');assert.equal(run('forecastMonth(state.dungeons[0]).visitors'),0);
+});
+test('an adventurer beating the boss closes the dungeon for two months',()=>{
+  run(`reset();state.dungeons=[fixture()];prepareCompany();globalThis.realRun=DungeonSim.run;DungeonSim.run=i=>({...realRun(i),bossDown:true});globalThis.r1=operatingMonth(state.dungeons[0],mulberry32(3));DungeonSim.run=realRun;`);
+  assert.ok(run('r1.visitors')>0);assert.equal(run('r1.bossDown'),1);assert.ok(run('r1.reason').includes('ボスを倒した'));assert.equal(run('state.dungeons[0].bossState.injury'),2);
+  assert.equal(run('operatingMonth(state.dungeons[0],mulberry32(4)).visitors'),0);assert.equal(run('operatingMonth(state.dungeons[0],mulberry32(5)).visitors'),0);assert.ok(run('operatingMonth(state.dungeons[0],mulberry32(6)).visitors')>0);
+});
+test('a better layout rating brings more visitors',()=>{
+  run(`reset();state.dungeons=[fixture()];prepareCompany();globalThis.v1=forecastMonth(state.dungeons[0]).visitors;const g=state.dungeons[0].rooms;for(const [x,y] of [[9,6],[9,12],[4,13],[14,6]])g[y*50+x]='torch';g[8*50+13]='treasure';g[8*50+7]='treasure';globalThis.v2=forecastMonth(state.dungeons[0]).visitors;`);
+  assert.ok(run('v2')>run('v1'),`${run('v1')} -> ${run('v2')}`);
 });
 console.log(JSON.stringify({passed:results.length,checks:results},null,2));
