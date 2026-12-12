@@ -194,7 +194,7 @@ function generateMap(seed) {
     const p = { x: 80 + rng() * (WORLD_W - 160), y: 80 + rng() * (WORLD_H - 160) };
     if (!cityLands.some((land) => isLand(p, [land]))) continue;
     const near = Math.min(...cities.map((c) => distance(c, p)));
-    if (near < 130 || near > 330) continue;
+    if (near < 80 || near > 220) continue;
     if (ruins.some((r) => distance(r, p) < 260) || resources.some((r) => distance(r, p) < 40)) continue;
     ruins.push({ id: `ruin-${ruins.length + 1}`, name: RUIN_NAMES[ruins.length], x: Math.round(p.x), y: Math.round(p.y), size: rng() < 0.35 ? 2 : 1 });
   }
