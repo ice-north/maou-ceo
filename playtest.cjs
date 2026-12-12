@@ -107,7 +107,7 @@ const assert = require('node:assert/strict');
           await click('#companyAdminBtn');await click('[data-admin-page="facilities"]');await click('[data-admin="move"][data-id="'+firstId+'"]');
           let relocated=false;for(let i=0;i<30;i++){const candidate=await visibleSite(i);if(!candidate)break;const cursor=await screenPoint(candidate);await send('Input.dispatchMouseEvent',{type:'mouseMoved',...cursor});const hint=await ev('document.getElementById("tooltip").textContent');const quote=hint.match(/必要な素材\s+(\d+)/);if(hint.includes('つながる街')&&quote&&Number(quote[1])<=await ev('state.material')){await worldClick(candidate);relocated=true;break;}}
           assert.ok(relocated,'A reachable relocation site must be available');assert.equal(await ev('state.dungeons[0].bossId'),beforeMove.boss);assert.equal(await ev('totalGarrison(state.dungeons[0])'),beforeMove.monsters);assert.equal(await ev('CompanyCore.chestCount(state.dungeons[0])'),beforeMove.treasure);await click('#closeDetailBtn');
-          const factoryReserve=await ev('Math.max(0,50-state.material)');if(factoryReserve){await click('#resourceShop');await set('#materialQuantity',factoryReserve);await click('[data-company="materials"]');await click('#closeCompanyModal');}
+          await topUp(60);
           await openBuild();await click('#buildTypeMine');await openBuild();await click('#startBuildBtn');await worldClick(beforeMove);assert.equal(await ev('state.mines.length'),2);const temporaryMine=await ev('state.mines.at(-1).id');await click('#closeDetailBtn');await click('#companyAdminBtn');await click('[data-admin-page="facilities"]');await click('[data-admin="demolish"][data-id="'+temporaryMine+'"]');assert.equal(await ev('state.mines.length'),1);await click('[data-admin="close"]');await openBuild();await click('#buildTypeDungeon');
         }
         if(month===2){
@@ -124,10 +124,13 @@ const assert = require('node:assert/strict');
           const staff=await ev('state.people.length');if(await ev('state.maka<CompanyCore.candidates[0].cost'))await sellAll();if(await ev('!document.getElementById("companyModal").hidden'))await click('#closeCompanyModal');await click('#companyAdminBtn');await click('[data-admin="hire"]');assert.equal(await ev('state.people.length'),staff+1,'hire a new boss');const employee=await ev('state.people.at(-1).id');await click('[data-admin="close"]');
           // 建てる素材と、中を作る「おてほん」の素材をそろえておく（足りなければ魂を売ってお金を作る）
           // 地図によっては建てられない候補もあるので、次の候補も試す
+          // 2つ目は地図の廃墟を直して使う（安く、中の形もできている）。使える廃墟がなければ洞くつを掘る
+          const ruin=await ev(()=>{const near=[...state.dungeons,...state.mines,...state.map.cities];return state.map.ruins.find(r=>!state.dungeons.some(d=>d.ruinId===r.id)&&cityAccess(r.x,r.y)&&near.every(f=>distance(f,r)>=55)&&window.__playtestFree(r))||null;});
+          if(ruin){await openBuild();await click('#sizeChoices [data-choice-value="ruin"]');assert.equal(await ev('state.build.kind'),'ruin');await topUp(await ev(r=>buildCostAt(r.x,r.y),ruin));await openBuild();await click('#startBuildBtn');await worldClick(ruin);assert.equal(await ev('state.dungeons.length'),2);assert.equal(await ev('state.dungeons[1].kind'),'ruin');assert.equal(await ev('CompanyCore.roomStats(state.dungeons[1]).ok'),true);if(await ev('state.build.armed'))await click('#cancelBuild');await openBuild();await click('#sizeChoices [data-choice-value="cave"]');}
           for(let k=0;k<6&&await ev('state.dungeons.length')<2;k++){const spot=k?await visibleSite(k):second;if(!spot)break;await topUp(await ev(p=>buildCostAt(p.x,p.y)+CompanyCore.TEMPLATE_COST,spot));await openBuild();if(!await ev('state.build.armed'))await click('#startBuildBtn');await worldClick(spot);}
           assert.equal(await ev('state.dungeons.length'),2);if(await ev('state.build.armed'))await click('#cancelBuild');await click('#closeDetailBtn');
           const secondBossTarget=await ev('state.dungeons[1].id');await click('#companyAdminBtn');await set('[data-assignment="'+employee+'"]',secondBossTarget+'|boss');await click('[data-admin="assign"][data-id="'+employee+'"]');await click('[data-admin="close"]');
-          await ev(id=>{state.selected={type:'dungeon',id};render();},secondBossTarget);await click('[data-manage="rooms"]');await digTemplate();await click('#closeDetailBtn');
+          if(await ev('state.dungeons[1].kind')!=='ruin'){await ev(id=>{state.selected={type:'dungeon',id};render();},secondBossTarget);await click('[data-manage="rooms"]');await digTemplate();await click('#closeDetailBtn');}
         }
         const ids=await ev('state.dungeons.map(d=>d.id)');
         await closeDrawers();
