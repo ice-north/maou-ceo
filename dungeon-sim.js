@@ -12,7 +12,7 @@
   const MIMIC_POWER=0.6,MIMIC_STRESS=8;
   // 戦いの楽しさは手ごたえ（受けたダメージ）しだい。楽勝だとあまり楽しくない
   // 新しいマスを見る楽しさ：広い部屋は少し、細い通路はほんの少し
-  const JOY_NEW_PATH=0.06,JOY_NEW_ROOM=0.15,JOY_WIN_MAX=5,DEAD_END_STRESS=2,EMPTY_CHEST_STRESS=3;
+  const JOY_NEW_PATH=0.08,JOY_NEW_ROOM=0.22,JOY_WIN_MAX=5,DEAD_END_STRESS=2,EMPTY_CHEST_STRESS=3;
   const OUTCOMES=["satisfied","pinch","stressed","bored","defeated"];
   const LABELS={satisfied:"満足して帰った",pinch:"ピンチで逃げ帰った",stressed:"ストレスで帰った",bored:"ものたりなくて帰った",defeated:"倒れた（魂になった）"};
 
