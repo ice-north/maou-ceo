@@ -216,6 +216,37 @@ button {
   stroke: none;
 }
 
+/* ななめ見下ろしの地図：陸のふちのがけ、陸の明るさ、立っているものの影 */
+.landCliff {
+  fill: #5b4a33;
+  stroke: #3a2f20;
+  stroke-width: 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.landShade {
+  fill: url(#landLight);
+  pointer-events: none;
+}
+
+.spriteShadow {
+  fill: rgba(10, 14, 8, 0.32);
+  pointer-events: none;
+}
+
+.standing {
+  pointer-events: none;
+}
+
+.mountainLit { fill: #a59a7b; stroke: #463e30; stroke-width: 1.4; stroke-linejoin: round; }
+.mountainDark { fill: #6f654e; stroke: #463e30; stroke-width: 1.4; stroke-linejoin: round; }
+.mountainSnow { fill: #f4f1e6; }
+.tree .treeShade { fill: #1b4a2b; stroke: none; }
+.cityRoof { fill: #b5523b; stroke: #22190d; stroke-width: 1.6; stroke-linejoin: round; pointer-events: none; }
+.city.capital .cityRoof { fill: #c9402e; }
+.city rect.cityDoor { fill: #3a2a18; stroke: none; pointer-events: none; }
+.mineRoof { fill: #8a6b3a; stroke: #f0d386; stroke-width: 1.6; stroke-linejoin: round; pointer-events: none; }
+
 .terrainLayer,
 .populationLayer,
 .routeLayer {

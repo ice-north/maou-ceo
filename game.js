@@ -3,6 +3,10 @@
 const WORLD_W = 2400;
 const WORLD_H = 1400;
 const SVG_NS = "http://www.w3.org/2000/svg";
+// 世界地図は「ななめ上から見下ろす」形で描く。地面は縦を TILT 倍につぶし、山・木・街・ダンジョンは立てて描く。
+// 陸のふちには CLIFF の厚み（がけ）をつける。保存する座標（x,y）は真上から見た世界の座標のまま
+const TILT = 0.62, CLIFF = 24, MAP_H = Math.round(WORLD_H * TILT + CLIFF + 30);
+function screenY(y) { return y * TILT; }
 
 const RUIN_NAMES = ["古い砦", "忘れられた塔", "石の神殿"];
 const TERRAIN = {
@@ -520,34 +524,42 @@ function svgEl(name, attrs = {}, children = []) {
 let renderedWorld=null;
 function renderMap() {
   if(renderedWorld===state.map&&els.map.querySelector("svg")) {
-    const layer=document.getElementById("facilityLayer");layer.replaceChildren(renderDungeonRoutes());
-    state.map.ruins.forEach(r=>{if(!state.dungeons.some(d=>d.ruinId===r.id))layer.appendChild(renderRuin(r));});state.mines.forEach(m=>layer.appendChild(renderMine(m)));state.dungeons.forEach(d=>layer.appendChild(renderDungeon(d)));
+    document.getElementById("routeHolder")?.replaceChildren(renderDungeonRoutes());const layer=document.getElementById("facilityLayer");layer.replaceChildren();
+    renderFacilities(layer);
     els.map.classList.toggle("building",state.build.armed);applyMapTransform();return;
   }
-  const svg = svgEl("svg", { class: "worldMap", viewBox: `0 0 ${WORLD_W} ${WORLD_H}` });
+  const svg = svgEl("svg", { class: "worldMap", viewBox: `0 0 ${WORLD_W} ${MAP_H}` });
   svg.innerHTML = `
     <defs>
       <filter id="populationBlur"><feGaussianBlur stdDeviation="18" /></filter>
       <marker id="routeArrow" markerWidth="14" markerHeight="12" viewBox="0 0 8 6" refX="8" refY="3" orient="auto" markerUnits="userSpaceOnUse">
         <path d="M0 0 L8 3 L0 6 Z" fill="#ffd17a"></path>
       </marker>
+      <linearGradient id="seaDepth" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b4a63"></stop><stop offset="1" stop-color="#2b6f8c"></stop></linearGradient>
+      <linearGradient id="landLight" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.10"></stop><stop offset="1" stop-color="#000000" stop-opacity="0.10"></stop></linearGradient>
     </defs>
-    <rect class="sea" width="${WORLD_W}" height="${WORLD_H}" />
+    <rect class="sea" width="${WORLD_W}" height="${MAP_H}" fill="url(#seaDepth)" />
   `;
   const viewport = svgEl("g", {
     id: "mapViewport",
     transform: `translate(${state.view.x} ${state.view.y}) scale(${state.view.scale})`,
   });
 
-  state.map.lands.forEach((land) => viewport.appendChild(svgEl("path", { class: "land", d: polygonPath(land) })));
-  viewport.appendChild(renderPopulationLayer());
-  viewport.appendChild(renderTerrainLayer());
+  // 地面（縦をつぶす）：がけ → 陸 → 人の多さ → 湿地・海辺 → 冒険者の道
+  const ground = svgEl("g", { id: "groundLayer", transform: `scale(1 ${TILT})` });
+  state.map.lands.forEach((land) => ground.appendChild(svgEl("path", { class: "landCliff", d: polygonPath(land), transform: `translate(0 ${CLIFF / TILT})` })));
+  state.map.lands.forEach((land) => ground.appendChild(svgEl("path", { class: "land", d: polygonPath(land) })));
+  state.map.lands.forEach((land) => ground.appendChild(svgEl("path", { class: "landShade", d: polygonPath(land) })));
+  ground.appendChild(renderPopulationLayer());
+  ground.appendChild(renderTerrainLayer(false));
+  const routes = svgEl("g", { id: "routeHolder" });routes.appendChild(renderDungeonRoutes());ground.appendChild(routes);
+  viewport.appendChild(ground);
+  // 立っているもの（ななめの位置に立てて描く）
+  viewport.appendChild(renderTerrainLayer(true));
   state.map.resources.forEach((resource) => viewport.appendChild(renderResource(resource)));
   state.map.cities.forEach((city) => viewport.appendChild(renderCity(city)));
-  const facilities=svgEl("g",{id:"facilityLayer"});facilities.appendChild(renderDungeonRoutes());
-  state.map.ruins.forEach((r) => { if (!state.dungeons.some((d) => d.ruinId === r.id)) facilities.appendChild(renderRuin(r)); });
-  state.mines.forEach((mine) => facilities.appendChild(renderMine(mine)));
-  state.dungeons.forEach((dungeon) => facilities.appendChild(renderDungeon(dungeon)));
+  const facilities=svgEl("g",{id:"facilityLayer"});
+  renderFacilities(facilities);
   viewport.appendChild(facilities);
 
   svg.appendChild(viewport);
@@ -555,6 +567,16 @@ function renderMap() {
   els.map.appendChild(svg);
   els.map.classList.toggle("building", state.build.armed);
   renderedWorld=state.map;applyMapTransform();
+}
+
+// 廃墟・工場・ダンジョンを、奥（上）から手前（下）の順に描く（手前のものが前に重なる）
+function renderFacilities(layer) {
+  const items = [
+    ...state.map.ruins.filter((r) => !state.dungeons.some((d) => d.ruinId === r.id)).map((r) => ({ y: r.y, el: () => renderRuin(r) })),
+    ...state.mines.map((m) => ({ y: m.y, el: () => renderMine(m) })),
+    ...state.dungeons.map((d) => ({ y: d.y, el: () => renderDungeon(d) })),
+  ];
+  items.sort((a, b) => a.y - b.y).forEach((item) => layer.appendChild(item.el()));
 }
 
 function renderDungeonRoutes() {
@@ -584,36 +606,53 @@ function renderPopulationLayer() {
   return layer;
 }
 
-function renderTerrainLayer() {
-  const layer = svgEl("g", { class: "terrainLayer" });
-  state.map.terrainMarks.forEach((mark) => {
+// 地形のしるし。upright=false は地面に寝ているもの（湿地・海辺。縦をつぶした地面の中で描く）、
+// upright=true は立っているもの（山・木。ななめの位置に立てて、奥から手前の順に描く）
+function renderTerrainLayer(upright) {
+  const layer = svgEl("g", { class: upright ? "terrainLayer standing" : "terrainLayer" });
+  const marks = state.map.terrainMarks.filter((m) => (m.terrain === "mountain" || m.terrain === "forest") === upright);
+  [...marks].sort((a, b) => a.y - b.y).forEach((mark) => {
+    const x = mark.x, k = mark.scale;
     if (mark.terrain === "mountain") {
-      layer.appendChild(svgEl("path", { class: "mountain", d: `M${mark.x - 10 * mark.scale} ${mark.y + 9 * mark.scale} L${mark.x} ${mark.y - 12 * mark.scale} L${mark.x + 12 * mark.scale} ${mark.y + 9 * mark.scale} Z` }));
+      const y = screenY(mark.y), w = 15 * k, h = 24 * k, g = svgEl("g", { class: "mountain3d" });
+      g.appendChild(svgEl("ellipse", { class: "spriteShadow", cx: x + 4 * k, cy: y + 2, rx: w * 1.05, ry: w * 0.32 }));
+      g.appendChild(svgEl("path", { class: "mountainLit", d: `M${x - w} ${y} L${x} ${y - h} L${x + 2 * k} ${y} Z` }));
+      g.appendChild(svgEl("path", { class: "mountainDark", d: `M${x} ${y - h} L${x + w} ${y} L${x + 2 * k} ${y} Z` }));
+      g.appendChild(svgEl("path", { class: "mountainSnow", d: `M${x - w * 0.3} ${y - h * 0.7} L${x} ${y - h} L${x + w * 0.3} ${y - h * 0.7} L${x + w * 0.08} ${y - h * 0.62} L${x - w * 0.1} ${y - h * 0.72} Z` }));
+      layer.appendChild(g);
     } else if (mark.terrain === "forest") {
-      const g = svgEl("g", { class: "tree" });
-      g.appendChild(svgEl("path", { d: `M${mark.x} ${mark.y - 12 * mark.scale} L${mark.x - 10 * mark.scale} ${mark.y + 5 * mark.scale} H${mark.x + 10 * mark.scale} Z` }));
-      g.appendChild(svgEl("line", { x1: mark.x, y1: mark.y + 4 * mark.scale, x2: mark.x, y2: mark.y + 13 * mark.scale }));
+      const y = screenY(mark.y), g = svgEl("g", { class: "tree" });
+      g.appendChild(svgEl("ellipse", { class: "spriteShadow", cx: x + 3 * k, cy: y + 1, rx: 9 * k, ry: 3 * k }));
+      g.appendChild(svgEl("line", { x1: x, y1: y, x2: x, y2: y - 6 * k }));
+      g.appendChild(svgEl("path", { d: `M${x} ${y - 24 * k} L${x - 9 * k} ${y - 5 * k} H${x + 9 * k} Z` }));
+      g.appendChild(svgEl("path", { class: "treeShade", d: `M${x} ${y - 24 * k} L${x + 9 * k} ${y - 5 * k} H${x + 2 * k} Z` }));
       layer.appendChild(g);
     } else if (mark.terrain === "swamp") {
-      layer.appendChild(svgEl("path", { class: "swamp", d: `M${mark.x - 13} ${mark.y} C${mark.x - 5} ${mark.y - 8}, ${mark.x + 5} ${mark.y + 8}, ${mark.x + 13} ${mark.y}` }));
+      layer.appendChild(svgEl("path", { class: "swamp", d: `M${x - 13} ${mark.y} C${x - 5} ${mark.y - 8}, ${x + 5} ${mark.y + 8}, ${x + 13} ${mark.y}` }));
     } else if (mark.terrain === "coast") {
-      layer.appendChild(svgEl("path", { class: "coast", d: `M${mark.x - 12} ${mark.y} C${mark.x - 5} ${mark.y + 6}, ${mark.x + 5} ${mark.y - 6}, ${mark.x + 12} ${mark.y}` }));
+      layer.appendChild(svgEl("path", { class: "coast", d: `M${x - 12} ${mark.y} C${x - 5} ${mark.y + 6}, ${x + 5} ${mark.y - 6}, ${x + 12} ${mark.y}` }));
     }
   });
   return layer;
 }
 
+// 街：小さな家（正面の壁・屋根）。rect は前と同じく街をえらぶ所
 function renderCity(city) {
+  const x = city.x, y = screenY(city.y), w = city.capital ? 15 : 12;
   const g = svgEl("g", { class: `city ${city.capital ? "capital" : ""}`, "data-kind": "city", "data-id": city.id });
-  g.appendChild(svgEl("rect", { x: city.x - 11, y: city.y - 11, width: 22, height: 22, rx: 3 }));
-  const text = svgEl("text", { x: city.x + 16, y: city.y + 6 });
+  g.appendChild(svgEl("ellipse", { class: "spriteShadow", cx: x + 3, cy: y + 2, rx: w + 5, ry: 5 }));
+  g.appendChild(svgEl("rect", { x: x - w / 2 - 4, y: y - w, width: w + 8, height: w, rx: 1 }));
+  g.appendChild(svgEl("path", { class: "cityRoof", d: `M${x - w / 2 - 7} ${y - w} L${x} ${y - w * 1.9} L${x + w / 2 + 7} ${y - w} Z` }));
+  g.appendChild(svgEl("rect", { class: "cityDoor", x: x - 2.5, y: y - 6, width: 5, height: 6 }));
+  const text = svgEl("text", { x: x + w / 2 + 12, y: y - 2 });
   text.textContent = city.name;
   g.appendChild(text);
   return g;
 }
 
 function renderResource(resource) {
-  const g = svgEl("g", { class: `resourceIcon ${resource.type}`, transform: `translate(${resource.x} ${resource.y})` });
+  const g = svgEl("g", { class: `resourceIcon ${resource.type}`, transform: `translate(${resource.x} ${screenY(resource.y) - 9})` });
+  g.appendChild(svgEl("ellipse", { class: "spriteShadow", cx: 2, cy: 10, rx: 10, ry: 3.5 }));
   if (resource.type === "ore") {
     g.appendChild(svgEl("path", { d: "M0 -10 L11 -2 L7 11 L-8 10 L-12 -3 Z" }));
   } else {
@@ -628,9 +667,11 @@ function towerPath(x, y) { return `M${x - 14} ${y + 17} L${x - 14} ${y - 14} L${
 function ruinPath(x, y) { return `M${x - 22} ${y + 15} L${x - 22} ${y - 6} L${x - 16} ${y - 10} L${x - 12} ${y - 2} L${x - 6} ${y - 16} L${x + 2} ${y - 8} L${x + 8} ${y - 20} L${x + 14} ${y - 12} L${x + 22} ${y - 4} L${x + 22} ${y + 15} Z`; }
 function renderDungeon(dungeon) {
   const g = svgEl("g", { class: `facilityMarker kind-${dungeon.kind}`, "data-kind": "dungeon", "data-id": dungeon.id });
-  const x = dungeon.x, y = dungeon.y;
+  // 足もと（地面の点）から少し上に立てて描く。光の輪は地面に寝た楕円
+  const x = dungeon.x, ground = screenY(dungeon.y), y = ground - 15;
   g.appendChild(svgEl("circle", { class: "dungeonHit", cx: x, cy: y, r: 42 }));
-  g.appendChild(svgEl("circle", { class: "dungeonHalo", cx: x, cy: y, r: 26 }));
+  g.appendChild(svgEl("ellipse", { class: "dungeonHalo", cx: x, cy: ground, rx: 30, ry: 30 * TILT }));
+  g.appendChild(svgEl("ellipse", { class: "spriteShadow", cx: x + 5, cy: ground + 1, rx: 24, ry: 7 }));
   if (dungeon.kind === "tower") g.appendChild(svgEl("path", { class: "cave towerBody", d: towerPath(x, y) }));
   else if (dungeon.kind === "ruin") g.appendChild(svgEl("path", { class: "cave ruinBody", d: ruinPath(x, y) }));
   else g.appendChild(svgEl("path", { class: "cave", d: `M${x - 25} ${y + 17} Q${x} ${y - 30} ${x + 25} ${y + 17} Z` }));
@@ -639,16 +680,22 @@ function renderDungeon(dungeon) {
 }
 // まだ使っていない廃墟（灰色）。建設で「廃墟を使う」をえらぶと、ここを直してダンジョンにできる
 function renderRuin(ruin) {
-  const g = svgEl("g", { class: "ruinMark", "data-ruin": ruin.id });
-  g.appendChild(svgEl("path", { d: ruinPath(ruin.x, ruin.y) }));
-  const text = svgEl("text", { x: ruin.x, y: ruin.y + 32 });
+  const g = svgEl("g", { class: "ruinMark", "data-ruin": ruin.id }), ground = screenY(ruin.y);
+  g.appendChild(svgEl("ellipse", { class: "spriteShadow", cx: ruin.x + 5, cy: ground + 1, rx: 24, ry: 7 }));
+  g.appendChild(svgEl("path", { d: ruinPath(ruin.x, ground - 14) }));
+  const text = svgEl("text", { x: ruin.x, y: ground + 22 });
   text.textContent = `${ruin.name}（廃墟）`;
   g.appendChild(text);
   return g;
 }
 
+// 素材の工場：小屋と、上の三角の屋根（rect が工場をえらぶ所）
 function renderMine(mine) {
-  return svgEl("rect", { class: "mineMark", "data-kind": "mine", "data-id": mine.id, x: mine.x - 10, y: mine.y - 10, width: 20, height: 20, rx: 3 });
+  const x = mine.x, y = screenY(mine.y), g = svgEl("g", { class: "mineGroup" });
+  g.appendChild(svgEl("ellipse", { class: "spriteShadow", cx: x + 3, cy: y + 1, rx: 15, ry: 4.5 }));
+  g.appendChild(svgEl("rect", { class: "mineMark", "data-kind": "mine", "data-id": mine.id, x: x - 10, y: y - 16, width: 20, height: 16, rx: 2 }));
+  g.appendChild(svgEl("path", { class: "mineRoof", d: `M${x - 13} ${y - 16} L${x} ${y - 25} L${x + 13} ${y - 16} Z` }));
+  return g;
 }
 
 function renderBuildPanel() {
@@ -776,21 +823,18 @@ function findSelected() {
   return null;
 }
 
+// クリックした所にいちばん近い施設・街。絵は足もとから上に立てて描くので、
+// 見た目の位置（ななめの画面の上での絵の中心）どうしの距離でくらべる
 function nearestClickableFacility(point) {
   if (!point) return null;
-  const dungeon = state.dungeons.reduce((best, item) => {
-    const d = Math.hypot(item.x - point.x, item.y - point.y);
-    return !best || d < best.d ? { type: "dungeon", id: item.id, d } : best;
-  }, null);
-  const mine = state.mines.reduce((best, item) => {
-    const d = Math.hypot(item.x - point.x, item.y - point.y);
-    return !best || d < best.d ? { type: "mine", id: item.id, d } : best;
-  }, dungeon);
-  const city = state.map.cities.reduce((best, item) => {
-    const d = Math.hypot(item.x - point.x, item.y - point.y);
-    return !best || d < best.d ? { type: "city", id: item.id, d } : best;
-  }, mine);
-  return city && city.d <= Math.max(48,22/mapPixelsPerWorld()) ? { type: city.type, id: city.id } : null;
+  const px = point.x, py = screenY(point.y);
+  const items = [
+    ...state.dungeons.map((d) => ({ type: "dungeon", id: d.id, x: d.x, y: screenY(d.y) - 15 })),
+    ...state.mines.map((m) => ({ type: "mine", id: m.id, x: m.x, y: screenY(m.y) - 10 })),
+    ...state.map.cities.map((c) => ({ type: "city", id: c.id, x: c.x, y: screenY(c.y) - 8 })),
+  ];
+  const best = items.reduce((b, item) => { const d = Math.hypot(item.x - px, item.y - py); return !b || d < b.d ? { ...item, d } : b; }, null);
+  return best && best.d <= Math.max(48, 22 / mapPixelsPerWorld()) ? { type: best.type, id: best.id } : null;
 }
 
 function mapPoint(event) {
@@ -802,7 +846,7 @@ function mapPoint(event) {
   const transformed = point.matrixTransform(svg.getScreenCTM().inverse());
   return {
     x: (transformed.x - state.view.x) / state.view.scale,
-    y: (transformed.y - state.view.y) / state.view.scale,
+    y: (transformed.y - state.view.y) / state.view.scale / TILT,
   };
 }
 

@@ -25,7 +25,7 @@ const assert = require('node:assert/strict');
     const mouse=async p=>{await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...p});await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...p});};
     const click=async selector=>mouse(await ev(selector=>{const el=document.querySelector(selector);if(!el||el.disabled)throw Error('Missing/disabled '+selector);el.scrollIntoView({block:'center'});const r=el.getBoundingClientRect();if(!r.width||!r.height)throw Error('Hidden '+selector);return{x:r.x+r.width/2,y:r.y+r.height/2};},selector));
     const set=(selector,value)=>ev(({selector,value})=>{const el=document.querySelector(selector);el.value=String(value);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));},{selector,value});
-    const screenPoint=pos=>ev(pos=>{const svg=document.querySelector('#map svg'),p=svg.createSVGPoint();p.x=pos.x;p.y=pos.y;const q=p.matrixTransform(document.getElementById('mapViewport').getScreenCTM());return{x:q.x,y:q.y};},pos);
+    const screenPoint=pos=>ev(pos=>{const svg=document.querySelector('#map svg'),p=svg.createSVGPoint();p.x=pos.x;p.y=pos.y*(typeof TILT==='number'?TILT:1);const q=p.matrixTransform(document.getElementById('mapViewport').getScreenCTM());return{x:q.x,y:q.y};},pos);
     const worldClick=async pos=>mouse(await screenPoint(pos));
     // 建設の小窓（地図の上）を開く。開いていれば何もしない
     const openBuild=async()=>{if(await ev(()=>document.querySelector('[data-drawer-panel="build"]').hidden))await click('[data-drawer="build"]');};
@@ -36,7 +36,7 @@ const assert = require('node:assert/strict');
     await send('Page.enable');
     await send('Page.addScriptToEvaluateOnNewDocument',{source:'localStorage.clear();'});
     // 地図上の点が、地図の上の小窓（建設中の帯は左下に出る）や地図ボタン、詳細に隠れないか
-    await send('Page.addScriptToEvaluateOnNewDocument',{source:`window.__playtestFree=p=>{const svg=document.querySelector('#map svg'),q=svg.createSVGPoint();q.x=p.x;q.y=p.y;const s=q.matrixTransform(document.getElementById('mapViewport').getScreenCTM());const shell=document.querySelector('.mapShell').getBoundingClientRect();if(s.x<shell.left+60+580&&s.y>shell.bottom-100)return false;if(s.x<shell.left+60||s.y<shell.top+20||s.x>shell.right-20||s.y>shell.bottom-20)return false;const hit=document.elementFromPoint(s.x,s.y);return Boolean(hit&&hit.closest('#map'));};`});
+    await send('Page.addScriptToEvaluateOnNewDocument',{source:`window.__playtestFree=p=>{const svg=document.querySelector('#map svg'),q=svg.createSVGPoint();q.x=p.x;q.y=p.y*(typeof TILT==='number'?TILT:1);const s=q.matrixTransform(document.getElementById('mapViewport').getScreenCTM());const shell=document.querySelector('.mapShell').getBoundingClientRect();if(s.x<shell.left+60+580&&s.y>shell.bottom-100)return false;if(s.x<shell.left+60||s.y<shell.top+20||s.x>shell.right-20||s.y>shell.bottom-20)return false;const hit=document.elementFromPoint(s.x,s.y);return Boolean(hit&&hit.closest('#map'));};`});
     await send('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
     await send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/index.html'});
     for(let i=0;i<50;i++){if(await ev(()=>typeof state!=='undefined'&&Boolean(document.getElementById('nextTask')?.textContent)))break;await new Promise(r=>setTimeout(r,150));}
@@ -49,9 +49,10 @@ const assert = require('node:assert/strict');
     await click('#companyAdminBtn');await click('[data-admin="hire"]');
     const hiredId=await ev('state.people.at(-1).id');await click('[data-admin="train"][data-id="'+hiredId+'"]');assert.equal(await ev(id=>CompanyCore.person(state,id).level,hiredId),2);await click('[data-admin="close"]');
     const visibleSite=(index=0)=>ev(index=>{
-      const cities=[...document.querySelectorAll('.city rect')].map(e=>({x:+e.getAttribute('x')+11,y:+e.getAttribute('y')+11}));
-      const facilities=[...document.querySelectorAll('.dungeonHit')].map(e=>({x:+e.getAttribute('cx'),y:+e.getAttribute('cy')})).concat([...document.querySelectorAll('.mineMark')].map(e=>({x:+e.getAttribute('x')+10,y:+e.getAttribute('y')+10})));
-      return [...document.querySelectorAll('.tree path')].map(e=>{const r=e.getBBox();return{x:r.x+r.width/2,y:r.y+r.height/2};}).map(p=>({...p,d:Math.min(...cities.map(c=>Math.hypot(p.x-c.x,p.y-c.y)))})).filter(p=>p.d>65&&p.d<420&&facilities.every(f=>Math.hypot(p.x-f.x,p.y-f.y)>110)&&window.__playtestFree(p)).sort((a,b)=>Math.abs(a.d-180)-Math.abs(b.d-180))[index];
+      // 地図は ななめ見下ろしで描くので、場所は画面の絵ではなく世界の座標（state.map）からえらぶ
+      const cities=state.map.cities.map(c=>({x:c.x,y:c.y}));
+      const facilities=[...state.dungeons,...state.mines].map(f=>({x:f.x,y:f.y}));
+      return state.map.terrainMarks.filter(m=>m.terrain==='forest').map(m=>({x:m.x,y:m.y})).map(p=>({...p,d:Math.min(...cities.map(c=>Math.hypot(p.x-c.x,p.y-c.y)))})).filter(p=>p.d>65&&p.d<420&&facilities.every(f=>Math.hypot(p.x-f.x,p.y-f.y)>110)&&window.__playtestFree(p)).sort((a,b)=>Math.abs(a.d-180)-Math.abs(b.d-180))[index];
     },index);
     const site=await visibleSite();assert.ok(site,'Visible forest site');
     await openBuild();await click('#startBuildBtn');await worldClick(site);assert.equal(await ev('state.dungeons.length'),1);
@@ -114,7 +115,7 @@ const assert = require('node:assert/strict');
         if(month===2){
           await openBuild();await click('#buildTypeMine');await openBuild();await click('#startBuildBtn');
           const resource=await ev(()=>{
-            const blocked=[...document.querySelectorAll('.city rect')].map(e=>({x:+e.getAttribute('x')+11,y:+e.getAttribute('y')+11})).concat([...document.querySelectorAll('.dungeonHit')].map(e=>({x:+e.getAttribute('cx'),y:+e.getAttribute('cy')})));
+            const blocked=state.map.cities.map(c=>({x:c.x,y:c.y})).concat(state.dungeons.map(d=>({x:d.x,y:d.y})));
             return [...document.querySelectorAll('.resourceIcon')].map(e=>{const m=e.transform.baseVal.consolidate().matrix;return{x:m.e,y:m.f};}).find(p=>blocked.every(q=>Math.hypot(p.x-q.x,p.y-q.y)>65)&&window.__playtestFree(p));
           });
           assert.ok(resource);await worldClick(resource);assert.equal(await ev('state.mines.length'),1);await click('#closeDetailBtn');await openBuild();await click('#buildTypeDungeon');

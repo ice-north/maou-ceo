@@ -59,7 +59,7 @@ function renderCompanyAdmin(){
 
 function beginRelocation(id){const d=state.dungeons.find(d=>d.id===id);if(!d||state.outcome||state.settlement)return;if(d.kind==="ruin"){addLog("廃墟は動かせません。");return;}state.adminOpen=false;state.selected=null;state.build={type:"dungeon",kind:d.kind,size:d.size,armed:true,relocateId:id};addLog("移転先を地図でえらぼう。素材の費用はカーソルの横に出ます。");render();}
 
-function mapPixelsPerWorld(){return Math.max(0.01,Math.min(els.map.clientWidth/WORLD_W,els.map.clientHeight/WORLD_H)*state.view.scale);}
+function mapPixelsPerWorld(){return Math.max(0.01,Math.min(els.map.clientWidth/WORLD_W,els.map.clientHeight/MAP_H)*state.view.scale);}
 function applyMapTransform(){document.getElementById("mapViewport")?.setAttribute("transform",`translate(${state.view.x} ${state.view.y}) scale(${state.view.scale})`);document.querySelectorAll(".dungeonHit").forEach(el=>el.setAttribute("r",Math.max(42,22/mapPixelsPerWorld())));}
 function zoomMap(factor,clientX,clientY){const svg=els.map.querySelector("svg");if(!svg)return;const point=svg.createSVGPoint();point.x=clientX;point.y=clientY;const anchor=point.matrixTransform(svg.getScreenCTM().inverse()),old=state.view.scale,next=clamp(old*factor,0.65,3.2);state.view.x=anchor.x-(anchor.x-state.view.x)/old*next;state.view.y=anchor.y-(anchor.y-state.view.y)/old*next;state.view.scale=next;applyMapTransform();}
 
