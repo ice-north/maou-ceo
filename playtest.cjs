@@ -90,7 +90,7 @@ const assert = require('node:assert/strict');
       for(const lot of lots){if(!lot.count)continue;await set('#sell-'+lot.id,lot.count);await click('[data-sell-lot="'+lot.id+'"]');}
     };
     // 素材が足りなければ素材のお店で買う（お金が足りなければ魂を売ってから）
-    const topUp=async need=>{const missing=await ev(n=>Math.max(0,n-state.material),need);if(!missing)return;if(await ev(n=>state.maka<n*2,missing)){await sellAll();if(await ev('!document.getElementById("companyModal").hidden'))await click('#closeCompanyModal');}await click('#resourceShop');await set('#materialQuantity',await ev(n=>Math.min(n,Math.floor(state.maka/2)),missing));await click('[data-company="materials"]');await click('#closeCompanyModal');};
+    const topUp=async need=>{const missing=await ev(n=>Math.max(0,n-state.material),need);if(!missing)return;if(await ev(n=>state.maka<n*2,missing)){await sellAll();if(await ev('!document.getElementById("companyModal").hidden'))await click('#closeCompanyModal');}await click('#resourceShop');await set('#materialQuantity',await ev(n=>Math.min(n,state.maka),missing));await click('[data-company="materials"]');await click('#closeCompanyModal');};
     const reports=[];
     for(let month=1;month<=12;month++){
       if(month>1){
