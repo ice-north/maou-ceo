@@ -27,8 +27,8 @@ function validExperience(s) {
 // 次に来る冒険者のLv（宝の魅力・首都・イベント）
 function adventurerLevel(d) {
   const route=cityAccess(d.x,d.y);
-  const treasure=d.treasureStock ? TREASURES.find(t=>t.id===d.treasure) : TREASURES[0];
-  return Math.max(1,Math.round(2+treasure.lure/3+(route?.city.capital?1:0)+(state.monthEffect?.level||0)));
+  // いい宝ほど、強い冒険者がうわさを聞いてやってくる
+  return Math.max(1,Math.round(2+CompanyCore.chestLure(d)/3+(route?.city.capital?1:0)+(state.monthEffect?.level||0)));
 }
 // 魔物全体の強さ（魔物部屋に分かれて住む）とボスの強さ
 function dungeonPowers(d,level) {
@@ -40,23 +40,25 @@ function dungeonPowers(d,level) {
 // DungeonSim に渡す入力（ダンジョンの中の形・居心地・魔物と宝）
 function simInput(d,visitors,level,seed) {
   const area=CompanyCore.roomArea(d),p=dungeonPowers(d,level);
-  return {rooms:CompanyCore.roomsOf(d),cols:area.cols,rows:area.rows,comfort:CompanyCore.roomComfort(d),visitors,level,monsterPower:p.monster,bossPower:p.boss,treasureStock:d.treasureStock,seed};
+  return {rooms:CompanyCore.roomsOf(d),cols:area.cols,rows:area.rows,comfort:CompanyCore.roomComfort(d),visitors,level,monsterPower:p.monster,bossPower:p.boss,chest:d.chest,items:CompanyCore.chestItems,seed};
 }
 const FORECAST_VISITORS=40;
 let forecastMemo={key:"",value:null};
 function forecastBattle(d) {
   const level=adventurerLevel(d),p=dungeonPowers(d,level);
-  const key=JSON.stringify([d.id,state.turn,level,p.monster,p.boss,d.rooms,d.entranceWide,d.treasureStock,d.size,d.floors]);
+  const key=JSON.stringify([d.id,state.turn,level,p.monster,p.boss,d.rooms,d.entranceWide,d.chest,d.size,d.floors]);
   if(forecastMemo.key===key)return forecastMemo.value;
   const rooms=CompanyCore.roomStats(d);
   const sim=DungeonSim.run(simInput(d,FORECAST_VISITORS,level,`forecast|${d.id}|${state.turn}`));
   const mood=DungeonSim.mood(sim.counts),shares={};
   for(const k of DungeonSim.OUTCOMES)shares[k]=sim.counts[k]/FORECAST_VISITORS;
   const pressure=level*10,rate=shares.defeated;
-  const warning=!rooms.ok?`ダンジョンの中：${rooms.problem}`:!totalGarrison(d)?"魔物を置くと営業できます":!d.treasureStock?"宝を入れると冒険者が来ます"
+  const warning=!rooms.ok?`ダンジョンの中：${rooms.problem}`:!totalGarrison(d)?"魔物を置くと営業できます":!CompanyCore.chestGoods(d)?"宝箱に宝を入れると冒険者が来ます"
+    :d.chest.mimic>CompanyCore.chestGoods(d)?"ミミックが多すぎ！ だまされた冒険者のストレスがたまり、魂より評判が下がりそう"
     :mood.cause==="defeated"?"倒しすぎ注意！ 生きて帰る人が減ると、満足度と人気が下がります"
     :level*3>p.total?"冒険者が強すぎてボスがけがをしそう。魔物を増やそう"
     :mood.cause==="stressed"&&mood.score<70?"せまい・くらい道でストレスがたまっています。広い通路・たいまつ・入口を広げよう"
+    :mood.cause==="bored"&&mood.score<70&&CompanyCore.chestLure(d)<9?"宝箱の中身が地味で、ものたりないようです。装備や回復薬を入れてみよう"
     :mood.cause==="bored"&&mood.score<70?"見る所や手ごたえが少なく、ものたりないようです。魔物部屋や道を足そう"
     :mood.score>=70?"ちょうどいい！ 戦って、楽しんで、ほどよく帰ってくれそうです":"もう少し。帰り方のバランスを見てみよう";
   const value={level,power:p.total,pressure,rate,counts:sim.counts,shares,mood,satisfaction:mood.score,warning,sim};
@@ -109,6 +111,10 @@ function recordExperience(d,report) {
   else if(share("pinch")>0.45){stars=4;text="あぶなかった！ ぎりぎりで逃げ帰ったけど、ドキドキした。";}
   else if(report.avgLevel>=10){stars=5;text="手ごわい魔物と勝負！ 苦労したぶん、宝がうれしい。";}
   else if(share("satisfied")>0.55){stars=5;text="ほどよく戦えて宝も見つかった。また来たい！";}
+  // いい宝を持ち帰った人は、自慢の口コミを書く。ミミックにだまされた人はこわかったと書く
+  const best=["relic","blade","sword"].find(k=>report.taken?.[k]>0);
+  if(best&&stars>=2&&report.souls/Math.max(1,report.visitors)<=0.72){stars=Math.max(stars,best==="sword"?4:5);text=`${CompanyCore.chestItems[best].name}を手に入れた！ みんなに自慢しよう。`;}
+  else if(report.mimics>0&&stars>=3){stars=3;text="宝箱だと思ったらミミックだった！ びっくりしたけど、話のたねになった。";}
   d.reviews.unshift({month:state.turn,level:report.avgLevel,stars,text});d.reviews=d.reviews.slice(0,8);
 }
 
@@ -134,9 +140,9 @@ function resolveStoryEvent(index) {
   if(event.id==="lostChild") {
     if(!quiet){addLog("まだダンジョンがないので、子どもを街まで送りとどけた。");}
     else if(index===1) {
-      const d=state.dungeons.find(d=>d.treasureStock>0);
+      const d=state.dungeons.find(d=>CompanyCore.chestGoods(d)>0);
       if(!d){addLog("おみやげにする宝がありません。出口まで送ってあげよう。");return false;}
-      d.treasureStock--;d.awareness=Math.min(100,(d.awareness??70)+20);
+      CompanyCore.takeFromChest(d,1);d.awareness=Math.min(100,(d.awareness??70)+20);
     } else quiet.awareness=Math.min(100,(quiet.awareness??70)+10);
   }
   if(event.id==="oldMap") {
@@ -154,9 +160,9 @@ function resolveStoryEvent(index) {
     const cost=event.id==="merchant"?6:5;
     if(state.maka<cost){addLog("お金が足りないので、もう一つの選択肢をえらぼう。");return false;}
     if(event.id==="merchant") {
-      const d=state.dungeons.find(d=>!d.treasureStock||d.treasure==="coins");
+      const d=state.dungeons[0];
       if(!d){addLog("銀貨を入れられるダンジョンがありません。今回は見送ろう。");return false;}
-      d.treasure="coins";d.treasureStock+=3;
+      d.chest.coins+=3;
     }
     state.maka-=cost;
   }

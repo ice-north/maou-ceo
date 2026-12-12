@@ -14,7 +14,7 @@ function patrolSlot(rect,index,total,spread=0.28){const a=index/Math.max(1,total
 
 const PATROL_LEAVE={satisfied:"満足して帰っていった（いい口コミを書いてくれそう）",pinch:"ピンチになって逃げ帰った",stressed:"せまくて暗い道にうんざりして帰った",bored:"見る所がなくて、ものたりなそうに帰った"};
 function patrolEvents(plan){
-  const events=[],name=id=>{if(id==="boss")return plan.boss?`ボス${plan.boss.name}`:"ボス";if(id==="trap")return "わな";const m=plan.monsters.find(m=>m.id===id);return m?monsterLabel(m.key):"魔物";};
+  const events=[],name=id=>{if(id==="boss")return plan.boss?`ボス${plan.boss.name}`:"ボス";if(id==="trap")return "わな";if(id==="mimic")return "ミミック";const m=plan.monsters.find(m=>m.id===id);return m?monsterLabel(m.key):"魔物";};
   for(const a of plan.adventurers){
     const label=`冒険者Lv${a.level}`;
     a.visits.forEach((v,k)=>{
@@ -22,7 +22,8 @@ function patrolEvents(plan){
       if(v.event==="win")events.push({t:v.leave,text:v.kills?.length?`${label}が${name(v.opponent)}をたおした`:`${label}が${name(v.opponent)}と戦って先へ進んだ`,kind:v.kills?.length?"monster":null,count:v.kills?.length||0});
       if(v.event==="fall")events.push({t:v.leave,text:`${label}が${name(v.opponent)}にやられ、魂になった！`,kind:"defeated"});
       if(v.event==="trap")events.push({t:v.leave,text:`${label}がワナにかかった！`});
-      if(v.event==="loot")events.push({t:v.leave,text:`${label}が宝を見つけた！`,kind:"loot"});
+      if(v.event==="loot")events.push({t:v.leave,text:`${label}が宝箱から${CompanyCore.chestItems[v.opponent]?.name||"宝"}を見つけた！`,kind:a.loot?"loot":null});
+      if(v.opponent==="mimic"&&["win","fall"].includes(v.event))events.push({t:v.arrive,text:`宝箱がミミックだった！ ${label}がびっくり`});
       if(v.event==="empty")events.push({t:v.leave,text:`${label}は宝を見つけられなかった`});
     });
     if(a.fate==="escaped")events.push({t:a.end,text:`${label}が${PATROL_LEAVE[a.reason]}`,kind:"escaped"});
@@ -85,6 +86,8 @@ function drawPatrol(ctx,s){
   const byRoom=new Map();plan.monsters.forEach(m=>{if(m.fallAt!==null&&t>=m.fallAt)return;const list=byRoom.get(m.room)||[];list.push(m);byRoom.set(m.room,list);});
   for(const [room,list] of byRoom)list.forEach((m,i)=>{const r=rects[room],f=fighting.get(m.id),seed=Number(m.id.slice(1))*1.7;const slot=f?{x:r.cx+r.w*0.16,y:r.cy-r.h*0.05}:{x:r.cx+Math.sin(t*0.6+seed)*r.w*0.3,y:r.cy+Math.cos(t*0.45+seed*1.3)*r.h*0.22};const shake=f?Math.sin(t*40)*2:0;let hp;if(f){const p=(t-f.v.arrive)/(f.v.leave-f.v.arrive);hp=f.v.kills?.includes(m.id)?1-p:1-p*0.35;}drawMonster(ctx,m.key,slot.x+shake,slot.y,size,t,hp);if(f)drawSpark(ctx,slot.x,slot.y-size*0.4,t);});
   for(const m of plan.monsters){if(m.fallAt===null||t<m.fallAt||t>m.fallAt+0.8)continue;const slot=rects[m.room];const p=(t-m.fallAt)/0.8;ctx.fillStyle=`rgba(255,255,255,${1-p})`;for(let i=0;i<6;i++){const a=i/6*Math.PI*2;ctx.beginPath();ctx.arc(slot.cx+Math.cos(a)*p*24,slot.cy+Math.sin(a)*p*24,3,0,7);ctx.fill();}}
+  // ミミック：宝箱が口を開けておそいかかる
+  {const f=fighting.get("mimic");if(f&&plan.map.treasure>=0){const r=rects[plan.map.treasure],x=r.cx+r.w*0.16+Math.sin(t*35)*2,y=r.cy,open=Math.abs(Math.sin(t*9))*size*0.5;ctx.fillStyle="#b5652e";ctx.strokeStyle="#20382f";ctx.lineWidth=2;ctx.fillRect(x-size,y,size*2,size);ctx.strokeRect(x-size,y,size*2,size);ctx.save();ctx.translate(x-size,y);ctx.rotate(-open/size*0.6);ctx.fillRect(0,-size*0.7,size*2,size*0.7);ctx.strokeRect(0,-size*0.7,size*2,size*0.7);ctx.restore();ctx.fillStyle="#fff";for(let k=0;k<4;k++){ctx.beginPath();ctx.moveTo(x-size+k*size/2+2,y);ctx.lineTo(x-size+k*size/2+size/4+2,y-size*0.25);ctx.lineTo(x-size+(k+1)*size/2,y);ctx.fill();}ctx.fillStyle="#e33";ctx.beginPath();ctx.arc(x-size*0.4,y-open-size*0.35,size*0.12,0,7);ctx.arc(x+size*0.4,y-open-size*0.35,size*0.12,0,7);ctx.fill();drawSpark(ctx,x,y-size*0.5,t);}}
   if(plan.boss){const r=rects[plan.boss.room],f=fighting.get("boss");let hp;if(f){hp=1-(t-f.v.arrive)/(f.v.leave-f.v.arrive)*0.3;}drawBoss(ctx,r.cx+(f?Math.sin(t*35)*2:0),r.cy+r.h*0.08,size*1.5,t,hp);ctx.fillStyle="#fff3d8";ctx.font="bold 11px sans-serif";ctx.textAlign="center";ctx.fillText(`${plan.boss.name} Lv${plan.boss.level}`,r.cx,r.y+r.h-6);if(f)drawSpark(ctx,r.cx,r.cy-size,t);}
   plan.adventurers.forEach((a,i)=>{
     const pos=patrolPosition(a,t,rects);

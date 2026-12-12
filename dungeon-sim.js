@@ -5,10 +5,12 @@
   //   満足（楽しさが目標に届いた）・ピンチ（体力3割未満）・ストレス（限界）・ものたりない（見る所がない）で帰り、体力が0になると倒れる。
   const N=5,MAX_STEPS=80;
   const HP_BASE=20,HP_PER_LEVEL=6,PINCH=0.3;
-  const STRESS_BASE=26,JOY_BASE=8;
-  const DAMAGE=1.8,BOSS_MULTIPLIER=3,AMBUSH_CHANCE=0.35,TRAP_DAMAGE=0.12,FIND_TREASURE=0.25;
+  const STRESS_BASE=26,JOY_BASE=10;
+  const DAMAGE=1.4,BOSS_MULTIPLIER=3,AMBUSH_CHANCE=0.35,TRAP_DAMAGE=0.12,FIND_TREASURE=0.6;
+  // ミミック：冒険者の力の6割の強さでおそいかかる。だまされるとストレス
+  const MIMIC_POWER=0.6,MIMIC_STRESS=8;
   // 戦いの楽しさは手ごたえ（受けたダメージ）しだい。楽勝だとあまり楽しくない
-  const JOY_NEW_CELL=1,JOY_WIN_MAX=5,JOY_TREASURE=10,DEAD_END_STRESS=2,EMPTY_CHEST_STRESS=1;
+  const JOY_NEW_CELL=1,JOY_WIN_MAX=5,DEAD_END_STRESS=2,EMPTY_CHEST_STRESS=3;
   const OUTCOMES=["satisfied","pinch","stressed","bored","defeated"];
   const LABELS={satisfied:"満足して帰った",pinch:"ピンチで逃げ帰った",stressed:"ストレスで帰った",bored:"ものたりなくて帰った",defeated:"倒れた（魂になった）"};
 
@@ -29,7 +31,7 @@
   function walkOne(map,input,random,id,shared){
     const level=Math.max(1,Math.round(input.level+(random()*3|0)-1)),hpMax=HP_BASE+level*HP_PER_LEVEL;
     const stressLimit=STRESS_BASE+level,goal=JOY_BASE+Math.round(level/2);
-    let hp=hpMax,stress=input.comfort.entranceStress,joy=0,cell=0,outcome=null;
+    let hp=hpMax,stress=input.comfort.entranceStress,joy=0,cell=0,outcome=null,carried="";
     const visited=new Set([0]),fought=new Set(),steps=[{cell:0,event:"enter",hp,stress,joy}];
     const pressure=level*10,toTreasure=map.treasure>=0?map.distFrom(map.treasure):null;
     const lairPower=map.lairs.length?input.monsterPower/map.lairs.length:0;
@@ -44,7 +46,7 @@
       const fresh=map.near(cell).filter(i=>!visited.has(i));
       let next;
       if(fresh.length){
-        if(toTreasure&&shared.treasureLeft>0&&random()<0.6)next=fresh.reduce((a,b)=>toTreasure[b]<toTreasure[a]?b:a);
+        if(toTreasure&&shared.chestLeft>0&&random()<0.6)next=fresh.reduce((a,b)=>toTreasure[b]<toTreasure[a]?b:a);
         else next=fresh[Math.floor(random()*fresh.length)];
       }else{
         const dist=map.distFrom(cell),target=map.reach.filter(i=>!visited.has(i)).sort((a,b)=>dist[a]-dist[b])[0];
@@ -60,26 +62,39 @@
       else if(first&&part==="boss"&&input.bossPower>0){if(!fight(input.bossPower*BOSS_MULTIPLIER,"boss")){outcome="defeated";break;}}
       else if(first&&!map.lairs.length&&input.monsterPower>0&&["path","wide","torch"].includes(part)&&random()<AMBUSH_CHANCE){if(!fight(input.monsterPower/3,"ambush")){outcome="defeated";break;}}
       else if(first&&part==="trap"){const damage=Math.round(hpMax*TRAP_DAMAGE*(0.5+random())*10)/10;if(damage>=hp){hp=0;steps.push({cell,event:"fall",opponent:"trap",hp,stress,joy,damage});outcome="defeated";break;}hp=Math.round((hp-damage)*10)/10;steps.push({cell,event:"trap",hp,stress,joy,damage});}
-      else if(first&&part==="treasure"){if(shared.treasureLeft>0&&random()<FIND_TREASURE){shared.treasureLeft--;joy+=JOY_TREASURE;steps.push({cell,event:"loot",hp,stress,joy});}else{stress+=EMPTY_CHEST_STRESS;steps.push({cell,event:"empty",hp,stress,joy});}}
+      else if(first&&part==="treasure"){
+        // 宝箱を見つけたら、入っている数に比例して中身が決まる
+        if(shared.chestLeft>0&&random()<FIND_TREASURE){
+          let r=random()*shared.chestLeft,id=null;for(const k of Object.keys(shared.chest)){r-=shared.chest[k];if(r<0){id=k;break;}}id??=Object.keys(shared.chest).find(k=>shared.chest[k]>0);
+          const item=input.items[id];
+          if(item.mimic){stress+=MIMIC_STRESS;if(!fight(pressure*MIMIC_POWER,"mimic")){outcome="defeated";break;}shared.chest[id]--;shared.chestLeft--;shared.mimicsBeaten++;}
+          else{shared.chest[id]--;shared.chestLeft--;carried=id;joy+=item.joy;if(item.heal)hp=Math.round(Math.min(hpMax,hp+hpMax*item.heal)*10)/10;steps.push({cell,event:"loot",opponent:id,hp,stress,joy});}
+        }else{stress+=EMPTY_CHEST_STRESS;steps.push({cell,event:"empty",hp,stress,joy});}
+      }
       if(hp<hpMax*PINCH)outcome="pinch";
       else if(stress>=stressLimit)outcome="stressed";
-      else if(joy>=goal)outcome="satisfied";
+      // 冒険者は宝さがしに来ている。宝部屋を見るまでは、楽しくても帰らない
+      else if(joy>=goal&&(map.treasure<0||visited.has(map.treasure)))outcome="satisfied";
     }
     outcome??=joy>=goal?"satisfied":"bored";
-    const loot=steps.some(s=>s.event==="loot");
+    // 倒れた人が持っていた宝は、ダンジョンに残る（宝箱にもどる）
+    if(outcome==="defeated"&&carried){shared.chest[carried]++;shared.chestLeft++;carried="";}
+    const loot=carried;
     return{id:`a${id}`,level,hpMax,stressLimit,goal,steps,outcome,loot,back:outcome==="defeated"?[]:map.route(cell,0).slice(1)};
   }
 
-  // input: {rooms, cols, rows, comfort, visitors, level, monsterPower, bossPower, treasureStock, seed}
+  // input: {rooms, cols, rows, comfort, visitors, level, monsterPower, bossPower, chest:{中身:数}, items:CompanyCore.chestItems, seed}
   function run(input){
     const map=grid(input),random=rng(typeof input.seed==="number"?input.seed:hashText(input.seed||"dungeon"));
-    const shared={treasureLeft:Math.max(0,input.treasureStock|0),wins:0},adventurers=[];
+    const chest={...(input.chest||{})},shared={chest,chestLeft:Object.values(chest).reduce((n,v)=>n+v,0),wins:0,mimicsBeaten:0},adventurers=[];
     const visitors=Math.max(0,input.visitors|0);
     for(let i=0;i<visitors;i++)adventurers.push(walkOne(map,input,random,i,shared));
     const counts=Object.fromEntries(OUTCOMES.map(k=>[k,0]));adventurers.forEach(a=>counts[a.outcome]++);
-    const treasureTaken=Math.max(0,input.treasureStock|0)-shared.treasureLeft;
+    // 生きて帰った人が持ち帰った宝
+    const taken=Object.fromEntries(Object.keys(input.chest||{}).map(k=>[k,0]));adventurers.forEach(a=>{if(a.loot)taken[a.loot]++;});
+    const treasureTaken=Object.values(taken).reduce((n,v)=>n+v,0);
     const avgStress=visitors?Math.round(adventurers.reduce((n,a)=>n+a.steps[a.steps.length-1].stress/a.stressLimit,0)/visitors*100):0;
-    return{adventurers,counts,visitors,treasureTaken,wins:shared.wins,avgStress};
+    return{adventurers,counts,visitors,treasureTaken,taken,chestLeft:chest,mimicsBeaten:shared.mimicsBeaten,mimicFalls:adventurers.filter(a=>a.steps.some(s=>s.event==="fall"&&s.opponent==="mimic")).length,wins:shared.wins,avgStress};
   }
 
   // 満足度（0〜100）：生きて帰った人の気分の平均から、倒しすぎをひく
@@ -99,7 +114,8 @@
   }
   // 巡回観察と「先月の様子」のために、帰り方の割合を保ったまま最大n人の足取りを小さく残す
   // steps は [マス, できごと, 体力%, ストレス%]。できごと：enter / walk / win:相手 / fall:相手 / trap / loot / empty / deadEnd
-  const EVENTS=["enter","walk","win:lair","win:boss","win:ambush","fall:lair","fall:boss","fall:ambush","fall:trap","trap","loot","empty","deadEnd"];
+  const EVENTS=["enter","walk","win:lair","win:boss","win:ambush","win:mimic","fall:lair","fall:boss","fall:ambush","fall:mimic","fall:trap","trap","empty","deadEnd"];
+  const validEvent=e=>EVENTS.includes(e)||/^loot:[a-z]{1,12}$/.test(e);
   function sample(result,n=8){
     const list=result.adventurers;if(!list.length)return[];
     const size=Math.min(n,list.length),groups=OUTCOMES.map(k=>list.filter(a=>a.outcome===k)).filter(g=>g.length);
@@ -109,12 +125,14 @@
     quota.slice().sort((a,b)=>(b.exact-Math.floor(b.exact))-(a.exact-Math.floor(a.exact))).forEach(q=>{if(left>0&&q.take<q.g.length){q.take++;left--;}});
     while(left<0){const q=quota.filter(q=>q.take>1).sort((a,b)=>b.take-a.take)[0];if(!q)break;q.take--;left++;}
     const picked=[];quota.forEach(q=>{for(let i=0;i<q.take;i++)picked.push(q.g[Math.floor(i*q.g.length/q.take)]);});
+    // 宝を持ち帰った人がいれば、同じ帰り方の中から1人は入れる（巡回観察で宝の中身が見えるように）
+    if(!picked.some(a=>a.loot)){const finder=list.find(a=>a.loot&&picked.some(p=>p.outcome===a.outcome));if(finder){const i=picked.findIndex(p=>p.outcome===finder.outcome);picked[i]=finder;}}
     picked.sort((a,b)=>Number(a.id.slice(1))-Number(b.id.slice(1)));
     return picked.map(a=>({level:a.level,outcome:a.outcome,loot:a.loot,steps:a.steps.map(st=>[st.cell,st.opponent?`${st.event}:${st.opponent}`:st.event,Math.round(st.hp/a.hpMax*100),Math.min(200,Math.round(st.stress/a.stressLimit*100))]),back:a.back}));
   }
   function validWalk(list){
     const int=(v,max)=>Number.isSafeInteger(v)&&v>=0&&v<=max;
-    return Array.isArray(list)&&list.length<=8&&list.every(a=>a&&int(a.level,99)&&a.level>=1&&OUTCOMES.includes(a.outcome)&&typeof a.loot==="boolean"&&Array.isArray(a.steps)&&a.steps.length>=1&&a.steps.length<=MAX_STEPS*2+2&&a.steps.every(s=>Array.isArray(s)&&s.length===4&&int(s[0],N*N-1)&&EVENTS.includes(s[1])&&int(s[2],100)&&int(s[3],200))&&Array.isArray(a.back)&&a.back.length<=N*N&&a.back.every(c=>int(c,N*N-1)));
+    return Array.isArray(list)&&list.length<=8&&list.every(a=>a&&int(a.level,99)&&a.level>=1&&OUTCOMES.includes(a.outcome)&&typeof a.loot==="string"&&/^[a-z]{0,12}$/.test(a.loot)&&Array.isArray(a.steps)&&a.steps.length>=1&&a.steps.length<=MAX_STEPS*2+2&&a.steps.every(s=>Array.isArray(s)&&s.length===4&&int(s[0],N*N-1)&&validEvent(s[1])&&int(s[2],100)&&int(s[3],200))&&Array.isArray(a.back)&&a.back.length<=N*N&&a.back.every(c=>int(c,N*N-1)));
   }
   return{run,mood,sample,validWalk,OUTCOMES,LABELS,EVENTS,PINCH,hashText};
 });

@@ -22,12 +22,6 @@ const MONSTERS = [
 
 const MAX_MONSTER_LEVEL = 5;
 
-const TREASURES = [
-  { id: "none", name: "宝なし", cost: 0, lure: 0 },
-  { id: "coins", name: "古びた銀貨", cost: 4, lure: 6 },
-  { id: "blade", name: "欠けた魔剣", cost: 18, lure: 14 },
-  { id: "relic", name: "妖光の秘宝", cost: 38, lure: 28 },
-];
 
 const NAMES = [
   "アルディア",
@@ -413,10 +407,10 @@ function initialState(seed = Math.floor(Date.now() % 1000000)) {
 function newDungeon(fields) {
   return {
     garrison: {}, bossId: null, subBossId: null, managerId: null,
-    treasure: "none", treasureStock: 0, retreat: "safe", integrity: 3, operatingMonths: 0,
+    chest: CompanyCore.emptyChest(), retreat: "safe", integrity: 3, operatingMonths: 0,
     rating: 3.0, threat: 0, awareness: 45, rooms: CompanyCore.defaultRooms(), entranceWide: false, lastWalk: [],
     reviews: [], story: { visitors: 0, souls: 0, escaped: 0, loot: 0, months: 0 },
-    last: { visitors: 0, souls: 0, avgLevel: 0, revenue: 0, cost: 0, profit: 0, margin: 0, raidLoss: 0, upkeep: 0 },
+    last: { visitors: 0, souls: 0, avgLevel: 0, revenue: 0, cost: 0, profit: 0, margin: 0, raidLoss: 0, upkeep: 0, taken: CompanyCore.emptyChest() },
     ...fields,
   };
 }
@@ -446,7 +440,7 @@ function siteLabel(x, y) {
   const pop = populationAt(x, y);
   const near = state.build.type === "mine" ? nearestCity(x,y) : cityAccess(x,y);
   const terrain = terrainAt(x, y);
-  const visitors = Math.round(dungeonDemand(x,y,terrain,TREASURES[1],3,near));
+  const visitors = Math.round(dungeonDemand(x,y,terrain,CompanyCore.chestItems.coins.lure,3,near));
   let risk = "低";
   if (near && near.d < 90) risk = "極高";
   else if (near && near.d < 145) risk = "高";
@@ -462,10 +456,10 @@ function siteLabel(x, y) {
   };
 }
 
-function dungeonDemand(x,y,terrain,treasure,rating,near) {
+function dungeonDemand(x,y,terrain,lure,rating,near) {
   if(!near)return 0;
   const access=clamp(1-Math.max(0,near.d-140)/430,0.05,1);
-  return (12+populationAt(x,y)*0.25+treasure.lure*0.45)*access*TERRAIN[terrain].visitors*(rating/3);
+  return (12+populationAt(x,y)*0.25+lure*0.45)*access*TERRAIN[terrain].visitors*(rating/3);
 }
 
 function addLog(text) {

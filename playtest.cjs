@@ -94,10 +94,12 @@ const assert = require('node:assert/strict');
           await click('[data-drawer="research"]');await click('[data-research="demon"]');await click('[data-research="level"]');assert.equal(await ev('state.research.monsterTypes'),1);assert.equal(await ev('state.research.monsterLevel'),2);await click('[data-drawer="research"]');
           await click('#companyAdminBtn');await click('[data-admin-page="facilities"]');await set('#expandSize-'+firstId,2);await click('[data-admin="expand"][data-id="'+firstId+'"]');assert.equal(await ev('state.dungeons[0].size'),2);await capture('playtest-facilities.png');await click('[data-admin="close"]');
           await click('#companyAdminBtn');const secondId=await ev('state.dungeons[1].id'),previousBoss=await ev('state.dungeons[1].bossId');await set('[data-assignment="'+hiredId+'"]',secondId+'|boss');await click('[data-admin="assign"][data-id="'+hiredId+'"]');assert.equal(await ev('state.dungeons[1].bossId'),hiredId);if(previousBoss)assert.equal(await ev(id=>CompanyCore.assignment(state,id),previousBoss),null);await click('[data-admin="close"]');
-          const beforeMove=await ev(()=>{const d=state.dungeons[0];return{x:d.x,y:d.y,boss:d.bossId,monsters:totalGarrison(d),treasure:d.treasureStock};});
+          const beforeMove=await ev(()=>{const d=state.dungeons[0];return{x:d.x,y:d.y,boss:d.bossId,monsters:totalGarrison(d),treasure:CompanyCore.chestCount(d)};});
+          // 宝箱の中身も素材を使うので、移転の前にも素材を補充する
+          const moveShortage=await ev('Math.max(0,120-state.material)');if(moveShortage){await click('#resourceShop');await set('#materialQuantity',moveShortage);await click('[data-company="materials"]');await click('#closeCompanyModal');}
           await click('#companyAdminBtn');await click('[data-admin-page="facilities"]');await click('[data-admin="move"][data-id="'+firstId+'"]');
           let relocated=false;for(let i=0;i<30;i++){const candidate=await visibleSite(i);if(!candidate)break;const cursor=await screenPoint(candidate);await send('Input.dispatchMouseEvent',{type:'mouseMoved',...cursor});const hint=await ev('document.getElementById("tooltip").textContent');const quote=hint.match(/必要な素材\s+(\d+)/);if(hint.includes('つながる街')&&quote&&Number(quote[1])<=await ev('state.material')){await worldClick(candidate);relocated=true;break;}}
-          assert.ok(relocated,'A reachable relocation site must be available');assert.equal(await ev('state.dungeons[0].bossId'),beforeMove.boss);assert.equal(await ev('totalGarrison(state.dungeons[0])'),beforeMove.monsters);assert.equal(await ev('state.dungeons[0].treasureStock'),beforeMove.treasure);await click('#closeDetailBtn');
+          assert.ok(relocated,'A reachable relocation site must be available');assert.equal(await ev('state.dungeons[0].bossId'),beforeMove.boss);assert.equal(await ev('totalGarrison(state.dungeons[0])'),beforeMove.monsters);assert.equal(await ev('CompanyCore.chestCount(state.dungeons[0])'),beforeMove.treasure);await click('#closeDetailBtn');
           const factoryReserve=await ev('Math.max(0,50-state.material)');if(factoryReserve){await click('#resourceShop');await set('#materialQuantity',factoryReserve);await click('[data-company="materials"]');await click('#closeCompanyModal');}
           await openBuild();await click('#buildTypeMine');await openBuild();await click('#startBuildBtn');await worldClick(beforeMove);assert.equal(await ev('state.mines.length'),2);const temporaryMine=await ev('state.mines.at(-1).id');await click('#closeDetailBtn');await click('#companyAdminBtn');await click('[data-admin-page="facilities"]');await click('[data-admin="demolish"][data-id="'+temporaryMine+'"]');assert.equal(await ev('state.mines.length'),1);await click('[data-admin="close"]');await openBuild();await click('#buildTypeDungeon');
         }
@@ -122,7 +124,7 @@ const assert = require('node:assert/strict');
         await closeDrawers();
         for(const dungeonId of ids){
           await click('[data-kind="dungeon"][data-id="'+dungeonId+'"] .dungeonHit');
-          const s=await ev(id=>{const d=state.dungeons.find(d=>d.id===id);return{count:totalGarrison(d),stock:state.monsters['slime:lv1']||0,cash:state.maka,treasure:d.treasureStock,material:state.material,integrity:d.integrity};},dungeonId);
+          const s=await ev(id=>{const d=state.dungeons.find(d=>d.id===id);return{count:totalGarrison(d),stock:state.monsters['slime:lv1']||0,cash:state.maka,treasure:CompanyCore.chestCount(d),material:state.material,integrity:d.integrity};},dungeonId);
           const desired=Math.max(0,22-s.count),buy=Math.min(Math.max(0,desired-s.stock),Math.floor(s.cash/2));
           if(buy){await set('#monsterQuantity',buy);await click('[data-manage="buy"]');}
           const deploy=Math.min(desired,s.stock+buy);

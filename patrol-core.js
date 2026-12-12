@@ -53,7 +53,7 @@
     const encounters=[];adventurers.forEach(a=>a.visits.forEach(v=>{if(["win","fall"].includes(v.event))encounters.push({a,v});}));
     encounters.sort((x,y)=>x.v.arrive-y.v.arrive);
     for(const{v}of encounters){
-      if(v.opponent==="boss"||v.opponent==="trap")continue;
+      if(["boss","trap","mimic"].includes(v.opponent))continue;
       const alive=monsters.filter(m=>m.room===v.room&&(m.fallAt===null||m.fallAt>v.arrive));
       const standing=alive.find(m=>m.fallAt===null)||monsters.find(m=>m.fallAt===null&&m.room===v.room);
       const target=standing||alive[0]||monsters.find(m=>m.fallAt===null);

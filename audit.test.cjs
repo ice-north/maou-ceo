@@ -16,7 +16,7 @@ const storage = new Map();
 const context = vm.createContext({console,localStorage:{getItem:k=>storage.get(k) || null,setItem:(k,v)=>storage.set(k,v)}});
 vm.runInContext([core,storageSource,sim,ui,icons,game,experience,patrolCore,patrolView,roomsView,management].join('\n'),context);
 const run = code => vm.runInContext(code,context);
-run(`render=()=>{}; function reset(){state=initialState(4);prepareCompany();} function fixture(id='d1'){const boss={id:'person-'+(state.nextId++),name:'boss',race:'鬼族',level:1,xp:0,injury:0,absence:0,wage:1};state.people.push(boss);const d=newDungeon({id,name:id,x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,floors:1,investedMaterials:100,garrison:{'slime:lv1':22},bossId:boss.id,treasure:'coins',treasureStock:20,operatingMonths:1,awareness:70});d.bossState=boss;return d;} reset(); function souls(c){state.soulLots=CompanyCore.soulTypes.map(t=>({id:t.id,quality:t.quality,count:c[t.id]||0}));state.saleDraft={};syncSouls();}`);
+run(`render=()=>{}; function reset(){state=initialState(4);prepareCompany();} function fixture(id='d1'){const boss={id:'person-'+(state.nextId++),name:'boss',race:'鬼族',level:1,xp:0,injury:0,absence:0,wage:1};state.people.push(boss);const d=newDungeon({id,name:id,x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,floors:1,investedMaterials:100,garrison:{'slime:lv1':22},bossId:boss.id,chest:{...CompanyCore.emptyChest(),coins:20},operatingMonths:1,awareness:70});d.bossState=boss;return d;} reset(); function souls(c){state.soulLots=CompanyCore.soulTypes.map(t=>({id:t.id,quality:t.quality,count:c[t.id]||0}));state.saleDraft={};syncSouls();}`);
 const results=[];
 function test(name,fn){fn();results.push(name);}
 test('invalid save leaves live state untouched',()=>{
@@ -62,7 +62,7 @@ test('souls cannot be sold twice or at an invalid quantity',()=>{
   assert.equal(run("tradeSoul('gold',1)"),false);assert.equal(run("tradeSoul('gold',-1)"),false);assert.equal(run('state.maka'),money);
 });
 test('idle buildings cannot win',()=>{
-  run(`reset();state.turn=12;state.cumulativeProfit=100;state.dungeons=[fixture('a'),fixture('b')];state.dungeons.forEach(d=>{d.operatingMonths=0;d.garrison={};d.treasureStock=0;});advanceMonth();finishSettlement();`);
+  run(`reset();state.turn=12;state.cumulativeProfit=100;state.dungeons=[fixture('a'),fixture('b')];state.dungeons.forEach(d=>{d.operatingMonths=0;d.garrison={};d.chest=CompanyCore.emptyChest();});advanceMonth();finishSettlement();`);
   assert.ok(!run('state.outcome').includes('目標達成'));
 });
 test('bankruptcy is checked at settlement',()=>{
@@ -77,20 +77,20 @@ test('one-time rescue and material purchases',()=>{
 });
 test('live guide targets the dungeon missing monsters',()=>{
   run(`reset();state.dungeons=[fixture('ready'),fixture('empty')];state.dungeons[1].garrison={};state.tutorial={built:true,deployed:true,treasure:true,operated:true,traded:true};prepareCompany();`);
-  assert.equal(run('nextCompanyTask().id'),'empty');run('state.dungeons[1].garrison={"slime:lv1":10};state.dungeons[1].treasureStock=0;');assert.equal(run('nextCompanyTask().id'),'empty');
+  assert.equal(run('nextCompanyTask().id'),'empty');run('state.dungeons[1].garrison={"slime:lv1":10};state.dungeons[1].chest=CompanyCore.emptyChest();');assert.equal(run('nextCompanyTask().id'),'empty');
 });
 test('holding ground preserves treasure and integrity at higher monster loss',()=>{
   run(`reset();globalThis.safe=fixture();safe.threat=100;globalThis.hold=JSON.parse(JSON.stringify(safe));hold.retreat='hold';globalThis.safeReport=operatingMonth(safe,()=>0);globalThis.holdReport=operatingMonth(hold,()=>0);`);
-  assert.ok(run('safeReport.monsterLoss < holdReport.monsterLoss'));assert.ok(run('safe.treasureStock < hold.treasureStock'));assert.ok(run('safe.integrity < hold.integrity'));
+  assert.ok(run('safeReport.monsterLoss < holdReport.monsterLoss'));assert.ok(run('CompanyCore.chestCount(safe) < CompanyCore.chestCount(hold)'));assert.ok(run('safe.integrity < hold.integrity'));
 });
 test('mining preview equals built yield',()=>{
   run(`reset();globalThis.site=state.map.resources.find(r=>isLand(r)&&state.map.cities.every(c=>distance(c,r)>=55));globalThis.expected=miningPreview(site.x,site.y);state.build.type='mine';state.build.armed=true;buildAt(site);`);
   assert.equal(run('state.mines[0].yield'),run('expected.yield'));assert.equal(run('expected.bonus'),true);
 });
 test('battle forecast grows with treasure and warns about excessive defense',()=>{
-  run(`reset();state.dungeons=[fixture()];globalThis.f=state.dungeons[0];globalThis.low=forecastBattle(f);f.treasure='relic';globalThis.high=forecastBattle(f);`);
+  run(`reset();state.dungeons=[fixture()];globalThis.f=state.dungeons[0];globalThis.low=forecastBattle(f);f.chest.relic=20;f.chest.coins=0;globalThis.high=forecastBattle(f);`);
   assert.ok(run('high.level>low.level'));
-  run(`f.treasure='coins';f.garrison={'slime:lv1':999};`);assert.ok(run('forecastBattle(f).warning').includes('倒しすぎ'));
+  run(`f.chest.relic=0;f.chest.coins=20;f.garrison={'slime:lv1':999};`);assert.ok(run('forecastBattle(f).warning').includes('倒しすぎ'));
 });
 test('reviews are written only by survivors and history is bounded',()=>{
   run(`reset();state.dungeons=[fixture()];globalThis.f=state.dungeons[0];globalThis.report={visitors:10,souls:10,escaped:0,monsterLoss:1,treasureLoss:0,raidLoss:0,reason:'',avgLevel:4};recordExperience(f,report);`);
@@ -100,9 +100,9 @@ test('reviews are written only by survivors and history is bounded',()=>{
 });
 run(`function seedFor(id){for(let seed=1;seed<500;seed++)if(STORY_EVENTS[storyEventOrder(seed)[0]].id===id)return seed;}`);
 test('event reward cannot be claimed twice and survives save/load',()=>{
-  run(`reset();state.turn=2;state.seed=seedFor('merchant');state.dungeons=[fixture()];globalThis.beforeMoney=state.maka;globalThis.beforeTreasure=state.dungeons[0].treasureStock;`);
+  run(`reset();state.turn=2;state.seed=seedFor('merchant');state.dungeons=[fixture()];globalThis.beforeMoney=state.maka;globalThis.beforeTreasure=state.dungeons[0].chest.coins;`);
   assert.equal(run('pendingStoryEvent().id'),'merchant');assert.equal(run('resolveStoryEvent(0)'),true);
-  assert.equal(run('state.maka'),run('beforeMoney-6'));assert.equal(run('state.dungeons[0].treasureStock'),run('beforeTreasure+3'));
+  assert.equal(run('state.maka'),run('beforeMoney-6'));assert.equal(run('state.dungeons[0].chest.coins'),run('beforeTreasure+3'));
   assert.equal(run('resolveStoryEvent(0)'),false);run('persistCompany(true)');assert.equal(run('loadCompany(true)'),true);assert.equal(run('pendingStoryEvent()'),null);
 });
 test('event modifier changes forecast and is consumed after one month',()=>{
@@ -172,9 +172,9 @@ test('operating month stores level-free souls valued at standard rates',()=>{
   assert.equal(run('r.revenue'),run('CompanyCore.soulValue(state.soulLots)'));
 });
 test('old-format saves are refused without touching the game, kept aside, and reported',()=>{
-  run(`reset();state.dungeons=[fixture()];persistCompany(true);globalThis.raw=JSON.parse(localStorage.getItem(SAVE_KEY+'-manual'));raw.version=4;localStorage.setItem(SAVE_KEY+'-manual',JSON.stringify(raw));localStorage.setItem(SAVE_KEY+'-manual-old',null);globalThis.live=state;`);
+  run(`reset();state.dungeons=[fixture()];persistCompany(true);globalThis.raw=JSON.parse(localStorage.getItem(SAVE_KEY+'-manual'));raw.version=5;localStorage.setItem(SAVE_KEY+'-manual',JSON.stringify(raw));localStorage.setItem(SAVE_KEY+'-manual-old',null);globalThis.live=state;`);
   assert.equal(run('loadCompany(true)'),false);assert.equal(run('state===live'),true);assert.equal(run('savedStatus(true)'),'old');
-  run('persistCompany(true)');assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual-old')).version"),4);
+  run('persistCompany(true)');assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual-old')).version"),5);
   assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual')).version"),run('CompanyStorage.VERSION'));assert.equal(run('savedStatus(true)'),'ok');
   assert.equal(run("CompanyStorage.inspect('{bad',validCompany)"),'broken');assert.equal(run("CompanyStorage.inspect(null,validCompany)"),'empty');
 });
@@ -241,7 +241,7 @@ test('patrol forecast uses monthly formulas without changing the company',()=>{
   assert.equal(run('JSON.stringify(state)===before'),true);assert.ok(run('fc.visitors>0'));assert.equal(run('fc.souls+fc.escaped'),run('fc.visitors'));
   assert.equal(run('fc.souls+fc.satisfied+fc.pinch+fc.stressed+fc.bored'),run('fc.visitors'));assert.equal(run('DungeonSim.validWalk(fc.walk)'),true);
   assert.equal(run('JSON.stringify(forecastMonth(state.dungeons[0]))===JSON.stringify(fc)'),true);
-  run(`state.dungeons[0].treasureStock=0;`);assert.equal(run('forecastMonth(state.dungeons[0]).visitors'),0);
+  run(`state.dungeons[0].chest=CompanyCore.emptyChest();`);assert.equal(run('forecastMonth(state.dungeons[0]).visitors'),0);
 });
 test('patrol scene matches the recorded month in proportion and counts',()=>{
   run(`reset();state.dungeons=[fixture()];globalThis.rep=operatingMonth(state.dungeons[0],()=>0.5);globalThis.pl=PatrolCore.plan(patrolInput(state.dungeons[0],rep,state.dungeons[0].lastWalk));`);
@@ -305,10 +305,20 @@ test('dungeon rooms: broken paths close the store, guide to the editor, and the 
   assert.equal(run('typeof renderRoomsEditor'),'function');
   assert.equal(run('patrolInput(state.dungeons[0],forecastMonth(state.dungeons[0])).rooms.length'),25);
 });
+test('chest contents drain by what survivors carry home, and good loot spreads fame',()=>{
+  run(`reset();globalThis.a=fixture('a');a.chest={...CompanyCore.emptyChest(),coins:30};globalThis.ra=operatingMonth(a,mulberry32(3));globalThis.b=fixture('b');b.chest={...CompanyCore.emptyChest(),relic:30};globalThis.rb=operatingMonth(b,mulberry32(3));`);
+  assert.equal(run('CompanyCore.chestCount(a)'),run('30-ra.treasureTaken'));assert.equal(run('ra.taken.coins'),run('ra.treasureTaken'));assert.equal(run('ra.treasureCost'),run('ra.treasureTaken*CompanyCore.chestItems.coins.cost'));
+  assert.equal(run('ra.fame'),0);assert.ok(run('rb.fame')>0);assert.ok(run('b.rating-3')>run('a.rating-3'),'relics carried home raise the rating');assert.ok(run('rb.reason').includes('自慢'));
+  assert.equal(run('validCompany({...state,dungeons:[a,b]})'),true);assert.equal(run(`validCompany({...state,dungeons:[{...a,last:{...a.last,taken:{coins:1}}}]})`),false);
+  run(`reset();state.dungeons=[fixture()];state.material=100;placeTreasure(state.dungeons[0],'potion',2);placeTreasure(state.dungeons[0],'mimic',1);`);
+  assert.equal(run('state.dungeons[0].chest.potion'),2);assert.equal(run('state.dungeons[0].chest.mimic'),1);assert.equal(run('state.material'),100-12-10);
+  run(`state.dungeons[0].chest={...CompanyCore.emptyChest(),mimic:5};`);assert.equal(run('forecastMonth(state.dungeons[0]).visitors'),0,'mimics alone do not draw adventurers');
+  run(`state.dungeons[0].chest={...CompanyCore.emptyChest(),coins:2,mimic:6};`);assert.ok(run('forecastBattle(state.dungeons[0]).warning').includes('ミミック'));
+});
 test('every event resolves for each choice, at most once, and the order varies by game',()=>{
   run(`globalThis.ids=STORY_EVENTS.map(e=>e.id);`);
   for(const id of run('ids'))for(const choice of [0,1]){
-    run(`reset();state.turn=2;state.seed=seedFor('${id}');state.maka=100;state.dungeons=[fixture()];globalThis.before=JSON.stringify({m:state.maka,mat:state.material,p:state.lord.power,a:state.dungeons[0].awareness,t:state.dungeons[0].treasureStock});`);
+    run(`reset();state.turn=2;state.seed=seedFor('${id}');state.maka=100;state.dungeons=[fixture()];globalThis.before=JSON.stringify({m:state.maka,mat:state.material,p:state.lord.power,a:state.dungeons[0].awareness,t:CompanyCore.chestCount(state.dungeons[0])});`);
     assert.equal(run(`resolveStoryEvent(${choice})`),true,`${id} ${choice}`);assert.equal(run(`resolveStoryEvent(${choice})`),false);
     assert.ok(run('validCompany(state)'),`${id} ${choice} valid`);
   }
@@ -322,7 +332,7 @@ test('escaping adventurers drop coins that pay the debt first and match the fore
   run(`reset();state.dungeons=[fixture()];state.debt=5;state.maka=100;globalThis.fc=forecastMonth(state.dungeons[0]);globalThis.rep=operatingMonth(state.dungeons[0],()=>0.5);`);
   assert.equal(run('rep.drops'),run('CompanyCore.escapeDrop(rep.escaped,rep.avgLevel)'));assert.equal(run('state.debt'),0);
   assert.equal(run('fc.drops'),run('CompanyCore.escapeDrop(fc.escaped,fc.avgLevel)'));
-  run(`reset();state.dungeons=[fixture()];state.dungeons[0].treasureStock=0;globalThis.rep=operatingMonth(state.dungeons[0],()=>0.5);`);assert.equal(run('rep.drops'),0);
+  run(`reset();state.dungeons=[fixture()];state.dungeons[0].chest=CompanyCore.emptyChest();globalThis.rep=operatingMonth(state.dungeons[0],()=>0.5);`);assert.equal(run('rep.drops'),0);
 });
 test('title offers start for a new game and continue for a saved one, and rank-ups tell the story',()=>{
   assert.equal(run('titleOpen'),false);

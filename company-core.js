@@ -62,8 +62,8 @@
   function expand(s,id,size,floors,limit){const d=s.dungeons.find(d=>d.id===id),cost=d?expansionQuote(d,size,floors,limit):null;if(locked(s)||!d||cost===null||s.material<cost)return{ok:false,message:"研究の上限と必要な素材を確認してください。"};s.material-=cost;d.investedMaterials+=cost;d.size=size;d.floors=floors;return{ok:true,message:`${d.name}を拡張しました。社員・魔物・宝はそのままです。`};}
   function relocationQuote(d,terrain){return Math.max(10,Math.ceil(constructionCost(d.terrain,d.size,d.floors)*0.15))+Math.max(0,constructionCost(terrain,d.size,d.floors)-constructionCost(d.terrain,d.size,d.floors));}
   function relocate(s,id,location){const d=s.dungeons.find(d=>d.id===id);if(locked(s)||!d||!location.reachable||location.blocked||!Number.isFinite(location.x)||!Number.isFinite(location.y)||location.x<0||location.x>2400||location.y<0||location.y>1400||!["plains","forest","mountain","swamp","coast"].includes(location.terrain))return{ok:false,message:"街から道がつながる、他の施設から離れた陸地をえらぼう。"};const cost=relocationQuote(d,location.terrain);if(s.material<cost)return{ok:false,message:`移転には素材${cost}が必要です。`};s.material-=cost;d.x=location.x;d.y=location.y;d.terrain=location.terrain;d.investedMaterials+=cost;d.threat=0;let overflow=Math.max(0,Object.values(d.garrison||{}).reduce((a,b)=>a+b,0)-Math.floor((d.size*16+d.floors*16)*(d.terrain==="mountain"?0.8:1)));for(const[key,n]of Object.entries(d.garrison||{})){const returned=Math.min(n,overflow);d.garrison[key]-=returned;s.monsters[key]=(s.monsters[key]||0)+returned;overflow-=returned;}return{ok:true,message:`${d.name}を移転しました。社員・宝を引き継ぎ、入りきらない魔物は手持ちへ戻りました。`};}
-  function demolitionQuote(d,treasures){return Math.floor((d.investedMaterials||0)/2)+(d.garrison?(treasures.find(t=>t.id===d.treasure)?.cost||0)*(d.treasureStock||0):0);}
-  function demolish(s,id,type,treasures){const list=type==="mine"?s.mines:s.dungeons,index=list.findIndex(d=>d.id===id);if(locked(s)||index<0)return{ok:false,message:"今は解体できません。"};const d=list[index],refund=demolitionQuote(d,treasures);if(type!=="mine")for(const[key,n]of Object.entries(d.garrison||{}))s.monsters[key]=(s.monsters[key]||0)+n;list.splice(index,1);s.material+=refund;return{ok:true,message:`${d.name}を解体。素材${refund}を回収し、社員と魔物は戻りました。`};}
+  function demolitionQuote(d){return Math.floor((d.investedMaterials||0)/2)+(d.chest?chestCost(d.chest):0);}
+  function demolish(s,id,type){const list=type==="mine"?s.mines:s.dungeons,index=list.findIndex(d=>d.id===id);if(locked(s)||index<0)return{ok:false,message:"今は解体できません。"};const d=list[index],refund=demolitionQuote(d);if(type!=="mine")for(const[key,n]of Object.entries(d.garrison||{}))s.monsters[key]=(s.monsters[key]||0)+n;list.splice(index,1);s.material+=refund;return{ok:true,message:`${d.name}を解体。素材${refund}を回収し、社員と魔物は戻りました。`};}
   function followers(s){return s.people.filter(p=>assignment(s,p.id)).length*10+s.dungeons.reduce((n,d)=>n+Object.values(d.garrison||{}).reduce((a,b)=>a+b,0),0);}
   function rankFor(power,count){let r=0;ranks.forEach((rank,i)=>{if(power>=rank.power&&count>=rank.followers)r=i;});return r;}
   function updateRank(s){s.lord.rank=Math.max(s.lord.rank,rankFor(s.lord.power,followers(s)));return s.lord.rank;}
@@ -84,6 +84,40 @@
   function awarenessFactor(d){return 0.55+clamp(d.awareness??70,0,100)/100*0.65;}
   function updateAwareness(d,visitors,escaped,sat){const word=escaped?sat/100*Math.min(10,escaped):0;d.awareness=Math.round(clamp((d.awareness??70)+word-(visitors?2:4),0,100));}
   function spreadRumor(s,id,turn){const d=s.dungeons.find(d=>d.id===id);if(locked(s)||!d)return{ok:false,message:"今は噂を流せません。"};if(d.rumorMonth===turn)return{ok:false,message:"今月はもう噂を流しました。"};if(s.maka<rumor.cost)return{ok:false,message:`噂を流すには${rumor.cost}魔貨が必要です。`};if((d.awareness??70)>=100)return{ok:false,message:"もう十分に知られています。"};s.maka-=rumor.cost;d.awareness=Math.min(100,(d.awareness??70)+rumor.gain);d.rumorMonth=turn;return{ok:true,message:`${d.name}の噂を街に流した。認知度が${d.awareness}になった。`};}
+  // ===== 宝箱の中身 =====
+  // 宝箱には中身を混ぜて入れられる。joy：見つけたときの楽しさ、fame：持ち帰られると口コミで広がる自慢の度合い、lure：うわさで冒険者を呼ぶ力。
+  // ミミックは宝箱のふりをした魔物。開けた冒険者と戦い、だまされた人はストレスがたまる。冒険者に勝てば残り、負けると減る。
+  const chestItems={
+    coins:{name:"古びた銀貨",kind:"お金",cost:3,lure:6,joy:2,fame:0,hint:"安い。少しだけうれしい"},
+    potion:{name:"回復薬",kind:"アイテム",cost:6,lure:7,joy:4,fame:0,heal:0.5,hint:"飲むと体力が半分回復。もっと冒険を楽しめる"},
+    sword:{name:"鉄の剣",kind:"装備",cost:12,lure:10,joy:9,fame:1,hint:"冒険者がよろこぶ装備。持ち帰ると少し自慢される"},
+    blade:{name:"欠けた魔剣",kind:"装備",cost:22,lure:16,joy:13,fame:3,hint:"強い冒険者が来る。持ち帰られると口コミで評判が上がる"},
+    relic:{name:"妖光の秘宝",kind:"秘宝",cost:40,lure:28,joy:18,fame:6,hint:"大当たり！ とても強い冒険者が来て、持ち帰られると大きな評判になる"},
+    mimic:{name:"ミミック",kind:"宝箱の魔物",cost:10,lure:0,joy:0,fame:0,mimic:true,hint:"開けた冒険者におそいかかる。魂がとれるが、だまされるとストレス。入れすぎに注意"}
+  };
+  const CHEST_IDS=Object.keys(chestItems);
+  function emptyChest(){return Object.fromEntries(CHEST_IDS.map(k=>[k,0]));}
+  function validChest(c){return Boolean(c)&&typeof c==="object"&&!Array.isArray(c)&&Object.keys(c).length===CHEST_IDS.length&&CHEST_IDS.every(k=>Number.isSafeInteger(c[k])&&c[k]>=0&&c[k]<=9999);}
+  function chestCount(d){return CHEST_IDS.reduce((n,k)=>n+(d.chest?.[k]||0),0);}
+  // ミミックをのぞいた本物の宝の数
+  function chestGoods(d){return CHEST_IDS.reduce((n,k)=>n+(chestItems[k].mimic?0:d.chest?.[k]||0),0);}
+  // うわさで冒険者を呼ぶ力：本物の宝の lure の平均（ミミックは数えない）
+  function chestLure(d){const goods=chestGoods(d);return goods?CHEST_IDS.reduce((n,k)=>n+(chestItems[k].mimic?0:chestItems[k].lure*(d.chest[k]||0)),0)/goods:0;}
+  function chestCost(taken){return CHEST_IDS.reduce((n,k)=>n+chestItems[k].cost*(taken?.[k]||0),0);}
+  function chestFame(taken){return CHEST_IDS.reduce((n,k)=>n+chestItems[k].fame*(taken?.[k]||0),0);}
+  function chestText(c,empty="からっぽ"){const parts=CHEST_IDS.filter(k=>c?.[k]>0).map(k=>`${chestItems[k].name}${c[k]}`);return parts.length?parts.join("・"):empty;}
+  function fillChest(s,id,item,quantity){
+    const d=s.dungeons.find(d=>d.id===id),t=chestItems[item];
+    if(locked(s)||!d)return{ok:false,message:"今は宝を入れられません。"};
+    if(!t||!Number.isSafeInteger(quantity)||quantity<1||quantity>999)return{ok:false,message:"宝の種類か数がおかしいです。"};
+    if(s.material<t.cost*quantity)return{ok:false,message:"宝の製作素材が足りません。"};
+    if(d.chest[item]+quantity>9999)return{ok:false,message:"宝箱がいっぱいです。"};
+    s.material-=t.cost*quantity;d.chest[item]+=quantity;
+    return{ok:true,message:`${d.name}の宝箱に${t.name}を${quantity}個入れた。`};
+  }
+  // 本物の宝を n 個取り出す（多く入っている物から）。取り出した中身を返す
+  function takeFromChest(d,n){const taken=emptyChest();for(let i=0;i<n;i++){const k=CHEST_IDS.filter(k=>!chestItems[k].mimic&&d.chest[k]>0).sort((a,b)=>d.chest[b]-d.chest[a])[0];if(!k)break;d.chest[k]--;taken[k]++;}return taken;}
+
   // ===== ダンジョンの中（マス目） =====
   // 5×5のマスに部屋のパーツを並べる。使える広さは店の広さ（横）と階数（たて）で決まり、拡張すると広がる。
   // 入口は左上に固定（広げても動かない）。入口からボス部屋・宝部屋まで道がつながっていないと営業できない。
@@ -173,7 +207,7 @@
     if(!(s.lord&&n(s.lord.power)&&Number.isSafeInteger(s.lord.rank)&&s.lord.rank>=0&&s.lord.rank<ranks.length&&Number.isSafeInteger(s.lord.celebrated)&&s.lord.celebrated>=0&&s.lord.celebrated<=s.lord.rank))return false;
     if(typeof s.introSeen!=="boolean"||!s.saleDraft||typeof s.saleDraft!=="object"||Array.isArray(s.saleDraft))return false;
     if(!Array.isArray(s.dungeons)||!Array.isArray(s.mines))return false;
-    if(!s.dungeons.every(d=>validRooms(d.rooms)&&typeof d.entranceWide==="boolean"&&Number.isFinite(d.awareness)&&d.awareness>=0&&d.awareness<=100&&(d.rumorMonth===undefined||n(d.rumorMonth))&&id(d.bossId)&&id(d.subBossId)&&id(d.managerId)&&n(d.investedMaterials)))return false;
+    if(!s.dungeons.every(d=>validRooms(d.rooms)&&validChest(d.chest)&&typeof d.entranceWide==="boolean"&&Number.isFinite(d.awareness)&&d.awareness>=0&&d.awareness<=100&&(d.rumorMonth===undefined||n(d.rumorMonth))&&id(d.bossId)&&id(d.subBossId)&&id(d.managerId)&&n(d.investedMaterials)))return false;
     if(!s.mines.every(m=>n(m.investedMaterials)))return false;
     if(!Array.isArray(s.people)||s.people.length>500||!s.people.every(p=>typeof p.id==="string"&&/^person-\d+$/.test(p.id)&&typeof p.name==="string"&&p.name.length<=50&&!/[<>"&]/.test(p.name)&&typeof p.race==="string"&&!/[<>"&]/.test(p.race)&&n(p.level)&&p.level>=1&&n(p.xp)&&n(p.injury)&&n(p.absence)&&n(p.wage)))return false;
     const ids=new Set(s.people.map(p=>p.id)),used=new Set();if(ids.size!==s.people.length)return false;
@@ -181,5 +215,5 @@
     return true;
   }
 
-  return{emptySouls,newCompany,derive,ROOM_GRID,roomParts,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,roomsOf,validRooms,roomStats,placeRoom,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
+  return{chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,ROOM_GRID,roomParts,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,roomsOf,validRooms,roomStats,placeRoom,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
 });
