@@ -116,7 +116,7 @@ const assert = require('node:assert/strict');
           await openBuild();await click('#buildTypeMine');await openBuild();await click('#startBuildBtn');
           const resource=await ev(()=>{
             const blocked=state.map.cities.map(c=>({x:c.x,y:c.y})).concat(state.dungeons.map(d=>({x:d.x,y:d.y})));
-            return [...document.querySelectorAll('.resourceIcon')].map(e=>{const m=e.transform.baseVal.consolidate().matrix;return{x:m.e,y:m.f};}).find(p=>blocked.every(q=>Math.hypot(p.x-q.x,p.y-q.y)>65)&&window.__playtestFree(p));
+            return state.map.resources.map(r=>({x:r.x,y:r.y})).find(p=>blocked.every(q=>Math.hypot(p.x-q.x,p.y-q.y)>65)&&window.__playtestFree(p));
           });
           assert.ok(resource);await worldClick(resource);assert.equal(await ev('state.mines.length'),1);await click('#closeDetailBtn');await openBuild();await click('#buildTypeDungeon');
         }
