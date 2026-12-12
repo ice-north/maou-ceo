@@ -26,7 +26,7 @@ test('valid save round trip and nested data validation',()=>{
   assert.equal(run(`validCompany({...state,research:null})`),false);
 });
 test('last month gives time to sell souls before outcome',()=>{
-  run(`reset();state.turn=12;state.maka=0;state.dungeons=[fixture('a'),fixture('b')];state.dungeons.forEach(d=>d.bossState.injury=1);state.cumulativeProfit=100;souls({rainbow:5});advanceMonth();`);
+  run(`reset();state.turn=12;state.maka=0;state.dungeons=[fixture('a'),fixture('b')];state.dungeons.forEach(d=>d.bossState.injury=1);state.cumulativeProfit=100;state.lord.power=20;souls({rainbow:5});advanceMonth();`);
   assert.equal(run('state.outcome'),'');assert.equal(run('state.settlement.month'),12);
   assert.equal(run(`tradeSoul('rainbow',1)`),true);
   run('finishSettlement()');assert.ok(run('state.outcome').includes('目標達成'));
@@ -85,7 +85,7 @@ test('mining preview equals built yield',()=>{
 test('battle forecast grows with treasure and warns about excessive defense',()=>{
   run(`reset();state.dungeons=[fixture()];globalThis.f=state.dungeons[0];globalThis.low=forecastBattle(f);f.treasure='relic';globalThis.high=forecastBattle(f);`);
   assert.ok(run('high.level>low.level'));
-  run(`f.treasure='coins';f.garrison={'slime:lv1':999};`);assert.ok(run('forecastBattle(f).warning').includes('強すぎ'));
+  run(`f.treasure='coins';f.garrison={'slime:lv1':999};`);assert.ok(run('forecastBattle(f).warning').includes('倒しすぎ'));
 });
 test('reviews are written only by survivors and history is bounded',()=>{
   run(`reset();state.dungeons=[fixture()];globalThis.f=state.dungeons[0];globalThis.report={visitors:10,souls:10,escaped:0,monsterLoss:1,treasureLoss:0,raidLoss:0,reason:'',avgLevel:4};recordExperience(f,report);`);
@@ -175,5 +175,46 @@ test('legacy save with leveled souls loads, converts and keeps its value',()=>{
 test('market shows a rate board for every soul quality',()=>{
   run(`reset();souls({normal:1});globalThis.board=soulRateBoardHTML();`);
   for(const q of ['普通','銀','金','虹'])assert.ok(run('board').includes(q+'の魂'));
+});
+test('absorbing souls raises power, can rank up, and never pays cash',()=>{
+  run(`reset();state.dungeons=[fixture()];souls({gold:2,normal:5});globalThis.cash=state.maka;globalThis.res=CompanyCore.absorbSouls(state,'gold',2);`);
+  assert.equal(run('res.ok'),true);assert.equal(run('state.lord.power'),24);assert.equal(run('state.maka'),run('cash'));
+  assert.equal(run('state.lord.rank'),1);assert.equal(run("CompanyCore.absorbSouls(state,'gold',1).ok"),false);
+  assert.equal(run("CompanyCore.absorbSouls(state,'normal',6).ok"),false);assert.equal(run('state.soulLots[0].count'),5);
+  run('persistCompany(true)');assert.equal(run('loadCompany(true)'),true);assert.equal(run('state.lord.power'),24);
+});
+test('rank goal gates the starter win and rank never drops when monsters are lost',()=>{
+  run(`reset();state.turn=13;state.settlement={month:12};state.dungeons=[fixture('a'),fixture('b')];state.cumulativeProfit=50;finishSettlement();`);
+  assert.ok(run('state.outcome').includes('チャレンジ終了'));
+  run(`reset();state.dungeons=[fixture()];state.lord.power=20;prepareCompany();globalThis.r1=state.lord.rank;state.dungeons[0].garrison={};prepareCompany();`);
+  assert.equal(run('r1'),1);assert.equal(run('state.lord.rank'),1);
+});
+test('satisfaction rewards a fair fight and drives rating and awareness',()=>{
+  assert.equal(run('CompanyCore.satisfaction(0.4,5,1)'),100);assert.ok(run('CompanyCore.satisfaction(0.9,5,1)')<25);assert.equal(run('CompanyCore.satisfaction(0.4,0,1)'),0);
+  assert.ok(run('CompanyCore.satisfaction(0.4,5,0)')<run('CompanyCore.satisfaction(0.4,5,1)'));
+  run(`reset();globalThis.f=fixture();f.awareness=50;globalThis.rep=operatingMonth(f,()=>0.5);`);
+  assert.equal(run('rep.satisfaction'),run('f.last.satisfaction'));assert.ok(run('rep.reason').includes('満足度'));assert.ok(run('Number.isFinite(f.awareness)'));
+});
+test('awareness scales visitors and rumors are paid once per month',()=>{
+  run(`reset();globalThis.low=fixture();low.awareness=0;globalThis.high=fixture('h');high.awareness=100;globalThis.vl=operatingMonth(low,()=>0.5).visitors;globalThis.vh=operatingMonth(high,()=>0.5).visitors;`);
+  assert.ok(run('vh>vl'));
+  run(`reset();state.dungeons=[fixture()];state.dungeons[0].awareness=30;state.maka=40;`);
+  assert.equal(run("CompanyCore.spreadRumor(state,'d1',state.turn).ok"),true);assert.equal(run('state.maka'),25);assert.equal(run('state.dungeons[0].awareness'),50);
+  assert.equal(run("CompanyCore.spreadRumor(state,'d1',state.turn).ok"),false);assert.equal(run('state.maka'),25);
+  run('state.turn=2;state.settlement={month:1};');assert.equal(run("CompanyCore.spreadRumor(state,'d1',2).ok"),false);
+});
+test('new game shows the prologue once while old saves skip it',()=>{
+  run(`reset();`);assert.equal(run('state.introSeen'),false);
+  run(`state.introSeen=true;persistCompany(true);loadCompany(true);`);assert.equal(run('state.introSeen'),true);
+  run(`reset();state.turn=3;delete state.introSeen;prepareCompany();`);assert.equal(run('state.introSeen'),true);
+});
+test('hero and awareness save data is validated',()=>{
+  run(`reset();state.dungeons=[fixture()];`);
+  assert.equal(run('validCompany({...state,lord:{power:-1,rank:0,celebrated:0}})'),false);
+  assert.equal(run('validCompany({...state,lord:{power:5,rank:9,celebrated:0}})'),false);
+  assert.equal(run('validCompany({...state,lord:{power:5,rank:1,celebrated:2}})'),false);
+  assert.equal(run("validCompany({...state,introSeen:'yes'})"),false);
+  assert.equal(run('validCompany({...state,dungeons:[{...state.dungeons[0],awareness:150}]})'),false);
+  assert.equal(run('validCompany(state)'),true);
 });
 console.log(JSON.stringify({passed:results.length,checks:results},null,2));

@@ -217,3 +217,35 @@ summary { cursor:pointer; min-height:32px; font-size:14px; font-weight:700; }
 .soul-normal { border-left-color:#9aa59f; } .soul-silver { border-left-color:#7f97b2; } .soul-gold { border-left-color:#c99a2e; } .soul-rainbow { border-left-color:#b45fc4; }
 .rateUp { color:#1f7a45; } .rateDown { color:#b3402f; } .rateFlat { color:#4e665b; }
 @media(max-width:700px) { .soulRateBoard { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+.balanceMeter { position:relative; margin:10px 0 4px; }
+.balanceZones { display:grid; grid-template-columns:25fr 30fr 45fr; height:26px; border-radius:6px; overflow:hidden; font-size:11px; font-weight:700; }
+.balanceZones span { display:grid; place-items:center; color:#fff; white-space:nowrap; overflow:hidden; }
+.zoneSoft { background:#7f97b2; } .zoneGood { background:#2f8a57; } .zoneHard { background:#b3402f; }
+.balanceMeter i { position:absolute; top:-6px; width:4px; height:38px; margin-left:-2px; background:#20382f; border-radius:2px; box-shadow:0 0 0 2px #fff; }
+.balanceText { margin:6px 0; font-size:13px; }
+.soulActions { display:flex; gap:6px; }
+.companyDialog .absorbButton { background:#6b3d8f; border-color:#6b3d8f; }
+.satisfactionLine b { font-size:16px; }
+.prologue, .rankUp { text-align:center; }
+.heroArt { width:120px; height:110px; display:block; margin:0 auto 6px; animation:heroBob 2.4s ease-in-out infinite; }
+@keyframes heroBob { 50% { transform:translateY(-6px); } }
+.prologueStep { color:#4e665b; font-size:12px; margin:0; }
+.prologue > p { font-size:16px; line-height:1.8; }
+.rankRoad { display:flex; flex-wrap:wrap; justify-content:center; gap:4px; padding:0; list-style:none; counter-reset:rank; }
+.rankRoad li { padding:4px 8px; border-radius:999px; background:#eef4f0; font-size:12px; }
+.rankRoad li:not(:last-child)::after { content:" →"; color:#4e665b; }
+.rankRoad li:last-child { background:#6b3d8f; color:#fff; font-weight:700; }
+.rankUpName { font-size:26px; font-weight:800; color:#6b3d8f; margin:4px 0; }
+.prologue .storyChoices, .rankUp .storyChoices { justify-content:center; }
+@media(prefers-reduced-motion:reduce) { .heroArt { animation:none; } }
+/* Map readability: blend letterbox with the sea, softer population glow, labels readable when zoomed out. */
+.map { background:#245e78; }
+.populationLayer { opacity:0.55; mix-blend-mode:normal; }
+.population.low { fill:rgba(255,170,60,0.10); }
+.population.mid { fill:rgba(255,140,40,0.18); }
+.population.high { fill:rgba(240,100,30,0.28); }
+.city rect { transform-box:fill-box; transform-origin:center; transform:scale(1.45); }
+.city text { font-size:30px; font-weight:700; stroke-width:6px; }
+.city.capital text { font-size:36px; }
+.status strong { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; }
+.powerValue { margin-left:6px; font-size:12px; font-weight:700; color:#6b3d8f; }

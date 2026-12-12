@@ -502,7 +502,7 @@ function renderStatus() {
     ["お金（魔貨）", `${state.maka}`],
     ["素材", `${state.material}`],
     ["手持ちの魔物", `${totalMonsterStock()}匹`],
-    ["仲間の魔族", `${totalDemonCount()}人`],
+    ["称号・魔力", `${state.lord ? CompanyCore.ranks[state.lord.rank].name : "はぐれ魔物"}<small class="powerValue">魔力${state.lord?.power || 0}</small>`],
     ["魂のねうち", `${state.soulValue}`],
   ];
   els.statusGrid.innerHTML = items
