@@ -1,0 +1,87 @@
+"use strict";
+
+function companyText(value){return String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function openCompanyAdmin(page="people"){state.adminOpen=page;state.marketOpen=false;state.resourcesOpen=false;state.reportOpen=false;renderCompanyAdmin();}
+function adminResult(result){addLog(result.message);prepareCompany();render();}
+
+function renderCompanyAdmin(){
+  let root=document.getElementById("companyAdmin");
+  if(!root){root=document.createElement("div");root.id="companyAdmin";root.className="companyModal adminModal";root.hidden=true;root.innerHTML='<section class="companyDialog" role="dialog" aria-modal="true" aria-labelledby="adminTitle"><header><b id="adminTitle">社員と会社</b><button data-admin="close" aria-label="閉じる">×</button></header><nav class="adminTabs" aria-label="会社のメニュー"><button data-admin-page="people">社員名簿</button><button data-admin-page="facilities">店舗一覧</button><button data-admin-page="goals">目標</button><button data-admin-page="saves">セーブ</button></nav><div id="adminBody"></div></section>';document.body.appendChild(root);
+    root.addEventListener("click",event=>{
+      if(event.target===root){state.adminOpen=false;renderCompanyAdmin();return;}
+      const page=event.target.closest("[data-admin-page]");if(page){state.adminOpen=page.dataset.adminPage;renderCompanyAdmin();return;}
+      const button=event.target.closest("[data-admin]");if(!button)return;
+      const action=button.dataset.admin,id=button.dataset.id;
+      if(action==="close"){state.adminOpen=false;renderCompanyAdmin();return;}
+      if(action==="hire")return adminResult(CompanyCore.hire(state,Number(document.getElementById("hireCandidate").value)));
+      if(action==="train")return adminResult(CompanyCore.train(state,id));
+      if(action==="assign"){
+        const value=root.querySelector(`[data-assignment="${id}"]`).value;
+        const[dungeonId,role]=value==="wait"?[null,null]:value.split("|");
+        const current=CompanyCore.assignment(state,id),destination=state.dungeons.find(d=>d.id===dungeonId),previous=destination?.[role+"Id"];
+        if(current?.dungeon.id===dungeonId&&current.role===role)return adminResult({ok:true,message:"すでにその役職に任命されています。"});
+        if((current||previous&&previous!==id)&&!window.confirm("社員の配置を変えます。前任者は待機し、育ったレベルは残ります。ボスが不在になる店は休業します。よろしいですか？"))return;
+        return adminResult(CompanyCore.assign(state,id,dungeonId,role));
+      }
+      if(action==="move")return beginRelocation(id);
+      if(action==="expand")return adminResult(CompanyCore.expand(state,id,Number(document.getElementById("expandSize-"+id).value),Number(document.getElementById("expandFloors-"+id).value),maxDungeonScale()));
+      if(action==="demolish"){
+        const type=button.dataset.type,list=type==="mine"?state.mines:state.dungeons,d=list.find(d=>d.id===id);if(!d)return;
+        if(!window.confirm(`${d.name}を解体します。素材${CompanyCore.demolitionQuote(d,TREASURES)}を回収し、社員と魔物は手持ちに戻ります。建物は消えます。よろしいですか？`))return;
+        return adminResult(CompanyCore.demolish(state,id,type,TREASURES));
+      }
+      if(action==="continue")return adminResult(CompanyCore.continueScenario(state));
+      if(action==="scenario"){
+        if(state.turn!==1||state.dungeons.length||state.mines.length)return;
+        state.scenarioId=document.getElementById("scenarioChoice").value;state.scenarioProfitStart=state.cumulativeProfit;return adminResult({ok:true,message:"チャレンジを選びました。"});
+      }
+      if(action==="backup"){if(!loadCompany(button.dataset.kind==="manual",true))addLog("読み込める前のセーブがありません。今の冒険はそのままです。");render();}
+    });
+    document.addEventListener("keydown",event=>{if(event.key==="Escape"){state.adminOpen=false;root.hidden=true;}});
+  }
+  root.hidden=!state.adminOpen;if(root.hidden)return;
+  const body=document.getElementById("adminBody"),locked=Boolean(state.outcome||state.settlement),disabled=locked?"disabled":"";
+  root.querySelectorAll("[data-admin-page]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.adminPage===state.adminOpen)));
+  if(state.adminOpen==="people"){
+    const roles={boss:"ボス",subBoss:"サブボス",manager:"管理官"};
+    body.innerHTML=`<p>社員 ${state.people.length}人。交代した社員も待機名簿に残ります。配置中の社員に月給を払います。</p><div class="hireRow"><select id="hireCandidate" aria-label="採用候補">${CompanyCore.candidates.map((p,i)=>`<option value="${i}">${p.race}・${p.name} Lv${p.level} / 採用${p.cost}魔貨 / 月給${p.wage}魔貨</option>`).join("")}</select><button data-admin="hire" ${disabled}>採用して待機</button></div>`+state.people.map(p=>{const job=CompanyCore.assignment(state,p.id);return `<article class="employeeRow"><div><b>${companyText(p.name)} / ${companyText(p.race)} Lv${p.level}</b><p>${job?`${companyText(job.dungeon.name)}の${roles[job.role]}`:"待機中"} / ${p.injury?`けが・あと${p.injury}か月`:"元気"} / 月給${p.wage}魔貨</p></div><select data-assignment="${p.id}" aria-label="${companyText(p.name)}の任命先"><option value="wait">待機</option>${state.dungeons.flatMap(d=>Object.keys(roles).map(role=>`<option value="${d.id}|${role}" ${job?.dungeon.id===d.id&&job.role===role?"selected":""}>${companyText(d.name)} / ${roles[role]}</option>`)).join("")}</select><div class="actionRow"><button data-admin="assign" data-id="${p.id}" ${disabled}>任命する</button><button data-admin="train" data-id="${p.id}" ${locked||p.level>=10||state.maka<8+p.level*4?"disabled":""}>育成 ${8+p.level*4}魔貨</button></div></article>`;}).join("");
+  }
+  if(state.adminOpen==="facilities"){
+    body.innerHTML='<p>移転では社員・魔物・宝を引き継ぎます。拡張の上限は「建設の研究」で増えます。</p>'+state.dungeons.map(d=>{const limit=Math.max(maxDungeonScale(),d.size,d.floors);return `<article class="employeeRow"><h3>${companyText(d.name)}</h3><p>魔物 ${totalGarrison(d)}/${dungeonCapacity(d)}匹 / 宝 ${d.treasureStock}個 / ボス ${companyText(d.bossState.name)}</p><label>広さ <select id="expandSize-${d.id}">${Array.from({length:limit-d.size+1},(_,i)=>`<option value="${d.size+i}">${d.size+i}</option>`).join("")}</select></label><label>階層 <select id="expandFloors-${d.id}">${Array.from({length:limit-d.floors+1},(_,i)=>`<option value="${d.floors+i}">${d.floors+i}</option>`).join("")}</select></label><p data-expansion-quote="${d.id}"></p><div class="actionRow"><button data-admin="expand" data-id="${d.id}" ${disabled}>選んだ広さに拡張</button><button data-admin="move" data-id="${d.id}" ${disabled}>移転する</button><button data-admin="demolish" data-id="${d.id}" data-type="dungeon" ${disabled}>解体・素材回収</button></div></article>`;}).join("")+state.mines.map(m=>`<article class="employeeRow"><b>${companyText(m.name)}</b><p>毎月の素材 ${m.yield}個</p><button data-admin="demolish" data-id="${m.id}" data-type="mine" ${disabled}>工場を解体する</button></article>`).join("");
+    const quotes=()=>state.dungeons.forEach(d=>{const quote=CompanyCore.expansionQuote(d,Number(document.getElementById("expandSize-"+d.id).value),Number(document.getElementById("expandFloors-"+d.id).value),maxDungeonScale());body.querySelector(`[data-expansion-quote="${d.id}"]`).textContent=quote===null?"今より大きい規模を選んでください。上限なら建設の研究を進めよう。":`必要な素材 ${quote} / 手持ち ${state.material}`;body.querySelector(`[data-admin="expand"][data-id="${d.id}"]`).disabled=locked||quote===null||state.material<quote;});body.onchange=quotes;quotes();
+  }else body.onchange=null;
+  if(state.adminOpen==="goals"){
+    const goal=CompanyCore.goals(state),config=goal.config;
+    body.innerHTML=`<h3>${config.name}</h3><p>${config.months}か月目までに達成しよう。</p><ul><li>営業した店舗 ${goal.stores} / ${config.stores}</li><li>このチャレンジのもうけ ${goal.profit} / ${config.profit}</li><li>あと払い ${state.debt} / ０魔貨</li>${config.research?`<li>${config.id==="growth"?"魔物３種類またはLv２を研究":"魔物Lv３を研究"}：${goal.research?"達成":"挑戦中"}</li>`:""}</ul><p>発展チャレンジでは、前のチャレンジ終了後からのもうけを数えます。</p>${state.outcome?.includes("目標達成")&&config.id!=="master"?'<button data-admin="continue">今の会社で次のチャレンジへ</button>':""}${state.turn===1&&!state.dungeons.length&&!state.mines.length?`<label>最初の目標 <select id="scenarioChoice">${Object.values(CompanyCore.scenarios).map(s=>`<option value="${s.id}" ${config.id===s.id?"selected":""}>${s.name} / ${s.months}か月</option>`).join("")}</select></label><button data-admin="scenario">この目標で遊ぶ</button>`:""}`;
+  }
+  if(state.adminOpen==="saves")body.innerHTML='<p>セーブ形式を更新しました。以前のセーブも読み込めます。前のセーブを読むと、今の進行はその時点へ戻ります。</p><button data-admin="backup" data-kind="auto">ひとつ前の自動セーブを読む</button><button data-admin="backup" data-kind="manual">ひとつ前の手動セーブを読む</button>';
+}
+
+function beginRelocation(id){const d=state.dungeons.find(d=>d.id===id);if(!d||state.outcome||state.settlement)return;state.adminOpen=false;state.selected=null;state.build={type:"dungeon",size:d.size,floors:d.floors,armed:true,relocateId:id};addLog("移転先を地図でえらぼう。素材の費用はカーソルの横に出ます。");render();}
+
+function mapPixelsPerWorld(){return Math.max(0.01,Math.min(els.map.clientWidth/WORLD_W,els.map.clientHeight/WORLD_H)*state.view.scale);}
+function applyMapTransform(){document.getElementById("mapViewport")?.setAttribute("transform",`translate(${state.view.x} ${state.view.y}) scale(${state.view.scale})`);document.querySelectorAll(".dungeonHit").forEach(el=>el.setAttribute("r",Math.max(42,22/mapPixelsPerWorld())));}
+function zoomMap(factor,clientX,clientY){const svg=els.map.querySelector("svg");if(!svg)return;const point=svg.createSVGPoint();point.x=clientX;point.y=clientY;const anchor=point.matrixTransform(svg.getScreenCTM().inverse()),old=state.view.scale,next=clamp(old*factor,0.65,3.2);state.view.x=anchor.x-(anchor.x-state.view.x)/old*next;state.view.y=anchor.y-(anchor.y-state.view.y)/old*next;state.view.scale=next;applyMapTransform();}
+
+function installMapInteractions(){
+  const pointers=new Map();let pinch=null;
+  const stop=event=>{pointers.delete(event.pointerId);state.view.dragging=false;pinch=null;els.map.classList.remove("dragging");if(els.map.hasPointerCapture?.(event.pointerId))els.map.releasePointerCapture(event.pointerId);};
+  els.map.addEventListener("pointerdown",event=>{
+    if(event.button!==0&&event.pointerType!=="touch")return;
+    pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
+    if(pointers.size===2){const[a,b]=[...pointers.values()];pinch={distance:Math.hypot(a.x-b.x,a.y-b.y)};state.view.moved=true;state.view.dragging=false;return;}
+    if(state.build.armed)return;
+    state.view.dragging=true;state.view.moved=false;state.view.start={x:event.clientX,y:event.clientY,vx:state.view.x,vy:state.view.y};els.map.classList.add("dragging");els.map.setPointerCapture?.(event.pointerId);
+  });
+  els.map.addEventListener("pointermove",event=>{
+    if(pointers.has(event.pointerId))pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
+    if(pointers.size===2&&pinch){const[a,b]=[...pointers.values()],next=Math.hypot(a.x-b.x,a.y-b.y);if(pinch.distance>0)zoomMap(next/pinch.distance,(a.x+b.x)/2,(a.y+b.y)/2);pinch.distance=next;state.view.moved=true;return;}
+    if(!state.view.dragging)return;
+    const dx=event.clientX-state.view.start.x,dy=event.clientY-state.view.start.y,matrix=els.map.querySelector("svg").getScreenCTM().inverse();state.view.x=state.view.start.vx+dx*matrix.a;state.view.y=state.view.start.vy+dy*matrix.d;state.view.moved=Math.abs(dx)+Math.abs(dy)>4;applyMapTransform();
+  });
+  els.map.addEventListener("pointerup",stop);els.map.addEventListener("pointercancel",stop);els.map.addEventListener("lostpointercapture",stop);
+  els.map.addEventListener("wheel",event=>{event.preventDefault();zoomMap(event.deltaY<0?1.12:0.9,event.clientX,event.clientY);},{passive:false});
+  document.getElementById("zoomIn")?.addEventListener("click",()=>{const r=els.map.getBoundingClientRect();zoomMap(1.3,r.x+r.width/2,r.y+r.height/2);});
+  document.getElementById("zoomOut")?.addEventListener("click",()=>{const r=els.map.getBoundingClientRect();zoomMap(1/1.3,r.x+r.width/2,r.y+r.height/2);});
+  document.getElementById("resetMapView")?.addEventListener("click",()=>{state.view.x=0;state.view.y=0;state.view.scale=1;applyMapTransform();});
+}

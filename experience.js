@@ -1,0 +1,178 @@
+"use strict";
+
+const STORY_EVENTS = [
+  {id:"merchant",title:"宝の行商人がやってきた",text:"古びた銀貨を３個、６魔貨で売ってくれるそうです。",choices:["６魔貨で買う", "今回は見送る"]},
+  {id:"festival",title:"街で冒険ブーム！",text:"宣伝すると、次の１か月は来訪者が25%増えます。魔物と宝の消費も増えるかもしれません。",choices:["５魔貨で宣伝する", "いつもどおり営業する"]},
+  {id:"veteran",title:"強い冒険者が出発した",text:"迎え入れると、次の１か月は冒険者の予想Lvが２上がります。目立たず営業するなら強者は避けられますが、来訪者が半分になります。",choices:["挑戦を受ける", "来訪者を半分にして目立たず営業する"]},
+];
+
+function prepareExperience() {
+  state.eventHistory ??= [];
+  state.monthEffect ??= null;
+  state.scoreOpen ??= false;
+  state.stats ??= {visitors:0,souls:0,escaped:0,losses:0,loot:0,raids:0,injuries:0,profitableMonths:0};
+  state.dungeons.forEach(d=>{
+    d.reviews ??= [];
+    d.story ??= {visitors:0,souls:0,escaped:0,loot:0,months:0};
+  });
+}
+
+function validExperience(s) {
+  const integer=n=>Number.isSafeInteger(n)&&n>=0&&n<=1e9;
+  if(s.stats && !["visitors","souls","escaped","losses","loot","raids","injuries","profitableMonths"].every(k=>integer(s.stats[k])))return false;
+  if(s.eventHistory && (!Array.isArray(s.eventHistory)||s.eventHistory.length>24||!s.eventHistory.every(e=>integer(e.month)&&e.month<=24&&STORY_EVENTS.some(t=>t.id===e.id)&&[0,1].includes(e.choice))))return false;
+  if(s.monthEffect && (!Number.isFinite(s.monthEffect.visitors)||s.monthEffect.visitors<0.5||s.monthEffect.visitors>1.25||![0,2].includes(s.monthEffect.level)))return false;
+  return s.dungeons.every(d=>(!d.story||["visitors","souls","escaped","loot","months"].every(k=>integer(d.story[k])))&&(!d.reviews||(Array.isArray(d.reviews)&&d.reviews.length<=8&&d.reviews.every(r=>integer(r.month)&&integer(r.level)&&Number.isInteger(r.stars)&&r.stars>=1&&r.stars<=5&&typeof r.text==="string"&&r.text.length<=200&&!/[<>]/.test(r.text)))));
+}
+
+function forecastBattle(d) {
+  const route=cityAccess(d.x,d.y);
+  const treasure=d.treasureStock ? TREASURES.find(t=>t.id===d.treasure) : TREASURES[0];
+  const level=Math.max(1,Math.round(2+treasure.lure/3+(route?.city.capital?1:0)+(state.monthEffect?.level||0)));
+  const effects=CompanyCore.monsterEffects(d,level,MONSTERS,monsterPower);
+  const power=effects.power+(d.bossId===null?0:d.bossState.level*2)+CompanyCore.subBossPower(state,d);
+  const pressure=level*10;
+  const rate=clamp(power/(power+pressure),0.03,0.96);
+  return {level,power,pressure,rate,warning:!totalGarrison(d)?"魔物を置くと営業できます":!d.treasureStock?"宝を入れると冒険者が来ます":rate>0.72?"守りが強すぎると生還者が減り、人気が下がります":rate<0.2?"冒険者に押されぎみ。魔物やボスを見直そう":"戦って帰れる冒険者もいそうです"};
+}
+
+function battleComparisonHTML(d) {
+  const f=forecastBattle(d),max=Math.max(f.power,f.pressure,1);
+  const effect=state.monthEffect;
+  const notice=effect?`<p class="eventEffect">次の１か月だけ：${effect.level?`冒険者Lv＋${effect.level}`:`来訪者${effect.visitors===0.5?"半分":"25%アップ"}`}</p>`:"";
+  return `<section class="battleComparison"><b>次に来る冒険者の予想：Lv${f.level}</b>${notice}<div class="strengthRow"><span>ダンジョンの守り</span><meter min="0" max="${max}" value="${f.power}">${Math.round(f.power)}</meter><strong>${Math.round(f.power)}</strong></div><div class="strengthRow"><span>冒険者の戦力</span><meter min="0" max="${max}" value="${f.pressure}">${f.pressure}</meter><strong>${f.pressure}</strong></div><p>${f.warning}</p></section>`;
+}
+
+function dungeonIdentity(d) {
+  if(!d.story.months)return "これから育つ、新しいダンジョン";
+  const rate=d.story.souls/Math.max(1,d.story.visitors);
+  if(rate>0.65)return "命がけの難関ダンジョン";
+  if(d.story.loot/d.story.months>=4)return "お宝でうわさのダンジョン";
+  if(d.rating>=3.5&&d.last.avgLevel<=5)return "初心者に人気のダンジョン";
+  if(d.rating>=3.8)return "口コミで人気のダンジョン";
+  return "冒険者が腕を試すダンジョン";
+}
+
+function recordExperience(d,report) {
+  d.reviews ??= [];
+  d.story ??= {visitors:0,souls:0,escaped:0,loot:0,months:0};
+  const stats=state.stats;
+  stats.visitors+=report.visitors;stats.souls+=report.souls;stats.escaped+=report.escaped;
+  const taken=report.treasureTaken??report.treasureLoss;
+  stats.losses+=report.monsterLoss;stats.loot+=taken;stats.raids+=report.raidLoss;
+  if(report.raidLoss||report.reason.includes("ボス負傷"))stats.injuries++;
+  d.story.visitors+=report.visitors;d.story.souls+=report.souls;d.story.escaped+=report.escaped;d.story.loot+=taken;
+  if(report.visitors)d.story.months++;
+  // Reviews are written only by survivors, and refer to this month's actual result.
+  if(!report.escaped)return;
+  let stars=4,text="仲間は倒れたけど、宝を見つけて帰ってこられた！";
+  if(report.souls/Math.max(1,report.visitors)>0.72){stars=1;text="難しすぎる！ 仲間がたくさん倒れてしまった。";}
+  else if(!report.treasureLoss){stars=2;text="宝を探したけど、持ち帰れなかった。次はあるといいな。";}
+  else if(report.souls/report.visitors<0.12){stars=3;text="宝は手に入ったけど、少し簡単すぎたかな。";}
+  else if(report.avgLevel>=10){stars=5;text="手ごわい魔物と勝負！ 苦労したぶん、宝がうれしい。";}
+  d.reviews.unshift({month:state.turn,level:report.avgLevel,stars,text});d.reviews=d.reviews.slice(0,8);
+}
+
+function reviewsHTML(d) {
+  return `<section class="travelerReviews"><h3>たびログ</h3>${d.reviews.length?d.reviews.map(r=>`<article><b>${"★".repeat(r.stars)}${"☆".repeat(5-r.stars)}</b><span> 冒険者Lv${r.level}・${r.month}か月目</span><p>${r.text}</p></article>`).join(""):'<p>生還した冒険者が、ここに口コミを書きます。</p>'}</section>`;
+}
+
+function pendingStoryEvent() {
+  if(state.outcome||state.settlement||state.turn%3!==2||state.turn>CompanyCore.scenario(state).months||state.eventHistory.some(e=>e.month===state.turn))return null;
+  return STORY_EVENTS[(state.seed+Math.floor(state.turn/3))%STORY_EVENTS.length];
+}
+
+function openStoryEvent() {
+  if(!pendingStoryEvent())return false;
+  state.eventOpen=true;render();return true;
+}
+
+function resolveStoryEvent(index) {
+  const event=pendingStoryEvent();
+  if(!event||![0,1].includes(index))return false;
+  if(index===0&&event.id!=="veteran") {
+    const cost=event.id==="merchant"?6:5;
+    if(state.maka<cost){addLog("お金が足りないので、もう一つの選択肢をえらぼう。");return false;}
+    if(event.id==="merchant") {
+      const d=state.dungeons.find(d=>!d.treasureStock||d.treasure==="coins");
+      if(!d){addLog("銀貨を入れられるダンジョンがありません。今回は見送ろう。");return false;}
+      d.treasure="coins";d.treasureStock+=3;
+    }
+    state.maka-=cost;
+  }
+  state.monthEffect=event.id==="festival"&&index===0?{visitors:1.25,level:0}:event.id==="veteran"?{visitors:index===1?0.5:1,level:index===0?2:0}:null;
+  state.eventHistory.push({month:state.turn,id:event.id,choice:index});state.eventOpen=false;
+  addLog(`${event.title}：${event.choices[index]}`);return true;
+}
+
+function campaignGrade() {
+  const s=state.stats,operated=state.dungeons.filter(d=>d.operatingMonths>0&&d.integrity>0).length;
+  const breakdown=CompanyCore.gradeBreakdown(state);
+  const score=breakdown.reduce((sum,row)=>sum+row.points,0);
+  const titles=[];
+  if(state.cumulativeProfit>0)titles.push("もうけ上手");
+  if(state.dungeons.some(d=>d.rating>=4))titles.push("人気ダンジョンの魔王");
+  if(!s.injuries&&s.visitors)titles.push("ボスを大切にした魔王");
+  if(s.loot>=20)titles.push("お宝たっぷりの魔王");
+  if(operated>=2)titles.push("２店舗のオーナー");
+  if(!titles.length)titles.push("挑戦する魔王");
+  const advice=!s.visitors?"次は魔物と宝をそろえ、街から道がつながる場所で営業しよう。":state.debt?"魂を売って、月末の支払いを先に確かめよう。":s.injuries>2?"強い宝を置く前に、冒険者の予想Lvと守りを比べてみよう。":operated<2?"１店舗目が安定したら、工場で素材を増やして２店舗目へ！":state.cumulativeProfit<=0?"宝や魔物の消費を見て、使う量を少しずつ調整しよう。":"次は違う立地や宝で、新しい経営に挑戦してみよう。";
+  return {score,rank:score>=80?"S":score>=60?"A":score>=40?"B":"C",titles,advice,breakdown};
+}
+
+function gradeHTML() {
+  const grade=campaignGrade();
+  return `<div class="gradeHero"><span>あなたの魔王成績</span><strong>${grade.rank}</strong><b>${grade.score} / 100点</b></div><p>${state.outcome}</p><p>${grade.rank==="S"?"最高ランクです！":`Sランクまであと${80-grade.score}点`}</p><div class="gradeBreakdown">${grade.breakdown.map(row=>`<div><b>${row.label} ${row.points}/${row.max}点</b><p>${row.detail}</p></div>`).join("")}</div><ul class="titleList">${grade.titles.map(t=>`<li>${t}</li>`).join("")}</ul><div class="resultFlow"><span>来た冒険者<b>${state.stats.visitors}人</b></span><span>合計のもうけ<b>${state.cumulativeProfit}</b></span><span>ボスのけが<b>${state.stats.injuries}回</b></span></div><h3>次のチャレンジへ</h3><p>${grade.advice}</p>${state.outcome.includes("目標達成")&&state.scenarioId!=="master"?'<button data-experience="continue">今の会社で発展チャレンジへ</button>':""}`;
+}
+
+let replaySession=null;
+function replayHTML(report) {
+  const count=Math.min(6,report.visitors);
+  const defeated=Math.round(count*report.souls/Math.max(1,report.visitors));
+  return `<div class="replayScene" role="img" aria-label="今月の冒険のダイジェスト"><div class="dungeonRoom entranceRoom">入口</div><div class="dungeonRoom battleRoom"><span class="monsterSprite"></span><b>魔物</b></div><div class="dungeonRoom treasureRoom"><span class="treasureSprite"></span><b>宝</b></div>${Array.from({length:count},(_,i)=>`<span class="adventurerSprite traveler-${i%2} ${i<defeated?"defeatedTraveler":"survivingTraveler"}" style="--delay:${i*0.15}s"></span>`).join("")}</div><p class="replayCaption" aria-live="polite">${report.visitors?"冒険者が入口からやってきた！":"今月は冒険者が来ませんでした。"}</p><div class="replayControls"><button data-experience="speed">早送り ×２</button><button data-experience="skip">結果を見る・スキップ</button></div><div id="replayResult" hidden><div class="resultFlow"><span>来た人<b>${report.visitors}人</b></span><span>倒した人<b>${report.souls}人</b></span><span>帰った人<b>${report.escaped}人</b></span></div><p>魂 ${report.souls}個 / 魔物の消費 ${report.monsterLoss}匹 / 宝の持ち帰り ${report.treasureLoss}個</p><p>${report.reason}</p></div>`;
+}
+
+function completeReplay() {
+  if(!replaySession)return;
+  clearTimeout(replaySession.timer);
+  const root=document.getElementById("experienceModal");
+  root.querySelector(".replayScene")?.classList.add("replayFinished");
+  const result=root.querySelector("#replayResult");if(result)result.hidden=false;
+  const caption=root.querySelector(".replayCaption");if(caption)caption.textContent="今月の冒険が終わりました。結果をたしかめよう。";
+}
+
+function closeExperience() {
+  if(replaySession)clearTimeout(replaySession.timer);
+  replaySession=null;state.eventOpen=false;state.scoreOpen=false;
+  document.getElementById("experienceModal")?.setAttribute("hidden","");
+}
+
+function renderExperience() {
+  let root=document.getElementById("experienceModal");
+  if(!root){root=document.createElement("div");root.id="experienceModal";root.className="companyModal experienceModal";root.hidden=true;root.innerHTML='<section class="companyDialog" role="dialog" aria-modal="true" aria-labelledby="experienceTitle"><header><b id="experienceTitle"></b><button data-experience="close" aria-label="閉じる">×</button></header><div id="experienceBody"></div></section>';document.body.appendChild(root);
+    root.addEventListener("click",e=>{
+      const action=e.target.closest("[data-experience]")?.dataset.experience;
+      if(e.target===root||action==="close")closeExperience();
+      if(action==="event"){if(resolveStoryEvent(Number(e.target.closest("[data-choice]").dataset.choice))){closeExperience();render();}}
+      if(action==="skip")completeReplay();
+      if(action==="continue"){const result=CompanyCore.continueScenario(state);addLog(result.message);if(result.ok)closeExperience();render();}
+      if(action==="speed"&&replaySession){root.querySelector(".replayScene").classList.add("replayFast");clearTimeout(replaySession.timer);replaySession.timer=setTimeout(completeReplay,1800);e.target.disabled=true;e.target.textContent="早送り中 ×２";}
+    });
+    document.addEventListener("keydown",e=>{if(e.key==="Escape")closeExperience();});
+  }
+  if(replaySession)return;
+  const event=state.eventOpen?pendingStoryEvent():null;
+  root.hidden=!event&&!state.scoreOpen;
+  if(event){document.getElementById("experienceTitle").textContent=event.title;document.getElementById("experienceBody").innerHTML=`<p>${event.text}</p><div class="storyChoices">${event.choices.map((c,i)=>`<button data-experience="event" data-choice="${i}">${c}</button>`).join("")}</div>`;}
+  if(state.scoreOpen){document.getElementById("experienceTitle").textContent="今回の成績表";document.getElementById("experienceBody").innerHTML=gradeHTML();}
+}
+
+function openAdventureReplay(index) {
+  const report=state.monthReport[index];if(!report)return;
+  closeExperience();renderExperience();
+  const root=document.getElementById("experienceModal");root.hidden=false;
+  document.getElementById("experienceTitle").textContent=`${report.name}の冒険ダイジェスト`;
+  document.getElementById("experienceBody").innerHTML=replayHTML(report);
+  replaySession={timer:setTimeout(completeReplay,4600)};
+  if(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)completeReplay();
+}

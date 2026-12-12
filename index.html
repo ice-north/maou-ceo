@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>魔王CEOの最強カンパニー</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="friendly-ui.css" />
+  </head>
+  <body>
+    <main class="app">
+      <header class="topBar">
+        <div class="brand">
+          <b>魔王CEOの最強カンパニー</b>
+          <span>めざせ、魔界の人気ダンジョン！</span>
+        </div>
+        <div id="statusGrid" class="statusGrid" aria-live="polite"></div>
+        <div class="topActions">
+          <button id="sellSoulsBtn" class="ghost" type="button">魂を売る</button>
+          <button id="nextMonthBtn" class="primary" type="button">１か月進める</button>
+          <button id="resetBtn" class="ghost" type="button">はじめから</button>
+        </div>
+      </header>
+
+      <section class="mapShell">
+        <div id="map" class="map" aria-label="世界地図"></div>
+        <div id="tooltip" class="tooltip" hidden></div>
+        <aside id="detailPanel" class="detailPanel" hidden>
+          <div class="panelHeader">
+            <b id="detailTitle">詳細</b>
+            <button id="closeDetailBtn" class="closeButton" type="button" aria-label="閉じる">×</button>
+          </div>
+          <div id="detailBody" class="detailBody"></div>
+        </aside>
+      </section>
+
+      <footer class="bottomBar">
+        <section class="buildPanel">
+          <button id="buildTypeDungeon" class="buildChoice active" type="button">ダンジョンを作る</button>
+          <button id="buildTypeMine" class="buildChoice" type="button">素材を掘る工場</button>
+          <label>
+            広さ
+            <select id="sizeSelect">
+              <option value="1">小</option>
+              <option value="2">中</option>
+              <option value="3">大</option>
+            </select>
+          </label>
+          <label>
+            階層
+            <select id="floorSelect">
+              <option value="1">1層</option>
+              <option value="2">2層</option>
+              <option value="3">3層</option>
+            </select>
+          </label>
+          <button id="startBuildBtn" class="primary" type="button">建設する</button>
+          <p id="buildHint" class="hint"></p>
+          <div class="mapTools" aria-label="地図の表示"><button id="zoomIn" type="button" title="地図を拡大" aria-label="地図を拡大">＋</button><button id="zoomOut" type="button" title="地図を縮小" aria-label="地図を縮小">−</button><button id="resetMapView" type="button">全体を見る</button></div>
+          <p class="directionNote">矢印は冒険者が歩く道。海を避け、来る人が多いと太くなります。</p>
+        </section>
+        <details class="extraMenu"><summary>研究・パワーアップ</summary><section id="researchPanel" class="researchPanel"></section></details>
+        <details class="extraMenu"><summary>できごとの記録</summary><section class="logPanel">
+          <ol id="log" class="log"></ol>
+        </section></details>
+      </footer>
+    </main>
+    <script src="company-core.js"></script>
+    <script src="company-storage.js"></script>
+    <script src="company-ui.js"></script>
+    <script src="game.js"></script>
+    <script src="experience.js"></script>
+    <script src="management.js"></script>
+  </body>
+</html>

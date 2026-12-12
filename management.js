@@ -1,0 +1,678 @@
+"use strict";
+
+const SAVE_KEY = "demon-ceo-management-v1";
+const QUALITY = { "普通": 1, "銀": 2, "金": 4, "虹": 10 };
+
+function prepareCompany() {
+  state.cumulativeProfit ??= 0;
+  state.cashSales ??= 0;
+  state.debt ??= 0;
+  state.outcome ??= "";
+  state.monthReport ??= [];
+  state.reportOpen ??= false;
+  state.settlement ??= null;
+  state.rescueUsed ??= false;
+  state.soulLots ??= [];
+  state.nextId ??= 1;
+  state.cashOpening ??= state.maka;
+  state.cashSalesOpening ??= state.cashSales;
+  state.saleDraft ??= {};
+  state.tutorial ??= { built: false, deployed: false, treasure: false, traded: false, operated: false };
+  state.dungeons.forEach((d) => {
+    d.treasureStock ??= 0;
+    d.bossState ??= { name: `モル${state.dungeons.indexOf(d) + 1}世`, level: 1, xp: 0, injury: 0, absence: 0 };
+    d.retreat ??= "safe";
+    d.integrity ??= 3;
+    d.operatingMonths ??= d.last?.visitors > 0 ? 1 : 0;
+  });
+  prepareExperience();
+  CompanyCore.normalize(state);
+}
+
+function marketRate() { return Number((0.95 + Math.sin((state.settlement?.month ?? state.turn) * 1.7 + state.seed) * 0.25).toFixed(2)); }
+function soulPrice(lot) { return Math.max(1, Math.round(lot.level * QUALITY[lot.quality] * marketRate())); }
+function syncSouls() {
+  state.soulValue = state.soulLots.reduce((n, lot) => n + lot.count * lot.level * QUALITY[lot.quality], 0);
+}
+function integerInput(id) {
+  const value = Number(document.getElementById(id)?.value);
+  return Number.isSafeInteger(value) && value > 0 && value <= 999 ? value : 0;
+}
+
+function persistCompany(manual = false) {
+  try {
+    CompanyStorage.save(localStorage,manual?`${SAVE_KEY}-manual`:SAVE_KEY,state,validCompany,manual);
+    if (manual) addLog("手動セーブしました。");
+  } catch { addLog("保存できませんでした。ブラウザの保存設定を確認してください。"); }
+}
+
+function loadCompany(manual = false,backup = false) {
+  try {
+    const key=(manual?`${SAVE_KEY}-manual`:SAVE_KEY)+(backup?"-backup":"");
+    const candidate=CompanyStorage.load(localStorage,key,validCompany);
+    if(!candidate)return false;
+    candidate.build.armed = false;
+    candidate.build.relocateId=null;
+    candidate.view.dragging = false;
+    candidate.view.moved = false;
+    candidate.selected = null;
+    candidate.marketOpen = false;
+    candidate.resourcesOpen = false;
+    candidate.eventOpen = false;
+    candidate.scoreOpen = false;
+    candidate.adminOpen=false;
+    candidate.reportOpen = Boolean(candidate.settlement);
+    state = candidate;
+    prepareCompany();
+    syncSouls();
+    return true;
+  } catch { return false; }
+}
+
+function validCompany(s) {
+  const number = (n, min = 0, max = 1e9) => Number.isFinite(n) && n >= min && n <= max;
+  const integer = (n, min = 0, max = 1e9) => Number.isSafeInteger(n) && number(n, min, max);
+  const text = (v) => typeof v === "string" && v.length <= 500 && !/[<>]/.test(v);
+  const point = (p) => p && number(p.x, 0, WORLD_W) && number(p.y, 0, WORLD_H);
+  const list = (v, check, max = 10000) => Array.isArray(v) && v.length <= max && v.every(check);
+  const counts = (v) => v && typeof v === "object" && !Array.isArray(v) && Object.entries(v).every(([key,n]) => /^\w+:lv[1-5]$/.test(key) && MONSTERS.some(m => key.startsWith(`${m.id}:lv`)) && integer(n));
+  if (!s || !integer(s.seed) || !integer(s.turn, 1, CompanyCore.scenario(s).months+1) || !integer(s.maka) || !integer(s.material) || !counts(s.monsters)) return false;
+  if (!s.research || !integer(s.research.monsterTypes, 1, MONSTERS.length) || !integer(s.research.monsterLevel, 1, MAX_MONSTER_LEVEL) || !s.demons || !integer(s.demons.training)) return false;
+  if (!s.subordinates || !integer(s.subordinates.manager,0,500) || !integer(s.subordinates.boss,0,500)) return false;
+  if (!s.build || !["dungeon","mine"].includes(s.build.type) || !integer(s.build.size,1,5) || !integer(s.build.floors,1,5)) return false;
+  if (!s.view || !number(s.view.x,-1e7,1e7) || !number(s.view.y,-1e7,1e7) || !number(s.view.scale,0.65,3.2)) return false;
+  if (!s.map || !list(s.map.lands, p => list(p, point,1000) && p.length >= 3,100) || !s.map.lands.length) return false;
+  if (!list(s.map.cities,c => point(c) && text(c.id) && text(c.name) && number(c.size),100) || !list(s.map.resources,r => point(r) && ["ore","mana"].includes(r.type) && number(r.power),1000) || !list(s.map.terrainMarks,m => point(m) && TERRAIN[m.terrain] && number(m.scale,0.1,10))) return false;
+  const facility = d => point(d) && text(d.id) && text(d.name) && TERRAIN[d.terrain];
+  if (!list(s.dungeons,d => facility(d) && integer(d.size,1,5) && integer(d.floors,1,5) && counts(d.garrison) && d.staff && typeof d.staff.boss === "boolean" && typeof d.staff.manager === "boolean" && TREASURES.some(t => t.id === d.treasure) && number(d.rating,1,5) && number(d.threat,0,100) && d.last && Object.entries(d.last).every(([k,v]) => k === "reason" ? text(v) : number(v,-1e9)) && (d.treasureStock === undefined || integer(d.treasureStock)) && (d.integrity === undefined || integer(d.integrity,0,3)) && (d.retreat === undefined || ["safe","hold"].includes(d.retreat)) && (!d.bossState || text(d.bossState.name) && integer(d.bossState.level,1) && integer(d.bossState.xp) && integer(d.bossState.injury) && integer(d.bossState.absence)))) return false;
+  if (!list(s.mines,m => facility(m) && integer(m.yield) && integer(m.total))) return false;
+  if (!list(s.log,text,100) || !list(s.soulLots || [],l => text(l.id) && Object.hasOwn(QUALITY,l.quality) && integer(l.level,1) && integer(l.count))) return false;
+  if (!list(s.monthReport || [],r => text(r.name) && Object.entries(r).every(([k,v]) => ["name","reason"].includes(k) ? text(v) : number(v,-1e9)))) return false;
+  if (s.settlement && (!integer(s.settlement.month,1,CompanyCore.scenario(s).months) || s.turn !== s.settlement.month + 1)) return false;
+  if (s.tutorial && !Object.values(s.tutorial).every(v => typeof v === "boolean")) return false;
+  if (s.outcome !== undefined && !text(s.outcome)) return false;
+  if(!["cashOpening","cashSalesOpening"].every(k=>s[k]===undefined||integer(s[k])))return false;
+  if(s.cashSalesOpening!==undefined&&s.cashSalesOpening>(s.cashSales||0))return false;
+  if(s.saleDraft&&(!Object.entries(s.saleDraft).every(([id,n])=>text(id)&&integer(n))))return false;
+  if(s.lastCashReport&&(!integer(s.lastCashReport.month,1,24)||!["opening","income","spent","closing"].every(k=>integer(s.lastCashReport[k]))||!number(s.lastCashReport.change,-1e9)))return false;
+  return ["debt","cashSales","nextId"].every(k => s[k] === undefined || integer(s[k])) && (s.cumulativeProfit === undefined || number(s.cumulativeProfit,-1e9)) && validExperience(s) && CompanyCore.valid(s);
+}
+
+function tradeSoul(lotId, count) {
+  if (state.outcome || !Number.isSafeInteger(count) || count < 1) return false;
+  const lot = state.soulLots.find(l => l.id === lotId);
+  if (!lot || count > lot.count) return false;
+  const cash = count * soulPrice(lot);
+  lot.count -= count;
+  state.saleDraft[lotId]=0;
+  const payment = Math.min(cash, state.debt);
+  state.debt -= payment;
+  state.maka += cash - payment;
+  state.cashSales += cash;
+  state.tutorial.traded = true;
+  syncSouls();
+  addLog(`魂を売って${cash}魔貨。あと払いを${payment}魔貨清算しました。`);
+  return true;
+}
+
+function finishSettlement() {
+  if (!state.settlement || state.outcome) return;
+  const afterPayment = Math.max(0,state.debt-state.maka);
+  const soulCash = state.soulLots.reduce((sum,lot)=>sum+lot.count*soulPrice(lot),0);
+  if (soulCash > 0 && afterPayment > 0 && (afterPayment >= 40 || state.settlement.month === CompanyCore.scenario(state).months)) {
+    state.marketOpen = true; state.reportOpen = false;
+    addLog("まだ売れる魂があるよ。先に売って、あと払いを減らそう。");
+    render(); return;
+  }
+  const payment = Math.min(state.maka, state.debt);
+  state.maka -= payment; state.debt -= payment;
+  const month = state.settlement.month;
+  state.lastCashReport={month,...companyCashReport()};
+  state.cashOpening=state.maka;
+  state.cashSalesOpening=state.cashSales;
+  if (state.debt >= 40) state.outcome = "経営破綻：あと払いが40魔貨に達しました。";
+  else if (month >= CompanyCore.scenario(state).months) {
+    const goal=CompanyCore.goals(state);
+    state.outcome = goal.won ? `目標達成！「${goal.config.name}」をクリアしました。` : `チャレンジ終了：「${goal.config.name}」の目標をたしかめ、次に挑戦しよう。`;
+  }
+  state.settlement = null;
+  state.marketOpen = false; state.reportOpen = false;
+  if(state.outcome)state.scoreOpen=true;
+  render();
+}
+
+function buyMaterials(count) {
+  if (state.outcome || state.settlement || !Number.isSafeInteger(count) || count < 1 || count > 999) return false;
+  if (state.maka < count) { addLog("素材を買うお金が足りません。"); return false; }
+  state.maka -= count; state.material += count;
+  addLog(`素材を${count}個買いました。${count}魔貨使いました。`);
+  return true;
+}
+
+function requestRescue() {
+  if (state.outcome || state.settlement || state.rescueUsed || state.mines.length || state.material >= 32) return false;
+  state.rescueUsed = true;
+  state.material += 50;
+  state.monsters[monsterKey(MONSTERS[0],1)] = (state.monsters[monsterKey(MONSTERS[0],1)] || 0) + 5;
+  addLog("魔界からお助け便！ 素材50個とスライム５匹をもらいました。１回だけ使えます。");
+  return true;
+}
+
+function renderDungeonDetail(d) {
+  prepareCompany();
+  const last = d.last;
+  const boss = d.bossState;
+  const treasure = TREASURES.find((t) => t.id === d.treasure) || TREASURES[0];
+  const route = cityAccess(d.x,d.y);
+  els.detailTitle.textContent = d.name;
+  els.detailBody.innerHTML = `
+    <div class="dungeonState ${!d.bossId || !route || !totalGarrison(d) || !d.treasureStock || boss.injury || !d.integrity ? "needsCare" : "readyState"}">${!d.integrity ? "こわれています。修理しましょう" : !route ? "街から陸の道がなく、冒険者が来られません" : !d.bossId ? "社員名簿からボスを任命しよう" : boss.injury ? "ボスがお休み中です" : !totalGarrison(d) ? "魔物を置くと、準備が進みます" : !d.treasureStock ? "あと少し！ 宝を入れましょう" : "営業の準備OK！ １か月進めましょう"}</div>
+    <div class="kpis">${[
+      ["ここにいる魔物", `${totalGarrison(d)} / ${dungeonCapacity(d)}匹`], ["宝の残り", `${d.treasureStock}個`], ["冒険者の平均", `Lv${last.avgLevel || "―"}`],
+    ].map(([label, value]) => `<div class="kpi"><span>${label}</span><strong>${value}</strong></div>`).join("")}</div>
+    <div class="detailTabs" role="tablist" aria-label="ダンジョンのメニュー"><button id="tab-prepare" role="tab" aria-selected="true" aria-controls="panel-prepare" data-detail-tab="prepare">営業のじゅんび</button><button id="tab-results" role="tab" aria-selected="false" aria-controls="panel-results" data-detail-tab="results">先月のけっか</button></div>
+    <div id="panel-prepare" role="tabpanel" aria-labelledby="tab-prepare">
+    <nav class="prepNavigation" aria-label="準備するもの"><button data-prep-jump="monsters">魔物の準備へ</button><button data-prep-jump="treasure">宝の準備へ</button></nav>
+    <div id="prepare-monsters" class="managementSection"><h3>１ 魔物をえらぶ</h3>
+      <label class="wide" for="monsterChoice">種類と強さ</label><select id="monsterChoice">${monsterRanks().map((key) => `<option value="${key}">${monsterLabel(key)}（１匹${monsterCost(key)}魔貨）</option>`).join("")}</select>
+      <label class="quantityLabel">何匹？<input id="monsterQuantity" type="number" min="1" max="999" value="5" aria-label="魔物数量"></label>
+      <div class="quantityPresets wide" aria-label="魔物の数"><button data-quantity="monsterQuantity" data-count="1">１匹</button><button data-quantity="monsterQuantity" data-count="5">５匹</button><button data-quantity="monsterQuantity" data-count="10">10匹</button><button data-quantity="monsterQuantity" data-count="available">置けるだけ</button></div>
+      <p id="monsterCostPreview" class="wide costPreview"></p>
+      <p id="monsterRoleDescription" class="wide hint"></p>
+      <div class="actionRow wide"><button data-manage="buy">魔物を買う</button><button data-manage="deploy">手持ちから置く</button></div><button class="quietAction wide" data-manage="withdraw">手持ちにもどす</button>
+    </div>
+    <div id="prepare-treasure" class="managementSection"><h3>２ 宝を入れる</h3>
+      <label class="wide" for="treasureChoice">宝の種類</label><select id="treasureChoice">${TREASURES.slice(1).map((t) => `<option value="${t.id}">${t.name} / １個に素材${t.cost}</option>`).join("")}</select>
+      <label class="quantityLabel">何個？<input id="treasureQuantity" type="number" min="1" max="999" value="3" aria-label="宝数量"></label><div class="quantityPresets wide" aria-label="宝の数"><button data-quantity="treasureQuantity" data-count="1">１個</button><button data-quantity="treasureQuantity" data-count="3">３個</button><button data-quantity="treasureQuantity" data-count="5">５個</button><button data-quantity="treasureQuantity" data-count="available">作れるだけ</button></div><p id="treasureCostPreview" class="wide costPreview"></p><button class="wide" data-manage="treasure">宝を作って入れる</button>
+    </div>
+    <details class="strengthDetails"><summary>強さをくらべる（冒険者の予想Lv${forecastBattle(d).level}）</summary>${battleComparisonHTML(d)}</details>
+    <details id="prepare-boss" class="bossSettings"><summary>ボス・守りの設定</summary>
+    <p>${boss.name} Lv${boss.level} ${boss.injury ? `負傷・あと${boss.injury}か月` : "勤務中"}</p>
+    <button data-manage="roster">社員名簿で採用・任命・育成</button>
+    <label>強い敵が来たら <select id="retreatPolicy"><option value="safe" ${d.retreat === "safe" ? "selected" : ""}>早めに逃げる</option><option value="hold" ${d.retreat === "hold" ? "selected" : ""}>最後まで戦う</option></select></label>
+    <p class="hint">早めに逃げると魔物とボスの被害が減りますが、残った宝の半分と建物のじょうぶさ１を失います。最後まで戦うと宝と建物を守れますが、魔物の被害とボスのお休みが増えます。</p>
+    <div class="actionRow"><button data-manage="roster">サブボス・管理官を任命</button><button data-manage="repair">修復 素材20</button></div>
+    <button data-manage="facilities">店舗一覧で移転・拡張・解体</button>
+    </details><div class="dungeonIdentity"><b>${dungeonIdentity(d)}</b><details><summary>名前をつける</summary><label>ダンジョン名 <input id="dungeonName" maxlength="24" aria-label="ダンジョン名"></label><button data-manage="rename">名前を変える</button></details></div>
+    <p class="hint">${route ? `冒険者が来る街：${route.city.name} / 道のり：${route.d < 145 ? "近い" : route.d < 300 ? "ほどよい" : "遠い"}` : "街から陸の道がつながっていません。冒険者は来られません。"}</p></div>
+    <div id="panel-results" role="tabpanel" aria-labelledby="tab-results" hidden>
+      <div class="resultFlow"><span>来た人 <b>${last.visitors}人</b></span><span>倒した人 <b>${last.souls}人</b></span><span>帰った人 <b>${last.escaped || 0}人</b></span></div>
+      <div class="moneyResult ${last.profit < 0 ? "loss" : "gain"}"><span>営業のもうけ（ねうち）</span><strong>${signedNumber(last.profit)}</strong></div>
+      <p>魂のねうち ${last.revenue} − 消耗品や運営の費用 ${last.cost}</p><p class="hint">魂は売ってはじめて魔貨になります。この店が今月直接払った運営費は${last.upkeep || 0}魔貨です。会社全体のお金の増減は月次報告で見られます。</p>
+      <p>人気 ${d.rating.toFixed(1)}★ / 人間の警戒 ${Math.round(d.threat || 0)} / 建物のじょうぶさ ${d.integrity}/3</p>
+      <p>${last.reason || "まだ営業していません。１か月進めると結果が出ます。"}</p>
+      <details><summary>くわしい経営データ</summary><p>営業利益率 ${last.margin}% / 維持費 ${last.upkeep || 0} / 魔物の消費 ${last.monsterLoss || 0}匹</p></details>
+      ${reviewsHTML(d)}
+    </div>`;
+  document.getElementById("dungeonName").value=d.name;
+  if (d.orderDraft) {
+    for (const id of ["monsterChoice", "monsterQuantity", "treasureChoice", "treasureQuantity"]) {
+      const element = document.getElementById(id);
+      if (d.orderDraft[id] !== undefined) element.value = d.orderDraft[id];
+    }
+  }
+  updatePreparationPreview();
+  if(!state.outcome&&!state.settlement&&(!totalGarrison(d)||!d.treasureStock))focusPreparation(!totalGarrison(d)?"monsters":"treasure");
+}
+
+function focusPreparation(target) {
+  const section=document.getElementById(`prepare-${target}`);
+  if(!section)return;
+  document.getElementById("panel-prepare").hidden=false;
+  document.getElementById("panel-results").hidden=true;
+  for(const name of ["prepare","results"])document.getElementById(`tab-${name}`).setAttribute("aria-selected",String(name==="prepare"));
+  if(section.tagName==="DETAILS")section.open=true;
+  section.tabIndex=-1;
+  section.scrollIntoView({block:"start"});
+  section.focus({preventScroll:true});
+}
+
+function signedNumber(number) { return `${number>0?"+":""}${number}`; }
+function companyCashReport() {
+  const income=state.cashSales-state.cashSalesOpening;
+  return {opening:state.cashOpening,income,spent:state.cashOpening+income-state.maka,closing:state.maka,change:state.maka-state.cashOpening};
+}
+
+function cashReportHTML() {
+  const cash=state.settlement?companyCashReport():state.lastCashReport||companyCashReport();
+  const unsold=state.soulLots.reduce((sum,lot)=>sum+lot.count*soulPrice(lot),0);
+  return `<section class="cashReport"><h3>会社全体の魔貨の増減</h3><div class="moneyResult ${cash.change<0?"loss":"gain"}"><span>手元のお金の増減</span><strong>${signedNumber(cash.change)}魔貨</strong></div><div class="cashBreakdown"><span>月はじめ <b>${cash.opening}魔貨</b></span><span>魂を売ったお金 <b>＋${cash.income}魔貨</b></span><span>買い物・運営・支払い <b>−${cash.spent}魔貨</b></span><span>${state.settlement?"いま":"月おわり"} <b>${cash.closing}魔貨</b></span></div><p>売っていない魂：今のねだんで${unsold}魔貨分。営業が黒字でも、魂を売るまではお金が増えません。</p></section>`;
+}
+
+function shortfallSalePlan() {
+  let remaining=Math.max(0,state.debt-state.maka);
+  const plan=[];
+  for(const lot of state.soulLots.filter(l=>l.count>0).slice().sort((a,b)=>soulPrice(a)-soulPrice(b))) {
+    if(!remaining)break;
+    const count=Math.min(lot.count,Math.ceil(remaining/soulPrice(lot)));
+    plan.push({id:lot.id,count});remaining=Math.max(0,remaining-count*soulPrice(lot));
+  }
+  return {plan,remaining};
+}
+
+function sellSelectedSouls(selection) {
+  if(state.outcome||!Array.isArray(selection)||!selection.length||new Set(selection.map(s=>s.id)).size!==selection.length)return false;
+  if(!selection.every(s=>Number.isSafeInteger(s.count)&&s.count>0&&state.soulLots.some(l=>l.id===s.id&&l.count>=s.count)))return false;
+  selection.forEach(s=>tradeSoul(s.id,s.count));
+  return true;
+}
+
+function saleSelection() {
+  return [...document.querySelectorAll("[data-sale-lot]")].map(input=>({id:input.dataset.saleLot,count:Number(input.value)}));
+}
+
+function updateSalePreview() {
+  const summary=document.getElementById("saleSelectionSummary");
+  if(!summary)return;
+  let count=0,cash=0,invalid=false;
+  for(const selected of saleSelection()) {
+    const lot=state.soulLots.find(l=>l.id===selected.id);
+    const valid=lot&&Number.isSafeInteger(selected.count)&&selected.count>=0&&selected.count<=lot.count;
+    invalid ||= !valid;
+    if(valid){count+=selected.count;cash+=selected.count*soulPrice(lot);}
+    const button=document.querySelector(`[data-sell-lot="${selected.id}"]`);
+    if(button)button.disabled=Boolean(state.outcome)||!valid||!selected.count;
+  }
+  summary.textContent=invalid?"数は０から手持ちの数までの整数を入れてください。":`${count}個を売ると${cash}魔貨。支払後の不足は${Math.max(0,state.debt-state.maka-cash)}魔貨です。`;
+  const button=document.querySelector('[data-company="sellSelected"]');
+  if(button){button.disabled=Boolean(state.outcome)||invalid||!count;button.textContent=`選んだ${count}個を売る（${cash}魔貨）`;}
+}
+
+function updatePreparationPreview() {
+  const key = document.getElementById("monsterChoice")?.value;
+  const m = document.getElementById("monsterCostPreview");
+  const t = document.getElementById("treasureCostPreview");
+  if (m && key) m.textContent = `${integerInput("monsterQuantity")}匹買うと ${monsterCost(key) * integerInput("monsterQuantity")}魔貨 / 手持ち ${state.monsters[key] || 0}匹`;
+  const role=document.getElementById("monsterRoleDescription");if(role&&key)role.textContent=CompanyCore.monsterRoles[parseMonsterKey(key).monster.id];
+  const treasure = TREASURES.find((item) => item.id === document.getElementById("treasureChoice")?.value);
+  if (t && treasure) t.textContent = `必要な素材 ${treasure.cost * integerInput("treasureQuantity")} / 持っている素材 ${state.material}`;
+  const d=state.selected?.type==="dungeon"?findSelected():null;
+  if(d&&key&&m) {
+    const amount=integerInput("monsterQuantity"),room=dungeonCapacity(d)-totalGarrison(d),stock=state.monsters[key]||0;
+    m.textContent+=` / 空き ${room}匹`;
+    const blocked=Boolean(state.outcome||state.settlement);
+    for(const [action,disabled] of [["buy",!amount||monsterCost(key)*amount>state.maka],["deploy",!amount||amount>stock||amount>room],["withdraw",!amount||amount>(d.garrison?.[key]||0)]]) {
+      const button=els.detailBody.querySelector(`[data-manage="${action}"]`);if(button)button.disabled=blocked||disabled;
+    }
+    const button=els.detailBody.querySelector('[data-manage="treasure"]');
+    if(button)button.disabled=blocked||!treasure||!integerInput("treasureQuantity")||treasure.cost*integerInput("treasureQuantity")>state.material||(d.treasureStock>0&&d.treasure!==treasure.id);
+  }
+}
+
+function buyMonsters(key, quantity) {
+  if (state.outcome || state.settlement) return false;
+  if (!monsterRanks().includes(key) || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 999) return false;
+  const cost = monsterCost(key) * quantity;
+  if (state.maka < cost) { addLog(`魔貨不足。必要${cost}。`); return false; }
+  state.maka -= cost;
+  state.monsters[key] = (state.monsters[key] || 0) + quantity;
+  addLog(`仕入（${monsterLabel(key)}）${cost} / 魔貨 ${cost}。在庫+${quantity}。`);
+  return true;
+}
+
+function deployMonsters(d, key, quantity, withdraw = false) {
+  if (state.outcome || state.settlement || !d || !monsterRanks().includes(key) || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 999) return false;
+  d.garrison ||= {};
+  const available = withdraw ? (d.garrison[key] || 0) : (state.monsters[key] || 0);
+  if (quantity > available || (!withdraw && totalGarrison(d) + quantity > dungeonCapacity(d))) {
+    addLog("数量が在庫または配置上限を超えています。"); return false;
+  }
+  const delta = withdraw ? -quantity : quantity;
+  state.monsters[key] = (state.monsters[key] || 0) - delta;
+  d.garrison[key] = (d.garrison[key] || 0) + delta;
+  d.monsters = totalGarrison(d);
+  if (!withdraw) state.tutorial.deployed = true;
+  addLog(`${d.name}: ${monsterLabel(key)} ${quantity}匹を${withdraw ? "回収" : "配置"}。`);
+  return true;
+}
+
+function placeTreasure(d, id, quantity) {
+  const t = TREASURES.find((item) => item.id === id && item.id !== "none");
+  if (state.outcome || state.settlement || !d || !t || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 999) return false;
+  if (d.treasureStock > 0 && d.treasure !== id) { addLog("現在の宝を消費してから種類を変更してください。"); return false; }
+  if (state.material < t.cost * quantity) { addLog("宝の製作素材が足りません。"); return false; }
+  state.material -= t.cost * quantity;
+  d.treasure = id;
+  d.treasureStock += quantity;
+  state.tutorial.treasure = true;
+  addLog(`${d.name}: ${t.name}を${quantity}個補充。`);
+  return true;
+}
+
+function operatingMonth(d, random) {
+  const boss = d.bossState;
+  const near = cityAccess(d.x, d.y);
+  const distanceToCity = near?.d ?? 800;
+  const terrain = TERRAIN[d.terrain];
+  const treasure = d.treasureStock > 0 ? TREASURES.find((t) => t.id === d.treasure) : TREASURES[0];
+  const garrison = totalGarrison(d);
+  const injured = boss.injury > 0;
+  if (injured) boss.injury--;
+  const hasBoss=d.bossId===undefined||Boolean(CompanyCore.person(state,d.bossId));
+  const open = Boolean(near) && hasBoss && !injured && d.integrity > 0 && garrison > 0 && d.treasureStock > 0;
+  const demand = dungeonDemand(d.x,d.y,d.terrain,treasure,d.rating,near)*(state.monthEffect?.visitors||1);
+  const visitors = open ? Math.min(dungeonCapacity(d) * 2, Math.round(demand * (0.9 + random() * 0.2))) : 0;
+  const level = visitors ? forecastBattle(d).level : 0;
+  const effects=CompanyCore.monsterEffects(d,level,MONSTERS,monsterPower);
+  const power = effects.power + (hasBoss?boss.level*2:0) + CompanyCore.subBossPower(state,d);
+  const killRate = visitors ? clamp(power / (power + level * 10), 0.03, 0.96) : 0;
+  const killed = Math.round(visitors * killRate);
+  const escaped = visitors - killed;
+  let loot = Math.min(d.treasureStock, Math.ceil(escaped / 4));
+  const treasureTaken=loot;
+  d.treasureStock -= loot;
+  const losses = Math.min(garrison, visitors ? Math.max(1, Math.round(escaped * level / (12 + power / 8)*effects.lossFactor)) : 0);
+  let remaining = losses;
+  let consumedCost = 0;
+  for (const [key, count] of Object.entries(d.garrison || {})) {
+    const lost = Math.min(count, remaining);
+    d.garrison[key] -= lost;
+    consumedCost += lost * monsterCost(key);
+    remaining -= lost;
+  }
+  const proximity = clamp((220 - distanceToCity) / 150, 0, 1.5);
+  d.threat = clamp((d.threat || 0) * 0.7 + (proximity * 15 + killed * 0.65)*effects.heatFactor, 0, 100);
+  const raid = open && random() < clamp((d.threat - 12) / 110 * terrain.danger, 0, 0.8);
+  const overwhelmed = visitors > 0 && level * 3 > power;
+  const reason = [];
+  if(effects.lossFactor<1)reason.push("ゾンビの粘り強さで消耗を軽減");
+  if(effects.heatFactor<1)reason.push("コウモリのかく乱で警戒上昇を軽減");
+  if (raid || overwhelmed) {
+    boss.injury = d.retreat === "safe" ? 1 : 2;
+    const riskLoss = Math.min(totalGarrison(d), Math.ceil(totalGarrison(d) * (d.retreat === "safe" ? 0.15 : 0.4)));
+    let left = riskLoss;
+    for (const [key, count] of Object.entries(d.garrison || {})) {
+      const lost = Math.min(left, count); d.garrison[key] -= lost; consumedCost += lost * monsterCost(key); left -= lost;
+    }
+    reason.push(raid ? "討伐隊来襲、ボス負傷" : "客層が戦力を上回りボス負傷");
+    if (d.retreat === "safe") {
+      const stolen = Math.ceil(d.treasureStock / 2);
+      d.treasureStock -= stolen; loot += stolen;
+      d.integrity = Math.max(0, d.integrity - 1);
+      reason.push(`早めに逃げて被害を軽減。残した宝${stolen}個と建物のじょうぶさ１を失いました`);
+    } else reason.push("最後まで戦って、残った宝と建物を守りました");
+  }
+  if (injured) { boss.absence++; if (boss.absence >= 2) d.integrity = Math.max(0, d.integrity - 1); }
+  else boss.absence = 0;
+  if(!hasBoss){d.bosslessMonths=(d.bosslessMonths||0)+1;if(d.bosslessMonths>=2)d.integrity=Math.max(0,d.integrity-1);}else d.bosslessMonths=0;
+  if (open) { boss.xp += killed; if (boss.xp >= boss.level * 12) { boss.xp -= boss.level * 12; boss.level++; } }
+  if (visitors > 0) d.operatingMonths = (d.operatingMonths || 0) + 1;
+  const logistics = Math.ceil(Math.max(0, distanceToCity - 220) / 100);
+  const baseUpkeep=2+d.size+d.floors+logistics;
+  const upkeep = d.integrity > 0 ? Math.ceil(baseUpkeep*(d.managerId?0.7:1))+CompanyCore.salary(state,d) : 0;
+  const paid = Math.min(state.maka, upkeep);
+  state.maka -= paid; state.debt += upkeep - paid;
+  let revenue = 0;
+  for (let i = 0; i < killed; i++) {
+    const r = random();
+    const quality = r < 0.005 ? "虹" : r < 0.04 ? "金" : r < 0.2 ? "銀" : "普通";
+    const value = level * QUALITY[quality];
+    let lot = state.soulLots.find((s) => s.level === level && s.quality === quality);
+    if (!lot) { lot = { id: `soul-${state.nextId++}`, quality, level, count: 0 }; state.soulLots.push(lot); }
+    lot.count++; revenue += value;
+  }
+  if (visitors) d.rating = clamp(d.rating + (killRate > 0.72 ? -0.5 : killRate < 0.12 ? -0.2 : 0.12), 1, 5);
+  if (!garrison) reason.push("魔物未配置で休業");
+  if (!hasBoss) reason.push("ボスが不在で休業。社員名簿から任命しよう");
+  if (!near) reason.push("街から陸の道がつながらず、冒険者が来られません");
+  if (!d.treasureStock) reason.push("宝が枯渇、補充が必要");
+  if (injured) reason.push("ボス療養で休業");
+  if (distanceToCity > 380) reason.push("辺境のため集客減・物流費増");
+  if (killRate > 0.72) reason.push("死亡率過大で評価低下");
+  if (state.debt) reason.push("未払費用あり");
+  if (!d.integrity) reason.push("施設崩壊・修復が必要");
+  const cost = consumedCost + loot * treasure.cost + upkeep;
+  d.monsters = totalGarrison(d);
+  d.last = { visitors, escaped, souls: killed, avgLevel: level, revenue, cost, profit: revenue - cost,
+    margin: revenue ? Math.round((revenue - cost) / revenue * 100) : 0, upkeep, monsterLoss: garrison - d.monsters,
+    treasureLoss: loot, treasureTaken, raidLoss: raid ? 1 : 0, reason: reason.join(" / ") || "客層と戦力のバランスは良好" };
+  const report={name:d.name,...d.last};
+  recordExperience(d,report);
+  return report;
+}
+
+function advanceMonth() {
+  prepareCompany();
+  if (state.outcome) return;
+  if (state.settlement) { state.marketOpen = false; state.reportOpen = true; render(); return; }
+  if (openStoryEvent()) return;
+  const random = mulberry32(state.seed + state.turn * 7919);
+  state.monthReport = state.dungeons.map((d) => operatingMonth(d, random));
+  const activeBossIds=new Set(state.dungeons.map(d=>d.bossId));
+  state.people.forEach(p=>{if(!activeBossIds.has(p.id)&&p.injury>0)p.injury--;});
+  if(state.monthReport.reduce((n,d)=>n+d.profit,0)>0)state.stats.profitableMonths++;
+  state.monthEffect=null;
+  state.cumulativeProfit += state.monthReport.reduce((n, d) => n + d.profit, 0);
+  state.mines.forEach((mine) => { state.material += mine.yield; mine.total += mine.yield; });
+  state.tutorial.operated ||= state.monthReport.some((d) => d.visitors > 0);
+  syncSouls();
+  const completed = state.turn;
+  state.turn++;
+  state.settlement = {month:completed};
+  state.marketOpen = false;
+  state.reportOpen = true;
+  state.selected = null;
+  addLog(`${completed}月決算：営業利益${state.monthReport.reduce((n, d) => n + d.profit, 0)}。`);
+  render(); persistCompany();
+}
+
+function sellSouls() { prepareCompany(); state.resourcesOpen = false; state.marketOpen = true; state.selected = null; render(); }
+
+function nextCompanyTask() {
+  if (state.outcome) return {text:state.outcome,label:"チャレンジ終了",action:"done"};
+  if (state.settlement) return {text:"魂を売って支払いをたしかめよう",label:"月末の確認",action:"settlement"};
+  if (state.build.armed) return {text:"地図で建てたい場所をえらぼう",label:"場所をえらぶ",action:"placing"};
+  if (!state.mines.length && state.material < 32) return {text:"素材が少ないよ。お店で買うか、お助け便を使おう",label:"素材のお店",action:"resources"};
+  if (!state.dungeons.length) return {text:"まずはダンジョンを作ろう",label:"建設をはじめる",action:"build"};
+  for (const d of state.dungeons) {
+    if(!cityAccess(d.x,d.y))return{text:`${d.name}には街からの道がありません。移転か解体で立て直そう`,label:"場所を変える",action:"facilities",id:d.id};
+    if(!d.bossId)return{text:`${d.name}にボスを任命しよう`,label:"社員名簿へ",action:"people",id:d.id};
+    if (!d.integrity) return {text:`${d.name}がこわれているよ`,label:state.material < 20 ? "素材のお店" : "修理する",action:state.material < 20 ? "resources" : "dungeon",id:d.id,focus:"boss"};
+    if (!totalGarrison(d)) {
+      if (!totalMonsterStock() && state.maka < 2 && state.soulValue) return {text:"魂を売って魔物を買うお金を作ろう",label:"魂を売る",action:"market"};
+      return {text:`${d.name}に魔物を置こう`,label:"魔物を置く",action:"dungeon",id:d.id,focus:"monsters"};
+    }
+    if (!d.treasureStock) return {text:`${d.name}の宝がなくなったよ`,label:state.material < 4 ? "素材のお店" : "宝を入れる",action:state.material < 4 ? "resources" : "dungeon",id:d.id,focus:"treasure"};
+  }
+  if (state.soulValue && (!state.tutorial.traded || state.debt)) return {text:"魂を売ってお金にしよう",label:"魂を売る",action:"market"};
+  const resting = state.dungeons.find(d=>d.bossState.injury);
+  if(resting)return {text:`${resting.name}のボスはあと${resting.bossState.injury}か月お休み。月を進めて回復を待とう`,label:"１か月休む",action:"month"};
+  return {text:"準備OK！ １か月進めて冒険者を待とう",label:"１か月進める",action:"month"};
+}
+
+function renderManagement() {
+  prepareCompany();
+  const goal=CompanyCore.goals(state);
+  document.getElementById("scenarioProgress").innerHTML = `<b>${state.outcome ? "チャレンジ終了" : goal.config.name}</b><span>営業した店 ${goal.stores}/${goal.config.stores} ・ もうけ ${goal.profit}/${goal.config.profit} ・ あと払い ${state.debt} ・ 期限${goal.config.months}か月</span>`;
+  const task = nextCompanyTask();
+  document.getElementById("nextTask").textContent = task.text;
+  document.getElementById("guideAction").textContent = task.label;
+  document.getElementById("guideAction").disabled = ["done","placing"].includes(task.action);
+  els.nextMonthBtn.disabled = Boolean(state.outcome);
+  els.nextMonthBtn.textContent = state.settlement ? "月末の確認" : "１か月進める";
+  els.startBuildBtn.disabled = Boolean(state.outcome || state.settlement);
+  els.detailBody.querySelectorAll("[data-manage]").forEach(button => { if(state.outcome||state.settlement)button.disabled=true; });
+  els.buildTypeMine.disabled = !state.tutorial.operated || Boolean(state.outcome);
+  if (els.buildTypeMine.disabled && state.build.type === "mine") state.build.type = "dungeon";
+  els.researchPanel.querySelectorAll("button").forEach((button) => { if (!state.tutorial.traded || state.outcome || state.settlement) button.disabled = true; });
+  const modal = document.getElementById("companyModal");
+  modal.hidden = !state.marketOpen && !state.reportOpen && !state.resourcesOpen;
+  document.getElementById("companyModalTitle").textContent = state.resourcesOpen ? "素材のお店・お助け便" : state.marketOpen ? `魂のお店 / 今日のねだん ${marketRate()}倍` : `${state.turn - 1}か月目のけっか`;
+  const body = document.getElementById("companyModalBody");
+  if (state.resourcesOpen) {
+    body.innerHTML = `<p>素材１個＝１魔貨 / お金 ${state.maka}魔貨 / 素材 ${state.material}個</p><label>買う数 <input id="materialQuantity" type="number" min="1" max="999" value="20"></label><button data-company="materials" ${state.settlement || state.outcome ? "disabled" : ""}>素材を買う</button><p>素材が32個未満で、工場がまだないときは、１回だけお助け便を頼めます。</p><button data-company="rescue" ${state.rescueUsed || state.mines.length || state.material >= 32 || state.settlement || state.outcome ? "disabled" : ""}>お助け便：素材50個・スライム５匹</button>${state.soulValue ? '<button data-company="market">魂を売ってお金にする</button>' : ""}`;
+  } else if (state.marketOpen) {
+    const shortage=Math.max(0,state.debt-state.maka);
+    body.innerHTML = `<p>手元 ${state.maka}魔貨 / あと払い ${state.debt}魔貨 / 支払いの不足 ${shortage}魔貨</p><button data-company="planShortfall" ${!shortage||!state.soulValue||state.outcome?"disabled":""}>不足分の売却数を入れる</button><p class="hint">安い魂から１個ずつ選びます。数を変えてから売ることもできます。</p>` +
+      (state.soulLots.filter((l) => l.count > 0).map((lot) => `<div class="marketRow"><span>${lot.quality}の魂Lv${lot.level} ×${lot.count}<br>単価 ${soulPrice(lot)}魔貨</span><input aria-label="売却数量" id="sell-${lot.id}" data-sale-lot="${lot.id}" type="number" min="0" max="${lot.count}" value="${Math.min(lot.count,state.saleDraft[lot.id]??1)}"><button data-sell-lot="${lot.id}">売却</button></div>`).join("") || "<p>魂はまだありません。</p>") + '<p id="saleSelectionSummary" aria-live="polite"></p><button data-company="sellSelected">選んだ分を売る</button>';
+    updateSalePreview();
+  } else body.innerHTML = state.monthReport.map((d) => `<section class="reportEntry"><h3>${d.name}</h3><div class="resultFlow"><span>来た人 <b>${d.visitors}人</b></span><span>倒した人 <b>${d.souls}人</b></span><span>帰った人 <b>${d.escaped}人</b></span></div><div class="moneyResult ${d.profit < 0 ? "loss" : "gain"}"><span>今月のもうけ</span><strong>${d.profit > 0 ? "+" : ""}${d.profit}</strong></div><p>魔物が${d.monsterLoss}匹減り、宝が${d.treasureLoss}個持ち帰られました。</p><p>${d.reason}</p><details><summary>くわしい数字</summary><p>魂のねうち ${d.revenue} − かかった費用 ${d.cost} = もうけ ${d.profit}（利益率 ${d.margin}%）</p><p>冒険者の平均 Lv${d.avgLevel}</p></details></section>`).join("") || "<p>営業したダンジョンはありません。</p>";
+  if (state.settlement) {
+    const shortage=Math.max(0,state.debt-state.maka);
+    body.innerHTML += `<div class="settlementActions"><p>あと払い ${state.debt}魔貨 − 手持ちからの支払い ${Math.min(state.maka,state.debt)}魔貨 = 残り ${shortage}魔貨</p><p>${shortage ? "魂を売ると、残りの支払いを減らせます。" : "支払いの準備OK。この月を終えられます。"}</p><button data-company="${state.marketOpen ? "report" : "market"}">${state.marketOpen ? "けっかにもどる" : "魂を売る"}</button><button data-company="finish">${shortage ? "支払いを確認して月末を終える" : "月末を終える"}</button></div>`;
+  }
+  if(state.reportOpen&&!state.resourcesOpen&&!state.marketOpen) {
+    body.innerHTML=cashReportHTML()+body.innerHTML;
+    body.querySelectorAll(".moneyResult span").forEach(label=>{if(label.textContent==="今月のもうけ")label.textContent="営業のもうけ（ねうち）";});
+    body.querySelectorAll(".reportEntry").forEach((entry,index)=>{
+      const button=document.createElement("button");button.dataset.replay=String(index);button.textContent="この月の冒険を見る";entry.prepend(button);
+    });
+  }
+  document.getElementById("scoreCompany").hidden=!state.outcome;
+  renderExperience();
+  renderCompanyAdmin();
+}
+
+const originalRender = render;
+render = function () { prepareCompany(); if(typeof document==="undefined")return;originalRender(); renderManagement(); persistCompany(); };
+const originalBuildAt = buildAt;
+buildAt = function (p) {
+  prepareCompany();
+  if (state.outcome || state.settlement || !state.build.armed) return;
+  if(state.build.relocateId){
+    const d=state.dungeons.find(d=>d.id===state.build.relocateId);
+    if(!d||!p||!isLand(p)){addLog("移転先は陸地をえらぼう。");return;}
+    const blocked=[...state.dungeons,...state.mines,...state.map.cities].some(f=>f.id!==d.id&&distance(f,p)<55);
+    const result=CompanyCore.relocate(state,d.id,{...p,terrain:terrainAt(p.x,p.y),reachable:Boolean(cityAccess(p.x,p.y)),blocked});
+    addLog(result.message);if(result.ok){state.build.armed=false;state.build.relocateId=null;state.selected={type:"dungeon",id:d.id};}return;
+  }
+  if(p&&isLand(p)&&state.build.type==="dungeon"&&!cityAccess(p.x,p.y)){addLog("街からの道が見つかりません。別の陸地をえらぼう。");return;}
+  if (p && [...state.dungeons, ...state.mines, ...state.map.cities].some((f) => distance(p, f) < 55)) { addLog("施設や街から55以上離してください。"); return; }
+  const before = state.dungeons.length;
+  originalBuildAt(p);
+  prepareCompany();
+  if (state.dungeons.length > before) state.tutorial.built = true;
+};
+
+if(typeof document!=="undefined") {
+const controls = document.createElement("div");
+controls.className = "companyControls";
+controls.innerHTML = '<span id="scenarioProgress"></span><button id="companyAdminBtn">社員・店舗・目標</button><button id="scoreCompany" hidden>成績表</button><button id="resourceShop">素材のお店</button><button id="saveCompany">セーブ</button><button id="loadCompany">ロード</button><button id="cancelBuild">建設をやめる</button>';
+document.querySelector(".app").appendChild(controls);
+const guide = document.createElement("section");
+guide.className = "nextGuide";
+guide.innerHTML = '<div><small>つぎにやること</small><b id="nextTask"></b></div><button id="guideAction"></button>';
+document.querySelector(".bottomBar").prepend(guide);
+document.getElementById("guideAction").onclick = () => {
+  const task = nextCompanyTask();
+  if (task.action === "build") els.startBuildBtn.click();
+  if (["month","settlement"].includes(task.action)) advanceMonth();
+  if (task.action === "market") { state.resourcesOpen = false; sellSouls(); }
+  if (task.action === "resources") document.getElementById("resourceShop").click();
+  if(["people","facilities"].includes(task.action))openCompanyAdmin(task.action);
+  if (task.action === "dungeon") { state.selected = {type:"dungeon",id:task.id}; render(); if(task.focus)focusPreparation(task.focus); }
+};
+document.getElementById("resourceShop").onclick = () => { state.resourcesOpen = true; state.marketOpen = false; state.reportOpen = false; render(); };
+document.getElementById("scoreCompany").onclick=()=>{state.scoreOpen=true;render();};
+document.getElementById("companyAdminBtn").onclick=()=>openCompanyAdmin();
+const feedback = document.createElement("div");
+feedback.id = "actionFeedback"; feedback.className = "actionFeedback"; feedback.setAttribute("role", "status"); feedback.hidden = true;
+document.body.appendChild(feedback);
+let feedbackTimer;
+const originalAddLog = addLog;
+addLog = function (text) { originalAddLog(text); feedback.textContent = text; feedback.hidden = false; clearTimeout(feedbackTimer); feedbackTimer = setTimeout(() => { feedback.hidden = true; }, 4500); };
+function rememberPreparation(event) {
+  if (["monsterChoice", "monsterQuantity", "treasureChoice", "treasureQuantity"].includes(event.target.id)) {
+    const d = findSelected();
+    if (d) { d.orderDraft ||= {}; d.orderDraft[event.target.id] = event.target.value; }
+  }
+  updatePreparationPreview();
+}
+els.detailBody.addEventListener("input", rememberPreparation);
+els.detailBody.addEventListener("change", rememberPreparation);
+els.detailBody.addEventListener("click", (e) => {
+  const jump=e.target.closest("[data-prep-jump]");
+  if(jump){focusPreparation(jump.dataset.prepJump);return;}
+  const preset=e.target.closest("[data-quantity]");
+  if(preset) {
+    const d=findSelected(),input=document.getElementById(preset.dataset.quantity);
+    if(!d||!input)return;
+    let amount=Number(preset.dataset.count);
+    if(preset.dataset.count==="available") {
+      const key=document.getElementById("monsterChoice").value;
+      const treasure=TREASURES.find(t=>t.id===document.getElementById("treasureChoice").value);
+      amount=preset.dataset.quantity==="monsterQuantity"?Math.min(state.monsters[key]||0,dungeonCapacity(d)-totalGarrison(d),999):Math.min(999,Math.floor(state.material/treasure.cost));
+    }
+    if(amount<1){addLog(preset.dataset.quantity==="monsterQuantity"?"置ける魔物がいません。手持ちの数と空き枠をたしかめよう。":"素材が足りません。素材のお店や工場で増やそう。");return;}
+    input.value=String(amount);input.dispatchEvent(new Event("input",{bubbles:true}));return;
+  }
+  const tab = e.target.closest("[data-detail-tab]"); if (!tab) return;
+  for (const name of ["prepare", "results"]) {
+    const active = name === tab.dataset.detailTab;
+    document.getElementById(`panel-${name}`).hidden = !active;
+    document.getElementById(`tab-${name}`).setAttribute("aria-selected", String(active));
+  }
+});
+const modal = document.createElement("div");
+modal.id = "companyModal"; modal.className = "companyModal"; modal.hidden = true;
+modal.innerHTML = '<section class="companyDialog"><header><b id="companyModalTitle"></b><button id="closeCompanyModal" aria-label="閉じる">×</button></header><div id="companyModalBody"></div></section>';
+document.body.appendChild(modal);
+function closeCompanyModal() { state.resourcesOpen = false; state.marketOpen = false; state.reportOpen = false; render(); }
+document.getElementById("closeCompanyModal").onclick = closeCompanyModal;
+modal.addEventListener("click", (e) => { if (e.target === modal) closeCompanyModal(); });
+document.getElementById("saveCompany").onclick = () => { persistCompany(true); render(); };
+document.getElementById("loadCompany").onclick = () => { if (!loadCompany(true)) addLog("セーブを読み込めませんでした。今の冒険はそのまま続けられます。"); render(); };
+document.getElementById("cancelBuild").onclick = () => { state.build.armed = false; state.build.relocateId=null;render(); };
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { state.build.armed = false; state.selected = null; state.resourcesOpen = false; state.marketOpen = false; state.reportOpen = false; render(); } });
+els.detailBody.addEventListener("change", (e) => { if (e.target.id === "retreatPolicy") { const d = findSelected(); if (d) d.retreat = e.target.value; persistCompany(); } });
+els.detailBody.addEventListener("click", (e) => {
+  const button = e.target.closest("[data-manage]");
+  if (!button || state.outcome || state.settlement) return;
+  const d = findSelected(); if (!d) return;
+  const key = document.getElementById("monsterChoice")?.value;
+  const quantity = integerInput("monsterQuantity");
+  if(button.dataset.manage==="roster"){openCompanyAdmin("people");return;}
+  if(button.dataset.manage==="facilities"){openCompanyAdmin("facilities");return;}
+  if(button.dataset.manage==="rename") {
+    const name=document.getElementById("dungeonName").value.trim();
+    if(!name||name.length>24||/[<>"&]/.test(name)){addLog("名前は１〜24文字で、文字と数字を使ってください。");return;}
+    d.name=name;addLog(`${name}という名前にしました。`);
+  }
+  if (button.dataset.manage === "buy") buyMonsters(key, quantity);
+  if (button.dataset.manage === "deploy") deployMonsters(d, key, quantity);
+  if (button.dataset.manage === "withdraw") deployMonsters(d, key, quantity, true);
+  if (button.dataset.manage === "treasure") placeTreasure(d, document.getElementById("treasureChoice")?.value, integerInput("treasureQuantity"));
+  if (button.dataset.manage === "repair" && d.integrity < 3 && state.material >= 20) { state.material -= 20; d.integrity = 3; addLog("施設を修復しました。"); }
+  render(); persistCompany();
+});
+modal.addEventListener("click", (e) => {
+  const button = e.target.closest("[data-sell-lot]"); if (!button || state.outcome) return;
+  const lot = state.soulLots.find((l) => l.id === button.dataset.sellLot);
+  const count = lot ? Number(document.getElementById(`sell-${lot.id}`).value) : 0;
+  if (!lot || !count || count > lot.count) return;
+  tradeSoul(lot.id, count); render();
+});
+modal.addEventListener("click", (e) => {
+  const replay=e.target.closest("[data-replay]");
+  if(replay){openAdventureReplay(Number(replay.dataset.replay));return;}
+  const action = e.target.closest("[data-company]")?.dataset.company;
+  if (!action) return;
+  if (action === "market") { state.resourcesOpen = false; state.marketOpen = true; }
+  if (action === "report") { state.resourcesOpen = false; state.marketOpen = false; state.reportOpen = true; }
+  if (action === "materials") buyMaterials(integerInput("materialQuantity"));
+  if (action === "rescue") requestRescue();
+  if (action === "planShortfall") {
+    state.saleDraft={};
+    state.soulLots.forEach(lot=>{state.saleDraft[lot.id]=0;});
+    const result=shortfallSalePlan();
+    result.plan.forEach(s=>{state.saleDraft[s.id]=s.count;});
+    if(result.remaining)addLog(`手持ちの魂を売っても、あと${result.remaining}魔貨足りません。`);
+  }
+  if (action === "sellSelected") {
+    const selection=saleSelection();
+    if(selection.some(s=>!Number.isSafeInteger(s.count)||s.count<0))return;
+    sellSelectedSouls(selection.filter(s=>s.count>0));
+  }
+  if (action === "finish") { finishSettlement(); return; }
+  render();
+});
+modal.addEventListener("input",e=>{
+  const id=e.target.dataset.saleLot;
+  if(!id)return;
+  const count=Number(e.target.value);
+  if(Number.isSafeInteger(count)&&count>=0)state.saleDraft[id]=count;
+  updateSalePreview();
+});
+els.resetBtn.addEventListener("click", () => { prepareCompany(); render(); persistCompany(); });
+loadCompany(); prepareCompany(); render();
+}
