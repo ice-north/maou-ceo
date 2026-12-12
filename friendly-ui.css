@@ -142,37 +142,12 @@ summary { cursor:pointer; min-height:32px; font-size:14px; font-weight:700; }
 .travelerReviews article span { font-size:12px; }
 .travelerReviews article p { font-size:14px; margin:4px 0; }
 .experienceModal { z-index:40; }
-.storyChoices,.replayControls { display:flex; flex-wrap:wrap; gap:10px; margin:16px 0; }
+.storyChoices { display:flex; flex-wrap:wrap; gap:10px; margin:16px 0; }
 .storyChoices button { flex:1; min-width:180px; }
 .gradeHero { display:flex; align-items:center; flex-wrap:wrap; gap:16px; border-bottom:2px solid #bed5c7; padding:16px 0; }
 .gradeHero strong { font-size:64px; line-height:1; color:#20754d; }
 .titleList { padding-left:22px; line-height:2; }
-.replayScene { --duration:3.2s; position:relative; height:240px; overflow:hidden; background:repeating-linear-gradient(0deg,transparent 0 31px,#45564a 32px 33px),repeating-linear-gradient(90deg,#233e34 0 47px,#42594d 48px 50px); border-radius:6px; }
-.replayScene::after { content:""; position:absolute; left:8%; right:8%; top:53%; height:42px; background:#687a65; border-top:3px solid #87987b; border-bottom:3px solid #87987b; }
-.dungeonRoom { position:absolute; z-index:2; bottom:20px; color:#fff; font-size:14px; }
-.entranceRoom { left:7%; }
-.battleRoom { left:47%; }
-.treasureRoom { right:8%; }
-.dungeonRoom b { display:block; font-weight:400; }
-.monsterSprite { display:block; width:36px; height:29px; margin-bottom:85px; background:#7ccc6c; border-radius:45% 45% 15% 15%; box-shadow:inset -6px -5px #439e50; position:relative; animation:monsterBounce 1s ease-in-out infinite; }
-.monsterSprite::before { content:""; position:absolute; width:5px; height:5px; left:9px; top:11px; background:#153c29; box-shadow:14px 0 #153c29; }
-.treasureSprite { display:block; width:34px; height:25px; margin-bottom:88px; background:#dda949; border:3px solid #94692c; box-shadow:inset 0 -7px #bd8333; position:relative; }
-.treasureSprite::after { content:""; position:absolute; left:11px; top:6px; width:6px; height:9px; background:#fff2a1; }
-.adventurerSprite { position:absolute; z-index:3; left:7%; top:52%; width:17px; height:27px; background:#7faee7; border:2px solid #1f3752; box-shadow:inset -5px 0 #517bb4; animation:survivorJourney var(--duration) linear var(--delay) both; }
-.adventurerSprite::before { content:""; position:absolute; width:17px; height:15px; left:-2px; top:-12px; background:#ecd3a4; border:2px solid #385061; border-top:6px solid #afc6ce; }
-.adventurerSprite::after { content:""; position:absolute; width:5px; height:23px; right:-8px; top:0; background:#dde7df; border-bottom:5px solid #e8c358; transform:rotate(15deg); }
-.traveler-1 { margin-top:9px; background:#d190b5; }
-.defeatedTraveler { animation-name:defeatedJourney; }
-.replayFast { --duration:1.6s; }
-.replayFast .adventurerSprite { animation-delay:0s; }
-.replayFinished .adventurerSprite { display:none; }
-.replayFinished .monsterSprite { animation:none; }
-.replayCaption { min-height:48px; }
-@keyframes survivorJourney { 0%{left:7%;opacity:0;} 8%{opacity:1;} 35%{left:45%;} 55%{left:48%;} 72%{left:82%;} 95%{opacity:1;} 100%{left:7%;opacity:0;} }
-@keyframes defeatedJourney { 0%{left:7%;opacity:0;} 8%{opacity:1;} 35%{left:45%;transform:translateY(0);} 50%{left:48%;opacity:1;transform:translateY(0);} 65%,100%{left:48%;opacity:0;transform:translateY(-30px);} }
-@keyframes monsterBounce { 0%,100%{transform:translateY(0);} 50%{transform:translateY(-6px);} }
-@media(prefers-reduced-motion:reduce) { .replayScene * { animation:none!important; } }
-@media(max-width:700px) { .strengthRow { grid-template-columns:120px minmax(0,1fr) 30px; font-size:12px; } .replayScene { height:220px; } .storyChoices button { flex-basis:100%; } }
+@media(max-width:700px) { .strengthRow { grid-template-columns:120px minmax(0,1fr) 30px; font-size:12px; } .storyChoices button { flex-basis:100%; } }
 .tooltip { background:#fff; color:#20382f; font-size:13px; border-color:#adc7b8; }
 .tooltip b { color:#245a40; font-size:14px; }
 @media(max-width:1200px) {
@@ -269,3 +244,11 @@ summary { cursor:pointer; min-height:32px; font-size:14px; font-weight:700; }
 .maouEnding{background:radial-gradient(circle at 50% 20%,#fff4c2,#fff 70%)}
 .maouEnding .rankUpName{font-size:2rem;color:#6b3d8f}
 .endingStats{font-weight:700}
+
+/* スマホ・低い画面：画面の高さに押し込めず、地図に十分な高さを確保してページをスクロールさせる */
+@media(max-width:700px),(max-height:600px) {
+  body { height:auto; min-height:100%; overflow-x:hidden; overflow-y:auto; }
+  .app { position:relative; inset:auto; min-height:100vh; grid-template-rows:auto clamp(260px,56vh,520px) auto auto; }
+  .bottomBar { max-height:none; overflow:visible; }
+}
+.lossAdvice { background:#fff4e5; border-left:4px solid #d9822b; padding:6px 10px; border-radius:4px; }

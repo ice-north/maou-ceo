@@ -194,7 +194,7 @@ function renderDungeonDetail(d) {
       <label class="quantityLabel">何個？<input id="treasureQuantity" type="number" min="1" max="999" value="3" aria-label="宝数量"></label><div class="quantityPresets wide" aria-label="宝の数"><button data-quantity="treasureQuantity" data-count="1">１個</button><button data-quantity="treasureQuantity" data-count="3">３個</button><button data-quantity="treasureQuantity" data-count="5">５個</button><button data-quantity="treasureQuantity" data-count="available">作れるだけ</button></div><p id="treasureCostPreview" class="wide costPreview"></p><button class="wide" data-manage="treasure">宝を作って入れる</button>
     </div>
     <div id="prepare-rumor" class="managementSection"><h3>３ 噂を流す（宣伝）</h3><p class="wide hint">認知度が高いほど冒険者が来ます。満足した冒険者の口コミでも上がり、営業しないと下がります。</p><button class="wide" data-manage="rumor" ${d.rumorMonth===state.turn||state.maka<CompanyCore.rumor.cost||d.awareness>=100?"disabled":""}>${d.rumorMonth===state.turn?"今月は噂を流しました":`噂を流す ${CompanyCore.rumor.cost}魔貨（認知度＋${CompanyCore.rumor.gain}）`}</button></div>
-    <details class="strengthDetails"><summary>活かさず殺さずメーター（予想：${CompanyCore.satisfactionLabel(forecastBattle(d).satisfaction)}）</summary>${battleComparisonHTML(d)}</details>
+    <details class="strengthDetails"><summary>活かさず殺さずメーター（予想：${CompanyCore.satisfactionLabel(forecastBattle(d).satisfaction,forecastBattle(d).rate)}）</summary>${battleComparisonHTML(d)}</details>
     <details id="prepare-boss" class="bossSettings"><summary>ボス・守りの設定</summary>
     <p>${boss.name} Lv${boss.level} ${boss.injury ? `負傷・あと${boss.injury}か月` : "勤務中"}</p>
     <button data-manage="roster">社員名簿で採用・任命・育成</button>
@@ -209,10 +209,11 @@ function renderDungeonDetail(d) {
       <div class="resultFlow"><span>来た人 <b>${last.visitors}人</b></span><span>倒した人 <b>${last.souls}人</b></span><span>帰った人 <b>${last.escaped || 0}人</b></span></div>
       <div class="moneyResult ${last.profit < 0 ? "loss" : "gain"}"><span>営業のもうけ（ねうち）</span><strong>${signedNumber(last.profit)}</strong></div>
       <p>魂のねうち ${last.revenue} − 消耗品や運営の費用 ${last.cost}</p><p class="hint">魂は売ってはじめて魔貨になります。この店が今月直接払った運営費は${last.upkeep || 0}魔貨です。会社全体のお金の増減は月次報告で見られます。</p>
-      <p>満足度 ${last.visitors ? `${last.satisfaction ?? "―"}（${CompanyCore.satisfactionLabel(last.satisfaction ?? 0)}）` : "―"} / 認知度 ${d.awareness}</p>
+      <p>満足度 ${last.visitors ? `${last.satisfaction ?? "―"}（${CompanyCore.satisfactionLabel(last.satisfaction ?? 0, last.souls/last.visitors)}）` : "―"} / 認知度 ${d.awareness}</p>
+      ${lossAdviceHTML(last)}
       <p>人気 ${d.rating.toFixed(1)}★ / 人間の警戒 ${Math.round(d.threat || 0)} / 建物のじょうぶさ ${d.integrity}/3</p>
       <p>${last.reason || "まだ営業していません。１か月進めると結果が出ます。"}</p>
-      <details><summary>くわしい経営データ</summary><p>営業利益率 ${last.margin}% / 維持費 ${last.upkeep || 0} / 魔物の消費 ${last.monsterLoss || 0}匹</p></details>
+      <details><summary>くわしい経営データ</summary><p>売上のうち、もうけの割合 ${last.margin}% / 維持費 ${last.upkeep || 0} / 魔物の消費 ${last.monsterLoss || 0}匹</p></details>
       ${reviewsHTML(d)}
     </div>`;
   document.getElementById("dungeonName").value=d.name;
@@ -244,6 +245,19 @@ function companyCashReport() {
   return {opening:state.cashOpening,income,spent:state.cashOpening+income-state.maka,closing:state.maka,change:state.maka-state.cashOpening};
 }
 
+// 赤字の月に、いちばん大きい費用と次の一手を短く示す
+function lossAdvice(r) {
+  if (!r || r.profit >= 0 || !r.visitors || r.monsterCost === undefined) return "";
+  const items = [
+    {name:"やられた魔物の買い直し",value:r.monsterCost,tip:"冒険者に魔物がたくさんやられています。強い魔物を少し混ぜるか、宝を安くして冒険者のLvを下げよう"},
+    {name:"持ち帰られた宝",value:r.treasureCost,tip:"宝がたくさん持ち出されています。安い宝にするか、魔物を足して倒す割合を少し上げよう"},
+    {name:"維持費・給料",value:r.upkeep,tip:"店の維持費や給料が、今の客の数には重めです。噂を流して客を増やそう"},
+  ].sort((a,b)=>b.value-a.value);
+  const fewSouls = r.souls / r.visitors < CompanyCore.sweetZone.low;
+  return `赤字のわけ：いちばん大きい費用は「${items[0].name}」（${items[0].value}魔貨）。${fewSouls ? "倒した人が少なく、魂のねうちが足りません。魔物を増やして、倒す割合を25〜55%に近づけよう" : items[0].tip}`;
+}
+function lossAdviceHTML(r) { const text = lossAdvice(r); return text ? `<p class="lossAdvice">${text}</p>` : ""; }
+
 function cashReportHTML() {
   const cash=state.settlement?companyCashReport():state.lastCashReport||companyCashReport();
   const unsold=unsoldSoulCash();
@@ -260,6 +274,16 @@ function shortfallSalePlan() {
     plan.push({id:lot.id,count});remaining=Math.max(0,remaining-lotCash(lot,count));
   }
   return {plan,remaining};
+}
+
+// 月末に魂を取り込んだ後、残りの魂を全部売っても払えない額（0なら問題なし）
+function absorbPaymentGap(lotId, count) {
+  const lot = state.soulLots.find(l => l.id === lotId);
+  if (!state.settlement || !lot || !Number.isSafeInteger(count) || count < 1 || count > lot.count) return 0;
+  const shortage = Math.max(0, state.debt - state.maka);
+  const before = Math.max(0, shortage - unsoldSoulCash());
+  const after = Math.max(0, shortage - (unsoldSoulCash() - lotCash(lot, count)));
+  return after > before ? after : 0;
 }
 
 function autoSettle() {
@@ -408,8 +432,8 @@ function operatingMonth(d, random) {
   const raid = open && random() < clamp((d.threat - 12) / 110 * terrain.danger, 0, 0.8);
   const overwhelmed = visitors > 0 && level * 3 > power;
   const reason = [];
-  if(effects.lossFactor<1)reason.push("ゾンビの粘り強さで消耗を軽減");
-  if(effects.heatFactor<1)reason.push("コウモリのかく乱で警戒上昇を軽減");
+  if(effects.lossFactor<1)reason.push("ゾンビがねばって、やられる魔物が減った");
+  if(effects.heatFactor<1)reason.push("コウモリが目くらましをして、街に目をつけられにくくなった");
   if (raid || overwhelmed) {
     boss.injury = d.retreat === "safe" ? 1 : 2;
     const riskLoss = Math.min(totalGarrison(d), Math.ceil(totalGarrison(d) * (d.retreat === "safe" ? 0.15 : 0.4)));
@@ -417,13 +441,13 @@ function operatingMonth(d, random) {
     for (const [key, count] of Object.entries(d.garrison || {})) {
       const lost = Math.min(left, count); d.garrison[key] -= lost; consumedCost += lost * monsterCost(key); left -= lost;
     }
-    reason.push(raid ? "討伐隊来襲、ボス負傷" : "客層が戦力を上回りボス負傷");
+    reason.push(raid ? "人間の討伐隊がせめてきて、ボスがけがをした" : "冒険者が強すぎて、ボスがけがをした");
     if (d.retreat === "safe") {
       const stolen = Math.ceil(d.treasureStock / 2);
       d.treasureStock -= stolen; loot += stolen;
       d.integrity = Math.max(0, d.integrity - 1);
-      reason.push(`早めに逃げて被害を軽減。残した宝${stolen}個と建物のじょうぶさ１を失いました`);
-    } else reason.push("最後まで戦って、残った宝と建物を守りました");
+      reason.push(`早めに逃げてボスを守った。でも宝を${stolen}個とられ、建物が少しこわれた`);
+    } else reason.push("最後まで戦って、宝と建物を守った");
   }
   if (injured) { boss.absence++; if (boss.absence >= 2) d.integrity = Math.max(0, d.integrity - 1); }
   else boss.absence = 0;
@@ -446,21 +470,22 @@ function operatingMonth(d, random) {
   const satisfied = visitors ? CompanyCore.satisfaction(killRate, escaped, treasureTaken) : 0;
   if (visitors) d.rating = clamp(d.rating + CompanyCore.ratingChange(satisfied), 1, 5);
   CompanyCore.updateAwareness(d, visitors, escaped, satisfied);
-  if (visitors) reason.unshift(`満足度${satisfied}（${CompanyCore.satisfactionLabel(satisfied)}）`);
-  if (!garrison) reason.push("魔物未配置で休業");
+  if (visitors) reason.unshift(`満足度${satisfied}（${CompanyCore.satisfactionLabel(satisfied,killRate)}）`);
+  if (!garrison) reason.push("魔物がいないので、お休み");
   if (!hasBoss) reason.push("ボスが不在で休業。社員名簿から任命しよう");
   if (!near) reason.push("街から陸の道がつながらず、冒険者が来られません");
-  if (!d.treasureStock) reason.push("宝が枯渇、補充が必要");
-  if (injured) reason.push("ボス療養で休業");
-  if (distanceToCity > 380) reason.push("辺境のため集客減・物流費増");
-  if (killRate > 0.72) reason.push("死亡率過大で評価低下");
-  if (state.debt) reason.push("未払費用あり");
-  if (!d.integrity) reason.push("施設崩壊・修復が必要");
-  const cost = consumedCost + loot * treasure.cost + upkeep;
+  if (!d.treasureStock) reason.push("宝がなくなった。宝を入れよう");
+  if (injured) reason.push("ボスがけがを治していて、お休み");
+  if (distanceToCity > 380) reason.push("街から遠いので、客が少なく、運ぶお金も多くかかる");
+  if (visitors && killRate > CompanyCore.sweetZone.high && CompanyCore.ratingChange(satisfied) < 0) reason.push("倒しすぎて、人気が下がりました");
+  if (state.debt) reason.push("あと払いが残っている");
+  if (!d.integrity) reason.push("建物がこわれた。修理しよう");
+  const treasureCost = loot * treasure.cost;
+  const cost = consumedCost + treasureCost + upkeep;
   d.monsters = totalGarrison(d);
   d.last = { visitors, escaped, souls: killed, avgLevel: level, revenue, cost, profit: revenue - cost,
-    margin: revenue ? Math.round((revenue - cost) / revenue * 100) : 0, upkeep, monsterLoss: garrison - d.monsters,
-    treasureLoss: loot, treasureTaken, raidLoss: raid ? 1 : 0, satisfaction: satisfied, awareness: d.awareness, reason: reason.join(" / ") || "客層と戦力のバランスは良好" };
+    margin: revenue ? Math.round((revenue - cost) / revenue * 100) : 0, upkeep, monsterCost: consumedCost, treasureCost, monsterLoss: garrison - d.monsters,
+    treasureLoss: loot, treasureTaken, raidLoss: raid ? 1 : 0, satisfaction: satisfied, awareness: d.awareness, reason: reason.join(" / ") || "冒険者と魔物の強さがちょうどいい" };
   const report={name:d.name,...d.last};
   recordExperience(d,report);
   return report;
@@ -488,12 +513,15 @@ function advanceMonth() {
   state.reportOpen = true;
   state.selected = null;
   playSound("bell");
-  addLog(`${completed}月決算：営業利益${state.monthReport.reduce((n, d) => n + d.profit, 0)}。`);
+  addLog(`${completed}か月目のけっか：もうけ${state.monthReport.reduce((n, d) => n + d.profit, 0)}。`);
   render(); persistCompany();
 }
 
 function sellSouls() { prepareCompany(); state.resourcesOpen = false; state.marketOpen = true; state.selected = null; render(); }
 
+// 案内用の素材の目安（小さい1層のダンジョン／工場を、高めの地形で建てた場合）
+const STORE_MATERIAL_GUIDE = Math.round((48 + 26 + 18) * 1.15);
+const MINE_MATERIAL_GUIDE = Math.round(42 * 1.1);
 function nextCompanyTask() {
   if (state.outcome) return {text:state.outcome,label:"チャレンジ終了",action:"done"};
   if (state.settlement) return {text:"魂を売って支払いをたしかめよう",label:"月末の確認",action:"settlement"};
@@ -511,12 +539,27 @@ function nextCompanyTask() {
     if (!d.treasureStock) return {text:`${d.name}の宝がなくなったよ`,label:state.material < 4 ? "素材のお店" : "宝を入れる",action:state.material < 4 ? "resources" : "dungeon",id:d.id,focus:"treasure"};
   }
   if (state.soulValue && (!state.tutorial.traded || state.debt)) return {text:"魂を売ってお金にしよう",label:"魂を売る",action:"market"};
+  const goal = CompanyCore.goals(state), nextStore = state.dungeons.length + 1;
+  const wantsStore = state.tutorial.operated && state.dungeons.length < goal.config.stores;
+  if (wantsStore && state.material >= STORE_MATERIAL_GUIDE) return {text:`目標は${goal.config.stores}店舗。${nextStore}店舗目を建てよう`,label:"建設をはじめる",action:"build"};
+  if (wantsStore && !state.mines.length) return state.material >= MINE_MATERIAL_GUIDE
+    ? {text:`${nextStore}店舗目には素材が約${STORE_MATERIAL_GUIDE}いるよ。先に素材を掘る工場を建てよう`,label:"工場を建てる",action:"buildMine"}
+    : {text:`${nextStore}店舗目の前に、工場を建てる素材（約${MINE_MATERIAL_GUIDE}）をお店で買おう`,label:"素材のお店",action:"resources"};
   const goalRank = CompanyCore.scenario(state).rank, nextRank = CompanyCore.ranks[state.lord.rank + 1];
+  const followerGap = nextRank && state.lord.rank < goalRank && state.lord.power >= nextRank.power ? nextRank.followers - CompanyCore.followers(state) : 0;
+  if (followerGap > 0) {
+    const idle = state.people.some(p => !CompanyCore.assignment(state, p.id));
+    const roomy = state.dungeons.find(d => dungeonCapacity(d) > totalGarrison(d));
+    const text = `魔力は足りているよ。「${nextRank.name}」まで配下があと${followerGap}。配下は、配置した魔物と、店に任命した社員（1人10）です`;
+    if (idle) return {text,label:"社員名簿へ",action:"people"};
+    if (roomy) return {text,label:"魔物を置く",action:"dungeon",id:roomy.id,focus:"monsters"};
+  }
   if (nextRank && state.lord.rank < goalRank && state.lord.power < nextRank.power && state.soulLots.some(l => l.count > 0) && state.maka >= 20) return {text:`魂を取り込んで魔力を${nextRank.power}にすると「${nextRank.name}」に近づくよ`,label:"魂を取り込む",action:"market"};
   const quiet = state.dungeons.find(d => d.awareness < 40 && d.rumorMonth !== state.turn && state.maka >= CompanyCore.rumor.cost + 10);
   if (quiet) return {text:`${quiet.name}はまだ知られていないよ。噂を流して客を呼ぼう`,label:"噂を流す",action:"dungeon",id:quiet.id,focus:"rumor"};
   const resting = state.dungeons.find(d=>d.bossState.injury);
   if(resting)return {text:`${resting.name}のボスはあと${resting.bossState.injury}か月お休み。月を進めて回復を待とう`,label:"１か月休む",action:"month"};
+  if (wantsStore) return {text:`${nextStore}店舗目の素材をためよう（いま${state.material}／目安${STORE_MATERIAL_GUIDE}）。工場が毎月掘ってくれます`,label:"１か月進める",action:"month"};
   return {text:"準備OK！ １か月進めて冒険者を待とう",label:"１か月進める",action:"month"};
 }
 
@@ -546,7 +589,7 @@ function renderManagement() {
     body.innerHTML = soulRateBoardHTML() + `<p>手元 ${state.maka}魔貨 / あと払い ${state.debt}魔貨 / 支払いの不足 ${shortage}魔貨</p><button data-company="planShortfall" ${!shortage||!state.soulValue||state.outcome?"disabled":""}>不足分の売却数を入れる</button><p class="hint">安い魂から１個ずつ選びます。数を変えてから売ることもできます。</p>` +
       (state.soulLots.filter((l) => l.count > 0).map((lot) => `<div class="marketRow"><span>${lot.quality}の魂 ×${lot.count}<br>いま 1魂＝${soulPrice(lot).toFixed(1)}魔貨</span><input aria-label="売却数量" id="sell-${lot.id}" data-sale-lot="${lot.id}" type="number" min="0" max="${lot.count}" value="${Math.min(lot.count,state.saleDraft[lot.id]??1)}"><span class="soulActions"><button data-sell-lot="${lot.id}">売る</button><button class="absorbButton" data-absorb-lot="${lot.id}">取り込む</button></span></div>`).join("") || "<p>魂はまだありません。</p>") + '<p id="saleSelectionSummary" aria-live="polite"></p><button data-company="sellSelected">選んだ分を売る</button>';
     updateSalePreview();
-  } else body.innerHTML = state.monthReport.map((d) => `<section class="reportEntry"><h3>${d.name}</h3><div class="resultFlow"><span>来た人 <b>${d.visitors}人</b></span><span>倒した人 <b>${d.souls}人</b></span><span>帰った人 <b>${d.escaped}人</b></span></div><div class="moneyResult ${d.profit < 0 ? "loss" : "gain"}"><span>今月のもうけ</span><strong>${d.profit > 0 ? "+" : ""}${d.profit}</strong></div>${d.visitors?`<p class="satisfactionLine">満足度 <b>${d.satisfaction ?? "―"}</b>（${CompanyCore.satisfactionLabel(d.satisfaction ?? 0)}） ／ 認知度 ${d.awareness ?? "―"}</p>`:""}<p>魔物が${d.monsterLoss}匹減り、宝が${d.treasureLoss}個持ち帰られました。</p><p>${d.reason}</p><details><summary>くわしい数字</summary><p>魂のねうち ${d.revenue} − かかった費用 ${d.cost} = もうけ ${d.profit}（利益率 ${d.margin}%）</p><p>冒険者の平均 Lv${d.avgLevel}</p></details></section>`).join("") || "<p>営業したダンジョンはありません。</p>";
+  } else body.innerHTML = state.monthReport.map((d) => `<section class="reportEntry"><h3>${d.name}</h3><div class="resultFlow"><span>来た人 <b>${d.visitors}人</b></span><span>倒した人 <b>${d.souls}人</b></span><span>帰った人 <b>${d.escaped}人</b></span></div><div class="moneyResult ${d.profit < 0 ? "loss" : "gain"}"><span>今月のもうけ</span><strong>${d.profit > 0 ? "+" : ""}${d.profit}</strong></div>${d.visitors?`<p class="satisfactionLine">満足度 <b>${d.satisfaction ?? "―"}</b>（${CompanyCore.satisfactionLabel(d.satisfaction ?? 0, d.visitors ? d.souls/d.visitors : 0)}） ／ 認知度 ${d.awareness ?? "―"}</p>`:""}<p>魔物が${d.monsterLoss}匹減り、宝が${d.treasureLoss}個持ち帰られました。</p>${lossAdviceHTML(d)}<p>${d.reason}</p><details><summary>くわしい数字</summary><p>魂のねうち ${d.revenue} − かかった費用 ${d.cost} = もうけ ${d.profit}（売上のうち、もうけの割合 ${d.margin}%）</p><p>費用のうちわけ：魔物の買い直し ${d.monsterCost ?? "―"} ／ 持ち帰られた宝 ${d.treasureCost ?? "―"} ／ 維持費・給料 ${d.upkeep ?? "―"}</p><p>冒険者の平均 Lv${d.avgLevel}</p></details></section>`).join("") || "<p>営業したダンジョンはありません。</p>";
   if (state.settlement) {
     const shortage=Math.max(0,state.debt-state.maka);
     body.innerHTML += `<div class="settlementActions"><p>あと払い ${state.debt}魔貨 − 手持ちからの支払い ${Math.min(state.maka,state.debt)}魔貨 = 残り ${shortage}魔貨</p><p>${shortage ? "魂を売ると、残りの支払いを減らせます。" : "支払いの準備OK。この月を終えられます。"}</p><button data-company="${state.marketOpen ? "report" : "market"}">${state.marketOpen ? "けっかにもどる" : "魂を売る"}</button><button data-company="finish">${shortage ? "支払いを確認して月末を終える" : "月末を終える"}</button>${shortage&&unsoldSoulCash()>0?'<button class="autoSettle" data-company="autoSettle">おまかせ：足りない分だけ魂を売って月末を終える</button>':""}</div>`;
@@ -595,7 +638,8 @@ guide.innerHTML = '<div><small>つぎにやること</small><b id="nextTask"></b
 document.querySelector(".bottomBar").prepend(guide);
 document.getElementById("guideAction").onclick = () => {
   const task = nextCompanyTask();
-  if (task.action === "build") els.startBuildBtn.click();
+  if (task.action === "build") { state.build.type = "dungeon"; els.startBuildBtn.click(); }
+  if (task.action === "buildMine") { state.build.type = "mine"; els.startBuildBtn.click(); }
   if (["month","settlement"].includes(task.action)) advanceMonth();
   if (task.action === "market") { state.resourcesOpen = false; sellSouls(); }
   if (task.action === "resources") document.getElementById("resourceShop").click();
@@ -692,6 +736,8 @@ modal.addEventListener("click", (e) => {
 modal.addEventListener("click", (e) => {
   const button = e.target.closest("[data-absorb-lot]"); if (!button || state.outcome) return;
   const count = Number(document.getElementById(`sell-${button.dataset.absorbLot}`)?.value);
+  const gap = absorbPaymentGap(button.dataset.absorbLot, count);
+  if (gap && !window.confirm(`取り込むと、月末の支払いが${gap}魔貨足りなくなり、あと払いが残ります（あと払いが40魔貨になると経営破綻）。それでも取り込みますか？`)) return;
   const result = CompanyCore.absorbSouls(state, button.dataset.absorbLot, count);
   addLog(result.message); if (result.ok) { syncSouls(); playSound("absorb"); } render();
 });
