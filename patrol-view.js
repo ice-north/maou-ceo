@@ -75,8 +75,9 @@ function drawPatrol(ctx,s){
   ctx.fillStyle="#1d2b26";ctx.fillRect(0,0,PATROL_W,PATROL_H);
   ctx.strokeStyle="#5b4a37";ctx.lineCap="round";
   for(const [a,b] of plan.map.edges){ctx.lineWidth=rects[a].cell*0.18;ctx.beginPath();ctx.moveTo(rects[a].cx,rects[a].cy);ctx.lineTo(rects[b].cx,rects[b].cy);ctx.stroke();}
-  plan.map.rooms.forEach((room,i)=>{const r=rects[i];ctx.fillStyle=room.kind==="treasure"?"#6b5a2e":room.kind==="boss"?"#4b2f5c":room.kind==="entrance"?"#2f5a48":"#4a4136";ctx.strokeStyle="#20382f";ctx.lineWidth=3;ctx.beginPath();ctx.roundRect?ctx.roundRect(r.x,r.y,r.w,r.h,8):ctx.rect(r.x,r.y,r.w,r.h);ctx.fill();ctx.stroke();
-    const label={entrance:"入口",treasure:"宝の部屋",boss:"ボスの部屋"}[room.kind];if(label){ctx.fillStyle="#fff3d8";ctx.font=`bold ${Math.max(11,r.cell*0.13)}px sans-serif`;ctx.textAlign="center";ctx.fillText(label,r.cx,r.y+Math.max(13,r.cell*0.15));}});
+  plan.map.rooms.forEach((room,i)=>{const r=rects[i];ctx.fillStyle=room.kind==="treasure"?"#6b5a2e":room.kind==="boss"?"#4b2f5c":room.kind==="entrance"?"#2f5a48":room.kind==="lair"?"#3d4a5c":room.kind==="trap"?"#5c3a33":"#4a4136";ctx.strokeStyle="#20382f";ctx.lineWidth=3;ctx.beginPath();ctx.roundRect?ctx.roundRect(r.x,r.y,r.w,r.h,8):ctx.rect(r.x,r.y,r.w,r.h);ctx.fill();ctx.stroke();
+    if(room.kind==="trap"){ctx.fillStyle="#c9b7a4";for(let k=0;k<3;k++){const bx=r.x+r.w*(0.25+k*0.25),by=r.y+r.h*0.82;ctx.beginPath();ctx.moveTo(bx-r.w*0.08,by);ctx.lineTo(bx,by-r.h*0.22);ctx.lineTo(bx+r.w*0.08,by);ctx.fill();}}
+    const label={entrance:"入口",treasure:"宝の部屋",boss:"ボスの部屋",lair:"魔物部屋",trap:"ワナ"}[room.kind];if(label){ctx.fillStyle="#fff3d8";ctx.font=`bold ${Math.max(11,r.cell*0.13)}px sans-serif`;ctx.textAlign="center";ctx.fillText(label,r.cx,r.y+Math.max(13,r.cell*0.15));}});
   const tr=rects[plan.map.treasure],looted=plan.adventurers.filter(a=>a.visits.some(v=>v.event==="loot"&&v.leave<=t)).length;
   ctx.fillStyle=looted&&looted>=plan.counts.looters?"#7a6a45":"#e4b33d";ctx.strokeStyle="#20382f";ctx.lineWidth=2;ctx.fillRect(tr.cx-12,tr.cy+tr.h*0.12,24,16);ctx.strokeRect(tr.cx-12,tr.cy+tr.h*0.12,24,16);
   const size=Math.max(9,Math.min(18,rects[0].cell*0.125));
@@ -163,5 +164,6 @@ function patrolInput(d,report){
   if(!current&&report.monsterLoss)garrison["slime:lv1"]=report.monsterLoss;
   const monsterTotal=Math.max(1,(current||0)+(report.forecast?0:report.monsterLoss||0));
   const boss=d.bossId?d.bossState:null;
-  return{seedText:`${d.id}|${state.turn}|${report.visitors}|${report.souls}`,size:d.size,floors:d.floors,visitors:report.visitors,souls:report.souls,treasureTaken:report.treasureTaken??report.treasureLoss??0,monsterLoss:report.monsterLoss||0,garrison,bossName:boss?.name,bossLevel:boss?.level,avgLevel:report.avgLevel||forecastBattle(d).level,monsterTotal};
+  const area=CompanyCore.roomArea(d);
+  return{seedText:`${d.id}|${state.turn}|${report.visitors}|${report.souls}`,size:d.size,floors:d.floors,rooms:CompanyCore.roomsOf(d),roomCols:area.cols,roomRows:area.rows,roomWidth:CompanyCore.ROOM_GRID,visitors:report.visitors,souls:report.souls,treasureTaken:report.treasureTaken??report.treasureLoss??0,monsterLoss:report.monsterLoss||0,garrison,bossName:boss?.name,bossLevel:boss?.level,avgLevel:report.avgLevel||forecastBattle(d).level,monsterTotal};
 }

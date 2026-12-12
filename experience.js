@@ -40,11 +40,12 @@ function forecastBattle(d) {
   const treasure=d.treasureStock ? TREASURES.find(t=>t.id===d.treasure) : TREASURES[0];
   const level=Math.max(1,Math.round(2+treasure.lure/3+(route?.city.capital?1:0)+(state.monthEffect?.level||0)));
   const effects=CompanyCore.monsterEffects(d,level,MONSTERS,monsterPower);
-  const power=effects.power*CompanyCore.rankPowerFactor(state)+(d.bossId===null?0:d.bossState.level*2)+CompanyCore.subBossPower(state,d);
+  const rooms=CompanyCore.roomStats(d);
+  const power=(effects.power*CompanyCore.rankPowerFactor(state)+(d.bossId===null?0:d.bossState.level*2)+CompanyCore.subBossPower(state,d))*rooms.power;
   const pressure=level*10;
   const rate=clamp(power/(power+pressure),0.03,0.96);
   const satisfaction=CompanyCore.satisfaction(rate,1,d.treasureStock>0?1:0);
-  return {level,power,pressure,rate,satisfaction,warning:!totalGarrison(d)?"魔物を置くと営業できます":!d.treasureStock?"宝を入れると冒険者が来ます":rate>0.55?"倒しすぎ注意！ 生きて帰る人が減ると、満足度と人気が下がります":level*3>power?"冒険者が強すぎてボスがけがをしそう。魔物を増やそう":rate<0.25?"ぬるめ。魂が少なく、冒険者も少し物足りません":"ちょうどいい！ 戦って、ほどよく帰ってくれそうです"};
+  return {level,power,pressure,rate,satisfaction,warning:!rooms.ok?`ダンジョンの中：${rooms.problem}`:!totalGarrison(d)?"魔物を置くと営業できます":!d.treasureStock?"宝を入れると冒険者が来ます":rate>0.55?"倒しすぎ注意！ 生きて帰る人が減ると、満足度と人気が下がります":level*3>power?"冒険者が強すぎてボスがけがをしそう。魔物を増やそう":rate<0.25?"ぬるめ。魂が少なく、冒険者も少し物足りません":"ちょうどいい！ 戦って、ほどよく帰ってくれそうです"};
 }
 
 function battleComparisonHTML(d) {
