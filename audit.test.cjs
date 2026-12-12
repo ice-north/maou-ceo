@@ -10,9 +10,10 @@ const ui = fs.readFileSync('company-ui.js','utf8');
 const patrolCore = fs.readFileSync('patrol-core.js','utf8');
 const patrolView = fs.readFileSync('patrol-view.js','utf8');
 const icons = fs.readFileSync('ui-icons.js','utf8');
+const roomsView = fs.readFileSync('rooms-view.js','utf8');
 const storage = new Map();
 const context = vm.createContext({console,localStorage:{getItem:k=>storage.get(k) || null,setItem:(k,v)=>storage.set(k,v)}});
-vm.runInContext([core,storageSource,ui,icons,game,experience,patrolCore,patrolView,management].join('\n'),context);
+vm.runInContext([core,storageSource,ui,icons,game,experience,patrolCore,patrolView,roomsView,management].join('\n'),context);
 const run = code => vm.runInContext(code,context);
 run(`render=()=>{}; function reset(){state=initialState(4);prepareCompany();} function fixture(id='d1'){return {id,name:id,x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,floors:1,garrison:{'slime:lv1':22},monsters:22,staff:{boss:false,manager:false},boss:'boss',treasure:'coins',treasureStock:20,rating:3,threat:0,integrity:3,retreat:'safe',operatingMonths:1,bossState:{name:'boss',level:1,xp:0,injury:0,absence:0},last:{visitors:0,souls:0,avgLevel:0,revenue:0,cost:0,profit:0,margin:0}};} reset(); function souls(c){state.soulLots=CompanyCore.soulTypes.map(t=>({id:t.id,quality:t.quality,count:c[t.id]||0}));state.saleDraft={};syncSouls();}`);
 const results=[];
@@ -261,12 +262,28 @@ test('reaching 魔王 shows the ending once and sound is silent without audio',(
 });
 test('guide leads to the next store, a mine first when materials are short, and missing followers',()=>{
   run(`reset();state.dungeons=[fixture()];state.dungeons[0].bossId=state.people[0].id;state.tutorial.operated=true;state.tutorial.traded=true;state.material=200;state.mines=[];`);
+  run(`state.dungeons[0].operatingMonths=1;`);assert.equal(run('nextCompanyTask().action'),'rooms');run(`state.tutorial.rooms=true;`);
   assert.equal(run('nextCompanyTask().action'),'build');assert.ok(run('nextCompanyTask().text').includes('2店舗目'));
   run(`state.material=60;`);assert.equal(run('nextCompanyTask().action'),'buildMine');
   run(`state.material=20;`);assert.equal(run('nextCompanyTask().action'),'resources');
   run(`state.material=60;state.mines=[{id:'m1',x:0,y:0,yield:12,total:0}];`);assert.equal(run('nextCompanyTask().action'),'month');assert.ok(run('nextCompanyTask().text').includes('素材をためよう'));
   run(`state.dungeons[0].garrison={'slime:lv1':2};state.lord.power=20;state.maka=100;state.soulLots.forEach(l=>l.count=0);CompanyCore.hire(state,0);`);
   assert.ok(run('CompanyCore.followers(state)<CompanyCore.ranks[1].followers'));assert.equal(run('nextCompanyTask().action'),'people');assert.ok(run('nextCompanyTask().text').includes('配下'));
+});
+test('dungeon rooms: broken paths close the store, guide to the editor, and the editor renders',()=>{
+  run(`reset();state.dungeons=[fixture()];const d=state.dungeons[0];d.bossId=state.people[0].id;d.rooms=CompanyCore.defaultRooms();state.tutorial.rooms=true;`);
+  assert.equal(run('forecastMonth(state.dungeons[0]).visitors>0'),true);
+  run(`state.dungeons[0].rooms[1]="";`);
+  assert.equal(run('CompanyCore.roomStats(state.dungeons[0]).ok'),false);
+  assert.equal(run('forecastMonth(state.dungeons[0]).visitors'),0);
+  assert.equal(run('nextCompanyTask().action'),'rooms');
+  assert.ok(run('operatingMonth(state.dungeons[0],()=>0.5).reason').includes('道がつながっていない'));
+  run(`state.dungeons[0].rooms=CompanyCore.defaultRooms();`);
+  const base=run('forecastBattle(state.dungeons[0]).power');
+  run(`state.dungeons[0].rooms[5]="lair";state.dungeons[0].rooms[6]="lair";`);
+  assert.ok(run('forecastBattle(state.dungeons[0]).power')>base,'more lairs make monsters stronger');
+  assert.equal(run('typeof renderRoomsEditor'),'function');
+  assert.equal(run('patrolInput(state.dungeons[0],forecastMonth(state.dungeons[0])).rooms.length'),25);
 });
 test('every event resolves for each choice, at most once, and the order varies by game',()=>{
   run(`globalThis.ids=STORY_EVENTS.map(e=>e.id);`);

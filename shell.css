@@ -292,3 +292,64 @@ body { background: #120d1b; }
   .status .uiIcon { grid-row: auto; }
   .status strong { font-size: 12.5px; line-height: 1.15; white-space: normal; overflow-wrap: anywhere; }
 }
+
+/* ===== ダンジョンの中を作る ===== */
+.detailBody .roomsButton { display: flex; align-items: center; gap: 10px; width: 100%; margin: 6px 0; padding: 10px 12px; text-align: left; color: #2a1b06; background: linear-gradient(180deg, #ffe7a3, #f0c75e); border: 2px solid #b8892c; border-radius: 10px; font-weight: 700; }
+.detailBody .roomsButton .uiIcon { width: 30px; height: 30px; flex: none; }
+.detailBody .roomsButton span { display: grid; gap: 2px; }
+.detailBody .roomsButton small { font-weight: 400; font-size: 12px; color: #5a4417; }
+.detailBody .roomsButton.needsRooms { background: linear-gradient(180deg, #ffd2c8, #f39c86); border-color: #b4472e; animation: roomsPulse 1.6s ease-in-out infinite; }
+@keyframes roomsPulse { 50% { box-shadow: 0 0 0 4px #f39c8655; } }
+@media (prefers-reduced-motion: reduce) { .detailBody .roomsButton.needsRooms { animation: none; } }
+
+.roomsModal { z-index: 29; }
+.roomsDialog { width: min(780px, 100%); background: #2a2135; color: #f6efe0; border: 2px solid var(--trim); }
+.roomsDialog header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 18px; }
+.roomsDialog header button { min-width: 40px; min-height: 40px; font-size: 20px; }
+.roomsLead { margin: 0 0 8px; font-size: 14px; color: #e9dcc4; }
+.roomTools { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.roomsDialog .roomTool { display: grid; justify-items: center; gap: 2px; min-width: 70px; min-height: 64px; padding: 6px 8px; color: #f6efe0; background: #3a2f4a; border: 2px solid #5d4c73; border-radius: 10px; font-size: 13px; }
+.roomsDialog .roomTool .uiIcon { width: 24px; height: 24px; }
+.roomsDialog .roomTool small { font-size: 11px; color: #f0c75e; }
+.roomsDialog .roomTool.active { color: #2a1b06; background: linear-gradient(180deg, #ffe18a, #e9b43f); border-color: #fff3c4; }
+.roomsDialog .roomTool.active small { color: #5a4417; }
+.roomsMain { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.roomGrid { display: grid; grid-template-columns: repeat(var(--room-cols), 1fr); gap: 4px; padding: 6px; background: #1a1421; border-radius: 10px; }
+.roomsDialog .roomCell { aspect-ratio: 1; display: grid; place-items: center; align-content: center; gap: 1px; min-width: 0; padding: 2px; color: #fff6e3; border: 2px solid transparent; border-radius: 8px; font-size: 11px; line-height: 1.1; touch-action: manipulation; }
+.roomsDialog .roomCell .uiIcon { width: 46%; height: auto; }
+.roomsDialog .roomCell span { overflow: hidden; max-width: 100%; white-space: nowrap; text-overflow: ellipsis; }
+.roomsDialog .room-rock { background: repeating-linear-gradient(45deg, #4a3d30, #4a3d30 6px, #43372b 6px, #43372b 12px); }
+.roomsDialog .room-rock:hover:not(:disabled) { border-color: #f0c75e; }
+.roomsDialog .room-entrance { background: #2f5a48; }
+.roomsDialog .room-path { background: #6a5a46; }
+.roomsDialog .room-lair { background: #3d4a6c; }
+.roomsDialog .room-trap { background: #7a3d33; }
+.roomsDialog .room-boss { background: #5b3374; }
+.roomsDialog .room-treasure { background: #8a6d22; }
+.roomsDialog .roomCell.cutOff { opacity: .55; border: 2px dashed #ff9a85; }
+.roomsDialog .lockedCell { background: #120e17; border: 1px dashed #3a3045; }
+.roomsDialog .roomCell:disabled:not(.lockedCell) { cursor: default; }
+.roomsSide { display: grid; gap: 8px; }
+.roomsAdvice { margin: 0; padding: 8px 10px; border-radius: 8px; font-weight: 700; font-size: 14px; }
+.roomsAdvice.good { background: #1f5138; color: #d9ffe6; }
+.roomsAdvice.warn { background: #5a4a14; color: #fff1c2; }
+.roomsAdvice.bad { background: #6b2a22; color: #ffe1da; }
+.roomsAdvice.info { background: #24405a; color: #dcefff; }
+.roomFacts { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.roomFacts div { display: grid; padding: 6px 8px; background: #3a2f4a; border-radius: 8px; }
+.roomFacts span { font-size: 11px; color: #cdbfe0; }
+.roomFacts b { font-size: 16px; }
+.roomsSide .hint { margin: 0; color: #cdbfe0; font-size: 12px; }
+.roomsSide .actionRow { display: flex; flex-wrap: wrap; gap: 6px; }
+.roomsDialog .roomsSide .actionRow button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; }
+.roomsSide .actionRow .uiIcon { width: 20px; height: 20px; }
+@media (max-width: 700px) {
+  .roomsMain { grid-template-columns: 1fr; }
+  .roomGrid { max-width: 360px; width: 100%; margin: 0 auto; }
+  .roomsDialog .roomTool { min-width: 0; flex: 1 1 28%; }
+  .roomsDialog { padding: 10px; }
+}
+.roomsDialog .room-entrance:disabled { opacity: 1; }
+.roomsDialog header button { padding: 0; }
+.roomsDialog header { background: transparent; color: #ffe7a3; border: 0; padding: 0 0 4px; }
+.roomsDialog header b { font-size: 18px; }

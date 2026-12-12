@@ -56,6 +56,7 @@
       d.bossState=boss||{name:"ボス不在",level:1,xp:0,injury:0,absence:0};
       d.staff={boss:Boolean(person(s,d.subBossId)),manager:Boolean(person(s,d.managerId))};
       d.investedMaterials??=constructionCost(d.terrain,d.size,d.floors);
+      if(!validRooms(d.rooms))d.rooms=defaultRooms();
     }
     for(const m of s.mines)m.investedMaterials??=m.terrain==="mountain"?32:46;
     for(const d of s.dungeons)d.awareness??=d.operatingMonths>0?70:45;
@@ -114,6 +115,57 @@
   function awarenessFactor(d){return 0.55+clamp(d.awareness??70,0,100)/100*0.65;}
   function updateAwareness(d,visitors,escaped,sat){const word=escaped?sat/100*Math.min(10,escaped):0;d.awareness=Math.round(clamp((d.awareness??70)+word-(visitors?2:4),0,100));}
   function spreadRumor(s,id,turn){const d=s.dungeons.find(d=>d.id===id);if(locked(s)||!d)return{ok:false,message:"今は噂を流せません。"};if(d.rumorMonth===turn)return{ok:false,message:"今月はもう噂を流しました。"};if(s.maka<rumor.cost)return{ok:false,message:`噂を流すには${rumor.cost}魔貨が必要です。`};if((d.awareness??70)>=100)return{ok:false,message:"もう十分に知られています。"};s.maka-=rumor.cost;d.awareness=Math.min(100,(d.awareness??70)+rumor.gain);d.rumorMonth=turn;return{ok:true,message:`${d.name}の噂を街に流した。認知度が${d.awareness}になった。`};}
+  // ===== ダンジョンの中（マス目） =====
+  // 5×5のマスに部屋のパーツを並べる。使える広さは店の広さ（横）と階数（たて）で決まり、拡張すると広がる。
+  // 入口は左上に固定（広げても動かない）。入口からボス部屋・宝部屋まで道がつながっていないと営業できない。
+  const ROOM_GRID=5;
+  const roomParts={
+    path:{name:"通路",cost:0,hint:"部屋と部屋をつなぐ道。長い道は冒険者を疲れさせる"},
+    lair:{name:"魔物部屋",cost:0,hint:"魔物が待ちぶせする。多いほど魔物が強くなる"},
+    trap:{name:"ワナ",cost:5,hint:"冒険者を弱らせる。置くたびに素材5"},
+    boss:{name:"ボス部屋",cost:0,only:true,hint:"ボスがいる部屋。1つだけ"},
+    treasure:{name:"宝部屋",cost:0,only:true,hint:"宝を置く部屋。1つだけ。ボスより手前だと持ち帰られやすい"}
+  };
+  function roomArea(d){return{cols:Math.min(ROOM_GRID,3+(d.size||1)),rows:Math.min(ROOM_GRID,2+(d.floors||1))};}
+  // 既定の形：入口→通路→魔物部屋→ボス部屋、宝はボスの奥。今までの営業と同じ強さ（倍率1、持ち帰り1/4）になる
+  function defaultRooms(){const g=Array(ROOM_GRID*ROOM_GRID).fill("");g[0]="entrance";g[1]="path";g[2]="lair";g[3]="boss";g[ROOM_GRID+3]="treasure";return g;}
+  function roomsOf(d){return Array.isArray(d.rooms)&&d.rooms.length===ROOM_GRID*ROOM_GRID?d.rooms:defaultRooms();}
+  function validRooms(g){
+    if(!Array.isArray(g)||g.length!==ROOM_GRID*ROOM_GRID||g[0]!=="entrance")return false;
+    if(!g.every((v,i)=>v===""||(i===0?v==="entrance":Boolean(roomParts[v]))))return false;
+    return g.filter(v=>v==="boss").length<=1&&g.filter(v=>v==="treasure").length<=1;
+  }
+  // 入口からの道のり（マス数）を数え、効果を出す。使える広さの外のマスは数えない
+  function roomStats(d){
+    const g=roomsOf(d),{cols,rows}=roomArea(d),open=i=>{const x=i%ROOM_GRID,y=Math.floor(i/ROOM_GRID);return x<cols&&y<rows&&g[i]!=="";};
+    const near=i=>{const x=i%ROOM_GRID,y=Math.floor(i/ROOM_GRID),list=[];if(x>0)list.push(i-1);if(x<ROOM_GRID-1)list.push(i+1);if(y>0)list.push(i-ROOM_GRID);if(y<ROOM_GRID-1)list.push(i+ROOM_GRID);return list.filter(open);};
+    const dist=Array(g.length).fill(-1),queue=[0];dist[0]=0;
+    for(let k=0;k<queue.length;k++)for(const n of near(queue[k]))if(dist[n]<0){dist[n]=dist[queue[k]]+1;queue.push(n);}
+    const reach=queue,count=kind=>reach.filter(i=>g[i]===kind).length,find=kind=>g.findIndex((v,i)=>v===kind&&open(i));
+    const boss=find("boss"),treasure=find("treasure"),bossDist=boss>=0?dist[boss]:-1,treasureDist=treasure>=0?dist[treasure]:-1;
+    const lairs=count("lair"),traps=count("trap"),branches=reach.filter(i=>i!==0&&near(i).length>=3).length;
+    const problem=boss<0?"ボス部屋を置こう":treasure<0?"宝部屋を置こう":bossDist<0?"入口からボス部屋まで道をつなげよう":treasureDist<0?"入口から宝部屋まで道をつなげよう":"";
+    // 倍率は魔物とボスの強さに掛かる。既定の形で1.00
+    const power=Math.round(clamp(0.9+0.1*Math.min(lairs,4)+0.07*Math.min(traps,4)+0.03*clamp(bossDist-3,0,6)+0.04*Math.min(branches,3),0.9,1.7)*100)/100;
+    const treasureFirst=treasureDist>=0&&bossDist>=0&&treasureDist<bossDist;
+    return{ok:!problem,problem,cols,rows,boss,treasure,bossDist,treasureDist,lairs,traps,branches,power,treasureFirst,loot:treasureFirst?0.4:0.25,cells:reach.length};
+  }
+  function resetRooms(s,id){const d=s.dungeons.find(d=>d.id===id);if(locked(s)||!d)return{ok:false,message:"今はダンジョンの中を変えられません。"};d.rooms=defaultRooms();return{ok:true,message:`${d.name}の中を最初の形にもどした。`};}
+  // 1マスにパーツを置く（""で消す）。ボス部屋・宝部屋は1つだけなので、置き直すと前の場所は通路になる
+  function placeRoom(s,id,index,part){
+    const d=s.dungeons.find(d=>d.id===id);
+    if(locked(s)||!d)return{ok:false,message:"今はダンジョンの中を変えられません。"};
+    const{cols,rows}=roomArea(d),x=index%ROOM_GRID,y=Math.floor(index/ROOM_GRID);
+    if(!Number.isSafeInteger(index)||index<0||index>=ROOM_GRID*ROOM_GRID||x>=cols||y>=rows)return{ok:false,message:"そこはまだ掘れません。広げると使えます。"};
+    if(index===0)return{ok:false,message:"入口は動かせません。"};
+    if(part!==""&&!roomParts[part])return{ok:false,message:"そのパーツはありません。"};
+    const g=[...roomsOf(d)];if(g[index]===part)return{ok:true,changed:false,message:""};
+    const cost=part?roomParts[part].cost:0;
+    if(s.material<cost)return{ok:false,message:`${roomParts[part].name}には素材${cost}が必要です。`};
+    if(part&&roomParts[part].only)g.forEach((v,i)=>{if(v===part)g[i]="path";});
+    g[index]=part;s.material-=cost;d.rooms=g;
+    return{ok:true,changed:true,message:part?`${d.name}に${roomParts[part].name}を置いた。`:`${d.name}のマスを埋めた。`};
+  }
   function scenario(s){return scenarios[s.scenarioId]||scenarios.starter;}
   function goals(s){const config=scenario(s),stores=s.dungeons.filter(d=>d.integrity>0&&d.operatingMonths>0).length,profit=s.cumulativeProfit-(s.scenarioProfitStart||0);const rank=(s.lord?.rank||0)>=config.rank;return{config,stores,profit,rank,won:stores>=config.stores&&profit>=config.profit&&rank&&s.debt===0};}
   function continueScenario(s){const next=s.scenarioId==="starter"?"growth":s.scenarioId==="growth"?"master":null;if(!next||!s.outcome?.includes("目標達成")||s.settlement)return{ok:false,message:"目標を達成すると次のチャレンジへ進めます。"};s.scenarioId=next;s.scenarioProfitStart=s.cumulativeProfit;s.outcome="";s.scoreOpen=false;return{ok:true,message:`${scenarios[next].name}へ！ 今の会社を引き継ぎます。`};}
@@ -132,12 +184,12 @@
     if(s.soulLots!==undefined&&!validSouls(s.soulLots))return false;
     if(s.lord!==undefined&&!(s.lord&&n(s.lord.power)&&Number.isSafeInteger(s.lord.rank)&&s.lord.rank>=0&&s.lord.rank<ranks.length&&Number.isSafeInteger(s.lord.celebrated)&&s.lord.celebrated>=0&&s.lord.celebrated<=s.lord.rank))return false;
     if(s.introSeen!==undefined&&typeof s.introSeen!=="boolean")return false;
-    if(!(s.dungeons||[]).every(d=>(d.awareness===undefined||Number.isFinite(d.awareness)&&d.awareness>=0&&d.awareness<=100)&&(d.rumorMonth===undefined||n(d.rumorMonth))))return false;
+    if(!(s.dungeons||[]).every(d=>(d.rooms===undefined||validRooms(d.rooms))&&(d.awareness===undefined||Number.isFinite(d.awareness)&&d.awareness>=0&&d.awareness<=100)&&(d.rumorMonth===undefined||n(d.rumorMonth))))return false;
     if(s.people===undefined)return true;
     if(!Array.isArray(s.people)||s.people.length>500||!s.people.every(p=>typeof p.id==="string"&&/^person-\d+$/.test(p.id)&&typeof p.name==="string"&&p.name.length<=50&&!/[<>"&]/.test(p.name)&&typeof p.race==="string"&&!/[<>"&]/.test(p.race)&&n(p.level)&&p.level>=1&&n(p.xp)&&n(p.injury)&&n(p.absence)&&n(p.wage)))return false;
     const ids=new Set(s.people.map(p=>p.id)),used=new Set();if(ids.size!==s.people.length)return false;
     for(const d of s.dungeons)for(const r of ["boss","subBoss","manager"]){const id=d[r+"Id"];if(id!==null&&id!==undefined){if(!ids.has(id)||used.has(id))return false;used.add(id);}}
     return [...s.dungeons,...s.mines].every(d=>d.investedMaterials===undefined||n(d.investedMaterials));
   }
-  return{ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,satisfaction,satisfactionLabel,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,normalizeSouls,validSouls,candidates,scenarios,monsterRoles,normalize,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
+  return{ROOM_GRID,roomParts,roomArea,defaultRooms,roomsOf,validRooms,roomStats,placeRoom,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,satisfaction,satisfactionLabel,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,normalizeSouls,validSouls,candidates,scenarios,monsterRoles,normalize,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
 });

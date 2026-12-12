@@ -93,7 +93,7 @@ const assert = require('node:assert/strict');
           const materialShortage=await ev('Math.max(0,120-state.material)');if(materialShortage){await click('#resourceShop');await set('#materialQuantity',materialShortage);await click('[data-company="materials"]');await click('#closeCompanyModal');}
           await click('[data-drawer="research"]');await click('[data-research="demon"]');await click('[data-research="level"]');assert.equal(await ev('state.research.monsterTypes'),1);assert.equal(await ev('state.research.monsterLevel'),2);await click('[data-drawer="research"]');
           await click('#companyAdminBtn');await click('[data-admin-page="facilities"]');await set('#expandSize-'+firstId,2);await click('[data-admin="expand"][data-id="'+firstId+'"]');assert.equal(await ev('state.dungeons[0].size'),2);await capture('playtest-facilities.png');await click('[data-admin="close"]');
-          await click('#companyAdminBtn');const secondId=await ev('state.dungeons[1].id'),previousBoss=await ev('state.dungeons[1].bossId');await set('[data-assignment="'+hiredId+'"]',secondId+'|boss');await click('[data-admin="assign"][data-id="'+hiredId+'"]');assert.equal(await ev('state.dungeons[1].bossId'),hiredId);assert.equal(await ev(id=>CompanyCore.assignment(state,id),previousBoss),null);await click('[data-admin="close"]');
+          await click('#companyAdminBtn');const secondId=await ev('state.dungeons[1].id'),previousBoss=await ev('state.dungeons[1].bossId');await set('[data-assignment="'+hiredId+'"]',secondId+'|boss');await click('[data-admin="assign"][data-id="'+hiredId+'"]');assert.equal(await ev('state.dungeons[1].bossId'),hiredId);if(previousBoss)assert.equal(await ev(id=>CompanyCore.assignment(state,id),previousBoss),null);await click('[data-admin="close"]');
           const beforeMove=await ev(()=>{const d=state.dungeons[0];return{x:d.x,y:d.y,boss:d.bossId,monsters:totalGarrison(d),treasure:d.treasureStock};});
           await click('#companyAdminBtn');await click('[data-admin-page="facilities"]');await click('[data-admin="move"][data-id="'+firstId+'"]');
           let relocated=false;for(let i=0;i<30;i++){const candidate=await visibleSite(i);if(!candidate)break;const cursor=await screenPoint(candidate);await send('Input.dispatchMouseEvent',{type:'mouseMoved',...cursor});const hint=await ev('document.getElementById("tooltip").textContent');const quote=hint.match(/必要な素材\s+(\d+)/);if(hint.includes('つながる街')&&quote&&Number(quote[1])<=await ev('state.material')){await worldClick(candidate);relocated=true;break;}}
@@ -113,7 +113,9 @@ const assert = require('node:assert/strict');
           const second=await visibleSite();assert.ok(second,'Second visible site');
           const missing=await ev('Math.max(0,110-state.material)');
           if(missing){await click('#resourceShop');await set('#materialQuantity',missing);await click('[data-company="materials"]');await click('#closeCompanyModal');}
-          await openBuild();await click('#startBuildBtn');await worldClick(second);assert.equal(await ev('state.dungeons.length'),2);await click('#closeDetailBtn');
+          // 地図によっては建てられない候補もあるので、次の候補も試す
+          for(let k=0;k<6&&await ev('state.dungeons.length')<2;k++){const spot=k?await visibleSite(k):second;if(!spot)break;await openBuild();if(!await ev('state.build.armed'))await click('#startBuildBtn');await worldClick(spot);}
+          assert.equal(await ev('state.dungeons.length'),2);if(await ev('state.build.armed'))await click('#cancelBuild');await click('#closeDetailBtn');
           const secondBossTarget=await ev('state.dungeons[1].id');await click('#companyAdminBtn');await click('[data-admin="hire"]');const employee=await ev('state.people.at(-1).id');await set('[data-assignment="'+employee+'"]',secondBossTarget+'|boss');await click('[data-admin="assign"][data-id="'+employee+'"]');await click('[data-admin="close"]');
         }
         const ids=await ev('state.dungeons.map(d=>d.id)');

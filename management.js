@@ -178,8 +178,9 @@ function renderDungeonDetail(d) {
   const treasure = TREASURES.find((t) => t.id === d.treasure) || TREASURES[0];
   const route = cityAccess(d.x,d.y);
   els.detailTitle.textContent = d.name;
+  const rooms = CompanyCore.roomStats(d);
   els.detailBody.innerHTML = `
-    <div class="dungeonState ${!d.bossId || !route || !totalGarrison(d) || !d.treasureStock || boss.injury || !d.integrity ? "needsCare" : "readyState"}">${!d.integrity ? "こわれています。修理しましょう" : !route ? "街から陸の道がなく、冒険者が来られません" : !d.bossId ? "社員名簿からボスを任命しよう" : boss.injury ? "ボスがお休み中です" : !totalGarrison(d) ? "魔物を置くと、準備が進みます" : !d.treasureStock ? "あと少し！ 宝を入れましょう" : "営業の準備OK！ １か月進めましょう"}</div>
+    <div class="dungeonState ${!d.bossId || !route || !rooms.ok || !totalGarrison(d) || !d.treasureStock || boss.injury || !d.integrity ? "needsCare" : "readyState"}">${!d.integrity ? "こわれています。修理しましょう" : !route ? "街から陸の道がなく、冒険者が来られません" : !d.bossId ? "社員名簿からボスを任命しよう" : !rooms.ok ? `ダンジョンの中：${rooms.problem}` : boss.injury ? "ボスがお休み中です" : !totalGarrison(d) ? "魔物を置くと、準備が進みます" : !d.treasureStock ? "あと少し！ 宝を入れましょう" : "営業の準備OK！ １か月進めましょう"}</div>
     <div class="kpis">${[
       ["ここにいる魔物", `${totalGarrison(d)} / ${dungeonCapacity(d)}匹`], ["宝の残り", `${d.treasureStock}個`], ["人気・認知度", `★${d.rating.toFixed(1)} ・ ${d.awareness}`], ["先月の満足度", last.visitors ? `${last.satisfaction ?? "―"}` : "―"],
     ].map(([label, value]) => `<div class="kpi"><span>${label}</span><strong>${value}</strong></div>`).join("")}</div>
@@ -187,6 +188,7 @@ function renderDungeonDetail(d) {
     <div class="detailTabs" role="tablist" aria-label="ダンジョンのメニュー"><button id="tab-prepare" role="tab" aria-selected="true" aria-controls="panel-prepare" data-detail-tab="prepare">営業のじゅんび</button><button id="tab-results" role="tab" aria-selected="false" aria-controls="panel-results" data-detail-tab="results">先月のけっか</button></div>
     <div id="panel-prepare" role="tabpanel" aria-labelledby="tab-prepare">
     <button class="patrolButton" data-patrol-forecast="1">ダンジョンをのぞく（来月の予想）</button>
+    <button class="roomsButton${rooms.ok ? "" : " needsRooms"}" data-manage="rooms">${uiIcon("build")}<span>ダンジョンの中を作る<small>${rooms.ok ? `魔物の強さ ×${rooms.power.toFixed(2)}・魔物部屋${rooms.lairs}・ワナ${rooms.traps}` : rooms.problem}</small></span></button>
     <nav class="prepNavigation" aria-label="準備するもの"><button data-prep-jump="monsters">魔物の準備へ</button><button data-prep-jump="treasure">宝の準備へ</button></nav>
     <div id="prepare-monsters" class="managementSection"><h3>１ 魔物をえらぶ</h3>
       <label class="wide" for="monsterChoice">種類と強さ</label><select id="monsterChoice">${monsterRanks().map((key) => `<option value="${key}">${monsterLabel(key)}（１匹${monsterCost(key)}魔貨）</option>`).join("")}</select>
@@ -395,12 +397,13 @@ function placeTreasure(d, id, quantity) {
 function forecastMonth(d) {
   const near = cityAccess(d.x, d.y), boss = d.bossState, garrison = totalGarrison(d);
   const hasBoss = d.bossId===undefined||Boolean(CompanyCore.person(state,d.bossId));
-  const open = Boolean(near) && hasBoss && !boss.injury && d.integrity > 0 && garrison > 0 && d.treasureStock > 0;
+  const rooms = CompanyCore.roomStats(d);
+  const open = Boolean(near) && hasBoss && !boss.injury && d.integrity > 0 && garrison > 0 && d.treasureStock > 0 && rooms.ok;
   const treasure = d.treasureStock > 0 ? TREASURES.find((t) => t.id === d.treasure) : TREASURES[0];
   const visitors = open ? Math.min(dungeonCapacity(d) * 2, Math.round(dungeonDemand(d.x,d.y,d.terrain,treasure,d.rating,near)*(state.monthEffect?.visitors||1)*CompanyCore.awarenessFactor(d))) : 0;
   const f = forecastBattle(d), souls = Math.round(visitors * f.rate), escaped = visitors - souls;
   const effects = CompanyCore.monsterEffects(d,f.level,MONSTERS,monsterPower);
-  return { forecast:true, visitors, souls, escaped, drops:CompanyCore.escapeDrop(escaped,f.level), avgLevel:f.level, treasureTaken:Math.min(d.treasureStock, Math.ceil(escaped / 4)), monsterLoss:Math.min(garrison, visitors ? Math.max(1, Math.round(escaped * f.level / (12 + f.power / 8) * effects.lossFactor)) : 0) };
+  return { forecast:true, visitors, souls, escaped, drops:CompanyCore.escapeDrop(escaped,f.level), avgLevel:f.level, treasureTaken:Math.min(d.treasureStock, Math.ceil(escaped * rooms.loot)), monsterLoss:Math.min(garrison, visitors ? Math.max(1, Math.round(escaped * f.level / (12 + f.power / 8) * effects.lossFactor)) : 0) };
 }
 
 function operatingMonth(d, random) {
@@ -413,16 +416,18 @@ function operatingMonth(d, random) {
   const injured = boss.injury > 0;
   if (injured) boss.injury--;
   const hasBoss=d.bossId===undefined||Boolean(CompanyCore.person(state,d.bossId));
-  const open = Boolean(near) && hasBoss && !injured && d.integrity > 0 && garrison > 0 && d.treasureStock > 0;
+  const rooms = CompanyCore.roomStats(d);
+  const open = Boolean(near) && hasBoss && !injured && d.integrity > 0 && garrison > 0 && d.treasureStock > 0 && rooms.ok;
   const demand = dungeonDemand(d.x,d.y,d.terrain,treasure,d.rating,near)*(state.monthEffect?.visitors||1)*CompanyCore.awarenessFactor(d);
   const visitors = open ? Math.min(dungeonCapacity(d) * 2, Math.round(demand * (0.9 + random() * 0.2))) : 0;
   const level = visitors ? forecastBattle(d).level : 0;
   const effects=CompanyCore.monsterEffects(d,level,MONSTERS,monsterPower);
-  const power = effects.power*CompanyCore.rankPowerFactor(state) + (hasBoss?boss.level*2:0) + CompanyCore.subBossPower(state,d);
+  // ダンジョンの中の形（魔物部屋・ワナ・道の長さ・分かれ道）が魔物とボスの強さに掛かる
+  const power = (effects.power*CompanyCore.rankPowerFactor(state) + (hasBoss?boss.level*2:0) + CompanyCore.subBossPower(state,d)) * rooms.power;
   const killRate = visitors ? clamp(power / (power + level * 10), 0.03, 0.96) : 0;
   const killed = Math.round(visitors * killRate);
   const escaped = visitors - killed;
-  let loot = Math.min(d.treasureStock, Math.ceil(escaped / 4));
+  let loot = Math.min(d.treasureStock, Math.ceil(escaped * rooms.loot));
   const treasureTaken=loot;
   d.treasureStock -= loot;
   const losses = Math.min(garrison, visitors ? Math.max(1, Math.round(escaped * level / (12 + power / 8)*effects.lossFactor)) : 0);
@@ -480,6 +485,8 @@ function operatingMonth(d, random) {
   if (visitors) d.rating = clamp(d.rating + CompanyCore.ratingChange(satisfied), 1, 5);
   CompanyCore.updateAwareness(d, visitors, escaped, satisfied);
   if (visitors) reason.unshift(`満足度${satisfied}（${CompanyCore.satisfactionLabel(satisfied,killRate)}）`);
+  if (!rooms.ok) reason.push(`ダンジョンの中の道がつながっていないので、お休み（${rooms.problem}）`);
+  else if (visitors && rooms.treasureFirst) reason.push("宝部屋がボスより手前なので、宝を持ち帰る人が多かった");
   if (!garrison) reason.push("魔物がいないので、お休み");
   if (!hasBoss) reason.push("ボスが不在で休業。社員名簿から任命しよう");
   if (!near) reason.push("街から陸の道がつながらず、冒険者が来られません");
@@ -540,6 +547,8 @@ function nextCompanyTask() {
   for (const d of state.dungeons) {
     if(!cityAccess(d.x,d.y))return{text:`${d.name}には街からの道がありません。移転か解体で立て直そう`,label:"場所を変える",action:"facilities",id:d.id};
     if(!d.bossId)return{text:`${d.name}にボスを任命しよう`,label:"社員名簿へ",action:"people",id:d.id};
+    const rooms = CompanyCore.roomStats(d);
+    if (!rooms.ok) return {text:`${d.name}の中：${rooms.problem}`,label:"中を作る",action:"rooms",id:d.id};
     if (!d.integrity) return {text:`${d.name}がこわれているよ`,label:state.material < 20 ? "素材のお店" : "修理する",action:state.material < 20 ? "resources" : "dungeon",id:d.id,focus:"boss"};
     if (!totalGarrison(d)) {
       if (!totalMonsterStock() && state.maka < 2 && state.soulValue) return {text:"魂を売って魔物を買うお金を作ろう",label:"魂を売る",action:"market"};
@@ -548,6 +557,8 @@ function nextCompanyTask() {
     if (!d.treasureStock) return {text:`${d.name}の宝がなくなったよ`,label:state.material < 4 ? "素材のお店" : "宝を入れる",action:state.material < 4 ? "resources" : "dungeon",id:d.id,focus:"treasure"};
   }
   if (state.soulValue && (!state.tutorial.traded || state.debt)) return {text:"魂を売ってお金にしよう",label:"魂を売る",action:"market"};
+  const firstOpen = state.dungeons.find(d => d.operatingMonths > 0);
+  if (firstOpen && !state.tutorial.rooms) return {text:`${firstOpen.name}の中を作ってみよう。魔物部屋やワナの置き方で、倒す割合が変わるよ`,label:"中を作る",action:"rooms",id:firstOpen.id};
   const goal = CompanyCore.goals(state), nextStore = state.dungeons.length + 1;
   const wantsStore = state.tutorial.operated && state.dungeons.length < goal.config.stores;
   if (wantsStore && state.material >= STORE_MATERIAL_GUIDE) return {text:`目標は${goal.config.stores}店舗。${nextStore}店舗目を建てよう`,label:"建設をはじめる",action:"build"};
@@ -589,6 +600,7 @@ function setButtonLabel(button, text) {
 }
 
 function renderManagement() {
+  if (typeof renderRoomsEditor === "function") renderRoomsEditor();
   prepareCompany();
   const goal=CompanyCore.goals(state);
   const chip=(icon,label,value,done)=>`<span class="goalChip${done?" done":""}">${uiIcon(icon)}<small>${label}</small><b>${value}</b></span>`;
@@ -689,6 +701,7 @@ document.getElementById("guideAction").onclick = () => {
   if (task.action === "resources") document.getElementById("resourceShop").click();
   if(["people","facilities"].includes(task.action))openCompanyAdmin(task.action);
   if (task.action === "dungeon") { state.selected = {type:"dungeon",id:task.id}; render(); if(task.focus)focusPreparation(task.focus); }
+  if (task.action === "rooms") { state.selected = {type:"dungeon",id:task.id}; openRoomsEditor(task.id); }
 };
 document.getElementById("resourceShop").onclick = () => { state.resourcesOpen = true; state.marketOpen = false; state.reportOpen = false; render(); };
 document.getElementById("scoreCompany").onclick=()=>{state.scoreOpen=true;render();};
@@ -755,6 +768,7 @@ els.detailBody.addEventListener("click", (e) => {
   const d = findSelected(); if (!d) return;
   const key = document.getElementById("monsterChoice")?.value;
   const quantity = integerInput("monsterQuantity");
+  if(button.dataset.manage==="rooms"){openRoomsEditor(d.id);return;}
   if(button.dataset.manage==="roster"){openCompanyAdmin("people");return;}
   if(button.dataset.manage==="facilities"){openCompanyAdmin("facilities");return;}
   if(button.dataset.manage==="rename") {

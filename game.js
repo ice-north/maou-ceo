@@ -827,6 +827,7 @@ function buildAt(point) {
       managerId:null,
       boss: "暫定ボス",
       treasure: "none",
+      rooms: CompanyCore.defaultRooms(),
       rating: 3.0,
       threat: 0,
       last: { visitors: 0, souls: 0, avgLevel: 0, revenue: 0, cost: 0, profit: 0, margin: 0, raidLoss: 0, upkeep: 0 },

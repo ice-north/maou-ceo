@@ -9,11 +9,12 @@
 ## 守るべき制約
 
 - `index.html` のダブルクリックだけで動くことを維持する。ES modules、fetch前提のローカルデータ読み込み、ビルド必須の構成に無断移行しない。
-- classic script のグローバルを共有する構成。読み込み順は `company-core.js` → `company-storage.js` → `company-ui.js` → `ui-icons.js` → `game.js` → `experience.js` → `patrol-core.js` → `patrol-view.js` → `management.js`。`patrol-core.js`（巡回観察の計画、DOMなし）は月次の結果と同じ割合になるよう作る。依存を確認せず並べ替えない。
+- classic script のグローバルを共有する構成。読み込み順は `company-core.js` → `company-storage.js` → `company-ui.js` → `ui-icons.js` → `game.js` → `experience.js` → `patrol-core.js` → `patrol-view.js` → `rooms-view.js` → `management.js`。`patrol-core.js`（巡回観察の計画、DOMなし）は月次の結果と同じ割合になるよう作る。依存を確認せず並べ替えない。
 - `company-core.js` と `company-storage.js` はDOMなしでもテストできる。純粋な経営判断はできる限りこちらへ寄せる。
 - 魔貨が通貨、魂はLvを持たず、品質（普通・銀・金・虹）ごとの在庫を持つ売却可能な持ち物。品質ごとに月替わりの為替レートがあり、計算は `company-core.js` の `soulRate` などに置く。魔族は採用・育成する社員、魔物は購入・配置する消耗品。両者を混同しない。
 - 主人公は称号を上げて魔王を目指す一匹の魔物。`state.lord`（魔力・称号・演出済み称号）が正本。魔力は魂を「取り込む」と増え、配下は店舗に任命中の社員1人=10（待機中の社員は数えない）、配置中の魔物1匹=1。満足度の「ちょうどいい」(70以上) は倒す割合25〜55%で、メーターの境目と `CompanyCore.sweetZone` を一致させる。称号は下がらない。各チャレンジの勝利条件に称号を含む。
 - ダンジョンの `awareness`（認知度0〜100）が来訪者に掛かり、満足度（倒す割合・宝の持ち帰り）が人気と口コミに効く。噂を流す（宣伝）は1店舗につき月1回。
+- ダンジョンの中は `d.rooms`（5×5のマス、入口は左上の0番に固定）。使える広さは `CompanyCore.roomArea`（横=3+広さ、たて=2+階数、最大5）。判定と効果は `CompanyCore.roomStats`（入口からボス部屋・宝部屋までつながらないと休業、魔物部屋・ワナ・道の長さ・分かれ道で強さ×0.9〜1.7、宝部屋がボスより手前なら持ち帰り0.4、既定は0.25）。既定の形 `defaultRooms` は倍率1.00で従来の強さと同じ。置く操作は `placeRoom`（ワナは素材5、月末確認中は不可）。巡回観察は `PatrolCore.customLayout` で同じマス目を歩く。画面は `rooms-view.js`。
 - 魔物購入では倉庫在庫が増えるだけ。配置はダンジョン詳細から明示操作する。
 - 新規ゲームのダンジョンは0。建設操作を開始したときだけマップで建設できる。
 - ボス、魔物、宝が揃わない店は通常営業できない。陸路でつながらない立地にも注意する。
