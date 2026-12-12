@@ -27,13 +27,19 @@ const assert = require('node:assert/strict');
     const set=(selector,value)=>ev(({selector,value})=>{const el=document.querySelector(selector);el.value=String(value);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));},{selector,value});
     const screenPoint=pos=>ev(pos=>{const svg=document.querySelector('#map svg'),p=svg.createSVGPoint();p.x=pos.x;p.y=pos.y;const q=p.matrixTransform(document.getElementById('mapViewport').getScreenCTM());return{x:q.x,y:q.y};},pos);
     const worldClick=async pos=>mouse(await screenPoint(pos));
+    // 建設の小窓（地図の上）を開く。開いていれば何もしない
+    const openBuild=async()=>{if(await ev(()=>document.querySelector('[data-drawer-panel="build"]').hidden))await click('[data-drawer="build"]');};
+    // 開いている小窓を閉じる（地図上の施設をクリックする前に）
+    const closeDrawers=async()=>{if(await ev(`Boolean(document.querySelector('[data-drawer-panel]:not([hidden]) [data-drawer-close]'))`))await click('[data-drawer-panel]:not([hidden]) [data-drawer-close]');};
     const capture=async name=>{const r=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(name,Buffer.from(r.data,'base64'));};
     await send('Runtime.enable');
     await send('Page.enable');
     await send('Page.addScriptToEvaluateOnNewDocument',{source:'localStorage.clear();'});
+    // 地図上の点が、地図の上の小窓（建設中の帯は左下に出る）や地図ボタン、詳細に隠れないか
+    await send('Page.addScriptToEvaluateOnNewDocument',{source:`window.__playtestFree=p=>{const svg=document.querySelector('#map svg'),q=svg.createSVGPoint();q.x=p.x;q.y=p.y;const s=q.matrixTransform(document.getElementById('mapViewport').getScreenCTM());const shell=document.querySelector('.mapShell').getBoundingClientRect();if(s.x<shell.left+60+580&&s.y>shell.bottom-100)return false;if(s.x<shell.left+60||s.y<shell.top+20||s.x>shell.right-20||s.y>shell.bottom-20)return false;const hit=document.elementFromPoint(s.x,s.y);return Boolean(hit&&hit.closest('#map'));};`});
     await send('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
     await send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/index.html'});
-    for(let i=0;i<50;i++){if(await ev(()=>!!document.getElementById('scenarioProgress')))break;await new Promise(r=>setTimeout(r,150));}
+    for(let i=0;i<50;i++){if(await ev(()=>typeof state!=='undefined'&&Boolean(document.getElementById('nextTask')?.textContent)))break;await new Promise(r=>setTimeout(r,150));}
     assert.equal(await ev('state.maka'),100);assert.equal(await ev('state.material'),260);
     // 初回はタイトルとプロローグが出る。実際のボタンで進めて閉じる
     if(await ev('Boolean(document.querySelector("#experienceModal:not([hidden]) [data-experience=titleStart]"))'))await click('[data-experience="titleStart"]');
@@ -45,10 +51,10 @@ const assert = require('node:assert/strict');
     const visibleSite=(index=0)=>ev(index=>{
       const cities=[...document.querySelectorAll('.city rect')].map(e=>({x:+e.getAttribute('x')+11,y:+e.getAttribute('y')+11}));
       const facilities=[...document.querySelectorAll('.dungeonHit')].map(e=>({x:+e.getAttribute('cx'),y:+e.getAttribute('cy')})).concat([...document.querySelectorAll('.mineMark')].map(e=>({x:+e.getAttribute('x')+10,y:+e.getAttribute('y')+10})));
-      return [...document.querySelectorAll('.tree path')].map(e=>{const r=e.getBBox();return{x:r.x+r.width/2,y:r.y+r.height/2};}).map(p=>({...p,d:Math.min(...cities.map(c=>Math.hypot(p.x-c.x,p.y-c.y)))})).filter(p=>p.d>65&&p.d<420&&facilities.every(f=>Math.hypot(p.x-f.x,p.y-f.y)>110)).sort((a,b)=>Math.abs(a.d-180)-Math.abs(b.d-180))[index];
+      return [...document.querySelectorAll('.tree path')].map(e=>{const r=e.getBBox();return{x:r.x+r.width/2,y:r.y+r.height/2};}).map(p=>({...p,d:Math.min(...cities.map(c=>Math.hypot(p.x-c.x,p.y-c.y)))})).filter(p=>p.d>65&&p.d<420&&facilities.every(f=>Math.hypot(p.x-f.x,p.y-f.y)>110)&&window.__playtestFree(p)).sort((a,b)=>Math.abs(a.d-180)-Math.abs(b.d-180))[index];
     },index);
     const site=await visibleSite();assert.ok(site,'Visible forest site');
-    await click('#startBuildBtn');await worldClick(site);assert.equal(await ev('state.dungeons.length'),1);
+    await openBuild();await click('#startBuildBtn');await worldClick(site);assert.equal(await ev('state.dungeons.length'),1);
     const firstId=await ev('state.dungeons[0].id');await click('#companyAdminBtn');await set('[data-assignment="'+hiredId+'"]',firstId+'|subBoss');await click('[data-admin="assign"][data-id="'+hiredId+'"]');assert.equal(await ev('state.dungeons[0].subBossId'),hiredId);await capture('playtest-roster.png');await click('[data-admin="close"]');
     await click('#closeDetailBtn');await click('.dungeonHit');assert.equal(await ev('document.getElementById("detailPanel").hidden'),false);
     await click('#closeDetailBtn');await click('#guideAction');assert.equal(await ev('document.activeElement.id'),'prepare-monsters');
@@ -64,18 +70,28 @@ const assert = require('node:assert/strict');
     const reservePurchase=await ev('Math.floor(state.maka/2)');await set('#monsterQuantity',reservePurchase);await click('[data-manage="buy"]');assert.equal(await ev('state.maka'),0);
     await click('[data-prep-jump="treasure"]');assert.equal(await ev('document.activeElement.id'),'prepare-treasure');
     await click('[data-quantity="treasureQuantity"][data-count="3"]');await click('[data-manage="treasure"]');await click('#closeDetailBtn');
-    const sellAll=async()=>{
+    const sellAll=async(absorb=false)=>{
       const lots=await ev(()=>state.soulLots.filter(l=>l.count>0).map(l=>({id:l.id,count:l.count})));
       if(!lots.length)return;
       await click('#sellSoulsBtn');
-      for(const lot of lots){await set('#sell-'+lot.id,lot.count);await click('[data-sell-lot="'+lot.id+'"]');}
+      // 称号が勝利条件にあるので、3か月目から称号が上がるまで支払いに困らない分だけ魂を取り込む
+      if(absorb){
+        for(const lot of lots){
+          const count=await ev(({id,count})=>{if(state.lord.rank>=1)return 0;const need=Math.ceil((CompanyCore.ranks[1].power-state.lord.power)/CompanyCore.soulPower[id]);for(let n=Math.min(count,Math.max(0,need));n>0;n--)if(!absorbPaymentGap(id,n))return n;return 0;},lot);
+          if(count){await set('#sell-'+lot.id,count);await click('[data-absorb-lot="'+lot.id+'"]');lot.count-=count;}
+        }
+        // 称号が上がるとお祝いの画面が出るので閉じて、両替所に戻る
+        if(await ev('!document.getElementById("experienceModal").hidden')){await capture('playtest-rankup.png');await click('[data-experience="close"]');}
+        if(await ev('!document.querySelector("[data-sell-lot]")'))await click('#sellSoulsBtn');
+      }
+      for(const lot of lots){if(!lot.count)continue;await set('#sell-'+lot.id,lot.count);await click('[data-sell-lot="'+lot.id+'"]');}
     };
     const reports=[];
     for(let month=1;month<=12;month++){
       if(month>1){
         if(month===9){
           const materialShortage=await ev('Math.max(0,120-state.material)');if(materialShortage){await click('#resourceShop');await set('#materialQuantity',materialShortage);await click('[data-company="materials"]');await click('#closeCompanyModal');}
-          await click('details.extraMenu:has(#researchPanel)>summary');await click('[data-research="demon"]');await click('[data-research="level"]');assert.equal(await ev('state.research.monsterTypes'),1);assert.equal(await ev('state.research.monsterLevel'),2);
+          await click('[data-drawer="research"]');await click('[data-research="demon"]');await click('[data-research="level"]');assert.equal(await ev('state.research.monsterTypes'),1);assert.equal(await ev('state.research.monsterLevel'),2);await click('[data-drawer="research"]');
           await click('#companyAdminBtn');await click('[data-admin-page="facilities"]');await set('#expandSize-'+firstId,2);await click('[data-admin="expand"][data-id="'+firstId+'"]');assert.equal(await ev('state.dungeons[0].size'),2);await capture('playtest-facilities.png');await click('[data-admin="close"]');
           await click('#companyAdminBtn');const secondId=await ev('state.dungeons[1].id'),previousBoss=await ev('state.dungeons[1].bossId');await set('[data-assignment="'+hiredId+'"]',secondId+'|boss');await click('[data-admin="assign"][data-id="'+hiredId+'"]');assert.equal(await ev('state.dungeons[1].bossId'),hiredId);assert.equal(await ev(id=>CompanyCore.assignment(state,id),previousBoss),null);await click('[data-admin="close"]');
           const beforeMove=await ev(()=>{const d=state.dungeons[0];return{x:d.x,y:d.y,boss:d.bossId,monsters:totalGarrison(d),treasure:d.treasureStock};});
@@ -83,24 +99,25 @@ const assert = require('node:assert/strict');
           let relocated=false;for(let i=0;i<30;i++){const candidate=await visibleSite(i);if(!candidate)break;const cursor=await screenPoint(candidate);await send('Input.dispatchMouseEvent',{type:'mouseMoved',...cursor});const hint=await ev('document.getElementById("tooltip").textContent');const quote=hint.match(/必要な素材\s+(\d+)/);if(hint.includes('つながる街')&&quote&&Number(quote[1])<=await ev('state.material')){await worldClick(candidate);relocated=true;break;}}
           assert.ok(relocated,'A reachable relocation site must be available');assert.equal(await ev('state.dungeons[0].bossId'),beforeMove.boss);assert.equal(await ev('totalGarrison(state.dungeons[0])'),beforeMove.monsters);assert.equal(await ev('state.dungeons[0].treasureStock'),beforeMove.treasure);await click('#closeDetailBtn');
           const factoryReserve=await ev('Math.max(0,50-state.material)');if(factoryReserve){await click('#resourceShop');await set('#materialQuantity',factoryReserve);await click('[data-company="materials"]');await click('#closeCompanyModal');}
-          await click('#buildTypeMine');await click('#startBuildBtn');await worldClick(beforeMove);assert.equal(await ev('state.mines.length'),2);const temporaryMine=await ev('state.mines.at(-1).id');await click('#closeDetailBtn');await click('#companyAdminBtn');await click('[data-admin-page="facilities"]');await click('[data-admin="demolish"][data-id="'+temporaryMine+'"]');assert.equal(await ev('state.mines.length'),1);await click('[data-admin="close"]');await click('#buildTypeDungeon');
+          await openBuild();await click('#buildTypeMine');await openBuild();await click('#startBuildBtn');await worldClick(beforeMove);assert.equal(await ev('state.mines.length'),2);const temporaryMine=await ev('state.mines.at(-1).id');await click('#closeDetailBtn');await click('#companyAdminBtn');await click('[data-admin-page="facilities"]');await click('[data-admin="demolish"][data-id="'+temporaryMine+'"]');assert.equal(await ev('state.mines.length'),1);await click('[data-admin="close"]');await openBuild();await click('#buildTypeDungeon');
         }
         if(month===2){
-          await click('#buildTypeMine');await click('#startBuildBtn');
+          await openBuild();await click('#buildTypeMine');await openBuild();await click('#startBuildBtn');
           const resource=await ev(()=>{
             const blocked=[...document.querySelectorAll('.city rect')].map(e=>({x:+e.getAttribute('x')+11,y:+e.getAttribute('y')+11})).concat([...document.querySelectorAll('.dungeonHit')].map(e=>({x:+e.getAttribute('cx'),y:+e.getAttribute('cy')})));
-            return [...document.querySelectorAll('.resourceIcon')].map(e=>{const m=e.transform.baseVal.consolidate().matrix;return{x:m.e,y:m.f};}).find(p=>blocked.every(q=>Math.hypot(p.x-q.x,p.y-q.y)>65));
+            return [...document.querySelectorAll('.resourceIcon')].map(e=>{const m=e.transform.baseVal.consolidate().matrix;return{x:m.e,y:m.f};}).find(p=>blocked.every(q=>Math.hypot(p.x-q.x,p.y-q.y)>65)&&window.__playtestFree(p));
           });
-          assert.ok(resource);await worldClick(resource);assert.equal(await ev('state.mines.length'),1);await click('#closeDetailBtn');await click('#buildTypeDungeon');
+          assert.ok(resource);await worldClick(resource);assert.equal(await ev('state.mines.length'),1);await click('#closeDetailBtn');await openBuild();await click('#buildTypeDungeon');
         }
         if(month===4){
           const second=await visibleSite();assert.ok(second,'Second visible site');
           const missing=await ev('Math.max(0,110-state.material)');
           if(missing){await click('#resourceShop');await set('#materialQuantity',missing);await click('[data-company="materials"]');await click('#closeCompanyModal');}
-          await click('#startBuildBtn');await worldClick(second);assert.equal(await ev('state.dungeons.length'),2);await click('#closeDetailBtn');
+          await openBuild();await click('#startBuildBtn');await worldClick(second);assert.equal(await ev('state.dungeons.length'),2);await click('#closeDetailBtn');
           const secondBossTarget=await ev('state.dungeons[1].id');await click('#companyAdminBtn');await click('[data-admin="hire"]');const employee=await ev('state.people.at(-1).id');await set('[data-assignment="'+employee+'"]',secondBossTarget+'|boss');await click('[data-admin="assign"][data-id="'+employee+'"]');await click('[data-admin="close"]');
         }
         const ids=await ev('state.dungeons.map(d=>d.id)');
+        await closeDrawers();
         for(const dungeonId of ids){
           await click('[data-kind="dungeon"][data-id="'+dungeonId+'"] .dungeonHit');
           const s=await ev(id=>{const d=state.dungeons.find(d=>d.id===id);return{count:totalGarrison(d),stock:state.monsters['slime:lv1']||0,cash:state.maka,treasure:d.treasureStock,material:state.material,integrity:d.integrity};},dungeonId);
@@ -126,8 +143,12 @@ const assert = require('node:assert/strict');
         await capture('playtest-cash.png');
         await click('#closeCompanyModal');await click('#sellSoulsBtn');
         const soulCount=await ev('state.soulLots.reduce((n,l)=>n+l.count,0)');
-        await click('[data-company="planShortfall"]');assert.equal(await ev('state.soulLots.reduce((n,l)=>n+l.count,0)'),soulCount);
-        await capture('playtest-sale-plan.png');await click('[data-company="sellSelected"]');assert.ok(await ev('state.debt<=state.maka'));
+        // 落とし物であと払いが精算済みなら、不足分の売却は不要（ボタンは無効）
+        if(await ev(`!document.querySelector('[data-company="planShortfall"]')?.disabled`)){
+          await click('[data-company="planShortfall"]');assert.equal(await ev('state.soulLots.reduce((n,l)=>n+l.count,0)'),soulCount);
+          await capture('playtest-sale-plan.png');await click('[data-company="sellSelected"]');
+        }
+        assert.ok(await ev('state.debt<=state.maka'));
         await click('[data-company="report"]');
         const money=await ev('state.maka');await click('[data-replay="0"]');
         const frame1=await send('Page.captureScreenshot',{format:'png'});await new Promise(r=>setTimeout(r,500));const frame2=await send('Page.captureScreenshot',{format:'png'});
@@ -137,10 +158,10 @@ const assert = require('node:assert/strict');
         await click('[data-patrol="skip"]');await new Promise(r=>setTimeout(r,300));assert.equal(await ev('document.getElementById("patrolSummary").hidden'),false);assert.equal(await ev('state.maka'),money);await click('[data-patrol="close"]');
         assert.ok(await ev('state.dungeons[0].reviews.length>0'));
       }
-      await click('#closeCompanyModal');await sellAll();
+      await click('#closeCompanyModal');await sellAll(month>=3);
       if(await ev('document.getElementById("companyModal").hidden'))await click('#nextMonthBtn');
       await click('[data-company="finish"]');assert.equal(await ev('state.settlement'),null);
-      if(month===1){await click('#saveCompany');const money=await ev('state.maka');await click('#loadCompany');assert.equal(await ev('state.maka'),money);}
+      if(month===1){await click('#systemMenuBtn');await click('#saveCompany');const money=await ev('state.maka');await click('#systemMenuBtn');await click('#loadCompany');assert.equal(await ev('state.maka'),money);}
       if(await ev('Boolean(state.outcome)'))break;
     }
     const outcome=await ev('state.outcome');assert.ok(outcome,'Challenge must end');
@@ -148,6 +169,7 @@ const assert = require('node:assert/strict');
     await capture('playtest-desktop.png');
     await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await capture('playtest-mobile.png');
     await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:2});
+    await closeDrawers();
     const center=await ev(()=>{const r=document.getElementById('map').getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2};});
     await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{id:1,x:center.x-35,y:center.y},{id:2,x:center.x+35,y:center.y}]});await send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{id:1,x:center.x-65,y:center.y},{id:2,x:center.x+65,y:center.y}]});await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});assert.ok(await ev('state.view.scale>1'),'Pinch zoom must work');await click('#resetMapView');assert.equal(await ev('state.view.dragging'),false);assert.ok(await ev(()=>document.querySelector('.dungeonHit').getBoundingClientRect().width>=43.5));
     await click('#scoreCompany');await capture('playtest-grade-mobile.png');assert.equal(await ev('document.getElementById("experienceBody").scrollWidth>document.getElementById("experienceBody").clientWidth'),false);await click('[data-experience="close"]');

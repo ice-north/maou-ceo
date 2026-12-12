@@ -56,11 +56,13 @@ node playtest.cjs
 | `company-core.js` | 社員・施設・チャレンジなどの経営ロジック |
 | `company-storage.js` | 保存・復元・バックアップ |
 | `company-ui.js` | 社員・施設管理画面、地図操作 |
+| `ui-icons.js` | 操作画面のアイコン（インラインSVG、`data-icon`） |
 | `management.js` | 月次処理、魂市場、収支、詳細画面、状態検証 |
 | `experience.js` | イベント、プロローグ・称号アップ・エンディング、採点、効果音 |
 | `patrol-core.js` | 巡回観察の部屋図と冒険者・魔物の動きの計画（DOMなし） |
 | `patrol-view.js` | 巡回観察の描画と再生画面 |
 | `styles.css`, `friendly-ui.css` | 基本スタイル、操作性・レスポンシブ表示 |
+| `shell.css` | 3段レイアウト（上の状態バー・中央の地図・下のコマンド）と小窓。最後に読み込む |
 
 ## 検証状況と次の課題
 

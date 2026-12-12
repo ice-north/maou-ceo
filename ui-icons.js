@@ -1,0 +1,53 @@
+"use strict";
+
+// 画面のアイコン（線で描くSVG）。classic scriptのグローバルとして使う
+const UI_ICONS = {
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  coin: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v10M14.8 9.3H11a1.8 1.8 0 0 0 0 3.6h2a1.8 1.8 0 0 1 0 3.6H9.2"/>',
+  material: '<path d="M12 3 4 7.5v9L12 21l8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>',
+  monster: '<path d="M4.5 19c0-7 3.5-11 7.5-11s7.5 4 7.5 11z"/><path d="M9.5 13.5v1M14.5 13.5v1M7 8 5.5 4.5 9.5 7M17 8l1.5-3.5L14.5 7"/>',
+  crown: '<path d="M4 18h16M4.5 18 3 8l5 4 4-7 4 7 5-4-1.5 10z"/>',
+  soul: '<path d="M12 3c3.5 4 6.5 6.5 6.5 10.5a6.5 6.5 0 0 1-13 0c0-2.4 1.1-4 2.4-5.2 0 2.2 1 3.3 2.3 3.3 0-3.2-.3-5.4 1.8-8.6z"/>',
+  next: '<path d="M6 5v14l9-7z" fill="currentColor"/><path d="M18 5v14"/>',
+  castle: '<path d="M4 21V9h3V5h2v4h2V5h2v4h2V5h2v4h3v12z"/><path d="M10 21v-4a2 2 0 0 1 4 0v4"/>',
+  pickaxe: '<path d="M4 20 13.5 10.5"/><path d="M7 5.5C11 3 16 3.5 20 8M12.5 4C16 4 19.5 7 20 11"/>',
+  people: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.6 2.7-6 6-6s6 2.4 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M15.5 14.2c3 .2 5.5 2.2 5.5 5.3"/>',
+  shop: '<path d="M3 9.5 5 4h14l2 5.5"/><path d="M3 9.5h18a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M5 13v8h14v-8M10 21v-5h4v5"/>',
+  cart: '<path d="M3 4h2.2l2.4 11h10.8l2.1-8H6.4"/><circle cx="9" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/>',
+  target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/>',
+  book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5"/>',
+  scroll: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="5" cy="6" r="1" fill="currentColor"/><circle cx="5" cy="12" r="1" fill="currentColor"/><circle cx="5" cy="18" r="1" fill="currentColor"/>',
+  trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 5.5H4.5v1.5A3 3 0 0 0 8 10M16 5.5h3.5v1.5A3 3 0 0 1 16 10M12 13v4M8.5 21h7M9.5 17h5"/>',
+  save: '<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/>',
+  load: '<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/>',
+  sound: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/>',
+  mute: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  reset: '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4 4v4h4"/>',
+  zoomIn: '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21M11 8v6M8 11h6"/>',
+  zoomOut: '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21M8 11h6"/>',
+  fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>',
+  hourglass: '<path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9"/>',
+  debt: '<path d="M6 3h9l3 3v15H6z"/><path d="M9 10h6M9 14h6M9 18h3"/>',
+};
+
+// アイコン1つのSVG文字列。名前がなければ空文字
+function uiIcon(name, label) {
+  const body = UI_ICONS[name];
+  if (!body) return "";
+  return `<svg class="uiIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}>${body}</svg>`;
+}
+
+// data-icon を持つ要素の先頭にアイコンを入れる（何度呼んでも二重にしない）
+function applyIcons(root) {
+  if (typeof document === "undefined") return;
+  (root || document).querySelectorAll("[data-icon]").forEach((el) => {
+    const current = el.querySelector(":scope > .uiIcon");
+    if (current && current.dataset.name === el.dataset.icon) return;
+    current?.remove();
+    el.insertAdjacentHTML("afterbegin", uiIcon(el.dataset.icon));
+    el.querySelector(":scope > .uiIcon").dataset.name = el.dataset.icon;
+  });
+}
