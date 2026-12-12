@@ -6,25 +6,75 @@
     <title>魔王CEOの最強カンパニー</title>
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="friendly-ui.css" />
+    <link rel="stylesheet" href="shell.css" />
   </head>
   <body>
     <main class="app">
       <header class="topBar">
         <div class="brand">
           <b>魔王CEOの最強カンパニー</b>
-          <span>めざせ、魔界の人気ダンジョン！</span>
+          <span>めざせ、次の時代の魔王！</span>
         </div>
         <div id="statusGrid" class="statusGrid" aria-live="polite"></div>
         <div class="topActions">
-          <button id="sellSoulsBtn" class="ghost" type="button">魂を売る</button>
-          <button id="nextMonthBtn" class="primary" type="button">１か月進める</button>
-          <button id="resetBtn" class="ghost" type="button">はじめから</button>
+          <button id="nextMonthBtn" class="primary turnButton" type="button" data-icon="next"><span class="label">１か月進める</span></button>
+          <div class="systemMenu">
+            <button id="systemMenuBtn" class="ghost iconOnly" type="button" data-icon="menu" aria-haspopup="true" aria-expanded="false" aria-controls="systemMenuList" title="メニュー"><span class="label">メニュー</span></button>
+            <div id="systemMenuList" class="systemMenuList" hidden>
+              <button id="saveCompany" type="button" data-icon="save"><span class="label">セーブ</span></button>
+              <button id="loadCompany" type="button" data-icon="load"><span class="label">ロード</span></button>
+              <button id="soundToggle" type="button" data-icon="sound" aria-pressed="true"><span class="label">音 ON</span></button>
+              <button id="resetBtn" type="button" data-icon="reset"><span class="label">はじめから</span></button>
+            </div>
+          </div>
         </div>
+        <div id="scenarioProgress" class="goalStrip"></div>
       </header>
 
       <section class="mapShell">
         <div id="map" class="map" aria-label="世界地図"></div>
         <div id="tooltip" class="tooltip" hidden></div>
+        <div class="mapTools" aria-label="地図の表示">
+          <button id="zoomIn" type="button" data-icon="zoomIn" title="地図を拡大" aria-label="地図を拡大"></button>
+          <button id="zoomOut" type="button" data-icon="zoomOut" title="地図を縮小" aria-label="地図を縮小"></button>
+          <button id="resetMapView" type="button" data-icon="fit" title="全体を見る" aria-label="全体を見る"></button>
+        </div>
+        <p class="directionNote">矢印は冒険者が歩く道。来る人が多いと太くなります。</p>
+
+        <section class="drawer buildPanel" data-drawer-panel="build" hidden>
+          <header class="drawerHeader"><b data-icon="castle">建設</b><button type="button" class="drawerClose" data-drawer-close aria-label="閉じる" data-icon="close"></button></header>
+          <div class="buildOptions">
+            <button id="buildTypeDungeon" class="buildChoice active" type="button" data-icon="castle"><span class="label">ダンジョン</span></button>
+            <button id="buildTypeMine" class="buildChoice" type="button" data-icon="pickaxe"><span class="label">素材を掘る工場</span></button>
+            <label>広さ
+              <select id="sizeSelect">
+                <option value="1">小</option>
+                <option value="2">中</option>
+                <option value="3">大</option>
+              </select>
+            </label>
+            <label>階層
+              <select id="floorSelect">
+                <option value="1">1層</option>
+                <option value="2">2層</option>
+                <option value="3">3層</option>
+              </select>
+            </label>
+            <button id="startBuildBtn" class="primary" type="button">場所をえらぶ</button>
+          </div>
+          <p id="buildHint" class="hint"></p>
+          <button id="cancelBuild" type="button" data-icon="close"><span class="label">建設をやめる</span></button>
+        </section>
+        <section class="drawer" data-drawer-panel="research" hidden>
+          <header class="drawerHeader"><b data-icon="book">研究・パワーアップ</b><button type="button" class="drawerClose" data-drawer-close aria-label="閉じる" data-icon="close"></button></header>
+          <section id="researchPanel" class="researchPanel"></section>
+          <p id="researchLock" class="hint" hidden></p>
+        </section>
+        <section class="drawer" data-drawer-panel="log" hidden>
+          <header class="drawerHeader"><b data-icon="scroll">できごとの記録</b><button type="button" class="drawerClose" data-drawer-close aria-label="閉じる" data-icon="close"></button></header>
+          <section class="logPanel"><ol id="log" class="log"></ol></section>
+        </section>
+
         <aside id="detailPanel" class="detailPanel" hidden>
           <div class="panelHeader">
             <b id="detailTitle">詳細</b>
@@ -34,40 +84,29 @@
         </aside>
       </section>
 
-      <footer class="bottomBar">
-        <section class="buildPanel">
-          <button id="buildTypeDungeon" class="buildChoice active" type="button">ダンジョンを作る</button>
-          <button id="buildTypeMine" class="buildChoice" type="button">素材を掘る工場</button>
-          <label>
-            広さ
-            <select id="sizeSelect">
-              <option value="1">小</option>
-              <option value="2">中</option>
-              <option value="3">大</option>
-            </select>
-          </label>
-          <label>
-            階層
-            <select id="floorSelect">
-              <option value="1">1層</option>
-              <option value="2">2層</option>
-              <option value="3">3層</option>
-            </select>
-          </label>
-          <button id="startBuildBtn" class="primary" type="button">建設する</button>
-          <p id="buildHint" class="hint"></p>
-          <div class="mapTools" aria-label="地図の表示"><button id="zoomIn" type="button" title="地図を拡大" aria-label="地図を拡大">＋</button><button id="zoomOut" type="button" title="地図を縮小" aria-label="地図を縮小">−</button><button id="resetMapView" type="button">全体を見る</button></div>
-          <p class="directionNote">矢印は冒険者が歩く道。海を避け、来る人が多いと太くなります。</p>
+      <footer class="bottomBar commandDeck">
+        <section class="nextGuide">
+          <span class="guideIcon" data-icon="bulb"></span>
+          <div><small>つぎにやること</small><b id="nextTask"></b></div>
+          <button id="guideAction"></button>
         </section>
-        <details class="extraMenu"><summary>研究・パワーアップ</summary><section id="researchPanel" class="researchPanel"></section></details>
-        <details class="extraMenu"><summary>できごとの記録</summary><section class="logPanel">
-          <ol id="log" class="log"></ol>
-        </section></details>
+        <nav class="commandBar" aria-label="コマンド">
+          <button type="button" class="command" data-drawer="build" data-icon="castle"><span class="label">建設</span></button>
+          <button id="sellSoulsBtn" type="button" class="command" data-icon="soul"><span class="label">魂の両替所</span></button>
+          <button id="resourceShop" type="button" class="command" data-icon="cart"><span class="label">素材のお店</span></button>
+          <button id="companyAdminBtn" type="button" class="command" data-icon="people"><span class="label">社員</span></button>
+          <button id="facilitiesBtn" type="button" class="command" data-icon="shop"><span class="label">店舗</span></button>
+          <button id="goalsBtn" type="button" class="command" data-icon="target"><span class="label">目標</span></button>
+          <button type="button" class="command" data-drawer="research" data-icon="book"><span class="label">研究</span></button>
+          <button type="button" class="command" data-drawer="log" data-icon="scroll"><span class="label">記録</span></button>
+          <button id="scoreCompany" type="button" class="command" data-icon="trophy" hidden><span class="label">成績表</span></button>
+        </nav>
       </footer>
     </main>
     <script src="company-core.js"></script>
     <script src="company-storage.js"></script>
     <script src="company-ui.js"></script>
+    <script src="ui-icons.js"></script>
     <script src="game.js"></script>
     <script src="experience.js"></script>
     <script src="patrol-core.js"></script>

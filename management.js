@@ -572,21 +572,48 @@ function nextCompanyTask() {
   return {text:"準備OK！ １か月進めて冒険者を待とう",label:"１か月進める",action:"month"};
 }
 
+// 地図の上の小窓（建設・研究・記録）を1つだけ開く。null で全部閉じる
+function openDrawer(name) {
+  if (typeof document === "undefined") return;
+  document.querySelectorAll("[data-drawer-panel]").forEach(panel => { panel.hidden = panel.dataset.drawerPanel !== name; });
+  document.querySelectorAll("[data-drawer]").forEach(button => { const open = button.dataset.drawer === name; button.classList.toggle("active", open); button.setAttribute("aria-expanded", String(open)); });
+}
+function toggleDrawer(name) {
+  const panel = document.querySelector(`[data-drawer-panel="${name}"]`);
+  openDrawer(panel && !panel.hidden ? null : name);
+}
+
+function setButtonLabel(button, text) {
+  const label = button.querySelector(".label");
+  if (label) label.textContent = text; else button.textContent = text;
+}
+
 function renderManagement() {
   prepareCompany();
   const goal=CompanyCore.goals(state);
-  document.getElementById("scenarioProgress").innerHTML = `<b>${state.outcome ? "チャレンジ終了" : goal.config.name}</b><span>営業した店 ${goal.stores}/${goal.config.stores} ・ もうけ ${goal.profit}/${goal.config.profit} ・ 称号 ${CompanyCore.ranks[goal.config.rank].name}${goal.rank?"✓":"をめざす"} ・ あと払い ${state.debt} ・ 期限${goal.config.months}か月</span>`;
+  const chip=(icon,label,value,done)=>`<span class="goalChip${done?" done":""}">${uiIcon(icon)}<small>${label}</small><b>${value}</b></span>`;
+  document.getElementById("scenarioProgress").innerHTML = `<b class="goalName">${uiIcon("target")}${state.outcome ? "チャレンジ終了" : goal.config.name}</b>`
+    + chip("shop","営業した店",`${goal.stores}/${goal.config.stores}`,goal.stores>=goal.config.stores)
+    + chip("coin","もうけ",`${goal.profit}/${goal.config.profit}`,goal.profit>=goal.config.profit)
+    + chip("crown","称号",CompanyCore.ranks[goal.config.rank].name,goal.rank)
+    + chip("debt","あと払い",`${state.debt}`,state.debt===0)
+    + chip("hourglass","期限",`${goal.config.months}か月目`,false);
   const task = nextCompanyTask();
   document.getElementById("nextTask").textContent = task.text;
   document.getElementById("guideAction").textContent = task.label;
   document.getElementById("guideAction").disabled = ["done","placing"].includes(task.action);
   els.nextMonthBtn.disabled = Boolean(state.outcome);
-  els.nextMonthBtn.textContent = state.settlement ? "月末の確認" : "１か月進める";
+  setButtonLabel(els.nextMonthBtn, state.settlement ? "月末の確認" : "１か月進める");
+  if (state.build.armed) openDrawer("build");
+  document.querySelector('[data-drawer-panel="build"]')?.classList.toggle("armed", Boolean(state.build.armed));
+  document.getElementById("cancelBuild").hidden = !state.build.armed;
   els.startBuildBtn.disabled = Boolean(state.outcome || state.settlement);
   els.detailBody.querySelectorAll("[data-manage]").forEach(button => { if(state.outcome||state.settlement)button.disabled=true; });
   els.buildTypeMine.disabled = !state.tutorial.operated || Boolean(state.outcome);
   if (els.buildTypeMine.disabled && state.build.type === "mine") state.build.type = "dungeon";
   els.researchPanel.querySelectorAll("button").forEach((button) => { if (!state.tutorial.traded || state.outcome || state.settlement) button.disabled = true; });
+  const researchLock = document.getElementById("researchLock");
+  if (researchLock) { researchLock.hidden = Boolean(state.tutorial.traded && !state.settlement); researchLock.textContent = state.settlement ? "月末の確認を終えると研究できます。" : "魂を一度売ると、研究できるようになります。"; }
   const modal = document.getElementById("companyModal");
   modal.hidden = !state.marketOpen && !state.reportOpen && !state.resourcesOpen;
   document.getElementById("companyModalTitle").textContent = state.resourcesOpen ? "素材のお店・お助け便" : state.marketOpen ? `魂の両替所 / ${soulMonth()}か月目のレート` : `${state.turn - 1}か月目のけっか`;
@@ -626,25 +653,33 @@ buildAt = function (p) {
     if(!d||!p||!isLand(p)){addLog("移転先は陸地をえらぼう。");return;}
     const blocked=[...state.dungeons,...state.mines,...state.map.cities].some(f=>f.id!==d.id&&distance(f,p)<55);
     const result=CompanyCore.relocate(state,d.id,{...p,terrain:terrainAt(p.x,p.y),reachable:Boolean(cityAccess(p.x,p.y)),blocked});
-    addLog(result.message);if(result.ok){state.build.armed=false;state.build.relocateId=null;state.selected={type:"dungeon",id:d.id};}return;
+    addLog(result.message);if(result.ok){state.build.armed=false;state.build.relocateId=null;state.selected={type:"dungeon",id:d.id};openDrawer(null);}return;
   }
   if(p&&isLand(p)&&state.build.type==="dungeon"&&!cityAccess(p.x,p.y)){addLog("街からの道が見つかりません。別の陸地をえらぼう。");return;}
   if (p && [...state.dungeons, ...state.mines, ...state.map.cities].some((f) => distance(p, f) < 55)) { addLog("施設や街から55以上離してください。"); return; }
-  const before = state.dungeons.length;
+  const before = state.dungeons.length, minesBefore = state.mines.length;
   originalBuildAt(p);
   prepareCompany();
   if (state.dungeons.length > before) state.tutorial.built = true;
+  if (state.dungeons.length > before || state.mines.length > minesBefore) openDrawer(null);
 };
 
 if(typeof document!=="undefined") {
-const controls = document.createElement("div");
-controls.className = "companyControls";
-controls.innerHTML = '<span id="scenarioProgress"></span><button id="companyAdminBtn">社員・店舗・目標</button><button id="scoreCompany" hidden>成績表</button><button id="resourceShop">素材のお店</button><button id="saveCompany">セーブ</button><button id="loadCompany">ロード</button><button id="cancelBuild">建設をやめる</button><button id="soundToggle" aria-pressed="true">音 ON</button>';
-document.querySelector(".app").appendChild(controls);
-const guide = document.createElement("section");
-guide.className = "nextGuide";
-guide.innerHTML = '<div><small>つぎにやること</small><b id="nextTask"></b></div><button id="guideAction"></button>';
-document.querySelector(".bottomBar").prepend(guide);
+// 画面の骨組み（上の状態・下のコマンド・地図の上の小窓）は index.html にある。ここではつなぐだけ
+applyIcons();
+document.querySelectorAll("[data-drawer]").forEach(button=>button.addEventListener("click",()=>toggleDrawer(button.dataset.drawer)));
+document.querySelectorAll("[data-drawer-close]").forEach(button=>button.addEventListener("click",()=>{
+  if(button.closest('[data-drawer-panel="build"]')&&state.build.armed){state.build.armed=false;state.build.relocateId=null;render();}
+  openDrawer(null);
+}));
+const systemMenuBtn=document.getElementById("systemMenuBtn"),systemMenuList=document.getElementById("systemMenuList");
+function setSystemMenu(open){systemMenuList.hidden=!open;systemMenuBtn.setAttribute("aria-expanded",String(open));}
+systemMenuBtn.addEventListener("click",e=>{e.stopPropagation();setSystemMenu(systemMenuList.hidden);});
+systemMenuList.addEventListener("click",()=>setSystemMenu(false));
+document.addEventListener("click",e=>{if(!systemMenuList.hidden&&!e.target.closest(".systemMenu"))setSystemMenu(false);});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")setSystemMenu(false);});
+document.getElementById("facilitiesBtn").onclick=()=>openCompanyAdmin("facilities");
+document.getElementById("goalsBtn").onclick=()=>openCompanyAdmin("goals");
 document.getElementById("guideAction").onclick = () => {
   const task = nextCompanyTask();
   if (task.action === "build") { state.build.type = "dungeon"; els.startBuildBtn.click(); }
@@ -659,7 +694,7 @@ document.getElementById("resourceShop").onclick = () => { state.resourcesOpen = 
 document.getElementById("scoreCompany").onclick=()=>{state.scoreOpen=true;render();};
 document.getElementById("companyAdminBtn").onclick=()=>openCompanyAdmin();
 const soundToggle=document.getElementById("soundToggle");
-const showSound=()=>{const on=soundEnabled();soundToggle.textContent=on?"音 ON":"音 OFF";soundToggle.setAttribute("aria-pressed",String(on));};
+const showSound=()=>{const on=soundEnabled();setButtonLabel(soundToggle,on?"音 ON":"音 OFF");soundToggle.dataset.icon=on?"sound":"mute";applyIcons(soundToggle.parentElement);soundToggle.setAttribute("aria-pressed",String(on));};
 soundToggle.onclick=()=>{setSoundEnabled(!soundEnabled());showSound();playSound("coin");};
 showSound();
 const feedback = document.createElement("div");

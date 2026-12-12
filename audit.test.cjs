@@ -9,9 +9,10 @@ const storageSource = fs.readFileSync('company-storage.js','utf8');
 const ui = fs.readFileSync('company-ui.js','utf8');
 const patrolCore = fs.readFileSync('patrol-core.js','utf8');
 const patrolView = fs.readFileSync('patrol-view.js','utf8');
+const icons = fs.readFileSync('ui-icons.js','utf8');
 const storage = new Map();
 const context = vm.createContext({console,localStorage:{getItem:k=>storage.get(k) || null,setItem:(k,v)=>storage.set(k,v)}});
-vm.runInContext([core,storageSource,ui,game,experience,patrolCore,patrolView,management].join('\n'),context);
+vm.runInContext([core,storageSource,ui,icons,game,experience,patrolCore,patrolView,management].join('\n'),context);
 const run = code => vm.runInContext(code,context);
 run(`render=()=>{}; function reset(){state=initialState(4);prepareCompany();} function fixture(id='d1'){return {id,name:id,x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,floors:1,garrison:{'slime:lv1':22},monsters:22,staff:{boss:false,manager:false},boss:'boss',treasure:'coins',treasureStock:20,rating:3,threat:0,integrity:3,retreat:'safe',operatingMonths:1,bossState:{name:'boss',level:1,xp:0,injury:0,absence:0},last:{visitors:0,souls:0,avgLevel:0,revenue:0,cost:0,profit:0,margin:0}};} reset(); function souls(c){state.soulLots=CompanyCore.soulTypes.map(t=>({id:t.id,quality:t.quality,count:c[t.id]||0}));state.saleDraft={};syncSouls();}`);
 const results=[];
@@ -291,5 +292,10 @@ test('title offers start for a new game and continue for a saved one, and rank-u
   run(`reset();`);assert.ok(run('titleHTML()').includes('はじめる'));assert.ok(!run('titleHTML()').includes('titleReset'));
   run(`state.turn=5;`);assert.ok(run('titleHTML()').includes('つづきから'));assert.ok(run('titleHTML()').includes('5か月目'));assert.ok(run('titleHTML()').includes('titleReset'));
   run(`state.lord={power:20,rank:1,celebrated:0};`);assert.ok(run('rankUpHTML()').includes('rankStory'));
+});
+test('every icon used by the screen exists and renders as hidden-from-readers SVG',()=>{
+  const html=fs.readFileSync('index.html','utf8');const names=[...html.matchAll(/data-icon="([a-zA-Z]+)"/g)].map(m=>m[1]);
+  for(const n of ['calendar','coin','material','monster','crown','soul','target','shop','debt','hourglass','mute',...names])assert.ok(run(`uiIcon('${n}')`).includes('<svg'),n);
+  assert.equal(run("uiIcon('nothing')"),'');assert.ok(run("uiIcon('coin')").includes('aria-hidden'));
 });
 console.log(JSON.stringify({passed:results.length,checks:results},null,2));
