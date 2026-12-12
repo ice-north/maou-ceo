@@ -30,7 +30,7 @@ function adventurerLevel(d) {
   // いい宝ほど、強い冒険者がうわさを聞いてやってくる
   return Math.max(1,Math.round(2+CompanyCore.chestLure(d)/3+(route?.city.capital?1:0)+(state.monthEffect?.level||0)));
 }
-// 魔物全体の強さ（魔物部屋に分かれて住む）とボスの強さ
+// 魔物全体の強さ（魔物の巣に分かれて住む）とボスの強さ
 function dungeonPowers(d,level) {
   const effects=CompanyCore.monsterEffects(d,level,MONSTERS,monsterPower);
   const monster=effects.power*CompanyCore.rankPowerFactor(state)+CompanyCore.subBossPower(state,d);
@@ -57,9 +57,9 @@ function forecastBattle(d) {
     :d.chest.mimic>CompanyCore.chestGoods(d)?"ミミックが多すぎ！ だまされた冒険者のストレスがたまり、魂より評判が下がりそう"
     :mood.cause==="defeated"?"倒しすぎ注意！ 生きて帰る人が減ると、満足度と人気が下がります"
     :level*3>p.total?"冒険者が強すぎてボスがけがをしそう。魔物を増やそう"
-    :mood.cause==="stressed"&&mood.score<70?"せまい・くらい道でストレスがたまっています。広い通路・たいまつ・入口を広げよう"
+    :mood.cause==="stressed"&&mood.score<70?"せまい・くらい道でストレスがたまっています。通路を部屋にかえる・たいまつ・入口を広げよう"
     :mood.cause==="bored"&&mood.score<70&&CompanyCore.chestLure(d)<9?"宝箱の中身が地味で、ものたりないようです。装備や回復薬を入れてみよう"
-    :mood.cause==="bored"&&mood.score<70?"見る所や手ごたえが少なく、ものたりないようです。魔物部屋や道を足そう"
+    :mood.cause==="bored"&&mood.score<70?"見る所や手ごたえが少なく、ものたりないようです。魔物の巣や部屋を足そう"
     :mood.score>=70?"ちょうどいい！ 戦って、楽しんで、ほどよく帰ってくれそうです":"もう少し。帰り方のバランスを見てみよう";
   const value={level,power:p.total,pressure,rate,counts:sim.counts,shares,mood,satisfaction:mood.score,warning,sim};
   forecastMemo={key,value};

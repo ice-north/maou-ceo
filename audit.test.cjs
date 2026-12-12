@@ -172,9 +172,9 @@ test('operating month stores level-free souls valued at standard rates',()=>{
   assert.equal(run('r.revenue'),run('CompanyCore.soulValue(state.soulLots)'));
 });
 test('old-format saves are refused without touching the game, kept aside, and reported',()=>{
-  run(`reset();state.dungeons=[fixture()];persistCompany(true);globalThis.raw=JSON.parse(localStorage.getItem(SAVE_KEY+'-manual'));raw.version=5;localStorage.setItem(SAVE_KEY+'-manual',JSON.stringify(raw));localStorage.setItem(SAVE_KEY+'-manual-old',null);globalThis.live=state;`);
+  run(`reset();state.dungeons=[fixture()];persistCompany(true);globalThis.raw=JSON.parse(localStorage.getItem(SAVE_KEY+'-manual'));raw.version=6;localStorage.setItem(SAVE_KEY+'-manual',JSON.stringify(raw));localStorage.setItem(SAVE_KEY+'-manual-old',null);globalThis.live=state;`);
   assert.equal(run('loadCompany(true)'),false);assert.equal(run('state===live'),true);assert.equal(run('savedStatus(true)'),'old');
-  run('persistCompany(true)');assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual-old')).version"),5);
+  run('persistCompany(true)');assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual-old')).version"),6);
   assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual')).version"),run('CompanyStorage.VERSION'));assert.equal(run('savedStatus(true)'),'ok');
   assert.equal(run("CompanyStorage.inspect('{bad',validCompany)"),'broken');assert.equal(run("CompanyStorage.inspect(null,validCompany)"),'empty');
 });
@@ -289,7 +289,7 @@ test('guide leads to the next store, a mine first when materials are short, and 
 test('dungeon rooms: broken paths close the store, guide to the editor, and the editor renders',()=>{
   run(`reset();state.dungeons=[fixture()];const d=state.dungeons[0];d.bossId=state.people[0].id;d.rooms=CompanyCore.defaultRooms();state.tutorial.rooms=true;`);
   assert.equal(run('forecastMonth(state.dungeons[0]).visitors>0'),true);
-  run(`state.dungeons[0].rooms[1]="";`);
+  run(`state.dungeons[0].rooms[25]="";`);
   assert.equal(run('CompanyCore.roomStats(state.dungeons[0]).ok'),false);
   assert.equal(run('forecastMonth(state.dungeons[0]).visitors'),0);
   assert.equal(run('nextCompanyTask().action'),'rooms');
@@ -297,13 +297,13 @@ test('dungeon rooms: broken paths close the store, guide to the editor, and the 
   run(`state.dungeons[0].rooms=CompanyCore.defaultRooms();`);
   run(`state.dungeons[0].size=2;state.dungeons[0].floors=3;`);
   const calm=run('forecastBattle(state.dungeons[0]).counts.stressed');
-  run(`{const g=state.dungeons[0].rooms;[5,10,11,12,13,14,9,4].forEach(c=>g[c]="path");}`);
+  run(`{const g=state.dungeons[0].rooms;globalThis.detour=[[5,4],[5,5],[5,6],[6,6],[7,6],[8,6],[8,5],[8,4],[8,3]].map(([x,y])=>y*12+x);g[30]="";detour.forEach(c=>g[c]="path");}`);
   assert.ok(run('forecastBattle(state.dungeons[0]).counts.stressed')>calm,'long dark narrow paths stress adventurers');
-  run(`{const g=state.dungeons[0].rooms;[5,10,11,12,13,14,9,4].forEach(c=>g[c]="wide");g[11]="torch";g[13]="torch";state.material=100;CompanyCore.widenEntrance(state,state.dungeons[0].id);}`);
-  assert.ok(run('forecastBattle(state.dungeons[0]).counts.stressed')<=calm,'wide lit paths and a wide entrance calm them');
+  run(`{const g=state.dungeons[0].rooms;detour.forEach(c=>g[c]="room");g[detour[2]]="torch";g[detour[6]]="torch";state.material=100;CompanyCore.widenEntrance(state,state.dungeons[0].id);}`);
+  assert.ok(run('forecastBattle(state.dungeons[0]).counts.stressed')<=calm,'lit rooms and a wide entrance calm them');
   assert.ok(run('roomsAdvice(state.dungeons[0],CompanyCore.roomStats(state.dungeons[0]),forecastBattle(state.dungeons[0])).text').length>0);
   assert.equal(run('typeof renderRoomsEditor'),'function');
-  assert.equal(run('patrolInput(state.dungeons[0],forecastMonth(state.dungeons[0])).rooms.length'),25);
+  assert.equal(run('patrolInput(state.dungeons[0],forecastMonth(state.dungeons[0])).rooms.length'),108);
 });
 test('chest contents drain by what survivors carry home, and good loot spreads fame',()=>{
   run(`reset();globalThis.a=fixture('a');a.chest={...CompanyCore.emptyChest(),coins:30};globalThis.ra=operatingMonth(a,mulberry32(3));globalThis.b=fixture('b');b.chest={...CompanyCore.emptyChest(),relic:30};globalThis.rb=operatingMonth(b,mulberry32(3));`);

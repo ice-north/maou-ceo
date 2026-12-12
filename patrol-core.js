@@ -2,17 +2,16 @@
   "use strict";
   // 巡回観察の再生計画（DOMなし）。DungeonSim が実際に歩かせた冒険者の足取り（DungeonSim.sample）を、そのまま時間の流れに直す。
   // 画面の冒険者は月の結果から帰り方の割合を保って選んだ代表なので、見えるものと月の数字が一致する。
-  const MOVE=0.9,FIGHT=1.3,LOOK=0.35,GAP=1.1,MAX_MONSTERS=10;
+  const MOVE=0.3,FIGHT=1.2,LOOK=0.12,GAP=0.9,MAX_MONSTERS=10;
   function scaled(total,part,reps){if(!total||!reps)return 0;let n=Math.round(reps*part/total);if(part>0)n=Math.max(1,n);if(part<total&&reps>1)n=Math.min(reps-1,n);return Math.max(0,Math.min(reps,n));}
 
-  // プレイヤーが作ったマス目（5×5の並び）から部屋図を作る。入口とつながる部屋だけを使う
-  function customLayout(grid,cols,rows,width){
-    const N=width||5,open=i=>i>=0&&i<grid.length&&i%N<cols&&Math.floor(i/N)<rows&&grid[i]!=="";
+  // プレイヤーが作った方眼紙から、入口とつながるマスだけの図を作る（1マス＝1つの場所）
+  function customLayout(grid,cols,rows,width,lit){
+    const N=width||12,open=i=>i>=0&&i<grid.length&&i%N<cols&&Math.floor(i/N)<rows&&grid[i]!=="";
     const near=i=>[i%N>0?i-1:-1,i%N<N-1?i+1:-1,i-N,i+N].filter(open);
-    const order=[0],seen=new Set([0]);for(let k=0;k<order.length;k++)for(const n of near(order[k]))if(!seen.has(n)){seen.add(n);order.push(n);}
+    const start=Math.max(0,grid.indexOf("entrance")),order=[start],seen=new Set([start]);for(let k=0;k<order.length;k++)for(const n of near(order[k]))if(!seen.has(n)){seen.add(n);order.push(n);}
     const idOf=new Map(order.map((cell,id)=>[cell,id]));
-    const kindOf={entrance:"entrance",boss:"boss",treasure:"treasure",lair:"lair",trap:"trap",torch:"torch",wide:"wide"};
-    const rooms=order.map((cell,id)=>({id,cell,x:cell%N,y:Math.floor(cell/N),kind:kindOf[grid[cell]]||"hall"}));
+    const rooms=order.map((cell,id)=>({id,cell,x:cell%N,y:Math.floor(cell/N),kind:grid[cell],dark:Boolean(lit)&&!lit[cell]}));
     const edges=[];for(const cell of order)for(const n of near(cell))if(idOf.get(n)>idOf.get(cell))edges.push([idOf.get(cell),idOf.get(n)]);
     const find=kind=>rooms.findIndex(r=>r.kind===kind);
     return{cols,rows,rooms,edges,idOf,entrance:0,treasure:find("treasure"),boss:find("boss")};
@@ -20,12 +19,12 @@
 
   // input: {rooms, roomCols, roomRows, roomWidth, walk, garrison, monsterTotal, monsterLoss, bossName, bossLevel, actual}
   function plan(input){
-    const map=customLayout(input.rooms,input.roomCols,input.roomRows,input.roomWidth),room=cell=>map.idOf.get(cell)??0;
+    const map=customLayout(input.rooms,input.roomCols,input.roomRows,input.roomWidth,input.lit),room=cell=>map.idOf.get(cell)??0;
     const garrison=Object.entries(input.garrison||{}).filter(([,n])=>n>0),stocked=garrison.reduce((n,[,c])=>n+c,0);
     const totalMonsters=stocked?Math.max(stocked,input.monsterTotal|0):0,repM=Math.min(MAX_MONSTERS,totalMonsters);
     const kinds=[];if(repM){let left=repM;garrison.forEach(([key,count],i)=>{const n=i===garrison.length-1?left:Math.min(left,Math.max(1,Math.round(repM*count/stocked)));for(let k=0;k<n;k++)kinds.push(key);left-=n;});}
-    // 魔物は魔物部屋に住む。魔物部屋がなければ通路をうろつく
-    const lairs=map.rooms.filter(r=>r.kind==="lair").map(r=>r.id),halls=map.rooms.filter(r=>["hall","wide","torch"].includes(r.kind)).map(r=>r.id);
+    // 魔物は魔物の巣に住む。巣がなければ通路や部屋をうろつく
+    const lairs=map.rooms.filter(r=>r.kind==="lair").map(r=>r.id),halls=map.rooms.filter(r=>["path","room","torch"].includes(r.kind)).map(r=>r.id);
     const homes=lairs.length?lairs:halls.length?halls:[map.boss>=0?map.boss:0];
     const monsters=kinds.slice(0,repM).map((key,i)=>({id:`m${i}`,key,room:homes[i%homes.length],fallAt:null}));
     const boss=input.bossName&&map.boss>=0?{name:input.bossName,level:input.bossLevel||1,room:map.boss}:null;

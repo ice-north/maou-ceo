@@ -7,8 +7,9 @@ const PATROL_COLORS={slime:"#5fbf6a",bat:"#7b5ca8",snake:"#c9a227",zombie:"#7f9a
 let patrolSession=null;
 
 function patrolRoomRects(map){
-  const cell=Math.min((PATROL_W-40)/map.cols,(PATROL_H-40)/map.rows),ox=(PATROL_W-cell*map.cols)/2,oy=(PATROL_H-cell*map.rows)/2;
-  return map.rooms.map(r=>({x:ox+r.x*cell+cell*0.14,y:oy+r.y*cell+cell*0.14,w:cell*0.72,h:cell*0.72,cx:ox+(r.x+0.5)*cell,cy:oy+(r.y+0.5)*cell,cell}));
+  // 方眼紙の1マスをそのまま1枚のタイルとして描く
+  const cell=Math.min((PATROL_W-24)/map.cols,(PATROL_H-24)/map.rows),ox=(PATROL_W-cell*map.cols)/2,oy=(PATROL_H-cell*map.rows)/2;
+  return map.rooms.map(r=>({x:ox+r.x*cell,y:oy+r.y*cell,w:cell,h:cell,cx:ox+(r.x+0.5)*cell,cy:oy+(r.y+0.5)*cell,cell}));
 }
 function patrolSlot(rect,index,total,spread=0.28){const a=index/Math.max(1,total)*Math.PI*2+0.6,r=total>1?rect.w*spread:0;return{x:rect.cx+Math.cos(a)*r,y:rect.cy+Math.sin(a)*r*0.8};}
 
@@ -72,14 +73,19 @@ function drawSpark(ctx,x,y,t){ctx.save();ctx.translate(x,y);ctx.rotate(t*9);ctx.
 function drawPatrol(ctx,s){
   const {plan,rects,time:t}=s;ctx.clearRect(0,0,PATROL_W,PATROL_H);
   ctx.fillStyle="#1d2b26";ctx.fillRect(0,0,PATROL_W,PATROL_H);
-  ctx.strokeStyle="#5b4a37";ctx.lineCap="round";
-  for(const [a,b] of plan.map.edges){const wide=[a,b].some(i=>["wide","entrance"].includes(plan.map.rooms[i].kind));ctx.lineWidth=rects[a].cell*(wide?0.3:0.14);ctx.beginPath();ctx.moveTo(rects[a].cx,rects[a].cy);ctx.lineTo(rects[b].cx,rects[b].cy);ctx.stroke();}
-  plan.map.rooms.forEach((room,i)=>{const r=rects[i];ctx.fillStyle=room.kind==="treasure"?"#6b5a2e":room.kind==="boss"?"#4b2f5c":room.kind==="entrance"?"#2f5a48":room.kind==="lair"?"#3d4a5c":room.kind==="trap"?"#5c3a33":room.kind==="torch"?"#5a4a2c":room.kind==="wide"?"#504636":"#4a4136";ctx.strokeStyle="#20382f";ctx.lineWidth=3;ctx.beginPath();ctx.roundRect?ctx.roundRect(r.x,r.y,r.w,r.h,8):ctx.rect(r.x,r.y,r.w,r.h);ctx.fill();ctx.stroke();
-    if(room.kind==="trap"){ctx.fillStyle="#c9b7a4";for(let k=0;k<3;k++){const bx=r.x+r.w*(0.25+k*0.25),by=r.y+r.h*0.82;ctx.beginPath();ctx.moveTo(bx-r.w*0.08,by);ctx.lineTo(bx,by-r.h*0.22);ctx.lineTo(bx+r.w*0.08,by);ctx.fill();}}
-    const label={entrance:"入口",treasure:"宝の部屋",boss:"ボスの部屋",lair:"魔物部屋",trap:"ワナ",torch:"たいまつ"}[room.kind];if(label){ctx.fillStyle="#fff3d8";ctx.font=`bold ${Math.max(11,r.cell*0.13)}px sans-serif`;ctx.textAlign="center";ctx.fillText(label,r.cx,r.y+Math.max(13,r.cell*0.15));}});
+  const TILE={entrance:"#3f7a5e",path:"#5e5040",room:"#8a7658",torch:"#8a7658",lair:"#4d5a78",trap:"#7a463a",boss:"#5e3a78",treasure:"#8f7428"};
+  plan.map.rooms.forEach((room,i)=>{const r=rects[i];ctx.fillStyle=TILE[room.kind]||"#5e5040";ctx.fillRect(r.x,r.y,r.w,r.h);
+    // 通路は細く見せる（ふちを岩の色で囲む。となりの床へは開ける）
+    if(room.kind==="path"){const pad=r.w*0.22,open=k=>plan.map.rooms.some(o=>o.x===room.x+k[0]&&o.y===room.y+k[1]);ctx.fillStyle="#2a221a";
+      if(!open([0,-1]))ctx.fillRect(r.x,r.y,r.w,pad);if(!open([0,1]))ctx.fillRect(r.x,r.y+r.h-pad,r.w,pad);if(!open([-1,0]))ctx.fillRect(r.x,r.y,pad,r.h);if(!open([1,0]))ctx.fillRect(r.x+r.w-pad,r.y,pad,r.h);
+      ctx.fillRect(r.x,r.y,pad,pad);ctx.fillRect(r.x+r.w-pad,r.y,pad,pad);ctx.fillRect(r.x,r.y+r.h-pad,pad,pad);ctx.fillRect(r.x+r.w-pad,r.y+r.h-pad,pad,pad);}
+    if(room.kind==="trap"){ctx.fillStyle="#d9c7b4";for(let k=0;k<3;k++){const bx=r.x+r.w*(0.25+k*0.25),by=r.y+r.h*0.8;ctx.beginPath();ctx.moveTo(bx-r.w*0.08,by);ctx.lineTo(bx,by-r.h*0.35);ctx.lineTo(bx+r.w*0.08,by);ctx.fill();}}
+    if(room.kind==="torch"){ctx.fillStyle="#6b4a22";ctx.fillRect(r.cx-r.w*0.04,r.cy-r.h*0.05,r.w*0.08,r.h*0.3);ctx.fillStyle="#ffcf6b";ctx.beginPath();ctx.arc(r.cx,r.cy-r.h*0.12,r.w*(0.12+Math.sin(t*12+i)*0.02),0,7);ctx.fill();}
+    if(room.dark){ctx.fillStyle="rgba(8,10,20,.5)";ctx.fillRect(r.x,r.y,r.w,r.h);}
+    const label={entrance:"入口",treasure:"宝",boss:"ボス"}[room.kind];if(label){ctx.fillStyle="#fff3d8";ctx.font=`bold ${Math.max(10,r.cell*0.24)}px sans-serif`;ctx.textAlign="center";ctx.fillText(label,r.cx,r.y+Math.max(11,r.cell*0.27));}});
   if(plan.map.treasure>=0){const tr=rects[plan.map.treasure],looted=plan.adventurers.filter(a=>a.visits.some(v=>v.event==="loot"&&v.leave<=t)).length;
-  ctx.fillStyle=looted&&looted>=plan.counts.looters?"#7a6a45":"#e4b33d";ctx.strokeStyle="#20382f";ctx.lineWidth=2;ctx.fillRect(tr.cx-12,tr.cy+tr.h*0.12,24,16);ctx.strokeRect(tr.cx-12,tr.cy+tr.h*0.12,24,16);}
-  const size=Math.max(9,Math.min(18,rects[0].cell*0.125));
+  ctx.fillStyle=looted&&looted>=plan.counts.looters?"#7a6a45":"#e4b33d";ctx.strokeStyle="#20382f";ctx.lineWidth=2;const cw=Math.min(24,tr.w*0.5),ch=cw*0.66;ctx.fillRect(tr.cx-cw/2,tr.cy,cw,ch);ctx.strokeRect(tr.cx-cw/2,tr.cy,cw,ch);}
+  const size=Math.max(7,Math.min(16,rects[0].cell*0.26));
   // Who is fighting whom right now.
   const fighting=new Map();
   for(const a of plan.adventurers){const pos=patrolPosition(a,t,rects);if(pos&&!pos.moving&&["win","fall"].includes(pos.visit.event))fighting.set(pos.visit.opponent,{a,v:pos.visit});}
@@ -88,7 +94,7 @@ function drawPatrol(ctx,s){
   for(const m of plan.monsters){if(m.fallAt===null||t<m.fallAt||t>m.fallAt+0.8)continue;const slot=rects[m.room];const p=(t-m.fallAt)/0.8;ctx.fillStyle=`rgba(255,255,255,${1-p})`;for(let i=0;i<6;i++){const a=i/6*Math.PI*2;ctx.beginPath();ctx.arc(slot.cx+Math.cos(a)*p*24,slot.cy+Math.sin(a)*p*24,3,0,7);ctx.fill();}}
   // ミミック：宝箱が口を開けておそいかかる
   {const f=fighting.get("mimic");if(f&&plan.map.treasure>=0){const r=rects[plan.map.treasure],x=r.cx+r.w*0.16+Math.sin(t*35)*2,y=r.cy,open=Math.abs(Math.sin(t*9))*size*0.5;ctx.fillStyle="#b5652e";ctx.strokeStyle="#20382f";ctx.lineWidth=2;ctx.fillRect(x-size,y,size*2,size);ctx.strokeRect(x-size,y,size*2,size);ctx.save();ctx.translate(x-size,y);ctx.rotate(-open/size*0.6);ctx.fillRect(0,-size*0.7,size*2,size*0.7);ctx.strokeRect(0,-size*0.7,size*2,size*0.7);ctx.restore();ctx.fillStyle="#fff";for(let k=0;k<4;k++){ctx.beginPath();ctx.moveTo(x-size+k*size/2+2,y);ctx.lineTo(x-size+k*size/2+size/4+2,y-size*0.25);ctx.lineTo(x-size+(k+1)*size/2,y);ctx.fill();}ctx.fillStyle="#e33";ctx.beginPath();ctx.arc(x-size*0.4,y-open-size*0.35,size*0.12,0,7);ctx.arc(x+size*0.4,y-open-size*0.35,size*0.12,0,7);ctx.fill();drawSpark(ctx,x,y-size*0.5,t);}}
-  if(plan.boss){const r=rects[plan.boss.room],f=fighting.get("boss");let hp;if(f){hp=1-(t-f.v.arrive)/(f.v.leave-f.v.arrive)*0.3;}drawBoss(ctx,r.cx+(f?Math.sin(t*35)*2:0),r.cy+r.h*0.08,size*1.5,t,hp);ctx.fillStyle="#fff3d8";ctx.font="bold 11px sans-serif";ctx.textAlign="center";ctx.fillText(`${plan.boss.name} Lv${plan.boss.level}`,r.cx,r.y+r.h-6);if(f)drawSpark(ctx,r.cx,r.cy-size,t);}
+  if(plan.boss){const r=rects[plan.boss.room],f=fighting.get("boss");let hp;if(f){hp=1-(t-f.v.arrive)/(f.v.leave-f.v.arrive)*0.3;}drawBoss(ctx,r.cx+(f?Math.sin(t*35)*2:0),r.cy+r.h*0.08,size*1.5,t,hp);ctx.fillStyle="#fff3d8";ctx.font="bold 11px sans-serif";ctx.textAlign="center";ctx.fillText(`Lv${plan.boss.level}`,r.cx,r.y+r.h-3);if(f)drawSpark(ctx,r.cx,r.cy-size,t);}
   plan.adventurers.forEach((a,i)=>{
     const pos=patrolPosition(a,t,rects);
     if(!pos){
@@ -170,6 +176,6 @@ function patrolInput(d,report,walk){
   const monsterTotal=Math.max(1,(current||0)+(report.forecast?0:report.monsterLoss||0));
   const boss=d.bossId?d.bossState:null;
   const area=CompanyCore.roomArea(d);
-  return{rooms:CompanyCore.roomsOf(d),roomCols:area.cols,roomRows:area.rows,roomWidth:CompanyCore.ROOM_GRID,walk:walk||report.walk||[],garrison,monsterTotal,monsterLoss:report.monsterLoss||0,bossName:boss?.name,bossLevel:boss?.level,
+  return{rooms:CompanyCore.roomsOf(d),roomCols:area.cols,roomRows:area.rows,roomWidth:CompanyCore.GRID_W,lit:CompanyCore.roomComfort(d).lit,walk:walk||report.walk||[],garrison,monsterTotal,monsterLoss:report.monsterLoss||0,bossName:boss?.name,bossLevel:boss?.level,
     actual:{visitors:report.visitors,souls:report.souls,escaped:report.escaped||0,treasureTaken:report.treasureTaken??report.treasureLoss??0,monsterLoss:report.monsterLoss||0,satisfied:report.satisfied||0,pinch:report.pinch||0,stressed:report.stressed||0,bored:report.bored||0}};
 }
