@@ -15,7 +15,7 @@ const storage = new Map();
 const context = vm.createContext({console,localStorage:{getItem:k=>storage.get(k) || null,setItem:(k,v)=>storage.set(k,v)}});
 vm.runInContext([core,storageSource,ui,icons,game,experience,patrolCore,patrolView,roomsView,management].join('\n'),context);
 const run = code => vm.runInContext(code,context);
-run(`render=()=>{}; function reset(){state=initialState(4);prepareCompany();} function fixture(id='d1'){return {id,name:id,x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,floors:1,garrison:{'slime:lv1':22},monsters:22,staff:{boss:false,manager:false},boss:'boss',treasure:'coins',treasureStock:20,rating:3,threat:0,integrity:3,retreat:'safe',operatingMonths:1,bossState:{name:'boss',level:1,xp:0,injury:0,absence:0},last:{visitors:0,souls:0,avgLevel:0,revenue:0,cost:0,profit:0,margin:0}};} reset(); function souls(c){state.soulLots=CompanyCore.soulTypes.map(t=>({id:t.id,quality:t.quality,count:c[t.id]||0}));state.saleDraft={};syncSouls();}`);
+run(`render=()=>{}; function reset(){state=initialState(4);prepareCompany();} function fixture(id='d1'){const boss={id:'person-'+(state.nextId++),name:'boss',race:'鬼族',level:1,xp:0,injury:0,absence:0,wage:1};state.people.push(boss);const d=newDungeon({id,name:id,x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,floors:1,investedMaterials:100,garrison:{'slime:lv1':22},bossId:boss.id,treasure:'coins',treasureStock:20,operatingMonths:1,awareness:70});d.bossState=boss;return d;} reset(); function souls(c){state.soulLots=CompanyCore.soulTypes.map(t=>({id:t.id,quality:t.quality,count:c[t.id]||0}));state.saleDraft={};syncSouls();}`);
 const results=[];
 function test(name,fn){fn();results.push(name);}
 test('invalid save leaves live state untouched',()=>{
@@ -170,13 +170,24 @@ test('operating month stores level-free souls valued at standard rates',()=>{
   assert.equal(run('state.soulLots.reduce((n,l)=>n+l.count,0)'),run('r.souls'));
   assert.equal(run('r.revenue'),run('CompanyCore.soulValue(state.soulLots)'));
 });
-test('legacy save with leveled souls loads, converts and keeps its value',()=>{
-  run(`reset();state.dungeons=[fixture()];persistCompany(true);globalThis.raw=JSON.parse(localStorage.getItem(SAVE_KEY+'-manual'));raw.version=2;raw.state.soulLots=[{id:'soul-1',quality:'普通',level:4,count:10},{id:'soul-2',quality:'金',level:6,count:2},{id:'soul-3',quality:'普通',level:7,count:1}];raw.state.saleDraft={'soul-1':3};localStorage.setItem(SAVE_KEY+'-manual',JSON.stringify(raw));`);
-  assert.equal(run('loadCompany(true)'),true);
-  assert.equal(run("state.soulLots.map(l=>l.id).join()"),'normal,silver,gold,rainbow');
-  assert.equal(run("state.soulLots[0].count"),Math.ceil(40/2.5)+Math.ceil(7/2.5));assert.equal(run("state.soulLots[2].count"),Math.ceil(48/30));
-  assert.ok(run('state.soulValue')>=40+48+7);assert.equal(run('Object.keys(state.saleDraft).length'),0);
-  run('persistCompany(true)');assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual')).version"),3);
+test('old-format saves are refused without touching the game, kept aside, and reported',()=>{
+  run(`reset();state.dungeons=[fixture()];persistCompany(true);globalThis.raw=JSON.parse(localStorage.getItem(SAVE_KEY+'-manual'));raw.version=3;localStorage.setItem(SAVE_KEY+'-manual',JSON.stringify(raw));localStorage.setItem(SAVE_KEY+'-manual-old',null);globalThis.live=state;`);
+  assert.equal(run('loadCompany(true)'),false);assert.equal(run('state===live'),true);assert.equal(run('savedStatus(true)'),'old');
+  run('persistCompany(true)');assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual-old')).version"),3);
+  assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual')).version"),4);assert.equal(run('savedStatus(true)'),'ok');
+  assert.equal(run("CompanyStorage.inspect('{bad',validCompany)"),'broken');assert.equal(run("CompanyStorage.inspect(null,validCompany)"),'empty');
+});
+test('saves keep only canonical data and rebuild aliases on load',()=>{
+  run(`reset();state.dungeons=[fixture()];prepareCompany();persistCompany(true);globalThis.saved=JSON.parse(localStorage.getItem(SAVE_KEY+'-manual')).state;`);
+  assert.equal(run('saved.dungeons[0].bossState'),undefined);assert.equal(run('saved.soulValue'),undefined);
+  assert.equal(run('loadCompany(true)'),true);assert.equal(run('state.dungeons[0].bossState===CompanyCore.person(state,state.dungeons[0].bossId)'),true);
+  for(const field of ['tutorial','stats','eventHistory','rescueUsed','cashOpening'])assert.equal(run(`validCompany({...state,${field}:undefined})`),false,field);
+  assert.equal(run(`validCompany({...state,dungeons:[{...state.dungeons[0],rooms:undefined}]})`),false);
+  assert.equal(run(`validCompany({...state,dungeons:[{...state.dungeons[0],reviews:undefined}]})`),false);
+});
+test('a new game is complete and valid without filling defaults later',()=>{
+  run(`globalThis.fresh=initialState(9);`);assert.equal(run('validCompany(CompanyStorage.snapshot(fresh))'),true);
+  assert.equal(run('fresh.people.length'),1);assert.equal(run('fresh.soulLots.length'),4);
 });
 test('market shows a rate board for every soul quality',()=>{
   run(`reset();souls({normal:1});globalThis.board=soulRateBoardHTML();`);
@@ -212,7 +223,6 @@ test('awareness scales visitors and rumors are paid once per month',()=>{
 test('new game shows the prologue once while old saves skip it',()=>{
   run(`reset();`);assert.equal(run('state.introSeen'),false);
   run(`state.introSeen=true;persistCompany(true);loadCompany(true);`);assert.equal(run('state.introSeen'),true);
-  run(`reset();state.turn=3;delete state.introSeen;prepareCompany();`);assert.equal(run('state.introSeen'),true);
 });
 test('hero and awareness save data is validated',()=>{
   run(`reset();state.dungeons=[fixture()];`);

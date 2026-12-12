@@ -2,30 +2,10 @@
 
 const SAVE_KEY = "demon-ceo-management-v1";
 
+// 保存しない値（ボスの参照・称号・魂のねうち）を正本から作り直す。全項目は initialState で作る
 function prepareCompany() {
-  state.cumulativeProfit ??= 0;
-  state.cashSales ??= 0;
-  state.debt ??= 0;
-  state.outcome ??= "";
-  state.monthReport ??= [];
-  state.reportOpen ??= false;
-  state.settlement ??= null;
-  state.rescueUsed ??= false;
-  state.soulLots ??= [];
-  state.nextId ??= 1;
-  state.cashOpening ??= state.maka;
-  state.cashSalesOpening ??= state.cashSales;
-  state.saleDraft ??= {};
-  state.tutorial ??= { built: false, deployed: false, treasure: false, traded: false, operated: false };
-  state.dungeons.forEach((d) => {
-    d.treasureStock ??= 0;
-    d.bossState ??= { name: `モル${state.dungeons.indexOf(d) + 1}世`, level: 1, xp: 0, injury: 0, absence: 0 };
-    d.retreat ??= "safe";
-    d.integrity ??= 3;
-    d.operatingMonths ??= d.last?.visitors > 0 ? 1 : 0;
-  });
-  prepareExperience();
-  CompanyCore.normalize(state);
+  CompanyCore.derive(state);
+  syncSouls();
 }
 
 function soulMonth() { return state.settlement?.month ?? state.turn; }
@@ -50,6 +30,11 @@ function persistCompany(manual = false) {
     CompanyStorage.save(localStorage,manual?`${SAVE_KEY}-manual`:SAVE_KEY,state,validCompany,manual);
     if (manual) addLog("手動セーブしました。");
   } catch { addLog("保存できませんでした。ブラウザの保存設定を確認してください。"); }
+}
+
+// セーブの状態：empty / old（前の版）/ broken / ok
+function savedStatus(manual = false) {
+  try { return CompanyStorage.inspect(localStorage.getItem(manual ? `${SAVE_KEY}-manual` : SAVE_KEY), validCompany); } catch { return "broken"; }
 }
 
 function loadCompany(manual = false,backup = false) {
@@ -84,24 +69,22 @@ function validCompany(s) {
   const counts = (v) => v && typeof v === "object" && !Array.isArray(v) && Object.entries(v).every(([key,n]) => /^\w+:lv[1-5]$/.test(key) && MONSTERS.some(m => key.startsWith(`${m.id}:lv`)) && integer(n));
   if (!s || !integer(s.seed) || !integer(s.turn, 1, CompanyCore.scenario(s).months+1) || !integer(s.maka) || !integer(s.material) || !counts(s.monsters)) return false;
   if (!s.research || !integer(s.research.monsterTypes, 1, MONSTERS.length) || !integer(s.research.monsterLevel, 1, MAX_MONSTER_LEVEL) || !s.demons || !integer(s.demons.training)) return false;
-  if (!s.subordinates || !integer(s.subordinates.manager,0,500) || !integer(s.subordinates.boss,0,500)) return false;
   if (!s.build || !["dungeon","mine"].includes(s.build.type) || !integer(s.build.size,1,5) || !integer(s.build.floors,1,5)) return false;
   if (!s.view || !number(s.view.x,-1e7,1e7) || !number(s.view.y,-1e7,1e7) || !number(s.view.scale,0.65,3.2)) return false;
   if (!s.map || !list(s.map.lands, p => list(p, point,1000) && p.length >= 3,100) || !s.map.lands.length) return false;
   if (!list(s.map.cities,c => point(c) && text(c.id) && text(c.name) && number(c.size),100) || !list(s.map.resources,r => point(r) && ["ore","mana"].includes(r.type) && number(r.power),1000) || !list(s.map.terrainMarks,m => point(m) && TERRAIN[m.terrain] && number(m.scale,0.1,10))) return false;
   const facility = d => point(d) && text(d.id) && text(d.name) && TERRAIN[d.terrain];
-  if (!list(s.dungeons,d => facility(d) && integer(d.size,1,5) && integer(d.floors,1,5) && counts(d.garrison) && d.staff && typeof d.staff.boss === "boolean" && typeof d.staff.manager === "boolean" && TREASURES.some(t => t.id === d.treasure) && number(d.rating,1,5) && number(d.threat,0,100) && d.last && Object.entries(d.last).every(([k,v]) => k === "reason" ? text(v) : number(v,-1e9)) && (d.treasureStock === undefined || integer(d.treasureStock)) && (d.integrity === undefined || integer(d.integrity,0,3)) && (d.retreat === undefined || ["safe","hold"].includes(d.retreat)) && (!d.bossState || text(d.bossState.name) && integer(d.bossState.level,1) && integer(d.bossState.xp) && integer(d.bossState.injury) && integer(d.bossState.absence)))) return false;
+  if (!list(s.dungeons,d => facility(d) && integer(d.size,1,5) && integer(d.floors,1,5) && counts(d.garrison) && TREASURES.some(t => t.id === d.treasure) && number(d.rating,1,5) && number(d.threat,0,100) && d.last && Object.entries(d.last).every(([k,v]) => k === "reason" ? text(v) : number(v,-1e9)) && integer(d.treasureStock) && integer(d.integrity,0,3) && ["safe","hold"].includes(d.retreat) && integer(d.operatingMonths))) return false;
   if (!list(s.mines,m => facility(m) && integer(m.yield) && integer(m.total))) return false;
-  if (!list(s.log,text,100) || !CompanyCore.validSouls(s.soulLots || [])) return false;
-  if (!list(s.monthReport || [],r => text(r.name) && Object.entries(r).every(([k,v]) => ["name","reason"].includes(k) ? text(v) : number(v,-1e9)))) return false;
-  if (s.settlement && (!integer(s.settlement.month,1,CompanyCore.scenario(s).months) || s.turn !== s.settlement.month + 1)) return false;
-  if (s.tutorial && !Object.values(s.tutorial).every(v => typeof v === "boolean")) return false;
-  if (s.outcome !== undefined && !text(s.outcome)) return false;
-  if(!["cashOpening","cashSalesOpening"].every(k=>s[k]===undefined||integer(s[k])))return false;
-  if(s.cashSalesOpening!==undefined&&s.cashSalesOpening>(s.cashSales||0))return false;
-  if(s.saleDraft&&(!Object.entries(s.saleDraft).every(([id,n])=>text(id)&&integer(n))))return false;
+  if (!list(s.log,text,100)) return false;
+  if (!list(s.monthReport,r => text(r.name) && Object.entries(r).every(([k,v]) => ["name","reason"].includes(k) ? text(v) : number(v,-1e9)))) return false;
+  if (s.settlement !== null && (!s.settlement || !integer(s.settlement.month,1,CompanyCore.scenario(s).months) || s.turn !== s.settlement.month + 1)) return false;
+  if (!s.tutorial || typeof s.tutorial !== "object" || !["built","deployed","treasure","traded","operated","rooms"].every(k => typeof s.tutorial[k] === "boolean")) return false;
+  if (!text(s.outcome) || typeof s.rescueUsed !== "boolean") return false;
+  if(!["cashOpening","cashSalesOpening","debt","cashSales"].every(k=>integer(s[k]))||s.cashSalesOpening>s.cashSales||!number(s.cumulativeProfit,-1e9))return false;
+  if((!Object.entries(s.saleDraft).every(([id,n])=>text(id)&&integer(n))))return false;
   if(s.lastCashReport&&(!integer(s.lastCashReport.month,1,24)||!["opening","income","spent","closing"].every(k=>integer(s.lastCashReport[k]))||!number(s.lastCashReport.change,-1e9)))return false;
-  return ["debt","cashSales","nextId"].every(k => s[k] === undefined || integer(s[k])) && (s.cumulativeProfit === undefined || number(s.cumulativeProfit,-1e9)) && validExperience(s) && CompanyCore.valid(s);
+  return validExperience(s) && CompanyCore.valid(s);
 }
 
 // 魔貨を受け取る（あと払いがあれば先に払う）。魂の売却と落とし物で共通
@@ -366,7 +349,6 @@ function buyMonsters(key, quantity) {
 
 function deployMonsters(d, key, quantity, withdraw = false) {
   if (state.outcome || state.settlement || !d || !monsterRanks().includes(key) || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 999) return false;
-  d.garrison ||= {};
   const available = withdraw ? (d.garrison[key] || 0) : (state.monsters[key] || 0);
   if (quantity > available || (!withdraw && totalGarrison(d) + quantity > dungeonCapacity(d))) {
     addLog("数量が在庫または配置上限を超えています。"); return false;
@@ -374,7 +356,6 @@ function deployMonsters(d, key, quantity, withdraw = false) {
   const delta = withdraw ? -quantity : quantity;
   state.monsters[key] = (state.monsters[key] || 0) - delta;
   d.garrison[key] = (d.garrison[key] || 0) + delta;
-  d.monsters = totalGarrison(d);
   if (!withdraw) state.tutorial.deployed = true;
   addLog(`${d.name}: ${monsterLabel(key)} ${quantity}匹を${withdraw ? "回収" : "配置"}。`);
   return true;
@@ -396,7 +377,7 @@ function placeTreasure(d, id, quantity) {
 // Same formulas as operatingMonth, without randomness or changes, for the patrol preview.
 function forecastMonth(d) {
   const near = cityAccess(d.x, d.y), boss = d.bossState, garrison = totalGarrison(d);
-  const hasBoss = d.bossId===undefined||Boolean(CompanyCore.person(state,d.bossId));
+  const hasBoss = Boolean(CompanyCore.person(state,d.bossId));
   const rooms = CompanyCore.roomStats(d);
   const open = Boolean(near) && hasBoss && !boss.injury && d.integrity > 0 && garrison > 0 && d.treasureStock > 0 && rooms.ok;
   const treasure = d.treasureStock > 0 ? TREASURES.find((t) => t.id === d.treasure) : TREASURES[0];
@@ -415,7 +396,7 @@ function operatingMonth(d, random) {
   const garrison = totalGarrison(d);
   const injured = boss.injury > 0;
   if (injured) boss.injury--;
-  const hasBoss=d.bossId===undefined||Boolean(CompanyCore.person(state,d.bossId));
+  const hasBoss=Boolean(CompanyCore.person(state,d.bossId));
   const rooms = CompanyCore.roomStats(d);
   const open = Boolean(near) && hasBoss && !injured && d.integrity > 0 && garrison > 0 && d.treasureStock > 0 && rooms.ok;
   const demand = dungeonDemand(d.x,d.y,d.terrain,treasure,d.rating,near)*(state.monthEffect?.visitors||1)*CompanyCore.awarenessFactor(d);
@@ -498,9 +479,8 @@ function operatingMonth(d, random) {
   if (!d.integrity) reason.push("建物がこわれた。修理しよう");
   const treasureCost = loot * treasure.cost;
   const cost = consumedCost + treasureCost + upkeep;
-  d.monsters = totalGarrison(d);
   d.last = { visitors, escaped, souls: killed, avgLevel: level, revenue, drops, cost, profit: revenue + drops - cost,
-    margin: revenue + drops ? Math.round((revenue + drops - cost) / (revenue + drops) * 100) : 0, upkeep, monsterCost: consumedCost, treasureCost, monsterLoss: garrison - d.monsters,
+    margin: revenue + drops ? Math.round((revenue + drops - cost) / (revenue + drops) * 100) : 0, upkeep, monsterCost: consumedCost, treasureCost, monsterLoss: garrison - totalGarrison(d),
     treasureLoss: loot, treasureTaken, raidLoss: raid ? 1 : 0, satisfaction: satisfied, awareness: d.awareness, reason: reason.join(" / ") || "冒険者と魔物の強さがちょうどいい" };
   const report={name:d.name,...d.last};
   recordExperience(d,report);
@@ -756,7 +736,7 @@ function closeCompanyModal() { state.resourcesOpen = false; state.marketOpen = f
 document.getElementById("closeCompanyModal").onclick = closeCompanyModal;
 modal.addEventListener("click", (e) => { if (e.target === modal) closeCompanyModal(); });
 document.getElementById("saveCompany").onclick = () => { persistCompany(true); render(); };
-document.getElementById("loadCompany").onclick = () => { if (!loadCompany(true)) addLog("セーブを読み込めませんでした。今の冒険はそのまま続けられます。"); render(); };
+document.getElementById("loadCompany").onclick = () => { if (!loadCompany(true)) addLog(savedStatus(true) === "old" ? "前の版のセーブは、この版では読めません。今の冒険はそのまま続けられます。" : "セーブを読み込めませんでした。今の冒険はそのまま続けられます。"); render(); };
 document.getElementById("cancelBuild").onclick = () => { state.build.armed = false; state.build.relocateId=null;render(); };
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") { state.build.armed = false; state.selected = null; state.resourcesOpen = false; state.marketOpen = false; state.reportOpen = false; render(); } });
 els.detailBody.addEventListener("change", (e) => { if (e.target.id === "retreatPolicy") { const d = findSelected(); if (d) d.retreat = e.target.value; persistCompany(); } });
@@ -832,5 +812,6 @@ modal.addEventListener("input",e=>{
   updateSalePreview();
 });
 els.resetBtn.addEventListener("click", () => { prepareCompany(); render(); persistCompany(); });
-loadCompany(); prepareCompany(); render();
+if (!loadCompany() && savedStatus() === "old") addLog("前の版のセーブは、この版では読めません。新しく始めてください（前のセーブは消さずに残しています）。");
+prepareCompany(); render();
 }

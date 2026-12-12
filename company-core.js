@@ -11,7 +11,6 @@
   const rumor={cost:15,gain:20};
   // Souls have no level: each quality is one stock with its own floating exchange rate.
   const soulTypes=[{id:"normal",quality:"普通",base:2.5,swing:0.12},{id:"silver",quality:"銀",base:7,swing:0.18},{id:"gold",quality:"金",base:30,swing:0.25},{id:"rainbow",quality:"虹",base:250,swing:0.35}];
-  const legacySoulWeight={"普通":1,"銀":2,"金":4,"虹":10};
   function hash01(a,b,c){let h=Math.imul(a|0,374761393)^Math.imul(b|0,668265263)^Math.imul(c|0,1274126177);h=Math.imul(h^(h>>>13),1274126177);h^=h>>>16;return(h>>>0)/4294967296;}
   function soulType(id){return soulTypes.find(t=>t.id===id)||null;}
   function soulRate(seed,month,id){const index=soulTypes.findIndex(t=>t.id===id);if(index<0)return 0;const t=soulTypes[index],wave=0.55*Math.sin(month*(0.9+index*0.37)+(seed%997)*0.013+index*1.9)+0.45*(hash01(seed,month,index+1)*2-1);return Math.round(t.base*(1+t.swing*wave)*10)/10;}
@@ -20,47 +19,25 @@
   function rollSoul(level,random){const c=soulChances(level),x=random();return x<c.rainbow?"rainbow":x<c.rainbow+c.gold?"gold":x<c.rainbow+c.gold+c.silver?"silver":"normal";}
   function saleCash(count,rate){return Math.floor(count*rate+1e-9);}
   function soulValue(lots){return Math.round((lots||[]).reduce((sum,lot)=>sum+lot.count*(soulType(lot.id)?.base||0),0));}
-  function canonicalSouls(lots){return Array.isArray(lots)&&lots.length===soulTypes.length&&lots.every((lot,i)=>lot.id===soulTypes[i].id&&lot.quality===soulTypes[i].quality&&lot.level===undefined);}
-  function normalizeSouls(s){
-    if(canonicalSouls(s.soulLots))return;
-    const stock=soulTypes.map(t=>({id:t.id,quality:t.quality,count:0}));
-    for(const lot of s.soulLots||[]){
-      const index=soulTypes.findIndex(t=>t.id===lot.id||t.quality===lot.quality);if(index<0)continue;
-      // Legacy lots were worth level x quality weight; keep at least that standard value.
-      stock[index].count+=lot.level===undefined?lot.count:Math.ceil(lot.count*lot.level*legacySoulWeight[lot.quality]/soulTypes[index].base);
-    }
-    s.soulLots=stock;s.saleDraft={};
-  }
+  // 魂の在庫は品質ごとに1つずつ、soulTypes の順で持つ
+  function emptySouls(){return soulTypes.map(t=>({id:t.id,quality:t.quality,count:0}));}
   function validSouls(lots){
-    const n=v=>Number.isSafeInteger(v)&&v>=0&&v<=1e9;
-    if(!Array.isArray(lots)||lots.length>10000)return false;
-    const seen=new Set();
-    return lots.every(lot=>{
-      if(!lot||!n(lot.count))return false;
-      if(lot.level!==undefined)return typeof lot.id==="string"&&lot.id.length<=500&&!/[<>]/.test(lot.id)&&Object.hasOwn(legacySoulWeight,lot.quality)&&Number.isSafeInteger(lot.level)&&lot.level>=1&&lot.level<=1e9;
-      const t=soulType(lot.id);if(!t||t.quality!==lot.quality||seen.has(lot.id))return false;seen.add(lot.id);return true;
-    });
+    return Array.isArray(lots)&&lots.length===soulTypes.length&&lots.every((lot,i)=>lot&&Object.keys(lot).length===3&&lot.id===soulTypes[i].id&&lot.quality===soulTypes[i].quality&&Number.isSafeInteger(lot.count)&&lot.count>=0&&lot.count<=1e9);
   }
   const locked=s=>Boolean(s.outcome||s.settlement);
-  const person=(s,id)=>s.people?.find(p=>p.id===id);
-  function makePerson(s,spec){s.nextId??=1;return{id:`person-${s.nextId++}`,name:spec.name,race:spec.race||"魔族",level:spec.level||1,xp:spec.xp||0,injury:spec.injury||0,absence:spec.absence||0,wage:spec.wage||1};}
+  const person=(s,id)=>s.people.find(p=>p.id===id);
+  function makePerson(s,spec){return{id:`person-${s.nextId++}`,name:spec.name,race:spec.race||"魔族",level:spec.level||1,xp:spec.xp||0,injury:spec.injury||0,absence:spec.absence||0,wage:spec.wage||1};}
   function assignment(s,id){for(const d of s.dungeons)for(const role of ["boss","subBoss","manager"])if(d[role+"Id"]===id)return{dungeon:d,role};return null;}
-  function normalize(s){
-    s.nextId??=1;normalizeSouls(s);s.scenarioId??="starter";s.scenarioProfitStart??=0;
-    if(!s.people){s.people=[];for(const role of ["manager","boss"])for(let i=0;i<(s.subordinates?.[role]||0);i++)s.people.push(makePerson(s,{name:role==="manager"?"ミラ":"副将",race:role==="manager"?"獣人族":"鬼族"}));s.subordinates={manager:0,boss:0};}
-    for(const d of s.dungeons){
-      if(d.bossId===undefined){let p=s.people.find(p=>!assignment(s,p.id));if(!p){p=makePerson(s,{...d.bossState,name:d.bossState?.name||"モル",race:"鬼族"});s.people.push(p);}else if(d.bossState){if(d.bossState.level>p.level){p.level=d.bossState.level;p.xp=d.bossState.xp;}p.injury=Math.max(p.injury,d.bossState.injury||0);p.absence=Math.max(p.absence,d.bossState.absence||0);}d.bossId=p.id;}
-      if(d.subBossId===undefined){d.subBossId=null;if(d.staff?.boss){const p=makePerson(s,{name:"副将",race:"鬼族",level:2,wage:2});s.people.push(p);d.subBossId=p.id;}}
-      if(d.managerId===undefined)d.managerId=null;
-      const boss=person(s,d.bossId);
-      d.bossState=boss||{name:"ボス不在",level:1,xp:0,injury:0,absence:0};
-      d.staff={boss:Boolean(person(s,d.subBossId)),manager:Boolean(person(s,d.managerId))};
-      d.investedMaterials??=constructionCost(d.terrain,d.size,d.floors);
-      if(!validRooms(d.rooms))d.rooms=defaultRooms();
-    }
-    for(const m of s.mines)m.investedMaterials??=m.terrain==="mountain"?32:46;
-    for(const d of s.dungeons)d.awareness??=d.operatingMonths>0?70:45;
-    s.introSeen??=Boolean((s.turn||1)>1||s.dungeons.length);
+  // 新しい会社の、経営ロジックが持つ項目（社員・主人公・魂・チャレンジ）
+  function newCompany(s){
+    s.people=[];s.people.push(makePerson(s,{name:"ミラ",race:"獣人族"}));
+    s.lord={power:0,rank:0,celebrated:0};s.scenarioId="starter";s.scenarioProfitStart=0;
+    s.soulLots=emptySouls();s.saleDraft={};s.introSeen=false;
+    return s;
+  }
+  // 保存しない値（ボスの参照・称号）を正本から作り直す。読み込み後と毎回の描画前に呼ぶ
+  function derive(s){
+    for(const d of s.dungeons)d.bossState=person(s,d.bossId)||{name:"ボス不在",level:1,xp:0,injury:0,absence:0};
     updateRank(s);
   }
   function hire(s,index){if(locked(s))return{ok:false,message:"月末を終えてから採用しよう。"};const spec=candidates[index];if(!spec||s.maka<spec.cost)return{ok:false,message:"採用するお金が足りません。"};const p=makePerson(s,{...spec,name:spec.name+s.nextId});s.maka-=spec.cost;s.people.push(p);return{ok:true,person:p,message:`${p.name}が入社しました。まだ待機中です。`};}
@@ -70,7 +47,7 @@
     if(dungeonId&&(!target||!["boss","subBoss","manager"].includes(role)))return{ok:false,message:"任命先を確認してください。"};
     for(const d of s.dungeons)for(const r of ["boss","subBoss","manager"])if(d[r+"Id"]===id)d[r+"Id"]=null;
     if(target)target[role+"Id"]=id;
-    normalize(s);return{ok:true,message:target?`${person(s,id).name}を${target.name}に任命しました。前任者は待機しています。`:`${person(s,id).name}は待機になりました。`};
+    derive(s);return{ok:true,message:target?`${person(s,id).name}を${target.name}に任命しました。前任者は待機しています。`:`${person(s,id).name}は待機になりました。`};
   }
   function train(s,id){const p=person(s,id),cost=p?8+p.level*4:0;if(locked(s)||!p||p.level>=10||s.maka<cost)return{ok:false,message:"育成の費用かレベル上限を確認してください。"};s.maka-=cost;p.level++;p.xp=0;return{ok:true,message:`${p.name}がLv${p.level}になりました。`};}
   function salary(s,d){return["boss","subBoss","manager"].reduce((sum,r)=>sum+(person(s,d[r+"Id"])?.wage||0),0);}
@@ -84,12 +61,12 @@
   function expansionQuote(d,size,floors,limit){if(!Number.isInteger(size)||!Number.isInteger(floors)||size<d.size||floors<d.floors||size>limit||floors>limit||size===d.size&&floors===d.floors)return null;return Math.max(20,constructionCost(d.terrain,size,floors)-constructionCost(d.terrain,d.size,d.floors));}
   function expand(s,id,size,floors,limit){const d=s.dungeons.find(d=>d.id===id),cost=d?expansionQuote(d,size,floors,limit):null;if(locked(s)||!d||cost===null||s.material<cost)return{ok:false,message:"研究の上限と必要な素材を確認してください。"};s.material-=cost;d.investedMaterials+=cost;d.size=size;d.floors=floors;return{ok:true,message:`${d.name}を拡張しました。社員・魔物・宝はそのままです。`};}
   function relocationQuote(d,terrain){return Math.max(10,Math.ceil(constructionCost(d.terrain,d.size,d.floors)*0.15))+Math.max(0,constructionCost(terrain,d.size,d.floors)-constructionCost(d.terrain,d.size,d.floors));}
-  function relocate(s,id,location){const d=s.dungeons.find(d=>d.id===id);if(locked(s)||!d||!location.reachable||location.blocked||!Number.isFinite(location.x)||!Number.isFinite(location.y)||location.x<0||location.x>2400||location.y<0||location.y>1400||!["plains","forest","mountain","swamp","coast"].includes(location.terrain))return{ok:false,message:"街から道がつながる、他の施設から離れた陸地をえらぼう。"};const cost=relocationQuote(d,location.terrain);if(s.material<cost)return{ok:false,message:`移転には素材${cost}が必要です。`};s.material-=cost;d.x=location.x;d.y=location.y;d.terrain=location.terrain;d.investedMaterials+=cost;d.threat=0;let overflow=Math.max(0,Object.values(d.garrison||{}).reduce((a,b)=>a+b,0)-Math.floor((d.size*16+d.floors*16)*(d.terrain==="mountain"?0.8:1)));for(const[key,n]of Object.entries(d.garrison||{})){const returned=Math.min(n,overflow);d.garrison[key]-=returned;s.monsters[key]=(s.monsters[key]||0)+returned;overflow-=returned;}d.monsters=Object.values(d.garrison||{}).reduce((a,b)=>a+b,0);return{ok:true,message:`${d.name}を移転しました。社員・宝を引き継ぎ、入りきらない魔物は手持ちへ戻りました。`};}
+  function relocate(s,id,location){const d=s.dungeons.find(d=>d.id===id);if(locked(s)||!d||!location.reachable||location.blocked||!Number.isFinite(location.x)||!Number.isFinite(location.y)||location.x<0||location.x>2400||location.y<0||location.y>1400||!["plains","forest","mountain","swamp","coast"].includes(location.terrain))return{ok:false,message:"街から道がつながる、他の施設から離れた陸地をえらぼう。"};const cost=relocationQuote(d,location.terrain);if(s.material<cost)return{ok:false,message:`移転には素材${cost}が必要です。`};s.material-=cost;d.x=location.x;d.y=location.y;d.terrain=location.terrain;d.investedMaterials+=cost;d.threat=0;let overflow=Math.max(0,Object.values(d.garrison||{}).reduce((a,b)=>a+b,0)-Math.floor((d.size*16+d.floors*16)*(d.terrain==="mountain"?0.8:1)));for(const[key,n]of Object.entries(d.garrison||{})){const returned=Math.min(n,overflow);d.garrison[key]-=returned;s.monsters[key]=(s.monsters[key]||0)+returned;overflow-=returned;}return{ok:true,message:`${d.name}を移転しました。社員・宝を引き継ぎ、入りきらない魔物は手持ちへ戻りました。`};}
   function demolitionQuote(d,treasures){return Math.floor((d.investedMaterials||0)/2)+(d.garrison?(treasures.find(t=>t.id===d.treasure)?.cost||0)*(d.treasureStock||0):0);}
   function demolish(s,id,type,treasures){const list=type==="mine"?s.mines:s.dungeons,index=list.findIndex(d=>d.id===id);if(locked(s)||index<0)return{ok:false,message:"今は解体できません。"};const d=list[index],refund=demolitionQuote(d,treasures);if(type!=="mine")for(const[key,n]of Object.entries(d.garrison||{}))s.monsters[key]=(s.monsters[key]||0)+n;list.splice(index,1);s.material+=refund;return{ok:true,message:`${d.name}を解体。素材${refund}を回収し、社員と魔物は戻りました。`};}
-  function followers(s){return(s.people||[]).filter(p=>assignment(s,p.id)).length*10+s.dungeons.reduce((n,d)=>n+Object.values(d.garrison||{}).reduce((a,b)=>a+b,0),0);}
+  function followers(s){return s.people.filter(p=>assignment(s,p.id)).length*10+s.dungeons.reduce((n,d)=>n+Object.values(d.garrison||{}).reduce((a,b)=>a+b,0),0);}
   function rankFor(power,count){let r=0;ranks.forEach((rank,i)=>{if(power>=rank.power&&count>=rank.followers)r=i;});return r;}
-  function updateRank(s){s.lord??={power:0,rank:0,celebrated:0};s.lord.rank=Math.max(s.lord.rank||0,rankFor(s.lord.power,followers(s)));return s.lord.rank;}
+  function updateRank(s){s.lord.rank=Math.max(s.lord.rank,rankFor(s.lord.power,followers(s)));return s.lord.rank;}
   function rankPowerFactor(s){return 1+0.06*(s.lord?.rank||0);}
   function absorbSouls(s,id,count){
     const lot=s.soulLots?.find(l=>l.id===id);
@@ -129,7 +106,7 @@
   function roomArea(d){return{cols:Math.min(ROOM_GRID,3+(d.size||1)),rows:Math.min(ROOM_GRID,2+(d.floors||1))};}
   // 既定の形：入口→通路→魔物部屋→ボス部屋、宝はボスの奥。今までの営業と同じ強さ（倍率1、持ち帰り1/4）になる
   function defaultRooms(){const g=Array(ROOM_GRID*ROOM_GRID).fill("");g[0]="entrance";g[1]="path";g[2]="lair";g[3]="boss";g[ROOM_GRID+3]="treasure";return g;}
-  function roomsOf(d){return Array.isArray(d.rooms)&&d.rooms.length===ROOM_GRID*ROOM_GRID?d.rooms:defaultRooms();}
+  function roomsOf(d){return d.rooms;}
   function validRooms(g){
     if(!Array.isArray(g)||g.length!==ROOM_GRID*ROOM_GRID||g[0]!=="entrance")return false;
     if(!g.every((v,i)=>v===""||(i===0?v==="entrance":Boolean(roomParts[v]))))return false;
@@ -177,19 +154,20 @@
       {label:"称号",points:clamp(Math.round(20*rank/Math.max(1,config.rank)),0,20),max:20,detail:`いまの称号「${ranks[rank].name}」／目標「${ranks[config.rank].name}」`},
       {label:"活かさず殺さず",points:balance,max:20,detail:`${stats.visitors}人中${stats.visitors-stats.escaped}人を倒し、${stats.escaped}人が生きて帰った（倒す割合25〜55%で満点）`},
       {label:"ボスの安全",points:stats.injuries===0&&stats.visitors>0?10:0,max:10,detail:`ボスのけが ${stats.injuries}回`}];}
+  // 経営ロジックが持つ項目の検証（保存形式version 4。全項目が必須）
   function valid(s){
-    const n=v=>Number.isSafeInteger(v)&&v>=0&&v<=1e9;
-    if(s.scenarioId!==undefined&&!scenarios[s.scenarioId])return false;
-    if(s.scenarioProfitStart!==undefined&&!Number.isFinite(s.scenarioProfitStart))return false;
-    if(s.soulLots!==undefined&&!validSouls(s.soulLots))return false;
-    if(s.lord!==undefined&&!(s.lord&&n(s.lord.power)&&Number.isSafeInteger(s.lord.rank)&&s.lord.rank>=0&&s.lord.rank<ranks.length&&Number.isSafeInteger(s.lord.celebrated)&&s.lord.celebrated>=0&&s.lord.celebrated<=s.lord.rank))return false;
-    if(s.introSeen!==undefined&&typeof s.introSeen!=="boolean")return false;
-    if(!(s.dungeons||[]).every(d=>(d.rooms===undefined||validRooms(d.rooms))&&(d.awareness===undefined||Number.isFinite(d.awareness)&&d.awareness>=0&&d.awareness<=100)&&(d.rumorMonth===undefined||n(d.rumorMonth))))return false;
-    if(s.people===undefined)return true;
+    const n=v=>Number.isSafeInteger(v)&&v>=0&&v<=1e9,id=v=>v===null||typeof v==="string";
+    if(!scenarios[s.scenarioId]||!Number.isFinite(s.scenarioProfitStart)||!validSouls(s.soulLots)||!n(s.nextId))return false;
+    if(!(s.lord&&n(s.lord.power)&&Number.isSafeInteger(s.lord.rank)&&s.lord.rank>=0&&s.lord.rank<ranks.length&&Number.isSafeInteger(s.lord.celebrated)&&s.lord.celebrated>=0&&s.lord.celebrated<=s.lord.rank))return false;
+    if(typeof s.introSeen!=="boolean"||!s.saleDraft||typeof s.saleDraft!=="object"||Array.isArray(s.saleDraft))return false;
+    if(!Array.isArray(s.dungeons)||!Array.isArray(s.mines))return false;
+    if(!s.dungeons.every(d=>validRooms(d.rooms)&&Number.isFinite(d.awareness)&&d.awareness>=0&&d.awareness<=100&&(d.rumorMonth===undefined||n(d.rumorMonth))&&id(d.bossId)&&id(d.subBossId)&&id(d.managerId)&&n(d.investedMaterials)))return false;
+    if(!s.mines.every(m=>n(m.investedMaterials)))return false;
     if(!Array.isArray(s.people)||s.people.length>500||!s.people.every(p=>typeof p.id==="string"&&/^person-\d+$/.test(p.id)&&typeof p.name==="string"&&p.name.length<=50&&!/[<>"&]/.test(p.name)&&typeof p.race==="string"&&!/[<>"&]/.test(p.race)&&n(p.level)&&p.level>=1&&n(p.xp)&&n(p.injury)&&n(p.absence)&&n(p.wage)))return false;
     const ids=new Set(s.people.map(p=>p.id)),used=new Set();if(ids.size!==s.people.length)return false;
-    for(const d of s.dungeons)for(const r of ["boss","subBoss","manager"]){const id=d[r+"Id"];if(id!==null&&id!==undefined){if(!ids.has(id)||used.has(id))return false;used.add(id);}}
-    return [...s.dungeons,...s.mines].every(d=>d.investedMaterials===undefined||n(d.investedMaterials));
+    for(const d of s.dungeons)for(const r of ["boss","subBoss","manager"]){const v=d[r+"Id"];if(v!==null){if(!ids.has(v)||used.has(v))return false;used.add(v);}}
+    return true;
   }
-  return{ROOM_GRID,roomParts,roomArea,defaultRooms,roomsOf,validRooms,roomStats,placeRoom,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,satisfaction,satisfactionLabel,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,normalizeSouls,validSouls,candidates,scenarios,monsterRoles,normalize,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
+
+  return{emptySouls,newCompany,derive,ROOM_GRID,roomParts,roomArea,defaultRooms,roomsOf,validRooms,roomStats,placeRoom,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,satisfaction,satisfactionLabel,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
 });
