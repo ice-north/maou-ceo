@@ -256,4 +256,13 @@ test('reaching 魔王 shows the ending once and sound is silent without audio',(
   run(`state.lord.rank=2;`);assert.ok(run('rankUpHTML()').includes('つぎの称号'));
   assert.equal(run('playSound("fanfare")'),undefined);
 });
+test('guide leads to the next store, a mine first when materials are short, and missing followers',()=>{
+  run(`reset();state.dungeons=[fixture()];state.dungeons[0].bossId=state.people[0].id;state.tutorial.operated=true;state.tutorial.traded=true;state.material=200;state.mines=[];`);
+  assert.equal(run('nextCompanyTask().action'),'build');assert.ok(run('nextCompanyTask().text').includes('2店舗目'));
+  run(`state.material=60;`);assert.equal(run('nextCompanyTask().action'),'buildMine');
+  run(`state.material=20;`);assert.equal(run('nextCompanyTask().action'),'resources');
+  run(`state.material=60;state.mines=[{id:'m1',x:0,y:0,yield:12,total:0}];`);assert.equal(run('nextCompanyTask().action'),'month');assert.ok(run('nextCompanyTask().text').includes('素材をためよう'));
+  run(`state.dungeons[0].garrison={'slime:lv1':2};state.lord.power=20;state.maka=100;state.soulLots.forEach(l=>l.count=0);CompanyCore.hire(state,0);`);
+  assert.ok(run('CompanyCore.followers(state)<CompanyCore.ranks[1].followers'));assert.equal(run('nextCompanyTask().action'),'people');assert.ok(run('nextCompanyTask().text').includes('配下'));
+});
 console.log(JSON.stringify({passed:results.length,checks:results},null,2));

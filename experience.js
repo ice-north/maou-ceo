@@ -42,7 +42,7 @@ function battleComparisonHTML(d) {
   const effect=state.monthEffect;
   const notice=effect?`<p class="eventEffect">次の１か月だけ：${effect.level?`冒険者Lv＋${effect.level}`:`来訪者${effect.visitors===0.5?"半分":"25%アップ"}`}</p>`:"";
   const marker=Math.round(f.rate*100);
-  const meter=`<div class="balanceMeter" role="img" aria-label="倒す割合の予想 ${marker}%：${CompanyCore.satisfactionLabel(f.satisfaction)}"><div class="balanceZones"><span class="zoneSoft">ぬるい</span><span class="zoneGood">ちょうどいい</span><span class="zoneHard">倒しすぎ</span></div><i style="left:${marker}%"></i></div><p class="balanceText">倒す割合の予想 <b>${marker}%</b> ／ 予想満足度 <b>${f.satisfaction}</b>（${CompanyCore.satisfactionLabel(f.satisfaction)}）</p>`;
+  const meter=`<div class="balanceMeter" role="img" aria-label="倒す割合の予想 ${marker}%：${CompanyCore.satisfactionLabel(f.satisfaction,f.rate)}"><div class="balanceZones"><span class="zoneSoft">ぬるい</span><span class="zoneGood">ちょうどいい</span><span class="zoneHard">倒しすぎ</span></div><i style="left:${marker}%"></i></div><p class="balanceText">倒す割合の予想 <b>${marker}%</b> ／ 予想満足度 <b>${f.satisfaction}</b>（${CompanyCore.satisfactionLabel(f.satisfaction,f.rate)}）</p>`;
   return `<section class="battleComparison"><b>次に来る冒険者の予想：Lv${f.level}</b>${notice}${meter}<div class="strengthRow"><span>ダンジョンの守り</span><meter min="0" max="${max}" value="${f.power}">${Math.round(f.power)}</meter><strong>${Math.round(f.power)}</strong></div><div class="strengthRow"><span>冒険者の戦力</span><meter min="0" max="${max}" value="${f.pressure}">${f.pressure}</meter><strong>${f.pressure}</strong></div><p>${f.warning}</p></section>`;
 }
 

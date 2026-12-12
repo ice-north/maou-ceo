@@ -269,3 +269,10 @@ summary { cursor:pointer; min-height:32px; font-size:14px; font-weight:700; }
 .maouEnding{background:radial-gradient(circle at 50% 20%,#fff4c2,#fff 70%)}
 .maouEnding .rankUpName{font-size:2rem;color:#6b3d8f}
 .endingStats{font-weight:700}
+
+/* スマホ・低い画面：画面の高さに押し込めず、地図に十分な高さを確保してページをスクロールさせる */
+@media(max-width:700px),(max-height:600px) {
+  body { height:auto; min-height:100%; overflow-x:hidden; overflow-y:auto; }
+  .app { position:relative; inset:auto; min-height:100vh; grid-template-rows:auto clamp(260px,56vh,520px) auto auto; }
+  .bottomBar { max-height:none; overflow:visible; }
+}

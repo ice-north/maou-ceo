@@ -86,7 +86,7 @@
   function relocate(s,id,location){const d=s.dungeons.find(d=>d.id===id);if(locked(s)||!d||!location.reachable||location.blocked||!Number.isFinite(location.x)||!Number.isFinite(location.y)||location.x<0||location.x>2400||location.y<0||location.y>1400||!["plains","forest","mountain","swamp","coast"].includes(location.terrain))return{ok:false,message:"街から道がつながる、他の施設から離れた陸地をえらぼう。"};const cost=relocationQuote(d,location.terrain);if(s.material<cost)return{ok:false,message:`移転には素材${cost}が必要です。`};s.material-=cost;d.x=location.x;d.y=location.y;d.terrain=location.terrain;d.investedMaterials+=cost;d.threat=0;let overflow=Math.max(0,Object.values(d.garrison||{}).reduce((a,b)=>a+b,0)-Math.floor((d.size*16+d.floors*16)*(d.terrain==="mountain"?0.8:1)));for(const[key,n]of Object.entries(d.garrison||{})){const returned=Math.min(n,overflow);d.garrison[key]-=returned;s.monsters[key]=(s.monsters[key]||0)+returned;overflow-=returned;}d.monsters=Object.values(d.garrison||{}).reduce((a,b)=>a+b,0);return{ok:true,message:`${d.name}を移転しました。社員・宝を引き継ぎ、入りきらない魔物は手持ちへ戻りました。`};}
   function demolitionQuote(d,treasures){return Math.floor((d.investedMaterials||0)/2)+(d.garrison?(treasures.find(t=>t.id===d.treasure)?.cost||0)*(d.treasureStock||0):0);}
   function demolish(s,id,type,treasures){const list=type==="mine"?s.mines:s.dungeons,index=list.findIndex(d=>d.id===id);if(locked(s)||index<0)return{ok:false,message:"今は解体できません。"};const d=list[index],refund=demolitionQuote(d,treasures);if(type!=="mine")for(const[key,n]of Object.entries(d.garrison||{}))s.monsters[key]=(s.monsters[key]||0)+n;list.splice(index,1);s.material+=refund;return{ok:true,message:`${d.name}を解体。素材${refund}を回収し、社員と魔物は戻りました。`};}
-  function followers(s){return(s.people?.length||0)*10+s.dungeons.reduce((n,d)=>n+Object.values(d.garrison||{}).reduce((a,b)=>a+b,0),0);}
+  function followers(s){return(s.people||[]).filter(p=>assignment(s,p.id)).length*10+s.dungeons.reduce((n,d)=>n+Object.values(d.garrison||{}).reduce((a,b)=>a+b,0),0);}
   function rankFor(power,count){let r=0;ranks.forEach((rank,i)=>{if(power>=rank.power&&count>=rank.followers)r=i;});return r;}
   function updateRank(s){s.lord??={power:0,rank:0,celebrated:0};s.lord.rank=Math.max(s.lord.rank||0,rankFor(s.lord.power,followers(s)));return s.lord.rank;}
   function rankPowerFactor(s){return 1+0.06*(s.lord?.rank||0);}
@@ -97,13 +97,17 @@
     return{ok:true,power:soulPower[id]*count,rankUp:s.lord.rank>before,message:`${lot.quality}の魂を${count}個取り込み、魔力が${soulPower[id]*count}上がった。`};
   }
   // Satisfaction: adventurers enjoy a real fight they can survive, and want to bring treasure home.
+  // 倒す割合 → 満足度。「ちょうどいい」(70以上) は倒す割合25〜55%と一致させる（メーターと同じ境目）
+  const sweetZone={low:0.25,high:0.55};
+  const curve=[[0,30],[0.25,70],[0.35,100],[0.45,100],[0.55,70],[0.75,25],[0.96,0]];
+  function satisfactionCurve(r){if(r>=curve[curve.length-1][0])return 0;for(let i=1;i<curve.length;i++){const[a,va]=curve[i-1],[b,vb]=curve[i];if(r<=b)return va+(vb-va)*(r-a)/(b-a);}return 0;}
   function satisfaction(killRate,escaped,treasureTaken){
     if(!escaped)return 0;
-    let v=killRate<0.25?60+killRate/0.25*40:killRate<=0.55?100:Math.max(0,100-(killRate-0.55)/0.41*100);
+    let v=satisfactionCurve(killRate);
     if(!treasureTaken)v-=25;
     return Math.round(clamp(v,0,100));
   }
-  function satisfactionLabel(v){return v>=70?"ちょうどいい":v>=45?"まあまあ":v>=25?"ものたりない":"こわすぎる";}
+  function satisfactionLabel(v,killRate){if(v>=70)return"ちょうどいい";if(v>=45)return"まあまあ";if(killRate!==undefined)return killRate>sweetZone.high?"こわすぎる":"ものたりない";return v>=25?"ものたりない":"こわすぎる";}
   function ratingChange(v){return v>=70?0.15:v>=45?0.05:v>=25?-0.2:-0.5;}
   function awarenessFactor(d){return 0.55+clamp(d.awareness??70,0,100)/100*0.65;}
   function updateAwareness(d,visitors,escaped,sat){const word=escaped?sat/100*Math.min(10,escaped):0;d.awareness=Math.round(clamp((d.awareness??70)+word-(visitors?2:4),0,100));}
@@ -126,5 +130,5 @@
     for(const d of s.dungeons)for(const r of ["boss","subBoss","manager"]){const id=d[r+"Id"];if(id!==null&&id!==undefined){if(!ids.has(id)||used.has(id))return false;used.add(id);}}
     return [...s.dungeons,...s.mines].every(d=>d.investedMaterials===undefined||n(d.investedMaterials));
   }
-  return{ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,satisfaction,satisfactionLabel,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,normalizeSouls,validSouls,candidates,scenarios,monsterRoles,normalize,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
+  return{ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,satisfaction,satisfactionLabel,sweetZone,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,normalizeSouls,validSouls,candidates,scenarios,monsterRoles,normalize,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
 });
