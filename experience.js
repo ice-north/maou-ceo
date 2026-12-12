@@ -2,9 +2,19 @@
 
 const STORY_EVENTS = [
   {id:"merchant",title:"宝の行商人がやってきた",text:"古びた銀貨を３個、６魔貨で売ってくれるそうです。",choices:["６魔貨で買う", "今回は見送る"]},
-  {id:"festival",title:"街で冒険ブーム！",text:"宣伝すると、次の１か月は来訪者が25%増えます。魔物と宝の消費も増えるかもしれません。",choices:["５魔貨で宣伝する", "いつもどおり営業する"]},
+  {id:"festival",title:"街で冒険ブーム！",text:"チラシをまくと、次の１か月は来訪者が25%増えます。魔物と宝の消費も増えるかもしれません。",choices:["５魔貨でチラシをまく", "いつもどおり営業する"]},
   {id:"veteran",title:"強い冒険者が出発した",text:"迎え入れると、次の１か月は冒険者の予想Lvが２上がります。目立たず営業するなら強者は避けられますが、来訪者が半分になります。",choices:["挑戦を受ける", "来訪者を半分にして目立たず営業する"]},
+  {id:"lostChild",title:"迷子の子どもがやってきた",text:"森で迷った人間の子どもが、ダンジョンにまよいこんだ。こわがらせずに帰せば、いい噂になるかもしれない。",choices:["出口まで送ってあげる（認知度+10）", "宝を１個おみやげに持たせる（認知度+20、宝−1）"]},
+  {id:"oldMap",title:"先代魔王の古い地図",text:"先代の魔王が残した、ぼろぼろの地図を見つけた。まだ力が少し残っているようだ。",choices:["地図の力を取り込む（魔力+8）", "素材にかえる（素材+40）"]},
+  {id:"rival",title:"ライバル魔物があらわれた！",text:"近くの洞窟の魔物が「次の魔王はおれだ！」と言いふらしている。負けていられない。",choices:["負けじと噂を流す（10魔貨・全店の認知度+8）", "気にせず経営に集中する"]},
+  {id:"bargain",title:"素材の大安売り",text:"人間の商人が、あまった素材を安く売っている。",choices:["20魔貨で素材を40買う", "今回は見送る"]},
 ];
+// イベントはゲームごとにシャッフルした順で出す（同じ順のくり返しを避ける）
+function storyEventOrder(seed) {
+  const order=STORY_EVENTS.map((_,i)=>i),random=mulberry32((seed||1)*31+7);
+  for(let i=order.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[order[i],order[j]]=[order[j],order[i]];}
+  return order;
+}
 
 function prepareExperience() {
   state.eventHistory ??= [];
@@ -82,7 +92,8 @@ function reviewsHTML(d) {
 
 function pendingStoryEvent() {
   if(state.outcome||state.settlement||state.turn%3!==2||state.turn>CompanyCore.scenario(state).months||state.eventHistory.some(e=>e.month===state.turn))return null;
-  return STORY_EVENTS[(state.seed+Math.floor(state.turn/3))%STORY_EVENTS.length];
+  const order=storyEventOrder(state.seed);
+  return STORY_EVENTS[order[Math.floor(state.turn/3)%order.length]];
 }
 
 function openStoryEvent() {
@@ -93,7 +104,27 @@ function openStoryEvent() {
 function resolveStoryEvent(index) {
   const event=pendingStoryEvent();
   if(!event||![0,1].includes(index))return false;
-  if(index===0&&event.id!=="veteran") {
+  const quiet=state.dungeons.slice().sort((a,b)=>(a.awareness??70)-(b.awareness??70))[0];
+  if(event.id==="lostChild") {
+    if(!quiet){addLog("まだダンジョンがないので、子どもを街まで送りとどけた。");}
+    else if(index===1) {
+      const d=state.dungeons.find(d=>d.treasureStock>0);
+      if(!d){addLog("おみやげにする宝がありません。出口まで送ってあげよう。");return false;}
+      d.treasureStock--;d.awareness=Math.min(100,(d.awareness??70)+20);
+    } else quiet.awareness=Math.min(100,(quiet.awareness??70)+10);
+  }
+  if(event.id==="oldMap") {
+    if(index===0){state.lord.power+=8;CompanyCore.updateRank(state);}else state.material+=40;
+  }
+  if(event.id==="rival"&&index===0) {
+    if(state.maka<10){addLog("お金が足りないので、もう一つの選択肢をえらぼう。");return false;}
+    state.maka-=10;state.dungeons.forEach(d=>{d.awareness=Math.min(100,(d.awareness??70)+8);});
+  }
+  if(event.id==="bargain"&&index===0) {
+    if(state.maka<20){addLog("お金が足りないので、もう一つの選択肢をえらぼう。");return false;}
+    state.maka-=20;state.material+=40;
+  }
+  if(index===0&&["merchant","festival"].includes(event.id)) {
     const cost=event.id==="merchant"?6:5;
     if(state.maka<cost){addLog("お金が足りないので、もう一つの選択肢をえらぼう。");return false;}
     if(event.id==="merchant") {

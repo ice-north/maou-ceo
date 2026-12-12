@@ -1,9 +1,9 @@
 (function(root,factory){const api=factory();if(typeof module!=="undefined"&&module.exports)module.exports=api;root.CompanyCore=api;})(globalThis,function(){
   "use strict";
   const candidates=[{name:"ギル",race:"ゴブリン",level:1,cost:20,wage:1},{name:"ガラン",race:"鬼族",level:3,cost:55,wage:2},{name:"ネロ",race:"死霊族",level:5,cost:95,wage:3}];
-  const scenarios={starter:{id:"starter",name:"はじめての経営",months:12,stores:2,profit:1,research:0},growth:{id:"growth",name:"３店舗チェーン",months:18,stores:3,profit:300,research:2},master:{id:"master",name:"魔界の名店",months:24,stores:4,profit:800,research:3}};
+  const scenarios={starter:{id:"starter",name:"はじめての経営",months:12,stores:2,profit:100,research:0},growth:{id:"growth",name:"３店舗チェーン",months:18,stores:3,profit:300,research:2},master:{id:"master",name:"魔界の名店",months:24,stores:4,profit:800,research:3}};
   scenarios.starter.rank=1;scenarios.growth.rank=3;scenarios.master.rank=5;
-  const monsterRoles={slime:"安い費用で数をそろえやすい基本の魔物",bat:"かく乱：編成にいる割合に応じて人間の警戒上昇を抑える",snake:"精鋭狙い：予想Lv７以上の冒険者に戦力1.4倍",zombie:"粘り強い：編成にいる割合に応じて魔物の消耗を最大35%軽減",skeleton:"連携防衛：16匹以上の配置で戦力1.25倍"};
+  const monsterRoles={slime:"安い費用で数をそろえやすい基本の魔物",bat:"目くらまし：多いほど、街の人間に目をつけられにくい",snake:"強い相手に強い：Lv７以上の冒険者には力が1.4倍",zombie:"ねばり強い：多いほど、やられる魔物が減る（最大35%）",skeleton:"チームワーク：16匹以上置くと力が1.25倍"};
   const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
   // The hero is a lone monster who grows into the next Demon Lord: power comes from absorbed souls, rule from followers.
   const ranks=[{name:"はぐれ魔物",power:0,followers:0,bonus:"まだ名もない、一匹の魔物。"},{name:"ダンジョンの主",power:15,followers:15,bonus:"魔物の守り＋6%"},{name:"魔物の親分",power:60,followers:40,bonus:"魔物の守り＋12%"},{name:"魔将",power:150,followers:80,bonus:"魔物の守り＋18%"},{name:"魔王候補",power:300,followers:130,bonus:"魔物の守り＋24%"},{name:"魔王",power:500,followers:200,bonus:"魔物の守り＋30%。この時代の魔王になった！"}];
@@ -115,7 +115,14 @@
   function scenario(s){return scenarios[s.scenarioId]||scenarios.starter;}
   function goals(s){const config=scenario(s),stores=s.dungeons.filter(d=>d.integrity>0&&d.operatingMonths>0).length,profit=s.cumulativeProfit-(s.scenarioProfitStart||0);const rank=(s.lord?.rank||0)>=config.rank;return{config,stores,profit,rank,won:stores>=config.stores&&profit>=config.profit&&rank&&s.debt===0};}
   function continueScenario(s){const next=s.scenarioId==="starter"?"growth":s.scenarioId==="growth"?"master":null;if(!next||!s.outcome?.includes("目標達成")||s.settlement)return{ok:false,message:"目標を達成すると次のチャレンジへ進めます。"};s.scenarioId=next;s.scenarioProfitStart=s.cumulativeProfit;s.outcome="";s.scoreOpen=false;return{ok:true,message:`${scenarios[next].name}へ！ 今の会社を引き継ぎます。`};}
-  function gradeBreakdown(s){const stats=s.stats,profit=Math.max(0,s.cumulativeProfit-(s.scenarioProfitStart||0));return[{label:"もうけ",points:clamp(Math.round(profit/10),0,40),max:40,detail:`今回のもうけ ${profit}`},{label:"営業した店舗",points:Math.min(30,s.dungeons.filter(d=>d.integrity>0&&d.operatingMonths>0).length*15),max:30,detail:"営業実績がある店舗を評価"},{label:"生還者",points:Math.round(20*stats.escaped/Math.max(1,stats.visitors)),max:20,detail:`${stats.visitors}人中${stats.escaped}人が生還`},{label:"ボスの安全",points:stats.injuries===0&&stats.visitors>0?10:0,max:10,detail:`ボスのけが ${stats.injuries}回`}];}
+  function gradeBreakdown(s){const stats=s.stats,config=scenario(s),profit=Math.max(0,s.cumulativeProfit-(s.scenarioProfitStart||0));
+    const full=Math.max(300,config.profit*1.5),stores=s.dungeons.filter(d=>d.integrity>0&&d.operatingMonths>0).length,rank=s.lord?.rank||0;
+    const killShare=stats.visitors?1-stats.escaped/stats.visitors:0,balance=stats.visitors?Math.round(20*satisfactionCurve(killShare)/100):0;
+    return[{label:"もうけ",points:clamp(Math.round(30*profit/full),0,30),max:30,detail:`今回のもうけ ${profit}（${full}で満点）`},
+      {label:"営業した店舗",points:clamp(Math.round(20*stores/config.stores),0,20),max:20,detail:`営業した店舗 ${stores} / 目標${config.stores}`},
+      {label:"称号",points:clamp(Math.round(20*rank/Math.max(1,config.rank)),0,20),max:20,detail:`いまの称号「${ranks[rank].name}」／目標「${ranks[config.rank].name}」`},
+      {label:"活かさず殺さず",points:balance,max:20,detail:`${stats.visitors}人中${stats.visitors-stats.escaped}人を倒し、${stats.escaped}人が生きて帰った（倒す割合25〜55%で満点）`},
+      {label:"ボスの安全",points:stats.injuries===0&&stats.visitors>0?10:0,max:10,detail:`ボスのけが ${stats.injuries}回`}];}
   function valid(s){
     const n=v=>Number.isSafeInteger(v)&&v>=0&&v<=1e9;
     if(s.scenarioId!==undefined&&!scenarios[s.scenarioId])return false;

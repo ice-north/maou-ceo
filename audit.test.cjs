@@ -28,7 +28,7 @@ test('valid save round trip and nested data validation',()=>{
   assert.equal(run(`validCompany({...state,research:null})`),false);
 });
 test('last month gives time to sell souls before outcome',()=>{
-  run(`reset();state.turn=12;state.maka=0;state.dungeons=[fixture('a'),fixture('b')];state.dungeons.forEach(d=>d.bossState.injury=1);state.cumulativeProfit=100;state.lord.power=20;souls({rainbow:5});advanceMonth();`);
+  run(`reset();state.turn=12;state.maka=0;state.dungeons=[fixture('a'),fixture('b')];state.dungeons.forEach(d=>d.bossState.injury=1);state.cumulativeProfit=200;state.lord.power=20;souls({rainbow:5});advanceMonth();`);
   assert.equal(run('state.outcome'),'');assert.equal(run('state.settlement.month'),12);
   assert.equal(run(`tradeSoul('rainbow',1)`),true);
   run('finishSettlement()');assert.ok(run('state.outcome').includes('目標達成'));
@@ -95,14 +95,15 @@ test('reviews are written only by survivors and history is bounded',()=>{
   run(`report.souls=3;report.escaped=7;report.treasureLoss=2;for(let i=0;i<12;i++)recordExperience(f,report);`);
   assert.equal(run('f.reviews.length'),8);assert.equal(run('f.reviews[0].stars'),4);assert.ok(run('dungeonIdentity(f)').length>0);
 });
+run(`function seedFor(id){for(let seed=1;seed<500;seed++)if(STORY_EVENTS[storyEventOrder(seed)[0]].id===id)return seed;}`);
 test('event reward cannot be claimed twice and survives save/load',()=>{
-  run(`reset();state.turn=2;state.seed=3;state.dungeons=[fixture()];globalThis.beforeMoney=state.maka;globalThis.beforeTreasure=state.dungeons[0].treasureStock;`);
+  run(`reset();state.turn=2;state.seed=seedFor('merchant');state.dungeons=[fixture()];globalThis.beforeMoney=state.maka;globalThis.beforeTreasure=state.dungeons[0].treasureStock;`);
   assert.equal(run('pendingStoryEvent().id'),'merchant');assert.equal(run('resolveStoryEvent(0)'),true);
   assert.equal(run('state.maka'),run('beforeMoney-6'));assert.equal(run('state.dungeons[0].treasureStock'),run('beforeTreasure+3'));
   assert.equal(run('resolveStoryEvent(0)'),false);run('persistCompany(true)');assert.equal(run('loadCompany(true)'),true);assert.equal(run('pendingStoryEvent()'),null);
 });
 test('event modifier changes forecast and is consumed after one month',()=>{
-  run(`reset();state.turn=2;state.seed=2;state.dungeons=[fixture()];globalThis.beforeLevel=forecastBattle(state.dungeons[0]).level;`);
+  run(`reset();state.turn=2;state.seed=seedFor('veteran');state.dungeons=[fixture()];globalThis.beforeLevel=forecastBattle(state.dungeons[0]).level;`);
   assert.equal(run('resolveStoryEvent(0)'),true);assert.equal(run('forecastBattle(state.dungeons[0]).level'),run('beforeLevel+2'));
   run('advanceMonth()');assert.equal(run('state.monthEffect'),null);
 });
@@ -264,5 +265,17 @@ test('guide leads to the next store, a mine first when materials are short, and 
   run(`state.material=60;state.mines=[{id:'m1',x:0,y:0,yield:12,total:0}];`);assert.equal(run('nextCompanyTask().action'),'month');assert.ok(run('nextCompanyTask().text').includes('素材をためよう'));
   run(`state.dungeons[0].garrison={'slime:lv1':2};state.lord.power=20;state.maka=100;state.soulLots.forEach(l=>l.count=0);CompanyCore.hire(state,0);`);
   assert.ok(run('CompanyCore.followers(state)<CompanyCore.ranks[1].followers'));assert.equal(run('nextCompanyTask().action'),'people');assert.ok(run('nextCompanyTask().text').includes('配下'));
+});
+test('every event resolves for each choice, at most once, and the order varies by game',()=>{
+  run(`globalThis.ids=STORY_EVENTS.map(e=>e.id);`);
+  for(const id of run('ids'))for(const choice of [0,1]){
+    run(`reset();state.turn=2;state.seed=seedFor('${id}');state.maka=100;state.dungeons=[fixture()];globalThis.before=JSON.stringify({m:state.maka,mat:state.material,p:state.lord.power,a:state.dungeons[0].awareness,t:state.dungeons[0].treasureStock});`);
+    assert.equal(run(`resolveStoryEvent(${choice})`),true,`${id} ${choice}`);assert.equal(run(`resolveStoryEvent(${choice})`),false);
+    assert.ok(run('validCompany(state)'),`${id} ${choice} valid`);
+  }
+  run(`reset();state.turn=2;state.seed=seedFor('oldMap');state.dungeons=[fixture()];globalThis.p0=state.lord.power;resolveStoryEvent(0);`);assert.equal(run('state.lord.power'),run('p0+8'));
+  run(`reset();state.turn=2;state.seed=seedFor('bargain');state.maka=10;`);assert.equal(run('resolveStoryEvent(0)'),false);assert.equal(run('state.maka'),10);
+  assert.ok(run('new Set([1,2,3,4,5,6].map(s=>storyEventOrder(s).join())).size')>1);
+  assert.equal(run('storyEventOrder(9).slice().sort().join()'),run('STORY_EVENTS.map((_,i)=>i).join()'));
 });
 console.log(JSON.stringify({passed:results.length,checks:results},null,2));
