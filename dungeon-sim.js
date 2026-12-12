@@ -1,0 +1,120 @@
+(function(root,factory){const api=factory();if(typeof module!=="undefined"&&module.exports)module.exports=api;root.DungeonSim=api;})(globalThis,function(){
+  "use strict";
+  // 冒険者が1人ずつダンジョンを歩くシミュレーション（DOMなし）。月の結果も巡回観察も、ここで歩いた結果をそのまま使う。
+  // 冒険者は体力・ストレス・楽しさを持ち、まだ見ていない所と宝を目ざして進む。
+  //   満足（楽しさが目標に届いた）・ピンチ（体力3割未満）・ストレス（限界）・ものたりない（見る所がない）で帰り、体力が0になると倒れる。
+  const N=5,MAX_STEPS=80;
+  const HP_BASE=20,HP_PER_LEVEL=6,PINCH=0.3;
+  const STRESS_BASE=26,JOY_BASE=8;
+  const DAMAGE=1.8,BOSS_MULTIPLIER=3,AMBUSH_CHANCE=0.35,TRAP_DAMAGE=0.12,FIND_TREASURE=0.25;
+  // 戦いの楽しさは手ごたえ（受けたダメージ）しだい。楽勝だとあまり楽しくない
+  const JOY_NEW_CELL=1,JOY_WIN_MAX=5,JOY_TREASURE=10,DEAD_END_STRESS=2,EMPTY_CHEST_STRESS=1;
+  const OUTCOMES=["satisfied","pinch","stressed","bored","defeated"];
+  const LABELS={satisfied:"満足して帰った",pinch:"ピンチで逃げ帰った",stressed:"ストレスで帰った",bored:"ものたりなくて帰った",defeated:"倒れた（魂になった）"};
+
+  function rng(seed){let v=seed>>>0;return()=>{v+=0x6D2B79F5;let t=v;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};}
+  function hashText(text){let h=2166136261;for(const c of String(text)){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;}
+
+  function grid(input){
+    const g=input.rooms,cols=input.cols,rows=input.rows;
+    const open=i=>i>=0&&i<N*N&&i%N<cols&&Math.floor(i/N)<rows&&g[i]!=="";
+    const near=i=>[i%N>0?i-1:-1,i%N<N-1?i+1:-1,i-N,i+N].filter(open);
+    // 道のり（from から各マスまで）
+    const distFrom=from=>{const dist=Array(N*N).fill(-1),q=[from];dist[from]=0;for(let k=0;k<q.length;k++)for(const n of near(q[k]))if(dist[n]<0){dist[n]=dist[q[k]]+1;q.push(n);}return dist;};
+    const route=(from,to)=>{const prev=new Map([[from,-1]]),q=[from];for(let k=0;k<q.length;k++)for(const n of near(q[k]))if(!prev.has(n)){prev.set(n,q[k]);q.push(n);}if(!prev.has(to))return[];const p=[];for(let i=to;i>=0;i=prev.get(i))p.unshift(i);return p;};
+    const reach=distFrom(0).map((v,i)=>v>=0?i:-1).filter(i=>i>=0);
+    return{g,open,near,distFrom,route,reach,treasure:g.indexOf("treasure"),lairs:reach.filter(i=>g[i]==="lair")};
+  }
+
+  function walkOne(map,input,random,id,shared){
+    const level=Math.max(1,Math.round(input.level+(random()*3|0)-1)),hpMax=HP_BASE+level*HP_PER_LEVEL;
+    const stressLimit=STRESS_BASE+level,goal=JOY_BASE+Math.round(level/2);
+    let hp=hpMax,stress=input.comfort.entranceStress,joy=0,cell=0,outcome=null;
+    const visited=new Set([0]),fought=new Set(),steps=[{cell:0,event:"enter",hp,stress,joy}];
+    const pressure=level*10,toTreasure=map.treasure>=0?map.distFrom(map.treasure):null;
+    const lairPower=map.lairs.length?input.monsterPower/map.lairs.length:0;
+    const fight=(power,opponent)=>{
+      // ダメージはばらつきが大きい（たまに大けが）。弱い魔物でも運が悪いと倒れ、強い魔物でも運がよければ帰れる
+      const damage=Math.round(hpMax*power/Math.max(1,pressure)*DAMAGE*-Math.log(1-random()*0.999)*10)/10;
+      if(damage>=hp){hp=0;steps.push({cell,event:"fall",opponent,hp,stress,joy,damage});return false;}
+      hp=Math.round((hp-damage)*10)/10;joy+=Math.max(0.5,Math.min(JOY_WIN_MAX,damage/hpMax*25));shared.wins++;steps.push({cell,event:"win",opponent,hp,stress,joy,damage});return true;
+    };
+    for(let n=0;n<MAX_STEPS&&!outcome;n++){
+      // 次のマス：まだ見ていない所。宝がありそうなら6割は宝の方へ。なければ、まだ見ていない所まで引き返す
+      const fresh=map.near(cell).filter(i=>!visited.has(i));
+      let next;
+      if(fresh.length){
+        if(toTreasure&&shared.treasureLeft>0&&random()<0.6)next=fresh.reduce((a,b)=>toTreasure[b]<toTreasure[a]?b:a);
+        else next=fresh[Math.floor(random()*fresh.length)];
+      }else{
+        const dist=map.distFrom(cell),target=map.reach.filter(i=>!visited.has(i)).sort((a,b)=>dist[a]-dist[b])[0];
+        if(target===undefined){outcome=joy>=goal?"satisfied":"bored";break;}
+        if(!steps.some(s=>s.event==="deadEnd"&&s.cell===cell)){stress+=DEAD_END_STRESS;steps.push({cell,event:"deadEnd",hp,stress,joy});}
+        next=map.route(cell,target)[1];
+      }
+      cell=next;const first=!visited.has(cell);visited.add(cell);
+      stress+=input.comfort.stress[cell]??0;if(first)joy+=JOY_NEW_CELL;
+      const part=map.g[cell];
+      steps.push({cell,event:"walk",hp,stress,joy});
+      if(first&&part==="lair"&&!fought.has(cell)){fought.add(cell);if(!fight(lairPower,"lair")){outcome="defeated";break;}}
+      else if(first&&part==="boss"&&input.bossPower>0){if(!fight(input.bossPower*BOSS_MULTIPLIER,"boss")){outcome="defeated";break;}}
+      else if(first&&!map.lairs.length&&input.monsterPower>0&&["path","wide","torch"].includes(part)&&random()<AMBUSH_CHANCE){if(!fight(input.monsterPower/3,"ambush")){outcome="defeated";break;}}
+      else if(first&&part==="trap"){const damage=Math.round(hpMax*TRAP_DAMAGE*(0.5+random())*10)/10;if(damage>=hp){hp=0;steps.push({cell,event:"fall",opponent:"trap",hp,stress,joy,damage});outcome="defeated";break;}hp=Math.round((hp-damage)*10)/10;steps.push({cell,event:"trap",hp,stress,joy,damage});}
+      else if(first&&part==="treasure"){if(shared.treasureLeft>0&&random()<FIND_TREASURE){shared.treasureLeft--;joy+=JOY_TREASURE;steps.push({cell,event:"loot",hp,stress,joy});}else{stress+=EMPTY_CHEST_STRESS;steps.push({cell,event:"empty",hp,stress,joy});}}
+      if(hp<hpMax*PINCH)outcome="pinch";
+      else if(stress>=stressLimit)outcome="stressed";
+      else if(joy>=goal)outcome="satisfied";
+    }
+    outcome??=joy>=goal?"satisfied":"bored";
+    const loot=steps.some(s=>s.event==="loot");
+    return{id:`a${id}`,level,hpMax,stressLimit,goal,steps,outcome,loot,back:outcome==="defeated"?[]:map.route(cell,0).slice(1)};
+  }
+
+  // input: {rooms, cols, rows, comfort, visitors, level, monsterPower, bossPower, treasureStock, seed}
+  function run(input){
+    const map=grid(input),random=rng(typeof input.seed==="number"?input.seed:hashText(input.seed||"dungeon"));
+    const shared={treasureLeft:Math.max(0,input.treasureStock|0),wins:0},adventurers=[];
+    const visitors=Math.max(0,input.visitors|0);
+    for(let i=0;i<visitors;i++)adventurers.push(walkOne(map,input,random,i,shared));
+    const counts=Object.fromEntries(OUTCOMES.map(k=>[k,0]));adventurers.forEach(a=>counts[a.outcome]++);
+    const treasureTaken=Math.max(0,input.treasureStock|0)-shared.treasureLeft;
+    const avgStress=visitors?Math.round(adventurers.reduce((n,a)=>n+a.steps[a.steps.length-1].stress/a.stressLimit,0)/visitors*100):0;
+    return{adventurers,counts,visitors,treasureTaken,wins:shared.wins,avgStress};
+  }
+
+  // 満足度（0〜100）：生きて帰った人の気分の平均から、倒しすぎをひく
+  const MOOD={satisfied:100,pinch:80,bored:40,stressed:0};
+  function mood(counts){
+    const visitors=OUTCOMES.reduce((n,k)=>n+(counts[k]||0),0),alive=visitors-(counts.defeated||0);
+    if(!visitors)return{score:0,label:"―",cause:null};
+    const kill=(counts.defeated||0)/visitors;
+    let score=alive?Object.entries(MOOD).reduce((n,[k,v])=>n+v*(counts[k]||0),0)/alive:0;
+    if(kill>0.55)score-=(kill-0.55)*200;
+    score=Math.round(Math.max(0,Math.min(100,score)));
+    // 一番の原因（満足度を下げているもの）
+    const loss={defeated:kill>0.55?(kill-0.55)*200:0,stressed:alive?100*(counts.stressed||0)/alive:0,bored:alive?60*(counts.bored||0)/alive:0};
+    const cause=Object.entries(loss).sort((a,b)=>b[1]-a[1])[0];
+    const label=score>=70?"ちょうどいい":score>=45?"まあまあ":cause[0]==="defeated"?"こわすぎる":cause[0]==="stressed"?"ストレスが多い":"ものたりない";
+    return{score,label,cause:cause[1]>0?cause[0]:null};
+  }
+  // 巡回観察と「先月の様子」のために、帰り方の割合を保ったまま最大n人の足取りを小さく残す
+  // steps は [マス, できごと, 体力%, ストレス%]。できごと：enter / walk / win:相手 / fall:相手 / trap / loot / empty / deadEnd
+  const EVENTS=["enter","walk","win:lair","win:boss","win:ambush","fall:lair","fall:boss","fall:ambush","fall:trap","trap","loot","empty","deadEnd"];
+  function sample(result,n=8){
+    const list=result.adventurers;if(!list.length)return[];
+    const size=Math.min(n,list.length),groups=OUTCOMES.map(k=>list.filter(a=>a.outcome===k)).filter(g=>g.length);
+    // 最大剰余法で人数を割りふる（少ない帰り方も1人は残す）
+    const quota=groups.map(g=>({g,exact:g.length/list.length*size}));quota.forEach(q=>{q.take=Math.max(1,Math.floor(q.exact));});
+    let left=size-quota.reduce((n,q)=>n+q.take,0);
+    quota.slice().sort((a,b)=>(b.exact-Math.floor(b.exact))-(a.exact-Math.floor(a.exact))).forEach(q=>{if(left>0&&q.take<q.g.length){q.take++;left--;}});
+    while(left<0){const q=quota.filter(q=>q.take>1).sort((a,b)=>b.take-a.take)[0];if(!q)break;q.take--;left++;}
+    const picked=[];quota.forEach(q=>{for(let i=0;i<q.take;i++)picked.push(q.g[Math.floor(i*q.g.length/q.take)]);});
+    picked.sort((a,b)=>Number(a.id.slice(1))-Number(b.id.slice(1)));
+    return picked.map(a=>({level:a.level,outcome:a.outcome,loot:a.loot,steps:a.steps.map(st=>[st.cell,st.opponent?`${st.event}:${st.opponent}`:st.event,Math.round(st.hp/a.hpMax*100),Math.min(200,Math.round(st.stress/a.stressLimit*100))]),back:a.back}));
+  }
+  function validWalk(list){
+    const int=(v,max)=>Number.isSafeInteger(v)&&v>=0&&v<=max;
+    return Array.isArray(list)&&list.length<=8&&list.every(a=>a&&int(a.level,99)&&a.level>=1&&OUTCOMES.includes(a.outcome)&&typeof a.loot==="boolean"&&Array.isArray(a.steps)&&a.steps.length>=1&&a.steps.length<=MAX_STEPS*2+2&&a.steps.every(s=>Array.isArray(s)&&s.length===4&&int(s[0],N*N-1)&&EVENTS.includes(s[1])&&int(s[2],100)&&int(s[3],200))&&Array.isArray(a.back)&&a.back.length<=N*N&&a.back.every(c=>int(c,N*N-1)));
+  }
+  return{run,mood,sample,validWalk,OUTCOMES,LABELS,EVENTS,PINCH,hashText};
+});

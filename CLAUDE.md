@@ -9,12 +9,12 @@
 ## 守るべき制約
 
 - `index.html` のダブルクリックだけで動くことを維持する。ES modules、fetch前提のローカルデータ読み込み、ビルド必須の構成に無断移行しない。
-- classic script のグローバルを共有する構成。読み込み順は `company-core.js` → `company-storage.js` → `company-ui.js` → `ui-icons.js` → `game.js` → `experience.js` → `patrol-core.js` → `patrol-view.js` → `rooms-view.js` → `management.js`。`patrol-core.js`（巡回観察の計画、DOMなし）は月次の結果と同じ割合になるよう作る。依存を確認せず並べ替えない。
+- classic script のグローバルを共有する構成。読み込み順は `company-core.js` → `company-storage.js` → `dungeon-sim.js` → `company-ui.js` → `ui-icons.js` → `game.js` → `experience.js` → `patrol-core.js` → `patrol-view.js` → `rooms-view.js` → `management.js`。`dungeon-sim.js`（冒険者のシミュレーション、DOMなし）が月次の結果・予想・巡回観察の共通の元。`patrol-core.js`（DOMなし）は記録された足取りを再生用の時間の流れに直すだけ。依存を確認せず並べ替えない。
 - `company-core.js` と `company-storage.js` はDOMなしでもテストできる。純粋な経営判断はできる限りこちらへ寄せる。
 - 魔貨が通貨、魂はLvを持たず、品質（普通・銀・金・虹）ごとの在庫を持つ売却可能な持ち物。品質ごとに月替わりの為替レートがあり、計算は `company-core.js` の `soulRate` などに置く。魔族は採用・育成する社員、魔物は購入・配置する消耗品。両者を混同しない。
-- 主人公は称号を上げて魔王を目指す一匹の魔物。`state.lord`（魔力・称号・演出済み称号）が正本。魔力は魂を「取り込む」と増え、配下は店舗に任命中の社員1人=10（待機中の社員は数えない）、配置中の魔物1匹=1。満足度の「ちょうどいい」(70以上) は倒す割合25〜55%で、メーターの境目と `CompanyCore.sweetZone` を一致させる。称号は下がらない。各チャレンジの勝利条件に称号を含む。
+- 主人公は称号を上げて魔王を目指す一匹の魔物。`state.lord`（魔力・称号・演出済み称号）が正本。魔力は魂を「取り込む」と増え、配下は店舗に任命中の社員1人=10（待機中の社員は数えない）、配置中の魔物1匹=1。満足度は `DungeonSim.mood`（帰り方の割合：満足100・ピンチ80・ものたりない40・ストレス0の平均、倒す割合55%超で減点）。70以上が「ちょうどいい」。`CompanyCore.sweetZone`（25〜55%）は成績表の「活かさず殺さず」と赤字アドバイスだけに使う。称号は下がらない。各チャレンジの勝利条件に称号を含む。
 - ダンジョンの `awareness`（認知度0〜100）が来訪者に掛かり、満足度（倒す割合・宝の持ち帰り）が人気と口コミに効く。噂を流す（宣伝）は1店舗につき月1回。
-- ダンジョンの中は `d.rooms`（5×5のマス、入口は左上の0番に固定）。使える広さは `CompanyCore.roomArea`（横=3+広さ、たて=2+階数、最大5）。判定と効果は `CompanyCore.roomStats`（入口からボス部屋・宝部屋までつながらないと休業、魔物部屋・ワナ・道の長さ・分かれ道で強さ×0.9〜1.7、宝部屋がボスより手前なら持ち帰り0.4、既定は0.25）。既定の形 `defaultRooms` は倍率1.00で従来の強さと同じ。置く操作は `placeRoom`（ワナは素材5、月末確認中は不可）。巡回観察は `PatrolCore.customLayout` で同じマス目を歩く。画面は `rooms-view.js`。
+- ダンジョンの中は `d.rooms`（5×5のマス、入口は左上の0番に固定）。使える広さは `CompanyCore.roomArea`（横=3+広さ、たて=2+階数、最大5）。判定は `CompanyCore.roomStats`（入口からボス部屋・宝部屋までつながらないと休業）、居心地は `roomComfort`（パーツごとのストレス、たいまつと入口のまわりが明るく、くらいマスは+2、せまい入口は入る時+6・来訪者×0.9。`d.entranceWide` は `widenEntrance` で素材20）。置く操作は `placeRoom`（広い通路3・たいまつ2・ワナ5の素材、月末確認中は不可）。強さに倍率は掛けず、形の効果はすべて `DungeonSim.run` で冒険者が歩いた結果として出る（魔物は魔物部屋に分かれて待ち、魔物部屋がなければ通路で待ちぶせ）。月の魂＝倒れた人、宝の持ち帰り＝見つけた人。`d.lastWalk` に `DungeonSim.sample` の足取り（最大8人、帰り方の割合を保つ）を保存し、巡回観察で再生する。予想（`forecastBattle`・`forecastMonth`）は月の乱数を使わず、固定の種で同じ計算をする。画面は `rooms-view.js`。
 - 魔物購入では倉庫在庫が増えるだけ。配置はダンジョン詳細から明示操作する。
 - 新規ゲームのダンジョンは0。建設操作を開始したときだけマップで建設できる。
 - ボス、魔物、宝が揃わない店は通常営業できない。陸路でつながらない立地にも注意する。
@@ -25,7 +25,7 @@
 
 ## セーブ
 
-`management.js` の `SAVE_KEY` は `demon-ceo-management-v1`。キー名を不用意に変更しない。`CompanyStorage` の保存形式はversion 4だけを受け付け、状態検証後だけ読み込む。旧形式（1〜3）は読み替えず、`inspect` が `old` と判定して「新しく始めてください」と伝え、上書き前に一度だけ `<キー>-old` に残す。全項目は作成時にそろえる：新しいゲームは `initialState`（経営ロジック側の社員・主人公・魂・チャレンジは `CompanyCore.newCompany`）、ダンジョンは `newDungeon`。検証は全項目必須。保存するのは正本だけで、`d.bossState`（社員への参照）・`soulValue`・称号は `CompanyCore.derive`／`prepareCompany` が読み込み後と描画前に作り直す。
+`management.js` の `SAVE_KEY` は `demon-ceo-management-v1`。キー名を不用意に変更しない。`CompanyStorage` の保存形式はversion 5だけを受け付け、状態検証後だけ読み込む。旧形式（1〜4）は読み替えず、`inspect` が `old` と判定して「新しく始めてください」と伝え、上書き前に一度だけ `<キー>-old` に残す。全項目は作成時にそろえる：新しいゲームは `initialState`（経営ロジック側の社員・主人公・魂・チャレンジは `CompanyCore.newCompany`）、ダンジョンは `newDungeon`。検証は全項目必須。保存するのは正本だけで、`d.bossState`（社員への参照）・`soulValue`・称号は `CompanyCore.derive`／`prepareCompany` が読み込み後と描画前に作り直す。
 
 開発中（コンテスト応募まで）は旧セーブとの互換性を保たなくてよい（ユーザー指示）。データ構造は最適な形を優先し、形式を変えたら保存形式のversionを上げ、読めない旧セーブは状態を置き換えずに「新しく始めてください」と伝える。新しいフィールドは作成時の値（`initialState`／`newDungeon`／`newCompany`）・検証・テストまでセットで追加する（読み込み時に既定値を補わない）。破損セーブの読み込みで実行中の状態を置き換えない。自動／手動保存と、それぞれのバックアップを維持する。個人のセーブやテスト用ブラウザープロファイルをコミットしない。
 

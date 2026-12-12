@@ -1,16 +1,18 @@
 "use strict";
 
-// ダンジョンの中を作る画面。パーツ（通路・魔物部屋・ワナ・ボス部屋・宝部屋）をえらび、マスを押して置く。
-// 判定と効果は CompanyCore.roomStats / placeRoom（DOMなし）にあり、ここは表示と操作だけ。
+// ダンジョンの中を作る画面。パーツ（通路・広い通路・たいまつ・魔物部屋・ワナ・ボス部屋・宝部屋）をえらび、マスを押して置く。
+// 判定と居心地は CompanyCore.roomStats / roomComfort / placeRoom（DOMなし）、冒険者の動きは DungeonSim。ここは表示と操作だけ。
 const ROOM_TOOLS = [
   { id: "path", icon: "path" },
+  { id: "wide", icon: "wide" },
+  { id: "torch", icon: "torch" },
   { id: "lair", icon: "monster" },
   { id: "trap", icon: "trap" },
   { id: "boss", icon: "crown" },
   { id: "treasure", icon: "chest" },
   { id: "", icon: "eraser", name: "けす", hint: "マスを岩にもどす" },
 ];
-const ROOM_ICON = { entrance: "door", path: "path", lair: "monster", trap: "trap", boss: "crown", treasure: "chest" };
+const ROOM_ICON = { entrance: "door", path: "path", wide: "wide", torch: "torch", lair: "monster", trap: "trap", boss: "crown", treasure: "chest" };
 let roomsEditor = null;
 
 function roomToolInfo(tool) {
@@ -63,6 +65,9 @@ function roomsClick(e) {
     if (result.changed) { playSound(roomsEditor.tool === "" ? "pop" : "coin"); render(); }
     return;
   }
+  if (e.target.closest('[data-rooms="entrance"]')) {
+    const result = CompanyCore.widenEntrance(state, d.id); addLog(result.message); if (result.ok) playSound("coin"); render(); return;
+  }
   if (e.target.closest('[data-rooms="reset"]')) {
     if (!window.confirm("ダンジョンの中を最初の形にもどしますか？（ワナの素材はもどりません）")) return;
     const result = CompanyCore.resetRooms(state, d.id); addLog(result.message); render(); return;
@@ -72,13 +77,14 @@ function roomsClick(e) {
   }
 }
 
-// 予想の倒す割合から、次に何をすればよいかを一言で返す
+// 冒険者を歩かせた予想から、次に何をすればよいかを一言で返す
 function roomsAdvice(d, stats, f) {
   if (!stats.ok) return { tone: "bad", text: stats.problem + "。道は上下左右にとなりあったマスでつながります。" };
-  if (!totalGarrison(d)) return { tone: "info", text: "形はOK。魔物を置くと、この形の強さで戦います。" };
-  if (f.rate > CompanyCore.sweetZone.high) return { tone: "bad", text: "こわすぎ！ 魔物部屋かワナを減らすか、通路にかえて道を短くしよう。" };
-  if (f.rate < CompanyCore.sweetZone.low) return { tone: "warn", text: "ものたりない。魔物部屋やワナを足すか、分かれ道で迷わせよう。" };
-  if (!stats.treasureFirst) return { tone: "good", text: "ちょうどいい！ 宝部屋をボスより手前に置くと、持ち帰る人がふえて満足度が上がりやすい（宝は早くへる）。" };
+  if (!totalGarrison(d)) return { tone: "info", text: "形はOK。魔物を置くと、冒険者が歩いて戦います。" };
+  if (f.mood.cause === "defeated") return { tone: "bad", text: "こわすぎ！ 魔物部屋かワナを減らすか、奥に置こう。" };
+  if (f.mood.score < 70 && f.mood.cause === "stressed") return { tone: "warn", text: `ストレスで帰る人が多い。${stats.entranceWide ? "" : "入口を広げる・"}広い通路にかえる・たいまつで明るくしよう。` };
+  if (f.mood.score < 70 && f.mood.cause === "bored") return { tone: "warn", text: "ものたりない人が多い。魔物部屋を足すか、見る所（道）をふやそう。" };
+  if (f.mood.score < 70) return { tone: "warn", text: "もう少し。帰り方のバランスを見て直そう。" };
   return { tone: "good", text: "ちょうどいい！ 来月の様子を「のぞいてみる」で確かめよう。" };
 }
 
@@ -87,7 +93,7 @@ function renderRoomsEditor() {
   const root = document.getElementById("roomsModal");
   const d = state.dungeons.find((d) => d.id === roomsEditor.id);
   if (!root || !d) { if (root) root.hidden = true; roomsEditor = null; return; }
-  const grid = CompanyCore.roomsOf(d), stats = CompanyCore.roomStats(d), f = forecastBattle(d), N = CompanyCore.ROOM_GRID;
+  const grid = CompanyCore.roomsOf(d), stats = CompanyCore.roomStats(d), comfort = CompanyCore.roomComfort(d), f = forecastBattle(d), N = CompanyCore.ROOM_GRID;
   const locked = Boolean(state.outcome || state.settlement);
   const reach = new Set();
   // 入口からつながっているマス（表示用）
@@ -102,30 +108,31 @@ function renderRoomsEditor() {
     const x = i % N, y = Math.floor(i / N), usable = x < stats.cols && y < stats.rows;
     if (!usable) return `<button class="roomCell lockedCell" disabled aria-label="まだ掘れないマス（広げると使える）"></button>`;
     const name = part === "entrance" ? "入口" : part ? CompanyCore.roomParts[part].name : "岩";
-    const cut = part && !reach.has(i);
-    return `<button class="roomCell room-${part || "rock"}${cut ? " cutOff" : ""}" data-room-cell="${i}" ${locked || i === 0 ? "disabled" : ""} aria-label="${x + 1}列${y + 1}段：${name}${cut ? "（つながっていない）" : ""}">${part ? uiIcon(ROOM_ICON[part]) : ""}<span>${part ? name : ""}</span></button>`;
+    const cut = part && !reach.has(i), dark = part && i !== 0 && !comfort.lit[i];
+    return `<button class="roomCell room-${part || "rock"}${cut ? " cutOff" : ""}${dark ? " darkCell" : ""}" data-room-cell="${i}" ${locked || i === 0 ? "disabled" : ""} aria-label="${x + 1}列${y + 1}段：${name}${dark ? "（くらい）" : ""}${cut ? "（つながっていない）" : ""}">${part ? uiIcon(ROOM_ICON[part]) : ""}<span>${part ? name : ""}</span>${dark ? `<i class="darkMark">${uiIcon("moon")}</i>` : ""}</button>`;
   }).join("");
   const advice = roomsAdvice(d, stats, f);
-  const ratePct = Math.round(f.rate * 100);
+  const ready = stats.ok && totalGarrison(d);
   const facts = [
-    ["魔物の強さ", `×${stats.power.toFixed(2)}`],
-    ["倒す割合（予想）", stats.ok && totalGarrison(d) ? `${ratePct}%` : "―"],
+    ["予想満足度", ready ? `${f.satisfaction}（${f.mood.label}）` : "―"],
+    ["1マスのストレス", stats.ok ? stats.stressPerStep.toFixed(1) : "―"],
+    ["くらいマス", `${stats.dark}`],
+    ["入口", stats.entranceWide ? "広い" : "せまい"],
     ["ボスまで", stats.bossDist >= 0 ? `${stats.bossDist}マス` : "―"],
-    ["宝の持ち帰り", stats.ok ? (stats.treasureFirst ? "多め" : "ふつう") : "―"],
     ["魔物部屋・ワナ", `${stats.lairs}・${stats.traps}`],
-    ["分かれ道", `${stats.branches}`],
   ].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join("");
   document.getElementById("roomsBody").innerHTML = `
-    <p class="roomsLead">パーツをえらんで、マスを押して置こう。入口からボス部屋と宝部屋まで、道をつなげると営業できます。</p>
+    <p class="roomsLead">パーツをえらんで、マスを押して置こう。入口からボス部屋と宝部屋まで道をつなげると営業できます。せまい道・くらい道（🌙）は冒険者のストレスになります。</p>
     ${locked ? '<p class="roomsAdvice warn">月末の確認中は変えられません。</p>' : ""}
     <div class="roomTools" role="toolbar" aria-label="置くパーツ">${tools}</div>
     <div class="roomsMain">
       <div class="roomGrid" style="--room-cols:${N}">${cells}</div>
       <div class="roomsSide">
         <p class="roomsAdvice ${advice.tone}">${advice.text}</p>
+        ${ready ? outcomeBarHTML(f.counts) : ""}
         <div class="roomFacts">${facts}</div>
         <p class="hint">広さ ${stats.cols}×${stats.rows}マス。店を広げる・階を増やすと、使えるマスが増えます。素材 ${state.material}</p>
-        <div class="actionRow"><button data-rooms="peek" ${stats.ok && totalGarrison(d) ? "" : "disabled"}>${uiIcon("castle")}のぞいてみる</button><button class="quietAction" data-rooms="reset" ${locked ? "disabled" : ""}>最初の形にもどす</button></div>
+        <div class="actionRow"><button data-rooms="peek" ${stats.ok && totalGarrison(d) ? "" : "disabled"}>${uiIcon("castle")}のぞいてみる</button>${stats.entranceWide ? "" : `<button data-rooms="entrance" ${locked || state.material < CompanyCore.ENTRANCE_COST ? "disabled" : ""}>${uiIcon("door")}入口を広げる 素材${CompanyCore.ENTRANCE_COST}</button>`}<button class="quietAction" data-rooms="reset" ${locked ? "disabled" : ""}>最初の形にもどす</button></div>
       </div>
     </div>`;
 }
