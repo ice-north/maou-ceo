@@ -118,12 +118,12 @@ const assert = require('node:assert/strict');
         }
         if(month===4){
           const second=await visibleSite();assert.ok(second,'Second visible site');
-          const missing=await ev('Math.max(0,110+CompanyCore.TEMPLATE_COST-state.material)');
-          if(missing){await click('#resourceShop');await set('#materialQuantity',missing);await click('[data-company="materials"]');await click('#closeCompanyModal');}
+          // 建てる素材と、中を作る「おてほん」の素材をそろえておく（足りなければ魂を売ってお金を作る）
+          const topUp=async need=>{const missing=await ev(n=>Math.max(0,n-state.material),need);if(!missing)return;if(await ev(n=>state.maka<n*2,missing)){await sellAll();if(await ev('!document.getElementById("companyModal").hidden'))await click('#closeCompanyModal');}await click('#resourceShop');await set('#materialQuantity',await ev(n=>Math.min(n,Math.floor(state.maka/2)),missing));await click('[data-company="materials"]');await click('#closeCompanyModal');};
           // 地図によっては建てられない候補もあるので、次の候補も試す
-          for(let k=0;k<6&&await ev('state.dungeons.length')<2;k++){const spot=k?await visibleSite(k):second;if(!spot)break;await openBuild();if(!await ev('state.build.armed'))await click('#startBuildBtn');await worldClick(spot);}
+          for(let k=0;k<6&&await ev('state.dungeons.length')<2;k++){const spot=k?await visibleSite(k):second;if(!spot)break;await topUp(await ev(p=>buildCostAt(p.x,p.y)+CompanyCore.TEMPLATE_COST,spot));await openBuild();if(!await ev('state.build.armed'))await click('#startBuildBtn');await worldClick(spot);}
           assert.equal(await ev('state.dungeons.length'),2);if(await ev('state.build.armed'))await click('#cancelBuild');await click('#closeDetailBtn');
-          const secondBossTarget=await ev('state.dungeons[1].id');await click('#companyAdminBtn');await click('[data-admin="hire"]');const employee=await ev('state.people.at(-1).id');await set('[data-assignment="'+employee+'"]',secondBossTarget+'|boss');await click('[data-admin="assign"][data-id="'+employee+'"]');await click('[data-admin="close"]');
+          const secondBossTarget=await ev('state.dungeons[1].id');const staff=await ev('state.people.length');if(await ev('state.maka<CompanyCore.candidates[0]?.cost??0'))await sellAll();if(await ev('!document.getElementById("companyModal").hidden'))await click('#closeCompanyModal');await click('#companyAdminBtn');await click('[data-admin="hire"]');assert.equal(await ev('state.people.length'),staff+1,'hire a new boss');const employee=await ev('state.people.at(-1).id');await set('[data-assignment="'+employee+'"]',secondBossTarget+'|boss');await click('[data-admin="assign"][data-id="'+employee+'"]');await click('[data-admin="close"]');
           await ev(id=>{state.selected={type:'dungeon',id};render();},secondBossTarget);await click('[data-manage="rooms"]');await digTemplate();await click('#closeDetailBtn');
         }
         const ids=await ev('state.dungeons.map(d=>d.id)');
