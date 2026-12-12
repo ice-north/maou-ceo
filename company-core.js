@@ -4,12 +4,44 @@
   const scenarios={starter:{id:"starter",name:"はじめての経営",months:12,stores:2,profit:1,research:0},growth:{id:"growth",name:"３店舗チェーン",months:18,stores:3,profit:300,research:2},master:{id:"master",name:"魔界の名店",months:24,stores:4,profit:800,research:3}};
   const monsterRoles={slime:"安い費用で数をそろえやすい基本の魔物",bat:"かく乱：編成にいる割合に応じて人間の警戒上昇を抑える",snake:"精鋭狙い：予想Lv７以上の冒険者に戦力1.4倍",zombie:"粘り強い：編成にいる割合に応じて魔物の消耗を最大35%軽減",skeleton:"連携防衛：16匹以上の配置で戦力1.25倍"};
   const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
+  // Souls have no level: each quality is one stock with its own floating exchange rate.
+  const soulTypes=[{id:"normal",quality:"普通",base:2.5,swing:0.12},{id:"silver",quality:"銀",base:7,swing:0.18},{id:"gold",quality:"金",base:30,swing:0.25},{id:"rainbow",quality:"虹",base:250,swing:0.35}];
+  const legacySoulWeight={"普通":1,"銀":2,"金":4,"虹":10};
+  function hash01(a,b,c){let h=Math.imul(a|0,374761393)^Math.imul(b|0,668265263)^Math.imul(c|0,1274126177);h=Math.imul(h^(h>>>13),1274126177);h^=h>>>16;return(h>>>0)/4294967296;}
+  function soulType(id){return soulTypes.find(t=>t.id===id)||null;}
+  function soulRate(seed,month,id){const index=soulTypes.findIndex(t=>t.id===id);if(index<0)return 0;const t=soulTypes[index],wave=0.55*Math.sin(month*(0.9+index*0.37)+(seed%997)*0.013+index*1.9)+0.45*(hash01(seed,month,index+1)*2-1);return Math.round(t.base*(1+t.swing*wave)*10)/10;}
+  function soulRates(seed,month){return Object.fromEntries(soulTypes.map(t=>[t.id,soulRate(seed,month,t.id)]));}
+  function soulChances(level){const n=Math.max(0,level-2),rainbow=Math.min(0.1,0.003*n),gold=Math.min(0.3,0.015*n),silver=Math.min(0.45,0.04*n);return{rainbow,gold,silver,normal:1-rainbow-gold-silver};}
+  function rollSoul(level,random){const c=soulChances(level),x=random();return x<c.rainbow?"rainbow":x<c.rainbow+c.gold?"gold":x<c.rainbow+c.gold+c.silver?"silver":"normal";}
+  function saleCash(count,rate){return Math.floor(count*rate+1e-9);}
+  function soulValue(lots){return Math.round((lots||[]).reduce((sum,lot)=>sum+lot.count*(soulType(lot.id)?.base||0),0));}
+  function canonicalSouls(lots){return Array.isArray(lots)&&lots.length===soulTypes.length&&lots.every((lot,i)=>lot.id===soulTypes[i].id&&lot.quality===soulTypes[i].quality&&lot.level===undefined);}
+  function normalizeSouls(s){
+    if(canonicalSouls(s.soulLots))return;
+    const stock=soulTypes.map(t=>({id:t.id,quality:t.quality,count:0}));
+    for(const lot of s.soulLots||[]){
+      const index=soulTypes.findIndex(t=>t.id===lot.id||t.quality===lot.quality);if(index<0)continue;
+      // Legacy lots were worth level x quality weight; keep at least that standard value.
+      stock[index].count+=lot.level===undefined?lot.count:Math.ceil(lot.count*lot.level*legacySoulWeight[lot.quality]/soulTypes[index].base);
+    }
+    s.soulLots=stock;s.saleDraft={};
+  }
+  function validSouls(lots){
+    const n=v=>Number.isSafeInteger(v)&&v>=0&&v<=1e9;
+    if(!Array.isArray(lots)||lots.length>10000)return false;
+    const seen=new Set();
+    return lots.every(lot=>{
+      if(!lot||!n(lot.count))return false;
+      if(lot.level!==undefined)return typeof lot.id==="string"&&lot.id.length<=500&&!/[<>]/.test(lot.id)&&Object.hasOwn(legacySoulWeight,lot.quality)&&Number.isSafeInteger(lot.level)&&lot.level>=1&&lot.level<=1e9;
+      const t=soulType(lot.id);if(!t||t.quality!==lot.quality||seen.has(lot.id))return false;seen.add(lot.id);return true;
+    });
+  }
   const locked=s=>Boolean(s.outcome||s.settlement);
   const person=(s,id)=>s.people?.find(p=>p.id===id);
   function makePerson(s,spec){s.nextId??=1;return{id:`person-${s.nextId++}`,name:spec.name,race:spec.race||"魔族",level:spec.level||1,xp:spec.xp||0,injury:spec.injury||0,absence:spec.absence||0,wage:spec.wage||1};}
   function assignment(s,id){for(const d of s.dungeons)for(const role of ["boss","subBoss","manager"])if(d[role+"Id"]===id)return{dungeon:d,role};return null;}
   function normalize(s){
-    s.nextId??=1;s.scenarioId??="starter";s.scenarioProfitStart??=0;
+    s.nextId??=1;normalizeSouls(s);s.scenarioId??="starter";s.scenarioProfitStart??=0;
     if(!s.people){s.people=[];for(const role of ["manager","boss"])for(let i=0;i<(s.subordinates?.[role]||0);i++)s.people.push(makePerson(s,{name:role==="manager"?"ミラ":"副将",race:role==="manager"?"獣人族":"鬼族"}));s.subordinates={manager:0,boss:0};}
     for(const d of s.dungeons){
       if(d.bossId===undefined){let p=s.people.find(p=>!assignment(s,p.id));if(!p){p=makePerson(s,{...d.bossState,name:d.bossState?.name||"モル",race:"鬼族"});s.people.push(p);}else if(d.bossState){if(d.bossState.level>p.level){p.level=d.bossState.level;p.xp=d.bossState.xp;}p.injury=Math.max(p.injury,d.bossState.injury||0);p.absence=Math.max(p.absence,d.bossState.absence||0);}d.bossId=p.id;}
@@ -54,11 +86,12 @@
     const n=v=>Number.isSafeInteger(v)&&v>=0&&v<=1e9;
     if(s.scenarioId!==undefined&&!scenarios[s.scenarioId])return false;
     if(s.scenarioProfitStart!==undefined&&!Number.isFinite(s.scenarioProfitStart))return false;
+    if(s.soulLots!==undefined&&!validSouls(s.soulLots))return false;
     if(s.people===undefined)return true;
     if(!Array.isArray(s.people)||s.people.length>500||!s.people.every(p=>typeof p.id==="string"&&/^person-\d+$/.test(p.id)&&typeof p.name==="string"&&p.name.length<=50&&!/[<>"&]/.test(p.name)&&typeof p.race==="string"&&!/[<>"&]/.test(p.race)&&n(p.level)&&p.level>=1&&n(p.xp)&&n(p.injury)&&n(p.absence)&&n(p.wage)))return false;
     const ids=new Set(s.people.map(p=>p.id)),used=new Set();if(ids.size!==s.people.length)return false;
     for(const d of s.dungeons)for(const r of ["boss","subBoss","manager"]){const id=d[r+"Id"];if(id!==null&&id!==undefined){if(!ids.has(id)||used.has(id))return false;used.add(id);}}
     return [...s.dungeons,...s.mines].every(d=>d.investedMaterials===undefined||n(d.investedMaterials));
   }
-  return{candidates,scenarios,monsterRoles,normalize,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
+  return{soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,normalizeSouls,validSouls,candidates,scenarios,monsterRoles,normalize,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
 });

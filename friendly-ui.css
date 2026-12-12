@@ -210,3 +210,10 @@ summary { cursor:pointer; min-height:32px; font-size:14px; font-weight:700; }
   .companyDialog { padding:12px; }
   .marketRow { gap:6px; grid-template-columns:minmax(0,1fr) 64px auto; }
 }
+.soulRateBoard { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin:4px 0 6px; }
+.soulRate { display:grid; gap:2px; padding:8px; border:1px solid #b6cbbf; border-left-width:5px; border-radius:6px; background:#fff; min-width:0; }
+.soulRate span, .soulRate small { color:#4e665b; font-size:12px; }
+.soulRate strong { font-size:15px; overflow-wrap:anywhere; }
+.soul-normal { border-left-color:#9aa59f; } .soul-silver { border-left-color:#7f97b2; } .soul-gold { border-left-color:#c99a2e; } .soul-rainbow { border-left-color:#b45fc4; }
+.rateUp { color:#1f7a45; } .rateDown { color:#b3402f; } .rateFlat { color:#4e665b; }
+@media(max-width:700px) { .soulRateBoard { grid-template-columns:repeat(2,minmax(0,1fr)); } }

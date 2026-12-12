@@ -1,7 +1,6 @@
 "use strict";
 
 const SAVE_KEY = "demon-ceo-management-v1";
-const QUALITY = { "普通": 1, "銀": 2, "金": 4, "虹": 10 };
 
 function prepareCompany() {
   state.cumulativeProfit ??= 0;
@@ -29,10 +28,17 @@ function prepareCompany() {
   CompanyCore.normalize(state);
 }
 
-function marketRate() { return Number((0.95 + Math.sin((state.settlement?.month ?? state.turn) * 1.7 + state.seed) * 0.25).toFixed(2)); }
-function soulPrice(lot) { return Math.max(1, Math.round(lot.level * QUALITY[lot.quality] * marketRate())); }
-function syncSouls() {
-  state.soulValue = state.soulLots.reduce((n, lot) => n + lot.count * lot.level * QUALITY[lot.quality], 0);
+function soulMonth() { return state.settlement?.month ?? state.turn; }
+function soulPrice(lot, month = soulMonth()) { return CompanyCore.soulRate(state.seed, month, lot.id); }
+function lotCash(lot, count) { return CompanyCore.saleCash(count, soulPrice(lot)); }
+function unsoldSoulCash() { return state.soulLots.reduce((sum, lot) => sum + lotCash(lot, lot.count), 0); }
+function syncSouls() { state.soulValue = CompanyCore.soulValue(state.soulLots); }
+function rateTrend(lot) {
+  const now = soulPrice(lot), before = soulPrice(lot, soulMonth() - 1);
+  return now > before ? `<b class="rateUp">▲${(now - before).toFixed(1)}</b>` : now < before ? `<b class="rateDown">▼${(before - now).toFixed(1)}</b>` : `<b class="rateFlat">→0.0</b>`;
+}
+function soulRateBoardHTML() {
+  return `<div class="soulRateBoard" aria-label="今月の魂のレート">${state.soulLots.map(lot => `<div class="soulRate soul-${lot.id}"><span>${lot.quality}の魂</span><strong>1魂＝${soulPrice(lot).toFixed(1)}魔貨</strong>${rateTrend(lot)}<small>手持ち ${lot.count}個</small></div>`).join("")}</div><p class="hint">レートは月ごとに変わります。▲▼は先月とのちがい。合計の端数は切り捨てです。</p>`;
 }
 function integerInput(id) {
   const value = Number(document.getElementById(id)?.value);
@@ -86,7 +92,7 @@ function validCompany(s) {
   const facility = d => point(d) && text(d.id) && text(d.name) && TERRAIN[d.terrain];
   if (!list(s.dungeons,d => facility(d) && integer(d.size,1,5) && integer(d.floors,1,5) && counts(d.garrison) && d.staff && typeof d.staff.boss === "boolean" && typeof d.staff.manager === "boolean" && TREASURES.some(t => t.id === d.treasure) && number(d.rating,1,5) && number(d.threat,0,100) && d.last && Object.entries(d.last).every(([k,v]) => k === "reason" ? text(v) : number(v,-1e9)) && (d.treasureStock === undefined || integer(d.treasureStock)) && (d.integrity === undefined || integer(d.integrity,0,3)) && (d.retreat === undefined || ["safe","hold"].includes(d.retreat)) && (!d.bossState || text(d.bossState.name) && integer(d.bossState.level,1) && integer(d.bossState.xp) && integer(d.bossState.injury) && integer(d.bossState.absence)))) return false;
   if (!list(s.mines,m => facility(m) && integer(m.yield) && integer(m.total))) return false;
-  if (!list(s.log,text,100) || !list(s.soulLots || [],l => text(l.id) && Object.hasOwn(QUALITY,l.quality) && integer(l.level,1) && integer(l.count))) return false;
+  if (!list(s.log,text,100) || !CompanyCore.validSouls(s.soulLots || [])) return false;
   if (!list(s.monthReport || [],r => text(r.name) && Object.entries(r).every(([k,v]) => ["name","reason"].includes(k) ? text(v) : number(v,-1e9)))) return false;
   if (s.settlement && (!integer(s.settlement.month,1,CompanyCore.scenario(s).months) || s.turn !== s.settlement.month + 1)) return false;
   if (s.tutorial && !Object.values(s.tutorial).every(v => typeof v === "boolean")) return false;
@@ -102,7 +108,7 @@ function tradeSoul(lotId, count) {
   if (state.outcome || !Number.isSafeInteger(count) || count < 1) return false;
   const lot = state.soulLots.find(l => l.id === lotId);
   if (!lot || count > lot.count) return false;
-  const cash = count * soulPrice(lot);
+  const cash = lotCash(lot, count);
   lot.count -= count;
   state.saleDraft[lotId]=0;
   const payment = Math.min(cash, state.debt);
@@ -118,7 +124,7 @@ function tradeSoul(lotId, count) {
 function finishSettlement() {
   if (!state.settlement || state.outcome) return;
   const afterPayment = Math.max(0,state.debt-state.maka);
-  const soulCash = state.soulLots.reduce((sum,lot)=>sum+lot.count*soulPrice(lot),0);
+  const soulCash = unsoldSoulCash();
   if (soulCash > 0 && afterPayment > 0 && (afterPayment >= 40 || state.settlement.month === CompanyCore.scenario(state).months)) {
     state.marketOpen = true; state.reportOpen = false;
     addLog("まだ売れる魂があるよ。先に売って、あと払いを減らそう。");
@@ -235,7 +241,7 @@ function companyCashReport() {
 
 function cashReportHTML() {
   const cash=state.settlement?companyCashReport():state.lastCashReport||companyCashReport();
-  const unsold=state.soulLots.reduce((sum,lot)=>sum+lot.count*soulPrice(lot),0);
+  const unsold=unsoldSoulCash();
   return `<section class="cashReport"><h3>会社全体の魔貨の増減</h3><div class="moneyResult ${cash.change<0?"loss":"gain"}"><span>手元のお金の増減</span><strong>${signedNumber(cash.change)}魔貨</strong></div><div class="cashBreakdown"><span>月はじめ <b>${cash.opening}魔貨</b></span><span>魂を売ったお金 <b>＋${cash.income}魔貨</b></span><span>買い物・運営・支払い <b>−${cash.spent}魔貨</b></span><span>${state.settlement?"いま":"月おわり"} <b>${cash.closing}魔貨</b></span></div><p>売っていない魂：今のねだんで${unsold}魔貨分。営業が黒字でも、魂を売るまではお金が増えません。</p></section>`;
 }
 
@@ -244,8 +250,9 @@ function shortfallSalePlan() {
   const plan=[];
   for(const lot of state.soulLots.filter(l=>l.count>0).slice().sort((a,b)=>soulPrice(a)-soulPrice(b))) {
     if(!remaining)break;
-    const count=Math.min(lot.count,Math.ceil(remaining/soulPrice(lot)));
-    plan.push({id:lot.id,count});remaining=Math.max(0,remaining-count*soulPrice(lot));
+    let count=Math.min(lot.count,Math.ceil(remaining/soulPrice(lot)));
+    while(count<lot.count&&lotCash(lot,count)<remaining)count++;
+    plan.push({id:lot.id,count});remaining=Math.max(0,remaining-lotCash(lot,count));
   }
   return {plan,remaining};
 }
@@ -269,7 +276,7 @@ function updateSalePreview() {
     const lot=state.soulLots.find(l=>l.id===selected.id);
     const valid=lot&&Number.isSafeInteger(selected.count)&&selected.count>=0&&selected.count<=lot.count;
     invalid ||= !valid;
-    if(valid){count+=selected.count;cash+=selected.count*soulPrice(lot);}
+    if(valid){count+=selected.count;cash+=lotCash(lot,selected.count);}
     const button=document.querySelector(`[data-sell-lot="${selected.id}"]`);
     if(button)button.disabled=Boolean(state.outcome)||!valid||!selected.count;
   }
@@ -403,14 +410,13 @@ function operatingMonth(d, random) {
   const paid = Math.min(state.maka, upkeep);
   state.maka -= paid; state.debt += upkeep - paid;
   let revenue = 0;
+  // Stronger adventurers leave silver, gold and rainbow souls more often.
   for (let i = 0; i < killed; i++) {
-    const r = random();
-    const quality = r < 0.005 ? "虹" : r < 0.04 ? "金" : r < 0.2 ? "銀" : "普通";
-    const value = level * QUALITY[quality];
-    let lot = state.soulLots.find((s) => s.level === level && s.quality === quality);
-    if (!lot) { lot = { id: `soul-${state.nextId++}`, quality, level, count: 0 }; state.soulLots.push(lot); }
-    lot.count++; revenue += value;
+    const id = CompanyCore.rollSoul(level, random);
+    const lot = state.soulLots.find((s) => s.id === id);
+    lot.count++; revenue += CompanyCore.soulType(lot.id).base;
   }
+  revenue = Math.round(revenue);
   if (visitors) d.rating = clamp(d.rating + (killRate > 0.72 ? -0.5 : killRate < 0.12 ? -0.2 : 0.12), 1, 5);
   if (!garrison) reason.push("魔物未配置で休業");
   if (!hasBoss) reason.push("ボスが不在で休業。社員名簿から任命しよう");
@@ -497,14 +503,14 @@ function renderManagement() {
   els.researchPanel.querySelectorAll("button").forEach((button) => { if (!state.tutorial.traded || state.outcome || state.settlement) button.disabled = true; });
   const modal = document.getElementById("companyModal");
   modal.hidden = !state.marketOpen && !state.reportOpen && !state.resourcesOpen;
-  document.getElementById("companyModalTitle").textContent = state.resourcesOpen ? "素材のお店・お助け便" : state.marketOpen ? `魂のお店 / 今日のねだん ${marketRate()}倍` : `${state.turn - 1}か月目のけっか`;
+  document.getElementById("companyModalTitle").textContent = state.resourcesOpen ? "素材のお店・お助け便" : state.marketOpen ? `魂の両替所 / ${soulMonth()}か月目のレート` : `${state.turn - 1}か月目のけっか`;
   const body = document.getElementById("companyModalBody");
   if (state.resourcesOpen) {
     body.innerHTML = `<p>素材１個＝１魔貨 / お金 ${state.maka}魔貨 / 素材 ${state.material}個</p><label>買う数 <input id="materialQuantity" type="number" min="1" max="999" value="20"></label><button data-company="materials" ${state.settlement || state.outcome ? "disabled" : ""}>素材を買う</button><p>素材が32個未満で、工場がまだないときは、１回だけお助け便を頼めます。</p><button data-company="rescue" ${state.rescueUsed || state.mines.length || state.material >= 32 || state.settlement || state.outcome ? "disabled" : ""}>お助け便：素材50個・スライム５匹</button>${state.soulValue ? '<button data-company="market">魂を売ってお金にする</button>' : ""}`;
   } else if (state.marketOpen) {
     const shortage=Math.max(0,state.debt-state.maka);
-    body.innerHTML = `<p>手元 ${state.maka}魔貨 / あと払い ${state.debt}魔貨 / 支払いの不足 ${shortage}魔貨</p><button data-company="planShortfall" ${!shortage||!state.soulValue||state.outcome?"disabled":""}>不足分の売却数を入れる</button><p class="hint">安い魂から１個ずつ選びます。数を変えてから売ることもできます。</p>` +
-      (state.soulLots.filter((l) => l.count > 0).map((lot) => `<div class="marketRow"><span>${lot.quality}の魂Lv${lot.level} ×${lot.count}<br>単価 ${soulPrice(lot)}魔貨</span><input aria-label="売却数量" id="sell-${lot.id}" data-sale-lot="${lot.id}" type="number" min="0" max="${lot.count}" value="${Math.min(lot.count,state.saleDraft[lot.id]??1)}"><button data-sell-lot="${lot.id}">売却</button></div>`).join("") || "<p>魂はまだありません。</p>") + '<p id="saleSelectionSummary" aria-live="polite"></p><button data-company="sellSelected">選んだ分を売る</button>';
+    body.innerHTML = soulRateBoardHTML() + `<p>手元 ${state.maka}魔貨 / あと払い ${state.debt}魔貨 / 支払いの不足 ${shortage}魔貨</p><button data-company="planShortfall" ${!shortage||!state.soulValue||state.outcome?"disabled":""}>不足分の売却数を入れる</button><p class="hint">安い魂から１個ずつ選びます。数を変えてから売ることもできます。</p>` +
+      (state.soulLots.filter((l) => l.count > 0).map((lot) => `<div class="marketRow"><span>${lot.quality}の魂 ×${lot.count}<br>いま 1魂＝${soulPrice(lot).toFixed(1)}魔貨</span><input aria-label="売却数量" id="sell-${lot.id}" data-sale-lot="${lot.id}" type="number" min="0" max="${lot.count}" value="${Math.min(lot.count,state.saleDraft[lot.id]??1)}"><button data-sell-lot="${lot.id}">売却</button></div>`).join("") || "<p>魂はまだありません。</p>") + '<p id="saleSelectionSummary" aria-live="polite"></p><button data-company="sellSelected">選んだ分を売る</button>';
     updateSalePreview();
   } else body.innerHTML = state.monthReport.map((d) => `<section class="reportEntry"><h3>${d.name}</h3><div class="resultFlow"><span>来た人 <b>${d.visitors}人</b></span><span>倒した人 <b>${d.souls}人</b></span><span>帰った人 <b>${d.escaped}人</b></span></div><div class="moneyResult ${d.profit < 0 ? "loss" : "gain"}"><span>今月のもうけ</span><strong>${d.profit > 0 ? "+" : ""}${d.profit}</strong></div><p>魔物が${d.monsterLoss}匹減り、宝が${d.treasureLoss}個持ち帰られました。</p><p>${d.reason}</p><details><summary>くわしい数字</summary><p>魂のねうち ${d.revenue} − かかった費用 ${d.cost} = もうけ ${d.profit}（利益率 ${d.margin}%）</p><p>冒険者の平均 Lv${d.avgLevel}</p></details></section>`).join("") || "<p>営業したダンジョンはありません。</p>";
   if (state.settlement) {
