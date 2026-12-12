@@ -4,15 +4,15 @@
   // 冒険者は体力・ストレス・楽しさを持ち、まだ見ていない所と宝を目ざして進む。
   //   満足（楽しさが目標に届いた）・ピンチ（体力3割未満）・ストレス（限界）・ものたりない（見る所がない）で帰り、体力が0になると倒れる。
   // 方眼紙の大きさ（CompanyCore.GRID_W×GRID_H と同じ）。1人が歩く最大の歩数
-  const W=12,H=9,CELLS=W*H,MAX_STEPS=200;
+  const W=50,H=50,CELLS=W*H,MAX_STEPS=800;
   const HP_BASE=20,HP_PER_LEVEL=6,PINCH=0.3;
   const STRESS_BASE=26,JOY_BASE=10;
-  const DAMAGE=1.4,BOSS_MULTIPLIER=3,AMBUSH_CHANCE=0.35,TRAP_DAMAGE=0.12,FIND_TREASURE=0.6;
+  const DAMAGE=1.4,BOSS_MULTIPLIER=3,AMBUSH_CHANCE=0.1,TRAP_DAMAGE=0.12,FIND_TREASURE=0.6;
   // ミミック：冒険者の力の6割の強さでおそいかかる。だまされるとストレス
   const MIMIC_POWER=0.6,MIMIC_STRESS=8;
   // 戦いの楽しさは手ごたえ（受けたダメージ）しだい。楽勝だとあまり楽しくない
   // 新しいマスを見る楽しさ：広い部屋は少し、細い通路はほんの少し
-  const JOY_NEW_PATH=0.2,JOY_NEW_ROOM=0.5,JOY_WIN_MAX=5,DEAD_END_STRESS=2,EMPTY_CHEST_STRESS=3;
+  const JOY_NEW_PATH=0.06,JOY_NEW_ROOM=0.15,JOY_WIN_MAX=5,DEAD_END_STRESS=2,EMPTY_CHEST_STRESS=3;
   const OUTCOMES=["satisfied","pinch","stressed","bored","defeated"];
   const LABELS={satisfied:"満足して帰った",pinch:"ピンチで逃げ帰った",stressed:"ストレスで帰った",bored:"ものたりなくて帰った",defeated:"倒れた（魂になった）"};
 
@@ -22,12 +22,18 @@
   function grid(input){
     const g=input.rooms,cols=input.cols,rows=input.rows;
     const open=i=>i>=0&&i<CELLS&&i%W<cols&&Math.floor(i/W)<rows&&g[i]!=="";
-    const near=i=>[i%W>0?i-1:-1,i%W<W-1?i+1:-1,i-W,i+W].filter(open);
+    // となりのマス（上下左右）を先に作っておく。50×50でも速く歩けるように
+    const nb=Array.from({length:CELLS},(_,i)=>open(i)?[i%W>0?i-1:-1,i%W<W-1?i+1:-1,i-W,i+W].filter(open):[]);
+    const near=i=>nb[i];
     // 道のり（from から各マスまで）
-    const distFrom=from=>{const dist=Array(CELLS).fill(-1),q=[from];dist[from]=0;for(let k=0;k<q.length;k++)for(const n of near(q[k]))if(dist[n]<0){dist[n]=dist[q[k]]+1;q.push(n);}return dist;};
-    const route=(from,to)=>{const prev=new Map([[from,-1]]),q=[from];for(let k=0;k<q.length;k++)for(const n of near(q[k]))if(!prev.has(n)){prev.set(n,q[k]);q.push(n);}if(!prev.has(to))return[];const p=[];for(let i=to;i>=0;i=prev.get(i))p.unshift(i);return p;};
-    const entrance=g.indexOf("entrance"),reach=distFrom(entrance).map((v,i)=>v>=0?i:-1).filter(i=>i>=0);
-    return{g,open,near,distFrom,route,reach,entrance,treasure:reach.includes(g.indexOf("treasure"))?g.indexOf("treasure"):-1,lairs:reach.filter(i=>g[i]==="lair")};
+    const distFrom=from=>{const dist=new Int32Array(CELLS).fill(-1);if(from<0)return dist;const q=[from];dist[from]=0;for(let k=0;k<q.length;k++)for(const n of nb[q[k]])if(dist[n]<0){dist[n]=dist[q[k]]+1;q.push(n);}return dist;};
+    // from から、条件に合う一番近いマスまでの道（from は入れない）。なければ null
+    const pathTo=(from,goal)=>{const prev=new Int32Array(CELLS).fill(-2),q=[from];prev[from]=-1;
+      for(let k=0;k<q.length;k++){const c=q[k];if(c!==from&&goal(c)){const p=[];for(let i=c;i!==from;i=prev[i])p.push(i);return p.reverse();}for(const n of nb[c])if(prev[n]===-2){prev[n]=c;q.push(n);}}return null;};
+    const route=(from,to)=>from===to?[from]:(()=>{const p=pathTo(from,c=>c===to);return p?[from,...p]:[];})();
+    const entrance=g.indexOf("entrance"),fromEntrance=distFrom(entrance),reach=[];for(let i=0;i<CELLS;i++)if(fromEntrance[i]>=0)reach.push(i);
+    const t=g.indexOf("treasure"),treasure=t>=0&&fromEntrance[t]>=0?t:-1;
+    return{g,open,near,distFrom,pathTo,route,reach,entrance,treasure,toTreasure:treasure>=0?distFrom(treasure):null,lairs:reach.filter(i=>g[i]==="lair")};
   }
 
   function walkOne(map,input,random,id,shared){
@@ -35,7 +41,7 @@
     const stressLimit=STRESS_BASE+level,goal=JOY_BASE+Math.round(level/2);
     let hp=hpMax,stress=input.comfort.entranceStress,joy=0,cell=map.entrance,outcome=null,carried="";
     const visited=new Set([cell]),fought=new Set(),steps=[{cell,event:"enter",hp,stress,joy}];
-    const pressure=level*10,toTreasure=map.treasure>=0?map.distFrom(map.treasure):null;
+    const pressure=level*10,toTreasure=map.toTreasure,deadEnds=new Set();let plan=[];
     const lairPower=map.lairs.length?input.monsterPower/map.lairs.length:0;
     const fight=(power,opponent)=>{
       // ダメージはばらつきが大きい（たまに大けが）。弱い魔物でも運が悪いと倒れ、強い魔物でも運がよければ帰れる
@@ -47,18 +53,19 @@
       // 次のマス：まだ見ていない所。宝がありそうなら6割は宝の方へ。なければ、まだ見ていない所まで引き返す
       const fresh=map.near(cell).filter(i=>!visited.has(i));
       let next;
-      if(fresh.length){
+      if(fresh.length){plan=[];
         if(toTreasure&&shared.chestLeft>0&&random()<0.6)next=fresh.reduce((a,b)=>toTreasure[b]<toTreasure[a]?b:a);
         else next=fresh[Math.floor(random()*fresh.length)];
       }else{
-        const dist=map.distFrom(cell),target=map.reach.filter(i=>!visited.has(i)).sort((a,b)=>dist[a]-dist[b])[0];
-        if(target===undefined){outcome=joy>=goal?"satisfied":"bored";break;}
+        // まだ見ていない一番近い所までの道。見る所がもうなければ帰る
+        if(!plan.length)plan=map.pathTo(cell,i=>!visited.has(i))||[];
+        if(!plan.length){outcome=joy>=goal?"satisfied":"bored";break;}
         // 行き止まり（細い通路のつきあたり）はがっかりする
-        if(map.g[cell]==="path"&&map.near(cell).length<=1&&!steps.some(s=>s.event==="deadEnd"&&s.cell===cell)){stress+=DEAD_END_STRESS;steps.push({cell,event:"deadEnd",hp,stress,joy});}
-        next=map.route(cell,target)[1];
+        if(map.g[cell]==="path"&&map.near(cell).length<=1&&!deadEnds.has(cell)){deadEnds.add(cell);stress+=DEAD_END_STRESS;steps.push({cell,event:"deadEnd",hp,stress,joy});}
+        next=plan.shift();
       }
       cell=next;const first=!visited.has(cell);visited.add(cell);
-      stress+=input.comfort.stress[cell]??0;if(first)joy+=map.g[cell]==="path"?JOY_NEW_PATH:JOY_NEW_ROOM;
+      stress=Math.max(0,stress+(input.comfort.stress[cell]??0));if(first)joy+=map.g[cell]==="path"?JOY_NEW_PATH:JOY_NEW_ROOM;
       const part=map.g[cell];
       steps.push({cell,event:"walk",hp,stress,joy});
       if(first&&part==="lair"&&!fought.has(cell)){fought.add(cell);if(!fight(lairPower,"lair")){outcome="defeated";break;}}
@@ -90,7 +97,8 @@
   function run(input){
     const map=grid(input),random=rng(typeof input.seed==="number"?input.seed:hashText(input.seed||"dungeon"));
     const chest={...(input.chest||{})},shared={chest,chestLeft:Object.values(chest).reduce((n,v)=>n+v,0),wins:0,mimicsBeaten:0},adventurers=[];
-    const visitors=Math.max(0,input.visitors|0);
+    // 入口がない形には誰も入れない
+    const visitors=map.entrance<0?0:Math.max(0,input.visitors|0);
     for(let i=0;i<visitors;i++)adventurers.push(walkOne(map,input,random,i,shared));
     const counts=Object.fromEntries(OUTCOMES.map(k=>[k,0]));adventurers.forEach(a=>counts[a.outcome]++);
     // 生きて帰った人が持ち帰った宝
@@ -137,5 +145,11 @@
     const int=(v,max)=>Number.isSafeInteger(v)&&v>=0&&v<=max;
     return Array.isArray(list)&&list.length<=8&&list.every(a=>a&&int(a.level,99)&&a.level>=1&&OUTCOMES.includes(a.outcome)&&typeof a.loot==="string"&&/^[a-z]{0,12}$/.test(a.loot)&&Array.isArray(a.steps)&&a.steps.length>=1&&a.steps.length<=MAX_STEPS*2+2&&a.steps.every(s=>Array.isArray(s)&&s.length===4&&int(s[0],CELLS-1)&&validEvent(s[1])&&int(s[2],100)&&int(s[3],200))&&Array.isArray(a.back)&&a.back.length<=CELLS&&a.back.every(c=>int(c,CELLS-1)));
   }
-  return{run,mood,sample,validWalk,OUTCOMES,LABELS,EVENTS,PINCH,hashText};
+  // 人の流れ：マスごとに通った人数（1人1回、帰り道もふくむ）と、引き返した・倒れたマス
+  function flow(result){
+    const pass=new Array(CELLS).fill(0),ends=[];
+    for(const a of result.adventurers){const seen=new Set();for(const st of a.steps)seen.add(st.cell);for(const c of a.back)seen.add(c);seen.forEach(c=>pass[c]++);ends.push({cell:a.steps[a.steps.length-1].cell,outcome:a.outcome});}
+    return{pass,ends,max:pass.reduce((m,v)=>v>m?v:m,0)};
+  }
+  return{run,mood,sample,validWalk,flow,OUTCOMES,LABELS,EVENTS,PINCH,hashText,W,H};
 });

@@ -2,12 +2,12 @@
   "use strict";
   // 巡回観察の再生計画（DOMなし）。DungeonSim が実際に歩かせた冒険者の足取り（DungeonSim.sample）を、そのまま時間の流れに直す。
   // 画面の冒険者は月の結果から帰り方の割合を保って選んだ代表なので、見えるものと月の数字が一致する。
-  const MOVE=0.3,FIGHT=1.2,LOOK=0.12,GAP=0.9,MAX_MONSTERS=10;
+  const MOVE=0.1,FIGHT=1.2,LOOK=0.04,GAP=0.9,MAX_MONSTERS=10;
   function scaled(total,part,reps){if(!total||!reps)return 0;let n=Math.round(reps*part/total);if(part>0)n=Math.max(1,n);if(part<total&&reps>1)n=Math.min(reps-1,n);return Math.max(0,Math.min(reps,n));}
 
   // プレイヤーが作った方眼紙から、入口とつながるマスだけの図を作る（1マス＝1つの場所）
   function customLayout(grid,cols,rows,width,lit){
-    const N=width||12,open=i=>i>=0&&i<grid.length&&i%N<cols&&Math.floor(i/N)<rows&&grid[i]!=="";
+    const N=width||50,open=i=>i>=0&&i<grid.length&&i%N<cols&&Math.floor(i/N)<rows&&grid[i]!=="";
     const near=i=>[i%N>0?i-1:-1,i%N<N-1?i+1:-1,i-N,i+N].filter(open);
     const start=Math.max(0,grid.indexOf("entrance")),order=[start],seen=new Set([start]);for(let k=0;k<order.length;k++)for(const n of near(order[k]))if(!seen.has(n)){seen.add(n);order.push(n);}
     const idOf=new Map(order.map((cell,id)=>[cell,id]));

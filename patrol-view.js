@@ -7,9 +7,11 @@ const PATROL_COLORS={slime:"#5fbf6a",bat:"#7b5ca8",snake:"#c9a227",zombie:"#7f9a
 let patrolSession=null;
 
 function patrolRoomRects(map){
-  // 方眼紙の1マスをそのまま1枚のタイルとして描く
-  const cell=Math.min((PATROL_W-24)/map.cols,(PATROL_H-24)/map.rows),ox=(PATROL_W-cell*map.cols)/2,oy=(PATROL_H-cell*map.rows)/2;
-  return map.rooms.map(r=>({x:ox+r.x*cell,y:oy+r.y*cell,w:cell,h:cell,cx:ox+(r.x+0.5)*cell,cy:oy+(r.y+0.5)*cell,cell}));
+  // 方眼紙の1マスをそのまま1枚のタイルとして描く。掘ったところだけが画面に収まるように広げる
+  const xs=map.rooms.map(r=>r.x),ys=map.rooms.map(r=>r.y),x0=Math.min(...xs),y0=Math.min(...ys),cols=Math.max(...xs)-x0+1,rows=Math.max(...ys)-y0+1;
+  const cell=Math.min(60,(PATROL_W-24)/cols,(PATROL_H-24)/rows),ox=(PATROL_W-cell*cols)/2-x0*cell,oy=(PATROL_H-cell*rows)/2-y0*cell;
+  const dug=new Set(map.rooms.map(r=>`${r.x},${r.y}`)),open=(r,dx,dy)=>dug.has(`${r.x+dx},${r.y+dy}`);
+  return map.rooms.map(r=>({x:ox+r.x*cell,y:oy+r.y*cell,w:cell,h:cell,cx:ox+(r.x+0.5)*cell,cy:oy+(r.y+0.5)*cell,cell,up:open(r,0,-1),down:open(r,0,1),left:open(r,-1,0),right:open(r,1,0)}));
 }
 function patrolSlot(rect,index,total,spread=0.28){const a=index/Math.max(1,total)*Math.PI*2+0.6,r=total>1?rect.w*spread:0;return{x:rect.cx+Math.cos(a)*r,y:rect.cy+Math.sin(a)*r*0.8};}
 
@@ -76,8 +78,8 @@ function drawPatrol(ctx,s){
   const TILE={entrance:"#3f7a5e",path:"#5e5040",room:"#8a7658",torch:"#8a7658",lair:"#4d5a78",trap:"#7a463a",boss:"#5e3a78",treasure:"#8f7428"};
   plan.map.rooms.forEach((room,i)=>{const r=rects[i];ctx.fillStyle=TILE[room.kind]||"#5e5040";ctx.fillRect(r.x,r.y,r.w,r.h);
     // 通路は細く見せる（ふちを岩の色で囲む。となりの床へは開ける）
-    if(room.kind==="path"){const pad=r.w*0.22,open=k=>plan.map.rooms.some(o=>o.x===room.x+k[0]&&o.y===room.y+k[1]);ctx.fillStyle="#2a221a";
-      if(!open([0,-1]))ctx.fillRect(r.x,r.y,r.w,pad);if(!open([0,1]))ctx.fillRect(r.x,r.y+r.h-pad,r.w,pad);if(!open([-1,0]))ctx.fillRect(r.x,r.y,pad,r.h);if(!open([1,0]))ctx.fillRect(r.x+r.w-pad,r.y,pad,r.h);
+    if(room.kind==="path"){const pad=r.w*0.22;ctx.fillStyle="#2a221a";
+      if(!r.up)ctx.fillRect(r.x,r.y,r.w,pad);if(!r.down)ctx.fillRect(r.x,r.y+r.h-pad,r.w,pad);if(!r.left)ctx.fillRect(r.x,r.y,pad,r.h);if(!r.right)ctx.fillRect(r.x+r.w-pad,r.y,pad,r.h);
       ctx.fillRect(r.x,r.y,pad,pad);ctx.fillRect(r.x+r.w-pad,r.y,pad,pad);ctx.fillRect(r.x,r.y+r.h-pad,pad,pad);ctx.fillRect(r.x+r.w-pad,r.y+r.h-pad,pad,pad);}
     if(room.kind==="trap"){ctx.fillStyle="#d9c7b4";for(let k=0;k<3;k++){const bx=r.x+r.w*(0.25+k*0.25),by=r.y+r.h*0.8;ctx.beginPath();ctx.moveTo(bx-r.w*0.08,by);ctx.lineTo(bx,by-r.h*0.35);ctx.lineTo(bx+r.w*0.08,by);ctx.fill();}}
     if(room.kind==="torch"){ctx.fillStyle="#6b4a22";ctx.fillRect(r.cx-r.w*0.04,r.cy-r.h*0.05,r.w*0.08,r.h*0.3);ctx.fillStyle="#ffcf6b";ctx.beginPath();ctx.arc(r.cx,r.cy-r.h*0.12,r.w*(0.12+Math.sin(t*12+i)*0.02),0,7);ctx.fill();}

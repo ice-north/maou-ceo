@@ -1,7 +1,8 @@
 "use strict";
 
-// ダンジョンの中を作る画面。方眼紙に入口・通路・部屋を掘り、たいまつ・魔物の巣・ワナ・ボス・宝箱を置く。
-// 通路・部屋・けすはドラッグでまとめて塗れる（指でもマウスでも）。
+// ダンジョンの中を作る画面。50×50の方眼紙に入口・通路・部屋を掘り、たいまつ・魔物の巣・ワナ・ボス・宝箱を置く。
+// 方眼紙は canvas に描く（2500マス）。通路・部屋・けすはドラッグでまとめて塗れる（指でもマウスでも）。
+// 拡大・縮小と「うごかす」で広い方眼紙を見て回れる。「人の流れ」で、冒険者がよく通る所と引き返した所が見える。
 // 判定と居心地は CompanyCore.roomStats / roomComfort / placeRoom（DOMなし）、冒険者の動きは DungeonSim。ここは表示と操作だけ。
 const ROOM_TOOLS = [
   { id: "path", icon: "path" },
@@ -13,36 +14,94 @@ const ROOM_TOOLS = [
   { id: "boss", icon: "crown" },
   { id: "treasure", icon: "chest" },
   { id: "", icon: "eraser", name: "けす", hint: "マスを岩にもどす" },
+  { id: "move", icon: "move", name: "うごかす", hint: "方眼紙を動かして見る（掘らない）" },
 ];
-const ROOM_ICON = { entrance: "door", torch: "torch", lair: "monster", trap: "trap", boss: "crown", treasure: "chest" };
 const PAINT_TOOLS = ["path", "room", ""];
+const ROOM_ZOOMS = [6, 10, 16, 24];
+const ROOM_COLORS = { path: "#6a5a46", room: "#8a7656", torch: "#8a7656", lair: "#3d4a6c", trap: "#7a3d33", boss: "#5b3374", treasure: "#8a6d22", entrance: "#2f7a5a" };
+const FLOW_COLORS = { satisfied: "#38b071", pinch: "#e09a2e", stressed: "#b070f0", bored: "#a8b2c4", defeated: "#e8503c" };
 let roomsEditor = null, roomsPaint = null;
 
-// 1マスに今のパーツを置く。ドラッグ中は画面だけ描き直し、指をはなしたら全体を描き直す
+function roomsDungeon() { return roomsEditor && state.dungeons.find((d) => d.id === roomsEditor.id); }
+function roomsLocked() { return Boolean(state.outcome || state.settlement); }
+
+// 1マスに今のパーツを置く。ドラッグ中は方眼紙だけ描き直し、指をはなしたら全体を描き直す
 function roomsApply(index, painting) {
-  const d = roomsEditor && state.dungeons.find((d) => d.id === roomsEditor.id);
+  const d = roomsDungeon();
   if (!d) return false;
   const result = CompanyCore.placeRoom(state, d.id, index, roomsEditor.tool);
-  if (!result.ok) { addLog(result.message); roomsPaint = null; render(); return false; }
-  if (result.changed) { if (!painting || !roomsPaint?.sounded) { playSound(roomsEditor.tool === "" ? "pop" : "coin"); if (roomsPaint) roomsPaint.sounded = true; } if (painting) renderRoomsEditor(); else render(); }
+  if (!result.ok) {
+    // なぞっている途中で入口を通っても止めない
+    if (painting && d.rooms[index] === "entrance") return true;
+    addLog(result.message); roomsPaint = null; render(); return false;
+  }
+  if (result.changed) {
+    if (!painting || !roomsPaint?.sounded) { playSound(roomsEditor.tool === "" ? "pop" : "coin"); if (roomsPaint) roomsPaint.sounded = true; }
+    if (painting) { roomsPaint.changed = true; drawRoomsCanvas(); } else render();
+  }
   return true;
 }
+// a から b まで、上下左右だけで進むマスの列（a は入れない）。速くなぞっても道がとぎれない
+function roomsLine(a, b) {
+  const N = CompanyCore.GRID_W, list = [];
+  let x = a % N, y = Math.floor(a / N);
+  const bx = b % N, by = Math.floor(b / N);
+  while (x !== bx || y !== by) {
+    if (Math.abs(bx - x) >= Math.abs(by - y)) x += Math.sign(bx - x); else y += Math.sign(by - y);
+    list.push(y * N + x);
+  }
+  return list;
+}
+function roomsCellAt(e) {
+  const canvas = document.getElementById("roomCanvas"), r = canvas.getBoundingClientRect(), z = ROOM_ZOOMS[roomsEditor.zoom];
+  const x = Math.floor((e.clientX - r.left) / z), y = Math.floor((e.clientY - r.top) / z);
+  return x >= 0 && y >= 0 && x < CompanyCore.GRID_W && y < CompanyCore.GRID_H ? y * CompanyCore.GRID_W + x : -1;
+}
 function roomsPointerDown(e) {
-  const cell = e.target.closest("[data-room-cell]");
-  if (!cell || cell.disabled || !roomsEditor || e.button > 0) return;
+  if (!roomsEditor || e.target.id !== "roomCanvas" || e.button > 0) return;
   e.preventDefault();
-  const index = Number(cell.dataset.roomCell);
-  if (PAINT_TOOLS.includes(roomsEditor.tool)) { roomsPaint = { last: index, sounded: false }; roomsApply(index, true); }
+  e.target.focus({ preventScroll: true });
+  e.target.setPointerCapture?.(e.pointerId);
+  roomsEditor.keyboard = false;
+  if (roomsEditor.tool === "move") { roomsPaint = { pan: true, x: e.clientX, y: e.clientY }; return; }
+  if (roomsLocked()) return;
+  const index = roomsCellAt(e);
+  if (index < 0) return;
+  roomsEditor.cursor = index;
+  if (PAINT_TOOLS.includes(roomsEditor.tool)) { roomsPaint = { last: index, sounded: false, changed: false }; roomsApply(index, true); }
   else roomsApply(index, false);
 }
 function roomsPointerMove(e) {
   if (!roomsPaint) return;
-  const cell = document.elementFromPoint(e.clientX, e.clientY)?.closest?.("[data-room-cell]");
-  if (!cell || cell.disabled) return;
-  const index = Number(cell.dataset.roomCell);
-  if (index !== roomsPaint.last) { roomsPaint.last = index; roomsApply(index, true); }
+  if (roomsPaint.pan) {
+    const wrap = document.querySelector(".roomCanvasWrap");
+    wrap.scrollLeft -= e.clientX - roomsPaint.x; wrap.scrollTop -= e.clientY - roomsPaint.y;
+    roomsPaint.x = e.clientX; roomsPaint.y = e.clientY; return;
+  }
+  const index = roomsCellAt(e);
+  if (index < 0 || index === roomsPaint.last) return;
+  for (const cell of roomsLine(roomsPaint.last, index)) { if (!roomsApply(cell, true)) return; }
+  if (roomsPaint) roomsPaint.last = index;
 }
-function roomsPointerUp() { if (roomsPaint) { roomsPaint = null; render(); } }
+function roomsPointerUp() {
+  if (!roomsPaint) return;
+  const changed = roomsPaint.changed;
+  roomsPaint = null;
+  if (changed) render();
+}
+// キーボード：矢印でマスを選び、Enter・スペースで置く。＋・−で拡大・縮小
+function roomsKey(e) {
+  if (!roomsEditor || e.target.id !== "roomCanvas") return;
+  const N = CompanyCore.GRID_W, move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (move) {
+    e.preventDefault();
+    const c = roomsEditor.cursor, x = Math.max(0, Math.min(N - 1, c % N + move[0])), y = Math.max(0, Math.min(CompanyCore.GRID_H - 1, Math.floor(c / N) + move[1]));
+    roomsEditor.cursor = y * N + x; roomsEditor.keyboard = true; drawRoomsCanvas(); roomsScrollTo(roomsEditor.cursor, false); return;
+  }
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); roomsEditor.keyboard = true; if (roomsEditor.tool !== "move" && !roomsLocked()) roomsApply(roomsEditor.cursor, false); else drawRoomsCanvas(); return; }
+  if (e.key === "+" || e.key === "=") { e.preventDefault(); roomsZoom(1); }
+  if (e.key === "-") { e.preventDefault(); roomsZoom(-1); }
+}
 
 function roomToolInfo(tool) {
   const part = CompanyCore.roomParts[tool.id];
@@ -64,44 +123,77 @@ function openRoomsEditor(id) {
     root.addEventListener("click", roomsClick);
     root.addEventListener("pointerdown", roomsPointerDown);
     root.addEventListener("pointermove", roomsPointerMove);
+    root.addEventListener("keydown", roomsKey);
     document.addEventListener("pointerup", roomsPointerUp);
     document.addEventListener("pointercancel", roomsPointerUp);
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && roomsEditor && document.getElementById("patrolModal")?.hidden !== false) { closeRoomsEditor(); e.stopImmediatePropagation(); }
     }, true);
   }
-  roomsEditor = { id, tool: roomsEditor?.tool ?? "lair" };
+  const entrance = Math.max(0, CompanyCore.entranceOf(d.rooms));
+  roomsEditor = { id, tool: roomsEditor?.tool ?? "path", zoom: roomsEditor?.zoom ?? 2, flow: roomsEditor?.flow ?? false, cursor: entrance, keyboard: false };
+  document.getElementById("roomsBody").dataset.dungeon = "";
   if (state.tutorial) state.tutorial.rooms = true;
   root.hidden = false;
   render();
-  root.querySelector(".roomGrid button:not(:disabled)")?.focus({ preventScroll: true });
+  document.getElementById("roomCanvas")?.focus({ preventScroll: true });
 }
 
 function closeRoomsEditor() {
-  roomsEditor = null;
+  roomsEditor = null; roomsPaint = null;
   const root = document.getElementById("roomsModal");
   if (root) root.hidden = true;
   render();
 }
 
+// 拡大・縮小しても、見ていた所の真ん中がずれないようにする
+function roomsZoom(step) {
+  const next = Math.max(0, Math.min(ROOM_ZOOMS.length - 1, roomsEditor.zoom + step));
+  if (next === roomsEditor.zoom) return;
+  const wrap = document.querySelector(".roomCanvasWrap"), z = ROOM_ZOOMS[roomsEditor.zoom];
+  const cx = (wrap.scrollLeft + wrap.clientWidth / 2) / z, cy = (wrap.scrollTop + wrap.clientHeight / 2) / z;
+  roomsEditor.zoom = next;
+  renderRoomsEditor();
+  const nz = ROOM_ZOOMS[next];
+  wrap.scrollLeft = cx * nz - wrap.clientWidth / 2; wrap.scrollTop = cy * nz - wrap.clientHeight / 2;
+}
+// あるマスが見える所までスクロールする（center なら真ん中に）
+function roomsScrollTo(index, center) {
+  const wrap = document.querySelector(".roomCanvasWrap");
+  if (!wrap) return;
+  const N = CompanyCore.GRID_W, z = ROOM_ZOOMS[roomsEditor.zoom], x = (index % N + 0.5) * z, y = (Math.floor(index / N) + 0.5) * z;
+  if (center || x < wrap.scrollLeft + z || x > wrap.scrollLeft + wrap.clientWidth - z) wrap.scrollLeft = x - wrap.clientWidth / 2;
+  if (center || y < wrap.scrollTop + z || y > wrap.scrollTop + wrap.clientHeight - z) wrap.scrollTop = y - wrap.clientHeight / 2;
+}
+// 掘ったところ全体の真ん中を見せる
+function roomsCenterOnDug(d) {
+  const N = CompanyCore.GRID_W;
+  let x0 = N, y0 = N, x1 = -1, y1 = -1;
+  d.rooms.forEach((v, i) => { if (!v) return; const x = i % N, y = Math.floor(i / N); x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); });
+  if (x1 < 0) return;
+  roomsScrollTo(Math.round((y0 + y1) / 2) * N + Math.round((x0 + x1) / 2), true);
+}
+
 function roomsClick(e) {
   const root = document.getElementById("roomsModal");
   if (e.target === root || e.target.closest('[data-rooms="close"]')) { closeRoomsEditor(); return; }
-  const d = roomsEditor && state.dungeons.find((d) => d.id === roomsEditor.id);
+  const d = roomsDungeon();
   if (!d) return;
   const tool = e.target.closest("[data-room-tool]");
   if (tool) { roomsEditor.tool = tool.dataset.roomTool; renderRoomsEditor(); return; }
-  // マウスや指はpointerdownで置く。キーボード（Enter・スペース）で押したときだけ、ここで置く
-  const cell = e.target.closest("[data-room-cell]");
-  if (cell) { if (e.detail === 0) roomsApply(Number(cell.dataset.roomCell), false); return; }
-  if (e.target.closest('[data-rooms="entrance"]')) {
+  const action = e.target.closest("[data-rooms]")?.dataset.rooms;
+  if (action === "zoomIn") { roomsZoom(1); return; }
+  if (action === "zoomOut") { roomsZoom(-1); return; }
+  if (action === "flow") { roomsEditor.flow = !roomsEditor.flow; renderRoomsEditor(); return; }
+  if (action === "center") { roomsCenterOnDug(d); return; }
+  if (action === "entrance") {
     const result = CompanyCore.widenEntrance(state, d.id); addLog(result.message); if (result.ok) playSound("coin"); render(); return;
   }
-  if (e.target.closest('[data-rooms="reset"]')) {
+  if (action === "reset") {
     if (!window.confirm("ダンジョンの中を最初の形にもどしますか？（ワナの素材はもどりません）")) return;
-    const result = CompanyCore.resetRooms(state, d.id); addLog(result.message); render(); return;
+    const result = CompanyCore.resetRooms(state, d.id); addLog(result.message); render(); roomsCenterOnDug(d); return;
   }
-  if (e.target.closest('[data-rooms="peek"]')) {
+  if (action === "peek") {
     openPatrol(`${d.name}の巡回：来月の予想`, patrolInput(d, forecastMonth(d)), "今の形と準備で営業したときの予想です（実際は少し変わります）。");
   }
 }
@@ -111,57 +203,155 @@ function roomsAdvice(d, stats, f) {
   if (!stats.ok) return { tone: "bad", text: stats.problem + "。道は上下左右にとなりあったマスでつながります。" };
   if (!totalGarrison(d)) return { tone: "info", text: "形はOK。魔物を置くと、冒険者が歩いて戦います。" };
   if (f.mood.cause === "defeated") return { tone: "bad", text: "こわすぎ！ 魔物の巣かワナを減らすか、奥に置こう。" };
-  if (f.mood.score < 70 && f.mood.cause === "stressed") return { tone: "warn", text: `ストレスで帰る人が多い。${stats.entranceWide ? "" : "入口を広げる・"}細い通路を部屋にかえる・たいまつで明るくしよう。` };
+  if (f.mood.score < 70 && f.mood.cause === "stressed") return { tone: "warn", text: `ストレスで帰る人が多い。「人の流れ」で引き返した所を見て、${stats.entranceWide ? "" : "入口を広げる・"}細い通路を部屋にかえる・たいまつで明るくしよう。` };
   if (f.mood.score < 70 && f.mood.cause === "bored") return { tone: "warn", text: "ものたりない人が多い。魔物の巣を足すか、見る所（部屋）をふやそう。" };
   if (f.mood.score < 70) return { tone: "warn", text: "もう少し。帰り方のバランスを見て直そう。" };
   return { tone: "good", text: "ちょうどいい！ 来月の様子を「のぞいてみる」で確かめよう。" };
 }
 
+// 入口からつながっているマス
+function roomsReach(g) {
+  const N = CompanyCore.GRID_W, start = CompanyCore.entranceOf(g), reach = new Uint8Array(g.length);
+  if (start < 0) return reach;
+  const q = [start]; reach[start] = 1;
+  for (let k = 0; k < q.length; k++) { const i = q[k], x = i % N; for (const n of [x > 0 ? i - 1 : -1, x < N - 1 ? i + 1 : -1, i - N, i + N]) if (n >= 0 && n < g.length && g[n] && !reach[n]) { reach[n] = 1; q.push(n); } }
+  return reach;
+}
+
+// マスの中の小さな絵（canvas）。小さく縮めたときは色だけ
+function drawRoomGlyph(ctx, part, x, y, z) {
+  const cx = x + z / 2, cy = y + z / 2, s = z * 0.32;
+  ctx.lineWidth = Math.max(1, z / 12);
+  if (part === "torch") { ctx.fillStyle = "#6b4a22"; ctx.fillRect(cx - s * 0.15, cy, s * 0.3, s); ctx.fillStyle = "#ffcf6b"; ctx.beginPath(); ctx.arc(cx, cy - s * 0.2, s * 0.5, 0, 7); ctx.fill(); }
+  if (part === "lair") { ctx.fillStyle = "#9fd08a"; ctx.beginPath(); ctx.arc(cx, cy + s * 0.2, s * 0.8, Math.PI, 0); ctx.lineTo(cx + s * 0.8, cy + s * 0.6); ctx.lineTo(cx - s * 0.8, cy + s * 0.6); ctx.fill(); ctx.fillStyle = "#20382f"; ctx.fillRect(cx - s * 0.4, cy, s * 0.22, s * 0.22); ctx.fillRect(cx + s * 0.18, cy, s * 0.22, s * 0.22); }
+  if (part === "trap") { ctx.fillStyle = "#e8d6c0"; for (let k = -1; k <= 1; k++) { ctx.beginPath(); ctx.moveTo(cx + k * s * 0.7 - s * 0.3, cy + s * 0.6); ctx.lineTo(cx + k * s * 0.7, cy - s * 0.6); ctx.lineTo(cx + k * s * 0.7 + s * 0.3, cy + s * 0.6); ctx.fill(); } }
+  if (part === "boss") { ctx.fillStyle = "#f0c75e"; ctx.beginPath(); ctx.moveTo(cx - s, cy + s * 0.6); ctx.lineTo(cx - s, cy - s * 0.5); ctx.lineTo(cx - s * 0.4, cy); ctx.lineTo(cx, cy - s * 0.8); ctx.lineTo(cx + s * 0.4, cy); ctx.lineTo(cx + s, cy - s * 0.5); ctx.lineTo(cx + s, cy + s * 0.6); ctx.fill(); }
+  if (part === "treasure") { ctx.fillStyle = "#f0c75e"; ctx.strokeStyle = "#3a2a10"; ctx.fillRect(cx - s, cy - s * 0.5, s * 2, s * 1.3); ctx.strokeRect(cx - s, cy - s * 0.5, s * 2, s * 1.3); ctx.beginPath(); ctx.moveTo(cx - s, cy); ctx.lineTo(cx + s, cy); ctx.stroke(); }
+  if (part === "entrance") { ctx.strokeStyle = "#e8fff2"; ctx.strokeRect(cx - s * 0.6, cy - s, s * 1.2, s * 2); ctx.fillStyle = "#e8fff2"; ctx.fillRect(cx + s * 0.15, cy, s * 0.25, s * 0.25); }
+}
+
+function drawRoomsCanvas() {
+  const d = roomsDungeon(), canvas = typeof document !== "undefined" && document.getElementById("roomCanvas");
+  if (!d || !canvas) return;
+  const N = CompanyCore.GRID_W, H = CompanyCore.GRID_H, z = ROOM_ZOOMS[roomsEditor.zoom], dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = N * z, h = H * z;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); canvas.style.width = `${w}px`; canvas.style.height = `${h}px`; }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const g = d.rooms, comfort = CompanyCore.roomComfort(d), reach = roomsReach(g);
+  // 岩と方眼の線（10マスごとに少し太く）
+  ctx.fillStyle = "#2b231b"; ctx.fillRect(0, 0, w, h);
+  ctx.lineWidth = 1;
+  for (const [step, color] of [[1, z >= 10 ? "rgba(255,240,220,.07)" : null], [10, "rgba(255,240,220,.16)"]]) {
+    if (!color) continue;
+    ctx.strokeStyle = color; ctx.beginPath();
+    for (let i = 0; i <= N; i += step) { ctx.moveTo(i * z + 0.5, 0); ctx.lineTo(i * z + 0.5, h); }
+    for (let i = 0; i <= H; i += step) { ctx.moveTo(0, i * z + 0.5); ctx.lineTo(w, i * z + 0.5); }
+    ctx.stroke();
+  }
+  // 入口を置くときは、置けるふちを光らせる
+  if (roomsEditor.tool === "entrance") { const lw = Math.max(2, z / 4); ctx.strokeStyle = "rgba(240,199,94,.7)"; ctx.lineWidth = lw; ctx.strokeRect(lw / 2, lw / 2, w - lw, h - lw); }
+  const pad = Math.max(1, z * 0.22);
+  for (let i = 0; i < g.length; i++) {
+    const part = g[i];
+    if (!part) continue;
+    const x = (i % N) * z, y = Math.floor(i / N) * z;
+    ctx.fillStyle = ROOM_COLORS[part]; ctx.fillRect(x, y, z, z);
+    if (part === "path") {
+      // 通路は細く見せる（となりに床がない側を岩の色でふさぐ）
+      const col = i % N; ctx.fillStyle = "#2b231b";
+      if (i < N || !g[i - N]) ctx.fillRect(x, y, z, pad);
+      if (i >= g.length - N || !g[i + N]) ctx.fillRect(x, y + z - pad, z, pad);
+      if (col === 0 || !g[i - 1]) ctx.fillRect(x, y, pad, z);
+      if (col === N - 1 || !g[i + 1]) ctx.fillRect(x + z - pad, y, pad, z);
+      ctx.fillRect(x, y, pad, pad); ctx.fillRect(x + z - pad, y, pad, pad); ctx.fillRect(x, y + z - pad, pad, pad); ctx.fillRect(x + z - pad, y + z - pad, pad, pad);
+    }
+    if (z >= 10) drawRoomGlyph(ctx, part, x, y, z);
+    if (part !== "entrance" && !comfort.lit[i]) { ctx.fillStyle = "rgba(6,6,16,.42)"; ctx.fillRect(x, y, z, z); }
+    if (!reach[i]) { ctx.fillStyle = "rgba(255,90,70,.35)"; ctx.fillRect(x, y, z, z); }
+  }
+  // 人の流れ：よく通る所ほど赤く、引き返した・倒れた所に印
+  if (roomsEditor.flow && !roomsPaint) {
+    const f = forecastBattle(d);
+    if (CompanyCore.roomStats(d).ok && f.sim.adventurers.length) {
+      const flow = DungeonSim.flow(f.sim);
+      for (let i = 0; i < g.length; i++) {
+        if (!flow.pass[i]) continue;
+        const r = flow.pass[i] / flow.max;
+        ctx.fillStyle = `rgba(255,${Math.round(220 - 170 * r)},60,${0.18 + 0.5 * r})`;
+        ctx.fillRect((i % N) * z, Math.floor(i / N) * z, z, z);
+      }
+      const ends = new Map();
+      for (const e of flow.ends) { const m = ends.get(e.cell) || {}; m[e.outcome] = (m[e.outcome] || 0) + 1; ends.set(e.cell, m); }
+      for (const [cell, m] of ends) {
+        const [outcome, count] = Object.entries(m).sort((a, b) => b[1] - a[1])[0];
+        const rad = Math.max(2, z * (0.18 + 0.3 * Math.min(1, count / (f.sim.adventurers.length * 0.15))));
+        ctx.fillStyle = FLOW_COLORS[outcome]; ctx.strokeStyle = "#140f18"; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc((cell % N + 0.5) * z, (Math.floor(cell / N) + 0.5) * z, rad, 0, 7); ctx.fill(); ctx.stroke();
+      }
+    }
+  }
+  if (roomsEditor.keyboard) {
+    const c = roomsEditor.cursor; ctx.strokeStyle = "#fff6e3"; ctx.lineWidth = 2;
+    ctx.strokeRect((c % N) * z + 1, Math.floor(c / N) * z + 1, z - 2, z - 2);
+  }
+}
+
 function renderRoomsEditor() {
   if (typeof document === "undefined" || !roomsEditor) return;
   const root = document.getElementById("roomsModal");
-  const d = state.dungeons.find((d) => d.id === roomsEditor.id);
+  const d = roomsDungeon();
   if (!root || !d) { if (root) root.hidden = true; roomsEditor = null; return; }
-  const grid = CompanyCore.roomsOf(d), stats = CompanyCore.roomStats(d), comfort = CompanyCore.roomComfort(d), f = forecastBattle(d), N = CompanyCore.GRID_W, start = Math.max(0, stats.entrance);
-  const locked = Boolean(state.outcome || state.settlement);
-  const reach = new Set();
-  // 入口からつながっているマス（表示用）
-  { const open = (i) => i % N < stats.cols && Math.floor(i / N) < stats.rows && grid[i] !== ""; const q = [start]; reach.add(start);
-    for (let k = 0; k < q.length; k++) { const i = q[k], x = i % N; for (const n of [x > 0 ? i - 1 : -1, x < N - 1 ? i + 1 : -1, i - N, i + N]) if (n >= 0 && n < grid.length && open(n) && !reach.has(n)) { reach.add(n); q.push(n); } } }
+  const body = document.getElementById("roomsBody");
+  const fresh = body.dataset.dungeon !== d.id || !document.getElementById("roomCanvas");
+  if (fresh) {
+    body.dataset.dungeon = d.id;
+    body.innerHTML = `
+      <p class="roomsLead">50×50の方眼紙に、入口から通路と部屋を掘ろう（ドラッグでまとめて掘れる）。冒険者は入口から流れこみ、まだ見ていない所と宝箱を目ざして歩きます。細い通路・くらいマス・行き止まりはストレスになります。</p>
+      <p class="roomsAdvice warn roomsLockNote" hidden>月末の確認中は変えられません。</p>
+      <div class="roomTools" role="toolbar" aria-label="置くパーツ"></div>
+      <div class="roomsMain">
+        <div class="roomsBoard">
+          <div class="roomViewTools">
+            <button data-rooms="zoomOut" aria-label="小さく">${uiIcon("zoomOut")}</button>
+            <button data-rooms="zoomIn" aria-label="大きく">${uiIcon("zoomIn")}</button>
+            <button data-rooms="center">${uiIcon("fit")}全体</button>
+            <button data-rooms="flow" aria-pressed="false">${uiIcon("flow")}人の流れ</button>
+          </div>
+          <div class="roomCanvasWrap"><canvas id="roomCanvas" tabindex="0" aria-label="ダンジョンの方眼紙（矢印でマスを選び、Enterで置く）"></canvas></div>
+          <p class="roomFlowLegend" hidden>赤いほど人がよく通る道。印は帰った所：<span style="color:${FLOW_COLORS.satisfied}">●満足</span> <span style="color:${FLOW_COLORS.pinch}">●ピンチ</span> <span style="color:${FLOW_COLORS.stressed}">●ストレス</span> <span style="color:${FLOW_COLORS.bored}">●ものたりない</span> <span style="color:${FLOW_COLORS.defeated}">●倒れた</span></p>
+        </div>
+        <div class="roomsSide"></div>
+      </div>`;
+  }
   document.getElementById("roomsTitle").textContent = `${d.name}の中を作る`;
-  const tools = ROOM_TOOLS.map((tool) => {
+  const stats = CompanyCore.roomStats(d), f = forecastBattle(d), locked = roomsLocked();
+  body.querySelector(".roomsLockNote").hidden = !locked;
+  body.querySelector(".roomTools").innerHTML = ROOM_TOOLS.map((tool) => {
     const info = roomToolInfo(tool), active = roomsEditor.tool === tool.id;
     return `<button class="roomTool${active ? " active" : ""}" data-room-tool="${tool.id}" aria-pressed="${active}" title="${info.hint}">${uiIcon(tool.icon)}<span>${info.name}</span>${info.cost ? `<small>素材${info.cost}</small>` : ""}</button>`;
   }).join("");
-  const cells = grid.map((part, i) => {
-    const x = i % N, y = Math.floor(i / N), usable = x < stats.cols && y < stats.rows;
-    if (!usable) return `<button class="roomCell lockedCell" disabled aria-label="まだ掘れないマス（広げると使える）"></button>`;
-    const name = part ? CompanyCore.roomParts[part].name : "岩";
-    const cut = part && !reach.has(i), dark = part && part !== "entrance" && !comfort.lit[i], edge = !part && CompanyCore.onEdge(i, stats.cols, stats.rows);
-    return `<button class="roomCell room-${part || "rock"}${cut ? " cutOff" : ""}${dark ? " darkCell" : ""}${edge ? " edgeCell" : ""}" data-room-cell="${i}" ${locked ? "disabled" : ""} aria-label="${x + 1}列${y + 1}段：${name}${dark ? "（くらい）" : ""}${cut ? "（つながっていない）" : ""}">${ROOM_ICON[part] ? uiIcon(ROOM_ICON[part]) : ""}</button>`;
-  }).join("");
+  body.querySelector('[data-rooms="zoomOut"]').disabled = roomsEditor.zoom === 0;
+  body.querySelector('[data-rooms="zoomIn"]').disabled = roomsEditor.zoom === ROOM_ZOOMS.length - 1;
+  body.querySelector('[data-rooms="flow"]').setAttribute("aria-pressed", String(roomsEditor.flow));
+  body.querySelector(".roomFlowLegend").hidden = !roomsEditor.flow;
+  body.querySelector(".roomCanvasWrap").classList.toggle("panning", roomsEditor.tool === "move");
   const advice = roomsAdvice(d, stats, f);
   const ready = stats.ok && totalGarrison(d);
   const facts = [
     ["予想満足度", ready ? `${f.satisfaction}（${f.mood.label}）` : "―"],
     ["1マスのストレス", stats.ok ? stats.stressPerStep.toFixed(1) : "―"],
-    ["くらいマス", `${stats.dark}`],
+    ["掘ったマス・くらいマス", `${stats.cells}・${stats.dark}`],
     ["入口", stats.entranceWide ? "広い" : "せまい"],
-    ["ボスまで", stats.bossDist >= 0 ? `${stats.bossDist}マス` : "―"],
+    ["ボスまで・宝箱まで", stats.ok ? `${stats.bossDist}・${stats.treasureDist}マス` : "―"],
     ["部屋・魔物の巣・ワナ", `${stats.rooms}・${stats.lairs}・${stats.traps}`],
   ].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join("");
-  document.getElementById("roomsBody").innerHTML = `
-    <p class="roomsLead">方眼紙に通路と部屋を掘ろう（ドラッグでまとめて掘れる）。入口はふちに置き、入口からボスと宝箱まで道をつなげると冒険者が流れこんできます。細い通路・くらいマス（黒っぽいマス）はストレスになります。</p>
-    ${locked ? '<p class="roomsAdvice warn">月末の確認中は変えられません。</p>' : ""}
-    <div class="roomTools" role="toolbar" aria-label="置くパーツ">${tools}</div>
-    <div class="roomsMain">
-      <div class="roomGrid" style="--room-cols:${N}" aria-label="ダンジョンの方眼紙">${cells}</div>
-      <div class="roomsSide">
-        <p class="roomsAdvice ${advice.tone}">${advice.text}</p>
-        ${ready ? outcomeBarHTML(f.counts) : ""}
-        <div class="roomFacts">${facts}</div>
-        <p class="hint">広さ ${stats.cols}×${stats.rows}マス。店を広げる・階を増やすと、使えるマスが増えます。素材 ${state.material}</p>
-        <div class="actionRow"><button data-rooms="peek" ${stats.ok && totalGarrison(d) ? "" : "disabled"}>${uiIcon("castle")}のぞいてみる</button>${stats.entranceWide ? "" : `<button data-rooms="entrance" ${locked || state.material < CompanyCore.ENTRANCE_COST ? "disabled" : ""}>${uiIcon("door")}入口を広げる 素材${CompanyCore.ENTRANCE_COST}</button>`}<button class="quietAction" data-rooms="reset" ${locked ? "disabled" : ""}>最初の形にもどす</button></div>
-      </div>
-    </div>`;
+  body.querySelector(".roomsSide").innerHTML = `
+    <p class="roomsAdvice ${advice.tone}">${advice.text}</p>
+    ${ready ? outcomeBarHTML(f.counts) : ""}
+    <div class="roomFacts">${facts}</div>
+    <p class="hint">方眼紙 ${stats.cols}×${stats.rows}マス。素材 ${state.material}</p>
+    <div class="actionRow"><button data-rooms="peek" ${ready ? "" : "disabled"}>${uiIcon("castle")}のぞいてみる</button>${stats.entranceWide ? "" : `<button data-rooms="entrance" ${locked || state.material < CompanyCore.ENTRANCE_COST ? "disabled" : ""}>${uiIcon("door")}入口を広げる 素材${CompanyCore.ENTRANCE_COST}</button>`}<button class="quietAction" data-rooms="reset" ${locked ? "disabled" : ""}>最初の形にもどす</button></div>`;
+  drawRoomsCanvas();
+  if (fresh) roomsCenterOnDug(d);
 }

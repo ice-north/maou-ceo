@@ -303,7 +303,7 @@ body { background: #120d1b; }
 @media (prefers-reduced-motion: reduce) { .detailBody .roomsButton.needsRooms { animation: none; } }
 
 .roomsModal { z-index: 29; }
-.roomsDialog { width: min(780px, 100%); background: #2a2135; color: #f6efe0; border: 2px solid var(--trim); }
+.roomsDialog { width: min(1040px, 100%); background: #2a2135; color: #f6efe0; border: 2px solid var(--trim); }
 .roomsDialog header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 18px; }
 .roomsDialog header button { min-width: 40px; min-height: 40px; font-size: 20px; }
 .roomsLead { margin: 0 0 8px; font-size: 14px; color: #e9dcc4; }
@@ -313,28 +313,18 @@ body { background: #120d1b; }
 .roomsDialog .roomTool small { font-size: 11px; color: #f0c75e; }
 .roomsDialog .roomTool.active { color: #2a1b06; background: linear-gradient(180deg, #ffe18a, #e9b43f); border-color: #fff3c4; }
 .roomsDialog .roomTool.active small { color: #5a4417; }
-.roomsMain { display: grid; grid-template-columns: minmax(0, 480px) minmax(0, 1fr); gap: 14px; align-items: start; }
-.roomGrid { display: grid; grid-template-columns: repeat(var(--room-cols), minmax(0, 1fr)); gap: 1px; padding: 4px; background: #1a1421; border-radius: 10px; touch-action: none; user-select: none; }
-.roomsDialog .roomCell { aspect-ratio: 1; display: grid; place-items: center; align-content: center; gap: 1px; min-width: 0; padding: 2px; color: #fff6e3; min-height: 0; border: 1px solid rgba(0,0,0,.25); border-radius: 2px; font-size: 10px; line-height: 1.1; touch-action: none; }
-.roomsDialog .roomCell .uiIcon { width: 70%; height: auto; }
-.roomsDialog .roomCell span { overflow: hidden; max-width: 100%; white-space: nowrap; text-overflow: ellipsis; }
-.roomsDialog .room-rock { background: repeating-linear-gradient(45deg, #4a3d30, #4a3d30 6px, #43372b 6px, #43372b 12px); }
-.roomsDialog .room-rock:hover:not(:disabled) { border-color: #f0c75e; }
-.roomsDialog .room-entrance { background: #2f5a48; }
-.roomsDialog .room-path { background: #6a5a46; }
-.roomsDialog .room-room { background: #8a7656; }
-.roomsDialog .room-path { box-shadow: inset 0 0 0 4px #4f4234; }
-.roomsDialog .roomCell.edgeCell.room-rock { box-shadow: inset 0 0 0 1px rgba(240,199,94,.35); }
-.roomsDialog .room-torch { background: #9a6b28; box-shadow: inset 0 0 12px #ffcf6b; }
-.roomsDialog .roomCell { position: relative; }
-.roomsDialog .roomCell.darkCell { filter: brightness(.62); }
-.roomsDialog .room-lair { background: #3d4a6c; }
-.roomsDialog .room-trap { background: #7a3d33; }
-.roomsDialog .room-boss { background: #5b3374; }
-.roomsDialog .room-treasure { background: #8a6d22; }
-.roomsDialog .roomCell.cutOff { opacity: .55; border: 2px dashed #ff9a85; }
-.roomsDialog .lockedCell { background: #120e17; border: 1px dashed #3a3045; }
-.roomsDialog .roomCell:disabled:not(.lockedCell) { cursor: default; }
+.roomsMain { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 14px; align-items: start; }
+.roomsBoard { min-width: 0; display: grid; gap: 6px; }
+.roomViewTools { display: flex; flex-wrap: wrap; gap: 6px; }
+.roomsDialog .roomViewTools button { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 4px 10px; color: #f6efe0; background: #3a2f4a; border: 2px solid #5d4c73; border-radius: 8px; font-size: 13px; }
+.roomsDialog .roomViewTools button[aria-pressed="true"] { color: #2a1b06; background: linear-gradient(180deg, #ffe18a, #e9b43f); border-color: #fff3c4; }
+.roomsDialog .roomViewTools button:disabled { opacity: .45; }
+.roomViewTools .uiIcon { width: 18px; height: 18px; }
+.roomCanvasWrap { overflow: auto; height: min(58vh, 540px); background: #1a1421; border-radius: 10px; overscroll-behavior: contain; }
+#roomCanvas { display: block; touch-action: none; user-select: none; cursor: crosshair; outline: none; }
+#roomCanvas:focus-visible { box-shadow: inset 0 0 0 3px #f0c75e; }
+.roomCanvasWrap.panning #roomCanvas { cursor: grab; }
+.roomFlowLegend { margin: 0; font-size: 12px; color: #e9dcc4; line-height: 1.6; }
 .roomsSide { display: grid; gap: 8px; }
 .roomsAdvice { margin: 0; padding: 8px 10px; border-radius: 8px; font-weight: 700; font-size: 14px; }
 .roomsAdvice.good { background: #1f5138; color: #d9ffe6; }
@@ -351,12 +341,11 @@ body { background: #120d1b; }
 .roomsSide .actionRow .uiIcon { width: 20px; height: 20px; }
 @media (max-width: 700px) {
   .roomsMain { grid-template-columns: 1fr; }
-  .roomGrid { max-width: 480px; width: 100%; margin: 0 auto; }
-  .roomsDialog .roomTool { min-width: 0; min-height: 52px; flex: 1 1 21%; padding: 4px 2px; font-size: 12px; }
+  .roomCanvasWrap { height: 52vh; }
+  .roomsDialog .roomTool { min-width: 0; min-height: 46px; flex: 1 1 17%; padding: 3px 1px; font-size: 11px; }
   .roomsDialog .roomTool .uiIcon { width: 20px; height: 20px; }
   .roomsDialog { padding: 10px; }
 }
-.roomsDialog .room-entrance:disabled { opacity: 1; }
 .roomsDialog header button { padding: 0; }
 .roomsDialog header { background: #2a2135; color: #ffe7a3; border: 0; padding: 0 0 4px; }
 .roomsDialog header b { font-size: 18px; }
