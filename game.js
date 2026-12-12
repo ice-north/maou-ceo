@@ -29,11 +29,6 @@ const TREASURES = [
   { id: "relic", name: "妖光の秘宝", cost: 38, lure: 28 },
 ];
 
-const SUBORDINATES = {
-  manager: { name: "管理官", cost: 38, salary: 5, upkeepRate: 0.72 },
-  boss: { name: "闘将", cost: 58, salary: 8, power: 18, threatControl: 5 },
-};
-
 const NAMES = [
   "アルディア",
   "ベリン",
@@ -350,30 +345,11 @@ function totalMonsterStock() {
 }
 
 function totalGarrison(dungeon) {
-  if (dungeon.garrison) return Object.values(dungeon.garrison).reduce((sum, count) => sum + count, 0);
-  return dungeon.monsters || 0;
-}
-
-function garrisonPower(dungeon) {
-  if (!dungeon.garrison) return (dungeon.monsters || 0) * MONSTERS[0].power;
-  return Object.entries(dungeon.garrison).reduce((sum, [key, count]) => sum + monsterPower(key) * count, 0);
-}
-
-function bossPower(dungeon) {
-  return dungeon.staff?.boss ? SUBORDINATES.boss.power : 0;
-}
-
-function staffSalary(dungeon) {
-  return (dungeon.staff?.manager ? SUBORDINATES.manager.salary : 0) + (dungeon.staff?.boss ? SUBORDINATES.boss.salary : 0);
-}
-
-function assignedDemonCount() {
-  return state.dungeons.reduce((sum, dungeon) => sum + (dungeon.staff?.manager ? 1 : 0) + (dungeon.staff?.boss ? 1 : 0), 0);
+  return Object.values(dungeon.garrison).reduce((sum, count) => sum + count, 0);
 }
 
 function totalDemonCount() {
-  if(state.people)return state.people.length;
-  return (state.subordinates?.manager || 0) + (state.subordinates?.boss || 0) + assignedDemonCount();
+  return state.people.length;
 }
 
 function demonSkillLevel() {
@@ -404,25 +380,44 @@ function removeFromGarrison(dungeon, amount) {
 }
 
 function initialState(seed = Math.floor(Date.now() % 1000000)) {
-  return {
+  const company = {
     seed,
     nextId:1,
     turn: 1,
     maka: 100,
     material: 260,
     monsters: { [monsterKey(MONSTERS[0], 1)]: 12 },
-    subordinates: { manager: 1, boss: 0 },
     demons: { training: 0 },
     research: { monsterTypes: 1, monsterLevel: 1 },
-    soulValue: 0,
-    souls: {},
     dungeons: [],
     mines: [],
     map: generateMap(seed),
-    build: { type: "dungeon", size: 1, floors: 1, armed: false },
+    build: { type: "dungeon", size: 1, floors: 1, armed: false, relocateId: null },
     view: { x: 0, y: 0, scale: 1, dragging: false, moved: false },
     selected: null,
     log: ["最初のダンジョンを建てる場所を選んでください。街に近すぎると危険、遠すぎると客が来ません。"],
+    // お金の記録
+    cumulativeProfit: 0, cashSales: 0, debt: 0, cashOpening: 100, cashSalesOpening: 0,
+    // 月の流れ
+    outcome: "", monthReport: [], settlement: null, rescueUsed: false,
+    tutorial: { built: false, deployed: false, treasure: false, traded: false, operated: false, rooms: false },
+    // イベント・成績
+    eventHistory: [], monthEffect: null,
+    stats: { visitors: 0, souls: 0, escaped: 0, losses: 0, loot: 0, raids: 0, injuries: 0, profitableMonths: 0 },
+  };
+  // 社員・主人公・魂・チャレンジ
+  return CompanyCore.newCompany(company);
+}
+
+// ダンジョンの全項目（保存される正本）。建設とテストはここから作る
+function newDungeon(fields) {
+  return {
+    garrison: {}, bossId: null, subBossId: null, managerId: null,
+    treasure: "none", treasureStock: 0, retreat: "safe", integrity: 3, operatingMonths: 0,
+    rating: 3.0, threat: 0, awareness: 45, rooms: CompanyCore.defaultRooms(),
+    reviews: [], story: { visitors: 0, souls: 0, escaped: 0, loot: 0, months: 0 },
+    last: { visitors: 0, souls: 0, avgLevel: 0, revenue: 0, cost: 0, profit: 0, margin: 0, raidLoss: 0, upkeep: 0 },
+    ...fields,
   };
 }
 
@@ -445,15 +440,6 @@ function miningPreview(x, y) {
   },null);
   const bonus = Boolean(nearest && nearest.distance < 95);
   return {yield:Math.round((bonus ? nearest.resource.power : 8) * (terrain === "mountain" ? 1.35 : 0.95)),bonus};
-}
-
-function dungeonUpkeep(dungeon, treasure) {
-  const garrisonCost = Math.ceil(totalGarrison(dungeon) * 0.18);
-  const structureCost = dungeon.size * 3 + dungeon.floors * 2;
-  const treasureGuardCost = Math.ceil(treasure.cost * 0.12);
-  const base = garrisonCost + structureCost + treasureGuardCost;
-  const managed = dungeon.staff?.manager ? Math.ceil(base * SUBORDINATES.manager.upkeepRate) : base;
-  return managed + staffSalary(dungeon);
 }
 
 function siteLabel(x, y) {
@@ -810,28 +796,17 @@ function buildAt(point) {
     state.selected = { type: "mine", id: mine.id };
     addLog(`${mine.name}を建設。月産素材${mine.yield}。`);
   } else {
-    const dungeon = {
+    const dungeon = newDungeon({
       id: `dungeon-${state.nextId++}`,
-      investedMaterials:cost,
+      investedMaterials: cost,
       name: `第${state.dungeons.length + 1}ダンジョン`,
       x: point.x,
       y: point.y,
       terrain,
       size: state.build.size,
       floors: state.build.floors,
-      monsters: 0,
-      garrison: {},
-      staff: { manager: false, boss: false },
-      bossId:state.dungeons.length===0?state.people?.find(p=>!CompanyCore.assignment(state,p.id))?.id||null:null,
-      subBossId:null,
-      managerId:null,
-      boss: "暫定ボス",
-      treasure: "none",
-      rooms: CompanyCore.defaultRooms(),
-      rating: 3.0,
-      threat: 0,
-      last: { visitors: 0, souls: 0, avgLevel: 0, revenue: 0, cost: 0, profit: 0, margin: 0, raidLoss: 0, upkeep: 0 },
-    };
+      bossId: state.dungeons.length === 0 ? state.people.find((p) => !CompanyCore.assignment(state, p.id))?.id || null : null,
+    });
     state.dungeons.push(dungeon);
     state.selected = { type: "dungeon", id: dungeon.id };
     addLog(`${dungeon.name}を建設。魔物補充と宝の設置で営業を始められます。`);
@@ -870,33 +845,6 @@ function researchMonsters(kind) {
     state.research.monsterLevel += 1;
     addLog(`魔物Lv研究が完了。Lv${state.research.monsterLevel}の仕入れが解禁されました。`);
   }
-}
-
-function hireSubordinate(kind) {
-  const plan = SUBORDINATES[kind];
-  if (!plan) return;
-  if (state.maka < plan.cost) {
-    addLog(`魔貨が足りません。${plan.name}の雇用は魔貨${plan.cost}です。`);
-    return;
-  }
-  state.maka -= plan.cost;
-  state.subordinates[kind] = (state.subordinates[kind] || 0) + 1;
-  addLog(`${plan.name}を雇用。未配置${plan.name}${state.subordinates[kind]}名。`);
-}
-
-function assignSubordinate(dungeon, kind) {
-  const plan = SUBORDINATES[kind];
-  if (!dungeon || !plan) return;
-  dungeon.staff ||= { manager: false, boss: false };
-  if (dungeon.staff[kind]) return;
-  if ((state.subordinates[kind] || 0) <= 0) {
-    addLog(`未配置の${plan.name}がいません。`);
-    return;
-  }
-  state.subordinates[kind] -= 1;
-  dungeon.staff[kind] = true;
-  if (kind === "boss") dungeon.boss = plan.name;
-  addLog(`${dungeon.name}に${plan.name}を配置しました。`);
 }
 
 function showTooltip(event, html) {
@@ -970,24 +918,6 @@ els.map.addEventListener("pointermove", handleMapMove);
 els.map.addEventListener("pointerleave", hideTooltip);
 installMapInteractions();
 window.addEventListener("resize",applyMapTransform);
-
-els.detailBody.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-action]");
-  if (!button) return;
-  const dungeon = button.dataset.id ? state.dungeons.find((item) => item.id === button.dataset.id) : null;
-  if (button.dataset.action === "deploy") deployMonsters(dungeon);
-  if (button.dataset.action === "buy") buyMonsters();
-  if (button.dataset.action === "hireManager") hireSubordinate("manager");
-  if (button.dataset.action === "hireBoss") hireSubordinate("boss");
-  if (button.dataset.action === "assignManager") assignSubordinate(dungeon, "manager");
-  if (button.dataset.action === "assignBoss") assignSubordinate(dungeon, "boss");
-  if (button.dataset.action === "treasure") placeTreasure(dungeon, button.dataset.treasure);
-  if (button.dataset.action === "clearTreasure" && dungeon) {
-    dungeon.treasure = "none";
-    addLog(`${dungeon.name}から宝を外しました。`);
-  }
-  render();
-});
 
 els.researchPanel.addEventListener("click", (event) => {
   const button = event.target.closest("[data-research]");

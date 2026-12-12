@@ -16,23 +16,12 @@ function storyEventOrder(seed) {
   return order;
 }
 
-function prepareExperience() {
-  state.eventHistory ??= [];
-  state.monthEffect ??= null;
-  state.scoreOpen ??= false;
-  state.stats ??= {visitors:0,souls:0,escaped:0,losses:0,loot:0,raids:0,injuries:0,profitableMonths:0};
-  state.dungeons.forEach(d=>{
-    d.reviews ??= [];
-    d.story ??= {visitors:0,souls:0,escaped:0,loot:0,months:0};
-  });
-}
-
 function validExperience(s) {
   const integer=n=>Number.isSafeInteger(n)&&n>=0&&n<=1e9;
-  if(s.stats && !["visitors","souls","escaped","losses","loot","raids","injuries","profitableMonths"].every(k=>integer(s.stats[k])))return false;
-  if(s.eventHistory && (!Array.isArray(s.eventHistory)||s.eventHistory.length>24||!s.eventHistory.every(e=>integer(e.month)&&e.month<=24&&STORY_EVENTS.some(t=>t.id===e.id)&&[0,1].includes(e.choice))))return false;
-  if(s.monthEffect && (!Number.isFinite(s.monthEffect.visitors)||s.monthEffect.visitors<0.5||s.monthEffect.visitors>1.25||![0,2].includes(s.monthEffect.level)))return false;
-  return s.dungeons.every(d=>(!d.story||["visitors","souls","escaped","loot","months"].every(k=>integer(d.story[k])))&&(!d.reviews||(Array.isArray(d.reviews)&&d.reviews.length<=8&&d.reviews.every(r=>integer(r.month)&&integer(r.level)&&Number.isInteger(r.stars)&&r.stars>=1&&r.stars<=5&&typeof r.text==="string"&&r.text.length<=200&&!/[<>]/.test(r.text)))));
+  if(!s.stats || !["visitors","souls","escaped","losses","loot","raids","injuries","profitableMonths"].every(k=>integer(s.stats[k])))return false;
+  if((!Array.isArray(s.eventHistory)||s.eventHistory.length>24||!s.eventHistory.every(e=>integer(e.month)&&e.month<=24&&STORY_EVENTS.some(t=>t.id===e.id)&&[0,1].includes(e.choice))))return false;
+  if(s.monthEffect!==null && (!s.monthEffect || !Number.isFinite(s.monthEffect.visitors)||s.monthEffect.visitors<0.5||s.monthEffect.visitors>1.25||![0,2].includes(s.monthEffect.level)))return false;
+  return s.dungeons.every(d=>(d.story&&["visitors","souls","escaped","loot","months"].every(k=>integer(d.story[k])))&&Array.isArray(d.reviews)&&d.reviews.length<=8&&d.reviews.every(r=>integer(r.month)&&integer(r.level)&&Number.isInteger(r.stars)&&r.stars>=1&&r.stars<=5&&typeof r.text==="string"&&r.text.length<=200&&!/[<>]/.test(r.text)));
 }
 
 function forecastBattle(d) {
@@ -68,8 +57,6 @@ function dungeonIdentity(d) {
 }
 
 function recordExperience(d,report) {
-  d.reviews ??= [];
-  d.story ??= {visitors:0,souls:0,escaped:0,loot:0,months:0};
   const stats=state.stats;
   stats.visitors+=report.visitors;stats.souls+=report.souls;stats.escaped+=report.escaped;
   const taken=report.treasureTaken??report.treasureLoss;
