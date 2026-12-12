@@ -124,4 +124,9 @@ test('the first template is a simple one-way dungeon with two rooms for beginner
   const st=core.roomStats(d),r=core.roomRating(d);assert.equal(st.ok,true);assert.equal(st.rooms,2);assert.equal(st.chests,1);assert.equal(r.loops,0);assert.ok(core.valid(s),'rocks never sit on the simple template');
   assert.equal(core.templateRooms(s,'a','castle').ok,false);s.material=100;assert.ok(core.templateRooms(s,'a').ok);assert.equal(core.roomStats(d).chests,2,'default is the template with a bypass');
 });
+test('beginners are happy with a small one-way dungeon; veterans find it boring',()=>{
+  const s=base(),d=add(s);d.rooms=core.simpleRooms();let lv1=0,lv4=0;
+  for(let seed=1;seed<=6;seed++){lv1+=simRun(d,{seed,level:1,monsterPower:6}).counts.satisfied;lv4+=simRun(d,{seed,level:4,monsterPower:6}).counts.satisfied;}
+  assert.ok(lv1>lv4,`${lv1} vs ${lv4}`);
+});
 console.log(JSON.stringify({passed:completed.length,checks:completed},null,2));

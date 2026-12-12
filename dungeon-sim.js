@@ -41,7 +41,8 @@
 
   function walkOne(map,input,random,id,shared){
     const level=Math.max(1,Math.round(input.level+(random()*3|0)-1)),hpMax=HP_BASE+level*HP_PER_LEVEL;
-    const stressLimit=STRESS_BASE+level,goal=JOY_BASE+Math.round(level/2);
+    // 初心者（Lv1〜3）は小さなダンジョンでも楽しめる（満足に要る楽しさ Lv1=6・Lv2=8・Lv3=10、Lv4からは前と同じ）
+    const stressLimit=STRESS_BASE+level,goal=Math.min(JOY_BASE+Math.round(level/2),4+2*level);
     let hp=hpMax,stress=input.comfort.entranceStress,joy=0,cell=map.entrance,outcome=null,carried="",sawChest=false;
     const visited=new Set([cell]),fought=new Set(),steps=[{cell,event:"enter",hp,stress,joy}];
     const pressure=level*10,toTreasure=map.toTreasure,deadEnds=new Set();let plan=[];
