@@ -167,6 +167,13 @@ const PROLOGUE=[
   {title:"そうだ、ダンジョンを作ろう",text:"人間のほうから来てくれる場所を作ればいい。倒しすぎず、帰しすぎず。口コミで客を呼び、魂を集めて、次の時代の魔王になるのだ！"},
 ];
 let prologuePage=0;
+// タイトル画面（セーブしない。ページを開いたときだけ表示）
+let titleOpen=typeof document!=="undefined";
+function titleHTML() {
+  const playing=state.turn>1||state.dungeons.length>0;
+  const where=playing?`${state.turn}か月目・称号「${CompanyCore.ranks[state.lord?.rank||0].name}」`:"";
+  return `<div class="titleScreen">${HERO_SVG}<h1>魔王CEOの<br>最強カンパニー</h1><p class="titleTagline">一匹の魔物から、次の時代の魔王へ。<br>ダンジョンを経営して、人間の魂を集めよう。</p><div class="storyChoices"><button class="titleStart" data-experience="titleStart">${playing?`つづきから<small>${where}</small>`:"はじめる"}</button>${playing?'<button data-experience="titleReset">はじめから</button>':""}</div><p class="hint">倒しすぎず、帰しすぎず。「活かさず殺さず」がもうけのコツ。</p></div>`;
+}
 function prologueHTML() {
   const page=PROLOGUE[prologuePage],last=prologuePage===PROLOGUE.length-1;
   return `<div class="prologue">${HERO_SVG}<p class="prologueStep">${prologuePage+1} / ${PROLOGUE.length}</p><p>${page.text}</p>${last?`<ol class="rankRoad">${CompanyCore.ranks.map(r=>`<li>${r.name}</li>`).join("")}</ol><p class="hint">魂は「売る」とお金に、「取り込む」とあなたの力になります。</p>`:""}<div class="storyChoices">${prologuePage?'<button data-experience="prologueBack">もどる</button>':""}<button data-experience="${last?"prologueDone":"prologueNext"}">${last?"ダンジョン経営をはじめる":"つぎへ"}</button></div></div>`;
@@ -176,10 +183,19 @@ const EPILOGUE=[
   "倒しすぎず、帰しすぎず。冒険者がまた来たくなる場所を作ったのは、ほかでもないあなただ。",
   "はぐれ魔物だったあなたは、多くの配下を従える、この時代の魔王になった。",
 ];
+// 称号ごとの物語（称号アップのときに一言そえる）
+const RANK_STORY=[
+  "",
+  "人間の村で「森に新しいダンジョンができたらしい」と噂になりはじめた。",
+  "まわりの魔物たちが、あなたを「親分」と呼ぶようになった。",
+  "人間の王様が、あなたの名前を聞いて顔をしかめたという。",
+  "「先代の魔王の再来か？」――街では勇者をさがす声が上がっている。",
+  "",
+];
 function rankUpHTML() {
   const rank=CompanyCore.ranks[state.lord.rank],next=CompanyCore.ranks[state.lord.rank+1];
   if(!next)return `<div class="rankUp maouEnding">${HERO_SVG}<p class="rankUpName">「${rank.name}」</p>${EPILOGUE.map(t=>`<p>${t}</p>`).join("")}<p class="endingStats">魔力${state.lord.power}・配下${CompanyCore.followers(state)}・来た冒険者${state.stats.visitors}人</p><p class="hint">経営はこのまま続けられます。チャレンジの目標もたしかめよう。</p><div class="storyChoices"><button data-experience="celebrate">魔王として経営をつづける</button></div></div>`;
-  return `<div class="rankUp">${HERO_SVG}<p class="rankUpName">「${rank.name}」</p><p>${rank.bonus}</p><p class="hint">つぎの称号「${next.name}」：魔力${next.power}・配下${next.followers}（いま魔力${state.lord.power}・配下${CompanyCore.followers(state)}）</p><div class="storyChoices"><button data-experience="celebrate">つづける</button></div></div>`;
+  return `<div class="rankUp">${HERO_SVG}<p class="rankUpName">「${rank.name}」</p>${RANK_STORY[state.lord.rank]?`<p class="rankStory">${RANK_STORY[state.lord.rank]}</p>`:""}<p>${rank.bonus}</p><p class="hint">つぎの称号「${next.name}」：魔力${next.power}・配下${next.followers}（いま魔力${state.lord.power}・配下${CompanyCore.followers(state)}）</p><div class="storyChoices"><button data-experience="celebrate">つづける</button></div></div>`;
 }
 
 // 効果音（WebAudioで合成。設定はセーブとは別にlocalStorageへ）
@@ -214,6 +230,7 @@ function playSound(name){
 }
 
 function closeExperience() {
+  if(titleOpen){titleOpen=false;document.getElementById("experienceModal")?.setAttribute("hidden","");renderExperience();return;}
   if(!state.introSeen)state.introSeen=true;
   if(state.lord&&state.lord.celebrated<state.lord.rank)state.lord.celebrated=state.lord.rank;
   state.eventOpen=false;state.scoreOpen=false;
@@ -227,6 +244,8 @@ function renderExperience() {
       const action=e.target.closest("[data-experience]")?.dataset.experience;
       if(e.target===root||action==="close")closeExperience();
       if(action==="event"){if(resolveStoryEvent(Number(e.target.closest("[data-choice]").dataset.choice))){closeExperience();render();}}
+      if(action==="titleStart"){titleOpen=false;playSound("bell");renderExperience();return;}
+      if(action==="titleReset"){titleOpen=false;renderExperience();document.getElementById("resetBtn")?.click();return;}
       if(action==="prologueNext"||action==="prologueBack"){prologuePage=clamp(prologuePage+(action==="prologueNext"?1:-1),0,PROLOGUE.length-1);renderExperience();}
       if(action==="prologueDone"){state.introSeen=true;prologuePage=0;closeExperience();render();}
       if(action==="celebrate"){closeExperience();render();}
@@ -234,6 +253,8 @@ function renderExperience() {
     });
     document.addEventListener("keydown",e=>{if(e.key==="Escape")closeExperience();});
   }
+  if(titleOpen){root.hidden=false;root.classList.add("titleMode");document.getElementById("experienceTitle").textContent="";document.getElementById("experienceBody").innerHTML=titleHTML();return;}
+  root.classList.remove("titleMode");
   const intro=!state.introSeen;
   const event=!intro&&state.eventOpen?pendingStoryEvent():null;
   const rankUp=!intro&&!event&&state.lord&&state.lord.rank>state.lord.celebrated;

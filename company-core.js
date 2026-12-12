@@ -100,6 +100,8 @@
   // 倒す割合 → 満足度。「ちょうどいい」(70以上) は倒す割合25〜55%と一致させる（メーターと同じ境目）
   const sweetZone={low:0.25,high:0.55};
   const curve=[[0,30],[0.25,70],[0.35,100],[0.45,100],[0.55,70],[0.75,25],[0.96,0]];
+  // 生きて帰る冒険者は、逃げるときに持ち物を落としていく（魔貨）。帰すことにも得がある
+  function escapeDrop(escaped,level){return Math.max(0,Math.floor(escaped||0))*(1+Math.floor(Math.max(0,level||0)/6));}
   function satisfactionCurve(r){if(r>=curve[curve.length-1][0])return 0;for(let i=1;i<curve.length;i++){const[a,va]=curve[i-1],[b,vb]=curve[i];if(r<=b)return va+(vb-va)*(r-a)/(b-a);}return 0;}
   function satisfaction(killRate,escaped,treasureTaken){
     if(!escaped)return 0;
@@ -137,5 +139,5 @@
     for(const d of s.dungeons)for(const r of ["boss","subBoss","manager"]){const id=d[r+"Id"];if(id!==null&&id!==undefined){if(!ids.has(id)||used.has(id))return false;used.add(id);}}
     return [...s.dungeons,...s.mines].every(d=>d.investedMaterials===undefined||n(d.investedMaterials));
   }
-  return{ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,satisfaction,satisfactionLabel,sweetZone,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,normalizeSouls,validSouls,candidates,scenarios,monsterRoles,normalize,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
+  return{ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,satisfaction,satisfactionLabel,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,normalizeSouls,validSouls,candidates,scenarios,monsterRoles,normalize,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
 });
