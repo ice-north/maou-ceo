@@ -95,7 +95,8 @@ const assert = require('node:assert/strict');
     for(let month=1;month<=12;month++){
       if(month>1){
         if(month===9){
-          const materialShortage=await ev('Math.max(0,120-state.material)');if(materialShortage){await click('#resourceShop');await set('#materialQuantity',materialShortage);await click('[data-company="materials"]');await click('#closeCompanyModal');}
+          // 9か月目は研究・広げる・移転・工場をまとめて試すので、先に魂を売ってお金と素材をそろえる
+          await sellAll();if(await ev('!document.getElementById("companyModal").hidden'))await click('#closeCompanyModal');await topUp(120);
           // ボスが倒されて休業した月があると現金が少ないことがある。研究の前に魂を売っておく
           if(await ev('state.maka<demonTrainingCost()')){await sellAll();if(await ev('!document.getElementById("companyModal").hidden'))await click('#closeCompanyModal');}
           await click('[data-drawer="research"]');await click('[data-research="demon"]');await click('[data-research="level"]');assert.equal(await ev('state.research.monsterTypes'),1);assert.equal(await ev('state.research.monsterLevel'),2);await click('[data-drawer="research"]');
