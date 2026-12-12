@@ -30,17 +30,20 @@ function forecastBattle(d) {
   const treasure=d.treasureStock ? TREASURES.find(t=>t.id===d.treasure) : TREASURES[0];
   const level=Math.max(1,Math.round(2+treasure.lure/3+(route?.city.capital?1:0)+(state.monthEffect?.level||0)));
   const effects=CompanyCore.monsterEffects(d,level,MONSTERS,monsterPower);
-  const power=effects.power+(d.bossId===null?0:d.bossState.level*2)+CompanyCore.subBossPower(state,d);
+  const power=effects.power*CompanyCore.rankPowerFactor(state)+(d.bossId===null?0:d.bossState.level*2)+CompanyCore.subBossPower(state,d);
   const pressure=level*10;
   const rate=clamp(power/(power+pressure),0.03,0.96);
-  return {level,power,pressure,rate,warning:!totalGarrison(d)?"魔物を置くと営業できます":!d.treasureStock?"宝を入れると冒険者が来ます":rate>0.72?"守りが強すぎると生還者が減り、人気が下がります":rate<0.2?"冒険者に押されぎみ。魔物やボスを見直そう":"戦って帰れる冒険者もいそうです"};
+  const satisfaction=CompanyCore.satisfaction(rate,1,d.treasureStock>0?1:0);
+  return {level,power,pressure,rate,satisfaction,warning:!totalGarrison(d)?"魔物を置くと営業できます":!d.treasureStock?"宝を入れると冒険者が来ます":rate>0.55?"倒しすぎ注意！ 生きて帰る人が減ると、満足度と人気が下がります":level*3>power?"冒険者が強すぎてボスがけがをしそう。魔物を増やそう":rate<0.25?"ぬるめ。魂が少なく、冒険者も少し物足りません":"ちょうどいい！ 戦って、ほどよく帰ってくれそうです"};
 }
 
 function battleComparisonHTML(d) {
   const f=forecastBattle(d),max=Math.max(f.power,f.pressure,1);
   const effect=state.monthEffect;
   const notice=effect?`<p class="eventEffect">次の１か月だけ：${effect.level?`冒険者Lv＋${effect.level}`:`来訪者${effect.visitors===0.5?"半分":"25%アップ"}`}</p>`:"";
-  return `<section class="battleComparison"><b>次に来る冒険者の予想：Lv${f.level}</b>${notice}<div class="strengthRow"><span>ダンジョンの守り</span><meter min="0" max="${max}" value="${f.power}">${Math.round(f.power)}</meter><strong>${Math.round(f.power)}</strong></div><div class="strengthRow"><span>冒険者の戦力</span><meter min="0" max="${max}" value="${f.pressure}">${f.pressure}</meter><strong>${f.pressure}</strong></div><p>${f.warning}</p></section>`;
+  const marker=Math.round(f.rate*100);
+  const meter=`<div class="balanceMeter" role="img" aria-label="倒す割合の予想 ${marker}%：${CompanyCore.satisfactionLabel(f.satisfaction)}"><div class="balanceZones"><span class="zoneSoft">ぬるい</span><span class="zoneGood">ちょうどいい</span><span class="zoneHard">倒しすぎ</span></div><i style="left:${marker}%"></i></div><p class="balanceText">倒す割合の予想 <b>${marker}%</b> ／ 予想満足度 <b>${f.satisfaction}</b>（${CompanyCore.satisfactionLabel(f.satisfaction)}）</p>`;
+  return `<section class="battleComparison"><b>次に来る冒険者の予想：Lv${f.level}</b>${notice}${meter}<div class="strengthRow"><span>ダンジョンの守り</span><meter min="0" max="${max}" value="${f.power}">${Math.round(f.power)}</meter><strong>${Math.round(f.power)}</strong></div><div class="strengthRow"><span>冒険者の戦力</span><meter min="0" max="${max}" value="${f.pressure}">${f.pressure}</meter><strong>${f.pressure}</strong></div><p>${f.warning}</p></section>`;
 }
 
 function dungeonIdentity(d) {
@@ -115,7 +118,8 @@ function campaignGrade() {
   if(!s.injuries&&s.visitors)titles.push("ボスを大切にした魔王");
   if(s.loot>=20)titles.push("お宝たっぷりの魔王");
   if(operated>=2)titles.push("２店舗のオーナー");
-  if(!titles.length)titles.push("挑戦する魔王");
+  if(state.lord)titles.unshift(`称号「${CompanyCore.ranks[state.lord.rank].name}」`);
+  if(!titles.length)titles.push("挑戦する魔物");
   const advice=!s.visitors?"次は魔物と宝をそろえ、街から道がつながる場所で営業しよう。":state.debt?"魂を売って、月末の支払いを先に確かめよう。":s.injuries>2?"強い宝を置く前に、冒険者の予想Lvと守りを比べてみよう。":operated<2?"１店舗目が安定したら、工場で素材を増やして２店舗目へ！":state.cumulativeProfit<=0?"宝や魔物の消費を見て、使う量を少しずつ調整しよう。":"次は違う立地や宝で、新しい経営に挑戦してみよう。";
   return {score,rank:score>=80?"S":score>=60?"A":score>=40?"B":"C",titles,advice,breakdown};
 }
@@ -125,25 +129,63 @@ function gradeHTML() {
   return `<div class="gradeHero"><span>あなたの魔王成績</span><strong>${grade.rank}</strong><b>${grade.score} / 100点</b></div><p>${state.outcome}</p><p>${grade.rank==="S"?"最高ランクです！":`Sランクまであと${80-grade.score}点`}</p><div class="gradeBreakdown">${grade.breakdown.map(row=>`<div><b>${row.label} ${row.points}/${row.max}点</b><p>${row.detail}</p></div>`).join("")}</div><ul class="titleList">${grade.titles.map(t=>`<li>${t}</li>`).join("")}</ul><div class="resultFlow"><span>来た冒険者<b>${state.stats.visitors}人</b></span><span>合計のもうけ<b>${state.cumulativeProfit}</b></span><span>ボスのけが<b>${state.stats.injuries}回</b></span></div><h3>次のチャレンジへ</h3><p>${grade.advice}</p>${state.outcome.includes("目標達成")&&state.scenarioId!=="master"?'<button data-experience="continue">今の会社で発展チャレンジへ</button>':""}`;
 }
 
-let replaySession=null;
-function replayHTML(report) {
-  const count=Math.min(6,report.visitors);
-  const defeated=Math.round(count*report.souls/Math.max(1,report.visitors));
-  return `<div class="replayScene" role="img" aria-label="今月の冒険のダイジェスト"><div class="dungeonRoom entranceRoom">入口</div><div class="dungeonRoom battleRoom"><span class="monsterSprite"></span><b>魔物</b></div><div class="dungeonRoom treasureRoom"><span class="treasureSprite"></span><b>宝</b></div>${Array.from({length:count},(_,i)=>`<span class="adventurerSprite traveler-${i%2} ${i<defeated?"defeatedTraveler":"survivingTraveler"}" style="--delay:${i*0.15}s"></span>`).join("")}</div><p class="replayCaption" aria-live="polite">${report.visitors?"冒険者が入口からやってきた！":"今月は冒険者が来ませんでした。"}</p><div class="replayControls"><button data-experience="speed">早送り ×２</button><button data-experience="skip">結果を見る・スキップ</button></div><div id="replayResult" hidden><div class="resultFlow"><span>来た人<b>${report.visitors}人</b></span><span>倒した人<b>${report.souls}人</b></span><span>帰った人<b>${report.escaped}人</b></span></div><p>魂 ${report.souls}個 / 魔物の消費 ${report.monsterLoss}匹 / 宝の持ち帰り ${report.treasureLoss}個</p><p>${report.reason}</p></div>`;
+const HERO_SVG='<svg class="heroArt" viewBox="0 0 120 110" aria-hidden="true"><path d="M30 34 L22 8 L44 28 Z M90 34 L98 8 L76 28 Z" fill="#6b3d8f"/><path d="M14 92 C10 52 30 26 60 26 C90 26 110 52 106 92 C96 104 24 104 14 92 Z" fill="#8e5bb8"/><ellipse cx="44" cy="58" rx="9" ry="11" fill="#fff"/><ellipse cx="76" cy="58" rx="9" ry="11" fill="#fff"/><circle cx="46" cy="60" r="5" fill="#20382f"/><circle cx="74" cy="60" r="5" fill="#20382f"/><path d="M48 80 Q60 88 72 80" stroke="#20382f" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M52 80 L55 86 L58 80" fill="#fff"/></svg>';
+const PROLOGUE=[
+  {title:"平和すぎる世界",text:"先代の魔王が討たれて、世界は平和になった。けれど人々は、刺激のない毎日に、少しずつうんざりしている。"},
+  {title:"魔物は、魂で強くなる",text:"この世界の魔物は、人間の魂を取り込んで強くなる。強い魔物は道ばたで人を襲う。でも、あなたはまだ弱い、ただ一匹の魔物にすぎない。"},
+  {title:"そうだ、ダンジョンを作ろう",text:"人間のほうから来てくれる場所を作ればいい。倒しすぎず、帰しすぎず。口コミで客を呼び、魂を集めて、次の時代の魔王になるのだ！"},
+];
+let prologuePage=0;
+function prologueHTML() {
+  const page=PROLOGUE[prologuePage],last=prologuePage===PROLOGUE.length-1;
+  return `<div class="prologue">${HERO_SVG}<p class="prologueStep">${prologuePage+1} / ${PROLOGUE.length}</p><p>${page.text}</p>${last?`<ol class="rankRoad">${CompanyCore.ranks.map(r=>`<li>${r.name}</li>`).join("")}</ol><p class="hint">魂は「売る」とお金に、「取り込む」とあなたの力になります。</p>`:""}<div class="storyChoices">${prologuePage?'<button data-experience="prologueBack">もどる</button>':""}<button data-experience="${last?"prologueDone":"prologueNext"}">${last?"ダンジョン経営をはじめる":"つぎへ"}</button></div></div>`;
+}
+const EPILOGUE=[
+  "平和にあきていた人々は、あなたのダンジョンで久しぶりに胸をおどらせた。",
+  "倒しすぎず、帰しすぎず。冒険者がまた来たくなる場所を作ったのは、ほかでもないあなただ。",
+  "はぐれ魔物だったあなたは、多くの配下を従える、この時代の魔王になった。",
+];
+function rankUpHTML() {
+  const rank=CompanyCore.ranks[state.lord.rank],next=CompanyCore.ranks[state.lord.rank+1];
+  if(!next)return `<div class="rankUp maouEnding">${HERO_SVG}<p class="rankUpName">「${rank.name}」</p>${EPILOGUE.map(t=>`<p>${t}</p>`).join("")}<p class="endingStats">魔力${state.lord.power}・配下${CompanyCore.followers(state)}・来た冒険者${state.stats.visitors}人</p><p class="hint">経営はこのまま続けられます。チャレンジの目標もたしかめよう。</p><div class="storyChoices"><button data-experience="celebrate">魔王として経営をつづける</button></div></div>`;
+  return `<div class="rankUp">${HERO_SVG}<p class="rankUpName">「${rank.name}」</p><p>${rank.bonus}</p><p class="hint">つぎの称号「${next.name}」：魔力${next.power}・配下${next.followers}（いま魔力${state.lord.power}・配下${CompanyCore.followers(state)}）</p><div class="storyChoices"><button data-experience="celebrate">つづける</button></div></div>`;
 }
 
-function completeReplay() {
-  if(!replaySession)return;
-  clearTimeout(replaySession.timer);
-  const root=document.getElementById("experienceModal");
-  root.querySelector(".replayScene")?.classList.add("replayFinished");
-  const result=root.querySelector("#replayResult");if(result)result.hidden=false;
-  const caption=root.querySelector(".replayCaption");if(caption)caption.textContent="今月の冒険が終わりました。結果をたしかめよう。";
+// 効果音（WebAudioで合成。設定はセーブとは別にlocalStorageへ）
+const SOUND_KEY="demon-ceo-sound";
+let soundContext=null;
+function soundEnabled(){try{return typeof localStorage!=="undefined"&&localStorage.getItem(SOUND_KEY)!=="off";}catch{return false;}}
+function setSoundEnabled(on){try{localStorage.setItem(SOUND_KEY,on?"on":"off");}catch{}}
+const SOUND_NOTES={
+  coin:[[988,.06,"square"],[1319,.12,"square"]],
+  absorb:[[330,.12,"sine"],[494,.12,"sine"],[740,.22,"sine"]],
+  fanfare:[[523,.12,"triangle"],[659,.12,"triangle"],[784,.12,"triangle"],[1047,.36,"triangle"]],
+  hit:[[180,.05,"square"]],
+  soul:[[660,.08,"sine"],[880,.14,"sine"]],
+  pop:[[420,.05,"triangle"],[260,.08,"triangle"]],
+  bell:[[784,.18,"sine"],[1175,.3,"sine"]],
+};
+function playSound(name){
+  if(!soundEnabled()||typeof window==="undefined")return;
+  const Ctx=window.AudioContext||window.webkitAudioContext;const notes=SOUND_NOTES[name];
+  if(!Ctx||!notes)return;
+  try{
+    soundContext ||= new Ctx();
+    if(soundContext.state==="suspended")soundContext.resume();
+    let t=soundContext.currentTime;
+    for(const [freq,len,type] of notes){
+      const osc=soundContext.createOscillator(),gain=soundContext.createGain();
+      osc.type=type;osc.frequency.value=freq;
+      gain.gain.setValueAtTime(.0001,t);gain.gain.exponentialRampToValueAtTime(.08,t+.01);gain.gain.exponentialRampToValueAtTime(.0001,t+len);
+      osc.connect(gain).connect(soundContext.destination);osc.start(t);osc.stop(t+len+.02);t+=len*.85;
+    }
+  }catch{}
 }
 
 function closeExperience() {
-  if(replaySession)clearTimeout(replaySession.timer);
-  replaySession=null;state.eventOpen=false;state.scoreOpen=false;
+  if(!state.introSeen)state.introSeen=true;
+  if(state.lord&&state.lord.celebrated<state.lord.rank)state.lord.celebrated=state.lord.rank;
+  state.eventOpen=false;state.scoreOpen=false;
   document.getElementById("experienceModal")?.setAttribute("hidden","");
 }
 
@@ -154,25 +196,25 @@ function renderExperience() {
       const action=e.target.closest("[data-experience]")?.dataset.experience;
       if(e.target===root||action==="close")closeExperience();
       if(action==="event"){if(resolveStoryEvent(Number(e.target.closest("[data-choice]").dataset.choice))){closeExperience();render();}}
-      if(action==="skip")completeReplay();
+      if(action==="prologueNext"||action==="prologueBack"){prologuePage=clamp(prologuePage+(action==="prologueNext"?1:-1),0,PROLOGUE.length-1);renderExperience();}
+      if(action==="prologueDone"){state.introSeen=true;prologuePage=0;closeExperience();render();}
+      if(action==="celebrate"){closeExperience();render();}
       if(action==="continue"){const result=CompanyCore.continueScenario(state);addLog(result.message);if(result.ok)closeExperience();render();}
-      if(action==="speed"&&replaySession){root.querySelector(".replayScene").classList.add("replayFast");clearTimeout(replaySession.timer);replaySession.timer=setTimeout(completeReplay,1800);e.target.disabled=true;e.target.textContent="早送り中 ×２";}
     });
     document.addEventListener("keydown",e=>{if(e.key==="Escape")closeExperience();});
   }
-  if(replaySession)return;
-  const event=state.eventOpen?pendingStoryEvent():null;
-  root.hidden=!event&&!state.scoreOpen;
+  const intro=!state.introSeen;
+  const event=!intro&&state.eventOpen?pendingStoryEvent():null;
+  const rankUp=!intro&&!event&&state.lord&&state.lord.rank>state.lord.celebrated;
+  root.hidden=!intro&&!event&&!rankUp&&!state.scoreOpen;
+  if(intro){document.getElementById("experienceTitle").textContent=PROLOGUE[prologuePage].title;document.getElementById("experienceBody").innerHTML=prologueHTML();return;}
+  if(rankUp){if(root.dataset.shownRank!==String(state.lord.rank)){root.dataset.shownRank=String(state.lord.rank);playSound("fanfare");}document.getElementById("experienceTitle").textContent=state.lord.rank===CompanyCore.ranks.length-1?"魔王誕生！":"称号アップ！";document.getElementById("experienceBody").innerHTML=rankUpHTML();return;}
   if(event){document.getElementById("experienceTitle").textContent=event.title;document.getElementById("experienceBody").innerHTML=`<p>${event.text}</p><div class="storyChoices">${event.choices.map((c,i)=>`<button data-experience="event" data-choice="${i}">${c}</button>`).join("")}</div>`;}
   if(state.scoreOpen){document.getElementById("experienceTitle").textContent="今回の成績表";document.getElementById("experienceBody").innerHTML=gradeHTML();}
 }
 
 function openAdventureReplay(index) {
-  const report=state.monthReport[index];if(!report)return;
-  closeExperience();renderExperience();
-  const root=document.getElementById("experienceModal");root.hidden=false;
-  document.getElementById("experienceTitle").textContent=`${report.name}の冒険ダイジェスト`;
-  document.getElementById("experienceBody").innerHTML=replayHTML(report);
-  replaySession={timer:setTimeout(completeReplay,4600)};
-  if(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)completeReplay();
+  const report=state.monthReport[index],d=state.dungeons[index];
+  if(!report||!d||d.name!==report.name)return;
+  openPatrol(`${report.name}の巡回：${state.settlement?.month??state.turn-1}か月目の記録`,patrolInput(d,report),"この月の営業の記録です。");
 }

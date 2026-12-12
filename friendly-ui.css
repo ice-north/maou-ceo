@@ -210,3 +210,62 @@ summary { cursor:pointer; min-height:32px; font-size:14px; font-weight:700; }
   .companyDialog { padding:12px; }
   .marketRow { gap:6px; grid-template-columns:minmax(0,1fr) 64px auto; }
 }
+.soulRateBoard { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin:4px 0 6px; }
+.soulRate { display:grid; gap:2px; padding:8px; border:1px solid #b6cbbf; border-left-width:5px; border-radius:6px; background:#fff; min-width:0; }
+.soulRate span, .soulRate small { color:#4e665b; font-size:12px; }
+.soulRate strong { font-size:15px; overflow-wrap:anywhere; }
+.soul-normal { border-left-color:#9aa59f; } .soul-silver { border-left-color:#7f97b2; } .soul-gold { border-left-color:#c99a2e; } .soul-rainbow { border-left-color:#b45fc4; }
+.rateUp { color:#1f7a45; } .rateDown { color:#b3402f; } .rateFlat { color:#4e665b; }
+@media(max-width:700px) { .soulRateBoard { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+.balanceMeter { position:relative; margin:10px 0 4px; }
+.balanceZones { display:grid; grid-template-columns:25fr 30fr 45fr; height:26px; border-radius:6px; overflow:hidden; font-size:11px; font-weight:700; }
+.balanceZones span { display:grid; place-items:center; color:#fff; white-space:nowrap; overflow:hidden; }
+.zoneSoft { background:#7f97b2; } .zoneGood { background:#2f8a57; } .zoneHard { background:#b3402f; }
+.balanceMeter i { position:absolute; top:-6px; width:4px; height:38px; margin-left:-2px; background:#20382f; border-radius:2px; box-shadow:0 0 0 2px #fff; }
+.balanceText { margin:6px 0; font-size:13px; }
+.soulActions { display:flex; gap:6px; }
+.companyDialog .absorbButton { background:#6b3d8f; border-color:#6b3d8f; }
+.satisfactionLine b { font-size:16px; }
+.prologue, .rankUp { text-align:center; }
+.heroArt { width:120px; height:110px; display:block; margin:0 auto 6px; animation:heroBob 2.4s ease-in-out infinite; }
+@keyframes heroBob { 50% { transform:translateY(-6px); } }
+.prologueStep { color:#4e665b; font-size:12px; margin:0; }
+.prologue > p { font-size:16px; line-height:1.8; }
+.rankRoad { display:flex; flex-wrap:wrap; justify-content:center; gap:4px; padding:0; list-style:none; counter-reset:rank; }
+.rankRoad li { padding:4px 8px; border-radius:999px; background:#eef4f0; font-size:12px; }
+.rankRoad li:not(:last-child)::after { content:" →"; color:#4e665b; }
+.rankRoad li:last-child { background:#6b3d8f; color:#fff; font-weight:700; }
+.rankUpName { font-size:26px; font-weight:800; color:#6b3d8f; margin:4px 0; }
+.prologue .storyChoices, .rankUp .storyChoices { justify-content:center; }
+@media(prefers-reduced-motion:reduce) { .heroArt { animation:none; } }
+/* Map readability: blend letterbox with the sea, softer population glow, labels readable when zoomed out. */
+.map { background:#245e78; }
+.populationLayer { opacity:0.55; mix-blend-mode:normal; }
+.population.low { fill:rgba(255,170,60,0.10); }
+.population.mid { fill:rgba(255,140,40,0.18); }
+.population.high { fill:rgba(240,100,30,0.28); }
+.city rect { transform-box:fill-box; transform-origin:center; transform:scale(1.45); }
+.city text { font-size:30px; font-weight:700; stroke-width:6px; }
+.city.capital text { font-size:36px; }
+.status strong { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; }
+.powerValue { margin-left:6px; font-size:12px; font-weight:700; color:#6b3d8f; }
+.patrolDialog { width:min(760px,96vw); }
+#patrolCanvas { width:100%; height:auto; aspect-ratio:720/420; display:block; border-radius:8px; background:#1d2b26; }
+#patrolProgress { width:100%; height:6px; margin:6px 0; }
+.patrolControls { display:flex; flex-wrap:wrap; gap:6px; }
+.patrolControls button { flex:1; min-width:100px; }
+.patrolCounters { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin:8px 0; }
+.patrolCounters span { background:#eef4f0; border-radius:6px; padding:6px; font-size:12px; }
+.patrolCounters b { display:block; font-size:17px; }
+.patrolLog { list-style:none; padding:0; margin:4px 0; min-height:66px; font-size:13px; }
+.patrolLog li:first-child { font-weight:700; }
+.patrolLog li:not(:first-child) { color:#4e665b; }
+.patrolSummary { padding:10px; border-radius:6px; background:#fff7e0; border:1px solid #e4c870; }
+.detailBody .patrolButton, .companyDialog .patrolButton { width:100%; margin:6px 0; background:#4b2f5c; border-color:#4b2f5c; }
+@media(max-width:700px) { .patrolCounters { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+
+/* おまかせ精算・魔王エンディング */
+.settlementActions .autoSettle{background:#f3d35b;border-color:#c79a1d;font-weight:700}
+.maouEnding{background:radial-gradient(circle at 50% 20%,#fff4c2,#fff 70%)}
+.maouEnding .rankUpName{font-size:2rem;color:#6b3d8f}
+.endingStats{font-weight:700}

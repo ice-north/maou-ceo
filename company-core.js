@@ -2,14 +2,51 @@
   "use strict";
   const candidates=[{name:"ギル",race:"ゴブリン",level:1,cost:20,wage:1},{name:"ガラン",race:"鬼族",level:3,cost:55,wage:2},{name:"ネロ",race:"死霊族",level:5,cost:95,wage:3}];
   const scenarios={starter:{id:"starter",name:"はじめての経営",months:12,stores:2,profit:1,research:0},growth:{id:"growth",name:"３店舗チェーン",months:18,stores:3,profit:300,research:2},master:{id:"master",name:"魔界の名店",months:24,stores:4,profit:800,research:3}};
+  scenarios.starter.rank=1;scenarios.growth.rank=3;scenarios.master.rank=5;
   const monsterRoles={slime:"安い費用で数をそろえやすい基本の魔物",bat:"かく乱：編成にいる割合に応じて人間の警戒上昇を抑える",snake:"精鋭狙い：予想Lv７以上の冒険者に戦力1.4倍",zombie:"粘り強い：編成にいる割合に応じて魔物の消耗を最大35%軽減",skeleton:"連携防衛：16匹以上の配置で戦力1.25倍"};
   const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
+  // The hero is a lone monster who grows into the next Demon Lord: power comes from absorbed souls, rule from followers.
+  const ranks=[{name:"はぐれ魔物",power:0,followers:0,bonus:"まだ名もない、一匹の魔物。"},{name:"ダンジョンの主",power:15,followers:15,bonus:"魔物の守り＋6%"},{name:"魔物の親分",power:60,followers:40,bonus:"魔物の守り＋12%"},{name:"魔将",power:150,followers:80,bonus:"魔物の守り＋18%"},{name:"魔王候補",power:300,followers:130,bonus:"魔物の守り＋24%"},{name:"魔王",power:500,followers:200,bonus:"魔物の守り＋30%。この時代の魔王になった！"}];
+  const soulPower={normal:1,silver:3,gold:12,rainbow:100};
+  const rumor={cost:15,gain:20};
+  // Souls have no level: each quality is one stock with its own floating exchange rate.
+  const soulTypes=[{id:"normal",quality:"普通",base:2.5,swing:0.12},{id:"silver",quality:"銀",base:7,swing:0.18},{id:"gold",quality:"金",base:30,swing:0.25},{id:"rainbow",quality:"虹",base:250,swing:0.35}];
+  const legacySoulWeight={"普通":1,"銀":2,"金":4,"虹":10};
+  function hash01(a,b,c){let h=Math.imul(a|0,374761393)^Math.imul(b|0,668265263)^Math.imul(c|0,1274126177);h=Math.imul(h^(h>>>13),1274126177);h^=h>>>16;return(h>>>0)/4294967296;}
+  function soulType(id){return soulTypes.find(t=>t.id===id)||null;}
+  function soulRate(seed,month,id){const index=soulTypes.findIndex(t=>t.id===id);if(index<0)return 0;const t=soulTypes[index],wave=0.55*Math.sin(month*(0.9+index*0.37)+(seed%997)*0.013+index*1.9)+0.45*(hash01(seed,month,index+1)*2-1);return Math.round(t.base*(1+t.swing*wave)*10)/10;}
+  function soulRates(seed,month){return Object.fromEntries(soulTypes.map(t=>[t.id,soulRate(seed,month,t.id)]));}
+  function soulChances(level){const n=Math.max(0,level-2),rainbow=Math.min(0.1,0.003*n),gold=Math.min(0.3,0.015*n),silver=Math.min(0.45,0.04*n);return{rainbow,gold,silver,normal:1-rainbow-gold-silver};}
+  function rollSoul(level,random){const c=soulChances(level),x=random();return x<c.rainbow?"rainbow":x<c.rainbow+c.gold?"gold":x<c.rainbow+c.gold+c.silver?"silver":"normal";}
+  function saleCash(count,rate){return Math.floor(count*rate+1e-9);}
+  function soulValue(lots){return Math.round((lots||[]).reduce((sum,lot)=>sum+lot.count*(soulType(lot.id)?.base||0),0));}
+  function canonicalSouls(lots){return Array.isArray(lots)&&lots.length===soulTypes.length&&lots.every((lot,i)=>lot.id===soulTypes[i].id&&lot.quality===soulTypes[i].quality&&lot.level===undefined);}
+  function normalizeSouls(s){
+    if(canonicalSouls(s.soulLots))return;
+    const stock=soulTypes.map(t=>({id:t.id,quality:t.quality,count:0}));
+    for(const lot of s.soulLots||[]){
+      const index=soulTypes.findIndex(t=>t.id===lot.id||t.quality===lot.quality);if(index<0)continue;
+      // Legacy lots were worth level x quality weight; keep at least that standard value.
+      stock[index].count+=lot.level===undefined?lot.count:Math.ceil(lot.count*lot.level*legacySoulWeight[lot.quality]/soulTypes[index].base);
+    }
+    s.soulLots=stock;s.saleDraft={};
+  }
+  function validSouls(lots){
+    const n=v=>Number.isSafeInteger(v)&&v>=0&&v<=1e9;
+    if(!Array.isArray(lots)||lots.length>10000)return false;
+    const seen=new Set();
+    return lots.every(lot=>{
+      if(!lot||!n(lot.count))return false;
+      if(lot.level!==undefined)return typeof lot.id==="string"&&lot.id.length<=500&&!/[<>]/.test(lot.id)&&Object.hasOwn(legacySoulWeight,lot.quality)&&Number.isSafeInteger(lot.level)&&lot.level>=1&&lot.level<=1e9;
+      const t=soulType(lot.id);if(!t||t.quality!==lot.quality||seen.has(lot.id))return false;seen.add(lot.id);return true;
+    });
+  }
   const locked=s=>Boolean(s.outcome||s.settlement);
   const person=(s,id)=>s.people?.find(p=>p.id===id);
   function makePerson(s,spec){s.nextId??=1;return{id:`person-${s.nextId++}`,name:spec.name,race:spec.race||"魔族",level:spec.level||1,xp:spec.xp||0,injury:spec.injury||0,absence:spec.absence||0,wage:spec.wage||1};}
   function assignment(s,id){for(const d of s.dungeons)for(const role of ["boss","subBoss","manager"])if(d[role+"Id"]===id)return{dungeon:d,role};return null;}
   function normalize(s){
-    s.nextId??=1;s.scenarioId??="starter";s.scenarioProfitStart??=0;
+    s.nextId??=1;normalizeSouls(s);s.scenarioId??="starter";s.scenarioProfitStart??=0;
     if(!s.people){s.people=[];for(const role of ["manager","boss"])for(let i=0;i<(s.subordinates?.[role]||0);i++)s.people.push(makePerson(s,{name:role==="manager"?"ミラ":"副将",race:role==="manager"?"獣人族":"鬼族"}));s.subordinates={manager:0,boss:0};}
     for(const d of s.dungeons){
       if(d.bossId===undefined){let p=s.people.find(p=>!assignment(s,p.id));if(!p){p=makePerson(s,{...d.bossState,name:d.bossState?.name||"モル",race:"鬼族"});s.people.push(p);}else if(d.bossState){if(d.bossState.level>p.level){p.level=d.bossState.level;p.xp=d.bossState.xp;}p.injury=Math.max(p.injury,d.bossState.injury||0);p.absence=Math.max(p.absence,d.bossState.absence||0);}d.bossId=p.id;}
@@ -21,6 +58,9 @@
       d.investedMaterials??=constructionCost(d.terrain,d.size,d.floors);
     }
     for(const m of s.mines)m.investedMaterials??=m.terrain==="mountain"?32:46;
+    for(const d of s.dungeons)d.awareness??=d.operatingMonths>0?70:45;
+    s.introSeen??=Boolean((s.turn||1)>1||s.dungeons.length);
+    updateRank(s);
   }
   function hire(s,index){if(locked(s))return{ok:false,message:"月末を終えてから採用しよう。"};const spec=candidates[index];if(!spec||s.maka<spec.cost)return{ok:false,message:"採用するお金が足りません。"};const p=makePerson(s,{...spec,name:spec.name+s.nextId});s.maka-=spec.cost;s.people.push(p);return{ok:true,person:p,message:`${p.name}が入社しました。まだ待機中です。`};}
   function assign(s,id,dungeonId,role){
@@ -46,19 +86,45 @@
   function relocate(s,id,location){const d=s.dungeons.find(d=>d.id===id);if(locked(s)||!d||!location.reachable||location.blocked||!Number.isFinite(location.x)||!Number.isFinite(location.y)||location.x<0||location.x>2400||location.y<0||location.y>1400||!["plains","forest","mountain","swamp","coast"].includes(location.terrain))return{ok:false,message:"街から道がつながる、他の施設から離れた陸地をえらぼう。"};const cost=relocationQuote(d,location.terrain);if(s.material<cost)return{ok:false,message:`移転には素材${cost}が必要です。`};s.material-=cost;d.x=location.x;d.y=location.y;d.terrain=location.terrain;d.investedMaterials+=cost;d.threat=0;let overflow=Math.max(0,Object.values(d.garrison||{}).reduce((a,b)=>a+b,0)-Math.floor((d.size*16+d.floors*16)*(d.terrain==="mountain"?0.8:1)));for(const[key,n]of Object.entries(d.garrison||{})){const returned=Math.min(n,overflow);d.garrison[key]-=returned;s.monsters[key]=(s.monsters[key]||0)+returned;overflow-=returned;}d.monsters=Object.values(d.garrison||{}).reduce((a,b)=>a+b,0);return{ok:true,message:`${d.name}を移転しました。社員・宝を引き継ぎ、入りきらない魔物は手持ちへ戻りました。`};}
   function demolitionQuote(d,treasures){return Math.floor((d.investedMaterials||0)/2)+(d.garrison?(treasures.find(t=>t.id===d.treasure)?.cost||0)*(d.treasureStock||0):0);}
   function demolish(s,id,type,treasures){const list=type==="mine"?s.mines:s.dungeons,index=list.findIndex(d=>d.id===id);if(locked(s)||index<0)return{ok:false,message:"今は解体できません。"};const d=list[index],refund=demolitionQuote(d,treasures);if(type!=="mine")for(const[key,n]of Object.entries(d.garrison||{}))s.monsters[key]=(s.monsters[key]||0)+n;list.splice(index,1);s.material+=refund;return{ok:true,message:`${d.name}を解体。素材${refund}を回収し、社員と魔物は戻りました。`};}
+  function followers(s){return(s.people?.length||0)*10+s.dungeons.reduce((n,d)=>n+Object.values(d.garrison||{}).reduce((a,b)=>a+b,0),0);}
+  function rankFor(power,count){let r=0;ranks.forEach((rank,i)=>{if(power>=rank.power&&count>=rank.followers)r=i;});return r;}
+  function updateRank(s){s.lord??={power:0,rank:0,celebrated:0};s.lord.rank=Math.max(s.lord.rank||0,rankFor(s.lord.power,followers(s)));return s.lord.rank;}
+  function rankPowerFactor(s){return 1+0.06*(s.lord?.rank||0);}
+  function absorbSouls(s,id,count){
+    const lot=s.soulLots?.find(l=>l.id===id);
+    if(s.outcome||!lot||!Number.isSafeInteger(count)||count<1||count>lot.count)return{ok:false,message:"取り込む数をたしかめよう。"};
+    lot.count-=count;if(s.saleDraft)s.saleDraft[id]=0;s.lord.power+=soulPower[id]*count;const before=s.lord.rank;updateRank(s);
+    return{ok:true,power:soulPower[id]*count,rankUp:s.lord.rank>before,message:`${lot.quality}の魂を${count}個取り込み、魔力が${soulPower[id]*count}上がった。`};
+  }
+  // Satisfaction: adventurers enjoy a real fight they can survive, and want to bring treasure home.
+  function satisfaction(killRate,escaped,treasureTaken){
+    if(!escaped)return 0;
+    let v=killRate<0.25?60+killRate/0.25*40:killRate<=0.55?100:Math.max(0,100-(killRate-0.55)/0.41*100);
+    if(!treasureTaken)v-=25;
+    return Math.round(clamp(v,0,100));
+  }
+  function satisfactionLabel(v){return v>=70?"ちょうどいい":v>=45?"まあまあ":v>=25?"ものたりない":"こわすぎる";}
+  function ratingChange(v){return v>=70?0.15:v>=45?0.05:v>=25?-0.2:-0.5;}
+  function awarenessFactor(d){return 0.55+clamp(d.awareness??70,0,100)/100*0.65;}
+  function updateAwareness(d,visitors,escaped,sat){const word=escaped?sat/100*Math.min(10,escaped):0;d.awareness=Math.round(clamp((d.awareness??70)+word-(visitors?2:4),0,100));}
+  function spreadRumor(s,id,turn){const d=s.dungeons.find(d=>d.id===id);if(locked(s)||!d)return{ok:false,message:"今は噂を流せません。"};if(d.rumorMonth===turn)return{ok:false,message:"今月はもう噂を流しました。"};if(s.maka<rumor.cost)return{ok:false,message:`噂を流すには${rumor.cost}魔貨が必要です。`};if((d.awareness??70)>=100)return{ok:false,message:"もう十分に知られています。"};s.maka-=rumor.cost;d.awareness=Math.min(100,(d.awareness??70)+rumor.gain);d.rumorMonth=turn;return{ok:true,message:`${d.name}の噂を街に流した。認知度が${d.awareness}になった。`};}
   function scenario(s){return scenarios[s.scenarioId]||scenarios.starter;}
-  function goals(s){const config=scenario(s),stores=s.dungeons.filter(d=>d.integrity>0&&d.operatingMonths>0).length,profit=s.cumulativeProfit-(s.scenarioProfitStart||0);const research=config.research===0||config.id==="growth"&&(s.research.monsterTypes>=3||s.research.monsterLevel>=2)||config.id==="master"&&s.research.monsterLevel>=3;return{config,stores,profit,research,won:stores>=config.stores&&profit>=config.profit&&research&&s.debt===0};}
+  function goals(s){const config=scenario(s),stores=s.dungeons.filter(d=>d.integrity>0&&d.operatingMonths>0).length,profit=s.cumulativeProfit-(s.scenarioProfitStart||0);const rank=(s.lord?.rank||0)>=config.rank;return{config,stores,profit,rank,won:stores>=config.stores&&profit>=config.profit&&rank&&s.debt===0};}
   function continueScenario(s){const next=s.scenarioId==="starter"?"growth":s.scenarioId==="growth"?"master":null;if(!next||!s.outcome?.includes("目標達成")||s.settlement)return{ok:false,message:"目標を達成すると次のチャレンジへ進めます。"};s.scenarioId=next;s.scenarioProfitStart=s.cumulativeProfit;s.outcome="";s.scoreOpen=false;return{ok:true,message:`${scenarios[next].name}へ！ 今の会社を引き継ぎます。`};}
   function gradeBreakdown(s){const stats=s.stats,profit=Math.max(0,s.cumulativeProfit-(s.scenarioProfitStart||0));return[{label:"もうけ",points:clamp(Math.round(profit/10),0,40),max:40,detail:`今回のもうけ ${profit}`},{label:"営業した店舗",points:Math.min(30,s.dungeons.filter(d=>d.integrity>0&&d.operatingMonths>0).length*15),max:30,detail:"営業実績がある店舗を評価"},{label:"生還者",points:Math.round(20*stats.escaped/Math.max(1,stats.visitors)),max:20,detail:`${stats.visitors}人中${stats.escaped}人が生還`},{label:"ボスの安全",points:stats.injuries===0&&stats.visitors>0?10:0,max:10,detail:`ボスのけが ${stats.injuries}回`}];}
   function valid(s){
     const n=v=>Number.isSafeInteger(v)&&v>=0&&v<=1e9;
     if(s.scenarioId!==undefined&&!scenarios[s.scenarioId])return false;
     if(s.scenarioProfitStart!==undefined&&!Number.isFinite(s.scenarioProfitStart))return false;
+    if(s.soulLots!==undefined&&!validSouls(s.soulLots))return false;
+    if(s.lord!==undefined&&!(s.lord&&n(s.lord.power)&&Number.isSafeInteger(s.lord.rank)&&s.lord.rank>=0&&s.lord.rank<ranks.length&&Number.isSafeInteger(s.lord.celebrated)&&s.lord.celebrated>=0&&s.lord.celebrated<=s.lord.rank))return false;
+    if(s.introSeen!==undefined&&typeof s.introSeen!=="boolean")return false;
+    if(!(s.dungeons||[]).every(d=>(d.awareness===undefined||Number.isFinite(d.awareness)&&d.awareness>=0&&d.awareness<=100)&&(d.rumorMonth===undefined||n(d.rumorMonth))))return false;
     if(s.people===undefined)return true;
     if(!Array.isArray(s.people)||s.people.length>500||!s.people.every(p=>typeof p.id==="string"&&/^person-\d+$/.test(p.id)&&typeof p.name==="string"&&p.name.length<=50&&!/[<>"&]/.test(p.name)&&typeof p.race==="string"&&!/[<>"&]/.test(p.race)&&n(p.level)&&p.level>=1&&n(p.xp)&&n(p.injury)&&n(p.absence)&&n(p.wage)))return false;
     const ids=new Set(s.people.map(p=>p.id)),used=new Set();if(ids.size!==s.people.length)return false;
     for(const d of s.dungeons)for(const r of ["boss","subBoss","manager"]){const id=d[r+"Id"];if(id!==null&&id!==undefined){if(!ids.has(id)||used.has(id))return false;used.add(id);}}
     return [...s.dungeons,...s.mines].every(d=>d.investedMaterials===undefined||n(d.investedMaterials));
   }
-  return{candidates,scenarios,monsterRoles,normalize,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
+  return{ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,satisfaction,satisfactionLabel,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,normalizeSouls,validSouls,candidates,scenarios,monsterRoles,normalize,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
 });
