@@ -172,9 +172,9 @@ test('operating month stores level-free souls valued at standard rates',()=>{
   assert.equal(run('r.revenue'),run('CompanyCore.soulValue(state.soulLots)'));
 });
 test('old-format saves are refused without touching the game, kept aside, and reported',()=>{
-  run(`reset();state.dungeons=[fixture()];persistCompany(true);globalThis.raw=JSON.parse(localStorage.getItem(SAVE_KEY+'-manual'));raw.version=8;localStorage.setItem(SAVE_KEY+'-manual',JSON.stringify(raw));localStorage.setItem(SAVE_KEY+'-manual-old',null);globalThis.live=state;`);
+  run(`reset();state.dungeons=[fixture()];persistCompany(true);globalThis.raw=JSON.parse(localStorage.getItem(SAVE_KEY+'-manual'));raw.version=9;localStorage.setItem(SAVE_KEY+'-manual',JSON.stringify(raw));localStorage.setItem(SAVE_KEY+'-manual-old',null);globalThis.live=state;`);
   assert.equal(run('loadCompany(true)'),false);assert.equal(run('state===live'),true);assert.equal(run('savedStatus(true)'),'old');
-  run('persistCompany(true)');assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual-old')).version"),8);
+  run('persistCompany(true)');assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual-old')).version"),9);
   assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual')).version"),run('CompanyStorage.VERSION'));assert.equal(run('savedStatus(true)'),'ok');
   assert.equal(run("CompanyStorage.inspect('{bad',validCompany)"),'broken');assert.equal(run("CompanyStorage.inspect(null,validCompany)"),'empty');
 });
@@ -359,5 +359,16 @@ test('an adventurer beating the boss closes the dungeon for two months',()=>{
 test('a better layout rating brings more visitors',()=>{
   run(`reset();state.dungeons=[fixture()];prepareCompany();globalThis.v1=forecastMonth(state.dungeons[0]).visitors;const g=state.dungeons[0].rooms;for(const [x,y] of [[9,6],[9,12],[4,13],[14,6]])g[y*50+x]='torch';g[8*50+13]='treasure';g[8*50+7]='treasure';globalThis.v2=forecastMonth(state.dungeons[0]).visitors;`);
   assert.ok(run('v2')>run('v1'),`${run('v1')} -> ${run('v2')}`);
+});
+test('the map has ruins; using one makes a pre-dug, well-known dungeon that cannot be used twice',()=>{
+  run(`reset();`);const n=run('state.map.ruins.length');assert.ok(n>=1&&n<=3,`${n} ruins`);
+  run(`globalThis.ruin=state.map.ruins.find(r=>cityAccess(r.x,r.y));state.material=500;state.build.kind='ruin';state.build.armed=true;buildAt({x:ruin.x+20,y:ruin.y+10});`);
+  assert.equal(run('state.dungeons.length'),1);assert.equal(run('state.dungeons[0].kind'),'ruin');assert.equal(run('state.dungeons[0].ruinId'),run('ruin.id'));assert.equal(run('state.dungeons[0].x'),run('ruin.x'));
+  assert.equal(run('state.dungeons[0].size'),run('ruin.size'));assert.equal(run('CompanyCore.roomStats(state.dungeons[0]).ok'),true);assert.equal(run('state.dungeons[0].awareness'),run('CompanyCore.RUIN_AWARENESS'));assert.equal(run('validCompany(state)'),true);
+  run(`state.build.armed=true;buildAt({x:ruin.x,y:ruin.y});`);assert.equal(run('state.dungeons.length'),1,'a ruin is used only once');
+  assert.equal(run(`validCompany({...state,dungeons:[state.dungeons[0],{...state.dungeons[0],id:'x'}]})`),false,'two dungeons cannot share a ruin');
+  assert.equal(run(`validCompany({...state,build:{...state.build,kind:'castle'}})`),false);assert.equal(run(`(()=>{const m={...state.map};delete m.ruins;return validCompany({...state,map:m});})()`),false);
+  run(`state.build.kind='tower';state.build.size=1;state.build.armed=true;const c=state.map.cities[0];buildAt({x:c.x+150,y:c.y});`);
+  if(run('state.dungeons.length')===2){assert.equal(run('state.dungeons[1].kind'),'tower');assert.equal(run('state.dungeons[1].rooms.some(Boolean)'),false);}
 });
 console.log(JSON.stringify({passed:results.length,checks:results},null,2));

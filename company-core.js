@@ -62,11 +62,23 @@
   const MAX_SIZE=3;
   // 置ける魔物の数（山地は少しせまい）
   function capacity(d){return Math.floor(dungeonSizes[d.size].capacity*(d.terrain==="mountain"?0.8:1));}
-  function constructionCost(terrain,size){const factors={plains:1.8,forest:0.92,mountain:0.62,swamp:1.08,coast:1.15};return Math.round(dungeonSizes[size].base*(factors[terrain]||1));}
-  function expansionQuote(d,size,limit){if(!Number.isInteger(size)||size<=d.size||size>Math.min(MAX_SIZE,limit))return null;return Math.max(20,constructionCost(d.terrain,size)-constructionCost(d.terrain,d.size));}
+  // ダンジョンの作り方：穴を掘る（洞くつ）・建物を建てる（塔）・地図にある廃墟を使う
+  //   洞くつ：山や森は安く、平地は高い。中は真っ黒で暗い
+  //   塔：平地は安く、山は高い。中は真っ黒から掘るが、窓とランプで全部明るい
+  //   廃墟：地図に数か所だけ。直して使うので安く、中の形が最初からできていて、昔からのうわさで認知度も高い。動かせない
+  const dungeonKinds={
+    cave:{name:"洞くつ",verb:"穴を掘る",factors:{plains:1.8,forest:0.92,mountain:0.62,swamp:1.08,coast:1.15},hint:"山や森で安い・中は暗い"},
+    tower:{name:"塔",verb:"建物を建てる",factors:{plains:1.1,forest:1.35,mountain:1.75,swamp:1.5,coast:1.3},lit:true,hint:"平地で安い・中が明るい"},
+    ruin:{name:"廃墟",verb:"廃墟を使う",factors:{plains:0.5,forest:0.5,mountain:0.5,swamp:0.5,coast:0.5},fixed:true,hint:"地図の廃墟だけ。安く、中の形ができている。動かせない"}
+  };
+  const RUIN_AWARENESS=60;
+  function constructionCost(terrain,size,kind="cave"){const factors=(dungeonKinds[kind]||dungeonKinds.cave).factors;return Math.round(dungeonSizes[size].base*(factors[terrain]||1));}
+  // 広げるときは、廃墟も新しく掘る（洞くつと同じ値段）
+  function expandKind(d){return d.kind==="ruin"?"cave":d.kind;}
+  function expansionQuote(d,size,limit){if(!Number.isInteger(size)||size<=d.size||size>Math.min(MAX_SIZE,limit))return null;const k=expandKind(d);return Math.max(20,constructionCost(d.terrain,size,k)-constructionCost(d.terrain,d.size,k));}
   function expand(s,id,size,limit){const d=s.dungeons.find(d=>d.id===id),cost=d?expansionQuote(d,size,limit):null;if(locked(s)||!d||cost===null||s.material<cost)return{ok:false,message:"研究の上限と必要な素材を確認してください。"};s.material-=cost;d.investedMaterials+=cost;d.size=size;return{ok:true,message:`${d.name}を${dungeonSizes[size].name}（${dungeonSizes[size].cells}×${dungeonSizes[size].cells}マス）に広げました。中の形・社員・魔物・宝はそのままです。`};}
-  function relocationQuote(d,terrain){return Math.max(10,Math.ceil(constructionCost(d.terrain,d.size)*0.15))+Math.max(0,constructionCost(terrain,d.size)-constructionCost(d.terrain,d.size));}
-  function relocate(s,id,location){const d=s.dungeons.find(d=>d.id===id);if(locked(s)||!d||!location.reachable||location.blocked||!Number.isFinite(location.x)||!Number.isFinite(location.y)||location.x<0||location.x>2400||location.y<0||location.y>1400||!["plains","forest","mountain","swamp","coast"].includes(location.terrain))return{ok:false,message:"街から道がつながる、他の施設から離れた陸地をえらぼう。"};const cost=relocationQuote(d,location.terrain);if(s.material<cost)return{ok:false,message:`移転には素材${cost}が必要です。`};s.material-=cost;d.x=location.x;d.y=location.y;d.terrain=location.terrain;d.investedMaterials+=cost;d.threat=0;let overflow=Math.max(0,Object.values(d.garrison||{}).reduce((a,b)=>a+b,0)-capacity(d));for(const[key,n]of Object.entries(d.garrison||{})){const returned=Math.min(n,overflow);d.garrison[key]-=returned;s.monsters[key]=(s.monsters[key]||0)+returned;overflow-=returned;}return{ok:true,message:`${d.name}を移転しました。社員・宝を引き継ぎ、入りきらない魔物は手持ちへ戻りました。`};}
+  function relocationQuote(d,terrain){if(d.kind==="ruin")return null;return Math.max(10,Math.ceil(constructionCost(d.terrain,d.size,d.kind)*0.15))+Math.max(0,constructionCost(terrain,d.size,d.kind)-constructionCost(d.terrain,d.size,d.kind));}
+  function relocate(s,id,location){const d=s.dungeons.find(d=>d.id===id);if(d?.kind==="ruin")return{ok:false,message:"廃墟は動かせません。"};if(locked(s)||!d||!location.reachable||location.blocked||!Number.isFinite(location.x)||!Number.isFinite(location.y)||location.x<0||location.x>2400||location.y<0||location.y>1400||!["plains","forest","mountain","swamp","coast"].includes(location.terrain))return{ok:false,message:"街から道がつながる、他の施設から離れた陸地をえらぼう。"};const cost=relocationQuote(d,location.terrain);if(s.material<cost)return{ok:false,message:`移転には素材${cost}が必要です。`};s.material-=cost;d.x=location.x;d.y=location.y;d.terrain=location.terrain;d.investedMaterials+=cost;d.threat=0;let overflow=Math.max(0,Object.values(d.garrison||{}).reduce((a,b)=>a+b,0)-capacity(d));for(const[key,n]of Object.entries(d.garrison||{})){const returned=Math.min(n,overflow);d.garrison[key]-=returned;s.monsters[key]=(s.monsters[key]||0)+returned;overflow-=returned;}return{ok:true,message:`${d.name}を移転しました。社員・宝を引き継ぎ、入りきらない魔物は手持ちへ戻りました。`};}
   function demolitionQuote(d){return Math.floor((d.investedMaterials||0)/2)+(d.chest?chestCost(d.chest):0);}
   function demolish(s,id,type){const list=type==="mine"?s.mines:s.dungeons,index=list.findIndex(d=>d.id===id);if(locked(s)||index<0)return{ok:false,message:"今は解体できません。"};const d=list[index],refund=demolitionQuote(d);if(type!=="mine")for(const[key,n]of Object.entries(d.garrison||{}))s.monsters[key]=(s.monsters[key]||0)+n;list.splice(index,1);s.material+=refund;return{ok:true,message:`${d.name}を解体。素材${refund}を回収し、社員と魔物は戻りました。`};}
   function followers(s){return s.people.filter(p=>assignment(s,p.id)).length*10+s.dungeons.reduce((n,d)=>n+Object.values(d.garrison||{}).reduce((a,b)=>a+b,0),0);}
@@ -148,6 +160,9 @@
     g[at(0,9)]="entrance";fill(1,9,3,9,"path");fill(4,8,7,11,"room");g[at(5,8)]="torch";g[at(6,10)]="lair";g[at(4,11)]="treasure";
     fill(6,5,6,7,"path");fill(6,5,13,5,"path");fill(13,5,13,7,"path");fill(5,12,5,13,"path");fill(5,13,13,13,"path");fill(13,11,13,13,"path");
     fill(12,8,14,10,"room");g[at(12,8)]="torch";g[at(14,9)]="boss";fill(10,14,10,14,"path");fill(9,15,11,17,"room");g[at(10,15)]="torch";g[at(11,17)]="treasure";return g;}
+  // 廃墟の中：昔のダンジョンの形が残っている（おてほんに、くずれた行き止まりの通路と小部屋がつく）
+  function ruinRooms(){const g=defaultRooms(),fill=(x0,y0,x1,y1,v)=>{for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)g[at(x,y)]=v;};
+    fill(1,2,1,8,"path");fill(1,2,4,2,"path");fill(16,4,18,6,"room");fill(14,5,15,5,"path");g[at(17,5)]="lair";fill(14,13,16,13,"path");fill(16,14,16,16,"path");return g;}
   function layoutCost(g){return g.reduce((n,v)=>n+(v?roomParts[v].cost:0),0);}
   function roomsOf(d){return d.rooms;}
   // 使える広さの外は掘れない（保存データも外に何もないこと）
@@ -181,7 +196,7 @@
   function roomComfort(d){
     const g=roomsOf(d),{cols,rows}=roomArea(d),inside=i=>i%GRID_W<cols&&Math.floor(i/GRID_W)<rows;
     const lit=Array(GRID_CELLS).fill(false),light=i=>{const x0=i%GRID_W,y0=Math.floor(i/GRID_W);for(let y=y0-LIGHT_RANGE;y<=y0+LIGHT_RANGE;y++)for(let x=x0-LIGHT_RANGE;x<=x0+LIGHT_RANGE;x++)if(x>=0&&y>=0&&x<cols&&y<rows&&Math.abs(x-x0)+Math.abs(y-y0)<=LIGHT_RANGE)lit[at(x,y)]=true;};
-    g.forEach((v,i)=>{if((v==="torch"||v==="entrance")&&inside(i))light(i);});
+    if(dungeonKinds[d.kind]?.lit)lit.fill(true);else g.forEach((v,i)=>{if((v==="torch"||v==="entrance")&&inside(i))light(i);});
     // 明るい部屋では一息つける（ストレスが少しへる）
     const stress=g.map((v,i)=>!inside(i)||v===""?null:v==="entrance"?0:Math.round((roomParts[v].stress+(lit[i]?(roomParts[v].room?-LIT_REST:0):DARK_STRESS))*100)/100);
     return{stress,lit,entranceStress:d.entranceWide?0:NARROW_ENTRANCE_STRESS,visitorFactor:d.entranceWide?1:NARROW_ENTRANCE_VISITORS};
@@ -278,7 +293,7 @@
     if(!(s.lord&&n(s.lord.power)&&Number.isSafeInteger(s.lord.rank)&&s.lord.rank>=0&&s.lord.rank<ranks.length&&Number.isSafeInteger(s.lord.celebrated)&&s.lord.celebrated>=0&&s.lord.celebrated<=s.lord.rank))return false;
     if(typeof s.introSeen!=="boolean"||!s.saleDraft||typeof s.saleDraft!=="object"||Array.isArray(s.saleDraft))return false;
     if(!Array.isArray(s.dungeons)||!Array.isArray(s.mines))return false;
-    if(!s.dungeons.every(d=>Boolean(dungeonSizes[d.size])&&validRooms(d.rooms)&&insideArea(d)&&validChest(d.chest)&&typeof d.entranceWide==="boolean"&&Number.isFinite(d.awareness)&&d.awareness>=0&&d.awareness<=100&&(d.rumorMonth===undefined||n(d.rumorMonth))&&id(d.bossId)&&id(d.subBossId)&&id(d.managerId)&&n(d.investedMaterials)))return false;
+    if(!s.dungeons.every(d=>Boolean(dungeonSizes[d.size])&&Boolean(dungeonKinds[d.kind])&&(d.kind==="ruin"?typeof d.ruinId==="string"&&/^ruin-\d+$/.test(d.ruinId):d.ruinId===null)&&validRooms(d.rooms)&&insideArea(d)&&validChest(d.chest)&&typeof d.entranceWide==="boolean"&&Number.isFinite(d.awareness)&&d.awareness>=0&&d.awareness<=100&&(d.rumorMonth===undefined||n(d.rumorMonth))&&id(d.bossId)&&id(d.subBossId)&&id(d.managerId)&&n(d.investedMaterials)))return false;
     if(!s.mines.every(m=>n(m.investedMaterials)))return false;
     if(!Array.isArray(s.people)||s.people.length>500||!s.people.every(p=>typeof p.id==="string"&&/^person-\d+$/.test(p.id)&&typeof p.name==="string"&&p.name.length<=50&&!/[<>"&]/.test(p.name)&&typeof p.race==="string"&&!/[<>"&]/.test(p.race)&&n(p.level)&&p.level>=1&&n(p.xp)&&n(p.injury)&&n(p.absence)&&n(p.wage)))return false;
     const ids=new Set(s.people.map(p=>p.id)),used=new Set();if(ids.size!==s.people.length)return false;
@@ -286,5 +301,5 @@
     return true;
   }
 
-  return{chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,placeRoom,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
+  return{chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,ruinRooms,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,placeRoom,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
 });

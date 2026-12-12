@@ -69,10 +69,13 @@ function validCompany(s) {
   const counts = (v) => v && typeof v === "object" && !Array.isArray(v) && Object.entries(v).every(([key,n]) => /^\w+:lv[1-5]$/.test(key) && MONSTERS.some(m => key.startsWith(`${m.id}:lv`)) && integer(n));
   if (!s || !integer(s.seed) || !integer(s.turn, 1, CompanyCore.scenario(s).months+1) || !integer(s.maka) || !integer(s.material) || !counts(s.monsters)) return false;
   if (!s.research || !integer(s.research.monsterTypes, 1, MONSTERS.length) || !integer(s.research.monsterLevel, 1, MAX_MONSTER_LEVEL) || !s.demons || !integer(s.demons.training)) return false;
-  if (!s.build || !["dungeon","mine"].includes(s.build.type) || !integer(s.build.size,1,CompanyCore.MAX_SIZE) || Object.keys(s.build).length !== 4) return false;
+  if (!s.build || !["dungeon","mine"].includes(s.build.type) || !CompanyCore.dungeonKinds[s.build.kind] || !integer(s.build.size,1,CompanyCore.MAX_SIZE) || Object.keys(s.build).length !== 5) return false;
   if (!s.view || !number(s.view.x,-1e7,1e7) || !number(s.view.y,-1e7,1e7) || !number(s.view.scale,0.65,3.2)) return false;
   if (!s.map || !list(s.map.lands, p => list(p, point,1000) && p.length >= 3,100) || !s.map.lands.length) return false;
   if (!list(s.map.cities,c => point(c) && text(c.id) && text(c.name) && number(c.size),100) || !list(s.map.resources,r => point(r) && ["ore","mana"].includes(r.type) && number(r.power),1000) || !list(s.map.terrainMarks,m => point(m) && TERRAIN[m.terrain] && number(m.scale,0.1,10))) return false;
+  if (!list(s.map.ruins,r => point(r) && /^ruin-\d+$/.test(r.id) && text(r.name) && integer(r.size,1,CompanyCore.MAX_SIZE),10)) return false;
+  const ruinIds = Array.isArray(s.dungeons) ? s.dungeons.map(d => d?.ruinId).filter(Boolean) : [];
+  if (new Set(ruinIds).size !== ruinIds.length || !ruinIds.every(id => s.map.ruins.some(r => r.id === id))) return false;
   const facility = d => point(d) && text(d.id) && text(d.name) && TERRAIN[d.terrain];
   if (!list(s.dungeons,d => facility(d) && integer(d.size,1,CompanyCore.MAX_SIZE) && !("floors" in d) && counts(d.garrison) && number(d.rating,1,5) && number(d.threat,0,100) && d.last && Object.entries(d.last).every(([k,v]) => k === "reason" ? text(v) : k === "taken" ? CompanyCore.validChest(v) : number(v,-1e9)) && integer(d.integrity,0,3) && ["safe","hold"].includes(d.retreat) && integer(d.operatingMonths) && DungeonSim.validWalk(d.lastWalk))) return false;
   if (!list(s.mines,m => facility(m) && integer(m.yield) && integer(m.total))) return false;
@@ -196,7 +199,7 @@ function renderDungeonDetail(d) {
     <p class="hint">早めに逃げると魔物とボスの被害が減りますが、残った宝の半分と建物のじょうぶさ１を失います。最後まで戦うと宝と建物を守れますが、魔物の被害とボスのお休みが増えます。</p>
     <div class="actionRow"><button data-manage="roster">サブボス・管理官を任命</button><button data-manage="repair">修復 素材20</button></div>
     <button data-manage="facilities">店舗一覧で移転・拡張・解体</button>
-    </details><div class="dungeonIdentity"><b>${dungeonIdentity(d)}</b><details><summary>名前をつける</summary><label>ダンジョン名 <input id="dungeonName" maxlength="24" aria-label="ダンジョン名"></label><button data-manage="rename">名前を変える</button></details></div>
+    </details><div class="dungeonIdentity"><b>${CompanyCore.dungeonKinds[d.kind].name}・${dungeonIdentity(d)}</b><details><summary>名前をつける</summary><label>ダンジョン名 <input id="dungeonName" maxlength="24" aria-label="ダンジョン名"></label><button data-manage="rename">名前を変える</button></details></div>
     <p class="hint">${route ? `冒険者が来る街：${route.city.name} / 道のり：${route.d < 145 ? "近い" : route.d < 300 ? "ほどよい" : "遠い"}` : "街から陸の道がつながっていません。冒険者は来られません。"}</p></div>
     <div id="panel-results" role="tabpanel" aria-labelledby="tab-results" hidden>
       ${last.visitors ? '<button class="patrolButton" data-patrol-last="1">先月の様子を見る</button>' : ""}
@@ -660,6 +663,8 @@ buildAt = function (p) {
     const result=CompanyCore.relocate(state,d.id,{...p,terrain:terrainAt(p.x,p.y),reachable:Boolean(cityAccess(p.x,p.y)),blocked});
     addLog(result.message);if(result.ok){state.build.armed=false;state.build.relocateId=null;state.selected={type:"dungeon",id:d.id};openDrawer(null);}return;
   }
+  // 廃墟を使うときは、えらんだ廃墟の場所に建てる
+  if(state.build.type==="dungeon"&&state.build.kind==="ruin"){const ruin=ruinNear(p);if(!ruin){addLog("廃墟を使うときは、地図の灰色の建物（廃墟）をえらぼう。");return;}p={x:ruin.x,y:ruin.y};}
   if(p&&isLand(p)&&state.build.type==="dungeon"&&!cityAccess(p.x,p.y)){addLog("街からの道が見つかりません。別の陸地をえらぼう。");return;}
   if (p && [...state.dungeons, ...state.mines, ...state.map.cities].some((f) => distance(p, f) < 55)) { addLog("施設や街から55以上離してください。"); return; }
   const before = state.dungeons.length, minesBefore = state.mines.length;

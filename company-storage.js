@@ -1,7 +1,7 @@
 (function(root,factory){const api=factory();if(typeof module!=="undefined"&&module.exports)module.exports=api;root.CompanyStorage=api;})(globalThis,function(){
   "use strict";
   // 保存形式。形を変えたら上げる（開発中は旧形式を読み替えず、「新しく始めてください」と伝える）
-  const VERSION=9;
+  const VERSION=10;
   // 画面の開閉や操作中の値、正本から作り直せる値は保存しない
   const TRANSIENT=["adminOpen","marketOpen","resourcesOpen","eventOpen","scoreOpen","reportOpen","soulValue"];
   function decode(raw,validate){try{const saved=JSON.parse(raw);return saved&&saved.version===VERSION&&validate(saved.state)?saved:null;}catch{return null;}}

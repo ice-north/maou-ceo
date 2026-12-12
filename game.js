@@ -4,6 +4,7 @@ const WORLD_W = 2400;
 const WORLD_H = 1400;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
+const RUIN_NAMES = ["古い砦", "忘れられた塔", "石の神殿"];
 const TERRAIN = {
   plains: { name: "平地", cost: 1.8, visitors: 1.12, danger: 1.2 },
   forest: { name: "森", cost: 0.92, visitors: 0.86, danger: 0.9 },
@@ -184,7 +185,27 @@ function generateMap(seed) {
     terrainMarks.push({ ...p, terrain, scale: 0.7 + rng() * 0.8 });
   }
 
-  return { seed, lands, cities, resources, terrainMarks };
+  // 廃墟：昔の砦や塔。街のある陸地に数か所だけあり、ダンジョンとして直して使える
+  const ruins = [];
+  const cityLands = lands.filter((land) => cities.some((c) => isLand(c, [land])));
+  attempts = 0;
+  while (ruins.length < 3 && attempts < 1400) {
+    attempts += 1;
+    const p = { x: 80 + rng() * (WORLD_W - 160), y: 80 + rng() * (WORLD_H - 160) };
+    if (!cityLands.some((land) => isLand(p, [land]))) continue;
+    const near = Math.min(...cities.map((c) => distance(c, p)));
+    if (near < 130 || near > 330) continue;
+    if (ruins.some((r) => distance(r, p) < 260) || resources.some((r) => distance(r, p) < 40)) continue;
+    ruins.push({ id: `ruin-${ruins.length + 1}`, name: RUIN_NAMES[ruins.length], x: Math.round(p.x), y: Math.round(p.y), size: rng() < 0.35 ? 2 : 1 });
+  }
+
+  return { seed, lands, cities, resources, terrainMarks, ruins };
+}
+// まだダンジョンにしていない廃墟のうち、点の近くにあるもの
+function ruinNear(point, range = 50) {
+  if (!point) return null;
+  const used = new Set(state.dungeons.map((d) => d.ruinId));
+  return state.map.ruins.filter((r) => !used.has(r.id) && distance(r, point) <= range).sort((a, b) => distance(a, point) - distance(b, point))[0] || null;
 }
 
 function isLand(point, lands = state.map.lands) {
@@ -385,7 +406,7 @@ function initialState(seed = Math.floor(Date.now() % 1000000)) {
     dungeons: [],
     mines: [],
     map: generateMap(seed),
-    build: { type: "dungeon", size: 1, armed: false, relocateId: null },
+    build: { type: "dungeon", kind: "cave", size: 1, armed: false, relocateId: null },
     view: { x: 0, y: 0, scale: 1, dragging: false, moved: false },
     selected: null,
     log: ["最初のダンジョンを建てる場所を選んでください。街に近すぎると危険、遠すぎると客が来ません。"],
@@ -407,7 +428,7 @@ function newDungeon(fields) {
   return {
     garrison: {}, bossId: null, subBossId: null, managerId: null,
     chest: CompanyCore.emptyChest(), retreat: "safe", integrity: 3, operatingMonths: 0,
-    rating: 3.0, threat: 0, awareness: 45, rooms: CompanyCore.emptyRooms(), entranceWide: false, lastWalk: [],
+    rating: 3.0, threat: 0, awareness: 45, kind: "cave", ruinId: null, rooms: CompanyCore.emptyRooms(), entranceWide: false, lastWalk: [],
     reviews: [], story: { visitors: 0, souls: 0, escaped: 0, loot: 0, months: 0 },
     last: { visitors: 0, souls: 0, avgLevel: 0, revenue: 0, cost: 0, profit: 0, margin: 0, raidLoss: 0, bossReached: 0, bossDown: 0, upkeep: 0, taken: CompanyCore.emptyChest() },
     ...fields,
@@ -417,7 +438,8 @@ function newDungeon(fields) {
 function buildCostAt(x, y) {
   const terrain = terrainAt(x, y);
   if (state.build.type === "mine") return Math.round(42 * (terrain === "mountain" ? 0.75 : 1.1));
-  return CompanyCore.constructionCost(terrain, state.build.size);
+  if (state.build.kind === "ruin") { const ruin = ruinNear({ x, y }); return CompanyCore.constructionCost(terrain, ruin ? ruin.size : 1, "ruin"); }
+  return CompanyCore.constructionCost(terrain, state.build.size, state.build.kind);
 }
 
 function dungeonCapacity(dungeon) {
@@ -499,7 +521,7 @@ let renderedWorld=null;
 function renderMap() {
   if(renderedWorld===state.map&&els.map.querySelector("svg")) {
     const layer=document.getElementById("facilityLayer");layer.replaceChildren(renderDungeonRoutes());
-    state.mines.forEach(m=>layer.appendChild(renderMine(m)));state.dungeons.forEach(d=>layer.appendChild(renderDungeon(d)));
+    state.map.ruins.forEach(r=>{if(!state.dungeons.some(d=>d.ruinId===r.id))layer.appendChild(renderRuin(r));});state.mines.forEach(m=>layer.appendChild(renderMine(m)));state.dungeons.forEach(d=>layer.appendChild(renderDungeon(d)));
     els.map.classList.toggle("building",state.build.armed);applyMapTransform();return;
   }
   const svg = svgEl("svg", { class: "worldMap", viewBox: `0 0 ${WORLD_W} ${WORLD_H}` });
@@ -523,6 +545,7 @@ function renderMap() {
   state.map.resources.forEach((resource) => viewport.appendChild(renderResource(resource)));
   state.map.cities.forEach((city) => viewport.appendChild(renderCity(city)));
   const facilities=svgEl("g",{id:"facilityLayer"});facilities.appendChild(renderDungeonRoutes());
+  state.map.ruins.forEach((r) => { if (!state.dungeons.some((d) => d.ruinId === r.id)) facilities.appendChild(renderRuin(r)); });
   state.mines.forEach((mine) => facilities.appendChild(renderMine(mine)));
   state.dungeons.forEach((dungeon) => facilities.appendChild(renderDungeon(dungeon)));
   viewport.appendChild(facilities);
@@ -600,12 +623,27 @@ function renderResource(resource) {
   return g;
 }
 
+// 建物の形（塔・廃墟）。x,y は足もとの中心
+function towerPath(x, y) { return `M${x - 14} ${y + 17} L${x - 14} ${y - 14} L${x - 19} ${y - 14} L${x - 19} ${y - 24} L${x - 11} ${y - 24} L${x - 11} ${y - 19} L${x - 4} ${y - 19} L${x - 4} ${y - 24} L${x + 4} ${y - 24} L${x + 4} ${y - 19} L${x + 11} ${y - 19} L${x + 11} ${y - 24} L${x + 19} ${y - 24} L${x + 19} ${y - 14} L${x + 14} ${y - 14} L${x + 14} ${y + 17} Z`; }
+function ruinPath(x, y) { return `M${x - 22} ${y + 15} L${x - 22} ${y - 6} L${x - 16} ${y - 10} L${x - 12} ${y - 2} L${x - 6} ${y - 16} L${x + 2} ${y - 8} L${x + 8} ${y - 20} L${x + 14} ${y - 12} L${x + 22} ${y - 4} L${x + 22} ${y + 15} Z`; }
 function renderDungeon(dungeon) {
-  const g = svgEl("g", { class: "facilityMarker", "data-kind": "dungeon", "data-id": dungeon.id });
-  g.appendChild(svgEl("circle", { class: "dungeonHit", cx: dungeon.x, cy: dungeon.y, r: 42 }));
-  g.appendChild(svgEl("circle", { class: "dungeonHalo", cx: dungeon.x, cy: dungeon.y, r: 26 }));
-  g.appendChild(svgEl("path", { class: "cave", d: `M${dungeon.x - 25} ${dungeon.y + 17} Q${dungeon.x} ${dungeon.y - 30} ${dungeon.x + 25} ${dungeon.y + 17} Z` }));
-  g.appendChild(svgEl("path", { class: "caveMouth", d: `M${dungeon.x - 12} ${dungeon.y + 17} Q${dungeon.x} ${dungeon.y - 5} ${dungeon.x + 12} ${dungeon.y + 17} Z` }));
+  const g = svgEl("g", { class: `facilityMarker kind-${dungeon.kind}`, "data-kind": "dungeon", "data-id": dungeon.id });
+  const x = dungeon.x, y = dungeon.y;
+  g.appendChild(svgEl("circle", { class: "dungeonHit", cx: x, cy: y, r: 42 }));
+  g.appendChild(svgEl("circle", { class: "dungeonHalo", cx: x, cy: y, r: 26 }));
+  if (dungeon.kind === "tower") g.appendChild(svgEl("path", { class: "cave towerBody", d: towerPath(x, y) }));
+  else if (dungeon.kind === "ruin") g.appendChild(svgEl("path", { class: "cave ruinBody", d: ruinPath(x, y) }));
+  else g.appendChild(svgEl("path", { class: "cave", d: `M${x - 25} ${y + 17} Q${x} ${y - 30} ${x + 25} ${y + 17} Z` }));
+  g.appendChild(svgEl("path", { class: "caveMouth", d: dungeon.kind === "cave" ? `M${x - 12} ${y + 17} Q${x} ${y - 5} ${x + 12} ${y + 17} Z` : `M${x - 6} ${y + 17} L${x - 6} ${y + 4} Q${x} ${y - 3} ${x + 6} ${y + 4} L${x + 6} ${y + 17} Z` }));
+  return g;
+}
+// まだ使っていない廃墟（灰色）。建設で「廃墟を使う」をえらぶと、ここを直してダンジョンにできる
+function renderRuin(ruin) {
+  const g = svgEl("g", { class: "ruinMark", "data-ruin": ruin.id });
+  g.appendChild(svgEl("path", { d: ruinPath(ruin.x, ruin.y) }));
+  const text = svgEl("text", { x: ruin.x, y: ruin.y + 32 });
+  text.textContent = `${ruin.name}（廃墟）`;
+  g.appendChild(text);
   return g;
 }
 
@@ -616,19 +654,31 @@ function renderMine(mine) {
 function renderBuildPanel() {
   const maxScale = maxDungeonScale();
   state.build.size = clamp(state.build.size, 1, maxScale);
-  // 大きさ：小・中・大のボタン（研究で大きいものが作れるようになる）
+  // 作り方（穴を掘る・建物を建てる・廃墟を使う）と、大きさ：小・中・大のボタン（研究で大きいものが作れるようになる）
   els.sizeChoices.hidden = state.build.type === "mine";
-  els.sizeChoices.innerHTML = choiceGroupHTML('id="sizeSelect"', "ダンジョンの大きさ", [1, 2, 3].map((size) => {
+  const freeRuins = state.map.ruins.filter((r) => !state.dungeons.some((d) => d.ruinId === r.id)).length;
+  const kinds = choiceGroupHTML('id="kindSelect"', "作り方", Object.entries(CompanyCore.dungeonKinds).map(([id, k]) => ({
+    value: id, disabled: id === "ruin" && !freeRuins, html: `<b>${k.verb}</b><small>${k.name}</small><small>${id === "ruin" ? (freeRuins ? `安い・形あり（のこり${freeRuins}）` : "空きなし") : k.hint}</small>`,
+  })), state.build.kind);
+  const sizes = state.build.kind === "ruin" ? `<p class="hint">${CompanyCore.dungeonKinds.ruin.hint}。大きさは廃墟ごとに決まっています。</p>` : choiceGroupHTML('id="sizeSelect"', "ダンジョンの大きさ", [1, 2, 3].map((size) => {
     const info = CompanyCore.dungeonSizes[size];
-    return { value: size, disabled: size > maxScale, html: `<b>${info.name}</b><small>${info.cells}×${info.cells}マス</small><small>${size > maxScale ? "研究で解放" : `素材${info.base}前後`}</small>` };
+    return { value: size, disabled: size > maxScale, html: `<b>${info.name}</b><small>${info.cells}×${info.cells}マス</small><small>${size > maxScale ? "研究で解放" : `素材${costRange(size, state.build.kind)}`}</small>` };
   }), state.build.size);
+  els.sizeChoices.innerHTML = `<div class="kindChoices">${kinds}</div>${sizes}`;
   els.buildTypeDungeon.classList.toggle("active", state.build.type === "dungeon");
   els.buildTypeMine.classList.toggle("active", state.build.type === "mine");
-  const sample = buildCostAt(WORLD_W / 2, WORLD_H / 2);
+  const sample = state.build.type === "mine" ? buildCostAt(WORLD_W / 2, WORLD_H / 2) : state.build.kind === "ruin" ? costRange(1, "ruin") : costRange(state.build.size, state.build.kind);
   els.buildHint.textContent = state.build.armed
-    ? "地図で場所をえらぼう。海には作れません。"
+    ? (state.build.kind === "ruin" ? "地図の廃墟（灰色の建物）をえらぼう。" : "地図で場所をえらぼう。海には作れません。")
     : `必要な素材の目安: ${sample}。場所によって変わります。`;
   if(state.build.relocateId)els.buildHint.textContent="移転先をえらぼう。社員・魔物・宝を引き継ぎます。費用はカーソルの横に表示します。";
+}
+
+// 地形によって変わる建設費のはば（いちばん安い〜いちばん高い）
+function costRange(size, kind) {
+  const costs = Object.keys(TERRAIN).map((t) => CompanyCore.constructionCost(t, size, kind));
+  const lo = Math.min(...costs), hi = Math.max(...costs);
+  return lo === hi ? `${lo}` : `${lo}〜${hi}`;
 }
 
 function monsterTypeResearchCost() {
@@ -768,6 +818,7 @@ function buildAt(point) {
   }
   state.material -= cost;
   const terrain = terrainAt(point.x, point.y);
+  const ruin = state.build.type === "dungeon" && state.build.kind === "ruin" ? ruinNear(point, 1) : null;
   if (state.build.type === "mine") {
     const mine = {
       id: `mine-${state.nextId++}`,
@@ -790,12 +841,15 @@ function buildAt(point) {
       x: point.x,
       y: point.y,
       terrain,
-      size: state.build.size,
+      size: ruin ? ruin.size : state.build.size,
+      kind: ruin ? "ruin" : state.build.kind,
+      ruinId: ruin ? ruin.id : null,
+      ...(ruin ? { name: `${ruin.name}ダンジョン`, rooms: CompanyCore.ruinRooms(), awareness: CompanyCore.RUIN_AWARENESS } : {}),
       bossId: state.dungeons.length === 0 ? state.people.find((p) => !CompanyCore.assignment(state, p.id))?.id || null : null,
     });
     state.dungeons.push(dungeon);
     state.selected = { type: "dungeon", id: dungeon.id };
-    addLog(`${dungeon.name}を建設。魔物補充と宝の設置で営業を始められます。`);
+    addLog(ruin ? `${ruin.name}を直してダンジョンにした。中の形は昔のまま残っています。魔物と宝を置けば営業できます。` : `${dungeon.name}（${CompanyCore.dungeonKinds[dungeon.kind].name}）を建設。中を作り、魔物と宝を置くと営業を始められます。`);
   }
   state.build.armed = false;
 }
@@ -888,11 +942,16 @@ function handleMapMove(event) {
   if (state.build.armed && point && isLand(point)) {
     const site = siteLabel(point.x, point.y);
     if(state.build.relocateId){const d=state.dungeons.find(d=>d.id===state.build.relocateId);if(d){showTooltip(event,`<b>移転の候補</b><span>${site.city?`つながる街：${site.city.city.name}`:"街からの道がありません"}</span><span>必要な素材 ${CompanyCore.relocationQuote(d,site.terrain)} / 手持ち ${state.material}</span><span>社員・魔物・宝を引き継ぎます</span>`);return;}}
+    if (state.build.type === "dungeon" && state.build.kind === "ruin") {
+      const ruin = ruinNear(point);
+      showTooltip(event, ruin ? `<b>${ruin.name}（廃墟）</b><span>大きさ: ${CompanyCore.dungeonSizes[ruin.size].name}（${CompanyCore.dungeonSizes[ruin.size].cells}×${CompanyCore.dungeonSizes[ruin.size].cells}マス）</span><span>中の形が残っている・うわさで認知度が高い</span><span>${site.city ? `つながる街: ${site.city.city.name}` : "注意：街から陸の道がありません"}</span><span>直すのに必要な素材: ${site.cost} / 持っている素材: ${state.material}</span>` : `<b>廃墟をえらぼう</b><span>地図の灰色の建物が廃墟です</span>`);
+      return;
+    }
     if (state.build.type === "mine") {
       showTooltip(event, `<b>素材を掘る工場の候補</b><span>地形: ${TERRAIN[site.terrain].name}</span><span>毎月とれる素材: ${site.mining.yield}個</span><span>資源ボーナス: ${site.mining.bonus ? "あり" : "なし"}</span><span>建設に必要な素材: ${site.cost}</span>`);
       return;
     }
-    showTooltip(event, `<b>ダンジョンの候補</b><span>地形: ${TERRAIN[site.terrain].name}</span><span>人口密度: ${site.pop > 55 ? "高" : site.pop > 22 ? "中" : "低"}</span><span>討伐される危険: ${site.risk}</span><span>${site.city ? `つながる街: ${site.city.city.name}` : "注意：街から陸の道がありません"}</span><span>来訪の目安: ${site.visitors}（安い宝を置いた場合）</span><span>必要な素材: ${site.cost} / 持っている素材: ${state.material}</span>`);
+    showTooltip(event, `<b>${CompanyCore.dungeonKinds[state.build.kind].name}の候補</b><span>地形: ${TERRAIN[site.terrain].name}</span><span>人口密度: ${site.pop > 55 ? "高" : site.pop > 22 ? "中" : "低"}</span><span>討伐される危険: ${site.risk}</span><span>${site.city ? `つながる街: ${site.city.city.name}` : "注意：街から陸の道がありません"}</span><span>来訪の目安: ${site.visitors}（安い宝を置いた場合）</span><span>必要な素材: ${site.cost} / 持っている素材: ${state.material}</span>`);
   } else {
     hideTooltip();
   }
@@ -921,8 +980,9 @@ els.buildTypeMine.addEventListener("click", () => {
   renderBuildPanel();
 });
 els.sizeChoices.addEventListener("change", (e) => {
-  if (e.target.id !== "sizeSelect") return;
-  state.build.size = Number(e.target.value);
+  if (e.target.id === "kindSelect" && CompanyCore.dungeonKinds[e.target.value]) state.build.kind = e.target.value;
+  else if (e.target.id === "sizeSelect") state.build.size = Number(e.target.value);
+  else return;
   renderBuildPanel();
 });
 els.startBuildBtn.addEventListener("click", () => {

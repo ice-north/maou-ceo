@@ -387,3 +387,15 @@ html, body, * { scrollbar-width: none; }
 .roomRating li b { text-align: right; font-size: 12px; }
 .roomRating meter { width: 100%; height: 10px; }
 .roomRatingTip { margin: 0; font-size: 13px; color: #fff1c2; }
+/* ダンジョンの作り方：塔・廃墟の見た目と、まだ使っていない廃墟 */
+.towerBody { fill: #6f6a86; }
+.ruinBody { fill: #7d7468; }
+.ruinMark { pointer-events: none; }
+.ruinMark path { fill: rgba(150, 140, 128, 0.85); stroke: #2c2620; stroke-width: 2; stroke-dasharray: 5 3; }
+.ruinMark text { fill: #f4ecd8; font-size: 15px; font-weight: 700; text-anchor: middle; paint-order: stroke; stroke: rgba(30, 24, 18, 0.85); stroke-width: 4px; }
+.kindChoices { margin-bottom: 6px; }
+.sizeChoices .kindChoices .choice small { font-size: 11px; }
+.buildOptions #sizeChoices { grid-column: 1 / -1; }
+.buildOptions #sizeChoices[hidden] { display: none; }
+.sizeChoices .choice { padding: 6px 4px; line-height: 1.25; }
+.ruinMark text { font-size: 22px; }
