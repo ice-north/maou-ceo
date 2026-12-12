@@ -352,7 +352,9 @@ test('a new dungeon starts as black paper and the guide asks to dig it',()=>{
   assert.equal(run('validCompany(state)'),true);assert.equal(run('nextCompanyTask().action'),'rooms');assert.equal(run('forecastMonth(state.dungeons[0]).visitors'),0);
 });
 test('an adventurer beating the boss closes the dungeon for two months',()=>{
-  run(`reset();state.dungeons=[fixture()];prepareCompany();globalThis.realRun=DungeonSim.run;DungeonSim.run=i=>({...realRun(i),bossDown:true});globalThis.r1=operatingMonth(state.dungeons[0],mulberry32(3));DungeonSim.run=realRun;`);
+  run(`reset();state.dungeons=[fixture()];state.dungeons[0].operatingMonths=0;prepareCompany();globalThis.realRun=DungeonSim.run;DungeonSim.run=i=>({...realRun(i),bossDown:true});globalThis.r0=operatingMonth(state.dungeons[0],mulberry32(3));DungeonSim.run=realRun;`);
+  assert.equal(run('r0.bossDown'),0,'a newly opened dungeon is protected');assert.ok(run('r0.reason').includes('持ちこたえた'));assert.equal(run('state.dungeons[0].bossState.injury'),0);
+  run(`reset();state.dungeons=[fixture()];state.dungeons[0].operatingMonths=3;prepareCompany();DungeonSim.run=i=>({...realRun(i),bossDown:true});globalThis.r1=operatingMonth(state.dungeons[0],mulberry32(3));DungeonSim.run=realRun;`);
   assert.ok(run('r1.visitors')>0);assert.equal(run('r1.bossDown'),1);assert.ok(run('r1.reason').includes('ボスを倒した'));assert.equal(run('state.dungeons[0].bossState.injury'),2);
   assert.equal(run('operatingMonth(state.dungeons[0],mulberry32(4)).visitors'),0);assert.equal(run('operatingMonth(state.dungeons[0],mulberry32(5)).visitors'),0);assert.ok(run('operatingMonth(state.dungeons[0],mulberry32(6)).visitors')>0);
 });

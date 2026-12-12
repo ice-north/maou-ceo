@@ -393,7 +393,7 @@ function forecastMonth(d) {
   return { forecast:true, visitors, souls, escaped, bossReached:sim.bossReached, bossDown:sim.bossDown ? 1 : 0, ...outcomeCounts(sim.counts), drops:CompanyCore.escapeDrop(escaped,level), avgLevel:level, treasureTaken:sim.treasureTaken, taken:sim.taken, mimics:sim.mimicsBeaten+sim.mimicFalls, monsterLoss:Math.min(garrison, visitors ? Math.max(1, Math.round(escaped * level / (12 + p.total / 8) * p.effects.lossFactor)) : 0), walk:DungeonSim.sample(sim) };
 }
 
-const BOSS_DOWN_MONTHS = 2;
+const BOSS_DOWN_MONTHS = 2, BOSS_GRACE_MONTHS = 3;
 function operatingMonth(d, random) {
   const boss = d.bossState;
   const near = cityAccess(d.x, d.y);
@@ -450,7 +450,10 @@ function operatingMonth(d, random) {
     } else reason.push("最後まで戦って、宝と建物を守った");
   }
   // 冒険者にボスを倒されると、ボスはけがをして、しばらくダンジョンを使えない
-  if (sim.bossDown) { boss.injury = Math.max(boss.injury, BOSS_DOWN_MONTHS); reason.push(`冒険者がボスを倒した！ ボスがけがをして、${BOSS_DOWN_MONTHS}か月お休み`); }
+  // 開店して3か月（BOSS_GRACE_MONTHS）は、ボスがなんとか持ちこたえる（始めたばかりで休業して詰まないように）
+  const bossDown = sim.bossDown && (d.operatingMonths || 0) >= BOSS_GRACE_MONTHS;
+  if (bossDown) { boss.injury = Math.max(boss.injury, BOSS_DOWN_MONTHS); reason.push(`冒険者がボスを倒した！ ボスがけがをして、${BOSS_DOWN_MONTHS}か月お休み`); }
+  else if (sim.bossDown) reason.push("強い冒険者にボスが倒されかけた！ 開店したばかりなので、なんとか持ちこたえた");
   if (injured) { boss.absence++; if (boss.absence >= 2) d.integrity = Math.max(0, d.integrity - 1); }
   else boss.absence = 0;
   if(!hasBoss){d.bosslessMonths=(d.bosslessMonths||0)+1;if(d.bosslessMonths>=2)d.integrity=Math.max(0,d.integrity-1);}else d.bosslessMonths=0;
@@ -496,7 +499,7 @@ function operatingMonth(d, random) {
   const cost = consumedCost + treasureCost + upkeep;
   d.last = { visitors, escaped, souls: killed, avgLevel: level, revenue, drops, cost, profit: revenue + drops - cost,
     margin: revenue + drops ? Math.round((revenue + drops - cost) / (revenue + drops) * 100) : 0, upkeep, monsterCost: consumedCost, treasureCost, monsterLoss: garrison - totalGarrison(d),
-    treasureLoss: loot, treasureTaken, taken, mimics: sim.mimicsBeaten + sim.mimicFalls, fame, raidLoss: raid ? 1 : 0, bossReached: sim.bossReached, bossDown: sim.bossDown ? 1 : 0, satisfaction: satisfied, ...outcomeCounts(sim.counts), awareness: d.awareness, reason: reason.join(" / ") || "冒険者と魔物の強さがちょうどいい" };
+    treasureLoss: loot, treasureTaken, taken, mimics: sim.mimicsBeaten + sim.mimicFalls, fame, raidLoss: raid ? 1 : 0, bossReached: sim.bossReached, bossDown: bossDown ? 1 : 0, satisfaction: satisfied, ...outcomeCounts(sim.counts), awareness: d.awareness, reason: reason.join(" / ") || "冒険者と魔物の強さがちょうどいい" };
   d.lastWalk = DungeonSim.sample(sim);
   const report={name:d.name,...d.last};
   recordExperience(d,report);
