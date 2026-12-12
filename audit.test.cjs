@@ -16,7 +16,7 @@ const storage = new Map();
 const context = vm.createContext({console,localStorage:{getItem:k=>storage.get(k) || null,setItem:(k,v)=>storage.set(k,v)}});
 vm.runInContext([core,storageSource,sim,ui,icons,game,experience,patrolCore,patrolView,roomsView,management].join('\n'),context);
 const run = code => vm.runInContext(code,context);
-run(`render=()=>{}; function reset(){state=initialState(4);prepareCompany();} function fixture(id='d1'){const boss={id:'person-'+(state.nextId++),name:'boss',race:'鬼族',level:1,xp:0,injury:0,absence:0,wage:1};state.people.push(boss);const d=newDungeon({id,name:id,x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,investedMaterials:100,garrison:{'slime:lv1':22},bossId:boss.id,chest:{...CompanyCore.emptyChest(),coins:20},operatingMonths:1,awareness:70,rooms:CompanyCore.defaultRooms()});d.bossState=boss;return d;} reset(); function souls(c){state.soulLots=CompanyCore.soulTypes.map(t=>({id:t.id,quality:t.quality,count:c[t.id]||0}));state.saleDraft={};syncSouls();}`);
+run(`render=()=>{}; function reset(){state=initialState(4);prepareCompany();} function fixture(id='d1'){const boss={id:'person-'+(state.nextId++),name:'boss',race:'鬼族',level:1,xp:0,injury:0,absence:0,wage:1};state.people.push(boss);const d=newDungeon({id,name:id,x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,investedMaterials:100,garrison:{'slime:lv1':22},bossId:boss.id,chest:{...CompanyCore.emptyChest(),coins:20},operatingMonths:3,awareness:70,rooms:CompanyCore.defaultRooms()});d.bossState=boss;return d;} reset(); function souls(c){state.soulLots=CompanyCore.soulTypes.map(t=>({id:t.id,quality:t.quality,count:c[t.id]||0}));state.saleDraft={};syncSouls();}`);
 const results=[];
 function test(name,fn){fn();results.push(name);}
 test('invalid save leaves live state untouched',()=>{
@@ -375,5 +375,9 @@ test('the map has ruins; using one makes a pre-dug, well-known dungeon that cann
   if(run('state.dungeons.length')===2)assert.equal(run('state.dungeons[1].rocks.length'),0,'a tower has no rocks');assert.equal(run('state.dungeons[0].rocks.length'),0,'a ruin has no rocks');
   run(`state.build.kind='cave';state.build.size=1;state.build.armed=true;globalThis.before=state.dungeons.length;const c2=state.map.cities[1]||state.map.cities[0];buildAt({x:c2.x-150,y:c2.y});`);
   assert.ok(run("state.dungeons.length")>run("before"),"cave built");{assert.ok(run('state.dungeons.at(-1).rocks.length')>10,'a new cave has hard rocks');assert.equal(run('validCompany(state)'),true);}
+});
+test('a newly opened dungeon draws Lv1 beginners for its first months',()=>{
+  run(`reset();state.dungeons=[fixture()];state.dungeons[0].chest={...CompanyCore.emptyChest(),coins:5};prepareCompany();state.dungeons[0].operatingMonths=0;globalThis.lv0=adventurerLevel(state.dungeons[0]);globalThis.lvs=[1,2,3].map(m=>{state.dungeons[0].operatingMonths=m;return adventurerLevel(state.dungeons[0]);});globalThis.lv3=lvs[2];`);
+  assert.ok(run('[lv0,...lvs].every((v,i,a)=>!i||v>=a[i-1])'),'levels rise month by month');assert.equal(run('lv0'),1,'the first month brings Lv1 beginners');assert.ok(run('lvs[0]')<=2&&run('lvs[1]')<=3);
 });
 console.log(JSON.stringify({passed:results.length,checks:results},null,2));

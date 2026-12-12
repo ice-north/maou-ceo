@@ -76,7 +76,7 @@
   // おてほんのマスには出ない。広げたときは、ふえた所にだけ岩ができる
   function hashText(text){let h=2166136261;for(const c of String(text)){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;}
   function makeRocks(d,oldSize=0){
-    const n=dungeonSizes[d.size].cells,old=oldSize?dungeonSizes[oldSize].cells:0,template=defaultRooms(),rocks=new Set();
+    const n=dungeonSizes[d.size].cells,old=oldSize?dungeonSizes[oldSize].cells:0,loop=defaultRooms(),simple=simpleRooms(),template=loop.map((v,i)=>v||simple[i]),rocks=new Set();
     let v=hashText(`${d.id}|${d.size}`);const random=()=>{v=Math.imul(v^(v>>>15),2246822507)+0x6D2B79F5>>>0;return v/4294967296;};
     const inNew=(x,y)=>x>=0&&y>=0&&x<n&&y<n&&(x>=old||y>=old)&&!template[at(x,y)];
     const blobs=Math.round((n*n-old*old)/60);
@@ -174,6 +174,10 @@
     g[at(0,9)]="entrance";fill(1,9,3,9,"path");fill(4,8,7,11,"room");g[at(5,8)]="torch";g[at(6,10)]="lair";g[at(4,11)]="treasure";
     fill(6,5,6,7,"path");fill(6,5,13,5,"path");fill(13,5,13,7,"path");fill(5,12,5,13,"path");fill(5,13,13,13,"path");fill(13,11,13,13,"path");
     fill(12,8,14,10,"room");g[at(12,8)]="torch";g[at(14,9)]="boss";fill(10,14,10,14,"path");fill(9,15,11,17,"room");g[at(10,15)]="torch";g[at(11,17)]="treasure";return g;}
+  // はじめての一本道（Lv1の初心者むけ）：入口→通路→魔物の巣と宝箱の部屋→通路→ボスの部屋。部屋は2つだけ
+  function simpleRooms(){const g=emptyRooms(),fill=(x0,y0,x1,y1,v)=>{for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)g[at(x,y)]=v;};
+    g[at(0,9)]="entrance";fill(1,9,4,9,"path");fill(5,8,7,10,"room");g[at(6,8)]="torch";g[at(5,10)]="lair";g[at(7,10)]="treasure";
+    fill(8,9,11,9,"path");fill(12,8,14,10,"room");g[at(12,8)]="torch";g[at(14,9)]="boss";return g;}
   // 廃墟の中：昔のダンジョンの形が残っている（おてほんに、くずれた行き止まりの通路と小部屋がつく）
   function ruinRooms(){const g=defaultRooms(),fill=(x0,y0,x1,y1,v)=>{for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)g[at(x,y)]=v;};
     fill(1,2,1,8,"path");fill(1,2,4,2,"path");fill(16,4,18,6,"room");fill(14,5,15,5,"path");g[at(17,5)]="lair";fill(14,13,16,13,"path");fill(16,14,16,16,"path");return g;}
@@ -269,10 +273,14 @@
   // 全部うめて、真っ黒な方眼紙にもどす（使った素材はもどらない）
   function resetRooms(s,id){const d=s.dungeons.find(d=>d.id===id);if(locked(s)||!d)return{ok:false,message:"今はダンジョンの中を変えられません。"};if(d.kind==="ruin")return{ok:false,message:"廃墟の形は変えられません。"};d.rooms=emptyRooms();return{ok:true,message:`${d.name}の中を真っ黒な方眼紙にもどした。`};}
   // おてほんの形にする（部屋とたいまつの素材がかかる。前の形の素材はもどらない）
-  const TEMPLATE_COST=layoutCost(defaultRooms());
-  function templateRooms(s,id){const d=s.dungeons.find(d=>d.id===id);if(locked(s)||!d)return{ok:false,message:"今はダンジョンの中を変えられません。"};if(d.kind==="ruin")return{ok:false,message:"廃墟の形は変えられません。"};
-    if(s.material<TEMPLATE_COST)return{ok:false,message:`おてほんには素材${TEMPLATE_COST}が必要です。`};
-    s.material-=TEMPLATE_COST;d.rooms=defaultRooms();return{ok:true,message:`${d.name}をおてほんの形にした。ここから自分なりに作りかえよう。`};}
+  //   simple＝はじめての一本道（部屋2つ・宝箱1つ）、loop＝バイパスつき（部屋3つ・宝箱2つ）
+  const TEMPLATE_COST=layoutCost(defaultRooms()),SIMPLE_TEMPLATE_COST=layoutCost(simpleRooms());
+  const templates={simple:{name:"一本道のおてほん",rooms:simpleRooms,cost:SIMPLE_TEMPLATE_COST},loop:{name:"バイパスつきおてほん",rooms:defaultRooms,cost:TEMPLATE_COST}};
+  function templateRooms(s,id,which="loop"){const d=s.dungeons.find(d=>d.id===id),t=templates[which];if(locked(s)||!d||!t)return{ok:false,message:"今はダンジョンの中を変えられません。"};if(d.kind==="ruin")return{ok:false,message:"廃墟の形は変えられません。"};
+    if(s.material<t.cost)return{ok:false,message:`${t.name}には素材${t.cost}が必要です。`};
+    s.material-=t.cost;d.rooms=t.rooms();return{ok:true,message:`${d.name}を${t.name}の形にした。ここから自分なりに作りかえよう。`};}
+  // 開店して3か月は「初心者の時期」：やって来る冒険者のLvが1下がり、ボスは倒されても持ちこたえる
+  const BEGINNER_MONTHS=3;
   // 1マスにパーツを置く（""で岩にもどす）。ボスと入口は1つだけなので、置き直すと前の場所はボスなら部屋、入口なら通路になる
   function placeRoom(s,id,index,part){
     const d=s.dungeons.find(d=>d.id===id);
@@ -317,5 +325,5 @@
     return true;
   }
 
-  return{chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,placeRoom,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
+  return{chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,simpleRooms,templates,SIMPLE_TEMPLATE_COST,BEGINNER_MONTHS,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,placeRoom,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
 });

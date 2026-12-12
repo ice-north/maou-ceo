@@ -393,7 +393,7 @@ function forecastMonth(d) {
   return { forecast:true, visitors, souls, escaped, bossReached:sim.bossReached, bossDown:sim.bossDown ? 1 : 0, ...outcomeCounts(sim.counts), drops:CompanyCore.escapeDrop(escaped,level), avgLevel:level, treasureTaken:sim.treasureTaken, taken:sim.taken, mimics:sim.mimicsBeaten+sim.mimicFalls, monsterLoss:Math.min(garrison, visitors ? Math.max(1, Math.round(escaped * level / (12 + p.total / 8) * p.effects.lossFactor)) : 0), walk:DungeonSim.sample(sim) };
 }
 
-const BOSS_DOWN_MONTHS = 2, BOSS_GRACE_MONTHS = 3;
+const BOSS_DOWN_MONTHS = 2, BOSS_GRACE_MONTHS = CompanyCore.BEGINNER_MONTHS;
 function operatingMonth(d, random) {
   const boss = d.bossState;
   const near = cityAccess(d.x, d.y);

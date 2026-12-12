@@ -118,4 +118,10 @@ test('a luxurious tower makes more adventurers happy than the same cave',()=>{
   for(let seed=1;seed<=10;seed++){d.kind='cave';cave+=simRun(d,{seed}).counts.satisfied;d.kind='tower';tower+=simRun(d,{seed}).counts.satisfied;}
   assert.ok(tower>cave,`${tower} vs ${cave}`);
 });
+test('the first template is a simple one-way dungeon with two rooms for beginners',()=>{
+  const s=base(),d=add(s);d.rooms=core.emptyRooms();d.rocks=core.makeRocks(d);s.material=100;
+  assert.ok(core.templateRooms(s,'a','simple').ok);assert.equal(s.material,100-core.SIMPLE_TEMPLATE_COST);assert.ok(core.SIMPLE_TEMPLATE_COST<core.TEMPLATE_COST);
+  const st=core.roomStats(d),r=core.roomRating(d);assert.equal(st.ok,true);assert.equal(st.rooms,2);assert.equal(st.chests,1);assert.equal(r.loops,0);assert.ok(core.valid(s),'rocks never sit on the simple template');
+  assert.equal(core.templateRooms(s,'a','castle').ok,false);s.material=100;assert.ok(core.templateRooms(s,'a').ok);assert.equal(core.roomStats(d).chests,2,'default is the template with a bypass');
+});
 console.log(JSON.stringify({passed:completed.length,checks:completed},null,2));

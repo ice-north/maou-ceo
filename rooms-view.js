@@ -107,6 +107,10 @@ function roomsKey(e) {
 }
 
 // 作り方ごとの説明：洞くつ＝岩と暗さ、塔＝自由で明るく豪華、廃墟＝形は決まっていて内装だけ
+// まだ何も掘っていないときは、まず小さな一本道をすすめる
+function beginnerTip(d) {
+  return `はじめてなら、入口→宝の部屋→ボスの部屋の小さな一本道がおすすめ。開店したばかりのダンジョンには、Lv1の初心者がやって来ます。`;
+}
 function roomsLead(d) {
   const common = "冒険者は入口から流れこみ、まだ見ていない所と宝箱を目ざして歩きます。ぐるっと回れる道（バイパス）・たくさんの宝箱・明るい道は評価が上がり、長すぎる通路や広すぎる部屋は下がります。";
   if (d.kind === "ruin") return `廃墟は壁がこわせないので、新しく掘ることはできません。床の上のパーツ（たいまつ・巣・ワナ・宝箱・ボス・入口）だけ置きかえられます。${common}`;
@@ -201,8 +205,9 @@ function roomsClick(e) {
     const result = CompanyCore.widenEntrance(state, d.id); addLog(result.message); if (result.ok) playSound("coin"); render(); return;
   }
   if (action === "template") {
-    if (d.rooms.some(Boolean) && !window.confirm(`今の形を消して、おてほんの形にしますか？（素材${CompanyCore.TEMPLATE_COST}。今まで使った素材はもどりません）`)) return;
-    const result = CompanyCore.templateRooms(state, d.id); addLog(result.message); if (result.ok) playSound("coin"); render(); roomsCenterOnDug(d); return;
+    const which = e.target.closest("[data-rooms]").dataset.template || "loop", t = CompanyCore.templates[which];
+    if (d.rooms.some(Boolean) && !window.confirm(`今の形を消して、${t.name}の形にしますか？（素材${t.cost}。今まで使った素材はもどりません）`)) return;
+    const result = CompanyCore.templateRooms(state, d.id, which); addLog(result.message); if (result.ok) playSound("coin"); render(); roomsCenterOnDug(d); return;
   }
   if (action === "reset") {
     if (!window.confirm("全部うめて、真っ黒な方眼紙にもどしますか？（使った素材はもどりません）")) return;
@@ -333,6 +338,7 @@ function renderRoomsEditor() {
     roomsEditor.fitZoom = true;
     body.innerHTML = `
       <p class="roomsLead">${roomsLead(d)}</p>
+      <div class="roomsStart roomsAdvice"></div>
       <p class="roomsAdvice warn roomsLockNote" hidden>月末の確認中は変えられません。</p>
       <div class="roomTools" role="toolbar" aria-label="置くパーツ"></div>
       <div class="roomsMain">
@@ -352,6 +358,10 @@ function renderRoomsEditor() {
   document.getElementById("roomsTitle").textContent = `${d.name}の中を作る`;
   const stats = CompanyCore.roomStats(d), f = forecastBattle(d), locked = roomsLocked();
   body.querySelector(".roomsLockNote").hidden = !locked;
+  // まだ何も掘っていないときだけ、一本道のおてほんをすぐ置けるボタンを出す
+  const start = body.querySelector(".roomsStart"), blank = d.kind !== "ruin" && !d.rooms.some(Boolean);
+  start.hidden = !blank;
+  if (blank) start.innerHTML = `<p>${beginnerTip(d)}</p><button data-rooms="template" data-template="simple" ${locked || state.material < CompanyCore.SIMPLE_TEMPLATE_COST ? "disabled" : ""}>${uiIcon("build")}一本道のおてほんを置く 素材${CompanyCore.SIMPLE_TEMPLATE_COST}</button>`;
   // 廃墟は壁がこわせないので「けす」を出さない
   if (d.kind === "ruin" && roomsEditor.tool === "") roomsEditor.tool = "torch";
   body.querySelector(".roomTools").innerHTML = ROOM_TOOLS.filter((tool) => !(d.kind === "ruin" && tool.id === "")).map((tool) => {
@@ -384,7 +394,7 @@ function renderRoomsEditor() {
     ${ready ? outcomeBarHTML(f.counts) : ""}
     <div class="roomFacts">${facts}</div>
     <p class="hint">大きさ「${CompanyCore.dungeonSizes[d.size].name}」${stats.cols}×${stats.rows}マス。広げると右と下に増えます。素材 ${state.material}</p>
-    <div class="actionRow"><button data-rooms="peek" ${ready ? "" : "disabled"}>${uiIcon("castle")}のぞいてみる</button>${stats.entranceWide ? "" : `<button data-rooms="entrance" ${locked || state.material < CompanyCore.ENTRANCE_COST ? "disabled" : ""}>${uiIcon("door")}入口を広げる 素材${CompanyCore.ENTRANCE_COST}</button>`}${d.kind === "ruin" ? "" : `<button data-rooms="template" ${locked || state.material < CompanyCore.TEMPLATE_COST ? "disabled" : ""}>${uiIcon("build")}おてほん 素材${CompanyCore.TEMPLATE_COST}</button><button class="quietAction" data-rooms="reset" ${locked || !d.rooms.some(Boolean) ? "disabled" : ""}>全部うめる</button>`}</div>`;
+    <div class="actionRow"><button data-rooms="peek" ${ready ? "" : "disabled"}>${uiIcon("castle")}のぞいてみる</button>${stats.entranceWide ? "" : `<button data-rooms="entrance" ${locked || state.material < CompanyCore.ENTRANCE_COST ? "disabled" : ""}>${uiIcon("door")}入口を広げる 素材${CompanyCore.ENTRANCE_COST}</button>`}${d.kind === "ruin" ? "" : `${Object.entries(CompanyCore.templates).map(([id, t]) => `<button data-rooms="template" data-template="${id}" ${locked || state.material < t.cost ? "disabled" : ""}>${uiIcon("build")}${t.name} 素材${t.cost}</button>`).join("")}<button class="quietAction" data-rooms="reset" ${locked || !d.rooms.some(Boolean) ? "disabled" : ""}>全部うめる</button>`}</div>`;
   // 開いたときは、使える広さが入るいちばん大きな拡大にする（小さすぎるときは10マス単位で見て回る）
   if (roomsEditor.fitZoom) {
     const wrap = body.querySelector(".roomCanvasWrap"), area = CompanyCore.roomArea(d);

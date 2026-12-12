@@ -329,6 +329,10 @@ body { background: #120d1b; }
 .roomsAdvice { margin: 0; padding: 8px 10px; border-radius: 8px; font-weight: 700; font-size: 14px; }
 .roomsAdvice.good { background: #1f5138; color: #d9ffe6; }
 .roomsAdvice.warn { background: #5a4a14; color: #fff1c2; }
+.roomsStart { background: #2c3f5c; color: #eaf2ff; display: grid; gap: 8px; }
+.roomsStart[hidden] { display: none; }
+.roomsStart p { margin: 0; }
+.roomsStart button { justify-self: start; }
 .roomsAdvice.bad { background: #6b2a22; color: #ffe1da; }
 .roomsAdvice.info { background: #24405a; color: #dcefff; }
 .roomFacts { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }

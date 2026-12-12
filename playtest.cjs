@@ -58,7 +58,7 @@ const assert = require('node:assert/strict');
     const firstId=await ev('state.dungeons[0].id');await click('#companyAdminBtn');await set('[data-assignment="'+hiredId+'"]',firstId+'|subBoss');await click('[data-admin="assign"][data-id="'+hiredId+'"]');assert.equal(await ev('state.dungeons[0].subBossId'),hiredId);await capture('playtest-roster.png');await click('[data-admin="close"]');
     await click('#closeDetailBtn');await click('.dungeonHit');assert.equal(await ev('document.getElementById("detailPanel").hidden'),false);
     // 新しいダンジョンは真っ黒な方眼紙。案内から中を作る画面を開き、おてほんで掘る
-    const digTemplate=async()=>{assert.equal(await ev('document.getElementById("roomsModal").hidden'),false);await click('[data-rooms="template"]');assert.equal(await ev('CompanyCore.roomStats(roomsDungeon()).ok'),true);await click('[data-rooms="close"]');assert.equal(await ev('document.getElementById("roomsModal").hidden'),true);};
+    const digTemplate=async()=>{assert.equal(await ev('document.getElementById("roomsModal").hidden'),false);await click('[data-rooms="template"][data-template="loop"]');assert.equal(await ev('CompanyCore.roomStats(roomsDungeon()).ok'),true);await click('[data-rooms="close"]');assert.equal(await ev('document.getElementById("roomsModal").hidden'),true);};
     await click('#closeDetailBtn');await click('#guideAction');await digTemplate();
     await click('#guideAction');assert.equal(await ev('document.activeElement.id'),'prepare-monsters');
     assert.ok(await ev(()=>{const b=document.querySelector('[data-manage="buy"]').getBoundingClientRect(),p=document.getElementById('detailPanel').getBoundingClientRect();return b.top>=p.top&&b.bottom<=p.bottom;}),'Buy button must be visible after guide');
