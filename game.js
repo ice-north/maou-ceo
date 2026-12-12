@@ -658,7 +658,7 @@ function renderBuildPanel() {
   els.sizeChoices.hidden = state.build.type === "mine";
   const freeRuins = state.map.ruins.filter((r) => !state.dungeons.some((d) => d.ruinId === r.id)).length;
   const kinds = choiceGroupHTML('id="kindSelect"', "作り方", Object.entries(CompanyCore.dungeonKinds).map(([id, k]) => ({
-    value: id, disabled: id === "ruin" && !freeRuins, html: `<b>${k.verb}</b><small>${k.name}</small><small>${id === "ruin" ? (freeRuins ? `内装だけ変えられる（のこり${freeRuins}）` : "空きなし") : k.hint}</small>`,
+    value: id, disabled: id === "ruin" && !freeRuins, html: `<b>${k.verb}</b><small>${k.name}</small><small>${id === "ruin" ? (freeRuins ? `内装だけ（のこり${freeRuins}）` : "空きなし") : k.hint}</small>`,
   })), state.build.kind);
   const sizes = state.build.kind === "ruin" ? `<p class="hint">${CompanyCore.dungeonKinds.ruin.hint}。大きさは廃墟ごとに決まっています。</p>` : choiceGroupHTML('id="sizeSelect"', "ダンジョンの大きさ", [1, 2, 3].map((size) => {
     const info = CompanyCore.dungeonSizes[size];

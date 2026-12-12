@@ -67,8 +67,8 @@
   //   塔：いちばん高い。岩がなく自由に作れ、窓とランプで全部明るく、豪華なので見て回る楽しさが大きい（joy×LUXURY_JOY）
   //   廃墟：地図に数か所だけ。構造（掘ったマス）は決まっていて、内装（パーツ）を変えるだけ。広げられず、動かせない。昔からのうわさで認知度が高い
   const dungeonKinds={
-    cave:{name:"洞くつ",verb:"穴を掘る",factors:{plains:1,forest:0.8,mountain:0.62,swamp:0.95,coast:0.9},rocks:true,hint:"いちばん安い・暗くて岩がある"},
-    tower:{name:"塔",verb:"建物を建てる",factors:{plains:1.5,forest:1.7,mountain:2.1,swamp:1.9,coast:1.7},lit:true,luxury:true,hint:"高い・自由に作れて明るく豪華"},
+    cave:{name:"洞くつ",verb:"穴を掘る",factors:{plains:1,forest:0.8,mountain:0.62,swamp:0.95,coast:0.9},rocks:true,hint:"安い・暗い・岩あり"},
+    tower:{name:"塔",verb:"建物を建てる",factors:{plains:1.5,forest:1.7,mountain:2.1,swamp:1.9,coast:1.7},lit:true,luxury:true,hint:"高い・自由・豪華"},
     ruin:{name:"廃墟",verb:"廃墟を使う",factors:{plains:1.1,forest:1.1,mountain:1.1,swamp:1.1,coast:1.1},fixed:true,hint:"形は決まっていて内装だけ変えられる"}
   };
   const LUXURY_JOY=1.4;
