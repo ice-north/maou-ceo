@@ -35,6 +35,10 @@ const assert = require('node:assert/strict');
     await send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/index.html'});
     for(let i=0;i<50;i++){if(await ev(()=>!!document.getElementById('scenarioProgress')))break;await new Promise(r=>setTimeout(r,150));}
     assert.equal(await ev('state.maka'),100);assert.equal(await ev('state.material'),260);
+    // 初回はタイトルとプロローグが出る。実際のボタンで進めて閉じる
+    if(await ev('Boolean(document.querySelector("#experienceModal:not([hidden]) [data-experience=titleStart]"))'))await click('[data-experience="titleStart"]');
+    for(let i=0;i<5&&await ev('Boolean(document.querySelector("#experienceModal:not([hidden]) [data-experience=prologueNext]"))');i++)await click('[data-experience="prologueNext"]');
+    await click('[data-experience="prologueDone"]');assert.equal(await ev('state.introSeen'),true);
     await click('#zoomIn');assert.ok(await ev('state.view.scale>1'));await click('#resetMapView');assert.equal(await ev('state.view.scale'),1);
     await click('#companyAdminBtn');await click('[data-admin="hire"]');
     const hiredId=await ev('state.people.at(-1).id');await click('[data-admin="train"][data-id="'+hiredId+'"]');assert.equal(await ev(id=>CompanyCore.person(state,id).level,hiredId),2);await click('[data-admin="close"]');
@@ -116,8 +120,8 @@ const assert = require('node:assert/strict');
       assert.equal(await ev('state.outcome'),'','Settlement must precede outcome');
       assert.ok(await ev('document.querySelector(".cashReport").textContent.includes("手元のお金の増減")'));
       assert.ok(await ev('companyCashReport().opening+companyCashReport().income-companyCashReport().spent===state.maka'));
-      const summary=await ev(()=>state.monthReport.map(d=>({visitors:d.visitors,souls:d.souls,escaped:d.escaped,revenue:d.revenue,cost:d.cost,profit:d.profit})));
-      summary.forEach(r=>{assert.equal(r.visitors,r.souls+r.escaped);assert.equal(r.profit,r.revenue-r.cost);});reports.push(summary);
+      const summary=await ev(()=>state.monthReport.map(d=>({visitors:d.visitors,souls:d.souls,escaped:d.escaped,revenue:d.revenue,drops:d.drops||0,cost:d.cost,profit:d.profit})));
+      summary.forEach(r=>{assert.equal(r.visitors,r.souls+r.escaped);assert.equal(r.profit,r.revenue+r.drops-r.cost);});reports.push(summary);
       if(month===1){
         await capture('playtest-cash.png');
         await click('#closeCompanyModal');await click('#sellSoulsBtn');

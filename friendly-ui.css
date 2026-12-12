@@ -252,3 +252,16 @@ summary { cursor:pointer; min-height:32px; font-size:14px; font-weight:700; }
   .bottomBar { max-height:none; overflow:visible; }
 }
 .lossAdvice { background:#fff4e5; border-left:4px solid #d9822b; padding:6px 10px; border-radius:4px; }
+
+/* タイトル画面・称号の物語 */
+.titleMode .companyDialog { background:radial-gradient(circle at 50% 18%,#f6e9ff,#fff 65%); }
+.titleMode .companyDialog header { border:0; background:transparent; min-height:0; padding-bottom:0; }
+.titleScreen { text-align:center; padding:4px 8px 12px; }
+.titleScreen h1 { margin:6px 0 10px; font-size:clamp(28px,6vw,44px); line-height:1.15; color:#4d2a6e; letter-spacing:.04em; }
+.titleTagline { font-size:16px; line-height:1.8; }
+.titleScreen .titleStart { background:#f3d35b; border-color:#c79a1d; color:#2b2410; font-weight:700; font-size:18px; }
+.titleScreen .titleStart small { display:block; font-size:13px; font-weight:400; }
+@media(max-width:700px) { .titleTagline { font-size:14px; line-height:1.6; } .titleScreen .heroArt { width:84px; height:77px; } }
+.titleScreen .storyChoices { justify-content:center; }
+.rankStory { font-style:italic; color:#4d2a6e; }
+.kpiFlow { margin:4px 0 8px; font-size:12px; color:#4b6358; }

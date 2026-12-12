@@ -119,11 +119,12 @@ test('experience save data is validated before use',()=>{
 });
 test('cash report separates unsold profit from cash received',()=>{
   run(`reset();state.dungeons=[fixture()];operatingMonth(state.dungeons[0],()=>0.4);`);
-  assert.equal(run('companyCashReport().income'),0);
+  assert.equal(run('companyCashReport().income'),run('state.dungeons[0].last.drops'));assert.ok(run('state.dungeons[0].last.drops>0'));
+  assert.equal(run('state.dungeons[0].last.profit'),run('state.dungeons[0].last.revenue+state.dungeons[0].last.drops-state.dungeons[0].last.cost'));
   assert.equal(run('companyCashReport().change'),run('state.maka-100'));
   assert.ok(run('state.soulValue===0||state.soulLots.length>0'));
   run(`syncSouls();globalThis.lot=state.soulLots.find(l=>l.count);globalThis.price=lotCash(lot,1);tradeSoul(lot.id,1);`);
-  assert.equal(run('companyCashReport().income'),run('price'));
+  assert.equal(run('companyCashReport().income'),run('price+state.dungeons[0].last.drops'));
   assert.equal(run('companyCashReport().opening+companyCashReport().income-companyCashReport().spent'),run('state.maka'));
 });
 test('cash balance closes once and resets for next month',()=>{
@@ -277,5 +278,18 @@ test('every event resolves for each choice, at most once, and the order varies b
   run(`reset();state.turn=2;state.seed=seedFor('bargain');state.maka=10;`);assert.equal(run('resolveStoryEvent(0)'),false);assert.equal(run('state.maka'),10);
   assert.ok(run('new Set([1,2,3,4,5,6].map(s=>storyEventOrder(s).join())).size')>1);
   assert.equal(run('storyEventOrder(9).slice().sort().join()'),run('STORY_EVENTS.map((_,i)=>i).join()'));
+});
+test('escaping adventurers drop coins that pay the debt first and match the forecast',()=>{
+  assert.equal(run('CompanyCore.escapeDrop(6,3)'),6);assert.equal(run('CompanyCore.escapeDrop(6,7)'),12);assert.equal(run('CompanyCore.escapeDrop(0,9)'),0);
+  run(`reset();state.dungeons=[fixture()];state.debt=5;state.maka=100;globalThis.fc=forecastMonth(state.dungeons[0]);globalThis.rep=operatingMonth(state.dungeons[0],()=>0.5);`);
+  assert.equal(run('rep.drops'),run('CompanyCore.escapeDrop(rep.escaped,rep.avgLevel)'));assert.equal(run('state.debt'),0);
+  assert.equal(run('fc.drops'),run('CompanyCore.escapeDrop(fc.escaped,fc.avgLevel)'));
+  run(`reset();state.dungeons=[fixture()];state.dungeons[0].treasureStock=0;globalThis.rep=operatingMonth(state.dungeons[0],()=>0.5);`);assert.equal(run('rep.drops'),0);
+});
+test('title offers start for a new game and continue for a saved one, and rank-ups tell the story',()=>{
+  assert.equal(run('titleOpen'),false);
+  run(`reset();`);assert.ok(run('titleHTML()').includes('はじめる'));assert.ok(!run('titleHTML()').includes('titleReset'));
+  run(`state.turn=5;`);assert.ok(run('titleHTML()').includes('つづきから'));assert.ok(run('titleHTML()').includes('5か月目'));assert.ok(run('titleHTML()').includes('titleReset'));
+  run(`state.lord={power:20,rank:1,celebrated:0};`);assert.ok(run('rankUpHTML()').includes('rankStory'));
 });
 console.log(JSON.stringify({passed:results.length,checks:results},null,2));
