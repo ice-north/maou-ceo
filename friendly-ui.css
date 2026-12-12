@@ -263,3 +263,9 @@ summary { cursor:pointer; min-height:32px; font-size:14px; font-weight:700; }
 .patrolSummary { padding:10px; border-radius:6px; background:#fff7e0; border:1px solid #e4c870; }
 .detailBody .patrolButton, .companyDialog .patrolButton { width:100%; margin:6px 0; background:#4b2f5c; border-color:#4b2f5c; }
 @media(max-width:700px) { .patrolCounters { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+
+/* おまかせ精算・魔王エンディング */
+.settlementActions .autoSettle{background:#f3d35b;border-color:#c79a1d;font-weight:700}
+.maouEnding{background:radial-gradient(circle at 50% 20%,#fff4c2,#fff 70%)}
+.maouEnding .rankUpName{font-size:2rem;color:#6b3d8f}
+.endingStats{font-weight:700}

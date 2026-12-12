@@ -108,6 +108,8 @@ function patrolStatus(s){
   const t=s.time,done=s.events.filter(e=>e.t<=t),count=k=>done.filter(e=>e.kind===k).reduce((n,e)=>n+(e.count||1),0),c=s.plan.counts;
   document.getElementById("patrolCounters").innerHTML=`<span>倒れた冒険者 <b>${count("defeated")}/${c.defeated}</b></span><span>生きて帰った <b>${count("escaped")}/${c.escaped}</b></span><span>宝の持ち帰り <b>${count("loot")}/${c.looters}</b></span><span>やられた魔物 <b>${count("monster")}/${c.monstersFallen}</b></span>`;
   const log=document.getElementById("patrolLog"),recent=done.slice(-3).reverse().map(e=>`<li>${e.text}</li>`).join("");
+  const fresh=done.length-Number(log.dataset.size||0);
+  if(fresh>0&&fresh<=2&&!s.paused){const e=done[done.length-1],sound={defeated:"soul",monster:"pop",loot:"coin"}[e.kind];if(sound)playSound(sound);}
   if(log.dataset.size!==String(done.length)){log.innerHTML=recent||"<li>冒険者を待っています…</li>";log.dataset.size=String(done.length);}
   document.getElementById("patrolProgress").value=Math.min(1,t/s.plan.duration);
 }

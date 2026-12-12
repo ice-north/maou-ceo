@@ -117,6 +117,7 @@ function tradeSoul(lotId, count) {
   state.cashSales += cash;
   state.tutorial.traded = true;
   syncSouls();
+  playSound("coin");
   addLog(`魂を売って${cash}魔貨。あと払いを${payment}魔貨清算しました。`);
   return true;
 }
@@ -259,6 +260,16 @@ function shortfallSalePlan() {
     plan.push({id:lot.id,count});remaining=Math.max(0,remaining-lotCash(lot,count));
   }
   return {plan,remaining};
+}
+
+function autoSettle() {
+  if(!state.settlement||state.outcome)return false;
+  const result=shortfallSalePlan();
+  result.plan.forEach(s=>tradeSoul(s.id,s.count));
+  state.marketOpen=false;
+  if(Math.max(0,state.debt-state.maka)>0&&unsoldSoulCash()>0)return false;
+  finishSettlement();
+  return !state.settlement;
 }
 
 function sellSelectedSouls(selection) {
@@ -476,6 +487,7 @@ function advanceMonth() {
   state.marketOpen = false;
   state.reportOpen = true;
   state.selected = null;
+  playSound("bell");
   addLog(`${completed}月決算：営業利益${state.monthReport.reduce((n, d) => n + d.profit, 0)}。`);
   render(); persistCompany();
 }
@@ -537,7 +549,7 @@ function renderManagement() {
   } else body.innerHTML = state.monthReport.map((d) => `<section class="reportEntry"><h3>${d.name}</h3><div class="resultFlow"><span>来た人 <b>${d.visitors}人</b></span><span>倒した人 <b>${d.souls}人</b></span><span>帰った人 <b>${d.escaped}人</b></span></div><div class="moneyResult ${d.profit < 0 ? "loss" : "gain"}"><span>今月のもうけ</span><strong>${d.profit > 0 ? "+" : ""}${d.profit}</strong></div>${d.visitors?`<p class="satisfactionLine">満足度 <b>${d.satisfaction ?? "―"}</b>（${CompanyCore.satisfactionLabel(d.satisfaction ?? 0)}） ／ 認知度 ${d.awareness ?? "―"}</p>`:""}<p>魔物が${d.monsterLoss}匹減り、宝が${d.treasureLoss}個持ち帰られました。</p><p>${d.reason}</p><details><summary>くわしい数字</summary><p>魂のねうち ${d.revenue} − かかった費用 ${d.cost} = もうけ ${d.profit}（利益率 ${d.margin}%）</p><p>冒険者の平均 Lv${d.avgLevel}</p></details></section>`).join("") || "<p>営業したダンジョンはありません。</p>";
   if (state.settlement) {
     const shortage=Math.max(0,state.debt-state.maka);
-    body.innerHTML += `<div class="settlementActions"><p>あと払い ${state.debt}魔貨 − 手持ちからの支払い ${Math.min(state.maka,state.debt)}魔貨 = 残り ${shortage}魔貨</p><p>${shortage ? "魂を売ると、残りの支払いを減らせます。" : "支払いの準備OK。この月を終えられます。"}</p><button data-company="${state.marketOpen ? "report" : "market"}">${state.marketOpen ? "けっかにもどる" : "魂を売る"}</button><button data-company="finish">${shortage ? "支払いを確認して月末を終える" : "月末を終える"}</button></div>`;
+    body.innerHTML += `<div class="settlementActions"><p>あと払い ${state.debt}魔貨 − 手持ちからの支払い ${Math.min(state.maka,state.debt)}魔貨 = 残り ${shortage}魔貨</p><p>${shortage ? "魂を売ると、残りの支払いを減らせます。" : "支払いの準備OK。この月を終えられます。"}</p><button data-company="${state.marketOpen ? "report" : "market"}">${state.marketOpen ? "けっかにもどる" : "魂を売る"}</button><button data-company="finish">${shortage ? "支払いを確認して月末を終える" : "月末を終える"}</button>${shortage&&unsoldSoulCash()>0?'<button class="autoSettle" data-company="autoSettle">おまかせ：足りない分だけ魂を売って月末を終える</button>':""}</div>`;
   }
   if(state.reportOpen&&!state.resourcesOpen&&!state.marketOpen) {
     body.innerHTML=cashReportHTML()+body.innerHTML;
@@ -575,7 +587,7 @@ buildAt = function (p) {
 if(typeof document!=="undefined") {
 const controls = document.createElement("div");
 controls.className = "companyControls";
-controls.innerHTML = '<span id="scenarioProgress"></span><button id="companyAdminBtn">社員・店舗・目標</button><button id="scoreCompany" hidden>成績表</button><button id="resourceShop">素材のお店</button><button id="saveCompany">セーブ</button><button id="loadCompany">ロード</button><button id="cancelBuild">建設をやめる</button>';
+controls.innerHTML = '<span id="scenarioProgress"></span><button id="companyAdminBtn">社員・店舗・目標</button><button id="scoreCompany" hidden>成績表</button><button id="resourceShop">素材のお店</button><button id="saveCompany">セーブ</button><button id="loadCompany">ロード</button><button id="cancelBuild">建設をやめる</button><button id="soundToggle" aria-pressed="true">音 ON</button>';
 document.querySelector(".app").appendChild(controls);
 const guide = document.createElement("section");
 guide.className = "nextGuide";
@@ -593,6 +605,10 @@ document.getElementById("guideAction").onclick = () => {
 document.getElementById("resourceShop").onclick = () => { state.resourcesOpen = true; state.marketOpen = false; state.reportOpen = false; render(); };
 document.getElementById("scoreCompany").onclick=()=>{state.scoreOpen=true;render();};
 document.getElementById("companyAdminBtn").onclick=()=>openCompanyAdmin();
+const soundToggle=document.getElementById("soundToggle");
+const showSound=()=>{const on=soundEnabled();soundToggle.textContent=on?"音 ON":"音 OFF";soundToggle.setAttribute("aria-pressed",String(on));};
+soundToggle.onclick=()=>{setSoundEnabled(!soundEnabled());showSound();playSound("coin");};
+showSound();
 const feedback = document.createElement("div");
 feedback.id = "actionFeedback"; feedback.className = "actionFeedback"; feedback.setAttribute("role", "status"); feedback.hidden = true;
 document.body.appendChild(feedback);
@@ -677,7 +693,7 @@ modal.addEventListener("click", (e) => {
   const button = e.target.closest("[data-absorb-lot]"); if (!button || state.outcome) return;
   const count = Number(document.getElementById(`sell-${button.dataset.absorbLot}`)?.value);
   const result = CompanyCore.absorbSouls(state, button.dataset.absorbLot, count);
-  addLog(result.message); if (result.ok) syncSouls(); render();
+  addLog(result.message); if (result.ok) { syncSouls(); playSound("absorb"); } render();
 });
 modal.addEventListener("click", (e) => {
   const replay=e.target.closest("[data-replay]");
@@ -701,6 +717,7 @@ modal.addEventListener("click", (e) => {
     sellSelectedSouls(selection.filter(s=>s.count>0));
   }
   if (action === "finish") { finishSettlement(); return; }
+  if (action === "autoSettle") { autoSettle(); render(); return; }
   render();
 });
 modal.addEventListener("input",e=>{

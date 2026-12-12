@@ -140,9 +140,46 @@ function prologueHTML() {
   const page=PROLOGUE[prologuePage],last=prologuePage===PROLOGUE.length-1;
   return `<div class="prologue">${HERO_SVG}<p class="prologueStep">${prologuePage+1} / ${PROLOGUE.length}</p><p>${page.text}</p>${last?`<ol class="rankRoad">${CompanyCore.ranks.map(r=>`<li>${r.name}</li>`).join("")}</ol><p class="hint">魂は「売る」とお金に、「取り込む」とあなたの力になります。</p>`:""}<div class="storyChoices">${prologuePage?'<button data-experience="prologueBack">もどる</button>':""}<button data-experience="${last?"prologueDone":"prologueNext"}">${last?"ダンジョン経営をはじめる":"つぎへ"}</button></div></div>`;
 }
+const EPILOGUE=[
+  "平和にあきていた人々は、あなたのダンジョンで久しぶりに胸をおどらせた。",
+  "倒しすぎず、帰しすぎず。冒険者がまた来たくなる場所を作ったのは、ほかでもないあなただ。",
+  "はぐれ魔物だったあなたは、多くの配下を従える、この時代の魔王になった。",
+];
 function rankUpHTML() {
   const rank=CompanyCore.ranks[state.lord.rank],next=CompanyCore.ranks[state.lord.rank+1];
-  return `<div class="rankUp">${HERO_SVG}<p class="rankUpName">「${rank.name}」</p><p>${rank.bonus}</p>${next?`<p class="hint">つぎの称号「${next.name}」：魔力${next.power}・配下${next.followers}（いま魔力${state.lord.power}・配下${CompanyCore.followers(state)}）</p>`:"<p>あなたこそが、この時代の魔王だ！</p>"}<div class="storyChoices"><button data-experience="celebrate">つづける</button></div></div>`;
+  if(!next)return `<div class="rankUp maouEnding">${HERO_SVG}<p class="rankUpName">「${rank.name}」</p>${EPILOGUE.map(t=>`<p>${t}</p>`).join("")}<p class="endingStats">魔力${state.lord.power}・配下${CompanyCore.followers(state)}・来た冒険者${state.stats.visitors}人</p><p class="hint">経営はこのまま続けられます。チャレンジの目標もたしかめよう。</p><div class="storyChoices"><button data-experience="celebrate">魔王として経営をつづける</button></div></div>`;
+  return `<div class="rankUp">${HERO_SVG}<p class="rankUpName">「${rank.name}」</p><p>${rank.bonus}</p><p class="hint">つぎの称号「${next.name}」：魔力${next.power}・配下${next.followers}（いま魔力${state.lord.power}・配下${CompanyCore.followers(state)}）</p><div class="storyChoices"><button data-experience="celebrate">つづける</button></div></div>`;
+}
+
+// 効果音（WebAudioで合成。設定はセーブとは別にlocalStorageへ）
+const SOUND_KEY="demon-ceo-sound";
+let soundContext=null;
+function soundEnabled(){try{return typeof localStorage!=="undefined"&&localStorage.getItem(SOUND_KEY)!=="off";}catch{return false;}}
+function setSoundEnabled(on){try{localStorage.setItem(SOUND_KEY,on?"on":"off");}catch{}}
+const SOUND_NOTES={
+  coin:[[988,.06,"square"],[1319,.12,"square"]],
+  absorb:[[330,.12,"sine"],[494,.12,"sine"],[740,.22,"sine"]],
+  fanfare:[[523,.12,"triangle"],[659,.12,"triangle"],[784,.12,"triangle"],[1047,.36,"triangle"]],
+  hit:[[180,.05,"square"]],
+  soul:[[660,.08,"sine"],[880,.14,"sine"]],
+  pop:[[420,.05,"triangle"],[260,.08,"triangle"]],
+  bell:[[784,.18,"sine"],[1175,.3,"sine"]],
+};
+function playSound(name){
+  if(!soundEnabled()||typeof window==="undefined")return;
+  const Ctx=window.AudioContext||window.webkitAudioContext;const notes=SOUND_NOTES[name];
+  if(!Ctx||!notes)return;
+  try{
+    soundContext ||= new Ctx();
+    if(soundContext.state==="suspended")soundContext.resume();
+    let t=soundContext.currentTime;
+    for(const [freq,len,type] of notes){
+      const osc=soundContext.createOscillator(),gain=soundContext.createGain();
+      osc.type=type;osc.frequency.value=freq;
+      gain.gain.setValueAtTime(.0001,t);gain.gain.exponentialRampToValueAtTime(.08,t+.01);gain.gain.exponentialRampToValueAtTime(.0001,t+len);
+      osc.connect(gain).connect(soundContext.destination);osc.start(t);osc.stop(t+len+.02);t+=len*.85;
+    }
+  }catch{}
 }
 
 function closeExperience() {
@@ -171,7 +208,7 @@ function renderExperience() {
   const rankUp=!intro&&!event&&state.lord&&state.lord.rank>state.lord.celebrated;
   root.hidden=!intro&&!event&&!rankUp&&!state.scoreOpen;
   if(intro){document.getElementById("experienceTitle").textContent=PROLOGUE[prologuePage].title;document.getElementById("experienceBody").innerHTML=prologueHTML();return;}
-  if(rankUp){document.getElementById("experienceTitle").textContent="称号アップ！";document.getElementById("experienceBody").innerHTML=rankUpHTML();return;}
+  if(rankUp){if(root.dataset.shownRank!==String(state.lord.rank)){root.dataset.shownRank=String(state.lord.rank);playSound("fanfare");}document.getElementById("experienceTitle").textContent=state.lord.rank===CompanyCore.ranks.length-1?"魔王誕生！":"称号アップ！";document.getElementById("experienceBody").innerHTML=rankUpHTML();return;}
   if(event){document.getElementById("experienceTitle").textContent=event.title;document.getElementById("experienceBody").innerHTML=`<p>${event.text}</p><div class="storyChoices">${event.choices.map((c,i)=>`<button data-experience="event" data-choice="${i}">${c}</button>`).join("")}</div>`;}
   if(state.scoreOpen){document.getElementById("experienceTitle").textContent="今回の成績表";document.getElementById("experienceBody").innerHTML=gradeHTML();}
 }

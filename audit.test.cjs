@@ -242,4 +242,18 @@ test('patrol events narrate every fall, escape and loot',()=>{
   assert.equal(run("ev.filter(e=>e.kind==='monster').reduce((n,e)=>n+e.count,0)"),run('pl.counts.monstersFallen'));
   assert.equal(run('ev.every((e,i)=>!i||ev[i-1].t<=e.t)'),true);
 });
+test('auto settlement sells only the shortfall and closes the month once',()=>{
+  run(`reset();state.turn=3;state.settlement={month:2};state.maka=3;state.debt=10;souls({normal:10,rainbow:1});globalThis.ok=autoSettle();`);
+  assert.equal(run('ok'),true);assert.equal(run('state.settlement'),null);assert.equal(run('state.debt'),0);
+  assert.equal(run('state.soulLots[3].count'),1);assert.ok(run('state.soulLots[0].count<10'));
+  assert.equal(run('autoSettle()'),false);
+  run(`reset();state.turn=3;state.settlement={month:2};state.maka=0;state.debt=30;souls({normal:1});`);
+  assert.equal(run('autoSettle()'),true);assert.equal(run('state.soulLots[0].count'),0);
+});
+test('reaching 魔王 shows the ending once and sound is silent without audio',()=>{
+  run(`reset();state.lord={power:600,rank:5,celebrated:4};`);
+  assert.ok(run('rankUpHTML()').includes('この時代の魔王'));assert.ok(run('rankUpHTML()').includes('maouEnding'));
+  run(`state.lord.rank=2;`);assert.ok(run('rankUpHTML()').includes('つぎの称号'));
+  assert.equal(run('playSound("fanfare")'),undefined);
+});
 console.log(JSON.stringify({passed:results.length,checks:results},null,2));
