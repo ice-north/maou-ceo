@@ -23,7 +23,9 @@ const assert = require('node:assert/strict');
     const send=(method,params={})=>new Promise((resolve,reject)=>{const n=++id;const timer=setTimeout(()=>{calls.delete(n);reject(Error('Timeout '+method));},15000);calls.set(n,{resolve,reject,timer});socket.send(JSON.stringify({id:n,method,params}));});
     const ev=async(fn,arg)=>{const expression=typeof fn==='function'?'('+fn.toString()+')('+JSON.stringify(arg)+')':fn;const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(JSON.stringify(r.exceptionDetails));return r.result.value;};
     const mouse=async p=>{await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...p});await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...p});};
-    const click=async selector=>mouse(await ev(selector=>{const el=document.querySelector(selector);if(!el||el.disabled)throw Error('Missing/disabled '+selector);el.scrollIntoView({block:'center'});const r=el.getBoundingClientRect();if(!r.width||!r.height)throw Error('Hidden '+selector);return{x:r.x+r.width/2,y:r.y+r.height/2};},selector));
+    // 秘書の案内が出ていたら、本物の「とじる」で閉じてから押す
+    const dismissTalk=async()=>{for(let i=0;i<6;i++){const p=await ev(()=>{const b=document.querySelector('#talkLayer:not([hidden]) [data-talk=skip]');if(!b)return null;const r=b.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2};});if(!p)return;await mouse(p);}};
+    const click=async selector=>{if(!selector.includes('data-talk'))await dismissTalk();return mouse(await ev(selector=>{const el=document.querySelector(selector);if(!el||el.disabled)throw Error('Missing/disabled '+selector);el.scrollIntoView({block:'center'});const r=el.getBoundingClientRect();if(!r.width||!r.height)throw Error('Hidden '+selector);return{x:r.x+r.width/2,y:r.y+r.height/2};},selector));};
     const set=(selector,value)=>ev(({selector,value})=>{const el=document.querySelector(selector);el.value=String(value);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));},{selector,value});
     const screenPoint=pos=>ev(pos=>{const svg=document.querySelector('#map svg'),p=svg.createSVGPoint();p.x=pos.x;p.y=pos.y*(typeof TILT==='number'?TILT:1);const q=p.matrixTransform(document.getElementById('mapViewport').getScreenCTM());return{x:q.x,y:q.y};},pos);
     const worldClick=async pos=>mouse(await screenPoint(pos));
@@ -42,9 +44,12 @@ const assert = require('node:assert/strict');
     for(let i=0;i<50;i++){if(await ev(()=>typeof state!=='undefined'&&Boolean(document.getElementById('nextTask')?.textContent)))break;await new Promise(r=>setTimeout(r,150));}
     assert.equal(await ev('state.maka'),100);assert.equal(await ev('state.material'),260);
     // 初回はタイトルとプロローグが出る。実際のボタンで進めて閉じる
-    if(await ev('Boolean(document.querySelector("#experienceModal:not([hidden]) [data-experience=titleStart]"))'))await click('[data-experience="titleStart"]');
-    for(let i=0;i<5&&await ev('Boolean(document.querySelector("#experienceModal:not([hidden]) [data-experience=prologueNext]"))');i++)await click('[data-experience="prologueNext"]');
-    await click('[data-experience="prologueDone"]');assert.equal(await ev('state.introSeen'),true);
+    // タイトル →「はじめる」→ セーブえらび（からっぽの枠1）→ はじまりの物語
+    await click('[data-experience="titleStart"]');await capture('playtest-slots.png');await click('[data-experience="slot"][data-slot="1"]');
+    assert.equal(await ev('saveReady&&saveSlot===1&&!state.introSeen'),true);
+    for(let i=0;i<4;i++)await click('.storyNext');await capture('playtest-story.png');
+    await click('.storySkip');assert.equal(await ev('state.introSeen'),true);
+    assert.equal(await ev('document.querySelector("#talkLayer:not([hidden])")?.dataset.talk'),'build');await capture('playtest-talk.png');
     await click('#zoomIn');assert.ok(await ev('state.view.scale>1'));await click('#resetMapView');assert.equal(await ev('state.view.scale'),1);
     await click('#companyAdminBtn');await click('[data-admin="hire"]');
     const hiredId=await ev('state.people.at(-1).id');await click('[data-admin="train"][data-id="'+hiredId+'"]');assert.equal(await ev(id=>CompanyCore.person(state,id).level,hiredId),2);await click('[data-admin="close"]');

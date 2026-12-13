@@ -1,0 +1,144 @@
+// 会話（立ち絵つき）：はじめの物語（プロローグ）と、秘書が案内するチュートリアル。
+// 立ち絵は art フォルダの画像。なければ順に次の候補をためし、最後は仮の絵（SVG）を出す。
+const SECRETARY_NAME = "ルル";
+const SLIME_NAME = "ポヨン";
+
+// 人物ごとの名前と、表情ごとの画像の候補（上から順にためす）
+const CAST = {
+  lord: { name: "あなた", side: "left", faces: ["normal", "happy", "determined", "surprised", "troubled"] },
+  secretary: { name: SECRETARY_NAME, side: "right", faces: ["normal", "smile", "explain", "worried", "surprised", "proud"] },
+  slime: { name: SLIME_NAME, side: "right", faces: ["normal", "happy", "surprised"] },
+};
+// 主人公は称号で姿が変わる（はぐれ魔物・ダンジョンの主 → 1、魔物の親分・魔将 → 2、魔王候補・魔王 → 3）
+function lordStage() { const rank = state.lord?.rank || 0; return rank >= 4 ? 3 : rank >= 2 ? 2 : 1; }
+function artCandidates(who, face) {
+  const files = [];
+  const add = (name) => { for (const ext of ["png", "webp", "jpg"]) files.push(`art/${name}.${ext}`); };
+  if (who === "lord") {
+    for (let stage = lordStage(); stage >= 1; stage--) { add(`lord${stage}_${face}`); if (face !== "normal") add(`lord${stage}_normal`); }
+    add(`lord_${face}`); add("lord_normal"); add("lord");
+  } else {
+    add(`${who}_${face}`); if (face !== "normal") add(`${who}_normal`); add(who);
+  }
+  return [...new Set(files)];
+}
+// 仮の立ち絵（画像がないとき）
+const FALLBACK_ART = {
+  lord: '<svg viewBox="0 0 200 300" class="artFallback"><path d="M58 92 L40 30 L86 78 Z M142 92 L160 30 L114 78 Z" fill="#5b3380"/><path d="M20 290 C14 170 52 84 100 84 C148 84 186 170 180 290 Z" fill="#7d4fa8"/><path d="M30 290 C40 220 60 190 100 190 C140 190 160 220 170 290 Z" fill="#3d1250"/><ellipse cx="78" cy="140" rx="14" ry="17" fill="#fff"/><ellipse cx="122" cy="140" rx="14" ry="17" fill="#fff"/><circle cx="80" cy="143" r="7" fill="#20142c"/><circle cx="120" cy="143" r="7" fill="#20142c"/><path d="M84 172 Q100 182 116 172" stroke="#20142c" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M70 74 L78 50 L90 66 L100 42 L110 66 L122 50 L130 74 Z" fill="#ffd25a" stroke="#6b3a08" stroke-width="3"/></svg>',
+  secretary: '<svg viewBox="0 0 200 300" class="artFallback"><path d="M40 150 C0 120 4 80 30 70 C34 100 48 118 70 128 Z M160 150 C200 120 196 80 170 70 C166 100 152 118 130 128 Z" fill="#3b2a52"/><path d="M70 74 L62 40 L86 66 Z M130 74 L138 40 L114 66 Z" fill="#b04a6e"/><circle cx="100" cy="118" r="52" fill="#e47fa0"/><path d="M50 290 C52 210 70 170 100 170 C130 170 148 210 150 290 Z" fill="#2f2346"/><path d="M84 176 L100 230 L116 176 Z" fill="#f4efe6"/><circle cx="80" cy="116" r="15" fill="#fff" stroke="#2a2030" stroke-width="4"/><circle cx="120" cy="116" r="15" fill="#fff" stroke="#2a2030" stroke-width="4"/><path d="M95 116 L105 116" stroke="#2a2030" stroke-width="4"/><circle cx="82" cy="118" r="6" fill="#2a2030"/><circle cx="118" cy="118" r="6" fill="#2a2030"/><path d="M88 146 Q100 154 112 146" stroke="#2a2030" stroke-width="4" fill="none" stroke-linecap="round"/><rect x="118" y="200" width="44" height="58" rx="4" fill="#d8b46a" stroke="#5a4420" stroke-width="3"/><rect x="126" y="212" width="28" height="4" fill="#5a4420"/><rect x="126" y="222" width="22" height="4" fill="#5a4420"/></svg>',
+  slime: '<svg viewBox="0 0 200 300" class="artFallback"><path d="M16 290 C10 220 46 150 100 150 C154 150 190 220 184 290 Z" fill="#5fb7e8"/><path d="M40 250 C40 210 66 184 96 180" stroke="#c9ecff" stroke-width="10" fill="none" stroke-linecap="round" opacity=".7"/><ellipse cx="78" cy="226" rx="10" ry="14" fill="#14324a"/><ellipse cx="122" cy="226" rx="10" ry="14" fill="#14324a"/><path d="M88 258 Q100 266 112 258" stroke="#14324a" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M70 156 L76 136 L88 150 L100 130 L112 150 L124 136 L130 156 Z" fill="#ffd25a" stroke="#6b3a08" stroke-width="3"/></svg>',
+};
+// 画像が読めなかったら次の候補へ。最後は仮の絵
+function artFail(img) {
+  const list = (img.dataset.next || "").split("|").filter(Boolean);
+  if (list.length) { img.dataset.next = list.slice(1).join("|"); img.src = list[0]; return; }
+  const holder = document.createElement("div");
+  holder.className = img.className + " artFallbackBox";
+  holder.innerHTML = FALLBACK_ART[img.dataset.who] || FALLBACK_ART.lord;
+  img.replaceWith(holder);
+}
+function portraitHTML(who, face, klass) {
+  const list = artCandidates(who, face);
+  return `<img class="${klass}" data-who="${who}" src="${list[0]}" data-next="${list.slice(1).join("|")}" onerror="artFail(this)" alt="${CAST[who].name}" draggable="false">`;
+}
+
+// はじめの物語。who がないのはナレーション
+const PROLOGUE_SCRIPT = [
+  { text: "先代の魔王が討たれて、世界は平和になった。" },
+  { text: "けれど人々は、刺激のない毎日に、少しずつうんざりしている。" },
+  { who: "lord", face: "troubled", text: "……はらへった。魂がほしい。でも、おれはまだ弱い、ただ一匹の魔物だ。" },
+  { who: "secretary", face: "surprised", text: "あっ、いたいた！ あなたが、うわさの「魔王のたまご」さまですね？" },
+  { who: "lord", face: "surprised", text: "魔王の……たまご？" },
+  { who: "secretary", face: "smile", text: `はじめまして！ わたし、秘書の${SECRETARY_NAME}です。先代の魔王さまにお仕えしていました。` },
+  { who: "secretary", face: "explain", text: "この世界の魔物は、人間の魂を取り込んで強くなります。でも、道ばたでおそうのは古いやり方です。" },
+  { who: "secretary", face: "proud", text: "これからは「ダンジョン経営」の時代！ 人間のほうから来てもらうんです。" },
+  { who: "lord", face: "happy", text: "人間が自分から来るのか！ それはいい。" },
+  { who: "secretary", face: "explain", text: "ただし、倒しすぎはダメ。こわがって、だれも来なくなります。帰しすぎても魂は集まりません。" },
+  { who: "secretary", face: "smile", text: "「活かさず殺さず」。楽しませて、口コミで客を呼ぶのがコツです！" },
+  { who: "secretary", face: "explain", text: "集めた魂は「売る」とお金に、「取り込む」とあなたの魔力になります。魔力が大きくなると、強い仲間も来てくれますよ。" },
+  { who: "lord", face: "determined", text: "よし。ダンジョンを作って、次の時代の魔王になってやる！" },
+  { who: "secretary", face: "smile", text: "その意気です、ご主人さま！ さっそく最初のダンジョンを作りましょう。" },
+];
+let prologueLine = 0;
+
+// 会話の画面（プロローグ）。背景はタイトルと同じ夜の風景
+function storyStageHTML(line, index, total) {
+  const speaker = line.who ? CAST[line.who] : null;
+  const shown = new Set(PROLOGUE_SCRIPT.slice(0, index + 1).map((l) => l.who).filter(Boolean));
+  const last = (who) => [...PROLOGUE_SCRIPT.slice(0, index + 1)].reverse().find((l) => l.who === who);
+  const actors = ["lord", "secretary"].filter((who) => shown.has(who)).map((who) => {
+    const face = last(who).face || "normal";
+    return `<div class="storyActor side-${CAST[who].side} ${line.who === who ? "speaking" : "listening"}">${portraitHTML(who, face, "storyArt")}</div>`;
+  }).join("");
+  return `<div class="storyStage">${titleSceneSVG()}<div class="storyShade"></div><div class="storyActors">${actors}</div>
+    <button class="storySkip" data-experience="prologueDone">スキップ</button>
+    <div class="storyBox ${speaker ? "" : "narration"}" data-experience="prologueNext">
+      ${speaker ? `<b class="storyName side-${speaker.side}">${speaker.name}</b>` : ""}
+      <p>${line.text}</p>
+      <div class="storyNav"><span class="storyCount">${index + 1} / ${total}</span>${index ? '<button data-experience="prologueBack">もどる</button>' : ""}<button class="storyNext" data-experience="${index === total - 1 ? "prologueDone" : "prologueNext"}">${index === total - 1 ? "ダンジョン経営をはじめる" : "つぎへ ▶"}</button></div>
+    </div></div>`;
+}
+function prologueHTML() {
+  return storyStageHTML(PROLOGUE_SCRIPT[prologueLine], prologueLine, PROLOGUE_SCRIPT.length);
+}
+
+// チュートリアルの会話。上から順に、条件がそろって まだ見ていないものを1つ出す（見たら state.talksSeen に残す）
+function readyToOpen(d) { return !d.opened && typeof openChecklist === "function" && openChecklist(d).every((c) => c.ok); }
+const TALKS = [
+  { id: "build", when: (s) => !s.dungeons.length, lines: [
+    { who: "secretary", face: "explain", text: "まずはダンジョンを作りましょう！ 下の「建設」を押してください。" },
+    { who: "secretary", face: "smile", text: "① 作り方 → ② 大きさ → ③ 地図で場所、の順にえらびます。はじめは安い「穴を掘る」か「廃墟を使う」がおすすめです。" },
+  ] },
+  { id: "built", when: (s) => s.dungeons.length > 0, lines: [
+    { who: "secretary", face: "proud", text: "ダンジョンができました！ でも中はまだ真っ黒です。" },
+    { who: "secretary", face: "explain", text: "入口からボスの部屋と宝箱まで、道を掘りましょう。はじめは「一本道のおてほん」を置くと楽ですよ。" },
+    { who: "slime", face: "normal", text: `ぷるぷる……ボスの${SLIME_NAME}です。がんばって守ります……。` },
+    { who: "lord", face: "happy", text: "たのんだぞ、ポヨン。" },
+  ] },
+  { id: "rooms", when: (s) => s.dungeons.some((d) => CompanyCore.roomStats(d).ok), lines: [
+    { who: "secretary", face: "smile", text: "道がつながりました！ 次は魔物と宝箱です。" },
+    { who: "secretary", face: "explain", text: "ダンジョンをえらんで、魔物を置き、宝箱に宝を入れましょう。宝が入っていないと、冒険者は来てくれません。" },
+  ] },
+  { id: "open", when: (s) => s.dungeons.some(readyToOpen), lines: [
+    { who: "secretary", face: "proud", text: "準備ができました！ 「公開する」を押すと、来月から冒険者がやって来ます。" },
+    { who: "secretary", face: "explain", text: "公開したら、右上の「１か月進める」で時間を進めましょう。" },
+  ] },
+  { id: "firstGuests", when: (s) => s.turn > 1 && s.dungeons.some((d) => d.last.visitors > 0), lines: [
+    { who: "lord", face: "happy", text: "おお、人間が来たぞ！" },
+    { who: "secretary", face: "explain", text: "倒れた冒険者は魂になり、生きて帰った冒険者は落とし物を残していきます。" },
+    { who: "secretary", face: "smile", text: "魂は「魂の両替所」で売ってお金にするか、取り込んで魔力にしましょう。倒しすぎには気をつけて！" },
+  ] },
+];
+let talkLine = 0;
+function pendingTalk() {
+  if (!state.introSeen || state.outcome) return null;
+  return TALKS.find((t) => !state.talksSeen.includes(t.id) && t.when(state)) || null;
+}
+function talkBlocked() {
+  if (typeof document === "undefined") return true;
+  if (typeof titleOpen !== "undefined" && titleOpen) return true;
+  return ["experienceModal", "companyModal", "companyAdmin", "roomsModal", "patrolModal"].some((id) => { const el = document.getElementById(id); return el && !el.hidden; }) || Boolean(state.settlement || state.build.armed);
+}
+function renderTalk() {
+  if (typeof document === "undefined") return;
+  let layer = document.getElementById("talkLayer");
+  const talk = talkBlocked() ? null : pendingTalk();
+  if (!talk) { if (layer) layer.hidden = true; return; }
+  if (!layer) {
+    layer = document.createElement("div");
+    layer.id = "talkLayer";
+    layer.className = "talkLayer";
+    document.body.appendChild(layer);
+    layer.addEventListener("click", (e) => {
+      const current = pendingTalk();
+      if (!current) return;
+      if (e.target.closest("[data-talk=skip]") || talkLine >= current.lines.length - 1) { state.talksSeen.push(current.id); talkLine = 0; layer.hidden = true; render(); return; }
+      if (e.target.closest("[data-talk]")) { talkLine++; renderTalk(); }
+    });
+  }
+  if (layer.dataset.talk !== talk.id) { layer.dataset.talk = talk.id; talkLine = 0; }
+  const line = talk.lines[Math.min(talkLine, talk.lines.length - 1)], speaker = CAST[line.who];
+  layer.hidden = false;
+  layer.innerHTML = `<div class="talkPanel side-${speaker.side}" data-talk="next"><div class="talkActor">${portraitHTML(line.who, line.face, "talkArt")}</div>
+    <div class="talkText"><b>${speaker.name}</b><p>${line.text}</p><div class="talkNav"><button data-talk="skip" class="talkSkip">とじる</button><button data-talk="next" class="talkNext">${talkLine >= talk.lines.length - 1 ? "わかった" : "つぎへ ▶"}</button></div></div></div>`;
+}

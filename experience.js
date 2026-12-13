@@ -196,14 +196,10 @@ function gradeHTML() {
 }
 
 const HERO_SVG='<svg class="heroArt" viewBox="0 0 120 110" aria-hidden="true"><path d="M30 34 L22 8 L44 28 Z M90 34 L98 8 L76 28 Z" fill="#6b3d8f"/><path d="M14 92 C10 52 30 26 60 26 C90 26 110 52 106 92 C96 104 24 104 14 92 Z" fill="#8e5bb8"/><ellipse cx="44" cy="58" rx="9" ry="11" fill="#fff"/><ellipse cx="76" cy="58" rx="9" ry="11" fill="#fff"/><circle cx="46" cy="60" r="5" fill="#20382f"/><circle cx="74" cy="60" r="5" fill="#20382f"/><path d="M48 80 Q60 88 72 80" stroke="#20382f" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M52 80 L55 86 L58 80" fill="#fff"/></svg>';
-const PROLOGUE=[
-  {title:"平和すぎる世界",text:"先代の魔王が討たれて、世界は平和になった。けれど人々は、刺激のない毎日に、少しずつうんざりしている。"},
-  {title:"魔物は、魂で強くなる",text:"この世界の魔物は、人間の魂を取り込んで強くなる。強い魔物は道ばたで人を襲う。でも、あなたはまだ弱い、ただ一匹の魔物にすぎない。"},
-  {title:"そうだ、ダンジョンを作ろう",text:"人間のほうから来てくれる場所を作ればいい。倒しすぎず、帰しすぎず。口コミで客を呼び、魂を集めて、次の時代の魔王になるのだ！"},
-];
-let prologuePage=0;
 // タイトル画面（セーブしない。ページを開いたときだけ表示）
 let titleOpen=typeof document!=="undefined";
+// タイトルの中の画面：title（ロゴとはじめる）／ slots（セーブえらび）
+let titleView="title";
 // タイトル画面の背景：夜の山にあるダンジョン。入口が光り、冒険者が歩いて向かい、魂がのぼっていく（絵はすべてこのファイルで描いたもの）
 function titleSceneSVG() {
   let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
@@ -255,13 +251,18 @@ function titleSceneSVG() {
 }
 const TITLE_CROWN='<svg class="logoCrown" viewBox="0 0 64 40" aria-hidden="true"><path d="M4 34 L8 10 L20 22 L32 4 L44 22 L56 10 L60 34 Z" fill="#ffd25a" stroke="#5a2a08" stroke-width="3" stroke-linejoin="round"/><circle cx="32" cy="24" r="4" fill="#c0306a"/><circle cx="16" cy="28" r="2.6" fill="#4fb0ff"/><circle cx="48" cy="28" r="2.6" fill="#4fb0ff"/></svg>';
 function titleHTML() {
-  const playing=state.turn>1||state.dungeons.length>0;
-  const where=playing?`${state.turn}か月目・称号「${CompanyCore.ranks[state.lord?.rank||0].name}」`:"";
-  return `<div class="titleScene">${titleSceneSVG()}<div class="titleContent"><div class="titleLogo">${TITLE_CROWN}<span class="logoSub">魔王CEOの</span><span class="logoMain">最強カンパニー</span><span class="logoEn">DEMON LORD CEO &middot; DUNGEON COMPANY</span></div><p class="titleTagline">一匹の魔物から、次の時代の魔王へ。<br>ダンジョンを経営して、人間の魂を集めよう。</p><div class="titleMenu"><button class="titleStart" data-experience="titleStart">${playing?`つづきから<small>${where}</small>`:"はじめる"}</button>${playing?'<button class="titleSub" data-experience="titleReset">はじめから</button>':""}</div><p class="titleHint">倒しすぎず、帰しすぎず。「活かさず殺さず」がもうけのコツ。</p></div></div>`;
+  if(titleView==="slots")return slotsHTML();
+  return `<div class="titleScene">${titleSceneSVG()}<div class="titleContent"><div class="titleLogo">${TITLE_CROWN}<span class="logoSub">魔王CEOの</span><span class="logoMain">最強カンパニー</span><span class="logoEn">DEMON LORD CEO &middot; DUNGEON COMPANY</span></div><p class="titleTagline">一匹の魔物から、次の時代の魔王へ。<br>ダンジョンを経営して、人間の魂を集めよう。</p><div class="titleMenu"><button class="titleStart" data-experience="titleStart">はじめる</button></div><p class="titleHint">倒しすぎず、帰しすぎず。「活かさず殺さず」がもうけのコツ。</p></div></div>`;
 }
-function prologueHTML() {
-  const page=PROLOGUE[prologuePage],last=prologuePage===PROLOGUE.length-1;
-  return `<div class="prologue">${HERO_SVG}<p class="prologueStep">${prologuePage+1} / ${PROLOGUE.length}</p><p>${page.text}</p>${last?`<ol class="rankRoad">${CompanyCore.ranks.map(r=>`<li>${r.name}</li>`).join("")}</ol><p class="hint">魂は「売る」とお金に、「取り込む」とあなたの力になります。</p>`:""}<div class="storyChoices">${prologuePage?'<button data-experience="prologueBack">もどる</button>':""}<button data-experience="${last?"prologueDone":"prologueNext"}">${last?"ダンジョン経営をはじめる":"つぎへ"}</button></div></div>`;
+// セーブえらび：3つの枠。からっぽの枠を押すと新しいゲーム
+function slotCardHTML(info) {
+  const head=`<span class="slotNo">セーブ ${info.slot}</span>`;
+  if(info.status==="ok")return `<div class="slotCard filled"><button class="slotMain" data-experience="slot" data-slot="${info.slot}">${head}<b>${info.turn}か月目・「${info.rank}」</b><span class="slotStats">魔貨 ${info.maka}・魔力 ${info.power}・ダンジョン ${info.stores}</span>${info.outcome?`<span class="slotDone">${info.outcome.includes("目標達成")?"目標達成！":"チャレンジ終了"}</span>`:""}<span class="slotGo">つづきから ▶</span></button><button class="slotDelete" data-experience="slotDelete" data-slot="${info.slot}" aria-label="セーブ${info.slot}をけす">けす</button></div>`;
+  if(info.status==="empty")return `<div class="slotCard empty"><button class="slotMain" data-experience="slot" data-slot="${info.slot}">${head}<b>からっぽ</b><span class="slotGo">ニューゲーム ▶</span></button></div>`;
+  return `<div class="slotCard broken"><button class="slotMain" data-experience="slot" data-slot="${info.slot}">${head}<b>${info.status==="old"?"前の版のセーブ":"読めないセーブ"}</b><span class="slotStats">この版では読めません。押すと新しく始めます。</span><span class="slotGo">ニューゲーム ▶</span></button></div>`;
+}
+function slotsHTML() {
+  return `<div class="titleScene slotScene">${titleSceneSVG()}<div class="slotShade"></div><div class="slotContent"><h2 class="slotTitle">セーブをえらぶ</h2><p class="slotLead">つづきから遊ぶか、からっぽの枠で新しく始めよう。</p><div class="slotList">${SAVE_SLOTS.map(n=>slotCardHTML(slotSummary(n))).join("")}</div><button class="titleSub" data-experience="slotBack">もどる</button></div></div>`;
 }
 const EPILOGUE=[
   "平和にあきていた人々は、あなたのダンジョンで久しぶりに胸をおどらせた。",
@@ -315,7 +316,7 @@ function playSound(name){
 }
 
 function closeExperience() {
-  if(titleOpen){titleOpen=false;document.getElementById("experienceModal")?.setAttribute("hidden","");renderExperience();return;}
+  if(titleOpen)return; // タイトルとセーブえらびは、枠をえらぶまで閉じない
   if(!state.introSeen)state.introSeen=true;
   if(state.lord&&state.lord.celebrated<state.lord.rank)state.lord.celebrated=state.lord.rank;
   state.eventOpen=false;state.scoreOpen=false;
@@ -329,22 +330,29 @@ function renderExperience() {
       const action=e.target.closest("[data-experience]")?.dataset.experience;
       if(e.target===root||action==="close")closeExperience();
       if(action==="event"){if(resolveStoryEvent(Number(e.target.closest("[data-choice]").dataset.choice))){closeExperience();render();}}
-      if(action==="titleStart"){titleOpen=false;playSound("bell");renderExperience();return;}
-      if(action==="titleReset"){titleOpen=false;renderExperience();document.getElementById("resetBtn")?.click();return;}
-      if(action==="prologueNext"||action==="prologueBack"){prologuePage=clamp(prologuePage+(action==="prologueNext"?1:-1),0,PROLOGUE.length-1);renderExperience();}
-      if(action==="prologueDone"){state.introSeen=true;prologuePage=0;closeExperience();render();}
+      if(action==="titleStart"){titleView="slots";playSound("bell");renderExperience();return;}
+      if(action==="slotBack"){titleView="title";renderExperience();return;}
+      if(action==="slotDelete"){const n=Number(e.target.closest("[data-slot]").dataset.slot);if(window.confirm(`セーブ${n}をけしますか？ もとにもどせません。`)){deleteSlot(n);renderExperience();}return;}
+      if(action==="slot"){const n=Number(e.target.closest("[data-slot]").dataset.slot),info=slotSummary(n);
+        if(info.status==="old"||info.status==="broken"){if(!window.confirm(`セーブ${n}はこの版では読めません。新しく始めますか？（前のセーブは別の場所に残します）`))return;}
+        const how=chooseSlot(n);if(!how)return;titleOpen=false;titleView="title";prologueLine=0;playSound("bell");
+        if(how==="loaded")addLog(`セーブ${n}をつづきから遊びます。`);
+        render();renderExperience();return;}
+      if(action==="prologueNext"||action==="prologueBack"){e.stopPropagation();prologueLine=clamp(prologueLine+(action==="prologueNext"?1:-1),0,PROLOGUE_SCRIPT.length-1);renderExperience();return;}
+      if(action==="prologueDone"){state.introSeen=true;prologueLine=0;closeExperience();render();return;}
       if(action==="celebrate"){closeExperience();render();}
       if(action==="continue"){const result=CompanyCore.continueScenario(state);addLog(result.message);if(result.ok)closeExperience();render();}
     });
     document.addEventListener("keydown",e=>{if(e.key==="Escape")closeExperience();});
   }
+  root.classList.toggle("storyMode",!titleOpen&&!state.introSeen);
   if(titleOpen){root.hidden=false;root.classList.add("titleMode");document.getElementById("experienceTitle").textContent="";document.getElementById("experienceBody").innerHTML=titleHTML();return;}
   root.classList.remove("titleMode");
   const intro=!state.introSeen;
   const event=!intro&&state.eventOpen?pendingStoryEvent():null;
   const rankUp=!intro&&!event&&state.lord&&state.lord.rank>state.lord.celebrated;
   root.hidden=!intro&&!event&&!rankUp&&!state.scoreOpen;
-  if(intro){document.getElementById("experienceTitle").textContent=PROLOGUE[prologuePage].title;document.getElementById("experienceBody").innerHTML=prologueHTML();return;}
+  if(intro){document.getElementById("experienceTitle").textContent="はじまりの物語";document.getElementById("experienceBody").innerHTML=prologueHTML();return;}
   if(rankUp){if(root.dataset.shownRank!==String(state.lord.rank)){root.dataset.shownRank=String(state.lord.rank);playSound("fanfare");}document.getElementById("experienceTitle").textContent=state.lord.rank===CompanyCore.ranks.length-1?"魔王誕生！":"称号アップ！";document.getElementById("experienceBody").innerHTML=rankUpHTML();return;}
   if(event){document.getElementById("experienceTitle").textContent=event.title;document.getElementById("experienceBody").innerHTML=`<p>${event.text}</p><div class="storyChoices">${event.choices.map((c,i)=>`<button data-experience="event" data-choice="${i}">${c}</button>`).join("")}</div>`;}
   if(state.scoreOpen){document.getElementById("experienceTitle").textContent="今回の成績表";document.getElementById("experienceBody").innerHTML=gradeHTML();}

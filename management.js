@@ -25,21 +25,53 @@ function integerInput(id) {
   return Number.isSafeInteger(value) && value > 0 && value <= 999 ? value : 0;
 }
 
+// セーブは3つの枠。枠1は前からのキーのまま、枠2・3は -slot2・-slot3。手動セーブは各枠の -manual
+const SAVE_SLOTS = [1, 2, 3];
+let saveSlot = 1;
+// ブラウザーでは、タイトルで枠をえらぶまで保存しない（まちがって別の枠を上書きしないため）
+let saveReady = typeof document === "undefined";
+function slotKey(slot = saveSlot) { return slot === 1 ? SAVE_KEY : `${SAVE_KEY}-slot${slot}`; }
 function persistCompany(manual = false) {
+  if (!saveReady) return;
   try {
-    CompanyStorage.save(localStorage,manual?`${SAVE_KEY}-manual`:SAVE_KEY,state,validCompany,manual);
+    CompanyStorage.save(localStorage,slotKey()+(manual?"-manual":""),state,validCompany,manual);
     if (manual) addLog("手動セーブしました。");
   } catch { addLog("保存できませんでした。ブラウザの保存設定を確認してください。"); }
 }
 
 // セーブの状態：empty / old（前の版）/ broken / ok
-function savedStatus(manual = false) {
-  try { return CompanyStorage.inspect(localStorage.getItem(manual ? `${SAVE_KEY}-manual` : SAVE_KEY), validCompany); } catch { return "broken"; }
+function savedStatus(manual = false, slot = saveSlot) {
+  try { return CompanyStorage.inspect(localStorage.getItem(slotKey(slot)+(manual ? "-manual" : "")), validCompany); } catch { return "broken"; }
+}
+// セーブ枠の見出し（タイトルのセーブえらびで使う）
+function slotSummary(slot) {
+  const status = savedStatus(false, slot);
+  if (status !== "ok") return { slot, status };
+  try {
+    const saved = JSON.parse(localStorage.getItem(slotKey(slot))).state;
+    return { slot, status, turn: saved.turn, maka: saved.maka, power: saved.lord.power, stores: saved.dungeons.length, outcome: saved.outcome, rank: CompanyCore.ranks[saved.lord.rank]?.name || "" };
+  } catch { return { slot, status: "broken" }; }
+}
+// 枠をえらぶ：セーブがあれば読み込み、なければ新しいゲーム（はじめの物語から）
+function chooseSlot(slot) {
+  if (!SAVE_SLOTS.includes(slot)) return false;
+  saveSlot = slot;
+  const status = savedStatus(false, slot);
+  if (status === "ok" && loadCompany()) { saveReady = true; return "loaded"; }
+  state = initialState();
+  prepareCompany();
+  saveReady = true;
+  persistCompany();
+  return "new";
+}
+function deleteSlot(slot) {
+  if (!SAVE_SLOTS.includes(slot)) return;
+  for (const end of ["", "-backup", "-manual", "-manual-backup"]) localStorage.removeItem?.(slotKey(slot) + end);
 }
 
 function loadCompany(manual = false,backup = false) {
   try {
-    const key=(manual?`${SAVE_KEY}-manual`:SAVE_KEY)+(backup?"-backup":"");
+    const key=slotKey()+(manual?"-manual":"")+(backup?"-backup":"");
     const candidate=CompanyStorage.load(localStorage,key,validCompany);
     if(!candidate)return false;
     candidate.build.armed = false;
@@ -678,7 +710,7 @@ function renderManagement() {
 }
 
 const originalRender = render;
-render = function () { prepareCompany(); if(typeof document==="undefined")return;originalRender(); renderManagement(); persistCompany(); };
+render = function () { prepareCompany(); if(typeof document==="undefined")return;originalRender(); renderManagement(); persistCompany(); renderTalk(); };
 const originalBuildAt = buildAt;
 buildAt = function (p) {
   prepareCompany();
@@ -860,6 +892,5 @@ modal.addEventListener("input",e=>{
   updateSalePreview();
 });
 els.resetBtn.addEventListener("click", () => { prepareCompany(); render(); persistCompany(); });
-if (!loadCompany() && savedStatus() === "old") addLog("前の版のセーブは、この版では読めません。新しく始めてください（前のセーブは消さずに残しています）。");
 prepareCompany(); render();
 }

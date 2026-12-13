@@ -9,7 +9,7 @@
 ## 守るべき制約
 
 - `index.html` のダブルクリックだけで動くことを維持する。ES modules、fetch前提のローカルデータ読み込み、ビルド必須の構成に無断移行しない。
-- classic script のグローバルを共有する構成。読み込み順は `company-core.js` → `company-storage.js` → `dungeon-sim.js` → `company-ui.js` → `ui-icons.js` → `world-gen.js` → `game.js` → `experience.js` → `patrol-core.js` → `patrol-view.js` → `rooms-view.js` → `management.js`。`dungeon-sim.js`（冒険者のシミュレーション、DOMなし）が月次の結果・予想・巡回観察の共通の元。`patrol-core.js`（DOMなし）は記録された足取りを再生用の時間の流れに直すだけ。依存を確認せず並べ替えない。
+- classic script のグローバルを共有する構成。読み込み順は `company-core.js` → `company-storage.js` → `dungeon-sim.js` → `company-ui.js` → `ui-icons.js` → `world-gen.js` → `game.js` → `experience.js` → `story-view.js` → `patrol-core.js` → `patrol-view.js` → `rooms-view.js` → `management.js`。`dungeon-sim.js`（冒険者のシミュレーション、DOMなし）が月次の結果・予想・巡回観察の共通の元。`patrol-core.js`（DOMなし）は記録された足取りを再生用の時間の流れに直すだけ。依存を確認せず並べ替えない。
 - `company-core.js` と `company-storage.js` はDOMなしでもテストできる。純粋な経営判断はできる限りこちらへ寄せる。
 - 魔貨が通貨、魂はLvを持たず、品質（普通・銀・金・虹）ごとの在庫を持つ売却可能な持ち物。品質ごとに月替わりの為替レートがあり、計算は `company-core.js` の `soulRate` などに置く。魔族は採用・育成する社員、魔物は購入・配置する消耗品。両者を混同しない。
 - 主人公は称号を上げて魔王を目指す一匹の魔物。`state.lord`（魔力・称号・演出済み称号）が正本。魔力は魂を「取り込む」と増え、配下は店舗に任命中の社員1人=10（待機中の社員は数えない）、配置中の魔物1匹=1。満足度は `DungeonSim.mood`（帰り方の割合：満足100・ピンチ80・ものたりない40・ストレス0の平均、倒す割合55%超で減点）。70以上が「ちょうどいい」。`CompanyCore.sweetZone`（25〜55%）は成績表の「活かさず殺さず」と赤字アドバイスだけに使う。称号は下がらない。各チャレンジの勝利条件に称号を含む。
@@ -29,9 +29,9 @@
 
 ## セーブ
 
-`management.js` の `SAVE_KEY` は `demon-ceo-management-v1`。キー名を不用意に変更しない。`CompanyStorage` の保存形式はversion 12だけを受け付け、状態検証後だけ読み込む。旧形式（1〜11）は読み替えず、`inspect` が `old` と判定して「新しく始めてください」と伝え、上書き前に一度だけ `<キー>-old` に残す。全項目は作成時にそろえる：新しいゲームは `initialState`（経営ロジック側の社員・主人公・魂・チャレンジは `CompanyCore.newCompany`）、ダンジョンは `newDungeon`。検証は全項目必須。保存するのは正本だけで、`d.bossState`（社員への参照）・`soulValue`・称号は `CompanyCore.derive`／`prepareCompany` が読み込み後と描画前に作り直す。
+`management.js` の `SAVE_KEY` は `demon-ceo-management-v1`。キー名を不用意に変更しない。`CompanyStorage` の保存形式はversion 13だけを受け付け、状態検証後だけ読み込む。旧形式（1〜12）は読み替えず、`inspect` が `old` と判定して「新しく始めてください」と伝え、上書き前に一度だけ `<キー>-old` に残す。全項目は作成時にそろえる：新しいゲームは `initialState`（経営ロジック側の社員・主人公・魂・チャレンジは `CompanyCore.newCompany`）、ダンジョンは `newDungeon`。検証は全項目必須。保存するのは正本だけで、`d.bossState`（社員への参照）・`soulValue`・称号は `CompanyCore.derive`／`prepareCompany` が読み込み後と描画前に作り直す。
 
-開発中（コンテスト応募まで）は旧セーブとの互換性を保たなくてよい（ユーザー指示）。データ構造は最適な形を優先し、形式を変えたら保存形式のversionを上げ、読めない旧セーブは状態を置き換えずに「新しく始めてください」と伝える。新しいフィールドは作成時の値（`initialState`／`newDungeon`／`newCompany`）・検証・テストまでセットで追加する（読み込み時に既定値を補わない）。破損セーブの読み込みで実行中の状態を置き換えない。自動／手動保存と、それぞれのバックアップを維持する。個人のセーブやテスト用ブラウザープロファイルをコミットしない。
+開発中（コンテスト応募まで）は旧セーブとの互換性を保たなくてよい（ユーザー指示）。データ構造は最適な形を優先し、形式を変えたら保存形式のversionを上げ、読めない旧セーブは状態を置き換えずに「新しく始めてください」と伝える。新しいフィールドは作成時の値（`initialState`／`newDungeon`／`newCompany`）・検証・テストまでセットで追加する（読み込み時に既定値を補わない）。破損セーブの読み込みで実行中の状態を置き換えない。自動／手動保存と、それぞれのバックアップを維持する。セーブは3枠（`SAVE_SLOTS`、`slotKey`：枠1は `SAVE_KEY` のまま、枠2・3は `-slot2`・`-slot3`、手動はその `-manual`）。ブラウザーでは起動時に読み込まず、タイトル→「はじめる」→セーブえらび（`slotsHTML`）で枠をえらぶ（`chooseSlot`：セーブがあれば読み込み、なければ新しいゲーム）まで保存しない（`saveReady`）。個人のセーブやテスト用ブラウザープロファイルをコミットしない。
 
 ## UI
 
@@ -44,6 +44,8 @@
 地図の可視範囲がメニュー開閉で動かないようにする。詳細画面は閉じた後も施設クリックで再表示できること。地図の文字や透明レイヤーが施設クリックを遮らないこと。スマホで横にはみ出さず、地図のドラッグと施設選択が干渉しないことを確認する。
 
 タイトル画面は全画面の風景（`experience.js` の `titleSceneSVG`：夜空・月・城・光るダンジョンの入口・歩く冒険者・のぼる魂・主人公のシルエット、すべて自作のインラインSVG）＋金色のロゴ＋ボタン。見た目は `title.css`（`.experienceModal.titleMode` で小窓のわくを消して全画面にする。動きは `prefers-reduced-motion` で止める）。スマホ縦でも主人公と入口が見えるよう、絵の大事なものは横の真ん中（x 600〜1000）に置く。
+
+はじまりの物語と秘書の案内は `story-view.js`：全画面の立ち絵の会話（`PROLOGUE_SCRIPT`、`.storyMode`、見た目は `story.css`）と、地図の下に出る秘書「ルル」の案内（`TALKS`、上から順に条件がそろった1つ、見たら `state.talksSeen`）。立ち絵は `art/<人物>_<表情>.png`（主人公は称号で `lord1`〜`lord3`、ほか `secretary`・`slime`。`artCandidates` の順にためし、なければ `FALLBACK_ART` の仮の絵）。
 
 専門用語を増やしすぎず、何が不足していて次に何をすればよいかを短く示す。
 

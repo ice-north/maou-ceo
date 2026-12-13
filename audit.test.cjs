@@ -13,9 +13,10 @@ const patrolView = fs.readFileSync('patrol-view.js','utf8');
 const icons = fs.readFileSync('ui-icons.js','utf8');
 const roomsView = fs.readFileSync('rooms-view.js','utf8');
 const worldGen = fs.readFileSync('world-gen.js','utf8');
+const storyView = fs.readFileSync('story-view.js','utf8');
 const storage = new Map();
-const context = vm.createContext({console,localStorage:{getItem:k=>storage.get(k) || null,setItem:(k,v)=>storage.set(k,v)}});
-vm.runInContext([core,storageSource,sim,ui,icons,worldGen,game,experience,patrolCore,patrolView,roomsView,management].join('\n'),context);
+const context = vm.createContext({console,storage,localStorage:{getItem:k=>storage.get(k) || null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});
+vm.runInContext([core,storageSource,sim,ui,icons,worldGen,game,experience,storyView,patrolCore,patrolView,roomsView,management].join('\n'),context);
 const run = code => vm.runInContext(code,context);
 run(`render=()=>{}; function reset(){state=initialState(4);prepareCompany();} function fixture(id='d1'){const boss={id:'person-'+(state.nextId++),name:'boss',race:'鬼族',level:1,xp:0,injury:0,absence:0,wage:1};state.people.push(boss);const d=newDungeon({id,name:id,x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,investedMaterials:100,garrison:{'slime:lv1':22},bossId:boss.id,chest:{...CompanyCore.emptyChest(),coins:20},operatingMonths:3,opened:true,awareness:70,rooms:CompanyCore.defaultRooms()});d.bossState=boss;return d;} reset(); function souls(c){state.soulLots=CompanyCore.soulTypes.map(t=>({id:t.id,quality:t.quality,count:c[t.id]||0}));state.saleDraft={};syncSouls();}`);
 const results=[];
@@ -173,9 +174,9 @@ test('operating month stores level-free souls valued at standard rates',()=>{
   assert.equal(run('r.revenue'),run('CompanyCore.soulValue(state.soulLots)'));
 });
 test('old-format saves are refused without touching the game, kept aside, and reported',()=>{
-  run(`reset();state.dungeons=[fixture()];persistCompany(true);globalThis.raw=JSON.parse(localStorage.getItem(SAVE_KEY+'-manual'));raw.version=11;localStorage.setItem(SAVE_KEY+'-manual',JSON.stringify(raw));localStorage.setItem(SAVE_KEY+'-manual-old',null);globalThis.live=state;`);
+  run(`reset();state.dungeons=[fixture()];persistCompany(true);globalThis.raw=JSON.parse(localStorage.getItem(SAVE_KEY+'-manual'));raw.version=12;localStorage.setItem(SAVE_KEY+'-manual',JSON.stringify(raw));localStorage.setItem(SAVE_KEY+'-manual-old',null);globalThis.live=state;`);
   assert.equal(run('loadCompany(true)'),false);assert.equal(run('state===live'),true);assert.equal(run('savedStatus(true)'),'old');
-  run('persistCompany(true)');assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual-old')).version"),11);
+  run('persistCompany(true)');assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual-old')).version"),12);
   assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual')).version"),run('CompanyStorage.VERSION'));assert.equal(run('savedStatus(true)'),'ok');
   assert.equal(run("CompanyStorage.inspect('{bad',validCompany)"),'broken');assert.equal(run("CompanyStorage.inspect(null,validCompany)"),'empty');
 });
@@ -335,11 +336,40 @@ test('escaping adventurers drop coins that pay the debt first and match the fore
   assert.equal(run('fc.drops'),run('CompanyCore.escapeDrop(fc.escaped,fc.avgLevel)'));
   run(`reset();state.dungeons=[fixture()];state.dungeons[0].chest=CompanyCore.emptyChest();globalThis.rep=operatingMonth(state.dungeons[0],()=>0.5);`);assert.equal(run('rep.drops'),0);
 });
-test('title offers start for a new game and continue for a saved one, and rank-ups tell the story',()=>{
+test('title leads to three save slots; an empty slot starts a new game and a filled one continues',()=>{
   assert.equal(run('titleOpen'),false);
-  run(`reset();`);assert.ok(run('titleHTML()').includes('はじめる'));assert.ok(!run('titleHTML()').includes('titleReset'));
-  run(`state.turn=5;`);assert.ok(run('titleHTML()').includes('つづきから'));assert.ok(run('titleHTML()').includes('5か月目'));assert.ok(run('titleHTML()').includes('titleReset'));
-  run(`state.lord={power:20,rank:1,celebrated:0};`);assert.ok(run('rankUpHTML()').includes('rankStory'));
+  run(`reset();titleView='title';`);assert.ok(run('titleHTML()').includes('titleStart'));
+  run(`for(const n of SAVE_SLOTS)deleteSlot(n);storage.clear?.();`);
+  run(`titleView='slots';`);const slots=run('titleHTML()');assert.equal((slots.match(/data-experience="slot"/g)||[]).length,3);assert.ok(slots.includes('からっぽ'));
+  assert.equal(run('slotKey(1)'),run('SAVE_KEY'));assert.equal(run('slotKey(2)'),run('SAVE_KEY')+'-slot2');
+  run(`reset();state.turn=5;state.dungeons=[fixture()];saveSlot=2;persistCompany();saveSlot=1;`);
+  assert.equal(run('slotSummary(2).status'),'ok');assert.equal(run('slotSummary(2).turn'),5);assert.equal(run('slotSummary(3).status'),'empty');
+  assert.ok(run(`(titleView='slots',titleHTML())`).includes('5か月目'));
+  assert.equal(run('chooseSlot(2)'),'loaded');assert.equal(run('state.turn'),5);assert.equal(run('saveSlot'),2);
+  assert.equal(run('chooseSlot(3)'),'new');assert.equal(run('state.turn'),1);assert.equal(run('state.introSeen'),false);assert.equal(run('slotSummary(3).status'),'ok');
+  assert.equal(run('slotSummary(2).turn'),5,'starting slot 3 leaves slot 2 alone');
+  assert.equal(run('chooseSlot(9)'),false);run('saveSlot=1;titleView="title";');
+});
+test('the prologue is a talk between the lord and the secretary, with picture files and drawn stand-ins',()=>{
+  run(`reset();prologueLine=0;`);assert.ok(run('prologueHTML()').includes('storyBox narration'));
+  assert.ok(run('PROLOGUE_SCRIPT.some(l=>l.who==="secretary")&&PROLOGUE_SCRIPT.some(l=>l.who==="lord")'));
+  run(`prologueLine=PROLOGUE_SCRIPT.findIndex(l=>l.who==="secretary");`);const html=run('prologueHTML()');assert.ok(html.includes('art/secretary_'));assert.ok(html.includes('art/lord1_'));assert.ok(html.includes('onerror="artFail(this)"'));
+  run(`prologueLine=PROLOGUE_SCRIPT.length-1;`);assert.ok(run('prologueHTML()').includes('prologueDone'));
+  run(`state.lord.rank=4;`);assert.equal(run(`artCandidates('lord','happy')[0]`),'art/lord3_happy.png');assert.ok(run(`artCandidates('lord','happy').includes('art/lord1_normal.png')`));
+  for(const who of ['lord','secretary','slime'])assert.ok(run(`FALLBACK_ART.${who}`).includes('<svg'),who);
+  run(`state.lord.rank=0;`);
+});
+test('the secretary explains each first step once, in order, and seen talks are saved',()=>{
+  run(`reset();state.introSeen=true;`);assert.equal(run('pendingTalk().id'),'build');
+  run(`state.talksSeen.push('build');`);assert.equal(run('pendingTalk()'),null);
+  run(`state.dungeons=[fixture()];state.dungeons[0].opened=false;`);assert.equal(run('pendingTalk().id'),'built');
+  run(`state.talksSeen.push('built');`);assert.equal(run('pendingTalk().id'),'rooms');
+  run(`state.talksSeen.push('rooms');`);assert.equal(run('pendingTalk().id'),'open');
+  run(`state.talksSeen.push('open');state.dungeons[0].opened=true;`);assert.equal(run('pendingTalk()'),null);
+  run(`state.turn=2;state.dungeons[0].last.visitors=3;`);assert.equal(run('pendingTalk().id'),'firstGuests');
+  run('persistCompany(true)');assert.equal(run('loadCompany(true)'),true);assert.deepEqual(JSON.parse(run('JSON.stringify(state.talksSeen)')),['build','built','rooms','open']);
+  assert.ok(run('TALKS.every(t=>/^[A-Za-z]{1,24}$/.test(t.id))'));
+  run(`reset();`);assert.equal(run('pendingTalk()'),null,'no talk before the prologue');
 });
 test('every icon used by the screen exists and renders as hidden-from-readers SVG',()=>{
   const html=fs.readFileSync('index.html','utf8');const names=[...html.matchAll(/data-icon="([a-zA-Z]+)"/g)].map(m=>m[1]);

@@ -1,0 +1,80 @@
+/* セーブえらび・はじまりの物語（立ち絵の会話）・秘書の案内 */
+
+/* セーブえらび */
+.slotShade, .storyShade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(8, 4, 24, .55), rgba(8, 4, 24, .78)); pointer-events: none; }
+.slotContent { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; }
+.slotTitle { margin: 0; font-size: clamp(26px, 4vw, 40px); font-weight: 900; letter-spacing: .1em; color: #ffd25a; text-shadow: 0 3px 0 #5a1d06, 0 0 18px rgba(255, 150, 40, .5); }
+.slotLead { margin: 0; color: #f0e4ff; font-weight: 700; text-shadow: 0 1px 4px #000; text-align: center; }
+.slotList { display: flex; flex-direction: column; gap: 10px; width: min(520px, 92vw); }
+.slotCard { position: relative; display: flex; }
+.slotScene .slotMain { flex: 1; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 14px; padding: 14px 18px; border-radius: 14px; text-align: left; cursor: pointer; color: #fff; background: rgba(36, 16, 60, .86); border: 2px solid #c9a24a; box-shadow: 0 5px 0 #1a0826; transition: transform .12s, filter .12s; }
+.slotScene .slotMain:hover { filter: brightness(1.12); transform: translateY(-2px); }
+.slotScene .slotMain:active { transform: translateY(2px); }
+.slotScene .slotMain:focus-visible { outline: 3px solid #9ee7ff; outline-offset: 3px; }
+.slotNo { grid-row: span 3; padding: 6px 10px; border-radius: 10px; background: #ffd25a; color: #3a1a04; font-weight: 900; font-size: 14px; white-space: nowrap; }
+.slotMain b { font-size: 18px; }
+.slotStats { font-size: 13px; color: #e2d2ff; }
+.slotGo { font-size: 13px; font-weight: 900; color: #ffe08a; }
+.slotDone { font-size: 12px; color: #9ef0b4; }
+.slotCard.empty .slotMain { background: rgba(20, 10, 36, .7); border-style: dashed; }
+.slotCard.empty .slotMain b { color: #cfc0e8; }
+.slotCard.broken .slotMain { border-color: #a05a5a; }
+.slotScene .slotDelete { position: absolute; top: 8px; right: 8px; padding: 4px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; color: #ffd6d6; background: rgba(80, 20, 30, .85); border: 1px solid #c86a6a; cursor: pointer; }
+.slotScene .titleSub { padding: 10px 26px; border-radius: 12px; font-size: 16px; font-weight: 900; color: #f6e6ff; background: rgba(30, 12, 50, .8); border: 2px solid #c9a24a; cursor: pointer; }
+
+/* はじまりの物語：全画面 */
+.experienceModal.storyMode { padding: 0; background: #07051a; place-items: stretch; }
+.storyMode .companyDialog { position: relative; width: 100%; max-width: none; height: 100%; max-height: none; padding: 0; overflow: hidden; border: 0; border-radius: 0; background: #07051a; color: #fff; }
+.storyMode .companyDialog > header { display: none; }
+.storyMode #experienceBody { height: 100%; }
+.storyStage { position: relative; width: 100%; height: 100%; overflow: hidden; }
+.storyStage .titleArt { position: absolute; inset: 0; width: 100%; height: 100%; }
+.storyActors { position: absolute; left: 0; right: 0; bottom: 0; height: 92%; pointer-events: none; }
+.storyActor { position: absolute; bottom: 0; height: 100%; width: min(46vw, 560px); display: flex; align-items: flex-end; justify-content: center; transition: filter .25s, transform .25s, opacity .25s; animation: storyIn .45s ease-out both; }
+.storyActor.side-left { left: max(0px, calc(50% - 600px)); }
+.storyActor.side-right { right: max(0px, calc(50% - 600px)); }
+.storyActor.listening { filter: brightness(.45) saturate(.6); transform: scale(.96); }
+.storyActor.speaking { transform: scale(1); }
+.storyArt { max-height: 100%; max-width: 100%; object-fit: contain; object-position: bottom; user-select: none; }
+.artFallbackBox { height: 78%; aspect-ratio: 2 / 3; display: flex; align-items: flex-end; }
+.artFallback { width: 100%; height: 100%; filter: drop-shadow(0 8px 18px rgba(0, 0, 0, .6)); }
+.storyBox { position: absolute; left: 50%; bottom: clamp(10px, 3vh, 28px); transform: translateX(-50%); width: min(920px, 94vw); min-height: 128px; padding: 22px 22px 12px; border-radius: 16px; background: rgba(16, 8, 32, .9); border: 3px solid #c9a24a; box-shadow: 0 0 0 2px #3a1a04, 0 10px 30px rgba(0, 0, 0, .6); cursor: pointer; }
+.storyBox p { margin: 0 0 8px; font-size: clamp(16px, 2vw, 21px); line-height: 1.7; font-weight: 700; }
+.storyBox.narration { text-align: center; background: rgba(8, 4, 18, .82); border-color: #6a5a8a; }
+.storyBox.narration p { font-style: italic; color: #e4dcff; }
+.storyName { position: absolute; top: -18px; padding: 4px 18px; border-radius: 10px; font-size: 17px; font-weight: 900; color: #3a1a04; background: linear-gradient(180deg, #fff1a8, #ffc93c); border: 2px solid #6b2c08; }
+.storyName.side-left { left: 18px; }
+.storyName.side-right { right: 18px; }
+.storyNav { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.storyCount { margin-right: auto; font-size: 12px; color: #b8a6d8; }
+.storyStage .storyNav button { padding: 8px 16px; border-radius: 10px; font-weight: 900; cursor: pointer; color: #f6e6ff; background: rgba(50, 24, 80, .9); border: 2px solid #8a6ab8; }
+.storyStage .storyNav .storyNext { color: #3a1a04; background: linear-gradient(180deg, #fff1a8, #ffc93c); border-color: #6b2c08; }
+.storyStage .storySkip { position: absolute; top: 12px; right: 12px; padding: 6px 14px; border-radius: 10px; font-weight: 700; color: #e9dcff; background: rgba(20, 10, 36, .7); border: 1px solid #8a6ab8; cursor: pointer; }
+@keyframes storyIn { from { opacity: 0; transform: translateY(18px); } }
+
+/* 秘書の案内（地図の下のほうに出る会話） */
+.talkLayer[hidden] { display: none; }
+.talkLayer { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; display: flex; justify-content: center; padding: 0 8px 8px; pointer-events: none; }
+.talkPanel { position: relative; display: flex; align-items: flex-end; gap: 6px; width: min(760px, 100%); pointer-events: auto; cursor: pointer; animation: storyIn .3s ease-out both; }
+.talkPanel.side-left { flex-direction: row; }
+.talkPanel.side-right { flex-direction: row-reverse; }
+.talkActor { flex: 0 0 auto; width: clamp(96px, 18vw, 170px); height: clamp(140px, 26vw, 250px); display: flex; align-items: flex-end; justify-content: center; }
+.talkArt { max-width: 100%; max-height: 100%; object-fit: contain; object-position: bottom; }
+.talkActor .artFallbackBox { height: 100%; }
+.talkText { flex: 1; min-width: 0; margin-bottom: 4px; padding: 12px 14px 8px; border-radius: 14px; color: #fff; background: rgba(16, 8, 32, .94); border: 3px solid #c9a24a; box-shadow: 0 6px 20px rgba(0, 0, 0, .45); }
+.talkText b { display: inline-block; margin-bottom: 4px; padding: 2px 12px; border-radius: 8px; color: #3a1a04; background: linear-gradient(180deg, #fff1a8, #ffc93c); }
+.talkText p { margin: 0 0 6px; font-size: 15px; line-height: 1.65; font-weight: 700; }
+.talkNav { display: flex; justify-content: flex-end; gap: 8px; }
+.talkNav button { padding: 6px 14px; border-radius: 10px; font-weight: 900; cursor: pointer; color: #f6e6ff; background: rgba(50, 24, 80, .9); border: 2px solid #8a6ab8; }
+.talkNav .talkNext { color: #3a1a04; background: linear-gradient(180deg, #fff1a8, #ffc93c); border-color: #6b2c08; }
+
+@media (max-width: 640px) {
+  .storyActor { width: 62vw; }
+  .storyActor.side-left { left: -8vw; }
+  .storyActor.side-right { right: -8vw; }
+  .storyActors { height: 70%; bottom: 120px; }
+  .storyBox { padding: 20px 14px 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .storyActor, .talkPanel { animation: none; }
+}
