@@ -11,6 +11,7 @@ const ROOM_TOOLS = [
   { id: "torch", icon: "torch" },
   { id: "lair", icon: "monster" },
   { id: "trap", icon: "trap" },
+  { id: "spring", icon: "spring" },
   { id: "boss", icon: "crown" },
   { id: "treasure", icon: "chest" },
   { id: "", icon: "eraser", name: "けす", hint: "マスを岩にもどす" },
@@ -18,9 +19,53 @@ const ROOM_TOOLS = [
 ];
 const PAINT_TOOLS = ["path", "room", ""];
 const ROOM_ZOOMS = [6, 10, 16, 24];
-const ROOM_COLORS = { path: "#6a5a46", room: "#8a7656", torch: "#8a7656", lair: "#3d4a6c", trap: "#7a3d33", boss: "#5b3374", treasure: "#8a6d22", entrance: "#2f7a5a" };
+const ROOM_COLORS = { path: "#6a5a46", room: "#8a7656", torch: "#8a7656", lair: "#3d4a6c", trap: "#7a3d33", boss: "#5b3374", treasure: "#8a6d22", entrance: "#2f7a5a", spring: "#2f6f8a" };
 const FLOW_COLORS = { satisfied: "#38b071", pinch: "#e09a2e", stressed: "#b070f0", bored: "#a8b2c4", defeated: "#e8503c" };
 let roomsEditor = null, roomsPaint = null;
+
+// 元にもどす・さっきとくらべる：置く前の形と、そのときの予想を覚えておく（ひと操作ずつ、最大30回）
+const ROOM_HISTORY = 30;
+function roomsSummary(d) {
+  const stats = CompanyCore.roomStats(d), ready = stats.ok && totalGarrison(d) > 0;
+  const f = ready ? forecastBattle(d) : null, rating = CompanyCore.roomRating(d), n = f ? f.sim.visitors || 1 : 1;
+  return { ready, satisfaction: f ? f.satisfaction : null, defeated: f ? Math.round(f.counts.defeated / n * 100) : null, stressed: f ? Math.round(f.counts.stressed / n * 100) : null, score: stats.ok ? rating.score : null };
+}
+function roomsBegin(d) { return { rooms: [...d.rooms], material: state.material, summary: roomsSummary(d) }; }
+function roomsCommit(d, before) {
+  if (!before || d.rooms.every((v, i) => v === before.rooms[i])) return;
+  roomsEditor.history.push({ rooms: before.rooms, spent: Math.max(0, before.material - state.material), summary: before.summary });
+  if (roomsEditor.history.length > ROOM_HISTORY) roomsEditor.history.shift();
+  roomsEditor.compare = before.summary;
+}
+function roomsUndo(d) {
+  const last = roomsEditor.history.pop();
+  if (!last) return;
+  const result = CompanyCore.undoRooms(state, d.id, last.rooms, last.spent);
+  addLog(result.message);
+  if (!result.ok) { roomsEditor.history = []; roomsEditor.compare = null; }
+  else { playSound("pop"); roomsEditor.compare = roomsEditor.history.length ? roomsEditor.history[roomsEditor.history.length - 1].summary : null; }
+  render();
+}
+// さっき（ひとつ前の形）とくらべて、よくなった・悪くなったを矢印で見せる
+function roomsDeltaHTML(d) {
+  const before = roomsEditor.compare, now = roomsSummary(d);
+  if (!before) return "";
+  const rows = [["満足度", "satisfaction", 1, ""], ["形の評価", "score", 1, "点"], ["倒れる人", "defeated", 0, "%"], ["ストレスで帰る人", "stressed", -1, "%"]].map(([label, key, good, unit]) => {
+    if (before[key] === null || now[key] === null) return "";
+    const diff = now[key] - before[key];
+    // good：1＝ふえるとよい、-1＝へるとよい、0＝どちらともいえない（魂はふえるが、こわすぎは困る）
+    const tone = !diff ? "same" : good === 0 ? "info" : diff * good > 0 ? "up" : "down";
+    return `<span class="delta ${tone}">${label}<b>${diff > 0 ? "▲" : diff < 0 ? "▼" : "→"}${diff ? Math.abs(diff) + unit : ""}</b></span>`;
+  }).join("");
+  return rows ? `<div class="roomDelta"><small>さっきの形とくらべると</small>${rows}</div>` : "";
+}
+// 冒険者のタイプごとに、満足して帰った割合
+function roomsTypesHTML(f) {
+  return `<div class="roomTypes"><small>お客さんの好み（満足して帰った割合）</small>${DungeonSim.TYPE_IDS.map((t) => {
+    const c = f.sim.byType[t], total = DungeonSim.OUTCOMES.reduce((n, k) => n + c[k], 0), pct = total ? Math.round(c.satisfied / total * 100) : 0;
+    return `<div class="roomType type-${t}"><span>${DungeonSim.TYPES[t].name}</span><i style="--pct:${pct}%"></i><b>${total ? pct + "%" : "―"}</b></div>`;
+  }).join("")}<p class="hint">宝さがし＝宝箱と中身、腕だめし＝魔物の巣、探検ずき＝広い道とバイパス（行き止まりが大きらい）が好き。</p></div>`;
+}
 
 function roomsDungeon() { return roomsEditor && state.dungeons.find((d) => d.id === roomsEditor.id); }
 function roomsLocked() { return Boolean(state.outcome || state.settlement); }
@@ -40,7 +85,7 @@ function roomsApply(index, painting) {
     if (!painting || !roomsPaint?.sounded) { playSound(roomsEditor.tool === "" ? "pop" : "coin"); if (roomsPaint) roomsPaint.sounded = true; }
     // 入口を置いたら、そのまま通路を掘れるようにする
     if (roomsEditor.tool === "entrance") roomsEditor.tool = "path";
-    if (painting) { roomsPaint.changed = true; drawRoomsCanvas(); } else render();
+    if (painting) { roomsPaint.changed = true; drawRoomsCanvas(); } else { roomsCommit(d, roomsEditor.pending); roomsEditor.pending = null; render(); }
   }
   return true;
 }
@@ -71,8 +116,9 @@ function roomsPointerDown(e) {
   const index = roomsCellAt(e);
   if (index < 0) return;
   roomsEditor.cursor = index;
-  if (PAINT_TOOLS.includes(roomsEditor.tool)) { roomsPaint = { last: index, sounded: false, changed: false }; roomsApply(index, true); }
-  else roomsApply(index, false);
+  const before = roomsBegin(roomsDungeon());
+  if (PAINT_TOOLS.includes(roomsEditor.tool)) { roomsPaint = { last: index, sounded: false, changed: false, before }; roomsApply(index, true); }
+  else { roomsEditor.pending = before; roomsApply(index, false); }
 }
 function roomsPointerMove(e) {
   if (!roomsPaint) return;
@@ -88,9 +134,9 @@ function roomsPointerMove(e) {
 }
 function roomsPointerUp() {
   if (!roomsPaint) return;
-  const changed = roomsPaint.changed;
+  const changed = roomsPaint.changed, before = roomsPaint.before;
   roomsPaint = null;
-  if (changed) render();
+  if (changed) { const d = roomsDungeon(); if (d) roomsCommit(d, before); render(); }
 }
 // キーボード：矢印でマスを選び、Enter・スペースで置く。＋・−で拡大・縮小
 function roomsKey(e) {
@@ -101,7 +147,8 @@ function roomsKey(e) {
     const area = CompanyCore.roomArea(roomsDungeon()), c = roomsEditor.cursor, x = Math.max(0, Math.min(area.cols - 1, c % N + move[0])), y = Math.max(0, Math.min(area.rows - 1, Math.floor(c / N) + move[1]));
     roomsEditor.cursor = y * N + x; roomsEditor.keyboard = true; drawRoomsCanvas(); roomsScrollTo(roomsEditor.cursor, false); return;
   }
-  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); roomsEditor.keyboard = true; if (roomsEditor.tool !== "move" && !roomsLocked()) roomsApply(roomsEditor.cursor, false); else drawRoomsCanvas(); return; }
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); roomsEditor.keyboard = true; if (roomsEditor.tool !== "move" && !roomsLocked()) { roomsEditor.pending = roomsBegin(roomsDungeon()); roomsApply(roomsEditor.cursor, false); } else drawRoomsCanvas(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); if (!roomsLocked()) roomsUndo(roomsDungeon()); return; }
   if (e.key === "+" || e.key === "=") { e.preventDefault(); roomsZoom(1); }
   if (e.key === "-") { e.preventDefault(); roomsZoom(-1); }
 }
@@ -146,7 +193,7 @@ function openRoomsEditor(id) {
     }, true);
   }
   const entrance = Math.max(0, CompanyCore.entranceOf(d.rooms));
-  roomsEditor = { id, tool: CompanyCore.entranceOf(d.rooms) < 0 ? "entrance" : roomsEditor?.tool ?? "path", zoom: 2, fitZoom: true, flow: roomsEditor?.flow ?? false, cursor: entrance, keyboard: false };
+  roomsEditor = { id, tool: CompanyCore.entranceOf(d.rooms) < 0 ? "entrance" : roomsEditor?.tool ?? "path", zoom: 2, fitZoom: true, flow: roomsEditor?.flow ?? false, cursor: entrance, keyboard: false, history: [], compare: null, pending: null };
   document.getElementById("roomsBody").dataset.dungeon = "";
   if (state.tutorial) state.tutorial.rooms = true;
   root.hidden = false;
@@ -201,17 +248,18 @@ function roomsClick(e) {
   if (action === "zoomOut") { roomsZoom(-1); return; }
   if (action === "flow") { roomsEditor.flow = !roomsEditor.flow; renderRoomsEditor(); return; }
   if (action === "center") { roomsCenterOnDug(d); return; }
+  if (action === "undo") { if (!roomsLocked()) roomsUndo(d); return; }
   if (action === "entrance") {
     const result = CompanyCore.widenEntrance(state, d.id); addLog(result.message); if (result.ok) playSound("coin"); render(); return;
   }
   if (action === "template") {
     const which = e.target.closest("[data-rooms]").dataset.template || "loop", t = CompanyCore.templates[which];
     if (d.rooms.some(Boolean) && !window.confirm(`今の形を消して、${t.name}の形にしますか？（素材${t.cost}。今まで使った素材はもどりません）`)) return;
-    const result = CompanyCore.templateRooms(state, d.id, which); addLog(result.message); if (result.ok) playSound("coin"); render(); roomsCenterOnDug(d); return;
+    const before = roomsBegin(d), result = CompanyCore.templateRooms(state, d.id, which); addLog(result.message); if (result.ok) roomsCommit(d, before); if (result.ok) playSound("coin"); render(); roomsCenterOnDug(d); return;
   }
   if (action === "reset") {
     if (!window.confirm("全部うめて、真っ黒な方眼紙にもどしますか？（使った素材はもどりません）")) return;
-    const result = CompanyCore.resetRooms(state, d.id); addLog(result.message); render(); roomsCenterOnDug(d); return;
+    const before = roomsBegin(d), result = CompanyCore.resetRooms(state, d.id); addLog(result.message); if (result.ok) roomsCommit(d, before); render(); roomsCenterOnDug(d); return;
   }
   if (action === "peek") {
     openPatrol(`${d.name}の巡回：来月の予想`, patrolInput(d, forecastMonth(d)), "今の形と準備で営業したときの予想です（実際は少し変わります）。");
@@ -249,6 +297,7 @@ function drawRoomGlyph(ctx, part, x, y, z) {
   if (part === "trap") { ctx.fillStyle = "#e8d6c0"; for (let k = -1; k <= 1; k++) { ctx.beginPath(); ctx.moveTo(cx + k * s * 0.7 - s * 0.3, cy + s * 0.6); ctx.lineTo(cx + k * s * 0.7, cy - s * 0.6); ctx.lineTo(cx + k * s * 0.7 + s * 0.3, cy + s * 0.6); ctx.fill(); } }
   if (part === "boss") { ctx.fillStyle = "#f0c75e"; ctx.beginPath(); ctx.moveTo(cx - s, cy + s * 0.6); ctx.lineTo(cx - s, cy - s * 0.5); ctx.lineTo(cx - s * 0.4, cy); ctx.lineTo(cx, cy - s * 0.8); ctx.lineTo(cx + s * 0.4, cy); ctx.lineTo(cx + s, cy - s * 0.5); ctx.lineTo(cx + s, cy + s * 0.6); ctx.fill(); }
   if (part === "treasure") { ctx.fillStyle = "#f0c75e"; ctx.strokeStyle = "#3a2a10"; ctx.fillRect(cx - s, cy - s * 0.5, s * 2, s * 1.3); ctx.strokeRect(cx - s, cy - s * 0.5, s * 2, s * 1.3); ctx.beginPath(); ctx.moveTo(cx - s, cy); ctx.lineTo(cx + s, cy); ctx.stroke(); }
+  if (part === "spring") { ctx.fillStyle = "#9fe3ff"; ctx.beginPath(); ctx.moveTo(cx, cy - s); ctx.quadraticCurveTo(cx + s * 0.9, cy + s * 0.1, cx, cy + s * 0.7); ctx.quadraticCurveTo(cx - s * 0.9, cy + s * 0.1, cx, cy - s); ctx.fill(); }
   if (part === "entrance") { ctx.strokeStyle = "#e8fff2"; ctx.strokeRect(cx - s * 0.6, cy - s, s * 1.2, s * 2); ctx.fillStyle = "#e8fff2"; ctx.fillRect(cx + s * 0.15, cy, s * 0.25, s * 0.25); }
 }
 
@@ -348,6 +397,7 @@ function renderRoomsEditor() {
             <button data-rooms="zoomIn" aria-label="大きく">${uiIcon("zoomIn")}</button>
             <button data-rooms="center">${uiIcon("fit")}全体</button>
             <button data-rooms="flow" aria-pressed="false">${uiIcon("flow")}人の流れ</button>
+            <button data-rooms="undo">${uiIcon("undo")}元にもどす</button>
           </div>
           <div class="roomCanvasWrap"><canvas id="roomCanvas" tabindex="0" aria-label="ダンジョンの方眼紙（矢印でマスを選び、Enterで置く）"></canvas></div>
           <p class="roomFlowLegend" hidden>赤いほど人がよく通る道。印は帰った所：<span style="color:${FLOW_COLORS.satisfied}">●満足</span> <span style="color:${FLOW_COLORS.pinch}">●ピンチ</span> <span style="color:${FLOW_COLORS.stressed}">●ストレス</span> <span style="color:${FLOW_COLORS.bored}">●ものたりない</span> <span style="color:${FLOW_COLORS.defeated}">●倒れた</span></p>
@@ -371,6 +421,7 @@ function renderRoomsEditor() {
   body.querySelector('[data-rooms="zoomOut"]').disabled = roomsEditor.zoom === 0;
   body.querySelector('[data-rooms="zoomIn"]').disabled = roomsEditor.zoom === ROOM_ZOOMS.length - 1;
   body.querySelector('[data-rooms="flow"]').setAttribute("aria-pressed", String(roomsEditor.flow));
+  body.querySelector('[data-rooms="undo"]').disabled = locked || !roomsEditor.history.length;
   body.querySelector(".roomFlowLegend").hidden = !roomsEditor.flow;
   body.querySelector(".roomCanvasWrap").classList.toggle("panning", roomsEditor.tool === "move");
   const advice = roomsAdvice(d, stats, f);
@@ -390,8 +441,10 @@ function renderRoomsEditor() {
     ${rating.tips.length ? `<p class="roomRatingTip">${rating.tips.slice(0, 2).join("。")}。</p>` : `<p class="roomRatingTip">すばらしい形！</p>`}</div>` : "";
   body.querySelector(".roomsSide").innerHTML = `
     <p class="roomsAdvice ${advice.tone}">${advice.text}</p>
+    ${roomsDeltaHTML(d)}
     ${ratingHTML}
     ${ready ? outcomeBarHTML(f.counts) : ""}
+    ${ready ? roomsTypesHTML(f) : ""}
     <div class="roomFacts">${facts}</div>
     <p class="hint">大きさ「${CompanyCore.dungeonSizes[d.size].name}」${stats.cols}×${stats.rows}マス。広げると右と下に増えます。素材 ${state.material}</p>
     <div class="actionRow"><button data-rooms="peek" ${ready ? "" : "disabled"}>${uiIcon("castle")}のぞいてみる</button>${stats.entranceWide ? "" : `<button data-rooms="entrance" ${locked || state.material < CompanyCore.ENTRANCE_COST ? "disabled" : ""}>${uiIcon("door")}入口を広げる 素材${CompanyCore.ENTRANCE_COST}</button>`}${d.kind === "ruin" ? "" : `${Object.entries(CompanyCore.templates).map(([id, t]) => `<button data-rooms="template" data-template="${id}" ${locked || state.material < t.cost ? "disabled" : ""}>${uiIcon("build")}${t.name} 素材${t.cost}</button>`).join("")}<button class="quietAction" data-rooms="reset" ${locked || !d.rooms.some(Boolean) ? "disabled" : ""}>全部うめる</button>`}</div>`;

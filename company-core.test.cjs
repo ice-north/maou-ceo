@@ -21,7 +21,7 @@ const sim=require('./dungeon-sim.js');
 test('mood: ちょうどいい needs happy survivors and not too many falls',()=>{assert.equal(sim.mood({satisfied:10,pinch:0,stressed:0,bored:0,defeated:4}).label,'ちょうどいい');assert.equal(sim.mood({satisfied:2,pinch:0,stressed:0,bored:0,defeated:10}).label,'こわすぎる');assert.equal(sim.mood({satisfied:2,pinch:0,stressed:8,bored:0,defeated:2}).label,'ストレスが多い');assert.equal(sim.mood({satisfied:2,pinch:0,stressed:0,bored:9,defeated:1}).cause,'bored');assert.equal(sim.mood({satisfied:0,pinch:0,stressed:0,bored:0,defeated:0}).score,0);for(let i=0;i<200;i++){const c={satisfied:i%7,pinch:i%5,stressed:i%3,bored:i%4,defeated:i%9};const m=sim.mood(c);assert.ok(m.score>=0&&m.score<=100);assert.equal(m.score>=70,m.label==='ちょうどいい');}});
 test('rank requires both power and followers and only rises',()=>{const s=base();add(s);s.lord.power=1000;core.updateRank(s);const followers=core.followers(s);assert.equal(s.lord.rank,core.rankFor(1000,followers));assert.ok(s.lord.rank<5);s.dungeons[0].garrison={'slime:lv1':300};core.updateRank(s);assert.equal(s.lord.rank,5);s.dungeons[0].garrison={};core.updateRank(s);assert.equal(s.lord.rank,5);});
 test('score breakdown sums correctly and cannot reward no visitors for safety',()=>{const s=base();add(s);s.cumulativeProfit=200;const rows=core.gradeBreakdown(s);assert.ok(rows.reduce((n,r)=>n+r.points,0)<=100);s.stats.visitors=0;assert.equal(core.gradeBreakdown(s).find(r=>r.label==='ボスの安全').points,0);});
-test('storage reads only the current format and rejects corrupt input without mutation',()=>{const s=base(),store=new Map(),api={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)};store.set('save',JSON.stringify({version:persistence.VERSION,state:s}));assert.ok(persistence.load(api,'save',core.valid));for(const v of [1,2,3,4,5,6,7,8,9,10,11,12]){store.set('save',JSON.stringify({version:v,state:s}));assert.equal(persistence.load(api,'save',core.valid),null);assert.equal(persistence.inspect(store.get('save'),core.valid),'old');}store.set('save','{bad');assert.equal(persistence.load(api,'save',core.valid),null);assert.equal(persistence.inspect('{bad',core.valid),'broken');assert.equal(s.maka,500);});
+test('storage reads only the current format and rejects corrupt input without mutation',()=>{const s=base(),store=new Map(),api={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)};store.set('save',JSON.stringify({version:persistence.VERSION,state:s}));assert.ok(persistence.load(api,'save',core.valid));for(const v of [1,2,3,4,5,6,7,8,9,10,11,12,13]){store.set('save',JSON.stringify({version:v,state:s}));assert.equal(persistence.load(api,'save',core.valid),null);assert.equal(persistence.inspect(store.get('save'),core.valid),'old');}store.set('save','{bad');assert.equal(persistence.load(api,'save',core.valid),null);assert.equal(persistence.inspect('{bad',core.valid),'broken');assert.equal(s.maka,500);});
 test('autosave ignores transient windows and maintains a prior-turn backup',()=>{const s=base(),store=new Map(),api={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)};assert.equal(persistence.save(api,'save',s,core.valid,false),true);s.adminOpen='people';assert.equal(persistence.save(api,'save',s,core.valid,false),false);s.turn=2;persistence.save(api,'save',s,core.valid,false);assert.equal(persistence.load(api,'save-backup',core.valid).turn,1);});
 test('roster validation rejects duplicate assignments',()=>{const s=base(),a=add(s),b=add(s,'b');b.managerId=a.bossId;assert.equal(core.valid(s),false);});
 test('relocating into smaller capacity returns overflow monsters',()=>{const s=base(),d=add(s);d.garrison={'slime:lv1':32};assert.ok(core.relocate(s,d.id,{x:200,y:200,terrain:'mountain',reachable:true,blocked:false}).ok);assert.equal(d.garrison['slime:lv1'],25);assert.equal(s.monsters['slime:lv1'],7);});
@@ -139,4 +139,27 @@ test('beginners are happy with a small one-way dungeon; veterans find it boring'
   for(let seed=1;seed<=6;seed++){lv1+=simRun(d,{seed,level:1,monsterPower:6}).counts.satisfied;lv4+=simRun(d,{seed,level:4,monsterPower:6}).counts.satisfied;}
   assert.ok(lv1>lv4,`${lv1} vs ${lv4}`);
 });
+test('a healing spring just before the boss raises the layout rating a lot',()=>{
+  const s=base(),d=add(s);d.rooms=core.defaultRooms();const plain=core.roomRating(d);assert.equal(plain.care.ok,false);assert.ok(plain.tips.some(t=>t.includes('回復の泉')));
+  const near=core.defaultRooms();near[at(13,7)]='spring';const r=core.roomRating({...d,rooms:near});assert.equal(r.care.ok,true);assert.equal(r.care.dist,3);
+  assert.ok(r.score>=plain.score+18,`${plain.score} -> ${r.score}`);assert.ok(r.stars>plain.stars);
+  const far=core.defaultRooms();far[at(5,9)]='spring';assert.equal(core.roomRating({...d,rooms:far}).care.ok,false,'a spring far from the boss does not count');
+  assert.equal(core.roomRating(d).parts.reduce((n,p)=>n+p.max,0),100);
+  assert.equal(core.roomParts.spring.cost,8);d.rooms=near;assert.equal(core.valid(s),true);});
+test('the healing spring heals adventurers who walk through it',()=>{
+  const s=base(),d=add(s);d.rooms=core.defaultRooms();d.rooms[at(13,7)]='spring';d.rooms[at(13,11)]='spring';
+  const r=simRun(d,{seed:3,level:2,monsterPower:10,visitors:60});const healed=r.adventurers.flatMap(a=>a.steps.map((st,i)=>[st,a.steps[i-1]])).filter(([st])=>st.event==='heal');
+  assert.ok(healed.length>0);assert.ok(healed.every(([st,prev])=>st.hp>=prev.hp));});
+test('adventurers come in three types with their own likes, and the walk keeps the type',()=>{
+  const s=base(),d=add(s);const r=simRun(d,{seed:5,visitors:120});
+  const types=new Set(r.adventurers.map(a=>a.type));assert.deepEqual([...types].sort(),['explorer','fighter','treasure']);
+  for(const k of sim.OUTCOMES)assert.equal(sim.TYPE_IDS.reduce((n,t)=>n+r.byType[t][k],0),r.counts[k]);
+  const walk=sim.sample(r);assert.ok(walk.every(a=>sim.TYPE_IDS.includes(a.type)));assert.equal(sim.validWalk(walk),true);
+  assert.equal(sim.validWalk([{...walk[0],type:'thief'}]),false);
+  const shares=sim.TYPE_IDS.reduce((n,t)=>n+sim.TYPES[t].share,0);assert.ok(Math.abs(shares-1)<1e-9);});
+test('undo puts the previous layout back and returns the material it used',()=>{
+  const s=base(),d=add(s);const before=[...d.rooms],m=s.material;assert.ok(core.placeRoom(s,d.id,at(13,7),'spring').ok);assert.equal(s.material,m-8);
+  assert.ok(core.undoRooms(s,d.id,before,8).ok);assert.deepEqual(d.rooms,before);assert.equal(s.material,m);
+  d.rocks=[at(19,19)];const bad=[...before];bad[at(19,19)]='path';assert.equal(core.undoRooms(s,d.id,bad,0).ok,false,'cannot dig through rock by undo');
+  assert.equal(core.undoRooms(s,d.id,before,-3).ok,false);s.settlement={month:1};assert.equal(core.undoRooms(s,d.id,before,0).ok,false);});
 console.log(JSON.stringify({passed:completed.length,checks:completed},null,2));

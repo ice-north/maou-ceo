@@ -164,6 +164,7 @@
     room:{name:"部屋",cost:1,stress:0.06,paint:true,room:true,hint:"広い床。ドラッグで広げられる。歩きやすくストレスが少ない。1マス素材1"},
     torch:{name:"たいまつ",cost:2,stress:0.1,room:true,hint:"まわり3マスを明るくする。暗いとストレスがたまる。素材2"},
     lair:{name:"魔物の巣",cost:0,stress:0.2,room:true,hint:"魔物が待ちぶせして戦う。巣が多いと魔物が分かれて待つ"},
+    spring:{name:"回復の泉",cost:8,stress:0,room:true,hint:"通った冒険者の体力が半分もどり、ストレスもへる。ボスの部屋の手前（4マス以内）に置くと、形の評価が大きく上がる。素材8"},
     trap:{name:"ワナ",cost:5,stress:2,hint:"冒険者の体力をけずる。こわいのでストレスもたまる。素材5"},
     boss:{name:"ボス",cost:0,stress:0.3,only:true,room:true,hint:"ボスが待つマス。1つだけ。置き直すと前の場所は部屋になる"},
     treasure:{name:"宝箱",cost:0,stress:0.1,room:true,hint:"宝箱を置くマス。いくつでも置ける（中身はすべての宝箱で分け合う）。冒険者は宝箱を目ざして進む"},
@@ -224,8 +225,19 @@
     const stress=g.map((v,i)=>!inside(i)||v===""?null:v==="entrance"?0:Math.round((roomParts[v].stress+(lit[i]?(roomParts[v].room?-LIT_REST:0):DARK_STRESS))*100)/100);
     return{stress,lit,entranceStress:d.entranceWide?0:NARROW_ENTRANCE_STRESS,visitorFactor:d.entranceWide?1:NARROW_ENTRANCE_VISITORS,joyFactor:dungeonKinds[d.kind]?.luxury?LUXURY_JOY:1};
   }
+  // ボス前の回復ポイント：ボスまで SPRING_NEAR マス以内で、入口から見てボスより手前にある回復の泉
+  const SPRING_NEAR=4;
+  function bossCare(d){
+    const g=roomsOf(d),{cols,rows}=roomArea(d),open=i=>i>=0&&i<GRID_CELLS&&i%GRID_W<cols&&Math.floor(i/GRID_W)<rows&&g[i]!=="";
+    const from=start=>{const dist=new Int32Array(GRID_CELLS).fill(-1);if(start<0||!open(start))return dist;const q=[start];dist[start]=0;for(let k=0;k<q.length;k++)for(const n of gridNear(q[k],open))if(dist[n]<0){dist[n]=dist[q[k]]+1;q.push(n);}return dist;};
+    const boss=g.indexOf("boss"),fromEntrance=from(entranceOf(g)),fromBoss=from(boss);
+    if(boss<0||fromEntrance[boss]<0)return{ok:false,spring:-1,dist:-1};
+    const springs=g.map((v,i)=>v==="spring"&&fromEntrance[i]>=0&&fromEntrance[i]<fromEntrance[boss]&&fromBoss[i]>0&&fromBoss[i]<=SPRING_NEAR?i:-1).filter(i=>i>=0);
+    const best=springs.length?springs.reduce((a,b)=>fromBoss[b]<fromBoss[a]?b:a):-1;
+    return{ok:best>=0,spring:best,dist:best>=0?fromBoss[best]:-1};
+  }
   // ダンジョンの形の評価（0〜100点・星1〜5）。来る冒険者の数にかかる（0.8〜1.2倍）
-  //   バイパス（ぐるっと回れる道）・宝箱の数・明るさ・通路と部屋のつりあい（長すぎる通路、広すぎる部屋は減点）
+  //   バイパス（ぐるっと回れる道）20・宝箱の数15・明るさ20・通路と部屋のつりあい25（長すぎる通路、広すぎる部屋は減点）・ボス前の回復20
   const RATING_TARGET={1:{loops:2,chests:3,corridor:12},2:{loops:3,chests:5,corridor:16},3:{loops:4,chests:6,corridor:20}},BIG_ROOM=64;
   function roomRating(d){
     const stats=roomStats(d),g=roomsOf(d),t=RATING_TARGET[d.size]||RATING_TARGET[3];
@@ -251,13 +263,16 @@
     const walk=reach.filter(i=>i!==stats.entrance),roomShare=walk.length?walk.filter(isRoom).length/walk.length:0,litShare=walk.length?walk.length-stats.dark:0;
     const lit=walk.length?litShare/walk.length:0,clamp01=v=>Math.max(0,Math.min(1,v));
     const shareScore=roomShare<0.3?roomShare/0.3:roomShare>0.75?clamp01((1-roomShare)/0.25):1;
+    const care=bossCare(d);
     const parts=[
-      {key:"loops",label:"バイパス",points:Math.round(25*clamp01(loops/t.loops)),max:25,detail:`ぐるっと回れる道 ${loops}本（${t.loops}本で満点）`},
-      {key:"chests",label:"宝箱",points:Math.round(20*clamp01(stats.chests/t.chests)),max:20,detail:`宝箱 ${stats.chests}個（${t.chests}個で満点）`},
-      {key:"light",label:"明るさ",points:Math.round(25*lit),max:25,detail:`明るいマス ${Math.round(lit*100)}%`},
-      {key:"balance",label:"通路と部屋",points:Math.round(10*shareScore+10*clamp01(1-(longest-t.corridor)/t.corridor)+10*clamp01(1-(biggest-BIG_ROOM)/BIG_ROOM)),max:30,detail:`部屋 ${Math.round(roomShare*100)}%・いちばん長い通路 ${longest}マス・いちばん広い部屋 ${biggest}マス`}];
+      {key:"loops",label:"バイパス",points:Math.round(20*clamp01(loops/t.loops)),max:20,detail:`ぐるっと回れる道 ${loops}本（${t.loops}本で満点）`},
+      {key:"chests",label:"宝箱",points:Math.round(15*clamp01(stats.chests/t.chests)),max:15,detail:`宝箱 ${stats.chests}個（${t.chests}個で満点）`},
+      {key:"light",label:"明るさ",points:Math.round(20*lit),max:20,detail:`明るいマス ${Math.round(lit*100)}%`},
+      {key:"balance",label:"通路と部屋",points:Math.round((10*shareScore+10*clamp01(1-(longest-t.corridor)/t.corridor)+10*clamp01(1-(biggest-BIG_ROOM)/BIG_ROOM))*25/30),max:25,detail:`部屋 ${Math.round(roomShare*100)}%・いちばん長い通路 ${longest}マス・いちばん広い部屋 ${biggest}マス`},
+      {key:"care",label:"ボス前の回復",points:care.ok?20:0,max:20,detail:care.ok?`ボスの${care.dist}マス手前に回復の泉がある`:`ボスの手前${SPRING_NEAR}マス以内に回復の泉がない`}];
     const score=parts.reduce((n,p)=>n+p.points,0),stars=score>=90?5:score>=75?4:score>=55?3:score>=35?2:1;
     const tips=[];
+    if(!care.ok)tips.push("ボスの部屋の手前に回復の泉を置くと、評価が大きく上がる");
     if(loops<t.loops)tips.push(loops?"バイパス（ぐるっと回れる道）をもう少しふやそう":"ぐるっと回れる道（バイパス）を作ると評価アップ");
     if(stats.chests<t.chests)tips.push("宝箱をふやすと評価アップ");
     if(lit<0.7)tips.push("たいまつで明るくしよう");
@@ -265,7 +280,7 @@
     if(roomShare>0.75)tips.push("部屋ばかり。通路でつなごう");
     if(longest>t.corridor)tips.push(`長すぎる通路がある（${longest}マス）。とちゅうに部屋を作ろう`);
     if(biggest>BIG_ROOM)tips.push(`広すぎる部屋がある（${biggest}マス）。分けよう`);
-    return{score,stars,parts,tips,loops,chests:stats.chests,longest,biggest,lit,roomShare,visitorFactor:Math.round((0.8+0.4*score/100)*100)/100};
+    return{score,stars,parts,tips,care,loops,chests:stats.chests,longest,biggest,lit,roomShare,visitorFactor:Math.round((0.8+0.4*score/100)*100)/100};
   }
   function widenEntrance(s,id){
     const d=s.dungeons.find(d=>d.id===id);
@@ -304,6 +319,17 @@
     g[index]=part;s.material-=cost;d.rooms=g;
     return{ok:true,changed:true,message:part?`${d.name}に${roomParts[part].name}を置いた。`:`${d.name}のマスを岩にもどした。`};
   }
+  // 「元にもどす」：ひとつ前の形にもどし、そのとき使った素材を返す。形は今と同じ置き方のきまりを守っていること
+  function undoRooms(s,id,rooms,refund){
+    const d=s.dungeons.find(d=>d.id===id);
+    if(locked(s)||!d)return{ok:false,message:"今はダンジョンの中を変えられません。"};
+    if(!validRooms(rooms)||!Number.isSafeInteger(refund)||refund<0||refund>9999)return{ok:false,message:"もどせませんでした。"};
+    const trial={...d,rooms};
+    if(!insideArea(trial)||d.rocks.some(i=>rooms[i]))return{ok:false,message:"もどせませんでした。"};
+    if(d.kind==="ruin"&&rooms.some((v,i)=>Boolean(v)!==Boolean(d.rooms[i])))return{ok:false,message:"もどせませんでした。"};
+    d.rooms=[...rooms];s.material+=refund;
+    return{ok:true,message:refund?`${d.name}をひとつ前の形にもどした（素材${refund}がもどった）。`:`${d.name}をひとつ前の形にもどした。`};
+  }
   function scenario(s){return scenarios[s.scenarioId]||scenarios.starter;}
   function goals(s){const config=scenario(s),stores=s.dungeons.filter(d=>d.integrity>0&&d.operatingMonths>0).length,profit=s.cumulativeProfit-(s.scenarioProfitStart||0);const rank=(s.lord?.rank||0)>=config.rank;return{config,stores,profit,rank,won:stores>=config.stores&&profit>=config.profit&&rank&&s.debt===0};}
   function continueScenario(s){const next=s.scenarioId==="starter"?"growth":s.scenarioId==="growth"?"master":null;if(!next||!s.outcome?.includes("目標達成")||s.settlement)return{ok:false,message:"目標を達成すると次のチャレンジへ進めます。"};s.scenarioId=next;s.scenarioProfitStart=s.cumulativeProfit;s.outcome="";s.scoreOpen=false;return{ok:true,message:`${scenarios[next].name}へ！ 今の会社を引き継ぎます。`};}
@@ -330,5 +356,5 @@
     return true;
   }
 
-  return{levelCap,nextLevelCap,levelCaps,chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,simpleRooms,templates,SIMPLE_TEMPLATE_COST,BEGINNER_MONTHS,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,placeRoom,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
+  return{levelCap,nextLevelCap,levelCaps,chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,simpleRooms,templates,SIMPLE_TEMPLATE_COST,BEGINNER_MONTHS,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,bossCare,SPRING_NEAR,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,placeRoom,undoRooms,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
 });

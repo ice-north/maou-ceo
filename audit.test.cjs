@@ -174,9 +174,9 @@ test('operating month stores level-free souls valued at standard rates',()=>{
   assert.equal(run('r.revenue'),run('CompanyCore.soulValue(state.soulLots)'));
 });
 test('old-format saves are refused without touching the game, kept aside, and reported',()=>{
-  run(`reset();state.dungeons=[fixture()];persistCompany(true);globalThis.raw=JSON.parse(localStorage.getItem(SAVE_KEY+'-manual'));raw.version=12;localStorage.setItem(SAVE_KEY+'-manual',JSON.stringify(raw));localStorage.setItem(SAVE_KEY+'-manual-old',null);globalThis.live=state;`);
+  run(`reset();state.dungeons=[fixture()];persistCompany(true);globalThis.raw=JSON.parse(localStorage.getItem(SAVE_KEY+'-manual'));raw.version=13;localStorage.setItem(SAVE_KEY+'-manual',JSON.stringify(raw));localStorage.setItem(SAVE_KEY+'-manual-old',null);globalThis.live=state;`);
   assert.equal(run('loadCompany(true)'),false);assert.equal(run('state===live'),true);assert.equal(run('savedStatus(true)'),'old');
-  run('persistCompany(true)');assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual-old')).version"),12);
+  run('persistCompany(true)');assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual-old')).version"),13);
   assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual')).version"),run('CompanyStorage.VERSION'));assert.equal(run('savedStatus(true)'),'ok');
   assert.equal(run("CompanyStorage.inspect('{bad',validCompany)"),'broken');assert.equal(run("CompanyStorage.inspect(null,validCompany)"),'empty');
 });
@@ -376,6 +376,16 @@ test('the secretary explains each first step once, in order, and seen talks are 
   assert.ok(!run(`PROLOGUE_SCRIPT.some(l=>l.who==='lord'&&l.text.includes(SECRETARY_NAME))`),'Vel does not call Milka by name until he trusts her');
   assert.ok(run(`TALKS.find(t=>t.id==='firstGuests').lines.some(l=>l.who==='lord'&&l.text.includes(SECRETARY_NAME))`));
   run(`reset();`);assert.equal(run('pendingTalk()'),null,'no talk before the prologue');
+});
+test('the room editor compares with the last layout, can undo, and shows each adventurer type',()=>{
+  run(`reset();state.dungeons=[fixture('ed1')];globalThis.edD=state.dungeons[0];edD.bossId=state.people[0].id;prepareCompany();state.material=50;roomsEditor={id:'ed1',tool:'spring',history:[],compare:null,pending:null};`);
+  run(`{const before=roomsBegin(edD);CompanyCore.placeRoom(state,'ed1',7*50+13,'spring');roomsCommit(edD,before);}`);
+  assert.equal(run('roomsEditor.history.length'),1);assert.equal(run('state.material'),42);
+  const delta=run('roomsDeltaHTML(edD)');assert.ok(delta.includes('形の評価'));assert.ok(delta.includes('delta up'),'a spring before the boss reads as better');
+  assert.ok(run('roomsTypesHTML(forecastBattle(edD))').includes('宝さがし'));
+  run(`roomsUndo(edD);`);assert.equal(run('state.material'),50);assert.equal(run("edD.rooms[7*50+13]"),'path');assert.equal(run('roomsEditor.history.length'),0);
+  assert.ok(run(`uiIcon('spring')`).includes('<svg'));assert.ok(run(`uiIcon('undo')`).includes('<svg'));
+  run('roomsEditor=null;');
 });
 test('every icon used by the screen exists and renders as hidden-from-readers SVG',()=>{
   const html=fs.readFileSync('index.html','utf8');const names=[...html.matchAll(/data-icon="([a-zA-Z]+)"/g)].map(m=>m[1]);

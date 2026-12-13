@@ -113,6 +113,7 @@ const TALKS = [
   { id: "rooms", when: (s) => s.dungeons.some((d) => CompanyCore.roomStats(d).ok), lines: [
     { who: "secretary", face: "smile", text: "道がつながりました！ 次は魔物と宝箱です。" },
     { who: "secretary", face: "explain", text: "ダンジョンをえらんで、魔物を置き、宝箱に宝を入れましょう。宝が入っていないと、冒険者は来てくれません。" },
+    { who: "secretary", face: "smile", text: "ひとつ、ひみつのコツを。ボスの部屋の手前に「回復の泉」を置くと、ダンジョンの評価がぐんと上がりますよ。置いたら「さっきの形とくらべると」で、よくなったか見てくださいね。" },
   ] },
   { id: "open", when: (s) => s.dungeons.some(readyToOpen), lines: [
     { who: "secretary", face: "proud", text: "準備ができました！ 「公開する」を押すと、来月から冒険者がやって来ます。" },

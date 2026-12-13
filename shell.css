@@ -412,3 +412,20 @@ html, body, * { scrollbar-width: none; }
 .openChecklist { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; font-size: 14px; }
 .openChecklist li { opacity: .75; }
 .openChecklist li.done { opacity: 1; color: #2f7a3a; font-weight: 700; }
+
+/* さっきの形とくらべる（▲よくなった・▼悪くなった） */
+.roomDelta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 10px; background: #2a2236; border-radius: 8px; }
+.roomDelta small { flex-basis: 100%; font-size: 12px; color: #cdbfe0; }
+.roomDelta .delta { display: inline-flex; gap: 4px; align-items: baseline; padding: 2px 8px; border-radius: 999px; font-size: 13px; background: #3a2f4a; }
+.roomDelta .delta b { font-weight: 900; }
+.roomDelta .delta.up b { color: #6ee7a0; }
+.roomDelta .delta.down b { color: #ff8a7a; }
+.roomDelta .delta.info b { color: #ffd27a; }
+.roomDelta .delta.same b { color: #b8acc8; }
+/* お客さんの好み：タイプごとの満足 */
+.roomTypes { display: grid; gap: 4px; padding: 8px 10px; background: #2a2236; border-radius: 8px; }
+.roomTypes small { font-size: 12px; color: #cdbfe0; }
+.roomType { display: grid; grid-template-columns: 5.5em 1fr 3em; align-items: center; gap: 8px; font-size: 13px; }
+.roomType i { height: 10px; border-radius: 6px; background: linear-gradient(90deg, #38b071 var(--pct), #4a3f5a var(--pct)); }
+.roomType b { text-align: right; }
+.roomTypes .hint { margin: 2px 0 0; font-size: 12px; }

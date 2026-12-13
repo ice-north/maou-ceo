@@ -41,12 +41,12 @@
       };
       for(const[cell,code,hp,stress]of w.steps){
         const[event,who]=code.split(":");
-        const kind=event==="win"?"win":event==="fall"?"fall":event==="trap"?"trap":event==="loot"?"loot":event==="empty"?"empty":"look";
+        const kind=event==="win"?"win":event==="fall"?"fall":event==="trap"?"trap":event==="loot"?"loot":event==="empty"?"empty":event==="heal"?"heal":"look";
         add(cell,kind,hp/100,stress/100,who==="boss"?"boss":who==="trap"?"trap":who);
       }
       const deathVisit=w.outcome==="defeated"?visits.length-1:-1;
       if(w.outcome!=="defeated")for(const cell of w.back){t+=MOVE;visits.push({cell,room:room(cell),arrive:t,leave:t+LOOK,event:"look",hpBefore:visits[visits.length-1].hpAfter,hpAfter:visits[visits.length-1].hpAfter,stress:visits[visits.length-1].stress});t+=LOOK;}
-      return{id:`a${i}`,level:w.level,fate:w.outcome==="defeated"?"defeated":"escaped",reason:w.outcome,loot:w.loot,visits,deathVisit,end:t};
+      return{id:`a${i}`,type:w.type,level:w.level,fate:w.outcome==="defeated"?"defeated":"escaped",reason:w.outcome,loot:w.loot,visits,deathVisit,end:t};
     });
     // 魔物との戦い：その部屋の魔物を相手にする。月にやられた魔物の割合ぶん、冒険者が勝った戦いで魔物がたおれる
     const encounters=[];adventurers.forEach(a=>a.visits.forEach(v=>{if(["win","fall"].includes(v.event))encounters.push({a,v});}));

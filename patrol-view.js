@@ -19,11 +19,12 @@ const PATROL_LEAVE={satisfied:"満足して帰っていった（いい口コミ�
 function patrolEvents(plan){
   const events=[],name=id=>{if(id==="boss")return plan.boss?`ボス${plan.boss.name}`:"ボス";if(id==="trap")return "わな";if(id==="mimic")return "ミミック";const m=plan.monsters.find(m=>m.id===id);return m?monsterLabel(m.key):"魔物";};
   for(const a of plan.adventurers){
-    const label=`冒険者Lv${a.level}`;
+    const label=`${DungeonSim.TYPES[a.type]?.name||"冒険者"}Lv${a.level}`;
     a.visits.forEach((v,k)=>{
       if(k===0)events.push({t:v.arrive,text:`${label}が入口からやってきた`});
       if(v.event==="win")events.push({t:v.leave,text:v.kills?.length?`${label}が${name(v.opponent)}をたおした`:`${label}が${name(v.opponent)}と戦って先へ進んだ`,kind:v.kills?.length?"monster":null,count:v.kills?.length||0});
       if(v.event==="fall")events.push({t:v.leave,text:`${label}が${name(v.opponent)}にやられ、魂になった！`,kind:"defeated"});
+      if(v.event==="heal")events.push({t:v.leave,text:`${label}が回復の泉でひと休みした`});
       if(v.event==="trap")events.push({t:v.leave,text:`${label}がワナにかかった！`});
       if(v.event==="loot")events.push({t:v.leave,text:`${label}が宝箱から${CompanyCore.chestItems[v.opponent]?.name||"宝"}を見つけた！`,kind:a.loot?"loot":null});
       if(v.opponent==="mimic"&&["win","fall"].includes(v.event))events.push({t:v.arrive,text:`宝箱がミミックだった！ ${label}がびっくり`});
@@ -75,7 +76,7 @@ function drawSpark(ctx,x,y,t){ctx.save();ctx.translate(x,y);ctx.rotate(t*9);ctx.
 function drawPatrol(ctx,s){
   const {plan,rects,time:t}=s;ctx.clearRect(0,0,PATROL_W,PATROL_H);
   ctx.fillStyle="#1d2b26";ctx.fillRect(0,0,PATROL_W,PATROL_H);
-  const TILE={entrance:"#3f7a5e",path:"#5e5040",room:"#8a7658",torch:"#8a7658",lair:"#4d5a78",trap:"#7a463a",boss:"#5e3a78",treasure:"#8f7428"};
+  const TILE={entrance:"#3f7a5e",path:"#5e5040",room:"#8a7658",torch:"#8a7658",lair:"#4d5a78",trap:"#7a463a",boss:"#5e3a78",treasure:"#8f7428",spring:"#2f6f8a"};
   plan.map.rooms.forEach((room,i)=>{const r=rects[i];ctx.fillStyle=TILE[room.kind]||"#5e5040";ctx.fillRect(r.x,r.y,r.w,r.h);
     // 通路は細く見せる（ふちを岩の色で囲む。となりの床へは開ける）
     if(room.kind==="path"){const pad=r.w*0.22;ctx.fillStyle="#2a221a";
@@ -84,7 +85,7 @@ function drawPatrol(ctx,s){
     if(room.kind==="trap"){ctx.fillStyle="#d9c7b4";for(let k=0;k<3;k++){const bx=r.x+r.w*(0.25+k*0.25),by=r.y+r.h*0.8;ctx.beginPath();ctx.moveTo(bx-r.w*0.08,by);ctx.lineTo(bx,by-r.h*0.35);ctx.lineTo(bx+r.w*0.08,by);ctx.fill();}}
     if(room.kind==="torch"){ctx.fillStyle="#6b4a22";ctx.fillRect(r.cx-r.w*0.04,r.cy-r.h*0.05,r.w*0.08,r.h*0.3);ctx.fillStyle="#ffcf6b";ctx.beginPath();ctx.arc(r.cx,r.cy-r.h*0.12,r.w*(0.12+Math.sin(t*12+i)*0.02),0,7);ctx.fill();}
     if(room.dark){ctx.fillStyle="rgba(8,10,20,.5)";ctx.fillRect(r.x,r.y,r.w,r.h);}
-    const label={entrance:"入口",treasure:"宝",boss:"ボス"}[room.kind];if(label){ctx.fillStyle="#fff3d8";ctx.font=`bold ${Math.max(10,r.cell*0.24)}px sans-serif`;ctx.textAlign="center";ctx.fillText(label,r.cx,r.y+Math.max(11,r.cell*0.27));}});
+    const label={entrance:"入口",treasure:"宝",boss:"ボス",spring:"泉"}[room.kind];if(label){ctx.fillStyle="#fff3d8";ctx.font=`bold ${Math.max(10,r.cell*0.24)}px sans-serif`;ctx.textAlign="center";ctx.fillText(label,r.cx,r.y+Math.max(11,r.cell*0.27));}});
   // 宝箱はいくつでも。持ち帰られたあとの箱は色がくすむ
   for(const room of plan.map.treasures||[]){const tr=rects[room],total=plan.adventurers.filter(a=>a.visits.some(v=>v.event==="loot"&&v.room===room)).length,looted=plan.adventurers.filter(a=>a.visits.some(v=>v.event==="loot"&&v.room===room&&v.leave<=t)).length;
   ctx.fillStyle=looted&&looted>=total?"#7a6a45":"#e4b33d";ctx.strokeStyle="#20382f";ctx.lineWidth=2;const cw=Math.min(24,tr.w*0.5),ch=cw*0.66;ctx.fillRect(tr.cx-cw/2,tr.cy,cw,ch);ctx.strokeRect(tr.cx-cw/2,tr.cy,cw,ch);}
