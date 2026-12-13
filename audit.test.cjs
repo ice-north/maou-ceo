@@ -355,7 +355,7 @@ test('the prologue is a talk between the lord and the secretary, with picture fi
   assert.ok(run('PROLOGUE_SCRIPT.some(l=>l.who==="secretary")&&PROLOGUE_SCRIPT.some(l=>l.who==="lord")'));
   run(`prologueLine=PROLOGUE_SCRIPT.findIndex(l=>l.who==="secretary");`);const html=run('prologueHTML()');assert.ok(html.includes('art/secretary_'));assert.ok(html.includes('art/lord1_'));assert.ok(html.includes('onerror="artFail(this)"'));
   run(`prologueLine=PROLOGUE_SCRIPT.length-1;`);assert.ok(run('prologueHTML()').includes('prologueDone'));
-  run(`state.lord.rank=4;`);assert.equal(run(`artCandidates('lord','happy')[0]`),'art/lord3_happy.png');assert.ok(run(`artCandidates('lord','happy').includes('art/lord1_normal.png')`));
+  run(`state.lord.rank=4;`);assert.equal(run(`artCandidates('lord','happy')[0]`),'art/lord_happy.png','a picture that exists is loaded first');assert.ok(run(`artCandidates('lord','happy').includes('art/lord3_happy.png')`));assert.ok(run(`artCandidates('lord','happy').includes('art/lord1_normal.png')`));
   for(const who of ['lord','secretary','slime'])assert.ok(run(`FALLBACK_ART.${who}`).includes('<svg'),who);
   assert.equal(run(`CAST.lord.name`),'ヴェルゼ・クロウ','a lord close to the throne goes by the full name');
   run(`state.lord.rank=0;`);assert.equal(run(`CAST.lord.name`),'ヴェル');assert.equal(run(`CAST.secretary.name`),'ミルカ');
@@ -413,6 +413,18 @@ test('the patrol replay shows monsters working as a team',()=>{
   run(`globalThis.tmSim=DungeonSim.run(simInput(tmD,80,3,'tm'));globalThis.tmText=patrolEvents(PatrolCore.plan(patrolInput(tmD,{visitors:80,souls:tmSim.counts.defeated,escaped:80-tmSim.counts.defeated,monsterLoss:2},DungeonSim.sample(tmSim)))).map(e=>e.text).join('|');`);
   assert.ok(run('tmText').includes('仲間を呼んだ'),'calling allies shows in the replay');
   assert.ok(run(`DungeonSim.teamLinks({rooms:tmD.rooms,cols:20,rows:20}).length`)>=1);
+});
+test('every listed picture exists, every speaker has a picture, and the new characters appear in their talks',()=>{
+  for(const f of run('[...ART_FILES]'))assert.ok(fs.existsSync(f),f);
+  const used=run(`[...PROLOGUE_SCRIPT,...TALKS.flatMap(t=>t.lines)].filter(l=>l.who).map(l=>l.who+'|'+(l.face||'normal'))`);
+  for(const k of new Set(used)){const [who,face]=k.split('|');if(who==='slime')continue;assert.ok(run(`artCandidates('${who}','${face}').some(f=>ART_FILES.has(f))`),k);}
+  for(const who of ['soul_merchant','bank_officer','hero_captain','regular_adventurer'])assert.ok(run(`TALKS.some(t=>t.lines.some(l=>l.who==='${who}'))`),who);
+  run(`reset();state.dungeons=[fixture('ar1')];prepareCompany();state.introSeen=true;state.talksSeen=['build','built','rooms','open','firstGuests'];`);
+  assert.notEqual(run('pendingTalk()?.id'),'merchant');run(`state.soulLots[0].count=2;`);assert.equal(run('pendingTalk()?.id'),'merchant');
+  run(`state.talksSeen.push('merchant');state.dungeons[0].last.raidLoss=1;`);assert.equal(run('pendingTalk()?.id'),'raid');
+  run(`state.talksSeen.push('raid');state.debt=5;`);assert.equal(run('pendingTalk()?.id'),'bank');
+  run(`state.debt=0;state.talksSeen.push('bank');`);
+  const scene=run(`storyStageHTML(TALKS.find(t=>t.id==='firstGuests').lines,1,{attr:'data-talk',next:'next',back:'back',done:'skip',doneLabel:'x'},'第1話')`);assert.ok(scene.includes('art/regular_adventurer.png')&&scene.includes('常連の冒険者'));
 });
 test('every icon used by the screen exists and renders as hidden-from-readers SVG',()=>{
   const html=fs.readFileSync('index.html','utf8');const names=[...html.matchAll(/data-icon="([a-zA-Z]+)"/g)].map(m=>m[1]);

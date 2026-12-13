@@ -11,7 +11,18 @@ const CAST = {
   lord: { get name() { return lordName(); }, side: "left", faces: ["normal", "happy", "determined", "surprised", "troubled"] },
   secretary: { name: SECRETARY_NAME, side: "right", faces: ["normal", "smile", "explain", "worried", "surprised", "proud"] },
   slime: { name: SLIME_NAME, side: "right", faces: ["normal", "happy", "surprised"] },
+  // ゲームの中で出会う人たち（右側に立つ）
+  soul_merchant: { name: "魂の商人", side: "right", faces: ["normal"] },
+  bank_officer: { name: "魔界銀行の係員", side: "right", faces: ["normal"] },
+  hero_captain: { name: "討伐隊長", side: "right", faces: ["normal"] },
+  regular_adventurer: { name: "常連の冒険者", side: "right", faces: ["normal"] },
 };
+// art フォルダにある立ち絵（ここにある名前は最初に読む。ない名前は候補を順にためす）。絵を足したら、ここにも足す
+const ART_FILES = new Set([
+  "lord_normal", "lord_happy", "lord_determined", "lord_surprised", "lord_troubled",
+  "secretary_normal", "secretary_smile", "secretary_explain", "secretary_worried", "secretary_surprised", "secretary_proud",
+  "soul_merchant_normal", "bank_officer_normal", "hero_captain_normal", "regular_adventurer",
+].map((name) => `art/${name}.png`));
 // 主人公は称号で姿が変わる（はぐれ魔族・ダンジョンの主 → 1、魔物の親分・魔将 → 2、魔王候補・魔王 → 3）
 function lordStage() { const rank = state.lord?.rank || 0; return rank >= 4 ? 3 : rank >= 2 ? 2 : 1; }
 function artCandidates(who, face) {
@@ -23,7 +34,9 @@ function artCandidates(who, face) {
   } else {
     add(`${who}_${face}`); if (face !== "normal") add(`${who}_normal`); add(who);
   }
-  return [...new Set(files)];
+  // あるとわかっている絵を先に（読めない候補を何度もためさない）
+  const list = [...new Set(files)];
+  return [...list.filter((f) => ART_FILES.has(f)), ...list.filter((f) => !ART_FILES.has(f))];
 }
 // 仮の立ち絵（画像がないとき）
 const FALLBACK_ART = {
@@ -79,7 +92,9 @@ function storyStageHTML(script, index, act = PROLOGUE_ACT, chapter = "") {
   const line = script[index], total = script.length, speaker = line.who ? CAST[line.who] : null;
   const seen = script.slice(0, index + 1);
   const last = (who) => [...seen].reverse().find((l) => l.who === who);
-  const actors = ["lord", "secretary"].filter((who) => last(who)).map((who) => {
+  // 左と右に、それぞれいちばん最後に話した人が立つ（右は秘書や、ゲームで出会う人たち）
+  const lastOnSide = (side) => [...seen].reverse().find((l) => l.who && CAST[l.who].side === side)?.who;
+  const actors = ["left", "right"].map(lastOnSide).filter(Boolean).map((who) => {
     const face = last(who).face || "normal";
     return `<div class="storyActor side-${CAST[who].side} ${line.who === who ? "speaking" : "listening"}">${portraitHTML(who, face, "storyArt")}</div>`;
   }).join("");
@@ -122,6 +137,7 @@ const TALKS = [
   // はじめての成功：ここでヴェルがミルカを信じ、はじめて名前で呼ぶ（全画面の場面）
   { id: "firstGuests", scene: "第1話　はじめての成功", when: (s) => s.turn > 1 && s.dungeons.some((d) => d.opened && d.last.visitors > 0), lines: [
     { text: "はじめてのダンジョンに、人間の冒険者たちがやって来た。" },
+    { who: "regular_adventurer", face: "normal", text: "ふう、楽しかった！ このダンジョンのこと、手帳に書いておこう。友だちにも教えてあげよう！" },
     { who: "secretary", face: "proud", text: `${LORD_NAME}さま、見ましたか！ 冒険者が来てくれました。作戦、成功です！` },
     { who: "lord", face: "surprised", text: "……本当に、人間のほうから来た。" },
     { who: "lord", face: "happy", text: "帰っていく人間たち、楽しそうな顔をしていたな。" },
@@ -132,6 +148,27 @@ const TALKS = [
     { who: "secretary", face: "proud", text: `はい！ どこまでもお供します、${LORD_NAME}さま！` },
     { text: "こうして、はぐれ魔族と計算好きの秘書の、ダンジョン経営がはじまった。" },
     { who: "secretary", face: "explain", text: "倒れた冒険者は魂に、生きて帰った冒険者は落とし物を残します。魂は「魂の両替所」で売ってお金にするか、取り込んで魔力にしましょう。" },
+  ] },
+  // 魂がたまったら、魂の商人があいさつに来る
+  { id: "merchant", when: (s) => s.talksSeen.includes("firstGuests") && s.soulLots.some((lot) => lot.count > 0), lines: [
+    { who: "soul_merchant", face: "normal", text: "ひっひっひ……。魂を手に入れたようじゃな。わしは魂の商人。「魂の両替所」で買い取っておるよ。" },
+    { who: "soul_merchant", face: "normal", text: "ねだんは月ごとに変わる。銀・金・虹の魂は、高く買うぞい。" },
+    { who: "secretary", face: "explain", text: `値段の高い月をねらって売るのがコツです。売らずに取り込めば、${LORD_NAME}さまの魔力になりますよ。` },
+    { who: "lord", face: "determined", text: "売るか、取り込むか……。よく考えて決めよう。" },
+  ] },
+  // 討伐隊がせめてきたとき
+  { id: "raid", when: (s) => s.dungeons.some((d) => d.last.raidLoss > 0), lines: [
+    { who: "hero_captain", face: "normal", text: "魔物のすみかはここか！ 人々をおびやかすダンジョンは、討伐隊がゆるさん！" },
+    { who: "lord", face: "surprised", text: "くっ……人間の討伐隊か！" },
+    { who: "secretary", face: "worried", text: "冒険者を倒しすぎると、街に目をつけられて討伐隊が来ます。ボスがけがをすると、しばらくお休みです……。" },
+    { who: "secretary", face: "explain", text: "「活かさず殺さず」を思い出してください。倒しすぎず、満足して帰ってもらうのが いちばんです。" },
+  ] },
+  // はじめて「あと払い」になったとき
+  { id: "bank", when: (s) => s.debt > 0, lines: [
+    { who: "bank_officer", face: "normal", text: "魔界銀行です。お支払いが足りなかったので、今月は「あと払い」にしておきました。" },
+    { who: "bank_officer", face: "normal", text: "あと払いが40魔貨になると、経営破綻です。お気をつけて。" },
+    { who: "lord", face: "troubled", text: "……借金か。いやな響きだ。" },
+    { who: "secretary", face: "worried", text: "魂を売るか、落とし物のお金で返しましょう。お金が入ると、先にあと払いへ回ります。" },
   ] },
   // 少し慣れたら、しかけを教える
   { id: "tricks", when: (s) => s.turn >= 3 && s.talksSeen.includes("firstGuests") && s.dungeons.some((d) => d.opened), lines: [

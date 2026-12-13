@@ -76,7 +76,7 @@ node playtest.cjs
 | `ui-icons.js` | 操作画面のアイコン（インラインSVG、`data-icon`） |
 | `management.js` | 月次処理、魂市場、収支、詳細画面、状態検証 |
 | `experience.js` | タイトルとセーブえらび、イベント、称号アップ・エンディング、採点、効果音 |
-| `story-view.js` | はじまりの物語（立ち絵の会話）と秘書の案内。立ち絵は `art/` の画像（`lord1_normal.png`、`secretary_smile.png` など）。ないときは仮の絵 |
+| `story-view.js` | はじまりの物語（立ち絵の会話）と秘書の案内。立ち絵は `art/` の画像（`lord_normal.png`、`secretary_smile.png`、`soul_merchant_normal.png` など。一覧は `ART_FILES`）。ないときは仮の絵 |
 | `patrol-core.js` | 巡回観察：記録した足取りを部屋図と時間の流れに直す（DOMなし） |
 | `patrol-view.js` | 巡回観察の描画と再生画面 |
 | `rooms-view.js` | ダンジョンの中を作る画面（方眼紙に入口・通路・部屋を掘る） |
