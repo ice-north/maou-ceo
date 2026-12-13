@@ -58,31 +58,50 @@ function portraitHTML(who, face, klass) {
   return `<img class="${klass}" data-who="${who}" src="${list[0]}" data-next="${list.slice(1).join("|")}" onerror="artFail(this)" alt="${CAST[who].name}" draggable="false">`;
 }
 
-// はじめの物語。who がないのはナレーション
-const PROLOGUE_SCRIPT = [
-  { text: "魔王が討たれて90年余りが過ぎた。" },
-  { text: "世界からは闇が消え、人々は平和を<ruby>謳歌<rt>おうか</rt></ruby>していた。" },
-  { text: "けれど平和が長すぎて、人々は刺激のない毎日に、少しずつ退屈しはじめている。" },
-  { who: "lord", face: "troubled", text: "……はらへった。魂がほしい。でも、おれはまだ弱い、ただの魔族だ。" },
-  { who: "secretary", face: "surprised", text: "あっ、そこの魔族さん！ もしかして、おなかがすいてますか？" },
-  { who: "lord", face: "surprised", text: `……なんだ、おまえは。おれは${LORD_NAME}。ただの はぐれ魔族だぞ。` },
-  { who: "secretary", face: "smile", text: `わたしは${SECRETARY_NAME}。わたしも弱い魔族で、戦いはからっきしです。でも、計算と帳簿なら だれにも負けません！` },
-  { who: "secretary", face: "worried", text: "ずっと考えていた作戦があるんです。でも、わたし一人では始められなくて……。" },
-  { who: "secretary", face: "explain", text: "この世界の魔族や魔物は、人間の魂を取り込んで強くなります。でも、道ばたでおそうのは古いやり方です。" },
-  { who: "secretary", face: "proud", text: "これからは「ダンジョン経営」の時代！ 人間のほうから来てもらうんです。" },
-  { who: "lord", face: "happy", text: "人間が自分から来るのか！ それはいい。" },
-  { who: "secretary", face: "explain", text: "ただし、倒しすぎはダメ。こわがって、だれも来なくなります。帰しすぎても魂は集まりません。" },
-  { who: "secretary", face: "smile", text: "「活かさず殺さず」。楽しませて、口コミで客を呼ぶのがコツです！" },
-  { who: "secretary", face: "explain", text: "集めた魂は「売る」とお金に、「取り込む」とあなたの魔力になります。魔力が大きくなると、強い仲間も来てくれますよ。" },
-  { who: "secretary", face: "explain", text: `${LORD_NAME}さんは魔物たちをまとめる「社長」、わたしはお金と計画の「秘書」。二人で組みませんか？` },
-  { who: "lord", face: "surprised", text: "……なんで、おれなんだ？ 弱い はぐれ魔族なら、ほかにもいくらでもいるだろう。" },
-  { who: "secretary", face: "worried", text: "それは……まだ、ひみつです。" },
-  { text: `${SECRETARY_NAME}は一瞬だけ、${LORD_NAME}の胸のあたりを じっと見つめた。` },
-  { who: "secretary", face: "smile", text: "でも、まちがっていない自信はあります。わたし、計算はまちがえませんから！" },
-  { who: "lord", face: "troubled", text: "……ふん。まだ、おまえを信用したわけじゃない。" },
-  { who: "lord", face: "determined", text: "だが、はらがへっているのは本当だ。ためしに、その作戦にのってやる。うまくいかなかったら、そこまでだぞ。" },
-  { who: "secretary", face: "proud", text: `はい、${LORD_NAME}さま！ まずは一つ、ダンジョンを成功させてみせます！` },
-];
+// 台本（story-text.js の STORY_TEXT）を読む。まちがった行は飛ばして STORY_ERRORS に残す（ゲームは止めない）
+const FACE_WORDS = { "ふつう": ["normal"], "えがお": ["happy", "smile"], "けつい": ["determined"], "おどろき": ["surprised"], "こまり": ["troubled"], "せつめい": ["explain"], "しんぱい": ["worried"], "とくい": ["proud"] };
+const STORY_ERRORS = [];
+function storyRuby(text) {
+  return text.replace(/｜([^｜《》]+)《([^》]+)》/g, "<ruby>$1<rt>$2</rt></ruby>").replace(/([一-龠々〆ヵヶ]+)《([^》]+)》/g, "<ruby>$1<rt>$2</rt></ruby>");
+}
+function parseStory(source, errors = STORY_ERRORS) {
+  const scenes = {}, speakers = {};
+  for (const [who, c] of Object.entries(CAST)) speakers[who === "lord" ? LORD_NAME : c.name] = who;
+  let current = null;
+  source.split(/\r?\n/).forEach((raw, i) => {
+    const line = raw.trim(), at = `台本 ${i + 1}行目`;
+    if (!line || line.startsWith("※") || line.startsWith("//")) return;
+    if (/^[＃#]/.test(line)) {
+      const m = line.slice(1).trim().match(/^([A-Za-z]\w*)[\s　]*(.*)$/);
+      if (!m) { errors.push(`${at}：＃のあとに場面の名前（英字）がありません`); current = null; return; }
+      const scene = { title: m[2].split("※")[0].trim(), lines: [] };
+      if (scenes[m[1]]) errors.push(`${at}：場面「${m[1]}」が2回あります（あとの方は使いません）`); else scenes[m[1]] = scene;
+      current = scene;
+      return;
+    }
+    if (!current) { errors.push(`${at}：＃の行より前に せりふがあります`); return; }
+    const m = line.match(/^([^：:（(]+)(?:[（(]([^）)]*)[）)])?[：:](.+)$/);
+    if (!m) { errors.push(`${at}：「名前：せりふ」の形になっていません`); return; }
+    const name = m[1].trim(), faceWord = (m[2] || "ふつう").trim(), text = storyRuby(m[3].trim());
+    if (name === "ナレーション") { current.lines.push({ text }); return; }
+    const who = speakers[name];
+    if (!who) { errors.push(`${at}：「${name}」という人はいません（${Object.keys(speakers).join("・")}・ナレーション）`); return; }
+    const face = (FACE_WORDS[faceWord] || []).find((f) => CAST[who].faces.includes(f));
+    if (!face) { errors.push(`${at}：${name}に「${faceWord}」の表情はありません`); return; }
+    current.lines.push({ who, face, text });
+  });
+  return scenes;
+}
+const STORY = parseStory(typeof STORY_TEXT === "string" ? STORY_TEXT : "");
+// 場面のせりふ。台本にない・空っぽなら、止まらないように1行だけ出す
+function storyLines(id) {
+  const scene = STORY[id];
+  if (scene && scene.lines.length) return scene.lines;
+  if (!STORY_ERRORS.some((e) => e.includes(`「${id}」`))) STORY_ERRORS.push(`場面「${id}」が台本にありません`);
+  return [{ text: "……" }];
+}
+// はじめの物語（台本の prologue）。who がないのはナレーション
+const PROLOGUE_SCRIPT = storyLines("prologue");
 let prologueLine = 0;
 
 // 全画面の会話（はじまりの物語・物語の場面）。背景はタイトルと同じ夜の風景
@@ -137,68 +156,20 @@ function prologueHTML() {
 // チュートリアルの会話。上から順に、条件がそろって まだ見ていないものを1つ出す（見たら state.talksSeen に残す）
 function readyToOpen(d) { return !d.opened && typeof openChecklist === "function" && openChecklist(d).every((c) => c.ok); }
 const TALKS = [
-  { id: "build", when: (s) => !s.dungeons.length, lines: [
-    { who: "secretary", face: "explain", text: `${LORD_NAME}さま、まずはダンジョンを作りましょう！ 下の「建設」を押してください。` },
-    { who: "secretary", face: "smile", text: "① 作り方 → ② 大きさ → ③ 地図で場所、の順にえらびます。はじめは安い「穴を掘る」か「廃墟を使う」がおすすめです。" },
-  ] },
-  { id: "built", when: (s) => s.dungeons.length > 0, lines: [
-    { who: "secretary", face: "proud", text: `やりましたね、${LORD_NAME}さま！ ダンジョンができました！ でも中はまだ真っ黒です。` },
-    { who: "secretary", face: "explain", text: "入口からボスの部屋と宝箱まで、道を掘りましょう。はじめは「一本道のおてほん」を置くと楽ですよ。" },
-    { who: "slime", face: "normal", text: `ぷるぷる……ボスの${SLIME_NAME}です。がんばって守ります……。` },
-    { who: "lord", face: "happy", text: "たのんだぞ、ポヨン。" },
-  ] },
-  { id: "rooms", when: (s) => s.dungeons.some((d) => CompanyCore.roomStats(d).ok), lines: [
-    { who: "secretary", face: "smile", text: "道がつながりました！ 次は魔物と宝箱です。" },
-    { who: "secretary", face: "explain", text: "ダンジョンをえらんで、魔物を置き、宝箱に宝を入れましょう。宝が入っていないと、冒険者は来てくれません。" },
-    { who: "secretary", face: "smile", text: "ひとつ、ひみつのコツを。ボスの部屋の手前に「回復の泉」を置くと、ダンジョンの評価がぐんと上がりますよ。置いたら「さっきの形とくらべると」で、よくなったか見てくださいね。" },
-  ] },
-  { id: "open", when: (s) => s.dungeons.some(readyToOpen), lines: [
-    { who: "secretary", face: "proud", text: "準備ができました！ 「公開する」を押すと、来月から冒険者がやって来ます。" },
-    { who: "secretary", face: "explain", text: "公開したら、右上の「１か月進める」で時間を進めましょう。" },
-  ] },
+  { id: "build", when: (s) => !s.dungeons.length, get lines() { return storyLines("build"); } },
+  { id: "built", when: (s) => s.dungeons.length > 0, get lines() { return storyLines("built"); } },
+  { id: "rooms", when: (s) => s.dungeons.some((d) => CompanyCore.roomStats(d).ok), get lines() { return storyLines("rooms"); } },
+  { id: "open", when: (s) => s.dungeons.some(readyToOpen), get lines() { return storyLines("open"); } },
   // はじめての成功：ここでヴェルがミルカを信じ、はじめて名前で呼ぶ（全画面の場面）
-  { id: "firstGuests", scene: "第1話　はじめての成功", when: (s) => s.turn > 1 && s.dungeons.some((d) => d.opened && d.last.visitors > 0), lines: [
-    { text: "はじめてのダンジョンに、人間の冒険者たちがやって来た。" },
-    { who: "regular_adventurer", face: "normal", text: "ふう、楽しかった！ このダンジョンのこと、手帳に書いておこう。友だちにも教えてあげよう！" },
-    { who: "secretary", face: "proud", text: `${LORD_NAME}さま、見ましたか！ 冒険者が来てくれました。作戦、成功です！` },
-    { who: "lord", face: "surprised", text: "……本当に、人間のほうから来た。" },
-    { who: "lord", face: "happy", text: "帰っていく人間たち、楽しそうな顔をしていたな。" },
-    { who: "secretary", face: "smile", text: "「活かさず殺さず」です。楽しんだ冒険者は うわさを広めて、また仲間をつれて来てくれます。" },
-    { who: "lord", face: "troubled", text: "……正直に言う。半分は、うそっぱちだと思っていた。" },
-    { who: "lord", face: "determined", text: `だが、おまえの計算は本物だ。これからも たのむぞ、${SECRETARY_NAME}。` },
-    { who: "secretary", face: "surprised", text: "……！ いま、はじめて名前で呼んでくれましたね。" },
-    { who: "secretary", face: "proud", text: `はい！ どこまでもお供します、${LORD_NAME}さま！` },
-    { text: "こうして、はぐれ魔族と計算好きの秘書の、ダンジョン経営がはじまった。" },
-    { who: "secretary", face: "explain", text: "倒れた冒険者は魂に、生きて帰った冒険者は落とし物を残します。魂は「魂の両替所」で売ってお金にするか、取り込んで魔力にしましょう。" },
-  ] },
+  { id: "firstGuests", scene: true, when: (s) => s.turn > 1 && s.dungeons.some((d) => d.opened && d.last.visitors > 0), get lines() { return storyLines("firstGuests"); } },
   // 魂がたまったら、魂の商人があいさつに来る
-  { id: "merchant", when: (s) => s.talksSeen.includes("firstGuests") && s.soulLots.some((lot) => lot.count > 0), lines: [
-    { who: "soul_merchant", face: "normal", text: "ひっひっひ……。魂を手に入れたようじゃな。わしは魂の商人。「魂の両替所」で買い取っておるよ。" },
-    { who: "soul_merchant", face: "normal", text: "ねだんは月ごとに変わる。銀・金・虹の魂は、高く買うぞい。" },
-    { who: "secretary", face: "explain", text: `値段の高い月をねらって売るのがコツです。売らずに取り込めば、${LORD_NAME}さまの魔力になりますよ。` },
-    { who: "lord", face: "determined", text: "売るか、取り込むか……。よく考えて決めよう。" },
-  ] },
+  { id: "merchant", when: (s) => s.talksSeen.includes("firstGuests") && s.soulLots.some((lot) => lot.count > 0), get lines() { return storyLines("merchant"); } },
   // 討伐隊がせめてきたとき
-  { id: "raid", when: (s) => s.dungeons.some((d) => d.last.raidLoss > 0), lines: [
-    { who: "hero_captain", face: "normal", text: "魔物のすみかはここか！ 人々をおびやかすダンジョンは、討伐隊がゆるさん！" },
-    { who: "lord", face: "surprised", text: "くっ……人間の討伐隊か！" },
-    { who: "secretary", face: "worried", text: "冒険者を倒しすぎると、街に目をつけられて討伐隊が来ます。ボスがけがをすると、しばらくお休みです……。" },
-    { who: "secretary", face: "explain", text: "「活かさず殺さず」を思い出してください。倒しすぎず、満足して帰ってもらうのが いちばんです。" },
-  ] },
+  { id: "raid", when: (s) => s.dungeons.some((d) => d.last.raidLoss > 0), get lines() { return storyLines("raid"); } },
   // はじめて「あと払い」になったとき
-  { id: "bank", when: (s) => s.debt > 0, lines: [
-    { who: "bank_officer", face: "normal", text: "魔界銀行です。お支払いが足りなかったので、今月は「あと払い」にしておきました。" },
-    { who: "bank_officer", face: "normal", text: "あと払いが40魔貨になると、経営破綻です。お気をつけて。" },
-    { who: "lord", face: "troubled", text: "……借金か。いやな響きだ。" },
-    { who: "secretary", face: "worried", text: "魂を売るか、落とし物のお金で返しましょう。お金が入ると、先にあと払いへ回ります。" },
-  ] },
+  { id: "bank", when: (s) => s.debt > 0, get lines() { return storyLines("bank"); } },
   // 少し慣れたら、しかけを教える
-  { id: "tricks", when: (s) => s.turn >= 3 && s.talksSeen.includes("firstGuests") && s.dungeons.some((d) => d.opened), lines: [
-    { who: "secretary", face: "explain", text: `${LORD_NAME}さま、ダンジョンには「しかけ」も作れます。` },
-    { who: "secretary", face: "smile", text: "隠し扉の奥に宝をかくすと、探検ずきが大よろこび。鍵の扉の先にボスを置けば、冒険者は鍵をさがして歩き回ります。" },
-    { who: "secretary", face: "worried", text: "落とし穴は入口まで もどしてしまうので、置きすぎるとストレスで帰っちゃいます。見張りの魔物は、まわりを見回って戦ってくれますよ。" },
-    { who: "lord", face: "determined", text: "なるほど。冒険者の歩き方を、こちらで決められるわけだな。" },
-  ] },
+  { id: "tricks", when: (s) => s.turn >= 3 && s.talksSeen.includes("firstGuests") && s.dungeons.some((d) => d.opened), get lines() { return storyLines("tricks"); } },
 ];
 let talkLine = 0;
 function pendingTalk() {
@@ -234,7 +205,7 @@ function renderTalk() {
   layer.hidden = false;
   layer.classList.toggle("talkScene", Boolean(talk.scene));
   if (talk.scene) {
-    showStage(layer, storyStageHTML(talk.lines, Math.min(talkLine, talk.lines.length - 1), { attr: "data-talk", next: "next", back: "back", done: "skip", doneLabel: "経営をつづける" }, talk.scene));
+    showStage(layer, storyStageHTML(talk.lines, Math.min(talkLine, talk.lines.length - 1), { attr: "data-talk", next: "next", back: "back", done: "skip", doneLabel: "経営をつづける" }, STORY[talk.id]?.title || ""));
     return;
   }
   const line = talk.lines[Math.min(talkLine, talk.lines.length - 1)], speaker = CAST[line.who];

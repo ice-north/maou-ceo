@@ -13,14 +13,27 @@ const patrolView = fs.readFileSync('patrol-view.js','utf8');
 const icons = fs.readFileSync('ui-icons.js','utf8');
 const roomsView = fs.readFileSync('rooms-view.js','utf8');
 const worldGen = fs.readFileSync('world-gen.js','utf8');
+const storyText = fs.readFileSync('story-text.js','utf8');
 const storyView = fs.readFileSync('story-view.js','utf8');
 const storage = new Map();
 const context = vm.createContext({console,storage,localStorage:{getItem:k=>storage.get(k) || null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});
-vm.runInContext([core,storageSource,sim,ui,icons,worldGen,game,experience,storyView,patrolCore,patrolView,roomsView,management].join('\n'),context);
+vm.runInContext([core,storageSource,sim,ui,icons,worldGen,game,experience,storyText,storyView,patrolCore,patrolView,roomsView,management].join('\n'),context);
 const run = code => vm.runInContext(code,context);
 run(`render=()=>{}; function reset(){state=initialState(4);prepareCompany();} function fixture(id='d1'){const boss={id:'person-'+(state.nextId++),name:'boss',race:'鬼族',level:1,xp:0,injury:0,absence:0,wage:1};state.people.push(boss);const d=newDungeon({id,name:id,x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,investedMaterials:100,garrison:{'slime:lv1':22},bossId:boss.id,chest:{...CompanyCore.emptyChest(),coins:20},operatingMonths:3,opened:true,awareness:70,rooms:CompanyCore.defaultRooms()});d.bossState=boss;return d;} reset(); function souls(c){state.soulLots=CompanyCore.soulTypes.map(t=>({id:t.id,quality:t.quality,count:c[t.id]||0}));state.saleDraft={};syncSouls();}`);
 const results=[];
 function test(name,fn){fn();results.push(name);}
+test('the story script file parses without mistakes and covers every scene',()=>{
+  const errors=JSON.parse(run('JSON.stringify(STORY_ERRORS)'));assert.equal(errors.length,0,'台本のまちがい:\n'+errors.join('\n'));
+  assert.ok(run(`['prologue',...TALKS.map(t=>t.id)].every(id=>STORY[id]&&STORY[id].lines.length>0)`));
+  assert.equal(run('PROLOGUE_SCRIPT===STORY.prologue.lines'),true);
+  assert.equal(run(`STORY.firstGuests.title`),'第1話　はじめての成功');
+  run(`globalThis.tmErr=[];globalThis.tmStory=parseStory('せりふ：まえ\\n＃demo　見出し　※メモ\\n※メモの行\\nミルカ（えがお）：謳歌《おうか》する\\nヴェル：やあ\\nナレーション：夜だ\\nだれか：こんにちは\\nミルカ（ねむい）：ふあ\\nまちがい\\n＃demo\\n',tmErr);`);
+  assert.equal(run('tmStory.demo.title'),'見出し');
+  assert.deepEqual(JSON.parse(run('JSON.stringify(tmStory.demo.lines)')),[{who:'secretary',face:'smile',text:'<ruby>謳歌<rt>おうか</rt></ruby>する'},{who:'lord',face:'normal',text:'やあ'},{text:'夜だ'}]);
+  const errs=run('tmErr.slice()');assert.equal(errs.length,5);
+  assert.ok(errs[0].startsWith('台本 1行目')&&errs.some(e=>e.includes('7行目')&&e.includes('だれか'))&&errs.some(e=>e.includes('ねむい'))&&errs.some(e=>e.includes('9行目'))&&errs.some(e=>e.includes('2回')));
+  assert.equal(run('STORY_ERRORS.length'),0,'a sample parse does not touch the real error list');
+});
 test('invalid save leaves live state untouched',()=>{
   run(`reset();globalThis.originalState=state;localStorage.setItem(SAVE_KEY+'-manual',JSON.stringify({version:1,state:{dungeons:[],map:{lands:[]}}}));`);
   assert.equal(run('loadCompany(true)'),false);assert.equal(run('state===originalState'),true);
