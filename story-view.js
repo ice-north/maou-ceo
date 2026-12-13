@@ -47,12 +47,13 @@ function portraitHTML(who, face, klass) {
 
 // はじめの物語。who がないのはナレーション
 const PROLOGUE_SCRIPT = [
-  { text: "先代の魔王が討たれて、世界は平和になった。" },
-  { text: "けれど人々は、刺激のない毎日に、少しずつうんざりしている。" },
+  { text: "魔王が討たれて90年余りが過ぎた。" },
+  { text: "世界からは闇が消え、人々は平和を<ruby>謳歌<rt>おうか</rt></ruby>していた。" },
+  { text: "けれど平和が長すぎて、人々は刺激のない毎日に、少しずつ退屈しはじめている。" },
   { who: "lord", face: "troubled", text: "……はらへった。魂がほしい。でも、おれはまだ弱い、ただ一匹の魔物だ。" },
   { who: "secretary", face: "surprised", text: "あっ、いたいた！ あなたが、うわさの「魔王のたまご」さまですね？" },
   { who: "lord", face: "surprised", text: `魔王の……たまご？ おれは${LORD_NAME}。ただの はぐれ魔物だぞ。` },
-  { who: "secretary", face: "smile", text: `${LORD_NAME}さま、はじめまして！ わたし、秘書の${SECRETARY_NAME}です。先代の魔王さまにお仕えしていました。` },
+  { who: "secretary", face: "smile", text: `${LORD_NAME}さま、はじめまして！ わたし、秘書の${SECRETARY_NAME}です。90年前まで、先代の魔王さまにお仕えしていました。` },
   { who: "secretary", face: "explain", text: "この世界の魔物は、人間の魂を取り込んで強くなります。でも、道ばたでおそうのは古いやり方です。" },
   { who: "secretary", face: "proud", text: "これからは「ダンジョン経営」の時代！ 人間のほうから来てもらうんです。" },
   { who: "lord", face: "happy", text: "人間が自分から来るのか！ それはいい。" },

@@ -41,7 +41,7 @@
 .storyBox { position: absolute; left: 50%; bottom: clamp(10px, 3vh, 28px); transform: translateX(-50%); width: min(920px, 94vw); min-height: 128px; padding: 22px 22px 12px; border-radius: 16px; background: rgba(16, 8, 32, .9); border: 3px solid #c9a24a; box-shadow: 0 0 0 2px #3a1a04, 0 10px 30px rgba(0, 0, 0, .6); cursor: pointer; }
 .storyBox p { margin: 0 0 8px; font-size: clamp(16px, 2vw, 21px); line-height: 1.7; font-weight: 700; }
 .storyBox.narration { text-align: center; background: rgba(8, 4, 18, .82); border-color: #6a5a8a; }
-.storyBox.narration p { font-style: italic; color: #e4dcff; }
+.storyBox.narration p { color: #e4dcff; letter-spacing: .06em; }
 .storyName { position: absolute; top: -18px; padding: 4px 18px; border-radius: 10px; font-size: 17px; font-weight: 900; color: #3a1a04; background: linear-gradient(180deg, #fff1a8, #ffc93c); border: 2px solid #6b2c08; }
 .storyName.side-left { left: 18px; }
 .storyName.side-right { right: 18px; }
