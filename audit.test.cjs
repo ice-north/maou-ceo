@@ -371,6 +371,10 @@ test('the secretary explains each first step once, in order, and seen talks are 
   run(`state.turn=2;state.dungeons[0].last.visitors=3;`);assert.equal(run('pendingTalk().id'),'firstGuests');
   run('persistCompany(true)');assert.equal(run('loadCompany(true)'),true);assert.deepEqual(JSON.parse(run('JSON.stringify(state.talksSeen)')),['build','built','rooms','open']);
   assert.ok(run('TALKS.every(t=>/^[A-Za-z]{1,24}$/.test(t.id))'));
+  assert.ok(run(`TALKS.find(t=>t.id==='firstGuests').scene`),'the first success is a full story scene');
+  assert.ok(run(`storyStageHTML(TALKS.find(t=>t.id==='firstGuests').lines,0,{attr:'data-talk',next:'next',back:'back',done:'skip',doneLabel:'x'},'第1話')`).includes('data-talk="next"'));
+  assert.ok(!run(`PROLOGUE_SCRIPT.some(l=>l.who==='lord'&&l.text.includes(SECRETARY_NAME))`),'Vel does not call Milka by name until he trusts her');
+  assert.ok(run(`TALKS.find(t=>t.id==='firstGuests').lines.some(l=>l.who==='lord'&&l.text.includes(SECRETARY_NAME))`));
   run(`reset();`);assert.equal(run('pendingTalk()'),null,'no talk before the prologue');
 });
 test('every icon used by the screen exists and renders as hidden-from-readers SVG',()=>{

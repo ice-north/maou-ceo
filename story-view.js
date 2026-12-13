@@ -66,30 +66,35 @@ const PROLOGUE_SCRIPT = [
   { who: "secretary", face: "worried", text: "それは……まだ、ひみつです。" },
   { text: `${SECRETARY_NAME}は一瞬だけ、${LORD_NAME}の胸のあたりを じっと見つめた。` },
   { who: "secretary", face: "smile", text: "でも、まちがっていない自信はあります。わたし、計算はまちがえませんから！" },
-  { who: "lord", face: "determined", text: `……おもしろい。${SECRETARY_NAME}、おまえを秘書にする。ダンジョンを作って、次の時代の魔王になってやる！` },
-  { who: "secretary", face: "proud", text: `はい、${LORD_NAME}さま！ さっそく最初のダンジョンを作りましょう。` },
+  { who: "lord", face: "troubled", text: "……ふん。まだ、おまえを信用したわけじゃない。" },
+  { who: "lord", face: "determined", text: "だが、はらがへっているのは本当だ。ためしに、その作戦にのってやる。うまくいかなかったら、そこまでだぞ。" },
+  { who: "secretary", face: "proud", text: `はい、${LORD_NAME}さま！ まずは一つ、ダンジョンを成功させてみせます！` },
 ];
 let prologueLine = 0;
 
-// 会話の画面（プロローグ）。背景はタイトルと同じ夜の風景
-function storyStageHTML(line, index, total) {
-  const speaker = line.who ? CAST[line.who] : null;
-  const shown = new Set(PROLOGUE_SCRIPT.slice(0, index + 1).map((l) => l.who).filter(Boolean));
-  const last = (who) => [...PROLOGUE_SCRIPT.slice(0, index + 1)].reverse().find((l) => l.who === who);
-  const actors = ["lord", "secretary"].filter((who) => shown.has(who)).map((who) => {
+// 全画面の会話（はじまりの物語・物語の場面）。背景はタイトルと同じ夜の風景
+// act は押したときの属性：プロローグは data-experience、物語の場面は data-talk
+const PROLOGUE_ACT = { attr: "data-experience", next: "prologueNext", back: "prologueBack", done: "prologueDone", doneLabel: "ダンジョン経営をはじめる" };
+function storyStageHTML(script, index, act = PROLOGUE_ACT, chapter = "") {
+  const line = script[index], total = script.length, speaker = line.who ? CAST[line.who] : null;
+  const seen = script.slice(0, index + 1);
+  const last = (who) => [...seen].reverse().find((l) => l.who === who);
+  const actors = ["lord", "secretary"].filter((who) => last(who)).map((who) => {
     const face = last(who).face || "normal";
     return `<div class="storyActor side-${CAST[who].side} ${line.who === who ? "speaking" : "listening"}">${portraitHTML(who, face, "storyArt")}</div>`;
   }).join("");
+  const end = index === total - 1;
   return `<div class="storyStage">${titleSceneSVG()}<div class="storyShade"></div><div class="storyActors">${actors}</div>
-    <button class="storySkip" data-experience="prologueDone">スキップ</button>
-    <div class="storyBox ${speaker ? "" : "narration"}" data-experience="prologueNext">
+    ${chapter ? `<p class="storyChapter">${chapter}</p>` : ""}
+    <button class="storySkip" ${act.attr}="${act.done}">スキップ</button>
+    <div class="storyBox ${speaker ? "" : "narration"}" ${act.attr}="${end ? act.done : act.next}">
       ${speaker ? `<b class="storyName side-${speaker.side}">${speaker.name}</b>` : ""}
       <p>${line.text}</p>
-      <div class="storyNav"><span class="storyCount">${index + 1} / ${total}</span>${index ? '<button data-experience="prologueBack">もどる</button>' : ""}<button class="storyNext" data-experience="${index === total - 1 ? "prologueDone" : "prologueNext"}">${index === total - 1 ? "ダンジョン経営をはじめる" : "つぎへ ▶"}</button></div>
+      <div class="storyNav"><span class="storyCount">${index + 1} / ${total}</span>${index ? `<button ${act.attr}="${act.back}">もどる</button>` : ""}<button class="storyNext" ${act.attr}="${end ? act.done : act.next}">${end ? act.doneLabel : "つぎへ ▶"}</button></div>
     </div></div>`;
 }
 function prologueHTML() {
-  return storyStageHTML(PROLOGUE_SCRIPT[prologueLine], prologueLine, PROLOGUE_SCRIPT.length);
+  return storyStageHTML(PROLOGUE_SCRIPT, prologueLine);
 }
 
 // チュートリアルの会話。上から順に、条件がそろって まだ見ていないものを1つ出す（見たら state.talksSeen に残す）
@@ -113,10 +118,19 @@ const TALKS = [
     { who: "secretary", face: "proud", text: "準備ができました！ 「公開する」を押すと、来月から冒険者がやって来ます。" },
     { who: "secretary", face: "explain", text: "公開したら、右上の「１か月進める」で時間を進めましょう。" },
   ] },
-  { id: "firstGuests", when: (s) => s.turn > 1 && s.dungeons.some((d) => d.last.visitors > 0), lines: [
-    { who: "lord", face: "happy", text: "おお、人間が来たぞ！" },
-    { who: "secretary", face: "explain", text: "倒れた冒険者は魂になり、生きて帰った冒険者は落とし物を残していきます。" },
-    { who: "secretary", face: "smile", text: "魂は「魂の両替所」で売ってお金にするか、取り込んで魔力にしましょう。倒しすぎには気をつけて！" },
+  // はじめての成功：ここでヴェルがミルカを信じ、はじめて名前で呼ぶ（全画面の場面）
+  { id: "firstGuests", scene: "第1話　はじめての成功", when: (s) => s.turn > 1 && s.dungeons.some((d) => d.opened && d.last.visitors > 0), lines: [
+    { text: "はじめてのダンジョンに、人間の冒険者たちがやって来た。" },
+    { who: "secretary", face: "proud", text: `${LORD_NAME}さま、見ましたか！ 冒険者が来てくれました。作戦、成功です！` },
+    { who: "lord", face: "surprised", text: "……本当に、人間のほうから来た。" },
+    { who: "lord", face: "happy", text: "帰っていく人間たち、楽しそうな顔をしていたな。" },
+    { who: "secretary", face: "smile", text: "「活かさず殺さず」です。楽しんだ冒険者は うわさを広めて、また仲間をつれて来てくれます。" },
+    { who: "lord", face: "troubled", text: "……正直に言う。半分は、うそっぱちだと思っていた。" },
+    { who: "lord", face: "determined", text: `だが、おまえの計算は本物だ。これからも たのむぞ、${SECRETARY_NAME}。` },
+    { who: "secretary", face: "surprised", text: "……！ いま、はじめて名前で呼んでくれましたね。" },
+    { who: "secretary", face: "proud", text: `はい！ どこまでもお供します、${LORD_NAME}さま！` },
+    { text: "こうして、はぐれ魔族と計算好きの秘書の、ダンジョン経営がはじまった。" },
+    { who: "secretary", face: "explain", text: "倒れた冒険者は魂に、生きて帰った冒険者は落とし物を残します。魂は「魂の両替所」で売ってお金にするか、取り込んで魔力にしましょう。" },
   ] },
 ];
 let talkLine = 0;
@@ -142,13 +156,21 @@ function renderTalk() {
     layer.addEventListener("click", (e) => {
       const current = pendingTalk();
       if (!current) return;
-      if (e.target.closest("[data-talk=skip]") || talkLine >= current.lines.length - 1) { state.talksSeen.push(current.id); talkLine = 0; layer.hidden = true; render(); return; }
-      if (e.target.closest("[data-talk]")) { talkLine++; renderTalk(); }
+      const act = e.target.closest("[data-talk]")?.dataset.talk;
+      if (!act) return;
+      if (act === "back") { talkLine = Math.max(0, talkLine - 1); renderTalk(); return; }
+      if (act === "skip" || talkLine >= current.lines.length - 1) { state.talksSeen.push(current.id); talkLine = 0; layer.hidden = true; render(); return; }
+      talkLine++; renderTalk();
     });
   }
   if (layer.dataset.talk !== talk.id) { layer.dataset.talk = talk.id; talkLine = 0; }
-  const line = talk.lines[Math.min(talkLine, talk.lines.length - 1)], speaker = CAST[line.who];
   layer.hidden = false;
+  layer.classList.toggle("talkScene", Boolean(talk.scene));
+  if (talk.scene) {
+    layer.innerHTML = storyStageHTML(talk.lines, Math.min(talkLine, talk.lines.length - 1), { attr: "data-talk", next: "next", back: "back", done: "skip", doneLabel: "経営をつづける" }, talk.scene);
+    return;
+  }
+  const line = talk.lines[Math.min(talkLine, talk.lines.length - 1)], speaker = CAST[line.who];
   layer.innerHTML = `<div class="talkPanel side-${speaker.side}" data-talk="next"><div class="talkActor">${portraitHTML(line.who, line.face, "talkArt")}</div>
     <div class="talkText"><b>${speaker.name}</b><p>${line.text}</p><div class="talkNav"><button data-talk="skip" class="talkSkip">とじる</button><button data-talk="next" class="talkNext">${talkLine >= talk.lines.length - 1 ? "わかった" : "つぎへ ▶"}</button></div></div></div>`;
 }
