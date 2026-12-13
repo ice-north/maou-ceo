@@ -180,7 +180,7 @@
   };
   // 住みごこち（人が家を快適と感じるもの）：
   //   広い通路（2マス幅）は歩きやすくストレスが少なく、ワナを見ぬきやすく戦いでもよけやすい（easy）
-  //   せまい部屋（2×2に広がっていない部屋・たいまつ・宝箱のマス）は きゅうくつ・まがり角の多い細道は落ちつかない
+  //   せまい部屋（2×2に広がっていない部屋・たいまつ・宝箱のマス）は きゅうくつ・細道のまがり角は落ちつかず、見通しが悪い死角（blind：魔物の不意打ち）
   //   魔物の巣と見張りのまわり2マスは うるさい・泉とかざりのまわり2マスは やすらぐ
   const WIDE_REST=0.25,CRAMPED_STRESS=0.15,CORNER_STRESS=0.1,NOISE_STRESS=0.1,WATER_REST=0.2,DECOR_REST=0.1,NEAR_RANGE=2;
   const DARK_STRESS=0.3,LIT_REST=0.15,LIGHT_RANGE=3,NARROW_ENTRANCE_STRESS=6,ENTRANCE_COST=20,NARROW_ENTRANCE_VISITORS=0.9;
@@ -246,18 +246,34 @@
     const noisy=around(["lair","guard"]),water=around(["spring"]),decor=around(["decor"]);
     const thin=v=>!roomParts[v].room&&v!=="entrance";
     const corner=i=>{const x=i%GRID_W,l=x>0&&open(i-1),r=x+1<cols&&open(i+1),u=open(i-GRID_W),dn=open(i+GRID_W);return (l||r)&&(u||dn)&&[l,r,u,dn].filter(Boolean).length===2;};
-    const easy=Array(GRID_CELLS).fill(false),factors={wide:0,thin:0,cramped:0,corners:0,noisy:0,calm:0};
+    const easy=Array(GRID_CELLS).fill(false),blind=Array(GRID_CELLS).fill(false),factors={wide:0,thin:0,cramped:0,corners:0,noisy:0,calm:0};
     const stress=g.map((v,i)=>{
       if(!inside(i)||v==="")return null;
       if(v==="entrance")return 0;
       let s=roomParts[v].stress+(lit[i]?(roomParts[v].room?-LIT_REST:0):DARK_STRESS);
-      if(thin(v)){factors.thin++;if(block[i]){s-=WIDE_REST;easy[i]=true;factors.wide++;}else if(corner(i)){s+=CORNER_STRESS;factors.corners++;}}
+      if(thin(v)){factors.thin++;if(block[i]){s-=WIDE_REST;easy[i]=true;factors.wide++;}else if(corner(i)){s+=CORNER_STRESS;factors.corners++;blind[i]=true;}}
       else if(!block[i]&&["room","torch","treasure"].includes(v)){s+=CRAMPED_STRESS;factors.cramped++;}
       if(noisy[i]&&v!=="lair"&&v!=="guard"){s+=NOISE_STRESS;factors.noisy++;}
       if(water[i]&&v!=="spring"||decor[i]&&v!=="decor"){s-=(water[i]?WATER_REST:0)+(decor[i]?DECOR_REST:0);factors.calm++;}
       return Math.round(s*100)/100;
     });
-    return{stress,lit,easy,factors,entranceStress:d.entranceWide?0:NARROW_ENTRANCE_STRESS,visitorFactor:d.entranceWide?1:NARROW_ENTRANCE_VISITORS,joyFactor:dungeonKinds[d.kind]?.luxury?LUXURY_JOY:1};
+    return{stress,lit,easy,blind,factors,entranceStress:d.entranceWide?0:NARROW_ENTRANCE_STRESS,visitorFactor:d.entranceWide?1:NARROW_ENTRANCE_VISITORS,joyFactor:dungeonKinds[d.kind]?.luxury?LUXURY_JOY:1};
+  }
+  // むずかしさ（0〜100点）：せまい道・死角・暗さ・ワナ・魔物の多さ。むずかしいダンジョンには強い冒険者（Lv+1・+2）が来て、
+  //   いい魂（銀・金・虹）がとれやすい。そのかわり、こわがって来る人は少しへる（1段ごとに×0.93）
+  const DANGER_STEPS=[55,75],DANGER_VISITORS=0.07;
+  function roomDanger(d){
+    const st=roomStats(d),f=roomComfort(d).factors;
+    const parts=[
+      {id:"narrow",label:"せまい道",max:25,points:f.thin?Math.round((1-f.wide/f.thin)*25):0},
+      {id:"blind",label:"死角（まがり角）",max:20,points:Math.min(20,f.corners*2)},
+      {id:"dark",label:"暗さ",max:20,points:st.cells?Math.round(st.dark/st.cells*20):0},
+      {id:"traps",label:"ワナ・落とし穴",max:20,points:Math.min(20,(st.traps+st.pits)*4)},
+      {id:"monsters",label:"魔物の巣・見張り",max:15,points:Math.min(15,(st.lairs+st.guards)*3)},
+    ];
+    const score=parts.reduce((n,p)=>n+p.points,0),levelBonus=DANGER_STEPS.filter(v=>score>=v).length;
+    const label=score>=DANGER_STEPS[1]?"とてもむずかしい":score>=DANGER_STEPS[0]?"むずかしい":score>=35?"ふつう":"やさしい";
+    return{score,parts,levelBonus,label,visitorFactor:Math.round((1-DANGER_VISITORS*levelBonus)*100)/100};
   }
   // ボス前の回復ポイント：ボスまで SPRING_NEAR マス以内で、入口から見てボスより手前にある回復の泉
   const SPRING_NEAR=4;
@@ -390,5 +406,5 @@
     return true;
   }
 
-  return{levelCap,nextLevelCap,levelCaps,chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,simpleRooms,templates,SIMPLE_TEMPLATE_COST,BEGINNER_MONTHS,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,bossCare,SPRING_NEAR,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,placeRoom,undoRooms,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
+  return{levelCap,nextLevelCap,levelCaps,chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,simpleRooms,templates,SIMPLE_TEMPLATE_COST,BEGINNER_MONTHS,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,roomDanger,DANGER_STEPS,bossCare,SPRING_NEAR,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,placeRoom,undoRooms,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
 });

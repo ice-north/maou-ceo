@@ -81,13 +81,22 @@ function roomsComfortHTML(d, stats) {
   const rows = [
     [f.thin ? f.wide / f.thin >= 0.3 : false, "広い通路（2マス幅）", f.thin ? `${f.wide}/${f.thin}マス` : "―", "通路を2マス幅にすると歩きやすく、ワナや魔物もよけやすい"],
     [!f.cramped, "せまい部屋", `${f.cramped}マス`, "部屋は2×2より広くすると、きゅうくつでない"],
-    [f.corners <= 4, "まがり角の多い細道", `${f.corners}マス`, "まっすぐな道のほうが落ちつく"],
+    [f.corners <= 4, "死角（細道のまがり角）", `${f.corners}マス`, "見通しが悪く、物かげから魔物が不意打ちしてくる。広い通路やまっすぐな道は見通しがよい"],
     [stats.dark <= stats.cells * 0.3, "くらいマス", `${stats.dark}マス`, "たいまつで明るく"],
     [f.noisy <= 6, "うるさい所（魔物の近く）", `${f.noisy}マス`, "魔物の巣や見張りのまわり2マスは落ちつかない"],
     [f.calm > 0, "やすらぐ所（泉・かざりの近く）", `${f.calm}マス`, "回復の泉やかざりのまわりはほっとする"],
     [stats.benches + stats.decors + stats.signs > 0, "休けい所・かざり・道しるべ", `${stats.benches}・${stats.decors}・${stats.signs}`, "長い道に休けい所、分かれ道に道しるべ"],
   ];
   return `<div class="roomComfort"><small>住みごこちチェック</small><ul>${rows.map(([ok, label, value, hint]) => `<li class="${ok ? "good" : "warn"}" title="${hint}"><i>${ok ? "○" : "△"}</i><span>${label}</span><b>${value}</b></li>`).join("")}</ul><p class="hint">△の所を直すと、ストレスで帰る人がへります。「いごこち」で方眼紙の色を見よう。</p></div>`;
+}
+
+// むずかしさ：やさしい＝人がたくさん来て満足しやすい。むずかしい＝強い冒険者が来て、いい魂がとれやすい（来る人は少しへる）
+function roomsDangerHTML(d) {
+  const r = CompanyCore.roomDanger(d), next = CompanyCore.DANGER_STEPS.find((v) => v > r.score);
+  const effect = r.levelBonus ? `強い冒険者がLv+${r.levelBonus}で来て、銀・金・虹の魂がとれやすい。こわがって来る人は×${r.visitorFactor.toFixed(2)}。` : `${next - r.score}点でむずかしくなり、強い冒険者（Lv+1）が来るようになる。`;
+  return `<div class="roomDanger"><p><span>むずかしさ</span><b class="danger-${r.levelBonus}">${r.label}</b><small>${r.score}点</small></p>
+    <ul>${r.parts.map((p) => `<li><span>${p.label}</span><meter min="0" max="${p.max}" value="${p.points}"></meter><b>${p.points}/${p.max}</b></li>`).join("")}</ul>
+    <p class="hint">${effect}やさしくするとお客さんが満足しやすく、むずかしくすると強い冒険者を狩れる。どちらにするかは社長しだい。</p></div>`;
 }
 
 function roomsDungeon() { return roomsEditor && state.dungeons.find((d) => d.id === roomsEditor.id); }
@@ -398,6 +407,7 @@ function drawRoomsCanvas() {
       const r = Math.min(1, v / 0.7);
       ctx.fillStyle = `rgba(${Math.round(60 + 190 * r)},${Math.round(200 - 140 * r)},80,.45)`;
       ctx.fillRect((i % N) * z, Math.floor(i / N) * z, z, z);
+      if (comfort.blind[i] && z >= 10) { const cx = (i % N + 0.5) * z, cy = (Math.floor(i / N) + 0.5) * z, r2 = z * 0.22; ctx.fillStyle = "#ffd35a"; ctx.beginPath(); ctx.moveTo(cx, cy - r2); ctx.lineTo(cx + r2, cy + r2 * 0.8); ctx.lineTo(cx - r2, cy + r2 * 0.8); ctx.fill(); }
       if (comfort.easy[i] && z >= 10) { ctx.fillStyle = "rgba(255,255,255,.8)"; ctx.beginPath(); ctx.arc((i % N + 0.5) * z, (Math.floor(i / N) + 0.5) * z, Math.max(1.5, z * 0.08), 0, 7); ctx.fill(); }
     }
   }
@@ -454,7 +464,7 @@ function renderRoomsEditor() {
             <button data-rooms="undo">${uiIcon("undo")}元にもどす</button>
           </div>
           <div class="roomCanvasWrap"><canvas id="roomCanvas" tabindex="0" aria-label="ダンジョンの方眼紙（矢印でマスを選び、Enterで置く）"></canvas></div>
-          <p class="roomComfortLegend" hidden><span style="color:#3cc850">■落ちつく</span> <span style="color:#d0a050">■ふつう</span> <span style="color:#fa3c50">■ストレス大</span>　白い点＝広い通路（よけやすい）</p>
+          <p class="roomComfortLegend" hidden><span style="color:#3cc850">■落ちつく</span> <span style="color:#d0a050">■ふつう</span> <span style="color:#fa3c50">■ストレス大</span>　白い点＝広い通路（見通しがよい）　<span style="color:#ffd35a">▲</span>＝死角（不意打ち）</p>
           <p class="roomFlowLegend" hidden>赤いほど人がよく通る道。印は帰った所：<span style="color:${FLOW_COLORS.satisfied}">●満足</span> <span style="color:${FLOW_COLORS.pinch}">●ピンチ</span> <span style="color:${FLOW_COLORS.stressed}">●ストレス</span> <span style="color:${FLOW_COLORS.bored}">●ものたりない</span> <span style="color:${FLOW_COLORS.defeated}">●倒れた</span></p>
         </div>
         <div class="roomsSide"></div>
@@ -502,6 +512,7 @@ function renderRoomsEditor() {
     <p class="roomsAdvice ${advice.tone}">${advice.text}</p>
     ${roomsDeltaHTML(d)}
     ${ratingHTML}
+    ${stats.ok ? roomsDangerHTML(d) : ""}
     ${ready ? outcomeBarHTML(f.counts) : ""}
     ${ready ? roomsTypesHTML(f) : ""}
     ${stats.ok ? roomsComfortHTML(d, stats) : ""}

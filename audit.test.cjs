@@ -402,6 +402,12 @@ test('the editor shows the comfort checklist, and the patrol replay tells about 
   assert.ok(run('cfText').includes('道しるべ'),'everyone reads the sign at the entrance');
   assert.ok(run(`uiIcon('comfort')`).includes('<svg'));
 });
+test('a harder layout brings stronger adventurers, and the editor explains the choice',()=>{
+  run(`reset();state.dungeons=[fixture('dg1')];globalThis.dgD=state.dungeons[0];dgD.bossId=state.people[0].id;dgD.operatingMonths=6;prepareCompany();globalThis.dgEasy=adventurerLevel(dgD);{const dg=dgD.rooms;for(const c of [9+5*50,5+13*50,3+9*50,11+13*50])dg[c]='trap';dg[13+12*50]='guard';dg[10+14*50]='pit';}`);
+  assert.ok(run('CompanyCore.roomDanger(dgD).levelBonus')>=1);assert.equal(run('adventurerLevel(dgD)'),run('dgEasy')+run('CompanyCore.roomDanger(dgD).levelBonus'));
+  const html=run('roomsDangerHTML(dgD)');assert.ok(html.includes('むずかしさ')&&html.includes('Lv+'));
+  run(`dgD.operatingMonths=0;`);assert.equal(run('adventurerLevel(dgD)'),1,'beginner months still cap the level');
+});
 test('every icon used by the screen exists and renders as hidden-from-readers SVG',()=>{
   const html=fs.readFileSync('index.html','utf8');const names=[...html.matchAll(/data-icon="([a-zA-Z]+)"/g)].map(m=>m[1]);
   for(const n of ['calendar','coin','material','monster','crown','soul','target','shop','debt','hourglass','mute',...names])assert.ok(run(`uiIcon('${n}')`).includes('<svg'),n);

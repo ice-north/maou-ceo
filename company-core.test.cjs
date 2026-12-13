@@ -207,4 +207,19 @@ test('wide corridors make traps easier to spot, and benches, decorations and sig
   for(const a of ev(r,'rest')){const i=a.steps.findIndex(st=>st.event==='rest');assert.ok(a.steps[i].stress<=a.steps[i-1].stress);}
   for(const a of ev(r,'deadEnd')){const i=a.steps.findIndex(st=>st.event==='deadEnd');assert.ok(a.steps.slice(0,i).some(st=>st.event==='sign'));assert.ok(a.steps[i].stress-a.steps[i-1].stress<=2*sim.TYPES[a.type].deadEnd*0.5+1e-9,'a sign halves dead-end frustration');}
   assert.equal(sim.validWalk(sim.sample(r)),true);const st=core.roomStats(d);assert.equal(st.ok,true);assert.deepEqual([st.benches,st.decors,st.signs],[1,1,1]);});
+test('blind corners bring surprise attacks, and wide corridors let adventurers see guards coming',()=>{
+  const d=add(base()),c=core.roomComfort(d);assert.equal(c.blind[at(6,5)],true,'a narrow corner is a blind spot');assert.equal(c.blind[at(9,5)],false);
+  const r=simRun(d,{visitors:300,seed:'sp'});const hit=r.adventurers.filter(a=>a.steps.some(st=>st.opponent==='surprise'));assert.ok(hit.length>0);
+  assert.ok(hit.every(a=>a.steps.filter(st=>st.opponent==='surprise').every(st=>c.blind[st.cell])),'surprise attacks happen only at blind spots');
+  assert.ok(sim.EVENTS.includes('win:surprise')&&sim.EVENTS.includes('fall:surprise'));assert.equal(sim.validWalk(sim.sample(r)),true);
+  const meet=dd=>{const rr=simRun(dd,{visitors:400,seed:'g'});return rr.adventurers.filter(a=>a.steps.some(st=>st.opponent==='guard'||st.opponent==='surprise')).length;};
+  const narrow=add(base());narrow.rooms[at(6,10)]='room';narrow.rooms[at(9,3)]='guard';narrow.rooms[at(9,4)]='room';
+  const wide=add(base());wide.rooms[at(6,10)]='room';wide.rooms[at(9,3)]='guard';wide.rooms[at(9,4)]='room';for(let x=6;x<=13;x++)if(x!==9)wide.rooms[at(x,4)]='path';for(let x=6;x<=13;x++)wide.rooms[at(x,6)]=wide.rooms[at(x,6)]||'path';
+  assert.ok(meet(wide)<meet(narrow),'guards are met less in wide, open corridors');});
+test('a hard dungeon draws stronger adventurers but fewer of them',()=>{
+  const easy=add(base()),hard=add(base());for(const p of [[9,5],[5,13],[3,9],[11,13]])hard.rooms[at(...p)]='trap';hard.rooms[at(13,12)]='guard';hard.rooms[at(10,14)]='pit';
+  const e=core.roomDanger(easy),h=core.roomDanger(hard);assert.ok(h.score>e.score);assert.equal(e.levelBonus,0);assert.ok(h.levelBonus>=1);assert.ok(h.visitorFactor<1);assert.equal(e.visitorFactor,1);
+  assert.ok(h.parts.every(p=>p.points>=0&&p.points<=p.max));assert.equal(h.score,h.parts.reduce((n,p)=>n+p.points,0));
+  const tower=add(base());tower.kind='tower';assert.ok(core.roomDanger(tower).score<e.score,'a bright tower is easier than a dark cave');
+  assert.ok(core.soulChances(6).gold>core.soulChances(5).gold,'stronger adventurers leave better souls');});
 console.log(JSON.stringify({passed:completed.length,checks:completed},null,2));

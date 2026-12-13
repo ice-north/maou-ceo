@@ -439,7 +439,7 @@ function forecastMonth(d) {
   const hasBoss = Boolean(CompanyCore.person(state,d.bossId));
   const rooms = CompanyCore.roomStats(d);
   const open = Boolean(near) && hasBoss && !boss.injury && d.integrity > 0 && garrison > 0 && CompanyCore.chestGoods(d) > 0 && rooms.ok;
-  const visitors = open ? Math.min(dungeonCapacity(d) * 2, Math.round(dungeonDemand(d.x,d.y,d.terrain,CompanyCore.chestLure(d),d.rating,near)*(state.monthEffect?.visitors||1)*CompanyCore.awarenessFactor(d)*CompanyCore.roomComfort(d).visitorFactor*CompanyCore.roomRating(d).visitorFactor)) : 0;
+  const visitors = open ? Math.min(dungeonCapacity(d) * 2, Math.round(dungeonDemand(d.x,d.y,d.terrain,CompanyCore.chestLure(d),d.rating,near)*(state.monthEffect?.visitors||1)*CompanyCore.awarenessFactor(d)*CompanyCore.roomComfort(d).visitorFactor*CompanyCore.roomRating(d).visitorFactor*CompanyCore.roomDanger(d).visitorFactor)) : 0;
   const level = adventurerLevel(d), p = dungeonPowers(d, level);
   const sim = DungeonSim.run(simInput(d, visitors, level, `preview|${d.id}|${state.turn}`));
   const souls = sim.counts.defeated, escaped = visitors - souls;
@@ -460,7 +460,7 @@ function operatingMonth(d, random) {
   const open = d.opened && Boolean(near) && hasBoss && !injured && d.integrity > 0 && garrison > 0 && CompanyCore.chestGoods(d) > 0 && rooms.ok;
   const demand = dungeonDemand(d.x,d.y,d.terrain,CompanyCore.chestLure(d),d.rating,near)*(state.monthEffect?.visitors||1)*CompanyCore.awarenessFactor(d);
   // せまい入口だと入るのをためらう人がいる。形の評価（星）が高いと人が集まる
-  const visitors = open ? Math.min(dungeonCapacity(d) * 2, Math.round(demand * CompanyCore.roomComfort(d).visitorFactor * CompanyCore.roomRating(d).visitorFactor * (0.9 + random() * 0.2))) : 0;
+  const visitors = open ? Math.min(dungeonCapacity(d) * 2, Math.round(demand * CompanyCore.roomComfort(d).visitorFactor * CompanyCore.roomRating(d).visitorFactor*CompanyCore.roomDanger(d).visitorFactor * (0.9 + random() * 0.2))) : 0;
   const level = visitors ? adventurerLevel(d) : 0;
   const powers = dungeonPowers(d, Math.max(1, level)), effects = powers.effects, power = powers.total;
   // 冒険者を1人ずつ歩かせる。倒れた人が魂になり、宝を見つけた人が持ち帰る

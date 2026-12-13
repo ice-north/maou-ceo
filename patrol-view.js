@@ -22,6 +22,7 @@ function patrolEvents(plan){
     const label=`${DungeonSim.TYPES[a.type]?.name||"冒険者"}Lv${a.level}`;
     a.visits.forEach((v,k)=>{
       if(k===0)events.push({t:v.arrive,text:`${label}が入口からやってきた`});
+      if(v.surprise&&["win","fall"].includes(v.event))events.push({t:v.arrive,text:`まがり角の物かげから、魔物が${label}に不意打ち！`});
       if(v.event==="win")events.push({t:v.leave,text:v.kills?.length?`${label}が${name(v.opponent)}をたおした`:`${label}が${name(v.opponent)}と戦って先へ進んだ`,kind:v.kills?.length?"monster":null,count:v.kills?.length||0});
       if(v.event==="fall")events.push({t:v.leave,text:`${label}が${name(v.opponent)}にやられ、魂になった！`,kind:"defeated"});
       if(v.event==="secret")events.push({t:v.leave,text:`${label}が隠し扉を見つけた！`});

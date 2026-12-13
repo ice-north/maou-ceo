@@ -56,6 +56,7 @@
       const alive=monsters.filter(m=>m.room===v.room&&(m.fallAt===null||m.fallAt>v.arrive));
       const standing=alive.find(m=>m.fallAt===null)||monsters.find(m=>m.fallAt===null&&m.room===v.room);
       const target=standing||alive[0]||monsters.find(m=>m.fallAt===null);
+      if(v.opponent==="surprise")v.surprise=true;
       v.opponent=target?.id||"trap";
       if(v.event==="win"&&standing&&fallBudget>0){standing.fallAt=v.leave;v.kills=[standing.id];fallBudget--;}
     }

@@ -28,6 +28,9 @@
   //   道しるべ（sign）：見た人は行き止まりでイライラしにくい
   //   広い通路（comfort.easy）：部屋のように見て楽しく、ワナや落とし穴を見ぬきやすく、戦いではよけやすい（魔物の力が少し下がる）
   const BENCH_REST=3,BENCH_HEAL=0.1,DECOR_JOY=1.2,SIGN_CALM=0.5,EASY_SPOT=0.2,EASY_FIGHT=0.85;
+  // 見通し：広い通路では魔物が来るのが見えるので、見張りに出くわしにくく（×EASY_MEET）待ちぶせにもあいにくい（×EASY_AMBUSH）。
+  //   細道のまがり角（comfort.blind＝死角）では、物かげの魔物が BLIND_CHANCE で不意打ちしてくる（力×SURPRISE）
+  const EASY_MEET=0.5,EASY_AMBUSH=0.4,BLIND_CHANCE=0.12,SURPRISE=1.25;
   // 冒険者のタイプ（お客さんの好み）。lure：宝箱へ向かう割合、seekLair：魔物の巣へ向かう割合、
   //   newJoy・winJoy・lootJoy：新しいマス・戦い・宝の楽しさの倍率、brave：ボスに挑む割合、deadEnd：行き止まりのがっかりの倍率
   const TYPES={
@@ -121,7 +124,7 @@
       const part=map.g[cell];
       steps.push({cell,event:"walk",hp,stress,joy});
       if(first&&part==="lair"&&!fought.has(cell)){fought.add(cell);if(!fight(postPower(cell),"lair")){outcome="defeated";break;}shared.tired[cell]=(shared.tired[cell]||0)+1;}
-      else if(map.guardZone[cell]>=0&&!metGuards.has(map.guardZone[cell])&&!["boss","treasure","trap","pit","key","door","bench","decor","sign"].includes(part)&&(part==="guard"||random()<GUARD_MEET)){const post=map.guardZone[cell];metGuards.add(post);if(!fight(postPower(post),"guard")){outcome="defeated";break;}shared.tired[post]=(shared.tired[post]||0)+1;}
+      else if(map.guardZone[cell]>=0&&!metGuards.has(map.guardZone[cell])&&!["boss","treasure","trap","pit","key","door","bench","decor","sign"].includes(part)&&(part==="guard"||random()<GUARD_MEET*(input.comfort.easy?.[cell]?EASY_MEET:1))){const post=map.guardZone[cell],sneak=Boolean(input.comfort.blind?.[cell]);metGuards.add(post);if(!fight(postPower(post)*(sneak?SURPRISE:1),sneak?"surprise":"guard")){outcome="defeated";break;}shared.tired[post]=(shared.tired[post]||0)+1;}
       else if(first&&part==="key"){hasKey=true;joy+=KEY_JOY;steps.push({cell,event:"key",hp,stress,joy});}
       else if(first&&part==="door"){joy+=DOOR_JOY;steps.push({cell,event:"door",hp,stress,joy});}
       else if(first&&part==="secret"){steps.push({cell,event:"walk",hp,stress,joy});}
@@ -133,7 +136,8 @@
       else if(first&&part==="boss"&&input.bossPower>0&&!shared.bossDown){shared.bossReached++;if(!fight((input.bossPower+BOSS_BASE)*BOSS_MULTIPLIER,"boss")){outcome="defeated";break;}
         // 体力をたっぷり残して勝てるほど強い冒険者だけがボスを倒す。そうでなければボスに追い返される
         if(hp>=hpMax*BOSS_BEAT_HP)shared.bossDown=true;else{outcome="pinch";break;}}
-      else if(first&&!posts&&input.monsterPower>0&&["path","room","torch"].includes(part)&&random()<AMBUSH_CHANCE){if(!fight(input.monsterPower/3,"ambush")){outcome="defeated";break;}}
+      else if(first&&input.monsterPower>0&&input.comfort.blind?.[cell]&&random()<BLIND_CHANCE){if(!fight(input.monsterPower/(posts?posts*2:3)*SURPRISE,"surprise")){outcome="defeated";break;}}
+      else if(first&&!posts&&input.monsterPower>0&&["path","room","torch"].includes(part)&&random()<AMBUSH_CHANCE*(input.comfort.easy?.[cell]?EASY_AMBUSH:1)){if(!fight(input.monsterPower/3,"ambush")){outcome="defeated";break;}}
       else if(first&&part==="bench"){hp=Math.round(Math.min(hpMax,hp+hpMax*BENCH_HEAL)*10)/10;stress=Math.max(0,stress-BENCH_REST);steps.push({cell,event:"rest",hp,stress,joy});}
       else if(first&&part==="decor"){joy+=DECOR_JOY;steps.push({cell,event:"decor",hp,stress,joy});}
       else if(first&&part==="sign"){sawSign=true;steps.push({cell,event:"sign",hp,stress,joy});}
@@ -199,7 +203,7 @@
   }
   // 巡回観察と「先月の様子」のために、帰り方の割合を保ったまま最大n人の足取りを小さく残す
   // steps は [マス, できごと, 体力%, ストレス%]。できごと：enter / walk / heal（回復の泉） / win:相手 / fall:相手 / trap / loot / empty / deadEnd
-  const EVENTS=["enter","walk","heal","rest","decor","sign","secret","locked","key","door","pit","spot:pit","spot:trap","spot:mimic","win:guard","fall:guard","fall:pit","win:lair","win:boss","win:ambush","win:mimic","fall:lair","fall:boss","fall:ambush","fall:mimic","fall:trap","trap","empty","deadEnd"];
+  const EVENTS=["enter","walk","heal","rest","decor","sign","secret","locked","key","door","pit","spot:pit","spot:trap","spot:mimic","win:guard","fall:guard","win:surprise","fall:surprise","fall:pit","win:lair","win:boss","win:ambush","win:mimic","fall:lair","fall:boss","fall:ambush","fall:mimic","fall:trap","trap","empty","deadEnd"];
   const validEvent=e=>EVENTS.includes(e)||/^loot:[a-z]{1,12}$/.test(e);
   function sample(result,n=8){
     const list=result.adventurers;if(!list.length)return[];
