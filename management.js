@@ -157,6 +157,26 @@ function requestRescue() {
   return true;
 }
 
+// 公開する前のチェック（中を作る → ボス → 魔物 → 宝）。全部そろうと「公開する」が押せる
+function openChecklist(d) {
+  return [
+    { label: "中を作る（入口からボスと宝箱まで道がつながる）", ok: CompanyCore.roomStats(d).ok },
+    { label: "ボスがいる", ok: Boolean(CompanyCore.person(state, d.bossId)) },
+    { label: "魔物を置く", ok: totalGarrison(d) > 0 },
+    { label: "宝箱に宝を入れる", ok: CompanyCore.chestGoods(d) > 0 },
+    { label: "街から道がつながっている", ok: Boolean(cityAccess(d.x, d.y)) },
+  ];
+}
+
+function openDungeon(d) {
+  if (!d || d.opened || state.outcome || state.settlement) return false;
+  const missing = openChecklist(d).find((c) => !c.ok);
+  if (missing) { addLog(`${d.name}はまだ公開できません：${missing.label}`); return false; }
+  d.opened = true;
+  addLog(`${d.name}を公開しました！ 来月から冒険者がやって来ます。`);
+  return true;
+}
+
 function renderDungeonDetail(d) {
   prepareCompany();
   const last = d.last;
@@ -165,7 +185,8 @@ function renderDungeonDetail(d) {
   els.detailTitle.textContent = d.name;
   const rooms = CompanyCore.roomStats(d);
   els.detailBody.innerHTML = `
-    <div class="dungeonState ${!d.bossId || !route || !rooms.ok || !totalGarrison(d) || !CompanyCore.chestGoods(d) || boss.injury || !d.integrity ? "needsCare" : "readyState"}">${!d.integrity ? "こわれています。修理しましょう" : !route ? "街から陸の道がなく、冒険者が来られません" : !d.bossId ? "社員名簿からボスを任命しよう" : !rooms.ok ? `ダンジョンの中：${rooms.problem}` : boss.injury ? "ボスがお休み中です" : !totalGarrison(d) ? "魔物を置くと、準備が進みます" : !CompanyCore.chestGoods(d) ? "あと少し！ 宝箱に宝を入れましょう" : "営業の準備OK！ １か月進めましょう"}</div>
+    <div class="dungeonState ${!d.bossId || !route || !rooms.ok || !totalGarrison(d) || !CompanyCore.chestGoods(d) || boss.injury || !d.integrity ? "needsCare" : "readyState"}">${!d.integrity ? "こわれています。修理しましょう" : !route ? "街から陸の道がなく、冒険者が来られません" : !d.bossId ? "社員名簿からボスを任命しよう" : !rooms.ok ? `ダンジョンの中：${rooms.problem}` : boss.injury ? "ボスがお休み中です" : !totalGarrison(d) ? "魔物を置くと、準備が進みます" : !CompanyCore.chestGoods(d) ? "あと少し！ 宝箱に宝を入れましょう" : !d.opened ? "準備OK！ 「公開する」を押すと冒険者が来ます" : "営業の準備OK！ １か月進めましょう"}</div>
+    ${d.opened ? "" : `<div id="prepare-open" class="managementSection openSection"><h3>公開する</h3><ul class="wide openChecklist">${openChecklist(d).map((c) => `<li class="${c.ok ? "done" : ""}">${c.ok ? "✓" : "・"} ${c.label}</li>`).join("")}</ul><button class="wide primary" data-manage="open" ${openChecklist(d).every((c) => c.ok) && !state.outcome && !state.settlement ? "" : "disabled"}>公開する</button><p class="wide hint">公開すると、来月から冒険者がやって来ます。公開する前に「ダンジョンをのぞく」で、来月のようすを予想できます。</p></div>`}
     <div class="kpis">${[
       ["ここにいる魔物", `${totalGarrison(d)} / ${dungeonCapacity(d)}匹`], ["宝箱の中身", `${CompanyCore.chestCount(d)}個`], ["人気・認知度", `★${d.rating.toFixed(1)} ・ ${d.awareness}`], ["先月の満足度", last.visitors ? `${last.satisfaction ?? "―"}` : "―"],
     ].map(([label, value]) => `<div class="kpi"><span>${label}</span><strong>${value}</strong></div>`).join("")}</div>
@@ -404,7 +425,7 @@ function operatingMonth(d, random) {
   if (injured) boss.injury--;
   const hasBoss=Boolean(CompanyCore.person(state,d.bossId));
   const rooms = CompanyCore.roomStats(d);
-  const open = Boolean(near) && hasBoss && !injured && d.integrity > 0 && garrison > 0 && CompanyCore.chestGoods(d) > 0 && rooms.ok;
+  const open = d.opened && Boolean(near) && hasBoss && !injured && d.integrity > 0 && garrison > 0 && CompanyCore.chestGoods(d) > 0 && rooms.ok;
   const demand = dungeonDemand(d.x,d.y,d.terrain,CompanyCore.chestLure(d),d.rating,near)*(state.monthEffect?.visitors||1)*CompanyCore.awarenessFactor(d);
   // せまい入口だと入るのをためらう人がいる。形の評価（星）が高いと人が集まる
   const visitors = open ? Math.min(dungeonCapacity(d) * 2, Math.round(demand * CompanyCore.roomComfort(d).visitorFactor * CompanyCore.roomRating(d).visitorFactor * (0.9 + random() * 0.2))) : 0;
@@ -486,6 +507,7 @@ function operatingMonth(d, random) {
   if (visitors && sim.counts.bored / Math.max(1, escaped) > 0.35) reason.push(CompanyCore.chestLure(d) < 9 && sim.treasureTaken ? "宝箱の中身が地味で、ものたりなくて帰る人が多かった" : "見る所が少なく、ものたりなくて帰る人が多かった");
   if (fame) reason.push(`${CompanyCore.chestText(taken)}を持ち帰った冒険者が自慢して、評判が上がった`);
   if (sim.mimicsBeaten + sim.mimicFalls) reason.push(`ミミックが${sim.mimicsBeaten + sim.mimicFalls}回おそいかかった${sim.mimicFalls ? `（${sim.mimicFalls}人が魂に）` : ""}`);
+  if (!d.opened) reason.push("まだ公開していないので、冒険者は来ません。準備ができたら「公開する」を押そう");
   if (!garrison) reason.push("魔物がいないので、お休み");
   if (!hasBoss) reason.push("ボスが不在で休業。社員名簿から任命しよう");
   if (!near) reason.push("街から陸の道がつながらず、冒険者が来られません");
@@ -553,6 +575,7 @@ function nextCompanyTask() {
       if (!totalMonsterStock() && state.maka < 2 && state.soulValue) return {text:"魂を売って魔物を買うお金を作ろう",label:"魂を売る",action:"market"};
       return {text:`${d.name}に魔物を置こう`,label:"魔物を置く",action:"dungeon",id:d.id,focus:"monsters"};
     }
+    if (CompanyCore.chestGoods(d) && !d.opened) return {text:`${d.name}の準備ができた！ 公開すると冒険者が来るよ`,label:"公開する",action:"open",id:d.id};
     if (!CompanyCore.chestGoods(d)) return {text:`${d.name}の宝箱がからっぽだよ`,label:state.material < 4 ? "素材のお店" : "宝を入れる",action:state.material < 4 ? "resources" : "dungeon",id:d.id,focus:"treasure"};
   }
   if (state.soulValue && (!state.tutorial.traded || state.debt)) return {text:"魂を売ってお金にしよう",label:"魂を売る",action:"market"};
@@ -695,12 +718,14 @@ document.getElementById("facilitiesBtn").onclick=()=>openCompanyAdmin("facilitie
 document.getElementById("goalsBtn").onclick=()=>openCompanyAdmin("goals");
 document.getElementById("guideAction").onclick = () => {
   const task = nextCompanyTask();
-  if (task.action === "build") { state.build.type = "dungeon"; els.startBuildBtn.click(); }
-  if (task.action === "buildMine") { state.build.type = "mine"; els.startBuildBtn.click(); }
+  // 建設は小窓をひらいて、① 作り方 → ② 大きさ → ③ 場所 の順にえらんでもらう
+  if (task.action === "build") { state.build.type = "dungeon"; openDrawer("build"); render(); }
+  if (task.action === "buildMine") { state.build.type = "mine"; openDrawer("build"); render(); }
   if (["month","settlement"].includes(task.action)) advanceMonth();
   if (task.action === "market") { state.resourcesOpen = false; sellSouls(); }
   if (task.action === "resources") document.getElementById("resourceShop").click();
   if(["people","facilities"].includes(task.action))openCompanyAdmin(task.action);
+  if (task.action === "open") { const d = state.dungeons.find((x) => x.id === task.id); state.selected = {type:"dungeon",id:task.id}; openDungeon(d); render(); persistCompany(); }
   if (task.action === "dungeon") { state.selected = {type:"dungeon",id:task.id}; render(); if(task.focus)focusPreparation(task.focus); }
   if (task.action === "rooms") { state.selected = {type:"dungeon",id:task.id}; openRoomsEditor(task.id); }
 };
@@ -777,6 +802,7 @@ els.detailBody.addEventListener("click", (e) => {
     if(!name||name.length>24||/[<>"&]/.test(name)){addLog("名前は１〜24文字で、文字と数字を使ってください。");return;}
     d.name=name;addLog(`${name}という名前にしました。`);
   }
+  if (button.dataset.manage === "open") openDungeon(d);
   if (button.dataset.manage === "rumor") addLog(CompanyCore.spreadRumor(state, d.id, state.turn).message);
   if (button.dataset.manage === "buy") buyMonsters(key, quantity);
   if (button.dataset.manage === "deploy") deployMonsters(d, key, quantity);

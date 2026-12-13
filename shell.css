@@ -403,3 +403,12 @@ html, body, * { scrollbar-width: none; }
 .buildOptions #sizeChoices[hidden] { display: none; }
 .sizeChoices .choice { padding: 6px 4px; line-height: 1.25; }
 .ruinMark text { font-size: 22px; }
+/* 建設の順番（① 作り方 → ② 大きさ → ③ 場所）と、公開のチェック */
+.sizeChoices .buildStep { margin: 8px 0 4px; color: var(--shell-gold); font-weight: 700; font-size: 14px; }
+.sizeChoices .buildStep:first-child { margin-top: 0; }
+.sizeChoices .buildFlow { margin: 0; font-size: 12px; }
+.sizeChoices > .hint { margin: 4px 0 0; font-size: 12px; }
+.openSection { border: 2px solid var(--shell-gold, #e0b44a); }
+.openChecklist { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; font-size: 14px; }
+.openChecklist li { opacity: .75; }
+.openChecklist li.done { opacity: 1; color: #2f7a3a; font-weight: 700; }

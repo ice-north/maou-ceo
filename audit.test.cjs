@@ -17,7 +17,7 @@ const storage = new Map();
 const context = vm.createContext({console,localStorage:{getItem:k=>storage.get(k) || null,setItem:(k,v)=>storage.set(k,v)}});
 vm.runInContext([core,storageSource,sim,ui,icons,worldGen,game,experience,patrolCore,patrolView,roomsView,management].join('\n'),context);
 const run = code => vm.runInContext(code,context);
-run(`render=()=>{}; function reset(){state=initialState(4);prepareCompany();} function fixture(id='d1'){const boss={id:'person-'+(state.nextId++),name:'boss',race:'鬼族',level:1,xp:0,injury:0,absence:0,wage:1};state.people.push(boss);const d=newDungeon({id,name:id,x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,investedMaterials:100,garrison:{'slime:lv1':22},bossId:boss.id,chest:{...CompanyCore.emptyChest(),coins:20},operatingMonths:3,awareness:70,rooms:CompanyCore.defaultRooms()});d.bossState=boss;return d;} reset(); function souls(c){state.soulLots=CompanyCore.soulTypes.map(t=>({id:t.id,quality:t.quality,count:c[t.id]||0}));state.saleDraft={};syncSouls();}`);
+run(`render=()=>{}; function reset(){state=initialState(4);prepareCompany();} function fixture(id='d1'){const boss={id:'person-'+(state.nextId++),name:'boss',race:'鬼族',level:1,xp:0,injury:0,absence:0,wage:1};state.people.push(boss);const d=newDungeon({id,name:id,x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,investedMaterials:100,garrison:{'slime:lv1':22},bossId:boss.id,chest:{...CompanyCore.emptyChest(),coins:20},operatingMonths:3,opened:true,awareness:70,rooms:CompanyCore.defaultRooms()});d.bossState=boss;return d;} reset(); function souls(c){state.soulLots=CompanyCore.soulTypes.map(t=>({id:t.id,quality:t.quality,count:c[t.id]||0}));state.saleDraft={};syncSouls();}`);
 const results=[];
 function test(name,fn){fn();results.push(name);}
 test('invalid save leaves live state untouched',()=>{
@@ -173,9 +173,9 @@ test('operating month stores level-free souls valued at standard rates',()=>{
   assert.equal(run('r.revenue'),run('CompanyCore.soulValue(state.soulLots)'));
 });
 test('old-format saves are refused without touching the game, kept aside, and reported',()=>{
-  run(`reset();state.dungeons=[fixture()];persistCompany(true);globalThis.raw=JSON.parse(localStorage.getItem(SAVE_KEY+'-manual'));raw.version=10;localStorage.setItem(SAVE_KEY+'-manual',JSON.stringify(raw));localStorage.setItem(SAVE_KEY+'-manual-old',null);globalThis.live=state;`);
+  run(`reset();state.dungeons=[fixture()];persistCompany(true);globalThis.raw=JSON.parse(localStorage.getItem(SAVE_KEY+'-manual'));raw.version=11;localStorage.setItem(SAVE_KEY+'-manual',JSON.stringify(raw));localStorage.setItem(SAVE_KEY+'-manual-old',null);globalThis.live=state;`);
   assert.equal(run('loadCompany(true)'),false);assert.equal(run('state===live'),true);assert.equal(run('savedStatus(true)'),'old');
-  run('persistCompany(true)');assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual-old')).version"),10);
+  run('persistCompany(true)');assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual-old')).version"),11);
   assert.equal(run("JSON.parse(localStorage.getItem(SAVE_KEY+'-manual')).version"),run('CompanyStorage.VERSION'));assert.equal(run('savedStatus(true)'),'ok');
   assert.equal(run("CompanyStorage.inspect('{bad',validCompany)"),'broken');assert.equal(run("CompanyStorage.inspect(null,validCompany)"),'empty');
 });
@@ -393,6 +393,18 @@ test('the generated world has several continents, rivers, roads and correct land
     assert.ok(r.kinds.includes('forest')&&r.kinds.includes('mountain'),r.kinds);assert.equal(r.cityOnBad,false);
   }
   run('reset();');
+});
+test('a ready dungeon waits until the player opens it',()=>{
+  run(`reset();globalThis.d=fixture();d.opened=false;state.dungeons=[d];state.tutorial={built:true,deployed:true,treasure:true,operated:true,traded:true};prepareCompany();`);
+  assert.equal(run('nextCompanyTask().action'),'open');assert.equal(run('nextCompanyTask().label'),'公開する');
+  assert.equal(run('operatingMonth(JSON.parse(JSON.stringify(d)),mulberry32(1)).visitors'),0,'closed until opened');
+  assert.ok(run('forecastMonth(d).visitors')>0,'the preview works before opening');
+  run(`globalThis.empty=fixture('e');empty.opened=false;empty.garrison={};state.dungeons.push(empty);prepareCompany();`);
+  assert.equal(run('openDungeon(empty)'),false);assert.equal(run('empty.opened'),false);assert.ok(run('state.log[0]').includes('魔物'));
+  assert.equal(run('openDungeon(d)'),true);assert.equal(run('d.opened'),true);assert.equal(run('openDungeon(d)'),false);
+  assert.ok(run('operatingMonth(d,mulberry32(1)).visitors')>0);
+  run(`state.build.kind='cave';state.build.size=1;state.build.armed=true;state.material=900;const c3=state.map.cities[0];buildAt({x:c3.x+150,y:c3.y});`);
+  assert.equal(run('state.dungeons.at(-1).opened'),false,'a new dungeon starts closed');
 });
 test('a newly opened dungeon draws Lv1 beginners for its first months',()=>{
   run(`reset();state.dungeons=[fixture()];state.dungeons[0].chest={...CompanyCore.emptyChest(),coins:5};prepareCompany();state.dungeons[0].operatingMonths=0;globalThis.lv0=adventurerLevel(state.dungeons[0]);globalThis.lvs=[1,2,3].map(m=>{state.dungeons[0].operatingMonths=m;return adventurerLevel(state.dungeons[0]);});globalThis.lv3=lvs[2];`);

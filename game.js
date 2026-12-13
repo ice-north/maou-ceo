@@ -485,7 +485,7 @@ function newDungeon(fields) {
   return {
     garrison: {}, bossId: null, subBossId: null, managerId: null,
     chest: CompanyCore.emptyChest(), retreat: "safe", integrity: 3, operatingMonths: 0,
-    rating: 3.0, threat: 0, awareness: 45, kind: "cave", ruinId: null, rooms: CompanyCore.emptyRooms(), rocks: [], entranceWide: false, lastWalk: [],
+    rating: 3.0, threat: 0, awareness: 45, kind: "cave", ruinId: null, rooms: CompanyCore.emptyRooms(), rocks: [], entranceWide: false, opened: false, lastWalk: [],
     reviews: [], story: { visitors: 0, souls: 0, escaped: 0, loot: 0, months: 0 },
     last: { visitors: 0, souls: 0, avgLevel: 0, revenue: 0, cost: 0, profit: 0, margin: 0, raidLoss: 0, bossReached: 0, bossDown: 0, upkeep: 0, taken: CompanyCore.emptyChest() },
     ...fields,
@@ -936,14 +936,17 @@ function renderBuildPanel() {
   // 作り方（穴を掘る・建物を建てる・廃墟を使う）と、大きさ：小・中・大のボタン（研究で大きいものが作れるようになる）
   els.sizeChoices.hidden = state.build.type === "mine";
   const freeRuins = state.map.ruins.filter((r) => !state.dungeons.some((d) => d.ruinId === r.id)).length;
-  const kinds = choiceGroupHTML('id="kindSelect"', "作り方", Object.entries(CompanyCore.dungeonKinds).map(([id, k]) => ({
+  // ならびは安い順（洞くつ → 廃墟 → 塔）
+  const kinds = choiceGroupHTML('id="kindSelect"', "作り方", ["cave", "ruin", "tower"].map((id) => [id, CompanyCore.dungeonKinds[id]]).map(([id, k]) => ({
     value: id, disabled: id === "ruin" && !freeRuins, html: `<b>${k.verb}</b><small>${k.name}</small><small>${id === "ruin" ? (freeRuins ? `内装だけ（のこり${freeRuins}）` : "空きなし") : k.hint}</small>`,
   })), state.build.kind);
   const sizes = state.build.kind === "ruin" ? `<p class="hint">${CompanyCore.dungeonKinds.ruin.hint}。大きさは廃墟ごとに決まっています。</p>` : choiceGroupHTML('id="sizeSelect"', "ダンジョンの大きさ", [1, 2, 3].map((size) => {
     const info = CompanyCore.dungeonSizes[size];
     return { value: size, disabled: size > maxScale, html: `<b>${info.name}</b><small>${info.cells}×${info.cells}マス</small><small>${size > maxScale ? "研究で解放" : `素材${costRange(size, state.build.kind)}`}</small>` };
   }), state.build.size);
-  els.sizeChoices.innerHTML = `<div class="kindChoices">${kinds}</div>${sizes}`;
+  els.sizeChoices.innerHTML = `<p class="buildStep">① 作り方をえらぶ</p><div class="kindChoices">${kinds}</div><p class="hint">はじめは「穴を掘る」か「廃墟を使う」がおすすめ。建物を建てるのは高いけれど、自由に作れて豪華です。</p>`
+    + `<p class="buildStep">② 大きさをえらぶ</p>${sizes}`
+    + `<p class="buildStep">③ 地図で場所をえらぶ</p><p class="hint buildFlow">建てたあと：④ 中を作る → ⑤ 魔物と宝を置く → ⑥ 公開する</p>`;
   els.buildTypeDungeon.classList.toggle("active", state.build.type === "dungeon");
   els.buildTypeMine.classList.toggle("active", state.build.type === "mine");
   const sample = state.build.type === "mine" ? buildCostAt(WORLD_W / 2, WORLD_H / 2) : state.build.kind === "ruin" ? costRange(1, "ruin") : costRange(state.build.size, state.build.kind);
@@ -1126,7 +1129,7 @@ function buildAt(point) {
     if (CompanyCore.dungeonKinds[dungeon.kind].rocks) dungeon.rocks = CompanyCore.makeRocks(dungeon);
     state.dungeons.push(dungeon);
     state.selected = { type: "dungeon", id: dungeon.id };
-    addLog(ruin ? `${ruin.name}を直してダンジョンにした。中の形は昔のまま残っています。魔物と宝を置けば営業できます。` : `${dungeon.name}（${CompanyCore.dungeonKinds[dungeon.kind].name}）を建設。中を作り、魔物と宝を置くと営業を始められます。`);
+    addLog(ruin ? `${ruin.name}を直してダンジョンにした。中の形は昔のまま残っています。魔物と宝を置いて「公開する」を押せば営業できます。` : `${dungeon.name}（${CompanyCore.dungeonKinds[dungeon.kind].name}）を建設。中を作り、魔物と宝を置いて「公開する」を押すと営業を始められます。`);
   }
   state.build.armed = false;
 }

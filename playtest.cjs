@@ -73,7 +73,9 @@ const assert = require('node:assert/strict');
     await set('#monsterQuantity',999);assert.equal(await ev('document.querySelector("[data-manage=deploy]").disabled'),true);assert.equal(await ev('totalGarrison(state.dungeons[0])'),22);
     const reservePurchase=await ev('Math.floor(state.maka/2)');await set('#monsterQuantity',reservePurchase);await click('[data-manage="buy"]');assert.equal(await ev('state.maka'),0);
     await click('[data-prep-jump="treasure"]');assert.equal(await ev('document.activeElement.id'),'prepare-treasure');
-    await click('[data-quantity="treasureQuantity"][data-count="3"]');await click('[data-manage="treasure"]');await click('#closeDetailBtn');
+    await click('[data-quantity="treasureQuantity"][data-count="3"]');await click('[data-manage="treasure"]');
+    // 準備ができたら公開する（公開するまで冒険者は来ない）
+    assert.equal(await ev('state.dungeons[0].opened'),false);await click('[data-manage="open"]');assert.equal(await ev('state.dungeons[0].opened'),true);await click('#closeDetailBtn');
     const sellAll=async(absorb=false)=>{
       const lots=await ev(()=>state.soulLots.filter(l=>l.count>0).map(l=>({id:l.id,count:l.count})));
       if(!lots.length)return;
@@ -147,6 +149,7 @@ const assert = require('node:assert/strict');
           const deploy=Math.min(desired,s.stock+buy);
           if(deploy){await set('#monsterQuantity',deploy);await click('[data-manage="deploy"]');}
           if(s.treasure<2&&s.material>=12){await set('#treasureQuantity',3);await click('[data-manage="treasure"]');}
+          if(await ev('!!document.querySelector("[data-manage=open]:not(:disabled)")'))await click('[data-manage="open"]');
           if(s.integrity<3&&s.material>=32){await click('.bossSettings summary');await click('[data-manage="repair"]');}
           await click('#closeDetailBtn');
         }
