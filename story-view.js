@@ -108,6 +108,28 @@ function storyStageHTML(script, index, act = PROLOGUE_ACT, chapter = "") {
       <div class="storyNav"><span class="storyCount">${index + 1} / ${total}</span>${index ? `<button ${act.attr}="${act.back}">もどる</button>` : ""}<button class="storyNext" ${act.attr}="${end ? act.done : act.next}">${end ? act.doneLabel : "つぎへ ▶"}</button></div>
     </div></div>`;
 }
+// 会話を1つ進めるとき、背景と人物を作り直さず、絵と文字だけを差しかえる（画面がゆれないように）
+function showStage(container, html) {
+  const now = container.querySelector(":scope > .storyStage");
+  if (!now) { container.innerHTML = html; return; }
+  const box = document.createElement("div");
+  box.innerHTML = html;
+  const next = box.querySelector(".storyStage");
+  ["storyChapter", "storySkip", "storyBox"].forEach((klass) => {
+    const a = now.querySelector(`:scope > .${klass}`), b = next.querySelector(`:scope > .${klass}`);
+    if (a && b) a.replaceWith(b); else if (a) a.remove(); else if (b) now.appendChild(b);
+  });
+  const actors = now.querySelector(".storyActors"), wanted = [...next.querySelectorAll(".storyActor")];
+  ["left", "right"].forEach((side) => {
+    const a = actors.querySelector(`.side-${side}`), b = wanted.find((el) => el.classList.contains(`side-${side}`));
+    if (!b) { if (a) a.remove(); return; }
+    if (!a) { actors.appendChild(b); return; }
+    a.className = b.className;
+    const ia = a.querySelector("img"), ib = b.querySelector("img");
+    if (ia && ib && ia.dataset.who === ib.dataset.who && ia.getAttribute("src") === ib.getAttribute("src")) return;
+    a.replaceChildren(...b.childNodes);
+  });
+}
 function prologueHTML() {
   return storyStageHTML(PROLOGUE_SCRIPT, prologueLine);
 }
@@ -212,10 +234,10 @@ function renderTalk() {
   layer.hidden = false;
   layer.classList.toggle("talkScene", Boolean(talk.scene));
   if (talk.scene) {
-    layer.innerHTML = storyStageHTML(talk.lines, Math.min(talkLine, talk.lines.length - 1), { attr: "data-talk", next: "next", back: "back", done: "skip", doneLabel: "経営をつづける" }, talk.scene);
+    showStage(layer, storyStageHTML(talk.lines, Math.min(talkLine, talk.lines.length - 1), { attr: "data-talk", next: "next", back: "back", done: "skip", doneLabel: "経営をつづける" }, talk.scene));
     return;
   }
   const line = talk.lines[Math.min(talkLine, talk.lines.length - 1)], speaker = CAST[line.who];
-  layer.innerHTML = `<div class="talkPanel side-${speaker.side}" data-talk="next"><div class="talkActor">${portraitHTML(line.who, line.face, "talkArt")}</div>
+  layer.innerHTML = `<div class="talkPanel side-${speaker.side}${talkLine ? "" : " enter"}" data-talk="next"><div class="talkActor">${portraitHTML(line.who, line.face, "talkArt")}</div>
     <div class="talkText"><b>${speaker.name}</b><p>${line.text}</p><div class="talkNav"><button data-talk="skip" class="talkSkip">とじる</button><button data-talk="next" class="talkNext">${talkLine >= talk.lines.length - 1 ? "わかった" : "つぎへ ▶"}</button></div></div></div>`;
 }
