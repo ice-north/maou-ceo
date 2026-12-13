@@ -62,6 +62,10 @@ const PROLOGUE_SCRIPT = [
   { who: "secretary", face: "smile", text: "「活かさず殺さず」。楽しませて、口コミで客を呼ぶのがコツです！" },
   { who: "secretary", face: "explain", text: "集めた魂は「売る」とお金に、「取り込む」とあなたの魔力になります。魔力が大きくなると、強い仲間も来てくれますよ。" },
   { who: "secretary", face: "explain", text: `${LORD_NAME}さんは魔物たちをまとめる「社長」、わたしはお金と計画の「秘書」。二人で組みませんか？` },
+  { who: "lord", face: "surprised", text: "……なんで、おれなんだ？ 弱い はぐれ魔族なら、ほかにもいくらでもいるだろう。" },
+  { who: "secretary", face: "worried", text: "それは……まだ、ひみつです。" },
+  { text: `${SECRETARY_NAME}は一瞬だけ、${LORD_NAME}の胸のあたりを じっと見つめた。` },
+  { who: "secretary", face: "smile", text: "でも、まちがっていない自信はあります。わたし、計算はまちがえませんから！" },
   { who: "lord", face: "determined", text: `……おもしろい。${SECRETARY_NAME}、おまえを秘書にする。ダンジョンを作って、次の時代の魔王になってやる！` },
   { who: "secretary", face: "proud", text: `はい、${LORD_NAME}さま！ さっそく最初のダンジョンを作りましょう。` },
 ];
