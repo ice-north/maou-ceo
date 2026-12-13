@@ -411,6 +411,13 @@ function drawRoomsCanvas() {
       if (comfort.easy[i] && z >= 10) { ctx.fillStyle = "rgba(255,255,255,.8)"; ctx.beginPath(); ctx.arc((i % N + 0.5) * z, (Math.floor(i / N) + 0.5) * z, Math.max(1.5, z * 0.08), 0, 7); ctx.fill(); }
     }
   }
+  // 魔物のチーム：近く（4歩以内）で助け合う巣・見張りを点線でつなぐ
+  const links = DungeonSim.teamLinks({ rooms: g, cols: area.cols, rows: area.rows });
+  if (links.length && !roomsPaint) {
+    ctx.strokeStyle = "rgba(160,220,140,.85)"; ctx.lineWidth = Math.max(1.5, z / 8); ctx.setLineDash([z / 4, z / 5]);
+    for (const [a, b] of links) { ctx.beginPath(); ctx.moveTo((a % N + 0.5) * z, (Math.floor(a / N) + 0.5) * z); ctx.lineTo((b % N + 0.5) * z, (Math.floor(b / N) + 0.5) * z); ctx.stroke(); }
+    ctx.setLineDash([]);
+  }
   // 人の流れ：よく通る所ほど赤く、引き返した・倒れた所に印
   if (roomsEditor.flow && !roomsPaint) {
     const f = forecastBattle(d);

@@ -222,4 +222,23 @@ test('a hard dungeon draws stronger adventurers but fewer of them',()=>{
   assert.ok(h.parts.every(p=>p.points>=0&&p.points<=p.max));assert.equal(h.score,h.parts.reduce((n,p)=>n+p.points,0));
   const tower=add(base());tower.kind='tower';assert.ok(core.roomDanger(tower).score<e.score,'a bright tower is easier than a dark cave');
   assert.ok(core.soulChances(6).gold>core.soulChances(5).gold,'stronger adventurers leave better souls');});
+test('monsters call nearby allies, so lairs placed together are stronger than lairs far apart',()=>{
+  const together=add(base());together.rooms[at(5,10)]='lair';const apart=add(base());apart.rooms[at(10,16)]='lair';
+  const links=d=>sim.teamLinks({rooms:d.rooms,cols:20,rows:20});assert.deepEqual(links(together),[[at(5,10),at(6,10)]]);assert.deepEqual(links(apart),[]);
+  const rt=simRun(together,{visitors:300,seed:'al'}),ra=simRun(apart,{visitors:300,seed:'al'});
+  assert.ok(ev(rt,'call').length>0);assert.equal(ev(ra,'call').length,0);assert.ok(rt.counts.defeated>ra.counts.defeated,'a team of monsters defeats more');
+  for(const a of ev(rt,'call')){const i=a.steps.findIndex(st=>st.event==='call');assert.ok(['win','fall'].includes(a.steps[i+1].event));}});
+test('guards hunt weakened adventurers and chase those who carry treasure home',()=>{
+  const d=add(base());d.rooms[at(9,13)]='guard';for(const p of [[1,9],[2,9],[3,9]])d.rooms[at(...p)]='trap';
+  const r=simRun(d,{visitors:300,monsterPower:40,seed:'ch'});
+  const hunted=ev(r,'hunt');assert.ok(hunted.length>0);for(const a of hunted)for(const st of a.steps.filter(st=>st.event==='hunt'))assert.ok(st.hp<a.hpMax*0.5,'only weakened adventurers are hunted');
+  const chased=ev(r,'chase');assert.ok(chased.length>0);
+  for(const a of chased){const i=a.steps.findIndex(st=>st.event==='chase');assert.ok(a.steps.slice(0,i).some(st=>st.event==='loot'),'only treasure carriers are chased');}
+  assert.ok(chased.some(a=>a.outcome==='defeated'&&a.loot===''),'a caught thief drops the treasure');
+  assert.equal(sim.validWalk(sim.sample(r)),true);});
+test('monsters hide from adventurers far stronger than them, and do not tire from it',()=>{
+  const d=add(base());const r=simRun(d,{visitors:100,level:14,monsterPower:10,seed:'hd'});
+  assert.ok(ev(r,'hide').length>0);assert.ok(r.adventurers.every(a=>!a.steps.some(st=>st.opponent==='lair')),'no lair fights against far stronger adventurers');
+  const normal=simRun(d,{visitors:100,level:4,monsterPower:20,seed:'hd'});assert.equal(ev(normal,'hide').length,0);
+  for(const e of ['call','hunt','hide','chase'])assert.ok(sim.EVENTS.includes(e));});
 console.log(JSON.stringify({passed:completed.length,checks:completed},null,2));

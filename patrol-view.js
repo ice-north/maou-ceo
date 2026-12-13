@@ -23,6 +23,12 @@ function patrolEvents(plan){
     a.visits.forEach((v,k)=>{
       if(k===0)events.push({t:v.arrive,text:`${label}が入口からやってきた`});
       if(v.surprise&&["win","fall"].includes(v.event))events.push({t:v.arrive,text:`まがり角の物かげから、魔物が${label}に不意打ち！`});
+      for(const note of v.notes||[]){
+        if(note==="chase")events.push({t:v.arrive,text:`宝を持って帰る${label}を、見張りの魔物が追いかけてきた！`});
+        if(note==="hunt")events.push({t:v.arrive,text:`弱った${label}を、見張りの魔物がねらってきた！`});
+        if(note==="call")events.push({t:v.arrive,text:`魔物が仲間を呼んだ！ 近くの魔物が助けに来た`});
+      }
+      if(v.event==="hide")events.push({t:v.leave,text:`${label}が強すぎて、魔物はかくれてやりすごした`});
       if(v.event==="win")events.push({t:v.leave,text:v.kills?.length?`${label}が${name(v.opponent)}をたおした`:`${label}が${name(v.opponent)}と戦って先へ進んだ`,kind:v.kills?.length?"monster":null,count:v.kills?.length||0});
       if(v.event==="fall")events.push({t:v.leave,text:`${label}が${name(v.opponent)}にやられ、魂になった！`,kind:"defeated"});
       if(v.event==="secret")events.push({t:v.leave,text:`${label}が隠し扉を見つけた！`});

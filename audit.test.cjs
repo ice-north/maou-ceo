@@ -408,6 +408,12 @@ test('a harder layout brings stronger adventurers, and the editor explains the c
   const html=run('roomsDangerHTML(dgD)');assert.ok(html.includes('むずかしさ')&&html.includes('Lv+'));
   run(`dgD.operatingMonths=0;`);assert.equal(run('adventurerLevel(dgD)'),1,'beginner months still cap the level');
 });
+test('the patrol replay shows monsters working as a team',()=>{
+  run(`reset();state.dungeons=[fixture('tm1')];globalThis.tmD=state.dungeons[0];tmD.bossId=state.people[0].id;prepareCompany();tmD.rooms[5+10*50]='lair';tmD.rooms[9+13*50]='guard';`);
+  run(`globalThis.tmSim=DungeonSim.run(simInput(tmD,80,3,'tm'));globalThis.tmText=patrolEvents(PatrolCore.plan(patrolInput(tmD,{visitors:80,souls:tmSim.counts.defeated,escaped:80-tmSim.counts.defeated,monsterLoss:2},DungeonSim.sample(tmSim)))).map(e=>e.text).join('|');`);
+  assert.ok(run('tmText').includes('仲間を呼んだ'),'calling allies shows in the replay');
+  assert.ok(run(`DungeonSim.teamLinks({rooms:tmD.rooms,cols:20,rows:20}).length`)>=1);
+});
 test('every icon used by the screen exists and renders as hidden-from-readers SVG',()=>{
   const html=fs.readFileSync('index.html','utf8');const names=[...html.matchAll(/data-icon="([a-zA-Z]+)"/g)].map(m=>m[1]);
   for(const n of ['calendar','coin','material','monster','crown','soul','target','shop','debt','hourglass','mute',...names])assert.ok(run(`uiIcon('${n}')`).includes('<svg'),n);

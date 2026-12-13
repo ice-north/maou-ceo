@@ -31,6 +31,12 @@
   // 見通し：広い通路では魔物が来るのが見えるので、見張りに出くわしにくく（×EASY_MEET）待ちぶせにもあいにくい（×EASY_AMBUSH）。
   //   細道のまがり角（comfort.blind＝死角）では、物かげの魔物が BLIND_CHANCE で不意打ちしてくる（力×SURPRISE）
   const EASY_MEET=0.5,EASY_AMBUSH=0.4,BLIND_CHANCE=0.12,SURPRISE=1.25;
+  // 魔物の作戦：
+  //   仲間を呼ぶ：近く（ALLY_RANGE 歩以内）にほかの巣や見張りがあると、戦いに助けが来る（1か所ごとに力+ALLY_BOOST、最大+ALLY_MAX）
+  //   弱った冒険者をねらう：体力が HUNT_HP 未満の冒険者には、見張りが HUNT_MEET 倍 出くわしやすい
+  //   強すぎる相手からはかくれる：冒険者の力が魔物の 1/HIDE_RATIO 倍をこえると、戦わずにやりすごす（負けて弱らない）
+  //   宝どろぼうを追いかける：宝を持って帰る冒険者を、帰り道の見張りが CHASE_CHANCE で追いかけて取りかえしに来る
+  const ALLY_RANGE=4,ALLY_BOOST=0.25,ALLY_MAX=0.5,HUNT_HP=0.5,HUNT_MEET=2,HIDE_RATIO=0.12,CHASE_CHANCE=0.5;
   // 冒険者のタイプ（お客さんの好み）。lure：宝箱へ向かう割合、seekLair：魔物の巣へ向かう割合、
   //   newJoy・winJoy・lootJoy：新しいマス・戦い・宝の楽しさの倍率、brave：ボスに挑む割合、deadEnd：行き止まりのがっかりの倍率
   const TYPES={
@@ -70,7 +76,10 @@
     // 見張りの見回る範囲：見張りから GUARD_RANGE 歩以内のマス（いちばん近い見張り）
     const guardZone=new Int32Array(CELLS).fill(-1);
     if(guards.length){const d=new Int32Array(CELLS).fill(-1),q=[...guards];guards.forEach(i=>{d[i]=0;guardZone[i]=i;});for(let k=0;k<q.length;k++){const c=q[k];if(d[c]>=GUARD_RANGE)continue;for(const n of nb[c])if(d[n]<0){d[n]=d[c]+1;guardZone[n]=guardZone[c];q.push(n);}}}
-    const b=g.indexOf("boss");return{g,open,near,distFrom,pathTo,route,reach,entrance,treasures,toTreasure,toLair,guardZone,guards,boss:b>=0&&fromEntrance[b]>=0?b:-1,lairs};
+    // 仲間：それぞれの巣・見張りから ALLY_RANGE 歩以内にある、ほかの巣・見張りの数（links：助け合う2か所の組）
+    const allies={},links=[];
+    for(const f of fighters){const d=new Map([[f,0]]),q=[f];let n=0;for(let k=0;k<q.length;k++){const c=q[k];if(c!==f&&(g[c]==="lair"||g[c]==="guard")){n++;if(f<c)links.push([f,c]);}if(d.get(c)>=ALLY_RANGE)continue;for(const m of nb[c])if(!d.has(m)){d.set(m,d.get(c)+1);q.push(m);}}allies[f]=n;}
+    const b=g.indexOf("boss");return{g,open,near,distFrom,pathTo,route,reach,entrance,treasures,toTreasure,toLair,guardZone,guards,allies,links,boss:b>=0&&fromEntrance[b]>=0?b:-1,lairs};
   }
 
   function walkOne(map,input,random,id,shared){
@@ -87,7 +96,14 @@
     // ボスの部屋に入る勇気がある人は少ない。ほかの人はボスのマスに近づかない（ボスが倒されたあとは関係ない）
     const brave=random()<like.brave,avoid=()=>brave||shared.bossDown?-1:map.boss;
     // 魔物は魔物の巣と見張りに分かれて待つ。負けるたびに少し弱る（shared.tired：その場所が負けた回数）
-    const posts=map.lairs.length+map.guards.length,postPower=c=>posts?input.monsterPower/posts*Math.max(TIRE_MIN,1-TIRE*(shared.tired[c]||0)):0;
+    const posts=map.lairs.length+map.guards.length,postPower=c=>posts?input.monsterPower/posts*Math.max(TIRE_MIN,1-TIRE*(shared.tired[c]||0))*(1+Math.min(ALLY_MAX,ALLY_BOOST*(map.allies[c]||0))):0;
+    // 巣や見張りでの戦い。強すぎる相手からはかくれ、仲間がいれば呼ぶ。勝てば true（かくれたときも true）、冒険者が倒れたら false
+    const postFight=(post,power,opponent)=>{
+      if(power*(input.comfort.easy?.[cell]?EASY_FIGHT:1)<pressure*HIDE_RATIO){steps.push({cell,event:"hide",hp,stress,joy});return true;}
+      if(map.allies[post])steps.push({cell,event:"call",hp,stress,joy});
+      if(!fight(power,opponent))return false;
+      shared.tired[post]=(shared.tired[post]||0)+1;return true;
+    };
     const fight=(power,opponent)=>{
       // ダメージはばらつきが大きい（たまに大けが）。弱い魔物でも運が悪いと倒れ、強い魔物でも運がよければ帰れる
       if(input.comfort.easy?.[cell])power*=EASY_FIGHT;
@@ -123,8 +139,11 @@
       stress=Math.max(0,stress+(input.comfort.stress[cell]??0));if(first)joy+=(map.g[cell]!=="path"?JOY_NEW_ROOM:input.comfort.easy?.[cell]?JOY_NEW_WIDE:JOY_NEW_PATH)*(input.comfort.joyFactor??1)*like.newJoy;
       const part=map.g[cell];
       steps.push({cell,event:"walk",hp,stress,joy});
-      if(first&&part==="lair"&&!fought.has(cell)){fought.add(cell);if(!fight(postPower(cell),"lair")){outcome="defeated";break;}shared.tired[cell]=(shared.tired[cell]||0)+1;}
-      else if(map.guardZone[cell]>=0&&!metGuards.has(map.guardZone[cell])&&!["boss","treasure","trap","pit","key","door","bench","decor","sign"].includes(part)&&(part==="guard"||random()<GUARD_MEET*(input.comfort.easy?.[cell]?EASY_MEET:1))){const post=map.guardZone[cell],sneak=Boolean(input.comfort.blind?.[cell]);metGuards.add(post);if(!fight(postPower(post)*(sneak?SURPRISE:1),sneak?"surprise":"guard")){outcome="defeated";break;}shared.tired[post]=(shared.tired[post]||0)+1;}
+      if(first&&part==="lair"&&!fought.has(cell)){fought.add(cell);if(!postFight(cell,postPower(cell),"lair")){outcome="defeated";break;}}
+      else if(map.guardZone[cell]>=0&&!metGuards.has(map.guardZone[cell])&&!["boss","treasure","trap","pit","key","door","bench","decor","sign"].includes(part)&&(part==="guard"||random()<GUARD_MEET*(input.comfort.easy?.[cell]?EASY_MEET:1)*(hp<hpMax*HUNT_HP?HUNT_MEET:1))){
+        const post=map.guardZone[cell],sneak=Boolean(input.comfort.blind?.[cell]);metGuards.add(post);
+        if(part!=="guard"&&hp<hpMax*HUNT_HP)steps.push({cell,event:"hunt",hp,stress,joy});
+        if(!postFight(post,postPower(post)*(sneak?SURPRISE:1),sneak?"surprise":"guard")){outcome="defeated";break;}}
       else if(first&&part==="key"){hasKey=true;joy+=KEY_JOY;steps.push({cell,event:"key",hp,stress,joy});}
       else if(first&&part==="door"){joy+=DOOR_JOY;steps.push({cell,event:"door",hp,stress,joy});}
       else if(first&&part==="secret"){steps.push({cell,event:"walk",hp,stress,joy});}
@@ -163,10 +182,24 @@
       else if(joy>=goal&&(!map.treasures.length||sawChest))outcome="satisfied";
     }
     outcome??=joy>=goal?"satisfied":"bored";
+    // 宝を持って帰る人を、帰り道の見張りが追いかける（1つの見張りにつき1回）
+    let back=outcome==="defeated"?[]:map.route(cell,map.entrance,blocked).slice(1);
+    if(carried&&outcome!=="defeated"&&map.guards.length){
+      const chased=new Set();
+      for(let k=0;k<back.length;k++){
+        const c=back[k],post=map.guardZone[c];
+        if(post<0||chased.has(post))continue;
+        chased.add(post);if(random()>=CHASE_CHANCE)continue;
+        for(const w of back.slice(0,k+1)){cell=w;steps.push({cell,event:"walk",hp,stress,joy});}
+        steps.push({cell,event:"chase",hp,stress,joy});
+        if(!postFight(post,postPower(post),"guard")){outcome="defeated";back=[];break;}
+        back=back.slice(k+1);k=-1;
+      }
+    }
     // 倒れた人が持っていた宝は、ダンジョンに残る（宝箱にもどる）
     if(outcome==="defeated"&&carried){shared.chest[carried]++;shared.chestLeft++;carried="";}
     const loot=carried;
-    return{id:`a${id}`,type,level,hpMax,stressLimit,goal,steps,outcome,loot,back:outcome==="defeated"?[]:map.route(cell,map.entrance,blocked).slice(1)};
+    return{id:`a${id}`,type,level,hpMax,stressLimit,goal,steps,outcome,loot,back};
   }
 
   // input: {rooms, cols, rows, comfort, visitors, level, monsterPower, bossPower, chest:{中身:数}, items:CompanyCore.chestItems, seed}
@@ -203,7 +236,7 @@
   }
   // 巡回観察と「先月の様子」のために、帰り方の割合を保ったまま最大n人の足取りを小さく残す
   // steps は [マス, できごと, 体力%, ストレス%]。できごと：enter / walk / heal（回復の泉） / win:相手 / fall:相手 / trap / loot / empty / deadEnd
-  const EVENTS=["enter","walk","heal","rest","decor","sign","secret","locked","key","door","pit","spot:pit","spot:trap","spot:mimic","win:guard","fall:guard","win:surprise","fall:surprise","fall:pit","win:lair","win:boss","win:ambush","win:mimic","fall:lair","fall:boss","fall:ambush","fall:mimic","fall:trap","trap","empty","deadEnd"];
+  const EVENTS=["enter","walk","heal","rest","decor","sign","secret","locked","key","door","pit","spot:pit","spot:trap","spot:mimic","win:guard","fall:guard","win:surprise","fall:surprise","call","hunt","hide","chase","fall:pit","win:lair","win:boss","win:ambush","win:mimic","fall:lair","fall:boss","fall:ambush","fall:mimic","fall:trap","trap","empty","deadEnd"];
   const validEvent=e=>EVENTS.includes(e)||/^loot:[a-z]{1,12}$/.test(e);
   function sample(result,n=8){
     const list=result.adventurers;if(!list.length)return[];
@@ -219,9 +252,11 @@
     picked.sort((a,b)=>Number(a.id.slice(1))-Number(b.id.slice(1)));
     return picked.map(a=>({type:a.type,level:a.level,outcome:a.outcome,loot:a.loot,steps:a.steps.map(st=>[st.cell,st.opponent?`${st.event}:${st.opponent}`:st.event,Math.round(st.hp/a.hpMax*100),Math.min(200,Math.round(st.stress/a.stressLimit*100))]),back:a.back}));
   }
+  // 編集画面用：助け合う魔物の巣・見張りの組（input は run と同じ rooms・cols・rows）
+  function teamLinks(input){return grid(input).links;}
   function validWalk(list){
     const int=(v,max)=>Number.isSafeInteger(v)&&v>=0&&v<=max;
-    return Array.isArray(list)&&list.length<=8&&list.every(a=>a&&TYPE_IDS.includes(a.type)&&int(a.level,99)&&a.level>=1&&OUTCOMES.includes(a.outcome)&&typeof a.loot==="string"&&/^[a-z]{0,12}$/.test(a.loot)&&Array.isArray(a.steps)&&a.steps.length>=1&&a.steps.length<=MAX_STEPS*2+2&&a.steps.every(s=>Array.isArray(s)&&s.length===4&&int(s[0],CELLS-1)&&validEvent(s[1])&&int(s[2],100)&&int(s[3],200))&&Array.isArray(a.back)&&a.back.length<=CELLS&&a.back.every(c=>int(c,CELLS-1)));
+    return Array.isArray(list)&&list.length<=8&&list.every(a=>a&&TYPE_IDS.includes(a.type)&&int(a.level,99)&&a.level>=1&&OUTCOMES.includes(a.outcome)&&typeof a.loot==="string"&&/^[a-z]{0,12}$/.test(a.loot)&&Array.isArray(a.steps)&&a.steps.length>=1&&a.steps.length<=MAX_STEPS*2+CELLS&&a.steps.every(s=>Array.isArray(s)&&s.length===4&&int(s[0],CELLS-1)&&validEvent(s[1])&&int(s[2],100)&&int(s[3],200))&&Array.isArray(a.back)&&a.back.length<=CELLS&&a.back.every(c=>int(c,CELLS-1)));
   }
   // 人の流れ：マスごとに通った人数（1人1回、帰り道もふくむ）と、引き返した・倒れたマス
   function flow(result){
@@ -229,5 +264,5 @@
     for(const a of result.adventurers){const seen=new Set();for(const st of a.steps)seen.add(st.cell);for(const c of a.back)seen.add(c);seen.forEach(c=>pass[c]++);ends.push({cell:a.steps[a.steps.length-1].cell,outcome:a.outcome});}
     return{pass,ends,max:pass.reduce((m,v)=>v>m?v:m,0)};
   }
-  return{run,mood,sample,validWalk,flow,TYPES,TYPE_IDS,SPRING_HEAL,OUTCOMES,LABELS,EVENTS,PINCH,hashText,W,H};
+  return{run,mood,sample,validWalk,flow,teamLinks,ALLY_RANGE,TYPES,TYPE_IDS,SPRING_HEAL,OUTCOMES,LABELS,EVENTS,PINCH,hashText,W,H};
 });

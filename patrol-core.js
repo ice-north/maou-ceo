@@ -35,13 +35,15 @@
       const add=(cell,event,hp,stress,opponent)=>{
         const last=visits[visits.length-1];
         if(last&&last.cell===cell&&event==="look")return;
+        // 魔物の作戦（仲間を呼ぶ・弱った人をねらう・追いかける）は、つづく戦いのしるしとして残す
+        if(last&&last.cell===cell&&["call","hunt","chase"].includes(last.event))(last.notes||=[]).push(last.event);
         if(last&&last.cell===cell){last.event=event;last.opponent=opponent;last.hpAfter=hp;last.stress=stress;last.leave=last.arrive+FIGHT;t=last.leave;return;}
         if(visits.length)t+=MOVE;
         const stay=event==="look"?LOOK:FIGHT;visits.push({cell,room:room(cell),arrive:t,leave:t+stay,event,opponent,hpBefore:last?last.hpAfter:hp,hpAfter:hp,stress});t+=stay;
       };
       for(const[cell,code,hp,stress]of w.steps){
         const[event,who]=code.split(":");
-        const kind=["win","fall","trap","loot","empty","heal","rest","decor","sign","secret","locked","key","door","pit","spot"].includes(event)?event:"look";
+        const kind=["win","fall","trap","loot","empty","heal","rest","decor","sign","secret","locked","key","door","pit","spot","call","hunt","hide","chase"].includes(event)?event:"look";
         add(cell,kind,hp/100,stress/100,who==="boss"?"boss":who==="trap"?"trap":who==="pit"?"pit":who);
       }
       const deathVisit=w.outcome==="defeated"?visits.length-1:-1;
