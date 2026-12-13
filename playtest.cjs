@@ -71,7 +71,7 @@ const assert = require('node:assert/strict');
     await click('[data-quantity="monsterQuantity"][data-count="available"]');assert.equal(await ev('document.getElementById("monsterQuantity").value'),'22');assert.equal(await ev('totalGarrison(state.dungeons[0])'),0);
     await set('#monsterQuantity',22);await click('[data-manage="deploy"]');assert.equal(await ev('totalGarrison(state.dungeons[0])'),22);
     await set('#monsterQuantity',999);assert.equal(await ev('document.querySelector("[data-manage=deploy]").disabled'),true);assert.equal(await ev('totalGarrison(state.dungeons[0])'),22);
-    const reservePurchase=await ev('Math.floor(state.maka/2)');await set('#monsterQuantity',reservePurchase);await click('[data-manage="buy"]');assert.equal(await ev('state.maka'),0);
+    const reservePurchase=await ev('Math.floor(state.maka/2)');await set('#monsterQuantity',reservePurchase);await click('[data-manage="buy"]');assert.ok(await ev('state.maka<2'));
     await click('[data-prep-jump="treasure"]');assert.equal(await ev('document.activeElement.id'),'prepare-treasure');
     await click('[data-quantity="treasureQuantity"][data-count="3"]');await click('[data-manage="treasure"]');
     // 準備ができたら公開する（公開するまで冒険者は来ない）

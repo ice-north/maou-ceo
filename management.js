@@ -478,7 +478,8 @@ function operatingMonth(d, random) {
   if (injured) { boss.absence++; if (boss.absence >= 2) d.integrity = Math.max(0, d.integrity - 1); }
   else boss.absence = 0;
   if(!hasBoss){d.bosslessMonths=(d.bosslessMonths||0)+1;if(d.bosslessMonths>=2)d.integrity=Math.max(0,d.integrity-1);}else d.bosslessMonths=0;
-  if (open) { boss.xp += killed; if (boss.xp >= boss.level * 12) { boss.xp -= boss.level * 12; boss.level++; } }
+  // ボスは倒した冒険者の数で育つ。ただし主人公の魔力で決まるLvの上限までで止まる
+  if (open && boss.level < CompanyCore.levelCap(state.lord.power)) { boss.xp += killed; if (boss.xp >= boss.level * 12) { boss.xp -= boss.level * 12; boss.level++; } }
   if (visitors > 0) d.operatingMonths = (d.operatingMonths || 0) + 1;
   const logistics = Math.ceil(Math.max(0, distanceToCity - 220) / 100);
   const baseUpkeep=2+d.size*2+logistics;

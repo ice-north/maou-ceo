@@ -1,6 +1,11 @@
 (function(root,factory){const api=factory();if(typeof module!=="undefined"&&module.exports)module.exports=api;root.CompanyCore=api;})(globalThis,function(){
   "use strict";
-  const candidates=[{name:"ギル",race:"ゴブリン",level:1,cost:20,wage:1},{name:"ガラン",race:"鬼族",level:3,cost:55,wage:2},{name:"ネロ",race:"死霊族",level:5,cost:95,wage:3}];
+  // 採用候補。強い魔族ほど、主人公の魔力（power）が大きくないと来てくれない
+  const candidates=[{name:"プルン",race:"大スライム",level:1,cost:15,wage:1,power:0},{name:"ギル",race:"ゴブリン",level:2,cost:30,wage:1,power:15},{name:"ガラン",race:"鬼族",level:3,cost:55,wage:2,power:60},{name:"ネロ",race:"死霊族",level:5,cost:95,wage:3,power:150},{name:"ヴァルグ",race:"竜族",level:7,cost:160,wage:4,power:300}];
+  // 魔力ごとの、社員を育てられるLvの上限（雇うときと同じ考え：魔力が大きいほど強い部下を持てる）
+  const levelCaps=[{power:0,level:3},{power:15,level:4},{power:60,level:6},{power:150,level:8},{power:300,level:10}];
+  function levelCap(power){let cap=levelCaps[0].level;for(const c of levelCaps)if(power>=c.power)cap=c.level;return cap;}
+  function nextLevelCap(power){return levelCaps.find(c=>c.power>power)||null;}
   const scenarios={starter:{id:"starter",name:"はじめての経営",months:12,stores:2,profit:100,research:0},growth:{id:"growth",name:"３店舗チェーン",months:18,stores:3,profit:300,research:2},master:{id:"master",name:"魔界の名店",months:24,stores:4,profit:800,research:3}};
   scenarios.starter.rank=1;scenarios.growth.rank=3;scenarios.master.rank=5;
   const monsterRoles={slime:"安い費用で数をそろえやすい基本の魔物",bat:"目くらまし：多いほど、街の人間に目をつけられにくい",snake:"強い相手に強い：Lv７以上の冒険者には力が1.4倍",zombie:"ねばり強い：多いほど、やられる魔物が減る（最大35%）",skeleton:"チームワーク：16匹以上置くと力が1.25倍"};
@@ -30,7 +35,7 @@
   function assignment(s,id){for(const d of s.dungeons)for(const role of ["boss","subBoss","manager"])if(d[role+"Id"]===id)return{dungeon:d,role};return null;}
   // 新しい会社の、経営ロジックが持つ項目（社員・主人公・魂・チャレンジ）
   function newCompany(s){
-    s.people=[];s.people.push(makePerson(s,{name:"ミラ",race:"獣人族"}));
+    s.people=[];s.people.push(makePerson(s,{name:"ポヨン",race:"大スライム"}));
     s.lord={power:0,rank:0,celebrated:0};s.scenarioId="starter";s.scenarioProfitStart=0;
     s.soulLots=emptySouls();s.saleDraft={};s.introSeen=false;
     return s;
@@ -40,7 +45,7 @@
     for(const d of s.dungeons)d.bossState=person(s,d.bossId)||{name:"ボス不在",level:1,xp:0,injury:0,absence:0};
     updateRank(s);
   }
-  function hire(s,index){if(locked(s))return{ok:false,message:"月末を終えてから採用しよう。"};const spec=candidates[index];if(!spec||s.maka<spec.cost)return{ok:false,message:"採用するお金が足りません。"};const p=makePerson(s,{...spec,name:spec.name+s.nextId});s.maka-=spec.cost;s.people.push(p);return{ok:true,person:p,message:`${p.name}が入社しました。まだ待機中です。`};}
+  function hire(s,index){if(locked(s))return{ok:false,message:"月末を終えてから採用しよう。"};const spec=candidates[index];if(!spec)return{ok:false,message:"採用候補をえらんでください。"};if((s.lord?.power||0)<spec.power)return{ok:false,message:`${spec.race}は、魔力が${spec.power}になると来てくれます（いま魔力${s.lord?.power||0}）。魂を取り込んで魔力を上げよう。`};if(s.maka<spec.cost)return{ok:false,message:"採用するお金が足りません。"};const p=makePerson(s,{...spec,name:spec.name+s.nextId});s.maka-=spec.cost;s.people.push(p);return{ok:true,person:p,message:`${p.name}が入社しました。まだ待機中です。`};}
   function assign(s,id,dungeonId,role){
     if(locked(s)||!person(s,id))return{ok:false,message:"今は任命できません。"};
     const target=dungeonId?s.dungeons.find(d=>d.id===dungeonId):null;
@@ -49,7 +54,7 @@
     if(target)target[role+"Id"]=id;
     derive(s);return{ok:true,message:target?`${person(s,id).name}を${target.name}に任命しました。前任者は待機しています。`:`${person(s,id).name}は待機になりました。`};
   }
-  function train(s,id){const p=person(s,id),cost=p?8+p.level*4:0;if(locked(s)||!p||p.level>=10||s.maka<cost)return{ok:false,message:"育成の費用かレベル上限を確認してください。"};s.maka-=cost;p.level++;p.xp=0;return{ok:true,message:`${p.name}がLv${p.level}になりました。`};}
+  function train(s,id){const p=person(s,id),cost=p?8+p.level*4:0,cap=levelCap(s.lord?.power||0),next=nextLevelCap(s.lord?.power||0);if(p&&p.level>=cap&&cap<10)return{ok:false,message:`いまの魔力ではLv${cap}までしか育てられません。魔力${next.power}でLv${next.level}まで育てられます。`};if(locked(s)||!p||p.level>=10||s.maka<cost)return{ok:false,message:"育成の費用かレベル上限を確認してください。"};s.maka-=cost;p.level++;p.xp=0;return{ok:true,message:`${p.name}がLv${p.level}になりました。`};}
   function salary(s,d){return["boss","subBoss","manager"].reduce((sum,r)=>sum+(person(s,d[r+"Id"])?.wage||0),0);}
   function subBossPower(s,d){const p=person(s,d.subBossId);return p&&!p.injury?6+p.level*3:0;}
   function monsterEffects(d,level,definitions,powerOf){
@@ -325,5 +330,5 @@
     return true;
   }
 
-  return{chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,simpleRooms,templates,SIMPLE_TEMPLATE_COST,BEGINNER_MONTHS,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,placeRoom,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
+  return{levelCap,nextLevelCap,levelCaps,chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,simpleRooms,templates,SIMPLE_TEMPLATE_COST,BEGINNER_MONTHS,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,placeRoom,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
 });

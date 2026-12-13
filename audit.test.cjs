@@ -394,15 +394,21 @@ test('the generated world has several continents, rivers, roads and correct land
   }
   run('reset();');
 });
+test('a boss stops growing at the level the lord\'s power allows',()=>{
+  run(`reset();globalThis.capD=fixture();state.dungeons=[capD];prepareCompany();capD.bossState.level=3;capD.bossState.xp=35;state.lord.power=0;operatingMonth(capD,mulberry32(2));`);
+  assert.equal(run('capD.bossState.level'),3);assert.equal(run('capD.bossState.xp'),35);
+  run(`reset();globalThis.capD=fixture();state.dungeons=[capD];prepareCompany();capD.bossState.level=3;capD.bossState.xp=35;state.lord.power=15;globalThis.bossRun=operatingMonth(capD,mulberry32(2));`);
+  assert.ok(run('bossRun.souls')>0,run('JSON.stringify([bossRun.visitors,bossRun.souls,bossRun.reason])'));assert.equal(run('capD.bossState.level'),4);
+});
 test('a ready dungeon waits until the player opens it',()=>{
-  run(`reset();globalThis.d=fixture();d.opened=false;state.dungeons=[d];state.tutorial={built:true,deployed:true,treasure:true,operated:true,traded:true};prepareCompany();`);
+  run(`reset();globalThis.openD=fixture();openD.opened=false;state.dungeons=[openD];state.tutorial={built:true,deployed:true,treasure:true,operated:true,traded:true};prepareCompany();`);
   assert.equal(run('nextCompanyTask().action'),'open');assert.equal(run('nextCompanyTask().label'),'公開する');
-  assert.equal(run('operatingMonth(JSON.parse(JSON.stringify(d)),mulberry32(1)).visitors'),0,'closed until opened');
-  assert.ok(run('forecastMonth(d).visitors')>0,'the preview works before opening');
+  assert.equal(run('operatingMonth(JSON.parse(JSON.stringify(openD)),mulberry32(1)).visitors'),0,'closed until opened');
+  assert.ok(run('forecastMonth(openD).visitors')>0,'the preview works before opening');
   run(`globalThis.empty=fixture('e');empty.opened=false;empty.garrison={};state.dungeons.push(empty);prepareCompany();`);
   assert.equal(run('openDungeon(empty)'),false);assert.equal(run('empty.opened'),false);assert.ok(run('state.log[0]').includes('魔物'));
-  assert.equal(run('openDungeon(d)'),true);assert.equal(run('d.opened'),true);assert.equal(run('openDungeon(d)'),false);
-  assert.ok(run('operatingMonth(d,mulberry32(1)).visitors')>0);
+  assert.equal(run('openDungeon(openD)'),true);assert.equal(run('openD.opened'),true);assert.equal(run('openDungeon(openD)'),false);
+  assert.ok(run('operatingMonth(openD,mulberry32(1)).visitors')>0);
   run(`state.build.kind='cave';state.build.size=1;state.build.armed=true;state.material=900;const c3=state.map.cities[0];buildAt({x:c3.x+150,y:c3.y});`);
   assert.equal(run('state.dungeons.at(-1).opened'),false,'a new dungeon starts closed');
 });
