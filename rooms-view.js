@@ -11,6 +11,7 @@ const ROOM_TOOLS = [
   { id: "torch", icon: "torch" },
   { id: "lair", icon: "monster" },
   { id: "guard", icon: "guard" },
+  { id: "tunnel", icon: "tunnel" },
   { id: "trap", icon: "trap" },
   { id: "pit", icon: "pit" },
   { id: "spring", icon: "spring" },
@@ -25,9 +26,9 @@ const ROOM_TOOLS = [
   { id: "", icon: "eraser", name: "けす", hint: "マスを岩にもどす" },
   { id: "move", icon: "move", name: "うごかす", hint: "方眼紙を動かして見る（掘らない）" },
 ];
-const PAINT_TOOLS = ["path", "room", ""];
+const PAINT_TOOLS = ["path", "room", "tunnel", ""];
 const ROOM_ZOOMS = [6, 10, 16, 24];
-const ROOM_COLORS = { path: "#6a5a46", room: "#8a7656", torch: "#8a7656", lair: "#3d4a6c", trap: "#7a3d33", boss: "#5b3374", treasure: "#8a6d22", entrance: "#2f7a5a", spring: "#2f6f8a", secret: "#5a4c3c", pit: "#1c1414", key: "#8a7656", door: "#6b4a2a", guard: "#3d4a6c", bench: "#8a7656", decor: "#8a7656", sign: "#6a5a46" };
+const ROOM_COLORS = { path: "#6a5a46", room: "#8a7656", torch: "#8a7656", lair: "#3d4a6c", trap: "#7a3d33", boss: "#5b3374", treasure: "#8a6d22", entrance: "#2f7a5a", spring: "#2f6f8a", secret: "#5a4c3c", pit: "#1c1414", key: "#8a7656", door: "#6b4a2a", guard: "#3d4a6c", bench: "#8a7656", decor: "#8a7656", sign: "#6a5a46", tunnel: "#3a2550" };
 const FLOW_COLORS = { satisfied: "#38b071", pinch: "#e09a2e", stressed: "#b070f0", bored: "#a8b2c4", defeated: "#e8503c" };
 let roomsEditor = null, roomsPaint = null;
 
@@ -317,7 +318,7 @@ function roomsReach(g) {
   const N = CompanyCore.GRID_W, start = CompanyCore.entranceOf(g), reach = new Uint8Array(g.length);
   if (start < 0) return reach;
   const q = [start]; reach[start] = 1;
-  for (let k = 0; k < q.length; k++) { const i = q[k], x = i % N; for (const n of [x > 0 ? i - 1 : -1, x < N - 1 ? i + 1 : -1, i - N, i + N]) if (n >= 0 && n < g.length && g[n] && !reach[n]) { reach[n] = 1; q.push(n); } }
+  for (let k = 0; k < q.length; k++) { const i = q[k], x = i % N; for (const n of [x > 0 ? i - 1 : -1, x < N - 1 ? i + 1 : -1, i - N, i + N]) if (n >= 0 && n < g.length && g[n] && g[n] !== "tunnel" && !reach[n]) { reach[n] = 1; q.push(n); } }
   return reach;
 }
 
@@ -351,6 +352,9 @@ function drawRoomsCanvas() {
   const ctx = canvas.getContext("2d");
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const g = d.rooms, comfort = CompanyCore.roomComfort(d), reach = roomsReach(g);
+  // 魔物が行ける所（抜け道もふくむ）。抜け道の先の巣や見張りは「つながっていない」の赤にしない
+  const monsterReach = new Uint8Array(g.length);
+  { const start = CompanyCore.entranceOf(g); if (start >= 0) { const q = [start]; monsterReach[start] = 1; for (let k = 0; k < q.length; k++) { const i = q[k], x = i % N; for (const n of [x > 0 ? i - 1 : -1, x < N - 1 ? i + 1 : -1, i - N, i + N]) if (n >= 0 && n < g.length && g[n] && !monsterReach[n]) { monsterReach[n] = 1; q.push(n); } } } }
   // 岩と方眼の線（10マスごとに少し太く）
   ctx.fillStyle = "#0b0908"; ctx.fillRect(0, 0, w, h);
   ctx.lineWidth = 1;
@@ -379,15 +383,26 @@ function drawRoomsCanvas() {
     if (part === "path" || part === "sign") {
       // 通路は細く見せる（となりに床がない側を岩の色でふさぐ）
       const col = i % N; ctx.fillStyle = "#0b0908";
-      if (i < N || !g[i - N]) ctx.fillRect(x, y, z, pad);
-      if (i >= g.length - N || !g[i + N]) ctx.fillRect(x, y + z - pad, z, pad);
-      if (col === 0 || !g[i - 1]) ctx.fillRect(x, y, pad, z);
-      if (col === N - 1 || !g[i + 1]) ctx.fillRect(x + z - pad, y, pad, z);
+      if (i < N || !CompanyCore.walkable(g[i - N])) ctx.fillRect(x, y, z, pad);
+      if (i >= g.length - N || !CompanyCore.walkable(g[i + N])) ctx.fillRect(x, y + z - pad, z, pad);
+      if (col === 0 || !CompanyCore.walkable(g[i - 1])) ctx.fillRect(x, y, pad, z);
+      if (col === N - 1 || !CompanyCore.walkable(g[i + 1])) ctx.fillRect(x + z - pad, y, pad, z);
       ctx.fillRect(x, y, pad, pad); ctx.fillRect(x + z - pad, y, pad, pad); ctx.fillRect(x, y + z - pad, pad, pad); ctx.fillRect(x + z - pad, y + z - pad, pad, pad);
+    }
+    if (part === "tunnel") {
+      // 魔物の抜け道：岩の中の細い紫のすじ（冒険者には壁）
+      ctx.fillStyle = "#0b0908"; ctx.fillRect(x, y, z, z);
+      ctx.fillStyle = "#3a2550"; const t = Math.max(1, z * 0.3), col = i % N;
+      ctx.fillRect(x + (z - t) / 2, y + (z - t) / 2, t, t);
+      if (col > 0 && g[i - 1] === "tunnel") ctx.fillRect(x, y + (z - t) / 2, z / 2, t);
+      if (col < N - 1 && g[i + 1] === "tunnel") ctx.fillRect(x + z / 2, y + (z - t) / 2, z / 2, t);
+      if (i >= N && g[i - N] === "tunnel") ctx.fillRect(x + (z - t) / 2, y, t, z / 2);
+      if (i < g.length - N && g[i + N] === "tunnel") ctx.fillRect(x + (z - t) / 2, y + z / 2, t, z / 2);
+      continue;
     }
     if (z >= 10) drawRoomGlyph(ctx, part, x, y, z);
     if (part !== "entrance" && !comfort.lit[i]) { ctx.fillStyle = "rgba(6,6,16,.42)"; ctx.fillRect(x, y, z, z); }
-    if (!reach[i]) { ctx.fillStyle = "rgba(255,90,70,.35)"; ctx.fillRect(x, y, z, z); }
+    if (!reach[i] && !(monsterReach[i] && (part === "lair" || part === "guard"))) { ctx.fillStyle = "rgba(255,90,70,.35)"; ctx.fillRect(x, y, z, z); }
   }
   // 見張りの魔物が見回る所（見張りから3歩以内）を青くうすく見せる
   const guards = [];
@@ -395,9 +410,9 @@ function drawRoomsCanvas() {
   if (guards.length) {
     const dist = new Int8Array(g.length).fill(-1), q = [...guards];
     guards.forEach((i) => { dist[i] = 0; });
-    for (let k = 0; k < q.length; k++) { const i = q[k], x = i % N; if (dist[i] >= 3) continue; for (const n of [x > 0 ? i - 1 : -1, x < N - 1 ? i + 1 : -1, i - N, i + N]) if (n >= 0 && n < g.length && g[n] && reach[n] && dist[n] < 0) { dist[n] = dist[i] + 1; q.push(n); } }
+    for (let k = 0; k < q.length; k++) { const i = q[k], x = i % N; if (dist[i] >= 3) continue; for (const n of [x > 0 ? i - 1 : -1, x < N - 1 ? i + 1 : -1, i - N, i + N]) if (n >= 0 && n < g.length && g[n] && (reach[n] || g[n] === "tunnel") && dist[n] < 0) { dist[n] = dist[i] + 1; q.push(n); } }
     ctx.fillStyle = "rgba(110,170,255,.16)";
-    for (let i = 0; i < g.length; i++) if (dist[i] > 0) ctx.fillRect((i % N) * z, Math.floor(i / N) * z, z, z);
+    for (let i = 0; i < g.length; i++) if (dist[i] > 0 && reach[i]) ctx.fillRect((i % N) * z, Math.floor(i / N) * z, z, z);
   }
   // いごこち：1歩ごとのストレスが少ない所は緑、多い所は赤。広い通路には白い点
   if (roomsEditor.comfort && !roomsPaint) {
@@ -508,6 +523,7 @@ function renderRoomsEditor() {
     ["ボスまで・宝箱まで", stats.ok ? `${stats.bossDist}・${stats.treasureDist}マス` : "―"],
     ["宝箱・ボスまで来た人", ready ? `${stats.chests}個・${f.sim.bossReached}/${f.sim.visitors}人` : `${stats.chests}個・―`],
     ["部屋・魔物の巣・見張り", `${stats.rooms}・${stats.lairs}・${stats.guards}`],
+    ["魔物の抜け道", `${stats.tunnels}マス`],
     ["ワナ・落とし穴", `${stats.traps}・${stats.pits}`],
     ["隠し扉・鍵・鍵の扉", `${stats.secrets}・${stats.keys}・${stats.doors}`],
   ].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join("");

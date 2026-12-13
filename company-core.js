@@ -173,6 +173,7 @@
     bench:{name:"休けい所",cost:3,stress:0,room:true,hint:"ベンチでひと休み。はじめて通るとストレスがへり、体力も少しもどる。長い道のとちゅうに置こう。素材3"},
     decor:{name:"かざり",cost:4,stress:0,room:true,hint:"像や絵のかざり。見るとわくわくし、まわり2マスは落ちつく（ストレスがへる）。素材4"},
     sign:{name:"道しるべ",cost:2,stress:0.2,hint:"分かれ道の案内。見た冒険者は道にまよいにくく、行き止まりでイライラしにくい。素材2"},
+    tunnel:{name:"魔物の抜け道",cost:2,stress:0,paint:true,monster:true,hint:"魔物だけが通れる細い道（冒険者には壁に見える）。はなれた巣や見張り・ボスの部屋をつなぐと、魔物がすぐ助けに来る。見張りは抜け道を通って見回る。素材2"},
     trap:{name:"ワナ",cost:5,stress:2,hint:"冒険者の体力をけずる。こわいのでストレスもたまる。素材5"},
     boss:{name:"ボス",cost:0,stress:0.3,only:true,room:true,hint:"ボスが待つマス。1つだけ。置き直すと前の場所は部屋になる"},
     treasure:{name:"宝箱",cost:0,stress:0.1,room:true,hint:"宝箱を置くマス。いくつでも置ける（中身はすべての宝箱で分け合う）。冒険者は宝箱を目ざして進む"},
@@ -204,6 +205,8 @@
   function roomsOf(d){return d.rooms;}
   // 使える広さの外は掘れない（保存データも外に何もないこと）
   function insideArea(d){const{cols,rows}=roomArea(d);return d.rooms.every((v,i)=>!v||i%GRID_W<cols&&Math.floor(i/GRID_W)<rows);}
+  // 冒険者が歩けるマス（魔物の抜け道は冒険者には壁）
+  function walkable(v){return v!==""&&v!=="tunnel";}
   function entranceOf(g){return g.indexOf("entrance");}
   function onEdge(i,cols,rows){const x=i%GRID_W,y=Math.floor(i/GRID_W);return x<cols&&y<rows&&(x===0||y===0||x===cols-1||y===rows-1);}
   function validRooms(g){
@@ -213,7 +216,7 @@
   function gridNear(i,open){const x=i%GRID_W,list=[];if(x>0)list.push(i-1);if(x<GRID_W-1)list.push(i+1);if(i>=GRID_W)list.push(i-GRID_W);if(i<GRID_CELLS-GRID_W)list.push(i+GRID_W);return list.filter(open);}
   // 入口からの道のり（マス数）とつながりを調べる
   function roomStats(d){
-    const g=roomsOf(d),{cols,rows}=roomArea(d),open=i=>{const x=i%GRID_W,y=Math.floor(i/GRID_W);return x<cols&&y<rows&&g[i]!=="";};
+    const g=roomsOf(d),{cols,rows}=roomArea(d),open=i=>{const x=i%GRID_W,y=Math.floor(i/GRID_W);return x<cols&&y<rows&&walkable(g[i]);};
     const entrance=entranceOf(g),inArea=entrance>=0&&open(entrance);
     const dist=Array(g.length).fill(-1),queue=inArea?[entrance]:[];if(inArea)dist[entrance]=0;
     for(let k=0;k<queue.length;k++)for(const n of gridNear(queue[k],open))if(dist[n]<0){dist[n]=dist[queue[k]]+1;queue.push(n);}
@@ -230,14 +233,14 @@
     const comfort=roomComfort(d),walk=reach.filter(i=>i!==entrance);
     const dark=walk.filter(i=>!comfort.lit[i]).length,narrow=walk.filter(i=>g[i]==="path").length;
     const stressPerStep=walk.length?Math.round(walk.reduce((n,i)=>n+comfort.stress[i],0)/walk.length*10)/10:0;
-    return{ok:!problem,problem,cols,rows,entrance,boss,treasure,chests:chestCells.length,bossDist,treasureDist,lairs,traps,guards:count("guard"),secrets:count("secret"),pits:count("pit"),benches:count("bench"),decors:count("decor"),signs:count("sign"),doors,keys,branches,rooms:roomsCount,cells:reach.length,dark,narrow,stressPerStep,entranceWide:Boolean(d.entranceWide)};
+    return{ok:!problem,problem,cols,rows,entrance,boss,treasure,chests:chestCells.length,bossDist,treasureDist,lairs,traps,guards:count("guard"),secrets:count("secret"),pits:count("pit"),tunnels:g.filter(v=>v==="tunnel").length,benches:count("bench"),decors:count("decor"),signs:count("sign"),doors,keys,branches,rooms:roomsCount,cells:reach.length,dark,narrow,stressPerStep,entranceWide:Boolean(d.entranceWide)};
   }
   // マスごとのストレスと明るさ。入口とたいまつのまわり3マスが明るい。明るい部屋では一息つける
   function roomComfort(d){
     const g=roomsOf(d),{cols,rows}=roomArea(d),inside=i=>i%GRID_W<cols&&Math.floor(i/GRID_W)<rows;
     const lit=Array(GRID_CELLS).fill(false),light=i=>{const x0=i%GRID_W,y0=Math.floor(i/GRID_W);for(let y=y0-LIGHT_RANGE;y<=y0+LIGHT_RANGE;y++)for(let x=x0-LIGHT_RANGE;x<=x0+LIGHT_RANGE;x++)if(x>=0&&y>=0&&x<cols&&y<rows&&Math.abs(x-x0)+Math.abs(y-y0)<=LIGHT_RANGE)lit[at(x,y)]=true;};
     if(dungeonKinds[d.kind]?.lit)lit.fill(true);else g.forEach((v,i)=>{if((v==="torch"||v==="entrance")&&inside(i))light(i);});
-    const open=i=>i>=0&&i<GRID_CELLS&&inside(i)&&g[i]!=="";
+    const open=i=>i>=0&&i<GRID_CELLS&&inside(i)&&walkable(g[i]);
     // 2×2 に広がった床（広い通路・ひろびろした部屋）
     const block=new Uint8Array(GRID_CELLS);
     for(let y=0;y+1<rows;y++)for(let x=0;x+1<cols;x++){const i=at(x,y);if(open(i)&&open(i+1)&&open(i+GRID_W)&&open(i+GRID_W+1))block[i]=block[i+1]=block[i+GRID_W]=block[i+GRID_W+1]=1;}
@@ -248,7 +251,7 @@
     const corner=i=>{const x=i%GRID_W,l=x>0&&open(i-1),r=x+1<cols&&open(i+1),u=open(i-GRID_W),dn=open(i+GRID_W);return (l||r)&&(u||dn)&&[l,r,u,dn].filter(Boolean).length===2;};
     const easy=Array(GRID_CELLS).fill(false),blind=Array(GRID_CELLS).fill(false),factors={wide:0,thin:0,cramped:0,corners:0,noisy:0,calm:0};
     const stress=g.map((v,i)=>{
-      if(!inside(i)||v==="")return null;
+      if(!inside(i)||!walkable(v))return null;
       if(v==="entrance")return 0;
       let s=roomParts[v].stress+(lit[i]?(roomParts[v].room?-LIT_REST:0):DARK_STRESS);
       if(thin(v)){factors.thin++;if(block[i]){s-=WIDE_REST;easy[i]=true;factors.wide++;}else if(corner(i)){s+=CORNER_STRESS;factors.corners++;blind[i]=true;}}
@@ -278,7 +281,7 @@
   // ボス前の回復ポイント：ボスまで SPRING_NEAR マス以内で、入口から見てボスより手前にある回復の泉
   const SPRING_NEAR=4;
   function bossCare(d){
-    const g=roomsOf(d),{cols,rows}=roomArea(d),open=i=>i>=0&&i<GRID_CELLS&&i%GRID_W<cols&&Math.floor(i/GRID_W)<rows&&g[i]!=="";
+    const g=roomsOf(d),{cols,rows}=roomArea(d),open=i=>i>=0&&i<GRID_CELLS&&i%GRID_W<cols&&Math.floor(i/GRID_W)<rows&&walkable(g[i]);
     const from=start=>{const dist=new Int32Array(GRID_CELLS).fill(-1);if(start<0||!open(start))return dist;const q=[start];dist[start]=0;for(let k=0;k<q.length;k++)for(const n of gridNear(q[k],open))if(dist[n]<0){dist[n]=dist[q[k]]+1;q.push(n);}return dist;};
     const boss=g.indexOf("boss"),fromEntrance=from(entranceOf(g)),fromBoss=from(boss);
     if(boss<0||fromEntrance[boss]<0)return{ok:false,spring:-1,dist:-1};
@@ -292,7 +295,7 @@
   function roomRating(d){
     const stats=roomStats(d),g=roomsOf(d),t=RATING_TARGET[d.size]||RATING_TARGET[3];
     if(!stats.ok)return{score:0,stars:0,parts:[],tips:[stats.problem],loops:0,chests:stats.chests,visitorFactor:1};
-    const{cols,rows}=roomArea(d),open=i=>i>=0&&i<GRID_CELLS&&i%GRID_W<cols&&Math.floor(i/GRID_W)<rows&&g[i]!=="";
+    const{cols,rows}=roomArea(d),open=i=>i>=0&&i<GRID_CELLS&&i%GRID_W<cols&&Math.floor(i/GRID_W)<rows&&walkable(g[i]);
     const reach=[],seen=new Uint8Array(GRID_CELLS),q=[stats.entrance];seen[stats.entrance]=1;
     for(let k=0;k<q.length;k++){reach.push(q[k]);for(const n of gridNear(q[k],open))if(!seen[n]){seen[n]=1;q.push(n);}}
     // ひとまとまりの床：となりあう部屋のマス、2×2以上に広がった所は1つにまとめて数える
@@ -406,5 +409,5 @@
     return true;
   }
 
-  return{levelCap,nextLevelCap,levelCaps,chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,simpleRooms,templates,SIMPLE_TEMPLATE_COST,BEGINNER_MONTHS,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,roomDanger,DANGER_STEPS,bossCare,SPRING_NEAR,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,placeRoom,undoRooms,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
+  return{levelCap,nextLevelCap,levelCaps,chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,simpleRooms,templates,SIMPLE_TEMPLATE_COST,BEGINNER_MONTHS,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,roomDanger,DANGER_STEPS,bossCare,SPRING_NEAR,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,walkable,placeRoom,undoRooms,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
 });

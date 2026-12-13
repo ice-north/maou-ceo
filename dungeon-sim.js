@@ -32,9 +32,10 @@
   //   細道のまがり角（comfort.blind＝死角）では、物かげの魔物が BLIND_CHANCE で不意打ちしてくる（力×SURPRISE）
   const EASY_MEET=0.5,EASY_AMBUSH=0.4,BLIND_CHANCE=0.12,SURPRISE=1.25;
   // 魔物の作戦：
-  //   仲間を呼ぶ：近く（ALLY_RANGE 歩以内）にほかの巣や見張りがあると、戦いに助けが来る（1か所ごとに力+ALLY_BOOST、最大+ALLY_MAX）
+  //   仲間を呼ぶ：近く（ALLY_RANGE 歩以内、魔物の抜け道は歩数に数えない）にほかの巣や見張りがあると、戦いに助けが来る（1か所ごとに力+ALLY_BOOST、最大+ALLY_MAX）
   //   弱った冒険者をねらう：体力が HUNT_HP 未満の冒険者には、見張りが HUNT_MEET 倍 出くわしやすい
   //   強すぎる相手からはかくれる：冒険者の力が魔物の 1/HIDE_RATIO 倍をこえると、戦わずにやりすごす（負けて弱らない）
+  //   ボスを守る：ボスの近く（抜け道でつながっていてもよい）の巣・見張りは、ボス戦に助けに来る
   //   宝どろぼうを追いかける：宝を持って帰る冒険者を、帰り道の見張りが CHASE_CHANCE で追いかけて取りかえしに来る
   const ALLY_RANGE=4,ALLY_BOOST=0.25,ALLY_MAX=0.5,HUNT_HP=0.5,HUNT_MEET=2,HIDE_RATIO=0.12,CHASE_CHANCE=0.5;
   // 冒険者のタイプ（お客さんの好み）。lure：宝箱へ向かう割合、seekLair：魔物の巣へ向かう割合、
@@ -54,10 +55,13 @@
 
   function grid(input){
     const g=input.rooms,cols=input.cols,rows=input.rows;
-    const open=i=>i>=0&&i<CELLS&&i%W<cols&&Math.floor(i/W)<rows&&g[i]!=="";
+    const inside=i=>i>=0&&i<CELLS&&i%W<cols&&Math.floor(i/W)<rows;
+    // 冒険者が歩けるマス（魔物の抜け道 tunnel は冒険者には壁）。魔物は抜け道も通れる（mnb）
+    const open=i=>inside(i)&&g[i]!==""&&g[i]!=="tunnel",monsterOpen=i=>inside(i)&&g[i]!=="";
     // となりのマス（上下左右）を先に作っておく。50×50でも速く歩けるように
     const nb=Array.from({length:CELLS},(_,i)=>open(i)?[i%W>0?i-1:-1,i%W<W-1?i+1:-1,i-W,i+W].filter(open):[]);
     const near=i=>nb[i];
+    const mnb=Array.from({length:CELLS},(_,i)=>monsterOpen(i)?[i%W>0?i-1:-1,i%W<W-1?i+1:-1,i-W,i+W].filter(monsterOpen):[]);
     // 道のり（from から各マスまで）
     const distFrom=from=>{const dist=new Int32Array(CELLS).fill(-1);if(from<0)return dist;const q=[from];dist[from]=0;for(let k=0;k<q.length;k++)for(const n of nb[q[k]])if(dist[n]<0){dist[n]=dist[q[k]]+1;q.push(n);}return dist;};
     // from から、条件に合う一番近いマスまでの道（from は入れない）。なければ null
@@ -70,16 +74,23 @@
     // 宝箱はいくつでも置ける。toTreasure はいちばん近い宝箱までの道のり
     const treasures=reach.filter(i=>g[i]==="treasure");let toTreasure=null;
     if(treasures.length){toTreasure=new Int32Array(CELLS).fill(-1);const q=[...treasures];treasures.forEach(i=>{toTreasure[i]=0;});for(let k=0;k<q.length;k++)for(const n of nb[q[k]])if(toTreasure[n]<0){toTreasure[n]=toTreasure[q[k]]+1;q.push(n);}}
-    const lairs=reach.filter(i=>g[i]==="lair"),guards=reach.filter(i=>g[i]==="guard"),fighters=[...lairs,...guards];let toLair=null;
+    // 魔物の巣・見張りは、魔物が入口から行ける所ならよい（抜け道の先にかくした巣は、助けに来る予備の部隊になる）
+    const mreach=new Uint8Array(CELLS);if(entrance>=0&&open(entrance)){const q=[entrance];mreach[entrance]=1;for(let k=0;k<q.length;k++)for(const n of mnb[q[k]])if(!mreach[n]){mreach[n]=1;q.push(n);}}
+    const lairs=[],guards=[];for(let i=0;i<CELLS;i++)if(mreach[i]){if(g[i]==="lair")lairs.push(i);else if(g[i]==="guard")guards.push(i);}
+    const fighters=[...lairs,...guards];let toLair=null;
     // 腕だめしは、魔物の巣と見張りのいる方へ向かう
     if(fighters.length){toLair=new Int32Array(CELLS).fill(-1);const q=[...fighters];fighters.forEach(i=>{toLair[i]=0;});for(let k=0;k<q.length;k++)for(const n of nb[q[k]])if(toLair[n]<0){toLair[n]=toLair[q[k]]+1;q.push(n);}}
     // 見張りの見回る範囲：見張りから GUARD_RANGE 歩以内のマス（いちばん近い見張り）
     const guardZone=new Int32Array(CELLS).fill(-1);
-    if(guards.length){const d=new Int32Array(CELLS).fill(-1),q=[...guards];guards.forEach(i=>{d[i]=0;guardZone[i]=i;});for(let k=0;k<q.length;k++){const c=q[k];if(d[c]>=GUARD_RANGE)continue;for(const n of nb[c])if(d[n]<0){d[n]=d[c]+1;guardZone[n]=guardZone[c];q.push(n);}}}
+    if(guards.length){const d=new Int32Array(CELLS).fill(-1),q=[...guards];guards.forEach(i=>{d[i]=0;guardZone[i]=i;});for(let k=0;k<q.length;k++){const c=q[k];if(d[c]>=GUARD_RANGE)continue;for(const n of mnb[c])if(d[n]<0){d[n]=d[c]+1;guardZone[n]=guardZone[c];q.push(n);}}}
     // 仲間：それぞれの巣・見張りから ALLY_RANGE 歩以内にある、ほかの巣・見張りの数（links：助け合う2か所の組）
     const allies={},links=[];
-    for(const f of fighters){const d=new Map([[f,0]]),q=[f];let n=0;for(let k=0;k<q.length;k++){const c=q[k];if(c!==f&&(g[c]==="lair"||g[c]==="guard")){n++;if(f<c)links.push([f,c]);}if(d.get(c)>=ALLY_RANGE)continue;for(const m of nb[c])if(!d.has(m)){d.set(m,d.get(c)+1);q.push(m);}}allies[f]=n;}
-    const b=g.indexOf("boss");return{g,open,near,distFrom,pathTo,route,reach,entrance,treasures,toTreasure,toLair,guardZone,guards,allies,links,boss:b>=0&&fromEntrance[b]>=0?b:-1,lairs};
+    // 抜け道（tunnel）を通るときは歩数に数えない（すぐ駆けつけられる）
+    const teamDist=from=>{const d=new Map([[from,0]]),q=[from];for(let k=0;k<q.length;k++){const c=q[k],dc=d.get(c);if(dc>=ALLY_RANGE)continue;for(const m of mnb[c]){const dm=dc+(g[m]==="tunnel"?0:1);if(dm<=ALLY_RANGE&&(!d.has(m)||dm<d.get(m))){d.set(m,dm);if(g[m]==="tunnel")q.splice(k+1,0,m);else q.push(m);}}}return d;};
+    for(const f of fighters){let n=0;for(const c of teamDist(f).keys())if(c!==f&&fighters.includes(c)){n++;if(f<c)links.push([f,c]);}allies[f]=n;}
+    // ボスを守りに来る魔物：ボスから ALLY_RANGE 歩以内（抜け道は数えない）の巣・見張り
+    const b=g.indexOf("boss"),bossTeam=b>=0&&fromEntrance[b]>=0?[...teamDist(b).keys()].filter(c=>fighters.includes(c)):[];if(b>=0)for(const c of bossTeam)links.push([Math.min(b,c),Math.max(b,c)]);
+    return{g,open,near,bossTeam,distFrom,pathTo,route,reach,entrance,treasures,toTreasure,toLair,guardZone,guards,allies,links,boss:b>=0&&fromEntrance[b]>=0?b:-1,lairs};
   }
 
   function walkOne(map,input,random,id,shared){
@@ -152,7 +163,7 @@
         else{const damage=Math.round(hpMax*PIT_DAMAGE*(0.5+random())*10)/10;if(damage>=hp){hp=0;steps.push({cell,event:"fall",opponent:"pit",hp,stress,joy,damage});outcome="defeated";break;}
           hp=Math.round((hp-damage)*10)/10;stress+=PIT_STRESS;steps.push({cell,event:"pit",hp,stress,joy,damage});cell=map.entrance;plan=[];steps.push({cell,event:"walk",hp,stress,joy});}}
       // ボスにたどり着く人はたまにしかいない。ボスを倒されると、その月はもう戦えない（このあとしばらくお休み）
-      else if(first&&part==="boss"&&input.bossPower>0&&!shared.bossDown){shared.bossReached++;if(!fight((input.bossPower+BOSS_BASE)*BOSS_MULTIPLIER,"boss")){outcome="defeated";break;}
+      else if(first&&part==="boss"&&input.bossPower>0&&!shared.bossDown){shared.bossReached++;if(map.bossTeam.length)steps.push({cell,event:"call",hp,stress,joy});if(!fight((input.bossPower+BOSS_BASE)*BOSS_MULTIPLIER*(1+Math.min(ALLY_MAX,ALLY_BOOST*map.bossTeam.length)),"boss")){outcome="defeated";break;}
         // 体力をたっぷり残して勝てるほど強い冒険者だけがボスを倒す。そうでなければボスに追い返される
         if(hp>=hpMax*BOSS_BEAT_HP)shared.bossDown=true;else{outcome="pinch";break;}}
       else if(first&&input.monsterPower>0&&input.comfort.blind?.[cell]&&random()<BLIND_CHANCE){if(!fight(input.monsterPower/(posts?posts*2:3)*SURPRISE,"surprise")){outcome="defeated";break;}}

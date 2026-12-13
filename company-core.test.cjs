@@ -241,4 +241,17 @@ test('monsters hide from adventurers far stronger than them, and do not tire fro
   assert.ok(ev(r,'hide').length>0);assert.ok(r.adventurers.every(a=>!a.steps.some(st=>st.opponent==='lair')),'no lair fights against far stronger adventurers');
   const normal=simRun(d,{visitors:100,level:4,monsterPower:20,seed:'hd'});assert.equal(ev(normal,'hide').length,0);
   for(const e of ['call','hunt','hide','chase'])assert.ok(sim.EVENTS.includes(e));});
+test('a monster tunnel is a wall to adventurers but lets far-apart monsters help each other and defend the boss',()=>{
+  const d=add(base());d.rooms[at(9,16)]='lair';
+  assert.deepEqual(sim.teamLinks({rooms:d.rooms,cols:20,rows:20}),[],'two lairs far apart do not help each other');
+  for(const [x,y] of [[4,12],[4,13],[4,14],[4,15],[4,16],[5,16],[6,16],[7,16],[8,16]])d.rooms[at(x,y)]='tunnel';
+  const st=core.roomStats(d);assert.equal(st.ok,true);assert.ok(st.tunnels>0);
+  const links=sim.teamLinks({rooms:d.rooms,cols:20,rows:20});assert.ok(links.some(([a,b])=>a===at(6,10)&&b===at(9,16)),'the tunnel joins the two lairs');
+  const r=simRun(d,{visitors:200,seed:'tn'});assert.ok(r.adventurers.every(a=>a.steps.every(st=>d.rooms[st.cell]!=='tunnel')&&a.back.every(c=>d.rooms[c]!=='tunnel')),'adventurers never walk in a tunnel');
+  assert.equal(core.roomComfort(d).stress[at(4,14)],null);
+  const g=add(base());const before=core.roomStats(g).bossDist;g.rooms[at(13,8)]='tunnel';const after=core.roomStats(g);assert.equal(after.ok,true);assert.ok(after.bossDist>=before,'a tunnel is not a shortcut for adventurers');
+  const bd=add(base());bd.rooms[at(15,10)]='tunnel';bd.rooms[at(16,10)]='tunnel';bd.rooms[at(17,10)]='guard';
+  const near=sim.teamLinks({rooms:bd.rooms,cols:20,rows:20});const boss=bd.rooms.indexOf('boss');assert.ok(near.some(([a,b])=>[a,b].includes(boss)),'a guard joined by a tunnel defends the boss');
+  const rb=simRun(bd,{visitors:300,seed:'bd'});const bossFights=rb.adventurers.filter(a=>a.steps.some(st=>st.opponent==='boss'));assert.ok(bossFights.length>0);
+  for(const a of bossFights){const i=a.steps.findIndex(st=>st.opponent==='boss');assert.equal(a.steps[i-1].event,'call');}});
 console.log(JSON.stringify({passed:completed.length,checks:completed},null,2));

@@ -7,7 +7,7 @@
 
   // プレイヤーが作った方眼紙から、入口とつながるマスだけの図を作る（1マス＝1つの場所）
   function customLayout(grid,cols,rows,width,lit){
-    const N=width||50,open=i=>i>=0&&i<grid.length&&i%N<cols&&Math.floor(i/N)<rows&&grid[i]!=="";
+    const N=width||50,open=i=>i>=0&&i<grid.length&&i%N<cols&&Math.floor(i/N)<rows&&grid[i]!==""&&grid[i]!=="tunnel";
     const near=i=>[i%N>0?i-1:-1,i%N<N-1?i+1:-1,i-N,i+N].filter(open);
     const start=Math.max(0,grid.indexOf("entrance")),order=[start],seen=new Set([start]);for(let k=0;k<order.length;k++)for(const n of near(order[k]))if(!seen.has(n)){seen.add(n);order.push(n);}
     const idOf=new Map(order.map((cell,id)=>[cell,id]));

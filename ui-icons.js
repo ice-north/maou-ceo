@@ -46,6 +46,7 @@ const UI_ICONS = {
   decor: '<path d="M12 3l2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 15.4 7.2 17.9l.9-5.4L4.2 8.7l5.4-.8z"/><path d="M8 21h8"/>',
   sign: '<path d="M12 21V3"/><path d="M12 5h7l2 2.5-2 2.5h-7z"/><path d="M12 12H5l-2 2.5L5 17h7"/>',
   comfort: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/>',
+  tunnel: '<path d="M3 20V12a9 9 0 0 1 18 0v8"/><path d="M8 20v-6a4 4 0 0 1 8 0v6"/><path d="M12 6v2"/>',
   guard: '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><circle cx="12" cy="11" r="2.5"/><path d="M8 11h1.5M14.5 11H16"/>',
   undo: '<path d="M9 7H4V2"/><path d="M4 7a9 9 0 1 1-1.6 6"/>',
   flow: '<path d="M3 17c4 0 4-10 9-10s5 10 9 10"/><circle cx="6" cy="14" r="1.5"/><circle cx="12" cy="7" r="1.5"/><circle cx="18" cy="14" r="1.5"/>',

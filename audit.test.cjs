@@ -393,7 +393,7 @@ test('patrol replay tells about pitfalls, keys and doors, and the editor lists t
   run(`globalThis.tkSim=DungeonSim.run(simInput(tkD,60,3,'tk'));globalThis.tkPlan=PatrolCore.plan(patrolInput(tkD,{visitors:60,souls:tkSim.counts.defeated,escaped:60-tkSim.counts.defeated,monsterLoss:2},DungeonSim.sample(tkSim)));globalThis.tkText=patrolEvents(tkPlan).map(e=>e.text).join('|');`);
   assert.ok(run('tkText').includes('落とし穴に落ちて'),'pitfall shows in the replay');
   assert.ok(run('tkText').includes('鍵')||run('tkText').includes('扉'),'key or door shows in the replay');
-  for(const id of ['secret','pit','key','door','guard','bench','decor','sign'])assert.ok(run(`ROOM_TOOLS.some(t=>t.id==='${id}')&&uiIcon('${id}').includes('<svg')&&Boolean(ROOM_COLORS['${id}'])`),id);
+  for(const id of ['secret','pit','key','door','guard','bench','decor','sign','tunnel'])assert.ok(run(`ROOM_TOOLS.some(t=>t.id==='${id}')&&uiIcon('${id}').includes('<svg')&&Boolean(ROOM_COLORS['${id}'])`),id);
 });
 test('the editor shows the comfort checklist, and the patrol replay tells about benches, decorations and signs',()=>{
   run(`reset();state.dungeons=[fixture('cf1')];globalThis.cfD=state.dungeons[0];cfD.bossId=state.people[0].id;prepareCompany();{const cg=cfD.rooms;cg[1+9*50]='sign';cg[9+13*50]='bench';cg[10+16*50]='decor';}`);

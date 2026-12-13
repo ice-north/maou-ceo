@@ -26,7 +26,7 @@ function patrolEvents(plan){
       for(const note of v.notes||[]){
         if(note==="chase")events.push({t:v.arrive,text:`宝を持って帰る${label}を、見張りの魔物が追いかけてきた！`});
         if(note==="hunt")events.push({t:v.arrive,text:`弱った${label}を、見張りの魔物がねらってきた！`});
-        if(note==="call")events.push({t:v.arrive,text:`魔物が仲間を呼んだ！ 近くの魔物が助けに来た`});
+        if(note==="call")events.push({t:v.arrive,text:v.opponent==="boss"?"魔物たちが抜け道を通って、ボスを守りに来た！":`魔物が仲間を呼んだ！ 近くの魔物が助けに来た`});
       }
       if(v.event==="hide")events.push({t:v.leave,text:`${label}が強すぎて、魔物はかくれてやりすごした`});
       if(v.event==="win")events.push({t:v.leave,text:v.kills?.length?`${label}が${name(v.opponent)}をたおした`:`${label}が${name(v.opponent)}と戦って先へ進んだ`,kind:v.kills?.length?"monster":null,count:v.kills?.length||0});
