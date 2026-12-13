@@ -357,7 +357,9 @@ test('the prologue is a talk between the lord and the secretary, with picture fi
   run(`prologueLine=PROLOGUE_SCRIPT.length-1;`);assert.ok(run('prologueHTML()').includes('prologueDone'));
   run(`state.lord.rank=4;`);assert.equal(run(`artCandidates('lord','happy')[0]`),'art/lord3_happy.png');assert.ok(run(`artCandidates('lord','happy').includes('art/lord1_normal.png')`));
   for(const who of ['lord','secretary','slime'])assert.ok(run(`FALLBACK_ART.${who}`).includes('<svg'),who);
-  run(`state.lord.rank=0;`);
+  assert.equal(run(`CAST.lord.name`),'ヴェルゼ・クロウ','a lord close to the throne goes by the full name');
+  run(`state.lord.rank=0;`);assert.equal(run(`CAST.lord.name`),'ヴェル');assert.equal(run(`CAST.secretary.name`),'ミルカ');
+  assert.ok(run(`PROLOGUE_SCRIPT.map(l=>l.text).join('')`).includes('ヴェルさま'));
 });
 test('the secretary explains each first step once, in order, and seen talks are saved',()=>{
   run(`reset();state.introSeen=true;`);assert.equal(run('pendingTalk().id'),'build');

@@ -45,7 +45,7 @@
 
 タイトル画面は全画面の風景（`experience.js` の `titleSceneSVG`：夜空・月・城・光るダンジョンの入口・歩く冒険者・のぼる魂・主人公のシルエット、すべて自作のインラインSVG）＋金色のロゴ＋ボタン。見た目は `title.css`（`.experienceModal.titleMode` で小窓のわくを消して全画面にする。動きは `prefers-reduced-motion` で止める）。スマホ縦でも主人公と入口が見えるよう、絵の大事なものは横の真ん中（x 600〜1000）に置く。
 
-はじまりの物語と秘書の案内は `story-view.js`：全画面の立ち絵の会話（`PROLOGUE_SCRIPT`、`.storyMode`、見た目は `story.css`）と、地図の下に出る秘書「ルル」の案内（`TALKS`、上から順に条件がそろった1つ、見たら `state.talksSeen`）。立ち絵は `art/<人物>_<表情>.png`（主人公は称号で `lord1`〜`lord3`、ほか `secretary`・`slime`。`artCandidates` の順にためし、なければ `FALLBACK_ART` の仮の絵）。
+はじまりの物語と秘書の案内は `story-view.js`：全画面の立ち絵の会話（`PROLOGUE_SCRIPT`、`.storyMode`、見た目は `story.css`）と、地図の下に出る秘書「ミルカ」の案内（`TALKS`、上から順に条件がそろった1つ、見たら `state.talksSeen`）。主人公の名前は「ヴェル」で、魔王候補（称号4）から本名「ヴェルゼ・クロウ」（`lordName`）。立ち絵は `art/<人物>_<表情>.png`（主人公は称号で `lord1`〜`lord3`、ほか `secretary`・`slime`。`artCandidates` の順にためし、なければ `FALLBACK_ART` の仮の絵）。
 
 専門用語を増やしすぎず、何が不足していて次に何をすればよいかを短く示す。
 

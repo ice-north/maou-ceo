@@ -1,11 +1,14 @@
 // 会話（立ち絵つき）：はじめの物語（プロローグ）と、秘書が案内するチュートリアル。
 // 立ち絵は art フォルダの画像。なければ順に次の候補をためし、最後は仮の絵（SVG）を出す。
-const SECRETARY_NAME = "ルル";
+const SECRETARY_NAME = "ミルカ";
+// 主人公はふだん「ヴェル」。魔王候補（称号4）からは本名「ヴェルゼ・クロウ」で呼ばれる
+const LORD_NAME = "ヴェル", LORD_FULL_NAME = "ヴェルゼ・クロウ", LORD_FULL_RANK = 4;
+function lordName() { return (state.lord?.rank || 0) >= LORD_FULL_RANK ? LORD_FULL_NAME : LORD_NAME; }
 const SLIME_NAME = "ポヨン";
 
 // 人物ごとの名前と、表情ごとの画像の候補（上から順にためす）
 const CAST = {
-  lord: { name: "あなた", side: "left", faces: ["normal", "happy", "determined", "surprised", "troubled"] },
+  lord: { get name() { return lordName(); }, side: "left", faces: ["normal", "happy", "determined", "surprised", "troubled"] },
   secretary: { name: SECRETARY_NAME, side: "right", faces: ["normal", "smile", "explain", "worried", "surprised", "proud"] },
   slime: { name: SLIME_NAME, side: "right", faces: ["normal", "happy", "surprised"] },
 };
@@ -48,8 +51,8 @@ const PROLOGUE_SCRIPT = [
   { text: "けれど人々は、刺激のない毎日に、少しずつうんざりしている。" },
   { who: "lord", face: "troubled", text: "……はらへった。魂がほしい。でも、おれはまだ弱い、ただ一匹の魔物だ。" },
   { who: "secretary", face: "surprised", text: "あっ、いたいた！ あなたが、うわさの「魔王のたまご」さまですね？" },
-  { who: "lord", face: "surprised", text: "魔王の……たまご？" },
-  { who: "secretary", face: "smile", text: `はじめまして！ わたし、秘書の${SECRETARY_NAME}です。先代の魔王さまにお仕えしていました。` },
+  { who: "lord", face: "surprised", text: `魔王の……たまご？ おれは${LORD_NAME}。ただの はぐれ魔物だぞ。` },
+  { who: "secretary", face: "smile", text: `${LORD_NAME}さま、はじめまして！ わたし、秘書の${SECRETARY_NAME}です。先代の魔王さまにお仕えしていました。` },
   { who: "secretary", face: "explain", text: "この世界の魔物は、人間の魂を取り込んで強くなります。でも、道ばたでおそうのは古いやり方です。" },
   { who: "secretary", face: "proud", text: "これからは「ダンジョン経営」の時代！ 人間のほうから来てもらうんです。" },
   { who: "lord", face: "happy", text: "人間が自分から来るのか！ それはいい。" },
@@ -57,7 +60,7 @@ const PROLOGUE_SCRIPT = [
   { who: "secretary", face: "smile", text: "「活かさず殺さず」。楽しませて、口コミで客を呼ぶのがコツです！" },
   { who: "secretary", face: "explain", text: "集めた魂は「売る」とお金に、「取り込む」とあなたの魔力になります。魔力が大きくなると、強い仲間も来てくれますよ。" },
   { who: "lord", face: "determined", text: "よし。ダンジョンを作って、次の時代の魔王になってやる！" },
-  { who: "secretary", face: "smile", text: "その意気です、ご主人さま！ さっそく最初のダンジョンを作りましょう。" },
+  { who: "secretary", face: "smile", text: `その意気です、${LORD_NAME}さま！ さっそく最初のダンジョンを作りましょう。` },
 ];
 let prologueLine = 0;
 
@@ -86,11 +89,11 @@ function prologueHTML() {
 function readyToOpen(d) { return !d.opened && typeof openChecklist === "function" && openChecklist(d).every((c) => c.ok); }
 const TALKS = [
   { id: "build", when: (s) => !s.dungeons.length, lines: [
-    { who: "secretary", face: "explain", text: "まずはダンジョンを作りましょう！ 下の「建設」を押してください。" },
+    { who: "secretary", face: "explain", text: `${LORD_NAME}さま、まずはダンジョンを作りましょう！ 下の「建設」を押してください。` },
     { who: "secretary", face: "smile", text: "① 作り方 → ② 大きさ → ③ 地図で場所、の順にえらびます。はじめは安い「穴を掘る」か「廃墟を使う」がおすすめです。" },
   ] },
   { id: "built", when: (s) => s.dungeons.length > 0, lines: [
-    { who: "secretary", face: "proud", text: "ダンジョンができました！ でも中はまだ真っ黒です。" },
+    { who: "secretary", face: "proud", text: `やりましたね、${LORD_NAME}さま！ ダンジョンができました！ でも中はまだ真っ黒です。` },
     { who: "secretary", face: "explain", text: "入口からボスの部屋と宝箱まで、道を掘りましょう。はじめは「一本道のおてほん」を置くと楽ですよ。" },
     { who: "slime", face: "normal", text: `ぷるぷる……ボスの${SLIME_NAME}です。がんばって守ります……。` },
     { who: "lord", face: "happy", text: "たのんだぞ、ポヨン。" },
