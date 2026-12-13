@@ -1399,8 +1399,9 @@ function showTooltip(event, html) {
   els.tooltip.hidden = false;
   els.tooltip.innerHTML = html;
   const rect = els.map.getBoundingClientRect();
-  els.tooltip.style.left = `${clamp(event.clientX - rect.left + 16, 8, rect.width - 260)}px`;
-  els.tooltip.style.top = `${clamp(event.clientY - rect.top + 16, 8, rect.height - 120)}px`;
+  const k = stageScale(), w = rect.width / k, h = rect.height / k;
+  els.tooltip.style.left = `${clamp((event.clientX - rect.left) / k + 16, 8, w - 260)}px`;
+  els.tooltip.style.top = `${clamp((event.clientY - rect.top) / k + 16, 8, h - 120)}px`;
 }
 
 function hideTooltip() {

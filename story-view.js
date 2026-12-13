@@ -124,7 +124,7 @@ function storyStageHTML(script, index, act = PROLOGUE_ACT, chapter = "") {
     <div class="storyBox ${speaker ? "" : "narration"}" ${act.attr}="${end ? act.done : act.next}">
       ${speaker ? `<b class="storyName side-${speaker.side}">${speaker.name}</b>` : ""}
       <p>${line.text}</p>
-      <div class="storyNav"><span class="storyCount">${index + 1} / ${total}</span>${index ? `<button ${act.attr}="${act.back}">もどる</button>` : ""}<button class="storyNext" ${act.attr}="${end ? act.done : act.next}">${end ? act.doneLabel : "つぎへ ▶"}</button></div>
+      <div class="storyNav"><span class="storyCount">${index + 1} / ${total}</span><button class="storyBack" ${index ? `${act.attr}="${act.back}"` : 'disabled aria-hidden="true"'}>もどる</button><button class="storyNext" ${act.attr}="${end ? act.done : act.next}">${end ? act.doneLabel : "つぎへ ▶"}</button></div>
     </div></div>`;
 }
 // 会話を1つ進めるとき、背景と人物を作り直さず、絵と文字だけを差しかえる（画面がゆれないように）
@@ -209,6 +209,8 @@ function renderTalk() {
     return;
   }
   const line = talk.lines[Math.min(talkLine, talk.lines.length - 1)], speaker = CAST[line.who];
-  layer.innerHTML = `<div class="talkPanel side-${speaker.side}${talkLine ? "" : " enter"}" data-talk="next"><div class="talkActor">${portraitHTML(line.who, line.face, "talkArt")}</div>
-    <div class="talkText"><b>${speaker.name}</b><p>${line.text}</p><div class="talkNav"><button data-talk="skip" class="talkSkip">とじる</button><button data-talk="next" class="talkNext">${talkLine >= talk.lines.length - 1 ? "わかった" : "つぎへ ▶"}</button></div></div></div>`;
+  // 枠はいつも同じ所・同じ大きさ。立ち絵は話す人の側（左右）のわくに出す
+  const art = portraitHTML(line.who, line.face, "talkArt");
+  layer.innerHTML = `<div class="talkPanel side-${speaker.side}${talkLine ? "" : " enter"}" data-talk="next"><div class="talkActor left">${speaker.side === "left" ? art : ""}</div>
+    <div class="talkText"><b>${speaker.name}</b><p>${line.text}</p><div class="talkNav"><button data-talk="skip" class="talkSkip">とじる</button><button data-talk="next" class="talkNext">${talkLine >= talk.lines.length - 1 ? "わかった" : "つぎへ ▶"}</button></div></div><div class="talkActor right">${speaker.side === "right" ? art : ""}</div></div>`;
 }

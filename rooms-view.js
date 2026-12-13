@@ -135,7 +135,7 @@ function roomsLine(a, b) {
 }
 function roomsCellAt(e) {
   const canvas = document.getElementById("roomCanvas"), r = canvas.getBoundingClientRect(), z = ROOM_ZOOMS[roomsEditor.zoom], area = CompanyCore.roomArea(roomsDungeon());
-  const x = Math.floor((e.clientX - r.left) / z), y = Math.floor((e.clientY - r.top) / z);
+  const k = stageScale(), x = Math.floor((e.clientX - r.left) / k / z), y = Math.floor((e.clientY - r.top) / k / z);
   return x >= 0 && y >= 0 && x < area.cols && y < area.rows ? y * CompanyCore.GRID_W + x : -1;
 }
 function roomsPointerDown(e) {
@@ -157,7 +157,7 @@ function roomsPointerMove(e) {
   if (!roomsPaint) return;
   if (roomsPaint.pan) {
     const wrap = document.querySelector(".roomCanvasWrap");
-    wrap.scrollLeft -= e.clientX - roomsPaint.x; wrap.scrollTop -= e.clientY - roomsPaint.y;
+    wrap.scrollLeft -= (e.clientX - roomsPaint.x) / stageScale(); wrap.scrollTop -= (e.clientY - roomsPaint.y) / stageScale();
     roomsPaint.x = e.clientX; roomsPaint.y = e.clientY; return;
   }
   const index = roomsCellAt(e);
@@ -471,12 +471,13 @@ function renderRoomsEditor() {
     body.dataset.dungeon = d.id;
     roomsEditor.fitZoom = true;
     body.innerHTML = `
-      <p class="roomsLead">${roomsLead(d)}</p>
-      <div class="roomsStart roomsAdvice"></div>
-      <p class="roomsAdvice warn roomsLockNote" hidden>月末の確認中は変えられません。</p>
-      <div class="roomTools" role="toolbar" aria-label="置くパーツ"></div>
       <div class="roomsMain">
+        <div class="roomsPalette">
+          <p class="roomsAdvice warn roomsLockNote" hidden>月末の確認中は変えられません。</p>
+          <div class="roomTools" role="toolbar" aria-label="置くパーツ"></div>
+        </div>
         <div class="roomsBoard">
+          <div class="roomsStart roomsAdvice"></div>
           <div class="roomViewTools">
             <button data-rooms="zoomOut" aria-label="小さく">${uiIcon("zoomOut")}</button>
             <button data-rooms="zoomIn" aria-label="大きく">${uiIcon("zoomIn")}</button>
@@ -533,6 +534,7 @@ function renderRoomsEditor() {
     ${rating.tips.length ? `<p class="roomRatingTip">${rating.tips.slice(0, 2).join("。")}。</p>` : `<p class="roomRatingTip">すばらしい形！</p>`}</div>` : "";
   body.querySelector(".roomsSide").innerHTML = `
     <p class="roomsAdvice ${advice.tone}">${advice.text}</p>
+    <div class="actionRow"><button data-rooms="peek" ${ready ? "" : "disabled"}>${uiIcon("castle")}のぞいてみる</button>${stats.entranceWide ? "" : `<button data-rooms="entrance" ${locked || state.material < CompanyCore.ENTRANCE_COST ? "disabled" : ""}>${uiIcon("door")}入口を広げる 素材${CompanyCore.ENTRANCE_COST}</button>`}${d.kind === "ruin" ? "" : `${Object.entries(CompanyCore.templates).map(([id, t]) => `<button data-rooms="template" data-template="${id}" ${locked || state.material < t.cost ? "disabled" : ""}>${uiIcon("build")}${t.name} 素材${t.cost}</button>`).join("")}<button class="quietAction" data-rooms="reset" ${locked || !d.rooms.some(Boolean) ? "disabled" : ""}>全部うめる</button>`}</div>
     ${roomsDeltaHTML(d)}
     ${ratingHTML}
     ${stats.ok ? roomsDangerHTML(d) : ""}
@@ -541,7 +543,7 @@ function renderRoomsEditor() {
     ${stats.ok ? roomsComfortHTML(d, stats) : ""}
     <div class="roomFacts">${facts}</div>
     <p class="hint">大きさ「${CompanyCore.dungeonSizes[d.size].name}」${stats.cols}×${stats.rows}マス。広げると右と下に増えます。素材 ${state.material}</p>
-    <div class="actionRow"><button data-rooms="peek" ${ready ? "" : "disabled"}>${uiIcon("castle")}のぞいてみる</button>${stats.entranceWide ? "" : `<button data-rooms="entrance" ${locked || state.material < CompanyCore.ENTRANCE_COST ? "disabled" : ""}>${uiIcon("door")}入口を広げる 素材${CompanyCore.ENTRANCE_COST}</button>`}${d.kind === "ruin" ? "" : `${Object.entries(CompanyCore.templates).map(([id, t]) => `<button data-rooms="template" data-template="${id}" ${locked || state.material < t.cost ? "disabled" : ""}>${uiIcon("build")}${t.name} 素材${t.cost}</button>`).join("")}<button class="quietAction" data-rooms="reset" ${locked || !d.rooms.some(Boolean) ? "disabled" : ""}>全部うめる</button>`}</div>`;
+    <p class="hint">${roomsLead(d)}</p>`;
   // 開いたときは、使える広さが入るいちばん大きな拡大にする（小さすぎるときは10マス単位で見て回る）
   if (roomsEditor.fitZoom) {
     const wrap = body.querySelector(".roomCanvasWrap"), area = CompanyCore.roomArea(d);

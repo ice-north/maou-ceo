@@ -288,6 +288,8 @@ function focusPreparation(target) {
   if(section.tagName==="DETAILS")section.open=true;
   section.tabIndex=-1;
   section.scrollIntoView({block:"start"});
+  // パネルが低いときも、すぐ押すボタン（買う・入れる）は見えるようにする
+  section.querySelector(".actionRow")?.scrollIntoView({block:"nearest"});
   section.focus({preventScroll:true});
 }
 

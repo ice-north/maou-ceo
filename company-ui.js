@@ -1,5 +1,20 @@
 "use strict";
 
+// 画面は16:9の固定。舞台（body）は1280×720で、ウィンドウに合わせて拡大・縮小する（1920×1080では1.5倍）
+const STAGE_W = 1280, STAGE_H = 720;
+// 舞台の倍率（マウスの位置を舞台の座標になおすときに割る）
+function stageScale() {
+  if (typeof document === "undefined" || !document.body) return 1;
+  return document.body.getBoundingClientRect().width / STAGE_W || 1;
+}
+function fitStage() {
+  const k = Math.min(innerWidth / STAGE_W, innerHeight / STAGE_H), root = document.documentElement.style;
+  root.setProperty("--stage-k", String(k));
+  root.setProperty("--stage-x", `${(innerWidth - STAGE_W * k) / 2}px`);
+  root.setProperty("--stage-y", `${(innerHeight - STAGE_H * k) / 2}px`);
+}
+if (typeof document !== "undefined" && typeof window !== "undefined") { fitStage(); window.addEventListener("resize", fitStage); }
+
 function companyText(value){return String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function openCompanyAdmin(page="people"){state.adminOpen=page;state.marketOpen=false;state.resourcesOpen=false;state.reportOpen=false;renderCompanyAdmin();}
 function adminResult(result){addLog(result.message);prepareCompany();render();}

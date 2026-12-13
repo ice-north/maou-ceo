@@ -25,13 +25,12 @@
 .managementSection select, .detailBody select, .managementSection input, .marketRow input { width:100%; min-width:0; padding:7px; color:var(--text); background:#191d1a; border:1px solid #668173; border-radius:4px; }
 .companyModal { position:fixed; inset:0; z-index:30; background:#0009; display:grid; place-items:center; padding:16px; }
 .companyModal[hidden] { display:none; }
-.companyDialog { width:min(680px,100%); max-height:85dvh; overflow:auto; padding:18px; background:#17251f; color:#f5f5ec; border:1px solid #7ba18e; border-radius:6px; }
+.companyDialog { width:min(680px,100%); max-height:612px; overflow:auto; padding:18px; background:#17251f; color:#f5f5ec; border:1px solid #7ba18e; border-radius:6px; }
 .companyDialog header { display:flex; justify-content:space-between; align-items:center; gap:12px; }
 .marketRow { display:grid; grid-template-columns:1fr 72px auto; gap:12px; align-items:center; border-bottom:1px solid #476354; padding:12px 0; }
 .reportEntry { border-bottom:1px solid #476354; padding:12px 0; font-size:13px; }
 .reportEntry p { margin:7px 0; }
 .detailPanel { width:min(420px,calc(100% - 24px)); }
-@media(max-width:900px) { .brand span,.logPanel { display:none; } .topActions { flex-wrap:wrap; } .researchPanel { max-height:90px; overflow:auto; } .bottomBar { max-height:210px; overflow:auto; } .companyControls { font-size:11px; } }
 
 * {
   box-sizing: border-box;
@@ -39,8 +38,8 @@
 
 body {
   margin: 0;
-  width: 100vw;
-  height: 100vh;
+  width: 1280px;
+  height: 720px;
   overflow: hidden;
   background: #10100d;
   color: var(--text);
@@ -722,26 +721,3 @@ path.coast {
   line-height: 1.35;
 }
 
-@media (max-width: 900px) {
-  .topBar {
-    grid-template-columns: 1fr;
-  }
-
-  .statusGrid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .bottomBar {
-    grid-template-columns: 1fr;
-  }
-
-  .buildPanel {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .detailPanel {
-    left: 86px;
-    right: 10px;
-    width: auto;
-  }
-}

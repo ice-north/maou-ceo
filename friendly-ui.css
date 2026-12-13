@@ -70,7 +70,7 @@ summary { cursor:pointer; min-height:32px; font-size:14px; font-weight:700; }
 .mapTools { grid-column:1/-1; display:flex; gap:6px; align-items:center; }
 .mapTools button { min-width:44px; background:#eef5f0; color:#24563f; border:1px solid #a6c3b1; border-radius:4px; padding:6px 12px; }
 .adminModal { z-index:35; }
-.adminModal .companyDialog { width:min(780px,100%); }
+.adminModal .companyDialog { width:780px; height:612px; }
 .adminTabs { display:flex; flex-wrap:wrap; gap:6px; padding:10px 0; border-bottom:1px solid #c4d9cc; }
 .adminModal .companyDialog { scroll-padding-top:145px; }
 .adminModal .companyDialog header { top:0; z-index:3; margin:-18px -18px 0; padding:12px 18px; }
@@ -85,7 +85,6 @@ summary { cursor:pointer; min-height:32px; font-size:14px; font-weight:700; }
 .gradeBreakdown { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
 .gradeBreakdown div { border-bottom:1px solid #c5dccc; padding:8px 0; }
 .gradeBreakdown p { margin:4px 0; font-size:13px; }
-@media(max-width:700px) { .hireRow { grid-template-columns:1fr; } .companyControls button { flex:1; min-width:85px; } .gradeBreakdown { grid-template-columns:1fr; } }
 .managementSection,.bossSettings { scroll-margin-top:125px; }
 .managementSection:focus { outline:2px solid #e4c34c; outline-offset:3px; }
 .quantityPresets { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; }
@@ -147,51 +146,14 @@ summary { cursor:pointer; min-height:32px; font-size:14px; font-weight:700; }
 .gradeHero { display:flex; align-items:center; flex-wrap:wrap; gap:16px; border-bottom:2px solid #bed5c7; padding:16px 0; }
 .gradeHero strong { font-size:64px; line-height:1; color:#20754d; }
 .titleList { padding-left:22px; line-height:2; }
-@media(max-width:700px) { .strengthRow { grid-template-columns:120px minmax(0,1fr) 30px; font-size:12px; } .storyChoices button { flex-basis:100%; } }
 .tooltip { background:#fff; color:#20382f; font-size:13px; border-color:#adc7b8; }
 .tooltip b { color:#245a40; font-size:14px; }
-@media(max-width:1200px) {
-  .topBar { grid-template-columns:1fr auto; }
-  .brand { display:none; }
-  .bottomBar { grid-template-columns:minmax(0,1fr) auto; }
-  .extraMenu:last-child { display:none; }
-  .buildPanel { grid-template-columns:repeat(5,auto); }
-}
-@media(max-width:700px) {
-  .app { padding:6px; gap:6px; }
-  .topBar { grid-template-columns:1fr; padding:7px; gap:6px; }
-  .statusGrid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
-  .status { min-height:44px; padding:3px 6px; }
-  .status label { font-size:11px; }
-  .status strong { font-size:15px; }
-  .topActions { display:grid; grid-template-columns:1fr 1fr 1fr; gap:5px; }
-  .topActions button { padding:4px; font-size:13px; }
-  .bottomBar { max-height:260px; overflow:auto; grid-template-columns:1fr; }
-  .nextGuide { padding:8px; gap:8px; }
-  .nextGuide b { font-size:14px; }
-  #guideAction { font-size:13px; padding:6px 8px; }
-  .buildPanel { grid-template-columns:repeat(2,minmax(0,1fr)); padding:7px; gap:5px; }
-  .buildPanel .primary { grid-column:1/-1; }
-  .buildPanel label { justify-content:center; }
-  .buildPanel .hint { display:none; }
-  .extraMenu { max-width:none; padding:6px 10px; }
-  .extraMenu .researchPanel { max-height:none; }
-  .companyControls { gap:5px; font-size:11px; }
-  #scenarioProgress { flex-basis:100%; gap:3px; }
-  #scenarioProgress span { font-size:11px; }
-  .companyControls button { min-height:36px; padding:4px 10px; font-size:12px; }
-  .detailPanel { position:fixed; inset:20px 8px 20px; width:auto; max-height:none; z-index:20; }
-  .kpi strong { font-size:16px; }
-  .companyDialog { padding:12px; }
-  .marketRow { gap:6px; grid-template-columns:minmax(0,1fr) 64px auto; }
-}
 .soulRateBoard { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin:4px 0 6px; }
 .soulRate { display:grid; gap:2px; padding:8px; border:1px solid #b6cbbf; border-left-width:5px; border-radius:6px; background:#fff; min-width:0; }
 .soulRate span, .soulRate small { color:#4e665b; font-size:12px; }
 .soulRate strong { font-size:15px; overflow-wrap:anywhere; }
 .soul-normal { border-left-color:#9aa59f; } .soul-silver { border-left-color:#7f97b2; } .soul-gold { border-left-color:#c99a2e; } .soul-rainbow { border-left-color:#b45fc4; }
 .rateUp { color:#1f7a45; } .rateDown { color:#b3402f; } .rateFlat { color:#4e665b; }
-@media(max-width:700px) { .soulRateBoard { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 .balanceMeter { position:relative; margin:10px 0 4px; }
 .balanceZones { display:grid; grid-template-columns:25fr 30fr 45fr; height:26px; border-radius:6px; overflow:hidden; font-size:11px; font-weight:700; }
 .balanceZones span { display:grid; place-items:center; color:#fff; white-space:nowrap; overflow:hidden; }
@@ -224,7 +186,7 @@ summary { cursor:pointer; min-height:32px; font-size:14px; font-weight:700; }
 .city.capital text { font-size:36px; }
 .status strong { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; }
 .powerValue { margin-left:6px; font-size:12px; font-weight:700; color:#6b3d8f; }
-.patrolDialog { width:min(760px,96vw); }
+.patrolDialog { width:min(760px,1228.8px); }
 #patrolCanvas { width:100%; height:auto; aspect-ratio:720/420; display:block; border-radius:8px; background:#1d2b26; }
 #patrolProgress { width:100%; height:6px; margin:6px 0; }
 .patrolControls { display:flex; flex-wrap:wrap; gap:6px; }
@@ -237,7 +199,6 @@ summary { cursor:pointer; min-height:32px; font-size:14px; font-weight:700; }
 .patrolLog li:not(:first-child) { color:#4e665b; }
 .patrolSummary { padding:10px; border-radius:6px; background:#fff7e0; border:1px solid #e4c870; }
 .detailBody .patrolButton, .companyDialog .patrolButton { width:100%; margin:6px 0; background:#4b2f5c; border-color:#4b2f5c; }
-@media(max-width:700px) { .patrolCounters { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 
 /* おまかせ精算・魔王エンディング */
 .settlementActions .autoSettle{background:#f3d35b;border-color:#c79a1d;font-weight:700}
@@ -246,11 +207,6 @@ summary { cursor:pointer; min-height:32px; font-size:14px; font-weight:700; }
 .endingStats{font-weight:700}
 
 /* スマホ・低い画面：画面の高さに押し込めず、地図に十分な高さを確保してページをスクロールさせる */
-@media(max-width:700px),(max-height:600px) {
-  body { height:auto; min-height:100%; overflow-x:hidden; overflow-y:auto; }
-  .app { position:relative; inset:auto; min-height:100vh; grid-template-rows:auto clamp(260px,56vh,520px) auto auto; }
-  .bottomBar { max-height:none; overflow:visible; }
-}
 .lossAdvice { background:#fff4e5; border-left:4px solid #d9822b; padding:6px 10px; border-radius:4px; }
 
 .rankStory { font-style:italic; color:#4d2a6e; }
