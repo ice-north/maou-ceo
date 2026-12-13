@@ -165,6 +165,11 @@
     torch:{name:"たいまつ",cost:2,stress:0.1,room:true,hint:"まわり3マスを明るくする。暗いとストレスがたまる。素材2"},
     lair:{name:"魔物の巣",cost:0,stress:0.2,room:true,hint:"魔物が待ちぶせして戦う。巣が多いと魔物が分かれて待つ"},
     spring:{name:"回復の泉",cost:8,stress:0,room:true,hint:"通った冒険者の体力が半分もどり、ストレスもへる。ボスの部屋の手前（4マス以内）に置くと、形の評価が大きく上がる。素材8"},
+    secret:{name:"隠し扉",cost:6,stress:0.35,hint:"見つけるまでは壁に見える通り道。探検ずきがよく見つけ、見つけるとわくわくする。奥に宝をかくそう。素材6"},
+    pit:{name:"落とし穴",cost:6,stress:0.35,hint:"はじめてふむと落ちて少しけがをし、入口まで もどされる（もう一度歩くのでストレス）。見ぬかれることもある。素材6"},
+    key:{name:"鍵",cost:3,stress:0.06,room:true,hint:"鍵の台。ここを通った冒険者は鍵を手に入れ、鍵の扉を通れる。扉より入口側に置こう。素材3"},
+    door:{name:"鍵の扉",cost:4,stress:0.3,hint:"鍵を持っている人だけが通れる。扉の先にボスや宝を置くと、冒険者は鍵をさがして歩き回る。素材4"},
+    guard:{name:"見張り",cost:0,stress:0.2,room:true,hint:"魔物がまわり3マスを見回る。近くを歩く冒険者と、ときどき出くわして戦う。魔物は巣と見張りに分かれる"},
     trap:{name:"ワナ",cost:5,stress:2,hint:"冒険者の体力をけずる。こわいのでストレスもたまる。素材5"},
     boss:{name:"ボス",cost:0,stress:0.3,only:true,room:true,hint:"ボスが待つマス。1つだけ。置き直すと前の場所は部屋になる"},
     treasure:{name:"宝箱",cost:0,stress:0.1,room:true,hint:"宝箱を置くマス。いくつでも置ける（中身はすべての宝箱で分け合う）。冒険者は宝箱を目ざして進む"},
@@ -210,11 +215,14 @@
     const lairs=count("lair"),traps=count("trap"),branches=reach.filter(i=>g[i]==="path"&&gridNear(i,open).length>=3).length;
     // 部屋の数：となりあう広い床のかたまり
     const seen=new Set();let roomsCount=0;for(const i of reach){if(seen.has(i)||!roomParts[g[i]].room)continue;roomsCount++;const q=[i];seen.add(i);for(let k=0;k<q.length;k++)for(const n of gridNear(q[k],open))if(!seen.has(n)&&roomParts[g[n]].room){seen.add(n);q.push(n);}}
-    const problem=!inArea?"入口を置こう（使える広さのふち）":boss<0?"ボスを置こう":!anyChest?"宝箱を置こう":bossDist<0?"入口からボスまで道をつなげよう":treasureDist<0?"入口から宝箱まで道をつなげよう":"";
+    // 鍵の扉があるなら、扉を通らずに行ける所に鍵がいる
+    const doors=count("door"),keys=count("key");let keyOk=true;
+    if(doors&&inArea){const seenK=new Set([entrance]),qk=[entrance];for(let k=0;k<qk.length;k++)for(const n of gridNear(qk[k],open))if(!seenK.has(n)&&g[n]!=="door"){seenK.add(n);qk.push(n);}keyOk=[...seenK].some(i=>g[i]==="key");}
+    const problem=!inArea?"入口を置こう（使える広さのふち）":boss<0?"ボスを置こう":!anyChest?"宝箱を置こう":bossDist<0?"入口からボスまで道をつなげよう":treasureDist<0?"入口から宝箱まで道をつなげよう":!keyOk?"鍵の扉より入口側に、鍵を置こう":"";
     const comfort=roomComfort(d),walk=reach.filter(i=>i!==entrance);
     const dark=walk.filter(i=>!comfort.lit[i]).length,narrow=walk.filter(i=>g[i]==="path").length;
     const stressPerStep=walk.length?Math.round(walk.reduce((n,i)=>n+comfort.stress[i],0)/walk.length*10)/10:0;
-    return{ok:!problem,problem,cols,rows,entrance,boss,treasure,chests:chestCells.length,bossDist,treasureDist,lairs,traps,branches,rooms:roomsCount,cells:reach.length,dark,narrow,stressPerStep,entranceWide:Boolean(d.entranceWide)};
+    return{ok:!problem,problem,cols,rows,entrance,boss,treasure,chests:chestCells.length,bossDist,treasureDist,lairs,traps,guards:count("guard"),secrets:count("secret"),pits:count("pit"),doors,keys,branches,rooms:roomsCount,cells:reach.length,dark,narrow,stressPerStep,entranceWide:Boolean(d.entranceWide)};
   }
   // マスごとのストレスと明るさ。入口とたいまつのまわり3マスが明るい。明るい部屋では一息つける
   function roomComfort(d){

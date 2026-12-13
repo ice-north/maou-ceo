@@ -24,7 +24,7 @@
     const totalMonsters=stocked?Math.max(stocked,input.monsterTotal|0):0,repM=Math.min(MAX_MONSTERS,totalMonsters);
     const kinds=[];if(repM){let left=repM;garrison.forEach(([key,count],i)=>{const n=i===garrison.length-1?left:Math.min(left,Math.max(1,Math.round(repM*count/stocked)));for(let k=0;k<n;k++)kinds.push(key);left-=n;});}
     // 魔物は魔物の巣に住む。巣がなければ通路や部屋をうろつく
-    const lairs=map.rooms.filter(r=>r.kind==="lair").map(r=>r.id),halls=map.rooms.filter(r=>["path","room","torch"].includes(r.kind)).map(r=>r.id);
+    const lairs=map.rooms.filter(r=>r.kind==="lair"||r.kind==="guard").map(r=>r.id),halls=map.rooms.filter(r=>["path","room","torch"].includes(r.kind)).map(r=>r.id);
     const homes=lairs.length?lairs:halls.length?halls:[map.boss>=0?map.boss:0];
     const monsters=kinds.slice(0,repM).map((key,i)=>({id:`m${i}`,key,room:homes[i%homes.length],fallAt:null}));
     const boss=input.bossName&&map.boss>=0?{name:input.bossName,level:input.bossLevel||1,room:map.boss}:null;
@@ -41,8 +41,8 @@
       };
       for(const[cell,code,hp,stress]of w.steps){
         const[event,who]=code.split(":");
-        const kind=event==="win"?"win":event==="fall"?"fall":event==="trap"?"trap":event==="loot"?"loot":event==="empty"?"empty":event==="heal"?"heal":"look";
-        add(cell,kind,hp/100,stress/100,who==="boss"?"boss":who==="trap"?"trap":who);
+        const kind=["win","fall","trap","loot","empty","heal","secret","locked","key","door","pit","spot"].includes(event)?event:"look";
+        add(cell,kind,hp/100,stress/100,who==="boss"?"boss":who==="trap"?"trap":who==="pit"?"pit":who);
       }
       const deathVisit=w.outcome==="defeated"?visits.length-1:-1;
       if(w.outcome!=="defeated")for(const cell of w.back){t+=MOVE;visits.push({cell,room:room(cell),arrive:t,leave:t+LOOK,event:"look",hpBefore:visits[visits.length-1].hpAfter,hpAfter:visits[visits.length-1].hpAfter,stress:visits[visits.length-1].stress});t+=LOOK;}
@@ -52,7 +52,7 @@
     const encounters=[];adventurers.forEach(a=>a.visits.forEach(v=>{if(["win","fall"].includes(v.event))encounters.push({a,v});}));
     encounters.sort((x,y)=>x.v.arrive-y.v.arrive);
     for(const{v}of encounters){
-      if(["boss","trap","mimic"].includes(v.opponent))continue;
+      if(["boss","trap","mimic","pit"].includes(v.opponent))continue;
       const alive=monsters.filter(m=>m.room===v.room&&(m.fallAt===null||m.fallAt>v.arrive));
       const standing=alive.find(m=>m.fallAt===null)||monsters.find(m=>m.fallAt===null&&m.room===v.room);
       const target=standing||alive[0]||monsters.find(m=>m.fallAt===null);

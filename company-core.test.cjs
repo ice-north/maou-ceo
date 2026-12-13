@@ -162,4 +162,32 @@ test('undo puts the previous layout back and returns the material it used',()=>{
   assert.ok(core.undoRooms(s,d.id,before,8).ok);assert.deepEqual(d.rooms,before);assert.equal(s.material,m);
   d.rocks=[at(19,19)];const bad=[...before];bad[at(19,19)]='path';assert.equal(core.undoRooms(s,d.id,bad,0).ok,false,'cannot dig through rock by undo');
   assert.equal(core.undoRooms(s,d.id,before,-3).ok,false);s.settlement={month:1};assert.equal(core.undoRooms(s,d.id,before,0).ok,false);});
+const ev=(r,e)=>r.adventurers.filter(a=>a.steps.some(st=>st.event===e));
+test('a hidden door is a wall until found; explorers find it most',()=>{
+  const s=base(),d=add(s);d.rooms[at(10,14)]='secret';assert.equal(core.roomStats(d).ok,true);assert.equal(core.roomStats(d).secrets,1);
+  const r=simRun(d,{visitors:300,seed:'h'}),finders=ev(r,'secret');assert.ok(finders.length>0);
+  const behind=new Set([at(9,15),at(10,15),at(11,15),at(9,16),at(10,16),at(11,16),at(9,17),at(10,17),at(11,17)]);
+  for(const a of r.adventurers){const i=a.steps.findIndex(st=>behind.has(st.cell));if(i>=0)assert.ok(a.steps.slice(0,i).some(st=>st.event==='secret'),'nobody walks through an unfound hidden door');}
+  const rate=t=>finders.filter(a=>a.type===t).length/Math.max(1,r.adventurers.filter(a=>a.type===t).length);assert.ok(rate('explorer')>rate('fighter'));});
+test('a locked door needs a key placed on the entrance side',()=>{
+  const s=base(),d=add(s);d.rooms[at(13,7)]='door';d.rooms[at(13,11)]='door';assert.equal(core.roomStats(d).ok,false);assert.ok(core.roomStats(d).problem.includes('鍵'));
+  d.rooms[at(4,8)]='key';assert.equal(core.roomStats(d).ok,true);
+  const r=simRun(d,{visitors:200,seed:'k'});assert.ok(ev(r,'door').length>0);
+  for(const a of r.adventurers){const i=a.steps.findIndex(st=>st.event==='door');if(i>=0)assert.ok(a.steps.slice(0,i).some(st=>st.event==='key'),'only key holders open the door');}
+  assert.ok(ev(r,'locked').some(a=>a.steps.some(st=>st.event==='door')),'someone who saw the door first came back with the key');});
+test('a pitfall sends the adventurer back to the entrance, and spotted pits are passed safely',()=>{
+  const s=base(),d=add(s);d.rooms[at(3,9)]='pit';const r=simRun(d,{visitors:200,seed:'p'});const fell=ev(r,'pit');assert.ok(fell.length>0);
+  for(const a of fell){const i=a.steps.findIndex(st=>st.event==='pit');assert.equal(a.steps[i+1].cell,E);assert.ok(a.steps[i+1].stress>a.steps[i-1].stress);}
+  assert.ok(ev(r,'spot:pit').length>0);assert.ok(r.adventurers.every(a=>a.steps.filter(st=>st.event==='pit').length<=1),'nobody falls into the same pit twice');});
+test('guards watch the cells around them, and monsters tire after losing',()=>{
+  const s=base(),d=add(s);d.rooms[at(6,10)]='room';d.rooms[at(9,5)]='guard';const r=simRun(d,{visitors:200,seed:'g'});
+  const fights=r.adventurers.flatMap(a=>a.steps).filter(st=>st.opponent==='guard');assert.ok(fights.length>0);
+  const rough=sim.run({...((a)=>({rooms:core.roomsOf(d),cols:a.cols,rows:a.rows}))(core.roomArea(d)),comfort:core.roomComfort(d),visitors:200,level:4,monsterPower:20,bossPower:2,chest:{...core.emptyChest(),coins:30},items:core.chestItems,seed:'g2'});
+  const early=rough.adventurers.slice(0,40).flatMap(a=>a.steps).filter(st=>st.opponent==='guard'&&st.damage).map(st=>st.damage),late=rough.adventurers.slice(-40).flatMap(a=>a.steps).filter(st=>st.opponent==='guard'&&st.damage).map(st=>st.damage);
+  const avg=l=>l.reduce((n,v)=>n+v,0)/Math.max(1,l.length);assert.ok(avg(late)<avg(early),`${avg(early)} -> ${avg(late)}`);
+  assert.equal(core.roomStats(d).guards,1);});
+test('explorers spot traps more often than others, and walks with new events stay valid',()=>{
+  const s=base(),d=add(s);for(const c of [at(1,9),at(2,9),at(3,9)])d.rooms[c]='trap';const r=simRun(d,{visitors:300,seed:'t2'});
+  const rate=t=>ev(r,'spot:trap').filter(a=>a.type===t).length/Math.max(1,r.adventurers.filter(a=>a.type===t).length);assert.ok(rate('explorer')>rate('treasure'));
+  assert.equal(sim.validWalk(sim.sample(r)),true);for(const e of ['secret','locked','key','door','pit','spot:pit','spot:trap','spot:mimic','win:guard','fall:guard','fall:pit'])assert.ok(sim.EVENTS.includes(e),e);});
 console.log(JSON.stringify({passed:completed.length,checks:completed},null,2));

@@ -10,8 +10,13 @@ const ROOM_TOOLS = [
   { id: "entrance", icon: "door" },
   { id: "torch", icon: "torch" },
   { id: "lair", icon: "monster" },
+  { id: "guard", icon: "guard" },
   { id: "trap", icon: "trap" },
+  { id: "pit", icon: "pit" },
   { id: "spring", icon: "spring" },
+  { id: "secret", icon: "secret" },
+  { id: "key", icon: "key" },
+  { id: "door", icon: "door" },
   { id: "boss", icon: "crown" },
   { id: "treasure", icon: "chest" },
   { id: "", icon: "eraser", name: "けす", hint: "マスを岩にもどす" },
@@ -19,7 +24,7 @@ const ROOM_TOOLS = [
 ];
 const PAINT_TOOLS = ["path", "room", ""];
 const ROOM_ZOOMS = [6, 10, 16, 24];
-const ROOM_COLORS = { path: "#6a5a46", room: "#8a7656", torch: "#8a7656", lair: "#3d4a6c", trap: "#7a3d33", boss: "#5b3374", treasure: "#8a6d22", entrance: "#2f7a5a", spring: "#2f6f8a" };
+const ROOM_COLORS = { path: "#6a5a46", room: "#8a7656", torch: "#8a7656", lair: "#3d4a6c", trap: "#7a3d33", boss: "#5b3374", treasure: "#8a6d22", entrance: "#2f7a5a", spring: "#2f6f8a", secret: "#5a4c3c", pit: "#1c1414", key: "#8a7656", door: "#6b4a2a", guard: "#3d4a6c" };
 const FLOW_COLORS = { satisfied: "#38b071", pinch: "#e09a2e", stressed: "#b070f0", bored: "#a8b2c4", defeated: "#e8503c" };
 let roomsEditor = null, roomsPaint = null;
 
@@ -159,7 +164,7 @@ function beginnerTip(d) {
   return `はじめてなら、入口→宝の部屋→ボスの部屋の小さな一本道がおすすめ。開店したばかりのダンジョンには、Lv1の初心者がやって来ます。`;
 }
 function roomsLead(d) {
-  const common = "冒険者は入口から流れこみ、まだ見ていない所と宝箱を目ざして歩きます。ぐるっと回れる道（バイパス）・たくさんの宝箱・明るい道は評価が上がり、長すぎる通路や広すぎる部屋は下がります。";
+  const common = "冒険者は入口から流れこみ、まだ見ていない所と宝箱を目ざして歩きます。隠し扉・落とし穴・鍵と扉・見張りで、冒険者の歩き方を変えられます。ぐるっと回れる道（バイパス）・たくさんの宝箱・明るい道は評価が上がり、長すぎる通路や広すぎる部屋は下がります。";
   if (d.kind === "ruin") return `廃墟は壁がこわせないので、新しく掘ることはできません。床の上のパーツ（たいまつ・巣・ワナ・宝箱・ボス・入口）だけ置きかえられます。${common}`;
   if (d.kind === "tower") return `塔は岩がなく、好きな形に組めます。中はぜんぶ明るく、豪華なので冒険者が見て回るのを楽しみます。入口からボスの部屋までつなげて、宝箱も置こう（ドラッグでまとめて作れる）。${common}`;
   return `洞くつは暗いので、たいまつで明るくしよう。灰色のかたい岩は掘れないので、よけて通路と部屋を掘ろう（ドラッグでまとめて掘れる）。入口からボスの部屋までつなげて、宝箱も置こう。${common}`;
@@ -297,6 +302,11 @@ function drawRoomGlyph(ctx, part, x, y, z) {
   if (part === "trap") { ctx.fillStyle = "#e8d6c0"; for (let k = -1; k <= 1; k++) { ctx.beginPath(); ctx.moveTo(cx + k * s * 0.7 - s * 0.3, cy + s * 0.6); ctx.lineTo(cx + k * s * 0.7, cy - s * 0.6); ctx.lineTo(cx + k * s * 0.7 + s * 0.3, cy + s * 0.6); ctx.fill(); } }
   if (part === "boss") { ctx.fillStyle = "#f0c75e"; ctx.beginPath(); ctx.moveTo(cx - s, cy + s * 0.6); ctx.lineTo(cx - s, cy - s * 0.5); ctx.lineTo(cx - s * 0.4, cy); ctx.lineTo(cx, cy - s * 0.8); ctx.lineTo(cx + s * 0.4, cy); ctx.lineTo(cx + s, cy - s * 0.5); ctx.lineTo(cx + s, cy + s * 0.6); ctx.fill(); }
   if (part === "treasure") { ctx.fillStyle = "#f0c75e"; ctx.strokeStyle = "#3a2a10"; ctx.fillRect(cx - s, cy - s * 0.5, s * 2, s * 1.3); ctx.strokeRect(cx - s, cy - s * 0.5, s * 2, s * 1.3); ctx.beginPath(); ctx.moveTo(cx - s, cy); ctx.lineTo(cx + s, cy); ctx.stroke(); }
+  if (part === "secret") { ctx.strokeStyle = "rgba(255,240,220,.55)"; ctx.setLineDash([z / 8, z / 8]); ctx.strokeRect(cx - s, cy - s, s * 2, s * 2); ctx.setLineDash([]); ctx.fillStyle = "#f0e0c0"; ctx.fillRect(cx - s * 0.12, cy - s * 0.12, s * 0.24, s * 0.24); }
+  if (part === "pit") { ctx.fillStyle = "#000"; ctx.beginPath(); ctx.ellipse(cx, cy, s * 0.95, s * 0.6, 0, 0, 7); ctx.fill(); ctx.strokeStyle = "#7a5a4a"; ctx.stroke(); }
+  if (part === "key") { ctx.strokeStyle = "#f0c75e"; ctx.beginPath(); ctx.arc(cx - s * 0.4, cy, s * 0.4, 0, 7); ctx.moveTo(cx, cy); ctx.lineTo(cx + s, cy); ctx.lineTo(cx + s, cy + s * 0.4); ctx.stroke(); }
+  if (part === "door") { ctx.fillStyle = "#3a2410"; ctx.fillRect(cx - s * 0.8, cy - s, s * 1.6, s * 2); ctx.fillStyle = "#f0c75e"; ctx.fillRect(cx - s * 0.2, cy - s * 0.1, s * 0.4, s * 0.4); }
+  if (part === "guard") { ctx.fillStyle = "#9fd08a"; ctx.beginPath(); ctx.moveTo(cx, cy - s); ctx.lineTo(cx + s * 0.8, cy - s * 0.5); ctx.lineTo(cx + s * 0.7, cy + s * 0.3); ctx.lineTo(cx, cy + s); ctx.lineTo(cx - s * 0.7, cy + s * 0.3); ctx.lineTo(cx - s * 0.8, cy - s * 0.5); ctx.fill(); ctx.fillStyle = "#20382f"; ctx.fillRect(cx - s * 0.15, cy - s * 0.2, s * 0.3, s * 0.3); }
   if (part === "spring") { ctx.fillStyle = "#9fe3ff"; ctx.beginPath(); ctx.moveTo(cx, cy - s); ctx.quadraticCurveTo(cx + s * 0.9, cy + s * 0.1, cx, cy + s * 0.7); ctx.quadraticCurveTo(cx - s * 0.9, cy + s * 0.1, cx, cy - s); ctx.fill(); }
   if (part === "entrance") { ctx.strokeStyle = "#e8fff2"; ctx.strokeRect(cx - s * 0.6, cy - s, s * 1.2, s * 2); ctx.fillStyle = "#e8fff2"; ctx.fillRect(cx + s * 0.15, cy, s * 0.25, s * 0.25); }
 }
@@ -347,6 +357,16 @@ function drawRoomsCanvas() {
     if (z >= 10) drawRoomGlyph(ctx, part, x, y, z);
     if (part !== "entrance" && !comfort.lit[i]) { ctx.fillStyle = "rgba(6,6,16,.42)"; ctx.fillRect(x, y, z, z); }
     if (!reach[i]) { ctx.fillStyle = "rgba(255,90,70,.35)"; ctx.fillRect(x, y, z, z); }
+  }
+  // 見張りの魔物が見回る所（見張りから3歩以内）を青くうすく見せる
+  const guards = [];
+  g.forEach((v, i) => { if (v === "guard" && reach[i]) guards.push(i); });
+  if (guards.length) {
+    const dist = new Int8Array(g.length).fill(-1), q = [...guards];
+    guards.forEach((i) => { dist[i] = 0; });
+    for (let k = 0; k < q.length; k++) { const i = q[k], x = i % N; if (dist[i] >= 3) continue; for (const n of [x > 0 ? i - 1 : -1, x < N - 1 ? i + 1 : -1, i - N, i + N]) if (n >= 0 && n < g.length && g[n] && reach[n] && dist[n] < 0) { dist[n] = dist[i] + 1; q.push(n); } }
+    ctx.fillStyle = "rgba(110,170,255,.16)";
+    for (let i = 0; i < g.length; i++) if (dist[i] > 0) ctx.fillRect((i % N) * z, Math.floor(i / N) * z, z, z);
   }
   // 人の流れ：よく通る所ほど赤く、引き返した・倒れた所に印
   if (roomsEditor.flow && !roomsPaint) {
@@ -433,7 +453,9 @@ function renderRoomsEditor() {
     ["入口", stats.entranceWide ? "広い" : "せまい"],
     ["ボスまで・宝箱まで", stats.ok ? `${stats.bossDist}・${stats.treasureDist}マス` : "―"],
     ["宝箱・ボスまで来た人", ready ? `${stats.chests}個・${f.sim.bossReached}/${f.sim.visitors}人` : `${stats.chests}個・―`],
-    ["部屋・魔物の巣・ワナ", `${stats.rooms}・${stats.lairs}・${stats.traps}`],
+    ["部屋・魔物の巣・見張り", `${stats.rooms}・${stats.lairs}・${stats.guards}`],
+    ["ワナ・落とし穴", `${stats.traps}・${stats.pits}`],
+    ["隠し扉・鍵・鍵の扉", `${stats.secrets}・${stats.keys}・${stats.doors}`],
   ].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join("");
   const rating = CompanyCore.roomRating(d);
   const ratingHTML = stats.ok ? `<div class="roomRating"><p><span>形の評価</span><b aria-label="星${rating.stars}つ">${"★".repeat(rating.stars)}<i>${"★".repeat(5 - rating.stars)}</i></b><small>${rating.score}点・来る人×${rating.visitorFactor.toFixed(2)}</small></p>

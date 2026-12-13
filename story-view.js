@@ -133,6 +133,13 @@ const TALKS = [
     { text: "こうして、はぐれ魔族と計算好きの秘書の、ダンジョン経営がはじまった。" },
     { who: "secretary", face: "explain", text: "倒れた冒険者は魂に、生きて帰った冒険者は落とし物を残します。魂は「魂の両替所」で売ってお金にするか、取り込んで魔力にしましょう。" },
   ] },
+  // 少し慣れたら、しかけを教える
+  { id: "tricks", when: (s) => s.turn >= 3 && s.talksSeen.includes("firstGuests") && s.dungeons.some((d) => d.opened), lines: [
+    { who: "secretary", face: "explain", text: `${LORD_NAME}さま、ダンジョンには「しかけ」も作れます。` },
+    { who: "secretary", face: "smile", text: "隠し扉の奥に宝をかくすと、探検ずきが大よろこび。鍵の扉の先にボスを置けば、冒険者は鍵をさがして歩き回ります。" },
+    { who: "secretary", face: "worried", text: "落とし穴は入口まで もどしてしまうので、置きすぎるとストレスで帰っちゃいます。見張りの魔物は、まわりを見回って戦ってくれますよ。" },
+    { who: "lord", face: "determined", text: "なるほど。冒険者の歩き方を、こちらで決められるわけだな。" },
+  ] },
 ];
 let talkLine = 0;
 function pendingTalk() {

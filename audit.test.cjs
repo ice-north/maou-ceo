@@ -387,6 +387,14 @@ test('the room editor compares with the last layout, can undo, and shows each ad
   assert.ok(run(`uiIcon('spring')`).includes('<svg'));assert.ok(run(`uiIcon('undo')`).includes('<svg'));
   run('roomsEditor=null;');
 });
+test('patrol replay tells about pitfalls, keys and doors, and the editor lists the new parts',()=>{
+  run(`reset();state.dungeons=[fixture('tk1')];globalThis.tkD=state.dungeons[0];tkD.bossId=state.people[0].id;prepareCompany();{const tg=tkD.rooms;tg[3+9*50]='pit';tg[13+7*50]='door';tg[13+11*50]='door';tg[4+8*50]='key';}`);
+  assert.equal(run('CompanyCore.roomStats(tkD).ok'),true);
+  run(`globalThis.tkSim=DungeonSim.run(simInput(tkD,60,3,'tk'));globalThis.tkPlan=PatrolCore.plan(patrolInput(tkD,{visitors:60,souls:tkSim.counts.defeated,escaped:60-tkSim.counts.defeated,monsterLoss:2},DungeonSim.sample(tkSim)));globalThis.tkText=patrolEvents(tkPlan).map(e=>e.text).join('|');`);
+  assert.ok(run('tkText').includes('落とし穴に落ちて'),'pitfall shows in the replay');
+  assert.ok(run('tkText').includes('鍵')||run('tkText').includes('扉'),'key or door shows in the replay');
+  for(const id of ['secret','pit','key','door','guard'])assert.ok(run(`ROOM_TOOLS.some(t=>t.id==='${id}')&&uiIcon('${id}').includes('<svg')&&Boolean(ROOM_COLORS['${id}'])`),id);
+});
 test('every icon used by the screen exists and renders as hidden-from-readers SVG',()=>{
   const html=fs.readFileSync('index.html','utf8');const names=[...html.matchAll(/data-icon="([a-zA-Z]+)"/g)].map(m=>m[1]);
   for(const n of ['calendar','coin','material','monster','crown','soul','target','shop','debt','hourglass','mute',...names])assert.ok(run(`uiIcon('${n}')`).includes('<svg'),n);
