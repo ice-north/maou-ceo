@@ -5,7 +5,7 @@ const WORLD_H = 1400;
 const SVG_NS = "http://www.w3.org/2000/svg";
 // 世界地図は「ななめ上から見下ろす」形で描く。地面は縦を TILT 倍につぶし、山・木・街・ダンジョンは立てて描く。
 // 陸のふちには CLIFF の厚み（がけ）をつける。保存する座標（x,y）は真上から見た世界の座標のまま
-const TILT = 0.62, CLIFF = 24, MAP_H = Math.round(WORLD_H * TILT + CLIFF + 30);
+const TILT = 0.62, CLIFF = 12, MAP_H = Math.round(WORLD_H * TILT + CLIFF + 30);
 function screenY(y) { return y * TILT; }
 // 陸かどうかを速く調べる方眼（landRaster）の大きさと、作ったものの置き場
 const LAND_CELL = 8;
@@ -774,14 +774,14 @@ function terrainImage() {
   if (!ctx) return null;
   const img = ctx.createImageData(cols, rows), elev = new Float32Array((cols + 2) * (rows + 2));
   for (let r = -1; r <= rows; r++) for (let c = -1; c <= cols; c++) elev[(r + 1) * (cols + 2) + c + 1] = WorldGen.elevation((c + 0.5) * step, (r + 0.5) * step, seed, WORLD_W, WORLD_H);
-  const colors = { plains: [134, 173, 88], forest: [58, 116, 58], mountain: [150, 138, 108], swamp: [88, 116, 84], coast: [150, 180, 98] };
+  const colors = { plains: [118, 136, 84], forest: [56, 88, 58], mountain: [128, 118, 98], swamp: [76, 90, 74], coast: [128, 140, 94] };
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const x = (c + 0.5) * step, y = (r + 0.5) * step, o = (r * cols + c) * 4;
     // 海のマスも砂浜の色でうめる（陸の形で切りぬくので、海岸線がなめらかになる）
-    if (!isLand({ x, y })) { img.data.set([214, 196, 134, 255], o); continue; }
+    if (!isLand({ x, y })) { img.data.set([170, 156, 118, 255], o); continue; }
     const e = elev[(r + 1) * (cols + 2) + c + 1], sea = seaDistance(x, y);
     let color = sea < 32 ? colors.coast : colors[WorldGen.classify(e, x, y, seed)];
-    if (sea < 11) color = [214, 196, 134];
+    if (sea < 11) color = [170, 156, 118];
     const shade = (elev[r * (cols + 2) + c] - elev[(r + 2) * (cols + 2) + c + 2]) * 9;
     const k = clamp(1 + shade + WorldGen.fbm(x / 40, y / 40, seed + 71, 2) * 0.06, 0.7, 1.3);
     img.data[o] = clamp(color[0] * k, 0, 255); img.data[o + 1] = clamp(color[1] * k, 0, 255); img.data[o + 2] = clamp(color[2] * k, 0, 255); img.data[o + 3] = 255;
@@ -796,7 +796,9 @@ function shoreField() {
   const extra = extrasFor();
   if (extra.shore) return extra.shore;
   const step = 8, cols = Math.ceil(WORLD_W / step), rows = Math.ceil(WORLD_H / step), dist = new Float32Array(cols * rows);
-  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) dist[r * cols + c] = isLand({ x: (c + 0.5) * step, y: (r + 0.5) * step }) ? 0 : 1e9;
+  // がけの足もと（陸を CLIFF だけ下へずらした所）も陸に数える：浅瀬と波が がけに寄りそうように
+  const drop = CLIFF / TILT;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const x = (c + 0.5) * step, y = (r + 0.5) * step; dist[r * cols + c] = isLand({ x, y }) || isLand({ x, y: y - drop }) ? 0 : 1e9; }
   const D = step, DD = step * Math.SQRT2;
   const pass = (r, c, dr, dc) => {
     const i = r * cols + c;
@@ -809,7 +811,7 @@ function shoreField() {
   return extra.shore;
 }
 
-const SEA_OUTSIDE = [20, 62, 104]; // 地図の外の海（styles.css の .sea と .map の色）
+const SEA_OUTSIDE = [16, 40, 60]; // 地図の外の海（styles.css の .sea と .map の色）
 // 海の色：岸のそばは明るい浅瀬、はなれるほど深い青。海の底の高さとでこぼこで、むらをつける。ブラウザーでだけ作る
 function seaImage() {
   const extra = extrasFor();
@@ -826,7 +828,7 @@ function seaImage() {
   const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const o = (r * cols + c) * 4, d = shore.dist[r * cols + c];
-    if (!d) { img.data.set([118, 206, 196, 255], o); continue; }
+    if (!d) { img.data.set([78, 116, 112, 255], o); continue; }
     const x = (c + 0.5) * step, y = (r + 0.5) * step;
     const floor = WorldGen.elevation(x, y, seed, WORLD_W, WORLD_H);
     const depth = Math.max(0, d * (1 + Math.max(0, -floor) * 0.6) + WorldGen.fbm(x / 90, y / 90, seed + 91, 3) * 26);

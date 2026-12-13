@@ -208,17 +208,17 @@ button {
 }
 
 .sea {
-  fill: #143e68;
+  fill: #10283c;
 }
 
 /* 海：浅瀬の色の絵・岸の白い波・波のしるし・船・うずしお・海の魔物（見るだけ。押せない） */
 .seaImage, .surfLayer, .seaLife { pointer-events: none; }
 .surf { fill: none; stroke: #f2fbff; stroke-linejoin: round; }
-.surf.far { stroke-width: 34; stroke-opacity: 0.07; }
-.surf.mid { stroke-width: 18; stroke-opacity: 0.16; }
-.surf.near { stroke-width: 7; stroke-opacity: 0.5; }
+.surf.far { stroke-width: 30; stroke-opacity: 0.04; }
+.surf.mid { stroke-width: 14; stroke-opacity: 0.09; }
+.surf.near { stroke-width: 5; stroke-opacity: 0.3; }
 .waveMark { fill: none; stroke: #dff4ff; stroke-width: 2.4; stroke-linecap: round; opacity: 0.45; animation: waveTwinkle 5s ease-in-out infinite; }
-@keyframes waveTwinkle { 0%, 100% { opacity: 0.12; } 50% { opacity: 0.55; } }
+@keyframes waveTwinkle { 0%, 100% { opacity: 0.08; } 50% { opacity: 0.4; } }
 .whirlBase { fill: #0e3354; opacity: 0.5; }
 .whirlSpin path { fill: none; stroke: #bfe6ff; stroke-width: 3; stroke-linecap: round; opacity: 0.6; }
 .whirlSpin { animation: whirlTurn 9s linear infinite; }
@@ -268,8 +268,8 @@ button {
 
 /* ななめ見下ろしの地図：陸のふちのがけ、陸の明るさ、立っているものの影 */
 .landCliff {
-  fill: #5b4a33;
-  stroke: #3a2f20;
+  fill: #3e3226;
+  stroke: #211a12;
   stroke-width: 3;
   vector-effect: non-scaling-stroke;
 }
@@ -391,7 +391,7 @@ path.coast {
 .roadEdge.main { stroke-width: 5.6; }
 .road.main { stroke: #f0dba2; stroke-width: 3.4; stroke-dasharray: none; }
 .terrainImage, .riverLayer, .roadLayer, #labelLayer { pointer-events: none; }
-.land { fill: #86ad58; }
+.land { fill: #76885a; }
 
 /* 地図の名前のふだ（重ならない場所に置く） */
 .mapLabel {
