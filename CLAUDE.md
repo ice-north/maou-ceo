@@ -9,7 +9,7 @@
 ## 守るべき制約
 
 - `index.html` のダブルクリックだけで動くことを維持する。ES modules、fetch前提のローカルデータ読み込み、ビルド必須の構成に無断移行しない。
-- classic script のグローバルを共有する構成。読み込み順は `company-core.js` → `company-storage.js` → `dungeon-sim.js` → `company-ui.js` → `ui-icons.js` → `game.js` → `experience.js` → `patrol-core.js` → `patrol-view.js` → `rooms-view.js` → `management.js`。`dungeon-sim.js`（冒険者のシミュレーション、DOMなし）が月次の結果・予想・巡回観察の共通の元。`patrol-core.js`（DOMなし）は記録された足取りを再生用の時間の流れに直すだけ。依存を確認せず並べ替えない。
+- classic script のグローバルを共有する構成。読み込み順は `company-core.js` → `company-storage.js` → `dungeon-sim.js` → `company-ui.js` → `ui-icons.js` → `world-gen.js` → `game.js` → `experience.js` → `patrol-core.js` → `patrol-view.js` → `rooms-view.js` → `management.js`。`dungeon-sim.js`（冒険者のシミュレーション、DOMなし）が月次の結果・予想・巡回観察の共通の元。`patrol-core.js`（DOMなし）は記録された足取りを再生用の時間の流れに直すだけ。依存を確認せず並べ替えない。
 - `company-core.js` と `company-storage.js` はDOMなしでもテストできる。純粋な経営判断はできる限りこちらへ寄せる。
 - 魔貨が通貨、魂はLvを持たず、品質（普通・銀・金・虹）ごとの在庫を持つ売却可能な持ち物。品質ごとに月替わりの為替レートがあり、計算は `company-core.js` の `soulRate` などに置く。魔族は採用・育成する社員、魔物は購入・配置する消耗品。両者を混同しない。
 - 主人公は称号を上げて魔王を目指す一匹の魔物。`state.lord`（魔力・称号・演出済み称号）が正本。魔力は魂を「取り込む」と増え、配下は店舗に任命中の社員1人=10（待機中の社員は数えない）、配置中の魔物1匹=1。満足度は `DungeonSim.mood`（帰り方の割合：満足100・ピンチ80・ものたりない40・ストレス0の平均、倒す割合55%超で減点）。70以上が「ちょうどいい」。`CompanyCore.sweetZone`（25〜55%）は成績表の「活かさず殺さず」と赤字アドバイスだけに使う。称号は下がらない。各チャレンジの勝利条件に称号を含む。
@@ -34,6 +34,8 @@
 ## UI
 
 画面は「上：状態と目標」「中央：地図」「下：次にやること＋コマンド（アイコン付き）」の3段（`index.html` と `shell.css`）。主操作はマップの下。建設・研究・記録は地図の上に重なる小窓（drawer、`openDrawer`/`toggleDrawer`）で、開いても地図の大きさは変わらない。保存・読込・効果音・最初からは右上の☰メニュー。ゲーム画面にドロップダウン（`<select>`）とスクロールバーを使わない。選択肢は `ui-icons.js` の `choiceGroupHTML`（隠し input＋ボタン、`syncChoices` で表示を合わせる）、スクロールバーは `shell.css` で隠し、ホイール・指・「うごかす」で動かす。アイコンは `ui-icons.js` のインラインSVG（`data-icon` 属性→`applyIcons`、文字は `.label` に入れ `setButtonLabel` で更新）。他社のゲームの絵や意匠は使わない。
+
+世界の形は `world-gen.js`（DOMなし）が種から作る：高さの場（大陸5つ＋島の楕円をゆがめ、細かいでこぼこを足す）の0より上を海岸線にして `state.map.lands`（湖と小さすぎる島は除く。多角形100個・1000点まで）。地形は海まで32未満が海辺、それ以外は `WorldGen.landTerrain`（高さ・山なみ・湿り気）。`isLand` は `landRaster`（8pxの方眼、ふちのマスだけ多角形で調べるので答えは多角形と同じ）。川（`mapRivers`）と道（`mapRoads`、街を結ぶ最小の道＋近い街どうし、山・湿地をさける）は地図から決まるので保存せず、地図ごとに覚えておく。地面の色と陰影は `terrainImage`（ブラウザーだけ、canvas→画像）。街と廃墟の名前は `renderLabels` が、ほかの名前・建物・山と重ならない置き場所をえらぶ。vm の中で速く動くよう、`world-gen.js` は `Math` を手元に置いている。
 
 世界地図は「ななめ上から見下ろす」形（`game.js` の `TILT`・`CLIFF`・`MAP_H`・`screenY`）。保存する座標は真上から見た世界座標のまま。地面（陸・がけ・人の多さ・湿地・海辺・冒険者の道）は `#groundLayer` で縦を `TILT` 倍につぶし、山・木・街・資源・施設は `screenY(y)` の位置に立てて描き、奥から手前の順に重ねる。クリック位置は `mapPoint` で世界座標にもどし、施設えらび（`nearestClickableFacility`）は見た目の位置どうしでくらべる。テストで世界座標→画面にするときは y に `TILT` を掛ける。
 

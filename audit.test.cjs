@@ -12,9 +12,10 @@ const patrolCore = fs.readFileSync('patrol-core.js','utf8');
 const patrolView = fs.readFileSync('patrol-view.js','utf8');
 const icons = fs.readFileSync('ui-icons.js','utf8');
 const roomsView = fs.readFileSync('rooms-view.js','utf8');
+const worldGen = fs.readFileSync('world-gen.js','utf8');
 const storage = new Map();
 const context = vm.createContext({console,localStorage:{getItem:k=>storage.get(k) || null,setItem:(k,v)=>storage.set(k,v)}});
-vm.runInContext([core,storageSource,sim,ui,icons,game,experience,patrolCore,patrolView,roomsView,management].join('\n'),context);
+vm.runInContext([core,storageSource,sim,ui,icons,worldGen,game,experience,patrolCore,patrolView,roomsView,management].join('\n'),context);
 const run = code => vm.runInContext(code,context);
 run(`render=()=>{}; function reset(){state=initialState(4);prepareCompany();} function fixture(id='d1'){const boss={id:'person-'+(state.nextId++),name:'boss',race:'鬼族',level:1,xp:0,injury:0,absence:0,wage:1};state.people.push(boss);const d=newDungeon({id,name:id,x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,investedMaterials:100,garrison:{'slime:lv1':22},bossId:boss.id,chest:{...CompanyCore.emptyChest(),coins:20},operatingMonths:3,awareness:70,rooms:CompanyCore.defaultRooms()});d.bossState=boss;return d;} reset(); function souls(c){state.soulLots=CompanyCore.soulTypes.map(t=>({id:t.id,quality:t.quality,count:c[t.id]||0}));state.saleDraft={};syncSouls();}`);
 const results=[];
@@ -80,7 +81,7 @@ test('live guide targets the dungeon missing monsters',()=>{
   assert.equal(run('nextCompanyTask().id'),'empty');run('state.dungeons[1].garrison={"slime:lv1":10};state.dungeons[1].chest=CompanyCore.emptyChest();');assert.equal(run('nextCompanyTask().id'),'empty');
 });
 test('holding ground preserves treasure and integrity at higher monster loss',()=>{
-  run(`reset();globalThis.safe=fixture();safe.threat=100;globalThis.hold=JSON.parse(JSON.stringify(safe));hold.retreat='hold';globalThis.safeReport=operatingMonth(safe,()=>0);globalThis.holdReport=operatingMonth(hold,()=>0);`);
+  run(`reset();globalThis.safe=fixture();safe.threat=100;safe.chest.coins=60;globalThis.hold=JSON.parse(JSON.stringify(safe));hold.retreat='hold';globalThis.safeReport=operatingMonth(safe,()=>0);globalThis.holdReport=operatingMonth(hold,()=>0);`);
   assert.ok(run('safeReport.monsterLoss < holdReport.monsterLoss'));assert.ok(run('CompanyCore.chestCount(safe) < CompanyCore.chestCount(hold)'));assert.ok(run('safe.integrity < hold.integrity'));
 });
 test('mining preview equals built yield',()=>{
@@ -354,7 +355,7 @@ test('a new dungeon starts as black paper and the guide asks to dig it',()=>{
 test('an adventurer beating the boss closes the dungeon for two months',()=>{
   run(`reset();state.dungeons=[fixture()];state.dungeons[0].operatingMonths=0;prepareCompany();globalThis.realRun=DungeonSim.run;DungeonSim.run=i=>({...realRun(i),bossDown:true});globalThis.r0=operatingMonth(state.dungeons[0],mulberry32(3));DungeonSim.run=realRun;`);
   assert.equal(run('r0.bossDown'),0,'a newly opened dungeon is protected');assert.ok(run('r0.reason').includes('持ちこたえた'));assert.equal(run('state.dungeons[0].bossState.injury'),0);
-  run(`reset();state.dungeons=[fixture()];state.dungeons[0].operatingMonths=3;prepareCompany();DungeonSim.run=i=>({...realRun(i),bossDown:true});globalThis.r1=operatingMonth(state.dungeons[0],mulberry32(3));DungeonSim.run=realRun;`);
+  run(`reset();state.dungeons=[fixture()];state.dungeons[0].operatingMonths=3;state.dungeons[0].chest.coins=80;prepareCompany();DungeonSim.run=i=>({...realRun(i),bossDown:true});globalThis.r1=operatingMonth(state.dungeons[0],mulberry32(3));DungeonSim.run=realRun;`);
   assert.ok(run('r1.visitors')>0);assert.equal(run('r1.bossDown'),1);assert.ok(run('r1.reason').includes('ボスを倒した'));assert.equal(run('state.dungeons[0].bossState.injury'),2);
   assert.equal(run('operatingMonth(state.dungeons[0],mulberry32(4)).visitors'),0);assert.equal(run('operatingMonth(state.dungeons[0],mulberry32(5)).visitors'),0);assert.ok(run('operatingMonth(state.dungeons[0],mulberry32(6)).visitors')>0);
 });
@@ -375,6 +376,23 @@ test('the map has ruins; using one makes a pre-dug, well-known dungeon that cann
   if(run('state.dungeons.length')===2)assert.equal(run('state.dungeons[1].rocks.length'),0,'a tower has no rocks');assert.equal(run('state.dungeons[0].rocks.length'),0,'a ruin has no rocks');
   run(`state.build.kind='cave';state.build.size=1;state.build.armed=true;globalThis.before=state.dungeons.length;const c2=state.map.cities[1]||state.map.cities[0];buildAt({x:c2.x-150,y:c2.y});`);
   assert.ok(run("state.dungeons.length")>run("before"),"cave built");{assert.ok(run('state.dungeons.at(-1).rocks.length')>10,'a new cave has hard rocks');assert.equal(run('validCompany(state)'),true);}
+});
+test('the generated world has several continents, rivers, roads and correct land checks',()=>{
+  for (const seed of [1,2,4,77,4242]) {
+    const r = JSON.parse(run(`(()=>{const s=initialState(${seed});state=s;prepareCompany();const m=s.map,rng=mulberry32(9);let same=true;
+      for(let i=0;i<3000;i++){const p={x:rng()*WORLD_W,y:rng()*WORLD_H};if(isLand(p)!==m.lands.some(l=>pointInPolygon(p,l)))same=false;}
+      const big=m.lands.filter(l=>polygonArea(l)>30000).length;
+      const roadsOk=mapRoads().every(r=>r.points.length>1),linked=new Set(mapRoads().flatMap(r=>[r.points[0],r.points[r.points.length-1]].map(p=>p.x+'|'+p.y)));
+      return JSON.stringify({valid:validCompany(s),lands:m.lands.length,maxPts:Math.max(...m.lands.map(l=>l.length)),big,cities:m.cities.length,capitals:m.cities.filter(c=>c.capital).length,
+        ruins:m.ruins.length,ruinRoutes:m.ruins.every(r=>cityAccess(r.x,r.y)),same,rivers:mapRivers().length,roadsOk,linkedCities:m.cities.filter(c=>linked.has(c.x+'|'+c.y)).length,
+        kinds:[...new Set(m.terrainMarks.map(t=>t.terrain))].sort().join(','),cityOnBad:m.cities.some(c=>['mountain','swamp','sea'].includes(terrainAt(c.x,c.y)))});})()`));
+    assert.ok(r.valid,`seed ${seed} valid`);assert.ok(r.lands<=100&&r.maxPts<=1000,`seed ${seed} polygon limits`);
+    assert.ok(r.big>=4,`seed ${seed}: ${r.big} continents`);assert.equal(r.cities,16);assert.equal(r.capitals,2);
+    assert.equal(r.ruins,3,`seed ${seed} ruins`);assert.ok(r.ruinRoutes,`seed ${seed} ruins reachable`);assert.ok(r.same,`seed ${seed} raster matches polygons`);
+    assert.ok(r.rivers>=4,`seed ${seed} rivers`);assert.ok(r.roadsOk);assert.ok(r.linkedCities>=12,`seed ${seed} roads reach ${r.linkedCities} cities`);
+    assert.ok(r.kinds.includes('forest')&&r.kinds.includes('mountain'),r.kinds);assert.equal(r.cityOnBad,false);
+  }
+  run('reset();');
 });
 test('a newly opened dungeon draws Lv1 beginners for its first months',()=>{
   run(`reset();state.dungeons=[fixture()];state.dungeons[0].chest={...CompanyCore.emptyChest(),coins:5};prepareCompany();state.dungeons[0].operatingMonths=0;globalThis.lv0=adventurerLevel(state.dungeons[0]);globalThis.lvs=[1,2,3].map(m=>{state.dungeons[0].operatingMonths=m;return adventurerLevel(state.dungeons[0]);});globalThis.lv3=lvs[2];`);

@@ -7,6 +7,9 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 // 陸のふちには CLIFF の厚み（がけ）をつける。保存する座標（x,y）は真上から見た世界の座標のまま
 const TILT = 0.62, CLIFF = 24, MAP_H = Math.round(WORLD_H * TILT + CLIFF + 30);
 function screenY(y) { return y * TILT; }
+// 陸かどうかを速く調べる方眼（landRaster）の大きさと、作ったものの置き場
+const LAND_CELL = 8;
+const landRasters = new WeakMap();
 
 const RUIN_NAMES = ["古い砦", "忘れられた塔", "石の神殿"];
 const TERRAIN = {
@@ -90,14 +93,6 @@ function distance(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-function noise(x, y, seed) {
-  return (
-    Math.sin(x * 0.019 + seed * 0.13) +
-    Math.cos(y * 0.023 - seed * 0.17) +
-    Math.sin((x + y) * 0.011 + seed * 0.07)
-  ) / 3;
-}
-
 function pointInPolygon(point, polygon) {
   let inside = false;
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
@@ -115,92 +110,83 @@ function polygonPath(points) {
   return points.map((p, index) => `${index ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ") + " Z";
 }
 
-function makeCoast(cx, cy, rx, ry, rng, seed, points = 72) {
-  const result = [];
-  const phase = rng() * Math.PI * 2;
-  for (let i = 0; i < points; i += 1) {
-    const a = (Math.PI * 2 * i) / points;
-    const ripple =
-      1 +
-      Math.sin(a * 3 + phase) * 0.12 +
-      Math.sin(a * 7 + seed) * 0.08 +
-      (rng() - 0.5) * 0.18;
-    result.push({
-      x: clamp(cx + Math.cos(a) * rx * ripple, 20, WORLD_W - 20),
-      y: clamp(cy + Math.sin(a) * ry * ripple, 20, WORLD_H - 20),
-    });
+function polygonArea(points) {
+  return Math.abs(WorldGen.area(points));
+}
+
+// 陸地の中で、ふちから離れた点をえらぶ（rng は乱数）
+function randomPointOn(land, rng, test, tries = 300) {
+  const xs = land.map((p) => p.x), ys = land.map((p) => p.y);
+  const box = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+  for (let t = 0; t < tries; t++) {
+    const p = { x: Math.round(box.x0 + rng() * (box.x1 - box.x0)), y: Math.round(box.y0 + rng() * (box.y1 - box.y0)) };
+    if (pointInPolygon(p, land) && test(p)) return p;
   }
-  return result;
+  return null;
 }
 
 function generateMap(seed) {
   const rng = mulberry32(seed);
-  const lands = [
-    makeCoast(720 + rng() * 170, 640 + rng() * 120, 500, 360, rng, seed + 1, 132),
-    makeCoast(1630 + rng() * 130, 470 + rng() * 120, 360, 260, rng, seed + 2, 108),
-    makeCoast(1640 + rng() * 120, 1060 + rng() * 80, 285, 178, rng, seed + 3, 86),
-  ];
-  for (let i = 0; i < 8; i += 1) {
-    lands.push(makeCoast(220 + rng() * 1900, 150 + rng() * 1080, 45 + rng() * 78, 28 + rng() * 58, rng, seed + 20 + i, 42));
-  }
+  // 陸の形は、高さの場の「海面より上」の輪郭（大陸5つ＋島）
+  const lands = WorldGen.lands(seed, WORLD_W, WORLD_H);
+  const terrain = (p) => terrainAt(p.x, p.y, lands, seed);
+  const city = (p) => !["mountain", "swamp"].includes(terrain(p)) && p.x > 90 && p.x < WORLD_W - 140 && p.y > 80 && p.y < WORLD_H - 80;
 
+  // 街：大きい陸ほど多く。首都は大きい2つの陸に1つずつ
   const cities = [];
-  let attempts = 0;
-  while (cities.length < 16 && attempts < 1400) {
-    attempts += 1;
-    const p = { x: 90 + rng() * (WORLD_W - 180), y: 80 + rng() * (WORLD_H - 160) };
-    if (!isLand(p, lands)) continue;
-    const terrain = terrainAt(p.x, p.y, lands, seed);
-    if (terrain === "mountain" || terrain === "swamp") continue;
-    if (cities.some((c) => distance(c, p) < 135)) continue;
-    cities.push({
-      id: `city-${cities.length + 1}`,
-      name: NAMES[cities.length],
-      x: p.x,
-      y: p.y,
-      size: cities.length < 2 ? 95 + Math.round(rng() * 18) : 35 + Math.round(rng() * 44),
-      capital: cities.length < 2,
-    });
+  const addCity = (p, capital) => cities.push({
+    id: `city-${cities.length + 1}`, name: NAMES[cities.length], x: Math.round(p.x), y: Math.round(p.y),
+    size: capital ? 95 + Math.round(rng() * 18) : 35 + Math.round(rng() * 44), capital,
+  });
+  const spaced = (gap) => (p) => city(p) && cities.every((c) => distance(c, p) >= gap);
+  const big = lands.filter((land) => polygonArea(land) > 30000);
+  const inland = (p) => spaced(135)(p) && seaDistance(p.x, p.y, lands) > 90 && p.x > 220 && p.x < WORLD_W - 320;
+  big.slice(0, 2).forEach((land) => { const p = randomPointOn(land, rng, inland) || randomPointOn(land, rng, spaced(135)); if (p) addCity(p, true); });
+  big.slice(2).forEach((land) => { const p = randomPointOn(land, rng, spaced(135)); if (p) addCity(p, false); });
+  const weights = big.map(polygonArea), total = weights.reduce((a, b) => a + b, 0);
+  for (let attempts = 0; cities.length < 16 && attempts < 600; attempts++) {
+    let pick = rng() * total, land = big[0];
+    for (let i = 0; i < big.length; i++) { pick -= weights[i]; if (pick <= 0) { land = big[i]; break; } }
+    const p = randomPointOn(land, rng, spaced(150), 20);
+    if (p) addCity(p, false);
   }
 
   const resources = [];
-  attempts = 0;
-  while (resources.length < 28 && attempts < 1400) {
-    attempts += 1;
+  for (let attempts = 0; resources.length < 28 && attempts < 1400; attempts++) {
     const p = { x: 60 + rng() * (WORLD_W - 120), y: 60 + rng() * (WORLD_H - 120) };
     if (!isLand(p, lands)) continue;
-    if (resources.some((r) => distance(r, p) < 70)) continue;
-    const terrain = terrainAt(p.x, p.y, lands, seed);
+    if (resources.some((r) => distance(r, p) < 70) || cities.some((c) => distance(c, p) < 40)) continue;
     resources.push({
-      id: `resource-${resources.length + 1}`,
-      x: p.x,
-      y: p.y,
-      type: terrain === "mountain" || rng() > 0.42 ? "ore" : "mana",
+      id: `resource-${resources.length + 1}`, x: Math.round(p.x), y: Math.round(p.y),
+      type: terrain(p) === "mountain" || rng() > 0.42 ? "ore" : "mana",
       power: 12 + Math.round(rng() * 28),
     });
   }
 
-  const terrainMarks = [];
-  for (let i = 0; i < 260; i += 1) {
-    const p = { x: 30 + rng() * (WORLD_W - 60), y: 30 + rng() * (WORLD_H - 60) };
-    if (!isLand(p, lands)) continue;
-    const terrain = terrainAt(p.x, p.y, lands, seed);
-    if (terrain === "plains") continue;
-    terrainMarks.push({ ...p, terrain, scale: 0.7 + rng() * 0.8 });
-  }
-
   // 廃墟：昔の砦や塔。街のある陸地に数か所だけあり、ダンジョンとして直して使える
   const ruins = [];
-  const cityLands = lands.filter((land) => cities.some((c) => isLand(c, [land])));
-  attempts = 0;
-  while (ruins.length < 3 && attempts < 1400) {
-    attempts += 1;
+  const cityLands = lands.filter((land) => cities.some((c) => pointInPolygon(c, land)));
+  for (let attempts = 0; ruins.length < 3 && attempts < 1400; attempts++) {
     const p = { x: 80 + rng() * (WORLD_W - 160), y: 80 + rng() * (WORLD_H - 160) };
-    if (!cityLands.some((land) => isLand(p, [land]))) continue;
+    if (!cityLands.some((land) => pointInPolygon(p, land)) || seaDistance(p.x, p.y, lands) < 40) continue;
     const near = Math.min(...cities.map((c) => distance(c, p)));
     if (near < 80 || near > 220) continue;
     if (ruins.some((r) => distance(r, p) < 260) || resources.some((r) => distance(r, p) < 40)) continue;
     ruins.push({ id: `ruin-${ruins.length + 1}`, name: RUIN_NAMES[ruins.length], x: Math.round(p.x), y: Math.round(p.y), size: rng() < 0.35 ? 2 : 1 });
+  }
+
+  // 地形のしるし：方眼を少しずらして置く。山なみ・森は多めに、街や施設の上にはのせない
+  const terrainMarks = [];
+  const busy = [...cities, ...resources, ...ruins];
+  for (let gy = 24; gy < WORLD_H; gy += 26) for (let gx = 24; gx < WORLD_W; gx += 26) {
+    const p = { x: gx + (rng() - 0.5) * 20, y: gy + (rng() - 0.5) * 20 };
+    if (!isLand(p, lands)) continue;
+    const t = terrain(p), chance = { mountain: 0.5, forest: 0.62, swamp: 0.3, coast: 0.08, plains: 0.025 }[t];
+    if (rng() > chance) continue;
+    if (busy.some((b) => distance(b, p) < 34)) continue;
+    const kind = t === "plains" ? "forest" : t; // 平地にもぽつんと木
+    const scale = kind === "mountain" ? 0.8 + WorldGen.ridge(p.x, p.y, seed) * 0.8 + rng() * 0.25 : 0.65 + rng() * 0.5;
+    terrainMarks.push({ x: Math.round(p.x), y: Math.round(p.y), terrain: kind, scale: Math.round(scale * 100) / 100 });
   }
 
   return { seed, lands, cities, resources, terrainMarks, ruins };
@@ -212,20 +198,87 @@ function ruinNear(point, range = 50) {
   return state.map.ruins.filter((r) => !used.has(r.id) && distance(r, point) <= range).sort((a, b) => distance(a, point) - distance(b, point))[0] || null;
 }
 
+// 陸かどうかを速く答えるための方眼（陸の配列ごとに作って覚えておく）。
+// ふちが通るマスだけ多角形で正しく調べるので、答えは多角形で調べたときと同じ
+function landRaster(lands) {
+  if (landRasters.has(lands)) return landRasters.get(lands);
+  const cols = Math.ceil(WORLD_W / LAND_CELL) + 1, rows = Math.ceil(WORLD_H / LAND_CELL) + 1;
+  const cell = new Int16Array(cols * rows); // 0 海、k+1 陸k、-1 ふち
+  lands.forEach((land, k) => {
+    for (let r = 0; r < rows; r++) {
+      const y = (r + 0.5) * LAND_CELL, xs = [];
+      for (let i = 0, j = land.length - 1; i < land.length; j = i++) {
+        const a = land[i], b = land[j];
+        if ((a.y > y) !== (b.y > y)) xs.push(a.x + ((y - a.y) * (b.x - a.x)) / (b.y - a.y));
+      }
+      xs.sort((a, b) => a - b);
+      for (let n = 0; n + 1 < xs.length; n += 2) {
+        for (let c = Math.max(0, Math.ceil(xs[n] / LAND_CELL - 0.5)); c < cols && (c + 0.5) * LAND_CELL < xs[n + 1]; c++) cell[r * cols + c] = k + 1;
+      }
+    }
+  });
+  lands.forEach((land) => {
+    for (let i = 0, j = land.length - 1; i < land.length; j = i++) {
+      const a = land[j], b = land[i], steps = Math.max(1, Math.ceil(distance(a, b) / 2));
+      for (let s = 0; s <= steps; s++) {
+        const c = Math.floor((a.x + ((b.x - a.x) * s) / steps) / LAND_CELL), r = Math.floor((a.y + ((b.y - a.y) * s) / steps) / LAND_CELL);
+        for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+          const rr = r + dr, cc = c + dc;
+          if (rr >= 0 && rr < rows && cc >= 0 && cc < cols) cell[rr * cols + cc] = -1;
+        }
+      }
+    }
+  });
+  // 海までのきょり（マスの中心から。chamfer 法）
+  const dist = new Float32Array(cols * rows);
+  for (let i = 0; i < dist.length; i++) dist[i] = cell[i] === 0 ? 0 : cell[i] < 0 ? LAND_CELL / 2 : 1e9;
+  const D = LAND_CELL, DD = LAND_CELL * Math.SQRT2;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const i = r * cols + c;
+    if (c > 0) dist[i] = Math.min(dist[i], dist[i - 1] + D);
+    if (r > 0) {
+      dist[i] = Math.min(dist[i], dist[i - cols] + D);
+      if (c > 0) dist[i] = Math.min(dist[i], dist[i - cols - 1] + DD);
+      if (c < cols - 1) dist[i] = Math.min(dist[i], dist[i - cols + 1] + DD);
+    }
+  }
+  for (let r = rows - 1; r >= 0; r--) for (let c = cols - 1; c >= 0; c--) {
+    const i = r * cols + c;
+    if (c < cols - 1) dist[i] = Math.min(dist[i], dist[i + 1] + D);
+    if (r < rows - 1) {
+      dist[i] = Math.min(dist[i], dist[i + cols] + D);
+      if (c < cols - 1) dist[i] = Math.min(dist[i], dist[i + cols + 1] + DD);
+      if (c > 0) dist[i] = Math.min(dist[i], dist[i + cols - 1] + DD);
+    }
+  }
+  const raster = { cols, rows, cell, dist };
+  landRasters.set(lands, raster);
+  return raster;
+}
+
+// 点がのっている陸の番号（海なら -1）
+function landIndexAt(point, lands = state.map.lands) {
+  if (!(point.x >= 0 && point.y >= 0 && point.x < WORLD_W && point.y < WORLD_H)) return lands.findIndex((land) => pointInPolygon(point, land));
+  const raster = landRaster(lands), v = raster.cell[Math.floor(point.y / LAND_CELL) * raster.cols + Math.floor(point.x / LAND_CELL)];
+  if (v >= 0) return v - 1;
+  return lands.findIndex((land) => pointInPolygon(point, land));
+}
+
 function isLand(point, lands = state.map.lands) {
-  return lands.some((land) => pointInPolygon(point, land));
+  return landIndexAt(point, lands) >= 0;
+}
+
+// 海までのおよそのきょり
+function seaDistance(x, y, lands = state.map.lands) {
+  const raster = landRaster(lands);
+  const c = clamp(Math.floor(x / LAND_CELL), 0, raster.cols - 1), r = clamp(Math.floor(y / LAND_CELL), 0, raster.rows - 1);
+  return raster.dist[r * raster.cols + c];
 }
 
 function terrainAt(x, y, lands = state.map.lands, seed = state.seed) {
-  const p = { x, y };
-  if (!isLand(p, lands)) return "sea";
-  const edge = Math.min(...lands.flatMap((land) => land.map((v) => distance(p, v))));
-  const n = noise(x, y, seed);
-  if (edge < 32) return "coast";
-  if (n > 0.42) return "mountain";
-  if (n < -0.42) return "swamp";
-  if (n > 0.05) return "forest";
-  return "plains";
+  if (!isLand({ x, y }, lands)) return "sea";
+  if (seaDistance(x, y, lands) < 32) return "coast";
+  return WorldGen.landTerrain(x, y, seed, WORLD_W, WORLD_H);
 }
 
 function populationAt(x, y) {
@@ -526,6 +579,7 @@ function renderMap() {
   if(renderedWorld===state.map&&els.map.querySelector("svg")) {
     document.getElementById("routeHolder")?.replaceChildren(renderDungeonRoutes());const layer=document.getElementById("facilityLayer");layer.replaceChildren();
     renderFacilities(layer);
+    const labels=document.getElementById("labelLayer");labels.replaceChildren();renderLabels(labels);
     els.map.classList.toggle("building",state.build.armed);applyMapTransform();return;
   }
   const svg = svgEl("svg", { class: "worldMap", viewBox: `0 0 ${WORLD_W} ${MAP_H}` });
@@ -549,9 +603,18 @@ function renderMap() {
   const ground = svgEl("g", { id: "groundLayer", transform: `scale(1 ${TILT})` });
   state.map.lands.forEach((land) => ground.appendChild(svgEl("path", { class: "landCliff", d: polygonPath(land), transform: `translate(0 ${CLIFF / TILT})` })));
   state.map.lands.forEach((land) => ground.appendChild(svgEl("path", { class: "land", d: polygonPath(land) })));
+  const picture = terrainImage();
+  if (picture) {
+    const clip = svgEl("clipPath", { id: "landClip" });
+    state.map.lands.forEach((land) => clip.appendChild(svgEl("path", { d: polygonPath(land) })));
+    ground.appendChild(clip);
+    ground.appendChild(svgEl("image", { class: "terrainImage", href: picture, x: 0, y: 0, width: WORLD_W, height: WORLD_H, preserveAspectRatio: "none", "clip-path": "url(#landClip)" }));
+  }
   state.map.lands.forEach((land) => ground.appendChild(svgEl("path", { class: "landShade", d: polygonPath(land) })));
   ground.appendChild(renderPopulationLayer());
   ground.appendChild(renderTerrainLayer(false));
+  ground.appendChild(renderRivers());
+  ground.appendChild(renderRoads());
   const routes = svgEl("g", { id: "routeHolder" });routes.appendChild(renderDungeonRoutes());ground.appendChild(routes);
   viewport.appendChild(ground);
   // 立っているもの（ななめの位置に立てて描く）
@@ -561,6 +624,9 @@ function renderMap() {
   const facilities=svgEl("g",{id:"facilityLayer"});
   renderFacilities(facilities);
   viewport.appendChild(facilities);
+  const labels=svgEl("g",{id:"labelLayer"});
+  renderLabels(labels);
+  viewport.appendChild(labels);
 
   svg.appendChild(viewport);
   els.map.innerHTML = "";
@@ -606,6 +672,178 @@ function renderPopulationLayer() {
   return layer;
 }
 
+// 川と道（地図から決まるので保存しない。地図ごとに一度だけ作って覚えておく）
+const mapExtras = new WeakMap();
+function smoothLine(points, rounds = 2) {
+  let pts = points;
+  for (let n = 0; n < rounds; n++) {
+    const out = [pts[0]];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      out.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 }, { x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 });
+    }
+    out.push(pts[pts.length - 1]);
+    pts = out;
+  }
+  return pts;
+}
+function linePath(points) {
+  return points.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
+}
+function extrasFor(map = state.map) {
+  if (!mapExtras.has(map)) mapExtras.set(map, {});
+  return mapExtras.get(map);
+}
+function mapRivers() {
+  const extra = extrasFor();
+  if (!extra.rivers) {
+    const lands = state.map.lands;
+    extra.rivers = WorldGen.rivers(state.map.seed ?? state.seed, WORLD_W, WORLD_H, (p) => isLand(p, lands)).map((r) => smoothLine(r));
+  }
+  return extra.rivers;
+}
+// 街どうしを結ぶ道：歩きやすい所を通る（山・湿地はさける）。全部の街がつながる最小の道＋近い街どうし
+function mapRoads() {
+  const extra = extrasFor();
+  if (extra.roads) return extra.roads;
+  const grid = travelGrid(), n = grid.points.length;
+  const stepCost = { plains: 1, coast: 1.15, forest: 1.7, swamp: 3.2, mountain: 5, sea: 99 };
+  const cost = grid.points.map((p, i) => (grid.land[i] ? stepCost[terrainAt(p.x, p.y)] : 99));
+  const nodes = state.map.cities.map((city) => ({ city, start: attachToGrid(city, grid) })).filter((c) => c.start >= 0);
+  const search = (start) => {
+    const best = new Float64Array(n).fill(Infinity), parent = new Int32Array(n).fill(-1), heap = [[0, start]];
+    best[start] = 0;
+    while (heap.length) {
+      let k = 0;
+      for (let i = 1; i < heap.length; i++) if (heap[i][0] < heap[k][0]) k = i;
+      const [d, i] = heap[k];
+      heap[k] = heap[heap.length - 1]; heap.pop();
+      if (d > best[i]) continue;
+      for (const j of grid.edges[i]) {
+        const nd = d + (cost[i] + cost[j]) / 2;
+        if (nd < best[j]) { best[j] = nd; parent[j] = i; heap.push([nd, j]); }
+      }
+    }
+    return { best, parent };
+  };
+  const trees = nodes.map((node) => search(node.start));
+  const pairs = [];
+  nodes.forEach((a, i) => nodes.forEach((b, j) => {
+    if (j > i && Number.isFinite(trees[i].best[b.start])) pairs.push({ i, j, d: trees[i].best[b.start] });
+  }));
+  pairs.sort((a, b) => a.d - b.d);
+  const group = nodes.map((_, i) => i), root = (i) => (group[i] === i ? i : (group[i] = root(group[i])));
+  const chosen = [];
+  pairs.forEach((p) => {
+    const a = root(p.i), b = root(p.j);
+    if (a !== b) { group[a] = b; chosen.push(p); }
+    else if (p.d < 9) chosen.push(p); // 近い街どうしは、遠回りでも直接の道もつける
+  });
+  extra.roads = chosen.map(({ i, j }) => {
+    const raw = [{ x: nodes[j].city.x, y: nodes[j].city.y }];
+    for (let k = nodes[j].start; k >= 0; k = trees[i].parent[k]) {
+      raw.push(grid.points[k]);
+      if (k === nodes[i].start) break;
+    }
+    raw.push({ x: nodes[i].city.x, y: nodes[i].city.y });
+    return { main: nodes[i].city.capital || nodes[j].city.capital, points: smoothLine(raw, 3) };
+  });
+  return extra.roads;
+}
+
+// 地面の色（平地・森・山・湿地・砂浜）と、光の当たり方（陰影）の絵。ブラウザーでだけ作る
+function terrainImage() {
+  const extra = extrasFor();
+  if (extra.image !== undefined) return extra.image;
+  extra.image = null;
+  if (typeof document === "undefined") return null;
+  const step = 8, cols = Math.ceil(WORLD_W / step), rows = Math.ceil(WORLD_H / step), seed = state.map.seed ?? state.seed;
+  const canvas = document.createElement("canvas");
+  canvas.width = cols; canvas.height = rows;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const img = ctx.createImageData(cols, rows), elev = new Float32Array((cols + 2) * (rows + 2));
+  for (let r = -1; r <= rows; r++) for (let c = -1; c <= cols; c++) elev[(r + 1) * (cols + 2) + c + 1] = WorldGen.elevation((c + 0.5) * step, (r + 0.5) * step, seed, WORLD_W, WORLD_H);
+  const colors = { plains: [134, 173, 88], forest: [58, 116, 58], mountain: [150, 138, 108], swamp: [88, 116, 84], coast: [150, 180, 98] };
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const x = (c + 0.5) * step, y = (r + 0.5) * step, o = (r * cols + c) * 4;
+    // 海のマスも砂浜の色でうめる（陸の形で切りぬくので、海岸線がなめらかになる）
+    if (!isLand({ x, y })) { img.data.set([214, 196, 134, 255], o); continue; }
+    const e = elev[(r + 1) * (cols + 2) + c + 1], sea = seaDistance(x, y);
+    let color = sea < 32 ? colors.coast : colors[WorldGen.classify(e, x, y, seed)];
+    if (sea < 11) color = [214, 196, 134];
+    const shade = (elev[r * (cols + 2) + c] - elev[(r + 2) * (cols + 2) + c + 2]) * 9;
+    const k = clamp(1 + shade + WorldGen.fbm(x / 40, y / 40, seed + 71, 2) * 0.06, 0.7, 1.3);
+    img.data[o] = clamp(color[0] * k, 0, 255); img.data[o + 1] = clamp(color[1] * k, 0, 255); img.data[o + 2] = clamp(color[2] * k, 0, 255); img.data[o + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  try { extra.image = canvas.toDataURL("image/png"); } catch { extra.image = null; }
+  return extra.image;
+}
+
+function renderRivers() {
+  const layer = svgEl("g", { class: "riverLayer" });
+  mapRivers().forEach((river) => {
+    const third = Math.max(2, Math.floor(river.length / 3));
+    [0, 1, 2].forEach((part) => {
+      const pts = river.slice(part * third, part === 2 ? river.length : (part + 1) * third + 1);
+      if (pts.length > 1) layer.appendChild(svgEl("path", { class: `river w${part}`, d: linePath(pts) }));
+    });
+  });
+  return layer;
+}
+function renderRoads() {
+  const layer = svgEl("g", { class: "roadLayer" });
+  const roads = mapRoads();
+  roads.forEach((road) => layer.appendChild(svgEl("path", { class: `roadEdge ${road.main ? "main" : ""}`, d: linePath(road.points) })));
+  roads.forEach((road) => layer.appendChild(svgEl("path", { class: `road ${road.main ? "main" : ""}`, d: linePath(road.points) })));
+  return layer;
+}
+
+// 名前のふだ：ほかの名前や建物と重ならない置き場所を、近い順にためしてえらぶ
+function renderLabels(layer) {
+  const boxes = [], placed = [];
+  const box = (x0, y0, x1, y1) => ({ x0, y0, x1, y1 });
+  state.map.cities.forEach((c) => boxes.push(box(c.x - 17, screenY(c.y) - 33, c.x + 17, screenY(c.y) + 6)));
+  state.dungeons.forEach((d) => boxes.push(box(d.x - 28, screenY(d.y) - 50, d.x + 28, screenY(d.y) + 8)));
+  state.mines.forEach((m) => boxes.push(box(m.x - 14, screenY(m.y) - 27, m.x + 14, screenY(m.y) + 5)));
+  state.map.resources.forEach((r) => boxes.push(box(r.x - 12, screenY(r.y) - 23, r.x + 12, screenY(r.y) + 3)));
+  const freeRuins = state.map.ruins.filter((r) => !state.dungeons.some((d) => d.ruinId === r.id));
+  freeRuins.forEach((r) => boxes.push(box(r.x - 23, screenY(r.y) - 35, r.x + 23, screenY(r.y) + 3)));
+  // 山は文字の後ろに少しだけ見えてよいので、軽くさける
+  const peaks = state.map.terrainMarks.filter((m) => m.terrain === "mountain").map((m) => box(m.x - 15 * m.scale, screenY(m.y) - 24 * m.scale, m.x + 15 * m.scale, screenY(m.y)));
+  const overlap = (a, b) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
+  const items = [
+    ...state.map.cities.map((c) => ({ text: c.name, x: c.x, y: screenY(c.y), size: c.capital ? 36 : 30, klass: c.capital ? "capital" : "town", rank: c.capital ? 0 : 1, gap: 20, top: 34 })),
+    ...freeRuins.map((r) => ({ text: `${r.name}（廃墟）`, x: r.x, y: screenY(r.y), size: 22, klass: "ruin", rank: 2, gap: 26, top: 36 })),
+  ].sort((a, b) => a.rank - b.rank);
+  items.forEach((item) => {
+    const w = item.text.length * item.size, h = item.size, g = item.gap;
+    const spots = [
+      { a: "start", x: item.x + g, y: item.y - 4 }, { a: "end", x: item.x - g, y: item.y - 4 },
+      { a: "middle", x: item.x, y: item.y + h + 4 }, { a: "middle", x: item.x, y: item.y - item.top - 4 },
+      { a: "start", x: item.x + g - 4, y: item.y - item.top + 4 }, { a: "start", x: item.x + g - 4, y: item.y + h },
+      { a: "end", x: item.x - g + 4, y: item.y - item.top + 4 }, { a: "end", x: item.x - g + 4, y: item.y + h },
+      { a: "start", x: item.x + g + 18, y: item.y + h * 1.6 }, { a: "end", x: item.x - g - 18, y: item.y - item.top - h * 0.6 },
+    ];
+    let best = null;
+    spots.forEach((s, i) => {
+      const x0 = s.a === "start" ? s.x : s.a === "end" ? s.x - w : s.x - w / 2;
+      const b = box(x0 - 4, s.y - h * 0.86 - 3, x0 + w + 4, s.y + h * 0.18 + 3);
+      let cost = i * 12;
+      placed.forEach((p) => { cost += overlap(b, p) * 6; });
+      boxes.forEach((p) => { cost += overlap(b, p) * 5; });
+      peaks.forEach((p) => { cost += overlap(b, p) * 0.3; });
+      cost += (Math.max(0, -b.x0) + Math.max(0, b.x1 - WORLD_W) + Math.max(0, -b.y0) + Math.max(0, b.y1 - MAP_H)) * h * 4;
+      if (!best || cost < best.cost) best = { cost, s, b };
+    });
+    placed.push(best.b);
+    const text = svgEl("text", { class: `mapLabel ${item.klass}`, x: best.s.x.toFixed(1), y: best.s.y.toFixed(1), "text-anchor": best.s.a, style: `font-size:${item.size}px` });
+    text.textContent = item.text;
+    layer.appendChild(text);
+  });
+}
+
 // 地形のしるし。upright=false は地面に寝ているもの（湿地・海辺。縦をつぶした地面の中で描く）、
 // upright=true は立っているもの（山・木。ななめの位置に立てて、奥から手前の順に描く）
 function renderTerrainLayer(upright) {
@@ -644,9 +882,6 @@ function renderCity(city) {
   g.appendChild(svgEl("rect", { x: x - w / 2 - 4, y: y - w, width: w + 8, height: w, rx: 1 }));
   g.appendChild(svgEl("path", { class: "cityRoof", d: `M${x - w / 2 - 7} ${y - w} L${x} ${y - w * 1.9} L${x + w / 2 + 7} ${y - w} Z` }));
   g.appendChild(svgEl("rect", { class: "cityDoor", x: x - 2.5, y: y - 6, width: 5, height: 6 }));
-  const text = svgEl("text", { x: x + w / 2 + 12, y: y - 2 });
-  text.textContent = city.name;
-  g.appendChild(text);
   return g;
 }
 
@@ -683,9 +918,6 @@ function renderRuin(ruin) {
   const g = svgEl("g", { class: "ruinMark", "data-ruin": ruin.id }), ground = screenY(ruin.y);
   g.appendChild(svgEl("ellipse", { class: "spriteShadow", cx: ruin.x + 5, cy: ground + 1, rx: 24, ry: 7 }));
   g.appendChild(svgEl("path", { d: ruinPath(ruin.x, ground - 14) }));
-  const text = svgEl("text", { x: ruin.x, y: ground + 22 });
-  text.textContent = `${ruin.name}（廃墟）`;
-  g.appendChild(text);
   return g;
 }
 
