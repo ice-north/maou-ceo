@@ -233,39 +233,32 @@ button {
 .shipSail.back { fill: #e2d6bc; }
 .shipFlag { fill: #d8463a; }
 .serpentRipple { fill: none; stroke: #cdeeff; stroke-width: 1.6; opacity: 0.5; }
-/* ミドガルズオルム */
-.midgardBody { fill: none; stroke: #2f7a62; stroke-width: 10; stroke-linecap: round; }
-.midgardBody.outline { stroke: #10301f; stroke-width: 13; }
-.midgardBelly { fill: none; stroke: #b8d77a; stroke-width: 3; stroke-linecap: round; transform: translateY(2.5px); opacity: 0.85; }
-.midgardScale { fill: none; stroke: #1c5240; stroke-width: 1.2; }
-.midgardSpine { fill: #c25a3a; stroke: #4a1a10; stroke-width: 1.2; stroke-linejoin: round; }
-.midgardFin { fill: #6fc09a; stroke: #10301f; stroke-width: 1.4; stroke-linejoin: round; }
-.midgardHead { fill: #2f7a62; stroke: #10301f; stroke-width: 2; stroke-linejoin: round; }
-.midgardHorn { fill: #efe2bf; stroke: #5a4a2a; stroke-width: 1.2; }
-.midgardMouth { fill: #5a1420; stroke: #10301f; stroke-width: 1.5; }
-.midgardTooth { fill: none; stroke: #fff; stroke-width: 1.4; stroke-linejoin: round; }
-.midgardTongue { fill: none; stroke: #e0405a; stroke-width: 1.8; stroke-linecap: round; }
-.midgardNostril { stroke: #10301f; stroke-width: 1.5; }
-.midgardEye { fill: #ffd84a; stroke: #10301f; stroke-width: 1; }
-.midgardPupil { fill: #10301f; }
-.midgardSpray { fill: #e8f8ff; opacity: 0.8; }
-/* 方位のマーク（古い地図のコンパスローズ）と方位の線 */
+/* ミドガルズオルム（古い地図の銅版画ふう：くすんだ色・細いインクの線・影の斜線） */
+.midgard { opacity: 0.92; }
+.midgardSkin { fill: #4f7f78; stroke: #0b1d2a; stroke-width: 1.1; stroke-linejoin: round; }
+.midgardFin { fill: #7f9a86; stroke: #0b1d2a; stroke-width: 0.9; stroke-linejoin: round; opacity: 0.9; }
+.midgardRings, .midgardLine { fill: none; stroke: #0b1d2a; stroke-width: 0.8; opacity: 0.75; }
+.midgardHatch { fill: none; stroke: #0b1d2a; stroke-width: 0.7; opacity: 0.45; }
+.midgardMouth { fill: #3a1c22; stroke: #0b1d2a; stroke-width: 0.9; }
+.midgardEye { fill: #e9d9a0; stroke: #0b1d2a; stroke-width: 0.9; }
+.midgardWake { fill: none; stroke: #d8eef5; stroke-width: 1.2; stroke-linecap: round; opacity: 0.6; }
+/* 方位のマーク（古い地図のコンパスローズ。細い線とくすんだ色）と方位の線 */
 .compassLayer { pointer-events: none; }
-.rhumbLines line { stroke: #e9dcb0; stroke-width: 1.4; stroke-opacity: 0.16; }
-.rhumbLines line.minor { stroke-dasharray: 10 8; stroke-opacity: 0.1; }
-.roseRing { fill: rgba(16, 40, 70, 0.55); stroke: #e8cf86; stroke-width: 2.5; }
-.roseRing.inner { fill: none; stroke-width: 1.2; }
-.roseTicks { stroke: #e8cf86; stroke-width: 1.6; }
-.rosePoint { stroke: #5a3d10; stroke-width: 1; stroke-linejoin: round; }
-.rosePoint.light { fill: #f7e6b0; }
-.rosePoint.dark { fill: #b8913e; }
-.rosePoint.small.light { fill: #d7e8f0; }
-.rosePoint.small.dark { fill: #7d97a8; }
-.rosePoint.north.light { fill: #ff8a70; }
-.rosePoint.north.dark { fill: #c0342a; }
-.roseHub { fill: #ffd25a; stroke: #5a3d10; stroke-width: 1.5; }
-.compassLetter { font-size: 22px; font-weight: 900; fill: #f2e3b0; stroke: #10243c; stroke-width: 4px; paint-order: stroke; pointer-events: none; }
-.compassLetter.north { font-size: 30px; fill: #ff8a70; }
+.rhumbLines line { stroke: #e9dcb0; stroke-width: 1; stroke-opacity: 0.13; }
+.rhumbLines line.minor { stroke-dasharray: 8 8; stroke-opacity: 0.08; }
+.roseRing { fill: none; stroke: #d9c48c; stroke-width: 1.4; stroke-opacity: 0.8; }
+.roseRing.inner { stroke-width: 0.8; stroke-opacity: 0.6; }
+.roseTicks { stroke: #d9c48c; stroke-width: 1; stroke-opacity: 0.8; }
+.rosePoint { stroke: #2a2410; stroke-width: 0.7; stroke-linejoin: round; }
+.rosePoint.light { fill: #e6d8b0; fill-opacity: 0.9; }
+.rosePoint.dark { fill: #8f7a4a; fill-opacity: 0.9; }
+.rosePoint.small.light { fill: #b9c6c2; }
+.rosePoint.small.dark { fill: #5f7270; }
+.rosePoint.north.light { fill: #c9705c; }
+.rosePoint.north.dark { fill: #8a3426; }
+.roseHub { fill: #e6d8b0; stroke: #2a2410; stroke-width: 0.8; }
+.compassLetter { font-family: "Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "Noto Serif JP", serif; font-size: 15px; font-weight: 700; fill: #e6d8b0; stroke: #0f2a44; stroke-width: 3px; paint-order: stroke; opacity: 0.9; pointer-events: none; }
+.compassLetter.north { font-size: 19px; fill: #e8a08e; }
 @media (prefers-reduced-motion: reduce) { .waveMark, .whirlSpin, .shipBob, .serpentBob { animation: none; } }
 
 .land {

@@ -907,9 +907,9 @@ function renderSeaLife() {
   if (life.serpent) layer.appendChild(renderMidgard(life.serpent));
   if (life.compass) {
     // 方角の字は、ななめにつぶさず立てて書く
-    const { x, y } = life.compass, R = 92;
+    const { x, y } = life.compass, R = 74;
     [["北", 0, -1, "north"], ["東", 1, 0, ""], ["南", 0, 1, ""], ["西", -1, 0, ""]].forEach(([t, dx, dy, k]) => {
-      const label = svgEl("text", { class: `compassLetter ${k}`, x: (x + dx * (R + 20)).toFixed(1), y: (screenY(y + dy * (R + 20)) + 8).toFixed(1), "text-anchor": "middle" });
+      const label = svgEl("text", { class: `compassLetter ${k}`, x: (x + dx * (R + 16)).toFixed(1), y: (screenY(y + dy * (R + 16)) + 6).toFixed(1), "text-anchor": "middle" });
       label.textContent = t;
       layer.appendChild(label);
     });
@@ -923,53 +923,52 @@ function cubicAt(p0, p1, p2, p3, t) {
   return { x: u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x, y: u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y };
 }
 function renderMidgard(at) {
-  const g = svgEl("g", { class: "midgard", transform: `translate(${at.x} ${screenY(at.y)}) scale(1.15)` });
+  // 古い地図の銅版画のように：くすんだ色の面に、細いインクの線と影の斜線
+  const g = svgEl("g", { class: "midgard", transform: `translate(${at.x} ${screenY(at.y)}) scale(0.9)` });
   const body = svgEl("g", { class: "serpentBob" });
-  // 胴のこぶ（左から：しっぽ → こぶ3つ → 首）。[入る所, 出る所, 高さ]
-  const arches = [[-150, -112, 30], [-100, -52, 46], [-40, 6, 38]];
-  const tail = "M-176 -4 C-172 -22 -160 -30 -150 -26 C-156 -20 -160 -12 -158 0";
-  body.appendChild(svgEl("ellipse", { class: "serpentRipple", cx: -164, cy: 1, rx: 14, ry: 3.5 }));
-  body.appendChild(svgEl("path", { class: "midgardFin", d: "M-176 -4 L-192 -20 L-182 -2 L-196 2 L-178 4 Z" }));
-  body.appendChild(svgEl("path", { class: "midgardBody outline", d: tail }));
-  body.appendChild(svgEl("path", { class: "midgardBody", d: tail }));
-  arches.forEach(([x0, x1, h]) => {
-    const p0 = { x: x0, y: 0 }, p1 = { x: x0 + 2, y: -h * 1.3 }, p2 = { x: x1 - 2, y: -h * 1.3 }, p3 = { x: x1, y: 0 };
-    const d = `M${x0} 0 C${p1.x} ${p1.y} ${p2.x} ${p2.y} ${x1} 0`;
-    [x0, x1].forEach((wx) => body.appendChild(svgEl("ellipse", { class: "serpentRipple", cx: wx, cy: 1.5, rx: 13, ry: 3.5 })));
-    // 背中のとげ（こぶの上に並べる）
-    for (let k = 1; k < 6; k++) {
-      const t = k / 6, q = cubicAt(p0, p1, p2, p3, t), q2 = cubicAt(p0, p1, p2, p3, t + 0.02);
-      const ang = Math.atan2(q2.y - q.y, q2.x - q.x), nx = Math.sin(ang), ny = -Math.cos(ang);
-      body.appendChild(svgEl("path", { class: "midgardSpine", d: `M${q.x - Math.cos(ang) * 4} ${q.y - Math.sin(ang) * 4} L${q.x + nx * 9 - Math.cos(ang) * 1} ${q.y + ny * 9 - Math.sin(ang) * 1} L${q.x + Math.cos(ang) * 4} ${q.y + Math.sin(ang) * 4} Z` }));
+  const f = (n) => n.toFixed(1);
+  // 胴のこぶ：外がわと内がわの線ではさんだ、先ほど細くなる帯。[入る所, 出る所, 高さ, 太さ]
+  const arches = [[-152, -114, 20, 6], [-104, -54, 34, 9], [-44, 4, 28, 10]];
+  arches.forEach(([x0, x1, h, w]) => {
+    // こぶは進む向き（右）へ少し傾けて、うねって泳ぐように
+    const span = x1 - x0, lean = span * 0.22;
+    const o = [{ x: x0, y: 0 }, { x: x0 + lean, y: -h * 1.3 }, { x: x1 + lean * 0.4, y: -h * 1.15 }, { x: x1, y: 0 }];
+    const i = [{ x: x1 - w, y: 0 }, { x: x1 - w + lean * 0.3, y: -(h - w) * 1.12 }, { x: x0 + w + lean * 0.8, y: -(h - w) * 1.28 }, { x: x0 + w, y: 0 }];
+    body.appendChild(svgEl("path", { class: "midgardWake", d: `M${x0 - 12} 2 q6 -3 12 0 M${x1 - 2} 2 q7 -3 14 0` }));
+    // 背中のひれ（とげを膜でつないだもの）
+    let fin = "";
+    for (let k = 0; k <= 8; k++) {
+      const t = 0.12 + (k / 8) * 0.76, q = cubicAt(...o, t), q2 = cubicAt(...o, Math.min(1, t + 0.01));
+      const ang = Math.atan2(q2.y - q.y, q2.x - q.x), len = (k % 2 ? 2.5 : 6) * Math.sin(Math.PI * (k / 8) * 0.9 + 0.15);
+      fin += `${k ? "L" : "M"}${f(q.x + Math.sin(ang) * len)} ${f(q.y - Math.cos(ang) * len)} `;
+      if (k < 8) { const m = cubicAt(...o, t + 0.76 / 16); fin += `L${f(m.x)} ${f(m.y)} `; }
     }
-    body.appendChild(svgEl("path", { class: "midgardBody outline", d }));
-    body.appendChild(svgEl("path", { class: "midgardBody", d }));
-    body.appendChild(svgEl("path", { class: "midgardBelly", d }));
-    // うろこのもよう
-    for (let k = 1; k < 8; k++) {
-      const q = cubicAt(p0, p1, p2, p3, k / 8);
-      body.appendChild(svgEl("path", { class: "midgardScale", d: `M${q.x - 3} ${q.y - 1} q3 3 6 0` }));
+    body.appendChild(svgEl("path", { class: "midgardFin", d: fin + `L${f(cubicAt(...o, 0.88).x)} ${f(cubicAt(...o, 0.88).y)} L${f(cubicAt(...o, 0.12).x)} ${f(cubicAt(...o, 0.12).y)} Z` }));
+    body.appendChild(svgEl("path", { class: "midgardSkin", d: `M${x0} 0 C${o[1].x} ${o[1].y} ${o[2].x} ${o[2].y} ${x1} 0 L${i[0].x} 0 C${i[1].x} ${i[1].y} ${i[2].x} ${i[2].y} ${i[3].x} 0 Z` }));
+    // おなかの節（輪の線）と影の斜線
+    let rings = "", hatch = "";
+    for (let k = 1; k < 10; k++) {
+      const t = k / 10, a = cubicAt(...o, t), b = cubicAt(...i, 1 - t);
+      rings += `M${f(a.x + (b.x - a.x) * 0.55)} ${f(a.y + (b.y - a.y) * 0.55)} L${f(b.x)} ${f(b.y)} `;
+      if (t > 0.5) hatch += `M${f(a.x + (b.x - a.x) * 0.1)} ${f(a.y + (b.y - a.y) * 0.1)} L${f(a.x + (b.x - a.x) * 0.45)} ${f(a.y + (b.y - a.y) * 0.45 + 2)} `;
     }
+    body.appendChild(svgEl("path", { class: "midgardRings", d: rings }));
+    body.appendChild(svgEl("path", { class: "midgardHatch", d: hatch }));
   });
-  // 首と頭（右を向いて口をあける）
-  const neck = "M14 0 C16 -34 22 -58 40 -66";
-  body.appendChild(svgEl("ellipse", { class: "serpentRipple", cx: 15, cy: 1.5, rx: 15, ry: 4 }));
-  body.appendChild(svgEl("path", { class: "midgardSpine", d: "M18 -30 L6 -38 L20 -40 Z" }));
-  body.appendChild(svgEl("path", { class: "midgardSpine", d: "M24 -48 L14 -60 L28 -56 Z" }));
-  body.appendChild(svgEl("path", { class: "midgardBody outline", d: neck }));
-  body.appendChild(svgEl("path", { class: "midgardBody", d: neck }));
-  body.appendChild(svgEl("path", { class: "midgardBelly", d: neck }));
-  body.appendChild(svgEl("path", { class: "midgardFin", d: "M34 -70 L18 -86 L26 -70 L12 -76 L28 -62 Z" }));
-  body.appendChild(svgEl("path", { class: "midgardHorn", d: "M42 -76 L34 -98 L48 -78 Z" }));
-  body.appendChild(svgEl("path", { class: "midgardMouth", d: "M50 -66 L74 -70 L52 -56 Z" }));
-  body.appendChild(svgEl("path", { class: "midgardTooth", d: "M58 -68 l2 4 l2 -4 M66 -69 l2 4 l2 -5 M58 -58 l2 -4 l2 4" }));
-  body.appendChild(svgEl("path", { class: "midgardTongue", d: "M56 -62 L80 -60 L84 -64 M80 -60 L84 -57" }));
-  body.appendChild(svgEl("path", { class: "midgardHead", d: "M30 -66 C32 -78 44 -84 56 -80 C66 -77 74 -74 78 -71 L52 -66 L70 -56 C62 -52 52 -52 44 -54 C36 -56 30 -60 30 -66 Z" }));
-  body.appendChild(svgEl("path", { class: "midgardNostril", d: "M70 -74 l3 -1" }));
-  body.appendChild(svgEl("circle", { class: "midgardEye", cx: 50, cy: -73, r: 3 }));
-  body.appendChild(svgEl("circle", { class: "midgardPupil", cx: 51, cy: -73, r: 1.2 }));
-  // しぶき
-  [[8, -6], [24, -10], [-2, -12]].forEach(([dx, dy]) => body.appendChild(svgEl("circle", { class: "midgardSpray", cx: dx, cy: dy, r: 1.8 })));
+  // しっぽ（水面から先だけ出して、くるっと巻く）
+  body.appendChild(svgEl("path", { class: "midgardWake", d: "M-176 2 q7 -3 14 0" }));
+  body.appendChild(svgEl("path", { class: "midgardSkin", d: "M-160 0 C-162 -14 -172 -22 -180 -18 C-186 -15 -184 -8 -178 -9 C-174 -10 -174 -14 -178 -14 C-172 -18 -166 -10 -166 0 Z" }));
+  // 首と頭（左上へ持ち上げて、右を向いて口をあける）
+  body.appendChild(svgEl("path", { class: "midgardWake", d: "M8 2 q8 -3 16 0" }));
+  body.appendChild(svgEl("path", { class: "midgardFin", d: "M14 -20 L6 -30 L16 -32 L10 -44 L22 -44 L20 -56 L30 -54 L28 -38 L22 -24 Z" }));
+  body.appendChild(svgEl("path", { class: "midgardSkin", d: "M12 0 C12 -28 16 -50 30 -62 L40 -56 C30 -46 24 -28 24 0 Z" }));
+  body.appendChild(svgEl("path", { class: "midgardRings", d: "M22 -8 L14 -8 M23 -18 L14 -19 M24 -28 L16 -30 M27 -38 L19 -41 M31 -47 L24 -51" }));
+  body.appendChild(svgEl("path", { class: "midgardSkin", d: "M26 -62 C30 -72 42 -76 54 -73 C62 -71 68 -68 70 -64 L54 -62 L66 -55 C58 -51 48 -50 40 -52 C32 -54 26 -57 26 -62 Z" }));
+  body.appendChild(svgEl("path", { class: "midgardMouth", d: "M54 -62 L70 -64 L66 -55 Z" }));
+  body.appendChild(svgEl("path", { class: "midgardLine", d: "M58 -63 l1.5 3 l1.5 -3.2 M62 -63.5 l1.5 3 l1.5 -3.3 M58 -57 l1.5 -2.6 l1.5 2.8" }));
+  body.appendChild(svgEl("path", { class: "midgardFin", d: "M32 -68 L22 -82 L30 -74 L24 -88 L38 -72 Z" }));
+  body.appendChild(svgEl("path", { class: "midgardLine", d: "M66 -68 l2 -0.5 M36 -60 q6 3 14 1" }));
+  body.appendChild(svgEl("circle", { class: "midgardEye", cx: 46, cy: -67, r: 2.2 }));
   g.appendChild(body);
   return g;
 }
@@ -978,7 +977,7 @@ function renderMidgard(at) {
 function renderCompassRose() {
   const c = seaLife().compass, layer = svgEl("g", { class: "compassLayer" });
   if (!c) return layer;
-  const { x, y } = c, R = 92;
+  const { x, y } = c, R = 74;
   const clip = svgEl("clipPath", { id: "worldClip" });
   clip.appendChild(svgEl("rect", { x: 0, y: 0, width: WORLD_W, height: WORLD_H }));
   layer.appendChild(clip);
@@ -990,9 +989,10 @@ function renderCompassRose() {
   layer.appendChild(lines);
   const rose = svgEl("g", { class: "compassRose", transform: `translate(${x} ${y})` });
   rose.appendChild(svgEl("circle", { class: "roseRing", r: R }));
-  rose.appendChild(svgEl("circle", { class: "roseRing inner", r: R - 9 }));
+  rose.appendChild(svgEl("circle", { class: "roseRing inner", r: R - 7 }));
+  rose.appendChild(svgEl("circle", { class: "roseRing inner", r: R * 0.42 }));
   const ticks = [];
-  for (let k = 0; k < 32; k++) { const a = (k / 32) * Math.PI * 2, r0 = R - (k % 4 ? 5 : 9); ticks.push(`M${(Math.cos(a) * r0).toFixed(1)} ${(Math.sin(a) * r0).toFixed(1)} L${(Math.cos(a) * R).toFixed(1)} ${(Math.sin(a) * R).toFixed(1)}`); }
+  for (let k = 0; k < 32; k++) { const a = (k / 32) * Math.PI * 2, r0 = R - (k % 4 ? 4 : 7); ticks.push(`M${(Math.cos(a) * r0).toFixed(1)} ${(Math.sin(a) * r0).toFixed(1)} L${(Math.cos(a) * R).toFixed(1)} ${(Math.sin(a) * R).toFixed(1)}`); }
   rose.appendChild(svgEl("path", { class: "roseTicks", d: ticks.join(" ") }));
   // 星の先：ななめの短い4本 → 上下左右の長い4本（左右で明るさを分ける）
   const point = (a, len, w, klass) => {
@@ -1000,9 +1000,9 @@ function renderCompassRose() {
     rose.appendChild(svgEl("path", { class: `rosePoint light ${klass}`, d: `M0 0 L${l.x.toFixed(1)} ${l.y.toFixed(1)} L${tip.x.toFixed(1)} ${tip.y.toFixed(1)} Z` }));
     rose.appendChild(svgEl("path", { class: `rosePoint dark ${klass}`, d: `M0 0 L${r.x.toFixed(1)} ${r.y.toFixed(1)} L${tip.x.toFixed(1)} ${tip.y.toFixed(1)} Z` }));
   };
-  [1, 3, 5, 7].forEach((k) => point((k * Math.PI) / 4, 52, 10, "small"));
-  [0, 1, 2, 3].forEach((k) => point((k * Math.PI) / 2 - Math.PI / 2, R - 4, 15, k === 0 ? "north" : ""));
-  rose.appendChild(svgEl("circle", { class: "roseHub", r: 7 }));
+  [1, 3, 5, 7].forEach((k) => point((k * Math.PI) / 4, R * 0.55, 6, "small"));
+  [0, 1, 2, 3].forEach((k) => point((k * Math.PI) / 2 - Math.PI / 2, R - 2, 9, k === 0 ? "north" : ""));
+  rose.appendChild(svgEl("circle", { class: "roseHub", r: 3.5 }));
   layer.appendChild(rose);
   return layer;
 }
