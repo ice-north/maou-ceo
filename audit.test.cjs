@@ -25,11 +25,12 @@ function test(name,fn){fn();results.push(name);}
 test('the sea has depth, waves, ships and a sea monster on open water only',()=>{
   run('reset();');
   assert.equal(run('seaImage()'),null,'no canvas without a browser');
-  const life=JSON.parse(run('JSON.stringify(seaLife())'));
+  const life=JSON.parse(run('JSON.stringify({...seaLife(),compass:null})'));
   assert.ok(life.waves.length>10&&life.ships.length>=1&&life.serpent);
   assert.ok(run(`[...seaLife().waves,...seaLife().ships,seaLife().serpent,seaLife().whirl].filter(Boolean).every(p=>!isLand(p)&&shoreField().at(p.x,p.y)>40)`),'sea things stay off the land');
   assert.ok(run('Math.min(seaLife().serpent.x,seaLife().serpent.y,WORLD_W-seaLife().serpent.x,WORLD_H-seaLife().serpent.y)>150'),'the sea monster is not at the map edge');
   assert.equal(run('seaLife()===seaLife()'),true,'decided once per map');
+  assert.ok(run('seaLife().compass&&!isLand(seaLife().compass)&&Math.hypot(seaLife().compass.x-seaLife().serpent.x,seaLife().compass.y-seaLife().serpent.y)>300'),'the compass rose sits on open sea away from the serpent');
   assert.equal(run('shoreField().at(state.map.cities[0].x,state.map.cities[0].y)'),0);
 });
 test('the story script file parses without mistakes and covers every scene',()=>{

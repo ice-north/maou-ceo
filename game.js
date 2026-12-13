@@ -609,6 +609,7 @@ function renderMap() {
     ["far", "mid", "near"].forEach((ring) => state.map.lands.forEach((land) => surf.appendChild(svgEl("path", { class: `surf ${ring}`, d: polygonPath(land) }))));
     ground.appendChild(surf);
   });
+  ground.appendChild(renderCompassRose());
   state.map.lands.forEach((land) => ground.appendChild(svgEl("path", { class: "landCliff", d: polygonPath(land), transform: `translate(0 ${CLIFF / TILT})` })));
   state.map.lands.forEach((land) => ground.appendChild(svgEl("path", { class: "land", d: polygonPath(land) })));
   const picture = terrainImage();
@@ -859,8 +860,12 @@ function seaLife() {
   const take = (p, gap = 70) => { taken.push(p); return p; };
   // 海の魔物はいちばん深い所、うずしおは2番目に深い所（はなれた所）
   const deep = open.filter((p) => p.rim > 160).sort((a, b) => b.d - a.d);
+  // ミドガルズオルム（大きいので、まわりが広く空いた いちばん深い所）
   const serpent = deep[0] ? take(deep[0]) : null;
-  const whirl = deep.find((p) => free(p, 420) && p.d > 90) || null;
+  // 方位のマーク（古い地図のコンパスローズ）：広く空いた海。海の魔物からははなす
+  const compass = open.filter((p) => p.rim > 170 && free(p, 380)).sort((a, b) => b.d - a.d)[0] || null;
+  if (compass) take(compass);
+  const whirl = deep.find((p) => free(p, 380) && p.d > 90) || null;
   if (whirl) take(whirl);
   // 船は、海辺の街の沖に（3そうまで）
   const ships = [];
@@ -870,7 +875,7 @@ function seaLife() {
     if (spot && Math.hypot(spot.x - city.x, spot.y - city.y) < 260) ships.push({ ...take(spot), flip: spot.x < city.x });
   });
   const waves = open.filter((p) => p.d > 60 && rng() < 0.22 && free(p, 60)).slice(0, 46).map((p, i) => ({ ...p, size: 0.8 + rng() * 0.6, delay: (i * 0.37) % 5 }));
-  extra.seaLife = { serpent, whirl, ships, waves };
+  extra.seaLife = { serpent, compass, whirl, ships, waves };
   return extra.seaLife;
 }
 function renderSeaLife() {
@@ -899,20 +904,106 @@ function renderSeaLife() {
     g.appendChild(body);
     layer.appendChild(g);
   });
-  if (life.serpent) {
-    const x = life.serpent.x, y = screenY(life.serpent.y), g = svgEl("g", { class: "seaSerpent", transform: `translate(${x} ${y})` });
-    const body = svgEl("g", { class: "serpentBob" });
-    [-34, -8, 16].forEach((hx, i) => {
-      body.appendChild(svgEl("ellipse", { class: "serpentRipple", cx: hx + 8, cy: 1, rx: 15 - i, ry: 3.5 }));
-      body.appendChild(svgEl("path", { class: "serpentHump", d: `M${hx} 0 Q${hx + 8} ${-15 + i * 2} ${hx + 16} 0 Z` }));
+  if (life.serpent) layer.appendChild(renderMidgard(life.serpent));
+  if (life.compass) {
+    // 方角の字は、ななめにつぶさず立てて書く
+    const { x, y } = life.compass, R = 92;
+    [["北", 0, -1, "north"], ["東", 1, 0, ""], ["南", 0, 1, ""], ["西", -1, 0, ""]].forEach(([t, dx, dy, k]) => {
+      const label = svgEl("text", { class: `compassLetter ${k}`, x: (x + dx * (R + 20)).toFixed(1), y: (screenY(y + dy * (R + 20)) + 8).toFixed(1), "text-anchor": "middle" });
+      label.textContent = t;
+      layer.appendChild(label);
     });
-    body.appendChild(svgEl("ellipse", { class: "serpentRipple", cx: 40, cy: 1, rx: 12, ry: 3.5 }));
-    body.appendChild(svgEl("path", { class: "serpentHump", d: "M34 0 C34 -14 38 -26 48 -28 C56 -29 60 -24 58 -20 C54 -21 48 -20 44 -14 C42 -9 42 -4 44 0 Z" }));
-    body.appendChild(svgEl("path", { class: "serpentFin", d: "M38 -16 L33 -24 L41 -21 Z" }));
-    body.appendChild(svgEl("circle", { class: "serpentEye", cx: 52, cy: -24, r: 1.8 }));
-    g.appendChild(body);
-    layer.appendChild(g);
   }
+  return layer;
+}
+
+// 古い地図の海の大へび「ミドガルズオルム」：波から出たり入ったりする胴（とげつき）と、竜の頭
+function cubicAt(p0, p1, p2, p3, t) {
+  const u = 1 - t;
+  return { x: u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x, y: u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y };
+}
+function renderMidgard(at) {
+  const g = svgEl("g", { class: "midgard", transform: `translate(${at.x} ${screenY(at.y)}) scale(1.15)` });
+  const body = svgEl("g", { class: "serpentBob" });
+  // 胴のこぶ（左から：しっぽ → こぶ3つ → 首）。[入る所, 出る所, 高さ]
+  const arches = [[-150, -112, 30], [-100, -52, 46], [-40, 6, 38]];
+  const tail = "M-176 -4 C-172 -22 -160 -30 -150 -26 C-156 -20 -160 -12 -158 0";
+  body.appendChild(svgEl("ellipse", { class: "serpentRipple", cx: -164, cy: 1, rx: 14, ry: 3.5 }));
+  body.appendChild(svgEl("path", { class: "midgardFin", d: "M-176 -4 L-192 -20 L-182 -2 L-196 2 L-178 4 Z" }));
+  body.appendChild(svgEl("path", { class: "midgardBody outline", d: tail }));
+  body.appendChild(svgEl("path", { class: "midgardBody", d: tail }));
+  arches.forEach(([x0, x1, h]) => {
+    const p0 = { x: x0, y: 0 }, p1 = { x: x0 + 2, y: -h * 1.3 }, p2 = { x: x1 - 2, y: -h * 1.3 }, p3 = { x: x1, y: 0 };
+    const d = `M${x0} 0 C${p1.x} ${p1.y} ${p2.x} ${p2.y} ${x1} 0`;
+    [x0, x1].forEach((wx) => body.appendChild(svgEl("ellipse", { class: "serpentRipple", cx: wx, cy: 1.5, rx: 13, ry: 3.5 })));
+    // 背中のとげ（こぶの上に並べる）
+    for (let k = 1; k < 6; k++) {
+      const t = k / 6, q = cubicAt(p0, p1, p2, p3, t), q2 = cubicAt(p0, p1, p2, p3, t + 0.02);
+      const ang = Math.atan2(q2.y - q.y, q2.x - q.x), nx = Math.sin(ang), ny = -Math.cos(ang);
+      body.appendChild(svgEl("path", { class: "midgardSpine", d: `M${q.x - Math.cos(ang) * 4} ${q.y - Math.sin(ang) * 4} L${q.x + nx * 9 - Math.cos(ang) * 1} ${q.y + ny * 9 - Math.sin(ang) * 1} L${q.x + Math.cos(ang) * 4} ${q.y + Math.sin(ang) * 4} Z` }));
+    }
+    body.appendChild(svgEl("path", { class: "midgardBody outline", d }));
+    body.appendChild(svgEl("path", { class: "midgardBody", d }));
+    body.appendChild(svgEl("path", { class: "midgardBelly", d }));
+    // うろこのもよう
+    for (let k = 1; k < 8; k++) {
+      const q = cubicAt(p0, p1, p2, p3, k / 8);
+      body.appendChild(svgEl("path", { class: "midgardScale", d: `M${q.x - 3} ${q.y - 1} q3 3 6 0` }));
+    }
+  });
+  // 首と頭（右を向いて口をあける）
+  const neck = "M14 0 C16 -34 22 -58 40 -66";
+  body.appendChild(svgEl("ellipse", { class: "serpentRipple", cx: 15, cy: 1.5, rx: 15, ry: 4 }));
+  body.appendChild(svgEl("path", { class: "midgardSpine", d: "M18 -30 L6 -38 L20 -40 Z" }));
+  body.appendChild(svgEl("path", { class: "midgardSpine", d: "M24 -48 L14 -60 L28 -56 Z" }));
+  body.appendChild(svgEl("path", { class: "midgardBody outline", d: neck }));
+  body.appendChild(svgEl("path", { class: "midgardBody", d: neck }));
+  body.appendChild(svgEl("path", { class: "midgardBelly", d: neck }));
+  body.appendChild(svgEl("path", { class: "midgardFin", d: "M34 -70 L18 -86 L26 -70 L12 -76 L28 -62 Z" }));
+  body.appendChild(svgEl("path", { class: "midgardHorn", d: "M42 -76 L34 -98 L48 -78 Z" }));
+  body.appendChild(svgEl("path", { class: "midgardMouth", d: "M50 -66 L74 -70 L52 -56 Z" }));
+  body.appendChild(svgEl("path", { class: "midgardTooth", d: "M58 -68 l2 4 l2 -4 M66 -69 l2 4 l2 -5 M58 -58 l2 -4 l2 4" }));
+  body.appendChild(svgEl("path", { class: "midgardTongue", d: "M56 -62 L80 -60 L84 -64 M80 -60 L84 -57" }));
+  body.appendChild(svgEl("path", { class: "midgardHead", d: "M30 -66 C32 -78 44 -84 56 -80 C66 -77 74 -74 78 -71 L52 -66 L70 -56 C62 -52 52 -52 44 -54 C36 -56 30 -60 30 -66 Z" }));
+  body.appendChild(svgEl("path", { class: "midgardNostril", d: "M70 -74 l3 -1" }));
+  body.appendChild(svgEl("circle", { class: "midgardEye", cx: 50, cy: -73, r: 3 }));
+  body.appendChild(svgEl("circle", { class: "midgardPupil", cx: 51, cy: -73, r: 1.2 }));
+  // しぶき
+  [[8, -6], [24, -10], [-2, -12]].forEach(([dx, dy]) => body.appendChild(svgEl("circle", { class: "midgardSpray", cx: dx, cy: dy, r: 1.8 })));
+  g.appendChild(body);
+  return g;
+}
+
+// 方位のマーク（地面に寝かせて描く）と、そこから海に広がる方位の線
+function renderCompassRose() {
+  const c = seaLife().compass, layer = svgEl("g", { class: "compassLayer" });
+  if (!c) return layer;
+  const { x, y } = c, R = 92;
+  const clip = svgEl("clipPath", { id: "worldClip" });
+  clip.appendChild(svgEl("rect", { x: 0, y: 0, width: WORLD_W, height: WORLD_H }));
+  layer.appendChild(clip);
+  const lines = svgEl("g", { class: "rhumbLines", "clip-path": "url(#worldClip)" });
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2;
+    lines.appendChild(svgEl("line", { class: k % 2 ? "minor" : "", x1: x + Math.cos(a) * R, y1: y + Math.sin(a) * R, x2: x + Math.cos(a) * 3000, y2: y + Math.sin(a) * 3000 }));
+  }
+  layer.appendChild(lines);
+  const rose = svgEl("g", { class: "compassRose", transform: `translate(${x} ${y})` });
+  rose.appendChild(svgEl("circle", { class: "roseRing", r: R }));
+  rose.appendChild(svgEl("circle", { class: "roseRing inner", r: R - 9 }));
+  const ticks = [];
+  for (let k = 0; k < 32; k++) { const a = (k / 32) * Math.PI * 2, r0 = R - (k % 4 ? 5 : 9); ticks.push(`M${(Math.cos(a) * r0).toFixed(1)} ${(Math.sin(a) * r0).toFixed(1)} L${(Math.cos(a) * R).toFixed(1)} ${(Math.sin(a) * R).toFixed(1)}`); }
+  rose.appendChild(svgEl("path", { class: "roseTicks", d: ticks.join(" ") }));
+  // 星の先：ななめの短い4本 → 上下左右の長い4本（左右で明るさを分ける）
+  const point = (a, len, w, klass) => {
+    const tip = { x: Math.cos(a) * len, y: Math.sin(a) * len }, l = { x: Math.cos(a - Math.PI / 2) * w, y: Math.sin(a - Math.PI / 2) * w }, r = { x: Math.cos(a + Math.PI / 2) * w, y: Math.sin(a + Math.PI / 2) * w };
+    rose.appendChild(svgEl("path", { class: `rosePoint light ${klass}`, d: `M0 0 L${l.x.toFixed(1)} ${l.y.toFixed(1)} L${tip.x.toFixed(1)} ${tip.y.toFixed(1)} Z` }));
+    rose.appendChild(svgEl("path", { class: `rosePoint dark ${klass}`, d: `M0 0 L${r.x.toFixed(1)} ${r.y.toFixed(1)} L${tip.x.toFixed(1)} ${tip.y.toFixed(1)} Z` }));
+  };
+  [1, 3, 5, 7].forEach((k) => point((k * Math.PI) / 4, 52, 10, "small"));
+  [0, 1, 2, 3].forEach((k) => point((k * Math.PI) / 2 - Math.PI / 2, R - 4, 15, k === 0 ? "north" : ""));
+  rose.appendChild(svgEl("circle", { class: "roseHub", r: 7 }));
+  layer.appendChild(rose);
   return layer;
 }
 
