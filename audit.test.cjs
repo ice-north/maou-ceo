@@ -22,6 +22,16 @@ const run = code => vm.runInContext(code,context);
 run(`render=()=>{}; function reset(){state=initialState(4);prepareCompany();} function fixture(id='d1'){const boss={id:'person-'+(state.nextId++),name:'boss',race:'鬼族',level:1,xp:0,injury:0,absence:0,wage:1};state.people.push(boss);const d=newDungeon({id,name:id,x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,investedMaterials:100,garrison:{'slime:lv1':22},bossId:boss.id,chest:{...CompanyCore.emptyChest(),coins:20},operatingMonths:3,opened:true,awareness:70,rooms:CompanyCore.defaultRooms()});d.bossState=boss;return d;} reset(); function souls(c){state.soulLots=CompanyCore.soulTypes.map(t=>({id:t.id,quality:t.quality,count:c[t.id]||0}));state.saleDraft={};syncSouls();}`);
 const results=[];
 function test(name,fn){fn();results.push(name);}
+test('the sea has depth, waves, ships and a sea monster on open water only',()=>{
+  run('reset();');
+  assert.equal(run('seaImage()'),null,'no canvas without a browser');
+  const life=JSON.parse(run('JSON.stringify(seaLife())'));
+  assert.ok(life.waves.length>10&&life.ships.length>=1&&life.serpent);
+  assert.ok(run(`[...seaLife().waves,...seaLife().ships,seaLife().serpent,seaLife().whirl].filter(Boolean).every(p=>!isLand(p)&&shoreField().at(p.x,p.y)>40)`),'sea things stay off the land');
+  assert.ok(run('Math.min(seaLife().serpent.x,seaLife().serpent.y,WORLD_W-seaLife().serpent.x,WORLD_H-seaLife().serpent.y)>150'),'the sea monster is not at the map edge');
+  assert.equal(run('seaLife()===seaLife()'),true,'decided once per map');
+  assert.equal(run('shoreField().at(state.map.cities[0].x,state.map.cities[0].y)'),0);
+});
 test('the story script file parses without mistakes and covers every scene',()=>{
   const errors=JSON.parse(run('JSON.stringify(STORY_ERRORS)'));assert.equal(errors.length,0,'台本のまちがい:\n'+errors.join('\n'));
   assert.ok(run(`['prologue',...TALKS.map(t=>t.id)].every(id=>STORY[id]&&STORY[id].lines.length>0)`));

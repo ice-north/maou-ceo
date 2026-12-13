@@ -214,7 +214,7 @@ summary { cursor:pointer; min-height:32px; font-size:14px; font-weight:700; }
 .prologue .storyChoices, .rankUp .storyChoices { justify-content:center; }
 @media(prefers-reduced-motion:reduce) { .heroArt { animation:none; } }
 /* Map readability: blend letterbox with the sea, softer population glow, labels readable when zoomed out. */
-.map { background:#245e78; }
+.map { background:#143e68; }
 .populationLayer { opacity:0.55; mix-blend-mode:normal; }
 .population.low { fill:rgba(255,170,60,0.10); }
 .population.mid { fill:rgba(255,140,40,0.18); }

@@ -208,8 +208,35 @@ button {
 }
 
 .sea {
-  fill: #245e78;
+  fill: #143e68;
 }
+
+/* 海：浅瀬の色の絵・岸の白い波・波のしるし・船・うずしお・海の魔物（見るだけ。押せない） */
+.seaImage, .surfLayer, .seaLife { pointer-events: none; }
+.surf { fill: none; stroke: #f2fbff; stroke-linejoin: round; }
+.surf.far { stroke-width: 34; stroke-opacity: 0.07; }
+.surf.mid { stroke-width: 18; stroke-opacity: 0.16; }
+.surf.near { stroke-width: 7; stroke-opacity: 0.5; }
+.waveMark { fill: none; stroke: #dff4ff; stroke-width: 2.4; stroke-linecap: round; opacity: 0.45; animation: waveTwinkle 5s ease-in-out infinite; }
+@keyframes waveTwinkle { 0%, 100% { opacity: 0.12; } 50% { opacity: 0.55; } }
+.whirlBase { fill: #0e3354; opacity: 0.5; }
+.whirlSpin path { fill: none; stroke: #bfe6ff; stroke-width: 3; stroke-linecap: round; opacity: 0.6; }
+.whirlSpin { animation: whirlTurn 9s linear infinite; }
+@keyframes whirlTurn { to { transform: rotate(-360deg); } }
+.shipBob, .serpentBob { animation: seaBob 3.6s ease-in-out infinite; }
+.serpentBob { animation-duration: 5.2s; }
+@keyframes seaBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(2.5px); } }
+.shipWake { fill: #e8f8ff; opacity: 0.35; }
+.shipHull { fill: #7a4a26; stroke: #3c2210; stroke-width: 1.5; }
+.shipMast { stroke: #3c2210; stroke-width: 2; }
+.shipSail { fill: #f5ecd8; stroke: #8c7a5a; stroke-width: 1; }
+.shipSail.back { fill: #e2d6bc; }
+.shipFlag { fill: #d8463a; }
+.serpentRipple { fill: none; stroke: #cdeeff; stroke-width: 1.6; opacity: 0.5; }
+.serpentHump { fill: #2f7a6a; stroke: #12392f; stroke-width: 1.6; }
+.serpentFin { fill: #7fd0a0; stroke: #12392f; stroke-width: 1; }
+.serpentEye { fill: #ffe066; }
+@media (prefers-reduced-motion: reduce) { .waveMark, .whirlSpin, .shipBob, .serpentBob { animation: none; } }
 
 .land {
   fill: #729b50;
