@@ -5,7 +5,7 @@ const WORLD_H = 1400;
 const SVG_NS = "http://www.w3.org/2000/svg";
 // 世界地図は「ななめ上から見下ろす」形で描く。地面は縦を TILT 倍につぶし、山・木・街・ダンジョンは立てて描く。
 // 陸のふちには CLIFF の厚み（がけ）をつける。保存する座標（x,y）は真上から見た世界の座標のまま
-const TILT = 0.62, CLIFF = 24, MAP_H = Math.round(WORLD_H * TILT + CLIFF + 30);
+const TILT = 0.62, CLIFF = 12, MAP_H = Math.round(WORLD_H * TILT + CLIFF + 30);
 function screenY(y) { return y * TILT; }
 // 陸かどうかを速く調べる方眼（landRaster）の大きさと、作ったものの置き場
 const LAND_CELL = 8;
@@ -589,7 +589,7 @@ function renderMap() {
       <marker id="routeArrow" markerWidth="14" markerHeight="12" viewBox="0 0 8 6" refX="8" refY="3" orient="auto" markerUnits="userSpaceOnUse">
         <path d="M0 0 L8 3 L0 6 Z" fill="#ffd17a"></path>
       </marker>
-      <linearGradient id="seaDepth" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b4a63"></stop><stop offset="1" stop-color="#2b6f8c"></stop></linearGradient>
+      <linearGradient id="seaDepth" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#123a62"></stop><stop offset="1" stop-color="#174870"></stop></linearGradient>
       <linearGradient id="landLight" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.10"></stop><stop offset="1" stop-color="#000000" stop-opacity="0.10"></stop></linearGradient>
     </defs>
     <rect class="sea" width="${WORLD_W}" height="${MAP_H}" fill="url(#seaDepth)" />
@@ -601,6 +601,15 @@ function renderMap() {
 
   // 地面（縦をつぶす）：がけ → 陸 → 人の多さ → 湿地・海辺 → 冒険者の道
   const ground = svgEl("g", { id: "groundLayer", transform: `scale(1 ${TILT})` });
+  // 海：浅瀬から深い海への色 → 岸に寄せる白い波（陸の上の面と、がけの下の両方）
+  const water = seaImage();
+  if (water) ground.appendChild(svgEl("image", { class: "seaImage", href: water, x: 0, y: 0, width: WORLD_W, height: WORLD_H, preserveAspectRatio: "none" }));
+  [0, CLIFF / TILT].forEach((dy) => {
+    const surf = svgEl("g", { class: "surfLayer", transform: dy ? `translate(0 ${dy})` : "" });
+    ["far", "mid", "near"].forEach((ring) => state.map.lands.forEach((land) => surf.appendChild(svgEl("path", { class: `surf ${ring}`, d: polygonPath(land) }))));
+    ground.appendChild(surf);
+  });
+  ground.appendChild(renderCompassRose());
   state.map.lands.forEach((land) => ground.appendChild(svgEl("path", { class: "landCliff", d: polygonPath(land), transform: `translate(0 ${CLIFF / TILT})` })));
   state.map.lands.forEach((land) => ground.appendChild(svgEl("path", { class: "land", d: polygonPath(land) })));
   const picture = terrainImage();
@@ -617,6 +626,7 @@ function renderMap() {
   ground.appendChild(renderRoads());
   const routes = svgEl("g", { id: "routeHolder" });routes.appendChild(renderDungeonRoutes());ground.appendChild(routes);
   viewport.appendChild(ground);
+  viewport.appendChild(renderSeaLife());
   // 立っているもの（ななめの位置に立てて描く）
   viewport.appendChild(renderTerrainLayer(true));
   state.map.resources.forEach((resource) => viewport.appendChild(renderResource(resource)));
@@ -764,14 +774,14 @@ function terrainImage() {
   if (!ctx) return null;
   const img = ctx.createImageData(cols, rows), elev = new Float32Array((cols + 2) * (rows + 2));
   for (let r = -1; r <= rows; r++) for (let c = -1; c <= cols; c++) elev[(r + 1) * (cols + 2) + c + 1] = WorldGen.elevation((c + 0.5) * step, (r + 0.5) * step, seed, WORLD_W, WORLD_H);
-  const colors = { plains: [134, 173, 88], forest: [58, 116, 58], mountain: [150, 138, 108], swamp: [88, 116, 84], coast: [150, 180, 98] };
+  const colors = { plains: [118, 136, 84], forest: [56, 88, 58], mountain: [128, 118, 98], swamp: [76, 90, 74], coast: [128, 140, 94] };
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const x = (c + 0.5) * step, y = (r + 0.5) * step, o = (r * cols + c) * 4;
     // 海のマスも砂浜の色でうめる（陸の形で切りぬくので、海岸線がなめらかになる）
-    if (!isLand({ x, y })) { img.data.set([214, 196, 134, 255], o); continue; }
+    if (!isLand({ x, y })) { img.data.set([170, 156, 118, 255], o); continue; }
     const e = elev[(r + 1) * (cols + 2) + c + 1], sea = seaDistance(x, y);
     let color = sea < 32 ? colors.coast : colors[WorldGen.classify(e, x, y, seed)];
-    if (sea < 11) color = [214, 196, 134];
+    if (sea < 11) color = [170, 156, 118];
     const shade = (elev[r * (cols + 2) + c] - elev[(r + 2) * (cols + 2) + c + 2]) * 9;
     const k = clamp(1 + shade + WorldGen.fbm(x / 40, y / 40, seed + 71, 2) * 0.06, 0.7, 1.3);
     img.data[o] = clamp(color[0] * k, 0, 255); img.data[o + 1] = clamp(color[1] * k, 0, 255); img.data[o + 2] = clamp(color[2] * k, 0, 255); img.data[o + 3] = 255;
@@ -779,6 +789,224 @@ function terrainImage() {
   ctx.putImageData(img, 0, 0);
   try { extra.image = canvas.toDataURL("image/png"); } catch { extra.image = null; }
   return extra.image;
+}
+
+// 陸までのきょり（海のマスごと。8pxの方眼、chamfer 法）。地図ごとに覚えておく
+function shoreField() {
+  const extra = extrasFor();
+  if (extra.shore) return extra.shore;
+  const step = 8, cols = Math.ceil(WORLD_W / step), rows = Math.ceil(WORLD_H / step), dist = new Float32Array(cols * rows);
+  // がけの足もと（陸を CLIFF だけ下へずらした所）も陸に数える：浅瀬と波が がけに寄りそうように
+  const drop = CLIFF / TILT;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const x = (c + 0.5) * step, y = (r + 0.5) * step; dist[r * cols + c] = isLand({ x, y }) || isLand({ x, y: y - drop }) ? 0 : 1e9; }
+  const D = step, DD = step * Math.SQRT2;
+  const pass = (r, c, dr, dc) => {
+    const i = r * cols + c;
+    const look = (rr, cc, w) => { if (rr >= 0 && rr < rows && cc >= 0 && cc < cols) dist[i] = Math.min(dist[i], dist[rr * cols + cc] + w); };
+    look(r, c - dc, D); look(r - dr, c, D); look(r - dr, c - dc, DD); look(r - dr, c + dc, DD);
+  };
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) pass(r, c, 1, 1);
+  for (let r = rows - 1; r >= 0; r--) for (let c = cols - 1; c >= 0; c--) pass(r, c, -1, -1);
+  extra.shore = { step, cols, rows, dist, at: (x, y) => dist[clamp(Math.floor(y / step), 0, rows - 1) * cols + clamp(Math.floor(x / step), 0, cols - 1)] };
+  return extra.shore;
+}
+
+const SEA_OUTSIDE = [16, 40, 60]; // 地図の外の海（styles.css の .sea と .map の色）
+// 海の色：岸のそばは明るい浅瀬、はなれるほど深い青。海の底の高さとでこぼこで、むらをつける。ブラウザーでだけ作る
+function seaImage() {
+  const extra = extrasFor();
+  if (extra.sea !== undefined) return extra.sea;
+  extra.sea = null;
+  if (typeof document === "undefined") return null;
+  const shore = shoreField(), { step, cols, rows } = shore, seed = state.map.seed ?? state.seed;
+  const canvas = document.createElement("canvas");
+  canvas.width = cols; canvas.height = rows;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const img = ctx.createImageData(cols, rows);
+  const stops = [[0, [112, 198, 192]], [16, [70, 168, 180]], [48, [44, 128, 160]], [110, [30, 92, 134]], [210, [22, 68, 110]], [340, SEA_OUTSIDE]];
+  const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const o = (r * cols + c) * 4, d = shore.dist[r * cols + c];
+    if (!d) { img.data.set([78, 116, 112, 255], o); continue; }
+    const x = (c + 0.5) * step, y = (r + 0.5) * step;
+    const floor = WorldGen.elevation(x, y, seed, WORLD_W, WORLD_H);
+    const depth = Math.max(0, d * (1 + Math.max(0, -floor) * 0.6) + WorldGen.fbm(x / 90, y / 90, seed + 91, 3) * 26);
+    let k = stops.findIndex(([at]) => at > depth);
+    const color = k < 0 ? stops[stops.length - 1][1] : k === 0 ? stops[0][1] : mix(stops[k - 1][1], stops[k][1], (depth - stops[k - 1][0]) / (stops[k][0] - stops[k - 1][0]));
+    // さざなみのむら（細かいでこぼこで少しだけ明るさを変える）
+    const shimmer = 1 + WorldGen.fbm(x / 26, y / 18, seed + 97, 2) * 0.07;
+    // 地図のはしは、外の海の色（.sea）にそろえて境目を消す
+    const edge = clamp(Math.min(x, y, WORLD_W - x, WORLD_H - y) / 140, 0, 1);
+    const tint = mix(SEA_OUTSIDE, color.map((v) => v * shimmer), edge * edge * (3 - 2 * edge));
+    img.data[o] = clamp(tint[0], 0, 255); img.data[o + 1] = clamp(tint[1], 0, 255); img.data[o + 2] = clamp(tint[2], 0, 255); img.data[o + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  try { extra.sea = canvas.toDataURL("image/png"); } catch { extra.sea = null; }
+  return extra.sea;
+}
+
+// 海の上のもの（波のしるし・人間の船・うずしお・海の魔物）。地図の種から決まるので保存しない
+function seaLife() {
+  const extra = extrasFor();
+  if (extra.seaLife) return extra.seaLife;
+  const shore = shoreField(), rng = mulberry32(((state.map.seed ?? state.seed) ^ 0x5ea5ea) >>> 0);
+  const open = [];
+  for (let y = 60; y < WORLD_H - 50; y += 46) for (let x = 50; x < WORLD_W - 50; x += 46) {
+    const px = x + (rng() - 0.5) * 30, py = y + (rng() - 0.5) * 30;
+    const rim = Math.min(px, py, WORLD_W - px, WORLD_H - py);
+    if (shore.at(px, py) > 46) open.push({ x: px, y: py, d: Math.min(shore.at(px, py), rim * 1.2), rim });
+  }
+  const taken = [];
+  const free = (p, gap) => taken.every((q) => Math.hypot(p.x - q.x, p.y - q.y) > gap);
+  const take = (p, gap = 70) => { taken.push(p); return p; };
+  // 海の魔物はいちばん深い所、うずしおは2番目に深い所（はなれた所）
+  const deep = open.filter((p) => p.rim > 160).sort((a, b) => b.d - a.d);
+  // ミドガルズオルム（大きいので、まわりが広く空いた いちばん深い所）
+  const serpent = deep[0] ? take(deep[0]) : null;
+  // 方位のマーク（古い地図のコンパスローズ）：広く空いた海。海の魔物からははなす
+  const compass = open.filter((p) => p.rim > 170 && free(p, 380)).sort((a, b) => b.d - a.d)[0] || null;
+  if (compass) take(compass);
+  const whirl = deep.find((p) => free(p, 380) && p.d > 90) || null;
+  if (whirl) take(whirl);
+  // 船は、海辺の街の沖に（3そうまで）
+  const ships = [];
+  state.map.cities.forEach((city) => {
+    if (ships.length >= 3 || seaDistance(city.x, city.y) > 60) return;
+    const spot = open.filter((p) => p.d > 46 && p.d < 110 && free(p, 160)).sort((a, b) => Math.hypot(a.x - city.x, a.y - city.y) - Math.hypot(b.x - city.x, b.y - city.y))[0];
+    if (spot && Math.hypot(spot.x - city.x, spot.y - city.y) < 260) ships.push({ ...take(spot), flip: spot.x < city.x });
+  });
+  const waves = open.filter((p) => p.d > 60 && rng() < 0.22 && free(p, 60)).slice(0, 46).map((p, i) => ({ ...p, size: 0.8 + rng() * 0.6, delay: (i * 0.37) % 5 }));
+  extra.seaLife = { serpent, compass, whirl, ships, waves };
+  return extra.seaLife;
+}
+function renderSeaLife() {
+  const life = seaLife(), layer = svgEl("g", { class: "seaLife" });
+  life.waves.forEach((w) => {
+    const x = w.x, y = screenY(w.y), k = w.size;
+    layer.appendChild(svgEl("path", { class: "waveMark", style: `animation-delay:-${w.delay.toFixed(2)}s`, d: `M${x - 14 * k} ${y} q${7 * k} ${-6 * k} ${14 * k} 0 q${7 * k} ${-6 * k} ${14 * k} 0` }));
+  });
+  if (life.whirl) {
+    const x = life.whirl.x, y = screenY(life.whirl.y), g = svgEl("g", { class: "whirlpool", transform: `translate(${x} ${y}) scale(1 ${TILT})` });
+    g.appendChild(svgEl("ellipse", { class: "whirlBase", rx: 34, ry: 34 }));
+    const spin = svgEl("g", { class: "whirlSpin" });
+    [0, 120, 240].forEach((a) => spin.appendChild(svgEl("path", { transform: `rotate(${a})`, d: "M0 0 C8 -4 14 -14 8 -22 C2 -30 -14 -30 -24 -20" })));
+    g.appendChild(spin);
+    layer.appendChild(g);
+  }
+  life.ships.forEach((ship) => {
+    const x = ship.x, y = screenY(ship.y), g = svgEl("g", { class: "seaShip", transform: `translate(${x} ${y})${ship.flip ? " scale(-1 1)" : ""}` });
+    const body = svgEl("g", { class: "shipBob" });
+    body.appendChild(svgEl("ellipse", { class: "shipWake", cx: 6, cy: 2, rx: 22, ry: 4 }));
+    body.appendChild(svgEl("path", { class: "shipHull", d: "M-16 -4 L16 -4 L11 4 L-12 4 Z" }));
+    body.appendChild(svgEl("line", { class: "shipMast", x1: 0, y1: -4, x2: 0, y2: -30 }));
+    body.appendChild(svgEl("path", { class: "shipSail", d: "M1 -28 Q14 -18 2 -8 Z" }));
+    body.appendChild(svgEl("path", { class: "shipSail back", d: "M-1 -26 Q-11 -18 -1 -10 Z" }));
+    body.appendChild(svgEl("path", { class: "shipFlag", d: "M0 -30 L8 -28 L0 -26 Z" }));
+    g.appendChild(body);
+    layer.appendChild(g);
+  });
+  if (life.serpent) layer.appendChild(renderMidgard(life.serpent));
+  if (life.compass) {
+    // 方角の字は、ななめにつぶさず立てて書く
+    const { x, y } = life.compass, R = 74;
+    [["北", 0, -1, "north"], ["東", 1, 0, ""], ["南", 0, 1, ""], ["西", -1, 0, ""]].forEach(([t, dx, dy, k]) => {
+      const label = svgEl("text", { class: `compassLetter ${k}`, x: (x + dx * (R + 16)).toFixed(1), y: (screenY(y + dy * (R + 16)) + 6).toFixed(1), "text-anchor": "middle" });
+      label.textContent = t;
+      layer.appendChild(label);
+    });
+  }
+  return layer;
+}
+
+// 古い地図の海の大へび「ミドガルズオルム」：波から出たり入ったりする胴（とげつき）と、竜の頭
+function cubicAt(p0, p1, p2, p3, t) {
+  const u = 1 - t;
+  return { x: u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x, y: u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y };
+}
+function renderMidgard(at) {
+  // 古い地図の銅版画のように：くすんだ色の面に、細いインクの線と影の斜線
+  const g = svgEl("g", { class: "midgard", transform: `translate(${at.x} ${screenY(at.y)}) scale(0.9)` });
+  const body = svgEl("g", { class: "serpentBob" });
+  const f = (n) => n.toFixed(1);
+  // 胴のこぶ：外がわと内がわの線ではさんだ、先ほど細くなる帯。[入る所, 出る所, 高さ, 太さ]
+  const arches = [[-152, -114, 20, 6], [-104, -54, 34, 9], [-44, 4, 28, 10]];
+  arches.forEach(([x0, x1, h, w]) => {
+    // こぶは進む向き（右）へ少し傾けて、うねって泳ぐように
+    const span = x1 - x0, lean = span * 0.22;
+    const o = [{ x: x0, y: 0 }, { x: x0 + lean, y: -h * 1.3 }, { x: x1 + lean * 0.4, y: -h * 1.15 }, { x: x1, y: 0 }];
+    const i = [{ x: x1 - w, y: 0 }, { x: x1 - w + lean * 0.3, y: -(h - w) * 1.12 }, { x: x0 + w + lean * 0.8, y: -(h - w) * 1.28 }, { x: x0 + w, y: 0 }];
+    body.appendChild(svgEl("path", { class: "midgardWake", d: `M${x0 - 12} 2 q6 -3 12 0 M${x1 - 2} 2 q7 -3 14 0` }));
+    // 背中のひれ（とげを膜でつないだもの）
+    let fin = "";
+    for (let k = 0; k <= 8; k++) {
+      const t = 0.12 + (k / 8) * 0.76, q = cubicAt(...o, t), q2 = cubicAt(...o, Math.min(1, t + 0.01));
+      const ang = Math.atan2(q2.y - q.y, q2.x - q.x), len = (k % 2 ? 2.5 : 6) * Math.sin(Math.PI * (k / 8) * 0.9 + 0.15);
+      fin += `${k ? "L" : "M"}${f(q.x + Math.sin(ang) * len)} ${f(q.y - Math.cos(ang) * len)} `;
+      if (k < 8) { const m = cubicAt(...o, t + 0.76 / 16); fin += `L${f(m.x)} ${f(m.y)} `; }
+    }
+    body.appendChild(svgEl("path", { class: "midgardFin", d: fin + `L${f(cubicAt(...o, 0.88).x)} ${f(cubicAt(...o, 0.88).y)} L${f(cubicAt(...o, 0.12).x)} ${f(cubicAt(...o, 0.12).y)} Z` }));
+    body.appendChild(svgEl("path", { class: "midgardSkin", d: `M${x0} 0 C${o[1].x} ${o[1].y} ${o[2].x} ${o[2].y} ${x1} 0 L${i[0].x} 0 C${i[1].x} ${i[1].y} ${i[2].x} ${i[2].y} ${i[3].x} 0 Z` }));
+    // おなかの節（輪の線）と影の斜線
+    let rings = "", hatch = "";
+    for (let k = 1; k < 10; k++) {
+      const t = k / 10, a = cubicAt(...o, t), b = cubicAt(...i, 1 - t);
+      rings += `M${f(a.x + (b.x - a.x) * 0.55)} ${f(a.y + (b.y - a.y) * 0.55)} L${f(b.x)} ${f(b.y)} `;
+      if (t > 0.5) hatch += `M${f(a.x + (b.x - a.x) * 0.1)} ${f(a.y + (b.y - a.y) * 0.1)} L${f(a.x + (b.x - a.x) * 0.45)} ${f(a.y + (b.y - a.y) * 0.45 + 2)} `;
+    }
+    body.appendChild(svgEl("path", { class: "midgardRings", d: rings }));
+    body.appendChild(svgEl("path", { class: "midgardHatch", d: hatch }));
+  });
+  // しっぽ（水面から先だけ出して、くるっと巻く）
+  body.appendChild(svgEl("path", { class: "midgardWake", d: "M-176 2 q7 -3 14 0" }));
+  body.appendChild(svgEl("path", { class: "midgardSkin", d: "M-160 0 C-162 -14 -172 -22 -180 -18 C-186 -15 -184 -8 -178 -9 C-174 -10 -174 -14 -178 -14 C-172 -18 -166 -10 -166 0 Z" }));
+  // 首と頭（左上へ持ち上げて、右を向いて口をあける）
+  body.appendChild(svgEl("path", { class: "midgardWake", d: "M8 2 q8 -3 16 0" }));
+  body.appendChild(svgEl("path", { class: "midgardFin", d: "M14 -20 L6 -30 L16 -32 L10 -44 L22 -44 L20 -56 L30 -54 L28 -38 L22 -24 Z" }));
+  body.appendChild(svgEl("path", { class: "midgardSkin", d: "M12 0 C12 -28 16 -50 30 -62 L40 -56 C30 -46 24 -28 24 0 Z" }));
+  body.appendChild(svgEl("path", { class: "midgardRings", d: "M22 -8 L14 -8 M23 -18 L14 -19 M24 -28 L16 -30 M27 -38 L19 -41 M31 -47 L24 -51" }));
+  body.appendChild(svgEl("path", { class: "midgardSkin", d: "M26 -62 C30 -72 42 -76 54 -73 C62 -71 68 -68 70 -64 L54 -62 L66 -55 C58 -51 48 -50 40 -52 C32 -54 26 -57 26 -62 Z" }));
+  body.appendChild(svgEl("path", { class: "midgardMouth", d: "M54 -62 L70 -64 L66 -55 Z" }));
+  body.appendChild(svgEl("path", { class: "midgardLine", d: "M58 -63 l1.5 3 l1.5 -3.2 M62 -63.5 l1.5 3 l1.5 -3.3 M58 -57 l1.5 -2.6 l1.5 2.8" }));
+  body.appendChild(svgEl("path", { class: "midgardFin", d: "M32 -68 L22 -82 L30 -74 L24 -88 L38 -72 Z" }));
+  body.appendChild(svgEl("path", { class: "midgardLine", d: "M66 -68 l2 -0.5 M36 -60 q6 3 14 1" }));
+  body.appendChild(svgEl("circle", { class: "midgardEye", cx: 46, cy: -67, r: 2.2 }));
+  g.appendChild(body);
+  return g;
+}
+
+// 方位のマーク（地面に寝かせて描く）と、そこから海に広がる方位の線
+function renderCompassRose() {
+  const c = seaLife().compass, layer = svgEl("g", { class: "compassLayer" });
+  if (!c) return layer;
+  const { x, y } = c, R = 74;
+  const clip = svgEl("clipPath", { id: "worldClip" });
+  clip.appendChild(svgEl("rect", { x: 0, y: 0, width: WORLD_W, height: WORLD_H }));
+  layer.appendChild(clip);
+  const lines = svgEl("g", { class: "rhumbLines", "clip-path": "url(#worldClip)" });
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2;
+    lines.appendChild(svgEl("line", { class: k % 2 ? "minor" : "", x1: x + Math.cos(a) * R, y1: y + Math.sin(a) * R, x2: x + Math.cos(a) * 3000, y2: y + Math.sin(a) * 3000 }));
+  }
+  layer.appendChild(lines);
+  const rose = svgEl("g", { class: "compassRose", transform: `translate(${x} ${y})` });
+  rose.appendChild(svgEl("circle", { class: "roseRing", r: R }));
+  rose.appendChild(svgEl("circle", { class: "roseRing inner", r: R - 7 }));
+  rose.appendChild(svgEl("circle", { class: "roseRing inner", r: R * 0.42 }));
+  const ticks = [];
+  for (let k = 0; k < 32; k++) { const a = (k / 32) * Math.PI * 2, r0 = R - (k % 4 ? 4 : 7); ticks.push(`M${(Math.cos(a) * r0).toFixed(1)} ${(Math.sin(a) * r0).toFixed(1)} L${(Math.cos(a) * R).toFixed(1)} ${(Math.sin(a) * R).toFixed(1)}`); }
+  rose.appendChild(svgEl("path", { class: "roseTicks", d: ticks.join(" ") }));
+  // 星の先：ななめの短い4本 → 上下左右の長い4本（左右で明るさを分ける）
+  const point = (a, len, w, klass) => {
+    const tip = { x: Math.cos(a) * len, y: Math.sin(a) * len }, l = { x: Math.cos(a - Math.PI / 2) * w, y: Math.sin(a - Math.PI / 2) * w }, r = { x: Math.cos(a + Math.PI / 2) * w, y: Math.sin(a + Math.PI / 2) * w };
+    rose.appendChild(svgEl("path", { class: `rosePoint light ${klass}`, d: `M0 0 L${l.x.toFixed(1)} ${l.y.toFixed(1)} L${tip.x.toFixed(1)} ${tip.y.toFixed(1)} Z` }));
+    rose.appendChild(svgEl("path", { class: `rosePoint dark ${klass}`, d: `M0 0 L${r.x.toFixed(1)} ${r.y.toFixed(1)} L${tip.x.toFixed(1)} ${tip.y.toFixed(1)} Z` }));
+  };
+  [1, 3, 5, 7].forEach((k) => point((k * Math.PI) / 4, R * 0.55, 6, "small"));
+  [0, 1, 2, 3].forEach((k) => point((k * Math.PI) / 2 - Math.PI / 2, R - 2, 9, k === 0 ? "north" : ""));
+  rose.appendChild(svgEl("circle", { class: "roseHub", r: 3.5 }));
+  layer.appendChild(rose);
+  return layer;
 }
 
 function renderRivers() {

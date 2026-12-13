@@ -208,8 +208,58 @@ button {
 }
 
 .sea {
-  fill: #245e78;
+  fill: #10283c;
 }
+
+/* 海：浅瀬の色の絵・岸の白い波・波のしるし・船・うずしお・海の魔物（見るだけ。押せない） */
+.seaImage, .surfLayer, .seaLife { pointer-events: none; }
+.surf { fill: none; stroke: #f2fbff; stroke-linejoin: round; }
+.surf.far { stroke-width: 30; stroke-opacity: 0.04; }
+.surf.mid { stroke-width: 14; stroke-opacity: 0.09; }
+.surf.near { stroke-width: 5; stroke-opacity: 0.3; }
+.waveMark { fill: none; stroke: #dff4ff; stroke-width: 2.4; stroke-linecap: round; opacity: 0.45; animation: waveTwinkle 5s ease-in-out infinite; }
+@keyframes waveTwinkle { 0%, 100% { opacity: 0.08; } 50% { opacity: 0.4; } }
+.whirlBase { fill: #0e3354; opacity: 0.5; }
+.whirlSpin path { fill: none; stroke: #bfe6ff; stroke-width: 3; stroke-linecap: round; opacity: 0.6; }
+.whirlSpin { animation: whirlTurn 9s linear infinite; }
+@keyframes whirlTurn { to { transform: rotate(-360deg); } }
+.shipBob, .serpentBob { animation: seaBob 3.6s ease-in-out infinite; }
+.serpentBob { animation-duration: 5.2s; }
+@keyframes seaBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(2.5px); } }
+.shipWake { fill: #e8f8ff; opacity: 0.35; }
+.shipHull { fill: #7a4a26; stroke: #3c2210; stroke-width: 1.5; }
+.shipMast { stroke: #3c2210; stroke-width: 2; }
+.shipSail { fill: #f5ecd8; stroke: #8c7a5a; stroke-width: 1; }
+.shipSail.back { fill: #e2d6bc; }
+.shipFlag { fill: #d8463a; }
+.serpentRipple { fill: none; stroke: #cdeeff; stroke-width: 1.6; opacity: 0.5; }
+/* ミドガルズオルム（古い地図の銅版画ふう：くすんだ色・細いインクの線・影の斜線） */
+.midgard { opacity: 0.92; }
+.midgardSkin { fill: #4f7f78; stroke: #0b1d2a; stroke-width: 1.1; stroke-linejoin: round; }
+.midgardFin { fill: #7f9a86; stroke: #0b1d2a; stroke-width: 0.9; stroke-linejoin: round; opacity: 0.9; }
+.midgardRings, .midgardLine { fill: none; stroke: #0b1d2a; stroke-width: 0.8; opacity: 0.75; }
+.midgardHatch { fill: none; stroke: #0b1d2a; stroke-width: 0.7; opacity: 0.45; }
+.midgardMouth { fill: #3a1c22; stroke: #0b1d2a; stroke-width: 0.9; }
+.midgardEye { fill: #e9d9a0; stroke: #0b1d2a; stroke-width: 0.9; }
+.midgardWake { fill: none; stroke: #d8eef5; stroke-width: 1.2; stroke-linecap: round; opacity: 0.6; }
+/* 方位のマーク（古い地図のコンパスローズ。細い線とくすんだ色）と方位の線 */
+.compassLayer { pointer-events: none; }
+.rhumbLines line { stroke: #e9dcb0; stroke-width: 1; stroke-opacity: 0.13; }
+.rhumbLines line.minor { stroke-dasharray: 8 8; stroke-opacity: 0.08; }
+.roseRing { fill: none; stroke: #d9c48c; stroke-width: 1.4; stroke-opacity: 0.8; }
+.roseRing.inner { stroke-width: 0.8; stroke-opacity: 0.6; }
+.roseTicks { stroke: #d9c48c; stroke-width: 1; stroke-opacity: 0.8; }
+.rosePoint { stroke: #2a2410; stroke-width: 0.7; stroke-linejoin: round; }
+.rosePoint.light { fill: #e6d8b0; fill-opacity: 0.9; }
+.rosePoint.dark { fill: #8f7a4a; fill-opacity: 0.9; }
+.rosePoint.small.light { fill: #b9c6c2; }
+.rosePoint.small.dark { fill: #5f7270; }
+.rosePoint.north.light { fill: #c9705c; }
+.rosePoint.north.dark { fill: #8a3426; }
+.roseHub { fill: #e6d8b0; stroke: #2a2410; stroke-width: 0.8; }
+.compassLetter { font-family: "Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "Noto Serif JP", serif; font-size: 15px; font-weight: 700; fill: #e6d8b0; stroke: #0f2a44; stroke-width: 3px; paint-order: stroke; opacity: 0.9; pointer-events: none; }
+.compassLetter.north { font-size: 19px; fill: #e8a08e; }
+@media (prefers-reduced-motion: reduce) { .waveMark, .whirlSpin, .shipBob, .serpentBob { animation: none; } }
 
 .land {
   fill: #729b50;
@@ -218,8 +268,8 @@ button {
 
 /* ななめ見下ろしの地図：陸のふちのがけ、陸の明るさ、立っているものの影 */
 .landCliff {
-  fill: #5b4a33;
-  stroke: #3a2f20;
+  fill: #3e3226;
+  stroke: #211a12;
   stroke-width: 3;
   vector-effect: non-scaling-stroke;
 }
@@ -341,7 +391,7 @@ path.coast {
 .roadEdge.main { stroke-width: 5.6; }
 .road.main { stroke: #f0dba2; stroke-width: 3.4; stroke-dasharray: none; }
 .terrainImage, .riverLayer, .roadLayer, #labelLayer { pointer-events: none; }
-.land { fill: #86ad58; }
+.land { fill: #76885a; }
 
 /* 地図の名前のふだ（重ならない場所に置く） */
 .mapLabel {

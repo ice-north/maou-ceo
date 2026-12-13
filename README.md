@@ -76,6 +76,7 @@ node playtest.cjs
 | `ui-icons.js` | 操作画面のアイコン（インラインSVG、`data-icon`） |
 | `management.js` | 月次処理、魂市場、収支、詳細画面、状態検証 |
 | `experience.js` | タイトルとセーブえらび、イベント、称号アップ・エンディング、採点、効果音 |
+| `story-text.js` | 会話の台本（せりふはぜんぶここ）。メモ帳で直して、`story-preview.html` で試し見できる |
 | `story-view.js` | はじまりの物語（立ち絵の会話）と秘書の案内。立ち絵は `art/` の画像（`lord_normal.png`、`secretary_smile.png`、`soul_merchant_normal.png` など。一覧は `ART_FILES`）。ないときは仮の絵 |
 | `patrol-core.js` | 巡回観察：記録した足取りを部屋図と時間の流れに直す（DOMなし） |
 | `patrol-view.js` | 巡回観察の描画と再生画面 |

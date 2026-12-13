@@ -352,7 +352,7 @@ function renderExperience() {
   const event=!intro&&state.eventOpen?pendingStoryEvent():null;
   const rankUp=!intro&&!event&&state.lord&&state.lord.rank>state.lord.celebrated;
   root.hidden=!intro&&!event&&!rankUp&&!state.scoreOpen;
-  if(intro){document.getElementById("experienceTitle").textContent="はじまりの物語";document.getElementById("experienceBody").innerHTML=prologueHTML();return;}
+  if(intro){document.getElementById("experienceTitle").textContent="はじまりの物語";showStage(document.getElementById("experienceBody"),prologueHTML());return;}
   if(rankUp){if(root.dataset.shownRank!==String(state.lord.rank)){root.dataset.shownRank=String(state.lord.rank);playSound("fanfare");}document.getElementById("experienceTitle").textContent=state.lord.rank===CompanyCore.ranks.length-1?"魔王誕生！":"称号アップ！";document.getElementById("experienceBody").innerHTML=rankUpHTML();return;}
   if(event){document.getElementById("experienceTitle").textContent=event.title;document.getElementById("experienceBody").innerHTML=`<p>${event.text}</p><div class="storyChoices">${event.choices.map((c,i)=>`<button data-experience="event" data-choice="${i}">${c}</button>`).join("")}</div>`;}
   if(state.scoreOpen){document.getElementById("experienceTitle").textContent="今回の成績表";document.getElementById("experienceBody").innerHTML=gradeHTML();}
