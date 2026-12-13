@@ -170,11 +170,19 @@
     key:{name:"鍵",cost:3,stress:0.06,room:true,hint:"鍵の台。ここを通った冒険者は鍵を手に入れ、鍵の扉を通れる。扉より入口側に置こう。素材3"},
     door:{name:"鍵の扉",cost:4,stress:0.3,hint:"鍵を持っている人だけが通れる。扉の先にボスや宝を置くと、冒険者は鍵をさがして歩き回る。素材4"},
     guard:{name:"見張り",cost:0,stress:0.2,room:true,hint:"魔物がまわり3マスを見回る。近くを歩く冒険者と、ときどき出くわして戦う。魔物は巣と見張りに分かれる"},
+    bench:{name:"休けい所",cost:3,stress:0,room:true,hint:"ベンチでひと休み。はじめて通るとストレスがへり、体力も少しもどる。長い道のとちゅうに置こう。素材3"},
+    decor:{name:"かざり",cost:4,stress:0,room:true,hint:"像や絵のかざり。見るとわくわくし、まわり2マスは落ちつく（ストレスがへる）。素材4"},
+    sign:{name:"道しるべ",cost:2,stress:0.2,hint:"分かれ道の案内。見た冒険者は道にまよいにくく、行き止まりでイライラしにくい。素材2"},
     trap:{name:"ワナ",cost:5,stress:2,hint:"冒険者の体力をけずる。こわいのでストレスもたまる。素材5"},
     boss:{name:"ボス",cost:0,stress:0.3,only:true,room:true,hint:"ボスが待つマス。1つだけ。置き直すと前の場所は部屋になる"},
     treasure:{name:"宝箱",cost:0,stress:0.1,room:true,hint:"宝箱を置くマス。いくつでも置ける（中身はすべての宝箱で分け合う）。冒険者は宝箱を目ざして進む"},
     entrance:{name:"入口",cost:0,stress:0,only:true,hint:"冒険者が入ってくる所。使える広さのふちに1つだけ。置き直すと前の入口は通路になる"}
   };
+  // 住みごこち（人が家を快適と感じるもの）：
+  //   広い通路（2マス幅）は歩きやすくストレスが少なく、ワナを見ぬきやすく戦いでもよけやすい（easy）
+  //   せまい部屋（2×2に広がっていない部屋・たいまつ・宝箱のマス）は きゅうくつ・まがり角の多い細道は落ちつかない
+  //   魔物の巣と見張りのまわり2マスは うるさい・泉とかざりのまわり2マスは やすらぐ
+  const WIDE_REST=0.25,CRAMPED_STRESS=0.15,CORNER_STRESS=0.1,NOISE_STRESS=0.1,WATER_REST=0.2,DECOR_REST=0.1,NEAR_RANGE=2;
   const DARK_STRESS=0.3,LIT_REST=0.15,LIGHT_RANGE=3,NARROW_ENTRANCE_STRESS=6,ENTRANCE_COST=20,NARROW_ENTRANCE_VISITORS=0.9;
   function roomArea(d){const n=dungeonSizes[d.size]?.cells||GRID_W;return{cols:n,rows:n};}
   const at=(x,y)=>y*GRID_W+x;
@@ -222,16 +230,34 @@
     const comfort=roomComfort(d),walk=reach.filter(i=>i!==entrance);
     const dark=walk.filter(i=>!comfort.lit[i]).length,narrow=walk.filter(i=>g[i]==="path").length;
     const stressPerStep=walk.length?Math.round(walk.reduce((n,i)=>n+comfort.stress[i],0)/walk.length*10)/10:0;
-    return{ok:!problem,problem,cols,rows,entrance,boss,treasure,chests:chestCells.length,bossDist,treasureDist,lairs,traps,guards:count("guard"),secrets:count("secret"),pits:count("pit"),doors,keys,branches,rooms:roomsCount,cells:reach.length,dark,narrow,stressPerStep,entranceWide:Boolean(d.entranceWide)};
+    return{ok:!problem,problem,cols,rows,entrance,boss,treasure,chests:chestCells.length,bossDist,treasureDist,lairs,traps,guards:count("guard"),secrets:count("secret"),pits:count("pit"),benches:count("bench"),decors:count("decor"),signs:count("sign"),doors,keys,branches,rooms:roomsCount,cells:reach.length,dark,narrow,stressPerStep,entranceWide:Boolean(d.entranceWide)};
   }
   // マスごとのストレスと明るさ。入口とたいまつのまわり3マスが明るい。明るい部屋では一息つける
   function roomComfort(d){
     const g=roomsOf(d),{cols,rows}=roomArea(d),inside=i=>i%GRID_W<cols&&Math.floor(i/GRID_W)<rows;
     const lit=Array(GRID_CELLS).fill(false),light=i=>{const x0=i%GRID_W,y0=Math.floor(i/GRID_W);for(let y=y0-LIGHT_RANGE;y<=y0+LIGHT_RANGE;y++)for(let x=x0-LIGHT_RANGE;x<=x0+LIGHT_RANGE;x++)if(x>=0&&y>=0&&x<cols&&y<rows&&Math.abs(x-x0)+Math.abs(y-y0)<=LIGHT_RANGE)lit[at(x,y)]=true;};
     if(dungeonKinds[d.kind]?.lit)lit.fill(true);else g.forEach((v,i)=>{if((v==="torch"||v==="entrance")&&inside(i))light(i);});
-    // 明るい部屋では一息つける（ストレスが少しへる）
-    const stress=g.map((v,i)=>!inside(i)||v===""?null:v==="entrance"?0:Math.round((roomParts[v].stress+(lit[i]?(roomParts[v].room?-LIT_REST:0):DARK_STRESS))*100)/100);
-    return{stress,lit,entranceStress:d.entranceWide?0:NARROW_ENTRANCE_STRESS,visitorFactor:d.entranceWide?1:NARROW_ENTRANCE_VISITORS,joyFactor:dungeonKinds[d.kind]?.luxury?LUXURY_JOY:1};
+    const open=i=>i>=0&&i<GRID_CELLS&&inside(i)&&g[i]!=="";
+    // 2×2 に広がった床（広い通路・ひろびろした部屋）
+    const block=new Uint8Array(GRID_CELLS);
+    for(let y=0;y+1<rows;y++)for(let x=0;x+1<cols;x++){const i=at(x,y);if(open(i)&&open(i+1)&&open(i+GRID_W)&&open(i+GRID_W+1))block[i]=block[i+1]=block[i+GRID_W]=block[i+GRID_W+1]=1;}
+    // まわり NEAR_RANGE マス（かべごしでも聞こえる・見える）
+    const around=parts=>{const m=new Uint8Array(GRID_CELLS);g.forEach((v,i)=>{if(!parts.includes(v)||!inside(i))return;const x0=i%GRID_W,y0=Math.floor(i/GRID_W);for(let y=y0-NEAR_RANGE;y<=y0+NEAR_RANGE;y++)for(let x=x0-NEAR_RANGE;x<=x0+NEAR_RANGE;x++)if(x>=0&&y>=0&&x<cols&&y<rows&&Math.abs(x-x0)+Math.abs(y-y0)<=NEAR_RANGE)m[at(x,y)]=1;});return m;};
+    const noisy=around(["lair","guard"]),water=around(["spring"]),decor=around(["decor"]);
+    const thin=v=>!roomParts[v].room&&v!=="entrance";
+    const corner=i=>{const x=i%GRID_W,l=x>0&&open(i-1),r=x+1<cols&&open(i+1),u=open(i-GRID_W),dn=open(i+GRID_W);return (l||r)&&(u||dn)&&[l,r,u,dn].filter(Boolean).length===2;};
+    const easy=Array(GRID_CELLS).fill(false),factors={wide:0,thin:0,cramped:0,corners:0,noisy:0,calm:0};
+    const stress=g.map((v,i)=>{
+      if(!inside(i)||v==="")return null;
+      if(v==="entrance")return 0;
+      let s=roomParts[v].stress+(lit[i]?(roomParts[v].room?-LIT_REST:0):DARK_STRESS);
+      if(thin(v)){factors.thin++;if(block[i]){s-=WIDE_REST;easy[i]=true;factors.wide++;}else if(corner(i)){s+=CORNER_STRESS;factors.corners++;}}
+      else if(!block[i]&&["room","torch","treasure"].includes(v)){s+=CRAMPED_STRESS;factors.cramped++;}
+      if(noisy[i]&&v!=="lair"&&v!=="guard"){s+=NOISE_STRESS;factors.noisy++;}
+      if(water[i]&&v!=="spring"||decor[i]&&v!=="decor"){s-=(water[i]?WATER_REST:0)+(decor[i]?DECOR_REST:0);factors.calm++;}
+      return Math.round(s*100)/100;
+    });
+    return{stress,lit,easy,factors,entranceStress:d.entranceWide?0:NARROW_ENTRANCE_STRESS,visitorFactor:d.entranceWide?1:NARROW_ENTRANCE_VISITORS,joyFactor:dungeonKinds[d.kind]?.luxury?LUXURY_JOY:1};
   }
   // ボス前の回復ポイント：ボスまで SPRING_NEAR マス以内で、入口から見てボスより手前にある回復の泉
   const SPRING_NEAR=4;

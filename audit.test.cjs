@@ -393,7 +393,14 @@ test('patrol replay tells about pitfalls, keys and doors, and the editor lists t
   run(`globalThis.tkSim=DungeonSim.run(simInput(tkD,60,3,'tk'));globalThis.tkPlan=PatrolCore.plan(patrolInput(tkD,{visitors:60,souls:tkSim.counts.defeated,escaped:60-tkSim.counts.defeated,monsterLoss:2},DungeonSim.sample(tkSim)));globalThis.tkText=patrolEvents(tkPlan).map(e=>e.text).join('|');`);
   assert.ok(run('tkText').includes('落とし穴に落ちて'),'pitfall shows in the replay');
   assert.ok(run('tkText').includes('鍵')||run('tkText').includes('扉'),'key or door shows in the replay');
-  for(const id of ['secret','pit','key','door','guard'])assert.ok(run(`ROOM_TOOLS.some(t=>t.id==='${id}')&&uiIcon('${id}').includes('<svg')&&Boolean(ROOM_COLORS['${id}'])`),id);
+  for(const id of ['secret','pit','key','door','guard','bench','decor','sign'])assert.ok(run(`ROOM_TOOLS.some(t=>t.id==='${id}')&&uiIcon('${id}').includes('<svg')&&Boolean(ROOM_COLORS['${id}'])`),id);
+});
+test('the editor shows the comfort checklist, and the patrol replay tells about benches, decorations and signs',()=>{
+  run(`reset();state.dungeons=[fixture('cf1')];globalThis.cfD=state.dungeons[0];cfD.bossId=state.people[0].id;prepareCompany();{const cg=cfD.rooms;cg[1+9*50]='sign';cg[9+13*50]='bench';cg[10+16*50]='decor';}`);
+  const html=run('roomsComfortHTML(cfD,CompanyCore.roomStats(cfD))');assert.ok(html.includes('住みごこちチェック')&&html.includes('広い通路')&&html.includes('うるさい所'));
+  run(`globalThis.cfSim=DungeonSim.run(simInput(cfD,80,3,'cf'));globalThis.cfText=patrolEvents(PatrolCore.plan(patrolInput(cfD,{visitors:80,souls:cfSim.counts.defeated,escaped:80-cfSim.counts.defeated,monsterLoss:2},DungeonSim.sample(cfSim)))).map(e=>e.text).join('|');`);
+  assert.ok(run('cfText').includes('道しるべ'),'everyone reads the sign at the entrance');
+  assert.ok(run(`uiIcon('comfort')`).includes('<svg'));
 });
 test('every icon used by the screen exists and renders as hidden-from-readers SVG',()=>{
   const html=fs.readFileSync('index.html','utf8');const names=[...html.matchAll(/data-icon="([a-zA-Z]+)"/g)].map(m=>m[1]);

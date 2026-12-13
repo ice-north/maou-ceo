@@ -17,6 +17,9 @@ const ROOM_TOOLS = [
   { id: "secret", icon: "secret" },
   { id: "key", icon: "key" },
   { id: "door", icon: "door" },
+  { id: "bench", icon: "bench" },
+  { id: "decor", icon: "decor" },
+  { id: "sign", icon: "sign" },
   { id: "boss", icon: "crown" },
   { id: "treasure", icon: "chest" },
   { id: "", icon: "eraser", name: "けす", hint: "マスを岩にもどす" },
@@ -24,7 +27,7 @@ const ROOM_TOOLS = [
 ];
 const PAINT_TOOLS = ["path", "room", ""];
 const ROOM_ZOOMS = [6, 10, 16, 24];
-const ROOM_COLORS = { path: "#6a5a46", room: "#8a7656", torch: "#8a7656", lair: "#3d4a6c", trap: "#7a3d33", boss: "#5b3374", treasure: "#8a6d22", entrance: "#2f7a5a", spring: "#2f6f8a", secret: "#5a4c3c", pit: "#1c1414", key: "#8a7656", door: "#6b4a2a", guard: "#3d4a6c" };
+const ROOM_COLORS = { path: "#6a5a46", room: "#8a7656", torch: "#8a7656", lair: "#3d4a6c", trap: "#7a3d33", boss: "#5b3374", treasure: "#8a6d22", entrance: "#2f7a5a", spring: "#2f6f8a", secret: "#5a4c3c", pit: "#1c1414", key: "#8a7656", door: "#6b4a2a", guard: "#3d4a6c", bench: "#8a7656", decor: "#8a7656", sign: "#6a5a46" };
 const FLOW_COLORS = { satisfied: "#38b071", pinch: "#e09a2e", stressed: "#b070f0", bored: "#a8b2c4", defeated: "#e8503c" };
 let roomsEditor = null, roomsPaint = null;
 
@@ -70,6 +73,21 @@ function roomsTypesHTML(f) {
     const c = f.sim.byType[t], total = DungeonSim.OUTCOMES.reduce((n, k) => n + c[k], 0), pct = total ? Math.round(c.satisfied / total * 100) : 0;
     return `<div class="roomType type-${t}"><span>${DungeonSim.TYPES[t].name}</span><i style="--pct:${pct}%"></i><b>${total ? pct + "%" : "―"}</b></div>`;
   }).join("")}<p class="hint">宝さがし＝宝箱と中身、腕だめし＝魔物の巣、探検ずき＝広い道とバイパス（行き止まりが大きらい）が好き。</p></div>`;
+}
+
+// 住みごこちチェック：人が家を快適と感じるものを、ダンジョンの形から数える（CompanyCore.roomComfort）
+function roomsComfortHTML(d, stats) {
+  const f = CompanyCore.roomComfort(d).factors;
+  const rows = [
+    [f.thin ? f.wide / f.thin >= 0.3 : false, "広い通路（2マス幅）", f.thin ? `${f.wide}/${f.thin}マス` : "―", "通路を2マス幅にすると歩きやすく、ワナや魔物もよけやすい"],
+    [!f.cramped, "せまい部屋", `${f.cramped}マス`, "部屋は2×2より広くすると、きゅうくつでない"],
+    [f.corners <= 4, "まがり角の多い細道", `${f.corners}マス`, "まっすぐな道のほうが落ちつく"],
+    [stats.dark <= stats.cells * 0.3, "くらいマス", `${stats.dark}マス`, "たいまつで明るく"],
+    [f.noisy <= 6, "うるさい所（魔物の近く）", `${f.noisy}マス`, "魔物の巣や見張りのまわり2マスは落ちつかない"],
+    [f.calm > 0, "やすらぐ所（泉・かざりの近く）", `${f.calm}マス`, "回復の泉やかざりのまわりはほっとする"],
+    [stats.benches + stats.decors + stats.signs > 0, "休けい所・かざり・道しるべ", `${stats.benches}・${stats.decors}・${stats.signs}`, "長い道に休けい所、分かれ道に道しるべ"],
+  ];
+  return `<div class="roomComfort"><small>住みごこちチェック</small><ul>${rows.map(([ok, label, value, hint]) => `<li class="${ok ? "good" : "warn"}" title="${hint}"><i>${ok ? "○" : "△"}</i><span>${label}</span><b>${value}</b></li>`).join("")}</ul><p class="hint">△の所を直すと、ストレスで帰る人がへります。「いごこち」で方眼紙の色を見よう。</p></div>`;
 }
 
 function roomsDungeon() { return roomsEditor && state.dungeons.find((d) => d.id === roomsEditor.id); }
@@ -198,7 +216,7 @@ function openRoomsEditor(id) {
     }, true);
   }
   const entrance = Math.max(0, CompanyCore.entranceOf(d.rooms));
-  roomsEditor = { id, tool: CompanyCore.entranceOf(d.rooms) < 0 ? "entrance" : roomsEditor?.tool ?? "path", zoom: 2, fitZoom: true, flow: roomsEditor?.flow ?? false, cursor: entrance, keyboard: false, history: [], compare: null, pending: null };
+  roomsEditor = { id, tool: CompanyCore.entranceOf(d.rooms) < 0 ? "entrance" : roomsEditor?.tool ?? "path", zoom: 2, fitZoom: true, flow: roomsEditor?.flow ?? false, comfort: roomsEditor?.comfort ?? false, cursor: entrance, keyboard: false, history: [], compare: null, pending: null };
   document.getElementById("roomsBody").dataset.dungeon = "";
   if (state.tutorial) state.tutorial.rooms = true;
   root.hidden = false;
@@ -251,7 +269,8 @@ function roomsClick(e) {
   const action = e.target.closest("[data-rooms]")?.dataset.rooms;
   if (action === "zoomIn") { roomsZoom(1); return; }
   if (action === "zoomOut") { roomsZoom(-1); return; }
-  if (action === "flow") { roomsEditor.flow = !roomsEditor.flow; renderRoomsEditor(); return; }
+  if (action === "flow") { roomsEditor.flow = !roomsEditor.flow; if (roomsEditor.flow) roomsEditor.comfort = false; renderRoomsEditor(); return; }
+  if (action === "comfort") { roomsEditor.comfort = !roomsEditor.comfort; if (roomsEditor.comfort) roomsEditor.flow = false; renderRoomsEditor(); return; }
   if (action === "center") { roomsCenterOnDug(d); return; }
   if (action === "undo") { if (!roomsLocked()) roomsUndo(d); return; }
   if (action === "entrance") {
@@ -277,7 +296,7 @@ function roomsAdvice(d, stats, f) {
   if (!stats.ok) return { tone: "bad", text: stats.problem + "。道は上下左右にとなりあったマスでつながります。" };
   if (!totalGarrison(d)) return { tone: "info", text: "形はOK。魔物を置くと、冒険者が歩いて戦います。" };
   if (f.mood.cause === "defeated") return { tone: "bad", text: "こわすぎ！ 魔物の巣かワナを減らすか、奥に置こう。" };
-  if (f.mood.score < 70 && f.mood.cause === "stressed") return { tone: "warn", text: `ストレスで帰る人が多い。「人の流れ」で引き返した所を見て、${stats.entranceWide ? "" : "入口を広げる・"}細い通路を部屋にかえる・たいまつで明るくしよう。` };
+  if (f.mood.score < 70 && f.mood.cause === "stressed") return { tone: "warn", text: `ストレスで帰る人が多い。「人の流れ」で引き返した所を見て、${stats.entranceWide ? "" : "入口を広げる・"}細い通路を2マス幅にする・たいまつで明るくする・休けい所を置こう。「いごこち」で赤い所が見えます。` };
   if (f.mood.score < 70 && f.mood.cause === "bored") return { tone: "warn", text: "ものたりない人が多い。魔物の巣を足すか、見る所（部屋）をふやそう。" };
   if (f.mood.score < 70) return { tone: "warn", text: "もう少し。帰り方のバランスを見て直そう。" };
   if (f.sim.bossDown) return { tone: "warn", text: "ボスまで強い冒険者がたどり着いて、ボスが倒されそう。ボスを奥に置くか、魔物をふやそう。倒されると、しばらくお休みです。" };
@@ -308,6 +327,9 @@ function drawRoomGlyph(ctx, part, x, y, z) {
   if (part === "door") { ctx.fillStyle = "#3a2410"; ctx.fillRect(cx - s * 0.8, cy - s, s * 1.6, s * 2); ctx.fillStyle = "#f0c75e"; ctx.fillRect(cx - s * 0.2, cy - s * 0.1, s * 0.4, s * 0.4); }
   if (part === "guard") { ctx.fillStyle = "#9fd08a"; ctx.beginPath(); ctx.moveTo(cx, cy - s); ctx.lineTo(cx + s * 0.8, cy - s * 0.5); ctx.lineTo(cx + s * 0.7, cy + s * 0.3); ctx.lineTo(cx, cy + s); ctx.lineTo(cx - s * 0.7, cy + s * 0.3); ctx.lineTo(cx - s * 0.8, cy - s * 0.5); ctx.fill(); ctx.fillStyle = "#20382f"; ctx.fillRect(cx - s * 0.15, cy - s * 0.2, s * 0.3, s * 0.3); }
   if (part === "spring") { ctx.fillStyle = "#9fe3ff"; ctx.beginPath(); ctx.moveTo(cx, cy - s); ctx.quadraticCurveTo(cx + s * 0.9, cy + s * 0.1, cx, cy + s * 0.7); ctx.quadraticCurveTo(cx - s * 0.9, cy + s * 0.1, cx, cy - s); ctx.fill(); }
+  if (part === "bench") { ctx.fillStyle = "#c08a4a"; ctx.fillRect(cx - s, cy - s * 0.1, s * 2, s * 0.35); ctx.fillRect(cx - s * 0.85, cy + s * 0.25, s * 0.25, s * 0.6); ctx.fillRect(cx + s * 0.6, cy + s * 0.25, s * 0.25, s * 0.6); ctx.fillRect(cx - s, cy - s * 0.7, s * 2, s * 0.25); }
+  if (part === "decor") { ctx.fillStyle = "#e8e2f8"; ctx.beginPath(); ctx.arc(cx, cy - s * 0.45, s * 0.35, 0, 7); ctx.fill(); ctx.fillRect(cx - s * 0.3, cy - s * 0.15, s * 0.6, s * 0.6); ctx.fillStyle = "#b8a8d8"; ctx.fillRect(cx - s * 0.7, cy + s * 0.45, s * 1.4, s * 0.45); }
+  if (part === "sign") { ctx.fillStyle = "#6b4a22"; ctx.fillRect(cx - s * 0.1, cy - s * 0.6, s * 0.2, s * 1.6); ctx.fillStyle = "#e0c088"; ctx.beginPath(); ctx.moveTo(cx - s * 0.8, cy - s * 0.8); ctx.lineTo(cx + s * 0.6, cy - s * 0.8); ctx.lineTo(cx + s, cy - s * 0.45); ctx.lineTo(cx + s * 0.6, cy - s * 0.1); ctx.lineTo(cx - s * 0.8, cy - s * 0.1); ctx.fill(); }
   if (part === "entrance") { ctx.strokeStyle = "#e8fff2"; ctx.strokeRect(cx - s * 0.6, cy - s, s * 1.2, s * 2); ctx.fillStyle = "#e8fff2"; ctx.fillRect(cx + s * 0.15, cy, s * 0.25, s * 0.25); }
 }
 
@@ -345,7 +367,7 @@ function drawRoomsCanvas() {
     if (!part || i % N >= area.cols || Math.floor(i / N) >= area.rows) continue;
     const x = (i % N) * z, y = Math.floor(i / N) * z;
     ctx.fillStyle = ROOM_COLORS[part]; ctx.fillRect(x, y, z, z);
-    if (part === "path") {
+    if (part === "path" || part === "sign") {
       // 通路は細く見せる（となりに床がない側を岩の色でふさぐ）
       const col = i % N; ctx.fillStyle = "#0b0908";
       if (i < N || !g[i - N]) ctx.fillRect(x, y, z, pad);
@@ -367,6 +389,17 @@ function drawRoomsCanvas() {
     for (let k = 0; k < q.length; k++) { const i = q[k], x = i % N; if (dist[i] >= 3) continue; for (const n of [x > 0 ? i - 1 : -1, x < N - 1 ? i + 1 : -1, i - N, i + N]) if (n >= 0 && n < g.length && g[n] && reach[n] && dist[n] < 0) { dist[n] = dist[i] + 1; q.push(n); } }
     ctx.fillStyle = "rgba(110,170,255,.16)";
     for (let i = 0; i < g.length; i++) if (dist[i] > 0) ctx.fillRect((i % N) * z, Math.floor(i / N) * z, z, z);
+  }
+  // いごこち：1歩ごとのストレスが少ない所は緑、多い所は赤。広い通路には白い点
+  if (roomsEditor.comfort && !roomsPaint) {
+    for (let i = 0; i < g.length; i++) {
+      const v = comfort.stress[i];
+      if (v === null || v === undefined || !g[i] || g[i] === "entrance") continue;
+      const r = Math.min(1, v / 0.7);
+      ctx.fillStyle = `rgba(${Math.round(60 + 190 * r)},${Math.round(200 - 140 * r)},80,.45)`;
+      ctx.fillRect((i % N) * z, Math.floor(i / N) * z, z, z);
+      if (comfort.easy[i] && z >= 10) { ctx.fillStyle = "rgba(255,255,255,.8)"; ctx.beginPath(); ctx.arc((i % N + 0.5) * z, (Math.floor(i / N) + 0.5) * z, Math.max(1.5, z * 0.08), 0, 7); ctx.fill(); }
+    }
   }
   // 人の流れ：よく通る所ほど赤く、引き返した・倒れた所に印
   if (roomsEditor.flow && !roomsPaint) {
@@ -417,9 +450,11 @@ function renderRoomsEditor() {
             <button data-rooms="zoomIn" aria-label="大きく">${uiIcon("zoomIn")}</button>
             <button data-rooms="center">${uiIcon("fit")}全体</button>
             <button data-rooms="flow" aria-pressed="false">${uiIcon("flow")}人の流れ</button>
+            <button data-rooms="comfort" aria-pressed="false">${uiIcon("comfort")}いごこち</button>
             <button data-rooms="undo">${uiIcon("undo")}元にもどす</button>
           </div>
           <div class="roomCanvasWrap"><canvas id="roomCanvas" tabindex="0" aria-label="ダンジョンの方眼紙（矢印でマスを選び、Enterで置く）"></canvas></div>
+          <p class="roomComfortLegend" hidden><span style="color:#3cc850">■落ちつく</span> <span style="color:#d0a050">■ふつう</span> <span style="color:#fa3c50">■ストレス大</span>　白い点＝広い通路（よけやすい）</p>
           <p class="roomFlowLegend" hidden>赤いほど人がよく通る道。印は帰った所：<span style="color:${FLOW_COLORS.satisfied}">●満足</span> <span style="color:${FLOW_COLORS.pinch}">●ピンチ</span> <span style="color:${FLOW_COLORS.stressed}">●ストレス</span> <span style="color:${FLOW_COLORS.bored}">●ものたりない</span> <span style="color:${FLOW_COLORS.defeated}">●倒れた</span></p>
         </div>
         <div class="roomsSide"></div>
@@ -443,6 +478,8 @@ function renderRoomsEditor() {
   body.querySelector('[data-rooms="flow"]').setAttribute("aria-pressed", String(roomsEditor.flow));
   body.querySelector('[data-rooms="undo"]').disabled = locked || !roomsEditor.history.length;
   body.querySelector(".roomFlowLegend").hidden = !roomsEditor.flow;
+  body.querySelector('[data-rooms="comfort"]').setAttribute("aria-pressed", String(roomsEditor.comfort));
+  body.querySelector(".roomComfortLegend").hidden = !roomsEditor.comfort;
   body.querySelector(".roomCanvasWrap").classList.toggle("panning", roomsEditor.tool === "move");
   const advice = roomsAdvice(d, stats, f);
   const ready = stats.ok && totalGarrison(d);
@@ -467,6 +504,7 @@ function renderRoomsEditor() {
     ${ratingHTML}
     ${ready ? outcomeBarHTML(f.counts) : ""}
     ${ready ? roomsTypesHTML(f) : ""}
+    ${stats.ok ? roomsComfortHTML(d, stats) : ""}
     <div class="roomFacts">${facts}</div>
     <p class="hint">大きさ「${CompanyCore.dungeonSizes[d.size].name}」${stats.cols}×${stats.rows}マス。広げると右と下に増えます。素材 ${state.material}</p>
     <div class="actionRow"><button data-rooms="peek" ${ready ? "" : "disabled"}>${uiIcon("castle")}のぞいてみる</button>${stats.entranceWide ? "" : `<button data-rooms="entrance" ${locked || state.material < CompanyCore.ENTRANCE_COST ? "disabled" : ""}>${uiIcon("door")}入口を広げる 素材${CompanyCore.ENTRANCE_COST}</button>`}${d.kind === "ruin" ? "" : `${Object.entries(CompanyCore.templates).map(([id, t]) => `<button data-rooms="template" data-template="${id}" ${locked || state.material < t.cost ? "disabled" : ""}>${uiIcon("build")}${t.name} 素材${t.cost}</button>`).join("")}<button class="quietAction" data-rooms="reset" ${locked || !d.rooms.some(Boolean) ? "disabled" : ""}>全部うめる</button>`}</div>`;

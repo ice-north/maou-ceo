@@ -12,7 +12,7 @@
   const MIMIC_POWER=0.6,MIMIC_STRESS=8;
   // 戦いの楽しさは手ごたえ（受けたダメージ）しだい。楽勝だとあまり楽しくない
   // 新しいマスを見る楽しさ：広い部屋は少し、細い通路はほんの少し
-  const JOY_NEW_PATH=0.08,JOY_NEW_ROOM=0.22,JOY_WIN_MAX=5,DEAD_END_STRESS=2,EMPTY_CHEST_STRESS=3;
+  const JOY_NEW_PATH=0.08,JOY_NEW_WIDE=0.14,JOY_NEW_ROOM=0.22,JOY_WIN_MAX=5,DEAD_END_STRESS=2,EMPTY_CHEST_STRESS=3;
   // 回復の泉：はじめて通ると体力が半分もどり、ストレスが少しへり、ほっとして楽しい
   const SPRING_HEAL=0.5,SPRING_REST=4,SPRING_JOY=1;
   // しかけ：
@@ -22,6 +22,12 @@
   //   見張り（guard）：まわり3マスを魔物が見回っていて、そこを歩くと ときどき出くわして戦う
   //   魔物の巣と見張りは、冒険者に負けるたびに少し弱る（その月のうちは もどらない）
   const SECRET_JOY=2.5,PIT_DAMAGE=0.08,PIT_STRESS=5,KEY_JOY=0.5,DOOR_JOY=1.5,GUARD_RANGE=3,GUARD_MEET=0.3,TIRE=0.015,TIRE_MIN=0.75,SPOT_JOY=0.3;
+  // 住みごこちのパーツと広い通路：
+  //   休けい所（bench）：はじめて通るとストレスがへり、体力が少しもどる
+  //   かざり（decor）：見るとわくわくする
+  //   道しるべ（sign）：見た人は行き止まりでイライラしにくい
+  //   広い通路（comfort.easy）：部屋のように見て楽しく、ワナや落とし穴を見ぬきやすく、戦いではよけやすい（魔物の力が少し下がる）
+  const BENCH_REST=3,BENCH_HEAL=0.1,DECOR_JOY=1.2,SIGN_CALM=0.5,EASY_SPOT=0.2,EASY_FIGHT=0.85;
   // 冒険者のタイプ（お客さんの好み）。lure：宝箱へ向かう割合、seekLair：魔物の巣へ向かう割合、
   //   newJoy・winJoy・lootJoy：新しいマス・戦い・宝の楽しさの倍率、brave：ボスに挑む割合、deadEnd：行き止まりのがっかりの倍率
   const TYPES={
@@ -73,7 +79,7 @@
     const visited=new Set([cell]),fought=new Set(),steps=[{cell,event:"enter",hp,stress,joy}];
     const pressure=level*10,toTreasure=map.toTreasure,deadEnds=new Set();let plan=[];
     // しかけの記憶：見つけた隠し扉・ためした隠し扉・知っている落とし穴・会った見張り・鍵
-    const found=new Set(),tried=new Set(),knownPits=new Set(),metGuards=new Set();let hasKey=false,sawDoor=false;
+    const found=new Set(),tried=new Set(),knownPits=new Set(),metGuards=new Set();let hasKey=false,sawDoor=false,sawSign=false;
     const blocked=i=>map.g[i]==="secret"&&!found.has(i)||map.g[i]==="door"&&!hasKey;
     // ボスの部屋に入る勇気がある人は少ない。ほかの人はボスのマスに近づかない（ボスが倒されたあとは関係ない）
     const brave=random()<like.brave,avoid=()=>brave||shared.bossDown?-1:map.boss;
@@ -81,6 +87,7 @@
     const posts=map.lairs.length+map.guards.length,postPower=c=>posts?input.monsterPower/posts*Math.max(TIRE_MIN,1-TIRE*(shared.tired[c]||0)):0;
     const fight=(power,opponent)=>{
       // ダメージはばらつきが大きい（たまに大けが）。弱い魔物でも運が悪いと倒れ、強い魔物でも運がよければ帰れる
+      if(input.comfort.easy?.[cell])power*=EASY_FIGHT;
       const damage=Math.round(hpMax*power/Math.max(1,pressure)*DAMAGE*-Math.log(1-random()*0.999)*10)/10;
       if(damage>=hp){hp=0;steps.push({cell,event:"fall",opponent,hp,stress,joy,damage});return false;}
       hp=Math.round((hp-damage)*10)/10;joy+=Math.max(0.5,Math.min(JOY_WIN_MAX,damage/hpMax*25))*like.winJoy;shared.wins++;steps.push({cell,event:"win",opponent,hp,stress,joy,damage});return true;
@@ -106,20 +113,20 @@
         if(!plan.length){const a=avoid();plan=map.pathTo(cell,i=>!visited.has(i)&&i!==a&&!blocked(i),a,blocked)||[];}
         if(!plan.length){outcome=joy>=goal?"satisfied":"bored";break;}
         // 行き止まり（細い通路のつきあたり）はがっかりする
-        if(map.g[cell]==="path"&&map.near(cell).length<=1&&!deadEnds.has(cell)){deadEnds.add(cell);stress+=DEAD_END_STRESS*like.deadEnd;steps.push({cell,event:"deadEnd",hp,stress,joy});}
+        if(map.g[cell]==="path"&&map.near(cell).length<=1&&!deadEnds.has(cell)){deadEnds.add(cell);stress+=DEAD_END_STRESS*like.deadEnd*(sawSign?SIGN_CALM:1);steps.push({cell,event:"deadEnd",hp,stress,joy});}
         next=plan.shift();
       }
       cell=next;const first=!visited.has(cell);visited.add(cell);
-      stress=Math.max(0,stress+(input.comfort.stress[cell]??0));if(first)joy+=(map.g[cell]==="path"?JOY_NEW_PATH:JOY_NEW_ROOM)*(input.comfort.joyFactor??1)*like.newJoy;
+      stress=Math.max(0,stress+(input.comfort.stress[cell]??0));if(first)joy+=(map.g[cell]!=="path"?JOY_NEW_ROOM:input.comfort.easy?.[cell]?JOY_NEW_WIDE:JOY_NEW_PATH)*(input.comfort.joyFactor??1)*like.newJoy;
       const part=map.g[cell];
       steps.push({cell,event:"walk",hp,stress,joy});
       if(first&&part==="lair"&&!fought.has(cell)){fought.add(cell);if(!fight(postPower(cell),"lair")){outcome="defeated";break;}shared.tired[cell]=(shared.tired[cell]||0)+1;}
-      else if(map.guardZone[cell]>=0&&!metGuards.has(map.guardZone[cell])&&!["boss","treasure","trap","pit","key","door"].includes(part)&&(part==="guard"||random()<GUARD_MEET)){const post=map.guardZone[cell];metGuards.add(post);if(!fight(postPower(post),"guard")){outcome="defeated";break;}shared.tired[post]=(shared.tired[post]||0)+1;}
+      else if(map.guardZone[cell]>=0&&!metGuards.has(map.guardZone[cell])&&!["boss","treasure","trap","pit","key","door","bench","decor","sign"].includes(part)&&(part==="guard"||random()<GUARD_MEET)){const post=map.guardZone[cell];metGuards.add(post);if(!fight(postPower(post),"guard")){outcome="defeated";break;}shared.tired[post]=(shared.tired[post]||0)+1;}
       else if(first&&part==="key"){hasKey=true;joy+=KEY_JOY;steps.push({cell,event:"key",hp,stress,joy});}
       else if(first&&part==="door"){joy+=DOOR_JOY;steps.push({cell,event:"door",hp,stress,joy});}
       else if(first&&part==="secret"){steps.push({cell,event:"walk",hp,stress,joy});}
       else if(part==="pit"&&!knownPits.has(cell)){knownPits.add(cell);
-        if(random()<like.spotTrap){joy+=SPOT_JOY;steps.push({cell,event:"spot:pit",hp,stress,joy});}
+        if(random()<like.spotTrap+(input.comfort.easy?.[cell]?EASY_SPOT:0)){joy+=SPOT_JOY;steps.push({cell,event:"spot:pit",hp,stress,joy});}
         else{const damage=Math.round(hpMax*PIT_DAMAGE*(0.5+random())*10)/10;if(damage>=hp){hp=0;steps.push({cell,event:"fall",opponent:"pit",hp,stress,joy,damage});outcome="defeated";break;}
           hp=Math.round((hp-damage)*10)/10;stress+=PIT_STRESS;steps.push({cell,event:"pit",hp,stress,joy,damage});cell=map.entrance;plan=[];steps.push({cell,event:"walk",hp,stress,joy});}}
       // ボスにたどり着く人はたまにしかいない。ボスを倒されると、その月はもう戦えない（このあとしばらくお休み）
@@ -127,8 +134,11 @@
         // 体力をたっぷり残して勝てるほど強い冒険者だけがボスを倒す。そうでなければボスに追い返される
         if(hp>=hpMax*BOSS_BEAT_HP)shared.bossDown=true;else{outcome="pinch";break;}}
       else if(first&&!posts&&input.monsterPower>0&&["path","room","torch"].includes(part)&&random()<AMBUSH_CHANCE){if(!fight(input.monsterPower/3,"ambush")){outcome="defeated";break;}}
+      else if(first&&part==="bench"){hp=Math.round(Math.min(hpMax,hp+hpMax*BENCH_HEAL)*10)/10;stress=Math.max(0,stress-BENCH_REST);steps.push({cell,event:"rest",hp,stress,joy});}
+      else if(first&&part==="decor"){joy+=DECOR_JOY;steps.push({cell,event:"decor",hp,stress,joy});}
+      else if(first&&part==="sign"){sawSign=true;steps.push({cell,event:"sign",hp,stress,joy});}
       else if(first&&part==="spring"){hp=Math.round(Math.min(hpMax,hp+hpMax*SPRING_HEAL)*10)/10;stress=Math.max(0,stress-SPRING_REST);joy+=SPRING_JOY;steps.push({cell,event:"heal",hp,stress,joy});}
-      else if(first&&part==="trap"&&random()<like.spotTrap){joy+=SPOT_JOY;steps.push({cell,event:"spot:trap",hp,stress,joy});}
+      else if(first&&part==="trap"&&random()<like.spotTrap+(input.comfort.easy?.[cell]?EASY_SPOT:0)){joy+=SPOT_JOY;steps.push({cell,event:"spot:trap",hp,stress,joy});}
       else if(first&&part==="trap"){const damage=Math.round(hpMax*TRAP_DAMAGE*(0.5+random())*10)/10;if(damage>=hp){hp=0;steps.push({cell,event:"fall",opponent:"trap",hp,stress,joy,damage});outcome="defeated";break;}hp=Math.round((hp-damage)*10)/10;steps.push({cell,event:"trap",hp,stress,joy,damage});}
       else if(first&&part==="treasure"){
         sawChest=true;
@@ -189,7 +199,7 @@
   }
   // 巡回観察と「先月の様子」のために、帰り方の割合を保ったまま最大n人の足取りを小さく残す
   // steps は [マス, できごと, 体力%, ストレス%]。できごと：enter / walk / heal（回復の泉） / win:相手 / fall:相手 / trap / loot / empty / deadEnd
-  const EVENTS=["enter","walk","heal","secret","locked","key","door","pit","spot:pit","spot:trap","spot:mimic","win:guard","fall:guard","fall:pit","win:lair","win:boss","win:ambush","win:mimic","fall:lair","fall:boss","fall:ambush","fall:mimic","fall:trap","trap","empty","deadEnd"];
+  const EVENTS=["enter","walk","heal","rest","decor","sign","secret","locked","key","door","pit","spot:pit","spot:trap","spot:mimic","win:guard","fall:guard","fall:pit","win:lair","win:boss","win:ambush","win:mimic","fall:lair","fall:boss","fall:ambush","fall:mimic","fall:trap","trap","empty","deadEnd"];
   const validEvent=e=>EVENTS.includes(e)||/^loot:[a-z]{1,12}$/.test(e);
   function sample(result,n=8){
     const list=result.adventurers;if(!list.length)return[];

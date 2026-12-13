@@ -423,6 +423,16 @@ html, body, * { scrollbar-width: none; }
 .roomDelta .delta.info b { color: #ffd27a; }
 .roomDelta .delta.same b { color: #b8acc8; }
 /* お客さんの好み：タイプごとの満足 */
+.roomComfort { display: grid; gap: 4px; padding: 8px 10px; background: #2a2236; border-radius: 8px; }
+.roomComfort small { font-size: 12px; color: #cdbfe0; }
+.roomComfort ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.roomComfort li { display: grid; grid-template-columns: 18px 1fr auto; gap: 6px; align-items: center; font-size: 13px; }
+.roomComfort li i { font-style: normal; font-weight: bold; text-align: center; }
+.roomComfort li.good i { color: #6fd89a; }
+.roomComfort li.warn i { color: #f0b45e; }
+.roomComfort li b { font-variant-numeric: tabular-nums; }
+.roomComfort .hint { margin: 2px 0 0; font-size: 12px; }
+.roomComfortLegend { margin: 0; font-size: 12px; color: #e9dcc4; line-height: 1.6; }
 .roomTypes { display: grid; gap: 4px; padding: 8px 10px; background: #2a2236; border-radius: 8px; }
 .roomTypes small { font-size: 12px; color: #cdbfe0; }
 .roomType { display: grid; grid-template-columns: 5.5em 1fr 3em; align-items: center; gap: 8px; font-size: 13px; }

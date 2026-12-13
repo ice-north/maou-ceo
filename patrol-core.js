@@ -41,7 +41,7 @@
       };
       for(const[cell,code,hp,stress]of w.steps){
         const[event,who]=code.split(":");
-        const kind=["win","fall","trap","loot","empty","heal","secret","locked","key","door","pit","spot"].includes(event)?event:"look";
+        const kind=["win","fall","trap","loot","empty","heal","rest","decor","sign","secret","locked","key","door","pit","spot"].includes(event)?event:"look";
         add(cell,kind,hp/100,stress/100,who==="boss"?"boss":who==="trap"?"trap":who==="pit"?"pit":who);
       }
       const deathVisit=w.outcome==="defeated"?visits.length-1:-1;
