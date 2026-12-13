@@ -12,7 +12,7 @@ const CAST = {
   secretary: { name: SECRETARY_NAME, side: "right", faces: ["normal", "smile", "explain", "worried", "surprised", "proud"] },
   slime: { name: SLIME_NAME, side: "right", faces: ["normal", "happy", "surprised"] },
 };
-// 主人公は称号で姿が変わる（はぐれ魔物・ダンジョンの主 → 1、魔物の親分・魔将 → 2、魔王候補・魔王 → 3）
+// 主人公は称号で姿が変わる（はぐれ魔族・ダンジョンの主 → 1、魔物の親分・魔将 → 2、魔王候補・魔王 → 3）
 function lordStage() { const rank = state.lord?.rank || 0; return rank >= 4 ? 3 : rank >= 2 ? 2 : 1; }
 function artCandidates(who, face) {
   const files = [];
@@ -50,12 +50,12 @@ const PROLOGUE_SCRIPT = [
   { text: "魔王が討たれて90年余りが過ぎた。" },
   { text: "世界からは闇が消え、人々は平和を<ruby>謳歌<rt>おうか</rt></ruby>していた。" },
   { text: "けれど平和が長すぎて、人々は刺激のない毎日に、少しずつ退屈しはじめている。" },
-  { who: "lord", face: "troubled", text: "……はらへった。魂がほしい。でも、おれはまだ弱い、ただ一匹の魔物だ。" },
-  { who: "secretary", face: "surprised", text: "あっ、そこの魔物さん！ もしかして、おなかがすいてますか？" },
-  { who: "lord", face: "surprised", text: `……なんだ、おまえは。おれは${LORD_NAME}。ただの はぐれ魔物だぞ。` },
+  { who: "lord", face: "troubled", text: "……はらへった。魂がほしい。でも、おれはまだ弱い、ただの魔族だ。" },
+  { who: "secretary", face: "surprised", text: "あっ、そこの魔族さん！ もしかして、おなかがすいてますか？" },
+  { who: "lord", face: "surprised", text: `……なんだ、おまえは。おれは${LORD_NAME}。ただの はぐれ魔族だぞ。` },
   { who: "secretary", face: "smile", text: `わたしは${SECRETARY_NAME}。わたしも弱い魔族で、戦いはからっきしです。でも、計算と帳簿なら だれにも負けません！` },
   { who: "secretary", face: "worried", text: "ずっと考えていた作戦があるんです。でも、わたし一人では始められなくて……。" },
-  { who: "secretary", face: "explain", text: "この世界の魔物は、人間の魂を取り込んで強くなります。でも、道ばたでおそうのは古いやり方です。" },
+  { who: "secretary", face: "explain", text: "この世界の魔族や魔物は、人間の魂を取り込んで強くなります。でも、道ばたでおそうのは古いやり方です。" },
   { who: "secretary", face: "proud", text: "これからは「ダンジョン経営」の時代！ 人間のほうから来てもらうんです。" },
   { who: "lord", face: "happy", text: "人間が自分から来るのか！ それはいい。" },
   { who: "secretary", face: "explain", text: "ただし、倒しすぎはダメ。こわがって、だれも来なくなります。帰しすぎても魂は集まりません。" },

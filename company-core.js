@@ -11,7 +11,7 @@
   const monsterRoles={slime:"安い費用で数をそろえやすい基本の魔物",bat:"目くらまし：多いほど、街の人間に目をつけられにくい",snake:"強い相手に強い：Lv７以上の冒険者には力が1.4倍",zombie:"ねばり強い：多いほど、やられる魔物が減る（最大35%）",skeleton:"チームワーク：16匹以上置くと力が1.25倍"};
   const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
   // The hero is a lone monster who grows into the next Demon Lord: power comes from absorbed souls, rule from followers.
-  const ranks=[{name:"はぐれ魔物",power:0,followers:0,bonus:"まだ名もない、一匹の魔物。"},{name:"ダンジョンの主",power:15,followers:15,bonus:"魔物の守り＋6%"},{name:"魔物の親分",power:60,followers:40,bonus:"魔物の守り＋12%"},{name:"魔将",power:150,followers:80,bonus:"魔物の守り＋18%"},{name:"魔王候補",power:300,followers:130,bonus:"魔物の守り＋24%"},{name:"魔王",power:500,followers:200,bonus:"魔物の守り＋30%。この時代の魔王になった！"}];
+  const ranks=[{name:"はぐれ魔族",power:0,followers:0,bonus:"まだ名もない、ひとりの魔族。"},{name:"ダンジョンの主",power:15,followers:15,bonus:"魔物の守り＋6%"},{name:"魔物の親分",power:60,followers:40,bonus:"魔物の守り＋12%"},{name:"魔将",power:150,followers:80,bonus:"魔物の守り＋18%"},{name:"魔王候補",power:300,followers:130,bonus:"魔物の守り＋24%"},{name:"魔王",power:500,followers:200,bonus:"魔物の守り＋30%。この時代の魔王になった！"}];
   const soulPower={normal:1,silver:3,gold:12,rainbow:100};
   const rumor={cost:15,gain:20};
   // Souls have no level: each quality is one stock with its own floating exchange rate.

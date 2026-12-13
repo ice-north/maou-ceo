@@ -252,7 +252,7 @@ function titleSceneSVG() {
 const TITLE_CROWN='<svg class="logoCrown" viewBox="0 0 64 40" aria-hidden="true"><path d="M4 34 L8 10 L20 22 L32 4 L44 22 L56 10 L60 34 Z" fill="#ffd25a" stroke="#5a2a08" stroke-width="3" stroke-linejoin="round"/><circle cx="32" cy="24" r="4" fill="#c0306a"/><circle cx="16" cy="28" r="2.6" fill="#4fb0ff"/><circle cx="48" cy="28" r="2.6" fill="#4fb0ff"/></svg>';
 function titleHTML() {
   if(titleView==="slots")return slotsHTML();
-  return `<div class="titleScene">${titleSceneSVG()}<div class="titleContent"><div class="titleLogo">${TITLE_CROWN}<span class="logoSub">魔王CEOの</span><span class="logoMain">最強カンパニー</span><span class="logoEn">DEMON LORD CEO &middot; DUNGEON COMPANY</span></div><p class="titleTagline">一匹の魔物から、次の時代の魔王へ。<br>ダンジョンを経営して、人間の魂を集めよう。</p><div class="titleMenu"><button class="titleStart" data-experience="titleStart">はじめる</button></div><p class="titleHint">倒しすぎず、帰しすぎず。「活かさず殺さず」がもうけのコツ。</p></div></div>`;
+  return `<div class="titleScene">${titleSceneSVG()}<div class="titleContent"><div class="titleLogo">${TITLE_CROWN}<span class="logoSub">魔王CEOの</span><span class="logoMain">最強カンパニー</span><span class="logoEn">DEMON LORD CEO &middot; DUNGEON COMPANY</span></div><p class="titleTagline">はぐれ魔族から、次の時代の魔王へ。<br>ダンジョンを経営して、人間の魂を集めよう。</p><div class="titleMenu"><button class="titleStart" data-experience="titleStart">はじめる</button></div><p class="titleHint">倒しすぎず、帰しすぎず。「活かさず殺さず」がもうけのコツ。</p></div></div>`;
 }
 // セーブえらび：3つの枠。からっぽの枠を押すと新しいゲーム
 function slotCardHTML(info) {
@@ -267,7 +267,7 @@ function slotsHTML() {
 const EPILOGUE=[
   "平和にあきていた人々は、あなたのダンジョンで久しぶりに胸をおどらせた。",
   "倒しすぎず、帰しすぎず。冒険者がまた来たくなる場所を作ったのは、ほかでもないあなただ。",
-  "はぐれ魔物だったあなたは、多くの配下を従える、この時代の魔王になった。",
+  "はぐれ魔族だったあなたは、多くの配下を従える、この時代の魔王になった。",
 ];
 // 称号ごとの物語（称号アップのときに一言そえる）
 const RANK_STORY=[

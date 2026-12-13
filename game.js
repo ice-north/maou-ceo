@@ -559,7 +559,7 @@ function renderStatus() {
     ["coin", "お金（魔貨）", `${state.maka}`],
     ["material", "素材", `${state.material}`],
     ["monster", "手持ちの魔物", `${totalMonsterStock()}匹`],
-    ["crown", "称号・魔力", `${state.lord ? CompanyCore.ranks[state.lord.rank].name : "はぐれ魔物"}<small class="powerValue">魔力${state.lord?.power || 0}</small>`],
+    ["crown", "称号・魔力", `${state.lord ? CompanyCore.ranks[state.lord.rank].name : "はぐれ魔族"}<small class="powerValue">魔力${state.lord?.power || 0}</small>`],
     ["soul", "魂のねうち", `${state.soulValue}`],
   ];
   els.statusGrid.innerHTML = items
