@@ -75,7 +75,8 @@ node playtest.cjs
 | `patrol-view.js` | 巡回観察の描画と再生画面 |
 | `rooms-view.js` | ダンジョンの中を作る画面（方眼紙に入口・通路・部屋を掘る） |
 | `styles.css`, `friendly-ui.css` | 基本スタイル、操作性・レスポンシブ表示 |
-| `shell.css` | 3段レイアウト（上の状態バー・中央の地図・下のコマンド）と小窓。最後に読み込む |
+| `shell.css` | 3段レイアウト（上の状態バー・中央の地図・下のコマンド）と小窓 |
+| `title.css` | タイトル画面（全画面の夜のダンジョンの風景と金色のロゴ。絵は `experience.js` の `titleSceneSVG`）。最後に読み込む |
 
 ## 検証状況と次の課題
 

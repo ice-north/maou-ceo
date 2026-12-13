@@ -204,10 +204,60 @@ const PROLOGUE=[
 let prologuePage=0;
 // タイトル画面（セーブしない。ページを開いたときだけ表示）
 let titleOpen=typeof document!=="undefined";
+// タイトル画面の背景：夜の山にあるダンジョン。入口が光り、冒険者が歩いて向かい、魂がのぼっていく（絵はすべてこのファイルで描いたもの）
+function titleSceneSVG() {
+  let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
+  const stars=Array.from({length:110},()=>{const x=Math.round(rnd()*1600),y=Math.round(rnd()*520),r=(rnd()*1.6+0.5).toFixed(1),d=(rnd()*4).toFixed(2);return `<circle class="tStar" cx="${x}" cy="${y}" r="${r}" style="animation-delay:-${d}s"/>`;}).join("");
+  const walker=(i,lamp)=>`<g class="tWalker" style="animation-delay:-${i*3.2}s"><g class="tStep" style="animation-delay:-${i*0.17}s"><circle cx="0" cy="-26" r="5.5"/><path d="M-6 -20 L6 -20 L8 0 L3 0 L1 -8 L-1 -8 L-3 0 L-8 0 Z"/>${lamp?'<path d="M7 -17 L13 -12" stroke="#0c0716" stroke-width="2.4"/><circle class="tLamp" cx="14" cy="-10" r="3.2"/>':'<path d="M-7 -19 L-15 -36" stroke="#0c0716" stroke-width="2.6" stroke-linecap="round"/>'}</g></g>`;
+  const souls=[0,1,2,3,4,5,6].map(i=>`<circle class="tSoul" cx="${905+((i*37)%70)}" cy="690" r="${5+(i%3)*2}" style="animation-delay:-${(i*1.13).toFixed(2)}s"/>`).join("");
+  const bat=(x,y,d)=>`<g class="tBat" style="animation-delay:-${d}s"><path transform="translate(${x} ${y})" d="M0 0 C-6 -8 -14 -8 -22 -2 C-16 -3 -12 0 -10 4 C-7 1 -3 1 0 4 C3 1 7 1 10 4 C12 0 16 -3 22 -2 C14 -8 6 -8 0 0 Z"/></g>`;
+  const windows=[[1335,452],[1371,430],[1409,470],[1447,445],[1388,505]].map(([x,y],i)=>`<rect class="tWindow" x="${x}" y="${y}" width="7" height="12" rx="3" style="animation-delay:-${i*0.7}s"/>`).join("");
+  return `<svg class="titleArt" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <defs>
+    <linearGradient id="tSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#07051a"/><stop offset=".38" stop-color="#1d0f3d"/><stop offset=".66" stop-color="#4a1b4f"/><stop offset=".82" stop-color="#9a3b3a"/><stop offset="1" stop-color="#e07a35"/></linearGradient>
+    <radialGradient id="tMoonGlow"><stop offset="0" stop-color="#fff0c8" stop-opacity=".55"/><stop offset=".45" stop-color="#ffd59a" stop-opacity=".14"/><stop offset="1" stop-color="#ffd59a" stop-opacity="0"/></radialGradient>
+    <radialGradient id="tCaveGlow"><stop offset="0" stop-color="#ffd27a" stop-opacity=".95"/><stop offset=".35" stop-color="#ff8a2a" stop-opacity=".55"/><stop offset="1" stop-color="#ff5a1a" stop-opacity="0"/></radialGradient>
+    <linearGradient id="tFog" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9a8ff" stop-opacity="0"/><stop offset=".6" stop-color="#b996ff" stop-opacity=".18"/><stop offset="1" stop-color="#8f6ad8" stop-opacity=".05"/></linearGradient>
+    <linearGradient id="tPath" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#6b3a3a"/><stop offset="1" stop-color="#b0562f"/></linearGradient>
+    <radialGradient id="tCrown"><stop offset="0" stop-color="#fff3b0"/><stop offset="1" stop-color="#e5a52a"/></radialGradient>
+    <filter id="tBlur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3"/></filter>
+  </defs>
+  <rect width="1600" height="900" fill="url(#tSky)"/>
+  <g class="tStars">${stars}</g>
+  <circle cx="1420" cy="120" r="240" fill="url(#tMoonGlow)"/>
+  <circle cx="1420" cy="120" r="58" fill="#fff1d2"/><circle cx="1400" cy="104" r="10" fill="#f0dcb4"/><circle cx="1438" cy="142" r="14" fill="#f0dcb4"/><circle cx="1444" cy="96" r="6" fill="#f0dcb4"/>
+  ${bat(380,210,0)}${bat(520,150,4)}${bat(260,300,8)}
+  <path fill="#3a1f52" d="M0 600 L90 520 L170 560 L260 470 L360 545 L470 480 L560 560 L640 500 L720 555 L800 470 L880 540 L980 460 L1090 540 L1180 490 L1290 560 L1400 500 L1500 560 L1600 520 L1600 900 L0 900 Z"/>
+  <path fill="#26143a" d="M0 680 L120 600 L230 650 L330 580 L450 640 L560 600 L700 650 L1180 640 L1260 590 L1300 560 L1320 520 L1500 520 L1530 560 L1600 600 L1600 900 L0 900 Z"/>
+  <g fill="#1a0e2b"><path d="M1300 560 L1300 470 L1290 470 L1312 420 L1334 470 L1324 470 L1324 520 L1352 520 L1352 430 L1340 430 L1371 360 L1402 430 L1390 430 L1390 520 L1420 520 L1420 450 L1408 450 L1436 395 L1464 450 L1452 450 L1452 560 Z"/></g>
+  ${windows}
+  <path fill="#150a22" d="M640 900 L640 760 C700 700 760 640 830 600 C880 570 920 560 960 570 C1010 585 1060 630 1110 680 C1160 730 1200 780 1260 820 L1320 900 Z"/>
+  <ellipse cx="935" cy="690" rx="190" ry="120" fill="url(#tCaveGlow)" class="tCaveGlow"/>
+  <path fill="#2b0f08" d="M880 735 C880 660 905 630 935 630 C965 630 990 660 990 735 Z"/>
+  <path fill="#ffb347" class="tCaveMouth" d="M893 735 C893 672 912 648 935 648 C958 648 977 672 977 735 Z"/>
+  <path fill="#0d0614" d="M872 738 L998 738 L1004 748 L866 748 Z"/>
+  <g class="tTorch"><rect x="860" y="690" width="5" height="45" fill="#3a2414"/><path class="tFlame" d="M862 690 C852 676 860 664 862 656 C866 666 874 676 862 690 Z"/></g>
+  <g class="tTorch"><rect x="1005" y="690" width="5" height="45" fill="#3a2414"/><path class="tFlame" style="animation-delay:-.4s" d="M1007 690 C997 676 1005 664 1007 656 C1011 666 1019 676 1007 690 Z"/></g>
+  <g filter="url(#tBlur)">${souls}</g>
+  <path fill="url(#tPath)" opacity=".75" d="M700 900 C760 860 820 820 880 790 C905 776 920 760 925 748 L945 748 C944 765 935 785 905 805 C860 835 830 870 820 900 Z"/>
+  <g class="tWalkers" fill="#0c0716">${walker(0,true)}${walker(1,false)}${walker(2,false)}${walker(3,true)}</g>
+  <rect class="tFogBand" x="-200" y="700" width="2000" height="200" fill="url(#tFog)"/>
+  <path fill="#0b0613" d="M0 900 L0 790 C80 770 160 790 240 770 C330 748 420 760 500 742 C560 730 610 745 650 770 C700 800 720 850 730 900 Z"/>
+  <path fill="#0b0613" d="M1600 900 L1600 800 C1520 790 1460 810 1390 800 C1320 790 1290 820 1270 900 Z"/>
+  <g class="tHero" transform="translate(655 748)">
+    <path fill="#0b0613" d="M-62 8 C-60 -40 -40 -70 -24 -82 L-30 -112 L-12 -92 C-4 -96 4 -96 12 -92 L30 -112 L24 -82 C40 -70 60 -40 62 8 Z"/>
+    <path class="tCape" fill="#3d1250" d="M-52 6 C-60 -30 -46 -58 -22 -70 L22 -70 C46 -58 60 -30 52 6 C30 -2 -30 -2 -52 6 Z" opacity=".9"/>
+    <path fill="url(#tCrown)" d="M-20 -104 L-14 -122 L-6 -108 L0 -126 L6 -108 L14 -122 L20 -104 Z"/>
+    <ellipse class="tEye" cx="-11" cy="-80" rx="5" ry="3.5"/><ellipse class="tEye" cx="11" cy="-80" rx="5" ry="3.5"/>
+    <path d="M44 -66 L58 10" stroke="#0b0613" stroke-width="6" stroke-linecap="round"/><circle class="tOrbGlow" cx="43" cy="-74" r="22" fill="#b46bff" opacity=".35" filter="url(#tBlur)"/><circle class="tOrb" cx="43" cy="-74" r="8" fill="#e6c8ff"/>
+  </g>
+  </svg>`;
+}
+const TITLE_CROWN='<svg class="logoCrown" viewBox="0 0 64 40" aria-hidden="true"><path d="M4 34 L8 10 L20 22 L32 4 L44 22 L56 10 L60 34 Z" fill="#ffd25a" stroke="#5a2a08" stroke-width="3" stroke-linejoin="round"/><circle cx="32" cy="24" r="4" fill="#c0306a"/><circle cx="16" cy="28" r="2.6" fill="#4fb0ff"/><circle cx="48" cy="28" r="2.6" fill="#4fb0ff"/></svg>';
 function titleHTML() {
   const playing=state.turn>1||state.dungeons.length>0;
   const where=playing?`${state.turn}か月目・称号「${CompanyCore.ranks[state.lord?.rank||0].name}」`:"";
-  return `<div class="titleScreen">${HERO_SVG}<h1>魔王CEOの<br>最強カンパニー</h1><p class="titleTagline">一匹の魔物から、次の時代の魔王へ。<br>ダンジョンを経営して、人間の魂を集めよう。</p><div class="storyChoices"><button class="titleStart" data-experience="titleStart">${playing?`つづきから<small>${where}</small>`:"はじめる"}</button>${playing?'<button data-experience="titleReset">はじめから</button>':""}</div><p class="hint">倒しすぎず、帰しすぎず。「活かさず殺さず」がもうけのコツ。</p></div>`;
+  return `<div class="titleScene">${titleSceneSVG()}<div class="titleContent"><div class="titleLogo">${TITLE_CROWN}<span class="logoSub">魔王CEOの</span><span class="logoMain">最強カンパニー</span><span class="logoEn">DEMON LORD CEO &middot; DUNGEON COMPANY</span></div><p class="titleTagline">一匹の魔物から、次の時代の魔王へ。<br>ダンジョンを経営して、人間の魂を集めよう。</p><div class="titleMenu"><button class="titleStart" data-experience="titleStart">${playing?`つづきから<small>${where}</small>`:"はじめる"}</button>${playing?'<button class="titleSub" data-experience="titleReset">はじめから</button>':""}</div><p class="titleHint">倒しすぎず、帰しすぎず。「活かさず殺さず」がもうけのコツ。</p></div></div>`;
 }
 function prologueHTML() {
   const page=PROLOGUE[prologuePage],last=prologuePage===PROLOGUE.length-1;
