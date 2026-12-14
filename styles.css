@@ -721,3 +721,8 @@ path.coast {
   line-height: 1.35;
 }
 
+
+/* 地図の絵（art/map_*.png）。えらぶ所は見えない四角 artHit */
+.mapSprite, .roseArt { pointer-events: none; }
+.city rect.artHit, .mineGroup rect.artHit { fill: transparent; stroke: none; pointer-events: all; }
+.city rect.artHit { transform: none; }

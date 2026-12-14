@@ -926,6 +926,12 @@ function cubicAt(p0, p1, p2, p3, t) {
 }
 function renderMidgard(at) {
   // 古い地図の銅版画のように：くすんだ色の面に、細いインクの線と影の斜線
+  if (MAP_ART.has("map_serpent")) {
+    const g = svgEl("g", { class: "midgard art" }), body = svgEl("g", { class: "serpentBob" });
+    body.appendChild(mapSprite("map_serpent", at.x - 20, screenY(at.y) + 6, 270, 135));
+    g.appendChild(body);
+    return g;
+  }
   const g = svgEl("g", { class: "midgard", transform: `translate(${at.x} ${screenY(at.y)}) scale(0.9)` });
   const body = svgEl("g", { class: "serpentBob" });
   const f = (n) => n.toFixed(1);
@@ -990,6 +996,13 @@ function renderCompassRose() {
   }
   layer.appendChild(lines);
   const rose = svgEl("g", { class: "compassRose", transform: `translate(${x} ${y})` });
+  if (MAP_ART.has("map_compass")) {
+    // 絵の方位の星を地面に寝かせて（地面のつぶしにまかせる）、外に細い輪を1本
+    rose.appendChild(svgEl("circle", { class: "roseRing", r: R }));
+    rose.appendChild(svgEl("image", { class: "roseArt", href: "art/map_compass.png", x: -R, y: -R, width: R * 2, height: R * 2 }));
+    layer.appendChild(rose);
+    return layer;
+  }
   rose.appendChild(svgEl("circle", { class: "roseRing", r: R }));
   rose.appendChild(svgEl("circle", { class: "roseRing inner", r: R - 7 }));
   rose.appendChild(svgEl("circle", { class: "roseRing inner", r: R * 0.42 }));
@@ -1074,12 +1087,27 @@ function renderLabels(layer) {
 
 // 地形のしるし。upright=false は地面に寝ているもの（湿地・海辺。縦をつぶした地面の中で描く）、
 // upright=true は立っているもの（山・木。ななめの位置に立てて、奥から手前の順に描く）
+// 地図の絵（art/map_*.png）。足もとが絵の下のはしの真ん中。size は地図の上の大きさ（正方形）
+const MAP_ART = new Set(["map_mountain1", "map_mountain2", "map_mountain3", "map_tree1", "map_tree2", "map_tree3", "map_town", "map_capital", "map_cave", "map_tower", "map_ruin_dungeon", "map_ruin", "map_mine", "map_ore", "map_mana", "map_serpent", "map_compass"]);
+function mapSprite(name, x, foot, w, h = w, klass = "mapSprite") {
+  // 絵の下に少し透明なすきまがあるので、その分だけ下げる
+  return svgEl("image", { class: klass, href: `art/${name}.png`, x: (x - w / 2).toFixed(1), y: (foot - h * 0.985).toFixed(1), width: w.toFixed(1), height: h.toFixed(1), preserveAspectRatio: "xMidYMax meet" });
+}
+// 同じ場所ならいつも同じ形（地図を作り直しても変わらない）
+function markPick(mark, n) { return Math.abs(Math.round(mark.x * 7 + mark.y * 13)) % n; }
+function mountainArt(mark) { return mark.scale >= 1.45 ? "map_mountain1" : ["map_mountain1", "map_mountain2", "map_mountain3", "map_mountain2"][markPick(mark, 4)]; }
+function treeArt(mark) { return ["map_tree1", "map_tree1", "map_tree2", "map_tree1", "map_tree2", "map_tree3"][markPick(mark, 6)]; }
+
 function renderTerrainLayer(upright) {
   const layer = svgEl("g", { class: upright ? "terrainLayer standing" : "terrainLayer" });
   const marks = state.map.terrainMarks.filter((m) => (m.terrain === "mountain" || m.terrain === "forest") === upright);
   [...marks].sort((a, b) => a.y - b.y).forEach((mark) => {
     const x = mark.x, k = mark.scale;
-    if (mark.terrain === "mountain") {
+    if (mark.terrain === "mountain" && MAP_ART.has(mountainArt(mark))) {
+      layer.appendChild(mapSprite(mountainArt(mark), x, screenY(mark.y) + 3 * k, 36 * k));
+    } else if (mark.terrain === "forest" && MAP_ART.has(treeArt(mark))) {
+      layer.appendChild(mapSprite(treeArt(mark), x, screenY(mark.y) + 1, 28 * k));
+    } else if (mark.terrain === "mountain") {
       const y = screenY(mark.y), w = 15 * k, h = 24 * k, g = svgEl("g", { class: "mountain3d" });
       g.appendChild(svgEl("ellipse", { class: "spriteShadow", cx: x + 4 * k, cy: y + 2, rx: w * 1.05, ry: w * 0.32 }));
       g.appendChild(svgEl("path", { class: "mountainLit", d: `M${x - w} ${y} L${x} ${y - h} L${x + 2 * k} ${y} Z` }));
@@ -1106,6 +1134,13 @@ function renderTerrainLayer(upright) {
 function renderCity(city) {
   const x = city.x, y = screenY(city.y), w = city.capital ? 15 : 12;
   const g = svgEl("g", { class: `city ${city.capital ? "capital" : ""}`, "data-kind": "city", "data-id": city.id });
+  const art = city.capital ? "map_capital" : "map_town";
+  if (MAP_ART.has(art)) {
+    // えらぶ所は今までと同じ大きさの見えない四角
+    g.appendChild(svgEl("rect", { class: "artHit", x: x - w / 2 - 4, y: y - w, width: w + 8, height: w, rx: 1 }));
+    g.appendChild(mapSprite(art, x, y + 4, city.capital ? 78 : 58));
+    return g;
+  }
   g.appendChild(svgEl("ellipse", { class: "spriteShadow", cx: x + 3, cy: y + 2, rx: w + 5, ry: 5 }));
   g.appendChild(svgEl("rect", { x: x - w / 2 - 4, y: y - w, width: w + 8, height: w, rx: 1 }));
   g.appendChild(svgEl("path", { class: "cityRoof", d: `M${x - w / 2 - 7} ${y - w} L${x} ${y - w * 1.9} L${x + w / 2 + 7} ${y - w} Z` }));
@@ -1114,6 +1149,8 @@ function renderCity(city) {
 }
 
 function renderResource(resource) {
+  const art = resource.type === "ore" ? "map_ore" : "map_mana";
+  if (MAP_ART.has(art)) { const g = svgEl("g", { class: `resourceIcon ${resource.type}` }); g.appendChild(mapSprite(art, resource.x, screenY(resource.y) + 3, 36)); return g; }
   const g = svgEl("g", { class: `resourceIcon ${resource.type}`, transform: `translate(${resource.x} ${screenY(resource.y) - 9})` });
   g.appendChild(svgEl("ellipse", { class: "spriteShadow", cx: 2, cy: 10, rx: 10, ry: 3.5 }));
   if (resource.type === "ore") {
@@ -1134,6 +1171,8 @@ function renderDungeon(dungeon) {
   const x = dungeon.x, ground = screenY(dungeon.y), y = ground - 15;
   g.appendChild(svgEl("circle", { class: "dungeonHit", cx: x, cy: y, r: 42 }));
   g.appendChild(svgEl("ellipse", { class: "dungeonHalo", cx: x, cy: ground, rx: 30, ry: 30 * TILT }));
+  const art = { cave: "map_cave", tower: "map_tower", ruin: "map_ruin_dungeon" }[dungeon.kind];
+  if (MAP_ART.has(art)) { g.appendChild(mapSprite(art, x, ground + 5, dungeon.kind === "tower" ? 84 : 72)); return g; }
   g.appendChild(svgEl("ellipse", { class: "spriteShadow", cx: x + 5, cy: ground + 1, rx: 24, ry: 7 }));
   if (dungeon.kind === "tower") g.appendChild(svgEl("path", { class: "cave towerBody", d: towerPath(x, y) }));
   else if (dungeon.kind === "ruin") g.appendChild(svgEl("path", { class: "cave ruinBody", d: ruinPath(x, y) }));
@@ -1144,6 +1183,7 @@ function renderDungeon(dungeon) {
 // まだ使っていない廃墟（灰色）。建設で「廃墟を使う」をえらぶと、ここを直してダンジョンにできる
 function renderRuin(ruin) {
   const g = svgEl("g", { class: "ruinMark", "data-ruin": ruin.id }), ground = screenY(ruin.y);
+  if (MAP_ART.has("map_ruin")) { g.appendChild(mapSprite("map_ruin", ruin.x, ground + 5, 64)); return g; }
   g.appendChild(svgEl("ellipse", { class: "spriteShadow", cx: ruin.x + 5, cy: ground + 1, rx: 24, ry: 7 }));
   g.appendChild(svgEl("path", { d: ruinPath(ruin.x, ground - 14) }));
   return g;
@@ -1152,6 +1192,11 @@ function renderRuin(ruin) {
 // 素材の工場：小屋と、上の三角の屋根（rect が工場をえらぶ所）
 function renderMine(mine) {
   const x = mine.x, y = screenY(mine.y), g = svgEl("g", { class: "mineGroup" });
+  if (MAP_ART.has("map_mine")) {
+    g.appendChild(mapSprite("map_mine", x, y + 4, 48));
+    g.appendChild(svgEl("rect", { class: "mineMark artHit", "data-kind": "mine", "data-id": mine.id, x: x - 16, y: y - 30, width: 32, height: 30 }));
+    return g;
+  }
   g.appendChild(svgEl("ellipse", { class: "spriteShadow", cx: x + 3, cy: y + 1, rx: 15, ry: 4.5 }));
   g.appendChild(svgEl("rect", { class: "mineMark", "data-kind": "mine", "data-id": mine.id, x: x - 10, y: y - 16, width: 20, height: 16, rx: 2 }));
   g.appendChild(svgEl("path", { class: "mineRoof", d: `M${x - 13} ${y - 16} L${x} ${y - 25} L${x + 13} ${y - 16} Z` }));

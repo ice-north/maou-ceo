@@ -27,7 +27,7 @@
     const lairs=map.rooms.filter(r=>r.kind==="lair"||r.kind==="guard").map(r=>r.id),halls=map.rooms.filter(r=>["path","room","torch"].includes(r.kind)).map(r=>r.id);
     const homes=lairs.length?lairs:halls.length?halls:[map.boss>=0?map.boss:0];
     const monsters=kinds.slice(0,repM).map((key,i)=>({id:`m${i}`,key,room:homes[i%homes.length],fallAt:null}));
-    const boss=input.bossName&&map.boss>=0?{name:input.bossName,level:input.bossLevel||1,room:map.boss}:null;
+    const boss=input.bossName&&map.boss>=0?{name:input.bossName,level:input.bossLevel||1,race:input.bossRace||"",room:map.boss}:null;
     let fallBudget=input.actual?.visitors?scaled(totalMonsters,Math.min(totalMonsters,input.monsterLoss|0),repM):0;
     const adventurers=(input.walk||[]).map((w,i)=>{
       // 同じマスでの「歩く」と「戦う」などは1つの滞在にまとめる
@@ -64,7 +64,7 @@
     }
     const duration=Math.max(4,...adventurers.map(a=>a.end))+1.2;
     const count=k=>adventurers.filter(a=>a.reason===k).length;
-    return{map,monsters,boss,adventurers,duration,
+    return{map,kind:input.kind||"cave",monsters,boss,adventurers,duration,
       counts:{adventurers:adventurers.length,defeated:count("defeated"),escaped:adventurers.length-count("defeated"),looters:adventurers.filter(a=>a.loot).length,monsters:repM,monstersFallen:monsters.filter(m=>m.fallAt!==null).length,satisfied:count("satisfied"),pinch:count("pinch"),stressed:count("stressed"),bored:count("bored")},
       actual:input.actual||{visitors:0,souls:0,escaped:0,treasureTaken:0,monsterLoss:0}};
   }

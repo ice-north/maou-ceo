@@ -323,7 +323,31 @@ function roomsReach(g) {
 }
 
 // マスの中の小さな絵（canvas）。小さく縮めたときは色だけ
+// 方眼紙の絵（art/room_*.png）。床・壁・岩はつなげてしきつめる（2マスで絵1枚）。置く物はマスの上に1枚
+const ROOM_SPRITES = { entrance: "room_entrance", torch: "room_torch", lair: "room_lair", guard: "room_guard", trap: "room_trap", pit: "room_pit", spring: "room_spring", secret: "room_secret", key: "room_key", door: "room_door", bench: "room_bench", decor: "room_decor", sign: "room_sign", boss: "room_boss", treasure: "room_chest" };
+const ROOM_TILES = { cave: { floor: "room_floor_cave", wall: "room_wall_cave" }, tower: { floor: "room_floor_tower", wall: "room_wall_tower" }, ruin: { floor: "room_floor_ruin", wall: "room_wall_ruin" } };
+function roomPattern(ctx, name, z) {
+  const img = artImage(name);
+  if (!img) return null;
+  const pattern = ctx.createPattern(img, "repeat");
+  pattern.setTransform(new DOMMatrix().scale((2 * z) / img.naturalWidth));
+  return pattern;
+}
+function roomArtSet(ctx, kind, z) {
+  const tiles = ROOM_TILES[kind] || ROOM_TILES.cave;
+  return { floor: roomPattern(ctx, tiles.floor, z), wall: roomPattern(ctx, tiles.wall, z), rock: roomPattern(ctx, "room_rock_cave", z) };
+}
+// 絵を読み終えたら方眼紙を描き直す（1回にまとめる）
+let roomsArtRedraw = false;
+artImageListeners.push((name) => {
+  if (!/^room_/.test(name) || roomsArtRedraw || typeof requestAnimationFrame === "undefined") return;
+  roomsArtRedraw = true;
+  requestAnimationFrame(() => { roomsArtRedraw = false; if (roomsEditor) drawRoomsCanvas(); });
+});
+
 function drawRoomGlyph(ctx, part, x, y, z) {
+  const sprite = ROOM_SPRITES[part] && artImage(ROOM_SPRITES[part]);
+  if (sprite) { ctx.drawImage(sprite, x, y, z, z); return; }
   const cx = x + z / 2, cy = y + z / 2, s = z * 0.32;
   ctx.lineWidth = Math.max(1, z / 12);
   if (part === "torch") { ctx.fillStyle = "#6b4a22"; ctx.fillRect(cx - s * 0.15, cy, s * 0.3, s); ctx.fillStyle = "#ffcf6b"; ctx.beginPath(); ctx.arc(cx, cy - s * 0.2, s * 0.5, 0, 7); ctx.fill(); }
@@ -346,7 +370,7 @@ function drawRoomGlyph(ctx, part, x, y, z) {
 function drawRoomsCanvas() {
   const d = roomsDungeon(), canvas = typeof document !== "undefined" && document.getElementById("roomCanvas");
   if (!d || !canvas) return;
-  const N = CompanyCore.GRID_W, area = CompanyCore.roomArea(d), z = ROOM_ZOOMS[roomsEditor.zoom], dpr = Math.min(2, window.devicePixelRatio || 1);
+  const N = CompanyCore.GRID_W, area = CompanyCore.roomArea(d), z = ROOM_ZOOMS[roomsEditor.zoom], dpr = Math.min(3, (window.devicePixelRatio || 1) * stageScale());
   const w = area.cols * z, h = area.rows * z;
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); canvas.style.width = `${w}px`; canvas.style.height = `${h}px`; }
   const ctx = canvas.getContext("2d");
@@ -355,8 +379,10 @@ function drawRoomsCanvas() {
   // 魔物が行ける所（抜け道もふくむ）。抜け道の先の巣や見張りは「つながっていない」の赤にしない
   const monsterReach = new Uint8Array(g.length);
   { const start = CompanyCore.entranceOf(g); if (start >= 0) { const q = [start]; monsterReach[start] = 1; for (let k = 0; k < q.length; k++) { const i = q[k], x = i % N; for (const n of [x > 0 ? i - 1 : -1, x < N - 1 ? i + 1 : -1, i - N, i + N]) if (n >= 0 && n < g.length && g[n] && !monsterReach[n]) { monsterReach[n] = 1; q.push(n); } } } }
-  // 岩と方眼の線（10マスごとに少し太く）
-  ctx.fillStyle = "#0b0908"; ctx.fillRect(0, 0, w, h);
+  // 岩と方眼の線（10マスごとに少し太く）。大きく見ているときは壁・床・岩を絵でしきつめる
+  const art = z >= 10 ? roomArtSet(ctx, d.kind, z) : {}, wallFill = art.wall || "#0b0908", wallShade = `rgba(6,4,4,${d.kind === "tower" ? 0.66 : 0.5})`;
+  ctx.fillStyle = wallFill; ctx.fillRect(0, 0, w, h);
+  if (art.wall) { ctx.fillStyle = wallShade; ctx.fillRect(0, 0, w, h); }
   ctx.lineWidth = 1;
   for (const [step, color] of [[1, z >= 10 ? "rgba(255,240,220,.07)" : null], [10, "rgba(255,240,220,.16)"]]) {
     if (!color) continue;
@@ -368,6 +394,7 @@ function drawRoomsCanvas() {
   // 洞くつのかたい岩（掘れない）は灰色のごつごつで見せる
   for (const i of d.rocks) {
     const x = (i % N) * z, y = Math.floor(i / N) * z;
+    if (art.rock) { ctx.fillStyle = art.rock; ctx.fillRect(x, y, z, z); continue; }
     ctx.fillStyle = "#5d5650"; ctx.fillRect(x, y, z, z);
     ctx.fillStyle = "#857c73"; ctx.fillRect(x + z * 0.15, y + z * 0.15, z * 0.45, z * 0.35);
     ctx.fillStyle = "#3b3631"; ctx.fillRect(x + z * 0.5, y + z * 0.6, z * 0.4, z * 0.3);
@@ -379,25 +406,36 @@ function drawRoomsCanvas() {
     const part = g[i];
     if (!part || i % N >= area.cols || Math.floor(i / N) >= area.rows) continue;
     const x = (i % N) * z, y = Math.floor(i / N) * z;
-    ctx.fillStyle = ROOM_COLORS[part]; ctx.fillRect(x, y, z, z);
+    ctx.fillStyle = art.floor && part !== "secret" ? art.floor : part === "secret" && art.wall ? art.wall : ROOM_COLORS[part]; ctx.fillRect(x, y, z, z);
     if (part === "path" || part === "sign") {
-      // 通路は細く見せる（となりに床がない側を岩の色でふさぐ）
-      const col = i % N; ctx.fillStyle = "#0b0908";
+      // 通路は細く見せる（となりに床がない側を壁でふさぐ）
+      const col = i % N; ctx.fillStyle = wallFill;
       if (i < N || !CompanyCore.walkable(g[i - N])) ctx.fillRect(x, y, z, pad);
       if (i >= g.length - N || !CompanyCore.walkable(g[i + N])) ctx.fillRect(x, y + z - pad, z, pad);
       if (col === 0 || !CompanyCore.walkable(g[i - 1])) ctx.fillRect(x, y, pad, z);
       if (col === N - 1 || !CompanyCore.walkable(g[i + 1])) ctx.fillRect(x + z - pad, y, pad, z);
       ctx.fillRect(x, y, pad, pad); ctx.fillRect(x + z - pad, y, pad, pad); ctx.fillRect(x, y + z - pad, pad, pad); ctx.fillRect(x + z - pad, y + z - pad, pad, pad);
     }
+    // 絵のときは、床と壁のさかいに細い影の線（床が壁から一段低く見える）
+    if (art.floor && part !== "path" && part !== "sign" && part !== "secret") {
+      const col = i % N, lw = Math.max(1, z / 12); ctx.fillStyle = "rgba(0,0,0,.55)";
+      if (i < N || !CompanyCore.walkable(g[i - N])) ctx.fillRect(x, y, z, lw * 1.6);
+      if (col === 0 || !CompanyCore.walkable(g[i - 1])) ctx.fillRect(x, y, lw, z);
+      if (col === N - 1 || !CompanyCore.walkable(g[i + 1])) ctx.fillRect(x + z - lw, y, lw, z);
+      if (i >= g.length - N || !CompanyCore.walkable(g[i + N])) ctx.fillRect(x, y + z - lw, z, lw);
+    }
     if (part === "tunnel") {
       // 魔物の抜け道：岩の中の細い紫のすじ（冒険者には壁）
-      ctx.fillStyle = "#0b0908"; ctx.fillRect(x, y, z, z);
-      ctx.fillStyle = "#3a2550"; const t = Math.max(1, z * 0.3), col = i % N;
+      ctx.fillStyle = wallFill; ctx.fillRect(x, y, z, z);
+      if (art.wall) { ctx.fillStyle = wallShade; ctx.fillRect(x, y, z, z); }
+      ctx.fillStyle = art.wall ? "#9a5ce0" : "#3a2550"; const t = Math.max(1, z * (art.wall ? 0.16 : 0.3)), col = i % N;
+      if (art.wall) { ctx.shadowColor = "#b070ff"; ctx.shadowBlur = z * 0.5; }
       ctx.fillRect(x + (z - t) / 2, y + (z - t) / 2, t, t);
       if (col > 0 && g[i - 1] === "tunnel") ctx.fillRect(x, y + (z - t) / 2, z / 2, t);
       if (col < N - 1 && g[i + 1] === "tunnel") ctx.fillRect(x + z / 2, y + (z - t) / 2, z / 2, t);
       if (i >= N && g[i - N] === "tunnel") ctx.fillRect(x + (z - t) / 2, y, t, z / 2);
       if (i < g.length - N && g[i + N] === "tunnel") ctx.fillRect(x + (z - t) / 2, y + z / 2, t, z / 2);
+      ctx.shadowBlur = 0;
       continue;
     }
     if (z >= 10) drawRoomGlyph(ctx, part, x, y, z);

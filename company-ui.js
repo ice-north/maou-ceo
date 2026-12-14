@@ -1,5 +1,19 @@
 "use strict";
 
+// art フォルダの絵を canvas に描くための読みこみ（読み終わったら artImageListeners を呼ぶ。まだなら null）
+const ART_IMAGE_CACHE = {}, artImageListeners = [];
+function artImage(name) {
+  if (typeof Image === "undefined") return null;
+  let img = ART_IMAGE_CACHE[name];
+  if (!img) {
+    img = new Image();
+    img.onload = () => artImageListeners.forEach((listener) => listener(name));
+    img.src = `art/${name}.png`;
+    ART_IMAGE_CACHE[name] = img;
+  }
+  return img.complete && img.naturalWidth ? img : null;
+}
+
 // 画面は16:9の固定。舞台（body）は1280×720で、ウィンドウに合わせて拡大・縮小する（1920×1080では1.5倍）
 const STAGE_W = 1280, STAGE_H = 720;
 // 舞台の倍率（マウスの位置を舞台の座標になおすときに割る）
