@@ -388,8 +388,29 @@ const BANK_COLORS = {
   ruin: { slope: "#5a5248", top: "#857a6a", dark: "#26221e" },
   tower: { slope: "#3c3646", top: "#625a70", dark: "#1e1a24" },
 };
+// 盛り土の9スライス画像 art/room_bank_<作り方>.png（縦4段×横3列の同じ大きさの正方形。上の3段が9スライス＝
+// 床を壁でかこんだときの 左上・上・右上／左・まん中・右／左下・下・右下、4段目の左が へこんだ角（4すみに小さな盛り土）。
+// まん中と4段目の右2つは使わないので すきとおったままでよい）。1マスを4つに分け、たて・よこ・ななめの
+// 3マスで それぞれの4分の1をえらぶ（RPGの自動タイルの形）ので、どんな形の部屋でもつなぎ目が合う。画像がなければ下の描き方
+function drawBankSlices(ctx, img, x, y, z, open, narrow) {
+  const pw = img.naturalWidth / 3, ph = img.naturalHeight / 4, pad = narrow ? Math.max(1, z * 0.22) : 0, cx = x + z / 2, cy = y + z / 2;
+  for (const [sx, sy, v, h, dg] of [[-1, -1, "up", "left", "ul"], [1, -1, "up", "right", "ur"], [-1, 1, "down", "left", "dl"], [1, 1, "down", "right", "dr"]]) {
+    const V = !open[v], H = !open[h];
+    let col, row;
+    if (V && H) { col = sx < 0 ? 0 : 2; row = sy < 0 ? 0 : 2; }
+    else if (V) { col = 1; row = sy < 0 ? 0 : 2; }
+    else if (H) { col = sx < 0 ? 0 : 2; row = 1; }
+    else if (narrow || !open[dg]) { col = 0; row = 3; } // 細い通路は角の柱がいつも壁
+    else continue;
+    const x0 = sx < 0 ? x + (H ? pad : 0) : cx, x1 = sx < 0 ? cx : x + z - (H ? pad : 0);
+    const y0 = sy < 0 ? y + (V ? pad : 0) : cy, y1 = sy < 0 ? cy : y + z - (V ? pad : 0);
+    ctx.drawImage(img, col * pw + (sx < 0 ? 0 : pw / 2), row * ph + (sy < 0 ? 0 : ph / 2), pw / 2, ph / 2, x0, y0, x1 - x0, y1 - y0);
+  }
+}
 function bankNoise(t) { return 0.55 * Math.sin(t * 2.3) + 0.3 * Math.sin(t * 5.1 + 1.1) + 0.15 * Math.sin(t * 11.3 + 2.3); }
 function drawEarthBank(ctx, kind, x, y, z, open, narrow) {
+  const sheet = typeof artImage === "function" ? artImage(`room_bank_${BANK_COLORS[kind] ? kind : "cave"}`) : null;
+  if (sheet) { drawBankSlices(ctx, sheet, x, y, z, open, narrow); return; }
   const c = BANK_COLORS[kind] || BANK_COLORS.cave, smooth = kind === "tower", pad = narrow ? Math.max(1, z * 0.22) : 0;
   const b = narrow ? z * 0.15 : z * 0.34, steps = Math.max(4, Math.round(z / 2.5));
   const cx = x + z / 2, cy = y + z / 2, half = z / 2;

@@ -325,3 +325,10 @@ function renderTalk() {
   layer.innerHTML = `<div class="talkPanel side-${speaker.side}${talkLine ? "" : " enter"}" data-talk="next"><div class="talkActor left">${speaker.side === "left" ? art : ""}</div>
     <div class="talkText"><b>${speaker.name}</b><p class="fadeText">${fadeTextHTML(line.text)}</p><div class="talkNav"><button data-talk="skip" class="talkSkip">とじる</button><button data-talk="next" class="talkNext">${talkLine >= talk.lines.length - 1 ? "わかった" : "つぎへ"}</button></div></div><div class="talkActor right">${speaker.side === "right" ? art : ""}</div></div>`;
 }
+
+// 9スライスの会話の枠（art/frame_talk.png）。読めたら html に .nineFrame をつける（なければ story.css の いまの枠）
+if (typeof document !== "undefined" && typeof Image !== "undefined") {
+  const nineFrame = new Image();
+  nineFrame.onload = () => document.documentElement.classList.add("nineFrame");
+  nineFrame.src = "art/frame_talk.png";
+}
