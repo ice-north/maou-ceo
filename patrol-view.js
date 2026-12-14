@@ -60,9 +60,9 @@ function patrolPosition(a,t,rects){
   return null;
 }
 
-// 絵があれば絵で描く（足もとを y に合わせる）。なければ下の手描きにもどる
+// 冒険者・魔物・ボスはファミコン風のドット絵（PixelSprites）で描く（足もとを y に合わせる）。なければ下の手描きにもどる
 const PATROL_BOSS_ART={"大スライム":"unit_boss_slime","ゴブリン":"unit_boss_goblin","鬼族":"unit_boss_oni","死霊族":"unit_boss_undead","竜族":"unit_boss_dragon"},PATROL_ADV_ART={treasure:"unit_adv_treasure",fighter:"unit_adv_warrior",explorer:"unit_adv_explorer"};
-function patrolSprite(ctx,name,x,y,size){const img=typeof artImage==="function"&&name?artImage(name):null;if(!img)return false;ctx.fillStyle="rgba(0,0,0,.45)";ctx.beginPath();ctx.ellipse(x,y+size*0.1,size*0.36,size*0.11,0,0,7);ctx.fill();ctx.drawImage(img,x-size/2,y-size*0.82,size,size);return true;}
+function patrolSprite(ctx,name,x,y,size){const id=name&&name.replace(/^unit_/,"");if(!id||typeof PixelSprites==="undefined"||!PixelSprites.IDS.includes(id))return false;ctx.fillStyle="rgba(0,0,0,.45)";ctx.beginPath();ctx.ellipse(x,y+size*0.12,size*0.32,size*0.1,0,0,7);ctx.fill();return PixelSprites.draw(ctx,id,"down",Math.floor((patrolSession?.time||0)*4+x)%2,x,y+size*0.15,size);}
 function drawMonster(ctx,key,x,y,s,t,hp){
   const id=key.split(":lv")[0];
   if(patrolSprite(ctx,PATROL_COLORS[id]?`unit_${id}`:"",x,y+s*0.5+Math.sin(t*4+x)*s*0.08,s*3.8)){if(hp!==undefined)drawHp(ctx,x,y-s*1.7,s*2,hp);return;}

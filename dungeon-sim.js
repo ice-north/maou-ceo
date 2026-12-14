@@ -275,5 +275,40 @@
     for(const a of result.adventurers){const seen=new Set();for(const st of a.steps)seen.add(st.cell);for(const c of a.back)seen.add(c);seen.forEach(c=>pass[c]++);ends.push({cell:a.steps[a.steps.length-1].cell,outcome:a.outcome});}
     return{pass,ends,max:pass.reduce((m,v)=>v>m?v:m,0)};
   }
-  return{run,mood,sample,validWalk,flow,teamLinks,ALLY_RANGE,TYPES,TYPE_IDS,SPRING_HEAL,OUTCOMES,LABELS,EVENTS,PINCH,hashText,W,H};
+  // ためしに営業したあとの「見つかった課題」：つまずいた人が多いマスを、多い順に最大 max こ。
+  //   kind：defeated（倒れすぎ。倒れる人が55%をこえたときだけ）・stressed（ストレスで帰った）・bored（ものたりなくて帰った）
+  //         deadEnd（行き止まりでがっかり）・trap（ワナ・落とし穴にかかった）・bossDown（ボスがたおされた）・unseen（だれも来なかったマス）
+  //   by：倒れた相手（lair・guard・ambush・surprise・trap・pit・boss・mimic）
+  function issues(result,rooms,max=4){
+    const list=result.adventurers,n=list.length;if(!n)return[];
+    const min=Math.max(2,Math.ceil(n*0.08)),tally=new Map();
+    const add=(kind,cell,by)=>{const key=`${kind}|${cell}`,v=tally.get(key)||{kind,cell,count:0,by:{}};v.count++;if(by)v.by[by]=(v.by[by]||0)+1;tally.set(key,v);};
+    const kill=result.counts.defeated/n;
+    for(const a of list){
+      const last=a.steps[a.steps.length-1];
+      if(a.outcome==="defeated"&&kill>0.55)add("defeated",last.cell,last.opponent||last.event);
+      if(a.outcome==="stressed")add("stressed",last.cell);
+      if(a.outcome==="bored")add("bored",last.cell);
+      const once=new Set();
+      for(const st of a.steps){
+        const key=st.event==="deadEnd"?"deadEnd":st.event==="trap"||st.event==="pit"||(st.event==="fall"&&(st.opponent==="trap"||st.opponent==="pit"))?"trap":st.event==="win"&&st.opponent==="boss"&&result.bossDown?"bossDown":null;
+        if(key&&!once.has(key+st.cell)){once.add(key+st.cell);add(key,st.cell);}
+      }
+    }
+    const found=[...tally.values()].filter(v=>v.kind==="bossDown"||v.count>=min);
+    // だれも来なかったマス（道・部屋）。4マス以上あれば、いちばん入口から遠い所に1つ
+    const pass=flow(result).pass,start=rooms.indexOf("entrance");
+    if(start>=0){
+      const dist=new Int16Array(CELLS).fill(-1),q=[start];dist[start]=0;
+      for(let k=0;k<q.length;k++){const i=q[k],x=i%W;for(const m of [x>0?i-1:-1,x<W-1?i+1:-1,i-W,i+W])if(m>=0&&m<CELLS&&rooms[m]&&rooms[m]!=="tunnel"&&dist[m]<0){dist[m]=dist[i]+1;q.push(m);}}
+      // ボスのまわり（3歩以内）は、来る人が少ないのがふつうなので数えない
+      const nearBoss=new Uint8Array(CELLS),boss=rooms.indexOf("boss");
+      if(boss>=0){const bd=new Int8Array(CELLS).fill(-1),bq=[boss];bd[boss]=0;nearBoss[boss]=1;for(let k=0;k<bq.length;k++){const i=bq[k],x=i%W;if(bd[i]>=3)continue;for(const m of [x>0?i-1:-1,x<W-1?i+1:-1,i-W,i+W])if(m>=0&&m<CELLS&&rooms[m]&&rooms[m]!=="tunnel"&&bd[m]<0){bd[m]=bd[i]+1;nearBoss[m]=1;bq.push(m);}}}
+      const unseen=[];for(let i=0;i<CELLS;i++)if(dist[i]>0&&!pass[i]&&rooms[i]!=="secret"&&!nearBoss[i])unseen.push(i);
+      if(unseen.length>=4){const far=unseen.reduce((a,b)=>dist[b]>dist[a]?b:a);found.push({kind:"unseen",cell:far,count:unseen.length,by:{}});}
+    }
+    const weight={bossDown:6,defeated:1.3,stressed:1.3,bored:1,deadEnd:0.7,trap:0.5,unseen:0.15};
+    return found.sort((a,b)=>b.count*weight[b.kind]-a.count*weight[a.kind]).slice(0,max).map(v=>({kind:v.kind,cell:v.cell,count:v.count,visitors:n,by:Object.entries(v.by).sort((a,b)=>b[1]-a[1])[0]?.[0]||null}));
+  }
+  return{run,mood,sample,validWalk,flow,teamLinks,issues,ALLY_RANGE,TYPES,TYPE_IDS,SPRING_HEAL,OUTCOMES,LABELS,EVENTS,PINCH,hashText,W,H};
 });

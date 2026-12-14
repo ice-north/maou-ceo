@@ -45,6 +45,8 @@ function roomsCommit(d, before) {
   roomsEditor.history.push({ rooms: before.rooms, spent: Math.max(0, before.material - state.material), summary: before.summary });
   if (roomsEditor.history.length > ROOM_HISTORY) roomsEditor.history.shift();
   roomsEditor.compare = before.summary;
+  if (roomsEditor.issues) roomsEditor.issues.stale = true;
+  roomsEditor.focus = -1;
 }
 function roomsUndo(d) {
   const last = roomsEditor.history.pop();
@@ -52,7 +54,7 @@ function roomsUndo(d) {
   const result = CompanyCore.undoRooms(state, d.id, last.rooms, last.spent);
   addLog(result.message);
   if (!result.ok) { roomsEditor.history = []; roomsEditor.compare = null; }
-  else { playSound("pop"); roomsEditor.compare = roomsEditor.history.length ? roomsEditor.history[roomsEditor.history.length - 1].summary : null; }
+  else { playSound("pop"); if (roomsEditor.issues) roomsEditor.issues.stale = true; roomsEditor.compare = roomsEditor.history.length ? roomsEditor.history[roomsEditor.history.length - 1].summary : null; }
   render();
 }
 // さっき（ひとつ前の形）とくらべて、よくなった・悪くなったを矢印で見せる
@@ -144,6 +146,7 @@ function roomsPointerDown(e) {
   e.target.focus({ preventScroll: true });
   e.target.setPointerCapture?.(e.pointerId);
   roomsEditor.keyboard = false;
+  if (roomsEditor.trial && roomsEditor.tool !== "move") { roomsTrialStop(true); return; }
   if (roomsEditor.tool === "move") { roomsPaint = { pan: true, x: e.clientX, y: e.clientY }; return; }
   if (roomsLocked()) return;
   const index = roomsCellAt(e);
@@ -226,7 +229,7 @@ function openRoomsEditor(id) {
     }, true);
   }
   const entrance = Math.max(0, CompanyCore.entranceOf(d.rooms));
-  roomsEditor = { id, tool: CompanyCore.entranceOf(d.rooms) < 0 ? "entrance" : roomsEditor?.tool ?? "path", zoom: 2, fitZoom: true, flow: roomsEditor?.flow ?? false, comfort: roomsEditor?.comfort ?? false, cursor: entrance, keyboard: false, history: [], compare: null, pending: null };
+  roomsEditor = { id, tool: CompanyCore.entranceOf(d.rooms) < 0 ? "entrance" : roomsEditor?.tool ?? "path", zoom: 2, fitZoom: true, flow: roomsEditor?.flow ?? false, comfort: roomsEditor?.comfort ?? false, cursor: entrance, keyboard: false, history: [], compare: null, pending: null, trial: null, issues: null, result: null, focus: -1 };
   document.getElementById("roomsBody").dataset.dungeon = "";
   if (state.tutorial) state.tutorial.rooms = true;
   root.hidden = false;
@@ -235,6 +238,7 @@ function openRoomsEditor(id) {
 }
 
 function closeRoomsEditor() {
+  if (roomsEditor?.trial) cancelAnimationFrame(roomsEditor.trial.frame);
   roomsEditor = null; roomsPaint = null;
   const root = document.getElementById("roomsModal");
   if (root) root.hidden = true;
@@ -295,8 +299,16 @@ function roomsClick(e) {
     if (!window.confirm("全部うめて、真っ黒な方眼紙にもどしますか？（使った素材はもどりません）")) return;
     const before = roomsBegin(d), result = CompanyCore.resetRooms(state, d.id); addLog(result.message); if (result.ok) roomsCommit(d, before); render(); roomsCenterOnDug(d); return;
   }
-  if (action === "peek") {
-    openPatrol(`${d.name}の巡回：来月の予想`, patrolInput(d, forecastMonth(d)), "今の形と準備で営業したときの予想です（実際は少し変わります）。");
+  if (action === "trial") { if (CompanyCore.roomStats(d).ok && totalGarrison(d)) roomsTrialStart(d); return; }
+  if (action === "trialStop") { roomsTrialStop(true); return; }
+  if (action === "trialSpeed") { const t = roomsEditor.trial; if (t) { t.speed = t.speed === 1 ? 2 : t.speed === 2 ? 4 : 1; renderRoomsEditor(); } return; }
+  if (action === "issue") {
+    const issue = roomsEditor.issues?.list[Number(e.target.closest("[data-issue]").dataset.issue)];
+    if (!issue) return;
+    const tool = issueText(issue).tool;
+    if (tool && ROOM_TOOLS.some((x) => x.id === tool)) roomsEditor.tool = tool;
+    roomsEditor.focus = issue.cell; roomsEditor.cursor = issue.cell;
+    renderRoomsEditor(); roomsScrollTo(issue.cell, true); return;
   }
 }
 
@@ -310,7 +322,7 @@ function roomsAdvice(d, stats, f) {
   if (f.mood.score < 70 && f.mood.cause === "bored") return { tone: "warn", text: "ものたりない人が多い。魔物の巣を足すか、見る所（部屋）をふやそう。" };
   if (f.mood.score < 70) return { tone: "warn", text: "もう少し。帰り方のバランスを見て直そう。" };
   if (f.sim.bossDown) return { tone: "warn", text: "ボスまで強い冒険者がたどり着いて、ボスが倒されそう。ボスを奥に置くか、魔物をふやそう。倒されると、しばらくお休みです。" };
-  return { tone: "good", text: "ちょうどいい！ 来月の様子を「のぞいてみる」で確かめよう。" };
+  return { tone: "good", text: "ちょうどいい！ 来月の様子を「ためしに営業」で確かめよう。" };
 }
 
 // 入口からつながっているマス
@@ -492,6 +504,19 @@ function drawRoomsCanvas() {
       }
     }
   }
+  // 見つかった課題の札（番号）と、札から飛んだマスの印
+  if (roomsEditor.issues && !roomsEditor.trial) {
+    const r = Math.max(7, z * 0.42);
+    ctx.globalAlpha = roomsEditor.issues.stale ? 0.45 : 1;
+    roomsEditor.issues.list.forEach((issue, k) => {
+      const cx = (issue.cell % N + 0.5) * z, cy = (Math.floor(issue.cell / N) + 0.5) * z - r * 0.6;
+      ctx.fillStyle = "#1a1220"; ctx.fillRect(cx - 1, cy, 2, r * 1.4);
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fillStyle = ISSUE_COLORS[issue.kind]; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = "#1a1220"; ctx.stroke();
+      ctx.fillStyle = "#fff8e8"; ctx.font = `bold ${Math.round(r * 1.2)}px sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(String(k + 1), cx, cy + 1);
+    });
+    ctx.globalAlpha = 1; ctx.textBaseline = "alphabetic";
+  }
+  if (roomsEditor.focus >= 0) { const c = roomsEditor.focus; ctx.strokeStyle = "#f0c75e"; ctx.lineWidth = 3; ctx.setLineDash([4, 3]); ctx.strokeRect((c % N) * z - 3, Math.floor(c / N) * z - 3, z + 6, z + 6); ctx.setLineDash([]); }
   if (roomsEditor.keyboard) {
     const c = roomsEditor.cursor; ctx.strokeStyle = "#fff6e3"; ctx.lineWidth = 2;
     ctx.strokeRect((c % N) * z + 1, Math.floor(c / N) * z + 1, z - 2, z - 2);
@@ -524,7 +549,8 @@ function renderRoomsEditor() {
             <button data-rooms="comfort" aria-pressed="false">${uiIcon("comfort")}いごこち</button>
             <button data-rooms="undo">${uiIcon("undo")}元にもどす</button>
           </div>
-          <div class="roomCanvasWrap"><canvas id="roomCanvas" tabindex="0" aria-label="ダンジョンの方眼紙（矢印でマスを選び、Enterで置く）"></canvas></div>
+          <div class="roomCanvasWrap"><canvas id="roomCanvas" tabindex="0" aria-label="ダンジョンの方眼紙（矢印でマスを選び、Enterで置く）"></canvas><canvas id="roomUnits" aria-hidden="true"></canvas></div>
+          <p class="roomTrialLog" aria-live="polite" hidden></p>
           <p class="roomComfortLegend" hidden><span style="color:#3cc850">■落ちつく</span> <span style="color:#d0a050">■ふつう</span> <span style="color:#fa3c50">■ストレス大</span>　白い点＝広い通路（見通しがよい）　<span style="color:#ffd35a">▲</span>＝死角（不意打ち）</p>
           <p class="roomFlowLegend" hidden>赤いほど人がよく通る道。印は帰った所：<span style="color:${FLOW_COLORS.satisfied}">●満足</span> <span style="color:${FLOW_COLORS.pinch}">●ピンチ</span> <span style="color:${FLOW_COLORS.stressed}">●ストレス</span> <span style="color:${FLOW_COLORS.bored}">●ものたりない</span> <span style="color:${FLOW_COLORS.defeated}">●倒れた</span></p>
         </div>
@@ -571,8 +597,9 @@ function renderRoomsEditor() {
     <ul>${rating.parts.map((p) => `<li title="${p.detail}"><span>${p.label}</span><meter min="0" max="${p.max}" value="${p.points}"></meter><b>${p.points}/${p.max}</b></li>`).join("")}</ul>
     ${rating.tips.length ? `<p class="roomRatingTip">${rating.tips.slice(0, 2).join("。")}。</p>` : `<p class="roomRatingTip">すばらしい形！</p>`}</div>` : "";
   body.querySelector(".roomsSide").innerHTML = `
-    <p class="roomsAdvice ${advice.tone}">${advice.text}</p>
-    <div class="actionRow"><button data-rooms="peek" ${ready ? "" : "disabled"}>${uiIcon("castle")}のぞいてみる</button>${stats.entranceWide ? "" : `<button data-rooms="entrance" ${locked || state.material < CompanyCore.ENTRANCE_COST ? "disabled" : ""}>${uiIcon("door")}入口を広げる 素材${CompanyCore.ENTRANCE_COST}</button>`}${d.kind === "ruin" ? "" : `${Object.entries(CompanyCore.templates).map(([id, t]) => `<button data-rooms="template" data-template="${id}" ${locked || state.material < t.cost ? "disabled" : ""}>${uiIcon("build")}${t.name} 素材${t.cost}</button>`).join("")}<button class="quietAction" data-rooms="reset" ${locked || !d.rooms.some(Boolean) ? "disabled" : ""}>全部うめる</button>`}</div>
+    ${roomsPdcaHTML(d, ready)}
+    ${(roomsEditor.trial || (roomsEditor.issues && !roomsEditor.issues.stale)) && advice.tone === "good" ? "" : `<p class="roomsAdvice ${advice.tone}">${advice.text}</p>`}
+    <div class="actionRow">${stats.entranceWide ? "" : `<button data-rooms="entrance" ${locked || state.material < CompanyCore.ENTRANCE_COST ? "disabled" : ""}>${uiIcon("door")}入口を広げる 素材${CompanyCore.ENTRANCE_COST}</button>`}${d.kind === "ruin" ? "" : `${Object.entries(CompanyCore.templates).map(([id, t]) => `<button data-rooms="template" data-template="${id}" ${locked || state.material < t.cost ? "disabled" : ""}>${uiIcon("build")}${t.name} 素材${t.cost}</button>`).join("")}<button class="quietAction" data-rooms="reset" ${locked || !d.rooms.some(Boolean) ? "disabled" : ""}>全部うめる</button>`}</div>
     ${roomsDeltaHTML(d)}
     ${ratingHTML}
     ${stats.ok ? roomsDangerHTML(d) : ""}
@@ -593,4 +620,182 @@ function renderRoomsEditor() {
   }
   drawRoomsCanvas();
   if (fresh) roomsCenterOnDug(d);
+}
+
+// ── つくる → ためす → みつける → なおす ──
+// 「ためしに営業」：予想の冒険者40人（forecastBattle）から、帰り方の割合を保って TRIAL_WALKERS 人を選び、方眼紙の上をドット絵で歩かせる。
+// 終わると、40人がつまずいたマスに番号の札（DungeonSim.issues）が立ち、右の札を押すとそのマスへ飛んで、直すのに向いたパーツを持つ。
+// 形を変えると札は「前の結果」になり、もう一度ためすようにすすめる。
+const TRIAL_WALKERS = 10;
+const ISSUE_COLORS = { defeated: "#e8503c", stressed: "#b070f0", bored: "#a8b2c4", deadEnd: "#e09a2e", trap: "#d0a050", bossDown: "#f0c75e", unseen: "#6aa8d8" };
+function issueText(issue) {
+  const n = issue.count, of = `${issue.visitors}人中${n}人`;
+  const by = issue.by === "boss" ? "ボス" : issue.by === "trap" || issue.by === "pit" ? "ワナ" : "魔物";
+  switch (issue.kind) {
+    case "defeated": return { title: `${of}が、ここで倒れた（${by}）`, hint: by === "ワナ" ? "倒しすぎ。ワナをへらすか、奥に移そう。" : "倒しすぎ。手前に回復の泉や休けい所を置くか、魔物の巣をへらそう。", tool: "spring" };
+    case "stressed": return { title: `${of}が、ここでストレスで帰った`, hint: "細い道を2マス幅にする・たいまつで明るくする・休けい所やかざりを近くに置こう。", tool: "bench" };
+    case "bored": return { title: `${of}が、ここで「ものたりない」と帰った`, hint: "この先に見どころを。宝箱・魔物の巣・新しい部屋を足そう。", tool: "treasure" };
+    case "deadEnd": return { title: `${of}が、行き止まりでがっかり`, hint: "道しるべを置くか、ぐるっと回れる道につなげよう。", tool: "sign" };
+    case "trap": return { title: `${of}が、ワナにかかった`, hint: "ワナはドキドキするけど、多いとストレス。ちょうどよい数に。", tool: null };
+    case "bossDown": return { title: `ボスがたおされた（${n}人に負けた）`, hint: "ボスの近くに魔物の巣や見張りを置くと、ボス戦に助けに来ます。", tool: "guard" };
+    default: return { title: `${n}マスに、だれも来なかった`, hint: "入口から遠いか、行き止まりの先。道しるべや宝箱でさそおう。", tool: "sign" };
+  }
+}
+function roomsStage() {
+  if (roomsEditor.trial) return 1;
+  if (roomsEditor.issues) return roomsEditor.issues.stale ? 3 : 2;
+  return 0;
+}
+function roomsPdcaHTML(d, ready) {
+  const stage = roomsStage(), steps = ["つくる", "ためす", "みつける", "なおす"];
+  const strip = `<ol class="pdca" aria-label="すすめ方">${steps.map((s, i) => `<li class="${i === stage ? "on" : i < stage ? "done" : ""}">${s}</li>`).join("")}</ol>`;
+  const t = roomsEditor.trial;
+  const buttons = t
+    ? `<div class="actionRow trialRow"><button data-rooms="trialStop">${uiIcon("flow")}結果を見る</button><button data-rooms="trialSpeed">はやさ ×${t.speed}</button></div>`
+    : `<div class="actionRow trialRow"><button class="trialButton" data-rooms="trial" ${ready ? "" : "disabled"}>${uiIcon("castle")}${roomsEditor.issues ? "もう一度ためす" : "ためしに営業"}</button></div>`;
+  let issues = "";
+  if (roomsEditor.issues && !t) {
+    const { list, stale, satisfaction } = roomsEditor.issues;
+    issues = `<div class="roomIssues${stale ? " stale" : ""}">
+      <p><b>見つかった課題</b><small>${stale ? "形を変えたので、前の結果です" : `満足度 ${satisfaction}`}</small></p>
+      ${list.length ? list.map((issue, k) => { const x = issueText(issue); return `<button class="issueCard" data-rooms="issue" data-issue="${k}"><i style="background:${ISSUE_COLORS[issue.kind]}">${k + 1}</i><span><b>${x.title}</b><small>${x.hint}</small></span></button>`; }).join("") : `<p class="roomsAdvice good">大きな課題はありません！</p>`}
+    </div>`;
+  }
+  const lead = t ? "冒険者が歩いています。どこで困っているか見てみよう。" : !ready ? "" : roomsEditor.issues?.stale ? "直したら、もう一度ためして くらべよう。" : roomsEditor.issues ? "札を押すと、そのマスへ飛びます。" : "形ができたら、冒険者を歩かせてみよう。";
+  return `<div class="roomsPdca">${strip}${buttons}${lead ? `<p class="hint">${lead}</p>` : ""}${issues}</div>`;
+}
+function roomsTrialStart(d) {
+  const f = forecastBattle(d);
+  if (!f.sim.adventurers.length) return;
+  roomsTrialStop(false);
+  const walk = DungeonSim.sample(f.sim, TRIAL_WALKERS);
+  const report = { visitors: f.sim.visitors, souls: f.counts.defeated, escaped: f.sim.visitors - f.counts.defeated, monsterLoss: Math.min(totalGarrison(d), Math.round(f.sim.wins * 0.25)), ...outcomeCounts(f.counts) };
+  const plan = PatrolCore.plan(patrolInput(d, report, walk));
+  roomsEditor.trial = { plan, events: patrolEvents(plan), time: 0, speed: 2, last: 0, frame: 0, face: new Map(), prev: new Map(), shown: "" };
+  roomsEditor.result = { list: DungeonSim.issues(f.sim, d.rooms), stale: false, satisfaction: f.satisfaction };
+  roomsEditor.issues = null; roomsEditor.focus = -1;
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) roomsEditor.trial.time = plan.duration;
+  playSound("pop");
+  renderRoomsEditor();
+  roomsCenterOnDug(d);
+  roomsEditor.trial.frame = requestAnimationFrame(roomsTrialLoop);
+}
+// show：最後まで見た（または「結果を見る」）なら課題の札を立てる
+function roomsTrialStop(show) {
+  if (!roomsEditor?.trial) return;
+  cancelAnimationFrame(roomsEditor.trial.frame);
+  roomsEditor.trial = null;
+  if (show && roomsEditor.result) { roomsEditor.issues = roomsEditor.result; playSound(roomsEditor.result.list.length ? "pop" : "coin"); }
+  const units = document.getElementById("roomUnits");
+  units?.getContext("2d").clearRect(0, 0, units.width, units.height);
+  const log = document.querySelector(".roomTrialLog");
+  if (log) log.hidden = true;
+  renderRoomsEditor();
+}
+function roomsTrialLoop(now) {
+  const t = roomsEditor?.trial;
+  if (!t) return;
+  const dt = Math.min(0.1, (now - (t.last || now)) / 1000); t.last = now;
+  t.time = Math.min(t.plan.duration, t.time + dt * t.speed);
+  drawRoomsUnits();
+  if (t.time >= t.plan.duration) { roomsTrialStop(true); return; }
+  t.frame = requestAnimationFrame(roomsTrialLoop);
+}
+// ドット絵の小さな吹き出し（7×7）
+const EMOTES = {
+  surprise: ["..#..", "..#..", "..#..", "..#..", ".....", "..#.."],
+  heart: [".#.#.", "#####", "#####", ".###.", "..#.."],
+  note: ["..##.", "..#.#", "..#..", ".##..", ".##.."],
+  angry: ["#.#.#", ".###.", "##.##", ".###.", "#.#.#"],
+  dots: [".....", ".....", "#.#.#", ".....", "....."],
+};
+const EMOTE_COLORS = { surprise: "#e8503c", heart: "#e86890", note: "#3a8a5a", angry: "#e8503c", dots: "#5a5060" };
+function drawEmote(ctx, name, x, y, px) {
+  const rows = EMOTES[name], w = 7 * px, h = (rows.length + 2) * px, left = Math.round(x - w / 2), top = Math.round(y - h);
+  ctx.fillStyle = "#1a1220"; ctx.fillRect(left - px, top - px, w + 2 * px, h + 2 * px);
+  ctx.fillStyle = "#f8f4e8"; ctx.fillRect(left, top, w, h); ctx.fillRect(left + 3 * px, top + h, px, px);
+  ctx.fillStyle = EMOTE_COLORS[name];
+  rows.forEach((r, j) => [...r].forEach((c, i) => { if (c === "#") ctx.fillRect(left + (i + 1) * px, top + (j + 1) * px, px, px); }));
+}
+function drawRoomsUnits() {
+  const t = roomsEditor?.trial, canvas = document.getElementById("roomUnits"), base = document.getElementById("roomCanvas");
+  if (!t || !canvas || !base) return;
+  if (canvas.width !== base.width || canvas.height !== base.height) { canvas.width = base.width; canvas.height = base.height; canvas.style.width = base.style.width; canvas.style.height = base.style.height; }
+  const ctx = canvas.getContext("2d"), dpr = canvas.width / (parseFloat(base.style.width) || base.width);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.imageSmoothingEnabled = false;
+  const z = ROOM_ZOOMS[roomsEditor.zoom], plan = t.plan, time = t.time, size = Math.max(14, z * 1.35), px = Math.max(1, Math.round(size / 16));
+  if (t.z !== z) { t.z = z; t.rects = plan.map.rooms.map((r) => ({ x: r.x * z, y: r.y * z, w: z, h: z, cx: (r.x + 0.5) * z, cy: (r.y + 0.5) * z, cell: z })); }
+  const rects = t.rects, units = [];
+  const fighting = new Map();
+  for (const a of plan.adventurers) { const pos = patrolPosition(a, time, rects); if (pos && !pos.moving && ["win", "fall"].includes(pos.visit.event)) fighting.set(pos.visit.opponent, { a, v: pos.visit }); }
+  // 魔物：持ち場（巣・見張り）のまわりを、ゆっくり歩き回る
+  plan.monsters.forEach((m, k) => {
+    if (m.fallAt !== null && time >= m.fallAt) { if (time < m.fallAt + 0.8) units.push({ y: rects[m.room].cy, draw: () => drawPuff(ctx, rects[m.room].cx, rects[m.room].cy, (time - m.fallAt) / 0.8, z) }); return; }
+    const r = rects[m.room], f = fighting.get(m.id), seed = k * 1.7, swing = plan.map.rooms[m.room].kind === "guard" ? 0.45 : 0.3;
+    // 同じ持ち場の魔物は、輪になって少しずつ離れて立つ
+    const mates = plan.monsters.filter((o) => o.room === m.room), slot = mates.indexOf(m), ring = mates.length > 1 ? z * 0.55 : 0, ang = slot / Math.max(1, mates.length) * Math.PI * 2;
+    const x = f ? r.cx + z * 0.3 + Math.sin(time * 40) * 1.5 : r.cx + Math.cos(ang) * ring + Math.sin(time * 0.7 + seed) * z * swing * 0.5, y = f ? r.cy + z * 0.2 : r.cy + z * 0.25 + Math.sin(ang) * ring * 0.7 + Math.cos(time * 0.5 + seed * 1.3) * z * 0.12;
+    const id = PixelSprites.IDS.includes(m.key.split(":lv")[0]) ? m.key.split(":lv")[0] : "slime";
+    const dir = f ? "left" : PixelSprites.facing(Math.cos(time * 0.7 + seed), -Math.sin(time * 0.5 + seed * 1.3) * 0.6, "down");
+    units.push({ y, draw: () => { shadow(ctx, x, y, size); PixelSprites.draw(ctx, id, dir, Math.floor(time * 4 + k) % 2, x, y + (id === "bat" ? -size * 0.25 : 0), size); if (f) drawSparkPx(ctx, (x + rects[f.v.room].cx) / 2, y - size * 0.5, time, px); } });
+  });
+  if (plan.boss) {
+    const r = rects[plan.boss.room], f = fighting.get("boss"), id = PixelSprites.BOSS[plan.boss.race] || "boss_slime", big = size * 1.5;
+    const x = r.cx + (f ? z * 0.3 + Math.sin(time * 40) * 1.5 : 0), y = r.cy + z * 0.35;
+    units.push({ y, draw: () => { shadow(ctx, x, y, big); PixelSprites.draw(ctx, id, f ? "left" : "down", Math.floor(time * 2) % 2, x, y, big); if (f) drawSparkPx(ctx, x - z * 0.4, y - big * 0.5, time, px); } });
+  }
+  // 冒険者：足取りのとおりに歩く。向きは動いた方向、歩くと足が動く
+  plan.adventurers.forEach((a, i) => {
+    const pos = patrolPosition(a, time, rects);
+    if (!pos) {
+      if (a.fate === "defeated" && time > a.end && time < a.end + 1.8) { const r = rects[a.visits[a.visits.length - 1].room]; units.push({ y: 1e9, draw: () => drawSoul(ctx, r.cx, r.cy - (time - a.end) / 1.8 * z * 1.6, 1 - (time - a.end) / 1.8, px) }); }
+      return;
+    }
+    let { x, y } = pos.p; y += z * 0.3;
+    const inFight = !pos.moving && ["win", "fall"].includes(pos.visit.event);
+    if (inFight) { x -= z * 0.3 - Math.sin(time * 38 + i) * 1.5; }
+    else if (!pos.moving) { const o = patrolSlot(rects[pos.room], i, plan.adventurers.length, 0.22); x = o.x; y = o.y + z * 0.3; }
+    const prev = t.prev.get(a.id); t.prev.set(a.id, { x, y });
+    const dir = inFight ? "right" : prev ? PixelSprites.facing(x - prev.x, y - prev.y, t.face.get(a.id)) : "down"; t.face.set(a.id, dir);
+    const frame = pos.moving ? Math.floor(time * 8 + i) % 2 : Math.floor(time * 1.5 + i) % 2;
+    const v = pos.visit || a.visits.filter((q) => q.leave <= time).pop() || a.visits[0];
+    const p = pos.moving ? 1 : Math.min(1, (time - v.arrive) / Math.max(0.01, v.leave - v.arrive)), hp = v.hpBefore + (v.hpAfter - v.hpBefore) * p;
+    const home = pos.moving && a.fate !== "defeated" && a.visits.indexOf(v) > a.visits.findIndex((q) => q.event === "look" && q.leave >= a.end - 0.5);
+    let emote = null;
+    if (!pos.moving && ["trap", "pit", "locked", "secret"].includes(v.event)) emote = "surprise";
+    else if (!pos.moving && v.event === "win" && v.surprise) emote = "surprise";
+    else if (!pos.moving && ["heal", "rest"].includes(v.event)) emote = "heart";
+    else if (!pos.moving && v.event === "loot") emote = "note";
+    else if (v.stress >= 0.8) emote = "angry";
+    else if (home && a.reason === "satisfied") emote = "note";
+    else if (home && a.reason === "bored") emote = "dots";
+    units.push({ y, draw: () => {
+      shadow(ctx, x, y, size);
+      PixelSprites.draw(ctx, PixelSprites.ADVENTURER[a.type] || "adv_explorer", dir, frame, x, y - (pos.moving ? Math.abs(Math.sin(time * 16 + i)) * px : 0), size);
+      if (hp < 0.999) { const w = size * 0.7; ctx.fillStyle = "#1a1220"; ctx.fillRect(x - w / 2 - 1, y - size - 4, w + 2, 4); ctx.fillStyle = hp > 0.5 ? "#48c070" : hp > 0.25 ? "#e0b030" : "#e8503c"; ctx.fillRect(x - w / 2, y - size - 3, w * Math.max(0, hp), 2); }
+      if (emote) drawEmote(ctx, emote, x + size * 0.35, y - size - 5, Math.max(1, Math.round(px * 0.8)));
+    } });
+  });
+  units.sort((a, b) => a.y - b.y).forEach((u) => u.draw());
+  // いまのできごと（いちばん新しいもの）を方眼紙の下に
+  const ev = t.events.filter((e) => e.t <= time).pop(), log = document.querySelector(".roomTrialLog");
+  if (log) { log.hidden = false; const text = ev ? ev.text : "冒険者がやってきた！"; if (t.shown !== text) { t.shown = text; log.textContent = text; } }
+}
+function shadow(ctx, x, y, size) { ctx.fillStyle = "rgba(0,0,0,.4)"; ctx.beginPath(); ctx.ellipse(x, y, size * 0.32, size * 0.1, 0, 0, 7); ctx.fill(); }
+function drawSparkPx(ctx, x, y, time, px) {
+  const k = Math.floor(time * 12) % 2, s = px * (k ? 3 : 2);
+  ctx.fillStyle = k ? "#f8f0a0" : "#f0c75e";
+  ctx.fillRect(x - px / 2, y - s * 2, px, s * 4); ctx.fillRect(x - s * 2, y - px / 2, s * 4, px);
+  ctx.fillRect(x - s, y - s, px, px); ctx.fillRect(x + s, y - s, px, px); ctx.fillRect(x - s, y + s, px, px); ctx.fillRect(x + s, y + s, px, px);
+}
+function drawPuff(ctx, x, y, p, z) {
+  ctx.fillStyle = `rgba(240,236,224,${1 - p})`; const s = Math.max(2, z * 0.12);
+  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; ctx.fillRect(x + Math.cos(a) * p * z * 0.8 - s / 2, y + Math.sin(a) * p * z * 0.6 - s / 2, s, s); }
+}
+// 倒れた冒険者の魂（むらさきの火の玉）がのぼる
+function drawSoul(ctx, x, y, alpha, px) {
+  const rows = ["..#..", ".###.", "#####", "#####", ".###."];
+  ctx.globalAlpha = Math.max(0, alpha); ctx.fillStyle = "#c9a0ff";
+  rows.forEach((r, j) => [...r].forEach((c, i) => { if (c === "#") ctx.fillRect(x + (i - 2.5) * px * 1.5, y + (j - 2.5) * px * 1.5, px * 1.5, px * 1.5); }));
+  ctx.globalAlpha = 1;
 }

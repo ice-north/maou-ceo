@@ -79,6 +79,7 @@ node playtest.cjs
 | `story-text.js` | 会話の台本（せりふはぜんぶここ）。メモ帳で直して、`story-preview.html` で試し見できる |
 | `story-view.js` | はじまりの物語（立ち絵の会話）と秘書の案内。立ち絵は `art/` の画像（`lord_normal.png`、`secretary_smile.png`、`soul_merchant_normal.png` など。一覧は `ART_FILES`）。ないときは仮の絵 |
 | `patrol-core.js` | 巡回観察：記録した足取りを部屋図と時間の流れに直す（DOMなし） |
+| `pixel-sprites.js` | 冒険者・魔物・ボスのファミコン風ドット絵（32×32、向きと歩く2コマ。DOMなし） |
 | `patrol-view.js` | 巡回観察の描画と再生画面 |
 | `rooms-view.js` | ダンジョンの中を作る画面（方眼紙に入口・通路・部屋を掘る） |
 | `styles.css`, `friendly-ui.css` | 基本スタイル、操作性・レスポンシブ表示 |

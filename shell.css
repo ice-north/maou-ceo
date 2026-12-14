@@ -417,3 +417,24 @@ html, body, * { scrollbar-width: none; }
 .roomType i { height: 10px; border-radius: 6px; background: linear-gradient(90deg, #38b071 var(--pct), #4a3f5a var(--pct)); }
 .roomType b { text-align: right; }
 .roomTypes .hint { margin: 2px 0 0; font-size: 12px; }
+/* つくる→ためす→みつける→なおす */
+.roomCanvasWrap { position: relative; }
+#roomUnits { position: absolute; left: 0; top: 0; pointer-events: none; image-rendering: pixelated; }
+.roomTrialLog { position: absolute; left: 12px; right: 12px; bottom: 10px; margin: 0; padding: 6px 12px; background: rgba(20,14,26,.88); border: 2px solid #f0c75e; border-radius: 6px; color: #fff3d8; font-size: 14px; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.roomsBoard { position: relative; }
+.roomsPdca { display: grid; gap: 6px; padding: 8px; border-radius: 10px; background: rgba(240,199,94,.08); border: 1px solid rgba(240,199,94,.35); }
+.pdca { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 0; padding: 0; list-style: none; counter-reset: pdca; }
+.pdca li { counter-increment: pdca; text-align: center; padding: 4px 0; border-radius: 6px; background: #2a2134; color: #9a8cb0; font-size: 13px; }
+.pdca li::before { content: counter(pdca) " "; font-size: 11px; }
+.pdca li.done { color: #cdbfe0; }
+.pdca li.on { background: #f0c75e; color: #2a1a10; }
+.roomsDialog .roomsSide .trialButton { flex: 1; justify-content: center; min-height: 46px; font-size: 17px; background: #6a3fa0; color: #fff3d8; border-color: #f0c75e; }
+.roomIssues { display: grid; gap: 6px; }
+.roomIssues > p { display: flex; justify-content: space-between; align-items: baseline; margin: 0; }
+.roomIssues > p small { color: #cdbfe0; }
+.roomIssues.stale .issueCard { opacity: .6; }
+.issueCard { display: flex; gap: 8px; align-items: flex-start; text-align: left; padding: 6px 8px; border-radius: 8px; background: #241c2e; border: 1px solid #4a3d5c; color: #fff3d8; }
+.issueCard i { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #1a1220; color: #fff8e8; font-style: normal; font-weight: bold; display: grid; place-items: center; font-size: 13px; }
+.issueCard span { display: grid; gap: 2px; }
+.issueCard b { font-size: 13px; }
+.issueCard small { font-size: 12px; color: #cdbfe0; }

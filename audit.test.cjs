@@ -9,6 +9,7 @@ const storageSource = fs.readFileSync('company-storage.js','utf8');
 const sim = fs.readFileSync('dungeon-sim.js','utf8');
 const ui = fs.readFileSync('company-ui.js','utf8');
 const patrolCore = fs.readFileSync('patrol-core.js','utf8');
+const pixelSprites = fs.readFileSync('pixel-sprites.js','utf8');
 const patrolView = fs.readFileSync('patrol-view.js','utf8');
 const icons = fs.readFileSync('ui-icons.js','utf8');
 const roomsView = fs.readFileSync('rooms-view.js','utf8');
@@ -17,7 +18,7 @@ const storyText = fs.readFileSync('story-text.js','utf8');
 const storyView = fs.readFileSync('story-view.js','utf8');
 const storage = new Map();
 const context = vm.createContext({console,storage,localStorage:{getItem:k=>storage.get(k) || null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});
-vm.runInContext([core,storageSource,sim,ui,icons,worldGen,game,experience,storyText,storyView,patrolCore,patrolView,roomsView,management].join('\n'),context);
+vm.runInContext([core,storageSource,sim,ui,icons,worldGen,game,experience,storyText,storyView,patrolCore,pixelSprites,patrolView,roomsView,management].join('\n'),context);
 const run = code => vm.runInContext(code,context);
 run(`render=()=>{}; function reset(){state=initialState(4);prepareCompany();} function fixture(id='d1'){const boss={id:'person-'+(state.nextId++),name:'boss',race:'鬼族',level:1,xp:0,injury:0,absence:0,wage:1};state.people.push(boss);const d=newDungeon({id,name:id,x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,investedMaterials:100,garrison:{'slime:lv1':22},bossId:boss.id,chest:{...CompanyCore.emptyChest(),coins:20},operatingMonths:3,opened:true,awareness:70,rooms:CompanyCore.defaultRooms()});d.bossState=boss;return d;} reset(); function souls(c){state.soulLots=CompanyCore.soulTypes.map(t=>({id:t.id,quality:t.quality,count:c[t.id]||0}));state.saleDraft={};syncSouls();}`);
 const results=[];
@@ -534,5 +535,25 @@ test('a ready dungeon waits until the player opens it',()=>{
 test('a newly opened dungeon draws Lv1 beginners for its first months',()=>{
   run(`reset();state.dungeons=[fixture()];state.dungeons[0].chest={...CompanyCore.emptyChest(),coins:5};prepareCompany();state.dungeons[0].operatingMonths=0;globalThis.lv0=adventurerLevel(state.dungeons[0]);globalThis.lvs=[1,2,3].map(m=>{state.dungeons[0].operatingMonths=m;return adventurerLevel(state.dungeons[0]);});globalThis.lv3=lvs[2];`);
   assert.ok(run('[lv0,...lvs].every((v,i,a)=>!i||v>=a[i-1])'),'levels rise month by month');assert.equal(run('lv0'),1,'the first month brings Lv1 beginners');assert.ok(run('lvs[0]')<=2&&run('lvs[1]')<=3);
+});
+test('pixel sprites: every unit is a 32x32 chibi with outline, walk frames and directions',()=>{
+  const ok=run(`PixelSprites.IDS.every(id=>['down','up','left','right'].every(dir=>[0,1].every(f=>{const fr=PixelSprites.frame(id,dir,f);return fr.w===32&&fr.h===32&&fr.px.length===1024&&fr.px.filter(Boolean).length>150&&fr.px.includes('#1a1220');})))`);
+  assert.ok(ok,'all sprites draw');
+  assert.ok(run(`PixelSprites.frame('adv_warrior','down',0).px.join()!==PixelSprites.frame('adv_warrior','down',1).px.join()`),'walking has two frames');
+  assert.ok(run(`PixelSprites.frame('adv_warrior','down',0).px.join()!==PixelSprites.frame('adv_warrior','up',0).px.join()`),'front and back differ');
+  assert.ok(run(`Object.keys(DungeonSim.TYPES).every(t=>PixelSprites.IDS.includes(PixelSprites.ADVENTURER[t]))&&CompanyCore.candidates.every(c=>PixelSprites.IDS.includes(PixelSprites.BOSS[c.race]))`),'every adventurer type and boss race has a sprite');
+  assert.equal(run(`PixelSprites.facing(-3,1)`),'left');assert.equal(run(`PixelSprites.facing(0,0,'up')`),'up');
+});
+test('trial run finds issues: where people turned back, fell, or never came',()=>{
+  run(`reset();state.dungeons=[fixture()];state.dungeons[0].chest={...CompanyCore.emptyChest(),coins:5};prepareCompany();{const dd=state.dungeons[0];globalThis.tf=forecastBattle(dd);globalThis.ti=DungeonSim.issues(tf.sim,dd.rooms);}`);
+  const list=JSON.parse(run('JSON.stringify(ti)'));
+  assert.ok(list.length<=4);
+  for(const it of list){assert.ok(['defeated','stressed','bored','deadEnd','trap','bossDown','unseen'].includes(it.kind));assert.ok(run(`state.dungeons[0].rooms[${it.cell}]!==''`),'pins sit on dug cells');assert.ok(run(`issueText(${JSON.stringify(it)}).title.length>0`));}
+  // 入口だけ遠くまでのびた行き止まりの道：だれも来ない／がっかりが見つかる
+  run(`globalThis.fake={adventurers:[...Array(10)].map((_,i)=>({outcome:'stressed',steps:[{cell:5,event:'walk'},{cell:6,event:'deadEnd'}],back:[5]})),counts:{defeated:0},bossDown:false};globalThis.fr=Array(2500).fill('');[5,6,7,8,9,10,11].forEach(c=>fr[c]='path');fr[5]='entrance';`);
+  const fake=JSON.parse(run('JSON.stringify(DungeonSim.issues(fake,fr))'));
+  assert.deepEqual(fake.map(i=>i.kind).sort(),['deadEnd','stressed','unseen']);
+  assert.equal(fake.find(i=>i.kind==='unseen').cell,11,'the farthest unvisited cell');
+  assert.equal(run(`DungeonSim.issues({adventurers:[],counts:{defeated:0}},fr).length`),0);
 });
 console.log(JSON.stringify({passed:results.length,checks:results},null,2));
