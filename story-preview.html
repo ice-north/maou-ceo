@@ -29,7 +29,7 @@
     <div class="previewWrap">
       <nav class="previewSide" id="previewList">
         <h1>会話の試し見</h1>
-        <p>台本 <b>story-text.js</b> を直して保存したら、このページを開き直す（F5）と反映されます。</p>
+        <p>台本 <b>story-text.js</b> と下書き <b>scenario-draft.js</b> を直して保存したら、このページを開き直す（F5）と反映されます。【下書き】はゲームには出ません。</p>
       </nav>
       <main class="previewMain">
         <div class="previewErrors" id="previewErrors" hidden></div>
@@ -43,18 +43,25 @@
       var state = { lord: { rank: 0 } };
     </script>
     <script src="story-text.js"></script>
+    <script src="scenario-draft.js"></script>
     <script src="story-view.js"></script>
     <script src="experience.js"></script>
     <script>
       (function () {
+        // 下書き（scenario-draft.js）の場面を「draft-名前」として足す
+        var DRAFT_ERRORS = [], draft = parseStory(typeof SCENARIO_DRAFT === "string" ? SCENARIO_DRAFT : "", DRAFT_ERRORS);
+        DRAFT_ERRORS = DRAFT_ERRORS.map(function (e) { return e.replace(/^台本/, "下書き"); });
+        Object.keys(draft).forEach(function (id) { STORY["draft-" + id] = draft[id]; draft[id].title = "【下書き】" + (draft[id].title || id); });
         var ids = Object.keys(STORY), current = ids[0] || null, line = 0;
         var talkNotes = {};
         TALKS.forEach(function (t) { talkNotes[t.id] = t.scene ? "全画面の場面" : "地図の下の案内（試し見では全画面で出します）"; });
         talkNotes.prologue = "はじまりの物語（全画面）";
         var errors = document.getElementById("previewErrors");
-        errors.hidden = !STORY_ERRORS.length;
-        errors.innerHTML = STORY_ERRORS.length ? "<b>台本に まちがいがあります（その行は飛ばしています）</b><br>" + STORY_ERRORS.join("<br>") : "";
-        document.getElementById("previewOk").hidden = STORY_ERRORS.length > 0;
+        var allErrors = STORY_ERRORS.concat(DRAFT_ERRORS);
+        errors.hidden = !allErrors.length;
+        errors.innerHTML = allErrors.length ? "<b>まちがいがあります（その行は飛ばしています）</b><br>" + allErrors.join("<br>") : "";
+        document.getElementById("previewOk").hidden = allErrors.length > 0;
+        document.getElementById("previewOk").textContent = "台本と下書きに まちがいはありません。";
         var list = document.getElementById("previewList");
         ids.forEach(function (id) {
           var b = document.createElement("button");
