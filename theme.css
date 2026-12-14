@@ -1,0 +1,146 @@
+/* 見た目のしあげ：建設の小窓と「中を作る」画面を、ゲームらしい一つの見た目にそろえる
+   くすんだ金のふちどり・暗い紫の板・絵のついたカード。ほかのCSSより後に読む */
+:root {
+  --gold: #d6b26a;
+  --gold-hi: #f2dfae;
+  --gold-dim: rgba(214, 178, 106, .45);
+  --gold-faint: rgba(214, 178, 106, .18);
+  --panel-a: rgba(34, 23, 52, .97);
+  --panel-b: rgba(16, 10, 28, .98);
+  --plate: linear-gradient(180deg, #2c1f40, #1a1129);
+  --gold-btn: linear-gradient(180deg, #ecd497, #c49a48);
+  --text: #f3ecdf;
+  --text-soft: #bfb2cf;
+}
+
+/* ---- 共通：板・見出し・ボタン ---- */
+.drawer, .roomsDialog {
+  background: linear-gradient(180deg, var(--panel-a), var(--panel-b));
+  border: 1px solid var(--gold);
+  border-radius: 6px;
+  box-shadow: 0 0 0 4px rgba(10, 6, 18, .92), 0 0 0 5px var(--gold-dim), inset 0 0 0 1px rgba(255, 236, 190, .06), inset 0 0 60px rgba(110, 70, 190, .12), 0 16px 40px rgba(0, 0, 0, .6);
+}
+.drawerHeader { padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid var(--gold-faint); }
+.drawerHeader b { font-size: 17px; letter-spacing: .12em; color: var(--gold-hi); }
+.drawerClose, .roomsDialog header button[data-rooms="close"] {
+  width: 32px; height: 32px; min-width: 32px; min-height: 32px; color: var(--gold-hi); background: rgba(10, 6, 18, .6); border: 1px solid var(--gold-dim); border-radius: 3px; box-shadow: none;
+}
+.drawerClose:hover, .roomsDialog header button[data-rooms="close"]:hover { border-color: var(--gold); }
+
+/* ---- 建設の小窓 ---- */
+.drawer.buildPanel { width: 600px; padding: 14px 18px 16px; overflow: hidden; }
+.buildOptions { gap: 0 8px; }
+/* ダンジョン / 工場：タブ */
+.buildChoice {
+  margin-bottom: 4px; padding: 9px 8px; border-radius: 3px; font-size: 15px; letter-spacing: .08em;
+  color: var(--text-soft); background: rgba(10, 6, 18, .45); border: 1px solid var(--gold-faint);
+}
+.buildChoice.active { color: var(--gold-hi); background: var(--plate); border-color: var(--gold); box-shadow: inset 0 -2px 0 var(--gold); font-weight: 900; }
+/* ① ② ③ の見出し：金の丸に数字 */
+.sizeChoices .buildStep { display: flex; align-items: baseline; gap: 8px; margin: 12px 0 7px; color: var(--gold-hi); font-size: 15px; letter-spacing: .06em; }
+.sizeChoices .buildStep:first-child { margin-top: 6px; }
+.buildStep i { display: inline-grid; place-items: center; width: 22px; height: 22px; flex: 0 0 22px; align-self: center; font-style: normal; font-size: 13px; font-weight: 900; color: #2a1704; background: var(--gold-btn); border-radius: 50%; box-shadow: 0 0 0 2px rgba(10, 6, 18, .9), 0 0 0 3px var(--gold-dim); }
+.buildStep small { margin-left: auto; font-size: 12px; font-weight: 400; letter-spacing: 0; color: var(--text-soft); }
+/* えらぶカード（作り方・大きさ） */
+.drawer .choiceGroup { gap: 8px; }
+.drawer .choiceGroup .choice {
+  position: relative; gap: 2px; padding: 8px 6px 9px; color: var(--text); background: linear-gradient(180deg, rgba(48, 34, 70, .9), rgba(22, 14, 36, .95));
+  border: 1px solid var(--gold-faint); border-radius: 4px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04); transition: border-color .15s, box-shadow .15s, transform .15s;
+}
+.drawer .choiceGroup .choice:not(:disabled):hover { border-color: var(--gold-dim); transform: translateY(-1px); }
+.drawer .choiceGroup .choice b { font-size: 15px; letter-spacing: .06em; color: var(--text); }
+.drawer .choiceGroup .choice small { color: var(--text-soft); }
+.drawer .choiceGroup .choice[aria-checked="true"] {
+  background: linear-gradient(180deg, rgba(92, 66, 40, .95), rgba(40, 26, 20, .96)); border-color: var(--gold);
+  box-shadow: 0 0 0 1px var(--gold), 0 0 14px rgba(214, 178, 106, .35), inset 0 0 18px rgba(240, 200, 120, .12);
+}
+.drawer .choiceGroup .choice[aria-checked="true"]::after { content: "✓"; position: absolute; top: 4px; right: 6px; display: grid; place-items: center; width: 18px; height: 18px; font-size: 12px; font-weight: 900; color: #2a1704; background: var(--gold-btn); border-radius: 50%; }
+.drawer .choiceGroup .choice[aria-checked="true"] b { color: var(--gold-hi); }
+.drawer .choiceGroup .choice:disabled { opacity: .42; filter: grayscale(.6); }
+.kindArt { display: grid; place-items: end center; height: 66px; margin-bottom: 2px; }
+.kindArt img { max-width: 92px; max-height: 66px; object-fit: contain; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .6)); }
+.drawer .choice .kindName { font-size: 12px; color: var(--gold) !important; }
+.drawer .choice .kindNote { font-size: 11px; }
+/* 大きさ：方眼の大きさで見せる */
+.sizeArt { display: grid; place-items: center; width: 50px; height: 50px; margin-bottom: 3px; }
+.sizeArt i { display: block; width: calc(var(--cells) * 1px); height: calc(var(--cells) * 1px); background-color: rgba(214, 178, 106, .12); background-image: linear-gradient(rgba(214, 178, 106, .55) 1px, transparent 1px), linear-gradient(90deg, rgba(214, 178, 106, .55) 1px, transparent 1px); background-size: 5px 5px; border: 1px solid var(--gold); }
+.drawer .choice .sizeCost { color: var(--gold) !important; }
+.drawer.buildPanel .buildOptions #startBuildBtn {
+  margin-top: 14px; padding: 12px; font-size: 17px; font-weight: 900; letter-spacing: .14em; color: #2a1704; background: var(--gold-btn); border: 1px solid var(--gold-hi); border-radius: 3px; box-shadow: 0 0 0 3px rgba(10, 6, 18, .9), 0 0 0 4px var(--gold-dim), 0 6px 16px rgba(0, 0, 0, .5);
+}
+.drawer.buildPanel .buildOptions #startBuildBtn:hover { filter: brightness(1.08); }
+.drawer.buildPanel > .hint { margin-top: 8px; font-size: 12px; color: var(--text-soft); text-align: center; }
+
+/* ---- 中を作る画面 ---- */
+.roomsDialog { padding: 12px 16px 14px; }
+.roomsDialog header { padding: 0 2px 8px; margin-bottom: 10px; background: none; border-bottom: 1px solid var(--gold-faint); }
+.roomsDialog header b { font-size: 19px; letter-spacing: .1em; color: var(--gold-hi); }
+.roomsMain { grid-template-columns: 236px minmax(0, 1fr) 304px; gap: 14px; }
+/* 左：パーツ（使いみちごとに、絵のタイル） */
+.roomTools { display: grid; grid-template-columns: none; gap: 6px; }
+.toolGroup h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; font-size: 12px; letter-spacing: .2em; color: var(--gold); }
+.toolGroup h4::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--gold-dim), transparent); }
+.toolGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.roomsDialog .roomTool {
+  position: relative; display: grid; justify-items: center; align-content: start; gap: 2px; height: 58px; padding: 4px 1px 2px; color: var(--text); background: linear-gradient(180deg, rgba(48, 34, 70, .9), rgba(22, 14, 36, .95)); border: 1px solid var(--gold-faint); border-radius: 4px; box-shadow: none; line-height: 1.1;
+}
+.roomsDialog .roomTool:hover { border-color: var(--gold-dim); }
+.roomsDialog .roomTool.active { color: var(--gold-hi); background: linear-gradient(180deg, rgba(92, 66, 40, .95), rgba(40, 26, 20, .96)); border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold), 0 0 12px rgba(214, 178, 106, .35); }
+.partArt { display: grid; place-items: center; width: 32px; height: 32px; flex: 0 0 32px; background-position: center; background-repeat: no-repeat; background-size: contain, cover; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .5); image-rendering: auto; }
+.partArt.dig { background-position: center, center; background-repeat: no-repeat, no-repeat; }
+.partArt.icon { background: rgba(10, 6, 18, .6); }
+.partArt.icon .uiIcon { width: 20px; height: 20px; }
+.partName { max-width: 100%; overflow: hidden; font-size: 10.5px; white-space: nowrap; text-overflow: clip; letter-spacing: -.02em; }
+.roomsDialog .roomTool small.partCost { position: absolute; top: 2px; right: 2px; min-width: 15px; padding: 0 3px; font-size: 10px; line-height: 15px; font-weight: 900; color: #2a1704; background: var(--gold-btn); border-radius: 8px; }
+.roomsDialog .roomTool.active small.partCost { color: #2a1704; }
+/* 真ん中：方眼紙 */
+.roomViewTools { gap: 4px; }
+.roomsDialog .roomViewTools button { min-height: 32px; padding: 3px 10px; font-size: 13px; color: var(--text); background: rgba(10, 6, 18, .55); border: 1px solid var(--gold-faint); border-radius: 3px; }
+.roomsDialog .roomViewTools button:hover:not(:disabled) { border-color: var(--gold-dim); }
+.roomsDialog .roomViewTools button[aria-pressed="true"] { color: var(--gold-hi); background: var(--plate); border-color: var(--gold); box-shadow: inset 0 -2px 0 var(--gold); }
+.roomCanvasWrap { background: radial-gradient(circle at 50% 45%, #1d1528, #0b0812 75%); border: 1px solid var(--gold-faint); border-radius: 4px; box-shadow: inset 0 0 30px rgba(0, 0, 0, .7); }
+/* 右：つくる→ためす→みつける→なおす と、結果 */
+.roomsSide { gap: 8px; }
+.roomsSide > * { flex-shrink: 0; }
+.roomsDialog .roomsSide .actionRow button {
+  min-height: 34px; padding: 4px 10px; font-size: 13px; color: var(--text); background: rgba(10, 6, 18, .5); border: 1px solid var(--gold-dim); border-radius: 3px; box-shadow: none;
+}
+.roomsDialog .roomsSide .actionRow button:hover:not(:disabled) { border-color: var(--gold); color: var(--gold-hi); }
+.roomsDialog .roomsSide .actionRow button.quietAction { color: var(--text-soft); border-color: var(--gold-faint); }
+.roomsDialog .roomsSide .actionRow button:disabled { opacity: .45; }
+.roomsDialog .roomsSide .trialButton {
+  color: #2a1704; background: var(--gold-btn); border: 1px solid var(--gold-hi); border-radius: 3px; letter-spacing: .12em; font-weight: 900; box-shadow: 0 0 0 3px rgba(10, 6, 18, .9), 0 0 0 4px var(--gold-dim);
+}
+.roomsAdvice { border-radius: 3px; border-left: 3px solid; font-size: 13.5px; }
+.roomsAdvice.good { background: rgba(40, 90, 64, .35); color: #cfeedd; border-color: #5fb487; }
+.roomsAdvice.warn { background: rgba(110, 86, 30, .35); color: #f4e3b5; border-color: var(--gold); }
+.roomsAdvice.bad { background: rgba(120, 44, 36, .38); color: #ffd9d0; border-color: #d0604c; }
+.roomsAdvice.info { background: rgba(40, 64, 100, .35); color: #d5e6f7; border-color: #6c98c8; }
+.roomRating, .roomFacts div { background: rgba(10, 6, 18, .45); border: 1px solid var(--gold-faint); border-radius: 3px; }
+.roomRating > p b { color: var(--gold); }
+.roomFacts span { color: var(--text-soft); }
+.roomsStart { border-radius: 3px; }
+.roomsStart button { color: #2a1704; background: var(--gold-btn); border: 1px solid var(--gold-hi); border-radius: 3px; font-weight: 900; }
+/* 方眼紙が見る所より小さいときは真ん中に置く（大きいときはふつうにスクロール） */
+.roomCanvasWrap { display: flex; }
+.roomCanvasInner { position: relative; margin: auto; flex: 0 0 auto; }
+.roomsDialog .roomsSide .actionRow button.trialButton, .roomsDialog .roomsSide button.trialButton { color: #2a1704; background: var(--gold-btn); border: 1px solid var(--gold-hi); border-radius: 3px; letter-spacing: .12em; font-weight: 900; box-shadow: 0 0 0 3px rgba(10, 6, 18, .9), 0 0 0 4px var(--gold-dim); }
+.roomsMain { grid-template-columns: 252px minmax(0, 1fr) 304px; }
+.partName { font-size: 10px; letter-spacing: -.06em; }
+/* 建設の小窓は地図の高さに収める：絵と余白を少し小さく */
+.drawer.buildPanel { padding: 10px 16px 12px; }
+.drawer.buildPanel .drawerHeader { margin-bottom: 6px; padding-bottom: 6px; }
+.buildChoice { padding: 6px 8px; margin-bottom: 0; }
+.sizeChoices .buildStep { margin: 8px 0 5px; }
+.kindArt { height: 50px; }
+.kindArt img { max-height: 50px; max-width: 76px; }
+.drawer .choiceGroup .choice { padding: 6px 6px 7px; }
+.sizeChoices .choiceGroup:has(.sizeArt) .choice { grid-template-columns: 40px 1fr; grid-template-rows: auto auto auto; justify-items: start; text-align: left; column-gap: 8px; padding-left: 10px; }
+.sizeChoices .choice .sizeArt { grid-row: 1 / 4; width: 40px; height: 40px; margin: 0; align-self: center; }
+.sizeChoices .choice .sizeArt i { width: calc(var(--cells) * .8px); height: calc(var(--cells) * .8px); background-size: 4px 4px; }
+.drawer.buildPanel .buildOptions #startBuildBtn { margin-top: 10px; padding: 10px; }
+.kindArt { height: 42px; }
+.kindArt img { max-height: 42px; max-width: 66px; }
+.sizeChoices .buildStep { margin: 6px 0 4px; }
+.drawer.buildPanel .buildOptions #startBuildBtn { margin-top: 8px; padding: 8px; }
+.drawer.buildPanel:not(.armed):has(#sizeChoices:not([hidden])) > #buildHint { display: none; }

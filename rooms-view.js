@@ -27,6 +27,22 @@ const ROOM_TOOLS = [
   { id: "move", icon: "move", name: "うごかす", hint: "方眼紙を動かして見る（掘らない）" },
 ];
 const PAINT_TOOLS = ["path", "room", "tunnel", ""];
+// パーツの欄は、使いみちごとにまとめて、絵で見せる
+const TOOL_GROUPS = [
+  { name: "掘る", tools: ["path", "room", "entrance", "", "move"] },
+  { name: "置く", tools: ["treasure", "boss", "torch"] },
+  { name: "魔物", tools: ["lair", "guard", "tunnel"] },
+  { name: "いごこち", tools: ["spring", "bench", "decor", "sign"] },
+  { name: "しかけ", tools: ["trap", "pit", "secret", "key", "door"] },
+];
+const TOOL_ART = { entrance: "room_entrance", torch: "room_torch", lair: "room_lair", guard: "room_guard", tunnel: "room_tunnel", trap: "room_trap", pit: "room_pit", spring: "room_spring", secret: "room_secret", key: "room_key", door: "room_door", bench: "room_bench", decor: "room_decor", sign: "room_sign", boss: "room_boss", treasure: "room_chest" };
+function toolArtHTML(tool, kind) {
+  const floor = `art/room_floor_${kind}.png`, wall = `art/room_wall_${kind}.png`;
+  if (tool.id === "path") return `<span class="partArt dig" style="background-image:url(${floor}),url(${wall});background-size:34% 100%,cover"></span>`;
+  if (tool.id === "room") return `<span class="partArt dig" style="background-image:url(${floor}),url(${wall});background-size:76% 76%,cover"></span>`;
+  if (tool.id === "" || tool.id === "move") return `<span class="partArt icon">${uiIcon(tool.icon)}</span>`;
+  return `<span class="partArt" style="background-image:url(art/${TOOL_ART[tool.id]}.png),url(${floor})"></span>`;
+}
 const ROOM_ZOOMS = [6, 10, 16, 24];
 const ROOM_COLORS = { path: "#6a5a46", room: "#8a7656", torch: "#8a7656", lair: "#3d4a6c", trap: "#7a3d33", boss: "#5b3374", treasure: "#8a6d22", entrance: "#2f7a5a", spring: "#2f6f8a", secret: "#5a4c3c", pit: "#1c1414", key: "#8a7656", door: "#6b4a2a", guard: "#3d4a6c", bench: "#8a7656", decor: "#8a7656", sign: "#6a5a46", tunnel: "#3a2550" };
 const FLOW_COLORS = { satisfied: "#38b071", pinch: "#e09a2e", stressed: "#b070f0", bored: "#a8b2c4", defeated: "#e8503c" };
@@ -555,7 +571,7 @@ function renderRoomsEditor() {
             <button data-rooms="comfort" aria-pressed="false">${uiIcon("comfort")}いごこち</button>
             <button data-rooms="undo">${uiIcon("undo")}元にもどす</button>
           </div>
-          <div class="roomCanvasWrap"><canvas id="roomCanvas" tabindex="0" aria-label="ダンジョンの方眼紙（矢印でマスを選び、Enterで置く）"></canvas><canvas id="roomUnits" aria-hidden="true"></canvas></div>
+          <div class="roomCanvasWrap"><div class="roomCanvasInner"><canvas id="roomCanvas" tabindex="0" aria-label="ダンジョンの方眼紙（矢印でマスを選び、Enterで置く）"></canvas><canvas id="roomUnits" aria-hidden="true"></canvas></div></div>
           <p class="roomTrialLog" aria-live="polite" hidden></p>
           <p class="roomComfortLegend" hidden><span style="color:#3cc850">■落ちつく</span> <span style="color:#d0a050">■ふつう</span> <span style="color:#fa3c50">■ストレス大</span>　白い点＝広い通路（見通しがよい）　<span style="color:#ffd35a">▲</span>＝死角（不意打ち）</p>
           <p class="roomFlowLegend" hidden>赤いほど人がよく通る道。印は帰った所：<span style="color:${FLOW_COLORS.satisfied}">●満足</span> <span style="color:${FLOW_COLORS.pinch}">●ピンチ</span> <span style="color:${FLOW_COLORS.stressed}">●ストレス</span> <span style="color:${FLOW_COLORS.bored}">●ものたりない</span> <span style="color:${FLOW_COLORS.defeated}">●倒れた</span></p>
@@ -573,9 +589,13 @@ function renderRoomsEditor() {
   // 廃墟は壁がこわせないので「けす」を出さない
   if (d.kind === "ruin" && roomsEditor.tool === "") roomsEditor.tool = "torch";
   if (!roomsToolOpen(roomsEditor.tool)) roomsEditor.tool = d.kind === "ruin" ? "move" : "path";
-  body.querySelector(".roomTools").innerHTML = ROOM_TOOLS.filter((tool) => !(d.kind === "ruin" && tool.id === "") && roomsToolOpen(tool.id)).map((tool) => {
-    const info = roomToolInfo(tool), active = roomsEditor.tool === tool.id;
-    return `<button class="roomTool${active ? " active" : ""}" data-room-tool="${tool.id}" aria-pressed="${active}" title="${info.hint}">${uiIcon(tool.icon)}<span>${info.name}</span>${info.cost ? `<small>素材${info.cost}</small>` : ""}</button>`;
+  const shown = ROOM_TOOLS.filter((tool) => !(d.kind === "ruin" && tool.id === "") && roomsToolOpen(tool.id));
+  body.querySelector(".roomTools").innerHTML = TOOL_GROUPS.map((g) => {
+    const tools = g.tools.map((id) => shown.find((t) => t.id === id)).filter(Boolean);
+    return tools.length ? `<section class="toolGroup"><h4>${g.name}</h4><div class="toolGrid">${tools.map((tool) => {
+      const info = roomToolInfo(tool), active = roomsEditor.tool === tool.id;
+      return `<button class="roomTool${active ? " active" : ""}" data-room-tool="${tool.id}" aria-pressed="${active}" title="${info.hint}">${toolArtHTML(tool, d.kind)}<span class="partName">${info.name}</span>${info.cost ? `<small class="partCost">${info.cost}</small>` : ""}</button>`;
+    }).join("")}</div></section>` : "";
   }).join("");
   body.querySelector('[data-rooms="zoomOut"]').disabled = roomsEditor.zoom === 0;
   body.querySelector('[data-rooms="zoomIn"]').disabled = roomsEditor.zoom === ROOM_ZOOMS.length - 1;

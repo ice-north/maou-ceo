@@ -85,7 +85,8 @@ node playtest.cjs
 | `styles.css`, `friendly-ui.css` | 基本スタイル、操作性・レスポンシブ表示 |
 | `shell.css` | 3段レイアウト（上の状態バー・中央の地図・下のコマンド）と小窓 |
 | `title.css` | タイトル画面（全画面の夜のダンジョンの風景と金色のロゴ。絵は `experience.js` の `titleSceneSVG`）。 |
-| `story.css` | セーブえらび・はじまりの物語・秘書の案内。最後に読み込む |
+| `story.css` | セーブえらび・はじまりの物語・秘書の案内（theme.css の前に読む） |
+| `theme.css` | 建設の小窓と「中を作る」画面の見た目（金のふちどり・絵のカード）。ほかのCSSのあとに読む |
 
 ## 検証状況と次の課題
 

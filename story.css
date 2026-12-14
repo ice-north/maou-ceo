@@ -40,22 +40,33 @@
 .storyArt { max-height: 100%; max-width: 100%; object-fit: contain; object-position: bottom; user-select: none; }
 .artFallbackBox { height: 78%; aspect-ratio: 2 / 3; display: flex; align-items: flex-end; }
 .artFallback { width: 100%; height: 100%; filter: drop-shadow(0 8px 18px rgba(0, 0, 0, .6)); }
-.storyBox { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); width: 920px; height: 176px; padding: 24px 26px 0; border-radius: 16px; background: rgba(16, 8, 32, .9); border: 3px solid #c9a24a; box-shadow: 0 0 0 2px #3a1a04, 0 10px 30px rgba(0, 0, 0, .6); cursor: pointer; }
-.storyBox p { height: 107px; margin: 0; overflow: hidden; font-size: 21px; line-height: 1.7; font-weight: 700; }
-.storyBox.narration { text-align: center; background: rgba(8, 4, 18, .82); border-color: #6a5a8a; }
+.storyBox { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); width: 960px; height: 212px; padding: 34px 38px 0; cursor: pointer; }
+.storyBox p { height: 138px; margin: 0; overflow: hidden; font-size: 25px; line-height: 1.84; font-weight: 700; letter-spacing: .02em; }
+.storyBox.narration { text-align: center; border-color: rgba(190, 180, 220, .55); }
 .storyBox.narration p { color: #e4dcff; letter-spacing: .06em; }
-.storyName { position: absolute; top: -18px; min-width: 120px; text-align: center; padding: 4px 18px; border-radius: 10px; font-size: 17px; font-weight: 900; color: #3a1a04; background: linear-gradient(180deg, #fff1a8, #ffc93c); border: 2px solid #6b2c08; }
-.storyName.side-left { left: 18px; }
-.storyName.side-right { right: 18px; }
+.storyName { position: absolute; top: -21px; min-width: 150px; text-align: center; padding: 5px 26px 6px; font-size: 20px; font-weight: 900; letter-spacing: .14em; color: #f3dca0; background: linear-gradient(180deg, #33234a, #1b112b); border: 1px solid #d6b26a; border-radius: 3px; box-shadow: 0 0 0 3px rgba(12, 7, 22, .9), 0 4px 10px rgba(0, 0, 0, .5); }
+.storyName::before, .storyName::after { content: ""; position: absolute; top: 50%; width: 7px; height: 7px; background: #d6b26a; transform: translateY(-50%) rotate(45deg); }
+.storyName::before { left: 9px; } .storyName::after { right: 9px; }
+.storyName.side-left { left: 34px; }
+.storyName.side-right { right: 34px; }
 /* 会話の枠は文字の長さやボタンの文字で動かない：大きさ・ボタンの幅・置き場所を決めておく */
-.storyNav { position: absolute; left: 26px; right: 18px; bottom: 12px; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
-.storyCount { margin-right: auto; font-size: 12px; color: #b8a6d8; }
-.storyStage .storyNav button { height: 38px; padding: 0 10px; white-space: nowrap; border-radius: 10px; font-weight: 900; cursor: pointer; color: #f6e6ff; background: rgba(50, 24, 80, .9); border: 2px solid #8a6ab8; }
+.storyNav { position: absolute; left: 40px; right: 34px; bottom: 14px; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.storyCount { margin-right: auto; font-size: 13px; letter-spacing: .1em; color: rgba(214, 178, 106, .7); }
+.storyStage .storyNav button { height: 34px; padding: 0 14px; white-space: nowrap; border-radius: 3px; font-size: 15px; font-weight: 900; letter-spacing: .08em; cursor: pointer; color: #e9ddc0; background: rgba(20, 12, 34, .6); border: 1px solid rgba(214, 178, 106, .55); }
+.storyStage .storyNav button:hover { border-color: #d6b26a; color: #fff3cf; }
 .storyStage .storyNav .storyBack { width: 110px; }
 .storyStage .storyNav .storyBack:disabled { visibility: hidden; }
-.storyStage .storyNav .storyNext { width: 230px; color: #3a1a04; background: linear-gradient(180deg, #fff1a8, #ffc93c); border-color: #6b2c08; }
-.storyStage .storySkip { position: absolute; top: 12px; right: 12px; padding: 6px 14px; border-radius: 10px; font-weight: 700; color: #e9dcff; background: rgba(20, 10, 36, .7); border: 1px solid #8a6ab8; cursor: pointer; }
+.storyStage .storyNav .storyNext { min-width: 150px; color: #2a1704; background: linear-gradient(180deg, #ecd497, #c49a48); border-color: #f2dfae; }
+.storyNext::after, .talkNext::after { content: ""; display: inline-block; margin-left: 10px; border: 6px solid transparent; border-top: 8px solid currentColor; border-bottom: 0; vertical-align: 1px; animation: nextBob 1s ease-in-out infinite; }
+@keyframes nextBob { 50% { transform: translateY(3px); } }
+.storyStage .storySkip { position: absolute; top: 14px; right: 14px; padding: 6px 16px; border-radius: 3px; font-weight: 700; letter-spacing: .1em; color: #e9ddc0; background: rgba(14, 8, 26, .7); border: 1px solid rgba(214, 178, 106, .55); cursor: pointer; }
 @keyframes storyIn { from { opacity: 0; transform: translateY(18px); } }
+
+/* 会話の枠：二重のふちどりと四すみの飾り（金はくすませる）。大きさは固定 */
+.storyBox, .talkText { --frame: #d6b26a; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'%3E%3Cg transform='rotate(0 17 17)' fill='none' stroke='%23d6b26a'%3E%3Cpath d='M3 31V7a4 4 0 0 1 4-4h24' stroke-width='1.6'/%3E%3Cpath d='M8 31V12a4 4 0 0 1 4-4h19' stroke-width='.8' opacity='.6'/%3E%3Cpath d='M3 3l4 4' stroke-width='1'/%3E%3C/g%3E%3Crect x='14' y='-1' width='6' height='6' transform='rotate(0 17 17) rotate(45 17 2)' fill='%23d6b26a' opacity='0'/%3E%3C/svg%3E") left 6px top 6px no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'%3E%3Cg transform='rotate(90 17 17)' fill='none' stroke='%23d6b26a'%3E%3Cpath d='M3 31V7a4 4 0 0 1 4-4h24' stroke-width='1.6'/%3E%3Cpath d='M8 31V12a4 4 0 0 1 4-4h19' stroke-width='.8' opacity='.6'/%3E%3Cpath d='M3 3l4 4' stroke-width='1'/%3E%3C/g%3E%3Crect x='14' y='-1' width='6' height='6' transform='rotate(90 17 17) rotate(45 17 2)' fill='%23d6b26a' opacity='0'/%3E%3C/svg%3E") right 6px top 6px no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'%3E%3Cg transform='rotate(270 17 17)' fill='none' stroke='%23d6b26a'%3E%3Cpath d='M3 31V7a4 4 0 0 1 4-4h24' stroke-width='1.6'/%3E%3Cpath d='M8 31V12a4 4 0 0 1 4-4h19' stroke-width='.8' opacity='.6'/%3E%3Cpath d='M3 3l4 4' stroke-width='1'/%3E%3C/g%3E%3Crect x='14' y='-1' width='6' height='6' transform='rotate(270 17 17) rotate(45 17 2)' fill='%23d6b26a' opacity='0'/%3E%3C/svg%3E") left 6px bottom 6px no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'%3E%3Cg transform='rotate(180 17 17)' fill='none' stroke='%23d6b26a'%3E%3Cpath d='M3 31V7a4 4 0 0 1 4-4h24' stroke-width='1.6'/%3E%3Cpath d='M8 31V12a4 4 0 0 1 4-4h19' stroke-width='.8' opacity='.6'/%3E%3Cpath d='M3 3l4 4' stroke-width='1'/%3E%3C/g%3E%3Crect x='14' y='-1' width='6' height='6' transform='rotate(180 17 17) rotate(45 17 2)' fill='%23d6b26a' opacity='0'/%3E%3C/svg%3E") right 6px bottom 6px no-repeat, linear-gradient(180deg, rgba(30, 20, 48, .95), rgba(13, 8, 24, .97)); border: 1px solid rgba(214, 178, 106, .85); border-radius: 6px; box-shadow: 0 0 0 4px rgba(12, 7, 22, .92), 0 0 0 5px rgba(214, 178, 106, .38), inset 0 0 0 1px rgba(255, 236, 190, .07), inset 0 0 48px rgba(110, 70, 190, .14), 0 14px 36px rgba(0, 0, 0, .62); color: #f5eeff; }
+.fadeText { text-shadow: 0 1px 0 rgba(0, 0, 0, .7); line-break: strict; }
+.fadeText .ph { white-space: nowrap; }
+.fadeText rt { font-size: .44em; letter-spacing: 0; color: #e8dcc0; }
 
 /* 秘書の案内（地図の下のほうに出る会話） */
 .talkLayer[hidden] { display: none; }
@@ -69,15 +80,16 @@
 .talkActor.right .talkBust { left: -70px; }
 .talkBust .talkArt { position: absolute; width: 480px; height: 720px; max-width: none; left: calc(50% - var(--fx) * 480px); top: calc(10px - var(--ty) * 720px); filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .5)); }
 .talkBust .talkArt.artFallbackBox { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
-.talkText { position: relative; z-index: 1; flex: 0 0 auto; width: 648px; height: 150px; pointer-events: auto; cursor: pointer; margin-bottom: 4px; padding: 12px 16px 0; border-radius: 14px; color: #fff; background: rgba(16, 8, 32, .94); border: 3px solid #c9a24a; box-shadow: 0 6px 20px rgba(0, 0, 0, .45); }
-.talkText b { display: inline-block; margin-bottom: 4px; padding: 2px 12px; border-radius: 8px; color: #3a1a04; background: linear-gradient(180deg, #fff1a8, #ffc93c); }
-.talkText p { height: 75px; margin: 0; overflow: hidden; font-size: 15px; line-height: 1.65; font-weight: 700; }
-.talkNav { position: absolute; right: 12px; bottom: 10px; display: flex; justify-content: flex-end; gap: 8px; }
-.talkNav button { width: 112px; height: 32px; padding: 0; white-space: nowrap; border-radius: 10px; font-weight: 900; cursor: pointer; color: #f6e6ff; background: rgba(50, 24, 80, .9); border: 2px solid #8a6ab8; }
-.talkNav .talkNext { color: #3a1a04; background: linear-gradient(180deg, #fff1a8, #ffc93c); border-color: #6b2c08; }
+.talkText { position: relative; z-index: 1; flex: 0 0 auto; width: 660px; height: 178px; pointer-events: auto; cursor: pointer; margin-bottom: 6px; padding: 30px 26px 0; }
+.talkText b { position: absolute; top: -17px; left: 44px; padding: 3px 20px 4px; font-size: 16px; letter-spacing: .12em; color: #f3dca0; background: linear-gradient(180deg, #33234a, #1b112b); border: 1px solid #d6b26a; border-radius: 3px; box-shadow: 0 0 0 3px rgba(12, 7, 22, .9); }
+.talkText p { height: 106px; margin: 0; overflow: hidden; font-size: 19px; line-height: 1.84; font-weight: 700; letter-spacing: .02em; }
+.talkNav { position: absolute; right: 20px; bottom: 12px; display: flex; justify-content: flex-end; gap: 8px; }
+.talkNav button { min-width: 96px; height: 30px; padding: 0 12px; white-space: nowrap; border-radius: 3px; font-size: 14px; font-weight: 900; letter-spacing: .06em; cursor: pointer; color: #e9ddc0; background: rgba(20, 12, 34, .6); border: 1px solid rgba(214, 178, 106, .55); }
+.talkNav .talkNext { color: #2a1704; background: linear-gradient(180deg, #ecd497, #c49a48); border-color: #f2dfae; }
 
 @media (prefers-reduced-motion: reduce) {
   .talkPanel { animation: none; }
+  .storyNext::after, .talkNext::after { animation: none; }
 }
 
 /* 物語の場面（全画面）：秘書の案内と同じしくみで、画面いっぱいに出す */

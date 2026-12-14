@@ -604,4 +604,12 @@ test('the money changer comes at the first month-end with souls, then the exchan
   assert.equal((chart.match(/<circle/g)||[]).length,2,'month 2 shows two months of history');
   run(`state.settlement={month:12};`);assert.equal((run(`rateChartHTML(state.soulLots[0])`).match(/<circle/g)||[]).length,8);
 });
+test('dialogue wraps only between phrases, keeps furigana whole, and ／ breaks the line',()=>{
+  const html=run(`fadeTextHTML(storyRuby('まずはダンジョンを作りましょう！　下の「建設」を押してください。帳簿《ちょうぼ》なら'))`);
+  const phrases=html.split('<span class="ph">').slice(1).map(p=>p.replace(/<rt>[^<]*<\/rt>/g,'').replace(/<[^>]+>/g,''));
+  assert.deepEqual(phrases,['まずは','ダンジョンを','作りましょう！　','下の','「建設」を','押してください。','帳簿なら']);
+  assert.ok(run(`parseStory('＃t　x\\nミルカ：一行目／二行目').t.lines[0].text`).includes('\n'));
+  assert.ok(run(`fadeTextHTML('あ\\nい')`).includes('<br>'));
+  assert.equal(run('STORY_ERRORS.length'),0);
+});
 console.log(JSON.stringify({passed:results.length,checks:results},null,2));

@@ -1211,15 +1211,15 @@ function renderBuildPanel() {
   const freeRuins = state.map.ruins.filter((r) => !state.dungeons.some((d) => d.ruinId === r.id)).length;
   // ならびは安い順（洞くつ → 廃墟 → 塔）
   const kinds = choiceGroupHTML('id="kindSelect"', "作り方", ["cave", "ruin", "tower"].map((id) => [id, CompanyCore.dungeonKinds[id]]).map(([id, k]) => ({
-    value: id, disabled: id === "ruin" && !freeRuins, html: `<b>${k.verb}</b><small>${k.name}</small><small>${id === "ruin" ? (freeRuins ? `内装だけ（のこり${freeRuins}）` : "空きなし") : k.hint}</small>`,
+    value: id, disabled: id === "ruin" && !freeRuins, html: `<span class="kindArt"><img src="art/${{ cave: "map_cave", tower: "map_tower", ruin: "map_ruin_dungeon" }[id]}.png" alt="" draggable="false"></span><b>${k.verb}</b><small class="kindName">${k.name}</small><small class="kindNote">${id === "ruin" ? (freeRuins ? `内装だけ・残り${freeRuins}` : "空きなし") : k.hint}</small>`,
   })), state.build.kind);
   const sizes = state.build.kind === "ruin" ? `<p class="hint">${CompanyCore.dungeonKinds.ruin.hint}。大きさは廃墟ごとに決まっています。</p>` : choiceGroupHTML('id="sizeSelect"', "ダンジョンの大きさ", [1, 2, 3].map((size) => {
     const info = CompanyCore.dungeonSizes[size];
-    return { value: size, disabled: size > maxScale, html: `<b>${info.name}</b><small>${info.cells}×${info.cells}マス</small><small>${size > maxScale ? "研究で解放" : `素材${costRange(size, state.build.kind)}`}</small>` };
+    return { value: size, disabled: size > maxScale, html: `<span class="sizeArt" style="--cells:${info.cells}"><i></i></span><b>${info.name}</b><small>${info.cells}×${info.cells}マス</small><small class="sizeCost">${size > maxScale ? "研究で解放" : `素材 ${costRange(size, state.build.kind)}`}</small>` };
   }), state.build.size);
-  els.sizeChoices.innerHTML = `<p class="buildStep">① 作り方をえらぶ</p><div class="kindChoices">${kinds}</div><p class="hint">はじめは「穴を掘る」か「廃墟を使う」がおすすめ。建物を建てるのは高いけれど、自由に作れて豪華です。</p>`
-    + `<p class="buildStep">② 大きさをえらぶ</p>${sizes}`
-    + `<p class="buildStep">③ 地図で場所をえらぶ</p><p class="hint buildFlow">建てたあと：④ 中を作る → ⑤ 魔物と宝を置く → ⑥ 公開する</p>`;
+  els.sizeChoices.innerHTML = `<p class="buildStep"><i>1</i>作り方を選ぶ<small>はじめは「穴を掘る」か「廃墟を使う」がおすすめ</small></p><div class="kindChoices">${kinds}</div>`
+    + `<p class="buildStep"><i>2</i>大きさを選ぶ</p>${sizes}`
+    + `<p class="buildStep"><i>3</i>地図で場所を選ぶ<small>建てたあと：中を作る → 魔物と宝 → 公開</small></p>`;
   els.buildTypeDungeon.classList.toggle("active", state.build.type === "dungeon");
   els.buildTypeMine.classList.toggle("active", state.build.type === "mine");
   const sample = state.build.type === "mine" ? buildCostAt(WORLD_W / 2, WORLD_H / 2) : state.build.kind === "ruin" ? costRange(1, "ruin") : costRange(state.build.size, state.build.kind);

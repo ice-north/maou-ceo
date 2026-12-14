@@ -93,7 +93,7 @@ function parseStory(source, errors = STORY_ERRORS) {
     }
     const m = line.match(/^([^：:（(]+)(?:[（(]([^）)]*)[）)])?[：:](.+)$/);
     if (!m) { errors.push(`${at}：「名前：せりふ」の形になっていません`); return; }
-    const name = m[1].trim(), faceWord = (m[2] || "ふつう").trim(), text = storyRuby(m[3].trim());
+    const name = m[1].trim(), faceWord = (m[2] || "ふつう").trim(), text = storyRuby(m[3].trim()).replace(/／/g, "\n");
     if (name === "ナレーション") { current.lines.push({ text, bg: current.bg }); return; }
     const who = speakers[name];
     if (!who) { errors.push(`${at}：「${name}」という人はいません（${Object.keys(speakers).join("・")}・ナレーション）`); return; }
@@ -135,17 +135,49 @@ function storyStageHTML(script, index, act = PROLOGUE_ACT, chapter = "") {
     <div class="storyBox ${speaker ? "" : "narration"}" ${act.attr}="${end ? act.done : act.next}">
       ${speaker ? `<b class="storyName side-${speaker.side}">${speaker.name}</b>` : ""}
       <p class="fadeText">${fadeTextHTML(line.text)}</p>
-      <div class="storyNav"><span class="storyCount">${index + 1} / ${total}</span><button class="storyBack" ${index ? `${act.attr}="${act.back}"` : 'disabled aria-hidden="true"'}>もどる</button><button class="storyNext" ${act.attr}="${end ? act.done : act.next}">${end ? act.doneLabel : "つぎへ ▶"}</button></div>
+      <div class="storyNav"><span class="storyCount">${index + 1} / ${total}</span><button class="storyBack" ${index ? `${act.attr}="${act.back}"` : 'disabled aria-hidden="true"'}>もどる</button><button class="storyNext" ${act.attr}="${end ? act.done : act.next}">${end ? act.doneLabel : "つぎへ"}</button></div>
     </div></div>`;
 }
 // せりふを1文字ずつフェードで出す。ふりがな（ruby）はまとまりで1文字あつかい
 // 出している途中に押すと、まず全部を出す（すぐ次へ進まない）
 const FADE_STEP = 35, FADE_TIME = 280;
 let fadeUntil = 0;
+// 文字の種類（文節で改行するため）：ひらがな・カタカナ・漢字・開きかっこ・閉じかっこと句読点・空白・そのほか
+function charKind(p) {
+  if (p.startsWith("<ruby")) return "kanji";
+  if (/^[ぁ-ゖゝゞ]$/.test(p)) return "hira";
+  if (/^[ァ-ヺー]$/.test(p)) return "kata";
+  if (/^[一-龠々〆ヵヶ]$/.test(p)) return "kanji";
+  if (/^[「『（(［【〈]$/.test(p)) return "open";
+  if (/^[」』）)］】〉]$/.test(p)) return "bracket";
+  if (/^[、。，．！？!?…‥・：:]$/.test(p)) return "close";
+  if (/^[\s　]$/.test(p)) return "space";
+  return "other";
+}
+// 文節の切れ目：句読点・閉じかっこ・空白のあと、ひらがなから漢字・カタカナ・数字・かっこに変わる所、かっこの前
+function phraseBreak(prev, cur) {
+  if (cur === "close" || cur === "bracket" || cur === "space") return false;
+  // 「建設」を のように、閉じかっこのすぐあとの助詞はつなげる
+  if (prev === "bracket") return cur !== "hira";
+  if (prev === "close" || prev === "space") return true;
+  if (cur === "open") return true;
+  return prev === "hira" && cur !== "hira";
+}
+// 文節ごとに折り返さない<span class="ph">でまとめる（行のはしで言葉がちぎれないように）
 function fadeTextHTML(html) {
-  let i = 0;
+  let i = 0, prev = "", group = "";
   const parts = String(html).match(/<ruby>[\s\S]*?<\/ruby>|<[^>]+>|&[^;\s]+;|[\s\S]/g) || [];
-  const out = parts.map((p) => p.startsWith("<") && !p.startsWith("<ruby") ? p : `<span class="fadeChar" style="--i:${i++}">${p}</span>`).join("");
+  let out = "";
+  const flush = () => { if (group) out += `<span class="ph">${group}</span>`; group = ""; };
+  for (const p of parts) {
+    if (p.startsWith("<") && !p.startsWith("<ruby")) { flush(); out += p; prev = ""; continue; }
+    if (p === "\n") { flush(); out += "<br>"; prev = ""; continue; }
+    const kind = charKind(p);
+    if (prev && phraseBreak(prev, kind)) flush();
+    group += `<span class="fadeChar" style="--i:${i++}">${p}</span>`;
+    prev = kind;
+  }
+  flush();
   const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   fadeUntil = still || typeof performance === "undefined" ? 0 : performance.now() + i * FADE_STEP + FADE_TIME;
   return out;
@@ -271,5 +303,5 @@ function renderTalk() {
   const [fx, ty] = speaker.bust || [0.5, 0.05];
   const art = `<div class="talkBust" style="--fx:${fx};--ty:${ty}">${portraitHTML(line.who, line.face, "talkArt")}</div>`;
   layer.innerHTML = `<div class="talkPanel side-${speaker.side}${talkLine ? "" : " enter"}" data-talk="next"><div class="talkActor left">${speaker.side === "left" ? art : ""}</div>
-    <div class="talkText"><b>${speaker.name}</b><p class="fadeText">${fadeTextHTML(line.text)}</p><div class="talkNav"><button data-talk="skip" class="talkSkip">とじる</button><button data-talk="next" class="talkNext">${talkLine >= talk.lines.length - 1 ? "わかった" : "つぎへ ▶"}</button></div></div><div class="talkActor right">${speaker.side === "right" ? art : ""}</div></div>`;
+    <div class="talkText"><b>${speaker.name}</b><p class="fadeText">${fadeTextHTML(line.text)}</p><div class="talkNav"><button data-talk="skip" class="talkSkip">とじる</button><button data-talk="next" class="talkNext">${talkLine >= talk.lines.length - 1 ? "わかった" : "つぎへ"}</button></div></div><div class="talkActor right">${speaker.side === "right" ? art : ""}</div></div>`;
 }
