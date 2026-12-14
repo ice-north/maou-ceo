@@ -80,14 +80,6 @@
   .tWalker { transform: translate(840px, 810px) scale(.75); }
 }
 
-/* セーブえらびも、ロゴと同じ「暗い金属と くすんだ金」にそろえる */
-.slotScene .slotTitle { color: #f0d491; text-shadow: 0 2px 0 #1a0f06, 0 0 16px rgba(0, 0, 0, .8); }
-.slotScene .slotMain { border-radius: 6px; background: linear-gradient(180deg, rgba(38, 31, 42, .92), rgba(18, 13, 22, .92)); border: 2px solid #8a6d3a; box-shadow: inset 0 0 0 1px #3b2e1e, 0 6px 16px rgba(0, 0, 0, .6); }
-.slotScene .slotCard.empty .slotMain { background: rgba(14, 10, 18, .78); border-style: solid; border-color: #5e4a2c; }
-.slotScene .slotNo { border-radius: 4px; background: linear-gradient(180deg, #d8b46a, #9c7a3a); color: #1d1206; }
-.slotScene .slotGo { color: #e8c77e; }
-.slotScene .titleSub { border-radius: 6px; color: #efe3c8; background: rgba(20, 14, 24, .85); border-color: #8a6d3a; }
-
 /* 「はじめる」のあと：真っ黒なコウモリの大群が飛び出して画面をうめつくし、黒くなる */
 .titleBats { position: absolute; inset: 0; z-index: 50; overflow: hidden; pointer-events: auto; }
 .titleDark { position: absolute; inset: 0; background: #000; opacity: 0; animation: tDark .7s .65s ease-in forwards; }
