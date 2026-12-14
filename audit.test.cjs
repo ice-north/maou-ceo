@@ -379,7 +379,7 @@ test('escaping adventurers drop coins that pay the debt first and match the fore
 });
 test('title leads to three save slots; an empty slot starts a new game and a filled one continues',()=>{
   assert.equal(run('titleOpen'),false);
-  run(`reset();titleView='title';`);assert.ok(run('titleHTML()').includes('titleStart'));
+  run(`reset();titleView='title';`);assert.ok(run('titleHTML()').includes('titleStart'));assert.ok(run('titleHTML()').includes('art/title_logo.png')&&run('titleHTML()').includes('art/bg_cave.png'),'タイトルはロゴの絵と洞くつの背景');assert.ok(fs.existsSync('art/title_logo.png'));
   run(`for(const n of SAVE_SLOTS)deleteSlot(n);storage.clear?.();`);
   run(`titleView='slots';`);const slots=run('titleHTML()');assert.equal((slots.match(/data-experience="slot"/g)||[]).length,3);assert.ok(slots.includes('からっぽ'));
   assert.equal(run('slotKey(1)'),run('SAVE_KEY'));assert.equal(run('slotKey(2)'),run('SAVE_KEY')+'-slot2');

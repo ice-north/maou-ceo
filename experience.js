@@ -250,9 +250,18 @@ function titleSceneSVG() {
   </svg>`;
 }
 const TITLE_CROWN='<svg class="logoCrown" viewBox="0 0 64 40" aria-hidden="true"><path d="M4 34 L8 10 L20 22 L32 4 L44 22 L56 10 L60 34 Z" fill="#ffd25a" stroke="#5a2a08" stroke-width="3" stroke-linejoin="round"/><circle cx="32" cy="24" r="4" fill="#c0306a"/><circle cx="16" cy="28" r="2.6" fill="#4fb0ff"/><circle cx="48" cy="28" r="2.6" fill="#4fb0ff"/></svg>';
+// タイトル画面の背景：洞くつの絵（art/bg_cave.png）に、青い魂の火がゆらゆらのぼる。絵がなければ夜の風景（titleSceneSVG）
+function titleBackdropHTML() {
+  const wisps=Array.from({length:14},(_,i)=>`<i class="tWisp" style="left:${(i*73+17)%100}%;animation-delay:-${(i*1.37%9).toFixed(2)}s;animation-duration:${(8+i%5*1.4).toFixed(1)}s;--s:${(0.6+(i*7%5)/6).toFixed(2)}"></i>`).join("");
+  return `<div class="titleBackdrop"><img class="titleBgArt" src="art/bg_cave.png" alt="" draggable="false" onerror="this.replaceWith(document.createRange().createContextualFragment(titleSceneSVG()))"><div class="titleVeil"></div><div class="titleWisps">${wisps}</div></div>`;
+}
+// ロゴは art/title_logo.png（ユーザーが用意した絵）。読めなければ文字のロゴ
+function titleLogoHTML() {
+  return `<h1 class="titleLogo"><img class="titleLogoArt" src="art/title_logo.png" alt="魔王CEOのダンジョンカンパニー" draggable="false" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span class="titleLogoText" hidden>${TITLE_CROWN}<span class="logoSub">魔王CEOの</span><span class="logoMain">ダンジョンカンパニー</span><span class="logoEn">DEMON CEO: THE DUNGEON COMPANY</span></span></h1>`;
+}
 function titleHTML() {
   if(titleView==="slots")return slotsHTML();
-  return `<div class="titleScene">${titleSceneSVG()}<div class="titleContent"><div class="titleLogo">${TITLE_CROWN}<span class="logoSub">魔王CEOの</span><span class="logoMain">最強カンパニー</span><span class="logoEn">DEMON LORD CEO &middot; DUNGEON COMPANY</span></div><p class="titleTagline">はぐれ魔族から、次の時代の魔王へ。<br>ダンジョンを経営して、人間の魂を集めよう。</p><div class="titleMenu"><button class="titleStart" data-experience="titleStart">はじめる</button></div><p class="titleHint">倒しすぎず、帰しすぎず。「活かさず殺さず」がもうけのコツ。</p></div></div>`;
+  return `<div class="titleScene">${titleBackdropHTML()}<div class="titleContent">${titleLogoHTML()}<p class="titleTagline">はぐれ魔族から、次の時代の魔王へ。<br>ダンジョンを経営して、人間の魂を集めよう。</p><div class="titleMenu"><button class="titleStart" data-experience="titleStart">はじめる</button></div><p class="titleHint">倒しすぎず、帰しすぎず。「活かさず殺さず」がもうけのコツ。</p></div></div>`;
 }
 // セーブえらび：3つの枠。からっぽの枠を押すと新しいゲーム
 function slotCardHTML(info) {
@@ -262,7 +271,7 @@ function slotCardHTML(info) {
   return `<div class="slotCard broken"><button class="slotMain" data-experience="slot" data-slot="${info.slot}">${head}<b>${info.status==="old"?"前の版のセーブ":"読めないセーブ"}</b><span class="slotStats">この版では読めません。押すと新しく始めます。</span><span class="slotGo">ニューゲーム ▶</span></button></div>`;
 }
 function slotsHTML() {
-  return `<div class="titleScene slotScene">${titleSceneSVG()}<div class="slotShade"></div><div class="slotContent"><h2 class="slotTitle">セーブをえらぶ</h2><p class="slotLead">つづきから遊ぶか、からっぽの枠で新しく始めよう。</p><div class="slotList">${SAVE_SLOTS.map(n=>slotCardHTML(slotSummary(n))).join("")}</div><button class="titleSub" data-experience="slotBack">もどる</button></div></div>`;
+  return `<div class="titleScene slotScene">${titleBackdropHTML()}<div class="slotShade"></div><div class="slotContent"><h2 class="slotTitle">セーブをえらぶ</h2><p class="slotLead">つづきから遊ぶか、からっぽの枠で新しく始めよう。</p><div class="slotList">${SAVE_SLOTS.map(n=>slotCardHTML(slotSummary(n))).join("")}</div><button class="titleSub" data-experience="slotBack">もどる</button></div></div>`;
 }
 const EPILOGUE=[
   "平和にあきていた人々は、あなたのダンジョンで久しぶりに胸をおどらせた。",
