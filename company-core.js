@@ -99,13 +99,19 @@
   function statBonus(p,k){return Math.floor((statOf(p,k)-5)/2);}
   const DEPT_STAT={craft:"dex",pr:"cha",finance:"wis",intel:"agi"};
   // 資格：試験に受かると持てる。成功率を上げるのではなく、総務部にいる魔族の資格で「できること」がふえる
-  //   parts＝置けるようになるパーツ、forge＝製作部で ワナと落とし穴を きたえられる段階
+  // 資格を足すときは、ここに1行足すだけでよい（画面・試験・検証は この表から作る）。書けること：
+  //   name＝名前 / stat＝ものをいう能力値（STATS のid） / need＝受かりやすくなる能力値 / fee＝受験料（魔貨）
+  //   hint＝総務部にいると何ができるか（画面に出る） / needs＝先に持っていないと受けられない資格のid（なくてよい）
+  //   parts＝置けるようになるパーツ（roomParts のid。1つのパーツに資格は1つまで）
+  //   forge＝{parts:[しかけ],level:段階}＝製作部で そのしかけを level段目まで きたえられる
+  //     （どの資格の forge にも出てこないしかけは、資格なしで FORGE_MAX まで きたえられる）
+  //   できることの種類をふやすときは、その種類を読む関数（partLicense・forgeLicenseMax のような）を足す
   const LICENSES={
     trapper:{name:"トラップ設置免許",stat:"dex",need:3,fee:20,parts:["trap","pit"],hint:"ワナと落とし穴を置ける"},
     architect:{name:"ダンジョン建築士",stat:"wis",need:4,fee:30,parts:["secret","key","door"],hint:"隠し扉・鍵・鍵の扉を置ける"},
     beastkeeper:{name:"魔物管理者",stat:"str",need:4,fee:25,parts:["tunnel"],hint:"魔物の抜け道を置ける"},
-    poisonB:{name:"毒物取扱者 乙種",stat:"wis",need:5,fee:30,needs:"trapper",forge:1,hint:"製作部で、ワナと落とし穴を1段目まで きたえられる"},
-    poisonA:{name:"毒物取扱者 甲種",stat:"wis",need:7,fee:45,needs:"poisonB",forge:2,hint:"製作部で、ワナと落とし穴を2段目まで きたえられる"}
+    poisonB:{name:"毒物取扱者 乙種",stat:"wis",need:5,fee:30,needs:"trapper",forge:{parts:["trap","pit"],level:1},hint:"製作部で、ワナと落とし穴を1段目まで きたえられる"},
+    poisonA:{name:"毒物取扱者 甲種",stat:"wis",need:7,fee:45,needs:"poisonB",forge:{parts:["trap","pit"],level:2},hint:"製作部で、ワナと落とし穴を2段目まで きたえられる"}
   };
   const LICENSE_IDS=Object.keys(LICENSES);
   // 総務部：資格を持つ魔族を GENERAL_SEATS 人まで置ける。ミルカの「しかけ」の案内でできる
@@ -115,8 +121,13 @@
   function generalMembers(s){return(s.general||[]).map(id=>person(s,id)).filter(Boolean);}
   function generalLicensed(s,id){return generalMembers(s).some(p=>hasLicense(p,id));}
   function partLicense(part){return LICENSE_IDS.find(id=>LICENSES[id].parts?.includes(part))||null;}
-  // 製作部で ワナと落とし穴を きたえられる段階（毒物取扱者の資格しだい）
-  function poisonForgeMax(s){return Math.max(0,...LICENSE_IDS.filter(id=>LICENSES[id].forge&&generalLicensed(s,id)).map(id=>LICENSES[id].forge));}
+  // 製作部で しかけを きたえられる段階。資格の forge に出てくるしかけは、総務部の資格しだい
+  function forgeLicensed(part){return LICENSE_IDS.some(id=>LICENSES[id].forge?.parts.includes(part));}
+  function forgeLicenseMax(s,part){if(!forgeLicensed(part))return FORGE_MAX;return Math.max(0,...LICENSE_IDS.filter(id=>LICENSES[id].forge?.parts.includes(part)&&generalLicensed(s,id)).map(id=>LICENSES[id].forge.level));}
+  // そのしかけを level段目に きたえるのに要る資格（いちばん下のもの）
+  function forgeLicenseNeed(part,level){return LICENSE_IDS.filter(id=>LICENSES[id].forge?.parts.includes(part)&&LICENSES[id].forge.level>=level).sort((a,b)=>LICENSES[a].forge.level-LICENSES[b].forge.level)[0]||null;}
+  // 資格の表がまちがっていないか（テストで確かめる）
+  function licenseProblems(){const out=[];for(const id of LICENSE_IDS){const L=LICENSES[id];if(!L.name||!L.hint)out.push(`${id}：name と hint が要る`);if(!STATS[L.stat])out.push(`${id}：stat が能力値ではない`);if(!Number.isSafeInteger(L.need)||L.need<1||L.need>10)out.push(`${id}：need は1〜10`);if(!Number.isSafeInteger(L.fee)||L.fee<0)out.push(`${id}：fee は0以上`);if(L.needs&&(!LICENSES[L.needs]||L.needs===id))out.push(`${id}：needs の資格がない`);for(const part of L.parts||[]){if(!roomParts[part])out.push(`${id}：パーツ ${part} がない`);else if(partLicense(part)!==id)out.push(`${id}：パーツ ${part} はほかの資格にもある`);}if(L.forge){if(!Array.isArray(L.forge.parts)||!L.forge.parts.length||L.forge.parts.some(part=>!forgeParts[part]))out.push(`${id}：forge.parts はきたえられるしかけ`);if(!Number.isSafeInteger(L.forge.level)||L.forge.level<1||L.forge.level>FORGE_MAX)out.push(`${id}：forge.level は1〜${FORGE_MAX}`);}if(!L.parts?.length&&!L.forge)out.push(`${id}：できること（parts か forge）がない`);}for(const id of LICENSE_IDS){const seen=new Set();let at=id;while(LICENSES[at]?.needs){if(seen.has(at)){out.push(`${id}：needs が輪になっている`);break;}seen.add(at);at=LICENSES[at].needs;}}return out;}
   function examChance(p,id){const L=LICENSES[id];if(!p||!L)return 0;return clamp(Math.round((0.6+0.1*(statOf(p,L.stat)-L.need))*100),10,95);}
   function licenseReady(s){return generalOpen(s);}
   function canExam(s,p,id){const L=LICENSES[id];if(!p||!L)return{ok:false,message:"資格をえらんでください。"};if(!licenseReady(s))return{ok:false,message:"総務部ができると、資格の試験を受けられます。"};if(hasLicense(p,id))return{ok:false,message:`${p.name}は${L.name}をもう持っています。`};if(L.needs&&!hasLicense(p,L.needs))return{ok:false,message:`${L.name}は、${LICENSES[L.needs].name}を持っていると受けられます。`};if(p.examTurn===s.turn)return{ok:false,message:`${p.name}は今月もう試験を受けました。来月また受けられます。`};if(p.injury)return{ok:false,message:`${p.name}はけがでお休み中です。`};if(s.maka<L.fee)return{ok:false,message:`受験料${L.fee}魔貨が足りません。`};return{ok:true};}
@@ -349,7 +360,7 @@
     if(!info)return{ok:false,message:"きたえるしかけをえらぼう。"};
     if(!partUnlocked(s,part))return{ok:false,message:`${info.name}を置けるようになってから、きたえられます。`};
     const can=canForge(s,part);if(!can.ok)return can;
-    if((part==="trap"||part==="pit")&&s.forge[part]>=poisonForgeMax(s))return{ok:false,message:`${info.name}を${s.forge[part]+1}段目にきたえるには、総務部に「${s.forge[part]?"毒物取扱者 甲種":"毒物取扱者 乙種"}」を持つ魔族が必要です。`};
+    if(s.forge[part]<FORGE_MAX&&s.forge[part]>=forgeLicenseMax(s,part)){const need=forgeLicenseNeed(part,s.forge[part]+1);return{ok:false,message:`${info.name}を${s.forge[part]+1}段目にきたえるには、総務部に「${LICENSES[need].name}」を持つ魔族が必要です。`};}
     if(!cost)return{ok:false,message:`${info.name}はもう いちばん強いです。`};
     const lot=s.soulLots.find(l=>l.id===cost.soul);
     if(s.material<cost.material||!lot||lot.count<cost.souls)return{ok:false,message:`素材${cost.material}と${craftSouls[cost.soul].name}${cost.souls}個が必要です。`};
@@ -723,5 +734,5 @@
     return true;
   }
 
-  return{STATS,STAT_IDS,raceStats,rollStats,candidateStats,statOf,statBonus,DEPT_STAT,LICENSES,LICENSE_IDS,hasLicense,GENERAL_SEATS,generalOpen,generalMembers,generalLicensed,partLicense,partKnown,poisonForgeMax,examChance,licenseReady,canExam,takeExam,bossPower,managerUpkeep,craftLevel,ROLE_SYNERGY,STORE_ROLES,storeRole,roleSynergy,MONTH_THEMES,monthTheme,DEPT_RESEARCH_MAX,deptResearchCost,researchDept,GRADE_S,gradeRank,RIVAL,rival,rivalLair,rivalFactor,survey,surveyTown,markRemodel,DEPTS,DEPT_IDS,emptyDepts,deptHead,deptSkills,deptSkill,deptWage,deptEffect,craftSkills,CRAFT_SOUL_LEVELS,craftSkill,craftHead,canCraft,canForge,craftGrow,craftShapes,craftSouls,craftColors,craftId,craftItem,itemInfo,chestItemsFor,FORGE_MAX,forgeParts,forgeCosts,emptyForge,validForge,forgeQuote,forgePart,bookAccounts,BOOK_YEAR,DEPRECIATION,balanceSheet,newBooks,bookSnap,postBooks,depreciate,bookStatements,closeBooks,closingMonth,validBooks,PART_STEPS,partUnlocked,darkDungeon,unlockStep,stepReady,levelCap,nextLevelCap,levelCaps,chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,simpleRooms,templates,SIMPLE_TEMPLATE_COST,BEGINNER_MONTHS,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,roomDanger,DANGER_STEPS,bossCare,SPRING_NEAR,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,walkable,placeRoom,undoRooms,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
+  return{STATS,STAT_IDS,raceStats,rollStats,candidateStats,statOf,statBonus,DEPT_STAT,LICENSES,LICENSE_IDS,hasLicense,GENERAL_SEATS,generalOpen,generalMembers,generalLicensed,partLicense,partKnown,forgeLicensed,forgeLicenseMax,forgeLicenseNeed,licenseProblems,examChance,licenseReady,canExam,takeExam,bossPower,managerUpkeep,craftLevel,ROLE_SYNERGY,STORE_ROLES,storeRole,roleSynergy,MONTH_THEMES,monthTheme,DEPT_RESEARCH_MAX,deptResearchCost,researchDept,GRADE_S,gradeRank,RIVAL,rival,rivalLair,rivalFactor,survey,surveyTown,markRemodel,DEPTS,DEPT_IDS,emptyDepts,deptHead,deptSkills,deptSkill,deptWage,deptEffect,craftSkills,CRAFT_SOUL_LEVELS,craftSkill,craftHead,canCraft,canForge,craftGrow,craftShapes,craftSouls,craftColors,craftId,craftItem,itemInfo,chestItemsFor,FORGE_MAX,forgeParts,forgeCosts,emptyForge,validForge,forgeQuote,forgePart,bookAccounts,BOOK_YEAR,DEPRECIATION,balanceSheet,newBooks,bookSnap,postBooks,depreciate,bookStatements,closeBooks,closingMonth,validBooks,PART_STEPS,partUnlocked,darkDungeon,unlockStep,stepReady,levelCap,nextLevelCap,levelCaps,chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,simpleRooms,templates,SIMPLE_TEMPLATE_COST,BEGINNER_MONTHS,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,roomDanger,DANGER_STEPS,bossCare,SPRING_NEAR,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,walkable,placeRoom,undoRooms,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
 });

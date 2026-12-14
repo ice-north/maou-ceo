@@ -435,7 +435,8 @@ test('employees have five stats, and licenses held by the general affairs office
   assert.ok(core.deptWage(s)>=p.wage);assert.ok(core.followers(s)>=10);
   const extra=[0,1,2].map(()=>core.hire(s,0).person);assert.ok(core.assign(s,extra[0].id,null,'general').ok);assert.ok(core.assign(s,extra[1].id,null,'general').ok);assert.equal(core.assign(s,extra[2].id,null,'general').ok,false);
   // 毒物取扱者：トラップ設置免許のあと。製作部で ワナを きたえられる段階
-  assert.equal(core.canExam(s,p,'poisonA').ok,false);assert.equal(core.poisonForgeMax(s),0);p.licenses.push('poisonB');assert.equal(core.poisonForgeMax(s),1);
+  assert.equal(core.canExam(s,p,'poisonA').ok,false);assert.equal(core.forgeLicenseMax(s,'trap'),0);assert.equal(core.forgeLicenseMax(s,'secret'),core.FORGE_MAX);assert.equal(core.forgeLicenseNeed('pit',2),'poisonA');p.licenses.push('poisonB');assert.equal(core.forgeLicenseMax(s,'pit'),1);
+  assert.deepEqual(core.licenseProblems(),[]);
   // 待機にもどすと、また置けない（置いたワナは残る）
   assert.ok(core.assign(s,p.id,null,null).ok);assert.equal(core.partUnlocked(s,'trap'),false);assert.equal(d.rooms[at],'trap');
   // 検証

@@ -69,11 +69,11 @@ function forgeTabHTML() {
     const art = typeof TOOL_ART !== "undefined" && TOOL_ART[id] ? `<span class="forgeArt" style="background-image:url(art/${TOOL_ART[id]}.png)"></span>` : "";
     let action;
     const able = CompanyCore.canForge(state, id);
-    const poisonCap = (id === "trap" || id === "pit") && cost && lv >= CompanyCore.poisonForgeMax(state);
+    const capNeed = cost && lv >= CompanyCore.forgeLicenseMax(state, id) ? CompanyCore.forgeLicenseNeed(id, lv + 1) : null;
     if (!open) action = `<p class="hint">${CompanyCore.partKnown(state, id) ? `総務部に「${CompanyCore.LICENSES[CompanyCore.partLicense(id)].name}」を持つ魔族がいると、置けて きたえられるよ` : `${info.name}を知ったら、きたえられるよ`}</p>`;
     else if (!able.ok) action = `<p class="hint forgeCannot">${able.message}</p>`;
     else if (!cost) action = `<p class="forgeDone">いちばん強い！</p>`;
-    else if (poisonCap) action = `<p class="hint forgeCannot">${lv + 1}段目には、総務部に「毒物取扱者 ${lv ? "甲種" : "乙種"}」を持つ魔族が必要</p>`;
+    else if (capNeed) action = `<p class="hint forgeCannot">${lv + 1}段目には、総務部に「${CompanyCore.LICENSES[capNeed].name}」を持つ魔族が必要</p>`;
     else {
       const enough = state.material >= cost.material && soulCount(cost.soul) >= cost.souls;
       action = `<p class="craftNeed">素材 ${cost.material}・${CompanyCore.craftSouls[cost.soul].name} ${cost.souls}個</p><button class="primary" data-work="forge" data-value="${id}" ${blocked || !enough ? "disabled" : ""}>${blocked ? "月末を終えてから" : enough ? `段階${lv + 1}にきたえる` : "素材か魂が足りない"}</button>`;
