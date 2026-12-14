@@ -37,7 +37,7 @@
   function newCompany(s){
     s.people=[];s.people.push(makePerson(s,{name:"ポヨン",race:"大スライム"}));
     s.lord={power:0,rank:0,celebrated:0};s.scenarioId="starter";s.scenarioProfitStart=0;
-    s.soulLots=emptySouls();s.saleDraft={};s.introSeen=false;s.talksSeen=[];
+    s.soulLots=emptySouls();s.saleDraft={};s.introSeen=false;s.talksSeen=[];s.unlocks={start:1};
     return s;
   }
   // 保存しない値（ボスの参照・称号）を正本から作り直す。読み込み後と毎回の描画前に呼ぶ
@@ -179,6 +179,21 @@
     treasure:{name:"宝箱",cost:0,stress:0.1,room:true,hint:"宝箱を置くマス。いくつでも置ける（中身はすべての宝箱で分け合う）。冒険者は宝箱を目ざして進む"},
     entrance:{name:"入口",cost:0,stress:0,only:true,hint:"冒険者が入ってくる所。使える広さのふちに1つだけ。置き直すと前の入口は通路になる"}
   };
+  // 使えるパーツはだんだんふえる（ミルカとの会話で1段ずつ）。s.unlocks は 段階のid → 開いた月
+  //   はじめ：入口・通路・部屋・宝箱・ボス → 明かり（第1話のあとロウソクをもらう）→ 魔物の巣と見張り → いごこち → しかけ
+  //   「けす」（岩にもどす）はいつでも使える。廃墟にはじめからある物は、まだ使えなくてもそのまま働く
+  const PART_STEPS=[
+    {id:"start",parts:["entrance","path","room","treasure","boss"]},
+    {id:"light",parts:["torch"]},
+    {id:"monsters",parts:["lair","guard"]},
+    {id:"comfort",parts:["spring","bench","decor","sign"]},
+    {id:"tricks",parts:["trap","pit","secret","key","door","tunnel"]},
+  ];
+  function partUnlocked(s,part){if(!part)return true;const step=PART_STEPS.find(p=>p.parts.includes(part));return Boolean(step&&s.unlocks[step.id]);}
+  function unlockStep(s,id){if(!PART_STEPS.some(p=>p.id===id)||s.unlocks[id])return false;s.unlocks[id]=s.turn;return true;}
+  // 次の段階を開けてよいか：前の段階を開けた月より後で、先月どこかのダンジョンに冒険者が来た
+  function stepReady(s,prev){return Boolean(s.unlocks[prev])&&s.turn>s.unlocks[prev]&&s.dungeons.some(d=>d.opened&&d.last.visitors>0);}
+  function validUnlocks(u){return Boolean(u)&&typeof u==="object"&&!Array.isArray(u)&&u.start===1&&Object.entries(u).every(([k,v])=>PART_STEPS.some(p=>p.id===k)&&Number.isSafeInteger(v)&&v>=1&&v<=10000);}
   // 住みごこち（人が家を快適と感じるもの）：
   //   広い通路（2マス幅）は歩きやすくストレスが少なく、ワナを見ぬきやすく戦いでもよけやすい（easy）
   //   せまい部屋（2×2に広がっていない部屋・たいまつ・宝箱のマス）は きゅうくつ・細道のまがり角は落ちつかず、見通しが悪い死角（blind：魔物の不意打ち）
@@ -351,7 +366,7 @@
   const templates={simple:{name:"一本道のおてほん",rooms:simpleRooms,cost:SIMPLE_TEMPLATE_COST},loop:{name:"バイパスつきおてほん",rooms:defaultRooms,cost:TEMPLATE_COST}};
   function templateRooms(s,id,which="loop"){const d=s.dungeons.find(d=>d.id===id),t=templates[which];if(locked(s)||!d||!t)return{ok:false,message:"今はダンジョンの中を変えられません。"};if(d.kind==="ruin")return{ok:false,message:"廃墟の形は変えられません。"};
     if(s.material<t.cost)return{ok:false,message:`${t.name}には素材${t.cost}が必要です。`};
-    s.material-=t.cost;d.rooms=t.rooms();return{ok:true,message:`${d.name}を${t.name}の形にした。ここから自分なりに作りかえよう。`};}
+    s.material-=t.cost;d.rooms=t.rooms().map(v=>v&&!partUnlocked(s,v)?"room":v);return{ok:true,message:`${d.name}を${t.name}の形にした。ここから自分なりに作りかえよう。`};}
   // 開店して3か月は「初心者の時期」：やって来る冒険者のLvが1下がり、ボスは倒されても持ちこたえる
   const BEGINNER_MONTHS=3;
   // 1マスにパーツを置く（""で岩にもどす）。ボスと入口は1つだけなので、置き直すと前の場所はボスなら部屋、入口なら通路になる
@@ -361,6 +376,7 @@
     const{cols,rows}=roomArea(d),x=index%GRID_W,y=Math.floor(index/GRID_W);
     if(!Number.isSafeInteger(index)||index<0||index>=GRID_CELLS||x>=cols||y>=rows)return{ok:false,message:"そこはまだ掘れません。ダンジョンを大きくすると使えます。"};
     if(part!==""&&!roomParts[part])return{ok:false,message:"そのパーツはありません。"};
+    if(!partUnlocked(s,part))return{ok:false,message:`${roomParts[part].name}は、まだ使えません。`};
     const g=[...roomsOf(d)];if(g[index]===part)return{ok:true,changed:false,message:""};
     if(d.rocks.includes(index))return{ok:false,message:"かたい岩があって掘れません。よけて掘ろう。"};
     if(d.kind==="ruin"&&(g[index]===""||part===""))return{ok:false,message:"廃墟の壁はこわせず、新しく掘ることもできません。床の上の内装だけ変えられます。"};
@@ -399,7 +415,7 @@
     const n=v=>Number.isSafeInteger(v)&&v>=0&&v<=1e9,id=v=>v===null||typeof v==="string";
     if(!scenarios[s.scenarioId]||!Number.isFinite(s.scenarioProfitStart)||!validSouls(s.soulLots)||!n(s.nextId))return false;
     if(!(s.lord&&n(s.lord.power)&&Number.isSafeInteger(s.lord.rank)&&s.lord.rank>=0&&s.lord.rank<ranks.length&&Number.isSafeInteger(s.lord.celebrated)&&s.lord.celebrated>=0&&s.lord.celebrated<=s.lord.rank))return false;
-    if(typeof s.introSeen!=="boolean"||!Array.isArray(s.talksSeen)||s.talksSeen.length>40||new Set(s.talksSeen).size!==s.talksSeen.length||!s.talksSeen.every(t=>typeof t==="string"&&/^[A-Za-z]{1,24}$/.test(t))||!s.saleDraft||typeof s.saleDraft!=="object"||Array.isArray(s.saleDraft))return false;
+    if(typeof s.introSeen!=="boolean"||!Array.isArray(s.talksSeen)||s.talksSeen.length>40||new Set(s.talksSeen).size!==s.talksSeen.length||!s.talksSeen.every(t=>typeof t==="string"&&/^[A-Za-z]{1,24}$/.test(t))||!validUnlocks(s.unlocks)||!s.saleDraft||typeof s.saleDraft!=="object"||Array.isArray(s.saleDraft))return false;
     if(!Array.isArray(s.dungeons)||!Array.isArray(s.mines))return false;
     if(!s.dungeons.every(d=>Boolean(dungeonSizes[d.size])&&Boolean(dungeonKinds[d.kind])&&validRocks(d)&&(d.kind==="ruin"?typeof d.ruinId==="string"&&/^ruin-\d+$/.test(d.ruinId):d.ruinId===null)&&validRooms(d.rooms)&&insideArea(d)&&validChest(d.chest)&&typeof d.entranceWide==="boolean"&&typeof d.opened==="boolean"&&Number.isFinite(d.awareness)&&d.awareness>=0&&d.awareness<=100&&(d.rumorMonth===undefined||n(d.rumorMonth))&&id(d.bossId)&&id(d.subBossId)&&id(d.managerId)&&n(d.investedMaterials)))return false;
     if(!s.mines.every(m=>n(m.investedMaterials)))return false;
@@ -409,5 +425,5 @@
     return true;
   }
 
-  return{levelCap,nextLevelCap,levelCaps,chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,simpleRooms,templates,SIMPLE_TEMPLATE_COST,BEGINNER_MONTHS,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,roomDanger,DANGER_STEPS,bossCare,SPRING_NEAR,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,walkable,placeRoom,undoRooms,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
+  return{PART_STEPS,partUnlocked,unlockStep,stepReady,levelCap,nextLevelCap,levelCaps,chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,simpleRooms,templates,SIMPLE_TEMPLATE_COST,BEGINNER_MONTHS,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,roomDanger,DANGER_STEPS,bossCare,SPRING_NEAR,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,walkable,placeRoom,undoRooms,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
 });

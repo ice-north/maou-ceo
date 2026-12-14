@@ -20,7 +20,7 @@ const storage = new Map();
 const context = vm.createContext({console,storage,localStorage:{getItem:k=>storage.get(k) || null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});
 vm.runInContext([core,storageSource,sim,ui,icons,worldGen,game,experience,storyText,storyView,patrolCore,pixelSprites,patrolView,roomsView,management].join('\n'),context);
 const run = code => vm.runInContext(code,context);
-run(`render=()=>{}; function reset(){state=initialState(4);prepareCompany();} function fixture(id='d1'){const boss={id:'person-'+(state.nextId++),name:'boss',race:'鬼族',level:1,xp:0,injury:0,absence:0,wage:1};state.people.push(boss);const d=newDungeon({id,name:id,x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,investedMaterials:100,garrison:{'slime:lv1':22},bossId:boss.id,chest:{...CompanyCore.emptyChest(),coins:20},operatingMonths:3,opened:true,awareness:70,rooms:CompanyCore.defaultRooms()});d.bossState=boss;return d;} reset(); function souls(c){state.soulLots=CompanyCore.soulTypes.map(t=>({id:t.id,quality:t.quality,count:c[t.id]||0}));state.saleDraft={};syncSouls();}`);
+run(`render=()=>{}; function reset(){state=initialState(4);for(const p of CompanyCore.PART_STEPS)state.unlocks[p.id]=1;prepareCompany();} function fixture(id='d1'){const boss={id:'person-'+(state.nextId++),name:'boss',race:'鬼族',level:1,xp:0,injury:0,absence:0,wage:1};state.people.push(boss);const d=newDungeon({id,name:id,x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,investedMaterials:100,garrison:{'slime:lv1':22},bossId:boss.id,chest:{...CompanyCore.emptyChest(),coins:20},operatingMonths:3,opened:true,awareness:70,rooms:CompanyCore.defaultRooms()});d.bossState=boss;return d;} reset(); function souls(c){state.soulLots=CompanyCore.soulTypes.map(t=>({id:t.id,quality:t.quality,count:c[t.id]||0}));state.saleDraft={};syncSouls();}`);
 const results=[];
 function test(name,fn){fn();results.push(name);}
 test('the sea has depth, waves, ships and a sea monster on open water only',()=>{
@@ -454,7 +454,7 @@ test('every listed picture exists, every speaker has a picture, and the new char
   const used=run(`[...PROLOGUE_SCRIPT,...TALKS.flatMap(t=>t.lines)].filter(l=>l.who).map(l=>l.who+'|'+(l.face||'normal'))`);
   for(const k of new Set(used)){const [who,face]=k.split('|');if(who==='slime')continue;assert.ok(run(`artCandidates('${who}','${face}').some(f=>ART_FILES.has(f))`),k);}
   for(const who of ['soul_merchant','bank_officer','hero_captain','regular_adventurer'])assert.ok(run(`TALKS.some(t=>t.lines.some(l=>l.who==='${who}'))`),who);
-  run(`reset();state.dungeons=[fixture('ar1')];prepareCompany();state.introSeen=true;state.talksSeen=['build','built','rooms','open','firstGuests'];`);
+  run(`reset();state.dungeons=[fixture('ar1')];prepareCompany();state.introSeen=true;state.talksSeen=['build','built','rooms','open','firstGuests','candle'];`);
   assert.notEqual(run('pendingTalk()?.id'),'merchant');run(`state.soulLots[0].count=2;`);assert.equal(run('pendingTalk()?.id'),'merchant');
   run(`state.talksSeen.push('merchant');state.dungeons[0].last.raidLoss=1;`);assert.equal(run('pendingTalk()?.id'),'raid');
   run(`state.talksSeen.push('raid');state.debt=5;`);assert.equal(run('pendingTalk()?.id'),'bank');
@@ -555,5 +555,27 @@ test('trial run finds issues: where people turned back, fell, or never came',()=
   assert.deepEqual(fake.map(i=>i.kind).sort(),['deadEnd','stressed','unseen']);
   assert.equal(fake.find(i=>i.kind==='unseen').cell,11,'the farthest unvisited cell');
   assert.equal(run(`DungeonSim.issues({adventurers:[],counts:{defeated:0}},fr).length`),0);
+});
+test('Milka hands over candles after the first guests, then parts open one step a month',()=>{
+  run(`reset();state.unlocks={start:1};state.dungeons=[fixture('ul1')];prepareCompany();state.introSeen=true;state.talksSeen=['build','built','rooms','open'];state.turn=2;state.dungeons[0].opened=true;state.dungeons[0].last.visitors=4;`);
+  assert.equal(run('pendingTalk()?.id'),'firstGuests');
+  run(`state.talksSeen.push('firstGuests');`);
+  assert.equal(run('pendingTalk()?.id'),'candle');assert.equal(run('pendingTalk().scene'),true);assert.equal(run('pendingTalk().unlock'),'light');
+  assert.ok(run(`STORY.candle.lines.some(l=>l.text.includes('ロウソク'))&&STORY.candle.lines.some(l=>l.text.includes('暗'))&&STORY.candle.lines.some(l=>l.who==='lord')&&STORY.candle.lines.some(l=>l.who==='secretary')`));
+  assert.equal(run('STORY.candle.lines[0].bg'),'cave');
+  assert.equal(run(`ROOM_TOOLS.filter(t=>roomsToolOpen(t.id)).map(t=>t.id).join()`),'path,room,entrance,boss,treasure,,move');
+  // 会話を見終えると たいまつが使える。次の段階は次の月から
+  run(`state.talksSeen.push('candle');CompanyCore.unlockStep(state,'light');`);
+  assert.ok(run('roomsToolOpen("torch")'));assert.notEqual(run('pendingTalk()?.id'),'nest');
+  run(`state.turn=3;`);assert.equal(run('pendingTalk()?.id'),'nest');assert.equal(run('pendingTalk().unlock'),'monsters');
+  run(`state.talksSeen.push('nest');CompanyCore.unlockStep(state,'monsters');state.turn=4;`);assert.equal(run('pendingTalk()?.id'),'comfort');
+  run(`state.talksSeen.push('comfort');CompanyCore.unlockStep(state,'comfort');state.turn=5;`);assert.equal(run('pendingTalk()?.id'),'tricks');
+  run(`state.talksSeen.push('tricks');CompanyCore.unlockStep(state,'tricks');`);
+  assert.ok(run('ROOM_TOOLS.every(t=>roomsToolOpen(t.id))'),'everything is open at the end');
+  // まだ使えないパーツは、ヒントにも出さない
+  run(`state.unlocks={start:1};`);
+  assert.ok(run(`roomsLockedWords('たいまつで明るくしよう')`));assert.equal(run(`roomsLockedWords('宝箱を置こう')`),false);
+  assert.equal(run(`issueText({kind:'deadEnd',cell:0,count:3,visitors:40}).tool`),'path');
+  run(`state.unlocks.comfort=5;state.unlocks.light=2;state.unlocks.monsters=3;`);assert.equal(run(`issueText({kind:'deadEnd',cell:0,count:3,visitors:40}).tool`),'sign');
 });
 console.log(JSON.stringify({passed:results.length,checks:results},null,2));

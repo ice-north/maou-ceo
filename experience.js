@@ -60,9 +60,9 @@ function forecastBattle(d) {
     :d.chest.mimic>CompanyCore.chestGoods(d)?"ミミックが多すぎ！ だまされた冒険者のストレスがたまり、魂より評判が下がりそう"
     :mood.cause==="defeated"?"倒しすぎ注意！ 生きて帰る人が減ると、満足度と人気が下がります"
     :level*3>p.total?"冒険者が強すぎてボスがけがをしそう。魔物を増やそう"
-    :mood.cause==="stressed"&&mood.score<70?"せまい・くらい道でストレスがたまっています。通路を部屋にかえる・たいまつ・入口を広げよう"
+    :mood.cause==="stressed"&&mood.score<70?`せまい・くらい道でストレスがたまっています。通路を部屋にかえる・${CompanyCore.partUnlocked(state,"torch")?"たいまつ・":""}入口を広げよう`
     :mood.cause==="bored"&&mood.score<70&&CompanyCore.chestLure(d)<9?"宝箱の中身が地味で、ものたりないようです。装備や回復薬を入れてみよう"
-    :mood.cause==="bored"&&mood.score<70?"見る所や手ごたえが少なく、ものたりないようです。魔物の巣や部屋を足そう"
+    :mood.cause==="bored"&&mood.score<70?`見る所や手ごたえが少なく、ものたりないようです。${CompanyCore.partUnlocked(state,"lair")?"魔物の巣や":"宝箱や"}部屋を足そう`
     :mood.score>=70?"ちょうどいい！ 戦って、楽しんで、ほどよく帰ってくれそうです":"もう少し。帰り方のバランスを見てみよう";
   const value={level,power:p.total,pressure,rate,counts:sim.counts,shares,mood,satisfaction:mood.score,warning,sim};
   forecastMemo={key,value};

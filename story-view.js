@@ -204,14 +204,18 @@ const TALKS = [
   { id: "open", when: (s) => s.dungeons.some(readyToOpen), get lines() { return storyLines("open"); } },
   // はじめての成功：ここでヴェルがミルカを信じ、はじめて名前で呼ぶ（全画面の場面）
   { id: "firstGuests", scene: true, when: (s) => s.turn > 1 && s.dungeons.some((d) => d.opened && d.last.visitors > 0), get lines() { return storyLines("firstGuests"); } },
+  // 第1話のすぐあと：洞くつが暗くて人間がこわがっている。ミルカがロウソクをくれて「たいまつ」が使えるようになる（全画面）
+  { id: "candle", scene: true, unlock: "light", when: (s) => s.talksSeen.includes("firstGuests"), get lines() { return storyLines("candle"); } },
   // 魂がたまったら、魂の商人があいさつに来る
   { id: "merchant", when: (s) => s.talksSeen.includes("firstGuests") && s.soulLots.some((lot) => lot.count > 0), get lines() { return storyLines("merchant"); } },
   // 討伐隊がせめてきたとき
   { id: "raid", when: (s) => s.dungeons.some((d) => d.last.raidLoss > 0), get lines() { return storyLines("raid"); } },
   // はじめて「あと払い」になったとき
   { id: "bank", when: (s) => s.debt > 0, get lines() { return storyLines("bank"); } },
-  // 少し慣れたら、しかけを教える
-  { id: "tricks", when: (s) => s.turn >= 3 && s.talksSeen.includes("firstGuests") && s.dungeons.some((d) => d.opened), get lines() { return storyLines("tricks"); } },
+  // 使えるパーツを1か月ごとに1段ずつふやす（前の段階の次の月、先月 冒険者が来ていたら）
+  { id: "nest", unlock: "monsters", when: (s) => CompanyCore.stepReady(s, "light"), get lines() { return storyLines("nest"); } },
+  { id: "comfort", unlock: "comfort", when: (s) => CompanyCore.stepReady(s, "monsters"), get lines() { return storyLines("comfort"); } },
+  { id: "tricks", unlock: "tricks", when: (s) => CompanyCore.stepReady(s, "comfort"), get lines() { return storyLines("tricks"); } },
 ];
 let talkLine = 0;
 function pendingTalk() {
@@ -239,7 +243,7 @@ function renderTalk() {
       const act = e.target.closest("[data-talk]")?.dataset.talk;
       if (!act) return;
       if (act === "back") { talkLine = Math.max(0, talkLine - 1); renderTalk(); return; }
-      if (act === "skip" || talkLine >= current.lines.length - 1) { state.talksSeen.push(current.id); talkLine = 0; layer.hidden = true; render(); return; }
+      if (act === "skip" || talkLine >= current.lines.length - 1) { state.talksSeen.push(current.id); if (current.unlock && CompanyCore.unlockStep(state, current.unlock)) playSound("coin"); talkLine = 0; layer.hidden = true; render(); return; }
       talkLine++; renderTalk();
     });
   }

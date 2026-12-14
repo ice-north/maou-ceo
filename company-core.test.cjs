@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const core=require('./company-core.js');
 const persistence=require('./company-storage.js');
 const completed=[];
-function base(){const s={seed:1,nextId:1,turn:1,maka:500,material:500,outcome:'',settlement:null,monsters:{},research:{monsterTypes:1,monsterLevel:1},cumulativeProfit:0,debt:0,dungeons:[],mines:[],build:{type:'dungeon',armed:false},view:{x:0,y:0,scale:1},stats:{visitors:100,escaped:60,injuries:0}};core.newCompany(s);core.derive(s);return s;}
+function base(){const s={seed:1,nextId:1,turn:1,maka:500,material:500,outcome:'',settlement:null,monsters:{},research:{monsterTypes:1,monsterLevel:1},cumulativeProfit:0,debt:0,dungeons:[],mines:[],build:{type:'dungeon',armed:false},view:{x:0,y:0,scale:1},stats:{visitors:100,escaped:60,injuries:0}};core.newCompany(s);for(const p of core.PART_STEPS)s.unlocks[p.id]=1;core.derive(s);return s;}
 function add(s,id='a'){const boss={id:`person-${s.nextId++}`,name:'モル',race:'鬼族',level:1,xp:4,injury:0,absence:0,wage:1};s.people.push(boss);const d={id,name:id,x:100,y:100,terrain:'forest',size:1,kind:'cave',ruinId:null,rocks:[],entranceWide:false,opened:true,garrison:{'slime:lv1':12},chest:{...core.emptyChest(),coins:3},integrity:3,operatingMonths:1,awareness:70,investedMaterials:100,rooms:core.defaultRooms(),bossId:boss.id,subBossId:null,managerId:null};s.dungeons.push(d);core.derive(s);return d;}
 function test(name,body){body();completed.push(name);}
 test('replacement returns previous boss to waiting without losing growth',()=>{const s=base(),d=add(s),old=d.bossId;core.person(s,old).level=6;core.person(s,old).xp=9;s.lord.power=20;const hired=core.hire(s,1);assert.ok(core.assign(s,hired.person.id,d.id,'boss').ok);assert.equal(core.assignment(s,old),null);assert.equal(core.person(s,old).level,6);assert.equal(core.person(s,old).xp,9);assert.equal(s.people.length,3);});
@@ -21,7 +21,7 @@ const sim=require('./dungeon-sim.js');
 test('mood: ちょうどいい needs happy survivors and not too many falls',()=>{assert.equal(sim.mood({satisfied:10,pinch:0,stressed:0,bored:0,defeated:4}).label,'ちょうどいい');assert.equal(sim.mood({satisfied:2,pinch:0,stressed:0,bored:0,defeated:10}).label,'こわすぎる');assert.equal(sim.mood({satisfied:2,pinch:0,stressed:8,bored:0,defeated:2}).label,'ストレスが多い');assert.equal(sim.mood({satisfied:2,pinch:0,stressed:0,bored:9,defeated:1}).cause,'bored');assert.equal(sim.mood({satisfied:0,pinch:0,stressed:0,bored:0,defeated:0}).score,0);for(let i=0;i<200;i++){const c={satisfied:i%7,pinch:i%5,stressed:i%3,bored:i%4,defeated:i%9};const m=sim.mood(c);assert.ok(m.score>=0&&m.score<=100);assert.equal(m.score>=70,m.label==='ちょうどいい');}});
 test('rank requires both power and followers and only rises',()=>{const s=base();add(s);s.lord.power=1000;core.updateRank(s);const followers=core.followers(s);assert.equal(s.lord.rank,core.rankFor(1000,followers));assert.ok(s.lord.rank<5);s.dungeons[0].garrison={'slime:lv1':300};core.updateRank(s);assert.equal(s.lord.rank,5);s.dungeons[0].garrison={};core.updateRank(s);assert.equal(s.lord.rank,5);});
 test('score breakdown sums correctly and cannot reward no visitors for safety',()=>{const s=base();add(s);s.cumulativeProfit=200;const rows=core.gradeBreakdown(s);assert.ok(rows.reduce((n,r)=>n+r.points,0)<=100);s.stats.visitors=0;assert.equal(core.gradeBreakdown(s).find(r=>r.label==='ボスの安全').points,0);});
-test('storage reads only the current format and rejects corrupt input without mutation',()=>{const s=base(),store=new Map(),api={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)};store.set('save',JSON.stringify({version:persistence.VERSION,state:s}));assert.ok(persistence.load(api,'save',core.valid));for(const v of [1,2,3,4,5,6,7,8,9,10,11,12,13]){store.set('save',JSON.stringify({version:v,state:s}));assert.equal(persistence.load(api,'save',core.valid),null);assert.equal(persistence.inspect(store.get('save'),core.valid),'old');}store.set('save','{bad');assert.equal(persistence.load(api,'save',core.valid),null);assert.equal(persistence.inspect('{bad',core.valid),'broken');assert.equal(s.maka,500);});
+test('storage reads only the current format and rejects corrupt input without mutation',()=>{const s=base(),store=new Map(),api={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)};store.set('save',JSON.stringify({version:persistence.VERSION,state:s}));assert.ok(persistence.load(api,'save',core.valid));for(const v of [1,2,3,4,5,6,7,8,9,10,11,12,13,14]){store.set('save',JSON.stringify({version:v,state:s}));assert.equal(persistence.load(api,'save',core.valid),null);assert.equal(persistence.inspect(store.get('save'),core.valid),'old');}store.set('save','{bad');assert.equal(persistence.load(api,'save',core.valid),null);assert.equal(persistence.inspect('{bad',core.valid),'broken');assert.equal(s.maka,500);});
 test('autosave ignores transient windows and maintains a prior-turn backup',()=>{const s=base(),store=new Map(),api={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)};assert.equal(persistence.save(api,'save',s,core.valid,false),true);s.adminOpen='people';assert.equal(persistence.save(api,'save',s,core.valid,false),false);s.turn=2;persistence.save(api,'save',s,core.valid,false);assert.equal(persistence.load(api,'save-backup',core.valid).turn,1);});
 test('roster validation rejects duplicate assignments',()=>{const s=base(),a=add(s),b=add(s,'b');b.managerId=a.bossId;assert.equal(core.valid(s),false);});
 test('relocating into smaller capacity returns overflow monsters',()=>{const s=base(),d=add(s);d.garrison={'slime:lv1':32};assert.ok(core.relocate(s,d.id,{x:200,y:200,terrain:'mountain',reachable:true,blocked:false}).ok);assert.equal(d.garrison['slime:lv1'],25);assert.equal(s.monsters['slime:lv1'],7);});
@@ -254,4 +254,24 @@ test('a monster tunnel is a wall to adventurers but lets far-apart monsters help
   const near=sim.teamLinks({rooms:bd.rooms,cols:20,rows:20});const boss=bd.rooms.indexOf('boss');assert.ok(near.some(([a,b])=>[a,b].includes(boss)),'a guard joined by a tunnel defends the boss');
   const rb=simRun(bd,{visitors:300,seed:'bd'});const bossFights=rb.adventurers.filter(a=>a.steps.some(st=>st.opponent==='boss'));assert.ok(bossFights.length>0);
   for(const a of bossFights){const i=a.steps.findIndex(st=>st.opponent==='boss');assert.equal(a.steps[i-1].event,'call');}});
+test('parts unlock step by step: a new company starts with entrance, path, room, chest and boss only',()=>{
+  const s=base();s.unlocks={start:1};const d=add(s);
+  assert.deepEqual(core.PART_STEPS[0].parts.sort(),['boss','entrance','path','room','treasure']);
+  for(const p of ['entrance','path','room','treasure','boss',''])assert.ok(core.partUnlocked(s,p),p);
+  for(const p of ['torch','lair','guard','spring','trap','tunnel'])assert.equal(core.partUnlocked(s,p),false,p);
+  const free=d.rooms.findIndex((v,i)=>!v&&i%50<20&&Math.floor(i/50)<20&&!d.rocks.includes(i));
+  const before=[...d.rooms],mat=s.material;
+  assert.equal(core.placeRoom(s,d.id,free,'torch').ok,false);assert.deepEqual(d.rooms,before);assert.equal(s.material,mat);
+  // おてほんは、まだ使えないパーツを部屋にかえて置く
+  assert.ok(core.templateRooms(s,d.id,'simple').ok);assert.ok(d.rooms.every(v=>!v||core.partUnlocked(s,v)));assert.equal(core.roomStats(d).ok,true);
+  // 段階を開ける：前の段階の次の月、先月 冒険者が来ていたら
+  assert.equal(core.stepReady(s,'light'),false);
+  assert.ok(core.unlockStep(s,'light'));assert.equal(core.unlockStep(s,'light'),false,'only once');assert.equal(s.unlocks.light,s.turn);
+  assert.ok(core.partUnlocked(s,'torch'));assert.ok(core.placeRoom(s,d.id,free,'torch').ok);
+  d.last={...d.last,visitors:3};assert.equal(core.stepReady(s,'light'),false,'not in the same month');s.turn++;assert.equal(core.stepReady(s,'light'),true);
+  d.last.visitors=0;assert.equal(core.stepReady(s,'light'),false,'needs adventurers last month');
+  assert.equal(core.unlockStep(s,'nothing'),false);
+  assert.ok(core.valid(s));
+  for(const bad of [null,[],{},{start:2},{start:1,light:0},{start:1,wings:3}]){const t=base();t.unlocks=bad;assert.equal(core.valid(t),false,JSON.stringify(bad));}
+});
 console.log(JSON.stringify({passed:completed.length,checks:completed},null,2));

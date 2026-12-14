@@ -195,12 +195,18 @@ function beginnerTip(d) {
   return `はじめてなら、入口→宝の部屋→ボスの部屋の小さな一本道がおすすめ。開店したばかりのダンジョンには、Lv1の初心者がやって来ます。`;
 }
 function roomsLead(d) {
-  const common = "冒険者は入口から流れこみ、まだ見ていない所と宝箱を目ざして歩きます。隠し扉・落とし穴・鍵と扉・見張りで、冒険者の歩き方を変えられます。ぐるっと回れる道（バイパス）・たくさんの宝箱・明るい道は評価が上がり、長すぎる通路や広すぎる部屋は下がります。";
-  if (d.kind === "ruin") return `廃墟は壁がこわせないので、新しく掘ることはできません。床の上のパーツ（たいまつ・巣・ワナ・宝箱・ボス・入口）だけ置きかえられます。${common}`;
+  const open = roomsToolOpen, tricks = ["secret", "pit", "key", "guard"].filter(open).map((id) => CompanyCore.roomParts[id].name);
+  const common = `冒険者は入口から流れこみ、まだ見ていない所と宝箱を目ざして歩きます。${tricks.length ? `${tricks.join("・")}で、冒険者の歩き方を変えられます。` : ""}ぐるっと回れる道（バイパス）・たくさんの宝箱${open("torch") ? "・明るい道" : ""}は評価が上がり、長すぎる通路や広すぎる部屋は下がります。`;
+  const light = open("torch") ? "たいまつで明るくしよう。" : "暗いと冒険者はストレスを感じます。";
+  if (d.kind === "ruin") return `廃墟は壁がこわせないので、新しく掘ることはできません。床の上のパーツだけ置きかえられます。${common}`;
   if (d.kind === "tower") return `塔は岩がなく、好きな形に組めます。中はぜんぶ明るく、豪華なので冒険者が見て回るのを楽しみます。入口からボスの部屋までつなげて、宝箱も置こう（ドラッグでまとめて作れる）。${common}`;
-  return `洞くつは暗いので、たいまつで明るくしよう。灰色のかたい岩は掘れないので、よけて通路と部屋を掘ろう（ドラッグでまとめて掘れる）。入口からボスの部屋までつなげて、宝箱も置こう。${common}`;
+  return `洞くつは暗いので、${light}灰色のかたい岩は掘れないので、よけて通路と部屋を掘ろう（ドラッグでまとめて掘れる）。入口からボスの部屋までつなげて、宝箱も置こう。${common}`;
 }
 
+// まだ使えないパーツ（ミルカとの会話でふえる）は、パーツの欄に出さない。「けす」と「うごかす」はいつでも
+function roomsToolOpen(id) { return id === "" || id === "move" || CompanyCore.partUnlocked(state, id); }
+// まだ使えないパーツの名前が入った言葉は出さない（形の評価のヒントなど）
+function roomsLockedWords(text) { return Object.entries(CompanyCore.roomParts).some(([id, p]) => !CompanyCore.partUnlocked(state, id) && text.includes(p.name)); }
 function roomToolInfo(tool) {
   const part = CompanyCore.roomParts[tool.id];
   return { name: tool.name || part.name, hint: tool.hint || part.hint, cost: part?.cost || 0 };
@@ -318,8 +324,8 @@ function roomsAdvice(d, stats, f) {
   if (!stats.ok) return { tone: "bad", text: stats.problem + "。道は上下左右にとなりあったマスでつながります。" };
   if (!totalGarrison(d)) return { tone: "info", text: "形はOK。魔物を置くと、冒険者が歩いて戦います。" };
   if (f.mood.cause === "defeated") return { tone: "bad", text: "こわすぎ！ 魔物の巣かワナを減らすか、奥に置こう。" };
-  if (f.mood.score < 70 && f.mood.cause === "stressed") return { tone: "warn", text: `ストレスで帰る人が多い。「人の流れ」で引き返した所を見て、${stats.entranceWide ? "" : "入口を広げる・"}細い通路を2マス幅にする・たいまつで明るくする・休けい所を置こう。「いごこち」で赤い所が見えます。` };
-  if (f.mood.score < 70 && f.mood.cause === "bored") return { tone: "warn", text: "ものたりない人が多い。魔物の巣を足すか、見る所（部屋）をふやそう。" };
+  if (f.mood.score < 70 && f.mood.cause === "stressed") return { tone: "warn", text: `ストレスで帰る人が多い。「人の流れ」で引き返した所を見て、${stats.entranceWide ? "" : "入口を広げる・"}細い通路を2マス幅にする${roomsToolOpen("torch") ? "・たいまつで明るくする" : ""}${roomsToolOpen("bench") ? "・休けい所を置く" : ""}。「いごこち」で赤い所が見えます。` };
+  if (f.mood.score < 70 && f.mood.cause === "bored") return { tone: "warn", text: `ものたりない人が多い。${roomsToolOpen("lair") ? "魔物の巣を足すか、" : "宝箱を足すか、"}見る所（部屋）をふやそう。` };
   if (f.mood.score < 70) return { tone: "warn", text: "もう少し。帰り方のバランスを見て直そう。" };
   if (f.sim.bossDown) return { tone: "warn", text: "ボスまで強い冒険者がたどり着いて、ボスが倒されそう。ボスを奥に置くか、魔物をふやそう。倒されると、しばらくお休みです。" };
   return { tone: "good", text: "ちょうどいい！ 来月の様子を「ためしに営業」で確かめよう。" };
@@ -566,7 +572,8 @@ function renderRoomsEditor() {
   if (blank) start.innerHTML = `<p>${beginnerTip(d)}</p><button data-rooms="template" data-template="simple" ${locked || state.material < CompanyCore.SIMPLE_TEMPLATE_COST ? "disabled" : ""}>${uiIcon("build")}一本道のおてほんを置く 素材${CompanyCore.SIMPLE_TEMPLATE_COST}</button>`;
   // 廃墟は壁がこわせないので「けす」を出さない
   if (d.kind === "ruin" && roomsEditor.tool === "") roomsEditor.tool = "torch";
-  body.querySelector(".roomTools").innerHTML = ROOM_TOOLS.filter((tool) => !(d.kind === "ruin" && tool.id === "")).map((tool) => {
+  if (!roomsToolOpen(roomsEditor.tool)) roomsEditor.tool = d.kind === "ruin" ? "move" : "path";
+  body.querySelector(".roomTools").innerHTML = ROOM_TOOLS.filter((tool) => !(d.kind === "ruin" && tool.id === "") && roomsToolOpen(tool.id)).map((tool) => {
     const info = roomToolInfo(tool), active = roomsEditor.tool === tool.id;
     return `<button class="roomTool${active ? " active" : ""}" data-room-tool="${tool.id}" aria-pressed="${active}" title="${info.hint}">${uiIcon(tool.icon)}<span>${info.name}</span>${info.cost ? `<small>素材${info.cost}</small>` : ""}</button>`;
   }).join("");
@@ -595,7 +602,7 @@ function renderRoomsEditor() {
   const rating = CompanyCore.roomRating(d);
   const ratingHTML = stats.ok ? `<div class="roomRating"><p><span>形の評価</span><b aria-label="星${rating.stars}つ">${"★".repeat(rating.stars)}<i>${"★".repeat(5 - rating.stars)}</i></b><small>${rating.score}点・来る人×${rating.visitorFactor.toFixed(2)}</small></p>
     <ul>${rating.parts.map((p) => `<li title="${p.detail}"><span>${p.label}</span><meter min="0" max="${p.max}" value="${p.points}"></meter><b>${p.points}/${p.max}</b></li>`).join("")}</ul>
-    ${rating.tips.length ? `<p class="roomRatingTip">${rating.tips.slice(0, 2).join("。")}。</p>` : `<p class="roomRatingTip">すばらしい形！</p>`}</div>` : "";
+    ${rating.tips.filter((t) => !roomsLockedWords(t)).length ? `<p class="roomRatingTip">${rating.tips.filter((t) => !roomsLockedWords(t)).slice(0, 2).join("。")}。</p>` : `<p class="roomRatingTip">すばらしい形！</p>`}</div>` : "";
   body.querySelector(".roomsSide").innerHTML = `
     ${roomsPdcaHTML(d, ready)}
     ${(roomsEditor.trial || (roomsEditor.issues && !roomsEditor.issues.stale)) && advice.tone === "good" ? "" : `<p class="roomsAdvice ${advice.tone}">${advice.text}</p>`}
@@ -629,16 +636,25 @@ function renderRoomsEditor() {
 const TRIAL_WALKERS = 10;
 const ISSUE_COLORS = { defeated: "#e8503c", stressed: "#b070f0", bored: "#a8b2c4", deadEnd: "#e09a2e", trap: "#d0a050", bossDown: "#f0c75e", unseen: "#6aa8d8" };
 function issueText(issue) {
-  const n = issue.count, of = `${issue.visitors}人中${n}人`;
+  const n = issue.count, of = `${issue.visitors}人中${n}人`, open = roomsToolOpen;
   const by = issue.by === "boss" ? "ボス" : issue.by === "trap" || issue.by === "pit" ? "ワナ" : "魔物";
+  const d = typeof roomsDungeon === "function" && roomsEditor ? roomsDungeon() : null, dark = d && !CompanyCore.roomComfort(d).lit[issue.cell];
+  // まだ使えないパーツはすすめない（使えるものの中から、いちばん向いたものを持つ）
+  const pick = (...options) => options.find(([tool]) => !tool || open(tool)) || [null, ""];
   switch (issue.kind) {
-    case "defeated": return { title: `${of}が、ここで倒れた（${by}）`, hint: by === "ワナ" ? "倒しすぎ。ワナをへらすか、奥に移そう。" : "倒しすぎ。手前に回復の泉や休けい所を置くか、魔物の巣をへらそう。", tool: "spring" };
-    case "stressed": return { title: `${of}が、ここでストレスで帰った`, hint: "細い道を2マス幅にする・たいまつで明るくする・休けい所やかざりを近くに置こう。", tool: "bench" };
-    case "bored": return { title: `${of}が、ここで「ものたりない」と帰った`, hint: "この先に見どころを。宝箱・魔物の巣・新しい部屋を足そう。", tool: "treasure" };
-    case "deadEnd": return { title: `${of}が、行き止まりでがっかり`, hint: "道しるべを置くか、ぐるっと回れる道につなげよう。", tool: "sign" };
+    case "defeated": { if (by === "ワナ") return { title: `${of}が、ここで倒れた（ワナ）`, hint: "倒しすぎ。ワナをへらすか、奥に移そう。", tool: null };
+      const [tool, hint] = pick(["spring", "倒しすぎ。手前に回復の泉や休けい所を置くか、魔物をへらそう。"], [null, "倒しすぎ。魔物の数をへらすか、ボスを奥に置こう。"]);
+      return { title: `${of}が、ここで倒れた（${by}）`, hint, tool }; }
+    case "stressed": { const [tool, hint] = pick(...(dark ? [["torch", "ここは暗くてこわいみたい。たいまつで明るくしよう。"]] : []), ["bench", "細い道を2マス幅にするか、休けい所やかざりを近くに置こう。"], ["torch", "細い道を2マス幅にするか、たいまつで明るくしよう。"], ["room", "細い道がつづいて つかれたみたい。部屋を足して、道を2マス幅に広げよう。"]);
+      return { title: `${of}が、ここでストレスで帰った`, hint, tool }; }
+    case "bored": return { title: `${of}が、ここで「ものたりない」と帰った`, hint: open("lair") ? "この先に見どころを。宝箱・魔物の巣・新しい部屋を足そう。" : "この先に見どころを。宝箱や新しい部屋を足そう。", tool: "treasure" };
+    case "deadEnd": { const [tool, hint] = pick(["sign", "道しるべを置くか、ぐるっと回れる道につなげよう。"], ["path", "行き止まりの先を、ほかの道とつなげて ぐるっと回れるようにしよう。"]);
+      return { title: `${of}が、行き止まりでがっかり`, hint, tool }; }
     case "trap": return { title: `${of}が、ワナにかかった`, hint: "ワナはドキドキするけど、多いとストレス。ちょうどよい数に。", tool: null };
-    case "bossDown": return { title: `ボスがたおされた（${n}人に負けた）`, hint: "ボスの近くに魔物の巣や見張りを置くと、ボス戦に助けに来ます。", tool: "guard" };
-    default: return { title: `${n}マスに、だれも来なかった`, hint: "入口から遠いか、行き止まりの先。道しるべや宝箱でさそおう。", tool: "sign" };
+    case "bossDown": { const [tool, hint] = pick(["guard", "ボスの近くに魔物の巣や見張りを置くと、ボス戦に助けに来ます。"], ["boss", "ボスを入口から遠い奥に置こう。魔物の数をふやすのも手です。"]);
+      return { title: `ボスがたおされた（${n}人に負けた）`, hint, tool }; }
+    default: { const [tool, hint] = pick(["sign", "入口から遠いか、行き止まりの先。道しるべや宝箱でさそおう。"], ["treasure", "入口から遠いか、行き止まりの先。宝箱を置いて さそおう。"]);
+      return { title: `${n}マスに、だれも来なかった`, hint, tool }; }
   }
 }
 function roomsStage() {
