@@ -379,6 +379,71 @@ artImageListeners.push((name) => {
   requestAnimationFrame(() => { roomsArtRedraw = false; if (roomsEditor) drawRoomsCanvas(); });
 });
 
+// 掘った所のふちの「盛り土」（RPGの自動タイルのように、壁に面した側だけにつける）。
+// open：上下左右とななめのマスが歩けるか。narrow：細い通路（ふちが pad だけ内側）。
+// でこぼこは方眼紙の上の位置から決めるので、となりのマスとつながる。塔は石の幅木でまっすぐ
+const BANK_COLORS = {
+  cave: { slope: "#6e5638", top: "#9c8058", dark: "#2e2216" },
+  ruin: { slope: "#5a5248", top: "#857a6a", dark: "#26221e" },
+  tower: { slope: "#3c3646", top: "#625a70", dark: "#1e1a24" },
+};
+function bankNoise(t) { return 0.55 * Math.sin(t * 2.3) + 0.3 * Math.sin(t * 5.1 + 1.1) + 0.15 * Math.sin(t * 11.3 + 2.3); }
+function drawEarthBank(ctx, kind, x, y, z, open, narrow) {
+  const c = BANK_COLORS[kind] || BANK_COLORS.cave, smooth = kind === "tower", pad = narrow ? Math.max(1, z * 0.22) : 0;
+  const b = narrow ? z * 0.15 : z * 0.34, steps = Math.max(4, Math.round(z / 2.5));
+  const cx = x + z / 2, cy = y + z / 2, half = z / 2;
+  // 4つの辺を「上の辺」として回して描く。along：その辺の向きの、方眼紙の上の位置（でこぼこ用）
+  const sides = [
+    ["up", 0, (u) => (cx + u) / z, ["left", "right"]],
+    ["right", 90, (u) => (cy + u) / z + 37, ["up", "down"]],
+    ["down", 180, (u) => (cx - u) / z + 71, ["right", "left"]],
+    ["left", -90, (u) => (cy - u) / z + 113, ["down", "up"]],
+  ];
+  ctx.save();
+  const base = ctx.getTransform();
+  for (const [side, angle, along, [before, after]] of sides) {
+    if (open[side]) continue;
+    // 辺のはじ：となりも歩ける側は、マスのはしまで（となりの盛り土とつながる）
+    const u0 = -half + (open[before] ? 0 : pad), u1 = half - (open[after] ? 0 : pad), top = -half + pad;
+    if (u1 <= u0) continue;
+    ctx.setTransform(base.multiply(new DOMMatrix().translate(cx, cy).rotate(angle)));
+    // でこぼこの線（scale：山の高さに対する割合、phase：上の面はずらして自然に）
+    const shape = (scale, phase, extra) => {
+      ctx.beginPath(); ctx.moveTo(u0, top);
+      for (let k = 0; k <= steps; k++) { const u = u0 + (u1 - u0) * k / steps, n = smooth ? 0 : bankNoise(along(u) + phase); ctx.lineTo(u, top + b * scale * (smooth ? 1 : 0.7 + 0.3 * n) + extra); }
+      ctx.lineTo(u1, top); ctx.closePath();
+    };
+    ctx.fillStyle = "rgba(10,6,2,.30)"; shape(1, 0, b * 0.45); ctx.fill();   // 床に落ちる影
+    ctx.fillStyle = c.slope; shape(1, 0, 0); ctx.fill();                       // 土の山のすそ
+    ctx.fillStyle = c.top; shape(0.62, 0.6, 0); ctx.fill();                   // 山の上の明るい面
+    ctx.fillStyle = c.dark; ctx.fillRect(u0, top, u1 - u0, Math.max(1, b * 0.14)); // 壁のきわは暗く
+  }
+  ctx.setTransform(base);
+  // 外がわの角（上と左がどちらも壁）：2つの山がぶつかる所を丸くうめる
+  for (const [a, bb, sx, sy] of [["up", "left", -1, -1], ["up", "right", 1, -1], ["down", "left", -1, 1], ["down", "right", 1, 1]]) {
+    if (open[a] || open[bb]) continue;
+    const ox = cx + sx * (half - pad), oy = cy + sy * (half - pad);
+    // 角から内がわへ向く向きにそろえて、正方形から円をくりぬいた形（すみの丸み）をぬる
+    ctx.setTransform(base.multiply(new DOMMatrix().translate(ox, oy).scale(-sx, -sy)));
+    const fillet = (d, R, color) => {
+      ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(d + R, 0); ctx.lineTo(d + R, d);
+      ctx.arc(d + R, d + R, R, -Math.PI / 2, Math.PI, true); ctx.lineTo(0, d + R); ctx.closePath(); ctx.fill();
+    };
+    fillet(b * 0.6, b * 0.6, c.slope); fillet(b * 0.3, b * 0.38, c.top);
+    const lip = Math.max(1, b * 0.14); ctx.fillStyle = c.dark; ctx.fillRect(0, 0, b * 1.3, lip); ctx.fillRect(0, 0, lip, b * 1.3);
+    ctx.setTransform(base);
+  }
+  // 内がわの角：上と左が歩けて、ななめが壁（細い通路は角の柱がいつも壁）なら、角に小さな丸い盛り土
+  for (const [a, bb, diag, sx, sy] of [["up", "left", "ul", -1, -1], ["up", "right", "ur", 1, -1], ["down", "left", "dl", -1, 1], ["down", "right", "dr", 1, 1]]) {
+    if (!open[a] || !open[bb] || (!narrow && open[diag])) continue;
+    const px = cx + sx * (half - pad), py = cy + sy * (half - pad), r = b * 0.85;
+    const start = sx < 0 ? (sy < 0 ? 0 : -Math.PI / 2) : (sy < 0 ? Math.PI / 2 : Math.PI);
+    const wedge = (rr, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(px, py); ctx.arc(px, py, rr, start, start + Math.PI / 2); ctx.fill(); };
+    wedge(r * 1.45, "rgba(10,6,2,.30)"); wedge(r, c.slope); wedge(r * 0.6, c.top);
+  }
+  ctx.restore();
+}
+
 function drawRoomGlyph(ctx, part, x, y, z) {
   const sprite = ROOM_SPRITES[part] && artImage(ROOM_SPRITES[part]);
   if (sprite) { ctx.drawImage(sprite, x, y, z, z); return; }
@@ -401,6 +466,12 @@ function drawRoomGlyph(ctx, part, x, y, z) {
   if (part === "entrance") { ctx.strokeStyle = "#e8fff2"; ctx.strokeRect(cx - s * 0.6, cy - s, s * 1.2, s * 2); ctx.fillStyle = "#e8fff2"; ctx.fillRect(cx + s * 0.15, cy, s * 0.25, s * 0.25); }
 }
 
+// まわり8マスが歩けるか（隠し扉は壁に見えるので壁あつかい）
+function roomsOpenAround(g, i) {
+  const N = CompanyCore.GRID_W, col = i % N, row = Math.floor(i / N), rows = g.length / N;
+  const ok = (dx, dy) => { const c = col + dx, r = row + dy; if (c < 0 || c >= N || r < 0 || r >= rows) return false; const p = g[r * N + c]; return CompanyCore.walkable(p) && p !== "secret"; };
+  return { up: ok(0, -1), down: ok(0, 1), left: ok(-1, 0), right: ok(1, 0), ul: ok(-1, -1), ur: ok(1, -1), dl: ok(-1, 1), dr: ok(1, 1) };
+}
 function drawRoomsCanvas() {
   const d = roomsDungeon(), canvas = typeof document !== "undefined" && document.getElementById("roomCanvas");
   if (!d || !canvas) return;
@@ -450,14 +521,8 @@ function drawRoomsCanvas() {
       if (col === N - 1 || !CompanyCore.walkable(g[i + 1])) ctx.fillRect(x + z - pad, y, pad, z);
       ctx.fillRect(x, y, pad, pad); ctx.fillRect(x + z - pad, y, pad, pad); ctx.fillRect(x, y + z - pad, pad, pad); ctx.fillRect(x + z - pad, y + z - pad, pad, pad);
     }
-    // 絵のときは、床と壁のさかいに細い影の線（床が壁から一段低く見える）
-    if (art.floor && part !== "path" && part !== "sign" && part !== "secret") {
-      const col = i % N, lw = Math.max(1, z / 12); ctx.fillStyle = "rgba(0,0,0,.55)";
-      if (i < N || !CompanyCore.walkable(g[i - N])) ctx.fillRect(x, y, z, lw * 1.6);
-      if (col === 0 || !CompanyCore.walkable(g[i - 1])) ctx.fillRect(x, y, lw, z);
-      if (col === N - 1 || !CompanyCore.walkable(g[i + 1])) ctx.fillRect(x + z - lw, y, lw, z);
-      if (i >= g.length - N || !CompanyCore.walkable(g[i + N])) ctx.fillRect(x, y + z - lw, z, lw);
-    }
+    // 絵のときは、壁に面したふちに盛り土（掘った所が一段低く見える）
+    if (art.floor && part !== "secret" && part !== "tunnel") drawEarthBank(ctx, d.kind, x, y, z, roomsOpenAround(g, i), part === "path" || part === "sign");
     if (part === "tunnel") {
       // 魔物の抜け道：岩の中の細い紫のすじ（冒険者には壁）
       ctx.fillStyle = wallFill; ctx.fillRect(x, y, z, z);

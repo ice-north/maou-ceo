@@ -11,7 +11,7 @@ function patrolRoomRects(map){
   const xs=map.rooms.map(r=>r.x),ys=map.rooms.map(r=>r.y),x0=Math.min(...xs),y0=Math.min(...ys),cols=Math.max(...xs)-x0+1,rows=Math.max(...ys)-y0+1;
   const cell=Math.min(60,(PATROL_W-24)/cols,(PATROL_H-24)/rows),ox=(PATROL_W-cell*cols)/2-x0*cell,oy=(PATROL_H-cell*rows)/2-y0*cell;
   const dug=new Set(map.rooms.map(r=>`${r.x},${r.y}`)),open=(r,dx,dy)=>dug.has(`${r.x+dx},${r.y+dy}`);
-  return map.rooms.map(r=>({x:ox+r.x*cell,y:oy+r.y*cell,w:cell,h:cell,cx:ox+(r.x+0.5)*cell,cy:oy+(r.y+0.5)*cell,cell,up:open(r,0,-1),down:open(r,0,1),left:open(r,-1,0),right:open(r,1,0)}));
+  return map.rooms.map(r=>({x:ox+r.x*cell,y:oy+r.y*cell,w:cell,h:cell,cx:ox+(r.x+0.5)*cell,cy:oy+(r.y+0.5)*cell,cell,up:open(r,0,-1),down:open(r,0,1),left:open(r,-1,0),right:open(r,1,0),ul:open(r,-1,-1),ur:open(r,1,-1),dl:open(r,-1,1),dr:open(r,1,1)}));
 }
 function patrolSlot(rect,index,total,spread=0.28){const a=index/Math.max(1,total)*Math.PI*2+0.6,r=total>1?rect.w*spread:0;return{x:rect.cx+Math.cos(a)*r,y:rect.cy+Math.sin(a)*r*0.8};}
 
@@ -109,6 +109,8 @@ function drawPatrol(ctx,s){
       if(room.kind==="path"||room.kind==="sign"){const pad=r.w*0.22;ctx.save();ctx.translate(r.x-room.x*cell0,r.y-room.y*cell0);ctx.fillStyle=art.wall;const X=room.x*cell0,Y=room.y*cell0;
         if(!r.up)ctx.fillRect(X,Y,r.w,pad);if(!r.down)ctx.fillRect(X,Y+r.h-pad,r.w,pad);if(!r.left)ctx.fillRect(X,Y,pad,r.h);if(!r.right)ctx.fillRect(X+r.w-pad,Y,pad,r.h);
         ctx.fillRect(X,Y,pad,pad);ctx.fillRect(X+r.w-pad,Y,pad,pad);ctx.fillRect(X,Y+r.h-pad,pad,pad);ctx.fillRect(X+r.w-pad,Y+r.h-pad,pad,pad);ctx.restore();}
+      // 壁に面したふちの盛り土（中を作る画面と同じ）
+      if(room.kind!=="secret"&&typeof drawEarthBank==="function")drawEarthBank(ctx,plan.kind,r.x,r.y,r.w,r,room.kind==="path"||room.kind==="sign");
       const sp=room.kind!=="treasure"&&sprites[room.kind]&&artImage(sprites[room.kind]);if(sp)ctx.drawImage(sp,r.x,r.y,r.w,r.h);
       if(room.dark){ctx.fillStyle="rgba(8,10,20,.5)";ctx.fillRect(r.x,r.y,r.w,r.h);}
       return;}
