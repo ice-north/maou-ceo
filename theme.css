@@ -398,3 +398,9 @@
 .rivalNote .uiIcon { flex: 0 0 18px; width: 18px; height: 18px; color: #e8a0a0; }
 .rivalNote.win .uiIcon { color: #9fdcae; }
 .rivalNote b { display: block; color: var(--gold-hi); }
+/* 今月のお題 */
+.themeNote { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 7px 10px; font-size: 13px; color: var(--text); background: rgba(90, 64, 16, .3); border-left: 3px solid var(--gold); border-radius: 3px; }
+.themeNote .uiIcon { flex: 0 0 18px; width: 18px; height: 18px; color: var(--gold-hi); }
+.themeNote b { display: block; color: var(--gold-hi); }
+.roomType.themed span::after { content: "多い"; margin-left: 4px; padding: 0 4px; font-size: 10px; color: #2a1704; background: var(--gold-btn); border-radius: 2px; }
+.regularNote { margin: 6px 0; padding: 5px 10px; font-size: 13px; color: var(--text-soft); border-left: 2px solid var(--gold-dim); }

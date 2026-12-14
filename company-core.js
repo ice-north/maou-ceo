@@ -159,6 +159,14 @@
   function demolish(s,id,type){const list=type==="mine"?s.mines:s.dungeons,index=list.findIndex(d=>d.id===id);if(locked(s)||index<0)return{ok:false,message:"今は解体できません。"};const d=list[index],refund=demolitionQuote(d);if(type!=="mine")for(const[key,n]of Object.entries(d.garrison||{}))s.monsters[key]=(s.monsters[key]||0)+n;list.splice(index,1);s.material+=refund;return{ok:true,message:`${d.name}を解体。素材${refund}を回収し、社員と魔物は戻りました。`};}
   function followers(s){return s.people.filter(p=>assignment(s,p.id)).length*10+s.dungeons.reduce((n,d)=>n+Object.values(d.garrison||{}).reduce((a,b)=>a+b,0),0);}
   function rankFor(power,count){let r=0;ranks.forEach((rank,i)=>{if(power>=rank.power&&count>=rank.followers)r=i;});return r;}
+  // 今月のお題：月ごとに、街で流行っている冒険のしかたが変わり、来る冒険者のタイプの割合が変わる（種と月だけで決まり保存しない。はじめの2か月はふつう）
+  const MONTH_THEMES={
+    usual:{name:"ふつうの月",hint:"いつもどおりの冒険者が来る",mix:null},
+    treasure:{name:"宝さがし祭り",hint:"宝さがしの冒険者が多い。宝箱までの道を見なおそう",mix:{treasure:0.55,fighter:0.18,explorer:0.27}},
+    fighter:{name:"腕だめし大会",hint:"腕だめしの冒険者が多い。魔物の巣と見張りが見せ場",mix:{treasure:0.28,fighter:0.45,explorer:0.27}},
+    explorer:{name:"探検ブーム",hint:"探検ずきが多い。行き止まりをへらし、見て楽しいマスをふやそう",mix:{treasure:0.28,fighter:0.17,explorer:0.55}}};
+  const THEME_ORDER=["usual","treasure","fighter","explorer","usual"];
+  function monthTheme(s,turn=s.turn){const id=turn<=2?"usual":THEME_ORDER[hashText(`theme|${s.seed}|${turn}`)%THEME_ORDER.length];return{id,...MONTH_THEMES[id]};}
   // ライバルの魔王候補「ゾルガ」：魔力は月と種だけで決まる（保存しない）。称号が上がるほど、街のそばにねぐら（ダンジョン）がふえる。
   //   ねぐらから range 以内のダンジョンは冒険者を取り合う：先月の満足度がゾルガの評判 mood 以上なら来る人×win、下なら×lose、まだ来ていなければ×fresh
   const RIVAL={name:"ゾルガ",range:330,mood:[52,56,60,64,68,72],win:1.08,lose:0.85,fresh:0.93};
@@ -443,6 +451,12 @@
     const label=score>=DANGER_STEPS[1]?"とてもむずかしい":score>=DANGER_STEPS[0]?"むずかしい":score>=35?"ふつう":"やさしい";
     return{score,parts,levelBonus,label,visitorFactor:Math.round((1-DANGER_VISITORS*levelBonus)*100)/100};
   }
+  // 店の役割：むずかしさで決まる。やさしい店（人数と口コミ）と狩り場（強い冒険者・いい魂）を両方もつと、
+  //   やさしい店で腕を上げた冒険者が狩り場をめざす：満足度70以上のやさしい店があれば、公開中の狩り場の認知度が毎月＋ROLE_SYNERGY
+  const ROLE_SYNERGY=3;
+  const STORE_ROLES={easy:{name:"やさしい店",hint:"人数と口コミでかせぐ"},usual:{name:"ふつうの店",hint:"人数と魂のバランス"},hunt:{name:"狩り場",hint:"強い冒険者と、いい魂をねらう"}};
+  function storeRole(d){const sc=roomDanger(d).score,id=sc>=DANGER_STEPS[0]?"hunt":sc<35?"easy":"usual";return{id,...STORE_ROLES[id]};}
+  function roleSynergy(s){const open=s.dungeons.filter(d=>d.opened&&d.integrity>0);const easy=open.some(d=>storeRole(d).id==="easy"&&d.last?.visitors>0&&(d.last.satisfaction??0)>=70);return easy?open.filter(d=>storeRole(d).id==="hunt").map(d=>d.id):[];}
   // ボス前の回復ポイント：ボスまで SPRING_NEAR マス以内で、入口から見てボスより手前にある回復の泉
   const SPRING_NEAR=4;
   function bossCare(d){
@@ -655,5 +669,5 @@
     return true;
   }
 
-  return{DEPT_RESEARCH_MAX,deptResearchCost,researchDept,GRADE_S,gradeRank,RIVAL,rival,rivalLair,rivalFactor,survey,surveyTown,markRemodel,DEPTS,DEPT_IDS,emptyDepts,deptHead,deptSkills,deptSkill,deptWage,deptEffect,craftSkills,CRAFT_SOUL_LEVELS,craftSkill,craftHead,canCraft,canForge,craftGrow,craftShapes,craftSouls,craftColors,craftId,craftItem,itemInfo,chestItemsFor,FORGE_MAX,forgeParts,forgeCosts,emptyForge,validForge,forgeQuote,forgePart,bookAccounts,BOOK_YEAR,DEPRECIATION,balanceSheet,newBooks,bookSnap,postBooks,depreciate,bookStatements,closeBooks,closingMonth,validBooks,PART_STEPS,partUnlocked,darkDungeon,unlockStep,stepReady,levelCap,nextLevelCap,levelCaps,chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,simpleRooms,templates,SIMPLE_TEMPLATE_COST,BEGINNER_MONTHS,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,roomDanger,DANGER_STEPS,bossCare,SPRING_NEAR,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,walkable,placeRoom,undoRooms,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
+  return{ROLE_SYNERGY,STORE_ROLES,storeRole,roleSynergy,MONTH_THEMES,monthTheme,DEPT_RESEARCH_MAX,deptResearchCost,researchDept,GRADE_S,gradeRank,RIVAL,rival,rivalLair,rivalFactor,survey,surveyTown,markRemodel,DEPTS,DEPT_IDS,emptyDepts,deptHead,deptSkills,deptSkill,deptWage,deptEffect,craftSkills,CRAFT_SOUL_LEVELS,craftSkill,craftHead,canCraft,canForge,craftGrow,craftShapes,craftSouls,craftColors,craftId,craftItem,itemInfo,chestItemsFor,FORGE_MAX,forgeParts,forgeCosts,emptyForge,validForge,forgeQuote,forgePart,bookAccounts,BOOK_YEAR,DEPRECIATION,balanceSheet,newBooks,bookSnap,postBooks,depreciate,bookStatements,closeBooks,closingMonth,validBooks,PART_STEPS,partUnlocked,darkDungeon,unlockStep,stepReady,levelCap,nextLevelCap,levelCaps,chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,simpleRooms,templates,SIMPLE_TEMPLATE_COST,BEGINNER_MONTHS,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,roomDanger,DANGER_STEPS,bossCare,SPRING_NEAR,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,walkable,placeRoom,undoRooms,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
 });

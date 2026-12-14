@@ -96,6 +96,11 @@ function surveyVoices(d) {
   const pct = DungeonSim.TYPE_IDS.map((t) => { const c = f.sim.byType[t], n = DungeonSim.OUTCOMES.reduce((m, k) => m + c[k], 0); return { t, p: n ? c.satisfied / n : 1 }; }).sort((a, b) => a.p - b.p);
   if (pct[0].p < 0.7) voices.push(want[pct[0].t]);
   if (pct[pct.length - 1].p >= 0.7) voices.push(`${DungeonSim.TYPES[pct[pct.length - 1].t].name}の人には 人気みたい`);
+  // 口コミ：ためしに営業と同じ「つまずいた所」から、いちばん多いものを街の声にする（どこを直すとよいかのヒント）
+  const spot = { deadEnd: "「行き止まりばっかりで、がっかりしたって」", stressed: "「せまくて暗い道で、へとへとになったって」", trap: "「ワナにひっかかって、ひどい目にあったって」", defeated: "「魔物が強すぎて、仲間がたくさん倒れたって」", bored: "「すぐ見終わっちゃって、ものたりないって」", bossDown: "「ボスを倒した冒険者が、酒場で大いばりしてたよ」" };
+  const issue = DungeonSim.issues(f.sim, d.rooms, 4).find((i) => spot[i.kind]);
+  if (issue) voices.push(spot[issue.kind]);
+  if (typeof rivalKnown === "function" && rivalKnown() && L.visitors && CompanyCore.rivalLair(state, d)) voices.push(CompanyCore.rivalFactor(state, d) > 1 ? `「${CompanyCore.RIVAL.name}のねぐらより、こっちのほうが楽しかったって」` : `「${CompanyCore.RIVAL.name}のねぐらのほうが、評判いいみたいだよ」`);
   return voices;
 }
 function prPageHTML() {

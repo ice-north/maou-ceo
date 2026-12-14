@@ -43,7 +43,7 @@ function dungeonPowers(d,level) {
 // DungeonSim に渡す入力（ダンジョンの中の形・居心地・魔物と宝）
 function simInput(d,visitors,level,seed) {
   const area=CompanyCore.roomArea(d),p=dungeonPowers(d,level);
-  return {rooms:CompanyCore.roomsOf(d),cols:area.cols,rows:area.rows,comfort:CompanyCore.roomComfort(d),visitors,level,monsterPower:p.monster,bossPower:p.boss,chest:d.chest,items:CompanyCore.chestItemsFor(d.chest),forge:state.forge,seed,dark:CompanyCore.darkDungeon(state,d)};
+  return {rooms:CompanyCore.roomsOf(d),cols:area.cols,rows:area.rows,comfort:CompanyCore.roomComfort(d),visitors,level,monsterPower:p.monster,bossPower:p.boss,chest:d.chest,items:CompanyCore.chestItemsFor(d.chest),forge:state.forge,seed,dark:CompanyCore.darkDungeon(state,d),mix:CompanyCore.monthTheme(state).mix};
 }
 const FORECAST_VISITORS=40;
 let forecastMemo={key:"",value:null};
@@ -339,6 +339,37 @@ function playSound(name){
   }catch{}
 }
 
+// BGM：WebAudioで合成する静かな曲（暗い短調。低いドローンと、まばらなベルの分散和音）。効果音と同じ設定でON/OFF。
+//   ブラウザーは押す前に音を出せないので、セーブをえらんでゲームが始まったときに鳴らしはじめる
+const BGM_BEAT=0.62, BGM_ROOT=110; // ラ（A2）
+const BGM_CHORDS=[[0,3,7],[-4,0,3],[-7,-4,0],[-5,-2,2]]; // ラ短調：i → VI → iv → v
+const bgm={timer:null,master:null,step:0,next:0};
+function bgmTone(freq,start,len,type,peak,attack){
+  const ctx=soundContext,osc=ctx.createOscillator(),gain=ctx.createGain();
+  osc.type=type;osc.frequency.value=freq;gain.gain.setValueAtTime(.0001,start);gain.gain.exponentialRampToValueAtTime(peak,start+attack);gain.gain.exponentialRampToValueAtTime(.0001,start+len);
+  osc.connect(gain).connect(bgm.master);osc.start(start);osc.stop(start+len+.05);
+}
+function bgmBeat(step,t){
+  const chord=BGM_CHORDS[Math.floor(step/16)%BGM_CHORDS.length],hz=n=>BGM_ROOT*Math.pow(2,n/12);
+  if(step%16===0){bgmTone(hz(chord[0])/2,t,BGM_BEAT*17,"triangle",.09,2.2);bgmTone(hz(chord[0]+7)/2*1.003,t,BGM_BEAT*17,"sine",.05,2.6);}
+  const h=(Math.imul(step+7,2654435761)>>>0)%7;
+  if(step%2===0||h<2){const tone=chord[(step>>1)%3]+12*(1+(h%2));bgmTone(hz(tone),t,2.4,"sine",h<2?.03:.045,.02);}
+}
+function bgmTick(){if(!soundContext)return;while(bgm.next<soundContext.currentTime+.8){bgmBeat(bgm.step,bgm.next);bgm.step++;bgm.next+=BGM_BEAT;}}
+function startBgm(){
+  if(bgm.timer||!soundEnabled()||typeof window==="undefined")return;
+  const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;
+  try{
+    soundContext ||= new Ctx();if(soundContext.state==="suspended")soundContext.resume();
+    const filter=soundContext.createBiquadFilter();filter.type="lowpass";filter.frequency.value=1800;
+    bgm.master=soundContext.createGain();bgm.master.gain.setValueAtTime(.0001,soundContext.currentTime);bgm.master.gain.exponentialRampToValueAtTime(.35,soundContext.currentTime+3);
+    bgm.master.connect(filter).connect(soundContext.destination);bgm.step=0;bgm.next=soundContext.currentTime+.2;bgm.timer=setInterval(bgmTick,250);bgmTick();
+  }catch{}
+}
+function stopBgm(){
+  if(!bgm.timer)return;clearInterval(bgm.timer);bgm.timer=null;
+  const m=bgm.master;bgm.master=null;try{m.gain.cancelScheduledValues(soundContext.currentTime);m.gain.setValueAtTime(m.gain.value,soundContext.currentTime);m.gain.exponentialRampToValueAtTime(.0001,soundContext.currentTime+.6);setTimeout(()=>m.disconnect(),800);}catch{}
+}
 // 「はじめる」：音は鳴らさず、真っ黒なコウモリの大群が飛び出して画面をうめつくし、黒くなって次の画面へ
 let titleLeaving=false;
 const BAT_SVG='<svg viewBox="-32 -14 64 28" aria-hidden="true"><g class="batWing batWingL"><path d="M-3 -2 C-10 -12 -22 -12 -31 -4 C-24 -5 -20 -1 -19 4 C-15 0 -10 0 -7 4 C-6 0 -4 -1 -3 0 Z"/></g><g class="batWing batWingR"><path d="M3 -2 C10 -12 22 -12 31 -4 C24 -5 20 -1 19 4 C15 0 10 0 7 4 C6 0 4 -1 3 0 Z"/></g><path d="M0 -8 L-2.5 -11 L-2.5 -5 C-4 -3 -4 3 0 7 C4 3 4 -3 2.5 -5 L2.5 -11 Z"/></svg>';
@@ -376,7 +407,7 @@ function renderExperience() {
       if(action==="slotDelete"){const n=Number(e.target.closest("[data-slot]").dataset.slot);if(window.confirm(`セーブ${n}をけしますか？ もとにもどせません。`)){deleteSlot(n);renderExperience();}return;}
       if(action==="slot"){const n=Number(e.target.closest("[data-slot]").dataset.slot),info=slotSummary(n);
         if(info.status==="old"||info.status==="broken"){if(!window.confirm(`セーブ${n}はこの版では読めません。新しく始めますか？（前のセーブは別の場所に残します）`))return;}
-        const how=chooseSlot(n);if(!how)return;titleOpen=false;titleView="title";prologueLine=0;playSound("bell");
+        const how=chooseSlot(n);if(!how)return;titleOpen=false;titleView="title";prologueLine=0;playSound("bell");startBgm();
         if(how==="loaded")addLog(`セーブ${n}をつづきから遊びます。`);
         render();renderExperience();return;}
       if(action==="prologueNext"||action==="prologueBack"){e.stopPropagation();prologueLine=clamp(prologueLine+(action==="prologueNext"?1:-1),0,PROLOGUE_SCRIPT.length-1);renderExperience();return;}

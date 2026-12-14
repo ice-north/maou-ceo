@@ -46,7 +46,7 @@
     explorer:{name:"探検ずき",share:0.35,lure:0.3,seekLair:0,newJoy:1.8,winJoy:0.8,lootJoy:1,brave:0.08,deadEnd:2.5,find:0.45,spotTrap:0.4,spotMimic:0.1},
   };
   const TYPE_IDS=Object.keys(TYPES);
-  function pickType(random){let r=random();for(const id of TYPE_IDS){r-=TYPES[id].share;if(r<0)return id;}return TYPE_IDS[TYPE_IDS.length-1];}
+  function pickType(random,mix){let r=random();for(const id of TYPE_IDS){r-=mix?.[id]??TYPES[id].share;if(r<0)return id;}return TYPE_IDS[TYPE_IDS.length-1];}// mix：今月のお題でタイプの割合を変える（なければいつもの割合）
   const OUTCOMES=["satisfied","pinch","stressed","bored","defeated"];
   const LABELS={satisfied:"満足して帰った",pinch:"ピンチで逃げ帰った",stressed:"ストレスで帰った",bored:"ものたりなくて帰った",defeated:"倒れた（魂になった）"};
 
@@ -95,7 +95,7 @@
 
   function walkOne(map,input,random,id,shared){
     const forge={trap:0,pit:0,secret:0,...(input.forge||{})};
-    const type=pickType(random),like=TYPES[type];
+    const type=pickType(random,input.mix),like=TYPES[type];
     const level=Math.max(1,Math.round(input.level+(random()*3|0)-1)),hpMax=HP_BASE+level*HP_PER_LEVEL;
     // 初心者（Lv1〜3）は小さなダンジョンでも楽しめる（満足に要る楽しさ Lv1=6・Lv2=8・Lv3=10、Lv4からは前と同じ）
     const stressLimit=STRESS_BASE+level,goal=Math.min(JOY_BASE+Math.round(level/2),4+2*level);

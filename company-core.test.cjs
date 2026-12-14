@@ -387,4 +387,20 @@ test('department training research: opens with the first department, raises ever
   core.researchDept(s);core.researchDept(s);assert.equal(s.research.dept,3);assert.equal(core.researchDept(s).ok,false);
   s.maka=0;s.research.dept=1;assert.equal(core.researchDept(s).ok,false);
 });
+test('monthly theme: derived from seed and month, plain at first, and it shifts the adventurer types in the walk',()=>{
+  const s=base();s.turn=1;assert.equal(core.monthTheme(s).id,'usual');s.turn=2;assert.equal(core.monthTheme(s).mix,null);
+  const seen=new Set();for(let t=3;t<40;t++){s.turn=t;const th=core.monthTheme(s);seen.add(th.id);assert.deepEqual(core.monthTheme(s),th);if(th.mix)assert.ok(Math.abs(Object.values(th.mix).reduce((a,b)=>a+b,0)-1)<1e-9);}
+  assert.ok(['treasure','fighter','explorer'].every(id=>seen.has(id)));
+  const d=add(s);const count=(r,t)=>r.adventurers.filter(a=>a.type===t).length;
+  const plain=simRun(d),fest=simRun(d,{mix:core.MONTH_THEMES.explorer.mix});assert.ok(count(fest,'explorer')>count(plain,'explorer')+20);
+});
+test('store roles follow the difficulty, and a happy easy store sends grown adventurers to the hunting ground',()=>{
+  const s=base(),easy=add(s,'e'),hunt=add(s,'h');assert.equal(core.storeRole(easy).id,core.roomDanger(easy).score<35?'easy':core.roomDanger(easy).score>=55?'hunt':'usual');
+  // 狩り場：ワナと巣と見張りをたくさん置いて、むずかしさを上げる
+  const g=hunt.rooms;let n=0;for(let i=0;i<g.length&&n<12;i++)if(g[i]==='path'){g[i]=n%3===0?'trap':n%3===1?'lair':'guard';n++;}
+  assert.ok(core.roomDanger(hunt).score>=55,'hunting ground is hard');assert.equal(core.storeRole(hunt).id,'hunt');
+  easy.rooms=core.simpleRooms();easy.rooms[easy.rooms.indexOf('room')]='torch';assert.equal(core.storeRole(easy).id==='hunt',false);
+  const easyRole=core.storeRole(easy).id;easy.last={...easy.last,visitors:10,satisfaction:80};
+  assert.deepEqual(core.roleSynergy(s),easyRole==='easy'?['h']:[]);easy.last.satisfaction=40;assert.deepEqual(core.roleSynergy(s),[]);
+});
 console.log(JSON.stringify({passed:completed.length,checks:completed},null,2));

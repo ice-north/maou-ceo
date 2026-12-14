@@ -88,10 +88,11 @@ function roomsDeltaHTML(d) {
 }
 // 冒険者のタイプごとに、満足して帰った割合
 function roomsTypesHTML(f) {
+  const theme = CompanyCore.monthTheme(state);
   return `<div class="roomTypes"><small>お客さんの好み（満足して帰った割合）</small>${DungeonSim.TYPE_IDS.map((t) => {
     const c = f.sim.byType[t], total = DungeonSim.OUTCOMES.reduce((n, k) => n + c[k], 0), pct = total ? Math.round(c.satisfied / total * 100) : 0;
-    return `<div class="roomType type-${t}"><span>${DungeonSim.TYPES[t].name}</span><i style="--pct:${pct}%"></i><b>${total ? pct + "%" : "―"}</b></div>`;
-  }).join("")}<p class="hint">宝さがし＝宝箱と中身、腕だめし＝魔物の巣、探検ずき＝広い道とバイパス（行き止まりが大きらい）が好き。</p></div>`;
+    return `<div class="roomType type-${t}${theme.id === t ? " themed" : ""}"><span>${DungeonSim.TYPES[t].name}</span><i style="--pct:${pct}%"></i><b>${total ? pct + "%" : "―"}</b></div>`;
+  }).join("")}<p class="hint">${theme.mix ? `今月のお題「${theme.name}」：${theme.hint}。` : "宝さがし＝宝箱と中身、腕だめし＝魔物の巣、探検ずき＝広い道とバイパス（行き止まりが大きらい）が好き。"}</p></div>`;
 }
 
 // 住みごこちチェック：人が家を快適と感じるものを、ダンジョンの形から数える（CompanyCore.roomComfort）

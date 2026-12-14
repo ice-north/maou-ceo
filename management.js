@@ -237,7 +237,9 @@ function renderDungeonDetail(d) {
       ["ここにいる魔物", `${totalGarrison(d)} / ${dungeonCapacity(d)}匹`], ["宝箱の中身", `${CompanyCore.chestCount(d)}個`], ["人気・認知度", `★${d.rating.toFixed(1)} ・ ${d.awareness}`], ["先月の満足度", last.visitors ? `${last.satisfaction ?? "―"}` : "―"],
     ].map(([label, value]) => `<div class="kpi"><span>${label}</span><strong>${value}</strong></div>`).join("")}</div>
     <p class="kpiFlow">満足度が高い → 口コミで<b>人気★</b>と<b>認知度</b>が上がる → 来る冒険者が増える</p>
+    ${(r => `<p class="themeNote roleNote">${uiIcon("shop")}<span><b>店の役割：${r.name}</b>${r.hint}。${r.id === "easy" ? "狩り場の店があると、ここで育った冒険者がそちらへ向かう" : r.id === "hunt" ? "満足度の高いやさしい店があると、毎月 認知度が上がる" : "中を作る画面のむずかしさで変わる"}</span></p>`)(CompanyCore.storeRole(d))}
     ${rivalNoteHTML(d)}
+    ${(t => t.mix ? `<p class="themeNote">${uiIcon("calendar")}<span><b>今月のお題「${t.name}」</b>${t.hint}</span></p>` : "")(CompanyCore.monthTheme(state))}
     <div class="detailTabs" role="tablist" aria-label="ダンジョンのメニュー"><button id="tab-prepare" role="tab" aria-selected="true" aria-controls="panel-prepare" data-detail-tab="prepare">営業のじゅんび</button><button id="tab-results" role="tab" aria-selected="false" aria-controls="panel-results" data-detail-tab="results">先月のけっか</button></div>
     <div id="panel-prepare" role="tabpanel" aria-labelledby="tab-prepare">
     <button class="patrolButton" data-patrol-forecast="1">ダンジョンをのぞく（来月の予想）</button>
@@ -590,6 +592,8 @@ function advanceMonth() {
   // 部の担当の月給（会社全体の費用）と、宣伝部の毎月の宣伝（公開中のダンジョンの認知度が上がる）
   const craftPay = CompanyCore.deptWage(state), prAuto = CompanyCore.deptEffect(state, "pr").auto;
   if (prAuto) state.dungeons.forEach((d) => { if (d.opened) d.awareness = Math.min(100, (d.awareness ?? 70) + prAuto); });
+  const hunts = CompanyCore.roleSynergy(state);
+  if (hunts.length) { state.dungeons.forEach((d) => { if (hunts.includes(d.id)) d.awareness = Math.min(100, (d.awareness ?? 70) + CompanyCore.ROLE_SYNERGY); }); addLog(`やさしい店で腕を上げた冒険者が、狩り場をめざしている（狩り場の認知度＋${CompanyCore.ROLE_SYNERGY}）。`); }
   if (craftPay) { const paid = Math.min(state.maka, craftPay); state.maka -= paid; state.debt += craftPay - paid; state.cumulativeProfit -= craftPay; }
   const activeBossIds=new Set(state.dungeons.map(d=>d.bossId));
   state.people.forEach(p=>{if(!activeBossIds.has(p.id)&&p.injury>0)p.injury--;});
@@ -612,6 +616,13 @@ function advanceMonth() {
 }
 
 // 魂の両替所は、両替商が来てから（はじめて魂を手に入れた月末）使える
+// 常連の冒険者：その月に来た人の中で、いちばん強い人（足取りの記録から）。どう帰ったかを一言で
+const REGULAR_FATE = { satisfied: "満足して帰った。「また来るよ」", pinch: "ぎりぎりで逃げ帰った。「スリル満点だったな」", stressed: "へとへとで帰った。「次はもっと明るくしてくれ」", bored: "ものたりなそうに帰った。「もう少し見どころがほしいな」", defeated: "……今月は、帰ってこなかった" };
+function regularHTML(d, report) {
+  if (!d || !report.visitors || !Array.isArray(d.lastWalk) || !d.lastWalk.length) return "";
+  const r = d.lastWalk.reduce((a, b) => (b.level > a.level ? b : a));
+  return `<p class="regularNote">常連の冒険者（${DungeonSim.TYPES[r.type].name}・Lv${r.level}）は、${REGULAR_FATE[r.outcome] || "帰っていった"}</p>`;
+}
 // 下のコマンドは、使うときが来てから1つずつふやす（はじめは 建設・素材のお店・目標・記録）
 function commandsShown() { return { people: state.dungeons.length > 0, facilities: state.dungeons.some((d) => d.opened), research: state.tutorial.traded }; }
 // ライバル（ゾルガ）は、物語でミルカが知らせてから画面に出す
@@ -736,7 +747,7 @@ function renderManagement() {
     body.innerHTML = soulRateBoardHTML() + `<p>手元 ${state.maka}魔貨 / あと払い ${state.debt}魔貨 / 支払いの不足 ${shortage}魔貨</p><button data-company="planShortfall" ${!shortage||!state.soulValue||state.outcome?"disabled":""}>不足分の売却数を入れる</button>` +
       (state.soulLots.filter((l) => l.count > 0).map((lot) => `<div class="marketRow"><span>${lot.quality}の魂 ×${lot.count}</span><input aria-label="売却数量" id="sell-${lot.id}" data-sale-lot="${lot.id}" type="number" min="0" max="${lot.count}" value="${Math.min(lot.count,state.saleDraft[lot.id]??1)}"><span class="soulActions"><button data-sell-lot="${lot.id}">売る</button><button class="absorbButton" data-absorb-lot="${lot.id}">取り込む</button></span></div>`).join("") || "<p>魂はまだありません。</p>") + '<p id="saleSelectionSummary" aria-live="polite"></p><button data-company="sellSelected">選んだ分を売る</button>';
     updateSalePreview();
-  } else body.innerHTML = state.monthReport.map((d) => `<section class="reportEntry"><h3>${d.name}</h3><div class="resultFlow"><span>来た人 <b>${d.visitors}人</b></span><span>倒した人 <b>${d.souls}人</b></span><span>帰った人 <b>${d.escaped}人</b></span></div><div class="moneyResult ${d.profit < 0 ? "loss" : "gain"}"><span>今月のもうけ</span><strong>${d.profit > 0 ? "+" : ""}${d.profit}</strong></div>${d.visitors?`<p class="satisfactionLine">満足度 <b>${d.satisfaction ?? "―"}</b>（${DungeonSim.mood(lastCounts(d)).label}） ／ 認知度 ${d.awareness ?? "―"}</p>${outcomeBarHTML(lastCounts(d))}`:""}<p>魔物が${d.monsterLoss}匹減り、宝が${d.treasureLoss}個持ち帰られました${d.taken && d.treasureTaken ? `（${CompanyCore.chestText(d.taken)}）` : ""}。${d.drops ? `帰った人の落とし物で <b>+${d.drops}魔貨</b>。` : ""}</p>${lossAdviceHTML(d)}<p>${d.reason}</p><details><summary>くわしい数字</summary><p>魂のねうち ${d.revenue} ＋ 落とし物 ${d.drops ?? 0} − かかった費用 ${d.cost} = もうけ ${d.profit}（売上のうち、もうけの割合 ${d.margin}%）</p><p>費用のうちわけ：魔物の買い直し ${d.monsterCost ?? "―"} ／ 持ち帰られた宝 ${d.treasureCost ?? "―"} ／ 維持費・給料 ${d.upkeep ?? "―"}</p><p>冒険者の平均 Lv${d.avgLevel}</p></details></section>`).join("") || "<p>営業したダンジョンはありません。</p>";
+  } else body.innerHTML = state.monthReport.map((d, i) => `<section class="reportEntry"><h3>${d.name}</h3><div class="resultFlow"><span>来た人 <b>${d.visitors}人</b></span><span>倒した人 <b>${d.souls}人</b></span><span>帰った人 <b>${d.escaped}人</b></span></div>${regularHTML(state.dungeons[i], d)}<div class="moneyResult ${d.profit < 0 ? "loss" : "gain"}"><span>今月のもうけ</span><strong>${d.profit > 0 ? "+" : ""}${d.profit}</strong></div>${d.visitors?`<p class="satisfactionLine">満足度 <b>${d.satisfaction ?? "―"}</b>（${DungeonSim.mood(lastCounts(d)).label}） ／ 認知度 ${d.awareness ?? "―"}</p>${outcomeBarHTML(lastCounts(d))}`:""}<p>魔物が${d.monsterLoss}匹減り、宝が${d.treasureLoss}個持ち帰られました${d.taken && d.treasureTaken ? `（${CompanyCore.chestText(d.taken)}）` : ""}。${d.drops ? `帰った人の落とし物で <b>+${d.drops}魔貨</b>。` : ""}</p>${lossAdviceHTML(d)}<p>${d.reason}</p><details><summary>くわしい数字</summary><p>魂のねうち ${d.revenue} ＋ 落とし物 ${d.drops ?? 0} − かかった費用 ${d.cost} = もうけ ${d.profit}（売上のうち、もうけの割合 ${d.margin}%）</p><p>費用のうちわけ：魔物の買い直し ${d.monsterCost ?? "―"} ／ 持ち帰られた宝 ${d.treasureCost ?? "―"} ／ 維持費・給料 ${d.upkeep ?? "―"}</p><p>冒険者の平均 Lv${d.avgLevel}</p></details></section>`).join("") || "<p>営業したダンジョンはありません。</p>";
   if (state.settlement) {
     const shortage=Math.max(0,state.debt-state.maka);
     body.innerHTML += `<div class="settlementActions"><p>あと払い ${state.debt}魔貨 − 手持ちからの支払い ${Math.min(state.maka,state.debt)}魔貨 = 残り ${shortage}魔貨</p><p>${shortage ? (marketReady() ? "魂を売ると、残りの支払いを減らせます。" : "落とし物のお金で、少しずつ返していこう。") : "支払いの準備OK。この月を終えられます。"}</p>${marketReady() ? `<button data-company="${state.marketOpen ? "report" : "market"}">${state.marketOpen ? "けっかにもどる" : "魂を売る"}</button>` : ""}<button data-company="finish">${shortage ? "支払いを確認して月末を終える" : "月末を終える"}</button>${shortage&&marketReady()&&unsoldSoulCash()>0?'<button class="autoSettle" data-company="autoSettle">おまかせ：足りない分だけ魂を売って月末を終える</button>':""}</div>`;
@@ -874,7 +885,7 @@ document.getElementById("scoreCompany").onclick=()=>{state.scoreOpen=true;render
 document.getElementById("companyAdminBtn").onclick=()=>openCompanyAdmin();
 const soundToggle=document.getElementById("soundToggle");
 const showSound=()=>{const on=soundEnabled();setButtonLabel(soundToggle,on?"音 ON":"音 OFF");soundToggle.dataset.icon=on?"sound":"mute";applyIcons(soundToggle.parentElement);soundToggle.setAttribute("aria-pressed",String(on));};
-soundToggle.onclick=()=>{setSoundEnabled(!soundEnabled());showSound();playSound("coin");};
+soundToggle.onclick=()=>{setSoundEnabled(!soundEnabled());showSound();playSound("coin");if(soundEnabled())startBgm();else stopBgm();};
 showSound();
 const feedback = document.createElement("div");
 feedback.id = "actionFeedback"; feedback.className = "actionFeedback"; feedback.setAttribute("role", "status"); feedback.hidden = true;
