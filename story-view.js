@@ -13,7 +13,7 @@ const CAST = {
   secretary: { name: SECRETARY_NAME, side: "right", faces: ["normal", "smile", "explain", "worried", "surprised", "proud"], bust: [0.40, 0.055] },
   slime: { name: SLIME_NAME, side: "right", faces: ["normal", "happy", "surprised"] },
   // ゲームの中で出会う人たち（右側に立つ）
-  soul_merchant: { name: "魂の商人", side: "right", faces: ["normal"], bust: [0.49, 0.2] },
+  soul_merchant: { name: "両替商", side: "right", faces: ["normal"], bust: [0.49, 0.2] },
   bank_officer: { name: "魔界銀行の係員", side: "right", faces: ["normal"], bust: [0.45, 0.075] },
   hero_captain: { name: "討伐隊長", side: "right", faces: ["normal"], bust: [0.43, 0.06] },
   regular_adventurer: { name: "常連の冒険者", side: "right", faces: ["normal"], bust: [0.45, 0.06] },
@@ -206,8 +206,8 @@ const TALKS = [
   { id: "firstGuests", scene: true, when: (s) => s.turn > 1 && s.dungeons.some((d) => d.opened && d.last.visitors > 0), get lines() { return storyLines("firstGuests"); } },
   // 第1話のすぐあと：洞くつが暗くて人間がこわがっている。ミルカがロウソクをくれて「たいまつ」が使えるようになる（全画面）
   { id: "candle", scene: true, unlock: "light", when: (s) => s.talksSeen.includes("firstGuests"), get lines() { return storyLines("candle"); } },
-  // 魂がたまったら、魂の商人があいさつに来る
-  { id: "merchant", when: (s) => s.talksSeen.includes("firstGuests") && s.soulLots.some((lot) => lot.count > 0), get lines() { return storyLines("merchant"); } },
+  // 明かりのあと、はじめて魂を手に入れた月末に、両替商があらわれる（全画面・月末の結果の上に出す）。見たら両替所とレートのグラフが使える
+  { id: "merchant", scene: true, settlement: true, when: (s) => s.talksSeen.includes("candle") && s.soulLots.some((lot) => lot.count > 0), after: (s) => { if (s.settlement) { s.marketOpen = true; s.reportOpen = false; } }, get lines() { return storyLines("merchant"); } },
   // 討伐隊がせめてきたとき
   { id: "raid", when: (s) => s.dungeons.some((d) => d.last.raidLoss > 0), get lines() { return storyLines("raid"); } },
   // はじめて「あと払い」になったとき
@@ -222,6 +222,14 @@ function pendingTalk() {
   if (!state.introSeen || state.outcome) return null;
   return TALKS.find((t) => !state.talksSeen.includes(t.id) && t.when(state)) || null;
 }
+// 月末の結果を見ているあいだも出してよい会話（両替商）
+function settlementTalk() {
+  if (typeof document === "undefined" || !state.settlement || !state.introSeen || state.outcome) return null;
+  if (typeof titleOpen !== "undefined" && titleOpen) return null;
+  if (["experienceModal", "companyAdmin", "roomsModal", "patrolModal"].some((id) => { const el = document.getElementById(id); return el && !el.hidden; })) return null;
+  return TALKS.find((t) => t.settlement && !state.talksSeen.includes(t.id) && t.when(state)) || null;
+}
+function currentTalk() { return talkBlocked() ? settlementTalk() : pendingTalk(); }
 function talkBlocked() {
   if (typeof document === "undefined") return true;
   if (typeof titleOpen !== "undefined" && titleOpen) return true;
@@ -230,7 +238,7 @@ function talkBlocked() {
 function renderTalk() {
   if (typeof document === "undefined") return;
   let layer = document.getElementById("talkLayer");
-  const talk = talkBlocked() ? null : pendingTalk();
+  const talk = currentTalk();
   if (!talk) { if (layer) layer.hidden = true; return; }
   if (!layer) {
     layer = document.createElement("div");
@@ -238,12 +246,12 @@ function renderTalk() {
     layer.className = "talkLayer";
     document.body.appendChild(layer);
     layer.addEventListener("click", (e) => {
-      const current = pendingTalk();
+      const current = currentTalk();
       if (!current) return;
       const act = e.target.closest("[data-talk]")?.dataset.talk;
       if (!act) return;
       if (act === "back") { talkLine = Math.max(0, talkLine - 1); renderTalk(); return; }
-      if (act === "skip" || talkLine >= current.lines.length - 1) { state.talksSeen.push(current.id); if (current.unlock && CompanyCore.unlockStep(state, current.unlock)) playSound("coin"); talkLine = 0; layer.hidden = true; render(); return; }
+      if (act === "skip" || talkLine >= current.lines.length - 1) { state.talksSeen.push(current.id); if (current.unlock && CompanyCore.unlockStep(state, current.unlock)) playSound("coin"); current.after?.(state); talkLine = 0; layer.hidden = true; render(); return; }
       talkLine++; renderTalk();
     });
   }

@@ -100,6 +100,7 @@ const assert = require('node:assert/strict');
     // 素材が足りなければ素材のお店で買う（お金が足りなければ魂を売ってから）
     const topUp=async need=>{const missing=await ev(n=>Math.max(0,n-state.material),need);if(!missing)return;if(await ev(n=>state.maka<n*2,missing)){await sellAll();if(await ev('!document.getElementById("companyModal").hidden'))await click('#closeCompanyModal');}await click('#resourceShop');await set('#materialQuantity',await ev(n=>Math.min(n,state.maka),missing));await click('[data-company="materials"]');await click('#closeCompanyModal');};
     const reports=[];
+    let merchantSeen=false;
     for(let month=1;month<=12;month++){
       if(month>1){
         // パーツはだんだんふえる。5か月目には たいまつ・魔物の巣・回復の泉が使えるので、プレイヤーのように最初のダンジョンを作り直す
@@ -172,15 +173,9 @@ const assert = require('node:assert/strict');
       summary.forEach(r=>{assert.equal(r.visitors,r.souls+r.escaped);assert.equal(r.profit,r.revenue+r.drops-r.cost);});reports.push(summary);
       if(month===1){
         await capture('playtest-cash.png');
-        await click('#closeCompanyModal');await click('#sellSoulsBtn');
-        const soulCount=await ev('state.soulLots.reduce((n,l)=>n+l.count,0)');
-        // 落とし物であと払いが精算済みなら、不足分の売却は不要（ボタンは無効）
-        if(await ev(`!document.querySelector('[data-company="planShortfall"]')?.disabled`)){
-          await click('[data-company="planShortfall"]');assert.equal(await ev('state.soulLots.reduce((n,l)=>n+l.count,0)'),soulCount);
-          await capture('playtest-sale-plan.png');await click('[data-company="sellSelected"]');
-        }
-        assert.ok(await ev('state.debt<=state.maka'));
-        await click('[data-company="report"]');
+        // 1か月目は真っ暗：冒険者は1つ目の部屋を見て帰るので魂はなく、両替所もまだない
+        assert.equal(await ev('state.soulLots.reduce((n,l)=>n+l.count,0)'),0);assert.equal(await ev('state.dungeons[0].last.souls'),0);
+        assert.equal(await ev('document.getElementById("sellSoulsBtn").hidden'),true);assert.equal(await ev('Boolean(document.querySelector(\'[data-company="market"]\'))'),false);
         const money=await ev('state.maka');await click('[data-replay="0"]');
         const frame1=await send('Page.captureScreenshot',{format:'png'});await new Promise(r=>setTimeout(r,500));const frame2=await send('Page.captureScreenshot',{format:'png'});
         assert.notEqual(frame1.data,frame2.data,'Adventure scene must animate');fs.writeFileSync('playtest-adventure.png',Buffer.from(frame2.data,'base64'));
@@ -188,6 +183,19 @@ const assert = require('node:assert/strict');
         await click('[data-patrol="speed"]');assert.equal(await ev('patrolSession.speed'),4);
         await click('[data-patrol="skip"]');await new Promise(r=>setTimeout(r,300));assert.equal(await ev('document.getElementById("patrolSummary").hidden'),false);assert.equal(await ev('state.maka'),money);await click('[data-patrol="close"]');
         assert.ok(await ev('state.dungeons[0].reviews.length>0'));
+      }
+      // 明かりのあと、はじめて魂を手に入れた月末に両替商が来る（全画面）。とじると両替所がひらき、レートのグラフが出る
+      if(!merchantSeen&&await ev('state.talksSeen.includes("candle")&&state.soulLots.some(l=>l.count>0)')){
+        assert.equal(await ev('document.querySelector("#talkLayer.talkScene:not([hidden])")?.dataset.talk'),'merchant');await capture('playtest-merchant.png');
+        await dismissTalk();merchantSeen=true;
+        assert.equal(await ev('state.marketOpen'),true);assert.equal(await ev('document.querySelectorAll("#companyModalBody .rateChart").length'),4);
+        const soulCount=await ev('state.soulLots.reduce((n,l)=>n+l.count,0)');
+        // 落とし物であと払いが精算済みなら、不足分の売却は不要（ボタンは無効）
+        if(await ev(`!document.querySelector('[data-company="planShortfall"]')?.disabled`)){
+          await click('[data-company="planShortfall"]');assert.equal(await ev('state.soulLots.reduce((n,l)=>n+l.count,0)'),soulCount);
+          await capture('playtest-sale-plan.png');await click('[data-company="sellSelected"]');
+        }
+        await click('[data-company="report"]');
       }
       await click('#closeCompanyModal');await sellAll(month>=3);
       if(await ev('document.getElementById("companyModal").hidden'))await click('#nextMonthBtn');

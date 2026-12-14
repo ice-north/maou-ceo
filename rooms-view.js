@@ -778,7 +778,7 @@ function drawRoomsUnits() {
     const p = pos.moving ? 1 : Math.min(1, (time - v.arrive) / Math.max(0.01, v.leave - v.arrive)), hp = v.hpBefore + (v.hpAfter - v.hpBefore) * p;
     const home = pos.moving && a.fate !== "defeated" && a.visits.indexOf(v) > a.visits.findIndex((q) => q.event === "look" && q.leave >= a.end - 0.5);
     let emote = null;
-    if (!pos.moving && ["trap", "pit", "locked", "secret"].includes(v.event)) emote = "surprise";
+    if (!pos.moving && ["trap", "pit", "locked", "secret", "dark"].includes(v.event)) emote = "surprise";
     else if (!pos.moving && v.event === "win" && v.surprise) emote = "surprise";
     else if (!pos.moving && ["heal", "rest"].includes(v.event)) emote = "heart";
     else if (!pos.moving && v.event === "loot") emote = "note";

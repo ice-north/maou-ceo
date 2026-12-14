@@ -20,7 +20,7 @@ const storage = new Map();
 const context = vm.createContext({console,storage,localStorage:{getItem:k=>storage.get(k) || null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});
 vm.runInContext([core,storageSource,sim,ui,icons,worldGen,game,experience,storyText,storyView,patrolCore,pixelSprites,patrolView,roomsView,management].join('\n'),context);
 const run = code => vm.runInContext(code,context);
-run(`render=()=>{}; function reset(){state=initialState(4);for(const p of CompanyCore.PART_STEPS)state.unlocks[p.id]=1;prepareCompany();} function fixture(id='d1'){const boss={id:'person-'+(state.nextId++),name:'boss',race:'鬼族',level:1,xp:0,injury:0,absence:0,wage:1};state.people.push(boss);const d=newDungeon({id,name:id,x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,investedMaterials:100,garrison:{'slime:lv1':22},bossId:boss.id,chest:{...CompanyCore.emptyChest(),coins:20},operatingMonths:3,opened:true,awareness:70,rooms:CompanyCore.defaultRooms()});d.bossState=boss;return d;} reset(); function souls(c){state.soulLots=CompanyCore.soulTypes.map(t=>({id:t.id,quality:t.quality,count:c[t.id]||0}));state.saleDraft={};syncSouls();}`);
+run(`render=()=>{}; function reset(){state=initialState(4);for(const p of CompanyCore.PART_STEPS)state.unlocks[p.id]=1;state.talksSeen.push("merchant");prepareCompany();} function fixture(id='d1'){const boss={id:'person-'+(state.nextId++),name:'boss',race:'鬼族',level:1,xp:0,injury:0,absence:0,wage:1};state.people.push(boss);const d=newDungeon({id,name:id,x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,investedMaterials:100,garrison:{'slime:lv1':22},bossId:boss.id,chest:{...CompanyCore.emptyChest(),coins:20},operatingMonths:3,opened:true,awareness:70,rooms:CompanyCore.defaultRooms()});d.bossState=boss;return d;} reset(); function souls(c){state.soulLots=CompanyCore.soulTypes.map(t=>({id:t.id,quality:t.quality,count:c[t.id]||0}));state.saleDraft={};syncSouls();}`);
 const results=[];
 function test(name,fn){fn();results.push(name);}
 test('the sea has depth, waves, ships and a sea monster on open water only',()=>{
@@ -404,7 +404,7 @@ test('the secretary explains each first step once, in order, and seen talks are 
   run(`state.talksSeen.push('rooms');`);assert.equal(run('pendingTalk().id'),'open');
   run(`state.talksSeen.push('open');state.dungeons[0].opened=true;`);assert.equal(run('pendingTalk()'),null);
   run(`state.turn=2;state.dungeons[0].last.visitors=3;`);assert.equal(run('pendingTalk().id'),'firstGuests');
-  run('persistCompany(true)');assert.equal(run('loadCompany(true)'),true);assert.deepEqual(JSON.parse(run('JSON.stringify(state.talksSeen)')),['build','built','rooms','open']);
+  run('persistCompany(true)');assert.equal(run('loadCompany(true)'),true);assert.deepEqual(JSON.parse(run('JSON.stringify(state.talksSeen)')),['merchant','build','built','rooms','open']);
   assert.ok(run('TALKS.every(t=>/^[A-Za-z]{1,24}$/.test(t.id))'));
   assert.ok(run(`TALKS.find(t=>t.id==='firstGuests').scene`),'the first success is a full story scene');
   assert.ok(run(`storyStageHTML(TALKS.find(t=>t.id==='firstGuests').lines,0,{attr:'data-talk',next:'next',back:'back',done:'skip',doneLabel:'x'},'第1話')`).includes('data-talk="next"'));
@@ -577,5 +577,31 @@ test('Milka hands over candles after the first guests, then parts open one step 
   assert.ok(run(`roomsLockedWords('たいまつで明るくしよう')`));assert.equal(run(`roomsLockedWords('宝箱を置こう')`),false);
   assert.equal(run(`issueText({kind:'deadEnd',cell:0,count:3,visitors:40}).tool`),'path');
   run(`state.unlocks.comfort=5;state.unlocks.light=2;state.unlocks.monsters=3;`);assert.equal(run(`issueText({kind:'deadEnd',cell:0,count:3,visitors:40}).tool`),'sign');
+});
+test('before the candle the cave is dark: guests peek at the first room and go home, nobody falls',()=>{
+  run(`reset();state.unlocks={start:1};state.dungeons=[fixture('dk1')];prepareCompany();globalThis.dk=state.dungeons[0];`);
+  assert.equal(run('CompanyCore.darkDungeon(state,dk)'),true);
+  const dark=JSON.parse(run(`JSON.stringify((()=>{const r=DungeonSim.run(simInput(dk,40,3,'dark-test'));return{fell:r.counts.defeated,dark:r.adventurers.filter(a=>a.steps.some(s=>s.event==='dark')).length,cells:Math.max(...r.adventurers.map(a=>new Set(a.steps.map(s=>s.cell)).size))};})())`));
+  assert.equal(dark.fell,0);assert.ok(dark.dark>20,'most guests turn back in the dark');
+  run(`dk.kind='tower';`);assert.equal(run('CompanyCore.darkDungeon(state,dk)'),false,'a tower is lit inside');run(`dk.kind='cave';`);
+  run(`CompanyCore.unlockStep(state,'light');`);assert.equal(run('CompanyCore.darkDungeon(state,dk)'),false);
+  const lit=JSON.parse(run(`JSON.stringify((()=>{const r=DungeonSim.run(simInput(dk,40,3,'dark-test'));return{dark:r.adventurers.filter(a=>a.steps.some(s=>s.event==='dark')).length,cells:Math.max(...r.adventurers.map(a=>new Set(a.steps.map(s=>s.cell)).size))};})())`));
+  assert.equal(lit.dark,0);assert.ok(lit.cells>dark.cells,'with light they go deeper');
+  assert.ok(run(`STORY.firstGuests.lines.some(l=>l.who==='regular_adventurer'&&l.text.includes('暗くて何も見えない'))`));
+});
+test('the money changer comes at the first month-end with souls, then the exchange and its rate chart open',()=>{
+  run(`reset();state.talksSeen=['build','built','rooms','open','firstGuests','candle'];state.dungeons=[fixture('mc1')];prepareCompany();state.introSeen=true;`);
+  assert.equal(run('marketReady()'),false);run('sellSouls();');assert.equal(run('Boolean(state.marketOpen)'),false,'no exchange before the money changer');
+  run(`state.turn=3;state.settlement={month:2};state.maka=0;state.debt=8;souls({normal:3});finishSettlement();`);
+  assert.equal(run('Boolean(state.marketOpen)'),false,'month-end does not push to a market that is not open yet');
+  run(`state.debt=8;state.settlement={month:2};souls({normal:3});`);
+  const m=run(`(()=>{const t=TALKS.find(t=>t.id==='merchant');return [t.scene,t.settlement,t.when(state)].join();})()`);assert.equal(m,'true,true,true');
+  assert.ok(run(`STORY.merchant.lines.some(l=>l.who==='soul_merchant'&&l.text.includes('レート'))&&STORY.merchant.lines[0].bg==='cave'`));
+  assert.equal(run(`CAST.soul_merchant.name`),'両替商');
+  run(`state.talksSeen.push('merchant');TALKS.find(t=>t.id==='merchant').after(state);`);
+  assert.equal(run('marketReady()'),true);assert.equal(run('state.marketOpen'),true,'the exchange opens right after the scene');
+  const chart=run(`rateChartHTML(state.soulLots[0])`);assert.ok(chart.includes('<polyline')&&chart.includes('rateBase')&&chart.includes('rateNow')&&chart.includes('いつも'));
+  assert.equal((chart.match(/<circle/g)||[]).length,2,'month 2 shows two months of history');
+  run(`state.settlement={month:12};`);assert.equal((run(`rateChartHTML(state.soulLots[0])`).match(/<circle/g)||[]).length,8);
 });
 console.log(JSON.stringify({passed:results.length,checks:results},null,2));

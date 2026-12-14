@@ -43,7 +43,7 @@ function dungeonPowers(d,level) {
 // DungeonSim に渡す入力（ダンジョンの中の形・居心地・魔物と宝）
 function simInput(d,visitors,level,seed) {
   const area=CompanyCore.roomArea(d),p=dungeonPowers(d,level);
-  return {rooms:CompanyCore.roomsOf(d),cols:area.cols,rows:area.rows,comfort:CompanyCore.roomComfort(d),visitors,level,monsterPower:p.monster,bossPower:p.boss,chest:d.chest,items:CompanyCore.chestItems,seed};
+  return {rooms:CompanyCore.roomsOf(d),cols:area.cols,rows:area.rows,comfort:CompanyCore.roomComfort(d),visitors,level,monsterPower:p.monster,bossPower:p.boss,chest:d.chest,items:CompanyCore.chestItems,seed,dark:CompanyCore.darkDungeon(state,d)};
 }
 const FORECAST_VISITORS=40;
 let forecastMemo={key:"",value:null};

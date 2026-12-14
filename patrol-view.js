@@ -40,6 +40,7 @@ function patrolEvents(plan){
       if(v.event==="rest")events.push({t:v.leave,text:`${label}が休けい所でひと息ついた`});
       if(v.event==="decor")events.push({t:v.leave,text:`${label}がかざりを見て「すごい！」`});
       if(v.event==="sign")events.push({t:v.leave,text:`${label}が道しるべを読んだ`});
+      if(v.event==="dark")events.push({t:v.leave,text:`${label}「暗くて何も見えないや……」`});
       if(v.event==="heal")events.push({t:v.leave,text:`${label}が回復の泉でひと休みした`});
       if(v.event==="trap")events.push({t:v.leave,text:`${label}がワナにかかった！`});
       if(v.event==="loot")events.push({t:v.leave,text:`${label}が宝箱から${CompanyCore.chestItems[v.opponent]?.name||"宝"}を見つけた！`,kind:a.loot?"loot":null});

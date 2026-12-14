@@ -17,8 +17,19 @@ function rateTrend(lot) {
   const now = soulPrice(lot), before = soulPrice(lot, soulMonth() - 1);
   return now > before ? `<b class="rateUp">▲${(now - before).toFixed(1)}</b>` : now < before ? `<b class="rateDown">▼${(before - now).toFixed(1)}</b>` : `<b class="rateFlat">→0.0</b>`;
 }
+// レートの動き（FXのグラフのように）：この8か月の線と、点線の「いつものねだん」。いまの月は大きな点
+const RATE_MONTHS = 8;
+function rateChartHTML(lot) {
+  const now = soulMonth(), from = Math.max(1, now - RATE_MONTHS + 1), base = CompanyCore.soulType(lot.id).base;
+  const months = []; for (let m = from; m <= now; m++) months.push(m);
+  const values = months.map((m) => soulPrice(lot, m)), lo = Math.min(base, ...values), hi = Math.max(base, ...values), span = Math.max(hi - lo, base * 0.05);
+  const W = 140, H = 44, X = (k) => months.length > 1 ? 6 + k * (W - 12) / (RATE_MONTHS - 1) : W - 6, Y = (v) => 5 + (hi - v) / span * (H - 10);
+  const line = values.map((v, k) => `${X(k).toFixed(1)},${Y(v).toFixed(1)}`).join(" "), last = values.length - 1;
+  const level = values[last] >= base * 1.04 ? ["high", "いつもより高い"] : values[last] <= base * 0.96 ? ["low", "いつもより安い"] : ["usual", "いつもくらい"];
+  return `<svg class="rateChart" viewBox="0 0 ${W} ${H}" aria-label="${lot.quality}の魂のレートの動き"><line class="rateBase" x1="2" x2="${W - 2}" y1="${Y(base).toFixed(1)}" y2="${Y(base).toFixed(1)}"/><polyline class="rateLine" points="${line}"/>${values.map((v, k) => `<circle class="${k === last ? "rateNow" : "ratePoint"}" cx="${X(k).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="${k === last ? 3.2 : 1.6}"/>`).join("")}</svg><em class="rateLevel ${level[0]}">${level[1]}</em>`;
+}
 function soulRateBoardHTML() {
-  return `<div class="soulRateBoard" aria-label="今月の魂のレート">${state.soulLots.map(lot => `<div class="soulRate soul-${lot.id}"><span>${lot.quality}の魂</span><strong>1魂＝${soulPrice(lot).toFixed(1)}魔貨</strong>${rateTrend(lot)}<small>手持ち ${lot.count}個 ／ 取り込むと魔力＋${CompanyCore.soulPower[lot.id]}</small></div>`).join("")}</div><p class="hint">魂は「売る」と魔貨に、「取り込む」とあなたの魔力になります。レートは月ごとに変わり、▲▼は先月とのちがい。合計の端数は切り捨てです。</p>`;
+  return `<div class="soulRateBoard" aria-label="今月の魂のレート">${state.soulLots.map(lot => `<div class="soulRate soul-${lot.id}"><span>${lot.quality}の魂</span><strong>1魂＝${soulPrice(lot).toFixed(1)}魔貨</strong>${rateTrend(lot)}${rateChartHTML(lot)}<small>手持ち ${lot.count}個 ／ 取り込むと魔力＋${CompanyCore.soulPower[lot.id]}</small></div>`).join("")}</div><p class="hint">魂は「売る」と魔貨に、「取り込む」とあなたの魔力になります。レートは月ごとに変わり、▲▼は先月とのちがい。グラフは この8か月の動きで、点線が いつものねだん。合計の端数は切り捨てです。</p>`;
 }
 function integerInput(id) {
   const value = Number(document.getElementById(id)?.value);
@@ -150,7 +161,7 @@ function finishSettlement() {
   if (!state.settlement || state.outcome) return;
   const afterPayment = Math.max(0,state.debt-state.maka);
   const soulCash = unsoldSoulCash();
-  if (soulCash > 0 && afterPayment > 0 && (afterPayment >= 40 || state.settlement.month === CompanyCore.scenario(state).months)) {
+  if (soulCash > 0 && marketReady() && afterPayment > 0 && (afterPayment >= 40 || state.settlement.month === CompanyCore.scenario(state).months)) {
     state.marketOpen = true; state.reportOpen = false;
     addLog("まだ売れる魂があるよ。先に売って、あと払いを減らそう。");
     render(); return;
@@ -341,7 +352,7 @@ function absorbPaymentGap(lotId, count) {
 }
 
 function autoSettle() {
-  if(!state.settlement||state.outcome)return false;
+  if(!state.settlement||state.outcome||!marketReady())return false;
   const result=shortfallSalePlan();
   result.plan.forEach(s=>tradeSoul(s.id,s.count));
   state.marketOpen=false;
@@ -589,7 +600,9 @@ function advanceMonth() {
   render(); persistCompany();
 }
 
-function sellSouls() { prepareCompany(); state.resourcesOpen = false; state.marketOpen = true; state.selected = null; render(); }
+// 魂の両替所は、両替商が来てから（はじめて魂を手に入れた月末）使える
+function marketReady() { return state.talksSeen.includes("merchant"); }
+function sellSouls() { if (!marketReady()) return; prepareCompany(); state.resourcesOpen = false; state.marketOpen = true; state.selected = null; render(); }
 
 // 案内用の素材の目安（小さい1層のダンジョン／工場を、高めの地形で建てた場合）
 const STORE_MATERIAL_GUIDE = Math.round((48 + 26 + 18) * 1.15);
@@ -607,13 +620,13 @@ function nextCompanyTask() {
     if (!rooms.ok) return {text:`${d.name}の中：${rooms.problem}`,label:"中を作る",action:"rooms",id:d.id};
     if (!d.integrity) return {text:`${d.name}がこわれているよ`,label:state.material < 20 ? "素材のお店" : "修理する",action:state.material < 20 ? "resources" : "dungeon",id:d.id,focus:"boss"};
     if (!totalGarrison(d)) {
-      if (!totalMonsterStock() && state.maka < 2 && state.soulValue) return {text:"魂を売って魔物を買うお金を作ろう",label:"魂を売る",action:"market"};
+      if (!totalMonsterStock() && state.maka < 2 && state.soulValue && marketReady()) return {text:"魂を売って魔物を買うお金を作ろう",label:"魂を売る",action:"market"};
       return {text:`${d.name}に魔物を置こう`,label:"魔物を置く",action:"dungeon",id:d.id,focus:"monsters"};
     }
     if (CompanyCore.chestGoods(d) && !d.opened) return {text:`${d.name}の準備ができた！ 公開すると冒険者が来るよ`,label:"公開する",action:"open",id:d.id};
     if (!CompanyCore.chestGoods(d)) return {text:`${d.name}の宝箱がからっぽだよ`,label:state.material < 4 ? "素材のお店" : "宝を入れる",action:state.material < 4 ? "resources" : "dungeon",id:d.id,focus:"treasure"};
   }
-  if (state.soulValue && (!state.tutorial.traded || state.debt)) return {text:"魂を売ってお金にしよう",label:"魂を売る",action:"market"};
+  if (state.soulValue && marketReady() && (!state.tutorial.traded || state.debt)) return {text:"魂を売ってお金にしよう",label:"魂を売る",action:"market"};
   const firstOpen = state.dungeons.find(d => d.operatingMonths > 0);
   if (firstOpen && !state.tutorial.rooms) return {text:`${firstOpen.name}の中を作ってみよう。通路や部屋を掘って、冒険者の流れを作ろう`,label:"中を作る",action:"rooms",id:firstOpen.id};
   const goal = CompanyCore.goals(state), nextStore = state.dungeons.length + 1;
@@ -631,7 +644,7 @@ function nextCompanyTask() {
     if (idle) return {text,label:"社員名簿へ",action:"people"};
     if (roomy) return {text,label:"魔物を置く",action:"dungeon",id:roomy.id,focus:"monsters"};
   }
-  if (nextRank && state.lord.rank < goalRank && state.lord.power < nextRank.power && state.soulLots.some(l => l.count > 0) && state.maka >= 20) return {text:`魂を取り込んで魔力を${nextRank.power}にすると「${nextRank.name}」に近づくよ`,label:"魂を取り込む",action:"market"};
+  if (nextRank && state.lord.rank < goalRank && state.lord.power < nextRank.power && state.soulLots.some(l => l.count > 0) && marketReady() && state.maka >= 20) return {text:`魂を取り込んで魔力を${nextRank.power}にすると「${nextRank.name}」に近づくよ`,label:"魂を取り込む",action:"market"};
   const quiet = state.dungeons.find(d => d.awareness < 40 && d.rumorMonth !== state.turn && state.maka >= CompanyCore.rumor.cost + 10);
   if (quiet) return {text:`${quiet.name}はまだ知られていないよ。噂を流して客を呼ぼう`,label:"噂を流す",action:"dungeon",id:quiet.id,focus:"rumor"};
   const resting = state.dungeons.find(d=>d.bossState.injury);
@@ -683,6 +696,7 @@ function renderManagement() {
   els.researchPanel.querySelectorAll("button").forEach((button) => { if (!state.tutorial.traded || state.outcome || state.settlement) button.disabled = true; });
   const researchLock = document.getElementById("researchLock");
   if (researchLock) { researchLock.hidden = Boolean(state.tutorial.traded && !state.settlement); researchLock.textContent = state.settlement ? "月末の確認を終えると研究できます。" : "魂を一度売ると、研究できるようになります。"; }
+  document.getElementById("sellSoulsBtn").hidden = !marketReady();
   const modal = document.getElementById("companyModal");
   modal.hidden = !state.marketOpen && !state.reportOpen && !state.resourcesOpen;
   document.getElementById("companyModalTitle").textContent = state.resourcesOpen ? "素材のお店・お助け便" : state.marketOpen ? `魂の両替所 / ${soulMonth()}か月目のレート` : `${state.turn - 1}か月目のけっか`;
@@ -697,7 +711,7 @@ function renderManagement() {
   } else body.innerHTML = state.monthReport.map((d) => `<section class="reportEntry"><h3>${d.name}</h3><div class="resultFlow"><span>来た人 <b>${d.visitors}人</b></span><span>倒した人 <b>${d.souls}人</b></span><span>帰った人 <b>${d.escaped}人</b></span></div><div class="moneyResult ${d.profit < 0 ? "loss" : "gain"}"><span>今月のもうけ</span><strong>${d.profit > 0 ? "+" : ""}${d.profit}</strong></div>${d.visitors?`<p class="satisfactionLine">満足度 <b>${d.satisfaction ?? "―"}</b>（${DungeonSim.mood(lastCounts(d)).label}） ／ 認知度 ${d.awareness ?? "―"}</p>${outcomeBarHTML(lastCounts(d))}`:""}<p>魔物が${d.monsterLoss}匹減り、宝が${d.treasureLoss}個持ち帰られました${d.taken && d.treasureTaken ? `（${CompanyCore.chestText(d.taken)}）` : ""}。${d.drops ? `帰った人の落とし物で <b>+${d.drops}魔貨</b>。` : ""}</p>${lossAdviceHTML(d)}<p>${d.reason}</p><details><summary>くわしい数字</summary><p>魂のねうち ${d.revenue} ＋ 落とし物 ${d.drops ?? 0} − かかった費用 ${d.cost} = もうけ ${d.profit}（売上のうち、もうけの割合 ${d.margin}%）</p><p>費用のうちわけ：魔物の買い直し ${d.monsterCost ?? "―"} ／ 持ち帰られた宝 ${d.treasureCost ?? "―"} ／ 維持費・給料 ${d.upkeep ?? "―"}</p><p>冒険者の平均 Lv${d.avgLevel}</p></details></section>`).join("") || "<p>営業したダンジョンはありません。</p>";
   if (state.settlement) {
     const shortage=Math.max(0,state.debt-state.maka);
-    body.innerHTML += `<div class="settlementActions"><p>あと払い ${state.debt}魔貨 − 手持ちからの支払い ${Math.min(state.maka,state.debt)}魔貨 = 残り ${shortage}魔貨</p><p>${shortage ? "魂を売ると、残りの支払いを減らせます。" : "支払いの準備OK。この月を終えられます。"}</p><button data-company="${state.marketOpen ? "report" : "market"}">${state.marketOpen ? "けっかにもどる" : "魂を売る"}</button><button data-company="finish">${shortage ? "支払いを確認して月末を終える" : "月末を終える"}</button>${shortage&&unsoldSoulCash()>0?'<button class="autoSettle" data-company="autoSettle">おまかせ：足りない分だけ魂を売って月末を終える</button>':""}</div>`;
+    body.innerHTML += `<div class="settlementActions"><p>あと払い ${state.debt}魔貨 − 手持ちからの支払い ${Math.min(state.maka,state.debt)}魔貨 = 残り ${shortage}魔貨</p><p>${shortage ? (marketReady() ? "魂を売ると、残りの支払いを減らせます。" : "落とし物のお金で、少しずつ返していこう。") : "支払いの準備OK。この月を終えられます。"}</p>${marketReady() ? `<button data-company="${state.marketOpen ? "report" : "market"}">${state.marketOpen ? "けっかにもどる" : "魂を売る"}</button>` : ""}<button data-company="finish">${shortage ? "支払いを確認して月末を終える" : "月末を終える"}</button>${shortage&&marketReady()&&unsoldSoulCash()>0?'<button class="autoSettle" data-company="autoSettle">おまかせ：足りない分だけ魂を売って月末を終える</button>':""}</div>`;
   }
   if(state.reportOpen&&!state.resourcesOpen&&!state.marketOpen) {
     body.innerHTML=cashReportHTML()+body.innerHTML;
@@ -847,14 +861,14 @@ els.detailBody.addEventListener("click", (e) => {
   render(); persistCompany();
 });
 modal.addEventListener("click", (e) => {
-  const button = e.target.closest("[data-sell-lot]"); if (!button || state.outcome) return;
+  const button = e.target.closest("[data-sell-lot]"); if (!button || state.outcome || !marketReady()) return;
   const lot = state.soulLots.find((l) => l.id === button.dataset.sellLot);
   const count = lot ? Number(document.getElementById(`sell-${lot.id}`).value) : 0;
   if (!lot || !count || count > lot.count) return;
   tradeSoul(lot.id, count); render();
 });
 modal.addEventListener("click", (e) => {
-  const button = e.target.closest("[data-absorb-lot]"); if (!button || state.outcome) return;
+  const button = e.target.closest("[data-absorb-lot]"); if (!button || state.outcome || !marketReady()) return;
   const count = Number(document.getElementById(`sell-${button.dataset.absorbLot}`)?.value);
   const gap = absorbPaymentGap(button.dataset.absorbLot, count);
   if (gap && !window.confirm(`取り込むと、月末の支払いが${gap}魔貨足りなくなり、あと払いが残ります（あと払いが40魔貨になると経営破綻）。それでも取り込みますか？`)) return;
@@ -866,7 +880,7 @@ modal.addEventListener("click", (e) => {
   if(replay){openAdventureReplay(Number(replay.dataset.replay));return;}
   const action = e.target.closest("[data-company]")?.dataset.company;
   if (!action) return;
-  if (action === "market") { state.resourcesOpen = false; state.marketOpen = true; }
+  if (action === "market") { if (!marketReady()) return; state.resourcesOpen = false; state.marketOpen = true; }
   if (action === "report") { state.resourcesOpen = false; state.marketOpen = false; state.reportOpen = true; }
   if (action === "materials") buyMaterials(integerInput("materialQuantity"));
   if (action === "rescue") requestRescue();

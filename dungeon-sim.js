@@ -102,10 +102,10 @@
     const visited=new Set([cell]),fought=new Set(),steps=[{cell,event:"enter",hp,stress,joy}];
     const pressure=level*10,toTreasure=map.toTreasure,deadEnds=new Set();let plan=[];
     // しかけの記憶：見つけた隠し扉・ためした隠し扉・知っている落とし穴・会った見張り・鍵
-    const found=new Set(),tried=new Set(),knownPits=new Set(),metGuards=new Set();let hasKey=false,sawDoor=false,sawSign=false;
+    const found=new Set(),tried=new Set(),knownPits=new Set(),metGuards=new Set();let hasKey=false,sawDoor=false,sawSign=false,darkRoom=false;
     const blocked=i=>map.g[i]==="secret"&&!found.has(i)||map.g[i]==="door"&&!hasKey;
     // ボスの部屋に入る勇気がある人は少ない。ほかの人はボスのマスに近づかない（ボスが倒されたあとは関係ない）
-    const brave=random()<like.brave,avoid=()=>brave||shared.bossDown?-1:map.boss;
+    const brave=!input.dark&&random()<like.brave,avoid=()=>brave||shared.bossDown?-1:map.boss;
     // 魔物は魔物の巣と見張りに分かれて待つ。負けるたびに少し弱る（shared.tired：その場所が負けた回数）
     const posts=map.lairs.length+map.guards.length,postPower=c=>posts?input.monsterPower/posts*Math.max(TIRE_MIN,1-TIRE*(shared.tired[c]||0))*(1+Math.min(ALLY_MAX,ALLY_BOOST*(map.allies[c]||0))):0;
     // 巣や見張りでの戦い。強すぎる相手からはかくれ、仲間がいれば呼ぶ。勝てば true（かくれたときも true）、冒険者が倒れたら false
@@ -150,7 +150,10 @@
       stress=Math.max(0,stress+(input.comfort.stress[cell]??0));if(first)joy+=(map.g[cell]!=="path"?JOY_NEW_ROOM:input.comfort.easy?.[cell]?JOY_NEW_WIDE:JOY_NEW_PATH)*(input.comfort.joyFactor??1)*like.newJoy;
       const part=map.g[cell];
       steps.push({cell,event:"walk",hp,stress,joy});
-      if(first&&part==="lair"&&!fought.has(cell)){fought.add(cell);if(!postFight(cell,postPower(cell),"lair")){outcome="defeated";break;}}
+      // 暗いダンジョン（明かりを知る前）：冒険者は1つ目の部屋を見回ったら、こわくなって帰る。魔物ともしかけとも出会わない
+      if(input.dark){if(part!=="path"&&part!=="entrance")darkRoom=true;else if(darkRoom){steps.push({cell,event:"dark",hp,stress,joy});outcome=joy>=goal?"satisfied":"bored";break;}}
+      if(input.dark&&part!=="treasure"){}
+      else if(first&&part==="lair"&&!fought.has(cell)){fought.add(cell);if(!postFight(cell,postPower(cell),"lair")){outcome="defeated";break;}}
       else if(map.guardZone[cell]>=0&&!metGuards.has(map.guardZone[cell])&&!["boss","treasure","trap","pit","key","door","bench","decor","sign"].includes(part)&&(part==="guard"||random()<GUARD_MEET*(input.comfort.easy?.[cell]?EASY_MEET:1)*(hp<hpMax*HUNT_HP?HUNT_MEET:1))){
         const post=map.guardZone[cell],sneak=Boolean(input.comfort.blind?.[cell]);metGuards.add(post);
         if(part!=="guard"&&hp<hpMax*HUNT_HP)steps.push({cell,event:"hunt",hp,stress,joy});
@@ -166,7 +169,7 @@
       else if(first&&part==="boss"&&input.bossPower>0&&!shared.bossDown){shared.bossReached++;if(map.bossTeam.length)steps.push({cell,event:"call",hp,stress,joy});if(!fight((input.bossPower+BOSS_BASE)*BOSS_MULTIPLIER*(1+Math.min(ALLY_MAX,ALLY_BOOST*map.bossTeam.length)),"boss")){outcome="defeated";break;}
         // 体力をたっぷり残して勝てるほど強い冒険者だけがボスを倒す。そうでなければボスに追い返される
         if(hp>=hpMax*BOSS_BEAT_HP)shared.bossDown=true;else{outcome="pinch";break;}}
-      else if(first&&input.monsterPower>0&&input.comfort.blind?.[cell]&&random()<BLIND_CHANCE){if(!fight(input.monsterPower/(posts?posts*2:3)*SURPRISE,"surprise")){outcome="defeated";break;}}
+      else if(first&&!input.dark&&input.monsterPower>0&&input.comfort.blind?.[cell]&&random()<BLIND_CHANCE){if(!fight(input.monsterPower/(posts?posts*2:3)*SURPRISE,"surprise")){outcome="defeated";break;}}
       else if(first&&!posts&&input.monsterPower>0&&["path","room","torch"].includes(part)&&random()<AMBUSH_CHANCE*(input.comfort.easy?.[cell]?EASY_AMBUSH:1)){if(!fight(input.monsterPower/3,"ambush")){outcome="defeated";break;}}
       else if(first&&part==="bench"){hp=Math.round(Math.min(hpMax,hp+hpMax*BENCH_HEAL)*10)/10;stress=Math.max(0,stress-BENCH_REST);steps.push({cell,event:"rest",hp,stress,joy});}
       else if(first&&part==="decor"){joy+=DECOR_JOY;steps.push({cell,event:"decor",hp,stress,joy});}
@@ -182,7 +185,7 @@
         else if(shared.chestLeft>0&&random()<FIND_TREASURE){
           let r=random()*shared.chestLeft,id=null;for(const k of Object.keys(shared.chest)){r-=shared.chest[k];if(r<0){id=k;break;}}id??=Object.keys(shared.chest).find(k=>shared.chest[k]>0);
           const item=input.items[id];
-          if(item.mimic&&random()<like.spotMimic){joy+=SPOT_JOY;steps.push({cell,event:"spot:mimic",hp,stress,joy});}
+          if(item.mimic&&(input.dark||random()<like.spotMimic)){joy+=SPOT_JOY;steps.push({cell,event:"spot:mimic",hp,stress,joy});}
           else if(item.mimic){stress+=MIMIC_STRESS;if(!fight(pressure*MIMIC_POWER,"mimic")){outcome="defeated";break;}shared.chest[id]--;shared.chestLeft--;shared.mimicsBeaten++;}
           else{shared.chest[id]--;shared.chestLeft--;carried=id;joy+=item.joy*like.lootJoy;if(item.heal)hp=Math.round(Math.min(hpMax,hp+hpMax*item.heal)*10)/10;steps.push({cell,event:"loot",opponent:id,hp,stress,joy});}
         }else{stress+=EMPTY_CHEST_STRESS;steps.push({cell,event:"empty",hp,stress,joy});}
@@ -195,7 +198,7 @@
     outcome??=joy>=goal?"satisfied":"bored";
     // 宝を持って帰る人を、帰り道の見張りが追いかける（1つの見張りにつき1回）
     let back=outcome==="defeated"?[]:map.route(cell,map.entrance,blocked).slice(1);
-    if(carried&&outcome!=="defeated"&&map.guards.length){
+    if(carried&&outcome!=="defeated"&&map.guards.length&&!input.dark){
       const chased=new Set();
       for(let k=0;k<back.length;k++){
         const c=back[k],post=map.guardZone[c];
@@ -213,7 +216,8 @@
     return{id:`a${id}`,type,level,hpMax,stressLimit,goal,steps,outcome,loot,back};
   }
 
-  // input: {rooms, cols, rows, comfort, visitors, level, monsterPower, bossPower, chest:{中身:数}, items:CompanyCore.chestItems, seed}
+  // input: {rooms, cols, rows, comfort, visitors, level, monsterPower, bossPower, chest:{中身:数}, items:CompanyCore.chestItems, seed, dark}
+  //   dark：明かりを知る前の暗いダンジョン（1つ目の部屋を見たら帰る。だれも倒れない）
   function run(input){
     const map=grid(input),random=rng(typeof input.seed==="number"?input.seed:hashText(input.seed||"dungeon"));
     const chest={...(input.chest||{})},shared={chest,chestLeft:Object.values(chest).reduce((n,v)=>n+v,0),wins:0,mimicsBeaten:0,bossReached:0,bossDown:false,tired:{}},adventurers=[];
