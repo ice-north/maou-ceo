@@ -297,11 +297,25 @@ const SOUND_NOTES={
   soul:[[660,.08,"sine"],[880,.14,"sine"]],
   pop:[[420,.05,"triangle"],[260,.08,"triangle"]],
   bell:[[784,.18,"sine"],[1175,.3,"sine"]],
+  click:[[880,.035,"triangle"],[1320,.05,"triangle"]],
+  back:[[660,.035,"triangle"],[440,.06,"triangle"]],
 };
+// ボタンを押した音：ほかの効果音を鳴らすボタンでは鳴らさない（同じ押しで2つ重ねない）
+let pendingClick=null;
+function buttonSound(button){
+  const back=button.matches('[aria-label="閉じる"],[data-experience="close"],.storyBack,.talkBack')||/^(×|閉じる|とじる|もどる|戻る|やめる)$/.test(button.textContent.trim());
+  pendingClick=back?"back":"click";
+  setTimeout(()=>{if(pendingClick){const name=pendingClick;pendingClick=null;playSound(name);}},0);
+}
+if(typeof document!=="undefined")document.addEventListener("click",e=>{
+  const button=e.target.closest?.("button,[role=button]");
+  if(button&&!button.disabled)buttonSound(button);
+},true);
 function playSound(name){
   if(!soundEnabled()||typeof window==="undefined")return;
   const Ctx=window.AudioContext||window.webkitAudioContext;const notes=SOUND_NOTES[name];
   if(!Ctx||!notes)return;
+  if(name!=="click"&&name!=="back")pendingClick=null;
   try{
     soundContext ||= new Ctx();
     if(soundContext.state==="suspended")soundContext.resume();
@@ -309,7 +323,7 @@ function playSound(name){
     for(const [freq,len,type] of notes){
       const osc=soundContext.createOscillator(),gain=soundContext.createGain();
       osc.type=type;osc.frequency.value=freq;
-      gain.gain.setValueAtTime(.0001,t);gain.gain.exponentialRampToValueAtTime(.08,t+.01);gain.gain.exponentialRampToValueAtTime(.0001,t+len);
+      gain.gain.setValueAtTime(.0001,t);gain.gain.exponentialRampToValueAtTime(name==="click"||name==="back"?.045:.08,t+.008);gain.gain.exponentialRampToValueAtTime(.0001,t+len);
       osc.connect(gain).connect(soundContext.destination);osc.start(t);osc.stop(t+len+.02);t+=len*.85;
     }
   }catch{}

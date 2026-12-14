@@ -312,6 +312,7 @@ test('reaching 魔王 shows the ending once and sound is silent without audio',(
   assert.ok(run('rankUpHTML()').includes('この時代の魔王'));assert.ok(run('rankUpHTML()').includes('maouEnding'));
   run(`state.lord.rank=2;`);assert.ok(run('rankUpHTML()').includes('つぎの称号'));
   assert.equal(run('playSound("fanfare")'),undefined);
+  assert.ok(run('Boolean(SOUND_NOTES.click&&SOUND_NOTES.back)'));assert.equal(run('playSound("click")'),undefined);
 });
 test('guide leads to the next store, a mine first when materials are short, and missing followers',()=>{
   run(`reset();state.dungeons=[fixture()];state.dungeons[0].bossId=state.people[0].id;state.tutorial.operated=true;state.tutorial.traded=true;state.material=200;state.mines=[];`);
