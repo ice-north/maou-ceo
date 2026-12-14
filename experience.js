@@ -261,7 +261,7 @@ function titleLogoHTML() {
 }
 function titleHTML() {
   if(titleView==="slots")return slotsHTML();
-  return `<div class="titleScene">${titleBackdropHTML()}<div class="titleContent">${titleLogoHTML()}<p class="titleTagline">はぐれ魔族から、次の時代の魔王へ。<br>ダンジョンを経営して、人間の魂を集めよう。</p><div class="titleMenu"><button class="titleStart" data-experience="titleStart">はじめる</button></div><p class="titleHint">倒しすぎず、帰しすぎず。「活かさず殺さず」がもうけのコツ。</p></div></div>`;
+  return `<div class="titleScene">${titleBackdropHTML()}<div class="titleContent">${titleLogoHTML()}<div class="titleMenu"><button class="titleStart" data-experience="titleStart">はじめる</button></div></div></div>`;
 }
 // セーブえらび：3つの枠。からっぽの枠を押すと新しいゲーム
 function slotCardHTML(info) {

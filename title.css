@@ -33,9 +33,9 @@
 .titleTagline { margin: 0; max-width: 34em; font-size: 19px; line-height: 1.75; font-weight: 700; letter-spacing: .06em; color: #efe3c8; text-shadow: 0 2px 6px #000, 0 0 14px #000; animation: tFade 1.2s .5s both; }
 
 /* ボタン */
-.titleMenu { display: flex; flex-direction: column; align-items: stretch; gap: 10px; width: 320px; margin-top: 6px; animation: tFade 1s .8s both; }
+.titleMenu { display: flex; flex-direction: column; align-items: stretch; gap: 10px; width: 320px; margin-top: 70px; animation: tFade 1s .8s both; }
 .titleScene .titleMenu button { position: relative; padding: 14px 18px; border-radius: 14px; font-weight: 900; letter-spacing: .08em; cursor: pointer; transition: transform .12s, filter .12s; }
-.titleScene .titleMenu .titleStart { font-size: 26px; letter-spacing: .3em; padding: 14px 18px 14px 26px; color: #f6dc9a; text-shadow: 0 2px 0 #1a0f06, 0 0 12px rgba(255, 200, 110, .35); background: linear-gradient(180deg, #2c2530, #17121b 55%, #0f0b12); border: 2px solid #b8924c; border-radius: 6px; box-shadow: inset 0 0 0 1px #4b3a24, inset 0 1px 0 rgba(255, 230, 170, .18), 0 0 0 1px #0a0608, 0 6px 18px rgba(0, 0, 0, .7); animation: tPulse 2.8s ease-in-out infinite; }
+.titleScene .titleMenu .titleStart { font-size: 26px; letter-spacing: .3em; padding: 14px 18px 14px 26px; color: #f6dc9a; text-shadow: 0 2px 4px #000, 0 0 12px rgba(255, 200, 110, .35); background: linear-gradient(180deg, rgba(30, 24, 36, .42), rgba(10, 7, 14, .52)); border: 1px solid rgba(214, 178, 108, .6); border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(214, 178, 108, .14), 0 6px 18px rgba(0, 0, 0, .35); backdrop-filter: blur(3px); animation: tPulse 2.8s ease-in-out infinite; }
 .titleScene .titleMenu .titleStart small { display: block; margin-top: 4px; font-size: 13px; font-weight: 700; letter-spacing: 0; color: #5a3208; }
 .titleScene .titleMenu .titleSub { font-size: 17px; color: #efe3c8; background: rgba(20, 14, 24, .82); border: 2px solid #8a6d3a; border-radius: 6px; box-shadow: 0 4px 12px rgba(0, 0, 0, .6); }
 .titleScene .titleMenu button:hover { filter: brightness(1.08); transform: translateY(-2px); }
@@ -61,7 +61,7 @@
 @keyframes tLogoIn { from { opacity: 0; transform: translateY(-24px) scale(.9); } to { opacity: 1; transform: none; } }
 @keyframes tFade { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes tFloat { 50% { transform: translateY(-5px); } }
-@keyframes tPulse { 50% { box-shadow: inset 0 0 0 1px #4b3a24, inset 0 1px 0 rgba(255, 230, 170, .18), 0 0 0 1px #0a0608, 0 6px 18px rgba(0, 0, 0, .7), 0 0 24px rgba(110, 170, 255, .45); } }
+@keyframes tPulse { 50% { border-color: rgba(230, 196, 126, .9); box-shadow: inset 0 0 0 1px rgba(214, 178, 108, .22), 0 6px 18px rgba(0, 0, 0, .35), 0 0 22px rgba(110, 170, 255, .35); } }
 @keyframes tTwinkle { 0%, 100% { opacity: .9; } 50% { opacity: .25; } }
 @keyframes tBat { from { transform: translate(-500px, 40px); } to { transform: translate(2100px, -60px); } }
 @keyframes tFlicker { 0%, 100% { opacity: 1; } 45% { opacity: .55; } 60% { opacity: .9; } }
