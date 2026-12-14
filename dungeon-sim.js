@@ -94,6 +94,7 @@
   }
 
   function walkOne(map,input,random,id,shared){
+    const forge={trap:0,pit:0,secret:0,...(input.forge||{})};
     const type=pickType(random),like=TYPES[type];
     const level=Math.max(1,Math.round(input.level+(random()*3|0)-1)),hpMax=HP_BASE+level*HP_PER_LEVEL;
     // 初心者（Lv1〜3）は小さなダンジョンでも楽しめる（満足に要る楽しさ Lv1=6・Lv2=8・Lv3=10、Lv4からは前と同じ）
@@ -125,7 +126,7 @@
     for(let n=0;n<MAX_STEPS&&!outcome;n++){
       // となりに隠し扉があれば、見つけられるか ためす（1つの扉につき1回）。鍵の扉は、鍵がなければ覚えておく
       for(const i of map.near(cell)){
-        if(map.g[i]==="secret"&&!found.has(i)&&!tried.has(i)){tried.add(i);if(random()<like.find){found.add(i);joy+=SECRET_JOY;steps.push({cell,event:"secret",hp,stress,joy});}}
+        if(map.g[i]==="secret"&&!found.has(i)&&!tried.has(i)){tried.add(i);if(random()<like.find){found.add(i);joy+=SECRET_JOY*(1+0.6*forge.secret);steps.push({cell,event:"secret",hp,stress,joy});}}
         if(map.g[i]==="door"&&!hasKey&&!sawDoor){sawDoor=true;steps.push({cell,event:"locked",hp,stress,joy});}
       }
       // 鍵を持ったまま、まだ開けていない扉を知っていれば、そこへ向かう
@@ -162,9 +163,9 @@
       else if(first&&part==="door"){joy+=DOOR_JOY;steps.push({cell,event:"door",hp,stress,joy});}
       else if(first&&part==="secret"){steps.push({cell,event:"walk",hp,stress,joy});}
       else if(part==="pit"&&!knownPits.has(cell)){knownPits.add(cell);
-        if(random()<like.spotTrap+(input.comfort.easy?.[cell]?EASY_SPOT:0)){joy+=SPOT_JOY;steps.push({cell,event:"spot:pit",hp,stress,joy});}
-        else{const damage=Math.round(hpMax*PIT_DAMAGE*(0.5+random())*10)/10;if(damage>=hp){hp=0;steps.push({cell,event:"fall",opponent:"pit",hp,stress,joy,damage});outcome="defeated";break;}
-          hp=Math.round((hp-damage)*10)/10;stress+=PIT_STRESS;steps.push({cell,event:"pit",hp,stress,joy,damage});cell=map.entrance;plan=[];steps.push({cell,event:"walk",hp,stress,joy});}}
+        if(random()<(like.spotTrap+(input.comfort.easy?.[cell]?EASY_SPOT:0))*(1-0.3*forge.pit)){joy+=SPOT_JOY;steps.push({cell,event:"spot:pit",hp,stress,joy});}
+        else{const damage=Math.round(hpMax*PIT_DAMAGE*(1+0.35*forge.pit)*(0.5+random())*10)/10;if(damage>=hp){hp=0;steps.push({cell,event:"fall",opponent:"pit",hp,stress,joy,damage});outcome="defeated";break;}
+          hp=Math.round((hp-damage)*10)/10;stress+=PIT_STRESS+2*forge.pit;steps.push({cell,event:"pit",hp,stress,joy,damage});cell=map.entrance;plan=[];steps.push({cell,event:"walk",hp,stress,joy});}}
       // ボスにたどり着く人はたまにしかいない。ボスを倒されると、その月はもう戦えない（このあとしばらくお休み）
       else if(first&&part==="boss"&&input.bossPower>0&&!shared.bossDown){shared.bossReached++;if(map.bossTeam.length)steps.push({cell,event:"call",hp,stress,joy});if(!fight((input.bossPower+BOSS_BASE)*BOSS_MULTIPLIER*(1+Math.min(ALLY_MAX,ALLY_BOOST*map.bossTeam.length)),"boss")){outcome="defeated";break;}
         // 体力をたっぷり残して勝てるほど強い冒険者だけがボスを倒す。そうでなければボスに追い返される
@@ -175,8 +176,8 @@
       else if(first&&part==="decor"){joy+=DECOR_JOY;steps.push({cell,event:"decor",hp,stress,joy});}
       else if(first&&part==="sign"){sawSign=true;steps.push({cell,event:"sign",hp,stress,joy});}
       else if(first&&part==="spring"){hp=Math.round(Math.min(hpMax,hp+hpMax*SPRING_HEAL)*10)/10;stress=Math.max(0,stress-SPRING_REST);joy+=SPRING_JOY;steps.push({cell,event:"heal",hp,stress,joy});}
-      else if(first&&part==="trap"&&random()<like.spotTrap+(input.comfort.easy?.[cell]?EASY_SPOT:0)){joy+=SPOT_JOY;steps.push({cell,event:"spot:trap",hp,stress,joy});}
-      else if(first&&part==="trap"){const damage=Math.round(hpMax*TRAP_DAMAGE*(0.5+random())*10)/10;if(damage>=hp){hp=0;steps.push({cell,event:"fall",opponent:"trap",hp,stress,joy,damage});outcome="defeated";break;}hp=Math.round((hp-damage)*10)/10;steps.push({cell,event:"trap",hp,stress,joy,damage});}
+      else if(first&&part==="trap"&&random()<(like.spotTrap+(input.comfort.easy?.[cell]?EASY_SPOT:0))*(1-0.3*forge.trap)){joy+=SPOT_JOY;steps.push({cell,event:"spot:trap",hp,stress,joy});}
+      else if(first&&part==="trap"){const damage=Math.round(hpMax*TRAP_DAMAGE*(1+0.35*forge.trap)*(0.5+random())*10)/10;if(damage>=hp){hp=0;steps.push({cell,event:"fall",opponent:"trap",hp,stress,joy,damage});outcome="defeated";break;}hp=Math.round((hp-damage)*10)/10;steps.push({cell,event:"trap",hp,stress,joy,damage});}
       else if(first&&part==="treasure"){
         sawChest=true;
         // 持ち帰れる宝は1人1つ。もう持っている人は、のぞくだけ
@@ -216,7 +217,7 @@
     return{id:`a${id}`,type,level,hpMax,stressLimit,goal,steps,outcome,loot,back};
   }
 
-  // input: {rooms, cols, rows, comfort, visitors, level, monsterPower, bossPower, chest:{中身:数}, items:CompanyCore.chestItems, seed, dark}
+  // input: {rooms, cols, rows, comfort, visitors, level, monsterPower, bossPower, chest:{中身:数}, items:CompanyCore.chestItemsFor(chest), forge:{trap,pit,secret}（工房できたえた段階）, seed, dark}
   //   dark：明かりを知る前の暗いダンジョン（1つ目の部屋を見たら帰る。だれも倒れない）
   function run(input){
     const map=grid(input),random=rng(typeof input.seed==="number"?input.seed:hashText(input.seed||"dungeon"));

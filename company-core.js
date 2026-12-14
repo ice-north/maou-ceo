@@ -37,7 +37,7 @@
   function newCompany(s){
     s.people=[];s.people.push(makePerson(s,{name:"ポヨン",race:"大スライム"}));
     s.lord={power:0,rank:0,celebrated:0};s.scenarioId="starter";s.scenarioProfitStart=0;
-    s.soulLots=emptySouls();s.saleDraft={};s.introSeen=false;s.talksSeen=[];s.unlocks={start:1};
+    s.soulLots=emptySouls();s.saleDraft={};s.introSeen=false;s.talksSeen=[];s.unlocks={start:1};s.crafted=[];s.forge=emptyForge();
     return s;
   }
   // 保存しない値（ボスの参照・称号）を正本から作り直す。読み込み後と毎回の描画前に呼ぶ
@@ -132,27 +132,79 @@
     mimic:{name:"ミミック",kind:"宝箱の魔物",cost:10,lure:0,joy:0,fame:0,mimic:true,hint:"開けた冒険者におそいかかる。魂がとれるが、だまされるとストレス。入れすぎに注意"}
   };
   const CHEST_IDS=Object.keys(chestItems);
+  // 自作の宝（工房）：形・こめる魂・色を組み合わせて作る。中身のidは "my-形-魂-色" で、idだけで性能が決まる（保存は宝箱の数だけ）
+  //   形が性能の土台、こめた魂が強さを掛ける（魂は1個につき1つ使う）。色は見た目と名前だけ
+  const craftShapes={
+    ring:{name:"指輪",cost:8,lure:8,joy:8,fame:1,hint:"小さくて安い。宝さがしの冒険者がよろこぶ"},
+    sword:{name:"剣",cost:14,lure:12,joy:10,fame:2,hint:"冒険者があこがれる武器。強い冒険者を呼ぶ"},
+    staff:{name:"杖",cost:16,lure:10,joy:8,fame:2,heal:0.3,hint:"にぎると体力が少しもどる。もっと奥まで冒険してくれる"},
+    crown:{name:"冠",cost:24,lure:15,joy:12,fame:5,hint:"持ち帰られると大評判。口コミが広がる"}
+  };
+  const craftSouls={none:{name:"なし",word:"",power:1},normal:{name:"普通の魂",word:"魂の",power:1.3},silver:{name:"銀の魂",word:"銀魂の",power:1.7},gold:{name:"金の魂",word:"金魂の",power:2.4},rainbow:{name:"虹の魂",word:"虹魂の",power:4}};
+  const craftColors={red:{name:"赤い",hex:"#a8473f"},blue:{name:"青い",hex:"#4d6f9c"},black:{name:"黒い",hex:"#3b3446"},white:{name:"白い",hex:"#d8d2c2"},gold:{name:"金色の",hex:"#c9a24a"}};
+  const CRAFT_RE=/^my-(ring|sword|staff|crown)-(none|normal|silver|gold|rainbow)-(red|blue|black|white|gold)$/;
+  function craftId(shape,soul,color){const id=`my-${shape}-${soul}-${color}`;return CRAFT_RE.test(id)?id:null;}
+  const craftMemo=new Map();
+  function craftItem(id){
+    const m=typeof id==="string"&&CRAFT_RE.exec(id);if(!m)return null;if(craftMemo.has(id))return craftMemo.get(id);
+    const[,shape,soul,color]=m,f=craftShapes[shape],p=craftSouls[soul],t=soulType(soul);
+    const item=Object.freeze({name:`${craftColors[color].name}${p.word}${f.name}`,kind:"自作の宝",crafted:true,shape,soul,color,
+      material:f.cost,cost:f.cost+(t?t.base:0),lure:Math.round(f.lure*p.power),joy:Math.round(f.joy*p.power),fame:Math.round(f.fame*p.power),heal:f.heal||0,
+      hint:`${f.hint}${t?`。${p.name}をこめて、ふつうの${f.name}の${p.power}倍の力`:""}`});craftMemo.set(id,item);return item;
+  }
+  // 宝箱の中身のid → 性能（もとからある宝と自作の宝）
+  function itemInfo(id){return Object.hasOwn(chestItems,id)?chestItems[id]:craftItem(id);}
+  function chestItemsFor(c){return Object.fromEntries(Object.keys(c||{}).map(k=>[k,itemInfo(k)]));}
+  const chestKeys=c=>Object.keys(c||{}).filter(k=>itemInfo(k));
   function emptyChest(){return Object.fromEntries(CHEST_IDS.map(k=>[k,0]));}
-  function validChest(c){return Boolean(c)&&typeof c==="object"&&!Array.isArray(c)&&Object.keys(c).length===CHEST_IDS.length&&CHEST_IDS.every(k=>Number.isSafeInteger(c[k])&&c[k]>=0&&c[k]<=9999);}
-  function chestCount(d){return CHEST_IDS.reduce((n,k)=>n+(d.chest?.[k]||0),0);}
+  function validChest(c){return Boolean(c)&&typeof c==="object"&&!Array.isArray(c)&&Object.keys(c).length<=CHEST_IDS.length+24&&CHEST_IDS.every(k=>k in c)&&Object.keys(c).every(k=>itemInfo(k)&&Number.isSafeInteger(c[k])&&c[k]>=0&&c[k]<=9999);}
+  function chestCount(d){return chestKeys(d.chest).reduce((n,k)=>n+(d.chest[k]||0),0);}
   // ミミックをのぞいた本物の宝の数
-  function chestGoods(d){return CHEST_IDS.reduce((n,k)=>n+(chestItems[k].mimic?0:d.chest?.[k]||0),0);}
+  function chestGoods(d){return chestKeys(d.chest).reduce((n,k)=>n+(itemInfo(k).mimic?0:d.chest[k]||0),0);}
   // うわさで冒険者を呼ぶ力：本物の宝の lure の平均（ミミックは数えない）
-  function chestLure(d){const goods=chestGoods(d);return goods?CHEST_IDS.reduce((n,k)=>n+(chestItems[k].mimic?0:chestItems[k].lure*(d.chest[k]||0)),0)/goods:0;}
-  function chestCost(taken){return CHEST_IDS.reduce((n,k)=>n+chestItems[k].cost*(taken?.[k]||0),0);}
-  function chestFame(taken){return CHEST_IDS.reduce((n,k)=>n+chestItems[k].fame*(taken?.[k]||0),0);}
-  function chestText(c,empty="からっぽ"){const parts=CHEST_IDS.filter(k=>c?.[k]>0).map(k=>`${chestItems[k].name}${c[k]}`);return parts.length?parts.join("・"):empty;}
+  function chestLure(d){const goods=chestGoods(d);return goods?chestKeys(d.chest).reduce((n,k)=>n+(itemInfo(k).mimic?0:itemInfo(k).lure*(d.chest[k]||0)),0)/goods:0;}
+  function chestCost(taken){return chestKeys(taken).reduce((n,k)=>n+itemInfo(k).cost*(taken[k]||0),0);}
+  function chestFame(taken){return chestKeys(taken).reduce((n,k)=>n+itemInfo(k).fame*(taken[k]||0),0);}
+  function chestText(c,empty="からっぽ"){const parts=chestKeys(c).filter(k=>c[k]>0).map(k=>`${itemInfo(k).name}${c[k]}`);return parts.length?parts.join("・"):empty;}
+  // 宝を作って宝箱に入れる。自作の宝は、こめる魂を1個につき1つ使う
   function fillChest(s,id,item,quantity){
-    const d=s.dungeons.find(d=>d.id===id),t=chestItems[item];
+    const d=s.dungeons.find(d=>d.id===id),t=itemInfo(item);
     if(locked(s)||!d)return{ok:false,message:"今は宝を入れられません。"};
     if(!t||!Number.isSafeInteger(quantity)||quantity<1||quantity>999)return{ok:false,message:"宝の種類か数がおかしいです。"};
-    if(s.material<t.cost*quantity)return{ok:false,message:"宝の製作素材が足りません。"};
-    if(d.chest[item]+quantity>9999)return{ok:false,message:"宝箱がいっぱいです。"};
-    s.material-=t.cost*quantity;d.chest[item]+=quantity;
-    return{ok:true,message:`${d.name}の宝箱に${t.name}を${quantity}個入れた。`};
+    const material=t.crafted?t.material:t.cost,lot=t.crafted&&t.soul!=="none"?s.soulLots.find(l=>l.id===t.soul):null;
+    if(s.material<material*quantity)return{ok:false,message:"宝の製作素材が足りません。"};
+    if(lot&&lot.count<quantity)return{ok:false,message:`${craftSouls[t.soul].name}が足りません（あと${quantity-lot.count}個）。`};
+    for(const k of Object.keys(d.chest))if(k!==item&&!d.chest[k]&&!Object.hasOwn(chestItems,k))delete d.chest[k];
+    if(!(item in d.chest)&&Object.keys(d.chest).length>=CHEST_IDS.length+24)return{ok:false,message:"宝箱に入れる種類が多すぎます。"};
+    if((d.chest[item]||0)+quantity>9999)return{ok:false,message:"宝箱がいっぱいです。"};
+    s.material-=material*quantity;if(lot){lot.count-=quantity;if(s.saleDraft)s.saleDraft[lot.id]=0;}d.chest[item]=(d.chest[item]||0)+quantity;
+    if(t.crafted&&!s.crafted.includes(item)){s.crafted.unshift(item);s.crafted.length=Math.min(s.crafted.length,8);}
+    return{ok:true,message:`${d.name}の宝箱に${t.crafted?`自作の宝「${t.name}」`:t.name}を${quantity}個入れた。`};
+  }
+  // しかけをきたえる（工房）：会社全体のワナ・落とし穴・隠し扉が強くなる。s.forge は しかけ → 段階（0〜2）
+  const FORGE_MAX=2;
+  const forgeParts={
+    trap:{name:"ワナ",steps:["見ぬかれにくく、きずが深くなる","もっと見ぬかれにくく、もっと深いきず"],hint:"冒険者がかかりやすくなり、倒れる人がふえる"},
+    pit:{name:"落とし穴",steps:["見ぬかれにくく、深くなる","もっと見ぬかれにくく、もっと深い"],hint:"落ちた冒険者のけがとストレスがふえる"},
+    secret:{name:"隠し扉",steps:["見つけたときのわくわくが大きい","見つけたときのわくわくが、もっと大きい"],hint:"見つけた冒険者が、もっと楽しくなる"}
+  };
+  const forgeCosts=[{material:20,soul:"normal",souls:3},{material:40,soul:"silver",souls:2}];
+  function emptyForge(){return{trap:0,pit:0,secret:0};}
+  function validForge(f){return Boolean(f)&&typeof f==="object"&&!Array.isArray(f)&&Object.keys(f).length===3&&Object.keys(forgeParts).every(k=>Number.isSafeInteger(f[k])&&f[k]>=0&&f[k]<=FORGE_MAX);}
+  function forgeQuote(s,part){const lv=s.forge?.[part];return forgeParts[part]&&lv<FORGE_MAX?forgeCosts[lv]:null;}
+  function forgePart(s,part){
+    const cost=forgeQuote(s,part),info=forgeParts[part];
+    if(locked(s))return{ok:false,message:"月末を終えてからきたえよう。"};
+    if(!info)return{ok:false,message:"きたえるしかけをえらぼう。"};
+    if(!partUnlocked(s,part))return{ok:false,message:`${info.name}を知ってから、きたえられます。`};
+    if(!cost)return{ok:false,message:`${info.name}はもう いちばん強いです。`};
+    const lot=s.soulLots.find(l=>l.id===cost.soul);
+    if(s.material<cost.material||!lot||lot.count<cost.souls)return{ok:false,message:`素材${cost.material}と${craftSouls[cost.soul].name}${cost.souls}個が必要です。`};
+    s.material-=cost.material;lot.count-=cost.souls;if(s.saleDraft)s.saleDraft[lot.id]=0;s.forge[part]++;
+    return{ok:true,message:`${info.name}をきたえた（段階${s.forge[part]}）：${info.steps[s.forge[part]-1]}。`};
   }
   // 本物の宝を n 個取り出す（多く入っている物から）。取り出した中身を返す
-  function takeFromChest(d,n){const taken=emptyChest();for(let i=0;i<n;i++){const k=CHEST_IDS.filter(k=>!chestItems[k].mimic&&d.chest[k]>0).sort((a,b)=>d.chest[b]-d.chest[a])[0];if(!k)break;d.chest[k]--;taken[k]++;}return taken;}
+  function takeFromChest(d,n){const taken=emptyChest();for(let i=0;i<n;i++){const k=chestKeys(d.chest).filter(k=>!itemInfo(k).mimic&&d.chest[k]>0).sort((a,b)=>d.chest[b]-d.chest[a])[0];if(!k)break;d.chest[k]--;taken[k]=(taken[k]||0)+1;}return taken;}
 
   // ===== ダンジョンの中（方眼紙） =====
   // 方眼紙（最大50×50）に、入口・通路・部屋を自分で掘って作る。人の流れ（どこを通り、どこで帰るか）を考えて道を引く。
@@ -488,7 +540,7 @@
     const n=v=>Number.isSafeInteger(v)&&v>=0&&v<=1e9,id=v=>v===null||typeof v==="string";
     if(!scenarios[s.scenarioId]||!Number.isFinite(s.scenarioProfitStart)||!validSouls(s.soulLots)||!n(s.nextId))return false;
     if(!(s.lord&&n(s.lord.power)&&Number.isSafeInteger(s.lord.rank)&&s.lord.rank>=0&&s.lord.rank<ranks.length&&Number.isSafeInteger(s.lord.celebrated)&&s.lord.celebrated>=0&&s.lord.celebrated<=s.lord.rank))return false;
-    if(typeof s.introSeen!=="boolean"||!Array.isArray(s.talksSeen)||s.talksSeen.length>40||new Set(s.talksSeen).size!==s.talksSeen.length||!s.talksSeen.every(t=>typeof t==="string"&&/^[A-Za-z]{1,24}$/.test(t))||!validUnlocks(s.unlocks)||!s.saleDraft||typeof s.saleDraft!=="object"||Array.isArray(s.saleDraft))return false;
+    if(typeof s.introSeen!=="boolean"||!Array.isArray(s.talksSeen)||s.talksSeen.length>40||new Set(s.talksSeen).size!==s.talksSeen.length||!s.talksSeen.every(t=>typeof t==="string"&&/^[A-Za-z]{1,24}$/.test(t))||!validUnlocks(s.unlocks)||!validForge(s.forge)||!Array.isArray(s.crafted)||s.crafted.length>8||new Set(s.crafted).size!==s.crafted.length||!s.crafted.every(id=>craftItem(id))||!s.saleDraft||typeof s.saleDraft!=="object"||Array.isArray(s.saleDraft))return false;
     if(!Array.isArray(s.dungeons)||!Array.isArray(s.mines))return false;
     if(!s.dungeons.every(d=>Boolean(dungeonSizes[d.size])&&Boolean(dungeonKinds[d.kind])&&validRocks(d)&&(d.kind==="ruin"?typeof d.ruinId==="string"&&/^ruin-\d+$/.test(d.ruinId):d.ruinId===null)&&validRooms(d.rooms)&&insideArea(d)&&validChest(d.chest)&&typeof d.entranceWide==="boolean"&&typeof d.opened==="boolean"&&Number.isFinite(d.awareness)&&d.awareness>=0&&d.awareness<=100&&(d.rumorMonth===undefined||n(d.rumorMonth))&&id(d.bossId)&&id(d.subBossId)&&id(d.managerId)&&n(d.investedMaterials)))return false;
     if(!s.mines.every(m=>n(m.investedMaterials)))return false;
@@ -498,5 +550,5 @@
     return true;
   }
 
-  return{bookAccounts,BOOK_YEAR,DEPRECIATION,balanceSheet,newBooks,bookSnap,postBooks,depreciate,bookStatements,closeBooks,closingMonth,validBooks,PART_STEPS,partUnlocked,darkDungeon,unlockStep,stepReady,levelCap,nextLevelCap,levelCaps,chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,simpleRooms,templates,SIMPLE_TEMPLATE_COST,BEGINNER_MONTHS,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,roomDanger,DANGER_STEPS,bossCare,SPRING_NEAR,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,walkable,placeRoom,undoRooms,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
+  return{craftShapes,craftSouls,craftColors,craftId,craftItem,itemInfo,chestItemsFor,FORGE_MAX,forgeParts,forgeCosts,emptyForge,validForge,forgeQuote,forgePart,bookAccounts,BOOK_YEAR,DEPRECIATION,balanceSheet,newBooks,bookSnap,postBooks,depreciate,bookStatements,closeBooks,closingMonth,validBooks,PART_STEPS,partUnlocked,darkDungeon,unlockStep,stepReady,levelCap,nextLevelCap,levelCaps,chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,simpleRooms,templates,SIMPLE_TEMPLATE_COST,BEGINNER_MONTHS,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,roomDanger,DANGER_STEPS,bossCare,SPRING_NEAR,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,walkable,placeRoom,undoRooms,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
 });

@@ -191,5 +191,39 @@
     ctx.save();ctx.imageSmoothingEnabled=false;ctx.translate(Math.round(x),Math.round(foot));if(flip)ctx.scale(-1,1);
     ctx.drawImage(c,-size/2,-size*31/32,size,size);ctx.restore();return true;
   }
-  return{SIZE:S,IDS,DIRECTIONAL,ADVENTURER,BOSS,frame,facing,draw};
+  // 自作の宝（工房）：形（ring・sword・staff・crown）、本体の色、こめた魂の宝石の色。向きはない1枚
+  const GEMS={none:"#7d7686",normal:"#8fb0c8",silver:"#dfe3ee",gold:"#e2b64a",rainbow:"#c27ad6"};
+  function treasure(shape,metal,soul){
+    const key=`treasure|${shape}|${metal}|${soul}`;if(memo.has(key))return memo.get(key);
+    const b=blank(),gem=GEMS[soul]||GEMS.none,dark=shade(metal,0.72),steel="#b9bcc8",wood="#6e4d33";
+    const jewel=(cx,cy,r)=>{oval(b,cx,cy,r,r,gem);if(r>=2.5){set(b,cx-1,cy-1,WHITE);}if(soul==="rainbow"){set(b,cx+1,cy,"#6fc0d8");set(b,cx,cy+1,"#e0c060");set(b,cx-1,cy+1,"#d86a6a");}};
+    if(shape==="ring"){
+      oval(b,16,20,10,8,metal);oval(b,16,20,6.5,4.6,null);
+      rect(b,12,9,8,4,dark);tri(b,11,9,21,9,16,4,metal);jewel(16,9,3.6);
+    }else if(shape==="sword"){
+      for(let i=0;i<17;i++){rect(b,9+i,21-i,3,3,steel);}set(b,26,4,steel);set(b,27,3,steel);
+      for(let i=0;i<15;i++)set(b,11+i,21-i,"#e6e8ef");
+      for(let i=-4;i<=4;i++)rect(b,9+i,19+i,2,2,metal);
+      rect(b,5,24,4,4,wood);rect(b,3,26,3,3,wood);jewel(4,28,2.6);
+    }else if(shape==="staff"){
+      for(let i=0;i<20;i++)rect(b,8+Math.round(i*0.55),29-i,3,2,wood);
+      oval(b,20,9,6.5,6.5,metal);oval(b,20,9,4.2,4.2,null);rect(b,17,13,6,3,dark);jewel(20,9,4);
+    }else{
+      rect(b,5,18,22,7,metal);rect(b,5,24,22,2,dark);
+      tri(b,5,19,11,19,6,8,metal);tri(b,12,19,20,19,16,5,metal);tri(b,21,19,27,19,26,8,metal);
+      oval(b,6,8,1.8,1.8,gem);oval(b,26,8,1.8,1.8,gem);oval(b,16,5,2,2,gem);
+      jewel(16,21,3);oval(b,9,21,1.6,1.6,gem);oval(b,23,21,1.6,1.6,gem);
+    }
+    const out=finish(b);memo.set(key,out);return out;
+  }
+  // ブラウザーだけ：1枚を画像のURLにする（HTMLの <img> に使う）
+  const urls=new Map();
+  function dataURL(fr,scale=1){
+    if(typeof document==="undefined")return"";
+    const key=fr;if(urls.has(key))return urls.get(key);
+    const c=document.createElement("canvas");c.width=S;c.height=S;const x=c.getContext("2d"),img=x.createImageData(S,S);
+    fr.px.forEach((col,i)=>{if(!col)return;const n=parseInt(col.slice(1),16);img.data.set([(n>>16)&255,(n>>8)&255,n&255,255],i*4);});
+    x.putImageData(img,0,0);const url=c.toDataURL();urls.set(key,url);return url;
+  }
+  return{SIZE:S,IDS,DIRECTIONAL,ADVENTURER,BOSS,frame,facing,draw,treasure,dataURL};
 });

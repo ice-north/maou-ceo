@@ -21,7 +21,7 @@ const sim=require('./dungeon-sim.js');
 test('mood: ちょうどいい needs happy survivors and not too many falls',()=>{assert.equal(sim.mood({satisfied:10,pinch:0,stressed:0,bored:0,defeated:4}).label,'ちょうどいい');assert.equal(sim.mood({satisfied:2,pinch:0,stressed:0,bored:0,defeated:10}).label,'こわすぎる');assert.equal(sim.mood({satisfied:2,pinch:0,stressed:8,bored:0,defeated:2}).label,'ストレスが多い');assert.equal(sim.mood({satisfied:2,pinch:0,stressed:0,bored:9,defeated:1}).cause,'bored');assert.equal(sim.mood({satisfied:0,pinch:0,stressed:0,bored:0,defeated:0}).score,0);for(let i=0;i<200;i++){const c={satisfied:i%7,pinch:i%5,stressed:i%3,bored:i%4,defeated:i%9};const m=sim.mood(c);assert.ok(m.score>=0&&m.score<=100);assert.equal(m.score>=70,m.label==='ちょうどいい');}});
 test('rank requires both power and followers and only rises',()=>{const s=base();add(s);s.lord.power=1000;core.updateRank(s);const followers=core.followers(s);assert.equal(s.lord.rank,core.rankFor(1000,followers));assert.ok(s.lord.rank<5);s.dungeons[0].garrison={'slime:lv1':300};core.updateRank(s);assert.equal(s.lord.rank,5);s.dungeons[0].garrison={};core.updateRank(s);assert.equal(s.lord.rank,5);});
 test('score breakdown sums correctly and cannot reward no visitors for safety',()=>{const s=base();add(s);s.cumulativeProfit=200;const rows=core.gradeBreakdown(s);assert.ok(rows.reduce((n,r)=>n+r.points,0)<=100);s.stats.visitors=0;assert.equal(core.gradeBreakdown(s).find(r=>r.label==='ボスの安全').points,0);});
-test('storage reads only the current format and rejects corrupt input without mutation',()=>{const s=base(),store=new Map(),api={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)};store.set('save',JSON.stringify({version:persistence.VERSION,state:s}));assert.ok(persistence.load(api,'save',core.valid));for(const v of [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]){store.set('save',JSON.stringify({version:v,state:s}));assert.equal(persistence.load(api,'save',core.valid),null);assert.equal(persistence.inspect(store.get('save'),core.valid),'old');}store.set('save','{bad');assert.equal(persistence.load(api,'save',core.valid),null);assert.equal(persistence.inspect('{bad',core.valid),'broken');assert.equal(s.maka,500);});
+test('storage reads only the current format and rejects corrupt input without mutation',()=>{const s=base(),store=new Map(),api={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)};store.set('save',JSON.stringify({version:persistence.VERSION,state:s}));assert.ok(persistence.load(api,'save',core.valid));for(const v of [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]){store.set('save',JSON.stringify({version:v,state:s}));assert.equal(persistence.load(api,'save',core.valid),null);assert.equal(persistence.inspect(store.get('save'),core.valid),'old');}store.set('save','{bad');assert.equal(persistence.load(api,'save',core.valid),null);assert.equal(persistence.inspect('{bad',core.valid),'broken');assert.equal(s.maka,500);});
 test('autosave ignores transient windows and maintains a prior-turn backup',()=>{const s=base(),store=new Map(),api={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)};assert.equal(persistence.save(api,'save',s,core.valid,false),true);s.adminOpen='people';assert.equal(persistence.save(api,'save',s,core.valid,false),false);s.turn=2;persistence.save(api,'save',s,core.valid,false);assert.equal(persistence.load(api,'save-backup',core.valid).turn,1);});
 test('roster validation rejects duplicate assignments',()=>{const s=base(),a=add(s),b=add(s,'b');b.managerId=a.bossId;assert.equal(core.valid(s),false);});
 test('relocating into smaller capacity returns overflow monsters',()=>{const s=base(),d=add(s);d.garrison={'slime:lv1':32};assert.ok(core.relocate(s,d.id,{x:200,y:200,terrain:'mountain',reachable:true,blocked:false}).ok);assert.equal(d.garrison['slime:lv1'],25);assert.equal(s.monsters['slime:lv1'],7);});
@@ -284,5 +284,37 @@ test('books: values every holding, posts the change of an action, depreciates an
   assert.equal(r.cf.op+r.cf.inv+r.cf.fin,r.cf.change);assert.equal(r.pl.net,r.pl.sales+r.pl.cost+r.pl.sga+r.pl.other);
   assert.equal(s.books.year,2);assert.equal(s.books.from,13);assert.equal(core.validBooks(s.books),true);
   s.books.pl.nope=1;assert.equal(core.validBooks(s.books),false);
+});
+test('workshop: crafted treasure is named and scaled by shape and soul, uses souls, and lives in the chest',()=>{
+  const s=base(),d=add(s);
+  assert.deepEqual(s.forge,{trap:0,pit:0,secret:0});assert.deepEqual(s.crafted,[]);assert.equal(core.valid(s),true);
+  const id=core.craftId('sword','silver','black'),t=core.craftItem(id),plain=core.craftItem(core.craftId('sword','none','black'));
+  assert.equal(t.name,'黒い銀魂の剣');assert.ok(t.lure>plain.lure&&t.joy>plain.joy&&t.fame>=plain.fame);assert.equal(t.cost,14+7);assert.equal(t.material,14);
+  assert.equal(core.craftItem('my-axe-gold-red'),null);assert.equal(core.itemInfo('constructor'),null);assert.equal(core.craftId('sword','gold','pink'),null);
+  assert.ok(core.craftItem(core.craftId('staff','none','red')).heal>0);
+  assert.ok(core.craftItem(core.craftId('crown','rainbow','gold')).lure>core.chestItems.relic.lure,'虹の魂の冠は秘宝より強い');
+  s.material=100;s.soulLots.find(l=>l.id==='silver').count=1;
+  assert.equal(core.fillChest(s,d.id,id,2).ok,false,'魂が足りない');assert.equal(s.material,100);
+  assert.ok(core.fillChest(s,d.id,id,1).ok);assert.equal(s.material,86);assert.equal(s.soulLots.find(l=>l.id==='silver').count,0);assert.equal(d.chest[id],1);
+  assert.deepEqual(s.crafted,[id]);assert.equal(core.validChest(d.chest),true);assert.equal(core.valid(s),true);
+  assert.ok(core.chestText(d.chest).includes('黒い銀魂の剣1'));assert.equal(core.chestGoods(d),core.CHEST_IDS.reduce((n,k)=>n+(k==='mimic'?0:d.chest[k]),0)+1);
+  const taken=core.takeFromChest(d,99);assert.equal(taken[id],1);assert.equal(core.chestCost(taken),core.chestCost({...core.emptyChest(),coins:taken.coins,potion:taken.potion,sword:taken.sword,blade:taken.blade,relic:taken.relic})+21);
+  assert.equal(core.validChest({...core.emptyChest(),'my-axe-none-red':1}),false);assert.equal(core.validChest({...core.emptyChest(),[id]:-1}),false);
+  s.crafted.push('nope');assert.equal(core.valid(s),false);s.crafted.pop();
+  // 宝箱に入った自作の宝を、冒険者が見つけて持ち帰る
+  const a=core.roomArea(d),r=sim.run({rooms:core.roomsOf(d),cols:a.cols,rows:a.rows,comfort:core.roomComfort(d),visitors:60,level:4,monsterPower:5,bossPower:2,chest:{...core.emptyChest(),[id]:40},items:core.chestItemsFor({...core.emptyChest(),[id]:40}),seed:'craft'});
+  assert.ok(r.taken[id]>0);
+});
+test('workshop: forging traps costs souls once per step, needs the trick unlocked, and makes traps nastier',()=>{
+  const s=base(),d=add(s);delete s.unlocks.tricks;s.material=200;s.soulLots.find(l=>l.id==='normal').count=10;s.soulLots.find(l=>l.id==='silver').count=10;
+  assert.equal(core.forgePart(s,'trap').ok,false,'ワナを知る前');s.unlocks.tricks=1;
+  assert.ok(core.forgePart(s,'trap').ok);assert.equal(s.material,180);assert.equal(s.soulLots.find(l=>l.id==='normal').count,7);
+  assert.ok(core.forgePart(s,'trap').ok);assert.equal(s.forge.trap,2);assert.equal(core.forgePart(s,'trap').ok,false,'上限');assert.equal(core.forgeQuote(s,'trap'),null);
+  s.settlement={month:1};assert.equal(core.forgePart(s,'pit').ok,false);s.settlement=null;
+  assert.equal(core.validForge(s.forge),true);assert.equal(core.validForge({trap:3,pit:0,secret:0}),false);assert.equal(core.valid(s),true);
+  for(const c of [at(1,9),at(2,9),at(3,9)])d.rooms[c]='trap';
+  const hurt=f=>{const r=simRun(d,{visitors:300,seed:'forge',forge:f});return ev(r,'trap').length+ev(r,'fall').filter(a=>a.steps.some(x=>x.event==='fall'&&x.opponent==='trap')).length;};
+  const spot=f=>ev(simRun(d,{visitors:300,seed:'forge',forge:f}),'spot:trap').length;
+  assert.ok(spot({trap:2,pit:0,secret:0})<spot({trap:0,pit:0,secret:0}),'見ぬかれにくい');assert.ok(hurt({trap:2,pit:0,secret:0})>hurt({trap:0,pit:0,secret:0}),'かかりやすい');
 });
 console.log(JSON.stringify({passed:completed.length,checks:completed},null,2));

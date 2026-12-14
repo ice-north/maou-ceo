@@ -192,7 +192,7 @@ body {
 .commandDeck {
   display: grid;
   height: 108px;
-  grid-template-columns: minmax(0, 1fr) 634px;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
   align-items: stretch;
   padding: 8px;
@@ -228,9 +228,11 @@ body {
   justify-items: center;
   align-content: center;
   gap: 3px;
-  width: 74px;
+  flex-shrink: 0;
+  width: 70px;
   min-height: 64px;
-  padding: 6px 4px;
+  padding: 6px 2px;
+  white-space: nowrap;
   color: var(--ink);
   font-size: 12px;
   background: linear-gradient(180deg, #3a2b52, #251a36);

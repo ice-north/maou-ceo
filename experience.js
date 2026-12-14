@@ -43,13 +43,13 @@ function dungeonPowers(d,level) {
 // DungeonSim に渡す入力（ダンジョンの中の形・居心地・魔物と宝）
 function simInput(d,visitors,level,seed) {
   const area=CompanyCore.roomArea(d),p=dungeonPowers(d,level);
-  return {rooms:CompanyCore.roomsOf(d),cols:area.cols,rows:area.rows,comfort:CompanyCore.roomComfort(d),visitors,level,monsterPower:p.monster,bossPower:p.boss,chest:d.chest,items:CompanyCore.chestItems,seed,dark:CompanyCore.darkDungeon(state,d)};
+  return {rooms:CompanyCore.roomsOf(d),cols:area.cols,rows:area.rows,comfort:CompanyCore.roomComfort(d),visitors,level,monsterPower:p.monster,bossPower:p.boss,chest:d.chest,items:CompanyCore.chestItemsFor(d.chest),forge:state.forge,seed,dark:CompanyCore.darkDungeon(state,d)};
 }
 const FORECAST_VISITORS=40;
 let forecastMemo={key:"",value:null};
 function forecastBattle(d) {
   const level=adventurerLevel(d),p=dungeonPowers(d,level);
-  const key=JSON.stringify([d.id,state.turn,level,p.monster,p.boss,d.rooms,d.entranceWide,d.chest,d.size]);
+  const key=JSON.stringify([d.id,state.turn,level,p.monster,p.boss,d.rooms,d.entranceWide,d.chest,d.size,state.forge]);
   if(forecastMemo.key===key)return forecastMemo.value;
   const rooms=CompanyCore.roomStats(d);
   const sim=DungeonSim.run(simInput(d,FORECAST_VISITORS,level,`forecast|${d.id}|${state.turn}`));
@@ -115,8 +115,8 @@ function recordExperience(d,report) {
   else if(report.avgLevel>=10){stars=5;text="手ごわい魔物と勝負！ 苦労したぶん、宝がうれしい。";}
   else if(share("satisfied")>0.55){stars=5;text="ほどよく戦えて宝も見つかった。また来たい！";}
   // いい宝を持ち帰った人は、自慢の口コミを書く。ミミックにだまされた人はこわかったと書く
-  const best=["relic","blade","sword"].find(k=>report.taken?.[k]>0);
-  if(best&&stars>=2&&report.souls/Math.max(1,report.visitors)<=0.72){stars=Math.max(stars,best==="sword"?4:5);text=`${CompanyCore.chestItems[best].name}を手に入れた！ みんなに自慢しよう。`;}
+  const best=Object.keys(report.taken||{}).filter(k=>report.taken[k]>0&&CompanyCore.itemInfo(k)?.fame>=1).sort((a,b)=>CompanyCore.itemInfo(b).fame-CompanyCore.itemInfo(a).fame)[0];
+  if(best&&stars>=2&&report.souls/Math.max(1,report.visitors)<=0.72){const item=CompanyCore.itemInfo(best);stars=Math.max(stars,item.fame>=3?5:4);text=item.crafted?`めずらしい「${item.name}」を手に入れた！ どこにも売っていない宝だ。`:`${item.name}を手に入れた！ みんなに自慢しよう。`;}
   else if(report.mimics>0&&stars>=3){stars=3;text="宝箱だと思ったらミミックだった！ びっくりしたけど、話のたねになった。";}
   d.reviews.unshift({month:state.turn,level:report.avgLevel,stars,text});d.reviews=d.reviews.slice(0,8);
 }

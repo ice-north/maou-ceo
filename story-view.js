@@ -249,6 +249,7 @@ const TALKS = [
   // 使えるパーツを1か月ごとに1段ずつふやす（前の段階の次の月、先月 冒険者が来ていたら）
   { id: "nest", unlock: "monsters", when: (s) => CompanyCore.stepReady(s, "light"), get lines() { return storyLines("nest"); } },
   { id: "comfort", unlock: "comfort", when: (s) => CompanyCore.stepReady(s, "monsters"), get lines() { return storyLines("comfort"); } },
+  { id: "workshop", when: (s) => s.talksSeen.includes("merchant") && s.talksSeen.includes("comfort") && s.dungeons.some((d) => d.opened), get lines() { return storyLines("workshop"); } },
   { id: "tricks", unlock: "tricks", when: (s) => CompanyCore.stepReady(s, "comfort"), get lines() { return storyLines("tricks"); } },
 ];
 let talkLine = 0;

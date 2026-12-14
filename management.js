@@ -253,7 +253,7 @@ function renderDungeonDetail(d) {
       <p class="wide chestNow">いまの中身：<b>${CompanyCore.chestText(d.chest)}</b></p>
       <p class="wide choiceLabel">入れる物</p><div class="wide">${choiceGroupHTML('id="treasureChoice"', "宝箱に入れる物", CompanyCore.CHEST_IDS.map((id) => { const t = CompanyCore.chestItems[id]; return { value: id, html: `<b>${t.name}</b><small>素材${t.cost}</small>` }; }), d.orderDraft?.treasureChoice)}</div>
       <p id="treasureHint" class="wide hint"></p>
-      <label class="quantityLabel">何個？<input id="treasureQuantity" type="number" min="1" max="999" value="3" aria-label="宝数量"></label><div class="quantityPresets wide" aria-label="宝の数"><button data-quantity="treasureQuantity" data-count="1">１個</button><button data-quantity="treasureQuantity" data-count="3">３個</button><button data-quantity="treasureQuantity" data-count="5">５個</button><button data-quantity="treasureQuantity" data-count="available">作れるだけ</button></div><p id="treasureCostPreview" class="wide costPreview"></p><button class="wide" data-manage="treasure">作って宝箱に入れる</button>
+      <label class="quantityLabel">何個？<input id="treasureQuantity" type="number" min="1" max="999" value="3" aria-label="宝数量"></label><div class="quantityPresets wide" aria-label="宝の数"><button data-quantity="treasureQuantity" data-count="1">１個</button><button data-quantity="treasureQuantity" data-count="3">３個</button><button data-quantity="treasureQuantity" data-count="5">５個</button><button data-quantity="treasureQuantity" data-count="available">作れるだけ</button></div><p id="treasureCostPreview" class="wide costPreview"></p><button class="wide" data-manage="treasure">作って宝箱に入れる</button>${workshopReady()?`<button class="wide quietAction" data-manage="workshop">工房で宝を自作する</button>`:""}
       <p class="wide hint">いい宝ほど強い冒険者が来て、持ち帰られると口コミで評判が上がります。中身が地味だと、ものたりなく感じます。</p>
     </div>
     <div id="prepare-rumor" class="managementSection"><h3>３ 噂を流す（宣伝）</h3><p class="wide hint">認知度が高いほど冒険者が来ます。満足した冒険者の口コミでも上がり、営業しないと下がります。</p><button class="wide" data-manage="rumor" ${d.rumorMonth===state.turn||state.maka<CompanyCore.rumor.cost||d.awareness>=100?"disabled":""}>${d.rumorMonth===state.turn?"今月は噂を流しました":`噂を流す ${CompanyCore.rumor.cost}魔貨（認知度＋${CompanyCore.rumor.gain}）`}</button></div>
@@ -730,7 +730,7 @@ function renderManagement() {
 }
 
 const originalRender = render;
-render = function () { prepareCompany(); if(typeof document==="undefined")return;originalRender(); renderManagement(); persistCompany(); renderTalk(); renderBooks(); };
+render = function () { prepareCompany(); if(typeof document==="undefined")return;originalRender(); renderManagement(); persistCompany(); renderTalk(); renderBooks(); renderWorkshop(); };
 const originalBuildAt = buildAt;
 buildAt = function (p) {
   prepareCompany();
@@ -805,7 +805,7 @@ researchMonsters = booked("research", researchMonsters);
 resolveStoryEvent = booked("event", resolveStoryEvent);
 deployMonsters = booked("deploy", deployMonsters);
 buildAt = booked("move", buildAt, newFacility);
-for (const [name, account] of [["hire","hire"],["train","train"],["spreadRumor","ad"],["demolish","disposal"],["absorbSouls","absorb"],["fillChest","chest"],["relocate","move"]]) CompanyCore[name] = booked(account, CompanyCore[name]);
+for (const [name, account] of [["hire","hire"],["train","train"],["spreadRumor","ad"],["demolish","disposal"],["absorbSouls","absorb"],["fillChest","chest"],["relocate","move"],["forgePart","research"]]) CompanyCore[name] = booked(account, CompanyCore[name]);
 for (const name of ["placeRoom","templateRooms","undoRooms","resetRooms","widenEntrance","expand"]) CompanyCore[name] = booked("capex", CompanyCore[name], roomsTarget);
 function repairDungeon(d) {
   if (!d || d.integrity >= 3 || state.material < 20) return false;
@@ -818,6 +818,7 @@ if(typeof document!=="undefined") {
 applyIcons();
 document.querySelectorAll("[data-drawer]").forEach(button=>button.addEventListener("click",()=>toggleDrawer(button.dataset.drawer)));
 document.getElementById("openBooksBtn")?.addEventListener("click",()=>{prepareCompany();openBooks();});
+document.getElementById("workshopBtn")?.addEventListener("click",()=>{prepareCompany();openWorkshop();});
 document.querySelectorAll("[data-drawer-close]").forEach(button=>button.addEventListener("click",()=>{
   if(button.closest('[data-drawer-panel="build"]')&&state.build.armed){state.build.armed=false;state.build.relocateId=null;render();}
   openDrawer(null);
@@ -921,6 +922,7 @@ els.detailBody.addEventListener("click", (e) => {
   if (button.dataset.manage === "buy") buyMonsters(key, quantity);
   if (button.dataset.manage === "deploy") deployMonsters(d, key, quantity);
   if (button.dataset.manage === "withdraw") deployMonsters(d, key, quantity, true);
+  if (button.dataset.manage === "workshop") { openWorkshop(d.id); return; }
   if (button.dataset.manage === "treasure") placeTreasure(d, document.getElementById("treasureChoice")?.value, integerInput("treasureQuantity"));
   if (button.dataset.manage === "repair") repairDungeon(d);
   render(); persistCompany();

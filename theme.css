@@ -192,3 +192,82 @@
 .bookAdvice { margin: 8px 0 0; padding: 6px 12px 6px 28px; font-size: 13.5px; color: var(--text); background: rgba(10, 6, 18, .5); border-left: 3px solid var(--gold); }
 .bookAdvice li { margin: 1px 0; }
 .booksButton { width: 100%; margin: 0 0 8px; color: #2a1a08; background: var(--gold-btn); border: 1px solid #f2dfae; border-radius: 3px; font-weight: 900; letter-spacing: .08em; }
+
+/* 工房（workshop-view.js）：宝を自作する・しかけをきたえる。決算書と同じ板 */
+.workshopModal { z-index: 60; }
+.workshopModal .companyDialog {
+  width: 920px; height: 640px; padding: 12px 22px 14px; overflow: hidden; display: flex; flex-direction: column;
+  color: var(--text); background: linear-gradient(180deg, var(--panel-a), var(--panel-b));
+  border: 1px solid var(--gold); border-radius: 6px;
+  box-shadow: 0 0 0 4px rgba(10, 6, 18, .92), 0 0 0 5px var(--gold-dim), inset 0 0 60px rgba(110, 70, 190, .12), 0 16px 40px rgba(0, 0, 0, .6);
+}
+.workshopModal .companyDialog header { position: static; display: flex; justify-content: space-between; align-items: center; margin: 0 0 8px; padding: 0 0 8px; background: none; border-bottom: 1px solid var(--gold-faint); }
+.workshopModal .companyDialog header b { font-size: 19px; letter-spacing: .1em; color: var(--gold-hi); }
+.workshopModal .companyDialog header button { width: 32px; height: 32px; min-width: 32px; min-height: 32px; padding: 0; color: var(--gold-hi); background: rgba(10, 6, 18, .6); border: 1px solid var(--gold-dim); border-radius: 3px; }
+#workshopBody { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.workshopTabs { align-items: center; }
+.workshopTabs button { flex: 0 0 200px; }
+.workshopStock { margin-left: auto; font-size: 13px; color: var(--text-soft); }
+.workshopStock b { margin: 0 6px 0 2px; color: var(--gold-hi); font-variant-numeric: tabular-nums; }
+.workshopModal button { box-shadow: none; }
+.workshopModal .hint { margin: 2px 0; font-size: 12.5px; color: var(--text-soft); }
+.craftBench { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 330px; gap: 16px; }
+.craftLabel { margin: 4px 0 6px; font-size: 14px; color: var(--gold-hi); letter-spacing: .06em; }
+.craftLabel small { margin-left: 6px; font-size: 12px; color: var(--text-soft); letter-spacing: 0; }
+.craftShapes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.workshopModal .companyDialog button { color: var(--text); background: rgba(10, 6, 18, .5); border: 1px solid var(--gold-faint); border-radius: 4px; }
+.workshopModal .companyDialog button.primary { color: #2a1b06; background: var(--gold-btn); border-color: var(--gold); font-weight: 900; }
+.workshopModal .companyDialog button.primary:disabled { color: var(--text-soft); background: rgba(10, 6, 18, .5); border-color: var(--gold-faint); font-weight: normal; }
+.workshopModal .companyDialog header button { color: var(--gold-hi); background: rgba(10, 6, 18, .6); border-color: var(--gold-dim); border-radius: 3px; }
+.craftShape { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 92px; padding: 6px 4px; color: var(--text); background: rgba(10, 6, 18, .5); border: 1px solid var(--gold-faint); border-radius: 4px; }
+.craftShape b { font-size: 15px; }
+.craftShape small { font-size: 12px; color: var(--text-soft); }
+.craftSouls { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.craftSoul { display: flex; flex-direction: column; align-items: center; min-height: 54px; padding: 4px 2px; color: var(--text); background: rgba(10, 6, 18, .5); border: 1px solid var(--gold-faint); border-left: 4px solid #7d7686; border-radius: 4px; }
+.craftSoul b { font-size: 13.5px; }
+.craftSoul small { font-size: 11.5px; color: var(--text-soft); }
+.craftSoul.soul-normal { border-left-color: #8fb0c8; }
+.craftSoul.soul-silver { border-left-color: #dfe3ee; }
+.craftSoul.soul-gold { border-left-color: #e2b64a; }
+.craftSoul.soul-rainbow { border-left-color: #c27ad6; }
+.craftColors { display: flex; gap: 8px; }
+.craftColor { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; font-size: 13.5px; color: var(--text); background: rgba(10, 6, 18, .5); border: 1px solid var(--gold-faint); border-radius: 4px; }
+.craftColor i { width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .45), 0 0 0 1px rgba(242, 223, 174, .25); }
+.workshopModal .companyDialog button.active { color: var(--gold-hi); background: var(--plate); border-color: var(--gold); box-shadow: inset 0 -2px 0 var(--gold); }
+.craftRecent { display: flex; align-items: center; gap: 6px; margin-top: 12px; font-size: 13px; color: var(--text-soft); }
+.craftRecent span { margin-right: 4px; }
+.craftRecent button { width: 42px; height: 42px; min-width: 42px; min-height: 42px; padding: 4px; background: rgba(10, 6, 18, .5); border: 1px solid var(--gold-faint); border-radius: 4px; }
+.treasureArt { image-rendering: pixelated; display: block; }
+.treasureArt.soul-normal { filter: drop-shadow(0 0 3px rgba(143, 176, 200, .55)); }
+.treasureArt.soul-silver { filter: drop-shadow(0 0 4px rgba(223, 227, 238, .6)); }
+.treasureArt.soul-gold { filter: drop-shadow(0 0 5px rgba(226, 182, 74, .7)); }
+.treasureArt.soul-rainbow { filter: drop-shadow(0 0 6px rgba(194, 122, 214, .8)); }
+.craftPreview { display: flex; flex-direction: column; padding: 10px 14px; background: rgba(10, 6, 18, .45); border: 1px solid var(--gold-faint); border-radius: 4px; }
+.craftShow { align-self: center; display: grid; place-items: center; width: 130px; height: 104px; background: radial-gradient(circle at 50% 55%, rgba(120, 90, 170, .28), transparent 65%); }
+.craftPreview h3 { margin: 0; text-align: center; font-size: 19px; color: var(--gold-hi); letter-spacing: .06em; }
+.craftKind { margin: 0 0 6px; text-align: center; font-size: 12.5px; color: var(--text-soft); }
+.craftStat { display: grid; grid-template-columns: 56px 1fr 32px; align-items: center; gap: 8px; margin: 3px 0; font-size: 13px; }
+.craftStat i { position: relative; height: 10px; background: rgba(0, 0, 0, .45); border: 1px solid var(--gold-faint); border-radius: 2px; }
+.craftStat em { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #8c6a2e, #d6b26a); }
+.craftStat s { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #f2dfae; opacity: .7; }
+.craftStat b { text-align: right; color: var(--gold-hi); font-variant-numeric: tabular-nums; }
+.craftHint { min-height: 36px; margin: 4px 0; font-size: 12.5px; line-height: 1.45; color: var(--text-soft); }
+.craftTargets, .craftQty { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.craftTargets button, .craftQty button { min-height: 30px; padding: 3px 10px; font-size: 13.5px; color: var(--text); background: rgba(10, 6, 18, .5); border: 1px solid var(--gold-faint); border-radius: 3px; }
+.craftQty button { flex: 1; }
+.craftNeed { margin: 2px 0 8px; font-size: 13px; color: var(--text); }
+.craftMake { margin-top: auto; min-height: 40px; font-size: 15px; }
+.forgeLead { margin: 0 0 12px; font-size: 13.5px; line-height: 1.5; color: var(--text-soft); }
+.forgeCards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.forgeCard { display: flex; flex-direction: column; align-items: center; min-height: 380px; padding: 14px; text-align: center; background: rgba(10, 6, 18, .5); border: 1px solid var(--gold-dim); border-radius: 4px; }
+.forgeCard.locked { opacity: .55; border-color: var(--gold-faint); }
+.forgeArt { width: 72px; height: 72px; background: center / contain no-repeat; image-rendering: pixelated; }
+.forgeCard h3 { margin: 6px 0 4px; font-size: 18px; color: var(--gold-hi); }
+.forgePips { display: flex; gap: 6px; margin-bottom: 8px; }
+.forgePips i { width: 22px; height: 10px; border: 1px solid var(--gold-dim); border-radius: 2px; background: rgba(0, 0, 0, .4); }
+.forgePips i.on { background: linear-gradient(180deg, #ecd497, #c49a48); }
+.forgeNow, .forgeNext { margin: 2px 0; font-size: 13px; line-height: 1.45; }
+.forgeNext { color: var(--gold-hi); }
+.forgeCard .primary { margin-top: auto; width: 100%; min-height: 40px; }
+.forgeCard .craftNeed { margin-top: auto; }
+.forgeDone { margin-top: auto; color: var(--gold-hi); font-size: 15px; }
