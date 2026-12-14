@@ -12,12 +12,17 @@ const DEPT_LEADS = {
 };
 const DEPT_ICONS = { craft: "anvil", pr: "bulb", finance: "coin", intel: "target" };
 
+// その部で効く能力値と資格
+function deptStatText(dept, p) {
+  const k = CompanyCore.DEPT_STAT[dept], lic = CompanyCore.LICENSE_IDS.filter((id) => CompanyCore.LICENSES[id].roles.includes(dept) && CompanyCore.hasLicense(p, id)).map((id) => CompanyCore.LICENSES[id].name);
+  return `${CompanyCore.STATS[k].name}${CompanyCore.statOf(p, k)}${lic.length ? `・資格「${lic.join("」「")}」` : ""}`;
+}
 // 担当の札（attr はボタンの data 属性の名前：部署の画面は data-dept、製作部の画面は data-work）
 function deptHeadHTML(dept, attr) {
   const head = CompanyCore.deptHead(state, dept), name = CompanyCore.DEPTS[dept].name;
   if (!head) return `<div class="craftHead empty"><b>担当がいません</b><span>${dept === "pr" ? "担当の魔族を任命すると、毎月 噂を広めてくれます。" : `${name}に担当の魔族を任命すると、はたらきはじめます。`}</span><button class="primary" ${attr}="pick" data-dept-id="${dept}">担当をえらぶ</button></div>`;
   const k = CompanyCore.deptSkill(dept, head.race);
-  return `<div class="craftHead"><span class="craftHeadName"><small>担当</small><b>${companyText(head.name)}</b>${companyText(head.race)} Lv${head.level}</span><span class="craftHeadSkill"><b>${k.name}</b>${k.hint}</span><span class="craftHeadWage">月給${head.wage}魔貨</span><button ${attr}="pick" data-dept-id="${dept}">担当を変える</button></div>`;
+  return `<div class="craftHead"><span class="craftHeadName"><small>担当</small><b>${companyText(head.name)}</b>${companyText(head.race)} Lv${head.level}<small>${deptStatText(dept, head)}</small></span><span class="craftHeadSkill"><b>${k.name}</b>${k.hint}</span><span class="craftHeadWage">月給${head.wage}魔貨</span><button ${attr}="pick" data-dept-id="${dept}">担当を変える</button></div>`;
 }
 // 担当えらび：社員ごとに、その部での得意を出す
 function deptPickHTML(dept, attr) {
@@ -28,15 +33,15 @@ function deptPickHTML(dept, attr) {
     let detail = k.hint;
     if (dept === "craft") {
       const shapes = k.shapes.map((x) => CompanyCore.craftShapes[x].name).join("・"), forge = k.forge.map((x) => CompanyCore.forgeParts[x].name).join("・") || "なし";
-      const soulTop = Object.keys(CompanyCore.CRAFT_SOUL_LEVELS).filter((x) => x !== "none" && p.level >= CompanyCore.CRAFT_SOUL_LEVELS[x]).pop();
+      const soulTop = Object.keys(CompanyCore.CRAFT_SOUL_LEVELS).filter((x) => x !== "none" && p.level + CompanyCore.statBonus(p, "dex") + (CompanyCore.hasLicense(p, "crafter") ? 2 : 0) >= CompanyCore.CRAFT_SOUL_LEVELS[x]).pop();
       detail = `作れる形：${shapes}　きたえる：${forge}　こめる魂：${soulTop ? `${CompanyCore.craftSouls[soulTop].name}まで` : "まだ こめられない"}`;
     }
     const here = job?.role === dept && !job.dungeon;
-    return `<article class="craftPickRow"><div><b>${companyText(p.name)}</b>　${companyText(p.race)} Lv${p.level}<small>${where}・月給${p.wage}魔貨</small></div>
+    return `<article class="craftPickRow"><div><b>${companyText(p.name)}</b>　${companyText(p.race)} Lv${p.level}<small>${deptStatText(dept, p)}</small><small>${where}・月給${p.wage}魔貨</small></div>
       <div><b>${k.name}</b><small>${detail}</small></div>
       <button ${attr}="assign" data-dept-id="${dept}" data-value="${p.id}" ${here || locked ? "disabled" : ""}>${here ? "担当中" : job ? "ここから移す" : "担当にする"}</button></article>`;
   }).join("");
-  const lead = dept === "craft" ? "担当の魔族の種族で、作れる形と きたえられるしかけが決まります。レベルが上がると、いい魂をこめられます（Lv3で銀・Lv5で金・Lv7で虹）。宝を作るほど、担当の腕が上がります。" : "担当の魔族の種族で、得意なことがちがいます。レベルが上がるほど、よく効きます。";
+  const lead = dept === "craft" ? "担当の魔族の種族で、作れる形と きたえられるしかけが決まります。レベルが上がると、いい魂をこめられます（Lv3で銀・Lv5で金・Lv7で虹）。宝を作るほど、担当の腕が上がります。" : "担当の魔族の種族で、得意なことがちがいます。レベルと能力値が高いほど、よく効きます。資格を持っていると、もっと効きます。";
   return `<p class="forgeLead">${lead}ほかの役職から移すと、その役職は空きます。担当には毎月 月給を払います。</p>
     <div class="craftPickList">${rows}</div><div class="craftPickFoot"><button ${attr}="hire">社員を雇う（社員の画面へ）</button>${CompanyCore.deptHead(state, dept) ? `<button ${attr}="unpick">もどる</button>` : ""}</div>`;
 }

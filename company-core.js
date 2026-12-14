@@ -71,13 +71,13 @@
   //   finance：foresight＝来月の魂のねだん（"exact" 数字・"trend" 上がる下がるだけ）、upkeep・drops・soul＝維持費・落とし物・魂を売るねだんの倍率
   //   intel：threat＝人間の警戒の倍率（毎月）、forecast＝討伐隊の予報（"exact" ％・"rough" 低い/ふつう/高い）
   function deptEffect(s,dept){
-    const p=deptHead(s,dept),lv=p?(p.level||0)+(s.research?.dept||0):0,race=p?.race;// 研究「部署の研修」で、どの部の担当も Lv が上がったのと同じ効き目
+    const p=deptHead(s,dept),lv=p?Math.max(0,(p.level||0)+(s.research?.dept||0)+statBonus(p,DEPT_STAT[dept])):0,race=p?.race;// 担当の能力値（宣伝部はみりょく・経理部はかしこさ・調査部はすばやさ）もLvに足す// 研究「部署の研修」で、どの部の担当も Lv が上がったのと同じ効き目
     if(dept==="pr"){const e={auto:0,visitors:1,level:0,rumor:1};if(!p)return e;e.auto=1+Math.ceil(lv/2);
-      if(race==="大スライム")e.auto+=2;if(race==="ゴブリン"||race==="竜族")e.visitors=1.06+0.01*lv;if(race==="鬼族"||race==="竜族")e.rumor=1.5;if(race==="死霊族"){e.level=1;e.visitors=0.95;}return e;}
+      if(race==="大スライム")e.auto+=2;if(race==="ゴブリン"||race==="竜族")e.visitors=1.06+0.01*lv;if(race==="鬼族"||race==="竜族")e.rumor=1.5;if(race==="死霊族"){e.level=1;e.visitors=0.95;}if(deptLicensed(s,"pr","planner"))e.rumor*=1.3;return e;}
     if(dept==="finance"){const e={foresight:null,upkeep:1,drops:1,soul:1};if(!p)return e;e.foresight=lv>=3||race==="大スライム"?"exact":"trend";
-      if(race==="大スライム")e.upkeep=0.98;if(race==="ゴブリン")e.upkeep=0.92-0.01*lv;if(race==="竜族")e.upkeep=0.95-0.01*lv;if(race==="鬼族")e.drops=1.15+0.02*lv;if(race==="死霊族"||race==="竜族")e.soul=1.03+0.01*lv;return e;}
+      if(race==="大スライム")e.upkeep=0.98;if(race==="ゴブリン")e.upkeep=0.92-0.01*lv;if(race==="竜族")e.upkeep=0.95-0.01*lv;if(race==="鬼族")e.drops=1.15+0.02*lv;if(race==="死霊族"||race==="竜族")e.soul=1.03+0.01*lv;if(deptLicensed(s,"finance","appraiser"))e.soul+=0.05;return e;}
     if(dept==="intel"){const e={threat:1,forecast:null};if(!p)return e;e.forecast=lv>=3||race==="死霊族"||race==="竜族"?"exact":"rough";
-      e.threat={"大スライム":0.95,"ゴブリン":0.9-0.01*lv,"鬼族":0.88-0.01*lv,"死霊族":0.82-0.01*lv,"竜族":0.8-0.01*lv}[race]??0.97;return e;}
+      e.threat={"大スライム":0.95,"ゴブリン":0.9-0.01*lv,"鬼族":0.88-0.01*lv,"死霊族":0.82-0.01*lv,"竜族":0.8-0.01*lv}[race]??0.97;if(deptLicensed(s,"intel","scout"))e.threat*=0.9;return e;}
     return{};
   }
   // 研究「部署の研修」：部が1つでもできたら、魔貨で最大 DEPT_RESEARCH_MAX 段階まで。どの部の担当も効き目のLvが＋1ずつ
@@ -86,7 +86,41 @@
   function researchDept(s){if(locked(s))return{ok:false,message:"今は研究できません。"};if(!DEPT_IDS.some(k=>s.talksSeen.includes(DEPTS[k].talk)))return{ok:false,message:"部ができると、部署の研修ができます。"};
     if(s.research.dept>=DEPT_RESEARCH_MAX)return{ok:false,message:"部署の研修はもう完了しています。"};const cost=deptResearchCost(s);if(s.maka<cost)return{ok:false,message:`部署の研修には${cost}魔貨が必要です。`};
     s.maka-=cost;s.research.dept++;return{ok:true,message:`部署の研修をした。どの部の担当も、Lvが${s.research.dept}上がったのと同じ働きをする。`};}
-  function makePerson(s,spec){return{id:`person-${s.nextId++}`,name:spec.name,race:spec.race||"魔族",level:spec.level||1,xp:spec.xp||0,injury:spec.injury||0,absence:spec.absence||0,wage:spec.wage||1};}
+  // 魔族の能力値（1〜10）。種族ごとの生まれつき＋ひとりひとりの個性（±1）。Lvが3上がるごとに全部＋1（10まで）
+  const STATS={str:{name:"ちから",hint:"ボス・サブボスの強さ"},wis:{name:"かしこさ",hint:"経理部・管理官"},cha:{name:"みりょく",hint:"宣伝部"},dex:{name:"きようさ",hint:"製作部"},agi:{name:"すばやさ",hint:"調査部"}};
+  const STAT_IDS=Object.keys(STATS);
+  const raceStats={"大スライム":{str:3,wis:3,cha:6,dex:3,agi:4},"ゴブリン":{str:4,wis:3,cha:4,dex:5,agi:6},"鬼族":{str:7,wis:3,cha:4,dex:4,agi:4},"死霊族":{str:3,wis:7,cha:3,dex:5,agi:5},"竜族":{str:7,wis:6,cha:6,dex:5,agi:5}};
+  const PLAIN_STATS={str:4,wis:4,cha:4,dex:4,agi:4};
+  function rollStats(race,key){const b=raceStats[race]||PLAIN_STATS;return Object.fromEntries(STAT_IDS.map(k=>[k,clamp(b[k]+(key===null?0:hashText(`${key}|${k}`)%3-1),1,10)]));}
+  // 今月の採用候補の能力値（種と月で決まる。採用するとそのまま社員の能力値になる）
+  function candidateStats(s,index){const c=candidates[index];return c?rollStats(c.race,`hire|${s.seed}|${s.turn}|${index}`):null;}
+  function statOf(p,k){return p?.stats?clamp(p.stats[k]+Math.floor(((p.level||1)-1)/3),1,10):5;}
+  // 能力値の効き目：5がふつう。7で＋1、9で＋2、3で−1（部の担当のLvに足す）
+  function statBonus(p,k){return Math.floor((statOf(p,k)-5)/2);}
+  const DEPT_STAT={craft:"dex",pr:"cha",finance:"wis",intel:"agi"};
+  // 資格：試験に受かると持てる。役目（role）についているときだけ効く
+  const LICENSES={
+    architect:{name:"ダンジョン建築士",stat:"dex",need:6,fee:30,roles:["manager"],hint:"管理官をしている店で、中を作る素材が2割へる"},
+    poisonB:{name:"毒物取扱者 乙種",stat:"wis",need:4,fee:20,roles:["manager"],hint:"管理官をしている店で、ワナと落とし穴のきずが1.2倍"},
+    poisonA:{name:"毒物取扱者 甲種",stat:"wis",need:7,fee:45,needs:"poisonB",roles:["manager"],hint:"乙種の上。管理官をしている店で、ワナと落とし穴のきずが1.45倍"},
+    monster:{name:"魔物管理者",stat:"str",need:5,fee:25,roles:["manager","subBoss"],hint:"管理官かサブボスをしている店で、魔物の力が1割上がる"},
+    appraiser:{name:"魂鑑定士",stat:"wis",need:6,fee:35,roles:["finance"],hint:"経理部の担当なら、魂を5%高く売れる"},
+    planner:{name:"広報プランナー",stat:"cha",need:5,fee:25,roles:["pr"],hint:"宣伝部の担当なら、「噂を流す」の効き目が1.3倍"},
+    scout:{name:"魔界斥候検定",stat:"agi",need:5,fee:25,roles:["intel"],hint:"調査部の担当なら、人間の警戒がもう1割下がる"},
+    crafter:{name:"魔道具技能士",stat:"dex",need:5,fee:30,roles:["craft"],hint:"製作部の担当なら、こめられる魂のLvが2低くてよい"}
+  };
+  const LICENSE_IDS=Object.keys(LICENSES);
+  function hasLicense(p,id){return Boolean(p&&Array.isArray(p.licenses)&&p.licenses.includes(id));}
+  // そのダンジョンの役目についている社員が、資格を持っているか
+  function storeLicensed(s,d,id){return Boolean(d)&&LICENSES[id].roles.some(r=>r!=="manager"&&r!=="subBoss"?false:hasLicense(person(s,d[r+"Id"]),id));}
+  function deptLicensed(s,dept,id){return LICENSES[id].roles.includes(dept)&&hasLicense(deptHead(s,dept),id);}
+  function examChance(p,id){const L=LICENSES[id];if(!p||!L)return 0;return clamp(Math.round((0.5+0.12*(statOf(p,L.stat)-L.need))*100),5,95);}
+  function licenseReady(s){return DEPT_IDS.some(k=>s.talksSeen.includes(DEPTS[k].talk));}
+  function canExam(s,p,id){const L=LICENSES[id];if(!p||!L)return{ok:false,message:"資格をえらんでください。"};if(!licenseReady(s))return{ok:false,message:"部ができると、資格の試験を受けられます。"};if(hasLicense(p,id))return{ok:false,message:`${p.name}は${L.name}をもう持っています。`};if(L.needs&&!hasLicense(p,L.needs))return{ok:false,message:`${L.name}は、${LICENSES[L.needs].name}を持っていると受けられます。`};if(p.examTurn===s.turn)return{ok:false,message:`${p.name}は今月もう試験を受けました。来月また受けられます。`};if(p.injury)return{ok:false,message:`${p.name}はけがでお休み中です。`};if(s.maka<L.fee)return{ok:false,message:`受験料${L.fee}魔貨が足りません。`};return{ok:true};}
+  function takeExam(s,pid,id){if(locked(s))return{ok:false,message:"月末を終えてから試験を受けよう。"};const p=person(s,pid),c=canExam(s,p,id);if(!c.ok)return c;const L=LICENSES[id],chance=examChance(p,id);
+    s.maka-=L.fee;p.examTurn=s.turn;const roll=hashText(`exam|${s.seed}|${s.turn}|${p.id}|${id}`)%100;if(roll<chance){p.licenses.push(id);return{ok:true,passed:true,message:`${p.name}が${L.name}に合格しました！`};}
+    return{ok:true,passed:false,message:`${p.name}は${L.name}に落ちてしまった……（合格の見こみ${chance}%）。来月また受けられます。`};}
+  function makePerson(s,spec){return{id:`person-${s.nextId++}`,name:spec.name,race:spec.race||"魔族",level:spec.level||1,xp:spec.xp||0,injury:spec.injury||0,absence:spec.absence||0,wage:spec.wage||1,stats:spec.stats||rollStats(spec.race,null),licenses:[],examTurn:0};}
   function assignment(s,id){for(const d of s.dungeons)for(const role of ["boss","subBoss","manager"])if(d[role+"Id"]===id)return{dungeon:d,role};if(id&&s.depts)for(const k of DEPT_IDS)if(s.depts[k]===id)return{dungeon:null,role:k};return null;}
   // 新しい会社の、経営ロジックが持つ項目（社員・主人公・魂・チャレンジ）
   function newCompany(s){
@@ -100,7 +134,7 @@
     for(const d of s.dungeons)d.bossState=person(s,d.bossId)||{name:"ボス不在",level:1,xp:0,injury:0,absence:0};
     updateRank(s);
   }
-  function hire(s,index){if(locked(s))return{ok:false,message:"月末を終えてから採用しよう。"};const spec=candidates[index];if(!spec)return{ok:false,message:"採用候補をえらんでください。"};if((s.lord?.power||0)<spec.power)return{ok:false,message:`${spec.race}は、魔力が${spec.power}になると来てくれます（いま魔力${s.lord?.power||0}）。魂を取り込んで魔力を上げよう。`};if(s.maka<spec.cost)return{ok:false,message:"採用するお金が足りません。"};const p=makePerson(s,{...spec,name:spec.name+s.nextId});s.maka-=spec.cost;s.people.push(p);return{ok:true,person:p,message:`${p.name}が入社しました。まだ待機中です。`};}
+  function hire(s,index){if(locked(s))return{ok:false,message:"月末を終えてから採用しよう。"};const spec=candidates[index];if(!spec)return{ok:false,message:"採用候補をえらんでください。"};if((s.lord?.power||0)<spec.power)return{ok:false,message:`${spec.race}は、魔力が${spec.power}になると来てくれます（いま魔力${s.lord?.power||0}）。魂を取り込んで魔力を上げよう。`};if(s.maka<spec.cost)return{ok:false,message:"採用するお金が足りません。"};const p=makePerson(s,{...spec,name:spec.name+s.nextId,stats:candidateStats(s,index)});s.maka-=spec.cost;s.people.push(p);return{ok:true,person:p,message:`${p.name}が入社しました。まだ待機中です。`};}
   function assign(s,id,dungeonId,role){
     if(locked(s)||!person(s,id))return{ok:false,message:"今は任命できません。"};
     const target=dungeonId?s.dungeons.find(d=>d.id===dungeonId):null,dept=!dungeonId&&DEPT_IDS.includes(role)?role:null;
@@ -113,7 +147,15 @@
   }
   function train(s,id){const p=person(s,id),cost=p?8+p.level*4:0,cap=levelCap(s.lord?.power||0),next=nextLevelCap(s.lord?.power||0);if(p&&p.level>=cap&&cap<10)return{ok:false,message:`いまの魔力ではLv${cap}までしか育てられません。魔力${next.power}でLv${next.level}まで育てられます。`};if(locked(s)||!p||p.level>=10||s.maka<cost)return{ok:false,message:"育成の費用かレベル上限を確認してください。"};s.maka-=cost;p.level++;p.xp=0;return{ok:true,message:`${p.name}がLv${p.level}になりました。`};}
   function salary(s,d){return["boss","subBoss","manager"].reduce((sum,r)=>sum+(person(s,d[r+"Id"])?.wage||0),0);}
-  function subBossPower(s,d){const p=person(s,d.subBossId);return p&&!p.injury?6+p.level*3:0;}
+  function subBossPower(s,d){const p=person(s,d.subBossId);return p&&!p.injury?Math.max(1,6+p.level*3+(statOf(p,"str")-5)):0;}
+  // ボスの強さ（Lv。ちからが7なら＋0.4）
+  function bossPower(p){return p?Math.max(1,p.level+(statOf(p,"str")-5)*0.2):0;}
+  // 管理官の、維持費の倍率（かしこいほど安い）
+  function managerUpkeep(s,d){const p=person(s,d.managerId);return p?clamp(0.7-0.02*(statOf(p,"wis")-5),0.55,0.8):1;}
+  // ダンジョンの資格の効き目
+  function storeMonsterFactor(s,d){return storeLicensed(s,d,"monster")?1.1:1;}
+  function storePoison(s,d){return storeLicensed(s,d,"poisonA")?1.45:storeLicensed(s,d,"poisonB")?1.2:1;}
+  function partCost(s,d,part){const c=part?roomParts[part]?.cost||0:0;return storeLicensed(s,d,"architect")?Math.ceil(c*0.8):c;}
   function monsterEffects(d,level,definitions,powerOf){
     let power=0,total=0,bats=0,zombies=0;const count=Object.values(d.garrison||{}).reduce((a,b)=>a+b,0);
     for(const[key,n]of Object.entries(d.garrison||{})){const id=key.split(":lv")[0];let bonus=id==="snake"&&level>=7?1.4:id==="skeleton"&&count>=16?1.25:1;power+=powerOf(key)*n*bonus;total+=n;if(id==="bat")bats+=n;if(id==="zombie")zombies+=n;}
@@ -273,12 +315,14 @@
   const CRAFT_SOUL_LEVELS={none:1,normal:1,silver:3,gold:5,rainbow:7};
   function craftSkill(race){return craftSkills[race]||NO_SKILL;}
   function craftHead(s){return deptHead(s,"craft");}
+  // 製作の腕前：Lv＋きようさ＋資格「魔道具技能士」
+  function craftLevel(s){const p=craftHead(s);return p?Math.max(1,p.level+statBonus(p,"dex")+(deptLicensed(s,"craft","crafter")?2:0)):0;}
   // その形・魂を、いまの担当が作れるか。作れないときは理由
   function canCraft(s,shape,soul){
     const p=craftHead(s);if(!p)return{ok:false,message:"製作部に担当の魔族を任命しよう。"};
     const k=craftSkill(p.race);
     if(!k.shapes.includes(shape)){const who=Object.entries(craftSkills).filter(([,v])=>v.shapes.includes(shape)).map(([r])=>r);return{ok:false,message:`${p.name}（${p.race}）は${craftShapes[shape]?.name||"その形"}を作れません。${who.join("・")}なら作れます。`};}
-    if(p.level<CRAFT_SOUL_LEVELS[soul])return{ok:false,message:`${craftSouls[soul].name}をこめるには、担当がLv${CRAFT_SOUL_LEVELS[soul]}になる必要があります（いまLv${p.level}）。`};
+    const lv=craftLevel(s);if(lv<CRAFT_SOUL_LEVELS[soul])return{ok:false,message:`${craftSouls[soul].name}をこめるには、担当の腕前がLv${CRAFT_SOUL_LEVELS[soul]}になる必要があります（いまLv${lv}。Lvと きようさ・資格「魔道具技能士」で上がる）。`};
     return{ok:true};
   }
   function canForge(s,part){const p=craftHead(s);if(!p)return{ok:false,message:"製作部に担当の魔族を任命しよう。"};if(!craftSkill(p.race).forge.includes(part)){const who=Object.entries(craftSkills).filter(([,v])=>v.forge.includes(part)).map(([r])=>r);return{ok:false,message:`${p.name}（${p.race}）は${forgeParts[part].name}をきたえられません。${who.join("・")}ならきたえられます。`};}return{ok:true};}
@@ -548,7 +592,7 @@
     if(d.kind==="ruin"&&(g[index]===""||part===""))return{ok:false,message:"廃墟の壁はこわせず、新しく掘ることもできません。床の上の内装だけ変えられます。"};
     if(g[index]==="entrance")return{ok:false,message:"入口は消せません。別のふちに入口を置くと、そこへ動きます。"};
     if(part==="entrance"&&!onEdge(index,cols,rows))return{ok:false,message:"入口は、使える広さのいちばん外側のマスに置こう。"};
-    const cost=part?roomParts[part].cost:0;
+    const cost=partCost(s,d,part);
     if(s.material<cost)return{ok:false,message:`${roomParts[part].name}には素材${cost}が必要です。`};
     if(part&&roomParts[part].only)g.forEach((v,i)=>{if(v===part)g[i]=part==="entrance"?"path":"room";});
     g[index]=part;s.material-=cost;d.rooms=g;markRemodel(s);
@@ -653,6 +697,7 @@
   }
 
   // 経営ロジックが持つ項目の検証（保存形式version 4。全項目が必須）
+  function validPersonExtras(p,turn){return Boolean(p.stats)&&typeof p.stats==="object"&&!Array.isArray(p.stats)&&Object.keys(p.stats).length===STAT_IDS.length&&STAT_IDS.every(k=>Number.isSafeInteger(p.stats[k])&&p.stats[k]>=1&&p.stats[k]<=10)&&Array.isArray(p.licenses)&&p.licenses.length<=LICENSE_IDS.length&&new Set(p.licenses).size===p.licenses.length&&p.licenses.every(id=>LICENSE_IDS.includes(id))&&Number.isSafeInteger(p.examTurn)&&p.examTurn>=0&&p.examTurn<=(Number.isSafeInteger(turn)?turn:1e9);}
   function valid(s){
     const n=v=>Number.isSafeInteger(v)&&v>=0&&v<=1e9,id=v=>v===null||typeof v==="string";
     if(!scenarios[s.scenarioId]||!Number.isFinite(s.scenarioProfitStart)||!validSouls(s.soulLots)||!n(s.nextId))return false;
@@ -661,7 +706,7 @@
     if(!Array.isArray(s.dungeons)||!Array.isArray(s.mines))return false;
     if(!s.dungeons.every(d=>Boolean(dungeonSizes[d.size])&&Boolean(dungeonKinds[d.kind])&&validRocks(d)&&(d.kind==="ruin"?typeof d.ruinId==="string"&&/^ruin-\d+$/.test(d.ruinId):d.ruinId===null)&&validRooms(d.rooms)&&insideArea(d)&&validChest(d.chest)&&typeof d.entranceWide==="boolean"&&typeof d.opened==="boolean"&&Number.isFinite(d.awareness)&&d.awareness>=0&&d.awareness<=100&&(d.rumorMonth===undefined||n(d.rumorMonth))&&id(d.bossId)&&id(d.subBossId)&&id(d.managerId)&&n(d.investedMaterials)))return false;
     if(!s.mines.every(m=>n(m.investedMaterials)))return false;
-    if(!Array.isArray(s.people)||s.people.length>500||!s.people.every(p=>typeof p.id==="string"&&/^person-\d+$/.test(p.id)&&typeof p.name==="string"&&p.name.length<=50&&!/[<>"&]/.test(p.name)&&typeof p.race==="string"&&!/[<>"&]/.test(p.race)&&n(p.level)&&p.level>=1&&n(p.xp)&&n(p.injury)&&n(p.absence)&&n(p.wage)))return false;
+    if(!Array.isArray(s.people)||s.people.length>500||!s.people.every(p=>typeof p.id==="string"&&/^person-\d+$/.test(p.id)&&typeof p.name==="string"&&p.name.length<=50&&!/[<>"&]/.test(p.name)&&typeof p.race==="string"&&!/[<>"&]/.test(p.race)&&n(p.level)&&p.level>=1&&n(p.xp)&&n(p.injury)&&n(p.absence)&&n(p.wage)&&validPersonExtras(p,s.turn)))return false;
     const ids=new Set(s.people.map(p=>p.id)),used=new Set();if(ids.size!==s.people.length)return false;
     for(const d of s.dungeons)for(const r of ["boss","subBoss","manager"]){const v=d[r+"Id"];if(v!==null){if(!ids.has(v)||used.has(v))return false;used.add(v);}}
     if(!s.depts||typeof s.depts!=="object"||Array.isArray(s.depts)||Object.keys(s.depts).length!==DEPT_IDS.length)return false;
@@ -669,5 +714,5 @@
     return true;
   }
 
-  return{ROLE_SYNERGY,STORE_ROLES,storeRole,roleSynergy,MONTH_THEMES,monthTheme,DEPT_RESEARCH_MAX,deptResearchCost,researchDept,GRADE_S,gradeRank,RIVAL,rival,rivalLair,rivalFactor,survey,surveyTown,markRemodel,DEPTS,DEPT_IDS,emptyDepts,deptHead,deptSkills,deptSkill,deptWage,deptEffect,craftSkills,CRAFT_SOUL_LEVELS,craftSkill,craftHead,canCraft,canForge,craftGrow,craftShapes,craftSouls,craftColors,craftId,craftItem,itemInfo,chestItemsFor,FORGE_MAX,forgeParts,forgeCosts,emptyForge,validForge,forgeQuote,forgePart,bookAccounts,BOOK_YEAR,DEPRECIATION,balanceSheet,newBooks,bookSnap,postBooks,depreciate,bookStatements,closeBooks,closingMonth,validBooks,PART_STEPS,partUnlocked,darkDungeon,unlockStep,stepReady,levelCap,nextLevelCap,levelCaps,chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,simpleRooms,templates,SIMPLE_TEMPLATE_COST,BEGINNER_MONTHS,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,roomDanger,DANGER_STEPS,bossCare,SPRING_NEAR,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,walkable,placeRoom,undoRooms,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
+  return{STATS,STAT_IDS,raceStats,rollStats,candidateStats,statOf,statBonus,DEPT_STAT,LICENSES,LICENSE_IDS,hasLicense,storeLicensed,deptLicensed,examChance,licenseReady,canExam,takeExam,bossPower,managerUpkeep,storeMonsterFactor,storePoison,partCost,craftLevel,ROLE_SYNERGY,STORE_ROLES,storeRole,roleSynergy,MONTH_THEMES,monthTheme,DEPT_RESEARCH_MAX,deptResearchCost,researchDept,GRADE_S,gradeRank,RIVAL,rival,rivalLair,rivalFactor,survey,surveyTown,markRemodel,DEPTS,DEPT_IDS,emptyDepts,deptHead,deptSkills,deptSkill,deptWage,deptEffect,craftSkills,CRAFT_SOUL_LEVELS,craftSkill,craftHead,canCraft,canForge,craftGrow,craftShapes,craftSouls,craftColors,craftId,craftItem,itemInfo,chestItemsFor,FORGE_MAX,forgeParts,forgeCosts,emptyForge,validForge,forgeQuote,forgePart,bookAccounts,BOOK_YEAR,DEPRECIATION,balanceSheet,newBooks,bookSnap,postBooks,depreciate,bookStatements,closeBooks,closingMonth,validBooks,PART_STEPS,partUnlocked,darkDungeon,unlockStep,stepReady,levelCap,nextLevelCap,levelCaps,chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,simpleRooms,templates,SIMPLE_TEMPLATE_COST,BEGINNER_MONTHS,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,roomDanger,DANGER_STEPS,bossCare,SPRING_NEAR,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,walkable,placeRoom,undoRooms,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
 });

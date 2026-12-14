@@ -36,20 +36,20 @@ function adventurerLevel(d) {
 // 魔物全体の強さ（魔物の巣に分かれて住む）とボスの強さ
 function dungeonPowers(d,level) {
   const effects=CompanyCore.monsterEffects(d,level,MONSTERS,monsterPower);
-  const monster=effects.power*CompanyCore.rankPowerFactor(state)+CompanyCore.subBossPower(state,d);
-  const boss=CompanyCore.person(state,d.bossId)?d.bossState.level:0;
+  const monster=effects.power*CompanyCore.rankPowerFactor(state)*CompanyCore.storeMonsterFactor(state,d)+CompanyCore.subBossPower(state,d);
+  const boss=CompanyCore.bossPower(CompanyCore.person(state,d.bossId));
   return {monster,boss,total:monster+boss*2,effects};
 }
 // DungeonSim に渡す入力（ダンジョンの中の形・居心地・魔物と宝）
 function simInput(d,visitors,level,seed) {
   const area=CompanyCore.roomArea(d),p=dungeonPowers(d,level);
-  return {rooms:CompanyCore.roomsOf(d),cols:area.cols,rows:area.rows,comfort:CompanyCore.roomComfort(d),visitors,level,monsterPower:p.monster,bossPower:p.boss,chest:d.chest,items:CompanyCore.chestItemsFor(d.chest),forge:state.forge,seed,dark:CompanyCore.darkDungeon(state,d),mix:CompanyCore.monthTheme(state).mix};
+  return {rooms:CompanyCore.roomsOf(d),cols:area.cols,rows:area.rows,comfort:CompanyCore.roomComfort(d),visitors,level,monsterPower:p.monster,bossPower:p.boss,chest:d.chest,items:CompanyCore.chestItemsFor(d.chest),forge:state.forge,seed,dark:CompanyCore.darkDungeon(state,d),mix:CompanyCore.monthTheme(state).mix,poison:CompanyCore.storePoison(state,d)};
 }
 const FORECAST_VISITORS=40;
 let forecastMemo={key:"",value:null};
 function forecastBattle(d) {
   const level=adventurerLevel(d),p=dungeonPowers(d,level);
-  const key=JSON.stringify([d.id,state.turn,level,p.monster,p.boss,d.rooms,d.entranceWide,d.chest,d.size,state.forge]);
+  const key=JSON.stringify([d.id,state.turn,level,p.monster,p.boss,d.rooms,d.entranceWide,d.chest,d.size,state.forge,CompanyCore.storePoison(state,d)]);
   if(forecastMemo.key===key)return forecastMemo.value;
   const rooms=CompanyCore.roomStats(d);
   const sim=DungeonSim.run(simInput(d,FORECAST_VISITORS,level,`forecast|${d.id}|${state.turn}`));

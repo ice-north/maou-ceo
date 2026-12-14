@@ -224,9 +224,9 @@ function roomsLead(d) {
 function roomsToolOpen(id) { return id === "" || id === "move" || CompanyCore.partUnlocked(state, id); }
 // まだ使えないパーツの名前が入った言葉は出さない（形の評価のヒントなど）
 function roomsLockedWords(text) { return Object.entries(CompanyCore.roomParts).some(([id, p]) => !CompanyCore.partUnlocked(state, id) && text.includes(p.name)); }
-function roomToolInfo(tool) {
+function roomToolInfo(tool, d) {
   const part = CompanyCore.roomParts[tool.id];
-  return { name: tool.name || part.name, hint: tool.hint || part.hint, cost: part?.cost || 0 };
+  return { name: tool.name || part.name, hint: tool.hint || part.hint, cost: d ? CompanyCore.partCost(state, d, tool.id) : part?.cost || 0 };
 }
 
 function openRoomsEditor(id) {
@@ -711,7 +711,7 @@ function renderRoomsEditor() {
   body.querySelector(".roomTools").innerHTML = TOOL_GROUPS.map((g) => {
     const tools = g.tools.map((id) => shown.find((t) => t.id === id)).filter(Boolean);
     return tools.length ? `<section class="toolGroup"><h4>${g.name}</h4><div class="toolGrid">${tools.map((tool) => {
-      const info = roomToolInfo(tool), active = roomsEditor.tool === tool.id;
+      const info = roomToolInfo(tool, d), active = roomsEditor.tool === tool.id;
       return `<button class="roomTool${active ? " active" : ""}" data-room-tool="${tool.id}" aria-pressed="${active}" title="${info.hint}">${toolArtHTML(tool, d.kind)}<span class="partName">${info.name}</span>${info.cost ? `<small class="partCost">${info.cost}</small>` : ""}</button>`;
     }).join("")}</div></section>` : "";
   }).join("");

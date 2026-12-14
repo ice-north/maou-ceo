@@ -535,7 +535,7 @@ function operatingMonth(d, random) {
   if (visitors > 0) d.operatingMonths = (d.operatingMonths || 0) + 1;
   const logistics = Math.ceil(Math.max(0, distanceToCity - 220) / 100);
   const baseUpkeep=2+d.size*2+logistics;
-  const upkeep = d.integrity > 0 ? Math.ceil(baseUpkeep*(d.managerId?0.7:1)*CompanyCore.deptEffect(state,"finance").upkeep)+CompanyCore.salary(state,d) : 0;
+  const upkeep = d.integrity > 0 ? Math.ceil(baseUpkeep*CompanyCore.managerUpkeep(state,d)*CompanyCore.deptEffect(state,"finance").upkeep)+CompanyCore.salary(state,d) : 0;
   const paid = Math.min(state.maka, upkeep);
   state.maka -= paid; state.debt += upkeep - paid;
   let revenue = 0;
@@ -840,7 +840,7 @@ researchMonsters = booked("research", researchMonsters);
 resolveStoryEvent = booked("event", resolveStoryEvent);
 deployMonsters = booked("deploy", deployMonsters);
 buildAt = booked("move", buildAt, newFacility);
-for (const [name, account] of [["hire","hire"],["train","train"],["spreadRumor","ad"],["surveyTown","ad"],["demolish","disposal"],["absorbSouls","absorb"],["fillChest","chest"],["relocate","move"],["forgePart","research"]]) CompanyCore[name] = booked(account, CompanyCore[name]);
+for (const [name, account] of [["hire","hire"],["train","train"],["spreadRumor","ad"],["surveyTown","ad"],["demolish","disposal"],["absorbSouls","absorb"],["fillChest","chest"],["relocate","move"],["forgePart","research"],["takeExam","train"]]) CompanyCore[name] = booked(account, CompanyCore[name]);
 for (const name of ["placeRoom","templateRooms","undoRooms","resetRooms","widenEntrance","expand"]) CompanyCore[name] = booked("capex", CompanyCore[name], roomsTarget);
 function repairDungeon(d) {
   if (!d || d.integrity >= 3 || state.material < 20) return false;
