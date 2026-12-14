@@ -637,6 +637,11 @@ test('the workshop crafts treasure with souls and forges traps, both booked, and
     state.soulLots.find(l=>l.id==='gold').count=3;state.soulLots.find(l=>l.id==='normal').count=6;state.talksSeen=state.talksSeen.filter(t=>t!=='workshop');`);
   run('openWorkshop("a")');assert.equal(run('workshopView'),null,'ミルカの案内の前は開かない');
   run('state.talksSeen.push("workshop");openWorkshop("a")');assert.equal(run('workshopView.target'),'a');
+  assert.ok(run('headHTML().includes("担当がいません")&&pickHTML().includes("担当にする")'),'担当がいないと、まず担当をえらぶ');
+  run(`workshopAction('shape','crown');workshopAction('make');`);assert.equal(run(`state.dungeons[0].chest['my-crown-none-black']||0`),0,'担当がいないと作れない');
+  run(`state.people.push({id:'person-77',name:'ヴァルグ',race:'竜族',level:7,xp:0,injury:0,absence:0,wage:4});workshopAction('pick');workshopAction('assign','person-77');`);
+  assert.equal(run('state.craftHeadId'),'person-77');assert.equal(run('workshopView.pick'),false);assert.ok(run('headHTML().includes("竜の宝物庫")'));
+  assert.ok(run('typeof renderCompanyAdmin==="function"'));
   assert.ok(run('treasureTabHTML().includes("宝を")||treasureTabHTML().includes("作って")')&&run('forgeTabHTML().includes("ワナ")'));
   const eq=run('CompanyCore.bookSnap(state,monsterCost).equity');
   run(`workshopAction('shape','crown');workshopAction('soul','gold');workshopAction('color','gold');workshopAction('qty','3');workshopAction('make');`);
@@ -647,10 +652,11 @@ test('the workshop crafts treasure with souls and forges traps, both booked, and
   assert.ok(run('treasureTabHTML().includes("金色の金魂の冠")'),'作った宝の名前が出る');assert.ok(run('CompanyCore.chestText(state.dungeons[0].chest).includes("金色の金魂の冠3")'));
   run(`workshopAction('tab','forge');workshopAction('forge','trap');`);
   assert.equal(run('state.forge.trap'),1);assert.ok(run('state.books.pl.research')<0,'きたえるのは研究の費用');
-  run(`for(let m=0;m<4;m++){let g=0;const t=state.turn;while(state.turn===t&&g++<5){advanceMonth();if(state.eventOpen){resolveStoryEvent(0);state.eventOpen=false;}}finishSettlement();}`);
+  run(`for(let m=0;m<4;m++){let g=0;const t=state.turn;while(state.turn===t&&g++<5){advanceMonth();if(state.eventOpen){resolveStoryEvent(0);state.eventOpen=false;}}globalThis.wageSeen||=state.log.some(l=>String(l).includes('製作部の月給4魔貨'));finishSettlement();}`);
   assert.ok(run(`state.monthReport.length>=0`));
   assert.equal(run('validCompany(state)'),true);
   assert.ok(!run('state.books.pl.other'),'自作の宝の持ち出しも記帳される');
+  assert.equal(run('globalThis.wageSeen'),true,'担当の月給を払う');
   const saved=run('JSON.stringify(state)');assert.equal(run(`validCompany(JSON.parse(${JSON.stringify(saved)}))`),true);
   assert.ok(run(`simInput(state.dungeons[0],10,4,'x').items['${id}'].crafted`)||run(`!state.dungeons[0].chest['${id}']`));
   run('workshopAction("close")');assert.equal(run('workshopView'),null);

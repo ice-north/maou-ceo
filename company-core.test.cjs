@@ -294,6 +294,11 @@ test('workshop: crafted treasure is named and scaled by shape and soul, uses sou
   assert.ok(core.craftItem(core.craftId('staff','none','red')).heal>0);
   assert.ok(core.craftItem(core.craftId('crown','rainbow','gold')).lure>core.chestItems.relic.lure,'虹の魂の冠は秘宝より強い');
   s.material=100;s.soulLots.find(l=>l.id==='silver').count=1;
+  assert.equal(core.fillChest(s,d.id,id,1).ok,false,'製作部の担当がいない');
+  const oni={id:`person-${s.nextId++}`,name:'ガラン',race:'鬼族',level:3,xp:0,injury:0,absence:0,wage:2};s.people.push(oni);
+  assert.ok(core.assign(s,oni.id,null,'craft').ok);assert.equal(s.craftHeadId,oni.id);assert.deepEqual(core.assignment(s,oni.id),{dungeon:null,role:'craft'});
+  assert.equal(core.canCraft(s,'staff','none').ok,false,'鬼族は杖を作れない');assert.ok(core.canCraft(s,'staff','none').message.includes('死霊族'));
+  assert.equal(core.canCraft(s,'sword','gold').ok,false,'Lv3では金の魂はこめられない');assert.equal(core.craftWage(s),2);
   assert.equal(core.fillChest(s,d.id,id,2).ok,false,'魂が足りない');assert.equal(s.material,100);
   assert.ok(core.fillChest(s,d.id,id,1).ok);assert.equal(s.material,86);assert.equal(s.soulLots.find(l=>l.id==='silver').count,0);assert.equal(d.chest[id],1);
   assert.deepEqual(s.crafted,[id]);assert.equal(core.validChest(d.chest),true);assert.equal(core.valid(s),true);
@@ -301,16 +306,25 @@ test('workshop: crafted treasure is named and scaled by shape and soul, uses sou
   const taken=core.takeFromChest(d,99);assert.equal(taken[id],1);assert.equal(core.chestCost(taken),core.chestCost({...core.emptyChest(),coins:taken.coins,potion:taken.potion,sword:taken.sword,blade:taken.blade,relic:taken.relic})+21);
   assert.equal(core.validChest({...core.emptyChest(),'my-axe-none-red':1}),false);assert.equal(core.validChest({...core.emptyChest(),[id]:-1}),false);
   s.crafted.push('nope');assert.equal(core.valid(s),false);s.crafted.pop();
+  // 作るほど担当が育ち、魔力のLv上限で止まる。担当の掛け持ちはできない
+  oni.xp=35;s.lord.power=60;s.material=500;assert.ok(core.fillChest(s,d.id,core.craftId('crown','none','red'),2).levelUp);assert.equal(oni.level,4);
+  d.managerId=oni.id;assert.equal(core.valid(s),false);d.managerId=null;assert.equal(core.valid(s),true);
+  assert.ok(core.assign(s,oni.id,d.id,'manager').ok);assert.equal(s.craftHeadId,null,'店に移すと製作部は空く');assert.equal(core.canCraft(s,'ring','none').ok,false);
+  s.craftHeadId='person-999';assert.equal(core.valid(s),false);s.craftHeadId=null;
+  const followers=core.followers(s);assert.ok(core.assign(s,s.people[0].id,null,'craft').ok);assert.ok(core.followers(s)>=followers,'担当も配下に数える');
+  assert.equal(core.craftSkill('大スライム').shapes.join(),'ring');assert.equal(core.craftSkill('竜族').forge.length,3);
   // 宝箱に入った自作の宝を、冒険者が見つけて持ち帰る
   const a=core.roomArea(d),r=sim.run({rooms:core.roomsOf(d),cols:a.cols,rows:a.rows,comfort:core.roomComfort(d),visitors:60,level:4,monsterPower:5,bossPower:2,chest:{...core.emptyChest(),[id]:40},items:core.chestItemsFor({...core.emptyChest(),[id]:40}),seed:'craft'});
   assert.ok(r.taken[id]>0);
 });
 test('workshop: forging traps costs souls once per step, needs the trick unlocked, and makes traps nastier',()=>{
   const s=base(),d=add(s);delete s.unlocks.tricks;s.material=200;s.soulLots.find(l=>l.id==='normal').count=10;s.soulLots.find(l=>l.id==='silver').count=10;
+  const gob={id:`person-${s.nextId++}`,name:'ギル',race:'ゴブリン',level:2,xp:0,injury:0,absence:0,wage:1};s.people.push(gob);core.assign(s,gob.id,null,'craft');
   assert.equal(core.forgePart(s,'trap').ok,false,'ワナを知る前');s.unlocks.tricks=1;
+  assert.equal(core.forgePart(s,'pit').ok,false,'ゴブリンは落とし穴をきたえられない');assert.equal(s.material,200);
   assert.ok(core.forgePart(s,'trap').ok);assert.equal(s.material,180);assert.equal(s.soulLots.find(l=>l.id==='normal').count,7);
   assert.ok(core.forgePart(s,'trap').ok);assert.equal(s.forge.trap,2);assert.equal(core.forgePart(s,'trap').ok,false,'上限');assert.equal(core.forgeQuote(s,'trap'),null);
-  s.settlement={month:1};assert.equal(core.forgePart(s,'pit').ok,false);s.settlement=null;
+  s.settlement={month:1};assert.equal(core.forgePart(s,'trap').ok,false);s.settlement=null;
   assert.equal(core.validForge(s.forge),true);assert.equal(core.validForge({trap:3,pit:0,secret:0}),false);assert.equal(core.valid(s),true);
   for(const c of [at(1,9),at(2,9),at(3,9)])d.rooms[c]='trap';
   const hurt=f=>{const r=simRun(d,{visitors:300,seed:'forge',forge:f});return ev(r,'trap').length+ev(r,'fall').filter(a=>a.steps.some(x=>x.event==='fall'&&x.opponent==='trap')).length;};

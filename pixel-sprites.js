@@ -191,7 +191,7 @@
     ctx.save();ctx.imageSmoothingEnabled=false;ctx.translate(Math.round(x),Math.round(foot));if(flip)ctx.scale(-1,1);
     ctx.drawImage(c,-size/2,-size*31/32,size,size);ctx.restore();return true;
   }
-  // 自作の宝（工房）：形（ring・sword・staff・crown）、本体の色、こめた魂の宝石の色。向きはない1枚
+  // 自作の宝（製作部）：形（ring・sword・staff・crown）、本体の色、こめた魂の宝石の色。向きはない1枚
   const GEMS={none:"#7d7686",normal:"#8fb0c8",silver:"#dfe3ee",gold:"#e2b64a",rainbow:"#c27ad6"};
   function treasure(shape,metal,soul){
     const key=`treasure|${shape}|${metal}|${soul}`;if(memo.has(key))return memo.get(key);

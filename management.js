@@ -253,7 +253,7 @@ function renderDungeonDetail(d) {
       <p class="wide chestNow">いまの中身：<b>${CompanyCore.chestText(d.chest)}</b></p>
       <p class="wide choiceLabel">入れる物</p><div class="wide">${choiceGroupHTML('id="treasureChoice"', "宝箱に入れる物", CompanyCore.CHEST_IDS.map((id) => { const t = CompanyCore.chestItems[id]; return { value: id, html: `<b>${t.name}</b><small>素材${t.cost}</small>` }; }), d.orderDraft?.treasureChoice)}</div>
       <p id="treasureHint" class="wide hint"></p>
-      <label class="quantityLabel">何個？<input id="treasureQuantity" type="number" min="1" max="999" value="3" aria-label="宝数量"></label><div class="quantityPresets wide" aria-label="宝の数"><button data-quantity="treasureQuantity" data-count="1">１個</button><button data-quantity="treasureQuantity" data-count="3">３個</button><button data-quantity="treasureQuantity" data-count="5">５個</button><button data-quantity="treasureQuantity" data-count="available">作れるだけ</button></div><p id="treasureCostPreview" class="wide costPreview"></p><button class="wide" data-manage="treasure">作って宝箱に入れる</button>${workshopReady()?`<button class="wide quietAction" data-manage="workshop">工房で宝を自作する</button>`:""}
+      <label class="quantityLabel">何個？<input id="treasureQuantity" type="number" min="1" max="999" value="3" aria-label="宝数量"></label><div class="quantityPresets wide" aria-label="宝の数"><button data-quantity="treasureQuantity" data-count="1">１個</button><button data-quantity="treasureQuantity" data-count="3">３個</button><button data-quantity="treasureQuantity" data-count="5">５個</button><button data-quantity="treasureQuantity" data-count="available">作れるだけ</button></div><p id="treasureCostPreview" class="wide costPreview"></p><button class="wide" data-manage="treasure">作って宝箱に入れる</button>${workshopReady()?`<button class="wide quietAction" data-manage="workshop">製作部で宝を自作する</button>`:""}
       <p class="wide hint">いい宝ほど強い冒険者が来て、持ち帰られると口コミで評判が上がります。中身が地味だと、ものたりなく感じます。</p>
     </div>
     <div id="prepare-rumor" class="managementSection"><h3>３ 噂を流す（宣伝）</h3><p class="wide hint">認知度が高いほど冒険者が来ます。満足した冒険者の口コミでも上がり、営業しないと下がります。</p><button class="wide" data-manage="rumor" ${d.rumorMonth===state.turn||state.maka<CompanyCore.rumor.cost||d.awareness>=100?"disabled":""}>${d.rumorMonth===state.turn?"今月は噂を流しました":`噂を流す ${CompanyCore.rumor.cost}魔貨（認知度＋${CompanyCore.rumor.gain}）`}</button></div>
@@ -584,13 +584,16 @@ function advanceMonth() {
   const random = mulberry32(state.seed + state.turn * 7919);
   const booksBefore = CompanyCore.bookSnap(state, monsterCost), soulsBefore = CompanyCore.balanceSheet(state, monsterCost).souls;
   state.monthReport = state.dungeons.map((d) => operatingMonth(d, random));
+  // 製作部の担当の月給（会社全体の費用）
+  const craftPay = CompanyCore.craftWage(state);
+  if (craftPay) { const paid = Math.min(state.maka, craftPay); state.maka -= paid; state.debt += craftPay - paid; state.cumulativeProfit -= craftPay; }
   const activeBossIds=new Set(state.dungeons.map(d=>d.bossId));
   state.people.forEach(p=>{if(!activeBossIds.has(p.id)&&p.injury>0)p.injury--;});
   if(state.monthReport.reduce((n,d)=>n+d.profit,0)>0)state.stats.profitableMonths++;
   state.monthEffect=null;
   state.cumulativeProfit += state.monthReport.reduce((n, d) => n + d.profit, 0);
   state.mines.forEach((mine) => { state.material += mine.yield; mine.total += mine.yield; });
-  bookMonth(booksBefore, soulsBefore);
+  bookMonth(booksBefore, soulsBefore, craftPay);
   state.tutorial.operated ||= state.monthReport.some((d) => d.visitors > 0);
   syncSouls();
   const completed = state.turn;
@@ -600,7 +603,7 @@ function advanceMonth() {
   state.reportOpen = true;
   state.selected = null;
   playSound("bell");
-  addLog(`${completed}か月目のけっか：もうけ${state.monthReport.reduce((n, d) => n + d.profit, 0)}。`);
+  addLog(`${completed}か月目のけっか：もうけ${state.monthReport.reduce((n, d) => n + d.profit, 0) - craftPay}。${craftPay ? `（製作部の月給${craftPay}魔貨をふくむ）` : ""}`);
   render(); persistCompany();
 }
 
@@ -778,10 +781,10 @@ function booked(account, fn, capexTarget) {
   };
 }
 // 月の営業：魂の獲得・落とし物・素材の産出・魔物の消耗・宝の持ち出し・維持費・減価償却に分けて記帳。合わない分は「その他」
-function bookMonth(before, soulsBefore) {
+function bookMonth(before, soulsBefore, craftPay = 0) {
   const b = state.books, add = (k, v) => { if (v) b.pl[k] = (b.pl[k] || 0) + v; }, sum = (k) => state.monthReport.reduce((n, r) => n + (r[k] || 0), 0);
   const lines = { soulGain: CompanyCore.balanceSheet(state, monsterCost).souls - soulsBefore, drops: sum("drops"), mine: state.mines.reduce((n, m) => n + m.yield, 0),
-    monsterUse: -sum("monsterCost"), treasureUse: -sum("treasureCost"), upkeep: -sum("upkeep") };
+    monsterUse: -sum("monsterCost"), treasureUse: -sum("treasureCost"), upkeep: -sum("upkeep") - craftPay };
   const depreciation = CompanyCore.depreciate(state);   // 建物のねうちを減らし、減価償却費を記帳
   const after = CompanyCore.bookSnap(state, monsterCost);
   for (const [k, v] of Object.entries(lines)) add(k, v);
