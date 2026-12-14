@@ -555,15 +555,15 @@ function render() {
 
 function renderStatus() {
   const items = [
-    ["calendar", "いま", state.outcome ? "チャレンジ終了" : state.settlement ? `${state.settlement.month}か月目・月末` : `${state.turn}か月目`],
+    ["calendar", state.outcome ? "チャレンジ" : state.settlement ? "いま・月末の確認" : "いま", state.outcome ? "終わり" : state.settlement ? `${state.settlement.month}か月目` : `${state.turn}か月目`],
     ["coin", "お金（魔貨）", `${state.maka}`],
     ["material", "素材", `${state.material}`],
     ["monster", "手持ちの魔物", `${totalMonsterStock()}匹`],
-    ["crown", "称号・魔力", `${state.lord ? CompanyCore.ranks[state.lord.rank].name : "はぐれ魔族"}<small class="powerValue">魔力${state.lord?.power || 0}</small>`],
+    ["crown", `称号<small class="powerValue">魔力${state.lord?.power || 0}</small>`, `${state.lord ? CompanyCore.ranks[state.lord.rank].name : "はぐれ魔族"}`],
     ["soul", "魂のねうち", `${state.soulValue}`],
   ];
   els.statusGrid.innerHTML = items
-    .map(([icon, label, value]) => `<div class="status status-${icon}" title="${label}">${uiIcon(icon)}<label>${label}</label><strong>${value}</strong></div>`)
+    .map(([icon, label, value]) => `<div class="status status-${icon}" title="${label.replace(/<[^>]+>/g, " ")}">${uiIcon(icon)}<label>${label}</label><strong>${value}</strong></div>`)
     .join("");
 }
 

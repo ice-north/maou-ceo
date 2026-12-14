@@ -29,6 +29,9 @@
 .storyMode #experienceBody { height: 100%; }
 .storyStage { position: relative; width: 100%; height: 100%; overflow: hidden; }
 .storyStage .titleArt { position: absolute; inset: 0; width: 100%; height: 100%; }
+.storyBg, .storyBgArt { position: absolute; inset: 0; width: 100%; height: 100%; }
+.storyBgArt { object-fit: cover; }
+.storyBg[data-bg]:not([data-bg=""]) + .storyShade { background: linear-gradient(180deg, rgba(8, 4, 24, .1), rgba(8, 4, 24, .45)); }
 .storyActors { position: absolute; left: 0; right: 0; bottom: 0; height: 92%; pointer-events: none; }
 .storyActor { position: absolute; bottom: 0; height: 100%; width: min(588.8px, 560px); display: flex; align-items: flex-end; justify-content: center; }
 .storyActor.side-left { left: max(0px, calc(50% - 600px)); }

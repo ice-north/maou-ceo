@@ -22,7 +22,10 @@ const ART_FILES = new Set([
   "lord_normal", "lord_happy", "lord_determined", "lord_surprised", "lord_troubled",
   "secretary_normal", "secretary_smile", "secretary_explain", "secretary_worried", "secretary_surprised", "secretary_proud",
   "soul_merchant_normal", "bank_officer_normal", "hero_captain_normal", "regular_adventurer",
+  "bg_forest", "bg_cave", "bg_ruins", "bg_town", "bg_office",
 ].map((name) => `art/${name}.png`));
+// 会話の背景（台本の「背景：森」）。「夜」はタイトルと同じ夜の風景
+const BACKGROUNDS = { "森": "forest", "洞くつ": "cave", "廃墟": "ruins", "街": "town", "事務所": "office", "夜": "" };
 // 主人公は称号で姿が変わる（はぐれ魔族・ダンジョンの主 → 1、魔物の親分・魔将 → 2、魔王候補・魔王 → 3）
 function lordStage() { const rank = state.lord?.rank || 0; return rank >= 4 ? 3 : rank >= 2 ? 2 : 1; }
 function artCandidates(who, face) {
@@ -74,21 +77,28 @@ function parseStory(source, errors = STORY_ERRORS) {
     if (/^[＃#]/.test(line)) {
       const m = line.slice(1).trim().match(/^([A-Za-z]\w*)[\s　]*(.*)$/);
       if (!m) { errors.push(`${at}：＃のあとに場面の名前（英字）がありません`); current = null; return; }
-      const scene = { title: m[2].split("※")[0].trim(), lines: [] };
+      const scene = { title: m[2].split("※")[0].trim(), lines: [], bg: "" };
       if (scenes[m[1]]) errors.push(`${at}：場面「${m[1]}」が2回あります（あとの方は使いません）`); else scenes[m[1]] = scene;
       current = scene;
       return;
     }
     if (!current) { errors.push(`${at}：＃の行より前に せりふがあります`); return; }
+    const bg = line.match(/^背景[\s　]*[：:](.+)$/);
+    if (bg) {
+      const word = bg[1].trim();
+      if (!(word in BACKGROUNDS)) { errors.push(`${at}：背景「${word}」はありません（${Object.keys(BACKGROUNDS).join("・")}）`); return; }
+      current.bg = BACKGROUNDS[word];
+      return;
+    }
     const m = line.match(/^([^：:（(]+)(?:[（(]([^）)]*)[）)])?[：:](.+)$/);
     if (!m) { errors.push(`${at}：「名前：せりふ」の形になっていません`); return; }
     const name = m[1].trim(), faceWord = (m[2] || "ふつう").trim(), text = storyRuby(m[3].trim());
-    if (name === "ナレーション") { current.lines.push({ text }); return; }
+    if (name === "ナレーション") { current.lines.push({ text, bg: current.bg }); return; }
     const who = speakers[name];
     if (!who) { errors.push(`${at}：「${name}」という人はいません（${Object.keys(speakers).join("・")}・ナレーション）`); return; }
     const face = (FACE_WORDS[faceWord] || []).find((f) => CAST[who].faces.includes(f));
     if (!face) { errors.push(`${at}：${name}に「${faceWord}」の表情はありません`); return; }
-    current.lines.push({ who, face, text });
+    current.lines.push({ who, face, text, bg: current.bg });
   });
   return scenes;
 }
@@ -104,7 +114,7 @@ function storyLines(id) {
 const PROLOGUE_SCRIPT = storyLines("prologue");
 let prologueLine = 0;
 
-// 全画面の会話（はじまりの物語・物語の場面）。背景はタイトルと同じ夜の風景
+// 全画面の会話（はじまりの物語・物語の場面）。背景は台本の「背景：」（書かなければタイトルと同じ夜の風景）
 // act は押したときの属性：プロローグは data-experience、物語の場面は data-talk
 const PROLOGUE_ACT = { attr: "data-experience", next: "prologueNext", back: "prologueBack", done: "prologueDone", doneLabel: "ダンジョン経営をはじめる" };
 function storyStageHTML(script, index, act = PROLOGUE_ACT, chapter = "") {
@@ -118,7 +128,7 @@ function storyStageHTML(script, index, act = PROLOGUE_ACT, chapter = "") {
     return `<div class="storyActor side-${CAST[who].side} ${line.who === who ? "speaking" : "listening"}">${portraitHTML(who, face, "storyArt")}</div>`;
   }).join("");
   const end = index === total - 1;
-  return `<div class="storyStage">${titleSceneSVG()}<div class="storyShade"></div><div class="storyActors">${actors}</div>
+  return `<div class="storyStage">${storyBgHTML(line.bg)}<div class="storyShade"></div><div class="storyActors">${actors}</div>
     ${chapter ? `<p class="storyChapter">${chapter}</p>` : ""}
     <button class="storySkip" ${act.attr}="${act.done}">スキップ</button>
     <div class="storyBox ${speaker ? "" : "narration"}" ${act.attr}="${end ? act.done : act.next}">
@@ -127,6 +137,10 @@ function storyStageHTML(script, index, act = PROLOGUE_ACT, chapter = "") {
       <div class="storyNav"><span class="storyCount">${index + 1} / ${total}</span><button class="storyBack" ${index ? `${act.attr}="${act.back}"` : 'disabled aria-hidden="true"'}>もどる</button><button class="storyNext" ${act.attr}="${end ? act.done : act.next}">${end ? act.doneLabel : "つぎへ ▶"}</button></div>
     </div></div>`;
 }
+// 背景の絵（ないときや「夜」はタイトルと同じ夜の風景）
+function storyBgHTML(bg) {
+  return `<div class="storyBg" data-bg="${bg || ""}">${bg ? `<img class="storyBgArt" src="art/bg_${bg}.png" alt="" draggable="false" onerror="this.replaceWith(document.createRange().createContextualFragment(titleSceneSVG()))">` : titleSceneSVG()}</div>`;
+}
 // 会話を1つ進めるとき、背景と人物を作り直さず、絵と文字だけを差しかえる（画面がゆれないように）
 function showStage(container, html) {
   const now = container.querySelector(":scope > .storyStage");
@@ -134,6 +148,8 @@ function showStage(container, html) {
   const box = document.createElement("div");
   box.innerHTML = html;
   const next = box.querySelector(".storyStage");
+  const bgNow = now.querySelector(":scope > .storyBg"), bgNext = next.querySelector(":scope > .storyBg");
+  if (bgNow && bgNext && bgNow.dataset.bg !== bgNext.dataset.bg) bgNow.replaceWith(bgNext);
   ["storyChapter", "storySkip", "storyBox"].forEach((klass) => {
     const a = now.querySelector(`:scope > .${klass}`), b = next.querySelector(`:scope > .${klass}`);
     if (a && b) a.replaceWith(b); else if (a) a.remove(); else if (b) now.appendChild(b);

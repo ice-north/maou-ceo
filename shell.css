@@ -36,8 +36,8 @@ body {
   height: 101px;
   overflow: hidden;
   z-index: 20;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas: "brand status actions" "goal goal goal";
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "status actions" "goal goal";
   gap: 6px 10px;
   padding: 8px 10px;
   color: var(--ink);
@@ -46,10 +46,11 @@ body {
   border-radius: 8px;
   box-shadow: 0 4px 18px #0007, inset 0 0 0 1px #0006;
 }
-.brand { grid-area: brand; }
+/* ゲームの名前はタイトル画面に出すので、上の帯では状態の欄に場所をゆずる */
+.brand { display: none; }
 .brand b { color: var(--shell-gold); font-size: 16px; letter-spacing: .03em; }
 .brand span { color: var(--ink-soft); font-size: 12px; }
-.statusGrid { grid-area: status; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.statusGrid { grid-area: status; grid-template-columns: 1.15fr 1.1fr .9fr 1.05fr 1.45fr 1fr; gap: 6px; }
 .status {
   position: relative;
   display: grid;

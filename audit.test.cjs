@@ -40,9 +40,15 @@ test('the story script file parses without mistakes and covers every scene',()=>
   assert.equal(run(`STORY.firstGuests.title`),'第1話　はじめての成功');
   run(`globalThis.tmErr=[];globalThis.tmStory=parseStory('せりふ：まえ\\n＃demo　見出し　※メモ\\n※メモの行\\nミルカ（えがお）：謳歌《おうか》する\\nヴェル：やあ\\nナレーション：夜だ\\nだれか：こんにちは\\nミルカ（ねむい）：ふあ\\nまちがい\\n＃demo\\n',tmErr);`);
   assert.equal(run('tmStory.demo.title'),'見出し');
-  assert.deepEqual(JSON.parse(run('JSON.stringify(tmStory.demo.lines)')),[{who:'secretary',face:'smile',text:'<ruby>謳歌<rt>おうか</rt></ruby>する'},{who:'lord',face:'normal',text:'やあ'},{text:'夜だ'}]);
+  assert.deepEqual(JSON.parse(run('JSON.stringify(tmStory.demo.lines)')),[{who:'secretary',face:'smile',text:'<ruby>謳歌<rt>おうか</rt></ruby>する',bg:''},{who:'lord',face:'normal',text:'やあ',bg:''},{text:'夜だ',bg:''}]);
   const errs=run('tmErr.slice()');assert.equal(errs.length,5);
   assert.ok(errs[0].startsWith('台本 1行目')&&errs.some(e=>e.includes('7行目')&&e.includes('だれか'))&&errs.some(e=>e.includes('ねむい'))&&errs.some(e=>e.includes('9行目'))&&errs.some(e=>e.includes('2回')));
+  // 背景：森 から先の行は森の背景。ない背景はまちがい
+  run(`globalThis.tbErr=[];globalThis.tbStory=parseStory('＃b　見出し\\nナレーション：夜\\n背景：森\\nヴェル：森だ\\n背景：うみ\\n背景：夜\\nナレーション：もどった\\n',tbErr);`);
+  assert.equal(run('tbStory.b.lines.map(l=>l.bg||"night").join()'),'night,forest,night');
+  assert.ok(run('tbErr.length===1&&tbErr[0].includes("うみ")'));
+  assert.equal(run('STORY.prologue.lines[0].bg'),'forest','ヴェルとミルカが出会うのは森');
+  assert.ok(run(`storyStageHTML(PROLOGUE_SCRIPT,0).includes('art/bg_forest.png')&&ART_FILES.has('art/bg_forest.png')`));
   assert.equal(run('STORY_ERRORS.length'),0,'a sample parse does not touch the real error list');
 });
 test('invalid save leaves live state untouched',()=>{
