@@ -110,6 +110,7 @@ function drawPatrol(ctx,s){
         if(!r.up)ctx.fillRect(X,Y,r.w,pad);if(!r.down)ctx.fillRect(X,Y+r.h-pad,r.w,pad);if(!r.left)ctx.fillRect(X,Y,pad,r.h);if(!r.right)ctx.fillRect(X+r.w-pad,Y,pad,r.h);
         ctx.fillRect(X,Y,pad,pad);ctx.fillRect(X+r.w-pad,Y,pad,pad);ctx.fillRect(X,Y+r.h-pad,pad,pad);ctx.fillRect(X+r.w-pad,Y+r.h-pad,pad,pad);ctx.restore();}
       // 壁に面したふちの盛り土（中を作る画面と同じ）
+      if(room.kind!=="secret"&&typeof drawWallFace==="function")drawWallFace(ctx,plan.kind,r.x,r.y,r.w,r,room.kind==="path"||room.kind==="sign",null,room.dark);
       if(room.kind!=="secret"&&typeof drawEarthBank==="function")drawEarthBank(ctx,plan.kind,r.x,r.y,r.w,r,room.kind==="path"||room.kind==="sign");
       const sp=room.kind!=="treasure"&&sprites[room.kind]&&artImage(sprites[room.kind]);if(sp)ctx.drawImage(sp,r.x,r.y,r.w,r.h);
       if(room.dark){ctx.fillStyle="rgba(8,10,20,.5)";ctx.fillRect(r.x,r.y,r.w,r.h);}

@@ -444,6 +444,57 @@ function drawEarthBank(ctx, kind, x, y, z, open, narrow) {
   ctx.restore();
 }
 
+// 壁の正面（ななめ上から見たときに見える、床のすぐ上の立ち上がり）。床のマスの上が壁のときだけ、上のマスに向かって描く。
+// 洞くつは岩の地層、塔はれんが、廃墟はくずれたれんが。上のふちは明るく、下ほど暗い
+const WALL_FACE = {
+  cave: { face: "#4a3c30", line: "#2a2018", rim: "#8a7458", fleck: "#6e5c48" },
+  ruin: { face: "#4e4840", line: "#26221e", rim: "#958a78", fleck: "#6a6258" },
+  tower: { face: "#4a4458", line: "#221e2c", rim: "#8e86a2", fleck: "#5e5870" },
+};
+function drawWallFace(ctx, kind, x, y, z, open, narrow, wallArt, dim) {
+  if (open.up) return;
+  const c = WALL_FACE[kind] || WALL_FACE.cave, pad = narrow ? Math.max(1, z * 0.22) : 0, h = z * 0.5;
+  const x0 = x + (open.left ? 0 : pad), x1 = x + z - (open.right ? 0 : pad), bottom = y + pad, top = bottom - h, w = x1 - x0;
+  if (w <= 0) return;
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x0, top, w, h); ctx.clip();
+  ctx.fillStyle = wallArt || c.face; ctx.fillRect(x0, top, w, h);
+  ctx.fillStyle = c.face; ctx.globalAlpha = wallArt ? 0.72 : 1; ctx.fillRect(x0, top, w, h); ctx.globalAlpha = 1;
+  const lw = Math.max(1, z / 24), gx = x / z, gy = y / z;
+  if (kind === "cave") {
+    // でこぼこの地層のすじと、明るい石つぶ
+    ctx.strokeStyle = c.line; ctx.lineWidth = lw;
+    for (const [k, ph] of [[0.38, 0], [0.7, 3.1]]) { ctx.beginPath(); for (let t = 0; t <= 6; t++) { const px = x0 + w * t / 6, py = top + h * k + h * 0.08 * bankNoise((px / z) * 1.7 + ph + gy * 5); t ? ctx.lineTo(px, py) : ctx.moveTo(px, py); } ctx.stroke(); }
+    ctx.fillStyle = c.fleck; for (let k = 0; k < 3; k++) { const u = (bankNoise(gx * 3.1 + k * 1.7 + gy) + 1) / 2, v = (bankNoise(gx * 2.3 + k * 2.9 + gy * 1.3) + 1) / 2; ctx.fillRect(x0 + w * u, top + h * (0.2 + 0.6 * v), lw * 2, lw * 1.5); }
+  } else {
+    // れんが：3段、1段ごとに半分ずらす。廃墟はところどころ欠けている
+    const rows = 3, bh = h / rows, bw = z / 2;
+    ctx.fillStyle = c.line;
+    for (let r = 1; r < rows; r++) ctx.fillRect(x0, top + r * bh - lw / 2, w, lw);
+    for (let r = 0; r < rows; r++) {
+      const off = (r % 2) * bw / 2 + (Math.round(gy) % 2) * bw / 4;
+      for (let bx = x - bw + off; bx < x + z; bx += bw) {
+        ctx.fillStyle = c.line; ctx.fillRect(bx, top + r * bh, lw, bh);
+        ctx.fillStyle = c.rim; ctx.globalAlpha = 0.28; ctx.fillRect(bx + lw, top + r * bh + lw / 2, bw - lw, lw); ctx.globalAlpha = 1;
+        if (kind === "ruin" && bankNoise(bx / z * 4.7 + r * 2.3 + gy * 3.3) > 0.62) { ctx.fillStyle = c.line; ctx.globalAlpha = 0.85; ctx.fillRect(bx + bw * 0.2, top + r * bh + bh * 0.25, bw * 0.55, bh * 0.6); ctx.globalAlpha = 1; }
+      }
+    }
+  }
+  // 上ほど明るく、下ほど暗く（床ぎわのかげ）
+  const grad = ctx.createLinearGradient(0, top, 0, bottom);
+  grad.addColorStop(0, "rgba(255,236,200,.10)"); grad.addColorStop(0.55, "rgba(0,0,0,0)"); grad.addColorStop(1, "rgba(0,0,0,.5)");
+  ctx.fillStyle = grad; ctx.fillRect(x0, top, w, h);
+  // 上のふち（壁の上面との角）は明るい線
+  ctx.fillStyle = c.rim; ctx.fillRect(x0, top, w, Math.max(1, lw * 1.4));
+  ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillRect(x0, top + Math.max(1, lw * 1.4), w, lw * 0.8);
+  // 正面がとぎれる所（となりが壁、またはとなりの上が開いている）は、角のかげ
+  const endW = Math.max(1, z * 0.08);
+  if (!(open.left && !open.ul)) { ctx.fillStyle = "rgba(0,0,0,.4)"; ctx.fillRect(x0, top, endW, h); }
+  if (!(open.right && !open.ur)) { ctx.fillStyle = "rgba(0,0,0,.4)"; ctx.fillRect(x1 - endW, top, endW, h); }
+  if (dim) { ctx.fillStyle = "rgba(6,6,16,.42)"; ctx.fillRect(x0, top, w, h); }   // 明かりのとどかない所は暗く
+  ctx.restore();
+}
+
 function drawRoomGlyph(ctx, part, x, y, z) {
   const sprite = ROOM_SPRITES[part] && artImage(ROOM_SPRITES[part]);
   if (sprite) { ctx.drawImage(sprite, x, y, z, z); return; }
@@ -521,7 +572,8 @@ function drawRoomsCanvas() {
       if (col === N - 1 || !CompanyCore.walkable(g[i + 1])) ctx.fillRect(x + z - pad, y, pad, z);
       ctx.fillRect(x, y, pad, pad); ctx.fillRect(x + z - pad, y, pad, pad); ctx.fillRect(x, y + z - pad, pad, pad); ctx.fillRect(x + z - pad, y + z - pad, pad, pad);
     }
-    // 絵のときは、壁に面したふちに盛り土（掘った所が一段低く見える）
+    // 絵のときは、上が壁なら壁の正面を立て、壁に面したふちに盛り土（掘った所が一段低く見える）
+    if (art.floor && part !== "secret" && part !== "tunnel") drawWallFace(ctx, d.kind, x, y, z, roomsOpenAround(g, i), part === "path" || part === "sign", art.wall, part !== "entrance" && !comfort.lit[i]);
     if (art.floor && part !== "secret" && part !== "tunnel") drawEarthBank(ctx, d.kind, x, y, z, roomsOpenAround(g, i), part === "path" || part === "sign");
     if (part === "tunnel") {
       // 魔物の抜け道：岩の中の細い紫のすじ（冒険者には壁）

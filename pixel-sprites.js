@@ -2,7 +2,7 @@
   "use strict";
   // ファミコン風のちびキャラ（32×32ドット）。絵のファイルは使わず、ドットの方眼に形を置いて作る（DOMなし）。
   //   冒険者（宝さがし・腕だめし・探検ずき）と人の形の魔物・ボスは 下・上・横（左は横を左右反転）の3方向×歩く2コマ。
-  //   スライム・コウモリ・ヘビなどは向きのない2コマ。最後にふちどり（黒）と、右下のかげを自動でつける。
+  //   スライム・コウモリ・ヘビなどは向きのない2コマ。最後に finish が光とかげ・ふちどりを自動でつける。
   // 1枚 = {w:32,h:32,px:[色の文字列 or null]}。描くのは draw（ブラウザーだけ。ドットがぼけないように拡大する）。
   const S=32,OUT="#1a1220",EYE="#1a1220",WHITE="#f8f8f0";
   const blank=()=>({w:S,h:S,px:new Array(S*S).fill(null)});
@@ -11,12 +11,30 @@
   const oval=(b,cx,cy,rx,ry,c,clip=S)=>{for(let y=0;y<S&&y<=clip;y++)for(let x=0;x<S;x++){const dx=(x+0.5-cx)/rx,dy=(y+0.5-cy)/ry;if(dx*dx+dy*dy<=1)set(b,x,y,c);}};
   const tri=(b,ax,ay,bx,by,cx,cy,c)=>{const s=(px,py,qx,qy,rx,ry)=>(px-rx)*(qy-ry)-(qx-rx)*(py-ry);for(let y=0;y<S;y++)for(let x=0;x<S;x++){const px=x+0.5,py=y+0.5,d1=s(px,py,ax,ay,bx,by),d2=s(px,py,bx,by,cx,cy),d3=s(px,py,cx,cy,ax,ay);if(!((d1<0||d2<0||d3<0)&&(d1>0||d2>0||d3>0)))set(b,x,y,c);}};
   const shade=(hex,k)=>{const n=parseInt(hex.slice(1),16),f=v=>Math.max(0,Math.min(255,Math.round(v*k)));return"#"+[(n>>16)&255,(n>>8)&255,n&255].map(f).map(v=>v.toString(16).padStart(2,"0")).join("");};
-  // 仕上げ：右と下がふちになるドットを少し暗く（立体感）、まわりを黒でふちどる
+  const mix=(hex,to,k)=>{const a=parseInt(hex.slice(1),16),b=parseInt(to.slice(1),16),f=(sh)=>Math.round(((a>>sh)&255)*(1-k)+((b>>sh)&255)*k);return"#"+[16,8,0].map(f).map(v=>v.toString(16).padStart(2,"0")).join("");};
+  // 仕上げ（左上から光が当たる）：
+  //   色のまとまりごとに、左上のふちを明るく・右下のふちを暗く、その内がわにもう1段うすいかげ（丸みが出る）。
+  //   ふちどりは、左上がわはとなりの色を暗くした色（やわらかい）、右下がわは黒に近い色（しまって見える）
   function finish(b){
     const p=b.px,at=(x,y)=>x>=0&&y>=0&&x<S&&y<S?p[y*S+x]:null,next=p.slice();
-    for(let y=0;y<S;y++)for(let x=0;x<S;x++){const c=p[y*S+x];if(!c||c===EYE||c===WHITE)continue;if(!at(x+1,y)||!at(x,y+1))next[y*S+x]=shade(c,0.72);}
+    // 目・ほお・小さなかざり（少ないドットの色）のまわりにはかげをつけない（顔がよごれて見えないように）
+    const count=new Map();for(const c of p)if(c)count.set(c,(count.get(c)||0)+1);
+    const tiny=(c)=>c===EYE||c===WHITE||(count.get(c)||0)<8;
+    for(let y=0;y<S;y++)for(let x=0;x<S;x++){
+      const c=p[y*S+x];if(!c||tiny(c))continue;
+      const same=(dx,dy)=>{const n=at(x+dx,y+dy);return n===c||(n&&tiny(n));},empty=(dx,dy)=>!at(x+dx,y+dy);
+      if(!same(1,0)||!same(0,1))next[y*S+x]=mix(shade(c,0.7),"#2a1838",0.18);       // 右下のふち：暗く、少し紫がかったかげ
+      else if(!same(-1,0)||!same(0,-1))next[y*S+x]=mix(c,"#fff6dc",0.24);            // 左上のふち：明るく
+      else if(empty(2,0)||empty(0,2))next[y*S+x]=shade(c,0.87);                       // 外がわのふちの内がわに、もう1段（丸み）
+    }
     const out=next.slice();
-    for(let y=0;y<S;y++)for(let x=0;x<S;x++)if(!next[y*S+x]&&(at(x-1,y)||at(x+1,y)||at(x,y-1)||at(x,y+1)))out[y*S+x]=OUT;
+    for(let y=0;y<S;y++)for(let x=0;x<S;x++){
+      if(next[y*S+x])continue;
+      const right=at(x+1,y),down=at(x,y+1),left=at(x-1,y),up=at(x,y-1);
+      if(!(right||down||left||up))continue;
+      // 形の右下がわ（左か上に色がある）は濃いふち。左上がわは、となりの色を暗くした色
+      out[y*S+x]=left||up?OUT:mix(shade(right||down,0.42),OUT,0.35);
+    }
     b.px=out;return b;
   }
 
