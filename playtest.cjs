@@ -102,6 +102,8 @@ const assert = require('node:assert/strict');
     const reports=[];
     for(let month=1;month<=12;month++){
       if(month>1){
+        // パーツはだんだんふえる。5か月目には たいまつ・魔物の巣・回復の泉が使えるので、プレイヤーのように最初のダンジョンを作り直す
+        if(month===5&&await ev('state.material>=CompanyCore.TEMPLATE_COST&&state.dungeons[0].kind!=="ruin"')){assert.equal(await ev('["light","monsters","comfort"].every(k=>state.unlocks[k])'),true);await ev(id=>{state.selected={type:'dungeon',id};render();},await ev('state.dungeons[0].id'));await click('[data-manage="rooms"]');await digTemplate();assert.ok(await ev('state.dungeons[0].rooms.includes("torch")'));await click('#closeDetailBtn');}
         if(month===9){
           // 9か月目は研究・広げる・移転・工場をまとめて試すので、先に魂を売ってお金と素材をそろえる
           await sellAll();if(await ev('!document.getElementById("companyModal").hidden'))await click('#closeCompanyModal');await topUp(120);
