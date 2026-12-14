@@ -440,3 +440,7 @@ html, body, * { scrollbar-width: none; }
 .issueCard span { display: grid; gap: 2px; }
 .issueCard b { font-size: 13px; }
 .issueCard small { font-size: 12px; color: #cdbfe0; }
+/* ライバルのねぐら：赤黒くくすませた洞くつ */
+.rivalLair { pointer-events: none; }
+.rivalLair image { filter: sepia(.6) hue-rotate(-35deg) saturate(1.6) brightness(.72); }
+.rivalLair text { fill: #f0b0a0; font-size: 20px; letter-spacing: .08em; font-weight: 700; text-anchor: middle; paint-order: stroke; stroke: rgba(30, 10, 12, .9); stroke-width: 4px; }

@@ -562,6 +562,20 @@ test('trial run finds issues: where people turned back, fell, or never came',()=
   assert.equal(fake.find(i=>i.kind==='unseen').cell,11,'the farthest unvisited cell');
   assert.equal(run(`DungeonSim.issues({adventurers:[],counts:{defeated:0}},fr).length`),0);
 });
+test('rank-ups are full-screen scenes (one per title), and the 魔王 ending still plays after the challenge ends; Zolga appears in the story first',()=>{
+  run(`reset();state.dungeons=[fixture('rk1')];prepareCompany();state.introSeen=true;state.talksSeen=['build','built','rooms','open'];state.lord.rank=2;state.lord.celebrated=0;`);
+  assert.equal(run('pendingTalk()?.id'),'rankLord');assert.equal(run('pendingTalk().scene'),true);
+  assert.ok(run(`pendingTalk().lines.some(l=>l.text.includes('ダンジョンの主'))&&pendingTalk().lines.some(l=>l.text.includes('つぎの称号'))`));
+  run(`{const t=pendingTalk();state.talksSeen.push(t.id);t.after(state);}`);assert.equal(run('state.lord.celebrated'),1);assert.equal(run('pendingTalk()?.id'),'rankBoss');
+  run(`{const t=pendingTalk();state.talksSeen.push(t.id);t.after(state);}`);assert.equal(run('state.lord.celebrated'),2);assert.notEqual(run('pendingTalk()?.id||""').slice(0,4),'rank');
+  run(`state.lord.rank=5;state.outcome='目標達成！';`);assert.equal(run('pendingTalk()?.id'),'rankGeneral','the ending plays after the challenge ends');
+  run(`state.talksSeen.push('rankGeneral','rankHeir');state.lord.celebrated=4;`);assert.equal(run('pendingTalk()?.id'),'rankMaou');assert.ok(run(`pendingTalk().lines.some(l=>l.text.includes('生きて帰り'))`));
+  run(`state.talksSeen.push('rankMaou');state.lord.celebrated=5;`);assert.equal(run('pendingTalk()'),null,'nothing else after the end');
+  assert.equal(run('RANK_TALKS.every(id=>STORY[id]&&STORY[id].lines.length>3)'),true);assert.equal(run('STORY_ERRORS.length'),0);
+  run(`reset();state.dungeons=[fixture('rv1')];state.dungeons[0].opened=true;prepareCompany();state.introSeen=true;state.turn=3;state.talksSeen=TALKS.map(t=>t.id).filter(id=>!id.startsWith('rival')&&!id.startsWith('rank'));state.lord.celebrated=state.lord.rank;`);
+  assert.equal(run('rivalKnown()'),false);assert.equal(run('pendingTalk()?.id'),'rivalAppear');run(`state.talksSeen.push('rivalAppear');`);assert.equal(run('rivalKnown()'),true);
+  assert.ok(run('validCompany(state)'));
+});
 test('Milka hands over candles after the first guests, then parts open one step a month',()=>{
   run(`reset();state.unlocks={start:1};state.dungeons=[fixture('ul1')];prepareCompany();state.introSeen=true;state.talksSeen=['build','built','rooms','open'];state.turn=2;state.dungeons[0].opened=true;state.dungeons[0].last.visitors=4;`);
   assert.equal(run('pendingTalk()?.id'),'firstGuests');

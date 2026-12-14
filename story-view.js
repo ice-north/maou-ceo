@@ -230,7 +230,15 @@ function prologueHTML() {
 
 // チュートリアルの会話。上から順に、条件がそろって まだ見ていないものを1つ出す（見たら state.talksSeen に残す）
 function readyToOpen(d) { return !d.opened && typeof openChecklist === "function" && openChecklist(d).every((c) => c.ok); }
+// 称号が上がったときの全画面の場面（称号1〜5）。見終えると称号アップを祝ったことにする（state.lord.celebrated）
+const RANK_TALKS = ["rankLord", "rankBoss", "rankGeneral", "rankHeir", "rankMaou"];
+function rankNoteLines(n) {
+  const rank = CompanyCore.ranks[n], next = CompanyCore.ranks[n + 1];
+  if (!next) return [{ text: `来た冒険者${state.stats.visitors}人のうち、${state.stats.escaped}人が生きて帰り、${state.stats.souls}人の魂があなたの力になった。` }, { text: `魔力${state.lord.power}・配下${CompanyCore.followers(state)}。経営はこのまま続けられます。` }];
+  return [{ text: `称号「${rank.name}」になった。${rank.bonus}。` }, { text: `つぎの称号「${next.name}」：魔力${next.power}・配下${next.followers}（いま 魔力${state.lord.power}・配下${CompanyCore.followers(state)}）` }];
+}
 const TALKS = [
+  ...RANK_TALKS.map((id, i) => ({ id, scene: true, rank: i + 1, settlement: true, sound: "fanfare", when: (s) => s.lord.rank >= i + 1 && s.lord.celebrated < i + 1, after: (s) => { s.lord.celebrated = Math.max(s.lord.celebrated, i + 1); }, get lines() { return [...storyLines(id), ...rankNoteLines(i + 1)]; } })),
   { id: "build", when: (s) => !s.dungeons.length, get lines() { return storyLines("build"); } },
   { id: "built", when: (s) => s.dungeons.length > 0, get lines() { return storyLines("built"); } },
   { id: "rooms", when: (s) => s.dungeons.some((d) => CompanyCore.roomStats(d).ok), get lines() { return storyLines("rooms"); } },
@@ -256,18 +264,22 @@ const TALKS = [
   { id: "tricks", unlock: "tricks", when: (s) => CompanyCore.stepReady(s, "comfort"), get lines() { return storyLines("tricks"); } },
   { id: "financeDept", when: (s) => s.talksSeen.includes("tricks") && s.talksSeen.includes("merchant"), get lines() { return storyLines("financeDept"); } },
   { id: "intelDept", when: (s) => s.talksSeen.includes("raid") || (s.talksSeen.includes("financeDept") && s.turn >= 8), get lines() { return storyLines("intelDept"); } },
+  // ライバルの魔王候補「ゾルガ」（第2話）：明かりのあと、3か月目から。パーツの案内が先
+  { id: "rivalAppear", scene: true, when: (s) => s.talksSeen.includes("candle") && s.turn >= 3 && s.dungeons.some((d) => d.opened), get lines() { return storyLines("rivalAppear"); } },
+  { id: "rivalPass", scene: true, when: (s) => s.talksSeen.includes("rivalAppear") && s.lord.rank > CompanyCore.rival(s).rank, get lines() { return storyLines("rivalPass"); } },
 ];
 let talkLine = 0;
 function pendingTalk() {
-  if (!state.introSeen || state.outcome) return null;
-  return TALKS.find((t) => !state.talksSeen.includes(t.id) && t.when(state)) || null;
+  if (!state.introSeen) return null;
+  // チャレンジが終わったあとも、称号の場面（エンディング）だけは出す
+  return TALKS.find((t) => !state.talksSeen.includes(t.id) && (!state.outcome || t.rank) && t.when(state)) || null;
 }
 // 月末の結果を見ているあいだも出してよい会話（両替商）
 function settlementTalk() {
-  if (typeof document === "undefined" || !state.settlement || !state.introSeen || state.outcome) return null;
+  if (typeof document === "undefined" || !state.settlement || !state.introSeen) return null;
   if (typeof titleOpen !== "undefined" && titleOpen) return null;
   if (["experienceModal", "companyAdmin", "roomsModal", "patrolModal"].some((id) => { const el = document.getElementById(id); return el && !el.hidden; })) return null;
-  return TALKS.find((t) => t.settlement && !state.talksSeen.includes(t.id) && t.when(state)) || null;
+  return TALKS.find((t) => t.settlement && !state.talksSeen.includes(t.id) && (!state.outcome || t.rank) && t.when(state)) || null;
 }
 function currentTalk() { return talkBlocked() ? settlementTalk() : pendingTalk(); }
 function talkBlocked() {
@@ -295,7 +307,7 @@ function renderTalk() {
       talkLine++; renderTalk();
     });
   }
-  if (layer.dataset.talk !== talk.id) { layer.dataset.talk = talk.id; talkLine = 0; }
+  if (layer.dataset.talk !== talk.id) { layer.dataset.talk = talk.id; talkLine = 0; if (talk.sound) playSound(talk.sound); }
   // 同じ行を出しているあいだは作り直さない（ほかの画面の更新で、文字のフェードがやり直しにならないように）
   const shown = `${talk.id}:${talkLine}`;
   if (!layer.hidden && layer.dataset.shown === shown && layer.firstElementChild) return;

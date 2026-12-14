@@ -363,4 +363,13 @@ test('saved footsteps accept a dark dungeon and handmade treasure (otherwise the
   const id=core.craftId('ring','gold','red');assert.ok(id);const items=core.chestItemsFor({...core.emptyChest(),[id]:40});const r=simRun(d,{chest:{...core.emptyChest(),[id]:40},items});const w=sim.sample(r);
   assert.ok(r.adventurers.some(a=>a.loot===id));assert.equal(sim.validWalk(w),true);assert.equal(sim.validWalk([{...w[0],loot:'<b>'}]),false);
 });
+test('rival Zolga: power grows with the month from the seed only, lairs sit by towns, and satisfaction decides who gets the adventurers',()=>{
+  const s=base();s.map={cities:[{id:'c1',name:'A',x:120,y:110},{id:'c2',name:'B',x:1500,y:900},{id:'c3',name:'C',x:2000,y:300},{id:'c4',name:'D',x:600,y:1200},{id:'c5',name:'E',x:900,y:500}]};
+  s.turn=1;assert.equal(core.rival(s).power,0);assert.equal(core.rival(s).lairs.length,1);
+  s.turn=12;const r12=core.rival(s);s.turn=24;const r24=core.rival(s);assert.ok(r24.power>r12.power&&r12.power>0);assert.ok(r24.rank>=r12.rank);assert.ok(r24.rank<5,'Zolga never reaches 魔王 inside the longest challenge');
+  assert.deepEqual(core.rival(s),r24,'derived, not random');assert.ok(r24.lairs.length<=4&&r24.lairs.length===Math.min(4,1+r24.rank));
+  const d={x:5000,y:5000,last:{visitors:10,satisfaction:90}};assert.equal(core.rivalFactor(s,d),1,'far away: no effect');
+  const lair=r24.lairs[0];const near={x:lair.x+10,y:lair.y,last:{visitors:10,satisfaction:99}};assert.equal(core.rivalFactor(s,near),core.RIVAL.win);
+  near.last.satisfaction=10;assert.equal(core.rivalFactor(s,near),core.RIVAL.lose);near.last={visitors:0};assert.equal(core.rivalFactor(s,near),core.RIVAL.fresh);assert.equal(core.rivalLair(s,near).id,lair.id);
+});
 console.log(JSON.stringify({passed:completed.length,checks:completed},null,2));

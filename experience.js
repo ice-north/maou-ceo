@@ -390,7 +390,7 @@ function renderExperience() {
   root.classList.remove("titleMode");
   const intro=!state.introSeen;
   const event=!intro&&state.eventOpen?pendingStoryEvent():null;
-  const rankUp=!intro&&!event&&state.lord&&state.lord.rank>state.lord.celebrated;
+  const rankUp=!intro&&!event&&state.lord&&state.lord.rank>state.lord.celebrated&&!(typeof RANK_TALKS!=="undefined"&&RANK_TALKS.every(id=>typeof STORY!=="undefined"&&STORY[id]));// 称号アップはふつう全画面の場面（RANK_TALKS）で祝う。台本がないときだけ小窓
   root.hidden=!intro&&!event&&!rankUp&&!state.scoreOpen;
   if(intro){document.getElementById("experienceTitle").textContent="はじまりの物語";showStage(document.getElementById("experienceBody"),prologueHTML());return;}
   if(rankUp){if(root.dataset.shownRank!==String(state.lord.rank)){root.dataset.shownRank=String(state.lord.rank);playSound("fanfare");}document.getElementById("experienceTitle").textContent=state.lord.rank===CompanyCore.ranks.length-1?"魔王誕生！":"称号アップ！";document.getElementById("experienceBody").innerHTML=rankUpHTML();return;}

@@ -654,6 +654,7 @@ function renderFacilities(layer) {
     ...state.map.ruins.filter((r) => !state.dungeons.some((d) => d.ruinId === r.id)).map((r) => ({ y: r.y, el: () => renderRuin(r) })),
     ...state.mines.map((m) => ({ y: m.y, el: () => renderMine(m) })),
     ...state.dungeons.map((d) => ({ y: d.y, el: () => renderDungeon(d) })),
+    ...rivalLairSpots().map((l) => ({ y: l.y, el: () => renderRivalLair(l) })),
   ];
   items.sort((a, b) => a.y - b.y).forEach((item) => layer.appendChild(item.el()));
 }
@@ -1181,6 +1182,24 @@ function renderDungeon(dungeon) {
   else if (dungeon.kind === "ruin") g.appendChild(svgEl("path", { class: "cave ruinBody", d: ruinPath(x, y) }));
   else g.appendChild(svgEl("path", { class: "cave", d: `M${x - 25} ${y + 17} Q${x} ${y - 30} ${x + 25} ${y + 17} Z` }));
   g.appendChild(svgEl("path", { class: "caveMouth", d: dungeon.kind === "cave" ? `M${x - 12} ${y + 17} Q${x} ${y - 5} ${x + 12} ${y + 17} Z` : `M${x - 6} ${y + 17} L${x - 6} ${y + 4} Q${x} ${y - 3} ${x + 6} ${y + 4} L${x + 6} ${y + 17} Z` }));
+  return g;
+}
+// ライバル「ゾルガ」のねぐら：街のそばの陸に、赤黒い洞くつで描く（物語でミルカが知らせてから。押せない）
+const RIVAL_OFFSETS = [[70, 46], [-70, 46], [70, -40], [-70, -40], [0, 70], [0, -66], [100, 0], [-100, 0]];
+function rivalLairSpots() {
+  if (typeof rivalKnown !== "function" || !rivalKnown()) return [];
+  const spots = [];
+  for (const l of CompanyCore.rival(state).lairs) {
+    const spot = RIVAL_OFFSETS.map(([dx, dy]) => ({ x: l.x + dx, y: l.y + dy })).find((p) => p.x > 20 && p.y > 20 && p.x < WORLD_W - 20 && p.y < WORLD_H - 20 && isLand(p) && ![...state.dungeons, ...spots].some((d) => Math.hypot(d.x - p.x, d.y - p.y) < 90));
+    if (spot) spots.push({ ...l, x: spot.x, y: spot.y });
+  }
+  return spots;
+}
+function renderRivalLair(lair) {
+  const g = svgEl("g", { class: "rivalLair" }), ground = screenY(lair.y);
+  if (MAP_ART.has("map_cave")) g.appendChild(mapSprite("map_cave", lair.x, ground + 5, 60));
+  else g.appendChild(svgEl("path", { class: "cave", d: `M${lair.x - 22} ${ground} Q${lair.x} ${ground - 40} ${lair.x + 22} ${ground} Z` }));
+  const t = svgEl("text", { x: lair.x, y: ground - 50 }); t.textContent = CompanyCore.RIVAL.name; g.appendChild(t);
   return g;
 }
 // まだ使っていない廃墟（灰色）。建設で「廃墟を使う」をえらぶと、ここを直してダンジョンにできる

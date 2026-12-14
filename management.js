@@ -237,6 +237,7 @@ function renderDungeonDetail(d) {
       ["ここにいる魔物", `${totalGarrison(d)} / ${dungeonCapacity(d)}匹`], ["宝箱の中身", `${CompanyCore.chestCount(d)}個`], ["人気・認知度", `★${d.rating.toFixed(1)} ・ ${d.awareness}`], ["先月の満足度", last.visitors ? `${last.satisfaction ?? "―"}` : "―"],
     ].map(([label, value]) => `<div class="kpi"><span>${label}</span><strong>${value}</strong></div>`).join("")}</div>
     <p class="kpiFlow">満足度が高い → 口コミで<b>人気★</b>と<b>認知度</b>が上がる → 来る冒険者が増える</p>
+    ${rivalNoteHTML(d)}
     <div class="detailTabs" role="tablist" aria-label="ダンジョンのメニュー"><button id="tab-prepare" role="tab" aria-selected="true" aria-controls="panel-prepare" data-detail-tab="prepare">営業のじゅんび</button><button id="tab-results" role="tab" aria-selected="false" aria-controls="panel-results" data-detail-tab="results">先月のけっか</button></div>
     <div id="panel-prepare" role="tabpanel" aria-labelledby="tab-prepare">
     <button class="patrolButton" data-patrol-forecast="1">ダンジョンをのぞく（来月の予想）</button>
@@ -455,7 +456,7 @@ function forecastMonth(d) {
   const hasBoss = Boolean(CompanyCore.person(state,d.bossId));
   const rooms = CompanyCore.roomStats(d);
   const open = Boolean(near) && hasBoss && !boss.injury && d.integrity > 0 && garrison > 0 && CompanyCore.chestGoods(d) > 0 && rooms.ok;
-  const visitors = open ? Math.min(dungeonCapacity(d) * 2, Math.round(dungeonDemand(d.x,d.y,d.terrain,CompanyCore.chestLure(d),d.rating,near)*(state.monthEffect?.visitors||1)*CompanyCore.deptEffect(state,"pr").visitors*CompanyCore.awarenessFactor(d)*CompanyCore.roomComfort(d).visitorFactor*CompanyCore.roomRating(d).visitorFactor*CompanyCore.roomDanger(d).visitorFactor)) : 0;
+  const visitors = open ? Math.min(dungeonCapacity(d) * 2, Math.round(dungeonDemand(d.x,d.y,d.terrain,CompanyCore.chestLure(d),d.rating,near)*(state.monthEffect?.visitors||1)*CompanyCore.deptEffect(state,"pr").visitors*CompanyCore.awarenessFactor(d)*CompanyCore.rivalFactor(state,d)*CompanyCore.roomComfort(d).visitorFactor*CompanyCore.roomRating(d).visitorFactor*CompanyCore.roomDanger(d).visitorFactor)) : 0;
   const level = adventurerLevel(d), p = dungeonPowers(d, level);
   const sim = DungeonSim.run(simInput(d, visitors, level, `preview|${d.id}|${state.turn}`));
   const souls = sim.counts.defeated, escaped = visitors - souls;
@@ -474,7 +475,7 @@ function operatingMonth(d, random) {
   const hasBoss=Boolean(CompanyCore.person(state,d.bossId));
   const rooms = CompanyCore.roomStats(d);
   const open = d.opened && Boolean(near) && hasBoss && !injured && d.integrity > 0 && garrison > 0 && CompanyCore.chestGoods(d) > 0 && rooms.ok;
-  const demand = dungeonDemand(d.x,d.y,d.terrain,CompanyCore.chestLure(d),d.rating,near)*(state.monthEffect?.visitors||1)*CompanyCore.deptEffect(state,"pr").visitors*CompanyCore.awarenessFactor(d);
+  const demand = dungeonDemand(d.x,d.y,d.terrain,CompanyCore.chestLure(d),d.rating,near)*(state.monthEffect?.visitors||1)*CompanyCore.deptEffect(state,"pr").visitors*CompanyCore.awarenessFactor(d)*CompanyCore.rivalFactor(state,d);
   // せまい入口だと入るのをためらう人がいる。形の評価（星）が高いと人が集まる
   const visitors = open ? Math.min(dungeonCapacity(d) * 2, Math.round(demand * CompanyCore.roomComfort(d).visitorFactor * CompanyCore.roomRating(d).visitorFactor*CompanyCore.roomDanger(d).visitorFactor * (0.9 + random() * 0.2))) : 0;
   const level = visitors ? adventurerLevel(d) : 0;
@@ -611,6 +612,16 @@ function advanceMonth() {
 }
 
 // 魂の両替所は、両替商が来てから（はじめて魂を手に入れた月末）使える
+// ライバル（ゾルガ）は、物語でミルカが知らせてから画面に出す
+function rivalKnown() { return state.talksSeen.includes("rivalAppear"); }
+function rivalNoteHTML(d) {
+  if (!rivalKnown()) return "";
+  const lair = CompanyCore.rivalLair(state, d);
+  if (!lair) return "";
+  const r = CompanyCore.rival(state), f = CompanyCore.rivalFactor(state, d);
+  const how = f > 1 ? `こちらの満足度（${d.last.satisfaction}）が上。冒険者がこちらに流れてくる（来る人×${f}）` : f === CompanyCore.RIVAL.fresh ? `まだ評判がない。冒険者をとられている（来る人×${f}）` : `ゾルガの評判（満足度${r.mood}）に負けて、冒険者をとられている（来る人×${f}）`;
+  return `<p class="rivalNote ${f > 1 ? "win" : "lose"}">${uiIcon("rival")}<span><b>${lair.city}のそばに、${r.name}のねぐら</b>${how}</span></p>`;
+}
 function marketReady() { return state.talksSeen.includes("merchant"); }
 function sellSouls() { if (!marketReady()) return; prepareCompany(); state.resourcesOpen = false; state.marketOpen = true; state.selected = null; render(); }
 
@@ -688,6 +699,7 @@ function renderManagement() {
     + chip("shop","営業した店",`${goal.stores}/${goal.config.stores}`,goal.stores>=goal.config.stores)
     + chip("coin","もうけ",`${goal.profit}/${goal.config.profit}`,goal.profit>=goal.config.profit)
     + chip("crown","称号",CompanyCore.ranks[goal.config.rank].name,goal.rank)
+    + (rivalKnown()?(r=>chip("rival","ライバル",`${r.name}・${r.rankName}`,state.lord.rank>r.rank))(CompanyCore.rival(state)):"")
     + chip("debt","あと払い",`${state.debt}`,state.debt===0)
     + chip("hourglass","期限",`${goal.config.months}か月目`,false);
   const task = nextCompanyTask();
