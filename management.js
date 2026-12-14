@@ -10,7 +10,8 @@ function prepareCompany() {
 
 function soulMonth() { return state.settlement?.month ?? state.turn; }
 function soulPrice(lot, month = soulMonth()) { return CompanyCore.soulRate(state.seed, month, lot.id); }
-function lotCash(lot, count) { return CompanyCore.saleCash(count, soulPrice(lot)); }
+// 経理部の「魂の目利き」があると高く売れる
+function lotCash(lot, count) { return CompanyCore.saleCash(count, soulPrice(lot) * CompanyCore.deptEffect(state, "finance").soul); }
 function unsoldSoulCash() { return state.soulLots.reduce((sum, lot) => sum + lotCash(lot, lot.count), 0); }
 function syncSouls() { state.soulValue = CompanyCore.soulValue(state.soulLots); }
 function rateTrend(lot) {
@@ -454,11 +455,11 @@ function forecastMonth(d) {
   const hasBoss = Boolean(CompanyCore.person(state,d.bossId));
   const rooms = CompanyCore.roomStats(d);
   const open = Boolean(near) && hasBoss && !boss.injury && d.integrity > 0 && garrison > 0 && CompanyCore.chestGoods(d) > 0 && rooms.ok;
-  const visitors = open ? Math.min(dungeonCapacity(d) * 2, Math.round(dungeonDemand(d.x,d.y,d.terrain,CompanyCore.chestLure(d),d.rating,near)*(state.monthEffect?.visitors||1)*CompanyCore.awarenessFactor(d)*CompanyCore.roomComfort(d).visitorFactor*CompanyCore.roomRating(d).visitorFactor*CompanyCore.roomDanger(d).visitorFactor)) : 0;
+  const visitors = open ? Math.min(dungeonCapacity(d) * 2, Math.round(dungeonDemand(d.x,d.y,d.terrain,CompanyCore.chestLure(d),d.rating,near)*(state.monthEffect?.visitors||1)*CompanyCore.deptEffect(state,"pr").visitors*CompanyCore.awarenessFactor(d)*CompanyCore.roomComfort(d).visitorFactor*CompanyCore.roomRating(d).visitorFactor*CompanyCore.roomDanger(d).visitorFactor)) : 0;
   const level = adventurerLevel(d), p = dungeonPowers(d, level);
   const sim = DungeonSim.run(simInput(d, visitors, level, `preview|${d.id}|${state.turn}`));
   const souls = sim.counts.defeated, escaped = visitors - souls;
-  return { forecast:true, visitors, souls, escaped, bossReached:sim.bossReached, bossDown:sim.bossDown ? 1 : 0, ...outcomeCounts(sim.counts), drops:CompanyCore.escapeDrop(escaped,level), avgLevel:level, treasureTaken:sim.treasureTaken, taken:sim.taken, mimics:sim.mimicsBeaten+sim.mimicFalls, monsterLoss:Math.min(garrison, visitors ? Math.max(1, Math.round(escaped * level / (12 + p.total / 8) * p.effects.lossFactor)) : 0), walk:DungeonSim.sample(sim) };
+  return { forecast:true, visitors, souls, escaped, bossReached:sim.bossReached, bossDown:sim.bossDown ? 1 : 0, ...outcomeCounts(sim.counts), drops:Math.round(CompanyCore.escapeDrop(escaped,level)*CompanyCore.deptEffect(state,"finance").drops), avgLevel:level, treasureTaken:sim.treasureTaken, taken:sim.taken, mimics:sim.mimicsBeaten+sim.mimicFalls, monsterLoss:Math.min(garrison, visitors ? Math.max(1, Math.round(escaped * level / (12 + p.total / 8) * p.effects.lossFactor)) : 0), walk:DungeonSim.sample(sim) };
 }
 
 const BOSS_DOWN_MONTHS = 2, BOSS_GRACE_MONTHS = CompanyCore.BEGINNER_MONTHS;
@@ -473,7 +474,7 @@ function operatingMonth(d, random) {
   const hasBoss=Boolean(CompanyCore.person(state,d.bossId));
   const rooms = CompanyCore.roomStats(d);
   const open = d.opened && Boolean(near) && hasBoss && !injured && d.integrity > 0 && garrison > 0 && CompanyCore.chestGoods(d) > 0 && rooms.ok;
-  const demand = dungeonDemand(d.x,d.y,d.terrain,CompanyCore.chestLure(d),d.rating,near)*(state.monthEffect?.visitors||1)*CompanyCore.awarenessFactor(d);
+  const demand = dungeonDemand(d.x,d.y,d.terrain,CompanyCore.chestLure(d),d.rating,near)*(state.monthEffect?.visitors||1)*CompanyCore.deptEffect(state,"pr").visitors*CompanyCore.awarenessFactor(d);
   // せまい入口だと入るのをためらう人がいる。形の評価（星）が高いと人が集まる
   const visitors = open ? Math.min(dungeonCapacity(d) * 2, Math.round(demand * CompanyCore.roomComfort(d).visitorFactor * CompanyCore.roomRating(d).visitorFactor*CompanyCore.roomDanger(d).visitorFactor * (0.9 + random() * 0.2))) : 0;
   const level = visitors ? adventurerLevel(d) : 0;
@@ -496,7 +497,8 @@ function operatingMonth(d, random) {
     remaining -= lost;
   }
   const proximity = clamp((220 - distanceToCity) / 150, 0, 1.5);
-  d.threat = clamp((d.threat || 0) * 0.7 + (proximity * 15 + killed * 0.65)*effects.heatFactor, 0, 100);
+  // 調査部がいると、人間の警戒が下がる
+  d.threat = clamp(((d.threat || 0) * 0.7 + (proximity * 15 + killed * 0.65)*effects.heatFactor) * CompanyCore.deptEffect(state,"intel").threat, 0, 100);
   const raid = open && random() < clamp((d.threat - 12) / 110 * terrain.danger, 0, 0.8);
   const overwhelmed = visitors > 0 && level * 3 > power;
   const reason = [];
@@ -530,7 +532,7 @@ function operatingMonth(d, random) {
   if (visitors > 0) d.operatingMonths = (d.operatingMonths || 0) + 1;
   const logistics = Math.ceil(Math.max(0, distanceToCity - 220) / 100);
   const baseUpkeep=2+d.size*2+logistics;
-  const upkeep = d.integrity > 0 ? Math.ceil(baseUpkeep*(d.managerId?0.7:1))+CompanyCore.salary(state,d) : 0;
+  const upkeep = d.integrity > 0 ? Math.ceil(baseUpkeep*(d.managerId?0.7:1)*CompanyCore.deptEffect(state,"finance").upkeep)+CompanyCore.salary(state,d) : 0;
   const paid = Math.min(state.maka, upkeep);
   state.maka -= paid; state.debt += upkeep - paid;
   let revenue = 0;
@@ -541,7 +543,7 @@ function operatingMonth(d, random) {
     lot.count++; revenue += CompanyCore.soulType(lot.id).base;
   }
   revenue = Math.round(revenue);
-  const drops = open ? CompanyCore.escapeDrop(escaped, level) : 0;
+  const drops = open ? Math.round(CompanyCore.escapeDrop(escaped, level) * CompanyCore.deptEffect(state, "finance").drops) : 0;
   if (drops) receiveCash(drops);
   const mood = DungeonSim.mood(sim.counts), satisfied = visitors ? mood.score : 0;
   // いい宝を持ち帰った人が自慢して、評判と認知度が上がる
@@ -584,8 +586,9 @@ function advanceMonth() {
   const random = mulberry32(state.seed + state.turn * 7919);
   const booksBefore = CompanyCore.bookSnap(state, monsterCost), soulsBefore = CompanyCore.balanceSheet(state, monsterCost).souls;
   state.monthReport = state.dungeons.map((d) => operatingMonth(d, random));
-  // 製作部の担当の月給（会社全体の費用）
-  const craftPay = CompanyCore.craftWage(state);
+  // 部の担当の月給（会社全体の費用）と、宣伝部の毎月の宣伝（公開中のダンジョンの認知度が上がる）
+  const craftPay = CompanyCore.deptWage(state), prAuto = CompanyCore.deptEffect(state, "pr").auto;
+  if (prAuto) state.dungeons.forEach((d) => { if (d.opened) d.awareness = Math.min(100, (d.awareness ?? 70) + prAuto); });
   if (craftPay) { const paid = Math.min(state.maka, craftPay); state.maka -= paid; state.debt += craftPay - paid; state.cumulativeProfit -= craftPay; }
   const activeBossIds=new Set(state.dungeons.map(d=>d.bossId));
   state.people.forEach(p=>{if(!activeBossIds.has(p.id)&&p.injury>0)p.injury--;});
@@ -603,7 +606,7 @@ function advanceMonth() {
   state.reportOpen = true;
   state.selected = null;
   playSound("bell");
-  addLog(`${completed}か月目のけっか：もうけ${state.monthReport.reduce((n, d) => n + d.profit, 0) - craftPay}。${craftPay ? `（製作部の月給${craftPay}魔貨をふくむ）` : ""}`);
+  addLog(`${completed}か月目のけっか：もうけ${state.monthReport.reduce((n, d) => n + d.profit, 0) - craftPay}。${craftPay ? `（部の担当の月給${craftPay}魔貨をふくむ）` : ""}`);
   render(); persistCompany();
 }
 
@@ -733,7 +736,7 @@ function renderManagement() {
 }
 
 const originalRender = render;
-render = function () { prepareCompany(); if(typeof document==="undefined")return;originalRender(); renderManagement(); persistCompany(); renderTalk(); renderBooks(); renderWorkshop(); };
+render = function () { prepareCompany(); if(typeof document==="undefined")return;originalRender(); renderManagement(); persistCompany(); renderTalk(); renderBooks(); renderWorkshop(); renderDepts(); };
 const originalBuildAt = buildAt;
 buildAt = function (p) {
   prepareCompany();
@@ -821,7 +824,7 @@ if(typeof document!=="undefined") {
 applyIcons();
 document.querySelectorAll("[data-drawer]").forEach(button=>button.addEventListener("click",()=>toggleDrawer(button.dataset.drawer)));
 document.getElementById("openBooksBtn")?.addEventListener("click",()=>{prepareCompany();openBooks();});
-document.getElementById("workshopBtn")?.addEventListener("click",()=>{prepareCompany();openWorkshop();});
+document.getElementById("deptsBtn")?.addEventListener("click",()=>{prepareCompany();openDepts();});
 document.querySelectorAll("[data-drawer-close]").forEach(button=>button.addEventListener("click",()=>{
   if(button.closest('[data-drawer-panel="build"]')&&state.build.armed){state.build.armed=false;state.build.relocateId=null;render();}
   openDrawer(null);

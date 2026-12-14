@@ -50,6 +50,7 @@ const UI_ICONS = {
   guard: '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><circle cx="12" cy="11" r="2.5"/><path d="M8 11h1.5M14.5 11H16"/>',
   undo: '<path d="M9 7H4V2"/><path d="M4 7a9 9 0 1 1-1.6 6"/>',
   flow: '<path d="M3 17c4 0 4-10 9-10s5 10 9 10"/><circle cx="6" cy="14" r="1.5"/><circle cx="12" cy="7" r="1.5"/><circle cx="18" cy="14" r="1.5"/>',
+  org: '<rect x="9" y="3" width="6" height="5" rx="1"/><rect x="2.5" y="16" width="6" height="5" rx="1"/><rect x="9" y="16" width="6" height="5" rx="1"/><rect x="15.5" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M5.5 16v-4h13v4M12 12v4"/>',
   anvil: '<path d="M3 7h13a5 5 0 0 0 5 3v1a6 6 0 0 1-6 3h-1l1 4h3v2H6v-2h3l1-4H8a5 5 0 0 1-5-5z"/>',
   build: '<path d="m14 6 4-4 4 4-4 4zM16 8 4 20M3 16l5 5"/>',
   bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>',

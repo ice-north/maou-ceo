@@ -21,7 +21,7 @@ const sim=require('./dungeon-sim.js');
 test('mood: ちょうどいい needs happy survivors and not too many falls',()=>{assert.equal(sim.mood({satisfied:10,pinch:0,stressed:0,bored:0,defeated:4}).label,'ちょうどいい');assert.equal(sim.mood({satisfied:2,pinch:0,stressed:0,bored:0,defeated:10}).label,'こわすぎる');assert.equal(sim.mood({satisfied:2,pinch:0,stressed:8,bored:0,defeated:2}).label,'ストレスが多い');assert.equal(sim.mood({satisfied:2,pinch:0,stressed:0,bored:9,defeated:1}).cause,'bored');assert.equal(sim.mood({satisfied:0,pinch:0,stressed:0,bored:0,defeated:0}).score,0);for(let i=0;i<200;i++){const c={satisfied:i%7,pinch:i%5,stressed:i%3,bored:i%4,defeated:i%9};const m=sim.mood(c);assert.ok(m.score>=0&&m.score<=100);assert.equal(m.score>=70,m.label==='ちょうどいい');}});
 test('rank requires both power and followers and only rises',()=>{const s=base();add(s);s.lord.power=1000;core.updateRank(s);const followers=core.followers(s);assert.equal(s.lord.rank,core.rankFor(1000,followers));assert.ok(s.lord.rank<5);s.dungeons[0].garrison={'slime:lv1':300};core.updateRank(s);assert.equal(s.lord.rank,5);s.dungeons[0].garrison={};core.updateRank(s);assert.equal(s.lord.rank,5);});
 test('score breakdown sums correctly and cannot reward no visitors for safety',()=>{const s=base();add(s);s.cumulativeProfit=200;const rows=core.gradeBreakdown(s);assert.ok(rows.reduce((n,r)=>n+r.points,0)<=100);s.stats.visitors=0;assert.equal(core.gradeBreakdown(s).find(r=>r.label==='ボスの安全').points,0);});
-test('storage reads only the current format and rejects corrupt input without mutation',()=>{const s=base(),store=new Map(),api={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)};store.set('save',JSON.stringify({version:persistence.VERSION,state:s}));assert.ok(persistence.load(api,'save',core.valid));for(const v of [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]){store.set('save',JSON.stringify({version:v,state:s}));assert.equal(persistence.load(api,'save',core.valid),null);assert.equal(persistence.inspect(store.get('save'),core.valid),'old');}store.set('save','{bad');assert.equal(persistence.load(api,'save',core.valid),null);assert.equal(persistence.inspect('{bad',core.valid),'broken');assert.equal(s.maka,500);});
+test('storage reads only the current format and rejects corrupt input without mutation',()=>{const s=base(),store=new Map(),api={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)};store.set('save',JSON.stringify({version:persistence.VERSION,state:s}));assert.ok(persistence.load(api,'save',core.valid));for(const v of [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]){store.set('save',JSON.stringify({version:v,state:s}));assert.equal(persistence.load(api,'save',core.valid),null);assert.equal(persistence.inspect(store.get('save'),core.valid),'old');}store.set('save','{bad');assert.equal(persistence.load(api,'save',core.valid),null);assert.equal(persistence.inspect('{bad',core.valid),'broken');assert.equal(s.maka,500);});
 test('autosave ignores transient windows and maintains a prior-turn backup',()=>{const s=base(),store=new Map(),api={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)};assert.equal(persistence.save(api,'save',s,core.valid,false),true);s.adminOpen='people';assert.equal(persistence.save(api,'save',s,core.valid,false),false);s.turn=2;persistence.save(api,'save',s,core.valid,false);assert.equal(persistence.load(api,'save-backup',core.valid).turn,1);});
 test('roster validation rejects duplicate assignments',()=>{const s=base(),a=add(s),b=add(s,'b');b.managerId=a.bossId;assert.equal(core.valid(s),false);});
 test('relocating into smaller capacity returns overflow monsters',()=>{const s=base(),d=add(s);d.garrison={'slime:lv1':32};assert.ok(core.relocate(s,d.id,{x:200,y:200,terrain:'mountain',reachable:true,blocked:false}).ok);assert.equal(d.garrison['slime:lv1'],25);assert.equal(s.monsters['slime:lv1'],7);});
@@ -296,9 +296,9 @@ test('workshop: crafted treasure is named and scaled by shape and soul, uses sou
   s.material=100;s.soulLots.find(l=>l.id==='silver').count=1;
   assert.equal(core.fillChest(s,d.id,id,1).ok,false,'製作部の担当がいない');
   const oni={id:`person-${s.nextId++}`,name:'ガラン',race:'鬼族',level:3,xp:0,injury:0,absence:0,wage:2};s.people.push(oni);
-  assert.ok(core.assign(s,oni.id,null,'craft').ok);assert.equal(s.craftHeadId,oni.id);assert.deepEqual(core.assignment(s,oni.id),{dungeon:null,role:'craft'});
+  assert.ok(core.assign(s,oni.id,null,'craft').ok);assert.equal(s.depts.craft,oni.id);assert.deepEqual(core.assignment(s,oni.id),{dungeon:null,role:'craft'});
   assert.equal(core.canCraft(s,'staff','none').ok,false,'鬼族は杖を作れない');assert.ok(core.canCraft(s,'staff','none').message.includes('死霊族'));
-  assert.equal(core.canCraft(s,'sword','gold').ok,false,'Lv3では金の魂はこめられない');assert.equal(core.craftWage(s),2);
+  assert.equal(core.canCraft(s,'sword','gold').ok,false,'Lv3では金の魂はこめられない');assert.equal(core.deptWage(s),2);
   assert.equal(core.fillChest(s,d.id,id,2).ok,false,'魂が足りない');assert.equal(s.material,100);
   assert.ok(core.fillChest(s,d.id,id,1).ok);assert.equal(s.material,86);assert.equal(s.soulLots.find(l=>l.id==='silver').count,0);assert.equal(d.chest[id],1);
   assert.deepEqual(s.crafted,[id]);assert.equal(core.validChest(d.chest),true);assert.equal(core.valid(s),true);
@@ -309,8 +309,8 @@ test('workshop: crafted treasure is named and scaled by shape and soul, uses sou
   // 作るほど担当が育ち、魔力のLv上限で止まる。担当の掛け持ちはできない
   oni.xp=35;s.lord.power=60;s.material=500;assert.ok(core.fillChest(s,d.id,core.craftId('crown','none','red'),2).levelUp);assert.equal(oni.level,4);
   d.managerId=oni.id;assert.equal(core.valid(s),false);d.managerId=null;assert.equal(core.valid(s),true);
-  assert.ok(core.assign(s,oni.id,d.id,'manager').ok);assert.equal(s.craftHeadId,null,'店に移すと製作部は空く');assert.equal(core.canCraft(s,'ring','none').ok,false);
-  s.craftHeadId='person-999';assert.equal(core.valid(s),false);s.craftHeadId=null;
+  assert.ok(core.assign(s,oni.id,d.id,'manager').ok);assert.equal(s.depts.craft,null,'店に移すと製作部は空く');assert.equal(core.canCraft(s,'ring','none').ok,false);
+  s.depts.craft='person-999';assert.equal(core.valid(s),false);s.depts.craft=null;
   const followers=core.followers(s);assert.ok(core.assign(s,s.people[0].id,null,'craft').ok);assert.ok(core.followers(s)>=followers,'担当も配下に数える');
   assert.equal(core.craftSkill('大スライム').shapes.join(),'ring');assert.equal(core.craftSkill('竜族').forge.length,3);
   // 宝箱に入った自作の宝を、冒険者が見つけて持ち帰る
@@ -330,5 +330,23 @@ test('workshop: forging traps costs souls once per step, needs the trick unlocke
   const hurt=f=>{const r=simRun(d,{visitors:300,seed:'forge',forge:f});return ev(r,'trap').length+ev(r,'fall').filter(a=>a.steps.some(x=>x.event==='fall'&&x.opponent==='trap')).length;};
   const spot=f=>ev(simRun(d,{visitors:300,seed:'forge',forge:f}),'spot:trap').length;
   assert.ok(spot({trap:2,pit:0,secret:0})<spot({trap:0,pit:0,secret:0}),'見ぬかれにくい');assert.ok(hurt({trap:2,pit:0,secret:0})>hurt({trap:0,pit:0,secret:0}),'かかりやすい');
+});
+test('departments: one head each, effects follow race and level, heads count as followers and are paid',()=>{
+  const s=base(),d=add(s);assert.deepEqual(s.depts,{craft:null,pr:null,finance:null,intel:null});assert.equal(core.valid(s),true);
+  for(const k of core.DEPT_IDS)assert.deepEqual(Object.values(core.deptEffect(s,k)).filter(v=>v!==null&&v!==0&&v!==1),[],'担当がいないと効き目なし');
+  const mk=(race,level)=>{const p={id:`person-${s.nextId++}`,name:race,race,level,xp:0,injury:0,absence:0,wage:2};s.people.push(p);return p;};
+  const ghost=mk('死霊族',4),dragon=mk('竜族',6),gob=mk('ゴブリン',2),slime=mk('大スライム',1);
+  assert.ok(core.assign(s,ghost.id,null,'pr').ok);const pr=core.deptEffect(s,'pr');assert.equal(pr.level,1);assert.ok(pr.visitors<1&&pr.auto>=3);
+  assert.ok(core.assign(s,ghost.id,null,'intel').ok);assert.equal(s.depts.pr,null,'1人は1つの部だけ');assert.equal(core.deptEffect(s,'intel').forecast,'exact');assert.ok(core.deptEffect(s,'intel').threat<0.85);
+  assert.ok(core.assign(s,gob.id,null,'intel').ok);assert.equal(s.depts.intel,gob.id);assert.equal(core.deptEffect(s,'intel').forecast,'rough','ゴブリンLv2は大まか');
+  assert.ok(core.assign(s,dragon.id,null,'finance').ok);const fin=core.deptEffect(s,'finance');assert.ok(fin.upkeep<1&&fin.soul>1);assert.equal(fin.foresight,'exact');
+  assert.ok(core.assign(s,slime.id,null,'pr').ok);assert.equal(core.deptEffect(s,'pr').auto,1+1+2);
+  assert.equal(core.deptWage(s),6);assert.equal(core.valid(s),true);
+  s.depts.pr=s.depts.finance;assert.equal(core.valid(s),false,'同じ社員を2つの部に置けない');s.depts.pr=slime.id;
+  d.bossId=dragon.id;assert.equal(core.valid(s),false,'店の役職と掛け持ちできない');d.bossId=null;
+  delete s.depts.intel;assert.equal(core.valid(s),false);s.depts.intel=gob.id;assert.equal(core.valid(s),true);
+  assert.equal(core.assignment(s,dragon.id).role,'finance');assert.equal(core.deptSkill('pr','鬼族').name,'腕だめしの噂');assert.equal(core.deptSkill('craft','竜族').shapes.length,4);
+  // 鬼族・竜族の宣伝部は「噂を流す」が1.5倍
+  s.maka=100;d.awareness=10;d.rumorMonth=0;assert.ok(core.assign(s,dragon.id,null,'pr').ok);assert.ok(core.spreadRumor(s,d.id,5).ok);assert.equal(d.awareness,10+30);
 });
 console.log(JSON.stringify({passed:completed.length,checks:completed},null,2));

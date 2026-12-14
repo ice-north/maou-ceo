@@ -251,6 +251,9 @@ const TALKS = [
   { id: "comfort", unlock: "comfort", when: (s) => CompanyCore.stepReady(s, "monsters"), get lines() { return storyLines("comfort"); } },
   { id: "workshop", when: (s) => s.talksSeen.includes("merchant") && s.talksSeen.includes("comfort") && s.dungeons.some((d) => d.opened), get lines() { return storyLines("workshop"); } },
   { id: "tricks", unlock: "tricks", when: (s) => CompanyCore.stepReady(s, "comfort"), get lines() { return storyLines("tricks"); } },
+  { id: "prDept", when: (s) => s.talksSeen.includes("nest") && s.dungeons.some((d) => d.opened), get lines() { return storyLines("prDept"); } },
+  { id: "financeDept", when: (s) => s.talksSeen.includes("tricks") && s.talksSeen.includes("merchant"), get lines() { return storyLines("financeDept"); } },
+  { id: "intelDept", when: (s) => s.talksSeen.includes("raid") || (s.talksSeen.includes("financeDept") && s.turn >= 8), get lines() { return storyLines("intelDept"); } },
 ];
 let talkLine = 0;
 function pendingTalk() {

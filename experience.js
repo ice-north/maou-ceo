@@ -28,7 +28,7 @@ function validExperience(s) {
 function adventurerLevel(d) {
   const route=cityAccess(d.x,d.y);
   // いい宝ほど、むずかしいダンジョンほど、強い冒険者がうわさを聞いてやってくる
-  const level=Math.max(1,Math.round(2+CompanyCore.chestLure(d)/3+(route?.city.capital?1:0)+(state.monthEffect?.level||0)+CompanyCore.roomDanger(d).levelBonus));
+  const level=Math.max(1,Math.round(2+CompanyCore.chestLure(d)/3+(route?.city.capital?1:0)+(state.monthEffect?.level||0)+CompanyCore.deptEffect(state,"pr").level+CompanyCore.roomDanger(d).levelBonus));
   // 開店して間もないうちは初心者がやって来る：1か月目はLv1、2か月目はLv2まで、3か月目はLv3まで。そのあとは宝しだい
   const months=d.operatingMonths||0;
   return months<CompanyCore.BEGINNER_MONTHS?Math.min(level,months+1):level;

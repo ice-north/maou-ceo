@@ -6,7 +6,7 @@ let workshopView = null; // {tab:"treasure"|"forge", shape, soul, color, target:
 const WORKSHOP_TABS = [["treasure", "宝を自作する"], ["forge", "しかけをきたえる"]];
 const WORKSHOP_QTYS = [1, 3, 5];
 // 製作部が使えるのは、ミルカの案内（workshop）を見たあと
-function workshopReady() { return state.talksSeen.includes("workshop"); }
+function workshopReady() { return deptOpen("craft"); }
 
 function workshopItem(v = workshopView) { return CompanyCore.craftItem(CompanyCore.craftId(v.shape, v.soul, v.color)); }
 function treasureArtHTML(shape, soul, color, size = 64) {
@@ -83,31 +83,12 @@ function forgeTabHTML() {
   return `<p class="forgeLead">きたえると、会社のすべてのダンジョンの しかけが強くなります。強いワナは倒れる人をふやしますが、倒しすぎると満足度が下がるので気をつけよう。</p><div class="forgeCards">${cards}</div>`;
 }
 
-// 担当の魔族の札と、担当えらび
-function headHTML() {
-  const head = CompanyCore.craftHead(state);
-  if (!head) return `<div class="craftHead empty"><b>担当がいません</b><span>担当の魔族を任命すると、宝を作ったり しかけをきたえたりできます。</span><button class="primary" data-work="pick">担当をえらぶ</button></div>`;
-  const k = CompanyCore.craftSkill(head.race);
-  return `<div class="craftHead"><span class="craftHeadName"><small>担当</small><b>${companyText(head.name)}</b>${companyText(head.race)} Lv${head.level}</span><span class="craftHeadSkill"><b>${k.name}</b>${k.hint}</span><span class="craftHeadWage">月給${head.wage}魔貨</span><button data-work="pick">担当を変える</button></div>`;
-}
-function pickHTML() {
-  const jobs = { boss: "ボス", subBoss: "サブボス", manager: "管理官" };
-  const rows = state.people.map((p) => {
-    const job = CompanyCore.assignment(state, p.id), k = CompanyCore.craftSkill(p.race);
-    const where = !job ? "待機中" : job.role === "craft" ? "いまの担当" : `${companyText(job.dungeon.name)}の${jobs[job.role]}`;
-    const shapes = k.shapes.map((x) => CompanyCore.craftShapes[x].name).join("・"), forge = k.forge.map((x) => CompanyCore.forgeParts[x].name).join("・") || "なし";
-    const soulTop = Object.keys(CompanyCore.CRAFT_SOUL_LEVELS).filter((x) => x !== "none" && p.level >= CompanyCore.CRAFT_SOUL_LEVELS[x]).pop();
-    return `<article class="craftPickRow"><div><b>${companyText(p.name)}</b>　${companyText(p.race)} Lv${p.level}<small>${where}</small></div>
-      <div><b>${k.name}</b><small>作れる形：${shapes}　きたえる：${forge}　こめる魂：${soulTop ? `${CompanyCore.craftSouls[soulTop].name}まで` : "まだ こめられない"}</small></div>
-      <button data-work="assign" data-value="${p.id}" ${job?.role === "craft" || state.outcome || state.settlement ? "disabled" : ""}>${job?.role === "craft" ? "担当中" : job ? "ここから移す" : "担当にする"}</button></article>`;
-  }).join("");
-  return `<p class="forgeLead">担当の魔族の種族で、作れる形と きたえられるしかけが決まります。レベルが上がると、いい魂をこめられます（Lv3で銀・Lv5で金・Lv7で虹）。宝を作るほど、担当の腕が上がります。ダンジョンから移すと、その役職は空きます。</p>
-    <div class="craftPickList">${rows}</div><div class="craftPickFoot"><button data-work="hire">社員を雇う（社員の画面へ）</button>${CompanyCore.craftHead(state) ? `<button data-work="unpick">もどる</button>` : ""}</div>`;
-}
+// 担当の札と担当えらびは部署の画面と同じ（depts-view.js の deptHeadHTML・deptPickHTML）
+function headHTML() { return deptHeadHTML("craft", "data-work"); }
+function pickHTML() { return deptPickHTML("craft", "data-work"); }
 
 function renderWorkshop() {
   if (typeof document === "undefined") return;
-  const btn = document.getElementById("workshopBtn"); if (btn) btn.hidden = !workshopReady();
   let root = document.getElementById("workshopModal");
   if (!workshopView) { if (root) root.hidden = true; return; }
   if (!root) {
