@@ -7,15 +7,16 @@ function lordName() { return (state.lord?.rank || 0) >= LORD_FULL_RANK ? LORD_FU
 const SLIME_NAME = "ポヨン";
 
 // 人物ごとの名前と、表情ごとの画像の候補（上から順にためす）
+// bust：案内の小さな枠に胸から上を出すときの、顔の横の位置と頭のてっぺん（絵の幅・高さに対する割合）。絵を差しかえたら合わせる
 const CAST = {
-  lord: { get name() { return lordName(); }, side: "left", faces: ["normal", "happy", "determined", "surprised", "troubled"] },
-  secretary: { name: SECRETARY_NAME, side: "right", faces: ["normal", "smile", "explain", "worried", "surprised", "proud"] },
+  lord: { get name() { return lordName(); }, side: "left", faces: ["normal", "happy", "determined", "surprised", "troubled"], bust: [0.54, 0.03] },
+  secretary: { name: SECRETARY_NAME, side: "right", faces: ["normal", "smile", "explain", "worried", "surprised", "proud"], bust: [0.40, 0.055] },
   slime: { name: SLIME_NAME, side: "right", faces: ["normal", "happy", "surprised"] },
   // ゲームの中で出会う人たち（右側に立つ）
-  soul_merchant: { name: "魂の商人", side: "right", faces: ["normal"] },
-  bank_officer: { name: "魔界銀行の係員", side: "right", faces: ["normal"] },
-  hero_captain: { name: "討伐隊長", side: "right", faces: ["normal"] },
-  regular_adventurer: { name: "常連の冒険者", side: "right", faces: ["normal"] },
+  soul_merchant: { name: "魂の商人", side: "right", faces: ["normal"], bust: [0.49, 0.2] },
+  bank_officer: { name: "魔界銀行の係員", side: "right", faces: ["normal"], bust: [0.45, 0.075] },
+  hero_captain: { name: "討伐隊長", side: "right", faces: ["normal"], bust: [0.43, 0.06] },
+  regular_adventurer: { name: "常連の冒険者", side: "right", faces: ["normal"], bust: [0.45, 0.06] },
 };
 // art フォルダにある立ち絵（ここにある名前は最初に読む。ない名前は候補を順にためす）。絵を足したら、ここにも足す
 const ART_FILES = new Set([
@@ -254,8 +255,9 @@ function renderTalk() {
     return;
   }
   const line = talk.lines[Math.min(talkLine, talk.lines.length - 1)], speaker = CAST[line.who];
-  // 枠はいつも同じ所・同じ大きさ。立ち絵は話す人の側（左右）のわくに出す
-  const art = portraitHTML(line.who, line.face, "talkArt");
+  // 枠はいつも同じ所・同じ大きさ。立ち絵は話す人の側（左右）のわくに、胸から上（バストアップ）を出す
+  const [fx, ty] = speaker.bust || [0.5, 0.05];
+  const art = `<div class="talkBust" style="--fx:${fx};--ty:${ty}">${portraitHTML(line.who, line.face, "talkArt")}</div>`;
   layer.innerHTML = `<div class="talkPanel side-${speaker.side}${talkLine ? "" : " enter"}" data-talk="next"><div class="talkActor left">${speaker.side === "left" ? art : ""}</div>
     <div class="talkText"><b>${speaker.name}</b><p class="fadeText">${fadeTextHTML(line.text)}</p><div class="talkNav"><button data-talk="skip" class="talkSkip">とじる</button><button data-talk="next" class="talkNext">${talkLine >= talk.lines.length - 1 ? "わかった" : "つぎへ ▶"}</button></div></div><div class="talkActor right">${speaker.side === "right" ? art : ""}</div></div>`;
 }
