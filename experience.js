@@ -177,22 +177,23 @@ function resolveStoryEvent(index) {
 function campaignGrade() {
   const s=state.stats,operated=state.dungeons.filter(d=>d.operatingMonths>0&&d.integrity>0).length;
   const breakdown=CompanyCore.gradeBreakdown(state);
-  const score=breakdown.reduce((sum,row)=>sum+row.points,0);
+  const {score,rank,toS}=CompanyCore.gradeRank(breakdown);
   const titles=[];
   if(state.cumulativeProfit>0)titles.push("もうけ上手");
   if(state.dungeons.some(d=>d.rating>=4))titles.push("人気ダンジョンの魔王");
   if(!s.injuries&&s.visitors)titles.push("ボスを大切にした魔王");
+  if(typeof rivalKnown==="function"&&rivalKnown()&&state.lord.rank>CompanyCore.rival(state).rank)titles.push("ゾルガに勝った魔王");
   if(s.loot>=20)titles.push("お宝たっぷりの魔王");
   if(operated>=2)titles.push("２店舗のオーナー");
   if(state.lord)titles.unshift(`称号「${CompanyCore.ranks[state.lord.rank].name}」`);
   if(!titles.length)titles.push("挑戦する魔物");
   const advice=!s.visitors?"次は魔物と宝をそろえ、街から道がつながる場所で営業しよう。":state.debt?"魂を売って、月末の支払いを先に確かめよう。":s.injuries>2?"強い宝を置く前に、冒険者の予想Lvと守りを比べてみよう。":operated<2?"１店舗目が安定したら、工場で素材を増やして２店舗目へ！":state.cumulativeProfit<=0?"宝や魔物の消費を見て、使う量を少しずつ調整しよう。":"次は違う立地や宝で、新しい経営に挑戦してみよう。";
-  return {score,rank:score>=80?"S":score>=60?"A":score>=40?"B":"C",titles,advice,breakdown};
+  return {score,rank,toS,titles,advice,breakdown};
 }
 
 function gradeHTML() {
   const grade=campaignGrade();
-  return `<div class="gradeHero"><span>あなたの魔王成績</span><strong>${grade.rank}</strong><b>${grade.score} / 100点</b></div><p>${state.outcome}</p><p>${grade.rank==="S"?"最高ランクです！":`Sランクまであと${80-grade.score}点`}</p><div class="gradeBreakdown">${grade.breakdown.map(row=>`<div><b>${row.label} ${row.points}/${row.max}点</b><p>${row.detail}</p></div>`).join("")}</div><ul class="titleList">${grade.titles.map(t=>`<li>${t}</li>`).join("")}</ul><div class="resultFlow"><span>来た冒険者<b>${state.stats.visitors}人</b></span><span>合計のもうけ<b>${state.cumulativeProfit}</b></span><span>ボスのけが<b>${state.stats.injuries}回</b></span></div><h3>次のチャレンジへ</h3><p>${grade.advice}</p>${state.outcome.includes("目標達成")&&state.scenarioId!=="master"?'<button data-experience="continue">今の会社で発展チャレンジへ</button>':""}`;
+  return `<div class="gradeHero"><span>あなたの魔王成績</span><strong>${grade.rank}</strong><b>${grade.score} / 100点</b></div><p>${state.outcome}</p><p>${grade.rank==="S"?"最高ランクです！":grade.toS}</p><div class="gradeBreakdown">${grade.breakdown.map(row=>`<div><b>${row.label} ${row.points}/${row.max}点</b><p>${row.detail}</p></div>`).join("")}</div><ul class="titleList">${grade.titles.map(t=>`<li>${t}</li>`).join("")}</ul><div class="resultFlow"><span>来た冒険者<b>${state.stats.visitors}人</b></span><span>合計のもうけ<b>${state.cumulativeProfit}</b></span><span>ボスのけが<b>${state.stats.injuries}回</b></span></div><h3>次のチャレンジへ</h3><p>${grade.advice}</p>${state.outcome.includes("目標達成")&&state.scenarioId!=="master"?'<button data-experience="continue">今の会社で発展チャレンジへ</button>':""}`;
 }
 
 const HERO_SVG='<svg class="heroArt" viewBox="0 0 120 110" aria-hidden="true"><path d="M30 34 L22 8 L44 28 Z M90 34 L98 8 L76 28 Z" fill="#6b3d8f"/><path d="M14 92 C10 52 30 26 60 26 C90 26 110 52 106 92 C96 104 24 104 14 92 Z" fill="#8e5bb8"/><ellipse cx="44" cy="58" rx="9" ry="11" fill="#fff"/><ellipse cx="76" cy="58" rx="9" ry="11" fill="#fff"/><circle cx="46" cy="60" r="5" fill="#20382f"/><circle cx="74" cy="60" r="5" fill="#20382f"/><path d="M48 80 Q60 88 72 80" stroke="#20382f" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M52 80 L55 86 L58 80" fill="#fff"/></svg>';

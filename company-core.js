@@ -71,7 +71,7 @@
   //   finance：foresight＝来月の魂のねだん（"exact" 数字・"trend" 上がる下がるだけ）、upkeep・drops・soul＝維持費・落とし物・魂を売るねだんの倍率
   //   intel：threat＝人間の警戒の倍率（毎月）、forecast＝討伐隊の予報（"exact" ％・"rough" 低い/ふつう/高い）
   function deptEffect(s,dept){
-    const p=deptHead(s,dept),lv=p?.level||0,race=p?.race;
+    const p=deptHead(s,dept),lv=p?(p.level||0)+(s.research?.dept||0):0,race=p?.race;// 研究「部署の研修」で、どの部の担当も Lv が上がったのと同じ効き目
     if(dept==="pr"){const e={auto:0,visitors:1,level:0,rumor:1};if(!p)return e;e.auto=1+Math.ceil(lv/2);
       if(race==="大スライム")e.auto+=2;if(race==="ゴブリン"||race==="竜族")e.visitors=1.06+0.01*lv;if(race==="鬼族"||race==="竜族")e.rumor=1.5;if(race==="死霊族"){e.level=1;e.visitors=0.95;}return e;}
     if(dept==="finance"){const e={foresight:null,upkeep:1,drops:1,soul:1};if(!p)return e;e.foresight=lv>=3||race==="大スライム"?"exact":"trend";
@@ -80,6 +80,12 @@
       e.threat={"大スライム":0.95,"ゴブリン":0.9-0.01*lv,"鬼族":0.88-0.01*lv,"死霊族":0.82-0.01*lv,"竜族":0.8-0.01*lv}[race]??0.97;return e;}
     return{};
   }
+  // 研究「部署の研修」：部が1つでもできたら、魔貨で最大 DEPT_RESEARCH_MAX 段階まで。どの部の担当も効き目のLvが＋1ずつ
+  const DEPT_RESEARCH_MAX=3;
+  function deptResearchCost(s){return 60+40*(s.research.dept||0);}
+  function researchDept(s){if(locked(s))return{ok:false,message:"今は研究できません。"};if(!DEPT_IDS.some(k=>s.talksSeen.includes(DEPTS[k].talk)))return{ok:false,message:"部ができると、部署の研修ができます。"};
+    if(s.research.dept>=DEPT_RESEARCH_MAX)return{ok:false,message:"部署の研修はもう完了しています。"};const cost=deptResearchCost(s);if(s.maka<cost)return{ok:false,message:`部署の研修には${cost}魔貨が必要です。`};
+    s.maka-=cost;s.research.dept++;return{ok:true,message:`部署の研修をした。どの部の担当も、Lvが${s.research.dept}上がったのと同じ働きをする。`};}
   function makePerson(s,spec){return{id:`person-${s.nextId++}`,name:spec.name,race:spec.race||"魔族",level:spec.level||1,xp:spec.xp||0,injury:spec.injury||0,absence:spec.absence||0,wage:spec.wage||1};}
   function assignment(s,id){for(const d of s.dungeons)for(const role of ["boss","subBoss","manager"])if(d[role+"Id"]===id)return{dungeon:d,role};if(id&&s.depts)for(const k of DEPT_IDS)if(s.depts[k]===id)return{dungeon:null,role:k};return null;}
   // 新しい会社の、経営ロジックが持つ項目（社員・主人公・魂・チャレンジ）
@@ -555,7 +561,12 @@
       {label:"営業した店舗",points:clamp(Math.round(20*stores/config.stores),0,20),max:20,detail:`営業した店舗 ${stores} / 目標${config.stores}`},
       {label:"称号",points:clamp(Math.round(20*rank/Math.max(1,config.rank)),0,20),max:20,detail:`いまの称号「${ranks[rank].name}」／目標「${ranks[config.rank].name}」`},
       {label:"活かさず殺さず",points:balance,max:20,detail:`${stats.visitors}人中${stats.visitors-stats.escaped}人を倒し、${stats.escaped}人が生きて帰った（倒す割合25〜55%で満点）`},
-      {label:"ボスの安全",points:stats.injuries===0&&stats.visitors>0?10:0,max:10,detail:`ボスのけが ${stats.injuries}回`}];}
+      {label:"ボスの安全",points:stats.visitors>0?Math.max(0,10-2*stats.injuries):0,max:10,detail:`ボスのけが ${stats.injuries}回（1回ごとに−2点）`}];}
+  // 成績のランク：Sは85点以上で、しかも「活かさず殺さず」が16点以上（倒しすぎ・帰しすぎのままではSにしない）
+  const GRADE_S={score:85,balance:16};
+  function gradeRank(breakdown){const score=breakdown.reduce((n,r)=>n+r.points,0),balance=breakdown.find(r=>r.label==="活かさず殺さず")?.points||0;
+    const rank=score>=GRADE_S.score&&balance>=GRADE_S.balance?"S":score>=65?"A":score>=45?"B":"C";
+    return{score,rank,toS:rank==="S"?"":score<GRADE_S.score?`Sランクまであと${GRADE_S.score-score}点`:`Sランクには「活かさず殺さず」${GRADE_S.balance}点以上がいる`};}
   // ── 決算（簿記）──
   // 1年（12か月）ごとに決算をして、損益計算書（PL）・貸借対照表（BS）・キャッシュフロー計算書（CF）を出す。
   // 会社の持ち物は「ねうち」（帳簿の値段）で数える：魔貨・魂（いつものねだん）・素材（1個1魔貨）・魔物（仕入れのねだん）・
@@ -644,5 +655,5 @@
     return true;
   }
 
-  return{RIVAL,rival,rivalLair,rivalFactor,survey,surveyTown,markRemodel,DEPTS,DEPT_IDS,emptyDepts,deptHead,deptSkills,deptSkill,deptWage,deptEffect,craftSkills,CRAFT_SOUL_LEVELS,craftSkill,craftHead,canCraft,canForge,craftGrow,craftShapes,craftSouls,craftColors,craftId,craftItem,itemInfo,chestItemsFor,FORGE_MAX,forgeParts,forgeCosts,emptyForge,validForge,forgeQuote,forgePart,bookAccounts,BOOK_YEAR,DEPRECIATION,balanceSheet,newBooks,bookSnap,postBooks,depreciate,bookStatements,closeBooks,closingMonth,validBooks,PART_STEPS,partUnlocked,darkDungeon,unlockStep,stepReady,levelCap,nextLevelCap,levelCaps,chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,simpleRooms,templates,SIMPLE_TEMPLATE_COST,BEGINNER_MONTHS,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,roomDanger,DANGER_STEPS,bossCare,SPRING_NEAR,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,walkable,placeRoom,undoRooms,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
+  return{DEPT_RESEARCH_MAX,deptResearchCost,researchDept,GRADE_S,gradeRank,RIVAL,rival,rivalLair,rivalFactor,survey,surveyTown,markRemodel,DEPTS,DEPT_IDS,emptyDepts,deptHead,deptSkills,deptSkill,deptWage,deptEffect,craftSkills,CRAFT_SOUL_LEVELS,craftSkill,craftHead,canCraft,canForge,craftGrow,craftShapes,craftSouls,craftColors,craftId,craftItem,itemInfo,chestItemsFor,FORGE_MAX,forgeParts,forgeCosts,emptyForge,validForge,forgeQuote,forgePart,bookAccounts,BOOK_YEAR,DEPRECIATION,balanceSheet,newBooks,bookSnap,postBooks,depreciate,bookStatements,closeBooks,closingMonth,validBooks,PART_STEPS,partUnlocked,darkDungeon,unlockStep,stepReady,levelCap,nextLevelCap,levelCaps,chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,simpleRooms,templates,SIMPLE_TEMPLATE_COST,BEGINNER_MONTHS,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,roomDanger,DANGER_STEPS,bossCare,SPRING_NEAR,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,walkable,placeRoom,undoRooms,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
 });

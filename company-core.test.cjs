@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const core=require('./company-core.js');
 const persistence=require('./company-storage.js');
 const completed=[];
-function base(){const s={seed:1,nextId:1,turn:1,maka:500,material:500,outcome:'',settlement:null,monsters:{},research:{monsterTypes:1,monsterLevel:1},cumulativeProfit:0,debt:0,dungeons:[],mines:[],build:{type:'dungeon',armed:false},view:{x:0,y:0,scale:1},stats:{visitors:100,escaped:60,injuries:0}};core.newCompany(s);for(const p of core.PART_STEPS)s.unlocks[p.id]=1;core.derive(s);return s;}
+function base(){const s={seed:1,nextId:1,turn:1,maka:500,material:500,outcome:'',settlement:null,monsters:{},research:{monsterTypes:1,monsterLevel:1,dept:0},cumulativeProfit:0,debt:0,dungeons:[],mines:[],build:{type:'dungeon',armed:false},view:{x:0,y:0,scale:1},stats:{visitors:100,escaped:60,injuries:0}};core.newCompany(s);for(const p of core.PART_STEPS)s.unlocks[p.id]=1;core.derive(s);return s;}
 function add(s,id='a'){const boss={id:`person-${s.nextId++}`,name:'モル',race:'鬼族',level:1,xp:4,injury:0,absence:0,wage:1};s.people.push(boss);const d={id,name:id,x:100,y:100,terrain:'forest',size:1,kind:'cave',ruinId:null,rocks:[],entranceWide:false,opened:true,garrison:{'slime:lv1':12},chest:{...core.emptyChest(),coins:3},integrity:3,operatingMonths:1,awareness:70,investedMaterials:100,rooms:core.defaultRooms(),bossId:boss.id,subBossId:null,managerId:null};s.dungeons.push(d);core.derive(s);return d;}
 function test(name,body){body();completed.push(name);}
 test('replacement returns previous boss to waiting without losing growth',()=>{const s=base(),d=add(s),old=d.bossId;core.person(s,old).level=6;core.person(s,old).xp=9;s.lord.power=20;const hired=core.hire(s,1);assert.ok(core.assign(s,hired.person.id,d.id,'boss').ok);assert.equal(core.assignment(s,old),null);assert.equal(core.person(s,old).level,6);assert.equal(core.person(s,old).xp,9);assert.equal(s.people.length,3);});
@@ -371,5 +371,20 @@ test('rival Zolga: power grows with the month from the seed only, lairs sit by t
   const d={x:5000,y:5000,last:{visitors:10,satisfaction:90}};assert.equal(core.rivalFactor(s,d),1,'far away: no effect');
   const lair=r24.lairs[0];const near={x:lair.x+10,y:lair.y,last:{visitors:10,satisfaction:99}};assert.equal(core.rivalFactor(s,near),core.RIVAL.win);
   near.last.satisfaction=10;assert.equal(core.rivalFactor(s,near),core.RIVAL.lose);near.last={visitors:0};assert.equal(core.rivalFactor(s,near),core.RIVAL.fresh);assert.equal(core.rivalLair(s,near).id,lair.id);
+});
+test('grade: S needs 85 points and a good balance; each boss injury costs 2 points',()=>{
+  const row=(label,points)=>({label,points});
+  assert.equal(core.gradeRank([row('もうけ',30),row('営業した店舗',20),row('称号',20),row('活かさず殺さず',20),row('ボスの安全',0)]).rank,'S');
+  const kills=core.gradeRank([row('もうけ',30),row('営業した店舗',20),row('称号',20),row('活かさず殺さず',10),row('ボスの安全',10)]);assert.equal(kills.score,90);assert.equal(kills.rank,'A');assert.ok(kills.toS.includes('活かさず殺さず'));
+  assert.equal(core.gradeRank([row('もうけ',20),row('活かさず殺さず',20),row('称号',20)]).rank,'B');
+  const s=base();s.lord={rank:0,power:0,celebrated:0};s.scenarioId='starter';s.stats={visitors:10,escaped:5,injuries:3};assert.equal(core.gradeBreakdown(s).find(r=>r.label==='ボスの安全').points,4);
+});
+test('department training research: opens with the first department, raises every head by one level per step, up to three',()=>{
+  const s=base();add(s);s.talksSeen=[];assert.equal(core.researchDept(s).ok,false,'no department yet');s.talksSeen=['prDept'];
+  const gob={id:`person-${s.nextId++}`,name:'g',race:'ゴブリン',level:2,xp:0,injury:0,absence:0,wage:2};s.people.push(gob);assert.ok(core.assign(s,gob.id,null,'intel').ok);
+  assert.equal(core.deptEffect(s,'intel').forecast,'rough');const cost=core.deptResearchCost(s),before=s.maka;assert.ok(core.researchDept(s).ok);assert.equal(s.maka,before-cost);assert.equal(s.research.dept,1);
+  assert.equal(core.deptEffect(s,'intel').forecast,'exact','Lv2+1 counts as Lv3');assert.ok(core.deptResearchCost(s)>cost);
+  core.researchDept(s);core.researchDept(s);assert.equal(s.research.dept,3);assert.equal(core.researchDept(s).ok,false);
+  s.maka=0;s.research.dept=1;assert.equal(core.researchDept(s).ok,false);
 });
 console.log(JSON.stringify({passed:completed.length,checks:completed},null,2));

@@ -562,6 +562,13 @@ test('trial run finds issues: where people turned back, fell, or never came',()=
   assert.equal(fake.find(i=>i.kind==='unseen').cell,11,'the farthest unvisited cell');
   assert.equal(run(`DungeonSim.issues({adventurers:[],counts:{defeated:0}},fr).length`),0);
 });
+test('commands appear as they become useful, and the save checks the department training research',()=>{
+  run(`reset();state.tutorial.traded=false;prepareCompany();`);
+  assert.equal(run('JSON.stringify(commandsShown())'),'{"people":false,"facilities":false,"research":false}');
+  run(`state.dungeons=[fixture('cm1')];state.dungeons[0].opened=true;state.tutorial.traded=true;prepareCompany();`);
+  assert.equal(run('JSON.stringify(commandsShown())'),'{"people":true,"facilities":true,"research":true}');
+  assert.ok(run('validCompany(state)'));run('state.research.dept=9');assert.equal(run('validCompany(state)'),false);run('delete state.research.dept');assert.equal(run('validCompany(state)'),false);run('state.research.dept=0');assert.ok(run('validCompany(state)'));
+});
 test('rank-ups are full-screen scenes (one per title), and the 魔王 ending still plays after the challenge ends; Zolga appears in the story first',()=>{
   run(`reset();state.dungeons=[fixture('rk1')];prepareCompany();state.introSeen=true;state.talksSeen=['build','built','rooms','open'];state.lord.rank=2;state.lord.celebrated=0;`);
   assert.equal(run('pendingTalk()?.id'),'rankLord');assert.equal(run('pendingTalk().scene'),true);

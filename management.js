@@ -30,7 +30,7 @@ function rateChartHTML(lot) {
   return `<svg class="rateChart" viewBox="0 0 ${W} ${H}" aria-label="${lot.quality}の魂のレートの動き"><line class="rateBase" x1="2" x2="${W - 2}" y1="${Y(base).toFixed(1)}" y2="${Y(base).toFixed(1)}"/><polyline class="rateLine" points="${line}"/>${values.map((v, k) => `<circle class="${k === last ? "rateNow" : "ratePoint"}" cx="${X(k).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="${k === last ? 3.2 : 1.6}"/>`).join("")}</svg><em class="rateLevel ${level[0]}">${level[1]}</em>`;
 }
 function soulRateBoardHTML() {
-  return `<div class="soulRateBoard" aria-label="今月の魂のレート">${state.soulLots.map(lot => `<div class="soulRate soul-${lot.id}"><span>${lot.quality}の魂</span><strong>1魂＝${soulPrice(lot).toFixed(1)}魔貨</strong>${rateTrend(lot)}${rateChartHTML(lot)}<small>手持ち ${lot.count}個 ／ 取り込むと魔力＋${CompanyCore.soulPower[lot.id]}</small></div>`).join("")}</div><p class="hint">魂は「売る」と魔貨に、「取り込む」とあなたの魔力になります。レートは月ごとに変わり、▲▼は先月とのちがい。グラフは この8か月の動きで、点線が いつものねだん。合計の端数は切り捨てです。</p>`;
+  return `<div class="soulRateBoard" aria-label="今月の魂のレート">${state.soulLots.map(lot => `<div class="soulRate soul-${lot.id}"><span>${lot.quality}の魂</span><strong>1魂＝${soulPrice(lot).toFixed(1)}魔貨</strong>${rateTrend(lot)}${rateChartHTML(lot)}<small>手持ち ${lot.count}個 ／ 取り込むと魔力＋${CompanyCore.soulPower[lot.id]}</small></div>`).join("")}</div><p class="hint">売る＝魔貨に、取り込む＝魔力に。▲▼は先月とくらべて、点線はいつものねだん。</p>`;
 }
 function integerInput(id) {
   const value = Number(document.getElementById(id)?.value);
@@ -112,7 +112,7 @@ function validCompany(s) {
   const list = (v, check, max = 10000) => Array.isArray(v) && v.length <= max && v.every(check);
   const counts = (v) => v && typeof v === "object" && !Array.isArray(v) && Object.entries(v).every(([key,n]) => /^\w+:lv[1-5]$/.test(key) && MONSTERS.some(m => key.startsWith(`${m.id}:lv`)) && integer(n));
   if (!s || !integer(s.seed) || !integer(s.turn, 1, CompanyCore.scenario(s).months+1) || !integer(s.maka) || !integer(s.material) || !counts(s.monsters)) return false;
-  if (!s.research || !integer(s.research.monsterTypes, 1, MONSTERS.length) || !integer(s.research.monsterLevel, 1, MAX_MONSTER_LEVEL) || !s.demons || !integer(s.demons.training)) return false;
+  if (!s.research || !integer(s.research.monsterTypes, 1, MONSTERS.length) || !integer(s.research.monsterLevel, 1, MAX_MONSTER_LEVEL) || !integer(s.research.dept, 0, CompanyCore.DEPT_RESEARCH_MAX) || Object.keys(s.research).length !== 3 || !s.demons || !integer(s.demons.training)) return false;
   if (!s.build || !["dungeon","mine"].includes(s.build.type) || !CompanyCore.dungeonKinds[s.build.kind] || !integer(s.build.size,1,CompanyCore.MAX_SIZE) || Object.keys(s.build).length !== 5) return false;
   if (!s.view || !number(s.view.x,-1e7,1e7) || !number(s.view.y,-1e7,1e7) || !number(s.view.scale,0.65,3.2)) return false;
   if (!s.map || !list(s.map.lands, p => list(p, point,1000) && p.length >= 3,100) || !s.map.lands.length) return false;
@@ -612,6 +612,8 @@ function advanceMonth() {
 }
 
 // 魂の両替所は、両替商が来てから（はじめて魂を手に入れた月末）使える
+// 下のコマンドは、使うときが来てから1つずつふやす（はじめは 建設・素材のお店・目標・記録）
+function commandsShown() { return { people: state.dungeons.length > 0, facilities: state.dungeons.some((d) => d.opened), research: state.tutorial.traded }; }
 // ライバル（ゾルガ）は、物語でミルカが知らせてから画面に出す
 function rivalKnown() { return state.talksSeen.includes("rivalAppear"); }
 function rivalNoteHTML(d) {
@@ -719,6 +721,10 @@ function renderManagement() {
   const researchLock = document.getElementById("researchLock");
   if (researchLock) { researchLock.hidden = Boolean(state.tutorial.traded && !state.settlement); researchLock.textContent = state.settlement ? "月末の確認を終えると研究できます。" : "魂を一度売ると、研究できるようになります。"; }
   document.getElementById("sellSoulsBtn").hidden = !marketReady();
+  const shown = commandsShown();
+  document.getElementById("companyAdminBtn").hidden = !shown.people;
+  document.getElementById("facilitiesBtn").hidden = !shown.facilities;
+  document.querySelector('[data-drawer="research"]').hidden = !shown.research;
   const modal = document.getElementById("companyModal");
   modal.hidden = !state.marketOpen && !state.reportOpen && !state.resourcesOpen;
   document.getElementById("companyModalTitle").textContent = state.resourcesOpen ? "素材のお店・お助け便" : state.marketOpen ? `魂の両替所 / ${soulMonth()}か月目のレート` : `${state.turn - 1}か月目のけっか`;
@@ -727,8 +733,8 @@ function renderManagement() {
     body.innerHTML = `<p>素材１個＝１魔貨 / お金 ${state.maka}魔貨 / 素材 ${state.material}個</p><label>買う数 <input id="materialQuantity" type="number" min="1" max="999" value="20"></label><button data-company="materials" ${state.settlement || state.outcome ? "disabled" : ""}>素材を買う</button><p>素材が32個未満で、工場がまだないときは、１回だけお助け便を頼めます。</p><button data-company="rescue" ${state.rescueUsed || state.mines.length || state.material >= 32 || state.settlement || state.outcome ? "disabled" : ""}>お助け便：素材50個・スライム５匹</button>${state.soulValue ? '<button data-company="market">魂を売ってお金にする</button>' : ""}`;
   } else if (state.marketOpen) {
     const shortage=Math.max(0,state.debt-state.maka);
-    body.innerHTML = soulRateBoardHTML() + `<p>手元 ${state.maka}魔貨 / あと払い ${state.debt}魔貨 / 支払いの不足 ${shortage}魔貨</p><button data-company="planShortfall" ${!shortage||!state.soulValue||state.outcome?"disabled":""}>不足分の売却数を入れる</button><p class="hint">安い魂から１個ずつ選びます。数を変えてから売ることもできます。</p>` +
-      (state.soulLots.filter((l) => l.count > 0).map((lot) => `<div class="marketRow"><span>${lot.quality}の魂 ×${lot.count}<br>いま 1魂＝${soulPrice(lot).toFixed(1)}魔貨</span><input aria-label="売却数量" id="sell-${lot.id}" data-sale-lot="${lot.id}" type="number" min="0" max="${lot.count}" value="${Math.min(lot.count,state.saleDraft[lot.id]??1)}"><span class="soulActions"><button data-sell-lot="${lot.id}">売る</button><button class="absorbButton" data-absorb-lot="${lot.id}">取り込む</button></span></div>`).join("") || "<p>魂はまだありません。</p>") + '<p id="saleSelectionSummary" aria-live="polite"></p><button data-company="sellSelected">選んだ分を売る</button>';
+    body.innerHTML = soulRateBoardHTML() + `<p>手元 ${state.maka}魔貨 / あと払い ${state.debt}魔貨 / 支払いの不足 ${shortage}魔貨</p><button data-company="planShortfall" ${!shortage||!state.soulValue||state.outcome?"disabled":""}>不足分の売却数を入れる</button>` +
+      (state.soulLots.filter((l) => l.count > 0).map((lot) => `<div class="marketRow"><span>${lot.quality}の魂 ×${lot.count}</span><input aria-label="売却数量" id="sell-${lot.id}" data-sale-lot="${lot.id}" type="number" min="0" max="${lot.count}" value="${Math.min(lot.count,state.saleDraft[lot.id]??1)}"><span class="soulActions"><button data-sell-lot="${lot.id}">売る</button><button class="absorbButton" data-absorb-lot="${lot.id}">取り込む</button></span></div>`).join("") || "<p>魂はまだありません。</p>") + '<p id="saleSelectionSummary" aria-live="polite"></p><button data-company="sellSelected">選んだ分を売る</button>';
     updateSalePreview();
   } else body.innerHTML = state.monthReport.map((d) => `<section class="reportEntry"><h3>${d.name}</h3><div class="resultFlow"><span>来た人 <b>${d.visitors}人</b></span><span>倒した人 <b>${d.souls}人</b></span><span>帰った人 <b>${d.escaped}人</b></span></div><div class="moneyResult ${d.profit < 0 ? "loss" : "gain"}"><span>今月のもうけ</span><strong>${d.profit > 0 ? "+" : ""}${d.profit}</strong></div>${d.visitors?`<p class="satisfactionLine">満足度 <b>${d.satisfaction ?? "―"}</b>（${DungeonSim.mood(lastCounts(d)).label}） ／ 認知度 ${d.awareness ?? "―"}</p>${outcomeBarHTML(lastCounts(d))}`:""}<p>魔物が${d.monsterLoss}匹減り、宝が${d.treasureLoss}個持ち帰られました${d.taken && d.treasureTaken ? `（${CompanyCore.chestText(d.taken)}）` : ""}。${d.drops ? `帰った人の落とし物で <b>+${d.drops}魔貨</b>。` : ""}</p>${lossAdviceHTML(d)}<p>${d.reason}</p><details><summary>くわしい数字</summary><p>魂のねうち ${d.revenue} ＋ 落とし物 ${d.drops ?? 0} − かかった費用 ${d.cost} = もうけ ${d.profit}（売上のうち、もうけの割合 ${d.margin}%）</p><p>費用のうちわけ：魔物の買い直し ${d.monsterCost ?? "―"} ／ 持ち帰られた宝 ${d.treasureCost ?? "―"} ／ 維持費・給料 ${d.upkeep ?? "―"}</p><p>冒険者の平均 Lv${d.avgLevel}</p></details></section>`).join("") || "<p>営業したダンジョンはありません。</p>";
   if (state.settlement) {

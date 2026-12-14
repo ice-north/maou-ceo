@@ -459,7 +459,7 @@ function initialState(seed = Math.floor(Date.now() % 1000000)) {
     material: 260,
     monsters: { [monsterKey(MONSTERS[0], 1)]: 12 },
     demons: { training: 0 },
-    research: { monsterTypes: 1, monsterLevel: 1 },
+    research: { monsterTypes: 1, monsterLevel: 1, dept: 0 },
     dungeons: [],
     mines: [],
     map: generateMap(seed),
@@ -1270,6 +1270,7 @@ function demonTrainingCost() {
   return 70 + (state.demons.training || 0) * 35;
 }
 
+function deptOpenAny() { return CompanyCore.DEPT_IDS.some((k) => state.talksSeen.includes(CompanyCore.DEPTS[k].talk)); }
 function renderResearchPanel() {
   const nextMonster = MONSTERS[state.research.monsterTypes];
   const typeDone = state.research.monsterTypes >= MONSTERS.length;
@@ -1290,6 +1291,9 @@ function renderResearchPanel() {
       <button class="smallButton" data-research="level" type="button" ${!canLevelResearch || state.material < levelCost ? "disabled" : ""}>
         Lv研究 ${levelDone ? "完了" : `素材${levelCost}`}
       </button>
+      ${deptOpenAny() ? `<button class="smallButton" data-research="dept" type="button" ${state.research.dept >= CompanyCore.DEPT_RESEARCH_MAX || state.maka < CompanyCore.deptResearchCost(state) ? "disabled" : ""}>
+        部署の研修 ${state.research.dept >= CompanyCore.DEPT_RESEARCH_MAX ? "完了" : `魔貨${CompanyCore.deptResearchCost(state)}`}
+      </button>` : ""}
       <button class="smallButton" data-research="demon" type="button" ${demonSkillLevel()>=CompanyCore.MAX_SIZE-1 || totalDemonCount() <= 0 || state.maka < trainingCost ? "disabled" : ""}>
         建設の研究 ${demonSkillLevel()>=CompanyCore.MAX_SIZE-1?"完了":`魔貨${trainingCost}`}
       </button>
@@ -1297,6 +1301,7 @@ function renderResearchPanel() {
     <div class="researchMeta">
       <span>魔物 ${state.research.monsterTypes}/${MONSTERS.length}${nextMonster ? ` 次: ${nextMonster.name}` : ""} / Lv${state.research.monsterLevel}</span>
       <span>建てられる大きさ ${CompanyCore.dungeonSizes[maxDungeonScale()].name}まで</span>
+      ${deptOpenAny() ? `<span>部署の研修 ${state.research.dept}/${CompanyCore.DEPT_RESEARCH_MAX}（どの部の担当も Lv＋${state.research.dept} の働き）</span>` : ""}
     </div>
   `;
 }
@@ -1431,6 +1436,7 @@ function buildAt(point) {
 
 function researchMonsters(kind) {
   if(state.outcome||state.settlement)return;
+  if (kind === "dept") { const r = CompanyCore.researchDept(state); addLog(r.message); return; }
   if (kind === "demon") {
     if(demonSkillLevel()>=CompanyCore.MAX_SIZE-1)return;
     const cost = demonTrainingCost();

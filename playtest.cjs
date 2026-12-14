@@ -51,8 +51,7 @@ const assert = require('node:assert/strict');
     await click('.storySkip');assert.equal(await ev('state.introSeen'),true);
     assert.equal(await ev('document.querySelector("#talkLayer:not([hidden])")?.dataset.talk'),'build');await capture('playtest-talk.png');
     await click('#zoomIn');assert.ok(await ev('state.view.scale>1'));await click('#resetMapView');assert.equal(await ev('state.view.scale'),1);
-    await click('#companyAdminBtn');await click('[data-admin="hire"]');
-    const hiredId=await ev('state.people.at(-1).id');await click('[data-admin="train"][data-id="'+hiredId+'"]');assert.equal(await ev(id=>CompanyCore.person(state,id).level,hiredId),2);await click('[data-admin="close"]');
+    assert.equal(await ev('document.getElementById("companyAdminBtn").hidden'),true,'社員はダンジョンを建ててから');
     const visibleSite=(index=0)=>ev(index=>{
       // 地図は ななめ見下ろしで描くので、場所は画面の絵ではなく世界の座標（state.map）からえらぶ
       const cities=state.map.cities.map(c=>({x:c.x,y:c.y}));
@@ -61,7 +60,8 @@ const assert = require('node:assert/strict');
     },index);
     const site=await visibleSite();assert.ok(site,'Visible forest site');
     await openBuild();await click('#startBuildBtn');await worldClick(site);assert.equal(await ev('state.dungeons.length'),1);
-    const firstId=await ev('state.dungeons[0].id');await click('#companyAdminBtn');await set('[data-assignment="'+hiredId+'"]',firstId+'|subBoss');await click('[data-admin="assign"][data-id="'+hiredId+'"]');assert.equal(await ev('state.dungeons[0].subBossId'),hiredId);await capture('playtest-roster.png');await click('[data-admin="close"]');
+    const firstId=await ev('state.dungeons[0].id');await click('#companyAdminBtn');await click('[data-admin="hire"]');
+    const hiredId=await ev('state.people.at(-1).id');await click('[data-admin="train"][data-id="'+hiredId+'"]');assert.equal(await ev(id=>CompanyCore.person(state,id).level,hiredId),2);await set('[data-assignment="'+hiredId+'"]',firstId+'|subBoss');await click('[data-admin="assign"][data-id="'+hiredId+'"]');assert.equal(await ev('state.dungeons[0].subBossId'),hiredId);await capture('playtest-roster.png');await click('[data-admin="close"]');
     await click('#closeDetailBtn');await click('.dungeonHit');assert.equal(await ev('document.getElementById("detailPanel").hidden'),false);
     // 新しいダンジョンは真っ黒な方眼紙。案内から中を作る画面を開き、おてほんで掘る
     const digTemplate=async()=>{assert.equal(await ev('document.getElementById("roomsModal").hidden'),false);await click('[data-rooms="template"][data-template="loop"]');assert.equal(await ev('CompanyCore.roomStats(roomsDungeon()).ok'),true);await click('[data-rooms="close"]');assert.equal(await ev('document.getElementById("roomsModal").hidden'),true);};
