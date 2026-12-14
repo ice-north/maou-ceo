@@ -45,7 +45,7 @@ const assert = require('node:assert/strict');
     assert.equal(await ev('state.maka'),100);assert.equal(await ev('state.material'),260);
     // 初回はタイトルとプロローグが出る。実際のボタンで進めて閉じる
     // タイトル →「はじめる」→ セーブえらび（からっぽの枠1）→ はじまりの物語
-    await click('[data-experience="titleStart"]');await capture('playtest-slots.png');await click('[data-experience="slot"][data-slot="1"]');
+    await click('[data-experience="titleStart"]');await new Promise(r=>setTimeout(r,2200)); /* ドーンとコウモリのあと、セーブえらびが出るのを待つ */await capture('playtest-slots.png');await click('[data-experience="slot"][data-slot="1"]');
     assert.equal(await ev('saveReady&&saveSlot===1&&!state.introSeen'),true);
     for(let i=0;i<4;i++)await click('.storyNext');await capture('playtest-story.png');
     await click('.storySkip');assert.equal(await ev('state.introSeen'),true);

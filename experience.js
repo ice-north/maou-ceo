@@ -320,6 +320,27 @@ if(typeof document!=="undefined")document.addEventListener("click",e=>{
   const button=e.target.closest?.("button,[role=button]");
   if(button&&!button.disabled)buttonSound(button);
 },true);
+// 「ドーン」：低い音が下がりながら響き、ざらっとした地ひびきを重ねる（タイトルの「はじめる」）
+function playBoom(){
+  if(!soundEnabled()||typeof window==="undefined")return;
+  const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;
+  pendingClick=null;
+  try{
+    soundContext ||= new Ctx();
+    if(soundContext.state==="suspended")soundContext.resume();
+    const c=soundContext,t=c.currentTime,out=c.createGain();out.gain.value=.9;out.connect(c.destination);
+    // 低い音（90Hz → 32Hz）
+    const osc=c.createOscillator(),g=c.createGain();osc.type="sine";osc.frequency.setValueAtTime(95,t);osc.frequency.exponentialRampToValueAtTime(32,t+1.3);
+    g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.55,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+1.6);
+    osc.connect(g).connect(out);osc.start(t);osc.stop(t+1.7);
+    // 地ひびき（ノイズを低くこもらせる）
+    const len=Math.floor(c.sampleRate*1.4),buf=c.createBuffer(1,len,c.sampleRate),data=buf.getChannelData(0);
+    for(let i=0;i<len;i++)data[i]=(Math.random()*2-1)*Math.pow(1-i/len,2);
+    const noise=c.createBufferSource(),lp=c.createBiquadFilter(),ng=c.createGain();noise.buffer=buf;lp.type="lowpass";lp.frequency.setValueAtTime(420,t);lp.frequency.exponentialRampToValueAtTime(80,t+1.2);
+    ng.gain.setValueAtTime(.35,t);ng.gain.exponentialRampToValueAtTime(.0001,t+1.4);
+    noise.connect(lp).connect(ng).connect(out);noise.start(t);
+  }catch{}
+}
 function playSound(name){
   if(!soundEnabled()||typeof window==="undefined")return;
   const Ctx=window.AudioContext||window.webkitAudioContext;const notes=SOUND_NOTES[name];
@@ -338,6 +359,24 @@ function playSound(name){
   }catch{}
 }
 
+// 「はじめる」：ドーンと鳴り、洞くつからコウモリの群れが飛び出して画面が暗くなり、次の画面へ
+let titleLeaving=false;
+const BAT_SVG='<svg viewBox="-32 -14 64 28" aria-hidden="true"><g class="batWing batWingL"><path d="M-3 -2 C-10 -12 -22 -12 -31 -4 C-24 -5 -20 -1 -19 4 C-15 0 -10 0 -7 4 C-6 0 -4 -1 -3 0 Z"/></g><g class="batWing batWingR"><path d="M3 -2 C10 -12 22 -12 31 -4 C24 -5 20 -1 19 4 C15 0 10 0 7 4 C6 0 4 -1 3 0 Z"/></g><path d="M0 -8 L-2.5 -11 L-2.5 -5 C-4 -3 -4 3 0 7 C4 3 4 -3 2.5 -5 L2.5 -11 Z"/></svg>';
+function titleLeave(root,done){
+  if(titleLeaving)return;
+  titleLeaving=true;playBoom();
+  const still=typeof matchMedia==="function"&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let seed=11;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
+  const bats=still?"":Array.from({length:48},(_,i)=>{
+    const a=-Math.PI*(.08+.84*rnd()),dist=700+rnd()*700;
+    const dx=Math.round(Math.cos(a)*dist),dy=Math.round(Math.sin(a)*dist*.75),s=(1.6+rnd()*3.6).toFixed(2),d=(i*.016+rnd()*.12).toFixed(2),f=(.09+rnd()*.06).toFixed(2);
+    return `<i class="titleBat" style="--dx:${dx}px;--dy:${dy}px;--r:${Math.round(dx/60)}deg;--s:${s};animation-delay:${d}s;--flap:${f}s;left:${46+rnd()*8}%;top:${58+rnd()*10}%">${BAT_SVG}</i>`;
+  }).join("");
+  const veil=document.createElement("div");veil.className="titleBats";veil.innerHTML=`<div class="titleDark"></div>${bats}`;
+  root.appendChild(veil);
+  root.querySelector(".titleScene")?.classList.add("titleQuake");
+  setTimeout(()=>{done();veil.classList.add("titleBatsOut");setTimeout(()=>{veil.remove();titleLeaving=false;},700);},still?350:1250);
+}
 function closeExperience() {
   if(titleOpen)return; // タイトルとセーブえらびは、枠をえらぶまで閉じない
   if(!state.introSeen)state.introSeen=true;
@@ -353,7 +392,7 @@ function renderExperience() {
       const action=e.target.closest("[data-experience]")?.dataset.experience;
       if(e.target===root||action==="close")closeExperience();
       if(action==="event"){if(resolveStoryEvent(Number(e.target.closest("[data-choice]").dataset.choice))){closeExperience();render();}}
-      if(action==="titleStart"){titleView="slots";playSound("bell");renderExperience();return;}
+      if(action==="titleStart"){titleLeave(root,()=>{titleView="slots";renderExperience();});return;}
       if(action==="slotBack"){titleView="title";renderExperience();return;}
       if(action==="slotDelete"){const n=Number(e.target.closest("[data-slot]").dataset.slot);if(window.confirm(`セーブ${n}をけしますか？ もとにもどせません。`)){deleteSlot(n);renderExperience();}return;}
       if(action==="slot"){const n=Number(e.target.closest("[data-slot]").dataset.slot),info=slotSummary(n);

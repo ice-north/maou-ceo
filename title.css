@@ -87,3 +87,19 @@
 .slotScene .slotNo { border-radius: 4px; background: linear-gradient(180deg, #d8b46a, #9c7a3a); color: #1d1206; }
 .slotScene .slotGo { color: #e8c77e; }
 .slotScene .titleSub { border-radius: 6px; color: #efe3c8; background: rgba(20, 14, 24, .85); border-color: #8a6d3a; }
+
+/* 「はじめる」のあと：ドーンで少しゆれ、コウモリの群れが洞くつから飛び出して画面をおおい、暗くなる */
+.titleQuake { animation: tQuake .42s cubic-bezier(.3,.6,.4,1) both; }
+@keyframes tQuake { 0% { transform: translate(0, 0); } 15% { transform: translate(-6px, 4px); } 30% { transform: translate(5px, -3px); } 50% { transform: translate(-3px, 2px); } 75% { transform: translate(2px, -1px); } 100% { transform: none; } }
+.titleBats { position: absolute; inset: 0; z-index: 50; overflow: hidden; pointer-events: auto; }
+.titleDark { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 62%, rgba(4, 2, 10, .75), #030108 70%); opacity: 0; animation: tDark .9s .5s ease-in forwards; }
+@keyframes tDark { to { opacity: 1; } }
+.titleBat { position: absolute; width: 64px; height: 28px; margin: -14px 0 0 -32px; opacity: 0; color: #07040c; animation: tBatFly 1.5s cubic-bezier(.35,.05,.6,1) forwards; }
+.titleBat svg { display: block; width: 100%; height: 100%; fill: #140b1f; stroke: rgba(150, 195, 255, .55); stroke-width: .9px; paint-order: stroke; filter: drop-shadow(0 0 4px rgba(110, 170, 255, .7)) drop-shadow(0 6px 8px rgba(0, 0, 0, .6)); }
+.titleBat .batWing { transform-box: fill-box; animation: tFlap var(--flap, .11s) ease-in-out infinite alternate; }
+.titleBat .batWingL { transform-origin: 100% 40%; } .titleBat .batWingR { transform-origin: 0% 40%; }
+@keyframes tFlap { from { transform: scaleY(1); } to { transform: scaleY(-.55); } }
+@keyframes tBatFly { 0% { opacity: 0; transform: translate(0, 0) scale(.15) rotate(0deg); } 12% { opacity: 1; } 100% { opacity: 1; transform: translate(var(--dx), var(--dy)) scale(var(--s)) rotate(var(--r, 0deg)); } }
+.titleBatsOut { animation: tBatsOut .7s ease-out forwards; pointer-events: none; }
+@keyframes tBatsOut { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .titleDark { animation-duration: .3s; animation-delay: 0s; } .titleQuake { animation: none; } }
