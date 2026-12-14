@@ -773,6 +773,8 @@ test('the roster shows five stats, and the exam row appears once a department ex
   run('state.talksSeen.push("prDept");');assert.equal(run('licensesPageHTML(false)'),'','資格は総務部ができてから');
   run('state.talksSeen.push("tricks");');const exam=run('licensesPageHTML(false)');assert.ok(exam.includes('トラップ設置免許')&&exam.includes('合格')&&exam.includes('まずトラップ設置免許に受かろう')&&exam.includes('まず毒物取扱者 乙種に受かろう'),'乙種はトラップ設置免許のあと、甲種は乙種のあと');
   assert.ok(run('generalCardHTML()').includes('空き席'));
+  run(`licensedClerk();`);const list=run('staffListHTML()');
+  assert.ok(list.includes('ポヨン')&&list.includes('係')&&list.includes('総務部')&&list.includes('トラップ設置免許')&&list.includes('すばやさ'),'社員リストに名前・仕事・能力値・資格が出る');
   assert.ok(run('candidateStatsText(0)').startsWith('とくい：'));
 });
 console.log(JSON.stringify({passed:results.length,checks:results},null,2));
