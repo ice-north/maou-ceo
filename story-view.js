@@ -255,7 +255,7 @@ function renderTalk() {
     return;
   }
   const line = talk.lines[Math.min(talkLine, talk.lines.length - 1)], speaker = CAST[line.who];
-  // 枠はいつも同じ所・同じ大きさ。立ち絵は話す人の側（左右）のわくに、胸から上（バストアップ）を出す
+  // 枠はいつも同じ所・同じ大きさ。立ち絵は話す人の側（左右）に、胸から上（バストアップ）を枠なしでセリフ枠の後ろに少し入りこませて出す
   const [fx, ty] = speaker.bust || [0.5, 0.05];
   const art = `<div class="talkBust" style="--fx:${fx};--ty:${ty}">${portraitHTML(line.who, line.face, "talkArt")}</div>`;
   layer.innerHTML = `<div class="talkPanel side-${speaker.side}${talkLine ? "" : " enter"}" data-talk="next"><div class="talkActor left">${speaker.side === "left" ? art : ""}</div>
