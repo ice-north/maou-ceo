@@ -244,6 +244,8 @@ const TALKS = [
   { id: "raid", when: (s) => s.dungeons.some((d) => d.last.raidLoss > 0), get lines() { return storyLines("raid"); } },
   // はじめて「あと払い」になったとき
   { id: "bank", when: (s) => s.debt > 0, get lines() { return storyLines("bank"); } },
+  // はじめて決算をしたあと（決算書の読み方）
+  { id: "books", when: (s) => s.books.reports.length > 0, get lines() { return storyLines("books"); } },
   // 使えるパーツを1か月ごとに1段ずつふやす（前の段階の次の月、先月 冒険者が来ていたら）
   { id: "nest", unlock: "monsters", when: (s) => CompanyCore.stepReady(s, "light"), get lines() { return storyLines("nest"); } },
   { id: "comfort", unlock: "comfort", when: (s) => CompanyCore.stepReady(s, "monsters"), get lines() { return storyLines("comfort"); } },

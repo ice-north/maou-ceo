@@ -128,6 +128,7 @@ function validCompany(s) {
   if (!s.tutorial || typeof s.tutorial !== "object" || !["built","deployed","treasure","traded","operated","rooms"].every(k => typeof s.tutorial[k] === "boolean")) return false;
   if (!text(s.outcome) || typeof s.rescueUsed !== "boolean") return false;
   if(!["cashOpening","cashSalesOpening","debt","cashSales"].every(k=>integer(s[k]))||s.cashSalesOpening>s.cashSales||!number(s.cumulativeProfit,-1e9))return false;
+  if(!CompanyCore.validBooks(s.books))return false;
   if((!Object.entries(s.saleDraft).every(([id,n])=>text(id)&&integer(n))))return false;
   if(s.lastCashReport&&(!integer(s.lastCashReport.month,1,24)||!["opening","income","spent","closing"].every(k=>integer(s.lastCashReport[k]))||!number(s.lastCashReport.change,-1e9)))return false;
   return validExperience(s) && CompanyCore.valid(s);
@@ -170,6 +171,7 @@ function finishSettlement() {
   state.maka -= payment; state.debt -= payment;
   const month = state.settlement.month;
   state.lastCashReport={month,...companyCashReport()};
+  if (CompanyCore.closingMonth(state, month)) booksCloseMonth = month;
   state.cashOpening=state.maka;
   state.cashSalesOpening=state.cashSales;
   if (state.debt >= 40) state.outcome = "経営破綻：あと払いが40魔貨に達しました。";
@@ -580,6 +582,7 @@ function advanceMonth() {
   if (state.settlement) { state.marketOpen = false; state.reportOpen = true; render(); return; }
   if (openStoryEvent()) return;
   const random = mulberry32(state.seed + state.turn * 7919);
+  const booksBefore = CompanyCore.bookSnap(state, monsterCost), soulsBefore = CompanyCore.balanceSheet(state, monsterCost).souls;
   state.monthReport = state.dungeons.map((d) => operatingMonth(d, random));
   const activeBossIds=new Set(state.dungeons.map(d=>d.bossId));
   state.people.forEach(p=>{if(!activeBossIds.has(p.id)&&p.injury>0)p.injury--;});
@@ -587,6 +590,7 @@ function advanceMonth() {
   state.monthEffect=null;
   state.cumulativeProfit += state.monthReport.reduce((n, d) => n + d.profit, 0);
   state.mines.forEach((mine) => { state.material += mine.yield; mine.total += mine.yield; });
+  bookMonth(booksBefore, soulsBefore);
   state.tutorial.operated ||= state.monthReport.some((d) => d.visitors > 0);
   syncSouls();
   const completed = state.turn;
@@ -726,7 +730,7 @@ function renderManagement() {
 }
 
 const originalRender = render;
-render = function () { prepareCompany(); if(typeof document==="undefined")return;originalRender(); renderManagement(); persistCompany(); renderTalk(); };
+render = function () { prepareCompany(); if(typeof document==="undefined")return;originalRender(); renderManagement(); persistCompany(); renderTalk(); renderBooks(); };
 const originalBuildAt = buildAt;
 buildAt = function (p) {
   prepareCompany();
@@ -749,10 +753,71 @@ buildAt = function (p) {
   if (state.dungeons.length > before || state.mines.length > minesBefore) openDrawer(null);
 };
 
+// ── 決算の記帳 ──
+// お金や持ち物が動く操作を包んで、前とあとの「純資産」と「魔貨」「あと払い」の差を、その操作の勘定に記帳する（CompanyCore.postBooks）。
+// 中で別の操作を呼んでも、記帳はいちばん外がわで1回だけ。建てた・掘った分は建物のねうちに足す（投資）。こわした建物は帳簿から消す
+let bookDepth = 0, booksCloseMonth = null;
+function booked(account, fn, capexTarget) {
+  return function (...args) {
+    if (bookDepth || !state.books) return fn.apply(this, args);
+    bookDepth++;
+    const before = CompanyCore.bookSnap(state, monsterCost), ids = new Set([...state.dungeons, ...state.mines].map(f => f.id));
+    let result;
+    try { result = fn.apply(this, args); } finally { bookDepth--; }
+    const alive = new Set([...state.dungeons, ...state.mines].map(f => f.id)), b = state.books;
+    for (const id of Object.keys(b.buildings)) if (!alive.has(id)) delete b.buildings[id];
+    const target = capexTarget && capexTarget(args, ids);
+    if (target && alive.has(target)) {
+      const spent = before.equity - CompanyCore.bookSnap(state, monsterCost).equity;
+      if (spent) b.buildings[target] = Math.max(0, (b.buildings[target] || 0) + spent);
+      if (spent > 0) b.invest += spent;
+    }
+    CompanyCore.postBooks(state, target ? "capex" : account, before, CompanyCore.bookSnap(state, monsterCost));
+    if (booksCloseMonth) { const month = booksCloseMonth; booksCloseMonth = null; closeYear(month); }
+    return result;
+  };
+}
+// 月の営業：魂の獲得・落とし物・素材の産出・魔物の消耗・宝の持ち出し・維持費・減価償却に分けて記帳。合わない分は「その他」
+function bookMonth(before, soulsBefore) {
+  const b = state.books, add = (k, v) => { if (v) b.pl[k] = (b.pl[k] || 0) + v; }, sum = (k) => state.monthReport.reduce((n, r) => n + (r[k] || 0), 0);
+  const lines = { soulGain: CompanyCore.balanceSheet(state, monsterCost).souls - soulsBefore, drops: sum("drops"), mine: state.mines.reduce((n, m) => n + m.yield, 0),
+    monsterUse: -sum("monsterCost"), treasureUse: -sum("treasureCost"), upkeep: -sum("upkeep") };
+  const depreciation = CompanyCore.depreciate(state);   // 建物のねうちを減らし、減価償却費を記帳
+  const after = CompanyCore.bookSnap(state, monsterCost);
+  for (const [k, v] of Object.entries(lines)) add(k, v);
+  const known = Object.values(lines).reduce((n, v) => n + v, 0);
+  add("other", Math.round((after.equity - before.equity - known + depreciation) * 100) / 100);
+  const cash = after.cash - before.cash, debt = after.debt - before.debt, drops = lines.drops;
+  if (drops) b.cf.drops = (b.cf.drops || 0) + drops;
+  if (cash - debt - drops) b.cf.upkeep = (b.cf.upkeep || 0) + cash - debt - drops;
+  if (debt) b.cf.borrow = (b.cf.borrow || 0) + debt;
+}
+// 記帳する操作（中で呼ばれるものは、外がわの勘定にまとめて入る）
+const roomsTarget = (args) => args[1];
+const newFacility = (args, ids) => [...state.dungeons, ...state.mines].find(f => !ids.has(f.id))?.id;
+tradeSoul = booked("fx", tradeSoul);
+autoSettle = booked("fx", autoSettle);
+finishSettlement = booked("settle", finishSettlement);
+buyMaterials = booked("materialBuy", buyMaterials);
+requestRescue = booked("gift", requestRescue);
+buyMonsters = booked("monsterBuy", buyMonsters);
+researchMonsters = booked("research", researchMonsters);
+resolveStoryEvent = booked("event", resolveStoryEvent);
+deployMonsters = booked("deploy", deployMonsters);
+buildAt = booked("move", buildAt, newFacility);
+for (const [name, account] of [["hire","hire"],["train","train"],["spreadRumor","ad"],["demolish","disposal"],["absorbSouls","absorb"],["fillChest","chest"],["relocate","move"]]) CompanyCore[name] = booked(account, CompanyCore[name]);
+for (const name of ["placeRoom","templateRooms","undoRooms","resetRooms","widenEntrance","expand"]) CompanyCore[name] = booked("capex", CompanyCore[name], roomsTarget);
+function repairDungeon(d) {
+  if (!d || d.integrity >= 3 || state.material < 20) return false;
+  state.material -= 20; d.integrity = 3; addLog("施設を修復しました。"); return true;
+}
+repairDungeon = booked("repair", repairDungeon);
+
 if(typeof document!=="undefined") {
 // 画面の骨組み（上の状態・下のコマンド・地図の上の小窓）は index.html にある。ここではつなぐだけ
 applyIcons();
 document.querySelectorAll("[data-drawer]").forEach(button=>button.addEventListener("click",()=>toggleDrawer(button.dataset.drawer)));
+document.getElementById("openBooksBtn")?.addEventListener("click",()=>{prepareCompany();openBooks();});
 document.querySelectorAll("[data-drawer-close]").forEach(button=>button.addEventListener("click",()=>{
   if(button.closest('[data-drawer-panel="build"]')&&state.build.armed){state.build.armed=false;state.build.relocateId=null;render();}
   openDrawer(null);
@@ -857,7 +922,7 @@ els.detailBody.addEventListener("click", (e) => {
   if (button.dataset.manage === "deploy") deployMonsters(d, key, quantity);
   if (button.dataset.manage === "withdraw") deployMonsters(d, key, quantity, true);
   if (button.dataset.manage === "treasure") placeTreasure(d, document.getElementById("treasureChoice")?.value, integerInput("treasureQuantity"));
-  if (button.dataset.manage === "repair" && d.integrity < 3 && state.material >= 20) { state.material -= 20; d.integrity = 3; addLog("施設を修復しました。"); }
+  if (button.dataset.manage === "repair") repairDungeon(d);
   render(); persistCompany();
 });
 modal.addEventListener("click", (e) => {

@@ -13,12 +13,13 @@ const pixelSprites = fs.readFileSync('pixel-sprites.js','utf8');
 const patrolView = fs.readFileSync('patrol-view.js','utf8');
 const icons = fs.readFileSync('ui-icons.js','utf8');
 const roomsView = fs.readFileSync('rooms-view.js','utf8');
+const booksView = fs.readFileSync('books-view.js','utf8');
 const worldGen = fs.readFileSync('world-gen.js','utf8');
 const storyText = fs.readFileSync('story-text.js','utf8');
 const storyView = fs.readFileSync('story-view.js','utf8');
 const storage = new Map();
 const context = vm.createContext({console,storage,localStorage:{getItem:k=>storage.get(k) || null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});
-vm.runInContext([core,storageSource,sim,ui,icons,worldGen,game,experience,storyText,storyView,patrolCore,pixelSprites,patrolView,roomsView,management].join('\n'),context);
+vm.runInContext([core,storageSource,sim,ui,icons,worldGen,game,experience,storyText,storyView,patrolCore,pixelSprites,patrolView,roomsView,booksView,management].join('\n'),context);
 const run = code => vm.runInContext(code,context);
 run(`render=()=>{}; function reset(){state=initialState(4);for(const p of CompanyCore.PART_STEPS)state.unlocks[p.id]=1;state.talksSeen.push("merchant");prepareCompany();} function fixture(id='d1'){const boss={id:'person-'+(state.nextId++),name:'boss',race:'鬼族',level:1,xp:0,injury:0,absence:0,wage:1};state.people.push(boss);const d=newDungeon({id,name:id,x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,investedMaterials:100,garrison:{'slime:lv1':22},bossId:boss.id,chest:{...CompanyCore.emptyChest(),coins:20},operatingMonths:3,opened:true,awareness:70,rooms:CompanyCore.defaultRooms()});d.bossState=boss;return d;} reset(); function souls(c){state.soulLots=CompanyCore.soulTypes.map(t=>({id:t.id,quality:t.quality,count:c[t.id]||0}));state.saleDraft={};syncSouls();}`);
 const results=[];
@@ -604,6 +605,39 @@ test('the money changer comes at the first month-end with souls, then the exchan
   const chart=run(`rateChartHTML(state.soulLots[0])`);assert.ok(chart.includes('<polyline')&&chart.includes('rateBase')&&chart.includes('rateNow')&&chart.includes('いつも'));
   assert.equal((chart.match(/<circle/g)||[]).length,2,'month 2 shows two months of history');
   run(`state.settlement={month:12};`);assert.equal((run(`rateChartHTML(state.soulLots[0])`).match(/<circle/g)||[]).length,8);
+});
+test('a year of business closes the books: PL, BS and CF tie out, absorbing is not an expense, digging is an investment',()=>{
+  run(`reset();state.dungeons=[fixture('a')];state.monsters={'slime:lv1':10};state.material=300;CompanyCore.newBooks(state,monsterCost);
+  for(let m=0;m<12;m++){let g=0;while(state.turn===m+1&&g++<5){advanceMonth();if(state.eventOpen){resolveStoryEvent(0);state.eventOpen=false;}}
+    finishSettlement();
+    if(m===2)CompanyCore.placeRoom(state,'a',2*CompanyCore.GRID_W+2,'room');
+    const lot=state.soulLots.find(l=>l.count>0);if(lot)tradeSoul(lot.id,1);
+    buyMonsters('slime:lv1',2);deployMonsters(state.dungeons[0],'slime:lv1',2);buyMaterials(3);
+    if(m===5){const l2=state.soulLots.find(l=>l.count>0);if(l2)CompanyCore.absorbSouls(state,l2.id,1);}}`);
+  const r=JSON.parse(run('JSON.stringify(state.books.reports[0])'));
+  assert.equal(r.year,1);assert.equal(r.from,1);assert.equal(r.to,12);
+  assert.ok(Math.abs(r.close.assets-(r.close.debt+r.close.equity))<1e-6,'貸借一致');
+  assert.equal(r.close.capital,r.open.capital);assert.ok(Math.abs(r.close.equity-r.close.capital-r.close.retained)<1e-6);
+  assert.equal(r.pl.net,r.pl.sales+r.pl.cost+r.pl.sga+r.pl.other);assert.equal(r.pl.gross,r.pl.sales+r.pl.cost);
+  assert.equal(r.pl.net,Math.round(r.close.equity)-Math.round(r.open.equity)+r.absorb,'もうけ＝純資産の増減＋上納');
+  assert.ok(!r.pl.lines.other,'記帳もれがない（その他が0）');
+  assert.equal(r.cf.op+r.cf.inv+r.cf.fin,r.cf.change);assert.equal(r.cf.close,r.close.cash);
+  assert.ok(r.pl.lines.soulGain>0&&r.pl.lines.upkeep<0&&r.cf.lines.materialBuy<0&&r.cf.lines.monsterBuy<0);
+  assert.ok(r.absorb>0,'取り込みは上納として別に出る');assert.ok(r.invest>0,'掘った分は投資');
+  assert.equal(run('state.books.year'),2);assert.equal(run('state.books.from'),13);assert.ok(run('!state.books.pl.soulGain&&!state.books.pl.upkeep'),'次の期は新しく始まる');
+  assert.equal(run('validCompany(state)'),true);
+  // 画面の部品：途中の数字・仕訳は借方と貸方が同じ金額・ミルカのひとこと
+  assert.ok(run('interimReport().interim'));assert.ok(run('journalEntries(state.books.reports[0]).length>=5'));
+  assert.ok(run('plHTML(state.books.reports[0]).includes("当期純利益")&&bsHTML(state.books.reports[0]).includes("負債・純資産")&&cfHTML(state.books.reports[0]).includes("財務活動")&&journalHTML(state.books.reports[0]).includes("借方")'));
+  assert.equal(run('booksView.period'),0,'決算のあとは決算書が開く');
+});
+test('building and tearing down are booked: a new dungeon becomes a building asset, demolishing books the loss',()=>{
+  run(`reset();state.dungeons=[fixture('z')];CompanyCore.newBooks(state,monsterCost);state.books.buildings.z=80;`);
+  const eq=run('CompanyCore.bookSnap(state,monsterCost).equity');
+  run(`CompanyCore.demolish(state,'z','dungeon');`);
+  assert.equal(run('state.books.buildings.z'),undefined);
+  assert.ok(Math.abs(run('state.books.pl.disposal')-(run('CompanyCore.bookSnap(state,monsterCost).equity')-eq))<1e-6);
+  assert.equal(run('CompanyCore.closingMonth(state,12)'),true);assert.equal(run('CompanyCore.closingMonth(state,7)'),false);
 });
 test('dialogue wraps only between phrases, keeps furigana whole, and ／ breaks the line',()=>{
   const html=run(`fadeTextHTML(storyRuby('まずはダンジョンを作りましょう！　下の「建設」を押してください。帳簿《ちょうぼ》なら'))`);

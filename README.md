@@ -82,6 +82,7 @@ node playtest.cjs
 | `pixel-sprites.js` | 冒険者・魔物・ボスのファミコン風ドット絵（32×32、向きと歩く2コマ。DOMなし） |
 | `patrol-view.js` | 巡回観察の描画と再生画面 |
 | `rooms-view.js` | ダンジョンの中を作る画面（方眼紙に入口・通路・部屋を掘る） |
+| `books-view.js` | 決算書の画面（損益計算書・貸借対照表・キャッシュフロー計算書・仕訳帳） |
 | `styles.css`, `friendly-ui.css` | 基本スタイル、操作性・レスポンシブ表示 |
 | `shell.css` | 3段レイアウト（上の状態バー・中央の地図・下のコマンド）と小窓 |
 | `title.css` | タイトル画面（全画面の夜のダンジョンの風景と金色のロゴ。絵は `experience.js` の `titleSceneSVG`）。 |

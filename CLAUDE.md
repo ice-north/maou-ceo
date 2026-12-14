@@ -11,7 +11,7 @@
 ## 守るべき制約
 
 - `index.html` のダブルクリックだけで動くことを維持する。ES modules、fetch前提のローカルデータ読み込み、ビルド必須の構成に無断移行しない。
-- classic script のグローバルを共有する構成。読み込み順は `company-core.js` → `company-storage.js` → `dungeon-sim.js` → `company-ui.js` → `ui-icons.js` → `world-gen.js` → `game.js` → `experience.js` → `story-text.js` → `story-view.js` → `patrol-core.js` → `pixel-sprites.js` → `patrol-view.js` → `rooms-view.js` → `management.js`。`dungeon-sim.js`（冒険者のシミュレーション、DOMなし）が月次の結果・予想・巡回観察の共通の元。`patrol-core.js`（DOMなし）は記録された足取りを再生用の時間の流れに直すだけ。`pixel-sprites.js`（DOMなし、描くのだけブラウザー）は冒険者・魔物・ボスのファミコン風ドット絵。依存を確認せず並べ替えない。
+- classic script のグローバルを共有する構成。読み込み順は `company-core.js` → `company-storage.js` → `dungeon-sim.js` → `company-ui.js` → `ui-icons.js` → `world-gen.js` → `game.js` → `experience.js` → `story-text.js` → `story-view.js` → `patrol-core.js` → `pixel-sprites.js` → `patrol-view.js` → `rooms-view.js` → `books-view.js` → `management.js`。`dungeon-sim.js`（冒険者のシミュレーション、DOMなし）が月次の結果・予想・巡回観察の共通の元。`patrol-core.js`（DOMなし）は記録された足取りを再生用の時間の流れに直すだけ。`pixel-sprites.js`（DOMなし、描くのだけブラウザー）は冒険者・魔物・ボスのファミコン風ドット絵。依存を確認せず並べ替えない。
 - `company-core.js` と `company-storage.js` はDOMなしでもテストできる。純粋な経営判断はできる限りこちらへ寄せる。
 - 魔貨が通貨、魂はLvを持たず、品質（普通・銀・金・虹）ごとの在庫を持つ売却可能な持ち物。品質ごとに月替わりの為替レートがあり、計算は `company-core.js` の `soulRate` などに置く（種と月から決まるので保存しない）。魂の両替所（売る・取り込む）は、明かりのあと はじめて魂を手に入れた月末に、全画面の場面「両替商」（`TALKS` の `merchant`、`settlement:true` で月末の結果の上に出し、とじると `after` で両替所を開く）でレートのチュートリアルを見てから使える（`marketReady`＝`talksSeen` に merchant）。それまでは両替所のボタン・月末の「魂を売る」・おまかせ精算を出さない。両替所の各魂には、この8か月のレートの線と点線の「いつものねだん」（`soulType().base`）のグラフ `rateChartHTML`（FXのように）。魔族は採用・育成する社員、魔物は購入・配置する消耗品。両者を混同しない。
 - 主人公は称号を上げて魔王を目指すひとりの魔族（物語では主人公と秘書を「魔族」と呼び、「魔物」は配置する消耗品だけに使う）。`state.lord`（魔力・称号・演出済み称号）が正本。魔力は魂を「取り込む」と増え、配下は店舗に任命中の社員1人=10（待機中の社員は数えない）、配置中の魔物1匹=1。満足度は `DungeonSim.mood`（帰り方の割合：満足100・ピンチ80・ものたりない40・ストレス0の平均、倒す割合55%超で減点）。70以上が「ちょうどいい」。`CompanyCore.sweetZone`（25〜55%）は成績表の「活かさず殺さず」と赤字アドバイスだけに使う。称号は下がらない。各チャレンジの勝利条件に称号を含む。
@@ -27,11 +27,12 @@
 - 社員の正本は `state.people`。施設は `bossId`、`subBossId`、`managerId` で参照する。交代した社員を消したり、複数の店舗・役職へ同時配置しない。`d.bossState` は保存せず、`derive` で `bossId` の社員を指す参照として作り直す。
 - 生きて帰った冒険者は落とし物（`CompanyCore.escapeDrop`、魔貨）を残し、その場で現金になる（あと払いを先に精算し、`cashSales` に入る）。月のもうけは 魂のねうち＋落とし物−費用。
 - 売上・営業利益と手元の現金を混同しない。魂の未売却、売却、あと払いの精算は別処理。
+- 決算（簿記）：12か月ごと（12・24か月目）と、チャレンジの最後の月の月末に決算をし（`CompanyCore.closingMonth`、`finishSettlement` のあと `closeYear`）、決算書（`books-view.js`：損益計算書・貸借対照表・キャッシュフロー計算書・仕訳帳、今期の途中も見られる。記録の小窓の「決算書を見る」）を出す。帳簿は `state.books`（元手 `capital`・期の始まり `from`・期 `year`・勘定ごとの `pl`／`cf`・上納 `absorb`・投資 `invest`・建物のねうち `buildings`・期首の貸借対照表 `open`・期首の現金 `cashOpen`・過去の決算 `reports` 最大4期）。持ち物のねうちは `CompanyCore.balanceSheet`（魔貨・魂はいつものねだん・素材1個1魔貨・魔物は仕入れのねだん `monsterCost`・宝箱の中身・建物）、あと払いは魔界銀行からの借り。お金や持ち物が動く操作は `management.js` の `booked(勘定, 関数)` で包み、前後の純資産・魔貨・あと払いの差を記帳する（`postBooks`。中で呼ばれた操作は外がわにまとめる）。掘る・建てる・広げるは建物への投資（`buildings` に足す）、こわすと除却損益、建物は毎月2%ずつ減価償却（`depreciate`）、魂の取り込みは費用でなく上納（利益のたくわえから引く）、魂の売却は いつものねだんとの差が為替の損益。月の営業は `bookMonth` が魂の獲得・落とし物・素材の産出・魔物の消耗・宝の持ち出し・維持費に分ける。合わない分は「その他の損益」に出る（audit で0を確かめる）。お金や持ち物を動かす操作を足したら、`booked` で包む。
 - 月次精算中の二重実行や支出、魂の二重売却、イベントの二重取得を防ぐ。
 
 ## セーブ
 
-`management.js` の `SAVE_KEY` は `demon-ceo-management-v1`。キー名を不用意に変更しない。`CompanyStorage` の保存形式はversion 15だけを受け付け、状態検証後だけ読み込む。旧形式（1〜14）は読み替えず、`inspect` が `old` と判定して「新しく始めてください」と伝え、上書き前に一度だけ `<キー>-old` に残す。全項目は作成時にそろえる：新しいゲームは `initialState`（経営ロジック側の社員・主人公・魂・チャレンジは `CompanyCore.newCompany`）、ダンジョンは `newDungeon`。検証は全項目必須。保存するのは正本だけで、`d.bossState`（社員への参照）・`soulValue`・称号は `CompanyCore.derive`／`prepareCompany` が読み込み後と描画前に作り直す。
+`management.js` の `SAVE_KEY` は `demon-ceo-management-v1`。キー名を不用意に変更しない。`CompanyStorage` の保存形式はversion 16だけを受け付け、状態検証後だけ読み込む。旧形式（1〜15）は読み替えず、`inspect` が `old` と判定して「新しく始めてください」と伝え、上書き前に一度だけ `<キー>-old` に残す。全項目は作成時にそろえる：新しいゲームは `initialState`（経営ロジック側の社員・主人公・魂・チャレンジは `CompanyCore.newCompany`）、ダンジョンは `newDungeon`。検証は全項目必須。保存するのは正本だけで、`d.bossState`（社員への参照）・`soulValue`・称号は `CompanyCore.derive`／`prepareCompany` が読み込み後と描画前に作り直す。
 
 開発中（コンテスト応募まで）は旧セーブとの互換性を保たなくてよい（ユーザー指示）。データ構造は最適な形を優先し、形式を変えたら保存形式のversionを上げ、読めない旧セーブは状態を置き換えずに「新しく始めてください」と伝える。新しいフィールドは作成時の値（`initialState`／`newDungeon`／`newCompany`）・検証・テストまでセットで追加する（読み込み時に既定値を補わない）。破損セーブの読み込みで実行中の状態を置き換えない。自動／手動保存と、それぞれのバックアップを維持する。セーブは3枠（`SAVE_SLOTS`、`slotKey`：枠1は `SAVE_KEY` のまま、枠2・3は `-slot2`・`-slot3`、手動はその `-manual`）。ブラウザーでは起動時に読み込まず、タイトル→「はじめる」→セーブえらび（`slotsHTML`）で枠をえらぶ（`chooseSlot`：セーブがあれば読み込み、なければ新しいゲーム）まで保存しない（`saveReady`）。個人のセーブやテスト用ブラウザープロファイルをコミットしない。
 

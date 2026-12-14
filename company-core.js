@@ -412,6 +412,77 @@
       {label:"称号",points:clamp(Math.round(20*rank/Math.max(1,config.rank)),0,20),max:20,detail:`いまの称号「${ranks[rank].name}」／目標「${ranks[config.rank].name}」`},
       {label:"活かさず殺さず",points:balance,max:20,detail:`${stats.visitors}人中${stats.visitors-stats.escaped}人を倒し、${stats.escaped}人が生きて帰った（倒す割合25〜55%で満点）`},
       {label:"ボスの安全",points:stats.injuries===0&&stats.visitors>0?10:0,max:10,detail:`ボスのけが ${stats.injuries}回`}];}
+  // ── 決算（簿記）──
+  // 1年（12か月）ごとに決算をして、損益計算書（PL）・貸借対照表（BS）・キャッシュフロー計算書（CF）を出す。
+  // 会社の持ち物は「ねうち」（帳簿の値段）で数える：魔貨・魂（いつものねだん）・素材（1個1魔貨）・魔物（仕入れのねだん）・
+  // 宝箱の中身（宝のねだん）・建物（建てた・掘ったのに使った分から、毎月少しずつ減らす＝減価償却）。あと払いは魔界銀行からの借り。
+  // 純資産＝持ち物−借り。ひとつの操作の前後で純資産が変わった分を、その操作の勘定（もうけ・費用）に記帳する。
+  // 現金（魔貨）の動きは、あと払いの増減を財務、そのほかを操作の勘定の営業・投資に記帳する。
+  const BOOK_YEAR=12,DEPRECIATION=0.02;
+  // 勘定：PLのどこに出るか（sales売上・cost売上原価・sga販売費と管理費・other営業外と特別）と、CFのどこに出るか（op営業・inv投資）
+  const bookAccounts={
+    soulGain:{name:"魂の獲得高",pl:"sales",cf:"op"},drops:{name:"落とし物の収入",pl:"sales",cf:"op"},mine:{name:"素材の産出",pl:"sales",cf:"op"},
+    monsterUse:{name:"魔物の消耗",pl:"cost",cf:"op"},treasureUse:{name:"宝の持ち出し",pl:"cost",cf:"op"},
+    upkeep:{name:"維持費・運搬費",pl:"sga",cf:"op"},salary:{name:"給料",pl:"sga",cf:"op"},ad:{name:"宣伝費（噂）",pl:"sga",cf:"op"},train:{name:"育成費",pl:"sga",cf:"op"},hire:{name:"採用費",pl:"sga",cf:"op"},
+    research:{name:"研究費",pl:"sga",cf:"op"},repair:{name:"修繕費",pl:"sga",cf:"op"},move:{name:"移転費",pl:"sga",cf:"op"},depreciation:{name:"減価償却費",pl:"sga",cf:"op"},
+    fx:{name:"魂の売却損益（為替）",pl:"other",cf:"op"},gift:{name:"もらい物（受贈益）",pl:"other",cf:"op"},event:{name:"できごとの損益",pl:"other",cf:"op"},disposal:{name:"建物の除却損益",pl:"other",cf:"inv"},other:{name:"その他の損益",pl:"other",cf:"op"},
+    monsterBuy:{name:"魔物の仕入",pl:null,cf:"op"},chest:{name:"宝箱への詰めかえ",pl:null,cf:"op"},deploy:{name:"魔物の配置",pl:null,cf:"op"},
+    materialBuy:{name:"素材の購入",pl:null,cf:"inv"},capex:{name:"建物への投資",pl:null,cf:"inv"},settle:{name:"月末の精算",pl:null,cf:"op"},absorb:{name:"魂の取り込み（魔王への上納）",pl:null,cf:"op"},
+  };
+  // 持ち物のねうち。price(key)：魔物1匹の仕入れのねだん（monsterCost）
+  function balanceSheet(s,price){
+    const monsters=(m)=>Object.entries(m||{}).reduce((n,[k,c])=>n+price(k)*c,0);
+    const a={cash:s.maka,souls:(s.soulLots||[]).reduce((n,l)=>n+soulType(l.id).base*l.count,0),material:s.material,
+      monsters:monsters(s.monsters)+s.dungeons.reduce((n,d)=>n+monsters(d.garrison),0),chest:s.dungeons.reduce((n,d)=>n+chestCost(d.chest),0),
+      buildings:Object.values(s.books?.buildings||{}).reduce((n,v)=>n+v,0)};
+    const assets=Object.values(a).reduce((n,v)=>n+v,0),liabilities=s.debt,equity=assets-liabilities;
+    return{...a,assets,debt:s.debt,liabilities,equity,capital:s.books?s.books.capital:equity,retained:s.books?equity-s.books.capital:0};
+  }
+  function newBooks(s,price){const b={capital:0,from:s.turn||1,year:1,pl:{},cf:{},absorb:0,invest:0,buildings:{},open:null,cashOpen:0,reports:[]};s.books=b;b.capital=balanceSheet(s,price).equity;b.open=bsSnapshot(balanceSheet(s,price));b.cashOpen=s.maka;return b;}
+  const BS_KEYS=["cash","souls","material","monsters","chest","buildings","assets","debt","equity","capital","retained"];
+  function bsSnapshot(bs){const o={};for(const k of BS_KEYS)o[k]=bs[k];return o;}
+  // 操作の前後をくらべて記帳する。before/after：{equity,cash,debt}
+  function bookSnap(s,price){const bs=balanceSheet(s,price);return{equity:bs.equity,cash:s.maka,debt:s.debt};}
+  function postBooks(s,account,before,after){
+    const b=s.books,acc=bookAccounts[account];if(!b||!acc)return;
+    const dEq=after.equity-before.equity,dCash=after.cash-before.cash,dDebt=after.debt-before.debt,add=(o,k,v)=>{if(Math.abs(v)>1e-9)o[k]=(o[k]||0)+v;};
+    if(account==="absorb")b.absorb+=-dEq;else add(b.pl,acc.pl?account:"other",dEq);
+    add(b.cf,account,dCash-dDebt);add(b.cf,"borrow",dDebt);
+  }
+  // 1か月ぶん、建物のねうちを減らす（減価償却）
+  function depreciate(s){const b=s.books;let total=0;for(const id of Object.keys(b.buildings)){const v=b.buildings[id],d=Math.min(v,Math.max(0,Math.round(v*DEPRECIATION*100)/100));b.buildings[id]=v-d;total+=d;}if(total)b.pl.depreciation=(b.pl.depreciation||0)-total;return total;}
+  // 期のまとめ（決算書の数字）。表に出すときは1魔貨単位に丸め、丸めの差は「その他の損益」に入れて、表の合計がそろうようにする
+  function bookStatements(open,close,pl,cf,absorb,cashOpen,cashClose){
+    const r=Math.round,lines={};for(const [k,v] of Object.entries(pl))if(k!=="other")lines[k]=r(v);
+    const net=r(close.equity)-r(open.equity)+r(absorb);
+    lines.other=net-Object.values(lines).reduce((n,v)=>n+v,0);if(!lines.other)delete lines.other;
+    const sum=(sec)=>Object.entries(lines).filter(([k])=>bookAccounts[k].pl===sec).reduce((n,[,v])=>n+v,0);
+    const sales=sum("sales"),cost=sum("cost"),gross=sales+cost,sga=sum("sga"),operating=gross+sga,other=sum("other");
+    const cfl={};for(const [k,v] of Object.entries(cf))if(k!=="borrow")cfl[k]=r(v);
+    const borrow=r(cf.borrow||0),cashChange=cashClose-cashOpen;
+    const cfSum=(sec)=>Object.entries(cfl).filter(([k])=>bookAccounts[k].cf===sec).reduce((n,[,v])=>n+v,0);
+    let op=cfSum("op");const inv=cfSum("inv");const diff=cashChange-(op+inv+borrow);if(diff){cfl.settle=(cfl.settle||0)+diff;op+=diff;}
+    for(const k of Object.keys(cfl))if(!cfl[k])delete cfl[k];
+    return{pl:{lines,sales,cost,gross,sga,operating,other,net},cf:{lines:cfl,op,inv,fin:borrow,change:cashChange,open:cashOpen,close:cashClose},absorb:r(absorb)};
+  }
+  // 決算：いまの期を締めて報告書を残し、次の期を始める
+  function closeBooks(s,month,price){
+    const b=s.books,close=bsSnapshot(balanceSheet(s,price)),st=bookStatements(b.open,close,b.pl,b.cf,b.absorb,b.cashOpen,s.maka);
+    const report={year:b.year,from:b.from,to:month,open:b.open,close,invest:Math.round(b.invest),...st};
+    b.reports.push(report);if(b.reports.length>4)b.reports.shift();
+    b.year++;b.from=month+1;b.pl={};b.cf={};b.absorb=0;b.invest=0;b.open=close;b.cashOpen=s.maka;
+    return report;
+  }
+  function closingMonth(s,month){return month%BOOK_YEAR===0||month===scenario(s).months;}
+  function validBooks(b){
+    const num=v=>Number.isFinite(v)&&Math.abs(v)<=1e9,map=(o,keys)=>o&&typeof o==="object"&&!Array.isArray(o)&&Object.entries(o).every(([k,v])=>(!keys||keys(k))&&num(v));
+    const snap=o=>o&&BS_KEYS.every(k=>num(o[k]));
+    if(!b||typeof b!=="object"||!num(b.capital)||!Number.isSafeInteger(b.from)||b.from<1||!Number.isSafeInteger(b.year)||b.year<1||!num(b.absorb)||!num(b.invest)||!num(b.cashOpen))return false;
+    if(!map(b.pl,k=>bookAccounts[k]?.pl!==undefined)||!map(b.cf,k=>k==="borrow"||Boolean(bookAccounts[k]))||!map(b.buildings,k=>/^[\w-]{1,40}$/.test(k))||!Object.values(b.buildings).every(v=>v>=0)||!snap(b.open))return false;
+    if(!Array.isArray(b.reports)||b.reports.length>4)return false;
+    return b.reports.every(r=>r&&Number.isSafeInteger(r.year)&&Number.isSafeInteger(r.from)&&Number.isSafeInteger(r.to)&&r.from<=r.to&&snap(r.open)&&snap(r.close)&&num(r.absorb)&&num(r.invest)&&r.pl&&map(r.pl.lines,k=>Boolean(bookAccounts[k]))&&["sales","cost","gross","sga","operating","other","net"].every(k=>num(r.pl[k]))&&r.cf&&map(r.cf.lines,k=>Boolean(bookAccounts[k]))&&["op","inv","fin","change","open","close"].every(k=>num(r.cf[k])));
+  }
+
   // 経営ロジックが持つ項目の検証（保存形式version 4。全項目が必須）
   function valid(s){
     const n=v=>Number.isSafeInteger(v)&&v>=0&&v<=1e9,id=v=>v===null||typeof v==="string";
@@ -427,5 +498,5 @@
     return true;
   }
 
-  return{PART_STEPS,partUnlocked,darkDungeon,unlockStep,stepReady,levelCap,nextLevelCap,levelCaps,chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,simpleRooms,templates,SIMPLE_TEMPLATE_COST,BEGINNER_MONTHS,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,roomDanger,DANGER_STEPS,bossCare,SPRING_NEAR,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,walkable,placeRoom,undoRooms,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
+  return{bookAccounts,BOOK_YEAR,DEPRECIATION,balanceSheet,newBooks,bookSnap,postBooks,depreciate,bookStatements,closeBooks,closingMonth,validBooks,PART_STEPS,partUnlocked,darkDungeon,unlockStep,stepReady,levelCap,nextLevelCap,levelCaps,chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,simpleRooms,templates,SIMPLE_TEMPLATE_COST,BEGINNER_MONTHS,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,roomDanger,DANGER_STEPS,bossCare,SPRING_NEAR,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,walkable,placeRoom,undoRooms,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
 });

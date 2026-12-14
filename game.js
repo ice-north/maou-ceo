@@ -477,7 +477,10 @@ function initialState(seed = Math.floor(Date.now() % 1000000)) {
     stats: { visitors: 0, souls: 0, escaped: 0, losses: 0, loot: 0, raids: 0, injuries: 0, profitableMonths: 0 },
   };
   // 社員・主人公・魂・チャレンジ
-  return CompanyCore.newCompany(company);
+  // 決算の帳簿（元手＝はじめの持ち物のねうち）
+  const s = CompanyCore.newCompany(company);
+  CompanyCore.newBooks(s, monsterCost);
+  return s;
 }
 
 // ダンジョンの全項目（保存される正本）。建設とテストはここから作る
