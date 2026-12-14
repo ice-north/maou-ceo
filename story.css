@@ -80,3 +80,9 @@
 .talkLayer.talkScene { top: 0; z-index: 70; padding: 0; background: #07051a; pointer-events: auto; }
 .talkScene .storyStage { color: #fff; }
 .storyChapter { position: absolute; top: clamp(14px, 28.8px, 40px); left: 0; right: 0; margin: 0; text-align: center; font-size: clamp(18px, 33.3px, 28px); font-weight: 900; letter-spacing: .12em; color: #ffd25a; text-shadow: 0 2px 0 #5a1d06, 0 0 16px rgba(255, 150, 40, .5); animation: storyIn .8s ease-out both; pointer-events: none; }
+
+/* せりふを1文字ずつフェードで出す（fadeTextHTML）。押すと fadeDone で全部出る */
+.fadeChar { opacity: 0; animation: fadeChar 280ms ease-out forwards; animation-delay: calc(var(--i) * 35ms); }
+.fadeDone .fadeChar { animation: none; opacity: 1; }
+@keyframes fadeChar { from { opacity: 0; filter: blur(3px); } to { opacity: 1; filter: none; } }
+@media (prefers-reduced-motion: reduce) { .fadeChar { animation: none; opacity: 1; } }

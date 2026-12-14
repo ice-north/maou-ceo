@@ -48,6 +48,10 @@ test('the story script file parses without mistakes and covers every scene',()=>
   assert.equal(run('tbStory.b.lines.map(l=>l.bg||"night").join()'),'night,forest,night');
   assert.ok(run('tbErr.length===1&&tbErr[0].includes("うみ")'));
   assert.equal(run('STORY.prologue.lines[0].bg'),'forest','ヴェルとミルカが出会うのは森');
+  // せりふは1文字ずつフェード。ふりがなは1つのまとまり
+  const faded=run(`fadeTextHTML('<ruby>謳歌<rt>おうか</rt></ruby>する！')`);
+  assert.equal((faded.match(/class="fadeChar"/g)||[]).length,4);assert.ok(faded.includes('<span class="fadeChar" style="--i:0"><ruby>謳歌<rt>おうか</rt></ruby></span>'));
+  assert.ok(run(`storyStageHTML(PROLOGUE_SCRIPT,0)`).includes('class="fadeText"'));
   assert.ok(run(`storyStageHTML(PROLOGUE_SCRIPT,0).includes('art/bg_forest.png')&&ART_FILES.has('art/bg_forest.png')`));
   assert.equal(run('STORY_ERRORS.length'),0,'a sample parse does not touch the real error list');
 });

@@ -133,9 +133,34 @@ function storyStageHTML(script, index, act = PROLOGUE_ACT, chapter = "") {
     <button class="storySkip" ${act.attr}="${act.done}">スキップ</button>
     <div class="storyBox ${speaker ? "" : "narration"}" ${act.attr}="${end ? act.done : act.next}">
       ${speaker ? `<b class="storyName side-${speaker.side}">${speaker.name}</b>` : ""}
-      <p>${line.text}</p>
+      <p class="fadeText">${fadeTextHTML(line.text)}</p>
       <div class="storyNav"><span class="storyCount">${index + 1} / ${total}</span><button class="storyBack" ${index ? `${act.attr}="${act.back}"` : 'disabled aria-hidden="true"'}>もどる</button><button class="storyNext" ${act.attr}="${end ? act.done : act.next}">${end ? act.doneLabel : "つぎへ ▶"}</button></div>
     </div></div>`;
+}
+// せりふを1文字ずつフェードで出す。ふりがな（ruby）はまとまりで1文字あつかい
+// 出している途中に押すと、まず全部を出す（すぐ次へ進まない）
+const FADE_STEP = 35, FADE_TIME = 280;
+let fadeUntil = 0;
+function fadeTextHTML(html) {
+  let i = 0;
+  const parts = String(html).match(/<ruby>[\s\S]*?<\/ruby>|<[^>]+>|&[^;\s]+;|[\s\S]/g) || [];
+  const out = parts.map((p) => p.startsWith("<") && !p.startsWith("<ruby") ? p : `<span class="fadeChar" style="--i:${i++}">${p}</span>`).join("");
+  const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  fadeUntil = still || typeof performance === "undefined" ? 0 : performance.now() + i * FADE_STEP + FADE_TIME;
+  return out;
+}
+function finishFade() {
+  if (typeof document === "undefined") return false;
+  if (!fadeUntil || performance.now() >= fadeUntil) { fadeUntil = 0; return false; }
+  document.querySelectorAll(".fadeText").forEach((p) => p.classList.add("fadeDone"));
+  fadeUntil = 0;
+  return true;
+}
+if (typeof document !== "undefined") {
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".storyBox, .talkPanel") || e.target.closest(".storySkip, .talkSkip, .storyBack")) return;
+    if (finishFade()) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
 }
 // 背景の絵（ないときや「夜」はタイトルと同じ夜の風景）
 function storyBgHTML(bg) {
@@ -218,6 +243,10 @@ function renderTalk() {
     });
   }
   if (layer.dataset.talk !== talk.id) { layer.dataset.talk = talk.id; talkLine = 0; }
+  // 同じ行を出しているあいだは作り直さない（ほかの画面の更新で、文字のフェードがやり直しにならないように）
+  const shown = `${talk.id}:${talkLine}`;
+  if (!layer.hidden && layer.dataset.shown === shown && layer.firstElementChild) return;
+  layer.dataset.shown = shown;
   layer.hidden = false;
   layer.classList.toggle("talkScene", Boolean(talk.scene));
   if (talk.scene) {
@@ -228,5 +257,5 @@ function renderTalk() {
   // 枠はいつも同じ所・同じ大きさ。立ち絵は話す人の側（左右）のわくに出す
   const art = portraitHTML(line.who, line.face, "talkArt");
   layer.innerHTML = `<div class="talkPanel side-${speaker.side}${talkLine ? "" : " enter"}" data-talk="next"><div class="talkActor left">${speaker.side === "left" ? art : ""}</div>
-    <div class="talkText"><b>${speaker.name}</b><p>${line.text}</p><div class="talkNav"><button data-talk="skip" class="talkSkip">とじる</button><button data-talk="next" class="talkNext">${talkLine >= talk.lines.length - 1 ? "わかった" : "つぎへ ▶"}</button></div></div><div class="talkActor right">${speaker.side === "right" ? art : ""}</div></div>`;
+    <div class="talkText"><b>${speaker.name}</b><p class="fadeText">${fadeTextHTML(line.text)}</p><div class="talkNav"><button data-talk="skip" class="talkSkip">とじる</button><button data-talk="next" class="talkNext">${talkLine >= talk.lines.length - 1 ? "わかった" : "つぎへ ▶"}</button></div></div><div class="talkActor right">${speaker.side === "right" ? art : ""}</div></div>`;
 }

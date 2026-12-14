@@ -14,7 +14,7 @@
   --blue: #6ea2c6;
   --danger: #d7614f;
   --shadow: 0 18px 42px rgba(0, 0, 0, 0.36);
-  font-family: "Yu Gothic", "Hiragino Kaku Gothic ProN", Meiryo, system-ui, sans-serif;
+  font-family: var(--game-font);
 }
 
 .companyControls { display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:12px; }
@@ -256,7 +256,7 @@ button {
 .rosePoint.north.light { fill: #c9705c; }
 .rosePoint.north.dark { fill: #8a3426; }
 .roseHub { fill: #e6d8b0; stroke: #2a2410; stroke-width: 0.8; }
-.compassLetter { font-family: "Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "Noto Serif JP", serif; font-size: 15px; font-weight: 700; fill: #e6d8b0; stroke: #0f2a44; stroke-width: 3px; paint-order: stroke; opacity: 0.9; pointer-events: none; }
+.compassLetter { font-family: var(--game-font); font-size: 15px; font-weight: 700; fill: #e6d8b0; stroke: #0f2a44; stroke-width: 3px; paint-order: stroke; opacity: 0.9; pointer-events: none; }
 .compassLetter.north { font-size: 19px; fill: #e8a08e; }
 @media (prefers-reduced-motion: reduce) { .waveMark, .whirlSpin, .shipBob, .serpentBob { animation: none; } }
 
