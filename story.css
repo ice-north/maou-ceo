@@ -62,9 +62,9 @@
 .talkLayer { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; display: flex; justify-content: center; padding: 0 0 8px; pointer-events: none; }
 .talkPanel { position: relative; display: flex; align-items: flex-end; gap: 8px; width: 1072px; pointer-events: none; }
 .talkPanel.enter { animation: storyIn .3s ease-out both; }
-/* 案内の立ち絵：枠なしで胸から上を出し、セリフ枠の後ろに少し入りこむ（下の切れ目は枠がかくす） */
+/* 案内の立ち絵：枠なしで胸から上を出し、セリフ枠の後ろに少し入りこむ（下は画面のふちまでのばし、切れ目は枠と画面のふちがかくす） */
 .talkActor { position: relative; flex: 0 0 auto; width: 204px; height: 150px; margin-bottom: 4px; }
-.talkBust { position: absolute; bottom: 0; width: 300px; height: 330px; overflow: hidden; pointer-events: none; -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent), linear-gradient(180deg, #000 72%, transparent); -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent), linear-gradient(180deg, #000 72%, transparent); mask-composite: intersect; }
+.talkBust { position: absolute; bottom: -12px; width: 300px; height: 342px; overflow: hidden; pointer-events: none; -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); }
 .talkActor.left .talkBust { right: -70px; }
 .talkActor.right .talkBust { left: -70px; }
 .talkBust .talkArt { position: absolute; width: 480px; height: 720px; max-width: none; left: calc(50% - var(--fx) * 480px); top: calc(10px - var(--ty) * 720px); filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .5)); }
