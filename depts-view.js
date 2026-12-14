@@ -3,7 +3,7 @@
 let deptsView = null; // {pick: 担当をえらんでいる部のid か null, page: 開いている部の画面（"pr"）か null}
 
 function deptOpen(dept) { return Boolean(state.talksSeen?.includes(CompanyCore.DEPTS[dept].talk)); }
-function anyDeptOpen() { return CompanyCore.DEPT_IDS.some(deptOpen); }
+function anyDeptOpen() { return CompanyCore.DEPT_IDS.some(deptOpen) || CompanyCore.generalOpen(state); }
 const DEPT_LEADS = {
   craft: "宝を自作し、しかけをきたえる。担当の種族で作れる物が決まる",
   pr: "街の人を調査し、噂を流して、ダンジョンの認知度を高める。担当がいると毎月も広めてくれる",
@@ -12,10 +12,30 @@ const DEPT_LEADS = {
 };
 const DEPT_ICONS = { craft: "anvil", pr: "bulb", finance: "coin", intel: "target" };
 
+// 総務部：資格を持つ魔族を置く席（3つ）。資格で、置けるパーツや きたえられる段階がふえる
+function licenseBadgesHTML(p) { return (p.licenses || []).map((id) => `<span class="licenseBadge">${CompanyCore.LICENSES[id].name}</span>`).join("") || `<span class="hint">資格なし</span>`; }
+function generalCardHTML() {
+  const locked = Boolean(state.outcome || state.settlement), members = CompanyCore.generalMembers(state);
+  const seats = Array.from({ length: CompanyCore.GENERAL_SEATS }, (_, i) => {
+    const p = members[i];
+    if (!p) return `<div class="generalSeat empty"><b>空き席</b></div>`;
+    return `<div class="generalSeat"><b>${companyText(p.name)}</b><small>${companyText(p.race)} Lv${p.level}・月給${p.wage}魔貨</small><div>${licenseBadgesHTML(p)}</div><button data-dept="unseat" data-value="${p.id}" ${locked ? "disabled" : ""}>待機にもどす</button></div>`;
+  }).join("");
+  const can = CompanyCore.LICENSE_IDS.filter((id) => CompanyCore.generalLicensed(state, id)).map((id) => CompanyCore.LICENSES[id].hint);
+  return `<section class="deptCard generalCard"><h3>${uiIcon("people")}総務部</h3><p class="deptLead">資格を持つ魔族を置くと、会社でできることがふえる</p><div class="generalSeats">${seats}</div><p class="generalCan">${can.length ? `いまできる：${can.join("／")}` : "まだ資格を持つ魔族がいません。"}</p><div class="actionRow"><button data-dept="pick" data-dept-id="general" ${locked || members.length >= CompanyCore.GENERAL_SEATS ? "disabled" : ""}>総務部に入れる</button><button class="primary" data-dept="exams">資格の試験へ</button></div></section>`;
+}
+function generalPickHTML() {
+  const jobs = { boss: "ボス", subBoss: "サブボス", manager: "管理官" }, locked = Boolean(state.outcome || state.settlement);
+  const rows = state.people.filter((p) => !state.general.includes(p.id)).map((p) => {
+    const job = CompanyCore.assignment(state, p.id), where = !job ? "待機中" : !job.dungeon ? `${CompanyCore.DEPTS[job.role]?.name || "総務部"}の担当` : `${companyText(job.dungeon.name)}の${jobs[job.role]}`;
+    return `<article class="craftPickRow"><div><b>${companyText(p.name)}</b>　${companyText(p.race)} Lv${p.level}<small>${where}・月給${p.wage}魔貨</small></div><div>${licenseBadgesHTML(p)}</div><button data-dept="assign" data-dept-id="general" data-value="${p.id}" ${locked ? "disabled" : ""}>${job ? "ここから移す" : "総務部に入れる"}</button></article>`;
+  }).join("");
+  return `<p class="forgeLead">総務部の席は${CompanyCore.GENERAL_SEATS}つ。資格は「社員と会社」の「資格」で試験を受けると持てます。ほかの役職から移すと、その役職は空きます。</p><div class="craftPickRows">${rows || "<p>総務部に入れられる社員がいません。</p>"}</div><div class="actionRow"><button data-dept="unpick">もどる</button></div>`;
+}
 // その部で効く能力値と資格
 function deptStatText(dept, p) {
-  const k = CompanyCore.DEPT_STAT[dept], lic = CompanyCore.LICENSE_IDS.filter((id) => CompanyCore.LICENSES[id].roles.includes(dept) && CompanyCore.hasLicense(p, id)).map((id) => CompanyCore.LICENSES[id].name);
-  return `${CompanyCore.STATS[k].name}${CompanyCore.statOf(p, k)}${lic.length ? `・資格「${lic.join("」「")}」` : ""}`;
+  const k = CompanyCore.DEPT_STAT[dept];
+  return `${CompanyCore.STATS[k].name}${CompanyCore.statOf(p, k)}`;
 }
 // 担当の札（attr はボタンの data 属性の名前：部署の画面は data-dept、製作部の画面は data-work）
 function deptHeadHTML(dept, attr) {
@@ -29,11 +49,11 @@ function deptPickHTML(dept, attr) {
   const jobs = { boss: "ボス", subBoss: "サブボス", manager: "管理官" }, locked = Boolean(state.outcome || state.settlement);
   const rows = state.people.map((p) => {
     const job = CompanyCore.assignment(state, p.id), k = CompanyCore.deptSkill(dept, p.race);
-    const where = !job ? "待機中" : !job.dungeon ? `${CompanyCore.DEPTS[job.role].name}の担当` : `${companyText(job.dungeon.name)}の${jobs[job.role]}`;
+    const where = !job ? "待機中" : !job.dungeon ? (job.role === "general" ? "総務部" : `${CompanyCore.DEPTS[job.role].name}の担当`) : `${companyText(job.dungeon.name)}の${jobs[job.role]}`;
     let detail = k.hint;
     if (dept === "craft") {
       const shapes = k.shapes.map((x) => CompanyCore.craftShapes[x].name).join("・"), forge = k.forge.map((x) => CompanyCore.forgeParts[x].name).join("・") || "なし";
-      const soulTop = Object.keys(CompanyCore.CRAFT_SOUL_LEVELS).filter((x) => x !== "none" && p.level + CompanyCore.statBonus(p, "dex") + (CompanyCore.hasLicense(p, "crafter") ? 2 : 0) >= CompanyCore.CRAFT_SOUL_LEVELS[x]).pop();
+      const soulTop = Object.keys(CompanyCore.CRAFT_SOUL_LEVELS).filter((x) => x !== "none" && p.level + CompanyCore.statBonus(p, "dex") >= CompanyCore.CRAFT_SOUL_LEVELS[x]).pop();
       detail = `作れる形：${shapes}　きたえる：${forge}　こめる魂：${soulTop ? `${CompanyCore.craftSouls[soulTop].name}まで` : "まだ こめられない"}`;
     }
     const here = job?.role === dept && !job.dungeon;
@@ -41,7 +61,7 @@ function deptPickHTML(dept, attr) {
       <div><b>${k.name}</b><small>${detail}</small></div>
       <button ${attr}="assign" data-dept-id="${dept}" data-value="${p.id}" ${here || locked ? "disabled" : ""}>${here ? "担当中" : job ? "ここから移す" : "担当にする"}</button></article>`;
   }).join("");
-  const lead = dept === "craft" ? "担当の魔族の種族で、作れる形と きたえられるしかけが決まります。レベルが上がると、いい魂をこめられます（Lv3で銀・Lv5で金・Lv7で虹）。宝を作るほど、担当の腕が上がります。" : "担当の魔族の種族で、得意なことがちがいます。レベルと能力値が高いほど、よく効きます。資格を持っていると、もっと効きます。";
+  const lead = dept === "craft" ? "担当の魔族の種族で、作れる形と きたえられるしかけが決まります。レベルが上がると、いい魂をこめられます（Lv3で銀・Lv5で金・Lv7で虹）。宝を作るほど、担当の腕が上がります。" : "担当の魔族の種族で、得意なことがちがいます。レベルと能力値が高いほど、よく効きます。";
   return `<p class="forgeLead">${lead}ほかの役職から移すと、その役職は空きます。担当には毎月 月給を払います。</p>
     <div class="craftPickList">${rows}</div><div class="craftPickFoot"><button ${attr}="hire">社員を雇う（社員の画面へ）</button>${CompanyCore.deptHead(state, dept) ? `<button ${attr}="unpick">もどる</button>` : ""}</div>`;
 }
@@ -137,14 +157,15 @@ function renderDepts() {
   }
   const body = document.getElementById("deptsBody");
   if (deptsView.pick) {
-    document.getElementById("deptsTitle").textContent = `${CompanyCore.DEPTS[deptsView.pick].name}の担当をえらぶ`;
-    body.innerHTML = deptPickHTML(deptsView.pick, "data-dept");
+    document.getElementById("deptsTitle").textContent = deptsView.pick === "general" ? "総務部に入れる魔族をえらぶ" : `${CompanyCore.DEPTS[deptsView.pick].name}の担当をえらぶ`;
+    body.innerHTML = deptsView.pick === "general" ? generalPickHTML() : deptPickHTML(deptsView.pick, "data-dept");
   } else if (deptsView.page === "pr") {
     document.getElementById("deptsTitle").textContent = "宣伝部";
     body.innerHTML = prPageHTML();
   } else {
     document.getElementById("deptsTitle").textContent = "部署";
-    body.innerHTML = `<div class="deptCards">${CompanyCore.DEPT_IDS.map((k) => {
+    const general = CompanyCore.generalOpen(state);
+    body.innerHTML = `<div class="deptCards${general ? " withGeneral" : ""}">${general ? generalCardHTML() : ""}${CompanyCore.DEPT_IDS.map((k) => {
       const d = CompanyCore.DEPTS[k];
       if (!deptOpen(k)) return `<section class="deptCard locked"><h3>${uiIcon(DEPT_ICONS[k])}${d.name}</h3><p class="hint">まだ ありません。会社が育つと、ミルカが作ってくれます。</p></section>`;
       return `<section class="deptCard"><h3>${uiIcon(DEPT_ICONS[k])}${d.name}</h3><p class="deptLead">${DEPT_LEADS[k]}</p>${deptHeadHTML(k, "data-dept")}<div class="deptBody">${deptEffectHTML(k)}</div>${k === "craft" ? `<button class="primary deptOpen" data-dept="workshop" ${CompanyCore.deptHead(state, "craft") ? "" : "disabled"}>製作部をひらく</button>` : k === "pr" ? `<button class="primary deptOpen" data-dept="page" data-dept-id="pr">宣伝部をひらく（噂・調査）</button>` : ""}</section>`;
@@ -160,6 +181,8 @@ function deptsAction(act, dept, value) {
   else if (act === "back") deptsView.page = null;
   else if (act === "rumor") { addLog(CompanyCore.spreadRumor(state, value, state.turn).message); render(); return; }
   else if (act === "survey") { addLog(CompanyCore.surveyTown(state, state.turn).message); render(); return; }
+  else if (act === "unseat") { addLog(CompanyCore.assign(state, value, null, null).message); render(); return; }
+  else if (act === "exams") { deptsView = null; state.adminOpen = "licenses"; render(); return; }
   else if (act === "hire") { deptsView = null; state.adminOpen = "people"; render(); return; }
   else if (act === "workshop") { deptsView = null; openWorkshop(); return; }
   else if (act === "assign") { const r = CompanyCore.assign(state, value, null, dept); addLog(r.message); if (r.ok) deptsView.pick = null; render(); return; }

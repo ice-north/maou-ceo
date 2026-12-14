@@ -23,7 +23,7 @@ const storage = new Map();
 const context = vm.createContext({console,storage,localStorage:{getItem:k=>storage.get(k) || null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});
 vm.runInContext([core,storageSource,sim,ui,icons,worldGen,game,experience,storyText,storyView,patrolCore,pixelSprites,patrolView,roomsView,booksView,workshopView,deptsView,management].join('\n'),context);
 const run = code => vm.runInContext(code,context);
-run(`render=()=>{}; function reset(){state=initialState(4);for(const p of CompanyCore.PART_STEPS)state.unlocks[p.id]=1;state.talksSeen.push("merchant");prepareCompany();} function fixture(id='d1'){const boss={id:'person-'+(state.nextId++),name:'boss',race:'鬼族',level:1,xp:0,injury:0,absence:0,wage:1,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[],examTurn:0};state.people.push(boss);const d=newDungeon({id,name:id,x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,investedMaterials:100,garrison:{'slime:lv1':22},bossId:boss.id,chest:{...CompanyCore.emptyChest(),coins:20},operatingMonths:3,opened:true,awareness:70,rooms:CompanyCore.defaultRooms()});d.bossState=boss;return d;} reset(); function souls(c){state.soulLots=CompanyCore.soulTypes.map(t=>({id:t.id,quality:t.quality,count:c[t.id]||0}));state.saleDraft={};syncSouls();}`);
+run(`render=()=>{}; function reset(){state=initialState(4);for(const p of CompanyCore.PART_STEPS)state.unlocks[p.id]=1;state.talksSeen.push("merchant");prepareCompany();} function licensedClerk(){if(!state.talksSeen.includes("tricks"))state.talksSeen.push("tricks");const c={id:"person-"+(state.nextId++),name:"係",race:"ゴブリン",level:1,xp:0,injury:0,absence:0,wage:0,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[...CompanyCore.LICENSE_IDS],examTurn:0};state.people.push(c);state.general=[c.id];return c;} function fixture(id='d1'){const boss={id:'person-'+(state.nextId++),name:'boss',race:'鬼族',level:1,xp:0,injury:0,absence:0,wage:1,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[],examTurn:0};state.people.push(boss);const d=newDungeon({id,name:id,x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,investedMaterials:100,garrison:{'slime:lv1':22},bossId:boss.id,chest:{...CompanyCore.emptyChest(),coins:20},operatingMonths:3,opened:true,awareness:70,rooms:CompanyCore.defaultRooms()});d.bossState=boss;return d;} reset(); function souls(c){state.soulLots=CompanyCore.soulTypes.map(t=>({id:t.id,quality:t.quality,count:c[t.id]||0}));state.saleDraft={};syncSouls();}`);
 const results=[];
 function test(name,fn){fn();results.push(name);}
 test('the sea has depth, waves, ships and a sea monster on open water only',()=>{
@@ -598,6 +598,8 @@ test('Milka hands over candles after the first guests, then parts open one step 
   run(`state.talksSeen.push('nest');CompanyCore.unlockStep(state,'monsters');state.turn=4;`);assert.equal(run('pendingTalk()?.id'),'comfort');
   run(`state.talksSeen.push('comfort');CompanyCore.unlockStep(state,'comfort');state.turn=5;`);assert.equal(run('pendingTalk()?.id'),'tricks');
   run(`state.talksSeen.push('tricks');CompanyCore.unlockStep(state,'tricks');`);
+  assert.ok(!run('roomsToolOpen("trap")')&&run('CompanyCore.partKnown(state,"trap")'),'しかけは知っても、資格を持つ魔族が総務部にいるまで置けない');
+  run(`licensedClerk();`);
   assert.ok(run('ROOM_TOOLS.every(t=>roomsToolOpen(t.id))'),'everything is open at the end');
   // まだ使えないパーツは、ヒントにも出さない
   run(`state.unlocks={start:1};`);
@@ -657,7 +659,7 @@ test('a year of business closes the books: PL, BS and CF tie out, absorbing is n
   assert.equal(run('booksView.period'),0,'決算のあとは決算書が開く');
 });
 test('the workshop crafts treasure with souls and forges traps, both booked, and the crafted treasure is taken home and saved',()=>{
-  run(`reset();state.dungeons=[fixture('a')];state.monsters={'slime:lv1':10};state.material=300;CompanyCore.newBooks(state,monsterCost);
+  run(`reset();licensedClerk();state.dungeons=[fixture('a')];state.monsters={'slime:lv1':10};state.material=300;CompanyCore.newBooks(state,monsterCost);
     state.soulLots.find(l=>l.id==='gold').count=3;state.soulLots.find(l=>l.id==='normal').count=6;state.talksSeen=state.talksSeen.filter(t=>t!=='workshop');`);
   run('openWorkshop("a")');assert.equal(run('workshopView'),null,'ミルカの案内の前は開かない');
   run('state.talksSeen.push("workshop");openWorkshop("a")');assert.equal(run('workshopView.target'),'a');
@@ -768,7 +770,9 @@ test('the roster shows five stats, and the exam row appears once a department ex
   run('reset();');
   const html=run('personStatsHTML(state.people[0])');assert.ok(['ちから','かしこさ','みりょく','きようさ','すばやさ'].every(w=>html.includes(w)));
   assert.equal(run('licensesPageHTML(false)'),'','部ができる前は資格のページを出さない');
-  run('state.talksSeen.push("prDept");');const exam=run('licensesPageHTML(false)');assert.ok(exam.includes('ダンジョン建築士')&&exam.includes('合格')&&exam.includes('まず毒物取扱者 乙種に受かろう'),'甲種は乙種のあと');
+  run('state.talksSeen.push("prDept");');assert.equal(run('licensesPageHTML(false)'),'','資格は総務部ができてから');
+  run('state.talksSeen.push("tricks");');const exam=run('licensesPageHTML(false)');assert.ok(exam.includes('トラップ設置免許')&&exam.includes('合格')&&exam.includes('まずトラップ設置免許に受かろう')&&exam.includes('まず毒物取扱者 乙種に受かろう'),'乙種はトラップ設置免許のあと、甲種は乙種のあと');
+  assert.ok(run('generalCardHTML()').includes('空き席'));
   assert.ok(run('candidateStatsText(0)').startsWith('とくい：'));
 });
 console.log(JSON.stringify({passed:results.length,checks:results},null,2));

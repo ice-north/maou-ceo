@@ -224,9 +224,9 @@ function roomsLead(d) {
 function roomsToolOpen(id) { return id === "" || id === "move" || CompanyCore.partUnlocked(state, id); }
 // まだ使えないパーツの名前が入った言葉は出さない（形の評価のヒントなど）
 function roomsLockedWords(text) { return Object.entries(CompanyCore.roomParts).some(([id, p]) => !CompanyCore.partUnlocked(state, id) && text.includes(p.name)); }
-function roomToolInfo(tool, d) {
+function roomToolInfo(tool) {
   const part = CompanyCore.roomParts[tool.id];
-  return { name: tool.name || part.name, hint: tool.hint || part.hint, cost: d ? CompanyCore.partCost(state, d, tool.id) : part?.cost || 0 };
+  return { name: tool.name || part.name, hint: tool.hint || part.hint, cost: part?.cost || 0 };
 }
 
 function openRoomsEditor(id) {
@@ -707,14 +707,17 @@ function renderRoomsEditor() {
   // 廃墟は壁がこわせないので「けす」を出さない
   if (d.kind === "ruin" && roomsEditor.tool === "") roomsEditor.tool = "torch";
   if (!roomsToolOpen(roomsEditor.tool)) roomsEditor.tool = d.kind === "ruin" ? "move" : "path";
-  const shown = ROOM_TOOLS.filter((tool) => !(d.kind === "ruin" && tool.id === "") && roomsToolOpen(tool.id));
+  // 知っていても資格の要るパーツは、総務部に資格を持つ魔族がいるまで押せない札にする
+  const needsLicense = (id) => id && CompanyCore.roomParts[id] && CompanyCore.partKnown(state, id) && !CompanyCore.partUnlocked(state, id);
+  const shown = ROOM_TOOLS.filter((tool) => !(d.kind === "ruin" && tool.id === "") && (roomsToolOpen(tool.id) || needsLicense(tool.id)));
   body.querySelector(".roomTools").innerHTML = TOOL_GROUPS.map((g) => {
     const tools = g.tools.map((id) => shown.find((t) => t.id === id)).filter(Boolean);
     return tools.length ? `<section class="toolGroup"><h4>${g.name}</h4><div class="toolGrid">${tools.map((tool) => {
-      const info = roomToolInfo(tool, d), active = roomsEditor.tool === tool.id;
+      const info = roomToolInfo(tool), active = roomsEditor.tool === tool.id;
+      if (needsLicense(tool.id)) return `<button class="roomTool needsLicense" disabled title="総務部に「${CompanyCore.LICENSES[CompanyCore.partLicense(tool.id)].name}」を持つ魔族がいると置ける">${toolArtHTML(tool, d.kind)}<span class="partName">${info.name}</span><small class="partCost">資格</small></button>`;
       return `<button class="roomTool${active ? " active" : ""}" data-room-tool="${tool.id}" aria-pressed="${active}" title="${info.hint}">${toolArtHTML(tool, d.kind)}<span class="partName">${info.name}</span>${info.cost ? `<small class="partCost">${info.cost}</small>` : ""}</button>`;
     }).join("")}</div></section>` : "";
-  }).join("");
+  }).join("") + (shown.some((t) => needsLicense(t.id)) ? `<p class="hint licenseHint">「資格」の札は、総務部に資格を持つ魔族がいると置けます（社員と会社の「資格」で試験）。</p>` : "");
   body.querySelector('[data-rooms="zoomOut"]').disabled = roomsEditor.zoom === 0;
   body.querySelector('[data-rooms="zoomIn"]').disabled = roomsEditor.zoom === ROOM_ZOOMS.length - 1;
   body.querySelector('[data-rooms="flow"]').setAttribute("aria-pressed", String(roomsEditor.flow));

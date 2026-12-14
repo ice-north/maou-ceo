@@ -421,3 +421,15 @@
 .licenseCard .licenseHead small { color:#a89cbc; font-size:12px; }
 .licenseCard .hint { margin:2px 0; }
 .adminModal #adminBody { padding-top:14px; }
+.roomTool.needsLicense { opacity:.45; filter:grayscale(.7); cursor:not-allowed; }
+.licenseHint { font-size:11px; margin:6px 2px 0; color:#bfb4d2; }
+.deptCards.withGeneral { grid-template-columns: 300px 1fr 1fr; }
+.deptCards.withGeneral .generalCard { grid-row: span 2; }
+.generalSeats { display:flex; flex-direction:column; gap:6px; margin:4px 0; }
+.generalSeat { padding:5px 8px; border:1px solid var(--gold-faint); background:rgba(20,12,30,.55); border-radius:3px; font-size:12.5px; }
+.generalSeat b { color:var(--gold-hi); margin-right:6px; }
+.generalSeat small { color:#a89cbc; }
+.generalSeat button { min-height:26px; padding:1px 8px; font-size:12px; margin-top:3px; }
+.generalSeat.empty { opacity:.55; text-align:center; padding:12px 8px; }
+.generalCan { font-size:12px; color:#d8cfe8; margin:4px 0; flex:1; }
+.generalCard .actionRow button { min-height:32px; font-size:13px; }

@@ -3,6 +3,8 @@ const core=require('./company-core.js');
 const persistence=require('./company-storage.js');
 const completed=[];
 function base(){const s={seed:1,nextId:1,turn:1,maka:500,material:500,outcome:'',settlement:null,monsters:{},research:{monsterTypes:1,monsterLevel:1,dept:0},cumulativeProfit:0,debt:0,dungeons:[],mines:[],build:{type:'dungeon',armed:false},view:{x:0,y:0,scale:1},stats:{visitors:100,escaped:60,injuries:0}};core.newCompany(s);for(const p of core.PART_STEPS)s.unlocks[p.id]=1;core.derive(s);return s;}
+// しかけを置けるよう、総務部に資格を全部持つ係を置く
+function licensedClerk(s){if(!s.talksSeen.includes('tricks'))s.talksSeen.push('tricks');const c={id:`person-${s.nextId++}`,name:'係',race:'ゴブリン',level:1,xp:0,injury:0,absence:0,wage:0,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[...core.LICENSE_IDS],examTurn:0};s.people.push(c);s.general=[c.id];return c;}
 function add(s,id='a'){const boss={id:`person-${s.nextId++}`,name:'モル',race:'鬼族',level:1,xp:4,injury:0,absence:0,wage:1,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[],examTurn:0};s.people.push(boss);const d={id,name:id,x:100,y:100,terrain:'forest',size:1,kind:'cave',ruinId:null,rocks:[],entranceWide:false,opened:true,garrison:{'slime:lv1':12},chest:{...core.emptyChest(),coins:3},integrity:3,operatingMonths:1,awareness:70,investedMaterials:100,rooms:core.defaultRooms(),bossId:boss.id,subBossId:null,managerId:null};s.dungeons.push(d);core.derive(s);return d;}
 function test(name,body){body();completed.push(name);}
 test('replacement returns previous boss to waiting without losing growth',()=>{const s=base(),d=add(s),old=d.bossId;core.person(s,old).level=6;core.person(s,old).xp=9;s.lord.power=20;const hired=core.hire(s,1);assert.ok(core.assign(s,hired.person.id,d.id,'boss').ok);assert.equal(core.assignment(s,old),null);assert.equal(core.person(s,old).level,6);assert.equal(core.person(s,old).xp,9);assert.equal(s.people.length,3);});
@@ -55,7 +57,7 @@ test('walk samples keep the outcome mix, validate, and turn into a patrol timeli
 test('widening the entrance costs materials once and is refused during settlement',()=>{const s=base(),d=add(s);d.entranceWide=false;const m=s.material;s.settlement={month:1};assert.equal(core.widenEntrance(s,d.id).ok,false);s.settlement=null;assert.ok(core.widenEntrance(s,d.id).ok);assert.equal(s.material,m-core.ENTRANCE_COST);assert.equal(core.widenEntrance(s,d.id).ok,false);assert.equal(s.material,m-core.ENTRANCE_COST);assert.equal(core.roomStats(d).entranceWide,true);s.material=0;const e=add(s,'e');e.entranceWide=false;assert.equal(core.widenEntrance(s,e.id).ok,false);});
 test('seen tutorial talks are a list of unique short ids',()=>{const s=base();assert.deepEqual(s.talksSeen,[]);s.talksSeen=['build','built'];assert.equal(core.valid(s),true);s.talksSeen=['build','build'];assert.equal(core.valid(s),false);s.talksSeen=['<b>'];assert.equal(core.valid(s),false);s.talksSeen='build';assert.equal(core.valid(s),false);});
 test('validation requires every canonical field',()=>{const s=base();add(s);assert.equal(core.valid(s),true);for(const k of ['people','lord','soulLots','scenarioId','introSeen','talksSeen','saleDraft']){const c={...s};delete c[k];assert.equal(core.valid(c),false,k);}for(const k of ['rooms','awareness','bossId','investedMaterials']){const c={...s,dungeons:[{...s.dungeons[0]}]};delete c.dungeons[0][k];assert.equal(core.valid(c),false,k);}const souls={...s,soulLots:[{id:'soul-1',quality:'銀',level:5,count:3}]};assert.equal(core.valid(souls),false);});
-test('room placement: entrance on the edge, area limited, one boss, many chests, traps cost once',()=>{const s=base(),d=add(s);d.rooms=core.defaultRooms();
+test('room placement: entrance on the edge, area limited, one boss, many chests, traps cost once',()=>{const s=base(),d=add(s);d.rooms=core.defaultRooms();licensedClerk(s);
   assert.equal(core.placeRoom(s,d.id,E,'path').ok,false,'the entrance cannot be erased');
   assert.equal(core.placeRoom(s,d.id,core.GRID_CELLS,'path').ok,false,'outside the paper');assert.equal(core.placeRoom(s,d.id,-1,'path').ok,false);assert.ok(core.placeRoom(s,d.id,at(19,19),'path').ok,'the whole small paper can be dug');core.placeRoom(s,d.id,at(19,19),'');assert.equal(core.placeRoom(s,d.id,at(20,0),'path').ok,false,'a small dungeon ends at 20 cells');
   const oldBoss=core.roomStats(d).boss;assert.ok(core.placeRoom(s,d.id,at(14,10),'boss').ok);assert.equal(d.rooms.filter(v=>v==='boss').length,1);assert.equal(d.rooms[oldBoss],'room');assert.ok(core.placeRoom(s,d.id,at(13,8),'treasure').ok);assert.equal(d.rooms.filter(v=>v==='treasure').length,3,'chests are not limited to one');assert.equal(core.roomStats(d).chests,3);
@@ -318,7 +320,7 @@ test('workshop: crafted treasure is named and scaled by shape and soul, uses sou
   assert.ok(r.taken[id]>0);
 });
 test('workshop: forging traps costs souls once per step, needs the trick unlocked, and makes traps nastier',()=>{
-  const s=base(),d=add(s);delete s.unlocks.tricks;s.material=200;s.soulLots.find(l=>l.id==='normal').count=10;s.soulLots.find(l=>l.id==='silver').count=10;
+  const s=base(),d=add(s);delete s.unlocks.tricks;licensedClerk(s);s.material=200;s.soulLots.find(l=>l.id==='normal').count=10;s.soulLots.find(l=>l.id==='silver').count=10;
   const gob={id:`person-${s.nextId++}`,name:'ギル',race:'ゴブリン',level:2,xp:0,injury:0,absence:0,wage:1,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[],examTurn:0};s.people.push(gob);core.assign(s,gob.id,null,'craft');
   assert.equal(core.forgePart(s,'trap').ok,false,'ワナを知る前');s.unlocks.tricks=1;
   assert.equal(core.forgePart(s,'pit').ok,false,'ゴブリンは落とし穴をきたえられない');assert.equal(s.material,200);
@@ -403,7 +405,7 @@ test('store roles follow the difficulty, and a happy easy store sends grown adve
   const easyRole=core.storeRole(easy).id;easy.last={...easy.last,visitors:10,satisfaction:80};
   assert.deepEqual(core.roleSynergy(s),easyRole==='easy'?['h']:[]);easy.last.satisfaction=40;assert.deepEqual(core.roleSynergy(s),[]);
 });
-test('employees have five stats that steer departments, and licenses come from exams',()=>{
+test('employees have five stats, and licenses held by the general affairs office unlock what the company can do',()=>{
   const s=base();add(s);s.lord.power=500;s.maka=5000;
   const pp=s.people[0];assert.deepEqual(Object.keys(pp.stats).sort(),['agi','cha','dex','str','wis']);assert.equal(core.valid(s),true);
   // 採用：今月の候補の能力値がそのまま社員になる
@@ -411,24 +413,36 @@ test('employees have five stats that steer departments, and licenses come from e
   // 能力値はLvが3上がるごとに＋1
   const p=h.person,before=core.statOf(p,'str');p.level+=3;assert.equal(core.statOf(p,'str'),Math.min(10,before+1));
   // 部の効き目：みりょくが高いほど宣伝部の毎月の認知度が上がる
-  s.talksSeen.push('prDept','financeDept','intelDept','workshop');assert.ok(core.assign(s,p.id,null,'pr').ok);
+  s.talksSeen.push('prDept');assert.ok(core.assign(s,p.id,null,'pr').ok);
   p.stats.cha=3;const low=core.deptEffect(s,'pr').auto;p.stats.cha=10;const high=core.deptEffect(s,'pr').auto;assert.ok(high>low,'みりょくで効き目が上がる');
-  // 資格：試験は月1回、受験料を払う。合格の見こみは能力値しだい
-  p.stats.cha=10;const hi=core.examChance(p,'planner');assert.ok(hi>=90);p.stats.cha=1;assert.ok(core.examChance(p,'planner')<hi-40);p.stats.cha=10;
-  const rumor=core.deptEffect(s,'pr').rumor,maka=s.maka;let r=core.takeExam(s,p.id,'planner');assert.ok(r.ok);assert.equal(s.maka,maka-core.LICENSES.planner.fee);
-  assert.equal(core.takeExam(s,p.id,'planner').ok,false,'同じ月に2回は受けられない');
-  if(!r.passed){s.turn++;r=core.takeExam(s,p.id,'planner');}
-  if(r.passed){assert.ok(core.hasLicense(p,'planner'));assert.ok(core.deptEffect(s,'pr').rumor>rumor*1.2);assert.equal(core.takeExam(s,p.id,'planner').ok,false);}
-  // 甲種は乙種を持っていないと受けられない
-  assert.equal(core.canExam(s,p,'poisonA').ok,false);
-  // 管理官の資格：建築士で素材がへる、毒物で きずが深い、魔物管理者で魔物の力
-  const d=s.dungeons[0],m=s.people[0];assert.ok(core.assign(s,m.id,d.id,'manager').ok||true);d.managerId=m.id;
-  assert.equal(core.partCost(s,d,'spring'),core.roomParts.spring.cost);m.licenses=['architect','poisonB','monster'];
-  assert.ok(core.partCost(s,d,'spring')<core.roomParts.spring.cost);assert.equal(core.storePoison(s,d),1.2);assert.equal(core.storeMonsterFactor(s,d),1.1);
-  m.licenses.push('poisonA');assert.equal(core.storePoison(s,d),1.45);
-  // 検証：能力値・資格・受験した月
+  // 資格は総務部ができてから（ミルカの「しかけ」の案内）
+  assert.equal(core.canExam(s,p,'trapper').ok,false);assert.equal(core.assign(s,p.id,null,'general').ok,false,'総務部はまだない');
+  s.talksSeen.push('tricks');for(const st of core.PART_STEPS)s.unlocks[st.id]=1;
+  // しかけを知っていても、総務部に資格を持つ魔族がいないと置けない
+  assert.equal(core.partKnown(s,'trap'),true);assert.equal(core.partUnlocked(s,'trap'),false);assert.equal(core.partUnlocked(s,'torch'),true);
+  const d=s.dungeons[0],at=d.rooms.indexOf('path');assert.equal(core.placeRoom(s,d.id,at,'trap').ok,false);
+  // 試験：受験料・月1回・能力値しだいの見こみ
+  p.stats.dex=10;const hi=core.examChance(p,'trapper');p.stats.dex=1;assert.ok(core.examChance(p,'trapper')<hi);p.stats.dex=10;
+  const maka=s.maka;let r=core.takeExam(s,p.id,'trapper');assert.ok(r.ok);assert.equal(s.maka,maka-core.LICENSES.trapper.fee);
+  assert.equal(core.takeExam(s,p.id,'trapper').ok,false,'同じ月に2回は受けられない');
+  while(!core.hasLicense(p,'trapper')){s.turn++;core.takeExam(s,p.id,'trapper');}
+  // 資格を持っていても、総務部にいなければ置けない
+  assert.equal(core.partUnlocked(s,'trap'),false);
+  assert.ok(core.assign(s,p.id,null,'general').ok);assert.equal(core.assignment(s,p.id).role,'general');assert.equal(s.depts.pr,null,'宣伝部からは外れる');
+  assert.equal(core.partUnlocked(s,'trap'),true);assert.equal(core.partUnlocked(s,'pit'),true);assert.equal(core.partUnlocked(s,'secret'),false,'隠し扉は建築士');
+  assert.ok(core.placeRoom(s,d.id,at,'trap').ok);
+  // 総務部の席は3つ。給料も払う。配下に数える
+  assert.ok(core.deptWage(s)>=p.wage);assert.ok(core.followers(s)>=10);
+  const extra=[0,1,2].map(()=>core.hire(s,0).person);assert.ok(core.assign(s,extra[0].id,null,'general').ok);assert.ok(core.assign(s,extra[1].id,null,'general').ok);assert.equal(core.assign(s,extra[2].id,null,'general').ok,false);
+  // 毒物取扱者：トラップ設置免許のあと。製作部で ワナを きたえられる段階
+  assert.equal(core.canExam(s,p,'poisonA').ok,false);assert.equal(core.poisonForgeMax(s),0);p.licenses.push('poisonB');assert.equal(core.poisonForgeMax(s),1);
+  // 待機にもどすと、また置けない（置いたワナは残る）
+  assert.ok(core.assign(s,p.id,null,null).ok);assert.equal(core.partUnlocked(s,'trap'),false);assert.equal(d.rooms[at],'trap');
+  // 検証
   assert.equal(core.valid(s),true);const bad=JSON.parse(JSON.stringify(s));bad.people[0].stats.str=11;assert.equal(core.valid(bad),false);
   const bad2=JSON.parse(JSON.stringify(s));bad2.people[0].licenses=['nope'];assert.equal(core.valid(bad2),false);
   const bad3=JSON.parse(JSON.stringify(s));delete bad3.people[0].examTurn;assert.equal(core.valid(bad3),false);
+  const bad4=JSON.parse(JSON.stringify(s));bad4.general=[bad4.people[0].id,bad4.people[0].id];assert.equal(core.valid(bad4),false);
+  const bad5=JSON.parse(JSON.stringify(s));delete bad5.general;assert.equal(core.valid(bad5),false);
 });
 console.log(JSON.stringify({passed:completed.length,checks:completed},null,2));
