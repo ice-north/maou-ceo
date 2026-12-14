@@ -174,7 +174,8 @@ function fadeTextHTML(html) {
     if (p === "\n") { flush(); out += "<br>"; prev = ""; continue; }
     const kind = charKind(p);
     if (prev && phraseBreak(prev, kind)) flush();
-    group += `<span class="fadeChar" style="--i:${i++}">${p}</span>`;
+    // ルビは ruby 自身をフェードさせる（span で包むと、ふりがなだけ先に出てしまう）
+    group += p.startsWith("<ruby") ? p.replace("<ruby>", `<ruby class="fadeChar" style="--i:${i++}">`) : `<span class="fadeChar" style="--i:${i++}">${p}</span>`;
     prev = kind;
   }
   flush();
