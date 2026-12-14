@@ -720,4 +720,9 @@ test('dialogue wraps only between phrases, keeps furigana whole, and ／ breaks 
   assert.ok(run(`fadeTextHTML('あ\\nい')`).includes('<br>'));
   assert.equal(run('STORY_ERRORS.length'),0);
 });
+test('the scenario draft is a separate file the preview reads and the game does not',()=>{
+  const draft=fs.readFileSync('scenario-draft.js','utf8');const box=vm.createContext({});vm.runInContext(draft+';globalThis.out=SCENARIO_DRAFT;',box);
+  assert.equal(typeof box.out,'string');run(`globalThis.draftErrors=[];parseStory(${JSON.stringify(box.out)},draftErrors);`);assert.equal(run('draftErrors.length'),0,'おてほんの下書きにまちがいがない');
+  assert.ok(!fs.readFileSync('index.html','utf8').includes('scenario-draft.js'),'ゲームは下書きを読まない');assert.ok(fs.readFileSync('story-preview.html','utf8').includes('scenario-draft.js'));
+});
 console.log(JSON.stringify({passed:results.length,checks:results},null,2));
