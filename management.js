@@ -257,7 +257,7 @@ function renderDungeonDetail(d) {
       <label class="quantityLabel">何個？<input id="treasureQuantity" type="number" min="1" max="999" value="3" aria-label="宝数量"></label><div class="quantityPresets wide" aria-label="宝の数"><button data-quantity="treasureQuantity" data-count="1">１個</button><button data-quantity="treasureQuantity" data-count="3">３個</button><button data-quantity="treasureQuantity" data-count="5">５個</button><button data-quantity="treasureQuantity" data-count="available">作れるだけ</button></div><p id="treasureCostPreview" class="wide costPreview"></p><button class="wide" data-manage="treasure">作って宝箱に入れる</button>${workshopReady()?`<button class="wide quietAction" data-manage="workshop">製作部で宝を自作する</button>`:""}
       <p class="wide hint">いい宝ほど強い冒険者が来て、持ち帰られると口コミで評判が上がります。中身が地味だと、ものたりなく感じます。</p>
     </div>
-    <div id="prepare-rumor" class="managementSection"><h3>３ 噂を流す（宣伝）</h3><p class="wide hint">認知度が高いほど冒険者が来ます。満足した冒険者の口コミでも上がり、営業しないと下がります。</p><button class="wide" data-manage="rumor" ${d.rumorMonth===state.turn||state.maka<CompanyCore.rumor.cost||d.awareness>=100?"disabled":""}>${d.rumorMonth===state.turn?"今月は噂を流しました":`噂を流す ${CompanyCore.rumor.cost}魔貨（認知度＋${CompanyCore.rumor.gain}）`}</button></div>
+    <div id="prepare-rumor" class="managementSection"><h3>３ 宣伝（認知度 ${Math.round(d.awareness)}）</h3><p class="wide hint">認知度が高いほど冒険者が来ます。満足した冒険者の口コミでも上がり、営業しないと下がります。${deptOpen("pr")?"噂を流す・街の人の調査は宣伝部でできます。":"宣伝は、会社が育つと ミルカが宣伝部を作ってくれます。"}</p>${deptOpen("pr")?'<button class="wide" data-manage="prDept">宣伝部へ</button>':""}</div>
     <details class="strengthDetails"><summary>活かさず殺さずメーター（予想：${forecastBattle(d).mood.label}）</summary>${battleComparisonHTML(d)}</details>
     <details id="prepare-boss" class="bossSettings"><summary>ボス・守りの設定</summary>
     <p>${boss.name} Lv${boss.level} ${boss.injury ? `負傷・あと${boss.injury}か月` : "勤務中"}</p>
@@ -656,7 +656,7 @@ function nextCompanyTask() {
   }
   if (nextRank && state.lord.rank < goalRank && state.lord.power < nextRank.power && state.soulLots.some(l => l.count > 0) && marketReady() && state.maka >= 20) return {text:`魂を取り込んで魔力を${nextRank.power}にすると「${nextRank.name}」に近づくよ`,label:"魂を取り込む",action:"market"};
   const quiet = state.dungeons.find(d => d.awareness < 40 && d.rumorMonth !== state.turn && state.maka >= CompanyCore.rumor.cost + 10);
-  if (quiet) return {text:`${quiet.name}はまだ知られていないよ。噂を流して客を呼ぼう`,label:"噂を流す",action:"dungeon",id:quiet.id,focus:"rumor"};
+  if (quiet && deptOpen("pr")) return {text:`${quiet.name}はまだ知られていないよ。宣伝部で噂を流して客を呼ぼう`,label:"宣伝部へ",action:"pr"};
   const resting = state.dungeons.find(d=>d.bossState.injury);
   if(resting)return {text:`${resting.name}のボスはあと${resting.bossState.injury}か月お休み。月を進めて回復を待とう`,label:"１か月休む",action:"month"};
   if (wantsStore) return {text:`${nextStore}店舗目の素材をためよう（いま${state.material}／目安${STORE_MATERIAL_GUIDE}）。工場が毎月掘ってくれます`,label:"１か月進める",action:"month"};
@@ -811,7 +811,7 @@ researchMonsters = booked("research", researchMonsters);
 resolveStoryEvent = booked("event", resolveStoryEvent);
 deployMonsters = booked("deploy", deployMonsters);
 buildAt = booked("move", buildAt, newFacility);
-for (const [name, account] of [["hire","hire"],["train","train"],["spreadRumor","ad"],["demolish","disposal"],["absorbSouls","absorb"],["fillChest","chest"],["relocate","move"],["forgePart","research"]]) CompanyCore[name] = booked(account, CompanyCore[name]);
+for (const [name, account] of [["hire","hire"],["train","train"],["spreadRumor","ad"],["surveyTown","ad"],["demolish","disposal"],["absorbSouls","absorb"],["fillChest","chest"],["relocate","move"],["forgePart","research"]]) CompanyCore[name] = booked(account, CompanyCore[name]);
 for (const name of ["placeRoom","templateRooms","undoRooms","resetRooms","widenEntrance","expand"]) CompanyCore[name] = booked("capex", CompanyCore[name], roomsTarget);
 function repairDungeon(d) {
   if (!d || d.integrity >= 3 || state.material < 20) return false;
@@ -848,6 +848,7 @@ document.getElementById("guideAction").onclick = () => {
   if(["people","facilities"].includes(task.action))openCompanyAdmin(task.action);
   if (task.action === "open") { const d = state.dungeons.find((x) => x.id === task.id); state.selected = {type:"dungeon",id:task.id}; openDungeon(d); render(); persistCompany(); }
   if (task.action === "dungeon") { state.selected = {type:"dungeon",id:task.id}; render(); if(task.focus)focusPreparation(task.focus); }
+  if (task.action === "pr") { openDepts("pr"); return; }
   if (task.action === "rooms") { state.selected = {type:"dungeon",id:task.id}; openRoomsEditor(task.id); }
 };
 document.getElementById("resourceShop").onclick = () => { state.resourcesOpen = true; state.marketOpen = false; state.reportOpen = false; render(); };
@@ -924,7 +925,7 @@ els.detailBody.addEventListener("click", (e) => {
     d.name=name;addLog(`${name}という名前にしました。`);
   }
   if (button.dataset.manage === "open") openDungeon(d);
-  if (button.dataset.manage === "rumor") addLog(CompanyCore.spreadRumor(state, d.id, state.turn).message);
+  if (button.dataset.manage === "prDept") { openDepts("pr"); return; }
   if (button.dataset.manage === "buy") buyMonsters(key, quantity);
   if (button.dataset.manage === "deploy") deployMonsters(d, key, quantity);
   if (button.dataset.manage === "withdraw") deployMonsters(d, key, quantity, true);

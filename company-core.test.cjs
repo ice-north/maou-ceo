@@ -347,6 +347,15 @@ test('departments: one head each, effects follow race and level, heads count as 
   delete s.depts.intel;assert.equal(core.valid(s),false);s.depts.intel=gob.id;assert.equal(core.valid(s),true);
   assert.equal(core.assignment(s,dragon.id).role,'finance');assert.equal(core.deptSkill('pr','鬼族').name,'腕だめしの噂');assert.equal(core.deptSkill('craft','竜族').shapes.length,4);
   // 鬼族・竜族の宣伝部は「噂を流す」が1.5倍
-  s.maka=100;d.awareness=10;d.rumorMonth=0;assert.ok(core.assign(s,dragon.id,null,'pr').ok);assert.ok(core.spreadRumor(s,d.id,5).ok);assert.equal(d.awareness,10+30);
+  s.maka=100;d.awareness=10;d.rumorMonth=0;s.talksSeen.push('prDept');assert.ok(core.assign(s,dragon.id,null,'pr').ok);assert.ok(core.spreadRumor(s,d.id,5).ok);assert.equal(d.awareness,10+30);
+});
+test('the pr department: remodeling after the money changer is remembered, the town survey is once a month and is validated',()=>{
+  const s=base(),d=add(s);assert.equal(s.remodeled,false);assert.equal(s.surveyMonth,0);
+  assert.ok(core.placeRoom(s,d.id,core.GRID_W*6+6,'path').ok);assert.equal(s.remodeled,false,'両替商の前は数えない');
+  s.talksSeen.push('merchant');assert.ok(core.placeRoom(s,d.id,core.GRID_W*6+7,'path').ok);assert.equal(s.remodeled,true);
+  s.maka=20;assert.equal(core.surveyTown(s,3).ok,false,'宣伝部の前はできない');s.talksSeen.push('prDept');
+  d.opened=true;d.awareness=50;const r=core.surveyTown(s,3);assert.ok(r.ok);assert.equal(s.maka,20-core.survey.cost);assert.equal(d.awareness,50+core.survey.gain);assert.equal(s.surveyMonth,3);
+  assert.equal(core.surveyTown(s,3).ok,false);s.turn=3;assert.equal(core.valid(s),true);
+  s.surveyMonth=9;assert.equal(core.valid(s),false,'先の月は不正');s.surveyMonth=3;s.remodeled='yes';assert.equal(core.valid(s),false);s.remodeled=true;assert.equal(core.valid(s),true);
 });
 console.log(JSON.stringify({passed:completed.length,checks:completed},null,2));

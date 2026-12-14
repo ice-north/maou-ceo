@@ -313,3 +313,18 @@
 .deptFx { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.55; }
 .deptCard .deptOpen { min-height: 36px; margin-top: 6px; }
 .deptWage { margin: 6px 0 0; text-align: right; }
+/* 宣伝部の画面：左に噂を流す、右に街の人の調査 */
+.deptsModal .prCols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 10px; }
+.deptsModal .prCol { border: 1px solid rgba(196,164,98,.35); border-radius: 6px; padding: 10px 12px; background: rgba(20,12,30,.55); height: 420px; overflow: hidden; display: flex; flex-direction: column; gap: 6px; }
+.deptsModal .prCol h3 { margin: 0; font-size: 17px; color: #e3c98c; }
+.deptsModal .prCol .hint { margin: 0; font-size: 12px; }
+.deptsModal .prRows { display: flex; flex-direction: column; gap: 6px; }
+.deptsModal .prRow { display: grid; grid-template-columns: 150px 1fr 32px 128px; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid rgba(196,164,98,.2); border-radius: 4px; }
+.deptsModal .prRow small { display: block; font-size: 11px; color: #a99c86; }
+.deptsModal .prBar { height: 8px; background: rgba(255,255,255,.08); border-radius: 4px; overflow: hidden; }
+.deptsModal .prBar i { display: block; height: 100%; background: linear-gradient(90deg,#7d6a3a,#c9a85a); }
+.deptsModal .prNum { text-align: right; }
+.deptsModal .prReport { display: flex; flex-direction: column; gap: 6px; }
+.deptsModal .prVoices { border-left: 3px solid rgba(196,164,98,.5); padding: 2px 8px; }
+.deptsModal .prVoices h4 { margin: 0 0 2px; font-size: 14px; color: #e3c98c; }
+.deptsModal .prVoices p { margin: 0; font-size: 13px; line-height: 1.5; }

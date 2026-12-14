@@ -258,7 +258,9 @@ test('satisfaction rewards a fair fight and drives rating and awareness',()=>{
 test('awareness scales visitors and rumors are paid once per month',()=>{
   run(`reset();globalThis.low=fixture();low.awareness=0;globalThis.high=fixture('h');high.awareness=100;globalThis.vl=operatingMonth(low,()=>0.5).visitors;globalThis.vh=operatingMonth(high,()=>0.5).visitors;`);
   assert.ok(run('vh>vl'));
-  run(`reset();state.dungeons=[fixture()];state.dungeons[0].awareness=30;state.maka=40;`);
+  run(`reset();state.dungeons=[fixture()];state.dungeons[0].awareness=30;state.maka=40;state.talksSeen=state.talksSeen.filter(t=>t!=='prDept');`);
+  assert.equal(run("CompanyCore.spreadRumor(state,'d1',state.turn).ok"),false,'宣伝部ができるまでは噂を流せない');
+  run(`state.talksSeen.push('prDept');`);
   assert.equal(run("CompanyCore.spreadRumor(state,'d1',state.turn).ok"),true);assert.equal(run('state.maka'),25);assert.equal(run('state.dungeons[0].awareness'),50);
   assert.equal(run("CompanyCore.spreadRumor(state,'d1',state.turn).ok"),false);assert.equal(run('state.maka'),25);
   run('state.turn=2;state.settlement={month:1};');assert.equal(run("CompanyCore.spreadRumor(state,'d1',2).ok"),false);
@@ -666,13 +668,26 @@ test('departments open one by one through Milka, heads change visitors, upkeep, 
   run(`reset();state.dungeons=[fixture('a')];state.dungeons[0].opened=true;CompanyCore.newBooks(state,monsterCost);prepareCompany();state.introSeen=true;
     state.talksSeen=['build','built','rooms','open','firstGuests','candle','nest'];state.turn=4;state.dungeons[0].last.visitors=4;`);
   assert.equal(run('anyDeptOpen()'),false);run('openDepts()');assert.equal(run('deptsView'),null,'部がないと開かない');
-  assert.equal(run(`TALKS.findIndex(t=>t.id==='prDept')>TALKS.findIndex(t=>t.id==='tricks')`),true);
-  run(`state.talksSeen.push('comfort','tricks','merchant','workshop');`);
+  assert.equal(run(`TALKS.findIndex(t=>t.id==='prDept')<TALKS.findIndex(t=>t.id==='workshop')`),true,'宣伝部が最初の部');
+  run(`state.talksSeen.push('comfort','tricks','merchant');`);
+  assert.notEqual(run('pendingTalk()?.id'),'prDept','改築するまでは宣伝部は まだ');assert.equal(run('state.remodeled'),false);
+  run(`CompanyCore.placeRoom(state,'a',CompanyCore.GRID_W*5+5,'path');`);assert.equal(run('state.remodeled'),true,'両替商のあとに掘ると改築');
   assert.equal(run('pendingTalk()?.id'),'prDept');run(`state.talksSeen.push('prDept');`);
+  assert.equal(run('pendingTalk()?.id'),'workshop','製作部は宣伝部のあと');run(`state.talksSeen.push('workshop');`);
   assert.equal(run('pendingTalk()?.id'),'financeDept');run(`state.talksSeen.push('financeDept');`);
   assert.notEqual(run('pendingTalk()?.id'),'intelDept','調査部は もう少しあと');run('state.turn=8');assert.equal(run('pendingTalk()?.id'),'intelDept');run(`state.talksSeen.push('intelDept');`);
   for(const id of ['prDept','financeDept','intelDept'])assert.ok(run(`storyLines('${id}').length>=3`),id);
-  run('openDepts()');assert.equal(run('JSON.stringify(deptsView)'),'{"pick":null}');
+  run('openDepts()');assert.equal(run('JSON.stringify(deptsView)'),'{"pick":null,"page":null}');
+  // 宣伝部：担当がいなくても噂と調査ができる。調査は月1回で、街の声が出る
+  run(`state.maka=100;state.dungeons[0].awareness=40;deptsAction('page','pr');`);assert.equal(run('deptsView.page'),'pr');
+  assert.ok(run('prPageHTML().includes("噂を流す 15魔貨")&&prPageHTML().includes("調査する 5魔貨")'));
+  run(`deptsAction('rumor','pr','a');`);assert.equal(run('state.dungeons[0].awareness'),60);assert.ok(run('prPageHTML().includes("今月は流した")'));
+  run(`state.dungeons[0].last.satisfied=3;state.dungeons[0].last.bored=1;state.dungeons[0].last.taken=1;deptsAction('survey');`);
+  assert.equal(run('state.surveyMonth'),run('state.turn'));assert.equal(run('state.dungeons[0].awareness'),65);assert.equal(run('state.maka'),80);
+  assert.ok(run('prPageHTML().includes("7割くらいの人が知ってる")&&prPageHTML().includes("ちょうどいい手ごたえ")&&prPageHTML().includes("酒場で自慢")'));
+  assert.equal(run('CompanyCore.surveyTown(state,state.turn).ok'),false,'調査は月1回');
+  assert.ok(run('state.books.pl.ad')<0,'噂と調査は宣伝の費用');assert.ok(!run('state.books.pl.other'));
+  run(`deptsAction('back');`);assert.equal(run('deptsView.page'),null);
   assert.ok(run('deptEffectHTML("pr").includes("担当がいない")||deptEffectHTML("pr").length>0'));
   const before={visit:run(`forecastMonth(state.dungeons[0]).visitors`),threat:run('state.dungeons[0].threat')};
   run(`state.people.push({id:'person-81',name:'ガロ',race:'ゴブリン',level:5,xp:0,injury:0,absence:0,wage:3},{id:'person-82',name:'ノクス',race:'死霊族',level:4,xp:0,injury:0,absence:0,wage:3},{id:'person-83',name:'ボル',race:'竜族',level:6,xp:0,injury:0,absence:0,wage:5});

@@ -1,21 +1,21 @@
 // 部署の画面：会社の部（製作部・宣伝部・経理部・調査部）の担当をえらび、効き目を見る。
 // 部の正本は state.depts（部のid → 社員のid）、効き目は CompanyCore.deptEffect。部はミルカの案内（DEPTS[部].talk）を見ると できる。
-let deptsView = null; // {pick: 担当をえらんでいる部のid か null}
+let deptsView = null; // {pick: 担当をえらんでいる部のid か null, page: 開いている部の画面（"pr"）か null}
 
 function deptOpen(dept) { return Boolean(state.talksSeen?.includes(CompanyCore.DEPTS[dept].talk)); }
 function anyDeptOpen() { return CompanyCore.DEPT_IDS.some(deptOpen); }
 const DEPT_LEADS = {
   craft: "宝を自作し、しかけをきたえる。担当の種族で作れる物が決まる",
-  pr: "毎月、公開中のダンジョンの噂を広める。担当の種族で呼べる冒険者が変わる",
+  pr: "街の人を調査し、噂を流して、ダンジョンの認知度を高める。担当がいると毎月も広めてくれる",
   finance: "お金と魂の係。来月の魂のねだんがわかり、担当の種族で節約や高値売りができる",
-  intel: "人間のようすをさぐる。討伐隊の予報を出し、人間の警戒を下げる"
+  intel: "討伐隊のうごきをさぐる。討伐隊の予報を出し、人間の警戒を下げる"
 };
 const DEPT_ICONS = { craft: "anvil", pr: "bulb", finance: "coin", intel: "target" };
 
 // 担当の札（attr はボタンの data 属性の名前：部署の画面は data-dept、製作部の画面は data-work）
 function deptHeadHTML(dept, attr) {
   const head = CompanyCore.deptHead(state, dept), name = CompanyCore.DEPTS[dept].name;
-  if (!head) return `<div class="craftHead empty"><b>担当がいません</b><span>${name}に担当の魔族を任命すると、はたらきはじめます。</span><button class="primary" ${attr}="pick" data-dept-id="${dept}">担当をえらぶ</button></div>`;
+  if (!head) return `<div class="craftHead empty"><b>担当がいません</b><span>${dept === "pr" ? "担当の魔族を任命すると、毎月 噂を広めてくれます。" : `${name}に担当の魔族を任命すると、はたらきはじめます。`}</span><button class="primary" ${attr}="pick" data-dept-id="${dept}">担当をえらぶ</button></div>`;
   const k = CompanyCore.deptSkill(dept, head.race);
   return `<div class="craftHead"><span class="craftHeadName"><small>担当</small><b>${companyText(head.name)}</b>${companyText(head.race)} Lv${head.level}</span><span class="craftHeadSkill"><b>${k.name}</b>${k.hint}</span><span class="craftHeadWage">月給${head.wage}魔貨</span><button ${attr}="pick" data-dept-id="${dept}">担当を変える</button></div>`;
 }
@@ -46,7 +46,7 @@ function deptPercent(x) { const v = Math.round((x - 1) * 100); return `${v > 0 ?
 function raidChance(d) { return Math.max(0, Math.min(0.8, ((d.threat || 0) - 12) / 110 * (TERRAIN[d.terrain]?.danger || 1))); }
 function deptEffectHTML(dept) {
   const e = CompanyCore.deptEffect(state, dept), head = CompanyCore.deptHead(state, dept);
-  if (!head) return `<p class="hint">担当がいないので、まだ はたらいていません。</p>`;
+  if (!head) return `<p class="hint">${dept === "pr" ? "担当がいなくても、噂を流す・街の人の調査はできます。担当がいると、毎月 噂を広めてくれます。" : "担当がいないので、まだ はたらいていません。"}</p>`;
   if (dept === "craft") {
     const k = CompanyCore.craftSkill(head.race);
     return `<ul class="deptFx"><li>作れる形：${k.shapes.map((x) => CompanyCore.craftShapes[x].name).join("・")}</li><li>きたえる：${k.forge.map((x) => CompanyCore.forgeParts[x].name).join("・") || "なし"}</li></ul>`;
@@ -80,6 +80,40 @@ function deptEffectHTML(dept) {
   return "";
 }
 
+// 宣伝部の画面：噂を流す（店ごとに月1回）と、街の人の調査（会社で月1回）
+function surveyVoices(d) {
+  const tenth = Math.round(d.awareness / 10), voices = [tenth >= 10 ? `「${companyText(d.name)}？　知らない人はいないよ」` : tenth <= 0 ? `「${companyText(d.name)}？　ほとんど知られてないなあ」` : `「${companyText(d.name)}？　${tenth}割くらいの人が知ってるよ」`];
+  if (!d.opened) return [`「${companyText(d.name)}？　まだ聞いたことないなあ」`];
+  const L = d.last || {};
+  if (!L.visitors) voices.push("「行ったって人は、まだいないなあ」");
+  else {
+    const counts = { satisfied: L.satisfied || 0, pinch: L.pinch || 0, stressed: L.stressed || 0, bored: L.bored || 0, defeated: L.souls || 0 };
+    const top = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
+    voices.push({ satisfied: "「ちょうどいい手ごたえだったって！　また行きたいってさ」", pinch: "「ぎりぎり帰れた、スリル満点だったって」", stressed: "「暗くて こわくて、へとへとになったって……」", bored: "「すぐ終わっちゃって、ものたりないってさ」", defeated: "「帰ってこない人が多いって、こわい噂だよ……」" }[top]);
+    if (L.taken > 0) voices.push("「宝を持ち帰った人が、酒場で自慢してたよ」");
+  }
+  const f = forecastBattle(d), want = { treasure: "宝さがしの人「宝箱が もっと見たいな」", fighter: "腕だめしの人「もっと魔物と戦いたい！」", explorer: "探検ずきの人「行き止まりはいやだ。ぐるっと回れる道がいい」" };
+  const pct = DungeonSim.TYPE_IDS.map((t) => { const c = f.sim.byType[t], n = DungeonSim.OUTCOMES.reduce((m, k) => m + c[k], 0); return { t, p: n ? c.satisfied / n : 1 }; }).sort((a, b) => a.p - b.p);
+  if (pct[0].p < 0.7) voices.push(want[pct[0].t]);
+  if (pct[pct.length - 1].p >= 0.7) voices.push(`${DungeonSim.TYPES[pct[pct.length - 1].t].name}の人には 人気みたい`);
+  return voices;
+}
+function prPageHTML() {
+  const e = CompanyCore.deptEffect(state, "pr"), locked = Boolean(state.outcome || state.settlement), r = CompanyCore.rumor, sv = CompanyCore.survey;
+  const gain = Math.round(r.gain * e.rumor);
+  const rumors = state.dungeons.map((d) => {
+    const done = d.rumorMonth === state.turn, full = d.awareness >= 100;
+    return `<article class="prRow"><div><b>${companyText(d.name)}</b><small>${d.opened ? "公開中" : "公開前"}</small></div><span class="prBar"><i style="width:${Math.round(d.awareness)}%"></i></span><b class="prNum">${Math.round(d.awareness)}</b>
+      <button data-dept="rumor" data-value="${d.id}" ${done || full || locked || state.maka < r.cost ? "disabled" : ""}>${done ? "今月は流した" : full ? "知れわたった" : `噂を流す ${r.cost}魔貨`}</button></article>`;
+  }).join("") || `<p class="hint">ダンジョンがありません。</p>`;
+  const surveyed = state.surveyMonth === state.turn, opened = state.dungeons.filter((d) => d.opened);
+  const report = surveyed ? opened.map((d) => `<section class="prVoices"><h4>${companyText(d.name)}</h4>${surveyVoices(d).map((v) => `<p>${v}</p>`).join("")}</section>`).join("") || `<p class="hint">公開中のダンジョンがありません。</p>`
+    : `<p class="hint">街で冒険者や人びとに話を聞きます。先月 来た人の感想と、タイプごとの好みがわかります。聞いて回るうちに、公開中のダンジョンの認知度も +${sv.gain}。</p>`;
+  return `${deptHeadHTML("pr", "data-dept")}<div class="prCols">
+    <div class="prCol"><h3>噂を流す</h3><p class="hint">ダンジョンごとに月1回。認知度 +${gain}。認知度が高いほど冒険者が来ます。</p><div class="prRows">${rumors}</div></div>
+    <div class="prCol"><h3>街の人の調査</h3><button class="primary" data-dept="survey" ${surveyed || locked || state.maka < sv.cost ? "disabled" : ""}>${surveyed ? "今月は調査しました" : `調査する ${sv.cost}魔貨`}</button><div class="prReport">${report}</div></div>
+  </div><div class="craftPickFoot"><button data-dept="back">部署にもどる</button></div>`;
+}
 function renderDepts() {
   if (typeof document === "undefined") return;
   const btn = document.getElementById("deptsBtn"); if (btn) btn.hidden = !anyDeptOpen();
@@ -95,12 +129,15 @@ function renderDepts() {
   if (deptsView.pick) {
     document.getElementById("deptsTitle").textContent = `${CompanyCore.DEPTS[deptsView.pick].name}の担当をえらぶ`;
     body.innerHTML = deptPickHTML(deptsView.pick, "data-dept");
+  } else if (deptsView.page === "pr") {
+    document.getElementById("deptsTitle").textContent = "宣伝部";
+    body.innerHTML = prPageHTML();
   } else {
     document.getElementById("deptsTitle").textContent = "部署";
     body.innerHTML = `<div class="deptCards">${CompanyCore.DEPT_IDS.map((k) => {
       const d = CompanyCore.DEPTS[k];
       if (!deptOpen(k)) return `<section class="deptCard locked"><h3>${uiIcon(DEPT_ICONS[k])}${d.name}</h3><p class="hint">まだ ありません。会社が育つと、ミルカが作ってくれます。</p></section>`;
-      return `<section class="deptCard"><h3>${uiIcon(DEPT_ICONS[k])}${d.name}</h3><p class="deptLead">${DEPT_LEADS[k]}</p>${deptHeadHTML(k, "data-dept")}<div class="deptBody">${deptEffectHTML(k)}</div>${k === "craft" ? `<button class="primary deptOpen" data-dept="workshop" ${CompanyCore.deptHead(state, "craft") ? "" : "disabled"}>製作部をひらく</button>` : ""}</section>`;
+      return `<section class="deptCard"><h3>${uiIcon(DEPT_ICONS[k])}${d.name}</h3><p class="deptLead">${DEPT_LEADS[k]}</p>${deptHeadHTML(k, "data-dept")}<div class="deptBody">${deptEffectHTML(k)}</div>${k === "craft" ? `<button class="primary deptOpen" data-dept="workshop" ${CompanyCore.deptHead(state, "craft") ? "" : "disabled"}>製作部をひらく</button>` : k === "pr" ? `<button class="primary deptOpen" data-dept="page" data-dept-id="pr">宣伝部をひらく（噂・調査）</button>` : ""}</section>`;
     }).join("")}</div><p class="hint deptWage">部の担当の月給：毎月 ${CompanyCore.deptWage(state)}魔貨</p>`;
   }
   root.hidden = false;
@@ -109,9 +146,13 @@ function deptsAction(act, dept, value) {
   if (act === "close") deptsView = null;
   else if (act === "pick") deptsView.pick = dept;
   else if (act === "unpick") deptsView.pick = null;
+  else if (act === "page") deptsView.page = dept;
+  else if (act === "back") deptsView.page = null;
+  else if (act === "rumor") { addLog(CompanyCore.spreadRumor(state, value, state.turn).message); render(); return; }
+  else if (act === "survey") { addLog(CompanyCore.surveyTown(state, state.turn).message); render(); return; }
   else if (act === "hire") { deptsView = null; state.adminOpen = "people"; render(); return; }
   else if (act === "workshop") { deptsView = null; openWorkshop(); return; }
   else if (act === "assign") { const r = CompanyCore.assign(state, value, null, dept); addLog(r.message); if (r.ok) deptsView.pick = null; render(); return; }
   renderDepts();
 }
-function openDepts() { if (!anyDeptOpen()) return; deptsView = { pick: null }; renderDepts(); }
+function openDepts(page = null) { if (!anyDeptOpen()) return; deptsView = { pick: null, page: page && deptOpen(page) ? page : null }; renderDepts(); }

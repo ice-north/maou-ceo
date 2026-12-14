@@ -14,6 +14,8 @@
   const ranks=[{name:"はぐれ魔族",power:0,followers:0,bonus:"まだ名もない、ひとりの魔族。"},{name:"ダンジョンの主",power:15,followers:15,bonus:"魔物の守り＋6%"},{name:"魔物の親分",power:60,followers:40,bonus:"魔物の守り＋12%"},{name:"魔将",power:150,followers:80,bonus:"魔物の守り＋18%"},{name:"魔王候補",power:300,followers:130,bonus:"魔物の守り＋24%"},{name:"魔王",power:500,followers:200,bonus:"魔物の守り＋30%。この時代の魔王になった！"}];
   const soulPower={normal:1,silver:3,gold:12,rainbow:100};
   const rumor={cost:15,gain:20};
+  // 宣伝部の「街の人の調査」：会社で月1回。聞いて回るうちに、公開中のダンジョンの名前も少し広まる
+  const survey={cost:5,gain:5};
   // Souls have no level: each quality is one stock with its own floating exchange rate.
   const soulTypes=[{id:"normal",quality:"普通",base:2.5,swing:0.12},{id:"silver",quality:"銀",base:7,swing:0.18},{id:"gold",quality:"金",base:30,swing:0.25},{id:"rainbow",quality:"虹",base:250,swing:0.35}];
   function hash01(a,b,c){let h=Math.imul(a|0,374761393)^Math.imul(b|0,668265263)^Math.imul(c|0,1274126177);h=Math.imul(h^(h>>>13),1274126177);h^=h>>>16;return(h>>>0)/4294967296;}
@@ -84,7 +86,7 @@
   function newCompany(s){
     s.people=[];s.people.push(makePerson(s,{name:"ポヨン",race:"大スライム"}));
     s.lord={power:0,rank:0,celebrated:0};s.scenarioId="starter";s.scenarioProfitStart=0;
-    s.soulLots=emptySouls();s.saleDraft={};s.introSeen=false;s.talksSeen=[];s.unlocks={start:1};s.crafted=[];s.forge=emptyForge();s.depts=emptyDepts();
+    s.soulLots=emptySouls();s.saleDraft={};s.introSeen=false;s.talksSeen=[];s.unlocks={start:1};s.crafted=[];s.forge=emptyForge();s.depts=emptyDepts();s.remodeled=false;s.surveyMonth=0;
     return s;
   }
   // 保存しない値（ボスの参照・称号）を正本から作り直す。読み込み後と毎回の描画前に呼ぶ
@@ -168,7 +170,10 @@
   function ratingChange(v){return v>=70?0.15:v>=45?0.05:v>=25?-0.2:-0.5;}
   function awarenessFactor(d){return 0.55+clamp(d.awareness??70,0,100)/100*0.65;}
   function updateAwareness(d,visitors,escaped,sat){const word=escaped?sat/100*Math.min(10,escaped):0;d.awareness=Math.round(clamp((d.awareness??70)+word-(visitors?2:4),0,100));}
-  function spreadRumor(s,id,turn){const d=s.dungeons.find(d=>d.id===id);if(locked(s)||!d)return{ok:false,message:"今は噂を流せません。"};if(d.rumorMonth===turn)return{ok:false,message:"今月はもう噂を流しました。"};if(s.maka<rumor.cost)return{ok:false,message:`噂を流すには${rumor.cost}魔貨が必要です。`};if((d.awareness??70)>=100)return{ok:false,message:"もう十分に知られています。"};s.maka-=rumor.cost;d.awareness=Math.min(100,(d.awareness??70)+Math.round(rumor.gain*deptEffect(s,"pr").rumor));d.rumorMonth=turn;return{ok:true,message:`${d.name}の噂を街に流した。認知度が${d.awareness}になった。`};}
+  function spreadRumor(s,id,turn){const d=s.dungeons.find(d=>d.id===id);if(locked(s)||!d)return{ok:false,message:"今は噂を流せません。"};if(!s.talksSeen.includes(DEPTS.pr.talk))return{ok:false,message:"宣伝部ができると、噂を流せます。"};if(d.rumorMonth===turn)return{ok:false,message:"今月はもう噂を流しました。"};if(s.maka<rumor.cost)return{ok:false,message:`噂を流すには${rumor.cost}魔貨が必要です。`};if((d.awareness??70)>=100)return{ok:false,message:"もう十分に知られています。"};s.maka-=rumor.cost;d.awareness=Math.min(100,(d.awareness??70)+Math.round(rumor.gain*deptEffect(s,"pr").rumor));d.rumorMonth=turn;return{ok:true,message:`${d.name}の噂を街に流した。認知度が${d.awareness}になった。`};}
+  // 街の人の調査（宣伝部）：月1回、調べた月は街の声（来た人の帰り方・タイプごとの好み）が見える
+  function surveyTown(s,turn){if(locked(s))return{ok:false,message:"今は調査できません。"};if(!s.talksSeen.includes(DEPTS.pr.talk))return{ok:false,message:"宣伝部ができると、街の人を調査できます。"};if(s.surveyMonth===turn)return{ok:false,message:"今月はもう街の人を調査しました。"};if(s.maka<survey.cost)return{ok:false,message:`調査には${survey.cost}魔貨が必要です。`};
+    s.maka-=survey.cost;s.surveyMonth=turn;s.dungeons.filter(d=>d.opened).forEach(d=>{d.awareness=Math.min(100,d.awareness+survey.gain);});return{ok:true,message:"街の人に話を聞いた。ダンジョンの名前も少し広まった。"};}
   // ===== 宝箱の中身 =====
   // 宝箱には中身を混ぜて入れられる。joy：見つけたときの楽しさ、fame：持ち帰られると口コミで広がる自慢の度合い、lure：うわさで冒険者を呼ぶ力。
   // ミミックは宝箱のふりをした魔物。開けた冒険者と戦い、だまされた人はストレスがたまる。冒険者に勝てば残り、負けると減る。
@@ -496,7 +501,9 @@
   const templates={simple:{name:"一本道のおてほん",rooms:simpleRooms,cost:SIMPLE_TEMPLATE_COST},loop:{name:"バイパスつきおてほん",rooms:defaultRooms,cost:TEMPLATE_COST}};
   function templateRooms(s,id,which="loop"){const d=s.dungeons.find(d=>d.id===id),t=templates[which];if(locked(s)||!d||!t)return{ok:false,message:"今はダンジョンの中を変えられません。"};if(d.kind==="ruin")return{ok:false,message:"廃墟の形は変えられません。"};
     if(s.material<t.cost)return{ok:false,message:`${t.name}には素材${t.cost}が必要です。`};
-    s.material-=t.cost;d.rooms=t.rooms().map(v=>v&&!partUnlocked(s,v)?"room":v);return{ok:true,message:`${d.name}を${t.name}の形にした。ここから自分なりに作りかえよう。`};}
+    markRemodel(s);s.material-=t.cost;d.rooms=t.rooms().map(v=>v&&!partUnlocked(s,v)?"room":v);return{ok:true,message:`${d.name}を${t.name}の形にした。ここから自分なりに作りかえよう。`};}
+  // 両替商のあとに中を作りかえたら「改築した」（宣伝部の案内の条件）
+  function markRemodel(s){if(s.talksSeen.includes("merchant"))s.remodeled=true;}
   // 開店して3か月は「初心者の時期」：やって来る冒険者のLvが1下がり、ボスは倒されても持ちこたえる
   const BEGINNER_MONTHS=3;
   // 1マスにパーツを置く（""で岩にもどす）。ボスと入口は1つだけなので、置き直すと前の場所はボスなら部屋、入口なら通路になる
@@ -515,7 +522,7 @@
     const cost=part?roomParts[part].cost:0;
     if(s.material<cost)return{ok:false,message:`${roomParts[part].name}には素材${cost}が必要です。`};
     if(part&&roomParts[part].only)g.forEach((v,i)=>{if(v===part)g[i]=part==="entrance"?"path":"room";});
-    g[index]=part;s.material-=cost;d.rooms=g;
+    g[index]=part;s.material-=cost;d.rooms=g;markRemodel(s);
     return{ok:true,changed:true,message:part?`${d.name}に${roomParts[part].name}を置いた。`:`${d.name}のマスを岩にもどした。`};
   }
   // 「元にもどす」：ひとつ前の形にもどし、そのとき使った素材を返す。形は今と同じ置き方のきまりを守っていること
@@ -616,7 +623,7 @@
     const n=v=>Number.isSafeInteger(v)&&v>=0&&v<=1e9,id=v=>v===null||typeof v==="string";
     if(!scenarios[s.scenarioId]||!Number.isFinite(s.scenarioProfitStart)||!validSouls(s.soulLots)||!n(s.nextId))return false;
     if(!(s.lord&&n(s.lord.power)&&Number.isSafeInteger(s.lord.rank)&&s.lord.rank>=0&&s.lord.rank<ranks.length&&Number.isSafeInteger(s.lord.celebrated)&&s.lord.celebrated>=0&&s.lord.celebrated<=s.lord.rank))return false;
-    if(typeof s.introSeen!=="boolean"||!Array.isArray(s.talksSeen)||s.talksSeen.length>40||new Set(s.talksSeen).size!==s.talksSeen.length||!s.talksSeen.every(t=>typeof t==="string"&&/^[A-Za-z]{1,24}$/.test(t))||!validUnlocks(s.unlocks)||!validForge(s.forge)||!Array.isArray(s.crafted)||s.crafted.length>8||new Set(s.crafted).size!==s.crafted.length||!s.crafted.every(id=>craftItem(id))||!s.saleDraft||typeof s.saleDraft!=="object"||Array.isArray(s.saleDraft))return false;
+    if(typeof s.introSeen!=="boolean"||!Array.isArray(s.talksSeen)||s.talksSeen.length>40||new Set(s.talksSeen).size!==s.talksSeen.length||!s.talksSeen.every(t=>typeof t==="string"&&/^[A-Za-z]{1,24}$/.test(t))||typeof s.remodeled!=="boolean"||!Number.isSafeInteger(s.surveyMonth)||s.surveyMonth<0||s.surveyMonth>s.turn||!validUnlocks(s.unlocks)||!validForge(s.forge)||!Array.isArray(s.crafted)||s.crafted.length>8||new Set(s.crafted).size!==s.crafted.length||!s.crafted.every(id=>craftItem(id))||!s.saleDraft||typeof s.saleDraft!=="object"||Array.isArray(s.saleDraft))return false;
     if(!Array.isArray(s.dungeons)||!Array.isArray(s.mines))return false;
     if(!s.dungeons.every(d=>Boolean(dungeonSizes[d.size])&&Boolean(dungeonKinds[d.kind])&&validRocks(d)&&(d.kind==="ruin"?typeof d.ruinId==="string"&&/^ruin-\d+$/.test(d.ruinId):d.ruinId===null)&&validRooms(d.rooms)&&insideArea(d)&&validChest(d.chest)&&typeof d.entranceWide==="boolean"&&typeof d.opened==="boolean"&&Number.isFinite(d.awareness)&&d.awareness>=0&&d.awareness<=100&&(d.rumorMonth===undefined||n(d.rumorMonth))&&id(d.bossId)&&id(d.subBossId)&&id(d.managerId)&&n(d.investedMaterials)))return false;
     if(!s.mines.every(m=>n(m.investedMaterials)))return false;
@@ -628,5 +635,5 @@
     return true;
   }
 
-  return{DEPTS,DEPT_IDS,emptyDepts,deptHead,deptSkills,deptSkill,deptWage,deptEffect,craftSkills,CRAFT_SOUL_LEVELS,craftSkill,craftHead,canCraft,canForge,craftGrow,craftShapes,craftSouls,craftColors,craftId,craftItem,itemInfo,chestItemsFor,FORGE_MAX,forgeParts,forgeCosts,emptyForge,validForge,forgeQuote,forgePart,bookAccounts,BOOK_YEAR,DEPRECIATION,balanceSheet,newBooks,bookSnap,postBooks,depreciate,bookStatements,closeBooks,closingMonth,validBooks,PART_STEPS,partUnlocked,darkDungeon,unlockStep,stepReady,levelCap,nextLevelCap,levelCaps,chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,simpleRooms,templates,SIMPLE_TEMPLATE_COST,BEGINNER_MONTHS,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,roomDanger,DANGER_STEPS,bossCare,SPRING_NEAR,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,walkable,placeRoom,undoRooms,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
+  return{survey,surveyTown,markRemodel,DEPTS,DEPT_IDS,emptyDepts,deptHead,deptSkills,deptSkill,deptWage,deptEffect,craftSkills,CRAFT_SOUL_LEVELS,craftSkill,craftHead,canCraft,canForge,craftGrow,craftShapes,craftSouls,craftColors,craftId,craftItem,itemInfo,chestItemsFor,FORGE_MAX,forgeParts,forgeCosts,emptyForge,validForge,forgeQuote,forgePart,bookAccounts,BOOK_YEAR,DEPRECIATION,balanceSheet,newBooks,bookSnap,postBooks,depreciate,bookStatements,closeBooks,closingMonth,validBooks,PART_STEPS,partUnlocked,darkDungeon,unlockStep,stepReady,levelCap,nextLevelCap,levelCaps,chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,simpleRooms,templates,SIMPLE_TEMPLATE_COST,BEGINNER_MONTHS,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,roomDanger,DANGER_STEPS,bossCare,SPRING_NEAR,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,walkable,placeRoom,undoRooms,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
 });
