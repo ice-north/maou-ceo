@@ -252,8 +252,8 @@
   }
   // 巡回観察と「先月の様子」のために、帰り方の割合を保ったまま最大n人の足取りを小さく残す
   // steps は [マス, できごと, 体力%, ストレス%]。できごと：enter / walk / heal（回復の泉） / win:相手 / fall:相手 / trap / loot / empty / deadEnd
-  const EVENTS=["enter","walk","heal","rest","decor","sign","secret","locked","key","door","pit","spot:pit","spot:trap","spot:mimic","win:guard","fall:guard","win:surprise","fall:surprise","call","hunt","hide","chase","fall:pit","win:lair","win:boss","win:ambush","win:mimic","fall:lair","fall:boss","fall:ambush","fall:mimic","fall:trap","trap","empty","deadEnd"];
-  const validEvent=e=>EVENTS.includes(e)||/^loot:[a-z]{1,12}$/.test(e);
+  const EVENTS=["enter","walk","heal","rest","decor","sign","secret","locked","key","door","pit","spot:pit","spot:trap","spot:mimic","win:guard","fall:guard","win:surprise","fall:surprise","call","hunt","hide","chase","fall:pit","win:lair","win:boss","win:ambush","win:mimic","fall:lair","fall:boss","fall:ambush","fall:mimic","fall:trap","trap","empty","deadEnd","dark"];
+  const validEvent=e=>EVENTS.includes(e)||/^loot:[a-z][a-z0-9-]{0,39}$/.test(e);
   function sample(result,n=8){
     const list=result.adventurers;if(!list.length)return[];
     const size=Math.min(n,list.length),groups=OUTCOMES.map(k=>list.filter(a=>a.outcome===k)).filter(g=>g.length);
@@ -272,7 +272,7 @@
   function teamLinks(input){return grid(input).links;}
   function validWalk(list){
     const int=(v,max)=>Number.isSafeInteger(v)&&v>=0&&v<=max;
-    return Array.isArray(list)&&list.length<=8&&list.every(a=>a&&TYPE_IDS.includes(a.type)&&int(a.level,99)&&a.level>=1&&OUTCOMES.includes(a.outcome)&&typeof a.loot==="string"&&/^[a-z]{0,12}$/.test(a.loot)&&Array.isArray(a.steps)&&a.steps.length>=1&&a.steps.length<=MAX_STEPS*2+CELLS&&a.steps.every(s=>Array.isArray(s)&&s.length===4&&int(s[0],CELLS-1)&&validEvent(s[1])&&int(s[2],100)&&int(s[3],200))&&Array.isArray(a.back)&&a.back.length<=CELLS&&a.back.every(c=>int(c,CELLS-1)));
+    return Array.isArray(list)&&list.length<=8&&list.every(a=>a&&TYPE_IDS.includes(a.type)&&int(a.level,99)&&a.level>=1&&OUTCOMES.includes(a.outcome)&&typeof a.loot==="string"&&/^([a-z][a-z0-9-]{0,39})?$/.test(a.loot)&&Array.isArray(a.steps)&&a.steps.length>=1&&a.steps.length<=MAX_STEPS*2+CELLS&&a.steps.every(s=>Array.isArray(s)&&s.length===4&&int(s[0],CELLS-1)&&validEvent(s[1])&&int(s[2],100)&&int(s[3],200))&&Array.isArray(a.back)&&a.back.length<=CELLS&&a.back.every(c=>int(c,CELLS-1)));
   }
   // 人の流れ：マスごとに通った人数（1人1回、帰り道もふくむ）と、引き返した・倒れたマス
   function flow(result){

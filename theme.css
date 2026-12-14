@@ -328,3 +328,67 @@
 .deptsModal .prVoices { border-left: 3px solid rgba(196,164,98,.5); padding: 2px 8px; }
 .deptsModal .prVoices h4 { margin: 0 0 2px; font-size: 14px; color: #e3c98c; }
 .deptsModal .prVoices p { margin: 0; font-size: 13px; line-height: 1.5; }
+
+/* ---- 経営の小窓と店の詳細：会話の枠と同じ「暗い紫の板・くすんだ金のふちどり・暗い名札」にそろえる ----
+   friendly-ui.css の白い板をここで上書きする（ここが最後に読まれる） */
+.companyModal { background: rgba(4, 2, 10, .62); }
+.companyDialog, .detailPanel {
+  color: var(--text); background: linear-gradient(180deg, var(--panel-a), var(--panel-b));
+  border: 1px solid var(--gold); border-radius: 6px;
+  box-shadow: 0 0 0 4px rgba(10, 6, 18, .92), 0 0 0 5px var(--gold-dim), inset 0 0 0 1px rgba(255, 236, 190, .06), inset 0 0 60px rgba(110, 70, 190, .12), 0 16px 40px rgba(0, 0, 0, .6);
+}
+.companyDialog header, .panelHeader { color: var(--gold-hi); background: linear-gradient(180deg, rgba(34, 23, 52, .99), rgba(28, 19, 44, .99)); border-bottom: 1px solid var(--gold-faint); }
+.companyDialog header b, .panelHeader b { color: var(--gold-hi); letter-spacing: .1em; }
+.companyDialog header button, .detailPanel .closeButton { width: 34px; height: 34px; min-width: 34px; min-height: 34px; padding: 0; color: var(--gold-hi); background: rgba(10, 6, 18, .6); border: 1px solid var(--gold-dim); border-radius: 3px; }
+.companyDialog header button:hover, .detailPanel .closeButton:hover { border-color: var(--gold); }
+/* ボタン：ふだんは暗い板に金の細いふち、だいじな一手は金 */
+.detailBody button, .companyDialog button, .managementSection button, .marketRow button, .companyControls button {
+  color: var(--text); background: linear-gradient(180deg, rgba(58, 42, 84, .95), rgba(30, 20, 46, .98)); border: 1px solid var(--gold-dim); border-radius: 3px; letter-spacing: .04em; box-shadow: none;
+}
+.detailBody button:not(:disabled):hover, .companyDialog button:not(:disabled):hover { border-color: var(--gold); color: #fff6dc; }
+.detailBody .quietAction { color: var(--text-soft); background: rgba(10, 6, 18, .5); border-color: var(--gold-faint); }
+.companyDialog .primary, .detailBody .primary, .settlementActions button:last-child, .storyChoices button:first-child { color: #2a1704; background: var(--gold-btn); border-color: var(--gold-hi); font-weight: 900; }
+.companyDialog .absorbButton { color: #f3e6ff; background: linear-gradient(180deg, #5e3a86, #3b2258); border-color: #a98ad0; }
+.detailBody .quantityPresets button { color: var(--text); background: rgba(10, 6, 18, .5); border-color: var(--gold-faint); }
+.adminTabs button[aria-pressed="true"], .detailBody .detailTabs button[aria-selected="true"] { color: var(--gold-hi); background: var(--plate); border-color: var(--gold); box-shadow: inset 0 -2px 0 var(--gold); }
+.detailBody .detailTabs { border-bottom-color: var(--gold-faint); }
+.detailBody .detailTabs button { color: var(--text-soft); background: transparent; border: 0; border-bottom: 3px solid transparent; }
+/* 中の板・帯 */
+.kpi, .infoBox, .cashBreakdown span, .resultFlow span, .soulRate, .rankRoad li { color: var(--text); background: rgba(10, 6, 18, .5); border-color: var(--gold-faint); }
+.kpi span, .infoBox span, .soulRate span, .soulRate small, .costPreview, .directionNote, .travelerReviews article span, .prologueStep, .companyDialog .hint, .detailPanel .hint { color: var(--text-soft); }
+.kpi strong, .status strong { color: var(--text); }
+.adminTabs, .prepNavigation { background: rgba(28, 19, 44, .98); border-color: var(--gold-faint); }
+.managementSection + .managementSection, .strengthDetails, .bossSettings, .dungeonIdentity, .battleComparison, .travelerReviews article, .employeeRow, .gradeBreakdown div, .cashReport, .reportEntry, .marketRow { border-color: var(--gold-faint); }
+.settlementActions { background: rgba(20, 13, 32, .98); border-top: 1px solid var(--gold-dim); }
+.moneyResult { color: var(--text); background: rgba(10, 6, 18, .55); border-left: 3px solid var(--gold); }
+.moneyResult.gain { color: #a8e0b4; } .moneyResult.loss { color: #f0a8a0; background: rgba(60, 14, 20, .5); border-left-color: #c86a6a; }
+.needsCare { color: #f3d79a; background: rgba(90, 64, 16, .35); border-left: 3px solid var(--gold); }
+.readyState { color: #b8e6c2; background: rgba(24, 70, 44, .35); border-left: 3px solid #6fbf88; }
+.eventEffect { color: #f3d79a; background: rgba(90, 64, 16, .35); }
+.travelerReviews article b { color: var(--gold-hi); }
+.gradeHero { border-bottom-color: var(--gold-faint); }
+.gradeHero strong { color: var(--gold-hi); text-shadow: 0 2px 0 #3a2408, 0 0 18px rgba(240, 200, 120, .35); }
+.rankUpName { color: var(--gold-hi); }
+.rankRoad li:last-child { color: #2a1704; background: var(--gold-btn); }
+.rankRoad li:not(:last-child)::after { color: var(--text-soft); }
+.managementSection select, .detailBody select, .managementSection input, .marketRow input, .detailBody input, .companyDialog input, .dungeonIdentity input, .adminModal select {
+  color: var(--text); background: rgba(6, 3, 12, .7); border: 1px solid var(--gold-dim); border-radius: 3px;
+}
+.rateChart { background: rgba(6, 3, 12, .55); }
+.rateChart .rateBase { stroke: rgba(214, 178, 106, .5); }
+.rateChart .rateLine { stroke: #8fb6e0; } .rateChart .ratePoint { fill: #8fb6e0; } .rateChart .rateNow { fill: var(--gold); stroke: #1a1129; }
+.rateLevel.high, .rateUp { color: #8fd8a2; } .rateLevel.low, .rateDown { color: #f09a8c; } .rateLevel.usual, .rateFlat { color: var(--text-soft); }
+.balanceMeter i { background: var(--gold-hi); box-shadow: 0 0 0 2px #1a1129; }
+.tooltip { color: var(--text); background: rgba(26, 17, 41, .97); border-color: var(--gold-dim); }
+.tooltip b { color: var(--gold-hi); }
+.powerValue { color: #cbb2ff; }
+/* 次にやること：羊皮紙ではなく、同じ暗い板に金のふち */
+.commandDeck .nextGuide { background: linear-gradient(180deg, rgba(34, 23, 52, .96), rgba(16, 10, 28, .98)); border: 1px solid var(--gold-dim); border-left: 4px solid var(--gold); }
+.commandDeck .nextGuide small { color: var(--text-soft); }
+.commandDeck .nextGuide b { color: var(--text); }
+/* 通知：小窓の見出しにかぶらないよう、上の帯の上に出す */
+.actionFeedback { top: 10px; left: 50%; transform: translateX(-50%); color: var(--text); background: rgba(26, 17, 41, .97); border: 1px solid var(--gold); box-shadow: 0 0 0 3px rgba(10, 6, 18, .9), 0 8px 20px rgba(0, 0, 0, .6); }
+.companyDialog .choiceGroup .choice, .detailPanel .choiceGroup .choice { color: var(--text); background: linear-gradient(180deg, rgba(48, 34, 70, .9), rgba(22, 14, 36, .95)); border: 1px solid var(--gold-faint); border-radius: 4px; }
+.companyDialog .choiceGroup .choice small, .detailPanel .choiceGroup .choice small { color: var(--text-soft); }
+.companyDialog .choiceGroup .choice[aria-checked="true"], .detailPanel .choiceGroup .choice[aria-checked="true"] { color: var(--gold-hi); background: linear-gradient(180deg, rgba(92, 66, 40, .95), rgba(40, 26, 20, .96)); border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold), inset 0 0 14px rgba(240, 200, 120, .12); }
+.rankStory { color: #d9c7f0; }

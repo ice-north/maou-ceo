@@ -358,4 +358,9 @@ test('the pr department: remodeling after the money changer is remembered, the t
   assert.equal(core.surveyTown(s,3).ok,false);s.turn=3;assert.equal(core.valid(s),true);
   s.surveyMonth=9;assert.equal(core.valid(s),false,'先の月は不正');s.surveyMonth=3;s.remodeled='yes';assert.equal(core.valid(s),false);s.remodeled=true;assert.equal(core.valid(s),true);
 });
+test('saved footsteps accept a dark dungeon and handmade treasure (otherwise the autosave fails after a month)',()=>{
+  const s=base(),d=add(s);const dark=simRun(d,{dark:true});assert.ok(dark.adventurers.some(a=>a.steps.some(st=>st.event==='dark')));assert.equal(sim.validWalk(sim.sample(dark)),true);
+  const id=core.craftId('ring','gold','red');assert.ok(id);const items=core.chestItemsFor({...core.emptyChest(),[id]:40});const r=simRun(d,{chest:{...core.emptyChest(),[id]:40},items});const w=sim.sample(r);
+  assert.ok(r.adventurers.some(a=>a.loot===id));assert.equal(sim.validWalk(w),true);assert.equal(sim.validWalk([{...w[0],loot:'<b>'}]),false);
+});
 console.log(JSON.stringify({passed:completed.length,checks:completed},null,2));
