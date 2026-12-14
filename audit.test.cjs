@@ -725,4 +725,22 @@ test('the scenario draft is a separate file the preview reads and the game does 
   assert.equal(typeof box.out,'string');run(`globalThis.draftErrors=[];parseStory(${JSON.stringify(box.out)},draftErrors);`);assert.equal(run('draftErrors.length'),0,'おてほんの下書きにまちがいがない');
   assert.ok(!fs.readFileSync('index.html','utf8').includes('scenario-draft.js'),'ゲームは下書きを読まない');assert.ok(fs.readFileSync('story-preview.html','utf8').includes('scenario-draft.js'));
 });
+test('the scenario editor reads and writes the script without changing what the game reads',()=>{
+  run(fs.readFileSync('scenario-editor.js','utf8'));
+  const same=(src)=>run(`(()=>{const a=[],b=[];const x=parseStory(${JSON.stringify(src)},a),y=parseStory(edSerialize(edParse(${JSON.stringify(src)})),b);return JSON.stringify(x)===JSON.stringify(y)&&a.length===b.length;})()`);
+  assert.equal(same(run('STORY_TEXT')),true,'台本を読んで書きもどしても、ゲームが読む中身は同じ');
+  const draftBox=vm.createContext({});vm.runInContext(fs.readFileSync('scenario-draft.js','utf8')+';globalThis.out=SCENARIO_DRAFT;',draftBox);assert.equal(same(draftBox.out),true);
+  // 行の種類：せりふ・表情なし・ナレーション・背景・メモ・読めない行も残る
+  const doc=run(`JSON.stringify(edParse("\\n＃abc　見出し　※いつ\\n背景：森\\nミルカ（えがお）：やあ\\nヴェル：うん\\nナレーション：夜。\\n※メモ\\nへんな行\\n"))`);
+  const d=JSON.parse(doc);assert.equal(d.scenes[0].id,'abc');assert.equal(d.scenes[0].title,'見出し');assert.equal(d.scenes[0].memo,'いつ');
+  assert.deepEqual(d.scenes[0].lines.map(l=>l.kind),['bg','say','say','narr','memo','raw']);assert.equal(d.scenes[0].lines[2].face,'');
+  // ファイルの説明はそのままで、` ～ ` の中だけを入れかえる
+  const file=fs.readFileSync('story-text.js','utf8');const out=run(`edReplaceBody(${JSON.stringify(file)},'STORY_TEXT',edSerialize(edParse(STORY_TEXT)))`);
+  assert.ok(out.startsWith(file.slice(0,file.indexOf('String.raw`')))&&out.trimEnd().endsWith('`;'));
+  const box=vm.createContext({});vm.runInContext(out+';globalThis.t=STORY_TEXT;',box);assert.equal(same(box.t),true,'書きもどしたファイルもそのまま読める');
+  assert.equal(run(`edReplaceBody('const X = 1;','STORY_TEXT','a')`),null);assert.equal(run('edForbidden("a`b")'),true);assert.equal(run('edForbidden("a${b")'),true);
+  assert.ok(run('edSpeakers().find(p=>p.name==="ミルカ").faces.includes("とくい")&&!edSpeakers().find(p=>p.name==="ヴェル").faces.includes("とくい")'));
+  assert.ok(run('edUsedIds().has("merchant")&&edUsedIds().has("prologue")'));
+  assert.ok(!fs.readFileSync('index.html','utf8').includes('scenario-editor.js'),'ゲームはエディターを読まない');
+});
 console.log(JSON.stringify({passed:results.length,checks:results},null,2));
