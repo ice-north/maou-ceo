@@ -3,7 +3,7 @@ extends Control
 # 冒険者のシミュレーションは dungeon_sim.gd（JS とまったく同じ答えになるもの）を使う
 
 const Sim = preload("res://scripts/dungeon_sim.gd")
-const Comfort = preload("res://scripts/room_comfort.gd")
+const Core = preload("res://scripts/core/company_core.gd")
 const GridView = preload("res://scripts/grid_view.gd")
 
 const GW := 50
@@ -175,7 +175,7 @@ func _hover(c: int) -> void:
 		return
 	var v: String = rooms[c]
 	var s = forecast.comfort.stress[c]
-	hint.text = "（%d, %d）%s%s" % [c % GW, c / GW, Comfort.PARTS[v].name if v != "" else "岩", "　1歩のストレス %.2f" % s if s != null else ""]
+	hint.text = "（%d, %d）%s%s" % [c % GW, c / GW, Core.roomParts[v].name if v != "" else "岩", "　1歩のストレス %.2f" % s if s != null else ""]
 
 # ひと操作の前の形を覚えておく（元にもどす）
 func remember() -> void:
@@ -230,14 +230,17 @@ func _default_rooms() -> Array:
 	_fill(g, 10, 14, 10, 14, "path"); _fill(g, 9, 15, 11, 17, "path"); g[15 * GW + 10] = "torch"; g[17 * GW + 11] = "treasure"
 	return g
 
+func _dungeon() -> Dictionary:
+	return {"id": "trial", "name": "ためしの洞くつ", "kind": "cave", "size": 1, "rooms": rooms, "rocks": [], "entranceWide": false, "garrison": {"slime:lv1": 6}}
+
 func _sim_input(visitors: int, seed: String) -> Dictionary:
-	return {"rooms": rooms, "cols": COLS, "rows": ROWS, "comfort": Comfort.comfort(rooms, COLS, ROWS, "cave"), "visitors": visitors, "level": 1,
+	return {"rooms": rooms, "cols": COLS, "rows": ROWS, "comfort": Core.roomComfort(_dungeon()), "visitors": visitors, "level": 1,
 		"monsterPower": 6.0, "bossPower": 1.0, "chest": {"coins": 2, "potion": 1}, "items": ITEMS, "forge": {}, "seed": Sim.hash_text(seed), "dark": false}
 
 # 形が変わるたびに、40人ぶんの予想を作り直す
 func _refresh() -> void:
 	grid.stop_trial()
-	var problem := Comfort.problem(rooms, COLS, ROWS)
+	var problem: String = Core.roomStats(_dungeon()).problem
 	var started := Time.get_ticks_usec()
 	var input := _sim_input(FORECAST_VISITORS, "forecast")
 	forecast = {"comfort": input.comfort}
@@ -256,6 +259,12 @@ func _refresh() -> void:
 		var n: int = r.counts[k]
 		text += "[color=#%s]■[/color] %s　%d人\n" % [OUT_COLORS[k].to_html(false), Sim.LABELS[k], n]
 	text += "\n宝の持ち帰り %d個 ／ ストレスの平均 %d%%\n" % [r.treasureTaken, r.avgStress]
+	var rating := Core.roomRating(_dungeon())
+	var danger := Core.roomDanger(_dungeon())
+	text += "\n[color=#f3dca0][b]形の評価[/b][/color]　%s（%d点）\n" % ["★".repeat(rating.stars) + "☆".repeat(5 - rating.stars), rating.score]
+	for tip in rating.tips.slice(0, 2):
+		text += "・%s\n" % tip
+	text += "[color=#f3dca0][b]むずかしさ[/b][/color]　%d点（%s）\n" % [danger.score, danger.label]
 	text += "\n[color=#9c90b0]計算 %.1fミリ秒（Godot・GDScript）[/color]" % ms
 	info.text = text
 

@@ -1,6 +1,6 @@
-# Godot 試作（中を作る・ためしに営業）
+# Godot 版（移行中）
 
-HTML 版のゲームを Godot 4 に移したらどうなるかを見るための、小さな試作です。ゲーム本体（`index.html`）はこのフォルダーを読みません。
+HTML 版のゲームを Godot 4 へ移している途中のものです。いまは「中を作る」と「ためしに営業」だけ動きます。ゲーム本体（`index.html`）はこのフォルダーを読みません。進め方と状態は `MIGRATION.md`。
 
 ## できること
 - 20×20 の方眼紙に、掘る・入口・宝箱・ボス・魔物の巣・たいまつ・見張り・ワナ・回復の泉・けす（右クリックでも）を置く
@@ -17,7 +17,8 @@ HTML 版のゲームを Godot 4 に移したらどうなるかを見るための
 
 ## 中身
 - `scripts/dungeon_sim.gd`：冒険者のシミュレーション。`dungeon-sim.js` をそのまま書き写したもの。乱数も同じなので、同じ形・同じ種なら JS とまったく同じ足取りになる
-- `scripts/room_comfort.gd`：住みごこち（`company-core.js` の `roomComfort`）と、営業できるかの判定
+- `scripts/core/company_core.gd`：`company-core.js` の書き写し（いまは中を作る部分）
+- `scripts/core/core_data.gd`：`company-core.js` の表（`tools/export_data.cjs` が作る。直接書きかえない）
 - `scripts/main.gd`・`scripts/grid_view.gd`：画面
 - `art/`・`fonts/`：ゲーム本体の絵とフォントのコピー
 
@@ -25,8 +26,11 @@ HTML 版のゲームを Godot 4 に移したらどうなるかを見るための
 リポジトリのルートで：
 
 ```sh
-node godot-trial/tools/make_fixtures.cjs
-godot --headless --path godot-trial --script res://tests/compare.gd
+node godot/tools/export_data.cjs
+node godot/tools/make_fixtures.cjs
+node godot/tools/core_fixtures.cjs
+godot --headless --path godot --script res://tests/compare.gd
+godot --headless --path godot --script res://tests/core_compare.gd
 ```
 
-1つ目が本物の JS で 5つの形 × 4つの条件（20件・800人）を歩かせて `tests/fixtures.json` に書き、2つ目が Godot で同じ入力を歩かせて、1歩ずつ（マス・できごと・体力・ストレス・楽しさ）くらべます。
+`make_fixtures.cjs` は本物の JS で 5つの形 × 4つの条件（20件・800人）を歩かせ、`compare.gd` が Godot で同じ入力を歩かせて1歩ずつ（マス・できごと・体力・ストレス・楽しさ）くらべます。`core_fixtures.cjs` は `company-core.js` の関数をいろいろな入力で約6500回呼んで答えと呼んだあとの状態を記録し、`core_compare.gd` が同じ関数を Godot で呼んでくらべます。

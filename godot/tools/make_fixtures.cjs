@@ -1,6 +1,6 @@
 // 本物の JS（company-core.js・dungeon-sim.js）で、いくつかのダンジョンを歩かせた結果を書き出す。
 // Godot の tests/compare.gd が同じ入力で歩かせて、1歩ずつ同じになるかを確かめる。
-// 使い方（リポジトリのルートで）：node godot-trial/tools/make_fixtures.cjs
+// 使い方（リポジトリのルートで）：node godot/tools/make_fixtures.cjs
 const fs = require("fs"), path = require("path");
 const root = path.join(__dirname, "..", "..");
 const C = require(path.join(root, "company-core.js")), Sim = require(path.join(root, "dungeon-sim.js"));

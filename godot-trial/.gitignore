@@ -1,4 +1,0 @@
-# Godot が作るキャッシュ
-.godot/
-# 比べるための答え（node tools/make_fixtures.cjs で作る。3MBあるのでコミットしない）
-tests/fixtures.json

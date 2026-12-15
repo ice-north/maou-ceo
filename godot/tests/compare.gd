@@ -1,9 +1,9 @@
 extends SceneTree
 # JS（tools/make_fixtures.cjs が書き出した fixtures.json）と、Godot に書き写したシミュレーションを1歩ずつくらべる。
-# 使い方：godot --headless --path godot-trial --script res://tests/compare.gd
+# 使い方：godot --headless --path godot --script res://tests/compare.gd
 
 const Sim = preload("res://scripts/dungeon_sim.gd")
-const Comfort = preload("res://scripts/room_comfort.gd")
+const Core = preload("res://scripts/core/company_core.gd")
 
 var failures := 0
 
@@ -22,7 +22,7 @@ func fail(name: String, what: String) -> void:
 func _init() -> void:
 	var text := FileAccess.get_file_as_string("res://tests/fixtures.json")
 	if text == "":
-		printerr("tests/fixtures.json がありません。先に node godot-trial/tools/make_fixtures.cjs を実行してください")
+		printerr("tests/fixtures.json がありません。先に node godot/tools/make_fixtures.cjs を実行してください")
 		quit(1)
 		return
 	var data: Dictionary = JSON.parse_string(text)
@@ -30,7 +30,8 @@ func _init() -> void:
 	var started := Time.get_ticks_msec()
 	for c in data.cases:
 		var name: String = c.name
-		var comfort := Comfort.comfort(c.rooms, 20, 20, c.kind, c.wide)
+		var dg := {"rooms": c.rooms, "size": 1, "kind": c.kind, "entranceWide": c.wide}
+		var comfort := Core.roomComfort(dg)
 		for key in ["stress", "lit", "easy", "blind"]:
 			for i in comfort[key].size():
 				if not near(comfort[key][i], c.comfort[key][i]):
@@ -38,8 +39,8 @@ func _init() -> void:
 					break
 		if not near(comfort.entranceStress, c.comfort.entranceStress) or not near(comfort.joyFactor, c.comfort.joyFactor):
 			fail(name, "入口のストレスか楽しさの倍率")
-		if Comfort.problem(c.rooms, 20, 20) != c.problem:
-			fail(name, "営業できない理由：%s / %s" % [Comfort.problem(c.rooms, 20, 20), c.problem])
+		if Core.roomStats(dg).problem != c.problem:
+			fail(name, "営業できない理由：%s / %s" % [Core.roomStats(dg).problem, c.problem])
 		var items := {}
 		for k in c.chest:
 			items[k] = data["items"][k]

@@ -1,5 +1,5 @@
 extends SceneTree
-# 画面の写真をとる（試作の確認用）：godot --path godot-trial --script res://tests/shot.gd -- <出力.png> [trial]
+# 画面の写真をとる（試作の確認用）：godot --path godot --script res://tests/shot.gd -- <出力.png> [trial]
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	var out: String = args[0] if args.size() else "user://shot.png"

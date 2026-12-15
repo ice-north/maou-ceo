@@ -1,9 +1,9 @@
-; Godot 4 の試作：「中を作る」と「ためしに営業」だけ
+; 魔王CEOのダンジョンカンパニー Godot版（移行中）
 config_version=5
 
 [application]
 
-config/name="魔王CEO Godot試作"
+config/name="魔王CEOのダンジョンカンパニー（Godot版）"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.4")
 
