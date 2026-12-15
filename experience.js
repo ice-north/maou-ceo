@@ -417,6 +417,7 @@ function renderExperience() {
     });
     document.addEventListener("keydown",e=>{if(e.key==="Escape")closeExperience();});
   }
+  document.documentElement.classList.add("booted"); // ここまで来たら地図を出してよい（タイトルは同じ描画で上に出る）
   root.classList.toggle("storyMode",!titleOpen&&!state.introSeen);
   if(titleOpen){root.hidden=false;root.classList.add("titleMode");document.getElementById("experienceTitle").textContent="";document.getElementById("experienceBody").innerHTML=titleHTML();return;}
   root.classList.remove("titleMode");

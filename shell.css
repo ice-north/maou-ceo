@@ -12,6 +12,9 @@
 
 /* 画面は16:9の固定（舞台は1280×720。1920×1080では1.5倍で出す）。ウィンドウに合わせて拡大・縮小し、あまりは黒 */
 html { width: 100%; height: 100%; overflow: hidden; background: #000; }
+/* 起動して最初の描画（タイトル）までは地図を出さない。一瞬だけ地図が見えないように（ユーザー指示）。renderExperience が html.booted をつける */
+html:not(.booted) .app { visibility: hidden; }
+html:not(.booted) body { background: #07051a; }
 body {
   position: absolute; left: 0; top: 0;
   width: 1280px !important; height: 720px !important; overflow: hidden;
