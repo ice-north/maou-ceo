@@ -497,16 +497,20 @@ test('a better layout rating brings more visitors',()=>{
   assert.ok(run('v2')>run('v1'),`${run('v1')} -> ${run('v2')}`);
 });
 test('the map has ruins; using one makes a pre-dug, well-known dungeon that cannot be used twice',()=>{
-  run(`reset();`);const n=run('state.map.ruins.length');assert.ok(n>=1&&n<=3,`${n} ruins`);
+  run(`reset();`);
+  // 最初のダンジョンは「穴を掘る」の小だけ：廃墟や塔をえらんでも、洞くつの小になる
+  run(`state.material=500;state.build.kind='ruin';state.build.size=3;state.build.armed=true;{const c=state.map.cities[0];buildAt({x:c.x+100,y:c.y});}`);
+  assert.equal(run('state.dungeons.length'),1);assert.equal(run('state.dungeons[0].kind'),'cave');assert.equal(run('state.dungeons[0].size'),1);assert.equal(run('state.build.kind'),'cave');
+  const n=run('state.map.ruins.length');assert.ok(n>=1&&n<=3,`${n} ruins`);
   run(`globalThis.ruin=state.map.ruins.find(r=>cityAccess(r.x,r.y));state.material=500;state.build.kind='ruin';state.build.armed=true;buildAt({x:ruin.x+20,y:ruin.y+10});`);
-  assert.equal(run('state.dungeons.length'),1);assert.equal(run('state.dungeons[0].kind'),'ruin');assert.equal(run('state.dungeons[0].ruinId'),run('ruin.id'));assert.equal(run('state.dungeons[0].x'),run('ruin.x'));
-  assert.equal(run('state.dungeons[0].size'),run('ruin.size'));assert.equal(run('CompanyCore.roomStats(state.dungeons[0]).ok'),true);assert.equal(run('state.dungeons[0].awareness'),run('CompanyCore.RUIN_AWARENESS'));assert.equal(run('validCompany(state)'),true);
-  run(`state.build.armed=true;buildAt({x:ruin.x,y:ruin.y});`);assert.equal(run('state.dungeons.length'),1,'a ruin is used only once');
-  assert.equal(run(`validCompany({...state,dungeons:[state.dungeons[0],{...state.dungeons[0],id:'x'}]})`),false,'two dungeons cannot share a ruin');
+  assert.equal(run('state.dungeons.length'),2);assert.equal(run('state.dungeons[1].kind'),'ruin');assert.equal(run('state.dungeons[1].ruinId'),run('ruin.id'));assert.equal(run('state.dungeons[1].x'),run('ruin.x'));
+  assert.equal(run('state.dungeons[1].size'),run('ruin.size'));assert.equal(run('CompanyCore.roomStats(state.dungeons[1]).ok'),true);assert.equal(run('state.dungeons[1].awareness'),run('CompanyCore.RUIN_AWARENESS'));assert.equal(run('validCompany(state)'),true);
+  run(`state.build.armed=true;buildAt({x:ruin.x,y:ruin.y});`);assert.equal(run('state.dungeons.length'),2,'a ruin is used only once');
+  assert.equal(run(`validCompany({...state,dungeons:[state.dungeons[0],state.dungeons[1],{...state.dungeons[1],id:'x'}]})`),false,'two dungeons cannot share a ruin');
   assert.equal(run(`validCompany({...state,build:{...state.build,kind:'castle'}})`),false);assert.equal(run(`(()=>{const m={...state.map};delete m.ruins;return validCompany({...state,map:m});})()`),false);
   run(`state.build.kind='tower';state.build.size=1;state.build.armed=true;const c=state.map.cities[0];buildAt({x:c.x+150,y:c.y});`);
-  if(run('state.dungeons.length')===2){assert.equal(run('state.dungeons[1].kind'),'tower');assert.equal(run('state.dungeons[1].rooms.some(Boolean)'),false);}
-  if(run('state.dungeons.length')===2)assert.equal(run('state.dungeons[1].rocks.length'),0,'a tower has no rocks');assert.equal(run('state.dungeons[0].rocks.length'),0,'a ruin has no rocks');
+  if(run('state.dungeons.length')===3){assert.equal(run('state.dungeons[2].kind'),'tower');assert.equal(run('state.dungeons[2].rooms.some(Boolean)'),false);}
+  if(run('state.dungeons.length')===3)assert.equal(run('state.dungeons[2].rocks.length'),0,'a tower has no rocks');assert.equal(run('state.dungeons[1].rocks.length'),0,'a ruin has no rocks');
   run(`state.build.kind='cave';state.build.size=1;state.build.armed=true;globalThis.before=state.dungeons.length;const c2=state.map.cities[1]||state.map.cities[0];buildAt({x:c2.x-150,y:c2.y});`);
   assert.ok(run("state.dungeons.length")>run("before"),"cave built");{assert.ok(run('state.dungeons.at(-1).rocks.length')>10,'a new cave has hard rocks');assert.equal(run('validCompany(state)'),true);}
 });
@@ -597,7 +601,7 @@ test('Milka hands over candles after the first guests, then parts open one step 
   assert.equal(run('pendingTalk()?.id'),'candle');assert.equal(run('pendingTalk().scene'),true);assert.equal(run('pendingTalk().unlock'),'light');
   assert.ok(run(`STORY.candle.lines.some(l=>l.text.includes('ロウソク'))&&STORY.candle.lines.some(l=>l.text.includes('暗'))&&STORY.candle.lines.some(l=>l.who==='lord')&&STORY.candle.lines.some(l=>l.who==='secretary')`));
   assert.equal(run('STORY.candle.lines[0].bg'),'cave');
-  assert.equal(run(`ROOM_TOOLS.filter(t=>roomsToolOpen(t.id)).map(t=>t.id).join()`),'path,entrance,boss,treasure,,move');
+  assert.equal(run(`ROOM_TOOLS.filter(t=>roomsToolOpen(t.id)).map(t=>t.id).join()`),'path,entrance,lair,boss,treasure,,move');
   // 会話を見終えると たいまつが使える。次の段階は次の月から
   run(`state.talksSeen.push('candle');CompanyCore.unlockStep(state,'light');`);
   assert.ok(run('roomsToolOpen("torch")'));assert.notEqual(run('pendingTalk()?.id'),'nest');

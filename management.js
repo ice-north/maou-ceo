@@ -662,7 +662,7 @@ function nextCompanyTask() {
   }
   if (state.soulValue && marketReady() && (!state.tutorial.traded || state.debt)) return {text:"魂を売ってお金にしよう",label:"魂を売る",action:"market"};
   const firstOpen = state.dungeons.find(d => d.operatingMonths > 0);
-  if (firstOpen && !state.tutorial.rooms) return {text:`${firstOpen.name}の中を作ってみよう。床を掘って道と部屋を作り、冒険者の流れを作ろう`,label:"中を作る",action:"rooms",id:firstOpen.id};
+  if (firstOpen && !state.tutorial.rooms) return {text:`${firstOpen.name}の中を作ってみよう。「掘る」で道と部屋を作り、冒険者の流れを作ろう`,label:"中を作る",action:"rooms",id:firstOpen.id};
   const goal = CompanyCore.goals(state), nextStore = state.dungeons.length + 1;
   const wantsStore = state.tutorial.operated && state.dungeons.length < goal.config.stores;
   if (wantsStore && state.material >= STORE_MATERIAL_GUIDE) return {text:`目標は${goal.config.stores}店舗。${nextStore}店舗目を建てよう`,label:"建設をはじめる",action:"build"};
@@ -778,7 +778,7 @@ buildAt = function (p) {
     addLog(result.message);if(result.ok){state.build.armed=false;state.build.relocateId=null;state.selected={type:"dungeon",id:d.id};openDrawer(null);}return;
   }
   // 廃墟を使うときは、えらんだ廃墟の場所に建てる
-  if(state.build.type==="dungeon"&&state.build.kind==="ruin"){const ruin=ruinNear(p);if(!ruin){addLog("廃墟を使うときは、地図の灰色の建物（廃墟）をえらぼう。");return;}p={x:ruin.x,y:ruin.y};}
+  if(state.build.type==="dungeon"&&state.build.kind==="ruin"&&!CompanyCore.firstBuild(state)){const ruin=ruinNear(p);if(!ruin){addLog("廃墟を使うときは、地図の灰色の建物（廃墟）をえらぼう。");return;}p={x:ruin.x,y:ruin.y};}
   if(p&&isLand(p)&&state.build.type==="dungeon"&&!cityAccess(p.x,p.y)){addLog("街からの道が見つかりません。別の陸地をえらぼう。");return;}
   if (p && [...state.dungeons, ...state.mines, ...state.map.cities].some((f) => distance(p, f) < 55)) { addLog("施設や街から55以上離してください。"); return; }
   const before = state.dungeons.length, minesBefore = state.mines.length;
