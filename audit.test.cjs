@@ -778,6 +778,15 @@ test('the roster shows five stats, and the exam row appears once a department ex
   assert.ok(list.includes('ポヨン')&&list.includes('係')&&list.includes('総務部')&&list.includes('トラップ設置免許')&&list.includes('すばやさ'),'社員リストに名前・仕事・能力値・資格が出る');
   assert.ok(run('candidateStatsText(0)').startsWith('とくい：'));
 });
+test('monsters and the boss lose hit points over their fights, and reach zero when they fall',()=>{
+  const plan={fights:{m0:[{arrive:1,leave:2,lost:true,kill:false},{arrive:3,leave:4,lost:true,kill:true}],boss:[{arrive:1,leave:2,lost:false,kill:false}]}};
+  const hp=(id,t)=>context.PatrolCore.unitHp(plan,id,t);
+  assert.equal(hp('m0',0.5),1,'戦う前は満タン');
+  assert.ok(hp('m0',2.5)<1&&hp('m0',2.5)>0,'負けた戦いのあとは へる');
+  assert.equal(hp('m0',4.5),0,'たおれる戦いのあとは0');
+  assert.ok(hp('boss',3)<1&&hp('boss',3)>hp('m0',2.5),'勝った戦いは少しだけへる');
+  assert.equal(hp('m9',3),1,'戦っていない魔物は満タン');
+});
 test('the dungeon tester stays off in the game, and its export reads back the same dungeon',()=>{
   const html=fs.readFileSync('index.html','utf8');
   assert.ok(/management\.js"><\/script>\s*<script src="dungeon-tester\.js"><\/script>/.test(html),'index.html は テスターを最後に読む');

@@ -849,7 +849,7 @@ function roomsTrialStart(d) {
   const walk = DungeonSim.sample(f.sim, TRIAL_WALKERS);
   const report = { visitors: f.sim.visitors, souls: f.counts.defeated, escaped: f.sim.visitors - f.counts.defeated, monsterLoss: Math.min(totalGarrison(d), Math.round(f.sim.wins * 0.25)), ...outcomeCounts(f.counts) };
   const plan = PatrolCore.plan(patrolInput(d, report, walk));
-  roomsEditor.trial = { plan, events: patrolEvents(plan), time: 0, speed: 2, last: 0, frame: 0, face: new Map(), prev: new Map(), shown: "" };
+  roomsEditor.trial = { plan, events: patrolEvents(plan), time: 0, speed: 1, last: 0, frame: 0, face: new Map(), prev: new Map(), shown: "" };
   roomsEditor.result = { list: DungeonSim.issues(f.sim, d.rooms), stale: false, satisfaction: f.satisfaction };
   roomsEditor.issues = null; roomsEditor.focus = -1;
   if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) roomsEditor.trial.time = plan.duration;
@@ -895,6 +895,14 @@ function drawEmote(ctx, name, x, y, px) {
   ctx.fillStyle = EMOTE_COLORS[name];
   rows.forEach((r, j) => [...r].forEach((c, i) => { if (c === "#") ctx.fillRect(left + (i + 1) * px, top + (j + 1) * px, px, px); }));
 }
+// 体力のバー（緑）。冒険者・魔物・ボスの頭の上に いつも出す。px はドットの大きさ
+function roomsHpBar(ctx, x, y, w, hp, px) {
+  const h = Math.max(2, px * 2), left = Math.round(x - w / 2), top = Math.round(y), fill = Math.round(w * Math.max(0, Math.min(1, hp)));
+  ctx.fillStyle = "#140c1c"; ctx.fillRect(left - 1, top - 1, Math.round(w) + 2, h + 2);
+  ctx.fillStyle = "#2a3a2e"; ctx.fillRect(left, top, Math.round(w), h);
+  ctx.fillStyle = "#4cc86e"; ctx.fillRect(left, top, fill, h);
+  ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.fillRect(left, top, fill, Math.max(1, px * 0.5));
+}
 function drawRoomsUnits() {
   const t = roomsEditor?.trial, canvas = document.getElementById("roomUnits"), base = document.getElementById("roomCanvas");
   if (!t || !canvas || !base) return;
@@ -915,12 +923,14 @@ function drawRoomsUnits() {
     const x = f ? r.cx + z * 0.3 + Math.sin(time * 40) * 1.5 : r.cx + Math.cos(ang) * ring + Math.sin(time * 0.7 + seed) * z * swing * 0.5, y = f ? r.cy + z * 0.2 : r.cy + z * 0.25 + Math.sin(ang) * ring * 0.7 + Math.cos(time * 0.5 + seed * 1.3) * z * 0.12;
     const id = PixelSprites.IDS.includes(m.key.split(":lv")[0]) ? m.key.split(":lv")[0] : "slime";
     const dir = f ? "left" : PixelSprites.facing(Math.cos(time * 0.7 + seed), -Math.sin(time * 0.5 + seed * 1.3) * 0.6, "down");
-    units.push({ y, draw: () => { shadow(ctx, x, y, size); PixelSprites.draw(ctx, id, dir, Math.floor(time * 4 + k) % 2, x, y + (id === "bat" ? -size * 0.25 : 0), size); if (f) drawSparkPx(ctx, (x + rects[f.v.room].cx) / 2, y - size * 0.5, time, px); } });
+    const hp = PatrolCore.unitHp(plan, m.id, time), lift = id === "bat" ? -size * 0.25 : 0;
+    units.push({ y, draw: () => { shadow(ctx, x, y, size); PixelSprites.draw(ctx, id, dir, Math.floor(time * 2 + k) % 2, x, y + lift, size); roomsHpBar(ctx, x, y + lift - size * 0.85, size * 0.6, hp, px); if (f) drawSparkPx(ctx, (x + rects[f.v.room].cx) / 2, y - size * 0.5, time, px); } });
   });
   if (plan.boss) {
     const r = rects[plan.boss.room], f = fighting.get("boss"), id = PixelSprites.BOSS[plan.boss.race] || "boss_slime", big = size * 1.5;
     const x = r.cx + (f ? z * 0.3 + Math.sin(time * 40) * 1.5 : 0), y = r.cy + z * 0.35;
-    units.push({ y, draw: () => { shadow(ctx, x, y, big); PixelSprites.draw(ctx, id, f ? "left" : "down", Math.floor(time * 2) % 2, x, y, big); if (f) drawSparkPx(ctx, x - z * 0.4, y - big * 0.5, time, px); } });
+    const hp = PatrolCore.unitHp(plan, "boss", time);
+    units.push({ y, draw: () => { shadow(ctx, x, y, big); PixelSprites.draw(ctx, id, f ? "left" : "down", Math.floor(time * 1.5) % 2, x, y, big); roomsHpBar(ctx, x, y - big * 0.9, big * 0.6, hp, px); if (f) drawSparkPx(ctx, x - z * 0.4, y - big * 0.5, time, px); } });
   }
   // 冒険者：足取りのとおりに歩く。向きは動いた方向、歩くと足が動く
   plan.adventurers.forEach((a, i) => {
@@ -935,7 +945,7 @@ function drawRoomsUnits() {
     else if (!pos.moving) { const o = patrolSlot(rects[pos.room], i, plan.adventurers.length, 0.22); x = o.x; y = o.y + z * 0.3; }
     const prev = t.prev.get(a.id); t.prev.set(a.id, { x, y });
     const dir = inFight ? "right" : prev ? PixelSprites.facing(x - prev.x, y - prev.y, t.face.get(a.id)) : "down"; t.face.set(a.id, dir);
-    const frame = pos.moving ? Math.floor(time * 8 + i) % 2 : Math.floor(time * 1.5 + i) % 2;
+    const frame = pos.moving ? Math.floor(time * 5 + i) % 2 : Math.floor(time * 1.2 + i) % 2;
     const v = pos.visit || a.visits.filter((q) => q.leave <= time).pop() || a.visits[0];
     const p = pos.moving ? 1 : Math.min(1, (time - v.arrive) / Math.max(0.01, v.leave - v.arrive)), hp = v.hpBefore + (v.hpAfter - v.hpBefore) * p;
     const home = pos.moving && a.fate !== "defeated" && a.visits.indexOf(v) > a.visits.findIndex((q) => q.event === "look" && q.leave >= a.end - 0.5);
@@ -949,9 +959,9 @@ function drawRoomsUnits() {
     else if (home && a.reason === "bored") emote = "dots";
     units.push({ y, draw: () => {
       shadow(ctx, x, y, size);
-      PixelSprites.draw(ctx, PixelSprites.ADVENTURER[a.type] || "adv_explorer", dir, frame, x, y - (pos.moving ? Math.abs(Math.sin(time * 16 + i)) * px : 0), size);
-      if (hp < 0.999) { const w = size * 0.7; ctx.fillStyle = "#1a1220"; ctx.fillRect(x - w / 2 - 1, y - size - 4, w + 2, 4); ctx.fillStyle = hp > 0.5 ? "#48c070" : hp > 0.25 ? "#e0b030" : "#e8503c"; ctx.fillRect(x - w / 2, y - size - 3, w * Math.max(0, hp), 2); }
-      if (emote) drawEmote(ctx, emote, x + size * 0.35, y - size - 5, Math.max(1, Math.round(px * 0.8)));
+      PixelSprites.draw(ctx, PixelSprites.ADVENTURER[a.type] || "adv_explorer", dir, frame, x, y - (pos.moving ? Math.abs(Math.sin(time * 10 + i)) * px : 0), size);
+      roomsHpBar(ctx, x, y - size - 4, size * 0.7, hp, px);
+      if (emote) drawEmote(ctx, emote, x + size * 0.35, y - size - 7 - px * 2, Math.max(1, Math.round(px * 0.8)));
     } });
   });
   units.sort((a, b) => a.y - b.y).forEach((u) => u.draw());

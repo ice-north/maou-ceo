@@ -2,7 +2,8 @@
   "use strict";
   // 巡回観察の再生計画（DOMなし）。DungeonSim が実際に歩かせた冒険者の足取り（DungeonSim.sample）を、そのまま時間の流れに直す。
   // 画面の冒険者は月の結果から帰り方の割合を保って選んだ代表なので、見えるものと月の数字が一致する。
-  const MOVE=0.1,FIGHT=1.2,LOOK=0.04,GAP=0.9,MAX_MONSTERS=10;
+  // 1マス歩く・戦う・見る時間（×1の速さで秒）。ゆっくり目で、どこを通ってだれと戦うかを目で追えるように
+  const MOVE=0.22,FIGHT=1.8,LOOK=0.08,GAP=1.4,MAX_MONSTERS=10;
   function scaled(total,part,reps){if(!total||!reps)return 0;let n=Math.round(reps*part/total);if(part>0)n=Math.max(1,n);if(part<total&&reps>1)n=Math.min(reps-1,n);return Math.max(0,Math.min(reps,n));}
 
   // プレイヤーが作った方眼紙から、入口とつながるマスだけの図を作る（1マス＝1つの場所）
@@ -62,11 +63,26 @@
       v.opponent=target?.id||"trap";
       if(v.event==="win"&&standing&&fallBudget>0){standing.fallAt=v.leave;v.kills=[standing.id];fallBudget--;}
     }
+    // 魔物とボスの戦い（体力のバー用）：相手ごとに、いつ戦い、勝ったか・たおれたか
+    const fights={};for(const{a,v}of encounters){const id=v.opponent==="boss"?"boss":v.opponent;if(!id||["trap","pit","mimic"].includes(id))continue;(fights[id]||=[]).push({arrive:v.arrive,leave:v.leave,lost:v.event==="win",kill:Boolean(v.kills?.includes(id))||(id==="boss"&&v.event==="win"&&a.fate!=="defeated"&&v.hpAfter>=BOSS_BEAT)});}
+    for(const list of Object.values(fights))list.sort((x,y)=>x.arrive-y.arrive);
     const duration=Math.max(4,...adventurers.map(a=>a.end))+1.2;
     const count=k=>adventurers.filter(a=>a.reason===k).length;
-    return{map,kind:input.kind||"cave",monsters,boss,adventurers,duration,
+    return{map,kind:input.kind||"cave",monsters,boss,adventurers,duration,fights,
       counts:{adventurers:adventurers.length,defeated:count("defeated"),escaped:adventurers.length-count("defeated"),looters:adventurers.filter(a=>a.loot).length,monsters:repM,monstersFallen:monsters.filter(m=>m.fallAt!==null).length,satisfied:count("satisfied"),pinch:count("pinch"),stressed:count("stressed"),bored:count("bored")},
       actual:input.actual||{visitors:0,souls:0,escaped:0,treasureTaken:0,monsterLoss:0}};
   }
-  return{plan,customLayout,scaled,MOVE,FIGHT};
+  // 魔物・ボスの体力（0〜1）：戦うたびに少しずつへり（負けた戦いは大きく）、たおれる戦いでは0まで。冒険者の体力は足取りの記録の値
+  const BOSS_BEAT=0.6;
+  function unitHp(plan,id,time){
+    let hp=1;
+    for(const f of plan.fights?.[id]||[]){
+      if(time<f.arrive)break;
+      const p=Math.min(1,(time-f.arrive)/Math.max(0.01,f.leave-f.arrive));
+      if(f.kill){hp*=1-p;if(p>=1)return 0;continue;}
+      hp=Math.max(0.15,hp-(f.lost?0.3:0.12)*p);
+    }
+    return hp;
+  }
+  return{plan,customLayout,scaled,unitHp,MOVE,FIGHT};
 });
