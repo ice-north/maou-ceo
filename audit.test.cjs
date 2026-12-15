@@ -897,7 +897,9 @@ test('monster buy prices follow the monthly market, and the difference is booked
   run(`state.turn=${t};`);
   const price=run('monsterBuyPrice("slime:lv1")'),cost=run('monsterCost("slime:lv1")');
   assert.equal(price,run('Math.ceil(monsterCost("slime:lv1")*monsterMarket("slime:lv1")-1e-9)'),'相場が仕入れ値に掛かる');
-  assert.ok(run('monsterMarketHTML()').includes('今月の魔物の相場')&&!run('monsterMarketHTML()').includes('<small>来月'),'担当がいないと来月は見えない');
+  assert.ok(run('monsterMarketHTML()').includes('今月の魔物の相場')&&run('monsterMarketHTML()').includes('class="rateChart"'),'相場のグラフ');
+  assert.ok(!run('monsterMarketHTML()').includes('rateNext'),'担当がいないと来月は見えない');
+  run('state.depts.monster=state.people[0].id;');assert.ok(run('monsterMarketHTML()').includes('rateNext'),'魔物管理部の担当がいると来月の見通し');run('state.depts.monster=null;');
   const deal=run('state.books.pl.monsterDeal||0');run('buyMonsters("slime:lv1",10)');
   assert.equal(Math.round(run('state.books.pl.monsterDeal')-deal),(cost-price)*10,'相場との差は 仕入れの差額');
   assert.ok(run('TALKS.some(t=>t.id==="bokiMarket")&&STORY.bokiMarket.lines.some(l=>l.text.includes("相場"))'),'ミルカが相場を教える');

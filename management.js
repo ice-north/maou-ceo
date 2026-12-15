@@ -21,13 +21,17 @@ function rateTrend(lot) {
 // レートの動き（FXのグラフのように）：この8か月の線と、点線の「いつものねだん」。いまの月は大きな点
 const RATE_MONTHS = 8;
 function rateChartHTML(lot) {
-  const now = soulMonth(), from = Math.max(1, now - RATE_MONTHS + 1), base = CompanyCore.soulType(lot.id).base;
-  const months = []; for (let m = from; m <= now; m++) months.push(m);
-  const values = months.map((m) => soulPrice(lot, m)), lo = Math.min(base, ...values), hi = Math.max(base, ...values), span = Math.max(hi - lo, base * 0.05);
-  const W = 140, H = 44, X = (k) => months.length > 1 ? 6 + k * (W - 12) / (RATE_MONTHS - 1) : W - 6, Y = (v) => 5 + (hi - v) / span * (H - 10);
+  const now = soulMonth(), from = Math.max(1, now - RATE_MONTHS + 1), months = []; for (let m = from; m <= now; m++) months.push(m);
+  return rateSvgHTML(months.map((m) => soulPrice(lot, m)), CompanyCore.soulType(lot.id).base, `${lot.quality}の魂のレートの動き`);
+}
+// レートのグラフ（FXのように）：この8か月の線と、点線の「いつものねだん」。next があれば来月の見通しを点線と白い丸で
+function rateSvgHTML(values, base, label, next = null) {
+  const all = next === null ? values : [...values, next], lo = Math.min(base, ...all), hi = Math.max(base, ...all), span = Math.max(hi - lo, base * 0.05);
+  const W = 140, H = 44, slots = RATE_MONTHS + (next === null ? 0 : 1), X = (k) => all.length > 1 ? 6 + k * (W - 12) / (slots - 1) : W - 6, Y = (v) => 5 + (hi - v) / span * (H - 10);
   const line = values.map((v, k) => `${X(k).toFixed(1)},${Y(v).toFixed(1)}`).join(" "), last = values.length - 1;
+  const ahead = next === null ? "" : `<line class="rateAhead" x1="${X(last).toFixed(1)}" y1="${Y(values[last]).toFixed(1)}" x2="${X(last + 1).toFixed(1)}" y2="${Y(next).toFixed(1)}"/><circle class="rateNext" cx="${X(last + 1).toFixed(1)}" cy="${Y(next).toFixed(1)}" r="2.6"/>`;
   const level = values[last] >= base * 1.04 ? ["high", "いつもより高い"] : values[last] <= base * 0.96 ? ["low", "いつもより安い"] : ["usual", "いつもくらい"];
-  return `<svg class="rateChart" viewBox="0 0 ${W} ${H}" aria-label="${lot.quality}の魂のレートの動き"><line class="rateBase" x1="2" x2="${W - 2}" y1="${Y(base).toFixed(1)}" y2="${Y(base).toFixed(1)}"/><polyline class="rateLine" points="${line}"/>${values.map((v, k) => `<circle class="${k === last ? "rateNow" : "ratePoint"}" cx="${X(k).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="${k === last ? 3.2 : 1.6}"/>`).join("")}</svg><em class="rateLevel ${level[0]}">${level[1]}</em>`;
+  return `<svg class="rateChart" viewBox="0 0 ${W} ${H}" aria-label="${label}"><line class="rateBase" x1="2" x2="${W - 2}" y1="${Y(base).toFixed(1)}" y2="${Y(base).toFixed(1)}"/><polyline class="rateLine" points="${line}"/>${ahead}${values.map((v, k) => `<circle class="${k === last ? "rateNow" : "ratePoint"}" cx="${X(k).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="${k === last ? 3.2 : 1.6}"/>`).join("")}</svg><em class="rateLevel ${level[0]}">${level[1]}</em>`;
 }
 // 魂のニュース：今月のニュースと、先月のニュースのなごり（次の月は半分、そのあとは消える）
 function soulNewsHTML() {
@@ -439,13 +443,14 @@ function monsterMarket(key, month = state.turn) { return CompanyCore.monsterMark
 function monsterBuyPrice(key, month = state.turn) { return Math.max(1, Math.ceil(monsterCost(key) * CompanyCore.deptEffect(state, "monster").buy * monsterMarket(key, month) - 1e-9)); }
 // 相場のしるし：高い・安い・ふつう
 function marketMark(rate) { return rate >= 1.1 ? `<em class="mkUp">▲高い</em>` : rate <= 0.9 ? `<em class="mkDown">▼安い</em>` : `<em class="mkFlat">ふつう</em>`; }
-// 今月の魔物の相場（魔物管理部の担当がいると、来月の見通しも）
+// 今月の魔物の相場：種類ごとに、この8か月の相場のグラフ（魂のレートと同じ形）。魔物管理部の担当がいると、来月の見通しも
 function monsterMarketHTML() {
   if (state.turn < CompanyCore.MONSTER_MARKET_FROM) return `<p class="wide hint marketNote">魔物の仕入れ値は、${CompanyCore.MONSTER_MARKET_FROM}か月目から月ごとに上がり下がりします（相場）。</p>`;
   const kinds = [...new Set(monsterRanks().map((k) => parseMonsterKey(k).monster.id))], head = CompanyCore.deptHead(state, "monster");
-  const item = (id) => { const now = CompanyCore.monsterMarket(state.seed, state.turn, id), next = CompanyCore.monsterMarket(state.seed, state.turn + 1, id), m = MONSTERS.find((x) => x.id === id);
-    return `<span>${m.name} ×${now.toFixed(2)}${marketMark(now)}${head ? `<small>来月${next > now + 0.03 ? "↑" : next < now - 0.03 ? "↓" : "→"}</small>` : ""}</span>`; };
-  return `<p class="wide marketNote"><b>今月の魔物の相場</b>${kinds.map(item).join("")}${head ? "" : `<small class="hint">魔物管理部の担当がいると、来月の見通しもわかります</small>`}</p>`;
+  const from = Math.max(1, state.turn - RATE_MONTHS + 1), months = []; for (let m = from; m <= state.turn; m++) months.push(m);
+  const card = (id) => { const m = MONSTERS.find((x) => x.id === id), rate = (mo) => CompanyCore.monsterMarket(state.seed, mo, id), now = rate(state.turn), cost = monsterCost(`${id}:lv1`);
+    return `<div class="marketCard"><span>${m.name}<b>×${now.toFixed(2)}</b></span><small>Lv1 いつも${cost} → いま${monsterBuyPrice(`${id}:lv1`)}魔貨</small>${rateSvgHTML(months.map((mo) => rate(mo) * cost), cost, `${m.name}の相場の動き`, head ? rate(state.turn + 1) * cost : null)}</div>`; };
+  return `<div class="wide marketBoard"><p class="marketTitle"><b>今月の魔物の相場</b><small>点線はいつものねだん。${head ? "白い丸は来月の見通し（魔物管理部）" : "魔物管理部の担当がいると、来月の見通しも出ます"}</small></p>${kinds.map(card).join("")}</div>`;
 }
 function buyMonsters(key, quantity) {
   if (state.outcome || state.settlement) return false;

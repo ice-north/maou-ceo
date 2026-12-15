@@ -486,3 +486,13 @@
 .marketNote small { margin-left: 3px; opacity: .85; }
 .mkUp, .mkDown, .mkFlat { font-style: normal; font-size: 11.5px; margin-left: 3px; }
 .mkUp { color: #d9826e; } .mkDown { color: #8fc3a0; } .mkFlat { opacity: .7; }
+.marketBoard { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 6px 0 2px; }
+.marketTitle { grid-column: 1 / -1; display: flex; gap: 10px; align-items: baseline; margin: 0; font-size: 12.5px; }
+.marketTitle b { color: var(--gold-hi); } .marketTitle small { opacity: .8; }
+.marketCard { display: grid; gap: 2px; padding: 5px 6px; background: rgba(10, 6, 18, .45); border: 1px solid rgba(214, 178, 106, .25); border-radius: 3px; font-size: 12px; }
+.marketCard span { display: flex; justify-content: space-between; } .marketCard span b { color: var(--gold-hi); }
+.marketCard small { font-size: 10.5px; opacity: .8; white-space: nowrap; overflow: hidden; }
+.marketCard .rateChart { height: 38px; } .marketCard .rateLevel { font-size: 10.5px; }
+.rateChart .rateAhead { stroke: #e8e2d0; stroke-width: 1.2; stroke-dasharray: 2 2; } .rateChart .rateNext { fill: #e8e2d0; stroke: #1a1129; stroke-width: 1; }
+/* 仕入れは安いほうがうれしいので、魂のレートと色を逆にする */
+.marketCard .rateLevel.high { color: #d9826e; } .marketCard .rateLevel.low { color: #8fc3a0; }
