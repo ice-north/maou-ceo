@@ -59,6 +59,12 @@ test('the story script file parses without mistakes and covers every scene',()=>
   assert.ok(run(`storyStageHTML(PROLOGUE_SCRIPT,0)`).includes('class="fadeText"'));
   assert.ok(run(`storyStageHTML(PROLOGUE_SCRIPT,0).includes('art/bg_forest.png')&&ART_FILES.has('art/bg_forest.png')`));
   assert.equal(run('STORY_ERRORS.length'),0,'a sample parse does not touch the real error list');
+  // 正体をかくした声「？？？」：名前は？？？、立ち絵なし。本当の名前で話すと姿が出る
+  run(`globalThis.tuStory=parseStory('＃u　見出し\\n？？？：だれでしょう\\nヴェル（おどろき）：誰だ！？\\nミルカ（えがお）：ミルカです\\n???：もう1人\\n',[]);`);
+  assert.equal(run('tuStory.u.lines.map(l=>l.who).join()'),'unknown,lord,secretary,unknown');
+  const hidden=run('storyStageHTML(tuStory.u.lines,0)');assert.ok(hidden.includes('？？？')&&!hidden.includes('data-who="unknown"')&&!hidden.includes('data-who="secretary"'));
+  assert.ok(run('storyStageHTML(tuStory.u.lines,2)').includes('data-who="secretary"'),'the real name brings the picture');
+  assert.ok(!run('storyStageHTML(tuStory.u.lines,3)').includes('data-who="secretary"'),'a hidden voice on the same side hides the picture again');
 });
 test('invalid save leaves live state untouched',()=>{
   run(`reset();globalThis.originalState=state;localStorage.setItem(SAVE_KEY+'-manual',JSON.stringify({version:1,state:{dungeons:[],map:{lands:[]}}}));`);
@@ -459,7 +465,7 @@ test('the patrol replay shows monsters working as a team',()=>{
 test('every listed picture exists, every speaker has a picture, and the new characters appear in their talks',()=>{
   for(const f of run('[...ART_FILES]'))assert.ok(fs.existsSync(f),f);
   const used=run(`[...PROLOGUE_SCRIPT,...TALKS.flatMap(t=>t.lines)].filter(l=>l.who).map(l=>l.who+'|'+(l.face||'normal'))`);
-  for(const k of new Set(used)){const [who,face]=k.split('|');if(who==='slime')continue;assert.ok(run(`artCandidates('${who}','${face}').some(f=>ART_FILES.has(f))`),k);}
+  for(const k of new Set(used)){const [who,face]=k.split('|');if(who==='slime'||who==='unknown')continue;assert.ok(run(`artCandidates('${who}','${face}').some(f=>ART_FILES.has(f))`),k);}
   for(const who of ['soul_merchant','bank_officer','hero_captain','regular_adventurer'])assert.ok(run(`TALKS.some(t=>t.lines.some(l=>l.who==='${who}'))`),who);
   run(`reset();state.dungeons=[fixture('ar1')];prepareCompany();state.introSeen=true;state.talksSeen=['build','built','rooms','open','firstGuests','candle'];`);
   assert.notEqual(run('pendingTalk()?.id'),'merchant');run(`state.soulLots[0].count=2;`);assert.equal(run('pendingTalk()?.id'),'merchant');

@@ -17,6 +17,9 @@ const CAST = {
   bank_officer: { name: "魔界銀行の係員", side: "right", faces: ["normal"], bust: [0.45, 0.075] },
   hero_captain: { name: "討伐隊長", side: "right", faces: ["normal"], bust: [0.43, 0.06] },
   regular_adventurer: { name: "常連の冒険者", side: "right", faces: ["normal"], bust: [0.45, 0.06] },
+  // 正体をかくした声（台本の「？？？：」）。名前の札は「？？？」で、立ち絵は出さない（その側に立っていた人も消える）。
+  //   「誰だ！？」のあとで本当の名前（ミルカ：）にすると、そこで姿が現れる
+  unknown: { name: "？？？", side: "right", faces: ["normal"], hidden: true },
 };
 // art フォルダにある立ち絵（ここにある名前は最初に読む。ない名前は候補を順にためす）。絵を足したら、ここにも足す
 const ART_FILES = new Set([
@@ -71,6 +74,7 @@ function storyRuby(text) {
 function parseStory(source, errors = STORY_ERRORS) {
   const scenes = {}, speakers = {};
   for (const [who, c] of Object.entries(CAST)) speakers[who === "lord" ? LORD_NAME : c.name] = who;
+  speakers["???"] = "unknown";
   let current = null;
   source.split(/\r?\n/).forEach((raw, i) => {
     const line = raw.trim(), at = `台本 ${i + 1}行目`;
@@ -124,7 +128,7 @@ function storyStageHTML(script, index, act = PROLOGUE_ACT, chapter = "") {
   const last = (who) => [...seen].reverse().find((l) => l.who === who);
   // 左と右に、それぞれいちばん最後に話した人が立つ（右は秘書や、ゲームで出会う人たち）
   const lastOnSide = (side) => [...seen].reverse().find((l) => l.who && CAST[l.who].side === side)?.who;
-  const actors = ["left", "right"].map(lastOnSide).filter(Boolean).map((who) => {
+  const actors = ["left", "right"].map(lastOnSide).filter((who) => who && !CAST[who].hidden).map((who) => {
     const face = last(who).face || "normal";
     return `<div class="storyActor side-${CAST[who].side} ${line.who === who ? "speaking" : "listening"}">${portraitHTML(who, face, "storyArt")}</div>`;
   }).join("");
@@ -321,7 +325,7 @@ function renderTalk() {
   const line = talk.lines[Math.min(talkLine, talk.lines.length - 1)], speaker = CAST[line.who];
   // 枠はいつも同じ所・同じ大きさ。立ち絵は話す人の側（左右）に、胸から上（バストアップ）を枠なしでセリフ枠の後ろに少し入りこませて出す
   const [fx, ty] = speaker.bust || [0.5, 0.05];
-  const art = `<div class="talkBust" style="--fx:${fx};--ty:${ty}">${portraitHTML(line.who, line.face, "talkArt")}</div>`;
+  const art = speaker.hidden ? "" : `<div class="talkBust" style="--fx:${fx};--ty:${ty}">${portraitHTML(line.who, line.face, "talkArt")}</div>`;
   layer.innerHTML = `<div class="talkPanel side-${speaker.side}${talkLine ? "" : " enter"}" data-talk="next"><div class="talkActor left">${speaker.side === "left" ? art : ""}</div>
     <div class="talkText"><b>${speaker.name}</b><p class="fadeText">${fadeTextHTML(line.text)}</p><div class="talkNav"><button data-talk="skip" class="talkSkip">とじる</button><button data-talk="next" class="talkNext">${talkLine >= talk.lines.length - 1 ? "わかった" : "つぎへ"}</button></div></div><div class="talkActor right">${speaker.side === "right" ? art : ""}</div></div>`;
 }
