@@ -36,7 +36,7 @@ function adventurerLevel(d) {
 // 魔物全体の強さ（魔物の巣に分かれて住む）とボスの強さ
 function dungeonPowers(d,level) {
   const effects=CompanyCore.monsterEffects(d,level,MONSTERS,monsterPower);
-  const monster=effects.power*CompanyCore.rankPowerFactor(state)+CompanyCore.subBossPower(state,d);
+  const monster=effects.power*CompanyCore.rankPowerFactor(state)*CompanyCore.deptEffect(state,"monster").power+CompanyCore.subBossPower(state,d);
   const boss=CompanyCore.bossPower(CompanyCore.person(state,d.bossId));
   return {monster,boss,total:monster+boss*2,effects};
 }
@@ -82,7 +82,10 @@ function battleComparisonHTML(d) {
   const effect=state.monthEffect;
   const notice=effect?`<p class="eventEffect">次の１か月だけ：${effect.level?`冒険者Lv＋${effect.level}`:`来訪者${effect.visitors===0.5?"半分":"25%アップ"}`}</p>`:"";
   const meter=`<p class="balanceText">冒険者${FORECAST_VISITORS}人を歩かせた予想 ／ 予想満足度 <b>${f.satisfaction}</b>（${f.mood.label}）</p>${outcomeBarHTML(f.counts)}`;
-  return `<section class="battleComparison"><b>次に来る冒険者の予想：Lv${f.level}</b>${notice}${meter}<div class="strengthRow"><span>ダンジョンの守り</span><meter min="0" max="${max}" value="${f.power}">${Math.round(f.power)}</meter><strong>${Math.round(f.power)}</strong></div><div class="strengthRow"><span>冒険者の戦力</span><meter min="0" max="${max}" value="${f.pressure}">${f.pressure}</meter><strong>${f.pressure}</strong></div><p>${f.warning}</p></section>`;
+  // 倒しすぎの予想なら、人気がどれだけ下がりそうか（宣伝部の広報で軽くなる分も）
+  const raw=CompanyCore.ratingChange(f.satisfaction),guard=CompanyCore.deptEffect(state,"pr").guard;
+  const fall=f.mood.cause==="defeated"&&raw<0?`<p class="guardNote">倒しすぎると、人気が★${(-raw).toFixed(2)}下がりそう${guard?`。宣伝部の広報のおかげで ★${(-CompanyCore.guardedRatingChange(raw,guard)).toFixed(2)} ですむ（${Math.round(guard*100)}%へる）`:"。宣伝部に担当がいると、広報で下がり方をへらせる"}</p>`:"";
+  return `<section class="battleComparison"><b>次に来る冒険者の予想：Lv${f.level}</b>${notice}${meter}${fall}<div class="strengthRow"><span>ダンジョンの守り</span><meter min="0" max="${max}" value="${f.power}">${Math.round(f.power)}</meter><strong>${Math.round(f.power)}</strong></div><div class="strengthRow"><span>冒険者の戦力</span><meter min="0" max="${max}" value="${f.pressure}">${f.pressure}</meter><strong>${f.pressure}</strong></div><p>${f.warning}</p></section>`;
 }
 
 function dungeonIdentity(d) {

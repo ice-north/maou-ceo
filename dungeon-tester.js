@@ -17,8 +17,8 @@ function testerCompany() {
   for (const t of TALKS) if (!state.talksSeen.includes(t.id)) state.talksSeen.push(t.id);
   for (const id of (typeof RANK_TALKS !== "undefined" ? RANK_TALKS : [])) if (!state.talksSeen.includes(id)) state.talksSeen.push(id);
   for (const st of CompanyCore.PART_STEPS) state.unlocks[st.id] = 1;
-  const clerk = { id: `person-${state.nextId++}`, name: "係", race: "ゴブリン", level: 1, xp: 0, injury: 0, absence: 0, wage: 0, stats: { str: 5, wis: 5, cha: 5, dex: 5, agi: 5 }, licenses: [...CompanyCore.LICENSE_IDS], examTurn: 0 };
-  state.people.push(clerk); state.general = [clerk.id];
+  // 資格は1人1つなので、総務部の資格を全部そろえる係を（資格ごとに）置く
+  state.general = CompanyCore.generalLicenseTops().map((lic) => { const clerk = { id: `person-${state.nextId++}`, name: "係", race: "ゴブリン", level: 1, xp: 0, injury: 0, absence: 0, wage: 0, stats: { str: 5, wis: 5, cha: 5, dex: 5, agi: 5 }, licenses: [lic], examTurn: 0, likes: "boss" }; state.people.push(clerk); return clerk.id; });
   state.maka = 99999; state.material = 99999;
   if (state.tutorial) for (const k of Object.keys(state.tutorial)) if (typeof state.tutorial[k] === "boolean") state.tutorial[k] = true;
 }

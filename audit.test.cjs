@@ -24,7 +24,7 @@ const storage = new Map();
 const context = vm.createContext({console,storage,localStorage:{getItem:k=>storage.get(k) || null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});
 vm.runInContext([core,storageSource,sim,ui,icons,worldGen,game,experience,storyText,storyView,patrolCore,pixelSprites,patrolView,roomsView,booksView,workshopView,deptsView,management,dungeonTester].join('\n'),context);
 const run = code => vm.runInContext(code,context);
-run(`render=()=>{}; function reset(){state=initialState(4);for(const p of CompanyCore.PART_STEPS)state.unlocks[p.id]=1;state.talksSeen.push("merchant");prepareCompany();} function licensedClerk(){if(!state.talksSeen.includes("tricks"))state.talksSeen.push("tricks");const c={id:"person-"+(state.nextId++),name:"係",race:"ゴブリン",level:1,xp:0,injury:0,absence:0,wage:0,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[...CompanyCore.LICENSE_IDS],examTurn:0};state.people.push(c);state.general=[c.id];return c;} function fixture(id='d1'){const boss={id:'person-'+(state.nextId++),name:'boss',race:'鬼族',level:1,xp:0,injury:0,absence:0,wage:1,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[],examTurn:0};state.people.push(boss);const d=newDungeon({id,name:id,x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,investedMaterials:100,garrison:{'slime:lv1':22},bossId:boss.id,chest:{...CompanyCore.emptyChest(),coins:20},operatingMonths:3,opened:true,awareness:70,rooms:CompanyCore.defaultRooms()});d.bossState=boss;return d;} reset(); function souls(c){state.soulLots=CompanyCore.soulTypes.map(t=>({id:t.id,quality:t.quality,count:c[t.id]||0}));state.saleDraft={};syncSouls();}`);
+run(`render=()=>{}; function reset(){state=initialState(4);for(const p of CompanyCore.PART_STEPS)state.unlocks[p.id]=1;state.talksSeen.push("merchant");prepareCompany();} function licensedClerk(){if(!state.talksSeen.includes("tricks"))state.talksSeen.push("tricks");const cs=CompanyCore.generalLicenseTops().map(lic=>({id:"person-"+(state.nextId++),name:"係",race:"ゴブリン",level:1,xp:0,injury:0,absence:0,wage:0,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[lic],examTurn:0,likes:"boss"}));state.people.push(...cs);state.general=cs.map(c=>c.id);const c=cs[0];return c;} function fixture(id='d1'){const boss={id:'person-'+(state.nextId++),name:'boss',race:'鬼族',level:1,xp:0,injury:0,absence:0,wage:1,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[],examTurn:0,likes:"boss"};state.people.push(boss);const d=newDungeon({id,name:id,x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,investedMaterials:100,garrison:{'slime:lv1':22},bossId:boss.id,chest:{...CompanyCore.emptyChest(),coins:20},operatingMonths:3,opened:true,awareness:70,rooms:CompanyCore.defaultRooms()});d.bossState=boss;return d;} reset(); function souls(c){state.soulLots=CompanyCore.soulTypes.map(t=>({id:t.id,quality:t.quality,count:c[t.id]||0}));state.saleDraft={};syncSouls();}`);
 const results=[];
 function test(name,fn){fn();results.push(name);}
 test('the sea has depth, waves, ships and a sea monster on open water only',()=>{
@@ -482,7 +482,7 @@ test('every icon used by the screen exists and renders as hidden-from-readers SV
 test('a new dungeon starts as black paper and the guide asks to dig it',()=>{
   run(`reset();globalThis.fresh=newDungeon({id:'n',name:'n',x:state.map.cities[0].x+100,y:state.map.cities[0].y,terrain:'forest',size:1,investedMaterials:100});`);
   assert.equal(run('fresh.rooms.some(Boolean)'),false);assert.equal(run('fresh.rooms.length'),2500);
-  run(`const b={id:'person-'+(state.nextId++),name:'b',race:'鬼族',level:1,xp:0,injury:0,absence:0,wage:1,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[],examTurn:0};state.people.push(b);fresh.bossId=b.id;fresh.garrison={'slime:lv1':5};fresh.chest.coins=5;state.dungeons=[fresh];prepareCompany();`);
+  run(`const b={id:'person-'+(state.nextId++),name:'b',race:'鬼族',level:1,xp:0,injury:0,absence:0,wage:1,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[],examTurn:0,likes:"boss"};state.people.push(b);fresh.bossId=b.id;fresh.garrison={'slime:lv1':5};fresh.chest.coins=5;state.dungeons=[fresh];prepareCompany();`);
   assert.equal(run('validCompany(state)'),true);assert.equal(run('nextCompanyTask().action'),'rooms');assert.equal(run('forecastMonth(state.dungeons[0]).visitors'),0);
 });
 test('an adventurer beating the boss closes the dungeon for two months',()=>{
@@ -676,7 +676,7 @@ test('the workshop crafts treasure with souls and forges traps, both booked, and
   run('state.talksSeen.push("workshop");openWorkshop("a")');assert.equal(run('workshopView.target'),'a');
   assert.ok(run('headHTML().includes("担当がいません")&&pickHTML().includes("担当にする")'),'担当がいないと、まず担当をえらぶ');
   run(`workshopAction('shape','crown');workshopAction('make');`);assert.equal(run(`state.dungeons[0].chest['my-crown-none-black']||0`),0,'担当がいないと作れない');
-  run(`state.people.push({id:'person-77',name:'ヴァルグ',race:'竜族',level:7,xp:0,injury:0,absence:0,wage:4,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[],examTurn:0});workshopAction('pick');workshopAction('assign','person-77');`);
+  run(`state.people.push({id:'person-77',name:'ヴァルグ',race:'竜族',level:7,xp:0,injury:0,absence:0,wage:4,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[],examTurn:0,likes:"boss"});workshopAction('pick');workshopAction('assign','person-77');`);
   assert.equal(run('state.depts.craft'),'person-77');assert.equal(run('workshopView.pick'),false);assert.ok(run('headHTML().includes("竜の宝物庫")'));
   assert.ok(run('typeof renderCompanyAdmin==="function"'));
   assert.ok(run('treasureTabHTML().includes("宝を")||treasureTabHTML().includes("作って")')&&run('forgeTabHTML().includes("ワナ")'));
@@ -709,8 +709,10 @@ test('departments open one by one through Milka, heads change visitors, upkeep, 
   assert.equal(run('pendingTalk()?.id'),'prDept');run(`state.talksSeen.push('prDept');`);
   assert.equal(run('pendingTalk()?.id'),'workshop','製作部は宣伝部のあと');run(`state.talksSeen.push('workshop');`);
   assert.equal(run('pendingTalk()?.id'),'financeDept');run(`state.talksSeen.push('financeDept');`);
+  assert.equal(run('pendingTalk()?.id'),'monsterDept','魔物を20匹置いたら魔物管理部');run(`state.talksSeen.push('monsterDept');`);
   assert.notEqual(run('pendingTalk()?.id'),'intelDept','調査部は もう少しあと');run('state.turn=8');assert.equal(run('pendingTalk()?.id'),'intelDept');run(`state.talksSeen.push('intelDept');`);
-  for(const id of ['prDept','financeDept','intelDept'])assert.ok(run(`storyLines('${id}').length>=3`),id);
+  for(const id of ['prDept','financeDept','intelDept','monsterDept'])assert.ok(run(`storyLines('${id}').length>=3`),id);
+  assert.ok(run(`storyLines('financeDept').some(l=>/魔商簿記/.test(l.text||'')&&/1級/.test(l.text||''))`),'ミルカは魔商簿記1級');
   run('openDepts()');assert.equal(run('JSON.stringify(deptsView)'),'{"pick":null,"page":null}');
   // 宣伝部：担当がいなくても噂と調査ができる。調査は月1回で、街の声が出る
   run(`state.maka=100;state.dungeons[0].awareness=40;deptsAction('page','pr');`);assert.equal(run('deptsView.page'),'pr');
@@ -724,9 +726,9 @@ test('departments open one by one through Milka, heads change visitors, upkeep, 
   run(`deptsAction('back');`);assert.equal(run('deptsView.page'),null);
   assert.ok(run('deptEffectHTML("pr").includes("担当がいない")||deptEffectHTML("pr").length>0'));
   const before={visit:run(`forecastMonth(state.dungeons[0]).visitors`),threat:run('state.dungeons[0].threat')};
-  run(`state.people.push({id:'person-81',name:'ガロ',race:'ゴブリン',level:5,xp:0,injury:0,absence:0,wage:3,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[],examTurn:0},{id:'person-82',name:'ノクス',race:'死霊族',level:4,xp:0,injury:0,absence:0,wage:3,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[],examTurn:0},{id:'person-83',name:'ボル',race:'竜族',level:6,xp:0,injury:0,absence:0,wage:5,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[],examTurn:0});
+  run(`state.people.push({id:'person-81',name:'ガロ',race:'ゴブリン',level:5,xp:0,injury:0,absence:0,wage:3,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[],examTurn:0,likes:"boss"},{id:'person-82',name:'ノクス',race:'死霊族',level:4,xp:0,injury:0,absence:0,wage:3,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[],examTurn:0,likes:"boss"},{id:'person-83',name:'ボル',race:'竜族',level:6,xp:0,injury:0,absence:0,wage:5,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[],examTurn:0,likes:"boss"});
     deptsAction('pick','pr');deptsAction('assign','pr','person-81');deptsAction('pick','intel');deptsAction('assign','intel','person-82');deptsAction('pick','finance');deptsAction('assign','finance','person-83');`);
-  assert.equal(run('JSON.stringify(state.depts)'),JSON.stringify({craft:null,pr:'person-81',finance:'person-83',intel:'person-82'}));assert.equal(run('deptsView.pick'),null);
+  assert.equal(run('JSON.stringify(state.depts)'),JSON.stringify({craft:null,pr:'person-81',finance:'person-83',intel:'person-82',monster:null}));assert.equal(run('deptsView.pick'),null);
   assert.ok(run(`forecastMonth(state.dungeons[0]).visitors`)>=before.visit,'宣伝部で来る人がふえる');
   assert.ok(run('deptEffectHTML("intel").includes("%")'),'死霊族の調査部は討伐隊の確率まで出す');
   assert.ok(run('deptEffectHTML("finance").includes("魔貨")||deptEffectHTML("finance").includes("魂")'));
@@ -777,15 +779,42 @@ test('the scenario editor reads and writes the script without changing what the 
   assert.ok(run('edUsedIds().has("merchant")&&edUsedIds().has("prologue")'));
   assert.ok(!fs.readFileSync('index.html','utf8').includes('scenario-editor.js'),'ゲームはエディターを読まない');
 });
+test('monster dept refills lost monsters from stock, buys cheaper and fights harder, and the books stay balanced',()=>{
+  run(`reset();state.dungeons=[fixture('a')];state.dungeons[0].opened=true;state.monsters={'slime:lv1':40};state.maka=500;CompanyCore.newBooks(state,monsterCost);state.talksSeen.push('prDept','monsterDept');prepareCompany();`);
+  const before=run(`dungeonPowers(state.dungeons[0],3).monster`),price=run(`monsterBuyPrice('slime:lv1')`);
+  run(`state.people.push({id:'person-90',name:'ゴウキ',race:'鬼族',level:4,xp:0,injury:0,absence:0,wage:2,stats:{str:9,wis:3,cha:3,dex:4,agi:8},licenses:['beastkeeper'],examTurn:0,likes:"monster"});CompanyCore.assign(state,'person-90',null,'monster');`);
+  assert.ok(run(`dungeonPowers(state.dungeons[0],3).monster`)>before,'きびしい担当で魔物が強い');assert.ok(run(`monsterBuyPrice('slime:lv1')`)<=price);
+  assert.ok(run(`renderDepts.toString().length>0&&deptEffectHTML('monster').includes('手持ちから')`),'部署の画面に補充が出る');
+  const m=run('state.maka');run(`buyMonsters('slime:lv1',10)`);assert.equal(run('state.maka'),m-run(`monsterBuyPrice('slime:lv1')`)*10);
+  run(`advanceMonth();`);const r=run('state.monthReport[0]');assert.ok(r.visitors>0);
+  if(r.refilled)assert.ok(/魔物管理部のおかげで、やられた魔物を手持ちから/.test(r.reason));
+  assert.ok(r.refilled>0,'やられた魔物を手持ちからうめた');assert.ok(Math.abs(run('state.books.pl.other')||0)<1e-6,'記帳もれがない');
+});
+test('PR guard shows in the 活かさず殺さず meter when the forecast kills too many, and soul news shows in the exchange and the report',()=>{
+  run(`reset();state.dungeons=[fixture('a')];state.dungeons[0].opened=true;prepareCompany();__forecastBattle=forecastBattle;forecastBattle=()=>({level:5,power:100,pressure:50,rate:0.9,counts:{satisfied:0,pinch:0,stressed:0,bored:0,defeated:40},shares:{},mood:{label:'倒しすぎ',cause:'defeated',score:10},satisfaction:10,warning:'',sim:{}});`);
+  assert.ok(run(`battleComparisonHTML(state.dungeons[0])`).includes('宣伝部に担当がいると'));
+  run(`state.talksSeen.push('prDept');CompanyCore.assign(state,state.people[0].id,null,'pr');`);
+  const html=run(`battleComparisonHTML(state.dungeons[0])`);assert.ok(html.includes('広報のおかげで')&&html.includes('★0.50'),'下がり方と、広報でへった分が出る');run('forecastBattle=__forecastBattle;');
+  run(`state.turn=6;state.talksSeen.push('merchant');state.marketOpen=true;`);assert.ok(run('soulNewsHTML()').includes('魂のニュース')&&run('soulNewsHTML()').includes('なごり'));
+  assert.ok(run('soulRateBoardHTML()').startsWith(run('soulNewsHTML()')),'両替所にニュースが出る');
+  run(`state.talksSeen.push('intelDept');state.people.push({id:'person-91',name:'カゲ',race:'死霊族',level:1,xp:0,injury:0,absence:0,wage:2,stats:{str:3,wis:7,cha:3,dex:5,agi:5},licenses:[],examTurn:0,likes:"intel"});CompanyCore.assign(state,'person-91',null,'intel');`);
+  assert.ok(run(`deptEffectHTML('intel')`).includes(run(`CompanyCore.soulNews(state.seed,soulMonth()+1).text`)),'調査部が来月のニュースを先に知らせる');
+});
+test('the hiring page shows three monthly candidates with stats, liked job and license, and hiring one disables it',()=>{
+  run(`reset();state.maka=999;state.lord.power=70;`);const html=run('candidatesHTML("")');
+  assert.equal((html.match(/data-value=|value="/g)||[]).length>=3,true);assert.ok(html.includes('好きな仕事')&&html.includes('ちから')&&html.includes('今月の採用候補'));
+  const n=run('state.people.length');run('CompanyCore.hire(state,1)');assert.equal(run('state.people.length'),n+1);assert.ok(run('candidatesHTML("")').includes('入社ずみ'));assert.equal(run('CompanyCore.valid(state)'),true);
+});
 test('the roster shows five stats, and the exam row appears once a department exists',()=>{
   run('reset();');
   const html=run('personStatsHTML(state.people[0])');assert.ok(['ちから','かしこさ','みりょく','きようさ','すばやさ'].every(w=>html.includes(w)));
   assert.equal(run('licensesPageHTML(false)'),'','部ができる前は資格のページを出さない');
   run('state.talksSeen.push("prDept");');assert.equal(run('licensesPageHTML(false)'),'','資格は総務部ができてから');
   run('state.talksSeen.push("tricks");');const exam=run('licensesPageHTML(false)');assert.ok(exam.includes('トラップ設置免許')&&exam.includes('合格')&&exam.includes('まずトラップ設置免許に受かろう')&&exam.includes('まず毒物取扱者 乙種に受かろう'),'乙種はトラップ設置免許のあと、甲種は乙種のあと');
+  assert.ok(exam.includes('1人1つ')&&exam.includes('魔商簿記 1級')&&exam.includes('ミルカは魔商簿記 1級')&&exam.includes('経理部にいると'),'資格は1人1つ・ミルカは1級・簿記は経理部で効く');
   assert.ok(run('generalCardHTML()').includes('空き席'));
   run(`licensedClerk();`);const list=run('staffListHTML()');
-  assert.ok(list.includes('ポヨン')&&list.includes('係')&&list.includes('総務部')&&list.includes('トラップ設置免許')&&list.includes('すばやさ'),'社員リストに名前・仕事・能力値・資格が出る');
+  assert.ok(list.includes('ポヨン')&&list.includes('係')&&list.includes('総務部')&&list.includes('毒物取扱者 甲種')&&list.includes('すばやさ')&&list.includes('好き：'),'社員リストに名前・仕事・能力値・資格が出る');
   assert.ok(run('candidateStatsText(0)').startsWith('とくい：'));
 });
 test('monsters and the boss lose hit points over their fights, and reach zero when they fall',()=>{

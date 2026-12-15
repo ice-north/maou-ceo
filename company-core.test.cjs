@@ -4,8 +4,8 @@ const persistence=require('./company-storage.js');
 const completed=[];
 function base(){const s={seed:1,nextId:1,turn:1,maka:500,material:500,outcome:'',settlement:null,monsters:{},research:{monsterTypes:1,monsterLevel:1,dept:0},cumulativeProfit:0,debt:0,dungeons:[],mines:[],build:{type:'dungeon',armed:false},view:{x:0,y:0,scale:1},stats:{visitors:100,escaped:60,injuries:0}};core.newCompany(s);for(const p of core.PART_STEPS)s.unlocks[p.id]=1;core.derive(s);return s;}
 // しかけを置けるよう、総務部に資格を全部持つ係を置く
-function licensedClerk(s){if(!s.talksSeen.includes('tricks'))s.talksSeen.push('tricks');const c={id:`person-${s.nextId++}`,name:'係',race:'ゴブリン',level:1,xp:0,injury:0,absence:0,wage:0,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[...core.LICENSE_IDS],examTurn:0};s.people.push(c);s.general=[c.id];return c;}
-function add(s,id='a'){const boss={id:`person-${s.nextId++}`,name:'モル',race:'鬼族',level:1,xp:4,injury:0,absence:0,wage:1,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[],examTurn:0};s.people.push(boss);const d={id,name:id,x:100,y:100,terrain:'forest',size:1,kind:'cave',ruinId:null,rocks:[],entranceWide:false,opened:true,garrison:{'slime:lv1':12},chest:{...core.emptyChest(),coins:3},integrity:3,operatingMonths:1,awareness:70,investedMaterials:100,rooms:core.defaultRooms(),bossId:boss.id,subBossId:null,managerId:null};s.dungeons.push(d);core.derive(s);return d;}
+function licensedClerk(s){if(!s.talksSeen.includes('tricks'))s.talksSeen.push('tricks');const cs=core.generalLicenseTops().map(lic=>({id:`person-${s.nextId++}`,name:'係',race:'ゴブリン',level:1,xp:0,injury:0,absence:0,wage:0,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[lic],examTurn:0,likes:"boss"}));s.people.push(...cs);s.general=cs.map(c=>c.id);return cs[0];}
+function add(s,id='a'){const boss={id:`person-${s.nextId++}`,name:'モル',race:'鬼族',level:1,xp:4,injury:0,absence:0,wage:1,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[],examTurn:0,likes:"boss"};s.people.push(boss);const d={id,name:id,x:100,y:100,terrain:'forest',size:1,kind:'cave',ruinId:null,rocks:[],entranceWide:false,opened:true,garrison:{'slime:lv1':12},chest:{...core.emptyChest(),coins:3},integrity:3,operatingMonths:1,awareness:70,investedMaterials:100,rooms:core.defaultRooms(),bossId:boss.id,subBossId:null,managerId:null};s.dungeons.push(d);core.derive(s);return d;}
 function test(name,body){body();completed.push(name);}
 test('replacement returns previous boss to waiting without losing growth',()=>{const s=base(),d=add(s),old=d.bossId;core.person(s,old).level=6;core.person(s,old).xp=9;s.lord.power=20;const hired=core.hire(s,1);assert.ok(core.assign(s,hired.person.id,d.id,'boss').ok);assert.equal(core.assignment(s,old),null);assert.equal(core.person(s,old).level,6);assert.equal(core.person(s,old).xp,9);assert.equal(s.people.length,3);});
 test('one employee cannot be assigned to multiple locations',()=>{const s=base(),a=add(s),b=add(s,'b'),id=a.bossId;assert.ok(core.assign(s,id,b.id,'manager').ok);assert.equal(a.bossId,null);assert.equal(b.managerId,id);assert.equal(core.assignment(s,id).role,'manager');});
@@ -18,17 +18,17 @@ test('demolition refunds assets once and returns staff and monsters',()=>{const 
 test('monster roles have distinct effects',()=>{const power=()=>1;const bat=core.monsterEffects({garrison:{'bat:lv1':10}},4,[],power),zombie=core.monsterEffects({garrison:{'zombie:lv1':10}},4,[],power),snake=core.monsterEffects({garrison:{'snake:lv1':10}},8,[],power),skeleton=core.monsterEffects({garrison:{'skeleton:lv1':16}},4,[],power);assert.ok(bat.heatFactor<1);assert.ok(zombie.lossFactor<1);assert.equal(snake.power,14);assert.equal(skeleton.power,20);});
 test('growth challenge uses new profit and requires the 魔将 rank',()=>{const s=base();add(s);add(s,'b');s.cumulativeProfit=400;s.outcome='目標達成';assert.ok(core.continueScenario(s).ok);assert.equal(s.scenarioId,'growth');assert.equal(core.goals(s).profit,0);add(s,'c');s.cumulativeProfit=700;assert.equal(core.goals(s).won,false);s.lord.rank=3;assert.equal(core.goals(s).won,true);});
 test('master challenge retains company and requires becoming 魔王',()=>{const s=base();s.scenarioId='growth';s.cumulativeProfit=800;s.outcome='目標達成';assert.ok(core.continueScenario(s).ok);for(let i=0;i<4;i++)add(s,String(i));s.cumulativeProfit=1600;s.lord.rank=4;assert.equal(core.goals(s).won,false);s.lord.rank=5;assert.equal(core.goals(s).won,true);});
-test('only assigned staff count as followers, idle hires do not',()=>{const s=base();add(s);const before=core.followers(s);s.maka=1000;for(let i=0;i<20;i++)assert.ok(core.hire(s,0).ok);assert.equal(core.followers(s),before);s.lord.power=1000;core.updateRank(s);assert.ok(s.lord.rank<5);const idle=s.people.find(p=>!core.assignment(s,p.id));const d=s.dungeons[0];assert.ok(core.assign(s,idle.id,d.id,'manager').ok);assert.equal(core.followers(s),before+10);});
+test('only assigned staff count as followers, idle hires do not',()=>{const s=base();add(s);const before=core.followers(s);s.maka=1000;for(let i=0;i<20;i++){s.hired.taken=[];assert.ok(core.hire(s,0).ok);}assert.equal(core.followers(s),before);s.lord.power=1000;core.updateRank(s);assert.ok(s.lord.rank<5);const idle=s.people.find(p=>!core.assignment(s,p.id));const d=s.dungeons[0];assert.ok(core.assign(s,idle.id,d.id,'manager').ok);assert.equal(core.followers(s),before+10);});
 const sim=require('./dungeon-sim.js');
 test('mood: ちょうどいい needs happy survivors and not too many falls',()=>{assert.equal(sim.mood({satisfied:10,pinch:0,stressed:0,bored:0,defeated:4}).label,'ちょうどいい');assert.equal(sim.mood({satisfied:2,pinch:0,stressed:0,bored:0,defeated:10}).label,'こわすぎる');assert.equal(sim.mood({satisfied:2,pinch:0,stressed:8,bored:0,defeated:2}).label,'ストレスが多い');assert.equal(sim.mood({satisfied:2,pinch:0,stressed:0,bored:9,defeated:1}).cause,'bored');assert.equal(sim.mood({satisfied:0,pinch:0,stressed:0,bored:0,defeated:0}).score,0);for(let i=0;i<200;i++){const c={satisfied:i%7,pinch:i%5,stressed:i%3,bored:i%4,defeated:i%9};const m=sim.mood(c);assert.ok(m.score>=0&&m.score<=100);assert.equal(m.score>=70,m.label==='ちょうどいい');}});
 test('rank requires both power and followers and only rises',()=>{const s=base();add(s);s.lord.power=1000;core.updateRank(s);const followers=core.followers(s);assert.equal(s.lord.rank,core.rankFor(1000,followers));assert.ok(s.lord.rank<5);s.dungeons[0].garrison={'slime:lv1':300};core.updateRank(s);assert.equal(s.lord.rank,5);s.dungeons[0].garrison={};core.updateRank(s);assert.equal(s.lord.rank,5);});
 test('score breakdown sums correctly and cannot reward no visitors for safety',()=>{const s=base();add(s);s.cumulativeProfit=200;const rows=core.gradeBreakdown(s);assert.ok(rows.reduce((n,r)=>n+r.points,0)<=100);s.stats.visitors=0;assert.equal(core.gradeBreakdown(s).find(r=>r.label==='ボスの安全').points,0);});
-test('storage reads only the current format and rejects corrupt input without mutation',()=>{const s=base(),store=new Map(),api={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)};store.set('save',JSON.stringify({version:persistence.VERSION,state:s}));assert.ok(persistence.load(api,'save',core.valid));for(const v of [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,22,23]){store.set('save',JSON.stringify({version:v,state:s}));assert.equal(persistence.load(api,'save',core.valid),null);assert.equal(persistence.inspect(store.get('save'),core.valid),'old');}store.set('save','{bad');assert.equal(persistence.load(api,'save',core.valid),null);assert.equal(persistence.inspect('{bad',core.valid),'broken');assert.equal(s.maka,500);});
+test('storage reads only the current format and rejects corrupt input without mutation',()=>{const s=base(),store=new Map(),api={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)};store.set('save',JSON.stringify({version:persistence.VERSION,state:s}));assert.ok(persistence.load(api,'save',core.valid));for(const v of [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,22,23,24]){store.set('save',JSON.stringify({version:v,state:s}));assert.equal(persistence.load(api,'save',core.valid),null);assert.equal(persistence.inspect(store.get('save'),core.valid),'old');}store.set('save','{bad');assert.equal(persistence.load(api,'save',core.valid),null);assert.equal(persistence.inspect('{bad',core.valid),'broken');assert.equal(s.maka,500);});
 test('autosave ignores transient windows and maintains a prior-turn backup',()=>{const s=base(),store=new Map(),api={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)};assert.equal(persistence.save(api,'save',s,core.valid,false),true);s.adminOpen='people';assert.equal(persistence.save(api,'save',s,core.valid,false),false);s.turn=2;persistence.save(api,'save',s,core.valid,false);assert.equal(persistence.load(api,'save-backup',core.valid).turn,1);});
 test('roster validation rejects duplicate assignments',()=>{const s=base(),a=add(s),b=add(s,'b');b.managerId=a.bossId;assert.equal(core.valid(s),false);});
 test('relocating into smaller capacity returns overflow monsters',()=>{const s=base(),d=add(s);d.garrison={'slime:lv1':32};assert.ok(core.relocate(s,d.id,{x:200,y:200,terrain:'mountain',reachable:true,blocked:false}).ok);assert.equal(d.garrison['slime:lv1'],25);assert.equal(s.monsters['slime:lv1'],7);});
 test('an old-format save is kept aside once instead of being overwritten',()=>{const s=base(),store=new Map(),api={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)};const old=JSON.stringify({version:3,state:s});store.set('save',old);persistence.save(api,'save',s,core.valid,false);assert.equal(store.get('save-old'),old);assert.equal(store.get('save-backup'),undefined);assert.equal(JSON.parse(store.get('save')).version,persistence.VERSION);s.turn=2;persistence.save(api,'save',s,core.valid,false);assert.equal(store.get('save-old'),old);});
-test('soul rates are stable within a month, bounded, and move independently',()=>{for(const t of core.soulTypes){const rates=[];for(let m=0;m<=24;m++){const r=core.soulRate(1234,m,t.id);assert.equal(r,core.soulRate(1234,m,t.id));assert.ok(r>=t.base*(1-t.swing)-0.05&&r<=t.base*(1+t.swing)+0.05);assert.equal(Math.round(r*10),r*10);rates.push(r);}assert.ok(new Set(rates).size>=3);}const up=m=>core.soulRate(1234,m,'gold')>core.soulRate(1234,m-1,'gold');const upN=m=>core.soulRate(1234,m,'normal')>core.soulRate(1234,m-1,'normal');assert.ok([...Array(23)].some((_,i)=>up(i+2)!==upN(i+2)));});
+test('soul rates are stable within a month, bounded, and move independently',()=>{for(const t of core.soulTypes){const rates=[];for(let m=0;m<=24;m++){const r=core.soulRate(1234,m,t.id);assert.equal(r,core.soulRate(1234,m,t.id));assert.ok(r>=t.base*(1-t.swing)*0.8*0.9-0.05&&r<=t.base*(1+t.swing)*1.2*1.1+0.05);assert.equal(Math.round(r*10),r*10);rates.push(r);}assert.ok(new Set(rates).size>=3);}const up=m=>core.soulRate(1234,m,'gold')>core.soulRate(1234,m-1,'gold');const upN=m=>core.soulRate(1234,m,'normal')>core.soulRate(1234,m-1,'normal');assert.ok([...Array(23)].some((_,i)=>up(i+2)!==upN(i+2)));});
 test('stronger adventurers leave rarer souls and chances stay valid',()=>{let prev=null;for(let level=1;level<=20;level++){const c=core.soulChances(level);assert.ok(Math.abs(c.normal+c.silver+c.gold+c.rainbow-1)<1e-9);assert.ok(Object.values(c).every(v=>v>=0));if(prev)assert.ok(c.normal<=prev.normal);prev=c;}assert.equal(core.rollSoul(5,()=>0),'rainbow');assert.equal(core.rollSoul(5,()=>0.9999),'normal');});
 test('soul validation rejects unknown, duplicate and negative stock',()=>{const s=base();s.soulLots=[{id:'gold',quality:'金',count:1},{id:'gold',quality:'金',count:1}];assert.equal(core.valid(s),false);s.soulLots=[{id:'gold',quality:'虹',count:1}];assert.equal(core.valid(s),false);s.soulLots=[{id:'gold',quality:'金',count:-1}];assert.equal(core.valid(s),false);s.soulLots=[{id:'x',quality:'謎',level:1,count:1}];assert.equal(core.valid(s),false);});
 test('sale cash floors totals so splitting a sale never earns more',()=>{for(const rate of [1.8,2.2,6.7,29.9,312.4])for(let n=1;n<=12;n++){assert.equal(core.saleCash(n,rate),Math.floor(n*rate+1e-9));assert.ok(core.saleCash(1,rate)*n<=core.saleCash(n,rate));}});
@@ -39,8 +39,10 @@ const E=core.entranceOf(core.defaultRooms()),at=(x,y)=>y*core.GRID_W+x;
 test('template rooms: narrow entrance, bypass, two chests, valid',()=>{const s=base(),d=add(s);const st=core.roomStats(d);assert.equal(st.ok,true);assert.equal(st.entrance,E);assert.equal(st.rooms,3);assert.equal(st.chests,2);assert.equal(st.narrow,28);assert.ok(st.dark>0&&st.dark<st.cells);assert.equal(st.entranceWide,false);assert.equal(core.roomComfort(d).visitorFactor,0.9);assert.equal(core.valid(s),true);delete d.entranceWide;assert.equal(core.valid(s),false);});
 test('stronger demons and higher levels need more of the lord\'s power',()=>{const s=base();s.maka=1000;
   assert.equal(s.people[0].race,'大スライム','the first boss is a big slime');
-  s.lord.power=0;assert.equal(core.hire(s,0).ok,true);const r=core.hire(s,2);assert.equal(r.ok,false);assert.ok(r.message.includes('魔力が60'));
-  s.lord.power=60;assert.equal(core.hire(s,2).ok,true);assert.equal(core.hire(s,4).ok,false);
+  // 今月の候補は3人。来てくれるのは魔力で雇える種族だけ。同じ候補は月に1回だけ
+  s.lord.power=0;const pool0=core.candidatePool(s);assert.equal(pool0.length,core.CANDIDATE_COUNT);assert.ok(pool0.every(c=>c.race==='大スライム'));assert.equal(core.hire(s,0).ok,true);const again=core.hire(s,0);assert.equal(again.ok,false);assert.ok(again.message.includes('入社'));assert.equal(core.valid(s),true);
+  s.lord.power=60;const pool60=core.candidatePool(s);assert.ok(pool60.every(c=>['大スライム','ゴブリン','鬼族'].includes(c.race)));assert.equal(core.hire(s,3).ok,false);
+  s.turn++;assert.equal(core.hire(s,0).ok,true,'next month brings new candidates');assert.deepEqual(s.hired,{turn:s.turn,taken:[0]});
   const p=s.people[0];p.level=3;s.lord.power=0;const t=core.train(s,p.id);assert.equal(t.ok,false);assert.equal(p.level,3);assert.ok(t.message.includes('魔力15'));
   s.lord.power=15;assert.equal(core.train(s,p.id).ok,true);assert.equal(p.level,4);assert.equal(core.train(s,p.id).ok,false);
   assert.equal(core.levelCap(0),3);assert.equal(core.levelCap(300),10);assert.equal(core.nextLevelCap(300),null);
@@ -297,7 +299,7 @@ test('workshop: crafted treasure is named and scaled by shape and soul, uses sou
   assert.ok(core.craftItem(core.craftId('crown','rainbow','gold')).lure>core.chestItems.relic.lure,'虹の魂の冠は秘宝より強い');
   s.material=100;s.soulLots.find(l=>l.id==='silver').count=1;
   assert.equal(core.fillChest(s,d.id,id,1).ok,false,'製作部の担当がいない');
-  const oni={id:`person-${s.nextId++}`,name:'ガラン',race:'鬼族',level:3,xp:0,injury:0,absence:0,wage:2,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[],examTurn:0};s.people.push(oni);
+  const oni={id:`person-${s.nextId++}`,name:'ガラン',race:'鬼族',level:3,xp:0,injury:0,absence:0,wage:2,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[],examTurn:0,likes:"boss"};s.people.push(oni);
   assert.ok(core.assign(s,oni.id,null,'craft').ok);assert.equal(s.depts.craft,oni.id);assert.deepEqual(core.assignment(s,oni.id),{dungeon:null,role:'craft'});
   assert.equal(core.canCraft(s,'staff','none').ok,false,'鬼族は杖を作れない');assert.ok(core.canCraft(s,'staff','none').message.includes('死霊族'));
   assert.equal(core.canCraft(s,'sword','gold').ok,false,'Lv3では金の魂はこめられない');assert.equal(core.deptWage(s),2);
@@ -321,7 +323,7 @@ test('workshop: crafted treasure is named and scaled by shape and soul, uses sou
 });
 test('workshop: forging traps costs souls once per step, needs the trick unlocked, and makes traps nastier',()=>{
   const s=base(),d=add(s);delete s.unlocks.tricks;licensedClerk(s);s.material=200;s.soulLots.find(l=>l.id==='normal').count=10;s.soulLots.find(l=>l.id==='silver').count=10;
-  const gob={id:`person-${s.nextId++}`,name:'ギル',race:'ゴブリン',level:2,xp:0,injury:0,absence:0,wage:1,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[],examTurn:0};s.people.push(gob);core.assign(s,gob.id,null,'craft');
+  const gob={id:`person-${s.nextId++}`,name:'ギル',race:'ゴブリン',level:2,xp:0,injury:0,absence:0,wage:1,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[],examTurn:0,likes:"boss"};s.people.push(gob);core.assign(s,gob.id,null,'craft');
   assert.equal(core.forgePart(s,'trap').ok,false,'ワナを知る前');s.unlocks.tricks=1;
   assert.equal(core.forgePart(s,'pit').ok,false,'ゴブリンは落とし穴をきたえられない');assert.equal(s.material,200);
   assert.ok(core.forgePart(s,'trap').ok);assert.equal(s.material,180);assert.equal(s.soulLots.find(l=>l.id==='normal').count,7);
@@ -334,9 +336,9 @@ test('workshop: forging traps costs souls once per step, needs the trick unlocke
   assert.ok(spot({trap:2,pit:0,secret:0})<spot({trap:0,pit:0,secret:0}),'見ぬかれにくい');assert.ok(hurt({trap:2,pit:0,secret:0})>hurt({trap:0,pit:0,secret:0}),'かかりやすい');
 });
 test('departments: one head each, effects follow race and level, heads count as followers and are paid',()=>{
-  const s=base(),d=add(s);assert.deepEqual(s.depts,{craft:null,pr:null,finance:null,intel:null});assert.equal(core.valid(s),true);
-  for(const k of core.DEPT_IDS)assert.deepEqual(Object.values(core.deptEffect(s,k)).filter(v=>v!==null&&v!==0&&v!==1),[],'担当がいないと効き目なし');
-  const mk=(race,level)=>{const p={id:`person-${s.nextId++}`,name:race,race,level,xp:0,injury:0,absence:0,wage:2,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[],examTurn:0};s.people.push(p);return p;};
+  const s=base(),d=add(s);assert.deepEqual(s.depts,{craft:null,pr:null,finance:null,intel:null,monster:null});assert.equal(core.valid(s),true);
+  for(const k of core.DEPT_IDS)assert.deepEqual(Object.values(core.deptEffect(s,k)).filter(v=>v!==null&&v!==0&&v!==1&&v!==false),[],'担当がいないと効き目なし');
+  const mk=(race,level)=>{const p={id:`person-${s.nextId++}`,name:race,race,level,xp:0,injury:0,absence:0,wage:2,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[],examTurn:0,likes:"boss"};s.people.push(p);return p;};
   const ghost=mk('死霊族',4),dragon=mk('竜族',6),gob=mk('ゴブリン',2),slime=mk('大スライム',1);
   assert.ok(core.assign(s,ghost.id,null,'pr').ok);const pr=core.deptEffect(s,'pr');assert.equal(pr.level,1);assert.ok(pr.visitors<1&&pr.auto>=3);
   assert.ok(core.assign(s,ghost.id,null,'intel').ok);assert.equal(s.depts.pr,null,'1人は1つの部だけ');assert.equal(core.deptEffect(s,'intel').forecast,'exact');assert.ok(core.deptEffect(s,'intel').threat<0.85);
@@ -383,7 +385,7 @@ test('grade: S needs 85 points and a good balance; each boss injury costs 2 poin
 });
 test('department training research: opens with the first department, raises every head by one level per step, up to three',()=>{
   const s=base();add(s);s.talksSeen=[];assert.equal(core.researchDept(s).ok,false,'no department yet');s.talksSeen=['prDept'];
-  const gob={id:`person-${s.nextId++}`,name:'g',race:'ゴブリン',level:2,xp:0,injury:0,absence:0,wage:2,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[],examTurn:0};s.people.push(gob);assert.ok(core.assign(s,gob.id,null,'intel').ok);
+  const gob={id:`person-${s.nextId++}`,name:'g',race:'ゴブリン',level:2,xp:0,injury:0,absence:0,wage:2,stats:{str:5,wis:5,cha:5,dex:5,agi:5},licenses:[],examTurn:0,likes:"boss"};s.people.push(gob);assert.ok(core.assign(s,gob.id,null,'intel').ok);
   assert.equal(core.deptEffect(s,'intel').forecast,'rough');const cost=core.deptResearchCost(s),before=s.maka;assert.ok(core.researchDept(s).ok);assert.equal(s.maka,before-cost);assert.equal(s.research.dept,1);
   assert.equal(core.deptEffect(s,'intel').forecast,'exact','Lv2+1 counts as Lv3');assert.ok(core.deptResearchCost(s)>cost);
   core.researchDept(s);core.researchDept(s);assert.equal(s.research.dept,3);assert.equal(core.researchDept(s).ok,false);
@@ -409,7 +411,7 @@ test('employees have five stats, and licenses held by the general affairs office
   const s=base();add(s);s.lord.power=500;s.maka=5000;
   const pp=s.people[0];assert.deepEqual(Object.keys(pp.stats).sort(),['agi','cha','dex','str','wis']);assert.equal(core.valid(s),true);
   // 採用：今月の候補の能力値がそのまま社員になる
-  const want=core.candidateStats(s,4),h=core.hire(s,4);assert.ok(h.ok);assert.deepEqual(h.person.stats,want);assert.ok(Object.values(want).every(v=>v>=1&&v<=10));
+  const want=core.candidateStats(s,2),h=core.hire(s,2);assert.ok(h.ok);assert.deepEqual(h.person.stats,want);assert.ok(Object.values(want).every(v=>v>=1&&v<=10));
   // 能力値はLvが3上がるごとに＋1
   const p=h.person,before=core.statOf(p,'str');p.level+=3;assert.equal(core.statOf(p,'str'),Math.min(10,before+1));
   // 部の効き目：みりょくが高いほど宣伝部の毎月の認知度が上がる
@@ -433,9 +435,12 @@ test('employees have five stats, and licenses held by the general affairs office
   assert.ok(core.placeRoom(s,d.id,at,'trap').ok);
   // 総務部の席は3つ。給料も払う。配下に数える
   assert.ok(core.deptWage(s)>=p.wage);assert.ok(core.followers(s)>=10);
-  const extra=[0,1,2].map(()=>core.hire(s,0).person);assert.ok(core.assign(s,extra[0].id,null,'general').ok);assert.ok(core.assign(s,extra[1].id,null,'general').ok);assert.equal(core.assign(s,extra[2].id,null,'general').ok,false);
+  const extra=[0,1,2].map(()=>{s.hired.taken=[];return core.hire(s,0).person;});assert.ok(core.assign(s,extra[0].id,null,'general').ok);assert.ok(core.assign(s,extra[1].id,null,'general').ok);assert.equal(core.assign(s,extra[2].id,null,'general').ok,false);
   // 毒物取扱者：トラップ設置免許のあと。製作部で ワナを きたえられる段階
-  assert.equal(core.canExam(s,p,'poisonA').ok,false);assert.equal(core.forgeLicenseMax(s,'trap'),0);assert.equal(core.forgeLicenseMax(s,'secret'),core.FORGE_MAX);assert.equal(core.forgeLicenseNeed('pit',2),'poisonA');p.licenses.push('poisonB');assert.equal(core.forgeLicenseMax(s,'pit'),1);
+  assert.equal(core.canExam(s,p,'poisonA').ok,false);assert.equal(core.forgeLicenseMax(s,'trap'),0);assert.equal(core.forgeLicenseMax(s,'secret'),core.FORGE_MAX);assert.equal(core.forgeLicenseNeed('pit',2),'poisonA');p.licenses=['poisonB'];assert.equal(core.forgeLicenseMax(s,'pit'),1);
+  // 資格は1人1つ：上の級は下の級をふくむ。ほかの資格は受けられない
+  assert.equal(core.hasLicense(p,'trapper'),true,'乙種はトラップ設置免許のこともできる');assert.equal(core.partUnlocked(s,'trap'),true);
+  s.turn++;const one=core.canExam(s,p,'architect');assert.equal(one.ok,false);assert.ok(one.message.includes('1人1つ'));assert.equal(core.examEligible(p,'poisonA'),true);assert.equal(core.examEligible(p,'trapper'),false);
   assert.deepEqual(core.licenseProblems(),[]);
   // 待機にもどすと、また置けない（置いたワナは残る）
   assert.ok(core.assign(s,p.id,null,null).ok);assert.equal(core.partUnlocked(s,'trap'),false);assert.equal(d.rooms[at],'trap');
@@ -474,5 +479,49 @@ test('adventurers know only what they have seen: an unseen chest does not pull t
 });
 test('the first dungeon is a small cave; later ones may be any kind and size',()=>{
   const s=base();assert.equal(core.firstBuild(s),true);assert.deepEqual(core.FIRST_BUILD,{kind:'cave',size:1});add(s);assert.equal(core.firstBuild(s),false);
+});
+test('monster dept: refill, price and strength depend on the head (speed, strength, charm) and the 魔物管理者 license',()=>{
+  const s=base();add(s);s.talksSeen.push('monsterDept');const none=core.deptEffect(s,'monster');assert.deepEqual([none.refill,none.buy,none.power,none.loss],[0,1,1,1]);
+  const mk=(race,stats,extra={})=>{const p={id:`person-${s.nextId++}`,name:race,race,level:3,xp:0,injury:0,absence:0,wage:2,stats,licenses:[],examTurn:0,likes:"boss",...extra};s.people.push(p);return p;};
+  const quick=mk('ゴブリン',{str:5,wis:5,cha:5,dex:5,agi:9}),slow=mk('ゴブリン',{str:5,wis:5,cha:5,dex:5,agi:3});
+  assert.ok(core.assign(s,slow.id,null,'monster').ok);const a=core.deptEffect(s,'monster');assert.ok(core.assign(s,quick.id,null,'monster').ok);const b=core.deptEffect(s,'monster');
+  assert.ok(b.refill>a.refill,'すばやいほど補充が進む');assert.ok(b.buy<1,'仕入れが安い');
+  const cruel=mk('鬼族',{str:9,wis:5,cha:3,dex:5,agi:5});assert.ok(core.assign(s,cruel.id,null,'monster').ok);const c=core.deptEffect(s,'monster');assert.ok(c.power>1&&c.loss>1,'きびしい：強いがやられやすい');
+  const kind=mk('大スライム',{str:3,wis:5,cha:10,dex:5,agi:5});assert.ok(core.assign(s,kind.id,null,'monster').ok);const k=core.deptEffect(s,'monster');assert.ok(k.loss<1,'やさしい：やられにくい');const plain=mk('大スライム',{str:3,wis:5,cha:5,dex:5,agi:5});assert.ok(core.assign(s,plain.id,null,'monster').ok);assert.ok(core.deptEffect(s,'monster').buy<k.buy,'やさしいと仕入れが高い');
+  const keeper=mk('大スライム',{str:3,wis:5,cha:5,dex:5,agi:5},{licenses:['beastkeeper']});assert.ok(core.assign(s,keeper.id,null,'monster').ok);const kp=core.deptEffect(s,'monster');assert.ok(kp.keeper&&kp.refill>core.deptEffect({...s,depts:{...s.depts,monster:plain.id}},'monster').refill);
+  // 好きな仕事につくと Lv+1
+  plain.likes='monster';assert.ok(core.assign(s,plain.id,null,'monster').ok);const liked=core.deptEffect(s,'monster').refill;plain.likes='boss';assert.ok(core.deptEffect(s,'monster').refill<liked);
+  assert.equal(core.valid(s),true);
+});
+test('PR guard softens the over-kill rating drop, but never more than half',()=>{
+  const s=base();add(s);assert.equal(core.deptEffect(s,'pr').guard,0);assert.equal(core.guardedRatingChange(-0.5,0),-0.5);
+  assert.equal(core.guardedRatingChange(-0.5,0.9),-0.25,'半分まで');assert.equal(core.guardedRatingChange(0.15,0.5),0.15,'上がるときはそのまま');
+  s.talksSeen.push('prDept');assert.ok(core.assign(s,s.people[0].id,null,'pr').ok);const g=core.deptEffect(s,'pr').guard;assert.ok(g>=0.2&&g<=core.GUARD_MAX);
+});
+test('魔商簿記: grades replace each other, work only in the finance dept, and raise sale prices',()=>{
+  const s=base();add(s);s.talksSeen.push('financeDept','tricks');const p=s.people[0];p.stats.wis=10;
+  assert.equal(core.SECRETARY.license,'boki1');assert.ok(core.LICENSES.boki1.name.includes('1級'));assert.deepEqual(core.licenseProblems(),[]);
+  assert.equal(core.canExam(s,p,'boki2').ok,false);s.maka=1000;while(!core.hasLicense(p,'boki3')){s.turn++;core.takeExam(s,p.id,'boki3');}
+  assert.deepEqual(p.licenses,['boki3']);const base0=core.deptEffect(s,'finance');assert.equal(base0.books,0,'経理部にいないと効かない');
+  assert.ok(core.assign(s,p.id,null,'finance').ok);const e3=core.deptEffect(s,'finance');assert.equal(e3.books,1);assert.equal(e3.foresight,'exact');
+  p.licenses=['boki1'];const e1=core.deptEffect(s,'finance');assert.equal(e1.books,3);assert.ok(e1.soul>e3.soul);assert.ok(e1.upkeep<1);assert.equal(core.hasLicense(p,'boki3'),true);
+  assert.ok(core.assign(s,p.id,null,'general').ok);assert.equal(core.generalLicensed(s,'trapper'),false);assert.equal(core.valid(s),true);
+  const bad=JSON.parse(JSON.stringify(s));bad.people[0].licenses=['boki1','trapper'];assert.equal(core.valid(bad),false,'資格は1人1つ');
+});
+test('soul news moves one quality for two months, fades, and is fixed by seed and month',()=>{
+  for(let m=0;m<core.SOUL_NEWS_FROM;m++)assert.equal(core.soulNews(9,m),null);
+  for(let m=core.SOUL_NEWS_FROM;m<30;m++){const n=core.soulNews(9,m);assert.deepEqual(n,core.soulNews(9,m));assert.ok(n.size>=0.1&&n.size<=0.2);assert.ok(n.text.includes(n.quality));
+    const f=core.soulNewsFactor(9,m,n.id),prev=core.soulNews(9,m-1);if(!prev||prev.id!==n.id)assert.equal(Math.round(f*1000),Math.round((1+(n.up?1:-1)*n.size)*1000));
+    for(const t of core.soulTypes)if(t.id!==n.id&&(!prev||prev.id!==t.id))assert.equal(core.soulNewsFactor(9,m,t.id),1,'ほかの品質は動かない');}
+  const ups=[...Array(60)].map((_,i)=>core.soulNews(5,i+3).up);assert.ok(ups.some(Boolean)&&ups.some(u=>!u));
+});
+test('candidates differ in stats, liked job, license and wage, and mix dilemmas',()=>{
+  const s=base();s.lord.power=500;let kinds=new Set(),licensed=0,mismatch=0;
+  for(let t=1;t<=24;t++){s.turn=t;const pool=core.candidatePool(s);assert.equal(pool.length,3);assert.deepEqual(pool,core.candidatePool(s));kinds=new Set([...kinds,...pool.map(c=>c.kind)]);
+    for(const c of pool){assert.ok(core.LIKE_IDS.includes(c.likes));assert.ok(c.license===null||core.LICENSE_IDS.includes(c.license));if(c.license){licensed++;assert.ok(c.wage>core.candidates.find(b=>b.race===c.race).wage,'資格もちは月給が高い');}
+      if(c.kind==='ace'){const top=core.STAT_IDS.reduce((a,k)=>c.stats[k]>c.stats[a]?k:a,core.STAT_IDS[0]);if(core.JOB_STAT[c.likes]!==top)mismatch++;}}}
+  assert.deepEqual([...kinds].sort(),['ace','licensed','plain']);assert.ok(licensed>=10);assert.ok(mismatch>=10,'とがった才能は、好きな仕事と合わないことが多い');
+  const h=core.hire(s,[0,1,2].find(i=>core.candidatePool(s)[i].license));assert.ok(h.ok);assert.equal(h.person.licenses.length,1);assert.equal(core.valid(s),true);
+  const bad=JSON.parse(JSON.stringify(s));bad.people[0].likes='nap';assert.equal(core.valid(bad),false);const bad2=JSON.parse(JSON.stringify(s));bad2.hired.taken=[0,0];assert.equal(core.valid(bad2),false);
 });
 console.log(JSON.stringify({passed:completed.length,checks:completed},null,2));

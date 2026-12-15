@@ -8,9 +8,10 @@ const DEPT_LEADS = {
   craft: "宝を自作し、しかけをきたえる。担当の種族で作れる物が決まる",
   pr: "街の人を調査し、噂を流して、ダンジョンの認知度を高める。担当がいると毎月も広めてくれる",
   finance: "お金と魂の係。来月の魂のねだんがわかり、担当の種族で節約や高値売りができる",
-  intel: "討伐隊のうごきをさぐる。討伐隊の予報を出し、人間の警戒を下げる"
+  intel: "討伐隊のうごきをさぐる。討伐隊の予報と魂のニュースを先に知らせ、人間の警戒を下げる",
+  monster: "魔物の世話係。やられた魔物を手持ちからうめ、仕入れ値を安くする。担当の能力値で得意がかわる"
 };
-const DEPT_ICONS = { craft: "anvil", pr: "bulb", finance: "coin", intel: "target" };
+const DEPT_ICONS = { craft: "anvil", pr: "bulb", finance: "coin", intel: "target", monster: "monster" };
 
 // 総務部：資格を持つ魔族を置く席（3つ）。資格で、置けるパーツや きたえられる段階がふえる
 function licenseBadgesHTML(p) { return (p.licenses || []).map((id) => `<span class="licenseBadge">${CompanyCore.LICENSES[id].name}</span>`).join("") || `<span class="hint">資格なし</span>`; }
@@ -21,7 +22,7 @@ function generalCardHTML() {
     if (!p) return `<div class="generalSeat empty"><b>空き席</b></div>`;
     return `<div class="generalSeat"><b>${companyText(p.name)}</b><small>${companyText(p.race)} Lv${p.level}・月給${p.wage}魔貨</small><div>${licenseBadgesHTML(p)}</div><button data-dept="unseat" data-value="${p.id}" ${locked ? "disabled" : ""}>待機にもどす</button></div>`;
   }).join("");
-  const can = CompanyCore.LICENSE_IDS.filter((id) => CompanyCore.generalLicensed(state, id)).map((id) => CompanyCore.LICENSES[id].hint);
+  const can = CompanyCore.LICENSE_IDS.filter((id) => !CompanyCore.LICENSES[id].place && CompanyCore.generalLicensed(state, id)).map((id) => CompanyCore.LICENSES[id].hint);
   return `<section class="deptCard generalCard"><h3>${uiIcon("people")}総務部</h3><p class="deptLead">資格を持つ魔族を置くと、会社でできることがふえる</p><div class="generalSeats">${seats}</div><p class="generalCan">${can.length ? `いまできる：${can.join("／")}` : "まだ資格を持つ魔族がいません。"}</p><div class="actionRow"><button data-dept="pick" data-dept-id="general" ${locked || members.length >= CompanyCore.GENERAL_SEATS ? "disabled" : ""}>総務部に入れる</button><button class="primary" data-dept="exams">資格の試験へ</button></div></section>`;
 }
 function generalPickHTML() {
@@ -35,7 +36,8 @@ function generalPickHTML() {
 // その部で効く能力値と資格
 function deptStatText(dept, p) {
   const k = CompanyCore.DEPT_STAT[dept];
-  return `${CompanyCore.STATS[k].name}${CompanyCore.statOf(p, k)}`;
+  const extra = dept === "monster" ? `・ちから${CompanyCore.statOf(p, "str")}・みりょく${CompanyCore.statOf(p, "cha")}` : "";
+  return `${CompanyCore.STATS[k].name}${CompanyCore.statOf(p, k)}${extra}${CompanyCore.likesJob(p, dept) ? "・好きな仕事（Lv+1）" : ""}`;
 }
 // 担当の札（attr はボタンの data 属性の名前：部署の画面は data-dept、製作部の画面は data-work）
 function deptHeadHTML(dept, attr) {
@@ -57,7 +59,7 @@ function deptPickHTML(dept, attr) {
       detail = `作れる形：${shapes}　きたえる：${forge}　こめる魂：${soulTop ? `${CompanyCore.craftSouls[soulTop].name}まで` : "まだ こめられない"}`;
     }
     const here = job?.role === dept && !job.dungeon;
-    return `<article class="craftPickRow"><div><b>${companyText(p.name)}</b>　${companyText(p.race)} Lv${p.level}<small>${deptStatText(dept, p)}</small><small>${where}・月給${p.wage}魔貨</small></div>
+    return `<article class="craftPickRow"><div><b>${companyText(p.name)}</b>　${companyText(p.race)} Lv${p.level}<small>${deptStatText(dept, p)}</small><small>${where}・月給${p.wage}魔貨・好き：${CompanyCore.likeName(p.likes)}${p.licenses.length ? `・${CompanyCore.LICENSES[p.licenses[0]].name}` : ""}</small></div>
       <div><b>${k.name}</b><small>${detail}</small></div>
       <button ${attr}="assign" data-dept-id="${dept}" data-value="${p.id}" ${here || locked ? "disabled" : ""}>${here ? "担当中" : job ? "ここから移す" : "担当にする"}</button></article>`;
   }).join("");
@@ -71,7 +73,8 @@ function deptPercent(x) { const v = Math.round((x - 1) * 100); return `${v > 0 ?
 function raidChance(d) { return Math.max(0, Math.min(0.8, ((d.threat || 0) - 12) / 110 * (TERRAIN[d.terrain]?.danger || 1))); }
 function deptEffectHTML(dept) {
   const e = CompanyCore.deptEffect(state, dept), head = CompanyCore.deptHead(state, dept);
-  if (!head) return `<p class="hint">${dept === "pr" ? "担当がいなくても、噂を流す・街の人の調査はできます。担当がいると、毎月 噂を広めてくれます。" : "担当がいないので、まだ はたらいていません。"}</p>`;
+  const milka = dept === "finance" ? `<p class="hint secretaryNote">相談役：秘書の${CompanyCore.SECRETARY.name}（${CompanyCore.LICENSES[CompanyCore.SECRETARY.license].name}）。経理部に魔商簿記を持つ魔族を置くと、魂が高く売れる</p>` : "";
+  if (!head) return `<p class="hint">${dept === "pr" ? "担当がいなくても、噂を流す・街の人の調査はできます。担当がいると、毎月 噂を広め、倒しすぎたときは広報で評判を守ってくれます。" : "担当がいないので、まだ はたらいていません。"}</p>${milka}`;
   if (dept === "craft") {
     const k = CompanyCore.craftSkill(head.race);
     return `<ul class="deptFx"><li>作れる形：${k.shapes.map((x) => CompanyCore.craftShapes[x].name).join("・")}</li><li>きたえる：${k.forge.map((x) => CompanyCore.forgeParts[x].name).join("・") || "なし"}</li></ul>`;
@@ -81,6 +84,7 @@ function deptEffectHTML(dept) {
     if (e.visitors !== 1) items.push(`来る冒険者 ${deptPercent(e.visitors)}`);
     if (e.level) items.push(`来る冒険者のLv +${e.level}（いい魂が出やすい）`);
     if (e.rumor !== 1) items.push(`「噂を流す」の効き目 ×${e.rumor}`);
+    items.push(`広報：倒しすぎて人気が下がるとき、下がり方 −${Math.round(e.guard * 100)}%（${Math.round(CompanyCore.GUARD_MAX * 100)}%まで）`);
     return `<ul class="deptFx">${items.map((t) => `<li>${t}</li>`).join("")}</ul>`;
   }
   if (dept === "finance") {
@@ -93,18 +97,33 @@ function deptEffectHTML(dept) {
     if (e.upkeep !== 1) items.push(`ダンジョンの維持費 ${deptPercent(e.upkeep)}`);
     if (e.drops !== 1) items.push(`落とし物 ${deptPercent(e.drops)}`);
     if (e.soul !== 1) items.push(`魂を売るねだん ${deptPercent(e.soul)}`);
-    return `<p class="deptLabel">来月の魂のねだん${e.foresight === "exact" ? "" : "（担当Lv3で数字がわかる）"}</p><div class="deptRates">${rows}</div>${items.length ? `<ul class="deptFx">${items.map((t) => `<li>${t}</li>`).join("")}</ul>` : ""}`;
+    if (e.books) items.push(`${CompanyCore.LICENSES[["", "boki3", "boki2", "boki1"][e.books]].name}のおかげで、魂が${Math.round(CompanyCore.BOOKS_SALE[e.books] * 100)}%高く売れる${e.books >= 3 ? "・維持費−5%" : ""}`);
+    return `<p class="deptLabel">来月の魂のねだん${e.foresight === "exact" ? "" : "（担当Lv3か魔商簿記で数字がわかる）"}</p><div class="deptRates">${rows}</div>${items.length ? `<ul class="deptFx">${items.map((t) => `<li>${t}</li>`).join("")}</ul>` : ""}${milka}`;
   }
   if (dept === "intel") {
     const rows = state.dungeons.filter((d) => d.opened).map((d) => {
       const c = raidChance(d), shown = e.forecast === "exact" ? `${Math.round(c * 100)}%` : c < 0.1 ? "低い" : c < 0.3 ? "ふつう" : "高い";
       return `<span>${companyText(d.name)}：討伐隊 <b class="${c >= 0.3 ? "rateDown" : ""}">${shown}</b>・来る冒険者 Lv${adventurerLevel(d)}</span>`;
     }).join("") || `<span>公開中のダンジョンがありません</span>`;
-    return `<p class="deptLabel">来月の予報${e.forecast === "exact" ? "" : "（担当Lv3で数字がわかる）"}</p><div class="deptRates">${rows}</div><ul class="deptFx"><li>人間の警戒 毎月 ${deptPercent(e.threat)}</li></ul>`;
+    return `<p class="deptLabel">来月の予報${e.forecast === "exact" ? "" : "（担当Lv3で数字がわかる）"}</p><div class="deptRates">${rows}</div><ul class="deptFx"><li>人間の警戒 毎月 ${deptPercent(e.threat)}</li><li>${soulNewsPreview(e)}</li></ul>`;
+  }
+  if (dept === "monster") {
+    const items = [`やられた魔物を、手持ちから ${Math.round(e.refill * 100)}% うめる`];
+    if (e.buy !== 1) items.push(`魔物の仕入れ値 ${deptPercent(e.buy)}`);
+    if (e.power !== 1) items.push(`魔物の強さ ${deptPercent(e.power)}`);
+    if (e.loss !== 1) items.push(`やられる魔物 ${deptPercent(e.loss)}`);
+    if (e.keeper) items.push("魔物管理者の資格で、補充と仕入れがさらによい");
+    return `<ul class="deptFx">${items.map((t) => `<li>${t}</li>`).join("")}</ul><p class="hint">うめるには、倉庫に同じ魔物の手持ちが要ります。</p>`;
   }
   return "";
 }
 
+// 調査部の先読み：来月の魂のニュース（予報が正確なら中身まで、そうでなければ どの魂が動きそうかだけ）
+function soulNewsPreview(e) {
+  const next = CompanyCore.soulNews(state.seed, soulMonth() + 1);
+  if (!next) return "来月の魂のニュース：まだ動きはなさそう";
+  return e.forecast === "exact" ? `来月の魂のニュース：「${next.text}」（${next.up ? "+" : "−"}${Math.round(next.size * 100)}%）` : `来月の魂のニュース：${next.quality}の魂に動きがありそう`;
+}
 // 宣伝部の画面：噂を流す（店ごとに月1回）と、街の人の調査（会社で月1回）
 function surveyVoices(d) {
   const tenth = Math.round(d.awareness / 10), voices = [tenth >= 10 ? `「${companyText(d.name)}？　知らない人はいないよ」` : tenth <= 0 ? `「${companyText(d.name)}？　ほとんど知られてないなあ」` : `「${companyText(d.name)}？　${tenth}割くらいの人が知ってるよ」`];
@@ -144,6 +163,12 @@ function prPageHTML() {
     <div class="prCol"><h3>街の人の調査</h3><button class="primary" data-dept="survey" ${surveyed || locked || state.maka < sv.cost ? "disabled" : ""}>${surveyed ? "今月は調査しました" : `調査する ${sv.cost}魔貨`}</button><div class="prReport">${report}</div></div>
   </div><div class="craftPickFoot"><button data-dept="back">部署にもどる</button></div>`;
 }
+let deptsSel = null; // 部署の画面で えらんでいる部（"general" か 部のid）
+function deptCardHTML(k) {
+  const d = CompanyCore.DEPTS[k];
+  if (!deptOpen(k)) return `<section class="deptCard locked"><h3>${uiIcon(DEPT_ICONS[k])}${d.name}</h3><p class="hint">まだ ありません。会社が育つと、ミルカが作ってくれます。</p></section>`;
+  return `<section class="deptCard"><h3>${uiIcon(DEPT_ICONS[k])}${d.name}</h3><p class="deptLead">${DEPT_LEADS[k]}</p>${deptHeadHTML(k, "data-dept")}<div class="deptBody">${deptEffectHTML(k)}</div>${k === "craft" ? `<button class="primary deptOpen" data-dept="workshop" ${CompanyCore.deptHead(state, "craft") ? "" : "disabled"}>製作部をひらく</button>` : k === "pr" ? `<button class="primary deptOpen" data-dept="page" data-dept-id="pr">宣伝部をひらく（噂・調査）</button>` : ""}</section>`;
+}
 function renderDepts() {
   if (typeof document === "undefined") return;
   const btn = document.getElementById("deptsBtn"); if (btn) btn.hidden = !anyDeptOpen();
@@ -164,12 +189,15 @@ function renderDepts() {
     body.innerHTML = prPageHTML();
   } else {
     document.getElementById("deptsTitle").textContent = "部署";
-    const general = CompanyCore.generalOpen(state);
-    body.innerHTML = `<div class="deptCards${general ? " withGeneral" : ""}">${general ? generalCardHTML() : ""}${CompanyCore.DEPT_IDS.map((k) => {
-      const d = CompanyCore.DEPTS[k];
-      if (!deptOpen(k)) return `<section class="deptCard locked"><h3>${uiIcon(DEPT_ICONS[k])}${d.name}</h3><p class="hint">まだ ありません。会社が育つと、ミルカが作ってくれます。</p></section>`;
-      return `<section class="deptCard"><h3>${uiIcon(DEPT_ICONS[k])}${d.name}</h3><p class="deptLead">${DEPT_LEADS[k]}</p>${deptHeadHTML(k, "data-dept")}<div class="deptBody">${deptEffectHTML(k)}</div>${k === "craft" ? `<button class="primary deptOpen" data-dept="workshop" ${CompanyCore.deptHead(state, "craft") ? "" : "disabled"}>製作部をひらく</button>` : k === "pr" ? `<button class="primary deptOpen" data-dept="page" data-dept-id="pr">宣伝部をひらく（噂・調査）</button>` : ""}</section>`;
-    }).join("")}</div><p class="hint deptWage">部の担当の月給：毎月 ${CompanyCore.deptWage(state)}魔貨</p>`;
+    // 左に部の一覧、右にえらんだ部の札（部がふえても 1つずつ広く見られるように）
+    const general = CompanyCore.generalOpen(state), ids = [...(general ? ["general"] : []), ...CompanyCore.DEPT_IDS];
+    if (!ids.includes(deptsSel) || (deptsSel !== "general" && !deptOpen(deptsSel))) deptsSel = ids.find((k) => k === "general" || deptOpen(k)) || ids[0];
+    const tabs = ids.map((k) => {
+      if (k === "general") return `<button class="deptTab${deptsSel === k ? " active" : ""}" data-dept="sel" data-dept-id="general">${uiIcon("people")}<b>総務部</b><small>${CompanyCore.generalMembers(state).length}/${CompanyCore.GENERAL_SEATS}人</small></button>`;
+      const open = deptOpen(k), head = CompanyCore.deptHead(state, k);
+      return `<button class="deptTab${deptsSel === k ? " active" : ""}${open ? "" : " locked"}" data-dept="sel" data-dept-id="${k}" ${open ? "" : "disabled"}>${uiIcon(DEPT_ICONS[k])}<b>${CompanyCore.DEPTS[k].name}</b><small>${!open ? "まだない" : head ? companyText(head.name) : "担当なし"}</small></button>`;
+    }).join("");
+    body.innerHTML = `<div class="deptLayout"><nav class="deptTabs" aria-label="部の一覧">${tabs}</nav><div class="deptPane">${deptsSel === "general" ? generalCardHTML() : deptCardHTML(deptsSel)}</div></div><p class="hint deptWage">部の担当の月給：毎月 ${CompanyCore.deptWage(state)}魔貨</p>`;
   }
   root.hidden = false;
 }
@@ -178,6 +206,7 @@ function deptsAction(act, dept, value) {
   else if (act === "pick") deptsView.pick = dept;
   else if (act === "unpick") deptsView.pick = null;
   else if (act === "page") deptsView.page = dept;
+  else if (act === "sel") deptsSel = dept;
   else if (act === "back") deptsView.page = null;
   else if (act === "rumor") { addLog(CompanyCore.spreadRumor(state, value, state.turn).message); render(); return; }
   else if (act === "survey") { addLog(CompanyCore.surveyTown(state, state.turn).message); render(); return; }

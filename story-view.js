@@ -267,6 +267,8 @@ const TALKS = [
   { id: "workshop", when: (s) => s.talksSeen.includes("prDept") && s.talksSeen.includes("comfort") && s.dungeons.some((d) => d.opened), get lines() { return storyLines("workshop"); } },
   { id: "tricks", unlock: "tricks", when: (s) => CompanyCore.stepReady(s, "comfort"), get lines() { return storyLines("tricks"); } },
   { id: "financeDept", when: (s) => s.talksSeen.includes("tricks") && s.talksSeen.includes("merchant"), get lines() { return storyLines("financeDept"); } },
+  // 宣伝部のあと、ダンジョンが2つになるか、魔物を20匹置いたら
+  { id: "monsterDept", when: (s) => s.talksSeen.includes("prDept") && (s.dungeons.length >= 2 || s.dungeons.reduce((n, d) => n + Object.values(d.garrison || {}).reduce((a, b) => a + b, 0), 0) >= 20), get lines() { return storyLines("monsterDept"); } },
   { id: "intelDept", when: (s) => s.talksSeen.includes("raid") || (s.talksSeen.includes("financeDept") && s.turn >= 8), get lines() { return storyLines("intelDept"); } },
   // ライバルの魔王候補「ゾルガ」（第2話）：明かりのあと、3か月目から。パーツの案内が先
   { id: "rivalAppear", scene: true, when: (s) => s.talksSeen.includes("candle") && s.turn >= 3 && s.dungeons.some((d) => d.opened), get lines() { return storyLines("rivalAppear"); } },
