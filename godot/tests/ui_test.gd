@@ -123,6 +123,40 @@ func _init() -> void:
 	await process_frame
 	check(at > 0 and game.detail_scroll.scroll_vertical == at, "詳細を描き直してもスクロールはそのまま（%d → %d）" % [at, game.detail_scroll.scroll_vertical])
 
+	# できごと：選択肢を押しても月は進まない。小窓がとじ、もう一度「１か月進める」で進む
+	G.state.selected = null
+	var guard := 0
+	while G.pendingStoryEvent() == null and guard < 12 and not Core.truthy(G.state.outcome):
+		guard += 1
+		game._on_month()
+		if G.state.settlement != null:
+			G.finishSettlement()
+		game.refresh(false)
+		await close_talks(game)
+	if G.pendingStoryEvent() != null:
+		var turn: int = G.state.turn
+		game._on_month()
+		check(G.state.get("eventOpen", false) and G.state.turn == turn, "できごとのある月は、先に小窓が出る")
+		var close_b := find_button(game.modal, "とじる")
+		check(close_b != null, "できごとの小窓は とじられる")
+		if close_b != null:
+			close_b.pressed.emit()
+			check(not G.state.get("eventOpen", false) and G.pendingStoryEvent() != null and G.state.turn == turn, "とじても できごとは残り、月は進まない")
+			game._on_month()
+		var ev: Dictionary = G.pendingStoryEvent()
+		var choice := find_button(game.modal, ev.choices[1])
+		check(choice != null, "選択肢のボタンがある")
+		if choice != null:
+			choice.pressed.emit()
+			if G.pendingStoryEvent() != null:
+				find_button(game.modal, ev.choices[0]).pressed.emit()
+			check(G.pendingStoryEvent() == null and not G.state.get("eventOpen", false), "えらぶと できごとが終わり、小窓がとじる")
+			check(G.state.turn == turn and G.state.settlement == null, "えらんでも月は進まない")
+			game._on_month()
+			check(G.state.turn == turn + 1 or G.state.settlement != null, "もう一度「１か月進める」で月が進む")
+	else:
+		check(false, "できごとが出る月まで進められなかった")
+
 	if failures:
 		printerr("画面のたしかめ：%d件ちがいました（通った %d）" % [failures, passed])
 	else:

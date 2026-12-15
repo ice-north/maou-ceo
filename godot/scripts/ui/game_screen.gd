@@ -819,6 +819,7 @@ func _close_modal() -> void:
 	G.state.resourcesOpen = false
 	G.state.marketOpen = false
 	G.state.reportOpen = false
+	G.state.eventOpen = false
 	refresh(false)
 
 func _modal() -> void:
@@ -853,7 +854,7 @@ func _modal() -> void:
 	else:
 		title = "%sか月目のけっか" % Core.js_str(s.turn - 1)
 	UI.label(p, title, Vector2(20, 14), 22, UI.GOLD)
-	if event == null and s.settlement == null:
+	if s.settlement == null:
 		UI.button(p, "とじる", Rect2(744, 12, 82, 34), _close_modal, 18)
 	var scroll := ScrollContainer.new()
 	scroll.position = Vector2(16, 56)
@@ -869,7 +870,8 @@ func _modal() -> void:
 	if event != null:
 		_text(box, UI.esc(event.text), 17)
 		for i in event.choices.size():
-			_btn(box, event.choices[i], func(): G.resolveStoryEvent(i); G.advanceMonth(); refresh(), 0, 48)
+			# えらんでも月は進めない（JS と同じ。もう一度「１か月進める」を押す）。えらべなかったときは小窓を残す
+			_btn(box, event.choices[i], func(): G.resolveStoryEvent(i); refresh(), 0, 48)
 	elif resources_open:
 		_resources(box)
 	elif market_open:
