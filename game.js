@@ -1226,20 +1226,22 @@ function renderMine(mine) {
 }
 
 function renderBuildPanel() {
-  const maxScale = maxDungeonScale();
+  const first = CompanyCore.firstBuild(state) && !state.build.relocateId, maxScale = first ? CompanyCore.FIRST_BUILD.size : maxDungeonScale();
+  // 最初のダンジョンは「穴を掘る」の小だけ
+  if (first && state.build.type === "dungeon") state.build.kind = CompanyCore.FIRST_BUILD.kind;
   state.build.size = clamp(state.build.size, 1, maxScale);
   // 作り方（穴を掘る・建物を建てる・廃墟を使う）と、大きさ：小・中・大のボタン（研究で大きいものが作れるようになる）
   els.sizeChoices.hidden = state.build.type === "mine";
   const freeRuins = state.map.ruins.filter((r) => !state.dungeons.some((d) => d.ruinId === r.id)).length;
   // ならびは安い順（洞くつ → 廃墟 → 塔）
   const kinds = choiceGroupHTML('id="kindSelect"', "作り方", ["cave", "ruin", "tower"].map((id) => [id, CompanyCore.dungeonKinds[id]]).map(([id, k]) => ({
-    value: id, disabled: id === "ruin" && !freeRuins, html: `<span class="kindArt"><img src="art/${{ cave: "map_cave", tower: "map_tower", ruin: "map_ruin_dungeon" }[id]}.png" alt="" draggable="false"></span><b>${k.verb}</b><small class="kindName">${k.name}</small><small class="kindNote">${id === "ruin" ? (freeRuins ? `内装だけ・残り${freeRuins}` : "空きなし") : k.hint}</small>`,
+    value: id, disabled: first ? id !== CompanyCore.FIRST_BUILD.kind : id === "ruin" && !freeRuins, html: `<span class="kindArt"><img src="art/${{ cave: "map_cave", tower: "map_tower", ruin: "map_ruin_dungeon" }[id]}.png" alt="" draggable="false"></span><b>${k.verb}</b><small class="kindName">${k.name}</small><small class="kindNote">${id === "ruin" ? (freeRuins ? `内装だけ・残り${freeRuins}` : "空きなし") : k.hint}</small>`,
   })), state.build.kind);
   const sizes = state.build.kind === "ruin" ? `<p class="hint">${CompanyCore.dungeonKinds.ruin.hint}。大きさは廃墟ごとに決まっています。</p>` : choiceGroupHTML('id="sizeSelect"', "ダンジョンの大きさ", [1, 2, 3].map((size) => {
     const info = CompanyCore.dungeonSizes[size];
-    return { value: size, disabled: size > maxScale, html: `<span class="sizeArt" style="--cells:${info.cells}"><i></i></span><b>${info.name}</b><small>${info.cells}×${info.cells}マス</small><small class="sizeCost">${size > maxScale ? "研究で解放" : `素材 ${costRange(size, state.build.kind)}`}</small>` };
+    return { value: size, disabled: size > maxScale, html: `<span class="sizeArt" style="--cells:${info.cells}"><i></i></span><b>${info.name}</b><small>${info.cells}×${info.cells}マス</small><small class="sizeCost">${first && size > maxScale ? "2つ目から" : size > maxScale ? "研究で解放" : `素材 ${costRange(size, state.build.kind)}`}</small>` };
   }), state.build.size);
-  els.sizeChoices.innerHTML = `<p class="buildStep"><i>1</i>作り方を選ぶ<small>はじめは「穴を掘る」か「廃墟を使う」がおすすめ</small></p><div class="kindChoices">${kinds}</div>`
+  els.sizeChoices.innerHTML = `<p class="buildStep"><i>1</i>作り方を選ぶ<small>${first ? "最初のダンジョンは「穴を掘る」の小から。2つ目から廃墟・塔・大きいダンジョンも作れる" : "安いのは「穴を掘る」と「廃墟を使う」"}</small></p><div class="kindChoices">${kinds}</div>`
     + `<p class="buildStep"><i>2</i>大きさを選ぶ</p>${sizes}`
     + `<p class="buildStep"><i>3</i>地図で場所を選ぶ<small>建てたあと：中を作る → 魔物と宝 → 公開</small></p>`;
   els.buildTypeDungeon.classList.toggle("active", state.build.type === "dungeon");
@@ -1386,6 +1388,8 @@ function mapPoint(event) {
 }
 
 function buildAt(point) {
+  // 最初のダンジョンは「穴を掘る」の小だけ（画面でえらべなくしてあるが、念のためここでもそろえる）
+  if (state.build.type === "dungeon" && CompanyCore.firstBuild(state)) { state.build.kind = CompanyCore.FIRST_BUILD.kind; state.build.size = CompanyCore.FIRST_BUILD.size; }
   if (!point || !isLand(point)) {
     addLog("海上には建設できません。陸地を選んでください。");
     return;
