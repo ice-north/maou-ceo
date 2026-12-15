@@ -31,7 +31,7 @@ function bookNumber(v) { const n = Math.round(v) || 0; return n < 0 ? `▲${(-n)
 const bookName = (k) => CompanyCore.bookAccounts[k]?.name || k;
 const bookRow = (label, value, cls = "") => `<tr class="${cls}"><th>${label}</th><td>${value === null ? "" : bookNumber(value)}</td></tr>`;
 const bookRows = (lines, keys, sign = 1) => keys.filter((k) => lines[k]).map((k) => bookRow(bookName(k), lines[k] * sign)).join("");
-const PL_ORDER = { sales: ["soulGain", "drops", "mine"], cost: ["monsterUse", "treasureUse"], sga: ["upkeep", "salary", "ad", "train", "hire", "research", "repair", "move", "depreciation"], other: ["fx", "gift", "event", "disposal", "other"] };
+const PL_ORDER = { sales: ["soulGain", "mine"], cost: ["monsterUse", "treasureUse"], sga: ["upkeep", "salary", "ad", "train", "hire", "research", "repair", "move", "depreciation"], other: ["drops", "fx", "gift", "event", "disposal", "other"] };
 
 function plHTML(r) {
   const l = r.pl.lines, p = r.pl;
@@ -41,7 +41,7 @@ function plHTML(r) {
     ${bookRow("売上総利益（あらり）", p.gross, "bookTotal")}
     <tr class="bookHead"><th>Ⅲ　販売費及び一般管理費</th><td></td></tr>${bookRows(l, PL_ORDER.sga, -1)}${bookRow("販売費及び一般管理費　合計", -p.sga, "bookSum")}
     ${bookRow("営業利益", p.operating, "bookTotal")}
-    <tr class="bookHead"><th>Ⅳ　営業外・特別の損益</th><td></td></tr>${bookRows(l, PL_ORDER.other)}${bookRow("営業外・特別の損益　合計", p.other, "bookSum")}
+    <tr class="bookHead"><th>Ⅳ　営業外・特別の損益（本業以外）</th><td></td></tr>${bookRows(l, PL_ORDER.other)}${bookRow("営業外・特別の損益　合計", p.other, "bookSum")}
     ${bookRow("当期純利益", p.net, "bookGrand")}
   </table>
   <p class="bookNote">魂の取り込み（魔王への上納）${bookNumber(r.absorb)}魔貨は、もうけから出したもの（費用ではない）なので、利益のたくわえから引きます。</p>`;
@@ -52,14 +52,14 @@ function bsHTML(r) {
   const head = `<tr class="bookCols"><th></th><td>期首</td><td>期末</td></tr>`;
   return `<div class="bookBS">
     <table class="bookTable"><caption>資産の部（持っているもの）</caption>${head}
-      ${row("現金（魔貨）", "cash")}${row("魂（在庫）", "souls")}${row("素材", "material")}${row("魔物＝器具及び備品（倉庫・配置）", "monsters")}${row("宝箱の中身", "chest")}${row("建物（ダンジョン・工場）", "buildings")}
+      ${row("現金（魔貨）", "cash")}${row("魂（棚卸資産）", "souls")}${row("素材", "material")}${row("魔物在庫（倉庫・配置）", "monsters")}${row("商品（宝箱の中身）", "chest")}${row("建物（ダンジョン・工場）", "buildings")}
       ${row("資産　合計", "assets", "bookGrand")}</table>
     <table class="bookTable"><caption>負債・純資産の部（借り・元手・たくわえ）</caption>${head}
-      ${row("あと払い（魔界銀行）", "debt")}${row("負債　合計", "debt", "bookSum")}
+      ${row("借入金（魔界銀行のあと払い）", "debt")}${row("負債　合計", "debt", "bookSum")}
       ${row("元手（資本金）", "capital")}${row("利益のたくわえ（利益剰余金）", "retained")}${row("純資産　合計", "equity", "bookSum")}
       <tr class="bookGrand"><th>負債・純資産　合計</th><td>${bookNumber(o.debt + o.equity)}</td><td>${bookNumber(c.debt + c.equity)}</td></tr></table>
   </div>
-  <p class="bookNote">左（資産）と右（負債＋純資産）の合計は、いつも同じになります（貸借一致）。</p>`;
+  <p class="bookNote">左（資産）と右（負債＋純資産）の合計は、いつも同じになります（貸借一致）。「棚卸資産」「在庫」「商品」は、売ったり使ったりするために持っている物のこと。長く働く魔物は、動物園の動物と同じく「備品」に振り替える考え方もあります。</p>`;
 }
 
 function cfHTML(r) {
@@ -79,28 +79,28 @@ function bookMonsterName(id) { return (typeof MONSTERS !== "undefined" && MONSTE
 // 仕訳帳：この期の取引を、借方（左）と貸方（右）にまとめて書く
 function journalEntries(r) {
   const l = r.pl.lines, c = r.cf.lines, out = [], add = (debit, credit, v, note) => { const n = Math.round(Math.abs(v)); if (n) out.push({ debit, credit, n, note }); };
-  if (l.soulGain) add("魂（在庫）", "魂の獲得高", l.soulGain, "倒れた冒険者の魂を、いつものねだんで記帳");
-  if (l.drops) add("現金", "落とし物の収入", l.drops, "生きて帰った冒険者の落とし物");
+  if (l.soulGain) add("魂（棚卸資産）", "魂の獲得高", l.soulGain, "倒れた冒険者の魂を、いつものねだんで記帳");
+  if (l.drops) add("現金", "雑収入", l.drops, "生きて帰った冒険者の落とし物（本業以外のもうけ）");
   if (l.mine) add("素材", "素材の産出", l.mine, "工場で掘った素材");
-  if (l.monsterUse) add("魔物の消耗", "備品（魔物）", l.monsterUse, "戦って減った魔物");
-  if (l.treasureUse) add("宝の持ち出し", "宝箱の中身", l.treasureUse, "冒険者が持ち帰った宝");
-  if (l.upkeep) add("維持費・運搬費", r.cf.fin > 0 ? "現金・あと払い" : "現金", l.upkeep, "ダンジョンの維持費と社員の給料");
+  if (l.monsterUse) add("魔物消耗費", "魔物在庫", l.monsterUse, "戦って減った魔物（在庫から費用へ）");
+  if (l.treasureUse) add("宝の持ち出し（売上原価）", "商品（宝箱の中身）", l.treasureUse, "冒険者が持ち帰った宝（お客さんに渡した商品の原価）");
+  if (l.upkeep) add("維持費・運搬費", r.cf.fin > 0 ? "現金・借入金" : "現金", l.upkeep, "ダンジョンの維持費と社員の給料");
   for (const k of ["ad", "train", "hire", "research", "repair", "move"]) if (l[k]) add(bookName(k), k === "repair" ? "素材" : "現金・素材", l[k]);
   if (l.depreciation) add("減価償却費", "建物", l.depreciation, "建物のねうちを毎月少しずつ減らす");
-  if (c.fx) { const gain = l.fx || 0; add("現金", "魂（在庫）", c.fx - gain, "魂を売った（いつものねだんの分）"); if (gain) add(gain > 0 ? "現金" : "魂の売却損", gain > 0 ? "魂の売却益" : "魂（在庫）", gain, "レートがいつもとちがった分"); }
-  // 魔物は「器具及び備品」（動物園の動物と同じ）。種類ごとに「備品（スライム）／現金」と書く
+  if (c.fx) { const gain = l.fx || 0; add("現金", "魂（棚卸資産）", c.fx - gain, "魂を売った（いつものねだんの分）"); if (gain) add(gain > 0 ? "現金" : "為替差損", gain > 0 ? "為替差益" : "魂（棚卸資産）", gain, "レートがいつもとちがった分"); }
+  // 魔物は「魔物在庫」（仕入れた商品と同じ）。種類ごとに「魔物在庫（スライム）／現金」と書く
   const buys = Object.entries(r.buys || {}), named = buys.reduce((n, [, v]) => n + Math.round(v), 0), cash = Math.round(-(c.monsterBuy || 0));
-  for (const [id, v] of buys) add(`備品（${bookMonsterName(id)}）`, "現金", v, "魔物を仕入れた");
-  if (cash - named) add("備品（魔物）", "現金", cash - named, "魔物を仕入れた");
-  if (l.monsterDeal) add(l.monsterDeal > 0 ? "備品（魔物）" : "魔物の仕入れの差額", l.monsterDeal > 0 ? "魔物の仕入れの差額" : "備品（魔物）", l.monsterDeal, "相場や魔物管理部のおかげで、いつものねだんより安く（高く）買えた分");
+  for (const [id, v] of buys) add(`魔物在庫（${bookMonsterName(id)}）`, "現金", v, "魔物を仕入れた");
+  if (cash - named) add("魔物在庫", "現金", cash - named, "魔物を仕入れた");
+  if (l.monsterDeal) add(l.monsterDeal > 0 ? "魔物在庫" : "魔物の仕入れの差額", l.monsterDeal > 0 ? "魔物の仕入れの差額" : "魔物在庫", l.monsterDeal, "相場や魔物管理部のおかげで、いつものねだんより安く（高く）買えた分");
   if (c.materialBuy) add("素材", "現金", c.materialBuy, "素材を買った");
   if (r.invest) add("建物", "素材・現金", r.invest, "建てた・掘った・広げた");
   if (l.gift) add("素材・魔物", "もらい物（受贈益）", l.gift);
   if (l.event) add(l.event > 0 ? "持ち物" : "できごとの損益", l.event > 0 ? "できごとの損益" : "持ち物", l.event);
   if (l.disposal) add(l.disposal > 0 ? "現金・素材" : "建物の除却損", "建物", l.disposal, "建物をこわした");
-  if (r.absorb) add("利益のたくわえ", "魂（在庫）", r.absorb, "魂を取り込んで魔力にした（魔王への上納）");
-  if (r.cf.fin > 0) add("現金", "あと払い", r.cf.fin, "払いきれない分を魔界銀行に借りた");
-  if (r.cf.fin < 0) add("あと払い", "現金", r.cf.fin, "魔界銀行に返した");
+  if (r.absorb) add("利益のたくわえ", "魂（棚卸資産）", r.absorb, "魂を取り込んで魔力にした（魔王への上納）");
+  if (r.cf.fin > 0) add("現金", "借入金", r.cf.fin, "払いきれない分を魔界銀行に借りた（あと払い）");
+  if (r.cf.fin < 0) add("借入金", "現金", r.cf.fin, "魔界銀行に返した");
   return out;
 }
 function journalHTML(r) {

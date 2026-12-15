@@ -112,3 +112,4 @@
    絵は 212×212（2倍の 424×424 で描く）。まわり6pxは枠の外にはみ出す影、ふちから48pxが角と辺、残りの まん中は のばす */
 .nineFrame .storyBox, .nineFrame .talkText, .nineFrame .slotScene .slotMain { background: none; border: 1px solid transparent; border-image: url("art/frame_talk.png") 96 fill / 48px / 6px stretch; box-shadow: 0 14px 36px rgba(0, 0, 0, .62); }
 .nineFrame .slotScene .slotMain:hover { box-shadow: 0 0 26px rgba(120, 170, 255, .22), 0 14px 36px rgba(0, 0, 0, .62); }
+.talkText.narration p { color: #d8cfe4; }

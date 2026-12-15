@@ -752,11 +752,11 @@
   const BOOK_YEAR=12,DEPRECIATION=0.02;
   // 勘定：PLのどこに出るか（sales売上・cost売上原価・sga販売費と管理費・other営業外と特別）と、CFのどこに出るか（op営業・inv投資）
   const bookAccounts={
-    soulGain:{name:"魂の獲得高",pl:"sales",cf:"op"},drops:{name:"落とし物の収入",pl:"sales",cf:"op"},mine:{name:"素材の産出",pl:"sales",cf:"op"},
-    monsterUse:{name:"魔物の消耗",pl:"cost",cf:"op"},treasureUse:{name:"宝の持ち出し",pl:"cost",cf:"op"},
-    upkeep:{name:"維持費・運搬費",pl:"sga",cf:"op"},salary:{name:"給料",pl:"sga",cf:"op"},ad:{name:"宣伝費（噂）",pl:"sga",cf:"op"},train:{name:"育成費",pl:"sga",cf:"op"},hire:{name:"採用費",pl:"sga",cf:"op"},
+    soulGain:{name:"魂の獲得高",pl:"sales",cf:"op"},drops:{name:"雑収入（落とし物）",pl:"other",cf:"op"},mine:{name:"素材の産出",pl:"sales",cf:"op"},
+    monsterUse:{name:"魔物消耗費",pl:"cost",cf:"op"},treasureUse:{name:"宝の持ち出し",pl:"cost",cf:"op"},
+    upkeep:{name:"維持費・運搬費",pl:"sga",cf:"op"},salary:{name:"給料",pl:"sga",cf:"op"},ad:{name:"広告宣伝費（噂）",pl:"sga",cf:"op"},train:{name:"育成費",pl:"sga",cf:"op"},hire:{name:"採用費",pl:"sga",cf:"op"},
     research:{name:"研究費",pl:"sga",cf:"op"},repair:{name:"修繕費",pl:"sga",cf:"op"},move:{name:"移転費",pl:"sga",cf:"op"},depreciation:{name:"減価償却費",pl:"sga",cf:"op"},
-    fx:{name:"魂の売却損益（為替）",pl:"other",cf:"op"},monsterDeal:{name:"魔物の仕入れの差額（相場・値引き）",pl:"other",cf:"op"},gift:{name:"もらい物（受贈益）",pl:"other",cf:"op"},event:{name:"できごとの損益",pl:"other",cf:"op"},disposal:{name:"建物の除却損益",pl:"other",cf:"inv"},other:{name:"その他の損益",pl:"other",cf:"op"},
+    fx:{name:"為替差損益（魂の売却）",pl:"other",cf:"op"},monsterDeal:{name:"魔物の仕入れの差額（相場・値引き）",pl:"other",cf:"op"},gift:{name:"もらい物（受贈益）",pl:"other",cf:"op"},event:{name:"できごとの損益",pl:"other",cf:"op"},disposal:{name:"建物の除却損益",pl:"other",cf:"inv"},other:{name:"その他の損益",pl:"other",cf:"op"},
     monsterBuy:{name:"魔物の仕入",pl:null,cf:"op"},chest:{name:"宝箱への詰めかえ",pl:null,cf:"op"},deploy:{name:"魔物の配置",pl:null,cf:"op"},
     materialBuy:{name:"素材の購入",pl:null,cf:"inv"},capex:{name:"建物への投資",pl:null,cf:"inv"},settle:{name:"月末の精算",pl:null,cf:"op"},absorb:{name:"魂の取り込み（魔王への上納）",pl:null,cf:"op"},
   };
@@ -781,7 +781,7 @@
     if(account==="absorb")b.absorb+=-dEq;else add(b.pl,acc.pl?account:account==="monsterBuy"?"monsterDeal":"other",dEq);
     add(b.cf,account,dCash-dDebt);add(b.cf,"borrow",dDebt);
   }
-  // 魔物は帳簿では「器具及び備品」（動物園の動物と同じ）。仕訳帳に「備品（スライム）／現金」と書けるよう、
+  // 魔物は帳簿では「魔物在庫」（すぐ消耗する棚卸資産）。仕訳帳に「魔物在庫（スライム）／現金」と書けるよう、
   // この期に仕入れた魔物の種類ごとの金額（払った魔貨）を覚えておく。monster：魔物の種類のid（"slime:lv1" の ":lv" より前）
   function bookMonsterBuy(s,key,cash){const b=s.books,id=String(key).split(":lv")[0];if(!b||!(cash>0)||!/^[a-z]{1,20}$/.test(id))return;b.buys[id]=(b.buys[id]||0)+cash;}
   // 1か月ぶん、建物のねうちを減らす（減価償却）

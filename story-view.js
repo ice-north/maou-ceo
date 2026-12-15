@@ -14,7 +14,7 @@ const CAST = {
   slime: { name: SLIME_NAME, side: "right", faces: ["normal", "happy", "surprised"] },
   // ゲームの中で出会う人たち（右側に立つ）
   soul_merchant: { name: "両替商", side: "right", faces: ["normal"], bust: [0.49, 0.2] },
-  bank_officer: { name: "魔界銀行の係員", side: "right", faces: ["normal"], bust: [0.45, 0.075] },
+  bank_officer: { name: "リブラ", side: "right", faces: ["normal"], bust: [0.45, 0.075] },
   hero_captain: { name: "討伐隊長", side: "right", faces: ["normal"], bust: [0.43, 0.06] },
   regular_adventurer: { name: "常連の冒険者", side: "right", faces: ["normal"], bust: [0.45, 0.06] },
   // 正体をかくした声（台本の「？？？：」）。名前の札は「？？？」で、立ち絵は出さない（その側に立っていた人も消える）。
@@ -243,6 +243,31 @@ function rankNoteLines(n) {
   if (!next) return [{ text: `来た冒険者${state.stats.visitors}人のうち、${state.stats.escaped}人が生きて帰り、${state.stats.souls}人の魂があなたの力になった。` }, { text: `魔力${state.lord.power}・配下${CompanyCore.followers(state)}。経営はこのまま続けられます。` }];
   return [{ text: `称号「${rank.name}」になった。${rank.bonus}。` }, { text: `つぎの称号「${next.name}」：魔力${next.power}・配下${next.followers}（いま 魔力${state.lord.power}・配下${CompanyCore.followers(state)}）` }];
 }
+// 売っていない魂の数と、いつものねだんでのねうち（簿記の会話の条件）
+function soulStockCount(s) { return s.soulLots.reduce((n, l) => n + l.count, 0); }
+function soulStockValue(s) { return s.soulLots.reduce((n, l) => n + CompanyCore.soulType(l.id).base * l.count, 0); }
+// ミルカの月のひとこと：その月にあったことから1行（台本の memo* の場面）。月末の結果のいちばん上に出す
+function monthMemoId(s, report) {
+  const list = report || [], sum = (k) => list.reduce((n, d) => n + (d[k] || 0), 0), visitors = sum("visitors"), profit = sum("profit");
+  const hits = [
+    ["memoDefeat", visitors >= 5 && sum("souls") / visitors > 0.55],
+    ["memoInjury", s.people.some((p) => p.injury > 0 && s.dungeons.some((d) => d.bossId === p.id))],
+    ["memoLoss", list.length > 0 && profit < 0],
+    ["memoCash", profit > 0 && soulStockValue(s) > s.maka],
+    ["memoDebt", s.debt > 0],
+    ["memoTreasure", sum("treasureLoss") > 0],
+    ["memoDrops", sum("drops") > 0],
+    ["memoMonsterUse", sum("monsterLoss") > 0],
+  ].filter(([, ok]) => ok).map(([id]) => id);
+  // 大事なこと（倒しすぎ・けが・赤字）は先に。ほかは月ごとに順番に
+  const urgent = hits.filter((id) => ["memoDefeat", "memoInjury", "memoLoss"].includes(id));
+  return urgent[0] || (hits.length ? hits[(s.turn || 0) % hits.length] : "memoQuiet");
+}
+function monthMemoHTML() {
+  if (!state.talksSeen.includes("firstGuests") || typeof STORY === "undefined") return "";
+  const line = STORY[monthMemoId(state, state.monthReport)]?.lines[0];
+  return line ? `<p class="bokiMemo"><b>ミルカの簿記メモ</b>${line.text.replace(/\n/g, "")}</p>` : "";
+}
 const TALKS = [
   ...RANK_TALKS.map((id, i) => ({ id, scene: true, rank: i + 1, settlement: true, sound: "fanfare", when: (s) => s.lord.rank >= i + 1 && s.lord.celebrated < i + 1, after: (s) => { s.lord.celebrated = Math.max(s.lord.celebrated, i + 1); }, get lines() { return [...storyLines(id), ...rankNoteLines(i + 1)]; } })),
   { id: "build", when: (s) => !s.dungeons.length, get lines() { return storyLines("build"); } },
@@ -285,6 +310,19 @@ const TALKS = [
     ["bokiPeople", (s) => s.people.length >= 2],
     ["bokiSoul", (s) => s.tutorial.traded],
     ["bokiAbsorb", (s) => s.lord.power > 0],
+    ["bokiLicense", (s) => s.people.some((p) => p.licenses.length > 0)],
+    ["bokiRuin", (s) => s.dungeons.some((d) => d.kind === "ruin")],
+    ["bokiRaid", (s) => s.talksSeen.includes("raid")],
+    ["bokiInjury", (s) => s.people.some((p) => p.injury > 0 && s.dungeons.some((d) => d.bossId === p.id))],
+    ["bokiControl", (s) => s.talksSeen.includes("financeDept") && !s.depts.finance],
+    ["bokiCraft", (s) => s.crafted.length >= 3],
+    ["bokiCash", (s) => s.turn >= 5 && soulStockValue(s) > s.maka],
+    ["bokiClosing", (s) => s.talksSeen.includes("books")],
+    // 魔界銀行のリブラとミルカのかけ合い（はじめての「あと払い」の案内のあと）
+    ["bankLoan", (s) => s.talksSeen.includes("bank") && soulStockCount(s) > 0],
+    ["bankImpair", (s) => s.talksSeen.includes("bankLoan") && s.turn >= 6 && s.dungeons.some((d) => d.opened && d.last.visitors <= 3)],
+    ["bankMonster", (s) => s.talksSeen.includes("bankLoan") && typeof MONSTERS !== "undefined" && s.research.monsterTypes >= MONSTERS.findIndex((m) => m.id === "zombie") + 1],
+    ["bankRepay", (s) => s.talksSeen.includes("bankLoan") && s.debt > 0 && soulStockCount(s) > 0],
     ["bokiGargoyle", (s) => typeof MONSTERS !== "undefined" && s.research.monsterTypes >= MONSTERS.findIndex((m) => m.id === "gargoyle") + 1],
   ].map(([id, when]) => ({ id, when: (s) => s.talksSeen.includes("firstGuests") && when(s), get lines() { return storyLines(id); } })),
 ];
@@ -338,12 +376,13 @@ function renderTalk() {
     showStage(layer, storyStageHTML(talk.lines, Math.min(talkLine, talk.lines.length - 1), { attr: "data-talk", next: "next", back: "back", done: "skip", doneLabel: "経営をつづける" }, STORY[talk.id]?.title || ""));
     return;
   }
-  const line = talk.lines[Math.min(talkLine, talk.lines.length - 1)], speaker = CAST[line.who];
+  // ナレーションの行（話す人なし）は、立ち絵も名札も出さずに地の文として出す
+  const line = talk.lines[Math.min(talkLine, talk.lines.length - 1)], speaker = CAST[line.who] || { name: "", side: "left", hidden: true, narration: true };
   // 枠はいつも同じ所・同じ大きさ。立ち絵は話す人の側（左右）に、胸から上（バストアップ）を枠なしでセリフ枠の後ろに少し入りこませて出す
   const [fx, ty] = speaker.bust || [0.5, 0.05];
   const art = speaker.hidden ? "" : `<div class="talkBust" style="--fx:${fx};--ty:${ty}">${portraitHTML(line.who, line.face, "talkArt")}</div>`;
   layer.innerHTML = `<div class="talkPanel side-${speaker.side}${talkLine ? "" : " enter"}" data-talk="next"><div class="talkActor left">${speaker.side === "left" ? art : ""}</div>
-    <div class="talkText"><b>${speaker.name}</b><p class="fadeText">${fadeTextHTML(line.text)}</p><div class="talkNav"><button data-talk="skip" class="talkSkip">とじる</button><button data-talk="next" class="talkNext">${talkLine >= talk.lines.length - 1 ? "わかった" : "つぎへ"}</button></div></div><div class="talkActor right">${speaker.side === "right" ? art : ""}</div></div>`;
+    <div class="talkText${speaker.narration ? " narration" : ""}">${speaker.narration ? "" : `<b>${speaker.name}</b>`}<p class="fadeText">${fadeTextHTML(line.text)}</p><div class="talkNav"><button data-talk="skip" class="talkSkip">とじる</button><button data-talk="next" class="talkNext">${talkLine >= talk.lines.length - 1 ? "わかった" : "つぎへ"}</button></div></div><div class="talkActor right">${speaker.side === "right" ? art : ""}</div></div>`;
 }
 
 // 9スライスの会話の枠（art/frame_talk.png）。読めたら html に .nineFrame をつける（なければ story.css の いまの枠）

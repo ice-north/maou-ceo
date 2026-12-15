@@ -499,3 +499,6 @@
 .marketBoard .monsterNews { grid-column: 1 / -1; margin: 0; }
 .monsterNews .soulNewsLine { font-size: 12px; }
 .monsterNews .ahead { opacity: .85; font-style: normal; }
+/* ミルカの簿記メモ（月末の結果のいちばん上） */
+.bokiMemo { margin: 0 0 8px; padding: 6px 10px; font-size: 13px; color: var(--text); background: rgba(90, 64, 16, .28); border-left: 3px solid var(--gold); border-radius: 3px; }
+.bokiMemo b { color: var(--gold-hi); margin-right: 8px; }

@@ -866,14 +866,14 @@ test('the dungeon tester stays off in the game, and its export reads back the sa
   assert.equal(run('JSON.stringify(testerExport())'),out,'読みこめなかったら変えない');
   run('reset();');
 });
-test('monsters are booked as fixtures (器具及び備品) by kind in the journal',()=>{
+test('monsters are booked as stock (魔物在庫) by kind in the journal',()=>{
   run('reset();state.maka=500;');
   assert.equal(run('buyMonsters("slime:lv1",10)'),true);
   const price=run('monsterBuyPrice("slime:lv1")*10');
   assert.equal(run('state.books.buys.slime'),price);
   const j=run('JSON.stringify(journalEntries(interimReport()))');
-  assert.ok(j.includes(`"debit":"備品（スライム）","credit":"現金","n":${price}`),'仕訳帳に 備品（スライム）／現金');
-  assert.ok(fs.readFileSync('books-view.js','utf8').includes('魔物＝器具及び備品'),'貸借対照表の魔物に 器具及び備品 と添える');
+  assert.ok(j.includes(`"debit":"魔物在庫（スライム）","credit":"現金","n":${price}`),'仕訳帳に 魔物在庫（スライム）／現金');
+  assert.ok(fs.readFileSync('books-view.js','utf8').includes('魔物在庫（倉庫・配置）'),'貸借対照表の魔物は 魔物在庫');
   run('reset();');
 });
 test('Milka tells bookkeeping trivia in many places, after the first episode',()=>{
@@ -907,6 +907,28 @@ test('monster buy prices follow the monthly market, and the difference is booked
   run('state.research.monsterTypes=3;');for(let mo=5;mo<30;mo++){const id=run(`CompanyCore.monsterNews(state.seed,${mo},3)?.id`);assert.ok(['slime','rat','bat'].includes(id),'ニュースは買える魔物から');}
   run('state.turn=12;');const nh=run('monsterNewsHTML()');assert.ok(nh.includes('魔物のニュース')&&!nh.includes('{m}')&&!nh.includes('魔物管理部の見通し'),'ニュースは名前入り。担当がいないと来月のニュースは出ない');
   run('state.depts.monster=state.people[0].id;');assert.ok(run('monsterNewsHTML()').includes('魔物管理部の見通し'),'担当がいると来月のニュース');run('state.depts.monster=null;');
+  run('reset();');
+});
+test('bookkeeping words follow the boki notes: stock, other income, bank talks and the monthly memo',()=>{
+  assert.equal(run('CompanyCore.bookAccounts.drops.pl'),'other','落とし物は本業以外の雑収入');
+  assert.equal(run('CompanyCore.bookAccounts.drops.name'),'雑収入（落とし物）');assert.equal(run('CompanyCore.bookAccounts.monsterUse.name'),'魔物消耗費');
+  assert.equal(run('CAST.bank_officer.name'),'リブラ','銀行の係員はヴェルとまぎれない名前');
+  const ids=['bokiLicense','bokiRuin','bokiRaid','bokiInjury','bokiControl','bokiCraft','bokiCash','bokiClosing','bankLoan','bankImpair','bankMonster','bankRepay'];
+  assert.ok(run(`${JSON.stringify(ids)}.every(id=>TALKS.some(t=>t.id===id)&&STORY[id].lines.length>=3)`),'簿記ネタの会話がそろう');
+  assert.ok(run(`['bankLoan','bankImpair','bankMonster','bankRepay'].every(id=>STORY[id].lines.some(l=>l.who==='bank_officer')&&STORY[id].lines.some(l=>l.who==='secretary'))`),'リブラとミルカのかけ合い');
+  assert.ok(run(`STORY.bokiMonster.lines.some(l=>l.text.includes('魔物在庫'))&&STORY.bokiMonster.lines.some(l=>l.who==='slime')`),'魔物は在庫、ポヨンは社員');
+  assert.equal(run('TALKS.length<=60'),true,'見た会話は60まで覚えられる');
+  const memo=['memoMonsterUse','memoDrops','memoTreasure','memoCash','memoLoss','memoDefeat','memoInjury','memoDebt','memoQuiet'];
+  assert.ok(run(`${JSON.stringify(memo)}.every(id=>STORY[id]&&STORY[id].lines.length===1&&STORY[id].lines[0].who==='secretary')`),'月のひとことは1行');
+  run('reset();');
+  assert.equal(run('monthMemoId(state,[])'),'memoQuiet');
+  assert.equal(run('monthMemoId(state,[{visitors:10,souls:8,profit:5}])'),'memoDefeat','倒しすぎは先に言う');
+  assert.equal(run('monthMemoId(state,[{visitors:10,souls:1,profit:-3}])'),'memoLoss');
+  assert.ok(run(`['memoDrops','memoMonsterUse'].includes(monthMemoId(state,[{visitors:10,souls:2,profit:5,drops:3,monsterLoss:2}]))`));
+  assert.equal(run('monthMemoHTML()'),'','第1話の前は出ない');
+  run(`state.talksSeen.push('firstGuests');state.monthReport=[{visitors:10,souls:8,profit:5}];`);assert.ok(run('monthMemoHTML()').includes('引当金'));
+  assert.ok(run(`TALKS.filter(t=>!t.scene).every(t=>t.lines.every(l=>l.who===undefined||CAST[l.who]))`),'地図の下の会話は話す人かナレーション');
+  assert.ok(/CAST\[line\.who\] \|\| \{[^}]*narration: true/.test(fs.readFileSync('story-view.js','utf8')),'ナレーションの行で地図の下の会話がこわれない');
   run('reset();');
 });
 test('staff photos use each race face picture, and fall back to the pixel boss',()=>{
