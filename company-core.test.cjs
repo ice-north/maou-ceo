@@ -106,6 +106,8 @@ test('few adventurers dare the boss; a strong one can beat it and no one fights 
 test('three ways to make a dungeon: caves are cheapest, ruins in between and pre-dug, towers dearest and lit inside',()=>{
   for(const t of Object.keys(core.terrainFactors||{plains:1,forest:1,mountain:1,swamp:1,coast:1}))assert.ok(core.constructionCost(t,1,'cave')<core.constructionCost(t,1,'ruin')&&core.constructionCost(t,1,'ruin')<core.constructionCost(t,1,'tower'),t);
   const s=base(),d=add(s);d.rooms=core.defaultRooms();const caveDark=core.roomStats(d).dark;d.kind='tower';assert.ok(caveDark>0);assert.equal(core.roomStats(d).dark,0,'a tower is lit everywhere');assert.ok(core.roomRating(d).score>core.roomRating({...d,kind:'cave'}).score);
+  // 廃墟の形：巣は1つ（2つだと魔物が分かれて弱い）、わきの小部屋は宝箱、行き止まりにはかざり
+  {const g=core.ruinRooms(),n=k=>g.filter(v=>v===k).length;assert.equal(n('lair'),1);assert.equal(n('treasure'),3);assert.equal(n('decor'),2);assert.ok(n('torch')>=6);}
   d.kind='ruin';d.ruinId='ruin-1';d.rooms=core.ruinRooms();assert.equal(core.valid(s),true);assert.equal(core.roomStats(d).ok,true);assert.equal(core.relocationQuote(d,'plains'),null);assert.equal(core.relocate(s,d.id,{x:10,y:10,terrain:'plains',reachable:true,blocked:false}).ok,false);
   assert.equal(core.expansionQuote(d,2,3),null,'a ruin cannot grow');
   d.ruinId=null;assert.equal(core.valid(s),false,'a ruin dungeon names its ruin');d.kind='cave';d.ruinId='ruin-1';assert.equal(core.valid(s),false);d.ruinId=null;d.kind='castle';assert.equal(core.valid(s),false);d.kind='cave';assert.equal(core.valid(s),true);});

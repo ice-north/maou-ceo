@@ -508,7 +508,10 @@
     fill(8,9,11,9,"path");fill(12,8,14,10,"path");g[at(12,8)]="torch";g[at(14,9)]="boss";return g;}
   // 廃墟の中：昔のダンジョンの形が残っている（おてほんに、くずれた行き止まりの通路と小部屋がつく）
   function ruinRooms(){const g=defaultRooms(),fill=(x0,y0,x1,y1,v)=>{for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)g[at(x,y)]=v;};
-    fill(1,2,1,8,"path");fill(1,2,4,2,"path");fill(16,4,18,6,"path");fill(14,5,15,5,"path");g[at(17,5)]="lair";fill(14,13,16,13,"path");fill(16,14,16,16,"path");return g;}
+    fill(1,2,1,8,"path");fill(1,2,4,2,"path");fill(16,4,18,6,"path");fill(14,5,15,5,"path");fill(14,13,16,13,"path");fill(16,14,16,16,"path");
+    // わきの小部屋は宝箱（見つけてうれしい場所）。巣は1つだけ（2つにすると魔物が半分ずつに分かれて弱くなる）。
+    // 行き止まりの奥には かざり（探検ずきが がっかりしない）、長い通路には たいまつ（暗くて細い道のストレスをへらす）
+    g[at(17,5)]="treasure";g[at(4,2)]="decor";g[at(16,16)]="decor";for(const [x,y] of [[1,5],[10,5],[10,13]])g[at(x,y)]="torch";return g;}
   function layoutCost(g){return g.reduce((n,v)=>n+(v?roomParts[v].cost:0),0);}
   function roomsOf(d){return d.rooms;}
   // 使える広さの外は掘れない（保存データも外に何もないこと）
