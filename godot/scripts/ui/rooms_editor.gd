@@ -10,6 +10,8 @@ const G = preload("res://scripts/core/game_core.gd")
 const Core = preload("res://scripts/core/company_core.gd")
 const Sim = preload("res://scripts/dungeon_sim.gd")
 const GridView = preload("res://scripts/grid_view.gd")
+const PatrolCore = preload("res://scripts/patrol_core.gd")
+const PatrolView = preload("res://scripts/ui/patrol_view.gd")
 
 const TRIAL_WALKERS := 10
 const TOOL_GROUPS := [["掘る", ["path", "entrance", ""]], ["置く", ["treasure", "boss", "torch"]], ["魔物", ["lair", "guard", "tunnel"]],
@@ -17,6 +19,9 @@ const TOOL_GROUPS := [["掘る", ["path", "entrance", ""]], ["置く", ["treasur
 const GRID_BOX := Vector2(632, 632)
 
 var dungeon_id := ""
+var board: Control
+var fit_cell := 16
+const ZOOMS := [16, 24, 32, 48]
 var tool := "path"
 var grid: Control
 var left: Panel
@@ -31,6 +36,10 @@ var forecast := {}
 var before = null  # ひとつ前の形の予想（くらべる用）
 var issues: Array = []
 var issues_stale := false
+var pending_issues: Array = []
+var tried := false  # ためしに営業を最後まで見た（課題の札がある）
+var pdca_labels: Array = []
+const PDCA := ["つくる", "ためす", "みつける", "なおす"]
 var base_text := ""
 var lens := ""  # "" / "comfort" / "flow"
 var flow_btn: Button
@@ -59,13 +68,23 @@ func _ready() -> void:
 	grid.rows = area.rows
 	grid.kind = dn.kind
 	grid.rocks = dn.rocks
-	grid.position = Vector2(16 + (GRID_BOX.x - cell * area.cols) / 2.0, 40 + (GRID_BOX.y - cell * area.rows) / 2.0)
-	grid.size = Vector2(cell * area.cols, cell * area.rows)
-	mid.add_child(grid)
+	# 方眼紙は窓（board）の中。拡大するとはみ出した分は窓で切る
+	board = Control.new()
+	board.position = Vector2(16, 40)
+	board.size = GRID_BOX
+	board.clip_contents = true
+	mid.add_child(board)
+	fit_cell = cell
+	board.add_child(grid)
+	_set_cell(cell)
+	grid.zoom_request.connect(func(step: int, at: Vector2): _zoom(step, at))
+	grid.pan_request.connect(func(rel: Vector2): _pan(rel))
 	grid.stroke_started.connect(_stroke_start)
 	grid.paint_cell.connect(_paint)
 	grid.painted.connect(_stroke_end)
 	grid.hovered.connect(_hover)
+	grid.trial_done.connect(_trial_done)
+	grid.trial_log.connect(func(t: String): hint.text = t + "　（方眼紙を押すと終わります）")
 	hint = UI.label(mid, "", Vector2(16, 678), 14, UI.MUTED)
 	hint.size = Vector2(632, 22)
 	hint.clip_text = true
@@ -74,14 +93,22 @@ func _ready() -> void:
 	legend.scroll_active = false
 	legend.visible = false
 	# 色分け：人の流れ・いごこち（どちらか1つ）
-	flow_btn = UI.button(mid, "人の流れ", Rect2(436, 6, 104, 30), _toggle_lens.bind("flow"), 14)
-	comfort_btn = UI.button(mid, "いごこち", Rect2(546, 6, 104, 30), _toggle_lens.bind("comfort"), 14)
+	UI.button(mid, "+", Rect2(354, 6, 34, 30), func(): _zoom(1), 16).tooltip_text = "大きく（ホイールでも）"
+	UI.button(mid, "−", Rect2(392, 6, 34, 30), func(): _zoom(-1), 16).tooltip_text = "小さく"
+	UI.button(mid, "全体", Rect2(430, 6, 52, 30), func(): _set_cell(fit_cell), 14).tooltip_text = "全体を見る（まん中ボタンのドラッグでうごかす）"
+	flow_btn = UI.button(mid, "人の流れ", Rect2(488, 6, 82, 30), _toggle_lens.bind("flow"), 14)
+	comfort_btn = UI.button(mid, "いごこち", Rect2(574, 6, 76, 30), _toggle_lens.bind("comfort"), 14)
 	flow_btn.toggle_mode = true
 	comfort_btn.toggle_mode = true
 	var right := UI.panel(self, Rect2(924, 8, 348, 704))
 	UI.button(right, "とじる", Rect2(240, 10, 94, 36), func(): closed.emit(), 16)
-	UI.label(right, "予想とためしに営業", Vector2(14, 16), 17, UI.GOLD)
-	trial_btn = UI.primary(UI.button(right, "ためしに営業（%d人）" % TRIAL_WALKERS, Rect2(14, 56, 320, 46), _trial, 17))
+	# すすめ方：つくる→ためす→みつける→なおす
+	for i in PDCA.size():
+		var l := UI.label(right, PDCA[i], Vector2(10 + i * 56, 18), 13, UI.MUTED)
+		l.size = Vector2(56, 24)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		pdca_labels.append(l)
+	trial_btn = UI.primary(UI.button(right, "ためしに営業（%d人）" % TRIAL_WALKERS, Rect2(14, 56, 320, 46), _trial_button, 17))
 	undo_btn = UI.button(right, "元にもどす（Ctrl+Z）", Rect2(14, 108, 320, 36), _undo, 15)
 	info = UI.rich(right, Rect2(14, 152, 320, 540), 14)
 	info.meta_clicked.connect(_issue_clicked)
@@ -230,9 +257,69 @@ func _undo() -> void:
 	hint.text = r.message
 	_after_change()
 
+# 拡大・縮小（step：+1 大きく、-1 小さく。at は方眼紙の上の点で、そこが動かないように）
+func _zoom(step: int, at = null) -> void:
+	var levels: Array = [fit_cell] + ZOOMS.filter(func(z): return z > fit_cell)
+	var k := levels.find(grid.CELL)
+	if k < 0:
+		k = 0
+	k = clampi(k + step, 0, levels.size() - 1)
+	var anchor: Vector2 = at if at != null else (board.size / 2 - grid.position)
+	var cell_pt := anchor / float(grid.CELL)
+	_set_cell(levels[k], cell_pt, anchor + grid.position)
+
+func _set_cell(c: int, cell_pt = null, screen = null) -> void:
+	grid.CELL = c
+	grid.size = Vector2(c * grid.cols, c * grid.rows)
+	grid.custom_minimum_size = grid.size
+	if cell_pt == null:
+		grid.position = (board.size - grid.size) / 2.0
+	else:
+		grid.position = screen - cell_pt * c
+	_pan(Vector2.ZERO)
+	grid.queue_redraw()
+
+func _pan(rel: Vector2) -> void:
+	var p := grid.position + rel
+	for ax in 2:
+		if grid.size[ax] <= board.size[ax]:
+			p[ax] = (board.size[ax] - grid.size[ax]) / 2.0
+		else:
+			p[ax] = clampf(p[ax], board.size[ax] - grid.size[ax], 0)
+	grid.position = p
+
+# 矢印キーでマスをえらび、Enter（またはスペース）で置く
+func _key_cursor(k: InputEventKey) -> bool:
+	var dirs := {KEY_LEFT: Vector2i(-1, 0), KEY_RIGHT: Vector2i(1, 0), KEY_UP: Vector2i(0, -1), KEY_DOWN: Vector2i(0, 1)}
+	if dirs.has(k.keycode):
+		var c: int = grid.cursor
+		if c < 0:
+			var e: int = d().rooms.find("entrance")
+			c = e if e >= 0 else 0
+		else:
+			var x := clampi(c % Core.GRID_W + dirs[k.keycode].x, 0, grid.cols - 1)
+			var y := clampi(c / Core.GRID_W + dirs[k.keycode].y, 0, grid.rows - 1)
+			c = y * Core.GRID_W + x
+		grid.cursor = c
+		_hover(c)
+		grid.queue_redraw()
+		return true
+	if (k.keycode == KEY_ENTER or k.keycode == KEY_KP_ENTER or k.keycode == KEY_SPACE) and grid.cursor >= 0:
+		_stroke_start()
+		grid.changed = false
+		_paint(grid.cursor, false)
+		if grid.changed:
+			_stroke_end()
+		else:
+			stroke = null
+		return true
+	return false
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
-	if k != null and k.pressed and k.keycode == KEY_Z and k.ctrl_pressed:
+	if k != null and k.pressed and _key_cursor(k):
+		get_viewport().set_input_as_handled()
+	elif k != null and k.pressed and k.keycode == KEY_Z and k.ctrl_pressed:
 		_undo()
 	elif k != null and k.pressed and k.keycode == KEY_ESCAPE:
 		closed.emit()
@@ -270,11 +357,13 @@ func _refresh() -> void:
 	title.text = "%sの中を作る（%s・%s）" % [dn.name, Core.dungeonKinds[dn.kind].name, Core.dungeonSizes[Core.js_str(dn.size)].name]
 	undo_btn.disabled = history.is_empty()
 	var stats := Core.roomStats(dn)
-	trial_btn.disabled = not stats.ok
+	trial_btn.disabled = not stats.ok or G.totalGarrison(dn) <= 0 or grid.trial_time >= 0
+	_sync_pdca()
 	if not stats.ok:
 		base_text = "[color=#f3dca0][b]まだ営業できません[/b][/color]\n%s\n" % stats.problem
-		info.text = base_text + _issues_text()
+		info.text = _issues_text() + base_text
 		return
+	var ready: bool = G.totalGarrison(dn) > 0
 	var f := G.forecastBattle(dn)
 	forecast.result = f.sim
 	if lens == "flow" and f.sim.adventurers.size():
@@ -292,22 +381,37 @@ func _refresh() -> void:
 	if before != null:
 		text += "\n[color=#f3dca0][b]さっきの形とくらべると[/b][/color]\n"
 		text += _cmp("満足度", m.score - before.score, true) + _cmp("形の評価", rating.score - before.stars, true) + _cmp("倒れる人", f.sim.counts.defeated - before.defeated, false) + _cmp("ストレスで帰る人", f.sim.counts.stressed - before.stressed, false)
-	text += "\n[color=#f3dca0][b]形の評価[/b][/color]　%s（%s点）\n" % ["★".repeat(rating.stars) + "☆".repeat(5 - rating.stars), Core.js_str(rating.score)]
-	for tip in rating.tips.slice(0, 3):
-		text += "・%s\n" % UI.esc(tip)
-	text += "[color=#f3dca0][b]むずかしさ[/b][/color]　%s点（%s）\n" % [Core.js_str(danger.score), danger.label]
+	text += "\n[color=#f3dca0][b]形の評価[/b][/color]　%s（%s点・来る人×%.2f）\n" % ["★".repeat(rating.stars) + "☆".repeat(5 - rating.stars), Core.js_str(rating.score), float(rating.visitorFactor)]
+	for part in rating.parts:
+		text += _meter(part.label, part.points, part.max)
+	var tips: Array = rating.tips.filter(func(t): return not _locked_words(t))
+	text += ("[color=#c8b8a0]%s。[/color]\n" % UI.esc("。".join(tips.slice(0, 2)))) if tips.size() else "[color=#7fd38a]すばらしい形！[/color]\n"
+	# むずかしさ：やさしい＝人がたくさん来て満足しやすい。むずかしい＝強い冒険者が来て、いい魂がとれやすい
+	text += "\n[color=#f3dca0][b]むずかしさ[/b][/color]　[b]%s[/b]（%s点）\n" % [danger.label, Core.js_str(danger.score)]
+	for part in danger.parts:
+		text += _meter(part.label, part.points, part.max)
+	var next_step = null
+	for v in Core.DANGER_STEPS:
+		if v > danger.score:
+			next_step = v
+			break
+	var effect := "強い冒険者がLv+%sで来て、銀・金・虹の魂がとれやすい。こわがって来る人は×%.2f。" % [Core.js_str(danger.levelBonus), float(danger.visitorFactor)] if Core.truthy(danger.levelBonus) else ("%s点でむずかしくなり、強い冒険者（Lv+1）が来るようになる。" % Core.js_str(next_step - danger.score) if next_step != null else "")
+	text += "[color=#c8b8a0]%sやさしくするとお客さんが満足しやすく、むずかしくすると強い冒険者を狩れる。[/color]\n" % effect
+	if ready:
+		text += _types_text(f.sim)
+	text += _comfort_text(dn, stats)
 	base_text = text
-	info.text = base_text + _issues_text()
+	info.text = _issues_text() + base_text
 
 # ためしに営業で見つかった課題。押すとそのマスに印をつけ、直すのに向いたパーツを持つ
 func _issues_text() -> String:
 	if issues.is_empty():
 		return ""
-	var text := "\n[color=#f3dca0][b]ためしに営業で見つかった課題[/b][/color]%s\n" % ("（前の結果。もう一度ためそう）" if issues_stale else "（押すとその場所へ）")
+	var text := "[color=#f3dca0][b]見つかった課題[/b][/color]%s\n" % ("（形を変えたので、前の結果です）" if issues_stale else "（押すとその場所へ）")
 	for i in issues.size():
 		var info2 := _issue_info(issues[i])
 		text += "[url=%d][color=#%s]%d.[/color] %s[/url]\n[color=#c8b8a0]　%s[/color]\n" % [i, GridView.ISSUE_COLORS.get(issues[i].kind, Color.WHITE).to_html(false), i + 1, UI.esc(info2.title), UI.esc(info2.hint)]
-	return text
+	return text + "\n"
 
 func _issue_clicked(meta) -> void:
 	var k := int(str(meta))
@@ -315,11 +419,56 @@ func _issue_clicked(meta) -> void:
 		return
 	var it: Dictionary = issues[k]
 	grid.focus = int(it.cell)
+	grid.position = board.size / 2 - grid.center(int(it.cell))  # 拡大しているときは、そのマスをまん中に
+	_pan(Vector2.ZERO)
 	var info2 := _issue_info(it)
 	if info2.tool != null:
 		_pick(info2.tool)
 	hint.text = info2.hint
 	grid.queue_redraw()
+
+static func _meter(label: String, points, mx) -> String:
+	var n := int(round(10.0 * float(points) / maxf(1, float(mx))))
+	return "%s　[color=#e0b84a]%s[/color][color=#4a3a52]%s[/color]　%s/%s\n" % [label, "■".repeat(n), "■".repeat(10 - n), Core.js_str(points), Core.js_str(mx)]
+
+# まだ使えないパーツの名前が入った言葉は出さない（roomsLockedWords）
+func _locked_words(text: String) -> bool:
+	for id in Core.roomParts:
+		if not Core.partUnlocked(G.state, id) and text.contains(Core.roomParts[id].name):
+			return true
+	return false
+
+# お客さんの好み：タイプごとに満足して帰った割合（roomsTypesHTML）
+func _types_text(sim: Dictionary) -> String:
+	var theme: Dictionary = Core.monthTheme(G.state)
+	var text := "\n[color=#f3dca0][b]お客さんの好み[/b][/color]（満足して帰った割合）\n"
+	for t in Sim.TYPE_IDS:
+		var c: Dictionary = sim.byType[t]
+		var total := 0
+		for k in Sim.OUTCOMES:
+			total += int(c[k])
+		var pct := int(Sim.js_round(float(c.satisfied) / total * 100)) if total else 0
+		var n := int(round(pct / 10.0))
+		text += "%s%s　[color=#7fd38a]%s[/color][color=#4a3a52]%s[/color]　%s\n" % ["★" if theme.id == t else "", Sim.TYPES[t].name, "■".repeat(n), "■".repeat(10 - n), "%d%%" % pct if total else "―"]
+	text += "[color=#c8b8a0]%s[/color]\n" % ("今月のお題「%s」：%s。" % [theme.name, theme.hint] if Core.truthy(theme.get("mix")) else "宝さがし＝宝箱と中身、腕だめし＝魔物の巣、探検ずき＝広い道とバイパス（行き止まりが大きらい）が好き。")
+	return text
+
+# 住みごこちチェック（roomsComfortHTML）
+func _comfort_text(dn: Dictionary, stats: Dictionary) -> String:
+	var fc: Dictionary = Core.roomComfort(dn).factors
+	var rows := [
+		[float(fc.wide) / fc.thin >= 0.3 if fc.thin else false, "広い通路（2マス幅）", "%s/%sマス" % [Core.js_str(fc.wide), Core.js_str(fc.thin)] if fc.thin else "―"],
+		[not fc.cramped, "せまい所", "%sマス" % Core.js_str(fc.cramped)],
+		[fc.corners <= 4, "死角（細道のまがり角）", "%sマス" % Core.js_str(fc.corners)],
+		[stats.dark <= stats.cells * 0.3, "くらいマス", "%sマス" % Core.js_str(stats.dark)],
+		[fc.noisy <= 6, "うるさい所（魔物の近く）", "%sマス" % Core.js_str(fc.noisy)],
+		[fc.calm > 0, "やすらぐ所（泉・かざりの近く）", "%sマス" % Core.js_str(fc.calm)],
+		[stats.benches + stats.decors + stats.signs > 0, "休けい所・かざり・道しるべ", "%s・%s・%s" % [Core.js_str(stats.benches), Core.js_str(stats.decors), Core.js_str(stats.signs)]],
+	]
+	var text := "\n[color=#f3dca0][b]住みごこちチェック[/b][/color]\n"
+	for r in rows:
+		text += "%s %s　%s\n" % ["[color=#7fd38a]○[/color]" if r[0] else "[color=#f0a060]△[/color]", r[1], r[2]]
+	return text + "[color=#c8b8a0]△の所を直すと、ストレスで帰る人がへります。「いごこち」で方眼紙の色を見よう。[/color]\n"
 
 static func _cmp(name: String, diff, up_good: bool) -> String:
 	if diff == 0:
@@ -327,25 +476,61 @@ static func _cmp(name: String, diff, up_good: bool) -> String:
 	var good: bool = (diff > 0) == up_good
 	return "%s　[color=%s]%s%s[/color]\n" % [name, "#7fd38a" if good else "#ef7a6a", "▲" if diff > 0 else "▼", Core.js_str(absf(diff))]
 
+func _trial_button() -> void:
+	if grid.trial_time >= 0:
+		grid.stop_trial(true)
+	else:
+		_trial()
+
+func _sync_pdca() -> void:
+	var stage := 1 if grid.trial_time >= 0 else (3 if issues_stale else 2) if tried else 0
+	for i in pdca_labels.size():
+		var l: Label = pdca_labels[i]
+		l.add_theme_color_override("font_color", UI.GOLD if i == stage else Color("#8fbf8a") if i < stage else UI.MUTED)
+		l.text = PDCA[i]
+		l.add_theme_color_override("font_outline_color", Color("#6a4a10"))
+		l.add_theme_constant_override("outline_size", 4 if i == stage else 0)
+	if grid.trial_time >= 0:
+		trial_btn.text = "結果を見る"
+		trial_btn.disabled = false
+	else:
+		trial_btn.text = "もう一度ためす" if tried else "ためしに営業（%d人）" % TRIAL_WALKERS
+
 func _trial() -> void:
-	if not forecast.has("result"):
+	if not forecast.has("result") or forecast.result.adventurers.is_empty():
 		return
-	# 帰り方の割合を保った10人。記録の形（[マス, できごと, 体力%, ストレス%]）を方眼紙の歩く形に直す
-	var list: Array = []
-	for w in Sim.sample(forecast.result, TRIAL_WALKERS):
-		var steps: Array = []
-		for st in w.steps:
-			steps.append({"cell": int(st[0]), "event": st[1], "hp": st[2]})
-		list.append({"type": w.type, "hpMax": 100.0, "outcome": w.outcome, "steps": steps, "back": w.back})
-	grid.start_trial(list)
-	issues = Sim.issues(forecast.result, d().rooms)
+	# 予想の40人から、帰り方の割合を保った10人を、巡回観察と同じ再生（PatrolCore.plan）で歩かせる
+	var dn := d()
+	var sim: Dictionary = forecast.result
+	var walk := Sim.sample(sim, TRIAL_WALKERS)
+	var counts: Dictionary = sim.counts
+	var report := {"visitors": sim.visitors, "souls": counts.defeated, "escaped": sim.visitors - counts.defeated, "monsterLoss": mini(int(G.totalGarrison(dn)), int(Sim.js_round(sim.wins * 0.25)))}
+	report.merge(G.outcomeCounts(counts))
+	var plan := PatrolCore.plan(G.patrolInput(dn, report, walk))
+	pending_issues = Sim.issues(sim, dn.rooms)
+	issues = []
+	grid.issues = []
+	grid.focus = -1
+	info.text = base_text
+	grid.start_trial(plan, PatrolView.patrol_events(plan))
+	legend.visible = false
+	hint.visible = true
+	_sync_pdca()
+	G.state.tutorial.rooms = true
+
+# 最後まで見た（または方眼紙を押した）ら、課題の札を立てる
+func _trial_done() -> void:
+	tried = true
+	issues = pending_issues
 	issues_stale = false
 	grid.issues = issues
 	grid.issues_stale = false
-	grid.focus = -1
-	info.text = base_text + (_issues_text() if issues.size() else "\n[color=#f3dca0][b]ためしに営業で見つかった課題[/b][/color]\n大きな課題はありません。\n")
-	hint.text = "方眼紙を押すと終わります"
-	G.state.tutorial.rooms = true
+	info.text = (_issues_text() if issues.size() else "[color=#f3dca0][b]ためしに営業で見つかった課題[/b][/color]\n[color=#7fd38a]大きな課題はありません！[/color]\n\n") + base_text
+	info.scroll_to_line(0)
+	_sync_lens()
+	_sync_pdca()
+	hint.text = "見つかった課題に番号の札を立てました。右の課題を押すと、その場所へ飛びます。" if issues.size() else "大きな課題はありません。"
+	grid.queue_redraw()
 
 # rooms-view.js の issueText：まだ使えないパーツはすすめない（使えるものの中から、いちばん向いたものを持つ）
 func _open(id) -> bool:

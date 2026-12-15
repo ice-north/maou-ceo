@@ -10,6 +10,7 @@ const Core = preload("res://scripts/core/company_core.gd")
 var wisps: Array = []
 var t := 0.0
 var layer: Control
+var leaving := false
 
 func _ready() -> void:
 	var bg := TextureRect.new()
@@ -55,10 +56,21 @@ func _show_title() -> void:
 	layer.add_child(logo)
 	if logo.texture == null:
 		UI.label(layer, "魔王CEOのダンジョンカンパニー", Vector2(300, 240), 48, UI.GOLD)
-	var b := UI.button(layer, "はじめる", Rect2(540, 540, 200, 56), _show_slots, 24)
+	var b := UI.button(layer, "はじめる", Rect2(540, 540, 200, 56), leave, 24)
 	b.add_theme_stylebox_override("normal", UI.box(Color(0.1, 0.06, 0.14, 0.6), UI.LINE, 1, 4))
 	b.add_theme_stylebox_override("hover", UI.box(Color(0.25, 0.16, 0.3, 0.8), UI.GOLD, 2, 4))
 	b.grab_focus()
+
+# 「はじめる」：コウモリの大群が画面をうめて黒くなり、セーブえらびへ（二度押しは止める）
+func leave() -> void:
+	if leaving:
+		return
+	leaving = true
+	var veil: Control = preload("res://scripts/ui/title_bats.gd").new()
+	veil.done.connect(func() -> void:
+		leaving = false
+		_show_slots())
+	add_child(veil)
 
 func _show_slots() -> void:
 	UI.clear(layer)

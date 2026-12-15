@@ -5,6 +5,7 @@ extends "res://scripts/ui/dialog_view.gd"
 signal open_admin(page: String)
 
 const Depts = preload("res://scripts/ui/depts_view.gd")
+const PS = preload("res://scripts/pixel_sprites.gd")
 const QTYS := [1, 3, 5]
 const SOUL_GLOW := {"none": Color(0, 0, 0, 0), "normal": Color("#9fb8d8"), "silver": Color("#e0e6f0"), "gold": Color("#f3c84a"), "rainbow": Color("#d78cff")}
 const FORGE_ART := {"trap": "room_trap", "pit": "room_pit", "secret": "room_secret"}
@@ -16,7 +17,15 @@ var target = null
 var qty := 1
 var pick := ""   # 担当えらび（dept_pick と同じ名前）
 
-# 宝の絵（ドット絵の代わりに、形ごとの簡単な絵）
+class Glow extends Control:
+	var glow := Color(0, 0, 0, 0)
+	func _draw() -> void:
+		if glow.a > 0:
+			var c := size / 2
+			draw_circle(c, size.x * 0.46, Color(glow, 0.22))
+			draw_arc(c, size.x * 0.46, 0, TAU, 32, Color(glow, 0.6), 2)
+
+# 宝の絵（ドット絵が作れないときの、形ごとの簡単な絵）
 class TreasureIcon extends Control:
 	var shape := "ring"
 	var color := Color.WHITE
@@ -54,6 +63,23 @@ class TreasureIcon extends Control:
 				draw_circle(c + Vector2(0, s * 0.05), s * 0.05, light)
 
 func icon(parent: Control, shp: String, sl: String, col: String, s := 64) -> Control:
+	var tex: Texture2D = PS.treasure_texture(shp, Core.craftColors[col].hex, sl)
+	if tex:
+		# ドット絵（PixelSprites.treasure）。こめた魂の光を後ろに出す
+		var holder := Glow.new()
+		holder.glow = SOUL_GLOW.get(sl, Color(0, 0, 0, 0))
+		holder.custom_minimum_size = Vector2(s, s)
+		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var img := TextureRect.new()
+		img.texture = tex
+		img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		img.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		img.set_anchors_preset(Control.PRESET_FULL_RECT)
+		img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		holder.add_child(img)
+		parent.add_child(holder)
+		return holder
 	var t := TreasureIcon.new()
 	t.shape = shp
 	t.color = Color(Core.craftColors[col].hex)

@@ -42,8 +42,13 @@ func _init() -> void:
 	app = load("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
 	await shot("01_title", 20)
-	app.screen._show_slots()
-	await shot("02_slots")
+	app.screen.leave()
+	app.screen.leave()
+	for k in 4:
+		await create_timer(0.25).timeout
+		await shot("01b_title_bats_%d" % k, 0)
+	await create_timer(0.8).timeout
+	await shot("02_slots", 2)
 	app._on_slot(1)
 	var game = app.screen
 	await shot("03a_loading", 4)
@@ -81,13 +86,17 @@ func _init() -> void:
 	game.overlay._trial()
 	await shot("08_rooms_trial", 60)
 	# 色分け：課題の札・いごこち・人の流れ
-	game.overlay.grid.stop_trial()
+	game.overlay.grid.stop_trial(true)
 	if game.overlay.issues.size():
 		game.overlay._issue_clicked(0)
 	await shot("08b_rooms_issues")
 	game.overlay._toggle_lens("comfort")
 	await shot("08c_rooms_comfort")
 	game.overlay._toggle_lens("flow")
+	game.overlay._zoom(1)
+	game.overlay._zoom(1)
+	await shot("08e_rooms_zoom")
+	game.overlay._set_cell(game.overlay.fit_cell)
 	await shot("08d_rooms_flow")
 	game.overlay._toggle_lens("flow")
 	game.overlay.closed.emit()

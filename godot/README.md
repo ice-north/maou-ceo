@@ -39,12 +39,14 @@ node godot/tools/make_fixtures.cjs
 node godot/tools/core_fixtures.cjs
 node godot/tools/month_fixtures.cjs
 node godot/tools/export_story.cjs
+node godot/tools/sprite_fixtures.cjs
 godot --headless --path godot --script res://tests/compare.gd
 godot --headless --path godot --script res://tests/core_compare.gd
 godot --headless --path godot --script res://tests/month_compare.gd
 godot --headless --path godot --script res://tests/story_compare.gd
 godot --headless --path godot --script res://tests/storage_test.gd
 godot --headless --path godot --script res://tests/tester_test.gd
+godot --headless --path godot --script res://tests/sprite_compare.gd
 ```
 
-`make_fixtures.cjs` は本物の JS で 5つの形 × 4つの条件（20件・800人）を歩かせ、`compare.gd` が Godot で同じ入力を歩かせて1歩ずつ（マス・できごと・体力・ストレス・楽しさ）くらべます。`core_fixtures.cjs` は `company-core.js` の関数をいろいろな入力で約6500回呼んで答えと呼んだあとの状態を記録し、`core_compare.gd` が同じ関数を Godot で呼んでくらべます。`month_fixtures.cjs` はゲーム全体を JS で読み、7つの種で建てる・魔物と宝・公開・月を進める・魂を売る・精算などを最大12か月くり返して記録し、`month_compare.gd` が同じ操作を Godot でくり返して、地図と、操作ごとの答え・状態全体・セーブの検証の答えをくらべます。月を進めたときと予想のときは巡回観察の入力・再生計画・魔物の場所と体力も、ところどころで保存する形と、こわしたセーブ53通りの検証もくらべます。`storage_test.gd` はセーブのバックアップ・古いセーブ・枠を Godot だけで確かめます。
+`make_fixtures.cjs` は本物の JS で 5つの形 × 4つの条件（20件・800人）を歩かせ、`compare.gd` が Godot で同じ入力を歩かせて1歩ずつ（マス・できごと・体力・ストレス・楽しさ）くらべます。`core_fixtures.cjs` は `company-core.js` の関数をいろいろな入力で約6500回呼んで答えと呼んだあとの状態を記録し、`core_compare.gd` が同じ関数を Godot で呼んでくらべます。`month_fixtures.cjs` はゲーム全体を JS で読み、7つの種で建てる・魔物と宝・公開・月を進める・魂を売る・精算などを最大12か月くり返して記録し、`month_compare.gd` が同じ操作を Godot でくり返して、地図と、操作ごとの答え・状態全体・セーブの検証の答えをくらべます。月を進めたときと予想のときは巡回観察の入力・再生計画・魔物の場所と体力も、ところどころで保存する形と、こわしたセーブ53通りの検証もくらべます。`storage_test.gd` はセーブのバックアップ・古いセーブ・枠を Godot だけで確かめます。`sprite_fixtures.cjs` は `pixel-sprites.js` のドット絵（冒険者・魔物・ボスの向きとコマ102枚、自作の宝60個）を書き出し、`sprite_compare.gd` が `scripts/pixel_sprites.gd` の絵と1ドットずつくらべます。
