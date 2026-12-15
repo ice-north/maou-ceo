@@ -41,6 +41,7 @@ func show_game() -> void:
 	var g := Game.new()
 	g.size = Vector2(1280, 720)
 	g.to_title.connect(show_title)
+	g.restarted.connect(show_game)
 	_swap(g)
 
 # ダンジョンのテスター（物語・経営・セーブをとばす）

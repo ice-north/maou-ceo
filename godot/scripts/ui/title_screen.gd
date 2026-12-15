@@ -96,6 +96,12 @@ func _show_slots() -> void:
 		UI.label(card, text, Vector2(24, 58), 18, UI.TEXT, 620)
 		var label := "つづける" if sum.status == "ok" else "新しく始める"
 		var b := UI.primary(UI.button(card, label, Rect2(700, 44, 150, 52), _choose.bind(slot), 18))
+		if sum.status == "ok":
+			# けす（experience.js の slotDelete）：たしかめてから枠を空にする
+			UI.button(card, "けす", Rect2(610, 50, 76, 40), func():
+				UI.confirm(self, "セーブ%dをけしますか？\nもとにもどせません。" % slot, "けす", func():
+					G.deleteSlot(slot)
+					_show_slots()), 15)
 		if i == 0:
 			b.grab_focus()
 	UI.button(layer, "もどる", Rect2(40, 650, 120, 44), _show_title)

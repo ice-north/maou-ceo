@@ -131,6 +131,16 @@ func _init() -> void:
 			game.refresh()
 	await shot("12_after")
 	d = G.state.dungeons[0]
+	# 店の詳細を下までスクロール（メーター・名前・先月のけっか・たびログ）
+	G.state.selected = {"type": "dungeon", "id": d.id}
+	game.refresh(false)
+	await process_frame
+	var sc: ScrollContainer = game.detail.get_child(game.detail.get_child_count() - 1)
+	for k in 4:
+		sc.scroll_vertical = 1000 + k * 520
+		await shot("12b_detail_%d" % k, 3)
+	G.state.selected = null
+	game.refresh(false)
 	print("lastWalk ", d.lastWalk.size(), " last ", d.last.get("visitors"))
 	game.open_patrol(d, G.forecastMonth(d), "予想")
 	await shot("13_patrol_start", 10)
@@ -210,7 +220,7 @@ func _init() -> void:
 	# 相場のグラフ：魂の両替所と、魔物の相場（写真のため月をすすめる）
 	if game.view != null:
 		game.view.closed.emit()
-	G.state.outcome = null
+	G.state.outcome = ""
 	G.state.turn = 9
 	for lot in G.state.soulLots:
 		lot.count = 3
@@ -228,4 +238,24 @@ func _init() -> void:
 		if c is ScrollContainer:
 			c.scroll_vertical = 240
 	await shot("32_monster_market")
+	# メニューの「はじめから」：たしかめの小窓を出して、はじめからにする
+	game._toggle_menu()
+	await shot("33_menu", 2)
+	game._restart()
+	await shot("34_restart_confirm", 2)
+	var turn_before: int = G.state.turn
+	var veil: Control = game.get_child(game.get_child_count() - 1)
+	var yes: Button = null
+	for b in veil.find_children("*", "Button", true, false):
+		if b.text == "はじめから":
+			yes = b
+	yes.pressed.emit()
+	await process_frame
+	await process_frame
+	print("restart: turn ", turn_before, " -> ", G.state.turn, " dungeons ", G.state.dungeons.size())
+	await shot("35_restarted", 10)
+	# セーブえらび：セーブがある枠には「けす」
+	app.show_title()
+	app.screen._show_slots()
+	await shot("36_slots_saved", 4)
 	quit()

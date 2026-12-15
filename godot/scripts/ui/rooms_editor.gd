@@ -361,6 +361,11 @@ func _refresh() -> void:
 	_sync_pdca()
 	if not stats.ok:
 		base_text = "[color=#f3dca0][b]まだ営業できません[/b][/color]\n%s\n" % stats.problem
+		# まだ何も掘っていないときは、一本道のおてほんをすぐ置ける（rooms-view.js の roomsStart）
+		if dn.kind != "ruin" and not dn.rooms.any(func(c): return Core.truthy(c)):
+			var can: bool = G.state.material >= Core.SIMPLE_TEMPLATE_COST and not Core.truthy(G.state.outcome) and G.state.settlement == null
+			base_text += "\n%s\n%s\n" % [BEGINNER_TIP, ("[url=simple][color=#f3dca0][b]▶ 一本道のおてほんを置く（素材%s）[/b][/color][/url]" if can else "[color=#8a7d9a]一本道のおてほんを置く（素材%s・足りません）[/color]") % Core.js_str(Core.SIMPLE_TEMPLATE_COST)]
+		base_text += _lead_text(dn, stats)
 		info.text = _issues_text() + base_text
 		return
 	var ready: bool = G.totalGarrison(dn) > 0
@@ -400,6 +405,7 @@ func _refresh() -> void:
 	if ready:
 		text += _types_text(f.sim)
 	text += _comfort_text(dn, stats)
+	text += _lead_text(dn, stats)
 	base_text = text
 	info.text = _issues_text() + base_text
 
@@ -414,6 +420,9 @@ func _issues_text() -> String:
 	return text + "\n"
 
 func _issue_clicked(meta) -> void:
+	if str(meta) == "simple":
+		_command("simple")
+		return
 	var k := int(str(meta))
 	if k < 0 or k >= issues.size():
 		return
@@ -426,6 +435,25 @@ func _issue_clicked(meta) -> void:
 		_pick(info2.tool)
 	hint.text = info2.hint
 	grid.queue_redraw()
+
+const BEGINNER_TIP := "はじめてなら、入口→宝の部屋→ボスの部屋の小さな一本道がおすすめ。開店したばかりのダンジョンには、Lv1の初心者がやって来ます。"
+
+# 大きさと、作り方ごとの説明（rooms-view.js の roomsLead）
+func _lead_text(dn: Dictionary, stats: Dictionary) -> String:
+	var tricks := []
+	for id in ["secret", "pit", "key", "guard"]:
+		if _open(id):
+			tricks.append(Core.roomParts[id].name)
+	var common := "冒険者は入口から流れこみ、まだ見ていない所と宝箱を目ざして歩きます。%sぐるっと回れる道（バイパス）・たくさんの宝箱%sは評価が上がり、長すぎる通路や広すぎる部屋は下がります。" % ["%sで、冒険者の歩き方を変えられます。" % "・".join(tricks) if tricks.size() else "", "・明るい道" if _open("torch") else ""]
+	var lead := ""
+	if dn.kind == "ruin":
+		lead = "廃墟は壁がこわせないので、新しく掘ることはできません。床の上のパーツだけ置きかえられます。" + common
+	elif dn.kind == "tower":
+		lead = "塔は岩がなく、好きな形に組めます。中はぜんぶ明るく、豪華なので冒険者が見て回るのを楽しみます。入口からボスの部屋までつなげて、宝箱も置こう（ドラッグでまとめて作れる）。" + common
+	else:
+		lead = "洞くつは暗いので、%s灰色のかたい岩は掘れないので、よけて「掘る」で道を作ろう。1マス幅は通路、広く掘れば部屋になる（ドラッグでまとめて掘れる）。入口からボスの部屋までつなげて、宝箱も置こう。%s" % ["たいまつで明るくしよう。" if _open("torch") else "暗いと冒険者はストレスを感じます。", common]
+	var area := Core.roomArea(dn)
+	return "\n[color=#9d90b4]大きさ「%s」%s×%sマス。広げると右と下に増えます。素材 %s\n%s[/color]\n" % [Core.dungeonSizes[Core.js_str(dn.size)].name, Core.js_str(area.cols), Core.js_str(area.rows), Core.js_str(G.state.material), lead]
 
 static func _meter(label: String, points, mx) -> String:
 	var n := int(round(10.0 * float(points) / maxf(1, float(mx))))

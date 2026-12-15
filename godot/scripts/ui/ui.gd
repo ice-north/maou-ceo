@@ -173,3 +173,19 @@ static func outcome_bar(parent: Node, r: Rect2, counts: Dictionary) -> void:
 
 static func esc(text) -> String:
 	return str(text).replace("[", "[lb]")
+
+# たしかめの小窓（はい／いいえ）。画面いっぱいの暗い幕の上に出し、どちらかを押すと消える
+static func confirm(parent: Node, text: String, yes_label: String, on_yes: Callable) -> Control:
+	var veil := ColorRect.new()
+	veil.color = Color(0, 0, 0, 0.6)
+	veil.size = Vector2(1280, 720)
+	veil.mouse_filter = Control.MOUSE_FILTER_STOP
+	parent.add_child(veil)
+	var p := panel(veil, Rect2(390, 250, 500, 220))
+	label(p, text, Vector2(28, 26), 18, TEXT, 444)
+	var no := button(p, "やめる", Rect2(60, 146, 170, 50), func(): veil.queue_free(), 17)
+	primary(button(p, yes_label, Rect2(270, 146, 170, 50), func():
+		veil.queue_free()
+		on_yes.call(), 17))
+	no.grab_focus()
+	return veil
