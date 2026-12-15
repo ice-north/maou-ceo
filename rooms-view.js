@@ -5,7 +5,7 @@
 // 拡大・縮小と「うごかす」で広い方眼紙を見て回れる。「人の流れ」で、冒険者がよく通る所と引き返した所が見える。
 // 判定と居心地は CompanyCore.roomStats / roomComfort / placeRoom（DOMなし）、冒険者の動きは DungeonSim。ここは表示と操作だけ。
 const ROOM_TOOLS = [
-  { id: "path", icon: "path" },
+  { id: "path", icon: "path", name: "掘る", hint: "掘ると床になる（ドラッグでまとめて掘れる）。通路も部屋も同じ「掘る」で作る：1マス幅に掘ると細い通路（せまくてストレスがたまる）、2×2より広く掘ると部屋（歩きやすい）" },
   { id: "entrance", icon: "door" },
   { id: "torch", icon: "torch" },
   { id: "lair", icon: "monster" },
@@ -215,7 +215,7 @@ function roomsLead(d) {
   const light = open("torch") ? "たいまつで明るくしよう。" : "暗いと冒険者はストレスを感じます。";
   if (d.kind === "ruin") return `廃墟は壁がこわせないので、新しく掘ることはできません。床の上のパーツだけ置きかえられます。${common}`;
   if (d.kind === "tower") return `塔は岩がなく、好きな形に組めます。中はぜんぶ明るく、豪華なので冒険者が見て回るのを楽しみます。入口からボスの部屋までつなげて、宝箱も置こう（ドラッグでまとめて作れる）。${common}`;
-  return `洞くつは暗いので、${light}灰色のかたい岩は掘れないので、よけて通路と部屋を掘ろう（ドラッグでまとめて掘れる）。入口からボスの部屋までつなげて、宝箱も置こう。${common}`;
+  return `洞くつは暗いので、${light}灰色のかたい岩は掘れないので、よけて「掘る」で道を作ろう。1マス幅は通路、広く掘れば部屋になる（ドラッグでまとめて掘れる）。入口からボスの部屋までつなげて、宝箱も置こう。${common}`;
 }
 
 // まだ使えないパーツ（ミルカとの会話でふえる）は、パーツの欄に出さない。「けす」と「うごかす」はいつでも
@@ -335,7 +335,7 @@ function roomsClick(e) {
 
 // 冒険者を歩かせた予想から、次に何をすればよいかを一言で返す
 function roomsAdvice(d, stats, f) {
-  if (stats.entrance < 0) return { tone: "info", text: "まずは入口から。方眼紙のふちに入口を置き、通路と部屋を掘ってボスの部屋までつなげよう。宝箱も置こう。" };
+  if (stats.entrance < 0) return { tone: "info", text: "まずは入口から。方眼紙のふちに入口を置き、「掘る」でボスまで道をつなげよう（広く掘れば部屋になる）。宝箱も置こう。" };
   if (!stats.ok) return { tone: "bad", text: stats.problem + "。道は上下左右にとなりあったマスでつながります。" };
   if (!totalGarrison(d)) return { tone: "info", text: "形はOK。魔物を置くと、冒険者が歩いて戦います。" };
   if (f.mood.cause === "defeated") return { tone: "bad", text: "こわすぎ！ 魔物の巣かワナを減らすか、奥に置こう。" };

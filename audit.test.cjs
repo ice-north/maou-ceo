@@ -601,7 +601,7 @@ test('Milka hands over candles after the first guests, then parts open one step 
   assert.equal(run('pendingTalk()?.id'),'candle');assert.equal(run('pendingTalk().scene'),true);assert.equal(run('pendingTalk().unlock'),'light');
   assert.ok(run(`STORY.candle.lines.some(l=>l.text.includes('ロウソク'))&&STORY.candle.lines.some(l=>l.text.includes('暗'))&&STORY.candle.lines.some(l=>l.who==='lord')&&STORY.candle.lines.some(l=>l.who==='secretary')`));
   assert.equal(run('STORY.candle.lines[0].bg'),'cave');
-  assert.equal(run(`ROOM_TOOLS.filter(t=>roomsToolOpen(t.id)).map(t=>t.id).join()`),'path,entrance,boss,treasure,,move');
+  assert.equal(run(`ROOM_TOOLS.filter(t=>roomsToolOpen(t.id)).map(t=>t.id).join()`),'path,entrance,lair,boss,treasure,,move');
   // 会話を見終えると たいまつが使える。次の段階は次の月から
   run(`state.talksSeen.push('candle');CompanyCore.unlockStep(state,'light');`);
   assert.ok(run('roomsToolOpen("torch")'));assert.notEqual(run('pendingTalk()?.id'),'nest');

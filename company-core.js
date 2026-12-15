@@ -402,9 +402,9 @@
   //   はじめ：入口・床・宝箱・ボス → 明かり（第1話のあとロウソクをもらう）→ 魔物の巣と見張り → いごこち → しかけ
   //   「けす」（岩にもどす）はいつでも使える。廃墟にはじめからある物は、まだ使えなくてもそのまま働く
   const PART_STEPS=[
-    {id:"start",parts:["entrance","path","treasure","boss"]},
+    {id:"start",parts:["entrance","path","treasure","boss","lair"]}, // 魔物の巣は最初から（最初のダンジョンでも魔物の居場所を決められる。ユーザー指示）
     {id:"light",parts:["torch"]},
-    {id:"monsters",parts:["lair","guard"]},
+    {id:"monsters",parts:["guard"]},
     {id:"comfort",parts:["spring","bench","decor","sign"]},
     {id:"tricks",parts:["trap","pit","secret","key","door","tunnel"]},
   ];

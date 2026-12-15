@@ -256,11 +256,11 @@ test('a monster tunnel is a wall to adventurers but lets far-apart monsters help
   const near=sim.teamLinks({rooms:bd.rooms,cols:20,rows:20});const boss=bd.rooms.indexOf('boss');assert.ok(near.some(([a,b])=>[a,b].includes(boss)),'a guard joined by a tunnel defends the boss');
   const rb=simRun(bd,{visitors:300,seed:'bd'});const bossFights=rb.adventurers.filter(a=>a.steps.some(st=>st.opponent==='boss'));assert.ok(bossFights.length>0);
   for(const a of bossFights){const i=a.steps.findIndex(st=>st.opponent==='boss');assert.equal(a.steps[i-1].event,'call');}});
-test('parts unlock step by step: a new company starts with entrance, floor, chest and boss only',()=>{
+test('parts unlock step by step: a new company starts with entrance, floor, chest, boss and the monster lair',()=>{
   const s=base();s.unlocks={start:1};const d=add(s);
-  assert.deepEqual(core.PART_STEPS[0].parts.sort(),['boss','entrance','path','treasure']);
-  for(const p of ['entrance','path','treasure','boss',''])assert.ok(core.partUnlocked(s,p),p);
-  for(const p of ['torch','lair','guard','spring','trap','tunnel'])assert.equal(core.partUnlocked(s,p),false,p);
+  assert.deepEqual(core.PART_STEPS[0].parts.sort(),['boss','entrance','lair','path','treasure']);
+  for(const p of ['entrance','path','treasure','boss','lair',''])assert.ok(core.partUnlocked(s,p),p);
+  for(const p of ['torch','guard','spring','trap','tunnel'])assert.equal(core.partUnlocked(s,p),false,p);
   const free=d.rooms.findIndex((v,i)=>!v&&i%50<20&&Math.floor(i/50)<20&&!d.rocks.includes(i));
   const before=[...d.rooms],mat=s.material;
   assert.equal(core.placeRoom(s,d.id,free,'torch').ok,false);assert.deepEqual(d.rooms,before);assert.equal(s.material,mat);

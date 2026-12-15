@@ -107,10 +107,11 @@ const assert = require('node:assert/strict');
         if(month===5&&await ev('state.material>=CompanyCore.TEMPLATE_COST&&state.dungeons[0].kind!=="ruin"')){assert.equal(await ev('["light","monsters","comfort"].every(k=>state.unlocks[k])'),true);await ev(id=>{state.selected={type:'dungeon',id};render();},await ev('state.dungeons[0].id'));await click('[data-manage="rooms"]');await digTemplate();assert.ok(await ev('state.dungeons[0].rooms.includes("torch")'));await click('#closeDetailBtn');}
         if(month===9){
           // 9か月目は研究・広げる・移転・工場をまとめて試すので、先に魂を売ってお金と素材をそろえる
-          await sellAll();if(await ev('!document.getElementById("companyModal").hidden'))await click('#closeCompanyModal');await topUp(120);
-          // ボスが倒されて休業した月があると現金が少ないことがある。研究の前に魂を売っておく
-          if(await ev('state.maka<demonTrainingCost()')){await sellAll();if(await ev('!document.getElementById("companyModal").hidden'))await click('#closeCompanyModal');}
-          await click('[data-drawer="research"]');await click('[data-research="demon"]');await click('[data-research="level"]');assert.equal(await ev('state.research.monsterTypes'),1);assert.equal(await ev('state.research.monsterLevel'),2);await click('[data-drawer="research"]');
+          // 建設の研究（魔貨）を先にして、残りの魔貨で素材を買う（素材を先に買うと魔貨が足りなくなることがある）
+          await sellAll();if(await ev('!document.getElementById("companyModal").hidden'))await click('#closeCompanyModal');
+          await click('[data-drawer="research"]');await click('[data-research="demon"]');await click('[data-drawer="research"]');
+          await topUp(120);
+          await click('[data-drawer="research"]');await click('[data-research="level"]');assert.equal(await ev('state.research.monsterTypes'),1);assert.equal(await ev('state.research.monsterLevel'),2);await click('[data-drawer="research"]');
           await click('#companyAdminBtn');await click('[data-admin-page="facilities"]');await set('#expandSize-'+firstId,2);await click('[data-admin="expand"][data-id="'+firstId+'"]');assert.equal(await ev('state.dungeons[0].size'),2);await capture('playtest-facilities.png');await click('[data-admin="close"]');
           await click('#companyAdminBtn');const secondId=await ev('state.dungeons[1].id'),previousBoss=await ev('state.dungeons[1].bossId');await set('[data-assignment="'+hiredId+'"]',secondId+'|boss');await click('[data-admin="assign"][data-id="'+hiredId+'"]');assert.equal(await ev('state.dungeons[1].bossId'),hiredId);if(previousBoss)assert.equal(await ev(id=>CompanyCore.assignment(state,id),previousBoss),null);await click('[data-admin="close"]');
           const beforeMove=await ev(()=>{const d=state.dungeons[0];return{x:d.x,y:d.y,boss:d.bossId,monsters:totalGarrison(d),treasure:CompanyCore.chestCount(d)};});
