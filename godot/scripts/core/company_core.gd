@@ -2,7 +2,7 @@ extends RefCounted
 # company-core.js の書き写し（DOMなし・経営の判断）。関数名・状態のキー・文言は JS とそろえる
 # （JS と1つずつくらべるテスト tests/core_compare.gd があるので、名前を変えない）。
 # 状態は JS と同じ形の Dictionary（セーブの JSON をそのまま読める形）。
-# いまは「ダンジョンの中」の部分だけ。のこりは MIGRATION.md の順に足していく。
+# company-core.js の関数はすべて書き写した（MIGRATION.md の段階1）。
 
 const D = preload("res://scripts/core/core_data.gd")
 # 表は core_data.gd（company-core.js から自動で作る）
@@ -24,6 +24,51 @@ const ENTRANCE_COST = D.ENTRANCE_COST
 const TEMPLATE_COST = D.TEMPLATE_COST
 const SIMPLE_TEMPLATE_COST = D.SIMPLE_TEMPLATE_COST
 const BEGINNER_MONTHS = D.BEGINNER_MONTHS
+const MONSTER_MARKET_FROM = D.MONSTER_MARKET_FROM
+const MONSTER_NEWS_FROM = D.MONSTER_NEWS_FROM
+const MARKET_KINDS = D.MARKET_KINDS
+const SOUL_NEWS_FROM = D.SOUL_NEWS_FROM
+const LIKE_IDS = D.LIKE_IDS
+const JOB_STAT = D.JOB_STAT
+const CANDIDATE_COUNT = D.CANDIDATE_COUNT
+const GUARD_MAX = D.GUARD_MAX
+const BOOKS_SALE = D.BOOKS_SALE
+const SECRETARY = D.SECRETARY
+const STATS = D.STATS
+const STAT_IDS = D.STAT_IDS
+const raceStats = D.raceStats
+const DEPT_STAT = D.DEPT_STAT
+const GENERAL_SEATS = D.GENERAL_SEATS
+const MONTH_THEMES = D.MONTH_THEMES
+const DEPT_RESEARCH_MAX = D.DEPT_RESEARCH_MAX
+const GRADE_S = D.GRADE_S
+const RIVAL = D.RIVAL
+const survey = D.survey
+const DEPTS = D.DEPTS
+const DEPT_IDS = D.DEPT_IDS
+const deptSkills = D.deptSkills
+const craftSkills = D.craftSkills
+const CRAFT_SOUL_LEVELS = D.CRAFT_SOUL_LEVELS
+const craftShapes = D.craftShapes
+const craftSouls = D.craftSouls
+const craftColors = D.craftColors
+const FORGE_MAX = D.FORGE_MAX
+const forgeParts = D.forgeParts
+const forgeCosts = D.forgeCosts
+const bookAccounts = D.bookAccounts
+const BOOK_YEAR = D.BOOK_YEAR
+const DEPRECIATION = D.DEPRECIATION
+const levelCaps = D.levelCaps
+const chestItems = D.chestItems
+const CHEST_IDS = D.CHEST_IDS
+const ranks = D.ranks
+const soulPower = D.soulPower
+const rumor = D.rumor
+const sweetZone = D.sweetZone
+const soulTypes = D.soulTypes
+const candidates = D.candidates
+const scenarios = D.scenarios
+const monsterRoles = D.monsterRoles
 const GRID_W := 50
 const GRID_H := 50
 const GRID_CELLS := GRID_W * GRID_H
@@ -855,3 +900,1571 @@ static func undoRooms(s: Dictionary, id, rooms, refund) -> Dictionary:
 	d.rooms = rooms.duplicate()
 	s.material += int(refund)
 	return {"ok": true, "message": ("%sをひとつ前の形にもどした（素材%dがもどった）。" % [d.name, refund]) if refund else ("%sをひとつ前の形にもどした。" % d.name)}
+
+# ===================================================================
+# ===== ここから：経済（魂・相場・宝・製作・しかけ） =====
+# ===================================================================
+# 数の配列に、その数が入っているか（Godot の has は 1 と 1.0 を別とみなすので）
+static func has_val(arr: Array, v) -> bool:
+	for x in arr:
+		if typeof(x) == typeof(v) or (typeof(x) in [TYPE_INT, TYPE_FLOAT] and typeof(v) in [TYPE_INT, TYPE_FLOAT]):
+			if x == v:
+				return true
+	return false
+
+static func js_num(v) -> float:
+	return float(v) if typeof(v) in [TYPE_INT, TYPE_FLOAT] else 0.0
+
+# JS の (v||0)
+static func or0(v) -> float:
+	return float(v) if typeof(v) in [TYPE_INT, TYPE_FLOAT] and not is_nan(v) else 0.0
+
+static func hash01(a, b, c) -> float:
+	var h := imul(int(a), 374761393) ^ imul(int(b), 668265263) ^ imul(int(c), 1274126177)
+	h = imul(h ^ (h >> 13), 1274126177)
+	h ^= h >> 16
+	return float(h & 0xFFFFFFFF) / 4294967296.0
+
+static func soulType(id):
+	for t in soulTypes:
+		if t.id == id:
+			return t
+	return null
+
+static func _soul_index(id) -> int:
+	for i in soulTypes.size():
+		if soulTypes[i].id == id:
+			return i
+	return -1
+
+static func soulRate(seed, month, id) -> float:
+	var index := _soul_index(id)
+	if index < 0:
+		return 0
+	var t: Dictionary = soulTypes[index]
+	var wave := 0.55 * sin(float(month) * (0.9 + index * 0.37) + (int(seed) % 997) * 0.013 + index * 1.9) + 0.45 * (hash01(seed, month, index + 1) * 2 - 1)
+	return js_round(t.base * (1 + t.swing * wave) * soulNewsFactor(seed, month, id) * 10) / 10.0
+
+const soulNewsTexts := {"up": ["勇者の噂で、{q}の魂が高騰", "魔界の祭りで、{q}の魂がよく売れる", "錬金術師が買い集めて、{q}の魂が上がった", "魔王城の注文で、{q}の魂が品うす"], "down": ["討伐隊の動きで、{q}の魂が下落", "商人がいっせいに売って、{q}の魂がだぶついた", "聖なる祭りで、{q}の魂を買う人がへった", "うわさがはずれて、{q}の魂が値下がり"]}
+
+static func soulNews(seed, month):
+	if not is_int(month) or month < SOUL_NEWS_FROM:
+		return null
+	var h := func(k): return hash01(seed, month, 100 + k)
+	var t: Dictionary = soulTypes[mini(soulTypes.size() - 1, int(floor(h.call(1) * soulTypes.size())))]
+	var up: bool = h.call(2) < 0.5
+	var size := js_round((0.1 + h.call(3) * 0.1) * 100) / 100.0
+	var texts: Array = soulNewsTexts["up" if up else "down"]
+	return {"month": month, "id": t.id, "quality": t.quality, "up": up, "size": size, "text": String(texts[mini(texts.size() - 1, int(floor(h.call(4) * texts.size())))]).replace("{q}", t.quality)}
+
+static func soulNewsFactor(seed, month, id) -> float:
+	var f := 1.0
+	var now = soulNews(seed, month)
+	var prev = soulNews(seed, month - 1)
+	if now != null and now.id == id:
+		f *= 1 + (1 if now.up else -1) * now.size
+	if prev != null and prev.id == id:
+		f *= 1 + (1 if prev.up else -1) * prev.size / 2
+	return f
+
+const monsterNewsTexts := {"up": ["人間の街で{m}狩りの大会。{m}が品うすに", "長雨で{m}の巣が水びたし。数がへった", "魔界の貴族が{m}を買い集めている", "{m}のえさが不作で、育つ数が少ない"], "down": ["{m}が大量発生！　あちこちの洞くつにあふれている", "{m}の新しい巣がいくつも見つかった", "豊作で{m}のえさがたっぷり。よく育った", "となりの国の魔王が{m}を売りに出した"]}
+
+static func _kind_count(count) -> int:
+	var f: float = floor(float(count)) if typeof(count) in [TYPE_INT, TYPE_FLOAT] else 0.0
+	return maxi(1, mini(MARKET_KINDS.size(), int(f) if f != 0 and not is_nan(f) else 1))
+
+static func monsterNews(seed, month, count):
+	if not is_int(month) or month < MONSTER_NEWS_FROM:
+		return null
+	var n := _kind_count(count)
+	var h := func(k): return hash01(seed, month, 300 + k)
+	var id: String = MARKET_KINDS[mini(n - 1, int(floor(h.call(1) * n)))]
+	var up: bool = h.call(2) < 0.5
+	var size := js_round((0.15 + h.call(3) * 0.15) * 100) / 100.0
+	var texts: Array = monsterNewsTexts["up" if up else "down"]
+	return {"month": month, "id": id, "up": up, "size": size, "text": texts[mini(texts.size() - 1, int(floor(h.call(4) * texts.size())))]}
+
+static func monsterNewsFactor(seed, month, id, count) -> float:
+	var f := 1.0
+	var now = monsterNews(seed, month, count)
+	var prev = monsterNews(seed, month - 1, count)
+	if now != null and now.id == id:
+		f *= 1 + (1 if now.up else -1) * now.size
+	if prev != null and prev.id == id:
+		f *= 1 + (1 if prev.up else -1) * prev.size / 2
+	return f
+
+static func monsterMarket(seed, month, id, count = 9) -> float:
+	if month < MONSTER_MARKET_FROM:
+		return 1
+	var i := hashText(str(id)) % 997
+	var wave := 0.62 * sin(float(month) * (0.55 + (i % 7) * 0.09) + (int(seed) % 991) * 0.017 + i * 0.9) + 0.38 * (hash01(seed, month, i + 7) * 2 - 1)
+	return js_round((1 + 0.3 * wave) * monsterNewsFactor(seed, month, id, count) * 100) / 100.0
+
+static func soulRates(seed, month) -> Dictionary:
+	var out := {}
+	for t in soulTypes:
+		out[t.id] = soulRate(seed, month, t.id)
+	return out
+
+static func soulChances(level) -> Dictionary:
+	var n := maxf(0, level - 2)
+	var rainbow := minf(0.1, 0.003 * n)
+	var gold := minf(0.3, 0.015 * n)
+	var silver := minf(0.45, 0.04 * n)
+	return {"rainbow": rainbow, "gold": gold, "silver": silver, "normal": 1 - rainbow - gold - silver}
+
+static func rollSoul(level, random: Callable) -> String:
+	var c := soulChances(level)
+	var x: float = random.call()
+	if x < c.rainbow: return "rainbow"
+	if x < c.rainbow + c.gold: return "gold"
+	if x < c.rainbow + c.gold + c.silver: return "silver"
+	return "normal"
+
+static func saleCash(count, rate) -> int:
+	return int(floor(count * rate + 1e-9))
+
+static func soulValue(lots) -> int:
+	var sum := 0.0
+	for lot in (lots if lots is Array else []):
+		var t = soulType(lot.id)
+		sum += lot.count * (t.base if t != null else 0)
+	return int(js_round(sum))
+
+static func emptySouls() -> Array:
+	return soulTypes.map(func(t): return {"id": t.id, "quality": t.quality, "count": 0})
+
+static func validSouls(lots) -> bool:
+	if not (lots is Array) or lots.size() != soulTypes.size():
+		return false
+	for i in lots.size():
+		var lot = lots[i]
+		if not (lot is Dictionary) or lot.size() != 3 or lot.get("id") != soulTypes[i].id or lot.get("quality") != soulTypes[i].quality or not is_int(lot.get("count")) or lot.count < 0 or lot.count > 1e9:
+			return false
+	return true
+
+# ===== 宝箱の中身 =====
+const CRAFT_SHAPES := ["ring", "sword", "staff", "crown"]
+const CRAFT_SOUL_IDS := ["none", "normal", "silver", "gold", "rainbow"]
+const CRAFT_COLOR_IDS := ["red", "blue", "black", "white", "gold"]
+
+static func craftId(shape, soul, color):
+	var id := "my-%s-%s-%s" % [js_str(shape), js_str(soul), js_str(color)]
+	return id if craftItem(id) != null else null
+
+static var craftMemo := {}
+static func craftItem(id):
+	if not (id is String):
+		return null
+	var m: PackedStringArray = id.split("-")
+	if m.size() != 4 or m[0] != "my" or not CRAFT_SHAPES.has(m[1]) or not CRAFT_SOUL_IDS.has(m[2]) or not CRAFT_COLOR_IDS.has(m[3]):
+		return null
+	if craftMemo.has(id):
+		return craftMemo[id]
+	var shape := m[1]
+	var soul := m[2]
+	var color := m[3]
+	var f: Dictionary = craftShapes[shape]
+	var p: Dictionary = craftSouls[soul]
+	var t = soulType(soul)
+	var item := {"name": "%s%s%s" % [craftColors[color].name, p.word, f.name], "kind": "自作の宝", "crafted": true, "shape": shape, "soul": soul, "color": color,
+		"material": f.cost, "cost": f.cost + (t.base if t != null else 0), "lure": js_round(f.lure * p.power), "joy": js_round(f.joy * p.power), "fame": js_round(f.fame * p.power), "heal": f.get("heal", 0),
+		"hint": "%s%s" % [f.hint, ("。%sをこめて、ふつうの%sの%s倍の力" % [p.name, f.name, js_str(p.power)]) if t != null else ""]}
+	item.make_read_only()
+	craftMemo[id] = item
+	return item
+
+static func itemInfo(id):
+	if chestItems.has(id):
+		return chestItems[id]
+	return craftItem(id)
+
+static func chestItemsFor(c) -> Dictionary:
+	var out := {}
+	for k in (c if c is Dictionary else {}):
+		out[k] = itemInfo(k)
+	return out
+
+static func chestKeys(c) -> Array:
+	var out: Array = []
+	for k in (c if c is Dictionary else {}):
+		if itemInfo(k) != null:
+			out.append(k)
+	return out
+
+static func emptyChest() -> Dictionary:
+	var out := {}
+	for k in CHEST_IDS:
+		out[k] = 0
+	return out
+
+static func validChest(c) -> bool:
+	if not (c is Dictionary) or c.size() > CHEST_IDS.size() + 24:
+		return false
+	for k in CHEST_IDS:
+		if not c.has(k):
+			return false
+	for k in c:
+		if itemInfo(k) == null or not is_int(c[k]) or c[k] < 0 or c[k] > 9999:
+			return false
+	return true
+
+static func chestCount(d: Dictionary) -> float:
+	var n := 0.0
+	for k in chestKeys(d.get("chest")):
+		n += or0(d.chest[k])
+	return n
+
+static func chestGoods(d: Dictionary) -> float:
+	var n := 0.0
+	for k in chestKeys(d.get("chest")):
+		if not itemInfo(k).get("mimic", false):
+			n += or0(d.chest[k])
+	return n
+
+static func chestLure(d: Dictionary) -> float:
+	var goods := chestGoods(d)
+	if not goods:
+		return 0
+	var n := 0.0
+	for k in chestKeys(d.chest):
+		if not itemInfo(k).get("mimic", false):
+			n += itemInfo(k).lure * or0(d.chest[k])
+	return n / goods
+
+static func chestCost(taken) -> float:
+	var n := 0.0
+	for k in chestKeys(taken):
+		n += itemInfo(k).cost * or0(taken[k])
+	return n
+
+static func chestFame(taken) -> float:
+	var n := 0.0
+	for k in chestKeys(taken):
+		n += itemInfo(k).fame * or0(taken[k])
+	return n
+
+static func chestText(c, empty := "からっぽ") -> String:
+	var parts: Array = []
+	for k in chestKeys(c):
+		if c[k] > 0:
+			parts.append("%s%s" % [itemInfo(k).name, js_str(c[k])])
+	return "・".join(parts) if parts.size() else empty
+
+static func _sale_zero(s: Dictionary, id) -> void:
+	if truthy(s.get("saleDraft")):
+		s.saleDraft[id] = 0
+
+static func _lot(s: Dictionary, id):
+	for l in s.get("soulLots", []):
+		if l.id == id:
+			return l
+	return null
+
+static func fillChest(s: Dictionary, id, item, quantity) -> Dictionary:
+	var d = find_dungeon(s, id)
+	var t = itemInfo(item)
+	if locked(s) or d == null:
+		return {"ok": false, "message": "今は宝を入れられません。"}
+	if t == null or not is_int(quantity) or quantity < 1 or quantity > 999:
+		return {"ok": false, "message": "宝の種類か数がおかしいです。"}
+	var crafted: bool = t.get("crafted", false)
+	if crafted:
+		var can := canCraft(s, t.shape, t.soul)
+		if not can.ok:
+			return can
+	var material: float = t.material if crafted else t.cost
+	var lot = _lot(s, t.soul) if crafted and t.soul != "none" else null
+	if s.material < material * quantity:
+		return {"ok": false, "message": "宝の製作素材が足りません。"}
+	if lot != null and lot.count < quantity:
+		return {"ok": false, "message": "%sが足りません（あと%s個）。" % [craftSouls[t.soul].name, js_str(quantity - lot.count)]}
+	for k in d.chest.keys():
+		if k != item and not truthy(d.chest[k]) and not chestItems.has(k):
+			d.chest.erase(k)
+	if not d.chest.has(item) and d.chest.size() >= CHEST_IDS.size() + 24:
+		return {"ok": false, "message": "宝箱に入れる種類が多すぎます。"}
+	if or0(d.chest.get(item)) + quantity > 9999:
+		return {"ok": false, "message": "宝箱がいっぱいです。"}
+	s.material -= material * quantity
+	if lot != null:
+		lot.count -= quantity
+		_sale_zero(s, lot.id)
+	d.chest[item] = or0(d.chest.get(item)) + quantity
+	if crafted and not s.crafted.has(item):
+		s.crafted.push_front(item)
+		s.crafted.resize(mini(s.crafted.size(), 8))
+	var head = craftHead(s) if crafted else null
+	var up: bool = crafted and craftGrow(s, quantity)
+	# JS では宝を作らないとき levelUp がない（undefined）
+	return {"ok": true, "levelUp": up if crafted else null, "message": "%sの宝箱に%sを%s個入れた。%s" % [d.name, ("自作の宝「%s」" % t.name) if crafted else t.name, js_str(quantity), ("%sの腕が上がった（Lv%s）！" % [head.name, js_str(head.level)]) if up else ""]}
+
+static func takeFromChest(d: Dictionary, n) -> Dictionary:
+	var taken := emptyChest()
+	for i in int(n):
+		var best = null
+		for k in chestKeys(d.chest):
+			if not itemInfo(k).get("mimic", false) and d.chest[k] > 0 and (best == null or d.chest[k] > d.chest[best]):
+				best = k
+		if best == null:
+			break
+		d.chest[best] -= 1
+		taken[best] = or0(taken.get(best)) + 1
+	return taken
+
+# ===== 製作部 =====
+const NO_SKILL := {"name": "見ならい", "shapes": ["ring"], "forge": [], "hint": "小さな指輪なら作れる"}
+
+static func craftSkill(race) -> Dictionary:
+	return craftSkills.get(race, NO_SKILL)
+
+static func craftHead(s: Dictionary):
+	return deptHead(s, "craft")
+
+static func craftLevel(s: Dictionary) -> int:
+	var p = craftHead(s)
+	return maxi(1, int(p.level) + statBonus(p, "dex")) if p != null else 0
+
+static func _who(field: String, value) -> String:
+	var who: Array = []
+	for r in craftSkills:
+		if craftSkills[r][field].has(value):
+			who.append(r)
+	return "・".join(who)
+
+static func canCraft(s: Dictionary, shape, soul) -> Dictionary:
+	var p = craftHead(s)
+	if p == null:
+		return {"ok": false, "message": "製作部に担当の魔族を任命しよう。"}
+	var k := craftSkill(p.race)
+	if not k.shapes.has(shape):
+		return {"ok": false, "message": "%s（%s）は%sを作れません。%sなら作れます。" % [p.name, p.race, craftShapes.get(shape, {}).get("name", "その形"), _who("shapes", shape)]}
+	var lv := craftLevel(s)
+	if lv < CRAFT_SOUL_LEVELS[soul]:
+		return {"ok": false, "message": "%sをこめるには、担当の腕前がLv%sになる必要があります（いまLv%s。Lvと きようさで上がる）。" % [craftSouls[soul].name, js_str(CRAFT_SOUL_LEVELS[soul]), js_str(lv)]}
+	return {"ok": true}
+
+static func canForge(s: Dictionary, part) -> Dictionary:
+	var p = craftHead(s)
+	if p == null:
+		return {"ok": false, "message": "製作部に担当の魔族を任命しよう。"}
+	if not craftSkill(p.race).forge.has(part):
+		return {"ok": false, "message": "%s（%s）は%sをきたえられません。%sならきたえられます。" % [p.name, p.race, forgeParts[part].name, _who("forge", part)]}
+	return {"ok": true}
+
+static func _lord_power(s: Dictionary) -> float:
+	var l = s.get("lord")
+	return or0(l.get("power")) if l is Dictionary else 0.0
+
+static func craftGrow(s: Dictionary, n) -> bool:
+	var p = craftHead(s)
+	var cap := levelCap(_lord_power(s))
+	if p == null or p.level >= cap:
+		return false
+	p.xp += n
+	var up := false
+	while p.xp >= p.level * 12 and p.level < cap:
+		p.xp -= p.level * 12
+		p.level += 1
+		up = true
+	return up
+
+# ===== しかけをきたえる =====
+static func emptyForge() -> Dictionary:
+	return {"trap": 0, "pit": 0, "secret": 0}
+
+static func validForge(f) -> bool:
+	if not (f is Dictionary) or f.size() != 3:
+		return false
+	for k in forgeParts:
+		if not is_int(f.get(k)) or f[k] < 0 or f[k] > FORGE_MAX:
+			return false
+	return true
+
+static func forgeQuote(s: Dictionary, part):
+	var lv = s.get("forge", {}).get(part) if s.get("forge") is Dictionary else null
+	if forgeParts.has(part) and typeof(lv) in [TYPE_INT, TYPE_FLOAT] and lv < FORGE_MAX:
+		return forgeCosts[int(lv)]
+	return null
+
+static func forgePart(s: Dictionary, part) -> Dictionary:
+	var cost = forgeQuote(s, part)
+	var info = forgeParts.get(part)
+	if locked(s):
+		return {"ok": false, "message": "月末を終えてからきたえよう。"}
+	if info == null:
+		return {"ok": false, "message": "きたえるしかけをえらぼう。"}
+	if not partUnlocked(s, part):
+		return {"ok": false, "message": "%sを置けるようになってから、きたえられます。" % info.name}
+	var can := canForge(s, part)
+	if not can.ok:
+		return can
+	if s.forge[part] < FORGE_MAX and s.forge[part] >= forgeLicenseMax(s, part):
+		var need = forgeLicenseNeed(part, s.forge[part] + 1)
+		return {"ok": false, "message": "%sを%s段目にきたえるには、総務部に「%s」を持つ魔族が必要です。" % [info.name, js_str(s.forge[part] + 1), LICENSES[need].name]}
+	if cost == null:
+		return {"ok": false, "message": "%sはもう いちばん強いです。" % info.name}
+	var lot = _lot(s, cost.soul)
+	if s.material < cost.material or lot == null or lot.count < cost.souls:
+		return {"ok": false, "message": "素材%sと%s%s個が必要です。" % [js_str(cost.material), craftSouls[cost.soul].name, js_str(cost.souls)]}
+	s.material -= cost.material
+	lot.count -= cost.souls
+	_sale_zero(s, lot.id)
+	s.forge[part] += 1
+	return {"ok": true, "message": "%sをきたえた（段階%s）：%s。" % [info.name, js_str(s.forge[part]), info.steps[int(s.forge[part]) - 1]]}
+
+# ===================================================================
+# ===== ここから：会社（社員・部署・資格・称号・ライバル・チャレンジ） =====
+# ===================================================================
+static func levelCap(power) -> int:
+	var cap: int = levelCaps[0].level
+	for c in levelCaps:
+		if power >= c.power:
+			cap = c.level
+	return cap
+
+static func nextLevelCap(power):
+	for c in levelCaps:
+		if c.power > power:
+			return c
+	return null
+
+# ----- 部署 -----
+static func emptyDepts() -> Dictionary:
+	var out := {}
+	for k in DEPT_IDS:
+		out[k] = null
+	return out
+
+static func deptHead(s: Dictionary, dept):
+	var depts = s.get("depts")
+	var id = depts.get(dept) if depts is Dictionary else null
+	return person(s, id) if truthy(id) else null
+
+static func deptWage(s: Dictionary) -> float:
+	var n := 0.0
+	for k in DEPT_IDS:
+		var p = deptHead(s, k)
+		n += or0(p.get("wage")) if p != null else 0.0
+	for id in s.get("general", []):
+		var p = person(s, id)
+		n += or0(p.get("wage")) if p != null else 0.0
+	return n
+
+static func likeName(id) -> String:
+	if id == "boss":
+		return "ボス"
+	return DEPTS.get(id, {}).get("name", "")
+
+static func likesJob(p, job) -> bool:
+	return p != null and p.get("likes") == job
+
+const NO_DEPT_SKILL := {"name": "見ならい", "hint": "とくに得意はない"}
+static func deptSkill(dept, race) -> Dictionary:
+	if dept == "craft":
+		return craftSkill(race)
+	return deptSkills.get(dept, {}).get(race, NO_DEPT_SKILL)
+
+static func _r(v: float, k: float) -> float:
+	return js_round(v * k) / k
+
+static func deptEffect(s: Dictionary, dept) -> Dictionary:
+	var p = deptHead(s, dept)
+	var research = s.get("research")
+	var lv := 0.0
+	if p != null:
+		lv = maxf(0, or0(p.get("level")) + (or0(research.get("dept")) if research is Dictionary else 0.0) + statBonus(p, DEPT_STAT.get(dept, "")) + (1 if likesJob(p, dept) else 0))
+	var race = p.get("race") if p != null else null
+	if dept == "pr":
+		var e := {"auto": 0, "visitors": 1, "level": 0, "rumor": 1, "guard": 0}
+		if p == null:
+			return e
+		e.auto = 1 + ceil(lv / 2)
+		e.guard = _r(clamp_(0.2 + 0.05 * lv, 0.2, GUARD_MAX), 100)
+		if race == "大スライム": e.auto += 2
+		if race == "ゴブリン" or race == "竜族": e.visitors = 1.06 + 0.01 * lv
+		if race == "鬼族" or race == "竜族": e.rumor = 1.5
+		if race == "死霊族":
+			e.level = 1
+			e.visitors = 0.95
+		return e
+	if dept == "finance":
+		var e := {"foresight": null, "upkeep": 1, "drops": 1, "soul": 1, "books": 0}
+		if p == null:
+			return e
+		e.foresight = "exact" if lv >= 3 or race == "大スライム" else "trend"
+		if race == "大スライム": e.upkeep = 0.98
+		if race == "ゴブリン": e.upkeep = 0.92 - 0.01 * lv
+		if race == "竜族": e.upkeep = 0.95 - 0.01 * lv
+		if race == "鬼族": e.drops = 1.15 + 0.02 * lv
+		if race == "死霊族" or race == "竜族": e.soul = 1.03 + 0.01 * lv
+		e.books = licenseBooks(p)
+		if e.books:
+			e.foresight = "exact"
+			e.soul = _r(e.soul * (1 + BOOKS_SALE[e.books]), 1000)
+			if e.books >= 3:
+				e.upkeep = _r(e.upkeep * 0.95, 1000)
+		return e
+	if dept == "intel":
+		var e := {"threat": 1, "forecast": null, "news": false}
+		if p == null:
+			return e
+		e.forecast = "exact" if lv >= 3 or race == "死霊族" or race == "竜族" else "rough"
+		e.news = true
+		e.threat = {"大スライム": 0.95, "ゴブリン": 0.9 - 0.01 * lv, "鬼族": 0.88 - 0.01 * lv, "死霊族": 0.82 - 0.01 * lv, "竜族": 0.8 - 0.01 * lv}.get(race, 0.97)
+		return e
+	if dept == "monster":
+		var e := {"refill": 0, "buy": 1, "power": 1, "loss": 1, "keeper": false}
+		if p == null:
+			return e
+		var st := maxf(0, statBonus(p, "str"))
+		var cha := maxf(0, statBonus(p, "cha"))
+		e.keeper = hasLicense(p, "beastkeeper")
+		e.refill = 0.3 + 0.08 * lv + (0.2 if race == "死霊族" or race == "竜族" else 0.0) + (0.15 if e.keeper else 0.0)
+		e.buy = 0.95 - 0.02 * lv - (0.08 if race == "ゴブリン" else 0.0) - (0.05 if e.keeper else 0.0) + 0.05 * cha
+		e.power = 1 + 0.04 * st + (0.08 if race == "鬼族" else 0.05 if race == "竜族" else 0.0)
+		e.loss = 1 + 0.1 * st - 0.1 * cha - (0.1 if race == "大スライム" else 0.0) + (0.1 if race == "鬼族" else 0.0)
+		e.refill = _r(clamp_(e.refill, 0, 1), 100)
+		e.buy = _r(clamp_(e.buy, 0.7, 1.15), 100)
+		e.power = _r(clamp_(e.power, 1, 1.3), 100)
+		e.loss = _r(clamp_(e.loss, 0.6, 1.4), 100)
+		return e
+	return {}
+
+static func guardedRatingChange(change, guard):
+	if change < 0:
+		return js_round(change * (1 - clamp_(or0(guard), 0, GUARD_MAX)) * 1000) / 1000.0
+	return change
+
+static func deptResearchCost(s: Dictionary) -> float:
+	return 60 + 40 * or0(s.research.get("dept"))
+
+static func _dept_any_open(s: Dictionary) -> bool:
+	for k in DEPT_IDS:
+		if s.talksSeen.has(DEPTS[k].talk):
+			return true
+	return false
+
+static func researchDept(s: Dictionary) -> Dictionary:
+	if locked(s):
+		return {"ok": false, "message": "今は研究できません。"}
+	if not _dept_any_open(s):
+		return {"ok": false, "message": "部ができると、部署の研修ができます。"}
+	if or0(s.research.get("dept")) >= DEPT_RESEARCH_MAX:
+		return {"ok": false, "message": "部署の研修はもう完了しています。"}
+	var cost := deptResearchCost(s)
+	if s.maka < cost:
+		return {"ok": false, "message": "部署の研修には%s魔貨が必要です。" % js_str(cost)}
+	s.maka -= cost
+	s.research.dept = or0(s.research.get("dept")) + 1
+	return {"ok": true, "message": "部署の研修をした。どの部の担当も、Lvが%s上がったのと同じ働きをする。" % js_str(s.research.dept)}
+
+# ----- 能力値 -----
+const PLAIN_STATS := {"str": 4, "wis": 4, "cha": 4, "dex": 4, "agi": 4}
+static func rollStats(race, key) -> Dictionary:
+	var b: Dictionary = raceStats.get(race, PLAIN_STATS)
+	var out := {}
+	for k in STAT_IDS:
+		out[k] = clamp_(b[k] + (0 if key == null else hashText("%s|%s" % [js_str(key), k]) % 3 - 1), 1, 10)
+	return out
+
+static func candidateStats(s: Dictionary, index):
+	var pool := candidatePool(s)
+	if not is_int(index) or index < 0 or index >= pool.size():
+		return null
+	return pool[int(index)].stats
+
+const candidateNames := {"大スライム": ["プルン", "モチ", "ポテ", "ぷにお", "ゼリィ", "タプン", "ムニ"], "ゴブリン": ["ギル", "ゴブ太", "ラッカ", "チビ", "ズック", "ノコ", "ピコ"], "鬼族": ["ガラン", "ゴウキ", "アカネ", "テツ", "オボロ", "ライ", "ザンバ"], "死霊族": ["ネロ", "シェイド", "モルテ", "カゲ", "リッチ", "ユーレ", "ボーン"], "竜族": ["ヴァルグ", "イグニ", "ドラコ", "ザフィル", "ルビア", "ゴルド", "シグル"]}
+
+static func candidatePool(s: Dictionary) -> Array:
+	var power := _lord_power(s)
+	var open: Array = candidates.filter(func(c): return power >= c.power)
+	var tag := "cand|%s|%s|" % [js_str(s.get("seed")), js_str(s.get("turn"))]
+	var h := func(k: String) -> int: return hashText(tag + k)
+	var kinds := ["ace", "licensed", "plain"]
+	var shift: int = h.call("kind") % 3
+	var firsts: Array = LICENSE_IDS.filter(func(id): return not LICENSES[id].has("needs"))
+	var out: Array = []
+	for i in CANDIDATE_COUNT:
+		var base: Dictionary = open[mini(open.size() - 1, int(floor(open.size() * float(h.call("race%d" % i) % 1000) / 1000.0)))]
+		var kind: String = kinds[(i + shift) % 3]
+		var stats := rollStats(base.race, "hire|%s|%s|%d" % [js_str(s.get("seed")), js_str(s.get("turn")), i])
+		var names: Array = candidateNames.get(base.race, ["ナナシ"])
+		var top: String = STAT_IDS[0]
+		for k in STAT_IDS:
+			if stats[k] > stats[top]:
+				top = k
+		var likes
+		var license = null
+		var wage = base.wage
+		var cost = base.cost
+		if kind == "ace":
+			var talent: String = STAT_IDS[h.call("talent%d" % i) % STAT_IDS.size()]
+			stats[talent] = clamp_(stats[talent] + 2, 1, 10)
+			var other: Array = LIKE_IDS.filter(func(j): return JOB_STAT[j] != talent)
+			likes = other[h.call("like%d" % i) % other.size()]
+			cost = js_round(base.cost * 1.2)
+		elif kind == "licensed":
+			license = firsts[h.call("lic%d" % i) % firsts.size()]
+			likes = LIKE_IDS[h.call("like%d" % i) % LIKE_IDS.size()]
+			wage = base.wage + 1
+			cost = js_round(base.cost * 1.5)
+		else:
+			var fit: Array = LIKE_IDS.filter(func(j): return JOB_STAT[j] == top)
+			likes = fit[h.call("like%d" % i) % fit.size()] if fit.size() else "boss"
+			cost = js_round(base.cost * 0.8)
+		out.append({"name": names[h.call("name%d" % i) % names.size()], "race": base.race, "level": base.level, "cost": cost, "wage": wage, "power": base.power, "stats": stats, "likes": likes, "license": license, "kind": kind})
+	return out
+
+static func statOf(p, k) -> float:
+	if p == null or not truthy(p.get("stats")):
+		return 5
+	var lv = p.get("level")
+	return clamp_(float(p.stats.get(k, NAN)) + floor((or0(lv) - 1 if truthy(lv) else 0.0) / 3), 1, 10)
+
+static func statBonus(p, k) -> int:
+	return int(floor((statOf(p, k) - 5) / 2))
+
+# ----- 資格 -----
+static func generalOpen(s: Dictionary) -> bool:
+	var t = s.get("talksSeen")
+	return t is Array and t.has("tricks")
+
+static func generalLicenseTops() -> Array:
+	return LICENSE_IDS.filter(func(id):
+		if LICENSES[id].has("place"):
+			return false
+		for o in LICENSE_IDS:
+			if LICENSES[o].get("needs") == id:
+				return false
+		return true)
+
+static func licensePlace(id) -> String:
+	var place = LICENSES.get(id, {}).get("place")
+	return DEPTS[place].name if truthy(place) else "総務部"
+
+static func licenseBooks(p) -> int:
+	var n := 0
+	for id in LICENSE_IDS:
+		if LICENSES[id].has("books") and hasLicense(p, id):
+			n = maxi(n, int(LICENSES[id].books))
+	return n
+
+static func examEligible(p, id) -> bool:
+	var L = LICENSES.get(id)
+	if p == null or L == null or hasLicense(p, id):
+		return false
+	if L.has("needs") and not hasLicense(p, L.needs):
+		return false
+	return p.licenses.size() == 0 or p.licenses[0] == L.get("needs")
+
+static func forgeLicensed(part) -> bool:
+	for id in LICENSE_IDS:
+		if LICENSES[id].has("forge") and LICENSES[id].forge.parts.has(part):
+			return true
+	return false
+
+static func forgeLicenseMax(s: Dictionary, part) -> int:
+	if not forgeLicensed(part):
+		return FORGE_MAX
+	var m := 0
+	for id in LICENSE_IDS:
+		if LICENSES[id].has("forge") and LICENSES[id].forge.parts.has(part) and generalLicensed(s, id):
+			m = maxi(m, int(LICENSES[id].forge.level))
+	return m
+
+static func forgeLicenseNeed(part, level):
+	var best = null
+	for id in LICENSE_IDS:
+		var L: Dictionary = LICENSES[id]
+		if L.has("forge") and L.forge.parts.has(part) and L.forge.level >= level and (best == null or L.forge.level < LICENSES[best].forge.level):
+			best = id
+	return best
+
+static func licenseProblems() -> Array:
+	var out: Array = []
+	for id in LICENSE_IDS:
+		var L: Dictionary = LICENSES[id]
+		if not truthy(L.get("name")) or not truthy(L.get("hint")): out.append("%s：name と hint が要る" % id)
+		if not STATS.has(L.get("stat")): out.append("%s：stat が能力値ではない" % id)
+		if not is_int(L.get("need")) or L.need < 1 or L.need > 10: out.append("%s：need は1〜10" % id)
+		if not is_int(L.get("fee")) or L.fee < 0: out.append("%s：fee は0以上" % id)
+		if truthy(L.get("needs")) and (not LICENSES.has(L.needs) or L.needs == id): out.append("%s：needs の資格がない" % id)
+		for part in L.get("parts", []):
+			if not roomParts.has(part): out.append("%s：パーツ %s がない" % [id, part])
+			elif partLicense(part) != id: out.append("%s：パーツ %s はほかの資格にもある" % [id, part])
+		if L.has("forge"):
+			var fp = L.forge.get("parts")
+			if not (fp is Array) or fp.size() == 0 or fp.any(func(part): return not forgeParts.has(part)): out.append("%s：forge.parts はきたえられるしかけ" % id)
+			if not is_int(L.forge.get("level")) or L.forge.level < 1 or L.forge.level > FORGE_MAX: out.append("%s：forge.level は1〜%d" % [id, FORGE_MAX])
+		if L.has("place") and not DEPTS.has(L.place): out.append("%s：place が部署ではない" % id)
+		if L.has("books") and (not is_int(L.books) or L.books < 1 or L.books > BOOKS_SALE.size() - 1 or L.get("place") != "finance"): out.append("%s：books は1〜%dで、place は finance" % [id, BOOKS_SALE.size() - 1])
+		if not L.get("parts", []).size() and not L.has("forge") and not truthy(L.get("books")): out.append("%s：できること（parts か forge か books）がない" % id)
+		if truthy(L.get("place")) and (L.has("parts") or L.has("forge")): out.append("%s：parts と forge は総務部の資格だけ" % id)
+	for id in LICENSE_IDS:
+		var seen := {}
+		var at = id
+		while LICENSES.has(at) and truthy(LICENSES[at].get("needs")):
+			if seen.has(at):
+				out.append("%s：needs が輪になっている" % id)
+				break
+			seen[at] = true
+			at = LICENSES[at].needs
+	return out
+
+static func examChance(p, id) -> float:
+	var L = LICENSES.get(id)
+	if p == null or L == null:
+		return 0
+	return clamp_(js_round((0.6 + 0.1 * (statOf(p, L.stat) - L.need)) * 100), 10, 95)
+
+static func licenseReady(s: Dictionary) -> bool:
+	return generalOpen(s)
+
+static func canExam(s: Dictionary, p, id) -> Dictionary:
+	var L = LICENSES.get(id)
+	if p == null or L == null:
+		return {"ok": false, "message": "資格をえらんでください。"}
+	if not licenseReady(s):
+		return {"ok": false, "message": "総務部ができると、資格の試験を受けられます。"}
+	if hasLicense(p, id):
+		return {"ok": false, "message": "%sは%sをもう持っています。" % [p.name, L.name]}
+	if L.has("needs") and not hasLicense(p, L.needs):
+		return {"ok": false, "message": "%sは、%sを持っていると受けられます。" % [L.name, LICENSES[L.needs].name]}
+	if not examEligible(p, id):
+		return {"ok": false, "message": "資格は1人1つまで。%sはもう%sを持っています。" % [p.name, LICENSES[p.licenses[0]].name]}
+	if p.get("examTurn") == s.turn:
+		return {"ok": false, "message": "%sは今月もう試験を受けました。来月また受けられます。" % p.name}
+	if truthy(p.get("injury")):
+		return {"ok": false, "message": "%sはけがでお休み中です。" % p.name}
+	if s.maka < L.fee:
+		return {"ok": false, "message": "受験料%s魔貨が足りません。" % js_str(L.fee)}
+	return {"ok": true}
+
+static func takeExam(s: Dictionary, pid, id) -> Dictionary:
+	if locked(s):
+		return {"ok": false, "message": "月末を終えてから試験を受けよう。"}
+	var p = person(s, pid)
+	var c := canExam(s, p, id)
+	if not c.ok:
+		return c
+	var L: Dictionary = LICENSES[id]
+	var chance := examChance(p, id)
+	s.maka -= L.fee
+	p.examTurn = s.turn
+	var roll := hashText("exam|%s|%s|%s|%s" % [js_str(s.seed), js_str(s.turn), p.id, id]) % 100
+	if roll < chance:
+		p.licenses = [id]
+		var hint: String = L.hint
+		if hint.ends_with("。"):
+			hint = hint.left(hint.length() - 1)
+		return {"ok": true, "passed": true, "message": "%sが%sに合格しました！ %sにいると、%s。" % [p.name, L.name, licensePlace(id), hint]}
+	return {"ok": true, "passed": false, "message": "%sは%sに落ちてしまった……（合格の見こみ%s%%）。来月また受けられます。" % [p.name, L.name, js_str(chance)]}
+
+# ----- 社員 -----
+static func makePerson(s: Dictionary, spec: Dictionary) -> Dictionary:
+	var id := "person-%s" % js_str(s.nextId)
+	s.nextId += 1
+	var level = spec.get("level")
+	var wage = spec.get("wage")
+	return {"id": id, "name": spec.name, "race": spec.get("race") if truthy(spec.get("race")) else "魔族", "level": level if truthy(level) else 1, "xp": or0(spec.get("xp")), "injury": or0(spec.get("injury")), "absence": or0(spec.get("absence")), "wage": wage if truthy(wage) else 1,
+		"stats": spec.stats if truthy(spec.get("stats")) else rollStats(spec.get("race"), null), "licenses": [spec.license] if truthy(spec.get("license")) else [], "examTurn": 0, "likes": spec.likes if LIKE_IDS.has(spec.get("likes")) else "boss"}
+
+const ROLES := ["boss", "subBoss", "manager"]
+static func assignment(s: Dictionary, id):
+	for d in s.dungeons:
+		for role in ROLES:
+			if d.get(role + "Id") == id:
+				return {"dungeon": d, "role": role}
+	if truthy(id) and s.get("depts") is Dictionary:
+		for k in DEPT_IDS:
+			if s.depts.get(k) == id:
+				return {"dungeon": null, "role": k}
+	if truthy(id) and s.get("general") is Array and s.general.has(id):
+		return {"dungeon": null, "role": "general"}
+	return null
+
+static func newCompany(s: Dictionary) -> Dictionary:
+	s.people = []
+	s.people.append(makePerson(s, {"name": "ポヨン", "race": "大スライム", "likes": "boss"}))
+	s.hired = {"turn": 0, "taken": []}
+	s.lord = {"power": 0, "rank": 0, "celebrated": 0}
+	s.scenarioId = "starter"
+	s.scenarioProfitStart = 0
+	s.soulLots = emptySouls()
+	s.saleDraft = {}
+	s.introSeen = false
+	s.talksSeen = []
+	s.unlocks = {"start": 1}
+	s.crafted = []
+	s.forge = emptyForge()
+	s.depts = emptyDepts()
+	s.general = []
+	s.remodeled = false
+	s.surveyMonth = 0
+	return s
+
+static func derive(s: Dictionary) -> void:
+	for d in s.dungeons:
+		var p = person(s, d.get("bossId"))
+		d.bossState = p if p != null else {"name": "ボス不在", "level": 1, "xp": 0, "injury": 0, "absence": 0}
+	updateRank(s)
+
+static func hireTaken(s: Dictionary, index) -> bool:
+	var h = s.get("hired")
+	return h is Dictionary and h.get("turn") == s.turn and has_val(h.taken, index)
+
+static func hire(s: Dictionary, index) -> Dictionary:
+	if locked(s):
+		return {"ok": false, "message": "月末を終えてから採用しよう。"}
+	var pool := candidatePool(s)
+	var spec = pool[int(index)] if is_int(index) and index >= 0 and index < pool.size() else null
+	if spec == null:
+		return {"ok": false, "message": "採用候補をえらんでください。"}
+	if hireTaken(s, index):
+		return {"ok": false, "message": "%sはもう入社しました。来月また新しい候補が来ます。" % spec.name}
+	if _lord_power(s) < spec.power:
+		return {"ok": false, "message": "%sは、魔力が%sになると来てくれます（いま魔力%s）。魂を取り込んで魔力を上げよう。" % [spec.race, js_str(spec.power), js_str(_lord_power(s))]}
+	if s.maka < spec.cost:
+		return {"ok": false, "message": "採用するお金が足りません。"}
+	var name: String = spec.name
+	for q in s.people:
+		if q.name == spec.name:
+			name = spec.name + js_str(s.nextId)
+			break
+	var sp: Dictionary = spec.duplicate()
+	sp.name = name
+	var p := makePerson(s, sp)
+	s.maka -= spec.cost
+	s.people.append(p)
+	if s.hired.turn != s.turn:
+		s.hired = {"turn": s.turn, "taken": []}
+	s.hired.taken.append(index)
+	return {"ok": true, "person": p, "message": "%sが入社しました。まだ待機中です（好きな仕事：%s）。" % [p.name, likeName(p.likes)]}
+
+static func assign(s: Dictionary, id, dungeonId, role) -> Dictionary:
+	if locked(s) or person(s, id) == null:
+		return {"ok": false, "message": "今は任命できません。"}
+	var target: Variant = find_dungeon(s, dungeonId) if truthy(dungeonId) else null
+	var dept = role if not truthy(dungeonId) and DEPT_IDS.has(role) else null
+	var general: bool = not truthy(dungeonId) and role == "general"
+	if general and not generalOpen(s):
+		return {"ok": false, "message": "総務部はまだありません。"}
+	if general and not s.general.has(id) and s.general.size() >= GENERAL_SEATS:
+		return {"ok": false, "message": "総務部の席は%dつまでです。だれかを待機にもどそう。" % GENERAL_SEATS}
+	if general and s.general.has(id):
+		return {"ok": true, "message": "すでに総務部にいます。"}
+	if truthy(dungeonId) and (target == null or not ROLES.has(role)):
+		return {"ok": false, "message": "任命先を確認してください。"}
+	for d in s.dungeons:
+		for r in ROLES:
+			if d.get(r + "Id") == id:
+				d[r + "Id"] = null
+	for k in DEPT_IDS:
+		if s.depts.get(k) == id:
+			s.depts[k] = null
+	s.general = s.general.filter(func(g): return g != id)
+	if target != null:
+		target[role + "Id"] = id
+	if dept != null:
+		s.depts[dept] = id
+	if general:
+		s.general.append(id)
+	derive(s)
+	var nm: String = person(s, id).name
+	var msg: String
+	if target != null: msg = "%sを%sに任命しました。前任者は待機しています。" % [nm, target.name]
+	elif dept != null: msg = "%sを%sの担当に任命しました。前の担当は待機しています。" % [nm, DEPTS[dept].name]
+	elif general: msg = "%sを総務部に入れました。" % nm
+	else: msg = "%sは待機になりました。" % nm
+	return {"ok": true, "message": msg}
+
+static func train(s: Dictionary, id) -> Dictionary:
+	var p = person(s, id)
+	var cost: float = 8 + p.level * 4 if p != null else 0.0
+	var cap := levelCap(_lord_power(s))
+	var nxt = nextLevelCap(_lord_power(s))
+	if p != null and p.level >= cap and cap < 10:
+		return {"ok": false, "message": "いまの魔力ではLv%dまでしか育てられません。魔力%sでLv%sまで育てられます。" % [cap, js_str(nxt.power), js_str(nxt.level)]}
+	if locked(s) or p == null or p.level >= 10 or s.maka < cost:
+		return {"ok": false, "message": "育成の費用かレベル上限を確認してください。"}
+	s.maka -= cost
+	p.level += 1
+	p.xp = 0
+	return {"ok": true, "message": "%sがLv%sになりました。" % [p.name, js_str(p.level)]}
+
+static func salary(s: Dictionary, d: Dictionary) -> float:
+	var n := 0.0
+	for r in ROLES:
+		var p = person(s, d.get(r + "Id"))
+		n += or0(p.get("wage")) if p != null else 0.0
+	return n
+
+static func subBossPower(s: Dictionary, d: Dictionary) -> float:
+	var p = person(s, d.get("subBossId"))
+	return maxf(1, 6 + p.level * 3 + (statOf(p, "str") - 5)) if p != null and not truthy(p.get("injury")) else 0.0
+
+static func bossPower(p) -> float:
+	return maxf(1, p.level + (statOf(p, "str") - 5) * 0.2 + (0.5 if likesJob(p, "boss") else 0.0)) if p != null else 0.0
+
+static func managerUpkeep(s: Dictionary, d: Dictionary) -> float:
+	var p = person(s, d.get("managerId"))
+	return clamp_(0.7 - 0.02 * (statOf(p, "wis") - 5), 0.55, 0.8) if p != null else 1.0
+
+static func monsterEffects(d: Dictionary, level, _definitions, powerOf: Callable) -> Dictionary:
+	var power := 0.0
+	var total := 0.0
+	var bats := 0.0
+	var zombies := 0.0
+	var g: Dictionary = d.get("garrison", {}) if d.get("garrison") is Dictionary else {}
+	var count := 0.0
+	for k in g:
+		count += g[k]
+	for key in g:
+		var n: float = g[key]
+		var id: String = key.split(":lv")[0]
+		var bonus := 1.4 if id == "snake" and level >= 7 else 1.25 if id == "skeleton" and count >= 16 else 1.2 if id == "rat" and count >= 24 else 1.3 if id == "spider" and level <= 4 else 1.0
+		power += powerOf.call(key) * n * bonus
+		total += n
+		if id == "bat": bats += n
+		if id == "zombie": zombies += n
+		if id == "ghost":
+			bats += n / 2
+			zombies += n / 2
+	return {"power": power, "lossFactor": 1 - 0.35 * zombies / maxf(1, total), "heatFactor": 1 - 0.35 * bats / maxf(1, total)}
+
+# ----- ダンジョンを広げる・動かす・こわす -----
+static func expand(s: Dictionary, id, size, limit) -> Dictionary:
+	var d = find_dungeon(s, id)
+	var cost = expansionQuote(d, size, limit) if d != null else null
+	if locked(s) or d == null or cost == null or s.material < cost:
+		return {"ok": false, "message": "研究の上限と必要な素材を確認してください。"}
+	s.material -= cost
+	d.investedMaterials += cost
+	var old_size = d.size
+	d.size = size
+	if dungeonKinds[d.kind].get("rocks", false):
+		var all: Array = d.rocks.duplicate()
+		all.append_array(makeRocks(d, old_size))
+		all.sort_custom(func(a, b): return a < b)
+		d.rocks = all
+	var info := size_info(size)
+	return {"ok": true, "message": "%sを%s（%s×%sマス）に広げました。中の形・社員・魔物・宝はそのままです。" % [d.name, info.name, js_str(info.cells), js_str(info.cells)]}
+
+static func _finite(v) -> bool:
+	return typeof(v) in [TYPE_INT, TYPE_FLOAT] and is_finite(v)
+
+static func relocate(s: Dictionary, id, location: Dictionary) -> Dictionary:
+	var d = find_dungeon(s, id)
+	if d != null and d.kind == "ruin":
+		return {"ok": false, "message": "廃墟は動かせません。"}
+	if locked(s) or d == null or not truthy(location.get("reachable")) or truthy(location.get("blocked")) or not _finite(location.get("x")) or not _finite(location.get("y")) or location.x < 0 or location.x > 2400 or location.y < 0 or location.y > 1400 or not ["plains", "forest", "mountain", "swamp", "coast"].has(location.get("terrain")):
+		return {"ok": false, "message": "街から道がつながる、他の施設から離れた陸地をえらぼう。"}
+	var cost = relocationQuote(d, location.terrain)
+	if s.material < cost:
+		return {"ok": false, "message": "移転には素材%sが必要です。" % js_str(cost)}
+	s.material -= cost
+	d.x = location.x
+	d.y = location.y
+	d.terrain = location.terrain
+	d.investedMaterials += cost
+	d.threat = 0
+	var g: Dictionary = d.get("garrison", {})
+	var total := 0.0
+	for k in g:
+		total += g[k]
+	var overflow := maxf(0, total - capacity(d))
+	for key in g:
+		var returned := minf(g[key], overflow)
+		g[key] -= returned
+		s.monsters[key] = or0(s.monsters.get(key)) + returned
+		overflow -= returned
+	return {"ok": true, "message": "%sを移転しました。社員・宝を引き継ぎ、入りきらない魔物は手持ちへ戻りました。" % d.name}
+
+static func demolitionQuote(d: Dictionary) -> float:
+	return floor(or0(d.get("investedMaterials")) / 2) + (chestCost(d.chest) if truthy(d.get("chest")) else 0.0)
+
+static func demolish(s: Dictionary, id, type) -> Dictionary:
+	var list: Array = s.mines if type == "mine" else s.dungeons
+	var index := -1
+	for i in list.size():
+		if list[i].id == id:
+			index = i
+			break
+	if locked(s) or index < 0:
+		return {"ok": false, "message": "今は解体できません。"}
+	var d: Dictionary = list[index]
+	var refund := demolitionQuote(d)
+	if type != "mine":
+		var g: Dictionary = d.get("garrison", {})
+		for key in g:
+			s.monsters[key] = or0(s.monsters.get(key)) + g[key]
+	list.remove_at(index)
+	s.material += refund
+	return {"ok": true, "message": "%sを解体。素材%sを回収し、社員と魔物は戻りました。" % [d.name, js_str(refund)]}
+
+# ----- 称号・ライバル・今月のお題 -----
+static func followers(s: Dictionary) -> float:
+	var n := 0.0
+	for p in s.people:
+		if assignment(s, p.id) != null:
+			n += 10
+	for d in s.dungeons:
+		var g = d.get("garrison")
+		if g is Dictionary:
+			for k in g:
+				n += g[k]
+	return n
+
+static func rankFor(power, count) -> int:
+	var r := 0
+	for i in ranks.size():
+		if power >= ranks[i].power and count >= ranks[i].followers:
+			r = i
+	return r
+
+const THEME_ORDER := ["usual", "treasure", "fighter", "explorer", "usual"]
+static func monthTheme(s: Dictionary, turn = null) -> Dictionary:
+	if turn == null:
+		turn = s.get("turn")
+	var id: String = "usual" if turn <= 2 else THEME_ORDER[hashText("theme|%s|%s" % [js_str(s.get("seed")), js_str(turn)]) % THEME_ORDER.size()]
+	var out := {"id": id}
+	out.merge(MONTH_THEMES[id])
+	return out
+
+static func _dist(ax, ay, bx, by) -> float:
+	var dx := float(ax) - float(bx)
+	var dy := float(ay) - float(by)
+	return sqrt(dx * dx + dy * dy)
+
+static func rival(s: Dictionary) -> Dictionary:
+	var turn = s.get("turn")
+	var t := maxf(0, (or0(turn) if truthy(turn) else 1.0) - 1)
+	var k := 3.4 + (hashText("rival|%s" % js_str(s.get("seed"))) % 1000) / 1000.0 * 0.5
+	var power := js_round(k * pow(t, 1.45))
+	var rank := 0
+	for i in ranks.size():
+		if power >= ranks[i].power:
+			rank = i
+	var m = s.get("map")
+	var cities: Array = (m.get("cities", []) if m is Dictionary else []).duplicate()
+	var key := func(c): return hashText("%s|%s" % [js_str(s.get("seed")), js_str(c.id)])
+	cities.sort_custom(func(a, b): return key.call(a) < key.call(b))
+	cities = cities.slice(0, mini(4, 1 + rank))
+	return {"name": RIVAL.name, "power": power, "rank": rank, "rankName": ranks[rank].name, "mood": RIVAL.mood[rank], "lairs": cities.map(func(c): return {"id": c.id, "city": c.name, "x": c.x, "y": c.y})}
+
+static func rivalLair(s: Dictionary, d: Dictionary):
+	for l in rival(s).lairs:
+		if _dist(l.x, l.y, d.x, d.y) < RIVAL.range:
+			return l
+	return null
+
+static func rivalFactor(s: Dictionary, d: Dictionary) -> float:
+	var r := rival(s)
+	if rivalLair(s, d) == null:
+		return 1
+	var last = d.get("last")
+	if not (last is Dictionary) or not truthy(last.get("visitors")) or not _finite(last.get("satisfaction")):
+		return RIVAL.fresh
+	return RIVAL.win if last.satisfaction >= r.mood else RIVAL.lose
+
+static func updateRank(s: Dictionary) -> int:
+	s.lord.rank = maxi(int(s.lord.rank), rankFor(s.lord.power, followers(s)))
+	return s.lord.rank
+
+static func rankPowerFactor(s: Dictionary) -> float:
+	var l = s.get("lord")
+	return 1 + 0.06 * (or0(l.get("rank")) if l is Dictionary else 0.0)
+
+static func absorbSouls(s: Dictionary, id, count) -> Dictionary:
+	var lot = _lot(s, id)
+	if truthy(s.get("outcome")) or lot == null or not is_int(count) or count < 1 or count > lot.count:
+		return {"ok": false, "message": "取り込む数をたしかめよう。"}
+	lot.count -= count
+	_sale_zero(s, id)
+	s.lord.power += soulPower[id] * count
+	var before = s.lord.rank
+	updateRank(s)
+	return {"ok": true, "power": soulPower[id] * count, "rankUp": s.lord.rank > before, "message": "%sの魂を%s個取り込み、魔力が%s上がった。" % [lot.quality, js_str(count), js_str(soulPower[id] * count)]}
+
+# ----- 満足度・認知度・噂 -----
+const curve := [[0, 30], [0.25, 70], [0.35, 100], [0.45, 100], [0.55, 70], [0.75, 25], [0.96, 0]]
+static func escapeDrop(escaped, level) -> float:
+	return maxf(0, floor(or0(escaped))) * (1 + floor(maxf(0, or0(level)) / 6))
+
+static func satisfactionCurve(r: float) -> float:
+	if r >= curve[curve.size() - 1][0]:
+		return 0
+	for i in range(1, curve.size()):
+		var a: float = curve[i - 1][0]
+		var va: float = curve[i - 1][1]
+		var b: float = curve[i][0]
+		var vb: float = curve[i][1]
+		if r <= b:
+			return va + (vb - va) * (r - a) / (b - a)
+	return 0
+
+static func ratingChange(v) -> float:
+	return 0.15 if v >= 70 else 0.05 if v >= 45 else -0.2 if v >= 25 else -0.5
+
+static func _aw(d: Dictionary) -> float:
+	var a = d.get("awareness")
+	return float(a) if a != null else 70.0
+
+static func awarenessFactor(d: Dictionary) -> float:
+	return 0.55 + clamp_(_aw(d), 0, 100) / 100 * 0.65
+
+static func updateAwareness(d: Dictionary, visitors, escaped, sat) -> void:
+	var word: float = sat / 100.0 * minf(10, escaped) if truthy(escaped) else 0.0
+	d.awareness = js_round(clamp_(_aw(d) + word - (2 if truthy(visitors) else 4), 0, 100))
+
+static func spreadRumor(s: Dictionary, id, turn) -> Dictionary:
+	var d = find_dungeon(s, id)
+	if locked(s) or d == null:
+		return {"ok": false, "message": "今は噂を流せません。"}
+	if not s.talksSeen.has(DEPTS.pr.talk):
+		return {"ok": false, "message": "宣伝部ができると、噂を流せます。"}
+	if d.get("rumorMonth") == turn:
+		return {"ok": false, "message": "今月はもう噂を流しました。"}
+	if s.maka < rumor.cost:
+		return {"ok": false, "message": "噂を流すには%s魔貨が必要です。" % js_str(rumor.cost)}
+	if _aw(d) >= 100:
+		return {"ok": false, "message": "もう十分に知られています。"}
+	s.maka -= rumor.cost
+	d.awareness = minf(100, _aw(d) + js_round(rumor.gain * deptEffect(s, "pr").rumor))
+	d.rumorMonth = turn
+	return {"ok": true, "message": "%sの噂を街に流した。認知度が%sになった。" % [d.name, js_str(d.awareness)]}
+
+static func surveyTown(s: Dictionary, turn) -> Dictionary:
+	if locked(s):
+		return {"ok": false, "message": "今は調査できません。"}
+	if not s.talksSeen.has(DEPTS.pr.talk):
+		return {"ok": false, "message": "宣伝部ができると、街の人を調査できます。"}
+	if s.surveyMonth == turn:
+		return {"ok": false, "message": "今月はもう街の人を調査しました。"}
+	if s.maka < survey.cost:
+		return {"ok": false, "message": "調査には%s魔貨が必要です。" % js_str(survey.cost)}
+	s.maka -= survey.cost
+	s.surveyMonth = turn
+	for d in s.dungeons:
+		if truthy(d.get("opened")):
+			d.awareness = minf(100, d.awareness + survey.gain)
+	return {"ok": true, "message": "街の人に話を聞いた。ダンジョンの名前も少し広まった。"}
+
+static func roleSynergy(s: Dictionary) -> Array:
+	var open: Array = s.dungeons.filter(func(d): return truthy(d.get("opened")) and or0(d.get("integrity")) > 0)
+	var easy := false
+	for d in open:
+		var last = d.get("last")
+		if storeRole(d).id == "easy" and last is Dictionary and or0(last.get("visitors")) > 0 and (float(last.satisfaction) if last.get("satisfaction") != null else 0.0) >= 70:
+			easy = true
+	if not easy:
+		return []
+	return open.filter(func(d): return storeRole(d).id == "hunt").map(func(d): return d.id)
+
+# ----- チャレンジと成績 -----
+static func scenario(s: Dictionary) -> Dictionary:
+	return scenarios.get(s.get("scenarioId"), scenarios.starter)
+
+static func _stores(s: Dictionary) -> int:
+	return s.dungeons.filter(func(d): return or0(d.get("integrity")) > 0 and or0(d.get("operatingMonths")) > 0).size()
+
+static func goals(s: Dictionary) -> Dictionary:
+	var config := scenario(s)
+	var stores := _stores(s)
+	var profit: float = s.cumulativeProfit - or0(s.get("scenarioProfitStart"))
+	var l = s.get("lord")
+	var rank: bool = (or0(l.get("rank")) if l is Dictionary else 0.0) >= config.rank
+	return {"config": config, "stores": stores, "profit": profit, "rank": rank, "won": stores >= config.stores and profit >= config.profit and rank and s.debt == 0}
+
+static func continueScenario(s: Dictionary) -> Dictionary:
+	var nxt = "growth" if s.scenarioId == "starter" else "master" if s.scenarioId == "growth" else null
+	var outcome = s.get("outcome")
+	if nxt == null or not (outcome is String and outcome.contains("目標達成")) or truthy(s.get("settlement")):
+		return {"ok": false, "message": "目標を達成すると次のチャレンジへ進めます。"}
+	s.scenarioId = nxt
+	s.scenarioProfitStart = s.cumulativeProfit
+	s.outcome = ""
+	s.scoreOpen = false
+	return {"ok": true, "message": "%sへ！ 今の会社を引き継ぎます。" % scenarios[nxt].name}
+
+static func gradeBreakdown(s: Dictionary) -> Array:
+	var stats: Dictionary = s.stats
+	var config := scenario(s)
+	var profit := maxf(0, s.cumulativeProfit - or0(s.get("scenarioProfitStart")))
+	var full := maxf(300, config.profit * 1.5)
+	var stores := _stores(s)
+	var l = s.get("lord")
+	var rank := int(or0(l.get("rank")) if l is Dictionary else 0.0)
+	var kill_share: float = 1 - stats.escaped / stats.visitors if truthy(stats.visitors) else 0.0
+	var balance: float = js_round(20 * satisfactionCurve(kill_share) / 100) if truthy(stats.visitors) else 0.0
+	return [{"label": "もうけ", "points": clamp_(js_round(30 * profit / full), 0, 30), "max": 30, "detail": "今回のもうけ %s（%sで満点）" % [js_str(profit), js_str(full)]},
+		{"label": "営業した店舗", "points": clamp_(js_round(20.0 * stores / config.stores), 0, 20), "max": 20, "detail": "営業した店舗 %d / 目標%s" % [stores, js_str(config.stores)]},
+		{"label": "称号", "points": clamp_(js_round(20.0 * rank / maxf(1, config.rank)), 0, 20), "max": 20, "detail": "いまの称号「%s」／目標「%s」" % [ranks[rank].name, ranks[int(config.rank)].name]},
+		{"label": "活かさず殺さず", "points": balance, "max": 20, "detail": "%s人中%s人を倒し、%s人が生きて帰った（倒す割合25〜55%%で満点）" % [js_str(stats.visitors), js_str(stats.visitors - stats.escaped), js_str(stats.escaped)]},
+		{"label": "ボスの安全", "points": maxf(0, 10 - 2 * stats.injuries) if stats.visitors > 0 else 0.0, "max": 10, "detail": "ボスのけが %s回（1回ごとに−2点）" % js_str(stats.injuries)}]
+
+static func gradeRank(breakdown: Array) -> Dictionary:
+	var score := 0.0
+	var balance := 0.0
+	for r in breakdown:
+		score += r.points
+		if r.label == "活かさず殺さず":
+			balance = r.points
+	var rank := "S" if score >= GRADE_S.score and balance >= GRADE_S.balance else "A" if score >= 65 else "B" if score >= 45 else "C"
+	var to_s := ""
+	if rank != "S":
+		to_s = ("Sランクまであと%s点" % js_str(GRADE_S.score - score)) if score < GRADE_S.score else ("Sランクには「活かさず殺さず」%s点以上がいる" % js_str(GRADE_S.balance))
+	return {"score": score, "rank": rank, "toS": to_s}
+
+# ===================================================================
+# ===== ここから：帳簿（決算） =====
+# ===================================================================
+static var _re_cache := {}
+static func re_test(pattern: String, text) -> bool:
+	if not (text is String):
+		text = js_str(text)
+	var r: RegEx = _re_cache.get(pattern)
+	if r == null:
+		r = RegEx.new()
+		r.compile(pattern)
+		_re_cache[pattern] = r
+	return r.search(text) != null
+
+static func _garrison_value(m, price: Callable) -> float:
+	var n := 0.0
+	if m is Dictionary:
+		for k in m:
+			n += price.call(k) * m[k]
+	return n
+
+# 持ち物のねうち。price(key)：魔物1匹の仕入れのねだん（monsterCost）
+static func balanceSheet(s: Dictionary, price: Callable) -> Dictionary:
+	var souls := 0.0
+	for l in (s.get("soulLots") if s.get("soulLots") is Array else []):
+		souls += soulType(l.id).base * l.count
+	var monsters := _garrison_value(s.get("monsters"), price)
+	var chest := 0.0
+	for d in s.dungeons:
+		monsters += _garrison_value(d.get("garrison"), price)
+		chest += chestCost(d.get("chest"))
+	var buildings := 0.0
+	var b = s.get("books")
+	if b is Dictionary and b.get("buildings") is Dictionary:
+		for k in b.buildings:
+			buildings += b.buildings[k]
+	var a := {"cash": s.maka, "souls": souls, "material": s.material, "monsters": monsters, "chest": chest, "buildings": buildings}
+	var assets := 0.0
+	for k in a:
+		assets += a[k]
+	var equity: float = assets - s.debt
+	a.merge({"assets": assets, "debt": s.debt, "liabilities": s.debt, "equity": equity, "capital": b.capital if truthy(b) else equity, "retained": equity - b.capital if truthy(b) else 0.0})
+	return a
+
+const BS_KEYS := ["cash", "souls", "material", "monsters", "chest", "buildings", "assets", "debt", "equity", "capital", "retained"]
+static func bsSnapshot(bs: Dictionary) -> Dictionary:
+	var o := {}
+	for k in BS_KEYS:
+		o[k] = bs.get(k)
+	return o
+
+static func newBooks(s: Dictionary, price: Callable) -> Dictionary:
+	var turn = s.get("turn")
+	var b := {"capital": 0, "from": turn if truthy(turn) else 1, "year": 1, "pl": {}, "cf": {}, "buys": {}, "absorb": 0, "invest": 0, "buildings": {}, "open": null, "cashOpen": 0, "reports": []}
+	s.books = b
+	b.capital = balanceSheet(s, price).equity
+	b.open = bsSnapshot(balanceSheet(s, price))
+	b.cashOpen = s.maka
+	return b
+
+static func bookSnap(s: Dictionary, price: Callable) -> Dictionary:
+	var bs := balanceSheet(s, price)
+	return {"equity": bs.equity, "cash": s.maka, "debt": s.debt}
+
+static func _add(o: Dictionary, k: String, v: float) -> void:
+	if absf(v) > 1e-9:
+		o[k] = or0(o.get(k)) + v
+
+static func postBooks(s: Dictionary, account, before: Dictionary, after: Dictionary) -> void:
+	var b = s.get("books")
+	var acc = bookAccounts.get(account)
+	if not truthy(b) or acc == null:
+		return
+	var d_eq: float = after.equity - before.equity
+	var d_cash: float = after.cash - before.cash
+	var d_debt: float = after.debt - before.debt
+	if account == "absorb":
+		b.absorb += -d_eq
+	else:
+		_add(b.pl, account if acc.pl != null else "monsterDeal" if account == "monsterBuy" else "other", d_eq)
+	_add(b.cf, account, d_cash - d_debt)
+	_add(b.cf, "borrow", d_debt)
+
+static func bookMonsterBuy(s: Dictionary, key, cash) -> void:
+	var b = s.get("books")
+	var id: String = js_str(key).split(":lv")[0]
+	if not truthy(b) or not (typeof(cash) in [TYPE_INT, TYPE_FLOAT] and cash > 0) or not re_test("^[a-z]{1,20}$", id):
+		return
+	b.buys[id] = or0(b.buys.get(id)) + cash
+
+static func depreciate(s: Dictionary) -> float:
+	var b: Dictionary = s.books
+	var total := 0.0
+	for id in b.buildings.keys():
+		var v: float = b.buildings[id]
+		var d := minf(v, maxf(0, js_round(v * DEPRECIATION * 100) / 100))
+		b.buildings[id] = v - d
+		total += d
+	if total:
+		b.pl.depreciation = or0(b.pl.get("depreciation")) - total
+	return total
+
+static func bookStatements(open: Dictionary, close: Dictionary, pl: Dictionary, cf: Dictionary, absorb, cashOpen, cashClose) -> Dictionary:
+	var lines := {}
+	for k in pl:
+		if k != "other":
+			lines[k] = js_round(pl[k])
+	var net: float = js_round(close.equity) - js_round(open.equity) + js_round(absorb)
+	var sum_lines := 0.0
+	for k in lines:
+		sum_lines += lines[k]
+	lines.other = net - sum_lines
+	if not lines.other:
+		lines.erase("other")
+	var sum := func(sec):
+		var n := 0.0
+		for k in lines:
+			if bookAccounts[k].pl == sec:
+				n += lines[k]
+		return n
+	var sales: float = sum.call("sales")
+	var cost: float = sum.call("cost")
+	var gross := sales + cost
+	var sga: float = sum.call("sga")
+	var operating := gross + sga
+	var other: float = sum.call("other")
+	var cfl := {}
+	for k in cf:
+		if k != "borrow":
+			cfl[k] = js_round(cf[k])
+	var borrow := js_round(or0(cf.get("borrow")))
+	var cash_change: float = cashClose - cashOpen
+	var cf_sum := func(sec):
+		var n := 0.0
+		for k in cfl:
+			if bookAccounts[k].cf == sec:
+				n += cfl[k]
+		return n
+	var op: float = cf_sum.call("op")
+	var inv: float = cf_sum.call("inv")
+	var diff := cash_change - (op + inv + borrow)
+	if diff:
+		cfl.settle = or0(cfl.get("settle")) + diff
+		op += diff
+	for k in cfl.keys():
+		if not cfl[k]:
+			cfl.erase(k)
+	return {"pl": {"lines": lines, "sales": sales, "cost": cost, "gross": gross, "sga": sga, "operating": operating, "other": other, "net": net}, "cf": {"lines": cfl, "op": op, "inv": inv, "fin": borrow, "change": cash_change, "open": cashOpen, "close": cashClose}, "absorb": js_round(absorb)}
+
+static func closeBooks(s: Dictionary, month, price: Callable) -> Dictionary:
+	var b: Dictionary = s.books
+	var close := bsSnapshot(balanceSheet(s, price))
+	var st := bookStatements(b.open, close, b.pl, b.cf, b.absorb, b.cashOpen, s.maka)
+	var report := {"year": b.year, "from": b.from, "to": month, "open": b.open, "close": close, "invest": js_round(b.invest), "buys": b.buys.duplicate()}
+	report.merge(st)
+	b.reports.append(report)
+	if b.reports.size() > 4:
+		b.reports.pop_front()
+	b.year += 1
+	b.from = month + 1
+	b.pl = {}
+	b.cf = {}
+	b.buys = {}
+	b.absorb = 0
+	b.invest = 0
+	b.open = close
+	b.cashOpen = s.maka
+	return report
+
+static func closingMonth(s: Dictionary, month) -> bool:
+	return int(month) % BOOK_YEAR == 0 or month == scenario(s).months
+
+static func _num(v) -> bool:
+	return _finite(v) and absf(v) <= 1e9
+
+static func _map(o, keys: Callable) -> bool:
+	if not (o is Dictionary):
+		return false
+	for k in o:
+		if (keys.is_valid() and not keys.call(k)) or not _num(o[k]):
+			return false
+	return true
+
+static func _snap(o) -> bool:
+	if not (o is Dictionary):
+		return false
+	for k in BS_KEYS:
+		if not _num(o.get(k)):
+			return false
+	return true
+
+static func validBooks(b) -> bool:
+	if not (b is Dictionary) or not _num(b.get("capital")) or not is_int(b.get("from")) or b.from < 1 or not is_int(b.get("year")) or b.year < 1 or not _num(b.get("absorb")) or not _num(b.get("invest")) or not _num(b.get("cashOpen")):
+		return false
+	var low := func(k): return re_test("^[a-z]{1,20}$", k)
+	if not _map(b.get("pl"), func(k): return bookAccounts.has(k)) or not _map(b.get("cf"), func(k): return k == "borrow" or bookAccounts.has(k)) or not _map(b.get("buys"), low):
+		return false
+	for k in b.buys:
+		if not (b.buys[k] > 0):
+			return false
+	if not _map(b.get("buildings"), func(k): return re_test("^[\\w-]{1,40}$", k)):
+		return false
+	for k in b.buildings:
+		if not (b.buildings[k] >= 0):
+			return false
+	if not _snap(b.get("open")):
+		return false
+	if not (b.get("reports") is Array) or b.reports.size() > 4:
+		return false
+	for r in b.reports:
+		if not (r is Dictionary) or not _map(r.get("buys"), low) or not is_int(r.get("year")) or not is_int(r.get("from")) or not is_int(r.get("to")) or r.from > r.to or not _snap(r.get("open")) or not _snap(r.get("close")) or not _num(r.get("absorb")) or not _num(r.get("invest")):
+			return false
+		if not (r.get("pl") is Dictionary) or not _map(r.pl.get("lines"), func(k): return bookAccounts.has(k)):
+			return false
+		for k in ["sales", "cost", "gross", "sga", "operating", "other", "net"]:
+			if not _num(r.pl.get(k)):
+				return false
+		if not (r.get("cf") is Dictionary) or not _map(r.cf.get("lines"), func(k): return bookAccounts.has(k)):
+			return false
+		for k in ["op", "inv", "fin", "change", "open", "close"]:
+			if not _num(r.cf.get(k)):
+				return false
+	return true
+
+# ===================================================================
+# ===== 検証（セーブを読むとき。全項目が必須） =====
+# ===================================================================
+static func validUnlocks(u) -> bool:
+	if not (u is Dictionary) or u.get("start") != 1:
+		return false
+	for k in u:
+		if not PART_STEPS.any(func(p): return p.id == k) or not is_int(u[k]) or u[k] < 1 or u[k] > 10000:
+			return false
+	return true
+
+static func _n(v) -> bool:
+	return is_int(v) and v >= 0 and v <= 1e9
+
+static func _id(v) -> bool:
+	return v == null or v is String
+
+static func validPersonExtras(p: Dictionary, turn) -> bool:
+	var st = p.get("stats")
+	if not (st is Dictionary) or st.size() != STAT_IDS.size():
+		return false
+	for k in STAT_IDS:
+		if not is_int(st.get(k)) or st[k] < 1 or st[k] > 10:
+			return false
+	var lic = p.get("licenses")
+	if not (lic is Array) or lic.size() > 1:
+		return false
+	for id in lic:
+		if not LICENSE_IDS.has(id):
+			return false
+	return is_int(p.get("examTurn")) and p.examTurn >= 0 and p.examTurn <= (turn if is_int(turn) else 1e9) and LIKE_IDS.has(p.get("likes"))
+
+static func _unique(a: Array) -> bool:
+	var seen := {}
+	for v in a:
+		var k = js_str(v) if typeof(v) in [TYPE_INT, TYPE_FLOAT] else v
+		if seen.has(k):
+			return false
+		seen[k] = true
+	return true
+
+static func _valid_dungeon(d) -> bool:
+	if not (d is Dictionary) or not dungeonSizes.has(js_str(d.get("size"))) or not dungeonKinds.has(d.get("kind")) or not validRocks(d):
+		return false
+	if d.kind == "ruin":
+		if not (d.get("ruinId") is String) or not re_test("^ruin-\\d+$", d.ruinId):
+			return false
+	elif d.get("ruinId") != null or not d.has("ruinId"):
+		return false
+	if not validRooms(d.get("rooms")) or not insideArea(d) or not validChest(d.get("chest")) or not (d.get("entranceWide") is bool) or not (d.get("opened") is bool):
+		return false
+	if not _finite(d.get("awareness")) or d.awareness < 0 or d.awareness > 100:
+		return false
+	if d.has("rumorMonth") and not _n(d.rumorMonth):
+		return false
+	for r in ROLES:
+		if not d.has(r + "Id") or not _id(d[r + "Id"]):
+			return false
+	return _n(d.get("investedMaterials"))
+
+static func valid(s: Dictionary) -> bool:
+	if not scenarios.has(s.get("scenarioId")) or not _finite(s.get("scenarioProfitStart")) or not validSouls(s.get("soulLots")) or not _n(s.get("nextId")):
+		return false
+	var l = s.get("lord")
+	if not (l is Dictionary and _n(l.get("power")) and is_int(l.get("rank")) and l.rank >= 0 and l.rank < ranks.size() and is_int(l.get("celebrated")) and l.celebrated >= 0 and l.celebrated <= l.rank):
+		return false
+	var t = s.get("talksSeen")
+	if not (s.get("introSeen") is bool) or not (t is Array) or t.size() > 60 or not _unique(t):
+		return false
+	for x in t:
+		if not (x is String) or not re_test("^[A-Za-z]{1,24}$", x):
+			return false
+	if not (s.get("remodeled") is bool) or not is_int(s.get("surveyMonth")) or s.surveyMonth < 0 or s.surveyMonth > s.turn or not validUnlocks(s.get("unlocks")) or not validForge(s.get("forge")):
+		return false
+	var c = s.get("crafted")
+	if not (c is Array) or c.size() > 8 or not _unique(c) or not c.all(func(id): return craftItem(id) != null) or not (s.get("saleDraft") is Dictionary):
+		return false
+	var h = s.get("hired")
+	if not (h is Dictionary) or h.size() != 2 or not is_int(h.get("turn")) or h.turn < 0 or h.turn > s.turn or not (h.get("taken") is Array) or h.taken.size() > CANDIDATE_COUNT or not _unique(h.taken) or not h.taken.all(func(i): return is_int(i) and i >= 0 and i < CANDIDATE_COUNT):
+		return false
+	if not (s.get("dungeons") is Array) or not (s.get("mines") is Array):
+		return false
+	if not s.dungeons.all(func(d): return _valid_dungeon(d)):
+		return false
+	if not s.mines.all(func(m): return _n(m.get("investedMaterials"))):
+		return false
+	var people = s.get("people")
+	if not (people is Array) or people.size() > 500:
+		return false
+	for p in people:
+		if not (p.get("id") is String) or not re_test("^person-\\d+$", p.id) or not (p.get("name") is String) or p.name.length() > 50 or re_test("[<>\"&]", p.name) or not (p.get("race") is String) or re_test("[<>\"&]", p.race):
+			return false
+		if not (_n(p.get("level")) and p.level >= 1 and _n(p.get("xp")) and _n(p.get("injury")) and _n(p.get("absence")) and _n(p.get("wage")) and validPersonExtras(p, s.turn)):
+			return false
+	var ids := {}
+	for p in people:
+		ids[p.id] = true
+	if ids.size() != people.size():
+		return false
+	var used := {}
+	for d in s.dungeons:
+		for r in ROLES:
+			var v = d[r + "Id"]
+			if v != null:
+				if not ids.has(v) or used.has(v):
+					return false
+				used[v] = true
+	var depts = s.get("depts")
+	if not (depts is Dictionary) or depts.size() != DEPT_IDS.size():
+		return false
+	for k in DEPT_IDS:
+		if not depts.has(k):
+			return false
+		var v = depts[k]
+		if v != null:
+			if not ids.has(v) or used.has(v):
+				return false
+			used[v] = true
+	var g = s.get("general")
+	if not (g is Array) or g.size() > GENERAL_SEATS or (g.size() and not generalOpen(s)):
+		return false
+	for v in g:
+		if not (v is String) or not ids.has(v) or used.has(v):
+			return false
+		used[v] = true
+	return true

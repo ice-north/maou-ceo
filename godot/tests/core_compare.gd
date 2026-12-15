@@ -6,6 +6,8 @@ extends SceneTree
 const Core = preload("res://scripts/core/company_core.gd")
 
 var failures := 0
+# bossState は社員への参照（保存しない）。JSON に書くと参照が切れるので、derive・assign のときだけくらべる
+var skip_boss_state := false
 var by_fn := {}
 
 # {"$rle":[[値,数],...]} をもとの配列にもどす
@@ -24,6 +26,16 @@ func unpack(v):
 	if v is Array:
 		return v.map(func(x): return unpack(x))
 	return v
+
+# 関数の引数（tools/core_fixtures.cjs の FNS と同じ）
+var FNS := {
+	"price": func(k): return 3 if String(k).begins_with("slime") else 5 + String(k).length(),
+	"power": func(k): return String(k).length() / 3.0,
+	"rand": func(): return 0.37,
+}
+
+func is_fn(v) -> bool:
+	return v is Dictionary and v.size() == 1 and v.has("$fn")
 
 func num(v) -> bool:
 	return typeof(v) in [TYPE_INT, TYPE_FLOAT]
@@ -47,11 +59,13 @@ func same(a, b, where: String) -> String:
 		for k in a:
 			ka[Core.js_str(k)] = a[k]
 		for k in b:
+			if skip_boss_state and k == "bossState":
+				continue
 			var m := same(ka.get(k), b[k], "%s.%s" % [where, k])
 			if m != "":
 				return m
 		for k in ka:
-			if not b.has(k) and ka[k] != null:
+			if not b.has(k) and ka[k] != null and not (skip_boss_state and k == "bossState"):
 				return "%s.%s：Godot だけにある（%s）" % [where, k, str(ka[k]).left(60)]
 		return ""
 	if typeof(a) == typeof(b):
@@ -77,8 +91,10 @@ func _init() -> void:
 			stat.ng += 1
 			failures += 1
 			continue
-		var args: Array = c.args.duplicate(true)
+		var args: Array = c.args.duplicate(true).map(func(a): return FNS[a["$fn"]] if is_fn(a) else a)
 		var result = script.callv(fn, args)
+		args = args.map(func(a): return null if a is Callable else a)
+		skip_boss_state = fn != "derive" and fn != "assign"
 		var msg := same(result, c.result, "%s の答え" % fn)
 		if msg == "":
 			msg = same(args, c.after, "%s のあとの引数" % fn)

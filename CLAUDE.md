@@ -68,7 +68,7 @@ Nintendo Switch 2 向けに、画面は1920×1080（16:9）の固定（ユーザ
 
 ## Godot 移行
 
-`godot/` は Godot 4 へ移している途中の版（ゲーム本体は読まない。いまは中を作る・ためしに営業だけ）。進め方と段階は `godot/MIGRATION.md`。HTML 版が移行が終わるまでの本物。関数名・状態の形・キーは JS と同じにする。`scripts/dungeon_sim.gd` は `dungeon-sim.js` の、`scripts/core/company_core.gd` は `company-core.js` の書き写しで、乱数（mulberry32）も同じ。表は `scripts/core/core_data.gd`（`node godot/tools/export_data.cjs` が作る。直接書きかえない）。`dungeon-sim.js`・`company-core.js` を変えたら、Godot 側も同じに直し、`node godot/tools/export_data.cjs`・`node godot/tools/make_fixtures.cjs`・`node godot/tools/core_fixtures.cjs` → `godot --headless --path godot --script res://tests/compare.gd`・`res://tests/core_compare.gd` で同じ答えになるかを確かめる（`tests/*fixtures.json` はコミットしない）。
+HTML 版は凍結した（2026-12-15、ユーザーの決定）。これからの本体は `godot/`（Godot 4 へ移している途中。いまは中を作る・ためしに営業の画面と、`company-core.js` の全部の書き写し）。HTML 版には機能を足さず、書き写しのお手本としてだけ使う。新しい機能は移行が終わってから Godot 版に足す。進め方と段階は `godot/MIGRATION.md`。関数名・状態の形・キーは JS と同じにする。`scripts/dungeon_sim.gd` は `dungeon-sim.js` の、`scripts/core/company_core.gd` は `company-core.js` の書き写しで、乱数（mulberry32）も同じ。表は `scripts/core/core_data.gd`（`node godot/tools/export_data.cjs` が作る。直接書きかえない）。`dungeon-sim.js`・`company-core.js` を変えたら、Godot 側も同じに直し、`node godot/tools/export_data.cjs`・`node godot/tools/make_fixtures.cjs`・`node godot/tools/core_fixtures.cjs` → `godot --headless --path godot --script res://tests/compare.gd`・`res://tests/core_compare.gd` で同じ答えになるかを確かめる（`tests/*fixtures.json` はコミットしない）。
 
 ## 検証
 
