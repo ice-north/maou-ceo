@@ -805,6 +805,25 @@ test('the hiring page shows three monthly candidates with stats, liked job and l
   assert.equal((html.match(/data-value=|value="/g)||[]).length>=3,true);assert.ok(html.includes('好きな仕事')&&html.includes('ちから')&&html.includes('今月の採用候補'));
   const n=run('state.people.length');run('CompanyCore.hire(state,1)');assert.equal(run('state.people.length'),n+1);assert.ok(run('candidatesHTML("")').includes('入社ずみ'));assert.equal(run('CompanyCore.valid(state)'),true);
 });
+test('patrol quarter view (prototype): grid kept as is, walls around the dug cells, drawn back to front, camera fits or follows',()=>{
+  run(`reset();state.dungeons=[fixture()];globalThis.rep=operatingMonth(state.dungeons[0],()=>0.5);globalThis.pl=PatrolCore.plan(patrolInput(state.dungeons[0],rep,state.dungeons[0].lastWalk));`);
+  assert.equal(run('patrolMode'),'flat','ふだんは真上のまま（試作は切りかえ）');
+  // 壁は掘っていないマスだけ、掘ったマスのまわり
+  assert.ok(run(`(()=>{const dug=new Set(pl.map.rooms.filter(r=>r.kind!=="secret").map(r=>r.x+","+r.y)),w=isoWalls(pl.map);return w.length>0&&w.every(c=>!dug.has(c.x+","+c.y))&&pl.map.rooms.every(r=>r.kind==="secret"||[[-1,0],[1,0],[0,-1],[0,1]].every(([dx,dy])=>dug.has((r.x+dx)+","+(r.y+dy))||w.some(c=>c.x===r.x+dx&&c.y===r.y+dy)));})()`),'床のまわりは壁か床');
+  // 等角投影：x が1ふえると右下、y が1ふえると左下
+  const cam={zoom:1,x:0,y:0},a=run(`isoPoint(${JSON.stringify(cam)},1,0)`),b=run(`isoPoint(${JSON.stringify(cam)},0,1)`);assert.ok(a.x>0&&a.y>0&&b.x<0&&b.y>0&&a.y===b.y);
+  assert.equal(run('isoFacing(10,1)'),'right');assert.equal(run('isoFacing(-10,1)'),'left');assert.equal(run('isoFacing(2,3)'),'down');assert.equal(run('isoFacing(-2,-3)'),'up');
+  // 描いてもエラーにならない（絵を描く命令は何もしない入れ物で受ける）
+  run(`globalThis.__calls=[];const noop=new Proxy(function(){},{get:(t,k)=>k==="measureText"?()=>({width:10}):k==="createPattern"?()=>({setTransform(){}}):(...a)=>{__calls.push(k);},set:()=>true});
+    globalThis.__draw=PixelSprites.draw;PixelSprites.draw=()=>true;
+    globalThis.__s={plan:pl,ctx:noop,ratio:1,rects:patrolRoomRects(pl.map),grid:isoGridRects(pl.map),walls:isoWalls(pl.map),events:patrolEvents(pl),time:0,follow:false};__s.cam=isoFit(__s);
+    for(const t of [0,pl.duration*0.3,pl.duration*0.6,pl.duration]){__s.time=t;drawPatrolIso(noop,__s);isoFollow(__s,0.1);}PixelSprites.draw=__draw;`);
+  assert.ok(run('__calls.length')>100);
+  // 小さなダンジョンは全体が入る。大きすぎると入口から始めて冒険者を追う
+  assert.equal(run('__s.follow'),false);assert.ok(run(`(()=>{const b=isoBounds(pl.map),c=isoFit(__s,true);return b.x0*c.zoom+c.x>=0&&b.x1*c.zoom+c.x<=PATROL_W&&b.y0*c.zoom+c.y>=0&&b.y1*c.zoom+c.y<=PATROL_H;})()`));
+  run(`globalThis.__big={plan:{map:{rooms:Array.from({length:40},(_,i)=>({x:i,y:i,kind:i?"path":"entrance"}))}}};globalThis.__bc=isoFit(__big);`);assert.equal(run('__big.follow'),true);assert.equal(run('__bc.zoom*ISO_TW'),run('ISO_NEAR_TILE'));
+  const z=run('__s.cam.zoom');run('isoZoom(__s.cam,1.25)');assert.ok(Math.abs(run('__s.cam.zoom')-z*1.25)<1e-9);
+});
 test('the roster shows five stats, and the exam row appears once a department exists',()=>{
   run('reset();');
   const html=run('personStatsHTML(state.people[0])');assert.ok(['ちから','かしこさ','みりょく','きようさ','すばやさ'].every(w=>html.includes(w)));
