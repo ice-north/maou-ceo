@@ -26,6 +26,7 @@ HTML 版のゲームを Godot 4 へ移している途中のものです。いま
 - `scripts/core/js_math.gd`：JS と最後の1桁まで同じ `sin`・`cos`・`exp`・`hypot`
 - `scripts/core/core_data.gd`：`company-core.js` の表（`tools/export_data.cjs` が作る。直接書きかえない）
 - `scripts/ui/`：画面（`app.gd` 入口・`title_screen.gd`・`game_screen.gd` 経営の画面・`map_view.gd` 地図・`rooms_editor.gd` 中を作る・`patrol_view.gd` 巡回観察・`ui.gd` 色と部品）。`scripts/grid_view.gd` は中を作る方眼紙
+- `tests/ui_test.gd`：画面のボタンを本当に押して、状態と帳簿が正しく動くかをたしかめる（`godot --headless --path godot --script res://tests/ui_test.gd`。セーブはメモリー）
 - `tests/ui_shot.gd`：画面を動かして写真をとる（`xvfb-run godot --path godot --script res://tests/ui_shot.gd -- <フォルダー>`。セーブはメモリーに書く）
 - `art/`・`fonts/`：ゲーム本体の絵とフォントのコピー
 

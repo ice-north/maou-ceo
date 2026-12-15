@@ -21,12 +21,8 @@ var cell := 24.0
 var origin := Vector2.ZERO
 var bbox := Rect2i()
 
-const PART_ART := {"entrance": "room_entrance", "treasure": "room_chest", "boss": "room_boss", "lair": "room_lair", "torch": "room_torch", "guard": "room_guard", "trap": "room_trap", "spring": "room_spring",
-	"bench": "room_bench", "decor": "room_decor", "sign": "room_sign", "pit": "room_pit", "secret": "room_secret", "key": "room_key", "door": "room_door", "tunnel": "room_tunnel"}
-const ADV_ART := {"treasure": "unit_adv_treasure", "fighter": "unit_adv_warrior", "explorer": "unit_adv_explorer"}
 const BOSS_ART := {"slime": "unit_boss_slime", "goblin": "unit_boss_goblin", "oni": "unit_boss_oni", "shiryo": "unit_boss_undead", "dragon": "unit_boss_dragon"}
 const MONSTER_ART := {"slime": "unit_slime", "bat": "unit_bat", "snake": "unit_snake", "zombie": "unit_zombie", "skeleton": "unit_skeleton"}
-const BUBBLES := {"win": "えいっ", "fall": "うわぁ…", "loot": "宝だ！", "trap": "いたっ", "pit": "わあっ", "deadEnd": "行き止まり…", "hide": "？", "empty": "からっぽ…", "heal": "ふぅ", "dark": "暗くて何も見えないや……", "mimic": "ミミック！", "surprise": "うしろから！"}
 
 func _ready() -> void:
 	plan = PatrolCore.plan(input)
@@ -47,11 +43,11 @@ func _ready() -> void:
 	board.draw.connect(_draw_board)
 	p.add_child(board)
 	status = UI.label(p, "", Vector2(18, 644), 15, UI.MUTED, 1160)
-	for k in PART_ART:
-		tex[PART_ART[k]] = UI.tex(PART_ART[k])
+	for k in UI.PART_ART:
+		tex[UI.PART_ART[k]] = UI.tex(UI.PART_ART[k])
 	for n in ["room_chest_open", "room_floor_" + _kind(), "room_wall_" + _kind(), "unit_slime"]:
 		tex[n] = UI.tex(n)
-	for dict in [ADV_ART, BOSS_ART, MONSTER_ART]:
+	for dict in [UI.ADV_ART, BOSS_ART, MONSTER_ART]:
 		for k in dict:
 			tex[dict[k]] = UI.tex(dict[k])
 	_fit()
@@ -122,7 +118,7 @@ func _draw_board() -> void:
 				continue
 			if floor_t != null:
 				board.draw_texture_rect_region(floor_t, r, Rect2((x % 2) * 64, (y % 2) * 64, 64, 64))
-			var art = PART_ART.get(v)
+			var art = UI.PART_ART.get(v)
 			if v == "treasure" and taken.has(i):
 				art = "room_chest_open"
 			if art != null and v != "boss" and tex.get(art) != null:
@@ -154,9 +150,9 @@ func _draw_board() -> void:
 			continue
 		var pos: Vector2 = v.pos
 		var gone: bool = v.dead
-		_sprite(ADV_ART.get(a.type, "unit_adv_explorer"), pos, 28 * s, v.flip, 0.35 if gone else 1.0)
+		_sprite(UI.ADV_ART.get(a.type, "unit_adv_explorer"), pos, 28 * s, v.flip, 0.35 if gone else 1.0)
 		_hp(pos, v.hp, s)
-		var bubble: String = BUBBLES.get(str(v.event).split(":")[0], "")
+		var bubble: String = UI.BUBBLES.get(str(v.event).split(":")[0], "")
 		if str(v.event).begins_with("loot"):
 			bubble = "宝だ！"
 		if bubble != "" and v.staying:

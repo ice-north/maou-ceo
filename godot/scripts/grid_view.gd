@@ -6,6 +6,8 @@ signal hovered(cell: int)
 signal stroke_started  # ドラッグをはじめた（external のとき）
 signal paint_cell(cell: int, erase: bool)  # external のとき：マスを塗る操作を外にまかせる
 
+const UI = preload("res://scripts/ui/ui.gd")
+
 const GW := 50
 var CELL := 32
 var external := false  # true なら塗る判定は外（Core.placeRoom）にまかせる
@@ -32,13 +34,10 @@ var tex := {}
 func _ready() -> void:
 	for name in ["room_floor_cave", "room_floor_ruin", "room_floor_tower", "room_wall_cave", "room_wall_ruin", "room_wall_tower", "room_rock_cave", "room_chest_open", "unit_adv_explorer", "unit_adv_treasure", "unit_adv_warrior", "unit_slime", "unit_boss_slime"]:
 		tex[name] = load("res://art/%s.png" % name)
-	for k in PART_ART:
-		tex[PART_ART[k]] = load("res://art/%s.png" % PART_ART[k])
+	for k in UI.PART_ART:
+		tex[UI.PART_ART[k]] = load("res://art/%s.png" % UI.PART_ART[k])
 	custom_minimum_size = Vector2(cols * CELL, rows * CELL)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-
-const PART_ART := {"entrance": "room_entrance", "treasure": "room_chest", "boss": "room_boss", "lair": "room_lair", "torch": "room_torch", "guard": "room_guard", "trap": "room_trap", "spring": "room_spring",
-	"bench": "room_bench", "decor": "room_decor", "sign": "room_sign", "pit": "room_pit", "secret": "room_secret", "key": "room_key", "door": "room_door", "tunnel": "room_tunnel"}
 
 func cell_at(p: Vector2) -> int:
 	var x := int(p.x / CELL)
@@ -67,8 +66,8 @@ func _draw() -> void:
 				continue
 			# 床は2マスで絵1枚
 			draw_texture_rect_region(floor_tex, r, Rect2((x % 2) * 64, (y % 2) * 64, 64, 64))
-			if PART_ART.has(v):
-				draw_texture_rect(tex[PART_ART[v]], r.grow(-1), false)
+			if UI.PART_ART.has(v):
+				draw_texture_rect(tex[UI.PART_ART[v]], r.grow(-1), false)
 			if comfort.has("lit") and not comfort.lit[i]:
 				draw_rect(r, Color(0.02, 0.0, 0.06, 0.45))
 	# うすい方眼
@@ -113,7 +112,7 @@ func _draw_trial() -> void:
 		var s := _walker_state(w, trial_time)
 		if s.is_empty():
 			continue
-		var art: String = {"treasure": "unit_adv_treasure", "fighter": "unit_adv_warrior", "explorer": "unit_adv_explorer"}[w.type]
+		var art: String = UI.ADV_ART[w.type]
 		var p: Vector2 = s.pos
 		var flip: bool = s.dir.x < 0
 		var rect := Rect2(p + Vector2(-15, -24), Vector2(30, 30))
@@ -125,9 +124,9 @@ func _draw_trial() -> void:
 		var hp_rate := clampf(float(s.hp) / w.hpMax, 0, 1)
 		draw_rect(Rect2(p + Vector2(-12, -28), Vector2(24, 4)), Color(0, 0, 0, 0.7))
 		draw_rect(Rect2(p + Vector2(-12, -28), Vector2(24 * hp_rate, 4)), Color("#5fd16b") if hp_rate > 0.3 else Color("#e0a040"))
-		var bubble: String = {"win": "えいっ", "fall": "うわぁ…", "loot": "宝だ！", "trap": "いたっ", "deadEnd": "行き止まり…", "hide": "？", "empty": "からっぽ…", "heal": "ふぅ"}.get(String(s.event).split(":")[0], "")
+		var bubble: String = UI.BUBBLES.get(String(s.event).split(":")[0], "")
 		if bubble != "":
-			draw_string(font, p + Vector2(-24, -34), bubble, HORIZONTAL_ALIGNMENT_CENTER, 48, 12, Color("#fff4cf"))
+			draw_string(font, p + Vector2(-90, -34), bubble, HORIZONTAL_ALIGNMENT_CENTER, 180, 12, Color("#fff4cf"))
 
 func _process(delta: float) -> void:
 	if trial_time < 0:

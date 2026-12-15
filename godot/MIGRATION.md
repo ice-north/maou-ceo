@@ -13,6 +13,9 @@ HTML 版には機能を足さず、書き写すときの「お手本」として
 - `sin`・`cos`・`exp`・`hypot` は Godot のものを使わず、`scripts/core/js_math.gd` の `js_sin`・`js_cos`・`js_exp`・`js_hypot` を使う（V8 と同じ fdlibm の計算。Godot の計算は最後の1桁がずれることがあり、地図や人数が変わってしまう。どの機械でも同じ答えになる）。
 - GDScript の小数の書き方は、桁が長いと最後の1桁がずれる。長い桁の定数はビットで書く（`js_math.gd` の `from_words`）。Godot の JSON の読みも最後の1桁がずれるので、比べるテストは小さな差を同じとみなす。
 - JS の `sort` はならびを保つ（同じ値は前の順のまま）が、Godot の `sort_custom` は保たない。同じ値がありうる所は、元の番号でくらべる。
+- 画面（`scripts/ui/`）から、お金や持ち物が動く `company_core.gd` の操作（`placeRoom`・`templateRooms`・`undoRooms`・`hire`・`fillChest` など）を呼ぶときは、`Core.〜` を直接呼ばず `G.coreOp("名前", [引数])` を使う（JS の `booked` と同じ記帳をする。直接呼ぶと帳簿に「その他の損益」が出る）。
+- 部ができているかは `G.deptOpen(部)`・`G.deptOpenAny()`。中のパーツ・冒険者の絵と吹き出しの表は `ui.gd` の `PART_ART`・`ADV_ART`・`BUBBLES`。
+- 幅を決めて折り返す文字は `UI.label(…, 幅)` を使う（場所を先に決めると折り返さないので、関数の中の順番を変えない）。
 - Godot 側を直したら、比べるテストを回す（下の「確かめ方」）。
 
 ## 段階
@@ -46,6 +49,7 @@ godot --headless --path godot --script res://tests/compare.gd
 godot --headless --path godot --script res://tests/core_compare.gd
 godot --headless --path godot --script res://tests/month_compare.gd
 godot --headless --path godot --script res://tests/storage_test.gd
+godot --headless --path godot --script res://tests/ui_test.gd       # 画面のボタンを押して、状態と帳簿をたしかめる
 ```
 `tests/fixtures.json`・`tests/core_fixtures.json`・`tests/month_fixtures.json` は大きいのでコミットしない。
 GDScript に書きまちがいがあると headless の Godot が止まらないことがあるので、自動で回すときは `timeout` をつける。
