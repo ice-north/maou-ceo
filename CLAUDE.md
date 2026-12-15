@@ -66,6 +66,10 @@ Nintendo Switch 2 向けに、画面は1920×1080（16:9）の固定（ユーザ
 
 `dungeon-tester.html`（ダブルクリックで開く）は `index.html?tester` を開くだけで、`dungeon-tester.js` が物語・経営・セーブをとばして「中を作る」と「1か月うごかす（巡回観察）」だけを試せる板 `#testerPanel` を出す（ユーザーの依頼）。ゲームと同じスクリプトを使うので、ゲームを直せばテスターも同じに動く。すべてのパーツ・資格（総務部の係）・魔貨と素材は使いほうだい。作り方・大きさ・開店して何か月目・ボスの種族とLv・魔物（Lv1）・宝箱・しかけのきたえ・冒険者のLv・お題・人数をえらべる（Lvとお題は `adventurerLevel`・`CompanyCore.monthTheme` をテスターの中だけ差しかえる）。巡回は、はじめから斜め（`patrolMode="iso"`）で見る。テスターの部品の class 名は、ほかのCSSの動き（タイトルの `.tStep` など）とぶつけない（ぶつかると項目が揺れる。audit で確かめる）。ゲームのセーブには書かず（`persistCompany` を空にする）、テスト中のダンジョンは localStorage `demon-ceo-dungeon-tester`（セーブとは別）に残す。形は `testerExport`／`testerImport`（文字で書き出し・読みこみ、まちがった形は読まず何も変えない）。audit がふつうのときは動かないことと、書き出し→読みこみで同じになることを確かめる。
 
+## Godot 試作
+
+`godot-trial/` は Godot 4 へ移したときの手ざわりを見る試作（中を作る・ためしに営業だけ。ゲーム本体は読まない）。`scripts/dungeon_sim.gd` は `dungeon-sim.js` の、`scripts/room_comfort.gd` は `roomComfort` の書き写しで、乱数（mulberry32）も同じ。`dungeon-sim.js`・`roomComfort` を変えたら、こちらも同じに直し、`node godot-trial/tools/make_fixtures.cjs` → `godot --headless --path godot-trial --script res://tests/compare.gd` で1歩ずつ同じになるかを確かめる（`tests/fixtures.json` はコミットしない）。
+
 ## 検証
 
 変更後はルートから以下を実行:

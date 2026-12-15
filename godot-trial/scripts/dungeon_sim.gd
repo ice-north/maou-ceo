@@ -1,0 +1,789 @@
+extends RefCounted
+# 冒険者が1人ずつダンジョンを歩くシミュレーション（dungeon-sim.js をそのまま書き写したもの）。
+# 同じ入力・同じ種なら、JS と同じ足取り・同じ結果になる（tests/compare.gd で確かめる）。
+# 使い方：var Sim = preload("res://scripts/dungeon_sim.gd"); var result = Sim.run(input)
+
+const W := 50
+const H := 50
+const CELLS := W * H
+const MAX_STEPS := 800
+const HP_BASE := 20
+const HP_PER_LEVEL := 6
+const PINCH := 0.3
+const STRESS_BASE := 26
+const JOY_BASE := 10
+const DAMAGE := 1.4
+const BOSS_MULTIPLIER := 25
+const BOSS_BASE := 3
+const BOSS_BEAT_HP := 0.6
+const AMBUSH_CHANCE := 0.1
+const TRAP_DAMAGE := 0.12
+const FIND_TREASURE := 0.6
+const MIMIC_POWER := 0.6
+const MIMIC_STRESS := 8
+const JOY_NEW_PATH := 0.08
+const JOY_NEW_ROOM := 0.22
+const JOY_WIN_MAX := 5
+const DEAD_END_STRESS := 2
+const EMPTY_CHEST_STRESS := 3
+const SPRING_HEAL := 0.5
+const SPRING_REST := 4
+const SPRING_JOY := 1
+const SECRET_JOY := 2.5
+const PIT_DAMAGE := 0.08
+const PIT_STRESS := 5
+const KEY_JOY := 0.5
+const DOOR_JOY := 1.5
+const GUARD_RANGE := 3
+const GUARD_MEET := 0.3
+const ROAM_RANGE := 6
+const ROAM_MEET := 0.14
+const LAIR_MEET := 0.6
+const TIRE := 0.015
+const TIRE_MIN := 0.75
+const SPOT_JOY := 0.3
+const BENCH_REST := 3
+const BENCH_HEAL := 0.1
+const DECOR_JOY := 1.2
+const SIGN_CALM := 0.5
+const EASY_SPOT := 0.2
+const EASY_FIGHT := 0.85
+const EASY_MEET := 0.5
+const EASY_AMBUSH := 0.4
+const BLIND_CHANCE := 0.12
+const SURPRISE := 1.25
+const ALLY_RANGE := 4
+const ALLY_BOOST := 0.25
+const ALLY_MAX := 0.5
+const HUNT_HP := 0.5
+const HUNT_MEET := 2
+const HIDE_RATIO := 0.12
+const CHASE_CHANCE := 0.5
+const VIEW := 6
+const VIEW_DARK := 2
+
+# 冒険者のタイプ（お客さんの好み）
+const TYPES := {
+	"treasure": {"name": "宝さがし", "share": 0.4, "lure": 0.7, "seekLair": 0.0, "newJoy": 1.0, "winJoy": 0.8, "lootJoy": 3.0, "brave": 0.05, "deadEnd": 1.0, "find": 0.2, "spotTrap": 0.1, "spotMimic": 0.35},
+	"fighter": {"name": "腕だめし", "share": 0.25, "lure": 0.3, "seekLair": 0.6, "newJoy": 0.7, "winJoy": 1.6, "lootJoy": 0.8, "brave": 0.25, "deadEnd": 1.0, "find": 0.1, "spotTrap": 0.05, "spotMimic": 0.1},
+	"explorer": {"name": "探検ずき", "share": 0.35, "lure": 0.3, "seekLair": 0.0, "newJoy": 1.8, "winJoy": 0.8, "lootJoy": 1.0, "brave": 0.08, "deadEnd": 2.5, "find": 0.45, "spotTrap": 0.4, "spotMimic": 0.1},
+}
+const TYPE_IDS := ["treasure", "fighter", "explorer"]
+const OUTCOMES := ["satisfied", "pinch", "stressed", "bored", "defeated"]
+const LABELS := {"satisfied": "満足して帰った", "pinch": "ピンチで逃げ帰った", "stressed": "ストレスで帰った", "bored": "ものたりなくて帰った", "defeated": "倒れた（魂になった）"}
+const NO_FIGHT := ["boss", "treasure", "trap", "pit", "key", "door", "bench", "decor", "sign"]
+
+# JS の Math.round と同じ丸め（0.5 は上へ）
+static func js_round(x: float) -> float:
+	return floor(x + 0.5)
+
+# JS の rng（mulberry32）と同じ乱数。32ビットの計算を 64ビットの int でまねる
+class Rng:
+	var v: int
+	func _init(seed: int) -> void:
+		v = seed & 0xFFFFFFFF
+	static func imul(a: int, b: int) -> int:
+		a &= 0xFFFFFFFF
+		b &= 0xFFFFFFFF
+		var al := a & 0xFFFF
+		var ah := a >> 16
+		var bl := b & 0xFFFF
+		var bh := b >> 16
+		return (al * bl + (((ah * bl + al * bh) & 0xFFFF) << 16)) & 0xFFFFFFFF
+	func next() -> float:
+		v = (v + 0x6D2B79F5) & 0xFFFFFFFF
+		var t := v
+		t = imul(t ^ (t >> 15), t | 1)
+		t = (t ^ ((t + imul(t ^ (t >> 7), t | 61)) & 0xFFFFFFFF)) & 0xFFFFFFFF
+		return float((t ^ (t >> 14)) & 0xFFFFFFFF) / 4294967296.0
+
+static func hash_text(text: String) -> int:
+	var h := 2166136261
+	for i in text.length():
+		h ^= text.unicode_at(i) & 0xFFFF
+		h = Rng.imul(h, 16777619)
+	return h & 0xFFFFFFFF
+
+# ===== 方眼紙の下ごしらえ（JS の grid） =====
+class Grid:
+	var g: Array
+	var cols: int
+	var rows: int
+	var open_cell: PackedByteArray
+	var monster_open: PackedByteArray
+	var nb: Array = []
+	var mnb: Array = []
+	var entrance := -1
+	var boss := -1
+	var treasures: Array = []
+	var lairs: Array = []
+	var guards: Array = []
+	var guard_zone := PackedInt32Array()
+	var roam_zone := PackedInt32Array()
+	var allies := {}
+	var links: Array = []
+	var boss_team: Array = []
+
+	func _init(input: Dictionary) -> void:
+		g = input.rooms
+		cols = int(input.cols)
+		rows = int(input.rows)
+		open_cell.resize(CELLS)
+		monster_open.resize(CELLS)
+		for i in CELLS:
+			var inside: bool = i % W < cols and i / W < rows
+			open_cell[i] = 1 if inside and g[i] != "" and g[i] != "tunnel" else 0
+			monster_open[i] = 1 if inside and g[i] != "" else 0
+		for i in CELLS:
+			nb.append(_around(i, open_cell) if open_cell[i] else PackedInt32Array())
+			mnb.append(_around(i, monster_open) if monster_open[i] else PackedInt32Array())
+		entrance = g.find("entrance")
+		var from_entrance := dist_from(entrance)
+		var reach: Array = []
+		for i in CELLS:
+			if from_entrance[i] >= 0:
+				reach.append(i)
+		for i in reach:
+			if g[i] == "treasure":
+				treasures.append(i)
+		# 魔物は抜け道も通って、入口から行ける巣・見張りを持ち場にする
+		var mreach := PackedByteArray()
+		mreach.resize(CELLS)
+		if entrance >= 0 and is_open(entrance):
+			var q: Array = [entrance]
+			mreach[entrance] = 1
+			var k := 0
+			while k < q.size():
+				for n in mnb[q[k]]:
+					if not mreach[n]:
+						mreach[n] = 1
+						q.append(n)
+				k += 1
+		for i in CELLS:
+			if mreach[i]:
+				if g[i] == "lair":
+					lairs.append(i)
+				elif g[i] == "guard":
+					guards.append(i)
+		var fighters: Array = lairs + guards
+		roam_zone = _zone(lairs, ROAM_RANGE)
+		guard_zone = _zone(guards, GUARD_RANGE)
+		for f in fighters:
+			var n := 0
+			for c in _team_dist(f).keys():
+				if c != f and fighters.has(c):
+					n += 1
+					if f < c:
+						links.append([f, c])
+			allies[f] = n
+		var b: int = g.find("boss")
+		if b >= 0 and from_entrance[b] >= 0:
+			for c in _team_dist(b).keys():
+				if fighters.has(c):
+					boss_team.append(c)
+		if b >= 0:
+			for c in boss_team:
+				links.append([mini(b, c), maxi(b, c)])
+		boss = b if b >= 0 and from_entrance[b] >= 0 else -1
+
+	func is_open(i: int) -> bool:
+		return i >= 0 and i < CELLS and open_cell[i] == 1
+
+	func _around(i: int, mask: PackedByteArray) -> PackedInt32Array:
+		var out := PackedInt32Array()
+		for m in [i - 1 if i % W > 0 else -1, i + 1 if i % W < W - 1 else -1, i - W, i + W]:
+			if m >= 0 and m < CELLS and mask[m]:
+				out.append(m)
+		return out
+
+	# いちばん近い持ち場から range 歩以内のマス（魔物は抜け道も通る）
+	func _zone(sources: Array, range_: int) -> PackedInt32Array:
+		var zone := PackedInt32Array()
+		zone.resize(CELLS)
+		zone.fill(-1)
+		if sources.is_empty():
+			return zone
+		var d := PackedInt32Array()
+		d.resize(CELLS)
+		d.fill(-1)
+		var q: Array = sources.duplicate()
+		for i in sources:
+			d[i] = 0
+			zone[i] = i
+		var k := 0
+		while k < q.size():
+			var c: int = q[k]
+			k += 1
+			if d[c] >= range_:
+				continue
+			for n in mnb[c]:
+				if d[n] < 0:
+					d[n] = d[c] + 1
+					zone[n] = zone[c]
+					q.append(n)
+		return zone
+
+	# 仲間の距離（抜け道は歩数に数えない）。JS の Map と同じ順でキーを持つ
+	func _team_dist(from: int) -> Dictionary:
+		var d := {from: 0}
+		var q: Array = [from]
+		var k := 0
+		while k < q.size():
+			var c: int = q[k]
+			var dc: int = d[c]
+			if dc < ALLY_RANGE:
+				for m in mnb[c]:
+					var dm: int = dc + (0 if g[m] == "tunnel" else 1)
+					if dm <= ALLY_RANGE and (not d.has(m) or dm < d[m]):
+						d[m] = dm
+						if g[m] == "tunnel":
+							q.insert(k + 1, m)
+						else:
+							q.append(m)
+			k += 1
+		return d
+
+	func dist_from(from: int) -> PackedInt32Array:
+		var dist := PackedInt32Array()
+		dist.resize(CELLS)
+		dist.fill(-1)
+		if from < 0:
+			return dist
+		var q: Array = [from]
+		dist[from] = 0
+		var k := 0
+		while k < q.size():
+			for n in nb[q[k]]:
+				if dist[n] < 0:
+					dist[n] = dist[q[k]] + 1
+					q.append(n)
+			k += 1
+		return dist
+
+	# from から goal に合う一番近いマスまでの道（from は入れない）。なければ null
+	func path_to(from: int, goal: Callable, avoid := -1, blocked := Callable()) -> Variant:
+		var prev := PackedInt32Array()
+		prev.resize(CELLS)
+		prev.fill(-2)
+		var q: Array = [from]
+		prev[from] = -1
+		var k := 0
+		var check_blocked := blocked.is_valid()
+		while k < q.size():
+			var c: int = q[k]
+			if c != from and goal.call(c):
+				var p: Array = []
+				var i := c
+				while i != from:
+					p.append(i)
+					i = prev[i]
+				p.reverse()
+				return p
+			for n in nb[c]:
+				if prev[n] == -2 and n != avoid and not (check_blocked and blocked.call(n)):
+					prev[n] = c
+					q.append(n)
+			k += 1
+		return null
+
+	func route(from: int, to: int, blocked := Callable()) -> Array:
+		if from == to:
+			return [from]
+		var p: Variant = path_to(from, func(c): return c == to, -1, blocked)
+		return [from] + p if p != null else []
+
+# ===== 1人の冒険者（JS の walkOne）。JS のクロージャの変数はメンバーにする =====
+class Walker:
+	var map: Grid
+	var input: Dictionary
+	var rng: Rng
+	var shared: Dictionary
+	var like: Dictionary
+	var forge := {"trap": 0.0, "pit": 0.0, "secret": 0.0}
+	var easy: Array
+	var blind: Array
+	var lit: Array
+	var cell := -1
+	var hp := 0.0
+	var hp_max := 0
+	var stress := 0.0
+	var joy := 0.0
+	var pressure := 0
+	var steps: Array = []
+	var visited := {}
+	var found := {}
+	var has_key := false
+	var brave := false
+	var known_chests := {}
+	var known_posts := {}
+	var posts := 0
+
+	func r() -> float:
+		return rng.next()
+
+	static func js_round(x: float) -> float:
+		return floor(x + 0.5)
+
+	func step(event: String, extra := {}) -> void:
+		var s := {"cell": cell, "event": event, "hp": hp, "stress": stress, "joy": joy}
+		s.merge(extra)
+		steps.append(s)
+
+	func is_easy(i: int) -> bool:
+		return bool(easy[i]) if easy.size() > i and easy[i] != null else false
+
+	func blocked(i: int) -> bool:
+		return (map.g[i] == "secret" and not found.has(i)) or (map.g[i] == "door" and not has_key)
+
+	func avoid() -> int:
+		return -1 if brave or shared.bossDown else map.boss
+
+	func look() -> void:
+		var x0 := cell % W
+		var y0 := cell / W
+		var range_ := 1 if input.dark else (VIEW_DARK if lit[cell] == false else VIEW)
+		for dir in [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]:
+			var dx: int = dir[0]
+			var dy: int = dir[1]
+			var x := x0
+			var y := y0
+			for k in range(1, range_ + 1):
+				var px := x
+				var py := y
+				x += dx
+				y += dy
+				if x < 0 or y < 0 or x >= W or y >= H:
+					break
+				var i := y * W + x
+				if not map.is_open(i) or (map.g[i] == "secret" and not found.has(i)):
+					break
+				# ななめは、かどの両がわが壁なら見えない
+				if dx and dy and not map.is_open(py * W + x) and not map.is_open(y * W + px):
+					break
+				if map.g[i] == "treasure":
+					known_chests[i] = true
+				elif map.g[i] == "lair" or map.g[i] == "guard":
+					known_posts[i] = true
+				if map.g[i] == "door" and not has_key:
+					break
+
+	func seek(set: Dictionary) -> Variant:
+		var a := avoid()
+		for i in set.keys():
+			if not visited.has(i) and i != a:
+				var p: Variant = map.path_to(cell, func(c): return set.has(c) and not visited.has(c), a, blocked)
+				return p if p != null and p.size() else null
+		return null
+
+	func post_power(c: int) -> float:
+		if not posts:
+			return 0.0
+		return float(input.monsterPower) / posts * maxf(TIRE_MIN, 1 - TIRE * shared.tired.get(c, 0)) * (1 + minf(ALLY_MAX, ALLY_BOOST * map.allies.get(c, 0)))
+
+	func post_fight(post: int, power: float, opponent: String) -> bool:
+		if power * (EASY_FIGHT if is_easy(cell) else 1.0) < pressure * HIDE_RATIO:
+			step("hide")
+			return true
+		if map.allies.get(post, 0):
+			step("call")
+		if not fight(power, opponent):
+			return false
+		shared.tired[post] = shared.tired.get(post, 0) + 1
+		return true
+
+	func fight(power: float, opponent: String) -> bool:
+		if is_easy(cell):
+			power *= EASY_FIGHT
+		var damage: float = js_round(hp_max * power / maxi(1, pressure) * DAMAGE * -log(1 - r() * 0.999) * 10) / 10
+		if damage >= hp:
+			hp = 0
+			step("fall", {"opponent": opponent, "damage": damage})
+			return false
+		hp = js_round((hp - damage) * 10) / 10
+		joy += maxf(0.5, minf(JOY_WIN_MAX, damage / hp_max * 25)) * like.winJoy
+		shared.wins += 1
+		step("win", {"opponent": opponent, "damage": damage})
+		return true
+
+	func walk(id: int) -> Dictionary:
+		var f = input.get("forge")
+		if f is Dictionary:
+			for k in f:
+				forge[k] = float(f[k])
+		var comfort: Dictionary = input.comfort
+		easy = comfort.get("easy", [])
+		blind = comfort.get("blind", [])
+		lit = comfort.get("lit", [])
+		var stress_map: Array = comfort.stress
+		var joy_factor := float(comfort.get("joyFactor", 1.0))
+		var dark := bool(input.get("dark", false))
+		var type := _pick_type()
+		like = TYPES[type]
+		var level := int(maxf(1, js_round(float(input.level) + int(r() * 3) - 1)))
+		hp_max = HP_BASE + level * HP_PER_LEVEL
+		# 初心者（Lv1〜3）は小さなダンジョンでも楽しめる
+		var stress_limit := STRESS_BASE + level
+		var goal := mini(JOY_BASE + int(js_round(level / 2.0)), 4 + 2 * level)
+		hp = hp_max
+		stress = float(comfort.entranceStress)
+		joy = 0.0
+		cell = map.entrance
+		var outcome := ""
+		var carried := ""
+		var saw_chest := false
+		visited = {cell: true}
+		var fought := {}
+		steps = []
+		step("enter")
+		pressure = level * 10
+		var dead_ends := {}
+		var plan: Array = []
+		var tried := {}
+		var known_pits := {}
+		var met_guards := {}
+		var saw_door := false
+		var saw_sign := false
+		var dark_room := false
+		brave = not dark and r() < like.brave
+		posts = map.lairs.size() + map.guards.size()
+		var monster_power := float(input.monsterPower)
+		var boss_power := float(input.bossPower)
+		var blocked_c := Callable(self, "blocked")
+		look()
+		for n in MAX_STEPS:
+			if outcome != "":
+				break
+			# となりの隠し扉は1つにつき1回さがす。鍵の扉は、鍵がなければ覚えておく
+			for i in map.nb[cell]:
+				if map.g[i] == "secret" and not found.has(i) and not tried.has(i):
+					tried[i] = true
+					if r() < like.find:
+						found[i] = true
+						joy += SECRET_JOY * (1 + 0.6 * forge.secret)
+						step("secret")
+				if map.g[i] == "door" and not has_key and not saw_door:
+					saw_door = true
+					step("locked")
+			if has_key and saw_door and plan.is_empty():
+				var a := avoid()
+				var p: Variant = map.path_to(cell, func(i): return map.g[i] == "door" and not visited.has(i), a, blocked_c)
+				if p != null:
+					plan = p
+			var fresh: Array = []
+			if plan.is_empty():
+				for i in map.nb[cell]:
+					if not visited.has(i) and i != avoid() and not blocked(i):
+						fresh.append(i)
+			var next: int
+			if fresh.size():
+				plan = []
+				var pick := r()
+				var to_chest: Variant = seek(known_chests) if shared.chestLeft > 0 and pick < like.lure else null
+				var to_post: Variant = seek(known_posts) if to_chest == null and pick >= like.lure and pick < like.lure + like.seekLair else null
+				if to_chest != null:
+					next = to_chest[0]
+				elif to_post != null:
+					next = to_post[0]
+				else:
+					next = fresh[int(floor(r() * fresh.size()))]
+			else:
+				if plan.is_empty() and shared.chestLeft > 0 and r() < like.lure:
+					var s: Variant = seek(known_chests)
+					plan = s if s != null else []
+				if plan.is_empty():
+					var a := avoid()
+					var p: Variant = map.path_to(cell, func(i): return not visited.has(i) and i != a and not blocked(i), a, blocked_c)
+					plan = p if p != null else []
+				if plan.is_empty():
+					outcome = "satisfied" if joy >= goal else "bored"
+					break
+				# 行き止まり（細い通路のつきあたり）はがっかりする
+				if map.g[cell] == "path" and map.nb[cell].size() <= 1 and not dead_ends.has(cell):
+					dead_ends[cell] = true
+					stress += DEAD_END_STRESS * like.deadEnd * (SIGN_CALM if saw_sign else 1.0)
+					step("deadEnd")
+				next = plan.pop_front()
+			cell = next
+			var first := not visited.has(cell)
+			visited[cell] = true
+			var st = stress_map[cell]
+			stress = maxf(0, stress + (float(st) if st != null else 0.0))
+			if first:
+				joy += (JOY_NEW_ROOM if map.g[cell] != "path" or is_easy(cell) else JOY_NEW_PATH) * joy_factor * like.newJoy
+			var part: String = map.g[cell]
+			look()
+			step("walk")
+			# 暗いダンジョン：1つ目の部屋を見回ったら、こわくなって帰る
+			if dark:
+				if part != "entrance" and (part != "path" or is_easy(cell)):
+					dark_room = true
+				elif dark_room:
+					step("dark")
+					outcome = "satisfied" if joy >= goal else "bored"
+					break
+			var hunted := hp < hp_max * HUNT_HP
+			if dark and part != "treasure":
+				pass
+			elif map.guard_zone[cell] >= 0 and not met_guards.has(map.guard_zone[cell]) and not NO_FIGHT.has(part) and (part == "guard" or r() < GUARD_MEET * (EASY_MEET if is_easy(cell) else 1.0) * (HUNT_MEET if hunted else 1)):
+				var post := map.guard_zone[cell]
+				var sneak := bool(blind[cell])
+				met_guards[post] = true
+				if part != "guard" and hp < hp_max * HUNT_HP:
+					step("hunt")
+				if not post_fight(post, post_power(post) * (SURPRISE if sneak else 1.0), "surprise" if sneak else "guard"):
+					outcome = "defeated"
+					break
+			# 巣からうろついてきた魔物と出くわす
+			elif map.roam_zone[cell] >= 0 and not fought.has(map.roam_zone[cell]) and not NO_FIGHT.has(part) and r() < (LAIR_MEET if part == "lair" else ROAM_MEET * (EASY_MEET if is_easy(cell) else 1.0)) * (HUNT_MEET if hunted else 1):
+				var post := map.roam_zone[cell]
+				var sneak: bool = part != "lair" and bool(blind[cell])
+				fought[post] = true
+				if part != "lair" and hp < hp_max * HUNT_HP:
+					step("hunt")
+				if not post_fight(post, post_power(post) * (SURPRISE if sneak else 1.0), "surprise" if sneak else "lair"):
+					outcome = "defeated"
+					break
+			elif first and part == "key":
+				has_key = true
+				joy += KEY_JOY
+				step("key")
+			elif first and part == "door":
+				joy += DOOR_JOY
+				step("door")
+			elif first and part == "secret":
+				step("walk")
+			elif part == "pit" and not known_pits.has(cell):
+				known_pits[cell] = true
+				if r() < (like.spotTrap + (EASY_SPOT if is_easy(cell) else 0.0)) * (1 - 0.3 * forge.pit):
+					joy += SPOT_JOY
+					step("spot:pit")
+				else:
+					var damage: float = js_round(hp_max * PIT_DAMAGE * (1 + 0.35 * forge.pit) * (0.5 + r()) * 10) / 10
+					if damage >= hp:
+						hp = 0
+						step("fall", {"opponent": "pit", "damage": damage})
+						outcome = "defeated"
+						break
+					hp = js_round((hp - damage) * 10) / 10
+					stress += PIT_STRESS + 2 * forge.pit
+					step("pit", {"damage": damage})
+					cell = map.entrance
+					plan = []
+					step("walk")
+			# ボスにたどり着く人はたまにしかいない
+			elif first and part == "boss" and boss_power > 0 and not shared.bossDown:
+				shared.bossReached += 1
+				if map.boss_team.size():
+					step("call")
+				if not fight((boss_power + BOSS_BASE) * BOSS_MULTIPLIER * (1 + minf(ALLY_MAX, ALLY_BOOST * map.boss_team.size())), "boss"):
+					outcome = "defeated"
+					break
+				if hp >= hp_max * BOSS_BEAT_HP:
+					shared.bossDown = true
+				else:
+					outcome = "pinch"
+					break
+			elif first and not dark and monster_power > 0 and bool(blind[cell]) and r() < BLIND_CHANCE:
+				if not fight(monster_power / (posts * 2 if posts else 3) * SURPRISE, "surprise"):
+					outcome = "defeated"
+					break
+			elif first and not posts and monster_power > 0 and (part == "path" or part == "torch") and r() < AMBUSH_CHANCE * (EASY_AMBUSH if is_easy(cell) else 1.0):
+				if not fight(monster_power / 3, "ambush"):
+					outcome = "defeated"
+					break
+			elif first and part == "bench":
+				hp = js_round(minf(hp_max, hp + hp_max * BENCH_HEAL) * 10) / 10
+				stress = maxf(0, stress - BENCH_REST)
+				step("rest")
+			elif first and part == "decor":
+				joy += DECOR_JOY
+				step("decor")
+			elif first and part == "sign":
+				saw_sign = true
+				var p: Variant = map.path_to(cell, func(i): return map.g[i] == "treasure" and not visited.has(i), -1, blocked_c)
+				if p != null:
+					known_chests[p[p.size() - 1]] = true
+				step("sign")
+			elif first and part == "spring":
+				hp = js_round(minf(hp_max, hp + hp_max * SPRING_HEAL) * 10) / 10
+				stress = maxf(0, stress - SPRING_REST)
+				joy += SPRING_JOY
+				step("heal")
+			elif first and part == "trap" and r() < (like.spotTrap + (EASY_SPOT if is_easy(cell) else 0.0)) * (1 - 0.3 * forge.trap):
+				joy += SPOT_JOY
+				step("spot:trap")
+			elif first and part == "trap":
+				var damage: float = js_round(hp_max * TRAP_DAMAGE * (1 + 0.35 * forge.trap) * (0.5 + r()) * 10) / 10
+				if damage >= hp:
+					hp = 0
+					step("fall", {"opponent": "trap", "damage": damage})
+					outcome = "defeated"
+					break
+				hp = js_round((hp - damage) * 10) / 10
+				step("trap", {"damage": damage})
+			elif first and part == "treasure":
+				saw_chest = true
+				# 持ち帰れる宝は1人1つ。もう持っている人は、のぞくだけ
+				if carried != "":
+					pass
+				elif shared.chestLeft > 0 and r() < FIND_TREASURE:
+					var chest: Dictionary = shared.chest
+					var rr: float = r() * shared.chestLeft
+					var id_ = null
+					for k in chest.keys():
+						rr -= chest[k]
+						if rr < 0:
+							id_ = k
+							break
+					if id_ == null:
+						for k in chest.keys():
+							if chest[k] > 0:
+								id_ = k
+								break
+					var item: Dictionary = input.items[id_]
+					if item.get("mimic", false) and (dark or r() < like.spotMimic):
+						joy += SPOT_JOY
+						step("spot:mimic")
+					elif item.get("mimic", false):
+						stress += MIMIC_STRESS
+						if not fight(pressure * MIMIC_POWER, "mimic"):
+							outcome = "defeated"
+							break
+						chest[id_] -= 1
+						shared.chestLeft -= 1
+						shared.mimicsBeaten += 1
+					else:
+						chest[id_] -= 1
+						shared.chestLeft -= 1
+						carried = id_
+						joy += float(item.joy) * like.lootJoy
+						if item.get("heal", 0):
+							hp = js_round(minf(hp_max, hp + hp_max * float(item.heal)) * 10) / 10
+						step("loot", {"opponent": id_})
+				else:
+					stress += EMPTY_CHEST_STRESS
+					step("empty")
+			if hp < hp_max * PINCH:
+				outcome = "pinch"
+			elif stress >= stress_limit:
+				outcome = "stressed"
+			# 宝箱を見るまでは、楽しくても帰らない
+			elif joy >= goal and (map.treasures.is_empty() or saw_chest):
+				outcome = "satisfied"
+		if outcome == "":
+			outcome = "satisfied" if joy >= goal else "bored"
+		# 宝を持って帰る人を、帰り道の見張りが追いかける（1つの見張りにつき1回）
+		var back: Array = [] if outcome == "defeated" else map.route(cell, map.entrance, blocked_c).slice(1)
+		if carried != "" and outcome != "defeated" and map.guards.size() and not dark:
+			var chased := {}
+			var k := 0
+			while k < back.size():
+				var c: int = back[k]
+				var post := map.guard_zone[c]
+				if post < 0 or chased.has(post):
+					k += 1
+					continue
+				chased[post] = true
+				if r() >= CHASE_CHANCE:
+					k += 1
+					continue
+				for w in back.slice(0, k + 1):
+					cell = w
+					step("walk")
+				step("chase")
+				if not post_fight(post, post_power(post), "guard"):
+					outcome = "defeated"
+					back = []
+					break
+				back = back.slice(k + 1)
+				k = 0
+		# 倒れた人が持っていた宝は、宝箱にもどる
+		if outcome == "defeated" and carried != "":
+			shared.chest[carried] += 1
+			shared.chestLeft += 1
+			carried = ""
+		return {"id": "a%d" % id, "type": type, "level": level, "hpMax": hp_max, "stressLimit": stress_limit, "goal": goal, "steps": steps, "outcome": outcome, "loot": carried, "back": back}
+
+	func _pick_type() -> String:
+		var x := r()
+		var mix = input.get("mix")
+		for id in TYPE_IDS:
+			x -= float(mix[id]) if mix is Dictionary and mix.has(id) else TYPES[id].share
+			if x < 0:
+				return id
+		return TYPE_IDS[TYPE_IDS.size() - 1]
+
+# input: {rooms, cols, rows, comfort, visitors, level, monsterPower, bossPower, chest:{中身:数}, items, forge, seed, dark, mix}
+static func run(input: Dictionary) -> Dictionary:
+	var map := Grid.new(input)
+	var seed_v = input.get("seed")
+	var rng := Rng.new(int(seed_v) if typeof(seed_v) in [TYPE_INT, TYPE_FLOAT] else hash_text(str(seed_v) if seed_v else "dungeon"))
+	var chest := {}
+	var chest_left := 0
+	var c_in = input.get("chest")
+	if c_in is Dictionary:
+		for k in c_in:
+			chest[k] = int(c_in[k])
+			chest_left += int(c_in[k])
+	var shared := {"chest": chest, "chestLeft": chest_left, "wins": 0, "mimicsBeaten": 0, "bossReached": 0, "bossDown": false, "tired": {}}
+	var adventurers: Array = []
+	var visitors := 0 if map.entrance < 0 else maxi(0, int(input.visitors))
+	for i in visitors:
+		var w := Walker.new()
+		w.map = map
+		w.input = input
+		w.rng = rng
+		w.shared = shared
+		adventurers.append(w.walk(i))
+	var counts := {}
+	for k in OUTCOMES:
+		counts[k] = 0
+	for a in adventurers:
+		counts[a.outcome] += 1
+	var taken := {}
+	for k in chest:
+		taken[k] = 0
+	var treasure_taken := 0
+	for a in adventurers:
+		if a.loot != "":
+			taken[a.loot] += 1
+			treasure_taken += 1
+	var stress_sum := 0.0
+	for a in adventurers:
+		stress_sum += a.steps[a.steps.size() - 1].stress / a.stressLimit
+	var avg_stress := int(js_round(stress_sum / visitors * 100)) if visitors else 0
+	var by_type := {}
+	for t in TYPE_IDS:
+		by_type[t] = {}
+		for k in OUTCOMES:
+			by_type[t][k] = 0
+	for a in adventurers:
+		by_type[a.type][a.outcome] += 1
+	return {"adventurers": adventurers, "counts": counts, "byType": by_type, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "links": map.links, "lairs": map.lairs, "guards": map.guards}
+
+# 満足度（0〜100）：生きて帰った人の気分の平均から、倒しすぎをひく
+const MOOD := {"satisfied": 100, "pinch": 80, "bored": 40, "stressed": 0}
+static func mood(counts: Dictionary) -> Dictionary:
+	var visitors := 0
+	for k in OUTCOMES:
+		visitors += int(counts.get(k, 0))
+	var defeated := int(counts.get("defeated", 0))
+	var alive := visitors - defeated
+	if not visitors:
+		return {"score": 0, "label": "―", "cause": null}
+	var kill := float(defeated) / visitors
+	var score := 0.0
+	if alive:
+		for k in MOOD:
+			score += MOOD[k] * int(counts.get(k, 0))
+		score /= alive
+	if kill > 0.55:
+		score -= (kill - 0.55) * 200
+	score = js_round(clampf(score, 0, 100))
+	var loss := {"defeated": (kill - 0.55) * 200 if kill > 0.55 else 0.0, "stressed": 100.0 * counts.get("stressed", 0) / alive if alive else 0.0, "bored": 60.0 * counts.get("bored", 0) / alive if alive else 0.0}
+	var cause := "defeated"
+	for k in ["stressed", "bored"]:
+		if loss[k] > loss[cause]:
+			cause = k
+	var label := "ちょうどいい" if score >= 70 else "まあまあ" if score >= 45 else "こわすぎる" if cause == "defeated" else "ストレスが多い" if cause == "stressed" else "ものたりない"
+	return {"score": int(score), "label": label, "cause": cause if loss[cause] > 0 else null}
