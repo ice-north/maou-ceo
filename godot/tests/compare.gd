@@ -19,6 +19,21 @@ func fail(name: String, what: String) -> void:
 	if failures <= 12:
 		printerr("ちがう: %s / %s" % [name, what])
 
+# JSON の数はすべて小数になるので、整数にそろえる（辞書のキーの順もそろえる）
+func ints(v):
+	if v is float and v == floor(v):
+		return int(v)
+	if v is Dictionary:
+		var keys: Array = v.keys()
+		keys.sort()
+		var d := {}
+		for k in keys:
+			d[k] = ints(v[k])
+		return d
+	if v is Array:
+		return v.map(func(x): return ints(x))
+	return v
+
 func _init() -> void:
 	var text := FileAccess.get_file_as_string("res://tests/fixtures.json")
 	if text == "":
@@ -54,6 +69,12 @@ func _init() -> void:
 		for k in ["avgStress", "wins", "bossDown", "bossReached"]:
 			if not near(r[k], expect[k]):
 				fail(name, "%s：Godot %s / JS %s" % [k, r[k], expect[k]])
+		if int(r.mimicFalls) != int(expect.mimicFalls):
+			fail(name, "mimicFalls：Godot %s / JS %s" % [r.mimicFalls, expect.mimicFalls])
+		# 巡回観察の足取り・ためしに営業の課題・人の流れ（JSON の数は小数なので、文字にしてくらべる）
+		for pair in [["sample", Sim.sample(r)], ["issues", Sim.issues(r, input.rooms)], ["flow", Sim.flow(r)]]:
+			if JSON.stringify(ints(pair[1])) != JSON.stringify(ints(expect[pair[0]])):
+				fail(name, "%s：Godot %s / JS %s" % [pair[0], JSON.stringify(pair[1]).left(200), JSON.stringify(expect[pair[0]]).left(200)])
 		var m := Sim.mood(r.counts)
 		if m.score != int(expect.mood.score) or m.label != expect.mood.label or m.cause != expect.mood.cause:
 			fail(name, "満足度：Godot %s / JS %s" % [m, expect.mood])

@@ -18,6 +18,9 @@ HTML 版のゲームを Godot 4 へ移している途中のものです。画面
 ## 中身
 - `scripts/dungeon_sim.gd`：冒険者のシミュレーション。`dungeon-sim.js` をそのまま書き写したもの。乱数も同じなので、同じ形・同じ種なら JS とまったく同じ足取りになる
 - `scripts/core/company_core.gd`：`company-core.js` の書き写し（全部の関数）
+- `scripts/core/game_core.gd`：地図・魔物・月の流れ（`game.js`・`experience.js`・`management.js` の、画面をのぞいた部分の書き写し）
+- `scripts/core/world_gen.gd`：世界の形（`world-gen.js` の書き写し）
+- `scripts/core/js_math.gd`：JS と最後の1桁まで同じ `sin`・`cos`・`exp`・`hypot`
 - `scripts/core/core_data.gd`：`company-core.js` の表（`tools/export_data.cjs` が作る。直接書きかえない）
 - `scripts/main.gd`・`scripts/grid_view.gd`：画面
 - `art/`・`fonts/`：ゲーム本体の絵とフォントのコピー
@@ -29,8 +32,10 @@ HTML 版のゲームを Godot 4 へ移している途中のものです。画面
 node godot/tools/export_data.cjs
 node godot/tools/make_fixtures.cjs
 node godot/tools/core_fixtures.cjs
+node godot/tools/month_fixtures.cjs
 godot --headless --path godot --script res://tests/compare.gd
 godot --headless --path godot --script res://tests/core_compare.gd
+godot --headless --path godot --script res://tests/month_compare.gd
 ```
 
-`make_fixtures.cjs` は本物の JS で 5つの形 × 4つの条件（20件・800人）を歩かせ、`compare.gd` が Godot で同じ入力を歩かせて1歩ずつ（マス・できごと・体力・ストレス・楽しさ）くらべます。`core_fixtures.cjs` は `company-core.js` の関数をいろいろな入力で約6500回呼んで答えと呼んだあとの状態を記録し、`core_compare.gd` が同じ関数を Godot で呼んでくらべます。
+`make_fixtures.cjs` は本物の JS で 5つの形 × 4つの条件（20件・800人）を歩かせ、`compare.gd` が Godot で同じ入力を歩かせて1歩ずつ（マス・できごと・体力・ストレス・楽しさ）くらべます。`core_fixtures.cjs` は `company-core.js` の関数をいろいろな入力で約6500回呼んで答えと呼んだあとの状態を記録し、`core_compare.gd` が同じ関数を Godot で呼んでくらべます。`month_fixtures.cjs` はゲーム全体を JS で読み、7つの種で建てる・魔物と宝・公開・月を進める・魂を売る・精算などを最大12か月くり返して記録し、`month_compare.gd` が同じ操作を Godot でくり返して、地図と、操作ごとの答え・状態全体をくらべます。

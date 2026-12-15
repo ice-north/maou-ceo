@@ -5,6 +5,7 @@ extends RefCounted
 # company-core.js の関数はすべて書き写した（MIGRATION.md の段階1）。
 
 const D = preload("res://scripts/core/core_data.gd")
+const JsMath = preload("res://scripts/core/js_math.gd")
 # 表は core_data.gd（company-core.js から自動で作る）
 const dungeonSizes = D.dungeonSizes
 const FIRST_BUILD = D.FIRST_BUILD
@@ -942,7 +943,7 @@ static func soulRate(seed, month, id) -> float:
 	if index < 0:
 		return 0
 	var t: Dictionary = soulTypes[index]
-	var wave := 0.55 * sin(float(month) * (0.9 + index * 0.37) + (int(seed) % 997) * 0.013 + index * 1.9) + 0.45 * (hash01(seed, month, index + 1) * 2 - 1)
+	var wave := 0.55 * JsMath.js_sin(float(month) * (0.9 + index * 0.37) + (int(seed) % 997) * 0.013 + index * 1.9) + 0.45 * (hash01(seed, month, index + 1) * 2 - 1)
 	return js_round(t.base * (1 + t.swing * wave) * soulNewsFactor(seed, month, id) * 10) / 10.0
 
 const soulNewsTexts := {"up": ["勇者の噂で、{q}の魂が高騰", "魔界の祭りで、{q}の魂がよく売れる", "錬金術師が買い集めて、{q}の魂が上がった", "魔王城の注文で、{q}の魂が品うす"], "down": ["討伐隊の動きで、{q}の魂が下落", "商人がいっせいに売って、{q}の魂がだぶついた", "聖なる祭りで、{q}の魂を買う人がへった", "うわさがはずれて、{q}の魂が値下がり"]}
@@ -998,7 +999,7 @@ static func monsterMarket(seed, month, id, count = 9) -> float:
 	if month < MONSTER_MARKET_FROM:
 		return 1
 	var i := hashText(str(id)) % 997
-	var wave := 0.62 * sin(float(month) * (0.55 + (i % 7) * 0.09) + (int(seed) % 991) * 0.017 + i * 0.9) + 0.38 * (hash01(seed, month, i + 7) * 2 - 1)
+	var wave := 0.62 * JsMath.js_sin(float(month) * (0.55 + (i % 7) * 0.09) + (int(seed) % 991) * 0.017 + i * 0.9) + 0.38 * (hash01(seed, month, i + 7) * 2 - 1)
 	return js_round((1 + 0.3 * wave) * monsterNewsFactor(seed, month, id, count) * 100) / 100.0
 
 static func soulRates(seed, month) -> Dictionary:
@@ -1936,7 +1937,7 @@ static func monthTheme(s: Dictionary, turn = null) -> Dictionary:
 static func _dist(ax, ay, bx, by) -> float:
 	var dx := float(ax) - float(bx)
 	var dy := float(ay) - float(by)
-	return sqrt(dx * dx + dy * dy)
+	return JsMath.js_hypot(dx, dy)
 
 static func rival(s: Dictionary) -> Dictionary:
 	var turn = s.get("turn")

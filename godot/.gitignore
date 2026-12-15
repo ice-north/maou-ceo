@@ -3,3 +3,4 @@
 # くらべるための答え（tools/*.cjs で作る。大きいのでコミットしない）
 tests/fixtures.json
 tests/core_fixtures.json
+tests/month_fixtures.json

@@ -36,7 +36,7 @@ for (const lay of layouts) for (const [level, seed, monster, boss, chest, forge,
     name: `${lay.name} Lv${level}${dark ? " 暗い" : ""}`, kind: lay.kind, wide: Boolean(lay.wide), rooms: lay.rooms, level, seed, monsterPower: monster, bossPower: boss, chest, forge, dark,
     problem: C.roomStats(d).problem,
     comfort: { stress: comfort.stress, lit: comfort.lit, easy: comfort.easy, blind: comfort.blind, entranceStress: comfort.entranceStress, joyFactor: comfort.joyFactor },
-    result: { counts: r.counts, avgStress: r.avgStress, wins: r.wins, bossDown: r.bossDown, bossReached: r.bossReached, mood: Sim.mood(r.counts),
+    result: { counts: r.counts, avgStress: r.avgStress, wins: r.wins, mimicFalls: r.mimicFalls, sample: Sim.sample(r), issues: Sim.issues(r, lay.rooms), flow: Sim.flow(r), bossDown: r.bossDown, bossReached: r.bossReached, mood: Sim.mood(r.counts),
       adventurers: r.adventurers.map(a => ({ type: a.type, level: a.level, outcome: a.outcome, loot: a.loot, back: a.back, steps: a.steps })) },
   });
 }

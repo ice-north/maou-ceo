@@ -9,6 +9,9 @@ HTML 版には機能を足さず、書き写すときの「お手本」として
 - 表（パーツ・大きさ・資格など）は手で写さず、`tools/export_data.cjs` で `company-core.js` から `scripts/core/core_data.gd` を作る（自動生成。直接書きかえない）。
 - 数のあつかいは JS に合わせる：`js_round`＝floor(x+0.5)、`imul` は16ビットに分けてかける、表のキーは文字列（`js_str`）。
 - 乱数は mulberry32 を同じに書き写す。
+- `sin`・`cos`・`exp`・`hypot` は Godot のものを使わず、`scripts/core/js_math.gd` の `js_sin`・`js_cos`・`js_exp`・`js_hypot` を使う（V8 と同じ fdlibm の計算。Godot の計算は最後の1桁がずれることがあり、地図や人数が変わってしまう。どの機械でも同じ答えになる）。
+- GDScript の小数の書き方は、桁が長いと最後の1桁がずれる。長い桁の定数はビットで書く（`js_math.gd` の `from_words`）。Godot の JSON の読みも最後の1桁がずれるので、比べるテストは小さな差を同じとみなす。
+- JS の `sort` はならびを保つ（同じ値は前の順のまま）が、Godot の `sort_custom` は保たない。同じ値がありうる所は、元の番号でくらべる。
 - Godot 側を直したら、比べるテストを回す（下の「確かめ方」）。
 
 ## 段階
@@ -19,9 +22,9 @@ HTML 版には機能を足さず、書き写すときの「お手本」として
 | 1b | 経済：魂のレートとニュース・魔物の相場とニュース・宝の中身と自作の宝・製作部・しかけをきたえる | できた |
 | 1c | 会社：社員・採用候補・資格と試験・部署と効き目・称号・ライバル・今月のお題・認知度と噂・チャレンジと成績・`newCompany`・検証・`derive` | できた |
 | 1d | 帳簿：`balanceSheet`・記帳・減価償却・決算・帳簿の検証 | できた（1a〜1d で `company-core.js` の関数135個、21501回の呼び出しがすべて一致） |
-| 2 | ゲームの状態と月の流れ（`initialState`・`newDungeon`・`operatingMonth`・月末の精算・セーブ）。JS と同じ操作の列で何か月か進めて、状態がまったく同じかを比べる | これから |
-| 2b | `dungeon-sim.js` の残り（`issues`・`sample`・`flow`）、`patrol-core.js` | これから |
-| 3 | 世界の形（`world-gen.js`） | これから |
+| 2 | ゲームの状態と月の流れ（`scripts/core/game_core.gd`：地図・街までの道・魔物・`initialState`・`newDungeon`・建てる・魔物と宝・公開・`operatingMonth`・`advanceMonth`・できごと・魂を売る・月末の精算・おまかせ精算・研究・修理・記帳 `booked`・`bookMonth`・決算）。JS で7つの種を最大12か月遊んだ操作の列を Godot でくり返し、操作ごとに答えと状態全体をくらべる | できた（771操作すべて一致）。セーブの読み書きはまだ |
+| 2b | `dungeon-sim.js` の残り（`issues`・`sample`・`flow`）、`patrol-core.js` | `issues`・`sample`・`flow` はできた。`patrol-core.js` はこれから |
+| 3 | 世界の形（`scripts/core/world_gen.gd`：高さ・地形・海岸線 `lands`）。川（`rivers`）は画面を移すときに | できた（地図ごと一致） |
 | 4 | 画面：中を作る（全部のパーツ）・巡回観察・地図・経営の小窓・物語と案内・タイトル・決算書・部署・製作部 | これから |
 | 5 | 効果音とBGM・仕上げ・書き出し（Windows／Steam など） | これから |
 
@@ -30,8 +33,10 @@ HTML 版には機能を足さず、書き写すときの「お手本」として
 node godot/tools/export_data.cjs          # 表を作り直す
 node godot/tools/make_fixtures.cjs        # シミュレーションの答えを JS で作る
 node godot/tools/core_fixtures.cjs        # company-core の答えを JS で作る
+node godot/tools/month_fixtures.cjs       # 月の流れを JS で遊んで記録する
 godot --headless --path godot --script res://tests/compare.gd
 godot --headless --path godot --script res://tests/core_compare.gd
+godot --headless --path godot --script res://tests/month_compare.gd
 ```
-`tests/fixtures.json`・`tests/core_fixtures.json` は大きいのでコミットしない。
+`tests/fixtures.json`・`tests/core_fixtures.json`・`tests/month_fixtures.json` は大きいのでコミットしない。
 GDScript に書きまちがいがあると headless の Godot が止まらないことがあるので、自動で回すときは `timeout` をつける。

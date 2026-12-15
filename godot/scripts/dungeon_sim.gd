@@ -759,7 +759,7 @@ static func run(input: Dictionary) -> Dictionary:
 			by_type[t][k] = 0
 	for a in adventurers:
 		by_type[a.type][a.outcome] += 1
-	return {"adventurers": adventurers, "counts": counts, "byType": by_type, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "links": map.links, "lairs": map.lairs, "guards": map.guards}
+	return {"adventurers": adventurers, "counts": counts, "byType": by_type, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "links": map.links, "lairs": map.lairs, "guards": map.guards}
 
 # 満足度（0〜100）：生きて帰った人の気分の平均から、倒しすぎをひく
 const MOOD := {"satisfied": 100, "pinch": 80, "bored": 40, "stressed": 0}
@@ -787,3 +787,213 @@ static func mood(counts: Dictionary) -> Dictionary:
 			cause = k
 	var label := "ちょうどいい" if score >= 70 else "まあまあ" if score >= 45 else "こわすぎる" if cause == "defeated" else "ストレスが多い" if cause == "stressed" else "ものたりない"
 	return {"score": int(score), "label": label, "cause": cause if loss[cause] > 0 else null}
+
+# ===== 巡回観察・ためしに営業の下ごしらえ（JS の sample・flow・issues・validWalk） =====
+const EVENTS := ["enter", "walk", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot:pit", "spot:trap", "spot:mimic", "win:guard", "fall:guard", "win:surprise", "fall:surprise", "call", "hunt", "hide", "chase", "fall:pit", "win:lair", "win:boss", "win:ambush", "win:mimic", "fall:lair", "fall:boss", "fall:ambush", "fall:mimic", "fall:trap", "trap", "empty", "deadEnd", "dark"]
+static var _loot_re: RegEx
+static func valid_event(e) -> bool:
+	if not (e is String):
+		return false
+	if EVENTS.has(e):
+		return true
+	if not _loot_re:
+		_loot_re = RegEx.create_from_string("^loot:[a-z][a-z0-9-]{0,39}$")
+	return _loot_re.search(e) != null
+
+# 帰り方の割合を保ったまま最大n人の足取りを小さく残す
+static func sample(result: Dictionary, n := 8) -> Array:
+	var list: Array = result.adventurers
+	if list.is_empty():
+		return []
+	var size := mini(n, list.size())
+	var quota: Array = []
+	for k in OUTCOMES:
+		var g: Array = list.filter(func(a): return a.outcome == k)
+		if g.size():
+			var exact := float(g.size()) / list.size() * size
+			quota.append({"g": g, "exact": exact, "take": maxi(1, int(floor(exact)))})
+	var left := size
+	for q in quota:
+		left -= q.take
+	var order: Array = range(quota.size())
+	order.sort_custom(func(a, b):
+		var fa: float = quota[a].exact - floor(quota[a].exact)
+		var fb: float = quota[b].exact - floor(quota[b].exact)
+		return fa > fb if fa != fb else a < b)
+	for i in order:
+		var q: Dictionary = quota[i]
+		if left > 0 and q.take < q.g.size():
+			q.take += 1
+			left -= 1
+	while left < 0:
+		var best = null
+		for q in quota:
+			if q.take > 1 and (best == null or q.take > best.take):
+				best = q
+		if best == null:
+			break
+		best.take -= 1
+		left += 1
+	var picked: Array = []
+	for q in quota:
+		for i in q.take:
+			picked.append(q.g[int(floor(float(i) * q.g.size() / q.take))])
+	if not picked.any(func(a): return a.loot != ""):
+		var finder = null
+		for a in list:
+			if a.loot != "" and picked.any(func(p): return p.outcome == a.outcome):
+				finder = a
+				break
+		if finder != null:
+			for i in picked.size():
+				if picked[i].outcome == finder.outcome:
+					picked[i] = finder
+					break
+	picked.sort_custom(func(a, b): return int(a.id.substr(1)) < int(b.id.substr(1)))
+	var out: Array = []
+	for a in picked:
+		var steps: Array = []
+		for st in a.steps:
+			var ev: String = st.event
+			if st.has("opponent") and st.opponent:
+				ev = "%s:%s" % [st.event, st.opponent]
+			steps.append([st.cell, ev, int(js_round(st.hp / a.hpMax * 100)), mini(200, int(js_round(st.stress / a.stressLimit * 100)))])
+		out.append({"type": a.type, "level": a.level, "outcome": a.outcome, "loot": a.loot, "steps": steps, "back": a.back})
+	return out
+
+static func valid_walk(list) -> bool:
+	if not (list is Array) or list.size() > 8:
+		return false
+	var is_int := func(v, mx: int) -> bool:
+		return (typeof(v) == TYPE_INT or (typeof(v) == TYPE_FLOAT and v == floor(v))) and v >= 0 and v <= mx
+	var lre := RegEx.create_from_string("^([a-z][a-z0-9-]{0,39})?$")
+	for a in list:
+		if not (a is Dictionary) or not TYPE_IDS.has(a.get("type")) or not is_int.call(a.get("level"), 99) or a.level < 1 or not OUTCOMES.has(a.get("outcome")):
+			return false
+		if not (a.get("loot") is String) or lre.search(a.loot) == null:
+			return false
+		var steps = a.get("steps")
+		if not (steps is Array) or steps.size() < 1 or steps.size() > MAX_STEPS * 2 + CELLS:
+			return false
+		for s in steps:
+			if not (s is Array) or s.size() != 4 or not is_int.call(s[0], CELLS - 1) or not valid_event(s[1]) or not is_int.call(s[2], 100) or not is_int.call(s[3], 200):
+				return false
+		var back = a.get("back")
+		if not (back is Array) or back.size() > CELLS:
+			return false
+		for c in back:
+			if not is_int.call(c, CELLS - 1):
+				return false
+	return true
+
+# 人の流れ：マスごとに通った人数と、引き返した・倒れたマス
+static func flow(result: Dictionary) -> Dictionary:
+	var passed := []
+	passed.resize(CELLS)
+	passed.fill(0)
+	var ends: Array = []
+	for a in result.adventurers:
+		var seen := {}
+		for st in a.steps:
+			seen[st.cell] = true
+		for c in a.back:
+			seen[c] = true
+		for c in seen:
+			passed[c] += 1
+		ends.append({"cell": a.steps[a.steps.size() - 1].cell, "outcome": a.outcome})
+	var mx := 0
+	for v in passed:
+		if v > mx:
+			mx = v
+	return {"pass": passed, "ends": ends, "max": mx}
+
+static func _bfs_near(rooms: Array, start: int, limit: int) -> PackedInt32Array:
+	var dist := PackedInt32Array()
+	dist.resize(CELLS)
+	dist.fill(-1)
+	dist[start] = 0
+	var q := [start]
+	var k := 0
+	while k < q.size():
+		var i: int = q[k]
+		k += 1
+		if limit >= 0 and dist[i] >= limit:
+			continue
+		var x := i % W
+		for m in [i - 1 if x > 0 else -1, i + 1 if x < W - 1 else -1, i - W, i + W]:
+			if m >= 0 and m < CELLS and rooms[m] and rooms[m] != "tunnel" and dist[m] < 0:
+				dist[m] = dist[i] + 1
+				q.append(m)
+	return dist
+
+# ためしに営業したあとの「見つかった課題」
+static func issues(result: Dictionary, rooms: Array, max_n := 4) -> Array:
+	var list: Array = result.adventurers
+	var n := list.size()
+	if not n:
+		return []
+	var mn := maxi(2, int(ceil(n * 0.08)))
+	var tally := {}
+	var add := func(kind: String, cell: int, by) -> void:
+		var key := "%s|%d" % [kind, cell]
+		if not tally.has(key):
+			tally[key] = {"kind": kind, "cell": cell, "count": 0, "by": {}}
+		var v: Dictionary = tally[key]
+		v.count += 1
+		if by:
+			v.by[by] = v.by.get(by, 0) + 1
+	var kill: float = float(result.counts.defeated) / n
+	for a in list:
+		var last: Dictionary = a.steps[a.steps.size() - 1]
+		if a.outcome == "defeated" and kill > 0.55:
+			add.call("defeated", last.cell, last.get("opponent") if last.get("opponent") else last.event)
+		if a.outcome == "stressed":
+			add.call("stressed", last.cell, null)
+		if a.outcome == "bored":
+			add.call("bored", last.cell, null)
+		var once := {}
+		for st in a.steps:
+			var opp = st.get("opponent")
+			var key = "deadEnd" if st.event == "deadEnd" else "trap" if (st.event == "trap" or st.event == "pit" or (st.event == "fall" and (opp == "trap" or opp == "pit"))) else "bossDown" if (st.event == "win" and opp == "boss" and result.bossDown) else null
+			if key and not once.has(key + str(st.cell)):
+				once[key + str(st.cell)] = true
+				add.call(key, st.cell, null)
+	var found: Array = tally.values().filter(func(v): return v.kind == "bossDown" or v.count >= mn)
+	var passed: Array = flow(result)["pass"]
+	var start := rooms.find("entrance")
+	if start >= 0:
+		var dist := _bfs_near(rooms, start, -1)
+		var near_boss := {}
+		var boss := rooms.find("boss")
+		if boss >= 0:
+			var bd := _bfs_near(rooms, boss, 3)
+			for i in CELLS:
+				if bd[i] >= 0:
+					near_boss[i] = true
+		var unseen: Array = []
+		for i in CELLS:
+			if dist[i] > 0 and not passed[i] and rooms[i] != "secret" and not near_boss.has(i):
+				unseen.append(i)
+		if unseen.size() >= 4:
+			var far: int = unseen[0]
+			for b in unseen:
+				if dist[b] > dist[far]:
+					far = b
+			found.append({"kind": "unseen", "cell": far, "count": unseen.size(), "by": {}})
+	var weight := {"bossDown": 6, "defeated": 1.3, "stressed": 1.3, "bored": 1, "deadEnd": 0.7, "trap": 0.5, "unseen": 0.15}
+	var idx: Array = range(found.size())
+	idx.sort_custom(func(a, b):
+		var wa: float = found[a].count * weight[found[a].kind]
+		var wb: float = found[b].count * weight[found[b].kind]
+		return wa > wb if wa != wb else a < b)
+	var out: Array = []
+	for i in idx.slice(0, max_n):
+		var v: Dictionary = found[i]
+		var by = null
+		var top := -1
+		for k in v.by:
+			if v.by[k] > top:
+				top = v.by[k]
+				by = k
+		out.append({"kind": v.kind, "cell": v.cell, "count": v.count, "visitors": n, "by": by})
+	return out

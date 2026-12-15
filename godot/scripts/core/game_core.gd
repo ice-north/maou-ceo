@@ -1,0 +1,1627 @@
+extends RefCounted
+# 地図・魔物・月の流れ（game.js・experience.js・management.js の、画面をのぞいた部分の書き写し）。
+# JS と同じく、ゲームの状態は1つ（GameCore.state）。関数名・状態の形・キーは JS と同じ。
+# 画面を描く（render）・音・保存は、ここでは何もしない（画面を移すときにつなぐ）。
+# tests/month_compare.gd が、JS で何か月も遊んだ記録を同じ順にくり返して、同じ状態になるかを確かめる。
+
+const Core = preload("res://scripts/core/company_core.gd")
+const Sim = preload("res://scripts/dungeon_sim.gd")
+const WG = preload("res://scripts/core/world_gen.gd")
+const M = preload("res://scripts/core/js_math.gd")
+
+const WORLD_W := 2400
+const WORLD_H := 1400
+const CITY_COUNT := 12
+const CITY_GAP := 240
+const LAND_CELL := 8
+const TRAVEL_STEP := 32
+const RUIN_NAMES := ["古い砦", "忘れられた塔", "石の神殿"]
+const TERRAIN := {
+	"plains": {"name": "平地", "cost": 1.8, "visitors": 1.12, "danger": 1.2},
+	"forest": {"name": "森", "cost": 0.92, "visitors": 0.86, "danger": 0.9},
+	"mountain": {"name": "山地", "cost": 0.62, "visitors": 0.64, "danger": 0.72},
+	"swamp": {"name": "湿地", "cost": 1.08, "visitors": 0.58, "danger": 0.76},
+	"coast": {"name": "海岸", "cost": 1.15, "visitors": 0.95, "danger": 0.95},
+}
+# 雑魚の魔物（配置する消耗品）。研究「種類研究」で上から順にふえる
+const MONSTERS := [
+	{"id": "slime", "name": "スライム", "cost": 2, "power": 1},
+	{"id": "rat", "name": "大ネズミ", "cost": 3, "power": 1.1},
+	{"id": "bat", "name": "コウモリ", "cost": 4, "power": 1.25},
+	{"id": "snake", "name": "ヘビ", "cost": 5, "power": 1.55},
+	{"id": "spider", "name": "大グモ", "cost": 7, "power": 1.8},
+	{"id": "zombie", "name": "ゾンビ", "cost": 9, "power": 2.1},
+	{"id": "skeleton", "name": "スケルトン", "cost": 12, "power": 2.8},
+	{"id": "ghost", "name": "ゴースト", "cost": 16, "power": 3.3},
+	{"id": "gargoyle", "name": "ガーゴイル", "cost": 22, "power": 4.2},
+]
+const MAX_MONSTER_LEVEL := 5
+const NAMES := ["アルディア", "ベリン", "カルミア", "ドルセン", "エルウッド", "ファルク", "グレンナ", "ハーヴィク", "イストラ", "ジュノ", "カルテン", "リス", "モルディア", "ネヴィス", "オルタ", "ヴァレン", "セリア", "ラグナ"]
+
+static var state: Dictionary = {}
+
+# ===== 小さな道具 =====
+static func js_round(x: float) -> float:
+	return floor(x + 0.5)
+
+static func js_str(v) -> String:
+	return Core.js_str(v)
+
+static func mulberry32(seed: int) -> Callable:
+	var r := WG.Rand.new(seed)
+	return func() -> float: return r.next()
+
+static func distance(a, b) -> float:
+	return M.js_hypot(float(a.x) - float(b.x), float(a.y) - float(b.y))
+
+static func pointInPolygon(point, polygon: Array) -> bool:
+	var inside := false
+	var px: float = point.x
+	var py: float = point.y
+	var j := polygon.size() - 1
+	for i in polygon.size():
+		var xi: float = polygon[i].x
+		var yi: float = polygon[i].y
+		var xj: float = polygon[j].x
+		var yj: float = polygon[j].y
+		if (yi > py) != (yj > py) and px < ((xj - xi) * (py - yi)) / (yj - yi) + xi:
+			inside = not inside
+		j = i
+	return inside
+
+static func polygonArea(points: Array) -> float:
+	return absf(WG.area(points))
+
+static func _rand(rng: Callable) -> float:
+	return rng.call()
+
+# 陸地の中で、ふちから離れた点をえらぶ（rng は乱数）
+static func randomPointOn(land: Array, rng: Callable, test: Callable, tries := 300):
+	var x0 := INF
+	var x1 := -INF
+	var y0 := INF
+	var y1 := -INF
+	for p in land:
+		x0 = minf(x0, p.x)
+		x1 = maxf(x1, p.x)
+		y0 = minf(y0, p.y)
+		y1 = maxf(y1, p.y)
+	for t in tries:
+		var px := js_round(x0 + _rand(rng) * (x1 - x0))
+		var py := js_round(y0 + _rand(rng) * (y1 - y0))
+		var p := {"x": px, "y": py}
+		if pointInPolygon(p, land) and test.call(p):
+			return p
+	return null
+
+static func generateMap(seed: int) -> Dictionary:
+	var rng := mulberry32(seed)
+	var lands := WG.lands(seed, WORLD_W, WORLD_H)
+	var terrain := func(p) -> String: return terrainAt(p.x, p.y, lands, seed)
+	var city := func(p) -> bool: return not ["mountain", "swamp"].has(terrain.call(p)) and p.x > 90 and p.x < WORLD_W - 140 and p.y > 80 and p.y < WORLD_H - 80
+	var cities: Array = []
+	var add_city := func(p, capital: bool) -> void:
+		var size: float = 95 + js_round(_rand(rng) * 18) if capital else 35 + js_round(_rand(rng) * 44)
+		cities.append({"id": "city-%d" % (cities.size() + 1), "name": NAMES[cities.size()], "x": js_round(p.x), "y": js_round(p.y), "size": size, "capital": capital})
+	var spaced := func(gap: float) -> Callable:
+		return func(p) -> bool:
+			if not city.call(p):
+				return false
+			for c in cities:
+				if distance(c, p) < gap:
+					return false
+			return true
+	var big: Array = lands.filter(func(land): return polygonArea(land) > 30000)
+	var inland := func(p) -> bool: return spaced.call(220).call(p) and seaDistance(p.x, p.y, lands) > 90 and p.x > 220 and p.x < WORLD_W - 320
+	for land in big.slice(0, 2):
+		var p = randomPointOn(land, rng, inland)
+		if p == null:
+			p = randomPointOn(land, rng, spaced.call(220))
+		if p != null:
+			add_city.call(p, true)
+	for land in big.slice(2):
+		var p = randomPointOn(land, rng, spaced.call(220))
+		if p != null:
+			add_city.call(p, false)
+	var weights: Array = big.map(func(l): return polygonArea(l))
+	var total := 0.0
+	for w in weights:
+		total += w
+	var attempts := 0
+	while cities.size() < CITY_COUNT and attempts < 600:
+		var pick: float = _rand(rng) * total
+		var land: Array = big[0]
+		for i in big.size():
+			pick -= weights[i]
+			if pick <= 0:
+				land = big[i]
+				break
+		var p = randomPointOn(land, rng, spaced.call(CITY_GAP), 20)
+		if p != null:
+			add_city.call(p, false)
+		attempts += 1
+
+	var resources: Array = []
+	attempts = 0
+	while resources.size() < 28 and attempts < 1400:
+		attempts += 1
+		var p := {"x": 60 + _rand(rng) * (WORLD_W - 120), "y": 60 + _rand(rng) * (WORLD_H - 120)}
+		if not isLand(p, lands):
+			continue
+		if resources.any(func(r): return distance(r, p) < 70) or cities.any(func(c): return distance(c, p) < 40):
+			continue
+		var id := "resource-%d" % (resources.size() + 1)
+		var kind := "ore" if terrain.call(p) == "mountain" or _rand(rng) > 0.42 else "mana"
+		resources.append({"id": id, "x": js_round(p.x), "y": js_round(p.y), "type": kind, "power": 12 + js_round(_rand(rng) * 28)})
+
+	# 廃墟：昔の砦や塔。街のある陸地に数か所だけ
+	var ruins: Array = []
+	var city_lands: Array = lands.filter(func(land): return cities.any(func(c): return pointInPolygon(c, land)))
+	attempts = 0
+	while ruins.size() < 3 and attempts < 1400:
+		attempts += 1
+		var p := {"x": 80 + _rand(rng) * (WORLD_W - 160), "y": 80 + _rand(rng) * (WORLD_H - 160)}
+		if not city_lands.any(func(land): return pointInPolygon(p, land)) or seaDistance(p.x, p.y, lands) < 40:
+			continue
+		var near := INF
+		for c in cities:
+			near = minf(near, distance(c, p))
+		if near < 80 or near > 220:
+			continue
+		if ruins.any(func(r): return distance(r, p) < 260) or resources.any(func(r): return distance(r, p) < 40):
+			continue
+		ruins.append({"id": "ruin-%d" % (ruins.size() + 1), "name": RUIN_NAMES[ruins.size()], "x": js_round(p.x), "y": js_round(p.y), "size": 2 if _rand(rng) < 0.35 else 1})
+
+	# 地形のしるし
+	var marks: Array = []
+	var busy: Array = cities + resources + ruins
+	var chances := {"mountain": 0.55, "forest": 0.75, "swamp": 0.3, "coast": 0.08, "plains": 0.12}
+	var gy := 24
+	while gy < WORLD_H:
+		var gx := 24
+		while gx < WORLD_W:
+			var p := {"x": gx + (_rand(rng) - 0.5) * 20, "y": gy + (_rand(rng) - 0.5) * 20}
+			gx += 26
+			if not isLand(p, lands):
+				continue
+			var t: String = terrain.call(p)
+			if _rand(rng) > chances[t]:
+				continue
+			if busy.any(func(b): return distance(b, p) < 34):
+				continue
+			var rocky := (t == "plains" or t == "forest") and WG.ridge(p.x, p.y, seed) > 0.62
+			var kind := "mountain" if rocky else "forest" if t == "plains" else t
+			var scale: float
+			if rocky:
+				scale = 0.42 + _rand(rng) * 0.18
+			elif kind == "mountain":
+				scale = 0.8 + WG.ridge(p.x, p.y, seed) * 0.8 + _rand(rng) * 0.25
+			else:
+				scale = 0.65 + _rand(rng) * 0.5
+			marks.append({"x": js_round(p.x), "y": js_round(p.y), "terrain": kind, "scale": js_round(scale * 100) / 100})
+		gy += 26
+	return {"seed": seed, "lands": lands, "cities": cities, "resources": resources, "terrainMarks": marks, "ruins": ruins}
+
+# まだダンジョンにしていない廃墟のうち、点の近くにあるもの
+static func ruinNear(point, range_ := 50.0):
+	if point == null:
+		return null
+	var used := {}
+	for d in state.dungeons:
+		used[d.ruinId] = true
+	var best = null
+	var best_d := INF
+	for r in state.map.ruins:
+		if used.has(r.id):
+			continue
+		var dd := distance(r, point)
+		if dd <= range_ and dd < best_d:
+			best = r
+			best_d = dd
+	return best
+
+# 陸かどうかを速く答えるための方眼（陸の配列ごとに作って覚えておく）
+static var _raster_lands: Array = []
+static var _raster := {}
+static func landRaster(lands: Array) -> Dictionary:
+	if is_same(lands, _raster_lands) and not _raster.is_empty():
+		return _raster
+	var cols := int(ceil(float(WORLD_W) / LAND_CELL)) + 1
+	var rows := int(ceil(float(WORLD_H) / LAND_CELL)) + 1
+	var cell := PackedInt32Array()
+	cell.resize(cols * rows)
+	cell.fill(0)
+	for k in lands.size():
+		var land: Array = lands[k]
+		for r in rows:
+			var y := (r + 0.5) * LAND_CELL
+			var xs: Array = []
+			var j := land.size() - 1
+			for i in land.size():
+				var a: Dictionary = land[i]
+				var b: Dictionary = land[j]
+				if (a.y > y) != (b.y > y):
+					xs.append(a.x + ((y - a.y) * (b.x - a.x)) / (b.y - a.y))
+				j = i
+			xs.sort()
+			var n := 0
+			while n + 1 < xs.size():
+				var c := maxi(0, int(ceil(xs[n] / LAND_CELL - 0.5)))
+				while c < cols and (c + 0.5) * LAND_CELL < xs[n + 1]:
+					cell[r * cols + c] = k + 1
+					c += 1
+				n += 2
+	for land in lands:
+		var j: int = land.size() - 1
+		for i in land.size():
+			var a: Dictionary = land[j]
+			var b: Dictionary = land[i]
+			var steps := maxi(1, int(ceil(distance(a, b) / 2)))
+			for s in steps + 1:
+				var c := int(floor((a.x + ((b.x - a.x) * s) / steps) / LAND_CELL))
+				var r := int(floor((a.y + ((b.y - a.y) * s) / steps) / LAND_CELL))
+				for dr in [-1, 0, 1]:
+					for dc in [-1, 0, 1]:
+						var rr: int = r + dr
+						var cc: int = c + dc
+						if rr >= 0 and rr < rows and cc >= 0 and cc < cols:
+							cell[rr * cols + cc] = -1
+			j = i
+	# 海までのきょり（マスの中心から。chamfer 法）
+	var dist := PackedFloat32Array()
+	dist.resize(cols * rows)
+	for i in dist.size():
+		dist[i] = 0.0 if cell[i] == 0 else (LAND_CELL / 2.0 if cell[i] < 0 else 1e9)
+	var D := float(LAND_CELL)
+	var DD := LAND_CELL * sqrt(2.0)
+	for r in rows:
+		for c in cols:
+			var i := r * cols + c
+			if c > 0:
+				dist[i] = minf(dist[i], dist[i - 1] + D)
+			if r > 0:
+				dist[i] = minf(dist[i], dist[i - cols] + D)
+				if c > 0:
+					dist[i] = minf(dist[i], dist[i - cols - 1] + DD)
+				if c < cols - 1:
+					dist[i] = minf(dist[i], dist[i - cols + 1] + DD)
+	for r in range(rows - 1, -1, -1):
+		for c in range(cols - 1, -1, -1):
+			var i := r * cols + c
+			if c < cols - 1:
+				dist[i] = minf(dist[i], dist[i + 1] + D)
+			if r < rows - 1:
+				dist[i] = minf(dist[i], dist[i + cols] + D)
+				if c < cols - 1:
+					dist[i] = minf(dist[i], dist[i + cols + 1] + DD)
+				if c > 0:
+					dist[i] = minf(dist[i], dist[i + cols - 1] + DD)
+	_raster_lands = lands
+	_raster = {"cols": cols, "rows": rows, "cell": cell, "dist": dist}
+	return _raster
+
+static func _lands(lands):
+	return state.map.lands if lands == null else lands
+
+# 点がのっている陸の番号（海なら -1）
+static func landIndexAt(point, lands = null) -> int:
+	lands = _lands(lands)
+	var px: float = point.x
+	var py: float = point.y
+	if not (px >= 0 and py >= 0 and px < WORLD_W and py < WORLD_H):
+		for k in lands.size():
+			if pointInPolygon(point, lands[k]):
+				return k
+		return -1
+	var raster := landRaster(lands)
+	var v: int = raster.cell[int(floor(py / LAND_CELL)) * raster.cols + int(floor(px / LAND_CELL))]
+	if v >= 0:
+		return v - 1
+	for k in lands.size():
+		if pointInPolygon(point, lands[k]):
+			return k
+	return -1
+
+static func isLand(point, lands = null) -> bool:
+	return landIndexAt(point, lands) >= 0
+
+# 海までのおよそのきょり
+static func seaDistance(x: float, y: float, lands = null) -> float:
+	var raster := landRaster(_lands(lands))
+	var c := clampi(int(floor(x / LAND_CELL)), 0, raster.cols - 1)
+	var r := clampi(int(floor(y / LAND_CELL)), 0, raster.rows - 1)
+	return raster.dist[r * raster.cols + c]
+
+static func terrainAt(x: float, y: float, lands = null, seed = null) -> String:
+	lands = _lands(lands)
+	var sd: int = state.seed if seed == null else seed
+	if not isLand({"x": x, "y": y}, lands):
+		return "sea"
+	if seaDistance(x, y, lands) < 32:
+		return "coast"
+	return WG.landTerrain(x, y, sd, WORLD_W, WORLD_H)
+
+const POP_FACTOR := {"plains": 1.12, "coast": 0.96, "forest": 0.56, "mountain": 0.24, "swamp": 0.3, "sea": 0}
+static func populationAt(x: float, y: float) -> float:
+	if not isLand({"x": x, "y": y}):
+		return 0
+	var value := 0.0
+	for city in state.map.cities:
+		var d := M.js_hypot(city.x - x, city.y - y)
+		value += city.size * M.js_exp(-(d * d) / (2 * 145 * 145))
+	return js_round(value * POP_FACTOR[terrainAt(x, y)])
+
+static func nearestCity(x: float, y: float):
+	var best = null
+	for city in state.map.cities:
+		var d := M.js_hypot(city.x - x, city.y - y)
+		if best == null or d < best.d:
+			best = {"city": city, "d": d}
+	return best
+
+# ===== 街から陸の道（32マスの方眼をたどる） =====
+static var _travel_map = null
+static var _travel := {}
+static func landSegment(a, b) -> bool:
+	var steps := maxi(1, int(ceil(distance(a, b) / 6)))
+	for i in steps + 1:
+		if not isLand({"x": a.x + (b.x - a.x) * i / steps, "y": a.y + (b.y - a.y) * i / steps}):
+			return false
+	return true
+
+static func travelGrid() -> Dictionary:
+	if _travel_map != null and is_same(_travel_map, state.map):
+		return _travel
+	var width := int(ceil(float(WORLD_W) / TRAVEL_STEP))
+	var height := int(ceil(float(WORLD_H) / TRAVEL_STEP))
+	var points: Array = []
+	for i in width * height:
+		points.append({"x": (i % width) * TRAVEL_STEP + 16, "y": (i / width) * TRAVEL_STEP + 16})
+	var land: Array = []
+	for p in points:
+		land.append(p.x < WORLD_W and p.y < WORLD_H and isLand(p))
+	var edges: Array = []
+	for i in points.size():
+		var list: Array = []
+		if land[i]:
+			for n in [-1, 1, -width, width]:
+				var j: int = i + n
+				if j >= 0 and j < points.size() and land[j] and distance(points[i], points[j]) <= TRAVEL_STEP + 1 and landSegment(points[i], points[j]):
+					list.append(j)
+		edges.append(list)
+	_travel_map = state.map
+	_travel = {"width": width, "height": height, "points": points, "land": land, "edges": edges, "trees": {}, "routes": {}, "cityNodes": null}
+	return _travel
+
+static func attachToGrid(point, grid: Dictionary) -> int:
+	var col := int(floor(point.x / TRAVEL_STEP))
+	var row := int(floor(point.y / TRAVEL_STEP))
+	var candidates: Array = []
+	for dy in range(-2, 3):
+		for dx in range(-2, 3):
+			var x := col + dx
+			var y := row + dy
+			var i: int = y * grid.width + x
+			if x >= 0 and x < grid.width and y >= 0 and y < grid.height and grid.land[i]:
+				candidates.append(i)
+	var dist := {}
+	for i in candidates:
+		dist[i] = distance(point, grid.points[i])
+	# JS の sort はならびを保つので、同じきょりなら前の順のまま
+	var order: Array = range(candidates.size())
+	order.sort_custom(func(a, b):
+		var da: float = dist[candidates[a]]
+		var db: float = dist[candidates[b]]
+		return da < db if da != db else a < b)
+	for k in order:
+		if landSegment(point, grid.points[candidates[k]]):
+			return candidates[k]
+	return -1
+
+static func cityAccess(x: float, y: float):
+	var target := {"x": x, "y": y}
+	if not isLand(target):
+		return null
+	var grid := travelGrid()
+	var goal := attachToGrid(target, grid)
+	if goal < 0:
+		return null
+	var key := "%s|%s" % [js_str(x), js_str(y)]
+	if grid.routes.has(key):
+		return grid.routes[key]
+	if not grid.trees.has(goal):
+		var parent := PackedInt32Array()
+		parent.resize(grid.points.size())
+		parent.fill(-1)
+		parent[goal] = goal
+		var queue := [goal]
+		var cursor := 0
+		while cursor < queue.size():
+			for nx in grid.edges[queue[cursor]]:
+				if parent[nx] < 0:
+					parent[nx] = queue[cursor]
+					queue.append(nx)
+			cursor += 1
+		if grid.trees.size() >= 64:
+			grid.trees.clear()
+		grid.trees[goal] = parent
+	var parent: PackedInt32Array = grid.trees[goal]
+	var best = null
+	if grid.cityNodes == null:
+		grid.cityNodes = state.map.cities.map(func(c): return {"city": c, "start": attachToGrid(c, grid)})
+	for node in grid.cityNodes:
+		var start: int = node.start
+		if start < 0 or parent[start] < 0:
+			continue
+		var raw: Array = [{"x": node.city.x, "y": node.city.y}]
+		var i := start
+		while true:
+			raw.append(grid.points[i])
+			if i == goal:
+				break
+			i = parent[i]
+		raw.append(target)
+		var points: Array = [raw[0]]
+		var a := 0
+		while a < raw.size() - 1:
+			var b := raw.size() - 1
+			while b > a + 1 and not landSegment(raw[a], raw[b]):
+				b -= 1
+			points.append(raw[b])
+			a = b
+		var d := 0.0
+		for k in range(1, points.size()):
+			d += distance(points[k - 1], points[k])
+		if best == null or d < best.d:
+			best = {"city": node.city, "d": d, "points": points}
+	if grid.routes.size() >= 512:
+		grid.routes.clear()
+	grid.routes[key] = best
+	return best
+
+# ===== 魔物 =====
+static func monsterKey(monster: Dictionary, level := 1) -> String:
+	return "%s:lv%d" % [monster.id, level]
+
+static func parseMonsterKey(key: String) -> Dictionary:
+	var parts := key.split(":lv")
+	var monster: Dictionary = MONSTERS[0]
+	for m in MONSTERS:
+		if m.id == parts[0]:
+			monster = m
+			break
+	return {"monster": monster, "level": int(parts[1]) if parts.size() > 1 and parts[1] != "" else 1}
+
+static func monsterLabel(key: String) -> String:
+	var p := parseMonsterKey(key)
+	return "%sLv%d" % [p.monster.name, p.level]
+
+static func monsterPower(key: String) -> float:
+	var p := parseMonsterKey(key)
+	return p.monster.power * (1 + (p.level - 1) * 0.72)
+
+static func monsterCost(key: String) -> int:
+	var p := parseMonsterKey(key)
+	return int(ceil(p.monster.cost * (1 + (p.level - 1) * 0.85)))
+
+static func price_fn() -> Callable:
+	return func(k): return monsterCost(k)
+
+static func monsterRanks() -> Array:
+	var ranks: Array = []
+	var types: int = state.research.monsterTypes if state.get("research") else 1
+	var max_level: int = state.research.monsterLevel if state.get("research") else 1
+	for level in range(1, max_level + 1):
+		for m in MONSTERS.slice(0, types):
+			ranks.append(monsterKey(m, level))
+	return ranks
+
+static func totalMonsterStock() -> float:
+	var n := 0.0
+	for k in state.monsters:
+		n += state.monsters[k]
+	return n
+
+static func totalGarrison(dungeon: Dictionary) -> float:
+	var n := 0.0
+	for k in dungeon.garrison:
+		n += dungeon.garrison[k]
+	return n
+
+static func demonSkillLevel() -> int:
+	var t = state.demons.get("training", 0) if state.get("demons") else 0
+	return mini(Core.MAX_SIZE - 1, int(floor(float(t if t else 0) / 2)))
+
+static func maxDungeonScale() -> int:
+	return mini(Core.MAX_SIZE, 1 + demonSkillLevel())
+
+# ===== 新しいゲーム・新しいダンジョン =====
+static func initialState(seed: int) -> Dictionary:
+	var company := {
+		"seed": seed, "nextId": 1, "turn": 1, "maka": 100, "material": 260,
+		"monsters": {monsterKey(MONSTERS[0], 1): 12},
+		"demons": {"training": 0},
+		"research": {"monsterTypes": 1, "monsterLevel": 1, "dept": 0},
+		"dungeons": [], "mines": [],
+		"map": generateMap(seed),
+		"build": {"type": "dungeon", "kind": "cave", "size": 1, "armed": false, "relocateId": null},
+		"view": {"x": 0, "y": 0, "scale": 1, "dragging": false, "moved": false},
+		"selected": null,
+		"log": ["最初のダンジョンを建てる場所を選んでください。街に近すぎると危険、遠すぎると客が来ません。"],
+		"cumulativeProfit": 0, "cashSales": 0, "debt": 0, "cashOpening": 100, "cashSalesOpening": 0,
+		"outcome": "", "monthReport": [], "settlement": null, "rescueUsed": false,
+		"tutorial": {"built": false, "deployed": false, "treasure": false, "traded": false, "operated": false, "rooms": false},
+		"eventHistory": [], "monthEffect": null,
+		"stats": {"visitors": 0, "souls": 0, "escaped": 0, "losses": 0, "loot": 0, "raids": 0, "injuries": 0, "profitableMonths": 0},
+	}
+	var s := Core.newCompany(company)
+	Core.newBooks(s, price_fn())
+	return s
+
+# ダンジョンの全項目（保存される正本）
+static func newDungeon(fields: Dictionary) -> Dictionary:
+	var d := {
+		"garrison": {}, "bossId": null, "subBossId": null, "managerId": null,
+		"chest": Core.emptyChest(), "retreat": "safe", "integrity": 3, "operatingMonths": 0,
+		"rating": 3.0, "threat": 0, "awareness": 45, "kind": "cave", "ruinId": null, "rooms": Core.emptyRooms(), "rocks": [], "entranceWide": false, "opened": false, "lastWalk": [],
+		"reviews": [], "story": {"visitors": 0, "souls": 0, "escaped": 0, "loot": 0, "months": 0},
+		"last": {"visitors": 0, "souls": 0, "avgLevel": 0, "revenue": 0, "cost": 0, "profit": 0, "margin": 0, "raidLoss": 0, "bossReached": 0, "bossDown": 0, "upkeep": 0, "taken": Core.emptyChest()},
+	}
+	d.merge(fields, true)
+	return d
+
+static func buildCostAt(x: float, y: float) -> int:
+	var terrain := terrainAt(x, y)
+	if state.build.type == "mine":
+		return int(js_round(42 * (0.75 if terrain == "mountain" else 1.1)))
+	if state.build.kind == "ruin":
+		var ruin = ruinNear({"x": x, "y": y})
+		return Core.constructionCost(terrain, ruin.size if ruin != null else 1, "ruin")
+	return Core.constructionCost(terrain, state.build.size, state.build.kind)
+
+static func dungeonCapacity(dungeon: Dictionary) -> int:
+	return Core.capacity(dungeon)
+
+static func miningPreview(x: float, y: float) -> Dictionary:
+	var terrain := terrainAt(x, y)
+	var nearest = null
+	for r in state.map.resources:
+		var d := distance({"x": x, "y": y}, r)
+		if nearest == null or d < nearest.distance:
+			nearest = {"resource": r, "distance": d}
+	var bonus: bool = nearest != null and nearest.distance < 95
+	return {"yield": js_round((nearest.resource.power if bonus else 8) * (1.35 if terrain == "mountain" else 0.95)), "bonus": bonus}
+
+static func dungeonDemand(x: float, y: float, terrain: String, lure: float, rating: float, near) -> float:
+	if near == null:
+		return 0
+	var access := clampf(1 - maxf(0, near.d - 140) / 430, 0.05, 1)
+	return (12 + populationAt(x, y) * 0.25 + lure * 0.45) * access * TERRAIN[terrain].visitors * (rating / 3)
+
+static func addLog(text: String) -> void:
+	state.log.push_front(text)
+	state.log = state.log.slice(0, 8)
+
+# 画面を描く前に、保存しない値を作り直す（JS の render の中の prepareCompany）
+static func render() -> void:
+	prepareCompany()
+
+static func prepareCompany() -> void:
+	Core.derive(state)
+	syncSouls()
+
+# ===== 建てる =====
+static func _original_build_at(point) -> void:
+	if state.build.type == "dungeon" and Core.firstBuild(state):
+		state.build.kind = Core.FIRST_BUILD.kind
+		state.build.size = Core.FIRST_BUILD.size
+	if point == null or not isLand(point):
+		addLog("海上には建設できません。陸地を選んでください。")
+		return
+	var cost := buildCostAt(point.x, point.y)
+	if state.material < cost:
+		addLog("素材が足りません。必要素材%d / 所持%s" % [cost, js_str(state.material)])
+		return
+	state.material -= cost
+	var terrain := terrainAt(point.x, point.y)
+	var ruin = ruinNear(point, 1) if state.build.type == "dungeon" and state.build.kind == "ruin" else null
+	if state.build.type == "mine":
+		var mine := {"id": "mine-%d" % state.nextId, "investedMaterials": cost, "name": "採掘施設%d" % (state.mines.size() + 1), "x": point.x, "y": point.y, "terrain": terrain, "yield": miningPreview(point.x, point.y).yield, "total": 0}
+		state.nextId += 1
+		state.mines.append(mine)
+		state.selected = {"type": "mine", "id": mine.id}
+		addLog("%sを建設。月産素材%s。" % [mine.name, js_str(mine.yield)])
+	else:
+		var boss_id = null
+		if state.dungeons.is_empty():
+			for p in state.people:
+				if Core.assignment(state, p.id) == null:
+					boss_id = p.id
+					break
+		var fields := {
+			"id": "dungeon-%d" % state.nextId, "investedMaterials": cost, "name": "第%dダンジョン" % (state.dungeons.size() + 1),
+			"x": point.x, "y": point.y, "terrain": terrain,
+			"size": ruin.size if ruin != null else state.build.size,
+			"kind": "ruin" if ruin != null else state.build.kind,
+			"ruinId": ruin.id if ruin != null else null,
+		}
+		state.nextId += 1
+		if ruin != null:
+			fields.merge({"name": "%sダンジョン" % ruin.name, "rooms": Core.ruinRooms(), "awareness": Core.RUIN_AWARENESS}, true)
+		fields.bossId = boss_id
+		var dungeon := newDungeon(fields)
+		if Core.dungeonKinds[dungeon.kind].get("rocks"):
+			dungeon.rocks = Core.makeRocks(dungeon)
+		state.dungeons.append(dungeon)
+		state.selected = {"type": "dungeon", "id": dungeon.id}
+		if ruin != null:
+			addLog("%sを直してダンジョンにした。中の形は昔のまま残っています。魔物と宝を置いて「公開する」を押せば営業できます。" % ruin.name)
+		else:
+			addLog("%s（%s）を建設。中を作り、魔物と宝を置いて「公開する」を押すと営業を始められます。" % [dungeon.name, Core.dungeonKinds[dungeon.kind].name])
+	state.build.armed = false
+
+static func _build_at(p) -> void:
+	prepareCompany()
+	if Core.truthy(state.outcome) or state.settlement != null or not state.build.armed:
+		return
+	if state.build.relocateId != null:
+		var d = Core.find_dungeon(state, state.build.relocateId)
+		if d == null or p == null or not isLand(p):
+			addLog("移転先は陸地をえらぼう。")
+			return
+		var blocked := false
+		for f in state.dungeons + state.mines + state.map.cities:
+			if f.id != d.id and distance(f, p) < 55:
+				blocked = true
+		var loc := {"x": p.x, "y": p.y, "terrain": terrainAt(p.x, p.y), "reachable": cityAccess(p.x, p.y) != null, "blocked": blocked}
+		var result := Core.relocate(state, d.id, loc)
+		addLog(result.message)
+		if result.ok:
+			state.build.armed = false
+			state.build.relocateId = null
+			state.selected = {"type": "dungeon", "id": d.id}
+		return
+	if state.build.type == "dungeon" and state.build.kind == "ruin" and not Core.firstBuild(state):
+		var ruin = ruinNear(p)
+		if ruin == null:
+			addLog("廃墟を使うときは、地図の灰色の建物（廃墟）をえらぼう。")
+			return
+		p = {"x": ruin.x, "y": ruin.y}
+	if p != null and isLand(p) and state.build.type == "dungeon" and cityAccess(p.x, p.y) == null:
+		addLog("街からの道が見つかりません。別の陸地をえらぼう。")
+		return
+	if p != null:
+		for f in state.dungeons + state.mines + state.map.cities:
+			if distance(p, f) < 55:
+				addLog("施設や街から55以上離してください。")
+				return
+	var before: int = state.dungeons.size()
+	_original_build_at(p)
+	prepareCompany()
+	if state.dungeons.size() > before:
+		state.tutorial.built = true
+
+static func buildAt(p) -> void:
+	booked_call("move", func(): _build_at(p), "newFacility")
+
+# ===== 研究 =====
+static func monsterTypeResearchCost() -> int:
+	return 45 + state.research.monsterTypes * 35
+
+static func monsterLevelResearchCost() -> int:
+	return 30 + state.research.monsterLevel * 25
+
+static func demonTrainingCost() -> int:
+	return 70 + int(state.demons.get("training", 0)) * 35
+
+static func _research_monsters(kind: String) -> void:
+	if Core.truthy(state.outcome) or state.settlement != null:
+		return
+	if kind == "dept":
+		var r := Core.researchDept(state)
+		addLog(r.message)
+		return
+	if kind == "demon":
+		if demonSkillLevel() >= Core.MAX_SIZE - 1:
+			return
+		var cost := demonTrainingCost()
+		if state.people.size() <= 0 or state.maka < cost:
+			return
+		var old_skill := demonSkillLevel()
+		state.maka -= cost
+		state.demons.training += 2
+		var new_skill := demonSkillLevel()
+		if new_skill > old_skill:
+			addLog("建設の研究が完了。建設スキルLv%dに上がり、「%s」のダンジョンまで建てられるようになりました。" % [new_skill, Core.dungeonSizes[str(maxDungeonScale())].name])
+		else:
+			addLog("魔族を鍛錬。次の建設スキルまであと%d回。" % (2 - (int(state.demons.training) % 2)))
+		return
+	if kind == "type":
+		var cost := monsterTypeResearchCost()
+		if state.research.monsterTypes >= MONSTERS.size() or state.material < cost:
+			return
+		state.material -= cost
+		var unlocked: Dictionary = MONSTERS[state.research.monsterTypes]
+		state.research.monsterTypes += 1
+		addLog("魔物種類研究が完了。%sLv1を仕入れられるようになりました。" % unlocked.name)
+		return
+	if kind == "level":
+		var cost := monsterLevelResearchCost()
+		if state.research.monsterLevel >= MAX_MONSTER_LEVEL or state.material < cost:
+			return
+		state.material -= cost
+		state.research.monsterLevel += 1
+		addLog("魔物Lv研究が完了。Lv%dの仕入れが解禁されました。" % state.research.monsterLevel)
+
+static func researchMonsters(kind: String) -> void:
+	booked_call("research", func(): _research_monsters(kind))
+
+# ===== 冒険者・できごと（experience.js） =====
+const STORY_EVENTS := [
+	{"id": "merchant", "title": "宝の行商人がやってきた", "text": "古びた銀貨を３個、６魔貨で売ってくれるそうです。", "choices": ["６魔貨で買う", "今回は見送る"]},
+	{"id": "festival", "title": "街で冒険ブーム！", "text": "チラシをまくと、次の１か月は来訪者が25%増えます。魔物と宝の消費も増えるかもしれません。", "choices": ["５魔貨でチラシをまく", "いつもどおり営業する"]},
+	{"id": "veteran", "title": "強い冒険者が出発した", "text": "迎え入れると、次の１か月は冒険者の予想Lvが２上がります。目立たず営業するなら強者は避けられますが、来訪者が半分になります。", "choices": ["挑戦を受ける", "来訪者を半分にして目立たず営業する"]},
+	{"id": "lostChild", "title": "迷子の子どもがやってきた", "text": "森で迷った人間の子どもが、ダンジョンにまよいこんだ。こわがらせずに帰せば、いい噂になるかもしれない。", "choices": ["出口まで送ってあげる（認知度+10）", "宝を１個おみやげに持たせる（認知度+20、宝−1）"]},
+	{"id": "oldMap", "title": "先代魔王の古い地図", "text": "先代の魔王が残した、ぼろぼろの地図を見つけた。まだ力が少し残っているようだ。", "choices": ["地図の力を取り込む（魔力+8）", "素材にかえる（素材+40）"]},
+	{"id": "rival", "title": "ライバル魔物があらわれた！", "text": "近くの洞窟の魔物が「次の魔王はおれだ！」と言いふらしている。負けていられない。", "choices": ["負けじと噂を流す（10魔貨・全店の認知度+8）", "気にせず経営に集中する"]},
+	{"id": "bargain", "title": "素材の大安売り", "text": "人間の商人が、あまった素材を安く売っている。", "choices": ["20魔貨で素材を40買う", "今回は見送る"]},
+]
+
+static func storyEventOrder(seed: int) -> Array:
+	var order: Array = range(STORY_EVENTS.size())
+	var random := mulberry32((seed if seed else 1) * 31 + 7)
+	for i in range(order.size() - 1, 0, -1):
+		var j := int(floor(_rand(random) * (i + 1)))
+		var t = order[i]
+		order[i] = order[j]
+		order[j] = t
+	return order
+
+# 次に来る冒険者のLv（宝の魅力・首都・イベント）
+static func adventurerLevel(d: Dictionary) -> int:
+	var route = cityAccess(d.x, d.y)
+	var effect = state.get("monthEffect")
+	var ev_level: float = effect.level if effect is Dictionary and effect.get("level") else 0
+	var level := maxi(1, int(js_round(2 + Core.chestLure(d) / 3 + (1 if route != null and route.city.capital else 0) + ev_level + Core.deptEffect(state, "pr").level + Core.roomDanger(d).levelBonus)))
+	var months: int = int(d.get("operatingMonths", 0)) if d.get("operatingMonths") else 0
+	return mini(level, months + 1) if months < Core.BEGINNER_MONTHS else level
+
+# 魔物全体の強さ（魔物の巣に分かれて住む）とボスの強さ
+static func dungeonPowers(d: Dictionary, level) -> Dictionary:
+	var effects := Core.monsterEffects(d, level, MONSTERS, func(k): return monsterPower(k))
+	var monster: float = effects.power * Core.rankPowerFactor(state) * Core.deptEffect(state, "monster").power + Core.subBossPower(state, d)
+	var boss := Core.bossPower(Core.person(state, d.bossId))
+	return {"monster": monster, "boss": boss, "total": monster + boss * 2, "effects": effects}
+
+# DungeonSim に渡す入力
+static func simInput(d: Dictionary, visitors, level, seed) -> Dictionary:
+	var area := Core.roomArea(d)
+	var p := dungeonPowers(d, level)
+	return {"rooms": Core.roomsOf(d), "cols": area.cols, "rows": area.rows, "comfort": Core.roomComfort(d), "visitors": visitors, "level": level, "monsterPower": p.monster, "bossPower": p.boss, "chest": d.chest, "items": Core.chestItemsFor(d.chest), "forge": state.forge, "seed": seed, "dark": Core.darkDungeon(state, d), "mix": Core.monthTheme(state).get("mix")}
+
+const FORECAST_VISITORS := 40
+static func forecastBattle(d: Dictionary) -> Dictionary:
+	var level := adventurerLevel(d)
+	var p := dungeonPowers(d, level)
+	var rooms := Core.roomStats(d)
+	var sim := Sim.run(simInput(d, FORECAST_VISITORS, level, "forecast|%s|%s" % [d.id, js_str(state.turn)]))
+	var mood := Sim.mood(sim.counts)
+	var shares := {}
+	for k in Sim.OUTCOMES:
+		shares[k] = float(sim.counts[k]) / FORECAST_VISITORS
+	var pressure := level * 10
+	var warning := ""
+	if not rooms.ok:
+		warning = "ダンジョンの中：%s" % rooms.problem
+	elif not totalGarrison(d):
+		warning = "魔物を置くと営業できます"
+	elif not Core.chestGoods(d):
+		warning = "宝箱に宝を入れると冒険者が来ます"
+	elif d.chest.mimic > Core.chestGoods(d):
+		warning = "ミミックが多すぎ！ だまされた冒険者のストレスがたまり、魂より評判が下がりそう"
+	elif mood.cause == "defeated":
+		warning = "倒しすぎ注意！ 生きて帰る人が減ると、満足度と人気が下がります"
+	elif level * 3 > p.total:
+		warning = "冒険者が強すぎてボスがけがをしそう。魔物を増やそう"
+	elif mood.cause == "stressed" and mood.score < 70:
+		warning = "せまい・くらい道でストレスがたまっています。細い道を2マス幅に広げる・%s入口を広げよう" % ("たいまつ・" if Core.partUnlocked(state, "torch") else "")
+	elif mood.cause == "bored" and mood.score < 70 and Core.chestLure(d) < 9:
+		warning = "宝箱の中身が地味で、ものたりないようです。装備や回復薬を入れてみよう"
+	elif mood.cause == "bored" and mood.score < 70:
+		warning = "見る所や手ごたえが少なく、ものたりないようです。%s部屋を足そう" % ("魔物の巣や" if Core.partUnlocked(state, "lair") else "宝箱や")
+	elif mood.score >= 70:
+		warning = "ちょうどいい！ 戦って、楽しんで、ほどよく帰ってくれそうです"
+	else:
+		warning = "もう少し。帰り方のバランスを見てみよう"
+	return {"level": level, "power": p.total, "pressure": pressure, "rate": shares.defeated, "counts": sim.counts, "shares": shares, "mood": mood, "satisfaction": mood.score, "warning": warning, "sim": sim}
+
+static func recordExperience(d: Dictionary, report: Dictionary) -> void:
+	var stats: Dictionary = state.stats
+	stats.visitors += report.visitors
+	stats.souls += report.souls
+	stats.escaped += report.escaped
+	var taken = report.get("treasureTaken")
+	if taken == null:
+		taken = report.treasureLoss
+	stats.losses += report.monsterLoss
+	stats.loot += taken
+	stats.raids += report.raidLoss
+	if report.raidLoss or report.bossDown or String(report.reason).contains("ボス負傷"):
+		stats.injuries += 1
+	d.story.visitors += report.visitors
+	d.story.souls += report.souls
+	d.story.escaped += report.escaped
+	d.story.loot += taken
+	if report.visitors:
+		d.story.months += 1
+	if not report.escaped:
+		return
+	var alive := maxf(1, report.escaped)
+	var share := func(k: String) -> float: return float(report.get(k, 0) if report.get(k) else 0) / alive
+	var stars := 4
+	var text := "仲間は倒れたけど、宝を見つけて帰ってこられた！"
+	var kill_rate: float = float(report.souls) / maxf(1, report.visitors)
+	if kill_rate > 0.72:
+		stars = 1
+		text = "難しすぎる！ 仲間がたくさん倒れてしまった。"
+	elif share.call("stressed") > 0.35:
+		stars = 2
+		text = "道がせまくて暗くて、つかれた……。もっと歩きやすいといいのに。"
+	elif share.call("bored") > 0.4:
+		stars = 2
+		text = "見る所が少なくて、ものたりなかった。"
+	elif not taken:
+		stars = 3
+		text = "宝を探したけど、持ち帰れなかった。でも冒険は楽しかった。"
+	elif share.call("pinch") > 0.45:
+		stars = 4
+		text = "あぶなかった！ ぎりぎりで逃げ帰ったけど、ドキドキした。"
+	elif report.avgLevel >= 10:
+		stars = 5
+		text = "手ごわい魔物と勝負！ 苦労したぶん、宝がうれしい。"
+	elif share.call("satisfied") > 0.55:
+		stars = 5
+		text = "ほどよく戦えて宝も見つかった。また来たい！"
+	# いい宝を持ち帰った人は、自慢の口コミを書く。ミミックにだまされた人はこわかったと書く
+	var best = null
+	var rt = report.get("taken")
+	if rt is Dictionary:
+		for k in rt:
+			var info = Core.itemInfo(k)
+			if rt[k] > 0 and info != null and info.get("fame", 0) >= 1 and (best == null or info.fame > Core.itemInfo(best).fame):
+				best = k
+	if best != null and stars >= 2 and kill_rate <= 0.72:
+		var item = Core.itemInfo(best)
+		stars = maxi(stars, 5 if item.fame >= 3 else 4)
+		text = "めずらしい「%s」を手に入れた！ どこにも売っていない宝だ。" % item.name if item.get("crafted") else "%sを手に入れた！ みんなに自慢しよう。" % item.name
+	elif report.get("mimics", 0) > 0 and stars >= 3:
+		stars = 3
+		text = "宝箱だと思ったらミミックだった！ びっくりしたけど、話のたねになった。"
+	d.reviews.push_front({"month": state.turn, "level": report.avgLevel, "stars": stars, "text": text})
+	d.reviews = d.reviews.slice(0, 8)
+
+static func pendingStoryEvent():
+	if Core.truthy(state.outcome) or state.settlement != null or int(state.turn) % 3 != 2 or state.turn > Core.scenario(state).months:
+		return null
+	for e in state.eventHistory:
+		if e.month == state.turn:
+			return null
+	var order := storyEventOrder(state.seed)
+	return STORY_EVENTS[order[int(floor(state.turn / 3.0)) % order.size()]]
+
+static func openStoryEvent() -> bool:
+	if pendingStoryEvent() == null:
+		return false
+	state.eventOpen = true
+	render()
+	return true
+
+static func _awareness(d: Dictionary) -> float:
+	var a = d.get("awareness")
+	return 70.0 if a == null else float(a)
+
+static func _resolve_story_event(index: int) -> bool:
+	var event = pendingStoryEvent()
+	if event == null or not [0, 1].has(index):
+		return false
+	var quiet = null
+	for d in state.dungeons:
+		if quiet == null or _awareness(d) < _awareness(quiet):
+			quiet = d
+	if event.id == "lostChild":
+		if quiet == null:
+			addLog("まだダンジョンがないので、子どもを街まで送りとどけた。")
+		elif index == 1:
+			var dd = null
+			for d in state.dungeons:
+				if Core.chestGoods(d) > 0:
+					dd = d
+					break
+			if dd == null:
+				addLog("おみやげにする宝がありません。出口まで送ってあげよう。")
+				return false
+			Core.takeFromChest(dd, 1)
+			dd.awareness = minf(100, _awareness(dd) + 20)
+		else:
+			quiet.awareness = minf(100, _awareness(quiet) + 10)
+	if event.id == "oldMap":
+		if index == 0:
+			state.lord.power += 8
+			Core.updateRank(state)
+		else:
+			state.material += 40
+	if event.id == "rival" and index == 0:
+		if state.maka < 10:
+			addLog("お金が足りないので、もう一つの選択肢をえらぼう。")
+			return false
+		state.maka -= 10
+		for d in state.dungeons:
+			d.awareness = minf(100, _awareness(d) + 8)
+	if event.id == "bargain" and index == 0:
+		if state.maka < 20:
+			addLog("お金が足りないので、もう一つの選択肢をえらぼう。")
+			return false
+		state.maka -= 20
+		state.material += 40
+	if index == 0 and ["merchant", "festival"].has(event.id):
+		var cost := 6 if event.id == "merchant" else 5
+		if state.maka < cost:
+			addLog("お金が足りないので、もう一つの選択肢をえらぼう。")
+			return false
+		if event.id == "merchant":
+			if state.dungeons.is_empty():
+				addLog("銀貨を入れられるダンジョンがありません。今回は見送ろう。")
+				return false
+			state.dungeons[0].chest.coins += 3
+		state.maka -= cost
+	if event.id == "festival" and index == 0:
+		state.monthEffect = {"visitors": 1.25, "level": 0}
+	elif event.id == "veteran":
+		state.monthEffect = {"visitors": 0.5 if index == 1 else 1, "level": 2 if index == 0 else 0}
+	else:
+		state.monthEffect = null
+	state.eventHistory.append({"month": state.turn, "id": event.id, "choice": index})
+	state.eventOpen = false
+	addLog("%s：%s" % [event.title, event.choices[index]])
+	return true
+
+static func resolveStoryEvent(index: int) -> bool:
+	return booked_call("event", func(): return _resolve_story_event(index))
+
+# ===== お金・魂（management.js） =====
+static func soulMonth() -> int:
+	return state.settlement.month if state.settlement != null else state.turn
+
+static func soulPrice(lot: Dictionary, month = null) -> float:
+	return Core.soulRate(state.seed, soulMonth() if month == null else month, lot.id)
+
+static func lotCash(lot: Dictionary, count) -> int:
+	return Core.saleCash(count, soulPrice(lot) * Core.deptEffect(state, "finance").soul)
+
+static func unsoldSoulCash() -> float:
+	var n := 0.0
+	for lot in state.soulLots:
+		n += lotCash(lot, lot.count)
+	return n
+
+static func syncSouls() -> void:
+	state.soulValue = Core.soulValue(state.soulLots)
+
+static func marketReady() -> bool:
+	return state.talksSeen.has("merchant")
+
+# 魔貨を受け取る（あと払いがあれば先に払う）
+static func receiveCash(cash: float) -> float:
+	var payment := minf(cash, state.debt)
+	state.debt -= payment
+	state.maka += cash - payment
+	state.cashSales += cash
+	return payment
+
+static func _trade_soul(lot_id: String, count) -> bool:
+	if Core.truthy(state.outcome) or not Core.is_int(count) or count < 1:
+		return false
+	var lot = null
+	for l in state.soulLots:
+		if l.id == lot_id:
+			lot = l
+	if lot == null or count > lot.count:
+		return false
+	var cash := lotCash(lot, count)
+	lot.count -= count
+	state.saleDraft[lot_id] = 0
+	var payment := receiveCash(cash)
+	state.tutorial.traded = true
+	syncSouls()
+	addLog("魂を売って%s魔貨。あと払いを%s魔貨清算しました。" % [js_str(cash), js_str(payment)])
+	return true
+
+static func tradeSoul(lot_id: String, count) -> bool:
+	return booked_call("fx", func(): return _trade_soul(lot_id, count))
+
+static func companyCashReport() -> Dictionary:
+	var income: float = state.cashSales - state.cashSalesOpening
+	return {"opening": state.cashOpening, "income": income, "spent": state.cashOpening + income - state.maka, "closing": state.maka, "change": state.maka - state.cashOpening}
+
+static var booksCloseMonth = null
+static func _finish_settlement() -> void:
+	if state.settlement == null or Core.truthy(state.outcome):
+		return
+	var after_payment := maxf(0, state.debt - state.maka)
+	var soul_cash := unsoldSoulCash()
+	if soul_cash > 0 and marketReady() and after_payment > 0 and (after_payment >= 40 or state.settlement.month == Core.scenario(state).months):
+		state.marketOpen = true
+		state.reportOpen = false
+		addLog("まだ売れる魂があるよ。先に売って、あと払いを減らそう。")
+		render()
+		return
+	var payment := minf(state.maka, state.debt)
+	state.maka -= payment
+	state.debt -= payment
+	var month: int = state.settlement.month
+	var cash := companyCashReport()
+	var report := {"month": month}
+	report.merge(cash)
+	state.lastCashReport = report
+	if Core.closingMonth(state, month):
+		booksCloseMonth = month
+	state.cashOpening = state.maka
+	state.cashSalesOpening = state.cashSales
+	if state.debt >= 40:
+		state.outcome = "経営破綻：あと払いが40魔貨に達しました。"
+	elif month >= Core.scenario(state).months:
+		var goal := Core.goals(state)
+		state.outcome = "目標達成！「%s」をクリアしました。" % goal.config.name if goal.won else "チャレンジ終了：「%s」の目標をたしかめ、次に挑戦しよう。" % goal.config.name
+	state.settlement = null
+	state.marketOpen = false
+	state.reportOpen = false
+	if Core.truthy(state.outcome):
+		state.scoreOpen = true
+	render()
+
+static func finishSettlement() -> void:
+	booked_call("settle", func(): _finish_settlement())
+
+static func shortfallSalePlan() -> Dictionary:
+	var remaining := maxf(0, state.debt - state.maka)
+	var plan: Array = []
+	var lots: Array = state.soulLots.filter(func(l): return l.count > 0)
+	var order: Array = range(lots.size())
+	order.sort_custom(func(a, b):
+		var pa := soulPrice(lots[a])
+		var pb := soulPrice(lots[b])
+		return pa < pb if pa != pb else a < b)
+	for k in order:
+		var lot: Dictionary = lots[k]
+		if not remaining:
+			break
+		var count := mini(lot.count, int(ceil(remaining / soulPrice(lot))))
+		while count < lot.count and lotCash(lot, count) < remaining:
+			count += 1
+		plan.append({"id": lot.id, "count": count})
+		remaining = maxf(0, remaining - lotCash(lot, count))
+	return {"plan": plan, "remaining": remaining}
+
+static func _auto_settle() -> bool:
+	if state.settlement == null or Core.truthy(state.outcome) or not marketReady():
+		return false
+	var result := shortfallSalePlan()
+	for s in result.plan:
+		tradeSoul(s.id, s.count)
+	state.marketOpen = false
+	if maxf(0, state.debt - state.maka) > 0 and unsoldSoulCash() > 0:
+		return false
+	finishSettlement()
+	return state.settlement == null
+
+static func autoSettle() -> bool:
+	return booked_call("fx", func(): return _auto_settle())
+
+static func _buy_materials(count) -> bool:
+	if Core.truthy(state.outcome) or state.settlement != null or not Core.is_int(count) or count < 1 or count > 999:
+		return false
+	if state.maka < count:
+		addLog("素材を買うお金が足りません。")
+		return false
+	state.maka -= count
+	state.material += count
+	addLog("素材を%s個買いました。%s魔貨使いました。" % [js_str(count), js_str(count)])
+	return true
+
+static func buyMaterials(count) -> bool:
+	return booked_call("materialBuy", func(): return _buy_materials(count))
+
+static func _request_rescue() -> bool:
+	if Core.truthy(state.outcome) or state.settlement != null or state.rescueUsed or state.mines.size() or state.material >= 32:
+		return false
+	state.rescueUsed = true
+	state.material += 50
+	var key := monsterKey(MONSTERS[0], 1)
+	state.monsters[key] = state.monsters.get(key, 0) + 5
+	addLog("魔界からお助け便！ 素材50個とスライム５匹をもらいました。１回だけ使えます。")
+	return true
+
+static func requestRescue() -> bool:
+	return booked_call("gift", func(): return _request_rescue())
+
+# 公開する前のチェック（中を作る → ボス → 魔物 → 宝）
+static func openChecklist(d: Dictionary) -> Array:
+	return [
+		{"label": "中を作る（入口からボスと宝箱まで道がつながる）", "ok": Core.roomStats(d).ok},
+		{"label": "ボスがいる", "ok": Core.person(state, d.bossId) != null},
+		{"label": "魔物を置く", "ok": totalGarrison(d) > 0},
+		{"label": "宝箱に宝を入れる", "ok": Core.chestGoods(d) > 0},
+		{"label": "街から道がつながっている", "ok": cityAccess(d.x, d.y) != null},
+	]
+
+static func openDungeon(d) -> bool:
+	if d == null or d.opened or Core.truthy(state.outcome) or state.settlement != null:
+		return false
+	for c in openChecklist(d):
+		if not c.ok:
+			addLog("%sはまだ公開できません：%s" % [d.name, c.label])
+			return false
+	d.opened = true
+	addLog("%sを公開しました！ 来月から冒険者がやって来ます。" % d.name)
+	return true
+
+# 魔物の相場と仕入れ値
+static func marketKinds() -> int:
+	return state.research.monsterTypes if state.get("research") else 1
+
+static func monsterMarket(key: String, month = null) -> float:
+	return Core.monsterMarket(state.seed, state.turn if month == null else month, parseMonsterKey(key).monster.id, marketKinds())
+
+static func monsterBuyPrice(key: String, month = null) -> int:
+	return maxi(1, int(ceil(monsterCost(key) * Core.deptEffect(state, "monster").buy * monsterMarket(key, month) - 1e-9)))
+
+static func _buy_monsters(key: String, quantity) -> bool:
+	if Core.truthy(state.outcome) or state.settlement != null:
+		return false
+	if not monsterRanks().has(key) or not Core.is_int(quantity) or quantity < 1 or quantity > 999:
+		return false
+	var cost: int = monsterBuyPrice(key) * int(quantity)
+	if state.maka < cost:
+		addLog("魔貨不足。必要%d。" % cost)
+		return false
+	state.maka -= cost
+	state.monsters[key] = state.monsters.get(key, 0) + quantity
+	Core.bookMonsterBuy(state, key, cost)
+	addLog("仕入（%s）%d / 魔貨 %d。在庫+%s。" % [monsterLabel(key), cost, cost, js_str(quantity)])
+	return true
+
+static func buyMonsters(key: String, quantity) -> bool:
+	return booked_call("monsterBuy", func(): return _buy_monsters(key, quantity))
+
+static func _deploy_monsters(d, key: String, quantity, withdraw := false) -> bool:
+	if Core.truthy(state.outcome) or state.settlement != null or d == null or not monsterRanks().has(key) or not Core.is_int(quantity) or quantity < 1 or quantity > 999:
+		return false
+	var available = d.garrison.get(key, 0) if withdraw else state.monsters.get(key, 0)
+	if quantity > available or (not withdraw and totalGarrison(d) + quantity > dungeonCapacity(d)):
+		addLog("数量が在庫または配置上限を超えています。")
+		return false
+	var delta = -quantity if withdraw else quantity
+	state.monsters[key] = state.monsters.get(key, 0) - delta
+	d.garrison[key] = d.garrison.get(key, 0) + delta
+	if not withdraw:
+		state.tutorial.deployed = true
+	addLog("%s: %s %s匹を%s。" % [d.name, monsterLabel(key), js_str(quantity), "回収" if withdraw else "配置"])
+	return true
+
+static func deployMonsters(d, key: String, quantity, withdraw := false) -> bool:
+	return booked_call("deploy", func(): return _deploy_monsters(d, key, quantity, withdraw))
+
+static func placeTreasure(d, id: String, quantity) -> bool:
+	if d == null:
+		return false
+	var result: Dictionary = coreOp("fillChest", [d.id, id, quantity])
+	addLog(result.message)
+	if result.ok:
+		state.tutorial.treasure = true
+	return result.ok
+
+static func repairDungeon(d) -> bool:
+	return booked_call("repair", func():
+		if d == null or d.integrity >= 3 or state.material < 20:
+			return false
+		state.material -= 20
+		d.integrity = 3
+		addLog("施設を修復しました。")
+		return true)
+
+static func outcomeCounts(c: Dictionary) -> Dictionary:
+	return {"satisfied": c.satisfied, "pinch": c.pinch, "stressed": c.stressed, "bored": c.bored}
+
+# 月の営業と同じ式で、乱数を使わずに来月を予想する（巡回観察の「のぞく」）
+static func forecastMonth(d: Dictionary) -> Dictionary:
+	var near = cityAccess(d.x, d.y)
+	var boss: Dictionary = d.bossState
+	var garrison := totalGarrison(d)
+	var has_boss := Core.person(state, d.bossId) != null
+	var rooms := Core.roomStats(d)
+	var open: bool = near != null and has_boss and not boss.injury and d.integrity > 0 and garrison > 0 and Core.chestGoods(d) > 0 and rooms.ok
+	var visitors := 0
+	if open:
+		visitors = mini(dungeonCapacity(d) * 2, int(js_round(dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor)))
+	var level := adventurerLevel(d)
+	var p := dungeonPowers(d, level)
+	var sim := Sim.run(simInput(d, visitors, level, "preview|%s|%s" % [d.id, js_str(state.turn)]))
+	var souls: int = sim.counts.defeated
+	var escaped := visitors - souls
+	var r := {"forecast": true, "visitors": visitors, "souls": souls, "escaped": escaped, "bossReached": sim.bossReached, "bossDown": 1 if sim.bossDown else 0}
+	r.merge(outcomeCounts(sim.counts))
+	var loss := 0
+	if visitors:
+		loss = maxi(1, int(js_round(escaped * level / (12 + p.total / 8) * p.effects.lossFactor * Core.deptEffect(state, "monster").loss)))
+	r.merge({"drops": js_round(Core.escapeDrop(escaped, level) * Core.deptEffect(state, "finance").drops), "avgLevel": level, "treasureTaken": sim.treasureTaken, "taken": sim.taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "monsterLoss": minf(garrison, loss), "walk": Sim.sample(sim)})
+	return r
+
+static func _effect_visitors() -> float:
+	var e = state.get("monthEffect")
+	return float(e.visitors) if e is Dictionary and e.get("visitors") else 1.0
+
+const BOSS_DOWN_MONTHS := 2
+static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
+	var boss: Dictionary = d.bossState
+	var near = cityAccess(d.x, d.y)
+	var distance_to_city: float = near.d if near != null else 800.0
+	var terrain: Dictionary = TERRAIN[d.terrain]
+	var garrison := totalGarrison(d)
+	var injured: bool = boss.injury > 0
+	if injured:
+		boss.injury -= 1
+	var has_boss := Core.person(state, d.bossId) != null
+	var rooms := Core.roomStats(d)
+	var open: bool = d.opened and near != null and has_boss and not injured and d.integrity > 0 and garrison > 0 and Core.chestGoods(d) > 0 and rooms.ok
+	var demand: float = dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d)
+	var visitors := 0
+	if open:
+		visitors = mini(dungeonCapacity(d) * 2, int(js_round(demand * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor * (0.9 + _rand(random) * 0.2))))
+	var level := adventurerLevel(d) if visitors else 0
+	var powers := dungeonPowers(d, maxi(1, level))
+	var effects: Dictionary = powers.effects
+	var power: float = powers.total
+	var sim := Sim.run(simInput(d, visitors, maxi(1, level), int(floor(_rand(random) * 4294967296))))
+	var killed: int = sim.counts.defeated
+	var escaped := visitors - killed
+	var taken: Dictionary = sim.taken
+	var treasure_taken: int = sim.treasureTaken
+	var mimic_cost: float = sim.mimicsBeaten * Core.chestItems.mimic.cost
+	d.chest = sim.chestLeft.duplicate()
+	var loot := treasure_taken
+	var stolen_cost := 0.0
+	var keeper := Core.deptEffect(state, "monster")
+	var losses := 0.0
+	if visitors:
+		losses = minf(garrison, maxi(1, int(js_round(float(escaped * level) / (12 + power / 8) * effects.lossFactor * keeper.loss))))
+	var remaining := losses
+	var consumed_cost := 0.0
+	var lost_keys := {}
+	for key in d.garrison.keys():
+		var count = d.garrison[key]
+		var lost := minf(count, remaining)
+		d.garrison[key] -= lost
+		if lost:
+			lost_keys[key] = lost
+		consumed_cost += lost * monsterCost(key)
+		remaining -= lost
+	# 魔物管理部：やられた魔物を、倉庫の手持ちから自動でうめる
+	var refilled := 0
+	if keeper.refill > 0:
+		for key in lost_keys:
+			var n := minf(state.monsters.get(key, 0), floor(lost_keys[key] * keeper.refill + 1e-9))
+			if n > 0:
+				state.monsters[key] -= n
+				d.garrison[key] += n
+				refilled += int(n)
+	var proximity := clampf((220 - distance_to_city) / 150, 0, 1.5)
+	var threat_now: float = d.threat if d.get("threat") else 0.0
+	d.threat = clampf((threat_now * 0.7 + (proximity * 15 + killed * 0.65) * effects.heatFactor) * Core.deptEffect(state, "intel").threat, 0, 100)
+	var raid: bool = open and _rand(random) < clampf((d.threat - 12) / 110 * terrain.danger, 0, 0.8)
+	var overwhelmed := visitors > 0 and level * 3 > power
+	var reason: Array = []
+	if effects.lossFactor < 1:
+		reason.append("ねばり強い魔物（ゾンビ・ゴースト）がいて、やられる魔物が減った")
+	if losses and keeper.loss < 1:
+		reason.append("魔物管理部のおかげで、やられる魔物が減った")
+	if losses and keeper.loss > 1:
+		reason.append("魔物管理部のきびしい訓練で魔物は強いが、やられる魔物がふえた")
+	if refilled:
+		reason.append("魔物管理部のおかげで、やられた魔物を手持ちから%d匹うめた" % refilled)
+	elif losses and keeper.refill > 0:
+		reason.append("魔物管理部が魔物をうめようとしたが、手持ちの魔物がいなかった")
+	if effects.heatFactor < 1:
+		reason.append("目くらましの魔物（コウモリ・ゴースト）がいて、街に目をつけられにくくなった")
+	if raid or overwhelmed:
+		boss.injury = 1 if d.retreat == "safe" else 2
+		var tg := totalGarrison(d)
+		var risk_loss := minf(tg, ceil(tg * (0.15 if d.retreat == "safe" else 0.4)))
+		var left := risk_loss
+		for key in d.garrison.keys():
+			var lost := minf(left, d.garrison[key])
+			d.garrison[key] -= lost
+			consumed_cost += lost * monsterCost(key)
+			left -= lost
+		reason.append("人間の討伐隊がせめてきて、ボスがけがをした" if raid else "冒険者が強すぎて、ボスがけがをした")
+		if d.retreat == "safe":
+			var stolen := int(ceil(Core.chestGoods(d) / 2))
+			var stolen_items := Core.takeFromChest(d, stolen)
+			stolen_cost = Core.chestCost(stolen_items)
+			loot += stolen
+			d.integrity = maxi(0, d.integrity - 1)
+			reason.append("早めに逃げてボスを守った。でも宝を%d個とられ、建物が少しこわれた" % stolen)
+		else:
+			reason.append("最後まで戦って、宝と建物を守った")
+	var months_open: int = int(d.operatingMonths) if d.get("operatingMonths") else 0
+	var boss_down: bool = sim.bossDown and months_open >= Core.BEGINNER_MONTHS
+	if boss_down:
+		boss.injury = maxi(boss.injury, BOSS_DOWN_MONTHS)
+		reason.append("冒険者がボスを倒した！ ボスがけがをして、%dか月お休み" % BOSS_DOWN_MONTHS)
+	elif sim.bossDown:
+		reason.append("強い冒険者にボスが倒されかけた！ 開店したばかりなので、なんとか持ちこたえた")
+	if injured:
+		boss.absence += 1
+		if boss.absence >= 2:
+			d.integrity = maxi(0, d.integrity - 1)
+	else:
+		boss.absence = 0
+	if not has_boss:
+		d.bosslessMonths = (int(d.bosslessMonths) if d.get("bosslessMonths") else 0) + 1
+		if d.bosslessMonths >= 2:
+			d.integrity = maxi(0, d.integrity - 1)
+	else:
+		d.bosslessMonths = 0
+	# ボスは倒した冒険者の数で育つ。ただし主人公の魔力で決まるLvの上限までで止まる
+	if open and boss.level < Core.levelCap(state.lord.power):
+		boss.xp += killed
+		if boss.xp >= boss.level * 12:
+			boss.xp -= boss.level * 12
+			boss.level += 1
+	if visitors > 0:
+		d.operatingMonths = months_open + 1
+	var logistics := ceilf(maxf(0, distance_to_city - 220) / 100)
+	var base_upkeep: float = 2 + d.size * 2 + logistics
+	var upkeep := 0.0
+	if d.integrity > 0:
+		upkeep = ceil(base_upkeep * Core.managerUpkeep(state, d) * Core.deptEffect(state, "finance").upkeep) + Core.salary(state, d)
+	var paid := minf(state.maka, upkeep)
+	state.maka -= paid
+	state.debt += upkeep - paid
+	var revenue := 0.0
+	for i in killed:
+		var id := Core.rollSoul(level, random)
+		for lot in state.soulLots:
+			if lot.id == id:
+				lot.count += 1
+				revenue += Core.soulType(lot.id).base
+	revenue = js_round(revenue)
+	var drops := js_round(Core.escapeDrop(escaped, level) * Core.deptEffect(state, "finance").drops) if open else 0.0
+	if drops:
+		receiveCash(drops)
+	var mood := Sim.mood(sim.counts)
+	var satisfied: int = mood.score if visitors else 0
+	# いい宝を持ち帰った人が自慢して、評判と認知度が上がる
+	var fame := Core.chestFame(taken)
+	var fame_rating := minf(0.3, fame * 0.03)
+	var raw_change := Core.ratingChange(satisfied)
+	var guard = Core.deptEffect(state, "pr").guard if mood.cause == "defeated" else 0
+	var change = Core.guardedRatingChange(raw_change, guard)
+	if visitors:
+		d.rating = clampf(d.rating + change + fame_rating, 1, 5)
+	Core.updateAwareness(d, visitors, escaped, satisfied)
+	if fame:
+		d.awareness = minf(100, d.awareness + minf(12, fame))
+	if visitors:
+		reason.push_front("満足度%d（%s）" % [satisfied, mood.label])
+	if not rooms.ok:
+		reason.append("ダンジョンの中の道がつながっていないので、お休み（%s）" % rooms.problem)
+	if visitors and float(sim.counts.stressed) / maxi(1, escaped) > 0.3:
+		reason.append("せまい・くらい道でストレスがたまり、とちゅうで帰る人が多かった")
+	if visitors and float(sim.counts.bored) / maxi(1, escaped) > 0.35:
+		reason.append("宝箱の中身が地味で、ものたりなくて帰る人が多かった" if Core.chestLure(d) < 9 and sim.treasureTaken else "見る所が少なく、ものたりなくて帰る人が多かった")
+	if fame:
+		reason.append("%sを持ち帰った冒険者が自慢して、評判が上がった" % Core.chestText(taken))
+	if sim.mimicsBeaten + sim.mimicFalls:
+		reason.append("ミミックが%d回おそいかかった%s" % [sim.mimicsBeaten + sim.mimicFalls, "（%d人が魂に）" % sim.mimicFalls if sim.mimicFalls else ""])
+	if not d.opened:
+		reason.append("まだ公開していないので、冒険者は来ません。準備ができたら「公開する」を押そう")
+	if not garrison:
+		reason.append("魔物がいないので、お休み")
+	if not has_boss:
+		reason.append("ボスが不在で休業。社員名簿から任命しよう")
+	if near == null:
+		reason.append("街から陸の道がつながらず、冒険者が来られません")
+	if not Core.chestGoods(d):
+		reason.append("宝箱がからっぽ。宝を入れよう")
+	if injured:
+		reason.append("ボスがけがを治していて、お休み")
+	if distance_to_city > 380:
+		reason.append("街から遠いので、客が少なく、運ぶお金も多くかかる")
+	if visitors and mood.cause == "defeated" and raw_change < 0:
+		reason.append("倒しすぎて人気が下がった。宣伝部の広報のおかげで、下がり方が%d%%へった" % int(js_round(guard * 100)) if guard else "倒しすぎて、人気が下がりました")
+	if state.debt:
+		reason.append("あと払いが残っている")
+	if not d.integrity:
+		reason.append("建物がこわれた。修理しよう")
+	var treasure_cost: float = Core.chestCost(taken) + stolen_cost + mimic_cost
+	var cost: float = consumed_cost + treasure_cost + upkeep
+	var income: float = revenue + drops
+	d.last = {"visitors": visitors, "escaped": escaped, "souls": killed, "avgLevel": level, "revenue": revenue, "drops": drops, "cost": cost, "profit": income - cost,
+		"margin": js_round((income - cost) / income * 100) if income else 0.0, "upkeep": upkeep, "monsterCost": consumed_cost, "treasureCost": treasure_cost, "monsterLoss": garrison - totalGarrison(d),
+		"treasureLoss": loot, "treasureTaken": treasure_taken, "taken": taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "fame": fame, "raidLoss": 1 if raid else 0, "bossReached": sim.bossReached, "bossDown": 1 if boss_down else 0, "satisfaction": satisfied}
+	d.last.merge(outcomeCounts(sim.counts))
+	d.last.merge({"awareness": d.awareness, "refilled": refilled, "reason": " / ".join(reason) if reason.size() else "冒険者と魔物の強さがちょうどいい"})
+	d.lastWalk = Sim.sample(sim)
+	var report := {"name": d.name}
+	report.merge(d.last)
+	recordExperience(d, report)
+	return report
+
+static func _sum_profit() -> float:
+	var n := 0.0
+	for r in state.monthReport:
+		n += r.profit
+	return n
+
+static func advanceMonth() -> void:
+	prepareCompany()
+	if Core.truthy(state.outcome):
+		return
+	if state.settlement != null:
+		state.marketOpen = false
+		state.reportOpen = true
+		render()
+		return
+	if openStoryEvent():
+		return
+	var random := mulberry32(int(state.seed) + int(state.turn) * 7919)
+	var books_before := Core.bookSnap(state, price_fn())
+	var souls_before: float = Core.balanceSheet(state, price_fn()).souls
+	var reports: Array = []
+	for d in state.dungeons:
+		reports.append(operatingMonth(d, random))
+	state.monthReport = reports
+	# 部の担当の月給（会社全体の費用）と、宣伝部の毎月の宣伝
+	var craft_pay := Core.deptWage(state)
+	var pr_auto: float = Core.deptEffect(state, "pr").auto
+	if pr_auto:
+		for d in state.dungeons:
+			if d.opened:
+				d.awareness = minf(100, _awareness(d) + pr_auto)
+	var hunts := Core.roleSynergy(state)
+	if hunts.size():
+		for d in state.dungeons:
+			if hunts.has(d.id):
+				d.awareness = minf(100, _awareness(d) + Core.ROLE_SYNERGY)
+		addLog("やさしい店で腕を上げた冒険者が、狩り場をめざしている（狩り場の認知度＋%s）。" % js_str(Core.ROLE_SYNERGY))
+	if craft_pay:
+		var paid := minf(state.maka, craft_pay)
+		state.maka -= paid
+		state.debt += craft_pay - paid
+		state.cumulativeProfit -= craft_pay
+	var active := {}
+	for d in state.dungeons:
+		active[d.bossId] = true
+	for p in state.people:
+		if not active.has(p.id) and p.injury > 0:
+			p.injury -= 1
+	if _sum_profit() > 0:
+		state.stats.profitableMonths += 1
+	state.monthEffect = null
+	state.cumulativeProfit += _sum_profit()
+	for mine in state.mines:
+		state.material += mine.yield
+		mine.total += mine.yield
+	bookMonth(books_before, souls_before, craft_pay)
+	if not state.tutorial.operated:
+		state.tutorial.operated = state.monthReport.any(func(r): return r.visitors > 0)
+	syncSouls()
+	var completed: int = state.turn
+	state.turn += 1
+	state.settlement = {"month": completed}
+	state.marketOpen = false
+	state.reportOpen = true
+	state.selected = null
+	addLog("%dか月目のけっか：もうけ%s。%s" % [completed, js_str(_sum_profit() - craft_pay), "（部の担当の月給%s魔貨をふくむ）" % js_str(craft_pay) if craft_pay else ""])
+	render()
+
+# ===== 決算の記帳（management.js の booked・bookMonth、books-view.js の closeYear） =====
+static var bookDepth := 0
+# fn を呼び、前とあとの純資産の差を勘定に記帳する。capex：建てた・掘った分を建物のねうちに足す（"newFacility" か、ダンジョンのid）
+static func booked_call(account: String, fn: Callable, capex = null) -> Variant:
+	if bookDepth or not state.get("books"):
+		return fn.call()
+	bookDepth += 1
+	var before := Core.bookSnap(state, price_fn())
+	var ids := {}
+	for f in state.dungeons + state.mines:
+		ids[f.id] = true
+	var result = fn.call()
+	bookDepth -= 1
+	var alive := {}
+	for f in state.dungeons + state.mines:
+		alive[f.id] = true
+	var b: Dictionary = state.books
+	for id in b.buildings.keys():
+		if not alive.has(id):
+			b.buildings.erase(id)
+	var target = null
+	if capex == "newFacility":
+		for f in state.dungeons + state.mines:
+			if not ids.has(f.id):
+				target = f.id
+				break
+	elif capex != null:
+		target = capex
+	if target != null and alive.has(target):
+		var spent: float = before.equity - Core.bookSnap(state, price_fn()).equity
+		if spent:
+			b.buildings[target] = maxf(0, b.buildings.get(target, 0) + spent)
+		if spent > 0:
+			b.invest += spent
+	Core.postBooks(state, "capex" if target != null else account, before, Core.bookSnap(state, price_fn()))
+	if booksCloseMonth != null:
+		var month: int = booksCloseMonth
+		booksCloseMonth = null
+		closeYear(month)
+	return result
+
+# CompanyCore の、お金や持ち物が動く操作（JS では management.js が booked で包んでいる）
+const CORE_BOOKED := {"hire": "hire", "train": "train", "spreadRumor": "ad", "surveyTown": "ad", "demolish": "disposal", "absorbSouls": "absorb", "fillChest": "chest", "relocate": "move", "forgePart": "research", "takeExam": "train"}
+const CORE_ROOMS := ["placeRoom", "templateRooms", "undoRooms", "resetRooms", "widenEntrance", "expand"]
+static func coreOp(fn: String, args: Array) -> Variant:
+	var s: Script = Core
+	var call_args: Array = [state] + args
+	if CORE_BOOKED.has(fn):
+		return booked_call(CORE_BOOKED[fn], func(): return s.callv(fn, call_args))
+	if CORE_ROOMS.has(fn):
+		return booked_call("capex", func(): return s.callv(fn, call_args), args[0])
+	return s.callv(fn, call_args)
+
+# 月の営業：魂の獲得・落とし物・素材の産出・魔物の消耗・宝の持ち出し・維持費・減価償却に分けて記帳
+static func bookMonth(before: Dictionary, souls_before: float, craft_pay := 0.0) -> void:
+	var b: Dictionary = state.books
+	var add := func(k: String, v: float) -> void:
+		if v:
+			b.pl[k] = b.pl.get(k, 0) + v
+	var sum := func(k: String) -> float:
+		var n := 0.0
+		for r in state.monthReport:
+			n += r.get(k, 0) if r.get(k) else 0
+		return n
+	var mine := 0.0
+	for m in state.mines:
+		mine += m.yield
+	var lines := {"soulGain": Core.balanceSheet(state, price_fn()).souls - souls_before, "drops": sum.call("drops"), "mine": mine,
+		"monsterUse": -sum.call("monsterCost"), "treasureUse": -sum.call("treasureCost"), "upkeep": -sum.call("upkeep") - craft_pay}
+	var depreciation := Core.depreciate(state)
+	var after := Core.bookSnap(state, price_fn())
+	var known := 0.0
+	for k in lines:
+		add.call(k, lines[k])
+		known += lines[k]
+	add.call("other", js_round((after.equity - before.equity - known + depreciation) * 100) / 100)
+	var cash: float = after.cash - before.cash
+	var debt: float = after.debt - before.debt
+	var drops: float = lines.drops
+	if drops:
+		b.cf.drops = b.cf.get("drops", 0) + drops
+	if cash - debt - drops:
+		b.cf.upkeep = b.cf.get("upkeep", 0) + cash - debt - drops
+	if debt:
+		b.cf.borrow = b.cf.get("borrow", 0) + debt
+
+static func bookNumber(v: float) -> String:
+	var n := int(js_round(v))
+	var digits := str(absi(n))
+	var out := ""
+	while digits.length() > 3:
+		out = "," + digits.substr(digits.length() - 3) + out
+		digits = digits.substr(0, digits.length() - 3)
+	out = digits + out
+	return "▲" + out if n < 0 else out
+
+static func closeYear(month: int) -> Dictionary:
+	var report := Core.closeBooks(state, month, price_fn())
+	addLog("第%s期の決算をしました（%s〜%sか月目）。当期純利益 %s魔貨。" % [js_str(report.year), js_str(report.from), js_str(report.to), bookNumber(report.pl.net)])
+	return report
