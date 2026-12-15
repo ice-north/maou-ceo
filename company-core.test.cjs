@@ -530,4 +530,10 @@ test('candidates differ in stats, liked job, license and wage, and mix dilemmas'
   const h=core.hire(s,[0,1,2].find(i=>core.candidatePool(s)[i].license));assert.ok(h.ok);assert.equal(h.person.licenses.length,1);assert.equal(core.valid(s),true);
   const bad=JSON.parse(JSON.stringify(s));bad.people[0].likes='nap';assert.equal(core.valid(bad),false);const bad2=JSON.parse(JSON.stringify(s));bad2.hired.taken=[0,0];assert.equal(core.valid(bad2),false);
 });
+test('monster market moves by month and kind, stays in range, and is flat in the first months',()=>{
+  assert.equal(core.monsterMarket(7,1,'slime'),1);assert.equal(core.monsterMarket(7,2,'bat'),1);
+  assert.equal(core.monsterMarket(7,5,'slime'),core.monsterMarket(7,5,'slime'),'種と月で決まる');
+  let diff=0;for(let m=3;m<40;m++){const a=core.monsterMarket(7,m,'slime'),b=core.monsterMarket(7,m,'bat');assert.ok(a>=0.7&&a<=1.3&&b>=0.7&&b<=1.3);if(Math.abs(a-b)>0.1)diff++;}
+  assert.ok(diff>5,'種類ごとに別の動き（スライムが高い月にコウモリが安い）');
+});
 console.log(JSON.stringify({passed:completed.length,checks:completed},null,2));

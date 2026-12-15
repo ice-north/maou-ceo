@@ -92,7 +92,7 @@ function journalEntries(r) {
   const buys = Object.entries(r.buys || {}), named = buys.reduce((n, [, v]) => n + Math.round(v), 0), cash = Math.round(-(c.monsterBuy || 0));
   for (const [id, v] of buys) add(`備品（${bookMonsterName(id)}）`, "現金", v, "魔物を仕入れた");
   if (cash - named) add("備品（魔物）", "現金", cash - named, "魔物を仕入れた");
-  if (l.monsterDeal) add(l.monsterDeal > 0 ? "備品（魔物）" : "魔物の仕入れの割増", l.monsterDeal > 0 ? "魔物の仕入れの値引き" : "備品（魔物）", l.monsterDeal, "魔物管理部のおかげで、いつものねだんより安く（高く）買えた分");
+  if (l.monsterDeal) add(l.monsterDeal > 0 ? "備品（魔物）" : "魔物の仕入れの差額", l.monsterDeal > 0 ? "魔物の仕入れの差額" : "備品（魔物）", l.monsterDeal, "相場や魔物管理部のおかげで、いつものねだんより安く（高く）買えた分");
   if (c.materialBuy) add("素材", "現金", c.materialBuy, "素材を買った");
   if (r.invest) add("建物", "素材・現金", r.invest, "建てた・掘った・広げた");
   if (l.gift) add("素材・魔物", "もらい物（受贈益）", l.gift);

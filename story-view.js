@@ -277,6 +277,7 @@ const TALKS = [
   { id: "rivalPass", scene: true, when: (s) => s.talksSeen.includes("rivalAppear") && s.lord.rank > CompanyCore.rival(s).rank, get lines() { return storyLines("rivalPass"); } },
   // ミルカの簿記の豆知識（物語の案内が先。第1話のあとから）
   ...[
+    ["bokiMarket", (s) => s.turn >= CompanyCore.MONSTER_MARKET_FROM],
     ["bokiMonster", (s) => s.dungeons.some((d) => Object.values(d.garrison || {}).some((n) => n > 0))],
     ["bokiBuilding", (s) => s.dungeons.some((d) => d.opened) && s.talksSeen.includes("bokiMonster")],
     ["bokiChest", (s) => s.dungeons.some((d) => d.opened && d.last.visitors > 0) && s.talksSeen.includes("bokiBuilding")],

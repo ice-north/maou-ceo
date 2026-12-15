@@ -890,6 +890,19 @@ test('Milka tells bookkeeping trivia in many places, after the first episode',()
   assert.ok(run('booksAdvice(interimReport()).some(t=>t.includes("ミルカの簿記メモ"))'),'決算書のひとことに簿記メモが出る');
   run('reset();');
 });
+test('monster buy prices follow the monthly market, and the difference is booked',()=>{
+  run('reset();state.maka=2000;state.turn=1;');
+  assert.equal(run('monsterBuyPrice("slime:lv1")'),run('monsterCost("slime:lv1")'),'はじめは いつものねだん');
+  run('state.turn=3;');let t=3;while(run(`monsterMarket("slime:lv1",${t})`)<1.1&&t<40)t++;
+  run(`state.turn=${t};`);
+  const price=run('monsterBuyPrice("slime:lv1")'),cost=run('monsterCost("slime:lv1")');
+  assert.equal(price,run('Math.ceil(monsterCost("slime:lv1")*monsterMarket("slime:lv1")-1e-9)'),'相場が仕入れ値に掛かる');
+  assert.ok(run('monsterMarketHTML()').includes('今月の魔物の相場')&&!run('monsterMarketHTML()').includes('<small>来月'),'担当がいないと来月は見えない');
+  const deal=run('state.books.pl.monsterDeal||0');run('buyMonsters("slime:lv1",10)');
+  assert.equal(Math.round(run('state.books.pl.monsterDeal')-deal),(cost-price)*10,'相場との差は 仕入れの差額');
+  assert.ok(run('TALKS.some(t=>t.id==="bokiMarket")&&STORY.bokiMarket.lines.some(l=>l.text.includes("相場"))'),'ミルカが相場を教える');
+  run('reset();');
+});
 test('staff photos use each race face picture, and fall back to the pixel boss',()=>{
   for(const [race,key] of [["大スライム","slime"],["ゴブリン","goblin"],["鬼族","oni"],["死霊族","shiryo"],["竜族","dragon"]]){
     assert.ok(fs.existsSync(`art/face_${key}.png`),`${race}の顔写真がある`);

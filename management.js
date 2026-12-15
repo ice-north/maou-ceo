@@ -256,7 +256,8 @@ function renderDungeonDetail(d) {
     <button class="roomsButton${rooms.ok ? "" : " needsRooms"}" data-manage="rooms">${uiIcon("build")}<span>ダンジョンの中を作る<small>${rooms.ok ? `1マスのストレス ${rooms.stressPerStep.toFixed(1)}・くらいマス${rooms.dark}・入口${rooms.entranceWide ? "広い" : "せまい"}` : rooms.problem}</small></span></button>
     <nav class="prepNavigation" aria-label="準備するもの"><button data-prep-jump="monsters">魔物の準備へ</button><button data-prep-jump="treasure">宝の準備へ</button></nav>
     <div id="prepare-monsters" class="managementSection"><h3>１ 魔物をえらぶ</h3>
-      <p class="wide choiceLabel">種類と強さ</p><div class="wide">${choiceGroupHTML('id="monsterChoice"', "魔物の種類と強さ", monsterRanks().map((key) => ({ value: key, html: `<b>${monsterLabel(key)}</b><small>１匹${monsterBuyPrice(key)}魔貨</small>` })), d.orderDraft?.monsterChoice)}</div>
+      <p class="wide choiceLabel">種類と強さ</p><div class="wide">${choiceGroupHTML('id="monsterChoice"', "魔物の種類と強さ", monsterRanks().map((key) => ({ value: key, html: `<b>${monsterLabel(key)}</b><small>１匹${monsterBuyPrice(key)}魔貨${state.turn >= CompanyCore.MONSTER_MARKET_FROM ? marketMark(monsterMarket(key)) : ""}</small>` })), d.orderDraft?.monsterChoice)}</div>
+      ${monsterMarketHTML()}
       <label class="quantityLabel">何匹？<input id="monsterQuantity" type="number" min="1" max="999" value="5" aria-label="魔物数量"></label>
       <div class="quantityPresets wide" aria-label="魔物の数"><button data-quantity="monsterQuantity" data-count="1">１匹</button><button data-quantity="monsterQuantity" data-count="5">５匹</button><button data-quantity="monsterQuantity" data-count="10">10匹</button><button data-quantity="monsterQuantity" data-count="available">置けるだけ</button></div>
       <p id="monsterCostPreview" class="wide costPreview"></p>
@@ -414,7 +415,7 @@ function updatePreparationPreview() {
   const key = document.getElementById("monsterChoice")?.value;
   const m = document.getElementById("monsterCostPreview");
   const t = document.getElementById("treasureCostPreview");
-  if (m && key) m.textContent = `${integerInput("monsterQuantity")}匹買うと ${monsterBuyPrice(key) * integerInput("monsterQuantity")}魔貨${CompanyCore.deptEffect(state,"monster").buy!==1?`（魔物管理部のおかげで、ふつうは${monsterCost(key) * integerInput("monsterQuantity")}魔貨）`:""} / 手持ち ${state.monsters[key] || 0}匹`;
+  if (m && key) m.textContent = `${integerInput("monsterQuantity")}匹買うと ${monsterBuyPrice(key) * integerInput("monsterQuantity")}魔貨${monsterBuyPrice(key)!==monsterCost(key)?`（いつものねだんなら${monsterCost(key) * integerInput("monsterQuantity")}魔貨。${[monsterMarket(key)!==1?`相場×${monsterMarket(key).toFixed(2)}`:"",CompanyCore.deptEffect(state,"monster").buy!==1?"魔物管理部のおかげ":""].filter(Boolean).join("・")}）`:""} / 手持ち ${state.monsters[key] || 0}匹`;
   const role=document.getElementById("monsterRoleDescription");if(role&&key)role.textContent=CompanyCore.monsterRoles[parseMonsterKey(key).monster.id];
   const treasure = CompanyCore.chestItems[document.getElementById("treasureChoice")?.value];
   if (t && treasure) t.textContent = `必要な素材 ${treasure.cost * integerInput("treasureQuantity")} / 持っている素材 ${state.material}`;
@@ -433,7 +434,19 @@ function updatePreparationPreview() {
 }
 
 // 魔物の仕入れ値（魔物管理部の担当しだいで安く、やさしい担当だと少し高く）
-function monsterBuyPrice(key) { return Math.max(1, Math.ceil(monsterCost(key) * CompanyCore.deptEffect(state, "monster").buy - 1e-9)); }
+// 魔物の相場（月ごとに上がり下がり）。month を変えると来月の見通し
+function monsterMarket(key, month = state.turn) { return CompanyCore.monsterMarket(state.seed, month, parseMonsterKey(key).monster.id); }
+function monsterBuyPrice(key, month = state.turn) { return Math.max(1, Math.ceil(monsterCost(key) * CompanyCore.deptEffect(state, "monster").buy * monsterMarket(key, month) - 1e-9)); }
+// 相場のしるし：高い・安い・ふつう
+function marketMark(rate) { return rate >= 1.1 ? `<em class="mkUp">▲高い</em>` : rate <= 0.9 ? `<em class="mkDown">▼安い</em>` : `<em class="mkFlat">ふつう</em>`; }
+// 今月の魔物の相場（魔物管理部の担当がいると、来月の見通しも）
+function monsterMarketHTML() {
+  if (state.turn < CompanyCore.MONSTER_MARKET_FROM) return `<p class="wide hint marketNote">魔物の仕入れ値は、${CompanyCore.MONSTER_MARKET_FROM}か月目から月ごとに上がり下がりします（相場）。</p>`;
+  const kinds = [...new Set(monsterRanks().map((k) => parseMonsterKey(k).monster.id))], head = CompanyCore.deptHead(state, "monster");
+  const item = (id) => { const now = CompanyCore.monsterMarket(state.seed, state.turn, id), next = CompanyCore.monsterMarket(state.seed, state.turn + 1, id), m = MONSTERS.find((x) => x.id === id);
+    return `<span>${m.name} ×${now.toFixed(2)}${marketMark(now)}${head ? `<small>来月${next > now + 0.03 ? "↑" : next < now - 0.03 ? "↓" : "→"}</small>` : ""}</span>`; };
+  return `<p class="wide marketNote"><b>今月の魔物の相場</b>${kinds.map(item).join("")}${head ? "" : `<small class="hint">魔物管理部の担当がいると、来月の見通しもわかります</small>`}</p>`;
+}
 function buyMonsters(key, quantity) {
   if (state.outcome || state.settlement) return false;
   if (!monsterRanks().includes(key) || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 999) return false;
