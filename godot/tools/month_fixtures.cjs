@@ -23,6 +23,32 @@ const clean = (v) => v === undefined ? null : pack(JSON.parse(JSON.stringify(v))
 // 地図は最初に1回だけくらべる。見た目だけの値（view）はくらべない
 const snap = () => clean(run(`JSON.parse(JSON.stringify(state,(k,v)=>k==="map"||k==="view"?undefined:v))`));
 
+// 巡回観察の記録：入力（patrolInput）・再生計画（PatrolCore.plan）・いくつかの時刻での魔物の場所と体力
+function patrolRecord(d, report, walk) {
+  const input = context.patrolInput(d, report, walk), plan = run("PatrolCore").plan(input);
+  const probes = [];
+  for (const f of [0, 0.13, 0.37, 0.5, 0.71, 0.9, 1.01]) {
+    const time = plan.duration * f;
+    probes.push({ time, at: plan.monsters.map(m => run("PatrolCore").monsterAt(m, time)), hp: Object.keys(plan.fights).concat(["boss", "nobody"]).map(id => [id, run("PatrolCore").unitHp(plan, id, time)]) });
+  }
+  const out = JSON.parse(JSON.stringify(plan));
+  out.map.idOf = Object.fromEntries(plan.map.idOf);
+  return { id: d.id, input: clean(input), plan: clean(out), probes };
+}
+// こわしたセーブ（保存の形を1か所ずつこわす）。検証の答えを JS と Godot でくらべる
+const MUTATIONS = [
+  { path: [] }, { path: ["seed"], value: -1 }, { path: ["seed"], value: 1.5 }, { path: ["turn"], value: 0 }, { path: ["turn"], value: 999 }, { path: ["maka"], value: "5" }, { path: ["material"], value: null },
+  { path: ["monsters", "bogus:lv1"], value: 1 }, { path: ["monsters", "slime:lv9"], value: 1 }, { path: ["monsters", "slime:lv2"], value: 3 }, { path: ["research", "extra"], value: 1 }, { path: ["build", "kind"], value: "castle" }, { path: ["build", "size"], value: 4 },
+  { path: ["view", "scale"], value: 5 }, { path: ["map", "lands"], value: [] }, { path: ["map", "cities", 0, "name"], value: "<b>" }, { path: ["map", "ruins", 0, "id"], value: "ruin-x" }, { path: ["map", "terrainMarks", 0, "terrain"], value: "moon" },
+  { path: ["dungeons", 0, "floors"], value: 1 }, { path: ["dungeons", 0, "rating"], value: 0 }, { path: ["dungeons", 0, "last", "reason"], value: 5 }, { path: ["dungeons", 0, "last", "visitors"], value: "x" }, { path: ["dungeons", 0, "retreat"], value: "run" },
+  { path: ["dungeons", 0, "lastWalk"], value: [{}] }, { path: ["dungeons", 0, "integrity"], value: 4 }, { path: ["dungeons", 0, "story", "months"], value: 1.5 }, { path: ["dungeons", 0, "reviews"], value: [{ month: 1, level: 1, stars: 6, text: "a" }] },
+  { path: ["dungeons", 0, "reviews"], value: [{ month: 1, level: 1, stars: 3, text: "よい" }] }, { path: ["dungeons", 0, "ruinId"], value: "ruin-0" },
+  { path: ["log"], value: Array(101).fill("a") }, { path: ["log", 0], value: "<x>" }, { path: ["settlement"], del: true }, { path: ["settlement"], value: { month: 0 } }, { path: ["tutorial", "built"], value: 1 }, { path: ["outcome"], value: null },
+  { path: ["debt"], value: -1 }, { path: ["cashSalesOpening"], value: 1e9 }, { path: ["cumulativeProfit"], value: -2e9 }, { path: ["saleDraft", "x"], value: 1.5 }, { path: ["saleDraft", "x"], value: 2 },
+  { path: ["lastCashReport"], value: { month: 30, opening: 0, income: 0, spent: 0, closing: 0, change: 0 } }, { path: ["lastCashReport"], value: { month: 3, opening: 0, income: 0, spent: 0, closing: 0, change: -5 } },
+  { path: ["stats", "visitors"], value: -1 }, { path: ["eventHistory"], value: [{ month: 1, id: "nope", choice: 0 }] }, { path: ["monthEffect"], value: { visitors: 2, level: 0 } }, { path: ["monthEffect"], value: { visitors: 1, level: 2 } }, { path: ["monthEffect"], del: true },
+  { path: ["people", 0, "name"], value: "a<b" }, { path: ["lord", "rank"], value: 99 }, { path: ["talksSeen"], value: ["bad id!"] }, { path: ["books"], value: null }, { path: ["rescueUsed"], value: 0 }, { path: ["soulLots"], value: "x" },
+];
 const games = [];
 // 遊び方：plain＝ふつう、grow＝素材を買って2つ目（廃墟か塔）と鉱山を建てる・戦って守る、poor＝お金を使いすぎてあと払いがふえる
 for (const [seed, style] of [[11, "plain"], [4242, "grow"], [90210, "plain"], [777777, "grow"], [123457, "poor"], [31337, "grow"], [2024, "poor"]]) {
@@ -30,7 +56,20 @@ for (const [seed, style] of [[11, "plain"], [4242, "grow"], [90210, "plain"], [7
   const S = () => run("state");
   const D = (i = 0) => S().dungeons[i];
   // op：game＝ゲームの関数、core＝CompanyCore の関数（state を先頭に）、set＝状態に直接書く、seen＝物語の場面を見た
-  const rec = (op, name, args, fn) => { const result = fn(); ops.push({ op, name, args: clean(args), result: clean(result), after: snap() }); return result; };
+  const rec = (op, name, args, fn) => {
+    const result = fn(), entry = { op, name, args: clean(args), result: clean(result), after: snap(), valid: context.validCompany(S()) };
+    // 巡回観察：月を進めたら先月の記録、予想ならその答えで、巡回の入力と再生計画を作る
+    if (name === "advanceMonth") entry.patrol = S().dungeons.filter(d => d.lastWalk.length).map(d => patrolRecord(d, d.last, d.lastWalk));
+    if (name === "forecastMonth" && result) entry.patrol = [patrolRecord(args[0].$d ? S().dungeons.find(d => d.id === args[0].$d) : args[0], result)];
+    ops.push(entry); return result;
+  };
+  // 保存のたしかめ：保存する形（snapshot）と、こわしたセーブを検証がはねるか
+  const saveRecord = () => {
+    const snapState = run("CompanyStorage").snapshot(S());
+    const results = MUTATIONS.map(m => { const c = JSON.parse(JSON.stringify(snapState)); let o = c; for (const k of m.path.slice(0, -1)) { if (o == null || typeof o !== "object") return null; o = o[k]; } if (o == null || typeof o !== "object") return null; const last = m.path[m.path.length - 1]; if (m.del) delete o[last]; else o[last] = m.value; let ok; try { ok = context.validCompany(c); } catch { ok = false; } return ok; });
+    const noMap = JSON.parse(JSON.stringify(snapState, (k, v) => k === "map" ? undefined : v));
+    return { snapshot: clean(noMap), mutations: results };
+  };
   const game = (name, ...args) => rec("game", name, args, () => context[name](...args.map(a => a && a.$d ? S().dungeons.find(d => d.id === a.$d) : a)));
   const core = (name, ...args) => rec("core", name, args, () => run("CompanyCore")[name](S(), ...args));
   const set = (key, value) => rec("set", key, [value], () => { const parts = key.split("."); let o = S(); while (parts.length > 1) o = o[parts.shift()]; o[parts[0]] = JSON.parse(JSON.stringify(value)); });
@@ -63,7 +102,7 @@ for (const [seed, style] of [[11, "plain"], [4242, "grow"], [90210, "plain"], [7
   game("placeTreasure", dref(D()), "coins", 4);
   game("openDungeon", dref(D()));
   game("forecastMonth", dref(D()));
-  if (style === "grow") set("dungeons.0.retreat", "fight");
+  if (style === "grow") set("dungeons.0.retreat", "hold");
   for (let m = 1; m <= 20 && !S().outcome; m++) {
     game("advanceMonth");
     if (S().eventOpen) { game("resolveStoryEvent", (seed + m) % 2); game("advanceMonth"); }
@@ -104,10 +143,12 @@ for (const [seed, style] of [[11, "plain"], [4242, "grow"], [90210, "plain"], [7
     if (m === 9 && D().bossId) core("train", D().bossId);
     if (m === 10) game("repairDungeon", dref(D()));
     if (m % 3 === 0) game("forecastMonth", dref(D()));
+    if (m === 4 || m === 9) ops[ops.length - 1].save = saveRecord();
   }
+  ops[ops.length - 1].save = saveRecord();
   games.push({ start, ops });
   console.log(`種${seed}：操作${ops.length}、${S().turn - 1}か月、ダンジョン${S().dungeons.length}、魔貨${S().maka}、${S().outcome || "続く"}`);
 }
 const out = path.join(__dirname, "..", "tests", "month_fixtures.json");
-fs.writeFileSync(out, JSON.stringify({ games }));
+fs.writeFileSync(out, JSON.stringify({ games, mutations: MUTATIONS }));
 console.log(`${out} に書きました（${(fs.statSync(out).size / 1e6).toFixed(1)}MB）`);

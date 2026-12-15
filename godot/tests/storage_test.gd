@@ -1,0 +1,108 @@
+extends SceneTree
+# セーブ（company_storage.gd と game_core.gd のセーブ枠）のたしかめ。JS の company-core.test.cjs・audit.test.cjs のセーブのテストと同じことを Godot で。
+# 使い方：godot --headless --path godot --script res://tests/storage_test.gd
+
+const G = preload("res://scripts/core/game_core.gd")
+const Storage = preload("res://scripts/core/company_storage.gd")
+
+var failures := 0
+var passed := 0
+
+func check(ok: bool, what: String) -> void:
+	if ok:
+		passed += 1
+	else:
+		failures += 1
+		printerr("ちがう：" + what)
+
+func _init() -> void:
+	var v := func(s): return G.validCompany(s)
+	G.state = G.initialState(11)
+	G.prepareCompany()
+	check(G.validCompany(G.state), "新しいゲームは正しい状態")
+
+	# inspect：なし・こわれた・古い・正しい
+	check(Storage.inspect(null, v) == "empty", "なし")
+	check(Storage.inspect(PackedByteArray([1, 2, 3, 4, 5, 6, 7, 8]), v) == "broken", "でたらめなバイト列はこわれている")
+	check(Storage.inspect(var_to_bytes("text"), v) == "broken", "辞書でない")
+	check(Storage.inspect(var_to_bytes({"version": 25, "state": {}}), v) == "old", "古い形式")
+	check(Storage.inspect(var_to_bytes({"version": Storage.VERSION, "state": {}}), v) == "broken", "今の形式でも中身がおかしい")
+	check(Storage.inspect(Storage.encode(Storage.snapshot(G.state)), v) == "ok", "正しいセーブ")
+
+	# 保存しない項目
+	G.state.reportOpen = true
+	G.state.selected = "dungeon-1"
+	G.state.build.armed = true
+	var snap := Storage.snapshot(G.state)
+	check(not snap.has("reportOpen") and not snap.has("soulValue") and snap.selected == null and snap.build.armed == false, "画面の開閉や作り直せる値は保存しない")
+	check(G.state.build.armed == true, "snapshot は元の状態を変えない")
+	G.state.build.armed = false
+
+	# 保存：同じなら false、古いセーブは一度だけ -old に、月がかわると -backup に、手動はいつも -backup
+	var store := Storage.MemoryStorage.new()
+	var old_raw := var_to_bytes({"version": 25, "state": {"turn": 1}})
+	store.set_item("k", old_raw)
+	check(Storage.save(store, "k", G.state, v, false) == true, "保存できる")
+	check(store.get_item("k-old") == old_raw, "古いセーブを -old に残す")
+	check(store.get_item("k-backup") == null, "古いセーブはバックアップにしない")
+	check(Storage.save(store, "k", G.state, v, false) == false, "同じなら保存しない")
+	G.state.maka += 1
+	check(Storage.save(store, "k", G.state, v, false) == true and store.get_item("k-backup") == null, "同じ月の自動保存はバックアップを作らない")
+	var first = store.get_item("k")
+	G.state.turn = 2
+	check(Storage.save(store, "k", G.state, v, false) == true and store.get_item("k-backup") == first, "月がかわると前のセーブをバックアップ")
+	store.set_item("k", var_to_bytes({"version": 24, "state": {}}))
+	Storage.save(store, "k", G.state, v, false)
+	check(store.get_item("k-old") == old_raw, "-old は一度だけ（上書きしない）")
+	var before = store.get_item("k")
+	G.state.maka += 1
+	Storage.save(store, "k", G.state, v, true)
+	check(store.get_item("k-backup") == before, "手動保存はいつもバックアップ")
+	var bad: Dictionary = G.state.duplicate(true)
+	bad.maka = -5
+	var keep = store.get_item("k")
+	check(Storage.save(store, "k", bad, v, false) == null and store.get_item("k") == keep, "正しくない状態は保存しない（前のセーブはそのまま）")
+	var loaded = Storage.load(store, "k", v)
+	check(loaded != null and loaded.maka == G.state.maka and loaded.turn == 2, "読み込める")
+	check(Storage.load(store, "nothing", v) == null, "ないものは null")
+
+	# セーブ枠：えらぶ → 新しいゲームを保存 → もう一度えらぶと読み込み → 消す
+	G.storage = Storage.MemoryStorage.new()
+	G.saveReady = false
+	G.persistCompany()
+	check(G.storage.items.is_empty(), "枠をえらぶまで保存しない")
+	check(G.chooseSlot(4) == false, "ない枠はえらべない")
+	check(G.chooseSlot(2, 4242) == "new" and G.state.seed == 4242, "空の枠は新しいゲーム")
+	check(G.storage.items.has(G.SAVE_KEY + "-slot2"), "枠2のキー")
+	check(G.savedStatus(false, 2) == "ok" and G.savedStatus(false, 1) == "empty", "枠ごとの状態")
+	G.state.maka = 777
+	G.state.reportOpen = true
+	G.persistCompany(true)
+	check(G.storage.items.has(G.SAVE_KEY + "-slot2-manual") and G.state.log[0] == "手動セーブしました。", "手動セーブ")
+	G.state.maka = 1
+	check(G.loadCompany(true) and G.state.maka == 777 and G.state.reportOpen == false and G.state.has("soulValue"), "手動セーブを読み込むと画面の値を作り直す")
+	var sum := G.slotSummary(2)
+	check(sum.status == "ok" and sum.turn == 1 and sum.stores == 0 and sum.rank == "はぐれ魔族", "枠の見出し")
+	check(G.chooseSlot(2) == "loaded" and G.state.seed == 4242, "セーブのある枠は読み込む")
+	G.storage.set_item(G.slotKey(3), var_to_bytes({"version": 20, "state": {}}))
+	check(G.slotSummary(3).status == "old", "古い枠")
+	G.deleteSlot(2)
+	check(G.savedStatus(false, 2) == "empty" and G.savedStatus(true, 2) == "empty", "枠を消す")
+
+	# ファイルに書いて読みもどす（user:// の下の、テスト用のフォルダー）
+	var files := Storage.FileStorage.new("user://storage_test")
+	G.state = G.initialState(90210)
+	G.prepareCompany()
+	Storage.save(files, "t", G.state, v, false)
+	var back = Storage.load(files, "t", v)
+	check(back != null and var_to_str(back) == var_to_str(Storage.snapshot(G.state)), "ファイルに書いて読みもどしても同じ")
+	files.remove_item("t")
+	check(files.get_item("t") == null, "ファイルを消せる")
+	DirAccess.remove_absolute("user://storage_test")
+
+	if failures:
+		printerr("セーブのたしかめ：%d か所ちがいました（%d 通過）" % [failures, passed])
+		quit(1)
+	else:
+		print("セーブのたしかめ：すべて通りました（%d）" % passed)
+		quit(0)

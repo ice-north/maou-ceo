@@ -1625,3 +1625,257 @@ static func closeYear(month: int) -> Dictionary:
 	var report := Core.closeBooks(state, month, price_fn())
 	addLog("第%s期の決算をしました（%s〜%sか月目）。当期純利益 %s魔貨。" % [js_str(report.year), js_str(report.from), js_str(report.to), bookNumber(report.pl.net)])
 	return report
+
+# ===== セーブの検証（management.js の validCompany・experience.js の validExperience） =====
+static func _vnum(n, lo := 0.0, hi := 1e9) -> bool:
+	return typeof(n) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(n)) and n >= lo and n <= hi
+
+static func _vint(n, lo := 0.0, hi := 1e9) -> bool:
+	return Core.is_int(n) and _vnum(n, lo, hi)
+
+static func _vtext(v) -> bool:
+	return v is String and v.length() <= 500 and not ("<" in v or ">" in v)
+
+static func _vpoint(p) -> bool:
+	return p is Dictionary and _vnum(p.get("x"), 0, WORLD_W) and _vnum(p.get("y"), 0, WORLD_H)
+
+static func _vlist(v, check: Callable, mx := 10000) -> bool:
+	return v is Array and v.size() <= mx and v.all(check)
+
+static var _counts_re := RegEx.create_from_string("^[A-Za-z0-9_]+:lv[1-5]$")
+static func _vcounts(v) -> bool:
+	if not (v is Dictionary):
+		return false
+	for key in v:
+		if not (key is String) or _counts_re.search(key) == null or not _vint(v[key]):
+			return false
+		if not MONSTERS.any(func(m): return key.begins_with(m.id + ":lv")):
+			return false
+	return true
+
+# d.last・月の報告の数の欄：reason（と name）は文字、taken は宝の中身、ほかは数
+static func _vreport(r: Dictionary, texts: Array) -> bool:
+	for k in r:
+		var v = r[k]
+		if texts.has(k):
+			if not _vtext(v):
+				return false
+		elif k == "taken":
+			if not Core.validChest(v):
+				return false
+		elif not _vnum(v, -1e9):
+			return false
+	return true
+
+static func validCompany(s) -> bool:
+	if not (s is Dictionary) or not _vint(s.get("seed")) or not _vint(s.get("turn"), 1, Core.scenario(s).months + 1) or not _vint(s.get("maka")) or not _vint(s.get("material")) or not _vcounts(s.get("monsters")):
+		return false
+	var r = s.get("research")
+	if not (r is Dictionary) or not _vint(r.get("monsterTypes"), 1, MONSTERS.size()) or not _vint(r.get("monsterLevel"), 1, MAX_MONSTER_LEVEL) or not _vint(r.get("dept"), 0, Core.DEPT_RESEARCH_MAX) or r.size() != 3:
+		return false
+	if not (s.get("demons") is Dictionary) or not _vint(s.demons.get("training")):
+		return false
+	var b = s.get("build")
+	if not (b is Dictionary) or not ["dungeon", "mine"].has(b.get("type")) or not Core.dungeonKinds.has(b.get("kind")) or not _vint(b.get("size"), 1, Core.MAX_SIZE) or b.size() != 5:
+		return false
+	var v = s.get("view")
+	if not (v is Dictionary) or not _vnum(v.get("x"), -1e7, 1e7) or not _vnum(v.get("y"), -1e7, 1e7) or not _vnum(v.get("scale"), 0.65, 3.2):
+		return false
+	var map = s.get("map")
+	if not (map is Dictionary) or not _vlist(map.get("lands"), func(p): return _vlist(p, func(q): return _vpoint(q), 1000) and p.size() >= 3, 100) or map.lands.is_empty():
+		return false
+	if not _vlist(map.get("cities"), func(c): return _vpoint(c) and _vtext(c.get("id")) and _vtext(c.get("name")) and _vnum(c.get("size")), 100):
+		return false
+	if not _vlist(map.get("resources"), func(x): return _vpoint(x) and ["ore", "mana"].has(x.get("type")) and _vnum(x.get("power")), 1000):
+		return false
+	if not _vlist(map.get("terrainMarks"), func(m): return _vpoint(m) and TERRAIN.has(m.get("terrain")) and _vnum(m.get("scale"), 0.1, 10)):
+		return false
+	if not _vlist(map.get("ruins"), func(x): return _vpoint(x) and x.get("id") is String and Core.re_test("^ruin-\\d+$", x.id) and _vtext(x.get("name")) and _vint(x.get("size"), 1, Core.MAX_SIZE), 10):
+		return false
+	var ruin_ids: Array = []
+	if s.get("dungeons") is Array:
+		for d in s.dungeons:
+			if d is Dictionary and Core.truthy(d.get("ruinId")):
+				ruin_ids.append(d.ruinId)
+	var seen := {}
+	for id in ruin_ids:
+		if seen.has(id) or not map.ruins.any(func(x): return x.id == id):
+			return false
+		seen[id] = true
+	var facility := func(d) -> bool:
+		return _vpoint(d) and _vtext(d.get("id")) and _vtext(d.get("name")) and TERRAIN.has(d.get("terrain"))
+	var dungeon_ok := func(d) -> bool:
+		if not facility.call(d) or not _vint(d.get("size"), 1, Core.MAX_SIZE) or d.has("floors") or not _vcounts(d.get("garrison")) or not _vnum(d.get("rating"), 1, 5) or not _vnum(d.get("threat"), 0, 100):
+			return false
+		if not Core.truthy(d.get("last")) or not (d.last is Dictionary) or not _vreport(d.last, ["reason"]):
+			return false
+		return _vint(d.get("integrity"), 0, 3) and ["safe", "hold"].has(d.get("retreat")) and _vint(d.get("operatingMonths")) and Sim.valid_walk(d.get("lastWalk"))
+	if not _vlist(s.get("dungeons"), dungeon_ok):
+		return false
+	if not _vlist(s.get("mines"), func(m): return facility.call(m) and _vint(m.get("yield")) and _vint(m.get("total"))):
+		return false
+	if not _vlist(s.get("log"), func(t): return _vtext(t), 100):
+		return false
+	if not _vlist(s.get("monthReport"), func(x): return x is Dictionary and _vtext(x.get("name")) and _vreport(x, ["name", "reason"])):
+		return false
+	if not s.has("settlement"):
+		return false
+	var st = s.settlement
+	if st != null and (not (st is Dictionary) or not _vint(st.get("month"), 1, Core.scenario(s).months) or s.turn != st.month + 1):
+		return false
+	var tu = s.get("tutorial")
+	if not (tu is Dictionary) or not ["built", "deployed", "treasure", "traded", "operated", "rooms"].all(func(k): return tu.get(k) is bool):
+		return false
+	if not _vtext(s.get("outcome")) or not (s.get("rescueUsed") is bool):
+		return false
+	if not ["cashOpening", "cashSalesOpening", "debt", "cashSales"].all(func(k): return _vint(s.get(k))) or s.cashSalesOpening > s.cashSales or not _vnum(s.get("cumulativeProfit"), -1e9):
+		return false
+	if not Core.validBooks(s.get("books")):
+		return false
+	if not (s.get("saleDraft") is Dictionary):
+		return false
+	for id in s.saleDraft:
+		if not _vtext(id) or not _vint(s.saleDraft[id]):
+			return false
+	var lc = s.get("lastCashReport")
+	if Core.truthy(lc) and (not (lc is Dictionary) or not _vint(lc.get("month"), 1, 24) or not ["opening", "income", "spent", "closing"].all(func(k): return _vint(lc.get(k))) or not _vnum(lc.get("change"), -1e9)):
+		return false
+	return validExperience(s) and Core.valid(s)
+
+static func validExperience(s: Dictionary) -> bool:
+	var integer := func(n) -> bool: return _vint(n, 0, 1e9)
+	var stats = s.get("stats")
+	if not (stats is Dictionary) or not ["visitors", "souls", "escaped", "losses", "loot", "raids", "injuries", "profitableMonths"].all(func(k): return integer.call(stats.get(k))):
+		return false
+	var h = s.get("eventHistory")
+	if not (h is Array) or h.size() > 24:
+		return false
+	for e in h:
+		if not (e is Dictionary) or not integer.call(e.get("month")) or e.month > 24 or not STORY_EVENTS.any(func(t): return t.id == e.get("id")) or not Core.has_val([0, 1], e.get("choice")):
+			return false
+	if not s.has("monthEffect"):
+		return false
+	var me = s.monthEffect
+	if me != null and (not (me is Dictionary) or not _vnum(me.get("visitors"), 0.5, 1.25) or not Core.has_val([0, 2], me.get("level"))):
+		return false
+	for d in s.dungeons:
+		var story = d.get("story")
+		if not (story is Dictionary) or not ["visitors", "souls", "escaped", "loot", "months"].all(func(k): return integer.call(story.get(k))):
+			return false
+		var reviews = d.get("reviews")
+		if not (reviews is Array) or reviews.size() > 8:
+			return false
+		for rv in reviews:
+			if not (rv is Dictionary) or not integer.call(rv.get("month")) or not integer.call(rv.get("level")) or not Core.is_int(rv.get("stars")) or rv.stars < 1 or rv.stars > 5:
+				return false
+			var t = rv.get("text")
+			if not (t is String) or t.length() > 200 or "<" in t or ">" in t:
+				return false
+	return true
+
+# ===== セーブ枠（management.js の persistCompany・savedStatus・slotSummary・chooseSlot・deleteSlot・loadCompany） =====
+const Storage = preload("res://scripts/core/company_storage.gd")
+const SAVE_KEY := "demon-ceo-management-v1"
+const SAVE_SLOTS := [1, 2, 3]
+static var storage = null
+static var saveSlot := 1
+# タイトル→セーブえらびで枠をえらぶまで保存しない
+static var saveReady := false
+
+static func _storage():
+	if storage == null:
+		storage = Storage.FileStorage.new()
+	return storage
+
+static func _validator() -> Callable:
+	return func(s): return validCompany(s)
+
+static func slotKey(slot := -1) -> String:
+	if slot < 0:
+		slot = saveSlot
+	return SAVE_KEY if slot == 1 else "%s-slot%d" % [SAVE_KEY, slot]
+
+static func persistCompany(manual := false) -> void:
+	if not saveReady:
+		return
+	var ok = Storage.save(_storage(), slotKey() + ("-manual" if manual else ""), state, _validator(), manual)
+	if ok == null:
+		addLog("保存できませんでした。保存先を確認してください。")
+	elif manual:
+		addLog("手動セーブしました。")
+
+# セーブの状態：empty / old（前の版）/ broken / ok
+static func savedStatus(manual := false, slot := -1) -> String:
+	return Storage.inspect(_storage().get_item(slotKey(slot) + ("-manual" if manual else "")), _validator())
+
+# セーブ枠の見出し（タイトルのセーブえらびで使う）
+static func slotSummary(slot: int) -> Dictionary:
+	var status := savedStatus(false, slot)
+	if status != "ok":
+		return {"slot": slot, "status": status}
+	var saved = Storage.load(_storage(), slotKey(slot), _validator())
+	var rank = Core.ranks[saved.lord.rank].name if saved.lord.rank < Core.ranks.size() else ""
+	return {"slot": slot, "status": status, "turn": saved.turn, "maka": saved.maka, "power": saved.lord.power, "stores": saved.dungeons.size(), "outcome": saved.outcome, "rank": rank}
+
+# 枠をえらぶ：セーブがあれば読み込み、なければ新しいゲーム（はじめの物語から）
+static func chooseSlot(slot: int, seed := -1):
+	if not SAVE_SLOTS.has(slot):
+		return false
+	saveSlot = slot
+	if savedStatus(false, slot) == "ok" and loadCompany():
+		saveReady = true
+		return "loaded"
+	state = initialState(seed if seed >= 0 else int(Time.get_unix_time_from_system() * 1000) % 1000000)
+	prepareCompany()
+	saveReady = true
+	persistCompany()
+	return "new"
+
+static func deleteSlot(slot: int) -> void:
+	if not SAVE_SLOTS.has(slot):
+		return
+	for end in ["", "-backup", "-manual", "-manual-backup"]:
+		_storage().remove_item(slotKey(slot) + end)
+
+static func loadCompany(manual := false, backup := false) -> bool:
+	var key := slotKey() + ("-manual" if manual else "") + ("-backup" if backup else "")
+	var candidate = Storage.load(_storage(), key, _validator())
+	if candidate == null:
+		return false
+	candidate.build.armed = false
+	candidate.build.relocateId = null
+	candidate.view.dragging = false
+	candidate.view.moved = false
+	candidate.selected = null
+	candidate.marketOpen = false
+	candidate.resourcesOpen = false
+	candidate.eventOpen = false
+	candidate.scoreOpen = false
+	candidate.adminOpen = false
+	candidate.reportOpen = Core.truthy(candidate.settlement)
+	state = candidate
+	prepareCompany()
+	syncSouls()
+	return true
+
+# ===== 巡回観察の入力（patrol-view.js の patrolInput）。report は d.last か forecastMonth(d) の答え =====
+static func patrolInput(d: Dictionary, report: Dictionary, walk = null) -> Dictionary:
+	var garrison: Dictionary = (d.get("garrison") if d.get("garrison") is Dictionary else {}).duplicate()
+	var current := 0
+	for k in garrison:
+		current += int(garrison[k])
+	var loss = report.get("monsterLoss")
+	if not current and Core.truthy(loss):
+		garrison["slime:lv1"] = loss
+	var monsterTotal: int = maxi(1, current + (0 if Core.truthy(report.get("forecast")) else int(Core.or0(loss))))
+	var boss = d.bossState if Core.truthy(d.get("bossId")) else null
+	var area := Core.roomArea(d)
+	var taken = report.get("treasureTaken")
+	if taken == null:
+		taken = report.get("treasureLoss")
+	if taken == null:
+		taken = 0
+	var w = walk if Core.truthy(walk) else report.get("walk")
+	return {"rooms": Core.roomsOf(d), "roomCols": area.cols, "roomRows": area.rows, "roomWidth": Core.GRID_W, "lit": Core.roomComfort(d).lit, "walk": w if Core.truthy(w) else [],
+		"garrison": garrison, "monsterTotal": monsterTotal, "monsterLoss": Core.or0(loss), "bossName": boss.name if boss != null else null, "bossLevel": boss.level if boss != null else null, "bossRace": boss.race if boss != null else null, "kind": d.kind,
+		"actual": {"visitors": report.get("visitors"), "souls": report.get("souls"), "escaped": Core.or0(report.get("escaped")), "treasureTaken": taken, "monsterLoss": Core.or0(loss), "satisfied": Core.or0(report.get("satisfied")), "pinch": Core.or0(report.get("pinch")), "stressed": Core.or0(report.get("stressed")), "bored": Core.or0(report.get("bored"))}}

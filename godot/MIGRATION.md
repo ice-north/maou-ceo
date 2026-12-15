@@ -5,7 +5,8 @@ HTML 版には機能を足さず、書き写すときの「お手本」として
 新しい機能は、移行が終わってから Godot 版に足します（それまでは JS と同じ答えを保つ）。
 
 ## 決まりごと
-- 関数の名前・状態（`state`）の形・キーの名前は JS と同じにする（キャメルケースのまま）。セーブの JSON がそのまま読めるように。
+- 関数の名前・状態（`state`）の形・キーの名前は JS と同じにする（キャメルケースのまま）。
+- セーブ（`scripts/core/company_storage.gd`）は JS と同じ決まり（version 26・保存しない項目・`-backup`・`-old`・枠のキー）で、中身だけ JSON の文字ではなく `var_to_bytes` のバイト列にする（Godot の JSON は小数の最後の桁がずれ、読みもどすと数が変わるため）。置き場所は `user://saves/<キー>.sav`（`FileStorage`）。ブラウザー版のセーブは読まない。
 - 表（パーツ・大きさ・資格など）は手で写さず、`tools/export_data.cjs` で `company-core.js` から `scripts/core/core_data.gd` を作る（自動生成。直接書きかえない）。
 - 数のあつかいは JS に合わせる：`js_round`＝floor(x+0.5)、`imul` は16ビットに分けてかける、表のキーは文字列（`js_str`）。
 - 乱数は mulberry32 を同じに書き写す。
@@ -22,8 +23,9 @@ HTML 版には機能を足さず、書き写すときの「お手本」として
 | 1b | 経済：魂のレートとニュース・魔物の相場とニュース・宝の中身と自作の宝・製作部・しかけをきたえる | できた |
 | 1c | 会社：社員・採用候補・資格と試験・部署と効き目・称号・ライバル・今月のお題・認知度と噂・チャレンジと成績・`newCompany`・検証・`derive` | できた |
 | 1d | 帳簿：`balanceSheet`・記帳・減価償却・決算・帳簿の検証 | できた（1a〜1d で `company-core.js` の関数135個、21501回の呼び出しがすべて一致） |
-| 2 | ゲームの状態と月の流れ（`scripts/core/game_core.gd`：地図・街までの道・魔物・`initialState`・`newDungeon`・建てる・魔物と宝・公開・`operatingMonth`・`advanceMonth`・できごと・魂を売る・月末の精算・おまかせ精算・研究・修理・記帳 `booked`・`bookMonth`・決算）。JS で7つの種を最大12か月遊んだ操作の列を Godot でくり返し、操作ごとに答えと状態全体をくらべる | できた（771操作すべて一致）。セーブの読み書きはまだ |
-| 2b | `dungeon-sim.js` の残り（`issues`・`sample`・`flow`）、`patrol-core.js` | `issues`・`sample`・`flow` はできた。`patrol-core.js` はこれから |
+| 2 | ゲームの状態と月の流れ（`scripts/core/game_core.gd`：地図・街までの道・魔物・`initialState`・`newDungeon`・建てる・魔物と宝・公開・`operatingMonth`・`advanceMonth`・できごと・魂を売る・月末の精算・おまかせ精算・研究・修理・記帳 `booked`・`bookMonth`・決算）。JS で7つの種を最大12か月遊んだ操作の列を Godot でくり返し、操作ごとに答えと状態全体をくらべる | できた（771操作すべて一致） |
+| 2a | セーブ（`company-storage.js` → `scripts/core/company_storage.gd`、`validCompany`・`validExperience`・セーブ枠 `chooseSlot`・`persistCompany`・`loadCompany`・`slotSummary`・`deleteSlot` は `game_core.gd`）。月の流れのくらべで、操作ごとの検証の答え・保存する形・こわしたセーブ53通りの検証をくらべ、`tests/storage_test.gd` でバックアップ・古いセーブ・枠を確かめる | できた（771操作の検証・21回の保存がすべて一致） |
+| 2b | `dungeon-sim.js` の残り（`issues`・`sample`・`flow`）、`patrol-core.js`（`scripts/patrol_core.gd`、巡回の入力 `patrolInput` は `game_core.gd`）。月を進めるたびと予想のたびに、入力・再生計画・魔物の場所と体力を JS とくらべる | できた（巡回98回すべて一致） |
 | 3 | 世界の形（`scripts/core/world_gen.gd`：高さ・地形・海岸線 `lands`）。川（`rivers`）は画面を移すときに | できた（地図ごと一致） |
 | 4 | 画面：中を作る（全部のパーツ）・巡回観察・地図・経営の小窓・物語と案内・タイトル・決算書・部署・製作部 | これから |
 | 5 | 効果音とBGM・仕上げ・書き出し（Windows／Steam など） | これから |
@@ -37,6 +39,7 @@ node godot/tools/month_fixtures.cjs       # 月の流れを JS で遊んで記�
 godot --headless --path godot --script res://tests/compare.gd
 godot --headless --path godot --script res://tests/core_compare.gd
 godot --headless --path godot --script res://tests/month_compare.gd
+godot --headless --path godot --script res://tests/storage_test.gd
 ```
 `tests/fixtures.json`・`tests/core_fixtures.json`・`tests/month_fixtures.json` は大きいのでコミットしない。
 GDScript に書きまちがいがあると headless の Godot が止まらないことがあるので、自動で回すときは `timeout` をつける。

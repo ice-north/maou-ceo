@@ -5,6 +5,8 @@ extends SceneTree
 
 const Core = preload("res://scripts/core/company_core.gd")
 const G = preload("res://scripts/core/game_core.gd")
+const Patrol = preload("res://scripts/patrol_core.gd")
+const Storage = preload("res://scripts/core/company_storage.gd")
 
 var failures := 0
 
@@ -112,6 +114,89 @@ func ints(v):
 		return v
 	return v
 
+var patrols := 0
+var saves := 0
+
+# 巡回観察：Godot の状態から入力を作り、JS の入力・再生計画・魔物の場所と体力とくらべる
+func check_patrol(op: Dictionary, result, where: String) -> String:
+	for i in op.patrol.size():
+		var rec: Dictionary = op.patrol[i]
+		var d = Core.find_dungeon(G.state, rec.id)
+		var input: Dictionary = G.patrolInput(d, result) if op.name == "forecastMonth" else G.patrolInput(d, d.last, d.lastWalk)
+		var w := "%s 巡回%s" % [where, rec.id]
+		var m := same(input, unpack(rec.input), w + " 入力")
+		if m != "":
+			return m
+		var plan := Patrol.plan(input)
+		m = same(plan, unpack(rec.plan), w + " 計画")
+		if m != "":
+			return m
+		for pr in rec.probes:
+			var t: float = pr.time
+			m = same(plan.monsters.map(func(x): return Patrol.monsterAt(x, t)), pr.at, w + " 魔物の場所 %.2f" % t)
+			if m != "":
+				return m
+			for pair in pr.hp:
+				m = same(Patrol.unitHp(plan, pair[0], t), pair[1], w + " 体力 %s %.2f" % [pair[0], t])
+				if m != "":
+					return m
+		patrols += 1
+	return ""
+
+func apply_mutation(c: Dictionary, mu: Dictionary):
+	var path: Array = mu.path
+	if path.is_empty():
+		return c
+	var o = c
+	for k in path.slice(0, path.size() - 1):
+		if o is Array:
+			var i := int(k)
+			if i >= o.size():
+				return null
+			o = o[i]
+		elif o is Dictionary:
+			o = o.get(k)
+		else:
+			return null
+		if not (o is Array or o is Dictionary):
+			return null
+	var last = path[path.size() - 1]
+	if o is Array:
+		last = int(last)
+		if last >= o.size():
+			o.resize(last + 1)
+	if mu.get("del", false):
+		o.erase(last)
+	else:
+		var v = mu.get("value")
+		o[last] = v.duplicate(true) if v is Array or v is Dictionary else v
+	return c
+
+# 保存：保存する形が同じか、こわしたセーブを同じようにはねるか、Godot で書いて読みもどすと同じか
+func check_save(rec: Dictionary, where: String) -> String:
+	var snap := Storage.snapshot(G.state)
+	var no_map := snap.duplicate(true)
+	no_map.erase("map")
+	var m := same(no_map, unpack(rec.snapshot), where + " 保存の形")
+	if m != "":
+		return m
+	for i in MUTATIONS.size():
+		var c = apply_mutation(snap.duplicate(true), MUTATIONS[i])
+		var got = null if c == null else G.validCompany(c)
+		if got != rec.mutations[i]:
+			return "%s こわしたセーブ%d %s：Godot %s / JS %s" % [where, i, JSON.stringify(MUTATIONS[i]).left(80), got, rec.mutations[i]]
+	var store := Storage.MemoryStorage.new()
+	var v := func(x): return G.validCompany(x)
+	if Storage.save(store, "k", G.state, v, false) != true:
+		return where + " 保存できない"
+	var back = Storage.load(store, "k", v)
+	if back == null or var_to_str(back) != var_to_str(snap):
+		return where + " 読みもどすと変わる"
+	saves += 1
+	return ""
+
+var MUTATIONS: Array = []
+
 func _init() -> void:
 	var text := FileAccess.get_file_as_string("res://tests/month_fixtures.json")
 	if text == "":
@@ -119,6 +204,7 @@ func _init() -> void:
 		quit(1)
 		return
 	var data: Dictionary = JSON.parse_string(text)
+	MUTATIONS = data.mutations
 	var total := 0
 	for game in data.games:
 		var seed := int(game.start.seed)
@@ -142,7 +228,12 @@ func _init() -> void:
 			var where := "種%d 操作%d %s %s" % [seed, i, op.op, op.name]
 			var r := same(result, unpack(op.result), where + " 答え")
 			var s := same(G.state, unpack(op.after), where + " あと")
-			for msg in [r, s]:
+			var checks: Array = [r, s, "" if G.validCompany(G.state) == op.valid else "%s 検証：Godot %s / JS %s" % [where, G.validCompany(G.state), op.valid]]
+			if op.has("patrol"):
+				checks.append(check_patrol(op, result, where))
+			if op.has("save"):
+				checks.append(check_save(op.save, where))
+			for msg in checks:
 				if msg != "":
 					failures += 1
 					bad_here += 1
@@ -155,5 +246,5 @@ func _init() -> void:
 		printerr("ちがう所が %d か所ありました" % failures)
 		quit(1)
 	else:
-		print("JS と Godot の月の流れは、すべて同じでした（操作 %d）" % total)
+		print("JS と Godot の月の流れは、すべて同じでした（操作 %d、巡回 %d、保存 %d）" % [total, patrols, saves])
 		quit(0)
