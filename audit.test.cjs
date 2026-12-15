@@ -876,6 +876,20 @@ test('monsters are booked as fixtures (器具及び備品) by kind in the journa
   assert.ok(fs.readFileSync('books-view.js','utf8').includes('魔物＝器具及び備品'),'貸借対照表の魔物に 器具及び備品 と添える');
   run('reset();');
 });
+test('Milka tells bookkeeping trivia in many places, after the first episode',()=>{
+  const ids=['bokiMonster','bokiBuilding','bokiChest','bokiPeople','bokiSoul','bokiAbsorb','bokiGargoyle'];
+  assert.ok(run(`${JSON.stringify(ids)}.every(id=>TALKS.some(t=>t.id===id)&&STORY[id].lines.length>=3)`),'簿記の豆知識の会話がある');
+  assert.ok(run(`STORY.bokiMonster.lines.some(l=>l.who==='secretary'&&l.text.includes('備品'))`),'魔物は備品');
+  assert.ok(run(`STORY.bokiGargoyle.lines.some(l=>l.who==='secretary'&&l.text.includes('資産としてのガーゴイル'))`),'資産としてのガーゴイル');
+  run('reset();state.introSeen=true;state.dungeons=[];');
+  assert.equal(run(`TALKS.filter(t=>t.id.startsWith('boki')).some(t=>(state.research.monsterTypes=9,state.lord.power=5,t.when(state)))`),false,'第1話の前は出ない');
+  run(`state.talksSeen.push('firstGuests');`);
+  assert.equal(run(`TALKS.find(t=>t.id==='bokiGargoyle').when(state)`),true,'ガーゴイルが買えたら出る');
+  assert.equal(run(`TALKS.find(t=>t.id==='bokiAbsorb').when(state)`),true,'魂を取り込んだら出る');
+  assert.ok(run('STORY.bokiTips.lines.length>=8'),'決算書の簿記メモ');
+  assert.ok(run('booksAdvice(interimReport()).some(t=>t.includes("ミルカの簿記メモ"))'),'決算書のひとことに簿記メモが出る');
+  run('reset();');
+});
 test('staff photos use each race face picture, and fall back to the pixel boss',()=>{
   for(const [race,key] of [["大スライム","slime"],["ゴブリン","goblin"],["鬼族","oni"],["死霊族","shiryo"],["竜族","dragon"]]){
     assert.ok(fs.existsSync(`art/face_${key}.png`),`${race}の顔写真がある`);

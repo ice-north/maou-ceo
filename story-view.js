@@ -275,6 +275,16 @@ const TALKS = [
   // ライバルの魔王候補「ゾルガ」（第2話）：明かりのあと、3か月目から。パーツの案内が先
   { id: "rivalAppear", scene: true, when: (s) => s.talksSeen.includes("candle") && s.turn >= 3 && s.dungeons.some((d) => d.opened), get lines() { return storyLines("rivalAppear"); } },
   { id: "rivalPass", scene: true, when: (s) => s.talksSeen.includes("rivalAppear") && s.lord.rank > CompanyCore.rival(s).rank, get lines() { return storyLines("rivalPass"); } },
+  // ミルカの簿記の豆知識（物語の案内が先。第1話のあとから）
+  ...[
+    ["bokiMonster", (s) => s.dungeons.some((d) => Object.values(d.garrison || {}).some((n) => n > 0))],
+    ["bokiBuilding", (s) => s.dungeons.some((d) => d.opened) && s.talksSeen.includes("bokiMonster")],
+    ["bokiChest", (s) => s.dungeons.some((d) => d.opened && d.last.visitors > 0) && s.talksSeen.includes("bokiBuilding")],
+    ["bokiPeople", (s) => s.people.length >= 2],
+    ["bokiSoul", (s) => s.tutorial.traded],
+    ["bokiAbsorb", (s) => s.lord.power > 0],
+    ["bokiGargoyle", (s) => typeof MONSTERS !== "undefined" && s.research.monsterTypes >= MONSTERS.findIndex((m) => m.id === "gargoyle") + 1],
+  ].map(([id, when]) => ({ id, when: (s) => s.talksSeen.includes("firstGuests") && when(s), get lines() { return storyLines(id); } })),
 ];
 let talkLine = 0;
 function pendingTalk() {

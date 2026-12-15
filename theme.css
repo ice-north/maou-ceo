@@ -478,3 +478,4 @@
 .deptPane .deptCard .craftHeadSkill { font-size: 13.5px; }
 .hireRow .choiceGroup { flex-wrap: nowrap; }
 .hireRow .choiceGroup .choice { flex: 1 1 0; min-width: 0; }
+.bookMemoTip { color: var(--gold-hi); }

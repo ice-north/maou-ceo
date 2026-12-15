@@ -27,7 +27,7 @@ function booksReport() {
 }
 
 // 数字：マイナスは▲（決算書の書き方）
-function bookNumber(v) { const n = Math.round(v); return n < 0 ? `▲${(-n).toLocaleString()}` : n.toLocaleString(); }
+function bookNumber(v) { const n = Math.round(v) || 0; return n < 0 ? `▲${(-n).toLocaleString()}` : n.toLocaleString(); }
 const bookName = (k) => CompanyCore.bookAccounts[k]?.name || k;
 const bookRow = (label, value, cls = "") => `<tr class="${cls}"><th>${label}</th><td>${value === null ? "" : bookNumber(value)}</td></tr>`;
 const bookRows = (lines, keys, sign = 1) => keys.filter((k) => lines[k]).map((k) => bookRow(bookName(k), lines[k] * sign)).join("");
@@ -118,6 +118,9 @@ function booksAdvice(r) {
   tips.push(p.net >= 0 ? `黒字です！ 売上のうち${margin}%がもうけになりました。` : `赤字です。費用（とくに${bookName(Object.entries(p.lines).filter(([, v]) => v < 0).sort((a, b) => a[1] - b[1])[0]?.[0] || "upkeep")}）を見直そう。`);
   tips.push(`持ち物のうち、自分のもの（純資産）は${own}%。${own >= 70 ? "借りが少なく、じょうぶな会社です。" : "あと払いが多めです。早めに返そう。"}`);
   if (r.cf.change < p.net) tips.push("もうけほどお金はふえていません。魂を売るとお金になります。");
+  // 簿記のひとこと（台本の bokiTips から、月ごとに1つ）
+  const memo = typeof storyLines === "function" && typeof STORY !== "undefined" && STORY.bokiTips ? STORY.bokiTips.lines : [];
+  if (memo.length) tips.push(`<span class="bookMemoTip">ミルカの簿記メモ：</span>${memo[(state.turn || 1) % memo.length].text.replace(/\n/g, "")}`);
   return tips;
 }
 
