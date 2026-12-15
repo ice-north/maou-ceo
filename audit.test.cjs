@@ -849,6 +849,11 @@ test('monsters and the boss lose hit points over their fights, and reach zero wh
 test('the dungeon tester stays off in the game, and its export reads back the same dungeon',()=>{
   const html=fs.readFileSync('index.html','utf8');
   assert.ok(/management\.js"><\/script>\s*<script src="dungeon-tester\.js"><\/script>/.test(html),'index.html は テスターを最後に読む');
+  // テスターの部品の名前が、ほかのCSSの動き（タイトル画面の .tStep など）とぶつからない（ぶつかると項目が揺れる）
+  const animated=new Set();for(const f of fs.readdirSync('.').filter(f=>f.endsWith('.css')))for(const m of fs.readFileSync(f,'utf8').matchAll(/\.([A-Za-z][\w-]*)[^{}]*\{[^}]*animation\s*:/g))animated.add(m[1]);
+  const testerClasses=[...dungeonTester.matchAll(/class="([^"]+)"/g)].flatMap(m=>m[1].split(/\s+/));
+  assert.deepEqual(testerClasses.filter(c=>animated.has(c)),[],'テスターの部品に、動きのついた名前を使わない');
+  assert.ok(/patrolMode = "iso"/.test(dungeonTester),'テスターの巡回は、はじめから斜めで見る');
   assert.ok(fs.readFileSync('dungeon-tester.html','utf8').includes('index.html?tester'),'dungeon-tester.html は index.html?tester を開く');
   assert.equal(run('testerOn'),false,'ふつうに遊ぶときは動かない');
   run('reset();testerCompany();testerBuild("cave",2);CompanyCore.templateRooms(state,"dungeon-test","loop");testerDungeon().chest.relic=2;testerDungeon().garrison={"bat:lv1":15};testerBoss().race="鬼族";testerBoss().level=4;');

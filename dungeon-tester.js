@@ -98,7 +98,7 @@ function testerChoices(name, list, value) {
   return `<div class="tChoices">${list.map(([v, label]) => `<button data-t="${name}" data-v="${v}" class="${String(v) === String(value) ? "on" : ""}">${label}</button>`).join("")}</div>`;
 }
 function testerStepper(name, value, label) {
-  return `<span class="tStep"><button data-t="${name}" data-v="-1">−</button><b>${label ?? value}</b><button data-t="${name}" data-v="1">＋</button></span>`;
+  return `<span class="testerStep"><button data-t="${name}" data-v="-1">−</button><b>${label ?? value}</b><button data-t="${name}" data-v="1">＋</button></span>`;
 }
 function testerHTML() {
   const d = testerDungeon(), b = testerBoss(), f = forecastBattle(d), stats = CompanyCore.roomStats(d), rating = CompanyCore.roomRating(d), danger = CompanyCore.roomDanger(d);
@@ -198,9 +198,9 @@ const TESTER_CSS = `
 #testerPanel button.primary { color: #2a1704; background: linear-gradient(180deg, #ecd497, #c49a48); border-color: #f2dfae; font-weight: 700; padding: 4px 16px; }
 #testerPanel .tChoices { display: flex; flex-wrap: wrap; gap: 4px; }
 #testerPanel .tActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
-#testerPanel .tStep { display: inline-flex; align-items: center; gap: 6px; }
-#testerPanel .tStep b { min-width: 52px; text-align: center; }
-#testerPanel .tStep button { min-width: 26px; padding: 0; }
+#testerPanel .testerStep { display: inline-flex; align-items: center; gap: 6px; }
+#testerPanel .testerStep b { min-width: 52px; text-align: center; }
+#testerPanel .testerStep button { min-width: 26px; padding: 0; }
 #testerPanel .tList { list-style: none; margin: 0; padding: 0; }
 #testerPanel .tList li { display: flex; justify-content: space-between; align-items: center; padding: 2px 0; }
 #testerPanel .tStatus { margin-top: 10px; color: #f3dca0; }
@@ -215,6 +215,8 @@ if (testerOn) {
   document.documentElement.classList.add("testerMode");
   // ゲームのセーブは使わない
   persistCompany = function () {};
+  // 巡回は、はじめから斜め（3D）で見る（「真上で見る」でいつでも切りかえられる）
+  patrolMode = "iso";
   // 冒険者のLvとお題は、テスターでえらんだら そちらを使う（0・auto はゲームと同じ）
   const baseLevel = adventurerLevel;
   adventurerLevel = function (d) { return tester.level || baseLevel(d); };
