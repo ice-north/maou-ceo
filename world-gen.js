@@ -40,11 +40,12 @@ const WorldGen = (() => {
     const key = `${seed}|${W}|${H}`;
     if (plans.has(key)) return plans.get(key);
     const r = rng(seed ^ 0x5bd1e995), blobs = [];
-    const sizes = [[430, 300], [380, 260], [300, 210], [270, 190], [230, 170]];
+    // 陸を大きめにして、街と街の間にダンジョンを建てる場所を広くとる（ユーザー指示）
+    const sizes = [[560, 380], [500, 340], [400, 280], [360, 250], [300, 220]];
     for (const [rx, ry] of sizes) {
       let best = null;
       for (let t = 0; t < 40; t++) {
-        const c = { x: 260 + r() * (W - 520), y: 220 + r() * (H - 440) };
+        const c = { x: 300 + r() * (W - 600), y: 260 + r() * (H - 520) };
         const gap = Math.min(Infinity, ...blobs.map((b) => Math.hypot((b.x - c.x) / (b.rx + rx), (b.y - c.y) / (b.ry + ry))));
         if (!best || gap > best.gap) best = { ...c, gap };
       }

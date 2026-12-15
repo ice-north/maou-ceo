@@ -2,6 +2,8 @@
 
 const WORLD_W = 2400;
 const WORLD_H = 1400;
+// 街の数と、街どうしの間（広くあけて、ダンジョンを建てる場所をふやす）
+const CITY_COUNT = 12, CITY_GAP = 240;
 const SVG_NS = "http://www.w3.org/2000/svg";
 // 世界地図は「ななめ上から見下ろす」形で描く。地面は縦を TILT 倍につぶし、山・木・街・ダンジョンは立てて描く。
 // 陸のふちには CLIFF の厚み（がけ）をつける。保存する座標（x,y）は真上から見た世界の座標のまま
@@ -140,14 +142,15 @@ function generateMap(seed) {
   });
   const spaced = (gap) => (p) => city(p) && cities.every((c) => distance(c, p) >= gap);
   const big = lands.filter((land) => polygonArea(land) > 30000);
-  const inland = (p) => spaced(135)(p) && seaDistance(p.x, p.y, lands) > 90 && p.x > 220 && p.x < WORLD_W - 320;
-  big.slice(0, 2).forEach((land) => { const p = randomPointOn(land, rng, inland) || randomPointOn(land, rng, spaced(135)); if (p) addCity(p, true); });
-  big.slice(2).forEach((land) => { const p = randomPointOn(land, rng, spaced(135)); if (p) addCity(p, false); });
+  const inland = (p) => spaced(220)(p) && seaDistance(p.x, p.y, lands) > 90 && p.x > 220 && p.x < WORLD_W - 320;
+  big.slice(0, 2).forEach((land) => { const p = randomPointOn(land, rng, inland) || randomPointOn(land, rng, spaced(220)); if (p) addCity(p, true); });
+  big.slice(2).forEach((land) => { const p = randomPointOn(land, rng, spaced(220)); if (p) addCity(p, false); });
   const weights = big.map(polygonArea), total = weights.reduce((a, b) => a + b, 0);
-  for (let attempts = 0; cities.length < 16 && attempts < 600; attempts++) {
+  // 街は12。街と街の間を広くあけて、ダンジョンを建てやすい場所をふやす（ユーザー指示）
+  for (let attempts = 0; cities.length < CITY_COUNT && attempts < 600; attempts++) {
     let pick = rng() * total, land = big[0];
     for (let i = 0; i < big.length; i++) { pick -= weights[i]; if (pick <= 0) { land = big[i]; break; } }
-    const p = randomPointOn(land, rng, spaced(150), 20);
+    const p = randomPointOn(land, rng, spaced(CITY_GAP), 20);
     if (p) addCity(p, false);
   }
 
@@ -181,11 +184,13 @@ function generateMap(seed) {
   for (let gy = 24; gy < WORLD_H; gy += 26) for (let gx = 24; gx < WORLD_W; gx += 26) {
     const p = { x: gx + (rng() - 0.5) * 20, y: gy + (rng() - 0.5) * 20 };
     if (!isLand(p, lands)) continue;
-    const t = terrain(p), chance = { mountain: 0.5, forest: 0.62, swamp: 0.3, coast: 0.08, plains: 0.025 }[t];
+    const t = terrain(p), chance = { mountain: 0.55, forest: 0.75, swamp: 0.3, coast: 0.08, plains: 0.12 }[t];
     if (rng() > chance) continue;
     if (busy.some((b) => distance(b, p) < 34)) continue;
-    const kind = t === "plains" ? "forest" : t; // 平地にもぽつんと木
-    const scale = kind === "mountain" ? 0.8 + WorldGen.ridge(p.x, p.y, seed) * 0.8 + rng() * 0.25 : 0.65 + rng() * 0.5;
+    // 岩場：山なみのすそ（尾根がやや高い平地と森）に小さな岩山を置く。地形は山と同じしるしで、小さく描く
+    const rocky = (t === "plains" || t === "forest") && WorldGen.ridge(p.x, p.y, seed) > 0.62;
+    const kind = rocky ? "mountain" : t === "plains" ? "forest" : t; // 平地にも木立
+    const scale = rocky ? 0.42 + rng() * 0.18 : kind === "mountain" ? 0.8 + WorldGen.ridge(p.x, p.y, seed) * 0.8 + rng() * 0.25 : 0.65 + rng() * 0.5;
     terrainMarks.push({ x: Math.round(p.x), y: Math.round(p.y), terrain: kind, scale: Math.round(scale * 100) / 100 });
   }
 

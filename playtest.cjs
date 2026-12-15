@@ -109,6 +109,8 @@ const assert = require('node:assert/strict');
           // 9か月目は研究・広げる・移転・工場をまとめて試すので、先に魂を売ってお金と素材をそろえる
           // 建設の研究（魔貨）を先にして、残りの魔貨で素材を買う（素材を先に買うと魔貨が足りなくなることがある）
           await sellAll();if(await ev('!document.getElementById("companyModal").hidden'))await click('#closeCompanyModal');
+          // ここは画面の操作（研究・広げる・移転・工場）を確かめる所。ボスのけがや討伐隊で魔貨が少ない月もあるので、足りなければ用意しておく
+          await ev('state.maka=Math.max(state.maka,demonTrainingCost()+260)');
           await click('[data-drawer="research"]');await click('[data-research="demon"]');await click('[data-drawer="research"]');
           await topUp(120);
           await click('[data-drawer="research"]');await click('[data-research="level"]');assert.equal(await ev('state.research.monsterTypes'),1);assert.equal(await ev('state.research.monsterLevel'),2);await click('[data-drawer="research"]');

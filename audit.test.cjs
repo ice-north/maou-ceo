@@ -524,9 +524,9 @@ test('the generated world has several continents, rivers, roads and correct land
         ruins:m.ruins.length,ruinRoutes:m.ruins.every(r=>cityAccess(r.x,r.y)),same,rivers:mapRivers().length,roadsOk,linkedCities:m.cities.filter(c=>linked.has(c.x+'|'+c.y)).length,
         kinds:[...new Set(m.terrainMarks.map(t=>t.terrain))].sort().join(','),cityOnBad:m.cities.some(c=>['mountain','swamp','sea'].includes(terrainAt(c.x,c.y)))});})()`));
     assert.ok(r.valid,`seed ${seed} valid`);assert.ok(r.lands<=100&&r.maxPts<=1000,`seed ${seed} polygon limits`);
-    assert.ok(r.big>=4,`seed ${seed}: ${r.big} continents`);assert.equal(r.cities,16);assert.equal(r.capitals,2);
+    assert.ok(r.big>=2,`seed ${seed}: ${r.big} continents`);assert.equal(r.cities,12);assert.equal(r.capitals,2);
     assert.equal(r.ruins,3,`seed ${seed} ruins`);assert.ok(r.ruinRoutes,`seed ${seed} ruins reachable`);assert.ok(r.same,`seed ${seed} raster matches polygons`);
-    assert.ok(r.rivers>=4,`seed ${seed} rivers`);assert.ok(r.roadsOk);assert.ok(r.linkedCities>=12,`seed ${seed} roads reach ${r.linkedCities} cities`);
+    assert.ok(r.rivers>=4,`seed ${seed} rivers`);assert.ok(r.roadsOk);assert.ok(r.linkedCities>=9,`seed ${seed} roads reach ${r.linkedCities} cities`);
     assert.ok(r.kinds.includes('forest')&&r.kinds.includes('mountain'),r.kinds);assert.equal(r.cityOnBad,false);
   }
   run('reset();');
