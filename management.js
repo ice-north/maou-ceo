@@ -662,7 +662,7 @@ function nextCompanyTask() {
   }
   if (state.soulValue && marketReady() && (!state.tutorial.traded || state.debt)) return {text:"魂を売ってお金にしよう",label:"魂を売る",action:"market"};
   const firstOpen = state.dungeons.find(d => d.operatingMonths > 0);
-  if (firstOpen && !state.tutorial.rooms) return {text:`${firstOpen.name}の中を作ってみよう。通路や部屋を掘って、冒険者の流れを作ろう`,label:"中を作る",action:"rooms",id:firstOpen.id};
+  if (firstOpen && !state.tutorial.rooms) return {text:`${firstOpen.name}の中を作ってみよう。床を掘って道と部屋を作り、冒険者の流れを作ろう`,label:"中を作る",action:"rooms",id:firstOpen.id};
   const goal = CompanyCore.goals(state), nextStore = state.dungeons.length + 1;
   const wantsStore = state.tutorial.operated && state.dungeons.length < goal.config.stores;
   if (wantsStore && state.material >= STORE_MATERIAL_GUIDE) return {text:`目標は${goal.config.stores}店舗。${nextStore}店舗目を建てよう`,label:"建設をはじめる",action:"build"};

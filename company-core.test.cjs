@@ -23,7 +23,7 @@ const sim=require('./dungeon-sim.js');
 test('mood: ちょうどいい needs happy survivors and not too many falls',()=>{assert.equal(sim.mood({satisfied:10,pinch:0,stressed:0,bored:0,defeated:4}).label,'ちょうどいい');assert.equal(sim.mood({satisfied:2,pinch:0,stressed:0,bored:0,defeated:10}).label,'こわすぎる');assert.equal(sim.mood({satisfied:2,pinch:0,stressed:8,bored:0,defeated:2}).label,'ストレスが多い');assert.equal(sim.mood({satisfied:2,pinch:0,stressed:0,bored:9,defeated:1}).cause,'bored');assert.equal(sim.mood({satisfied:0,pinch:0,stressed:0,bored:0,defeated:0}).score,0);for(let i=0;i<200;i++){const c={satisfied:i%7,pinch:i%5,stressed:i%3,bored:i%4,defeated:i%9};const m=sim.mood(c);assert.ok(m.score>=0&&m.score<=100);assert.equal(m.score>=70,m.label==='ちょうどいい');}});
 test('rank requires both power and followers and only rises',()=>{const s=base();add(s);s.lord.power=1000;core.updateRank(s);const followers=core.followers(s);assert.equal(s.lord.rank,core.rankFor(1000,followers));assert.ok(s.lord.rank<5);s.dungeons[0].garrison={'slime:lv1':300};core.updateRank(s);assert.equal(s.lord.rank,5);s.dungeons[0].garrison={};core.updateRank(s);assert.equal(s.lord.rank,5);});
 test('score breakdown sums correctly and cannot reward no visitors for safety',()=>{const s=base();add(s);s.cumulativeProfit=200;const rows=core.gradeBreakdown(s);assert.ok(rows.reduce((n,r)=>n+r.points,0)<=100);s.stats.visitors=0;assert.equal(core.gradeBreakdown(s).find(r=>r.label==='ボスの安全').points,0);});
-test('storage reads only the current format and rejects corrupt input without mutation',()=>{const s=base(),store=new Map(),api={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)};store.set('save',JSON.stringify({version:persistence.VERSION,state:s}));assert.ok(persistence.load(api,'save',core.valid));for(const v of [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]){store.set('save',JSON.stringify({version:v,state:s}));assert.equal(persistence.load(api,'save',core.valid),null);assert.equal(persistence.inspect(store.get('save'),core.valid),'old');}store.set('save','{bad');assert.equal(persistence.load(api,'save',core.valid),null);assert.equal(persistence.inspect('{bad',core.valid),'broken');assert.equal(s.maka,500);});
+test('storage reads only the current format and rejects corrupt input without mutation',()=>{const s=base(),store=new Map(),api={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)};store.set('save',JSON.stringify({version:persistence.VERSION,state:s}));assert.ok(persistence.load(api,'save',core.valid));for(const v of [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,22]){store.set('save',JSON.stringify({version:v,state:s}));assert.equal(persistence.load(api,'save',core.valid),null);assert.equal(persistence.inspect(store.get('save'),core.valid),'old');}store.set('save','{bad');assert.equal(persistence.load(api,'save',core.valid),null);assert.equal(persistence.inspect('{bad',core.valid),'broken');assert.equal(s.maka,500);});
 test('autosave ignores transient windows and maintains a prior-turn backup',()=>{const s=base(),store=new Map(),api={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)};assert.equal(persistence.save(api,'save',s,core.valid,false),true);s.adminOpen='people';assert.equal(persistence.save(api,'save',s,core.valid,false),false);s.turn=2;persistence.save(api,'save',s,core.valid,false);assert.equal(persistence.load(api,'save-backup',core.valid).turn,1);});
 test('roster validation rejects duplicate assignments',()=>{const s=base(),a=add(s),b=add(s,'b');b.managerId=a.bossId;assert.equal(core.valid(s),false);});
 test('relocating into smaller capacity returns overflow monsters',()=>{const s=base(),d=add(s);d.garrison={'slime:lv1':32};assert.ok(core.relocate(s,d.id,{x:200,y:200,terrain:'mountain',reachable:true,blocked:false}).ok);assert.equal(d.garrison['slime:lv1'],25);assert.equal(s.monsters['slime:lv1'],7);});
@@ -50,7 +50,7 @@ function simRun(d,extra={}){const a=core.roomArea(d);return sim.run({rooms:core.
 test('simulation is deterministic, counts every adventurer and never takes more treasure than stocked',()=>{const s=base(),d=add(s);const a=simRun(d),b=simRun(d);assert.deepEqual(a.counts,b.counts);assert.equal(Object.values(a.counts).reduce((n,v)=>n+v,0),200);assert.equal(a.adventurers.filter(x=>x.loot).length,a.treasureTaken);assert.ok(simRun(d,{chest:{...core.emptyChest(),coins:2}}).treasureTaken<=2);for(const x of a.adventurers){assert.equal(x.steps[0].cell,E);if(x.outcome==='defeated')assert.equal(x.back.length,0);else assert.ok(x.back.length===0?x.steps[x.steps.length-1].cell===E:x.back[x.back.length-1]===E);}assert.equal(simRun(d,{visitors:0}).adventurers.length,0);});
 test('stronger monsters defeat more, comfort lowers stress, and nothing to see bores',()=>{const s=base(),d=add(s);assert.ok(simRun(d,{monsterPower:80}).counts.defeated>simRun(d,{monsterPower:5}).counts.defeated);
   d.size=1;const snake=Array(core.GRID_CELLS).fill('');const order=[];for(let r=0;r<5;r++){const y=r*2;for(let k=0;k<12;k++)order.push(at(r%2?11-k:k,y));if(r<4)order.push(at(r%2?0:11,y+1));}order.forEach((c,i)=>{snake[c]=i?'path':'entrance';});snake[order.at(-1)]='boss';snake[order.at(-2)]='treasure';snake[order[30]]='lair';d.rooms=snake;assert.equal(core.roomStats(d).ok,true);assert.ok(core.roomStats(d).dark>40);
-  const hard=simRun(d,{monsterPower:8});const comfy=snake.map(v=>v==='path'?'room':v);order.forEach((c,i)=>{if(i%4===2&&comfy[c]==='room')comfy[c]='torch';});d.rooms=comfy;d.entranceWide=true;const easy=simRun(d,{monsterPower:8});assert.ok(hard.counts.stressed>easy.counts.stressed,`${hard.counts.stressed} vs ${easy.counts.stressed}`);assert.ok(hard.avgStress>easy.avgStress);
+  const hard=simRun(d,{monsterPower:8});const comfy=[...snake];order.forEach((c,i)=>{if(i%4===2&&comfy[c]==='path')comfy[c]='torch';});d.rooms=comfy;d.entranceWide=true;const easy=simRun(d,{monsterPower:8});assert.ok(hard.counts.stressed>easy.counts.stressed,`${hard.counts.stressed} vs ${easy.counts.stressed}`);assert.ok(hard.avgStress>easy.avgStress);
   const tiny={size:1,entranceWide:true,rooms:(()=>{const g=Array(core.GRID_CELLS).fill('');g[0]='entrance';g[1]='boss';g[at(0,1)]='treasure';return g;})()};const bored=simRun(tiny,{monsterPower:0,bossPower:0,chest:core.emptyChest()});assert.ok(bored.counts.bored>bored.counts.satisfied);});
 test('walk samples keep the outcome mix, validate, and turn into a patrol timeline',()=>{const s=base(),d=add(s);const r=simRun(d,{monsterPower:30});const w=sim.sample(r);assert.ok(w.length<=8);assert.equal(sim.validWalk(w),true);for(const k of sim.OUTCOMES)if(r.counts[k])assert.ok(w.some(x=>x.outcome===k),k);assert.equal(sim.validWalk([{...w[0],outcome:'x'}]),false);assert.equal(sim.validWalk([{...w[0],steps:[[2500,'walk',1,1]]}]),false);assert.equal(sim.validWalk(Array(9).fill(w[0])),false);
   const p=patrol.plan({rooms:core.roomsOf(d),roomCols:core.GRID_W,roomRows:core.GRID_H,roomWidth:core.GRID_W,walk:w,garrison:{'slime:lv1':8},monsterTotal:8,monsterLoss:3,bossName:'B',bossLevel:2,actual:{visitors:200}});assert.equal(p.adventurers.length,w.length);assert.equal(p.counts.defeated,w.filter(x=>x.outcome==='defeated').length);assert.equal(p.adventurers.filter(a=>a.visits.some(v=>v.event==='fall')).length,p.counts.defeated);assert.ok(p.adventurers.filter(a=>a.fate==='escaped').every(a=>a.visits[a.visits.length-1].room===p.map.entrance));assert.equal(p.adventurers.filter(a=>a.loot).length,p.counts.looters);assert.ok(p.adventurers.filter(a=>a.loot).every(a=>a.visits.some(v=>v.event==='loot')));const kills=p.adventurers.flatMap(a=>a.visits.flatMap(v=>v.kills||[]));assert.equal(new Set(kills).size,kills.length);assert.equal(kills.length,p.counts.monstersFallen);});
@@ -60,7 +60,7 @@ test('validation requires every canonical field',()=>{const s=base();add(s);asse
 test('room placement: entrance on the edge, area limited, one boss, many chests, traps cost once',()=>{const s=base(),d=add(s);d.rooms=core.defaultRooms();licensedClerk(s);
   assert.equal(core.placeRoom(s,d.id,E,'path').ok,false,'the entrance cannot be erased');
   assert.equal(core.placeRoom(s,d.id,core.GRID_CELLS,'path').ok,false,'outside the paper');assert.equal(core.placeRoom(s,d.id,-1,'path').ok,false);assert.ok(core.placeRoom(s,d.id,at(19,19),'path').ok,'the whole small paper can be dug');core.placeRoom(s,d.id,at(19,19),'');assert.equal(core.placeRoom(s,d.id,at(20,0),'path').ok,false,'a small dungeon ends at 20 cells');
-  const oldBoss=core.roomStats(d).boss;assert.ok(core.placeRoom(s,d.id,at(14,10),'boss').ok);assert.equal(d.rooms.filter(v=>v==='boss').length,1);assert.equal(d.rooms[oldBoss],'room');assert.ok(core.placeRoom(s,d.id,at(13,8),'treasure').ok);assert.equal(d.rooms.filter(v=>v==='treasure').length,3,'chests are not limited to one');assert.equal(core.roomStats(d).chests,3);
+  const oldBoss=core.roomStats(d).boss;assert.ok(core.placeRoom(s,d.id,at(14,10),'boss').ok);assert.equal(d.rooms.filter(v=>v==='boss').length,1);assert.equal(d.rooms[oldBoss],'path');assert.ok(core.placeRoom(s,d.id,at(13,8),'treasure').ok);assert.equal(d.rooms.filter(v=>v==='treasure').length,3,'chests are not limited to one');assert.equal(core.roomStats(d).chests,3);
   const m=s.material;assert.ok(core.placeRoom(s,d.id,at(1,9),'trap').ok);assert.equal(s.material,m-5);assert.equal(core.placeRoom(s,d.id,at(1,9),'trap').changed,false);assert.equal(s.material,m-5);
   s.material=2;assert.equal(core.placeRoom(s,d.id,at(18,0),'trap').ok,false);assert.equal(d.rooms[at(18,0)],'');
   s.settlement={month:1};assert.equal(core.placeRoom(s,d.id,at(18,0),'path').ok,false);assert.equal(core.resetRooms(s,d.id).ok,false);s.settlement=null;
@@ -69,9 +69,9 @@ test('room placement: entrance on the edge, area limited, one boss, many chests,
 });
 test('room comfort: torches light three steps, rooms ease stress, broken paths close',()=>{const s=base(),d=add(s);d.rooms=core.defaultRooms();const before=core.roomComfort(d);assert.equal(before.lit[at(9,5)],false);assert.equal(before.lit[E+1],true,'the entrance lets light in');
   d.rooms[at(9,6)]='torch';const lit=core.roomComfort(d);assert.equal(lit.lit[at(9,5)],true);assert.ok(lit.stress[at(9,5)]<before.stress[at(9,5)]);assert.equal(lit.lit[at(7,5)],true);assert.equal(lit.lit[at(6,5)],false,'light reaches only three steps');assert.ok(core.roomStats(d).dark<core.roomStats({...d,rooms:core.defaultRooms()}).dark);
-  d.rooms=core.defaultRooms();d.rooms[at(9,5)]='room';assert.ok(core.roomComfort(d).stress[at(9,5)]<before.stress[at(9,5)]);
+  d.rooms=core.defaultRooms();d.rooms[at(9,4)]='path';d.rooms[at(10,4)]='path';assert.ok(core.roomComfort(d).stress[at(9,5)]<before.stress[at(9,5)]);
   d.rooms=core.defaultRooms();d.rooms[at(9,5)]='';assert.equal(core.roomStats(d).ok,true,'the lower bypass still reaches the boss');d.rooms[at(9,13)]='';assert.equal(core.roomStats(d).ok,false);assert.ok(core.roomStats(d).problem.includes('ボス'));
-  const m=s.material;d.rooms=core.defaultRooms();assert.ok(core.placeRoom(s,d.id,at(9,6),'room').ok);assert.equal(s.material,m-1);assert.ok(core.placeRoom(s,d.id,at(9,7),'torch').ok);assert.equal(s.material,m-3);assert.ok(core.placeRoom(s,d.id,at(9,8),'path').ok);assert.equal(s.material,m-3);});
+  const m=s.material;d.rooms=core.defaultRooms();assert.ok(core.placeRoom(s,d.id,at(9,6),'path').ok);assert.equal(s.material,m,'digging floor is free');assert.ok(core.placeRoom(s,d.id,at(9,7),'torch').ok);assert.equal(s.material,m-2);assert.ok(core.placeRoom(s,d.id,at(9,8),'path').ok);assert.equal(s.material,m-2);});
 test('crowd flow counts everyone at the entrance, lit rooms let adventurers rest, and no entrance means no visitors',()=>{const s=base(),d=add(s);const r=simRun(d);const f=sim.flow(r);assert.equal(f.pass[E],200);assert.equal(f.ends.length,200);assert.equal(f.max,200);assert.ok(f.pass.every(v=>v<=200));assert.equal(f.pass[at(30,30)],0);const c=core.roomComfort(d);assert.ok(c.stress[at(9,16)]<0,'a lit room cell eases stress');assert.ok(c.stress[at(9,5)]>0,'a dark narrow path adds stress');const none=core.defaultRooms();none[E]='path';assert.equal(sim.run({rooms:none,cols:50,rows:50,comfort:core.roomComfort({rooms:none,entranceWide:true}),visitors:50,level:4,monsterPower:10,bossPower:1,chest:{...core.emptyChest(),coins:5},items:core.chestItems,seed:'x'}).visitors,0);});
 test('room validation rejects corrupt layouts',()=>{const s=base(),d=add(s);for(const bad of [[],Array(25).fill(''),Array(108).fill(''),(()=>{const g=core.defaultRooms();g[at(16,10)]='boss';return g;})(),(()=>{const g=core.defaultRooms();g[0]='entrance';return g;})(),(()=>{const g=core.defaultRooms();g[at(16,10)]='<x>';return g;})(),(()=>{const g=core.defaultRooms();g[at(16,10)]='wide';return g;})(),'abc']){d.rooms=bad;assert.equal(core.valid(s),false);}d.rooms=core.defaultRooms();assert.equal(core.valid(s),true);d.rooms=core.emptyRooms();assert.equal(core.valid(s),true,'a new dungeon starts as black paper');assert.equal(core.roomStats(d).ok,false);assert.ok(core.roomStats(d).problem.includes('入口'));});
 test('dungeon sizes: small 20, medium 35, large 50; bigger costs more and holds more',()=>{assert.deepEqual([1,2,3].map(n=>core.roomArea({size:n}).cols),[20,35,50]);assert.deepEqual(core.roomArea({size:2}),{cols:35,rows:35});assert.equal(core.GRID_CELLS,2500);for(const t of ['forest','plains','mountain'])assert.ok(core.constructionCost(t,1)<core.constructionCost(t,2)&&core.constructionCost(t,2)<core.constructionCost(t,3),t);assert.ok(core.capacity({size:1,terrain:'forest'})<core.capacity({size:3,terrain:'forest'}));assert.equal(core.onEdge(at(19,10),20,20),true);assert.equal(core.onEdge(at(10,0),20,20),true);assert.equal(core.onEdge(at(3,3),20,20),false);assert.equal(core.onEdge(at(19,10),35,35),false);const s=base(),d=add(s);assert.equal(core.valid(s),true);d.size=4;assert.equal(core.valid(s),false);d.size=1;d.rooms[at(25,0)]='path';assert.equal(core.valid(s),false,'nothing may be dug outside the area');d.rooms[at(25,0)]='';});
@@ -91,8 +91,8 @@ test('layout rating: bypasses, chests and light raise it; long corridors and hug
   const bright=core.defaultRooms();for(const c of [at(9,6),at(9,12),at(4,13),at(14,6)])bright[c]='torch';assert.ok(core.roomRating({...d,rooms:bright}).score>r.score,'light rates higher');
   // 2x2 corridors and corridors along a room wall are not bypasses
   const blob=core.defaultRooms();blob[at(1,10)]='path';blob[at(2,10)]='path';assert.equal(core.roomRating({...d,rooms:blob}).loops,1);
-  const long=Array(core.GRID_CELLS).fill('');long[at(0,0)]='entrance';for(let x=1;x<19;x++)long[at(x,0)]='path';for(let y=1;y<12;y++)long[at(18,y)]='path';long[at(18,12)]='boss';long[at(17,12)]='treasure';const lr=core.roomRating({...d,rooms:long});assert.ok(lr.longest>12);assert.ok(lr.tips.some(t=>t.includes('長すぎる通路')));assert.ok(lr.stars<=2);
-  const hall=Array(core.GRID_CELLS).fill('');hall[at(0,0)]='entrance';for(let y=0;y<18;y++)for(let x=1;x<19;x++)hall[at(x,y)]='room';hall[at(18,17)]='boss';hall[at(1,17)]='treasure';const hr=core.roomRating({...d,rooms:hall});assert.ok(hr.biggest>64);assert.ok(hr.tips.some(t=>t.includes('広すぎる部屋')));
+  const long=Array(core.GRID_CELLS).fill('');long[at(0,0)]='entrance';for(let x=1;x<19;x++)long[at(x,0)]='path';for(let y=1;y<12;y++)long[at(18,y)]='path';long[at(18,12)]='boss';long[at(17,12)]='treasure';const lr=core.roomRating({...d,rooms:long});assert.ok(lr.longest>12);assert.ok(lr.tips.some(t=>t.includes('長すぎる細い道')));assert.ok(lr.stars<=2);
+  const hall=Array(core.GRID_CELLS).fill('');hall[at(0,0)]='entrance';for(let y=0;y<18;y++)for(let x=1;x<19;x++)hall[at(x,y)]='path';hall[at(18,17)]='boss';hall[at(1,17)]='treasure';const hr=core.roomRating({...d,rooms:hall});assert.ok(hr.biggest>64);assert.ok(hr.tips.some(t=>t.includes('広すぎる部屋')));
   assert.equal(core.roomRating({...d,rooms:core.emptyRooms()}).visitorFactor,1);});
 test('black paper start: reset fills everything in, the template costs materials',()=>{const s=base(),d=add(s);assert.ok(core.resetRooms(s,d.id).ok);assert.equal(d.rooms.some(Boolean),false);assert.equal(core.roomStats(d).ok,false);
   assert.ok(core.placeRoom(s,d.id,at(0,5),'entrance').ok,'the first entrance can go on any edge');assert.equal(core.entranceOf(d.rooms),at(0,5));
@@ -120,7 +120,7 @@ test('cave has hard rocks, a ruin can only change its interior, a tower is luxur
   const t=add(s,'t');t.kind='tower';t.rocks=[1];assert.equal(core.valid(s),false,'tower has no rocks');t.rocks=[];assert.ok(core.valid(s));
   assert.equal(core.roomComfort(t).joyFactor,core.LUXURY_JOY);assert.equal(core.roomComfort(d).joyFactor,1);
   const u=add(s,'u');u.kind='ruin';u.ruinId='ruin-1';u.rooms=core.ruinRooms();core.derive(s);assert.ok(core.valid(s));s.material=100;
-  const empty=u.rooms.findIndex((v,i)=>v===''&&i%50<20&&Math.floor(i/50)<20),floor=u.rooms.indexOf('room');
+  const empty=u.rooms.findIndex((v,i)=>v===''&&i%50<20&&Math.floor(i/50)<20),floor=u.rooms.indexOf('path');
   assert.equal(core.placeRoom(s,'u',empty,'path').ok,false,'no new digging');assert.equal(core.placeRoom(s,'u',floor,'').ok,false,'no filling');
   assert.ok(core.placeRoom(s,'u',floor,'torch').ok,'interior can change');assert.equal(core.resetRooms(s,'u').ok,false);assert.equal(core.templateRooms(s,'u').ok,false);
   assert.equal(core.expansionQuote(u,2,3),null);
@@ -182,7 +182,7 @@ test('a pitfall sends the adventurer back to the entrance, and spotted pits are 
   for(const a of fell){const i=a.steps.findIndex(st=>st.event==='pit');assert.equal(a.steps[i+1].cell,E);assert.ok(a.steps[i+1].stress>a.steps[i-1].stress);}
   assert.ok(ev(r,'spot:pit').length>0);assert.ok(r.adventurers.every(a=>a.steps.filter(st=>st.event==='pit').length<=1),'nobody falls into the same pit twice');});
 test('guards watch the cells around them, and monsters tire after losing',()=>{
-  const s=base(),d=add(s);d.rooms[at(6,10)]='room';d.rooms[at(9,5)]='guard';const r=simRun(d,{visitors:200,seed:'g'});
+  const s=base(),d=add(s);d.rooms[at(6,10)]='path';d.rooms[at(9,5)]='guard';const r=simRun(d,{visitors:200,seed:'g'});
   const fights=r.adventurers.flatMap(a=>a.steps).filter(st=>st.opponent==='guard');assert.ok(fights.length>0);
   const rough=sim.run({...((a)=>({rooms:core.roomsOf(d),cols:a.cols,rows:a.rows}))(core.roomArea(d)),comfort:core.roomComfort(d),visitors:200,level:4,monsterPower:20,bossPower:2,chest:{...core.emptyChest(),coins:30},items:core.chestItems,seed:'g2'});
   const early=rough.adventurers.slice(0,40).flatMap(a=>a.steps).filter(st=>st.opponent==='guard'&&st.damage).map(st=>st.damage),late=rough.adventurers.slice(-40).flatMap(a=>a.steps).filter(st=>st.opponent==='guard'&&st.damage).map(st=>st.damage);
@@ -193,11 +193,11 @@ test('explorers spot traps more often than others, and walks with new events sta
   const rate=t=>ev(r,'spot:trap').filter(a=>a.type===t).length/Math.max(1,r.adventurers.filter(a=>a.type===t).length);assert.ok(rate('explorer')>rate('treasure'));
   assert.equal(sim.validWalk(sim.sample(r)),true);for(const e of ['secret','locked','key','door','pit','spot:pit','spot:trap','spot:mimic','win:guard','fall:guard','fall:pit'])assert.ok(sim.EVENTS.includes(e),e);});
 test('comfort: wide corridors, cramped rooms, noise near monsters, and calm near springs and decorations',()=>{
-  const s=base(),d=add(s),c0=core.roomComfort(d);assert.equal(c0.factors.wide,0);assert.equal(c0.easy[at(10,5)],false);
+  const s=base(),d=add(s),c0=core.roomComfort(d);assert.ok(c0.factors.wide>0,'rooms are wide floor');assert.equal(c0.easy[at(10,5)],false);
   for(let x=6;x<=13;x++)d.rooms[at(x,4)]='path';const c1=core.roomComfort(d);
-  assert.ok(c1.stress[at(10,5)]<c0.stress[at(10,5)],'a 2-wide corridor is easier to walk');assert.equal(c1.easy[at(10,5)],true);assert.ok(c1.factors.wide>=16);
-  d.rooms[at(2,10)]='room';assert.ok(core.roomComfort(d).factors.cramped>c1.factors.cramped,'a 1-cell room is cramped');d.rooms[at(2,10)]='';
-  const noisy=core.roomComfort(d).stress[at(6,9)];d.rooms[at(6,10)]='room';assert.ok(core.roomComfort(d).stress[at(6,9)]<noisy,'cells near a monster lair are noisy');
+  assert.ok(c1.stress[at(10,5)]<c0.stress[at(10,5)],'a 2-wide corridor is easier to walk');assert.equal(c1.easy[at(10,5)],true);assert.ok(c1.factors.wide>=c0.factors.wide+16);
+  d.rooms[at(2,10)]='torch';assert.ok(core.roomComfort(d).factors.cramped>c1.factors.cramped,'a torch in a 1-cell nook is cramped');d.rooms[at(2,10)]='';
+  const noisy=core.roomComfort(d).stress[at(6,9)];d.rooms[at(6,10)]='path';assert.ok(core.roomComfort(d).stress[at(6,9)]<noisy,'cells near a monster lair are noisy');
   const quiet=core.roomComfort(d).stress[at(9,16)];d.rooms[at(10,16)]='decor';assert.ok(core.roomComfort(d).stress[at(9,16)]<quiet,'a decoration calms the cells around it');
   d.rooms[at(10,16)]='spring';assert.ok(core.roomComfort(d).stress[at(9,16)]<quiet,'water calms the cells around it');});
 test('wide corridors make traps easier to spot, and benches, decorations and signs work',()=>{
@@ -215,8 +215,8 @@ test('blind corners bring surprise attacks, and wide corridors let adventurers s
   assert.ok(hit.every(a=>a.steps.filter(st=>st.opponent==='surprise').every(st=>c.blind[st.cell])),'surprise attacks happen only at blind spots');
   assert.ok(sim.EVENTS.includes('win:surprise')&&sim.EVENTS.includes('fall:surprise'));assert.equal(sim.validWalk(sim.sample(r)),true);
   const meet=dd=>{const rr=simRun(dd,{visitors:400,seed:'g'});return rr.adventurers.filter(a=>a.steps.some(st=>st.opponent==='guard'||st.opponent==='surprise')).length;};
-  const narrow=add(base());narrow.rooms[at(6,10)]='room';narrow.rooms[at(9,3)]='guard';narrow.rooms[at(9,4)]='room';
-  const wide=add(base());wide.rooms[at(6,10)]='room';wide.rooms[at(9,3)]='guard';wide.rooms[at(9,4)]='room';for(let x=6;x<=13;x++)if(x!==9)wide.rooms[at(x,4)]='path';for(let x=6;x<=13;x++)wide.rooms[at(x,6)]=wide.rooms[at(x,6)]||'path';
+  const narrow=add(base());narrow.rooms[at(6,10)]='path';narrow.rooms[at(9,3)]='guard';narrow.rooms[at(9,4)]='path';
+  const wide=add(base());wide.rooms[at(6,10)]='path';wide.rooms[at(9,3)]='guard';wide.rooms[at(9,4)]='path';for(let x=6;x<=13;x++)if(x!==9)wide.rooms[at(x,4)]='path';for(let x=6;x<=13;x++)wide.rooms[at(x,6)]=wide.rooms[at(x,6)]||'path';
   assert.ok(meet(wide)<meet(narrow),'guards are met less in wide, open corridors');});
 test('a hard dungeon draws stronger adventurers but fewer of them',()=>{
   const easy=add(base()),hard=add(base());for(const p of [[9,5],[5,13],[3,9],[11,13]])hard.rooms[at(...p)]='trap';hard.rooms[at(13,12)]='guard';hard.rooms[at(10,14)]='pit';
@@ -256,10 +256,10 @@ test('a monster tunnel is a wall to adventurers but lets far-apart monsters help
   const near=sim.teamLinks({rooms:bd.rooms,cols:20,rows:20});const boss=bd.rooms.indexOf('boss');assert.ok(near.some(([a,b])=>[a,b].includes(boss)),'a guard joined by a tunnel defends the boss');
   const rb=simRun(bd,{visitors:300,seed:'bd'});const bossFights=rb.adventurers.filter(a=>a.steps.some(st=>st.opponent==='boss'));assert.ok(bossFights.length>0);
   for(const a of bossFights){const i=a.steps.findIndex(st=>st.opponent==='boss');assert.equal(a.steps[i-1].event,'call');}});
-test('parts unlock step by step: a new company starts with entrance, path, room, chest and boss only',()=>{
+test('parts unlock step by step: a new company starts with entrance, floor, chest and boss only',()=>{
   const s=base();s.unlocks={start:1};const d=add(s);
-  assert.deepEqual(core.PART_STEPS[0].parts.sort(),['boss','entrance','path','room','treasure']);
-  for(const p of ['entrance','path','room','treasure','boss',''])assert.ok(core.partUnlocked(s,p),p);
+  assert.deepEqual(core.PART_STEPS[0].parts.sort(),['boss','entrance','path','treasure']);
+  for(const p of ['entrance','path','treasure','boss',''])assert.ok(core.partUnlocked(s,p),p);
   for(const p of ['torch','lair','guard','spring','trap','tunnel'])assert.equal(core.partUnlocked(s,p),false,p);
   const free=d.rooms.findIndex((v,i)=>!v&&i%50<20&&Math.floor(i/50)<20&&!d.rocks.includes(i));
   const before=[...d.rooms],mat=s.material;
@@ -394,14 +394,14 @@ test('monthly theme: derived from seed and month, plain at first, and it shifts 
   const seen=new Set();for(let t=3;t<40;t++){s.turn=t;const th=core.monthTheme(s);seen.add(th.id);assert.deepEqual(core.monthTheme(s),th);if(th.mix)assert.ok(Math.abs(Object.values(th.mix).reduce((a,b)=>a+b,0)-1)<1e-9);}
   assert.ok(['treasure','fighter','explorer'].every(id=>seen.has(id)));
   const d=add(s);const count=(r,t)=>r.adventurers.filter(a=>a.type===t).length;
-  const plain=simRun(d),fest=simRun(d,{mix:core.MONTH_THEMES.explorer.mix});assert.ok(count(fest,'explorer')>count(plain,'explorer')+20);
+  const plain=simRun(d,{visitors:600}),fest=simRun(d,{visitors:600,mix:core.MONTH_THEMES.explorer.mix});assert.ok(count(fest,'explorer')>count(plain,'explorer')+40);
 });
 test('store roles follow the difficulty, and a happy easy store sends grown adventurers to the hunting ground',()=>{
   const s=base(),easy=add(s,'e'),hunt=add(s,'h');assert.equal(core.storeRole(easy).id,core.roomDanger(easy).score<35?'easy':core.roomDanger(easy).score>=55?'hunt':'usual');
   // 狩り場：ワナと巣と見張りをたくさん置いて、むずかしさを上げる
   const g=hunt.rooms;let n=0;for(let i=0;i<g.length&&n<12;i++)if(g[i]==='path'){g[i]=n%3===0?'trap':n%3===1?'lair':'guard';n++;}
   assert.ok(core.roomDanger(hunt).score>=55,'hunting ground is hard');assert.equal(core.storeRole(hunt).id,'hunt');
-  easy.rooms=core.simpleRooms();easy.rooms[easy.rooms.indexOf('room')]='torch';assert.equal(core.storeRole(easy).id==='hunt',false);
+  easy.rooms=core.simpleRooms();easy.rooms[easy.rooms.indexOf('path')]='torch';assert.equal(core.storeRole(easy).id==='hunt',false);
   const easyRole=core.storeRole(easy).id;easy.last={...easy.last,visitors:10,satisfaction:80};
   assert.deepEqual(core.roleSynergy(s),easyRole==='easy'?['h']:[]);easy.last.satisfaction=40;assert.deepEqual(core.roleSynergy(s),[]);
 });
@@ -445,5 +445,24 @@ test('employees have five stats, and licenses held by the general affairs office
   const bad3=JSON.parse(JSON.stringify(s));delete bad3.people[0].examTurn;assert.equal(core.valid(bad3),false);
   const bad4=JSON.parse(JSON.stringify(s));bad4.general=[bad4.people[0].id,bad4.people[0].id];assert.equal(core.valid(bad4),false);
   const bad5=JSON.parse(JSON.stringify(s));delete bad5.general;assert.equal(core.valid(bad5),false);
+});
+test('one floor part: 2-wide floor is a room, 1-wide floor is a narrow path, and old room cells are invalid',()=>{
+  assert.equal(core.roomParts.room,undefined);const s=base(),d=add(s);d.rooms=core.defaultRooms();assert.equal(d.rooms.includes('room'),false);
+  const c=core.roomComfort(d);assert.equal(c.easy[at(5,9)],true,'the 4x4 room is wide floor');assert.equal(c.easy[at(2,9)],false,'the corridor is narrow');assert.ok(c.stress[at(5,9)]<c.stress[at(2,9)]);
+  assert.ok(core.roomStats(d).rooms>=3,'wide floor blobs count as rooms');
+  const bad=core.defaultRooms();bad[at(5,9)]='room';d.rooms=bad;assert.equal(core.valid(s),false);
+});
+test('lair monsters roam: adventurers meet them away from the lair, and each post shows its share of the monsters',()=>{
+  const s=base(),d=add(s);d.rooms=core.defaultRooms();const lair=d.rooms.indexOf('lair');
+  const r=simRun(d,{visitors:300,seed:'roam'}),fights=r.adventurers.flatMap(a=>a.steps).filter(st=>st.opponent==='lair'||(st.event==='hunt'));
+  assert.ok(fights.some(st=>st.cell!==lair),'monsters from the lair are met on the floor around it');assert.ok(fights.some(st=>st.cell===lair));
+  const zone=new Set();{const q=[lair],dd=new Map([[lair,0]]);for(let k=0;k<q.length;k++){const i=q[k];if(dd.get(i)>=sim.ROAM_RANGE)continue;for(const n of [i-1,i+1,i-50,i+50])if(d.rooms[n]&&!dd.has(n)){dd.set(n,dd.get(i)+1);q.push(n);}}dd.forEach((_,c)=>zone.add(c));}
+  assert.ok(r.adventurers.flatMap(a=>a.steps).filter(st=>st.opponent==='lair').every(st=>zone.has(st.cell)),'they stay near their lair');
+  d.garrison={'slime:lv1':5,'bat:lv1':2};d.rooms[at(13,5)]='guard';const pm=core.postMonsters(d);assert.deepEqual(Object.values(pm).sort(),[3,4]);assert.equal(Object.values(pm).reduce((a,b)=>a+b,0),7);assert.equal(pm[Math.min(lair,at(13,5))],4,'the extra monster goes to the first post');
+  const w=sim.sample(simRun(d,{visitors:200,seed:'roam2'}));const p=patrol.plan({rooms:d.rooms,roomCols:20,roomRows:20,roomWidth:core.GRID_W,walk:w,garrison:d.garrison,monsterTotal:7,monsterLoss:2,bossName:'B',bossLevel:2,actual:{visitors:200}});
+  assert.deepEqual(p.posts.map(x=>x.count).sort(),[3,4]);
+  for(const m of p.monsters){assert.ok(m.route.length>=2);for(let k=1;k<m.route.length;k++)assert.ok(m.route[k].t>=m.route[k-1].t);}
+  assert.ok(p.monsters.some(m=>new Set(m.route.map(k=>k.room)).size>1),'monsters walk around');
+  for(const a of p.adventurers)for(const v of a.visits)if(['win','fall'].includes(v.event)&&/^m\d+$/.test(v.opponent||'')){const m=p.monsters.find(x=>x.id===v.opponent),at2=patrol.monsterAt(m,(v.arrive+v.leave)/2);if(at2.a===at2.b)assert.equal(at2.a,v.room,'the monster stands where it fights');}
 });
 console.log(JSON.stringify({passed:completed.length,checks:completed},null,2));

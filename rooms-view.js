@@ -1,12 +1,11 @@
 "use strict";
 
-// ダンジョンの中を作る画面。方眼紙（小20・中35・大50マス四方）に入口・通路・部屋を掘り、たいまつ・魔物の巣・ワナ・ボス・宝箱を置く。
-// 方眼紙は canvas に描く（最大2500マス）。通路・部屋・けすはドラッグでまとめて塗れる（指でもマウスでも）。
+// ダンジョンの中を作る画面。方眼紙（小20・中35・大50マス四方）に入口と床（細い通路・広げた部屋）を掘り、たいまつ・魔物の巣・ワナ・ボス・宝箱を置く。
+// 方眼紙は canvas に描く（最大2500マス）。床・抜け道・けすはドラッグでまとめて塗れる（指でもマウスでも）。
 // 拡大・縮小と「うごかす」で広い方眼紙を見て回れる。「人の流れ」で、冒険者がよく通る所と引き返した所が見える。
 // 判定と居心地は CompanyCore.roomStats / roomComfort / placeRoom（DOMなし）、冒険者の動きは DungeonSim。ここは表示と操作だけ。
 const ROOM_TOOLS = [
   { id: "path", icon: "path" },
-  { id: "room", icon: "wide" },
   { id: "entrance", icon: "door" },
   { id: "torch", icon: "torch" },
   { id: "lair", icon: "monster" },
@@ -26,10 +25,10 @@ const ROOM_TOOLS = [
   { id: "", icon: "eraser", name: "けす", hint: "マスを岩にもどす" },
   { id: "move", icon: "move", name: "うごかす", hint: "方眼紙を動かして見る（掘らない）" },
 ];
-const PAINT_TOOLS = ["path", "room", "tunnel", ""];
+const PAINT_TOOLS = ["path", "tunnel", ""];
 // パーツの欄は、使いみちごとにまとめて、絵で見せる
 const TOOL_GROUPS = [
-  { name: "掘る", tools: ["path", "room", "entrance", "", "move"] },
+  { name: "掘る", tools: ["path", "entrance", "", "move"] },
   { name: "置く", tools: ["treasure", "boss", "torch"] },
   { name: "魔物", tools: ["lair", "guard", "tunnel"] },
   { name: "いごこち", tools: ["spring", "bench", "decor", "sign"] },
@@ -38,13 +37,12 @@ const TOOL_GROUPS = [
 const TOOL_ART = { entrance: "room_entrance", torch: "room_torch", lair: "room_lair", guard: "room_guard", tunnel: "room_tunnel", trap: "room_trap", pit: "room_pit", spring: "room_spring", secret: "room_secret", key: "room_key", door: "room_door", bench: "room_bench", decor: "room_decor", sign: "room_sign", boss: "room_boss", treasure: "room_chest" };
 function toolArtHTML(tool, kind) {
   const floor = `art/room_floor_${kind}.png`, wall = `art/room_wall_${kind}.png`;
-  if (tool.id === "path") return `<span class="partArt dig" style="background-image:url(${floor}),url(${wall});background-size:34% 100%,cover"></span>`;
-  if (tool.id === "room") return `<span class="partArt dig" style="background-image:url(${floor}),url(${wall});background-size:76% 76%,cover"></span>`;
+  if (tool.id === "path") return `<span class="partArt dig" style="background-image:url(${floor}),url(${floor}),url(${wall});background-size:34% 100%,76% 50%,cover;background-position:30% 0,100% 100%,0 0"></span>`;
   if (tool.id === "" || tool.id === "move") return `<span class="partArt icon">${uiIcon(tool.icon)}</span>`;
   return `<span class="partArt" style="background-image:url(art/${TOOL_ART[tool.id]}.png),url(${floor})"></span>`;
 }
 const ROOM_ZOOMS = [6, 10, 16, 24];
-const ROOM_COLORS = { path: "#6a5a46", room: "#8a7656", torch: "#8a7656", lair: "#3d4a6c", trap: "#7a3d33", boss: "#5b3374", treasure: "#8a6d22", entrance: "#2f7a5a", spring: "#2f6f8a", secret: "#5a4c3c", pit: "#1c1414", key: "#8a7656", door: "#6b4a2a", guard: "#3d4a6c", bench: "#8a7656", decor: "#8a7656", sign: "#6a5a46", tunnel: "#3a2550" };
+const ROOM_COLORS = { path: "#6a5a46", torch: "#8a7656", lair: "#3d4a6c", trap: "#7a3d33", boss: "#5b3374", treasure: "#8a6d22", entrance: "#2f7a5a", spring: "#2f6f8a", secret: "#5a4c3c", pit: "#1c1414", key: "#8a7656", door: "#6b4a2a", guard: "#3d4a6c", bench: "#8a7656", decor: "#8a7656", sign: "#6a5a46", tunnel: "#3a2550" };
 const FLOW_COLORS = { satisfied: "#38b071", pinch: "#e09a2e", stressed: "#b070f0", bored: "#a8b2c4", defeated: "#e8503c" };
 let roomsEditor = null, roomsPaint = null;
 
@@ -100,7 +98,7 @@ function roomsComfortHTML(d, stats) {
   const f = CompanyCore.roomComfort(d).factors;
   const rows = [
     [f.thin ? f.wide / f.thin >= 0.3 : false, "広い通路（2マス幅）", f.thin ? `${f.wide}/${f.thin}マス` : "―", "通路を2マス幅にすると歩きやすく、ワナや魔物もよけやすい"],
-    [!f.cramped, "せまい部屋", `${f.cramped}マス`, "部屋は2×2より広くすると、きゅうくつでない"],
+    [!f.cramped, "せまい所", `${f.cramped}マス`, "たいまつや宝箱のまわりを2×2より広く掘ると、きゅうくつでない"],
     [f.corners <= 4, "死角（細道のまがり角）", `${f.corners}マス`, "見通しが悪く、物かげから魔物が不意打ちしてくる。広い通路やまっすぐな道は見通しがよい"],
     [stats.dark <= stats.cells * 0.3, "くらいマス", `${stats.dark}マス`, "たいまつで明るく"],
     [f.noisy <= 6, "うるさい所（魔物の近く）", `${f.noisy}マス`, "魔物の巣や見張りのまわり2マスは落ちつかない"],
@@ -585,7 +583,9 @@ function drawRoomsCanvas() {
     if (!part || i % N >= area.cols || Math.floor(i / N) >= area.rows) continue;
     const x = (i % N) * z, y = Math.floor(i / N) * z;
     ctx.fillStyle = art.floor && part !== "secret" ? art.floor : part === "secret" && art.wall ? art.wall : ROOM_COLORS[part]; ctx.fillRect(x, y, z, z);
-    if (part === "path" || part === "sign") {
+    // 1マス幅の床（2×2に広がっていない）は細い通路に見せる。広がった床は部屋
+    const narrow = (part === "path" || part === "sign") && !comfort.easy[i];
+    if (narrow) {
       // 通路は細く見せる（となりに床がない側を壁でふさぐ）
       const col = i % N; ctx.fillStyle = wallFill;
       if (i < N || !CompanyCore.walkable(g[i - N])) ctx.fillRect(x, y, z, pad);
@@ -595,8 +595,8 @@ function drawRoomsCanvas() {
       ctx.fillRect(x, y, pad, pad); ctx.fillRect(x + z - pad, y, pad, pad); ctx.fillRect(x, y + z - pad, pad, pad); ctx.fillRect(x + z - pad, y + z - pad, pad, pad);
     }
     // 絵のときは、上が壁なら壁の正面を立て、壁に面したふちに盛り土（掘った所が一段低く見える）
-    if (art.floor && part !== "secret" && part !== "tunnel") drawWallFace(ctx, d.kind, x, y, z, roomsOpenAround(g, i), part === "path" || part === "sign", art.wall, part !== "entrance" && !comfort.lit[i]);
-    if (art.floor && part !== "secret" && part !== "tunnel") drawEarthBank(ctx, d.kind, x, y, z, roomsOpenAround(g, i), part === "path" || part === "sign");
+    if (art.floor && part !== "secret" && part !== "tunnel") drawWallFace(ctx, d.kind, x, y, z, roomsOpenAround(g, i), narrow, art.wall, part !== "entrance" && !comfort.lit[i]);
+    if (art.floor && part !== "secret" && part !== "tunnel") drawEarthBank(ctx, d.kind, x, y, z, roomsOpenAround(g, i), narrow);
     if (part === "tunnel") {
       // 魔物の抜け道：岩の中の細い紫のすじ（冒険者には壁）
       ctx.fillStyle = wallFill; ctx.fillRect(x, y, z, z);
@@ -614,6 +614,16 @@ function drawRoomsCanvas() {
     if (z >= 10) drawRoomGlyph(ctx, part, x, y, z);
     if (part !== "entrance" && !comfort.lit[i]) { ctx.fillStyle = "rgba(6,6,16,.42)"; ctx.fillRect(x, y, z, z); }
     if (!reach[i] && !(monsterReach[i] && (part === "lair" || part === "guard"))) { ctx.fillStyle = "rgba(255,90,70,.35)"; ctx.fillRect(x, y, z, z); }
+  }
+  // 巣の魔物がうろつく所（巣から6歩以内）を赤くうすく見せる
+  const lairs = [];
+  g.forEach((v, i) => { if (v === "lair" && monsterReach[i]) lairs.push(i); });
+  if (lairs.length && !roomsPaint) {
+    const dist = new Int8Array(g.length).fill(-1), q = [...lairs];
+    lairs.forEach((i) => { dist[i] = 0; });
+    for (let k = 0; k < q.length; k++) { const i = q[k], x = i % N; if (dist[i] >= DungeonSim.ROAM_RANGE) continue; for (const n of [x > 0 ? i - 1 : -1, x < N - 1 ? i + 1 : -1, i - N, i + N]) if (n >= 0 && n < g.length && g[n] && dist[n] < 0) { dist[n] = dist[i] + 1; q.push(n); } }
+    ctx.fillStyle = "rgba(255,130,90,.10)";
+    for (let i = 0; i < g.length; i++) if (dist[i] > 0 && reach[i]) ctx.fillRect((i % N) * z, Math.floor(i / N) * z, z, z);
   }
   // 見張りの魔物が見回る所（見張りから3歩以内）を青くうすく見せる
   const guards = [];
@@ -643,6 +653,19 @@ function drawRoomsCanvas() {
     ctx.strokeStyle = "rgba(160,220,140,.85)"; ctx.lineWidth = Math.max(1.5, z / 8); ctx.setLineDash([z / 4, z / 5]);
     for (const [a, b] of links) { ctx.beginPath(); ctx.moveTo((a % N + 0.5) * z, (Math.floor(a / N) + 0.5) * z); ctx.lineTo((b % N + 0.5) * z, (Math.floor(b / N) + 0.5) * z); ctx.stroke(); }
     ctx.setLineDash([]);
+  }
+  // 魔物の数：魔物の巣と見張りに、そこにいる魔物の数の札（魔物は持ち場に同じだけ分かれる）
+  if (!roomsPaint && z >= 10) {
+    const counts = CompanyCore.postMonsters(d), fs = Math.max(9, Math.round(z * 0.42));
+    ctx.font = `bold ${fs}px sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    for (const [cell, n] of Object.entries(counts)) {
+      const c = Number(cell), label = `×${n}`, w = ctx.measureText(label).width + fs * 0.6, h = fs * 1.25;
+      const cx = Math.min(area.cols * z - w / 2, (c % N + 0.85) * z), cy = Math.max(h / 2, Math.floor(c / N) * z + h * 0.1);
+      ctx.fillStyle = n ? "rgba(26,16,34,.88)" : "rgba(90,30,30,.88)"; ctx.strokeStyle = n ? "#c9a85a" : "#e8806a"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.roundRect(cx - w / 2, cy - h / 2, w, h, h / 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = n ? "#fff3d8" : "#ffd0c0"; ctx.fillText(label, cx, cy + 1);
+    }
+    ctx.textBaseline = "alphabetic";
   }
   // 人の流れ：よく通る所ほど赤く、引き返した・倒れた所に印
   if (roomsEditor.flow && !roomsPaint) {
@@ -807,7 +830,7 @@ function issueText(issue) {
     case "defeated": { if (by === "ワナ") return { title: `${of}が、ここで倒れた（ワナ）`, hint: "倒しすぎ。ワナをへらすか、奥に移そう。", tool: null };
       const [tool, hint] = pick(["spring", "倒しすぎ。手前に回復の泉や休けい所を置くか、魔物をへらそう。"], [null, "倒しすぎ。魔物の数をへらすか、ボスを奥に置こう。"]);
       return { title: `${of}が、ここで倒れた（${by}）`, hint, tool }; }
-    case "stressed": { const [tool, hint] = pick(...(dark ? [["torch", "ここは暗くてこわいみたい。たいまつで明るくしよう。"]] : []), ["bench", "細い道を2マス幅にするか、休けい所やかざりを近くに置こう。"], ["torch", "細い道を2マス幅にするか、たいまつで明るくしよう。"], ["room", "細い道がつづいて つかれたみたい。部屋を足して、道を2マス幅に広げよう。"]);
+    case "stressed": { const [tool, hint] = pick(...(dark ? [["torch", "ここは暗くてこわいみたい。たいまつで明るくしよう。"]] : []), ["bench", "細い道を2マス幅にするか、休けい所やかざりを近くに置こう。"], ["torch", "細い道を2マス幅にするか、たいまつで明るくしよう。"], ["path", "細い道がつづいて つかれたみたい。床を2マス幅に広げて、部屋を作ろう。"]);
       return { title: `${of}が、ここでストレスで帰った`, hint, tool }; }
     case "bored": return { title: `${of}が、ここで「ものたりない」と帰った`, hint: open("lair") ? "この先に見どころを。宝箱・魔物の巣・新しい部屋を足そう。" : "この先に見どころを。宝箱や新しい部屋を足そう。", tool: "treasure" };
     case "deadEnd": { const [tool, hint] = pick(["sign", "道しるべを置くか、ぐるっと回れる道につなげよう。"], ["path", "行き止まりの先を、ほかの道とつなげて ぐるっと回れるようにしよう。"]);
@@ -914,17 +937,17 @@ function drawRoomsUnits() {
   const rects = t.rects, units = [];
   const fighting = new Map();
   for (const a of plan.adventurers) { const pos = patrolPosition(a, time, rects); if (pos && !pos.moving && ["win", "fall"].includes(pos.visit.event)) fighting.set(pos.visit.opponent, { a, v: pos.visit }); }
-  // 魔物：持ち場（巣・見張り）のまわりを、ゆっくり歩き回る
+  // 魔物：持ち場（巣・見張り）から出て、まわりをうろつく。戦う時刻には その場所へ歩いて行く
   plan.monsters.forEach((m, k) => {
-    if (m.fallAt !== null && time >= m.fallAt) { if (time < m.fallAt + 0.8) units.push({ y: rects[m.room].cy, draw: () => drawPuff(ctx, rects[m.room].cx, rects[m.room].cy, (time - m.fallAt) / 0.8, z) }); return; }
-    const r = rects[m.room], f = fighting.get(m.id), seed = k * 1.7, swing = plan.map.rooms[m.room].kind === "guard" ? 0.45 : 0.3;
-    // 同じ持ち場の魔物は、輪になって少しずつ離れて立つ
-    const mates = plan.monsters.filter((o) => o.room === m.room), slot = mates.indexOf(m), ring = mates.length > 1 ? z * 0.55 : 0, ang = slot / Math.max(1, mates.length) * Math.PI * 2;
-    const x = f ? r.cx + z * 0.3 + Math.sin(time * 40) * 1.5 : r.cx + Math.cos(ang) * ring + Math.sin(time * 0.7 + seed) * z * swing * 0.5, y = f ? r.cy + z * 0.2 : r.cy + z * 0.25 + Math.sin(ang) * ring * 0.7 + Math.cos(time * 0.5 + seed * 1.3) * z * 0.12;
+    if (m.fallAt !== null && time >= m.fallAt) { const at = rects[PatrolCore.monsterAt(m, m.fallAt).a]; if (time < m.fallAt + 0.8) units.push({ y: at.cy, draw: () => drawPuff(ctx, at.cx, at.cy, (time - m.fallAt) / 0.8, z) }); return; }
+    const f = fighting.get(m.id), spot = PatrolCore.monsterAt(m, time), a = rects[spot.a], b = rects[spot.b];
+    // 同じマスにいても重ならないよう、魔物ごとに少しずらす
+    const off = ((k % 3) - 1) * z * 0.22, offY = ((Math.floor(k / 3) % 2) - 0.5) * z * 0.18;
+    const x = f ? a.cx + z * 0.3 + Math.sin(time * 40) * 1.5 : a.cx + (b.cx - a.cx) * spot.p + off, y = f ? a.cy + z * 0.2 : a.cy + (b.cy - a.cy) * spot.p + z * 0.25 + offY;
     const id = PixelSprites.IDS.includes(m.key.split(":lv")[0]) ? m.key.split(":lv")[0] : "slime";
-    const dir = f ? "left" : PixelSprites.facing(Math.cos(time * 0.7 + seed), -Math.sin(time * 0.5 + seed * 1.3) * 0.6, "down");
+    const dir = f ? "left" : spot.moving ? PixelSprites.facing(b.cx - a.cx, b.cy - a.cy, "down") : (t.mface?.get(m.id) || "down"); (t.mface ||= new Map()).set(m.id, dir);
     const hp = PatrolCore.unitHp(plan, m.id, time), lift = id === "bat" ? -size * 0.25 : 0;
-    units.push({ y, draw: () => { shadow(ctx, x, y, size); PixelSprites.draw(ctx, id, dir, Math.floor(time * 2 + k) % 2, x, y + lift, size); roomsHpBar(ctx, x, y + lift - size * 0.85, size * 0.6, hp, px); if (f) drawSparkPx(ctx, (x + rects[f.v.room].cx) / 2, y - size * 0.5, time, px); } });
+    units.push({ y, draw: () => { shadow(ctx, x, y, size); PixelSprites.draw(ctx, id, dir, Math.floor(time * (spot.moving ? 4 : 1.5) + k) % 2, x, y + lift, size); roomsHpBar(ctx, x, y + lift - size * 0.85, size * 0.6, hp, px); if (f) drawSparkPx(ctx, (x + rects[f.v.room].cx) / 2, y - size * 0.5, time, px); } });
   });
   if (plan.boss) {
     const r = rects[plan.boss.room], f = fighting.get("boss"), id = PixelSprites.BOSS[plan.boss.race] || "boss_slime", big = size * 1.5;

@@ -11,8 +11,8 @@
   // ミミック：冒険者の力の6割の強さでおそいかかる。だまされるとストレス
   const MIMIC_POWER=0.6,MIMIC_STRESS=8;
   // 戦いの楽しさは手ごたえ（受けたダメージ）しだい。楽勝だとあまり楽しくない
-  // 新しいマスを見る楽しさ：広い部屋は少し、細い通路はほんの少し
-  const JOY_NEW_PATH=0.08,JOY_NEW_WIDE=0.14,JOY_NEW_ROOM=0.22,JOY_WIN_MAX=5,DEAD_END_STRESS=2,EMPTY_CHEST_STRESS=3;
+  // 新しいマスを見る楽しさ：広い所（2×2に広がった床・置き物のマス）は少し、細い通路はほんの少し
+  const JOY_NEW_PATH=0.08,JOY_NEW_ROOM=0.22,JOY_WIN_MAX=5,DEAD_END_STRESS=2,EMPTY_CHEST_STRESS=3;
   // 回復の泉：はじめて通ると体力が半分もどり、ストレスが少しへり、ほっとして楽しい
   const SPRING_HEAL=0.5,SPRING_REST=4,SPRING_JOY=1;
   // しかけ：
@@ -20,8 +20,10 @@
   //   落とし穴（pit）：はじめてふむと落ちて、少しけがをし、入口まで もどされる（見ぬくこともある）。一度落ちた穴は気をつけて通る
   //   鍵（key）と鍵の扉（door）：鍵を手に入れた人だけが扉を通れる。鍵を持たずに扉を見た人は、鍵を見つけたら もどってくる
   //   見張り（guard）：まわり3マスを魔物が見回っていて、そこを歩くと ときどき出くわして戦う
+  //   魔物の巣（lair）：魔物は巣にとどまらず、巣から ROAM_RANGE 歩以内をうろつく。そこを歩く冒険者と出くわすと戦う
+  //     （出くわす割合は1歩ごとに ROAM_MEET、巣のマスでは LAIR_MEET。1つの巣の魔物とは1人1回）
   //   魔物の巣と見張りは、冒険者に負けるたびに少し弱る（その月のうちは もどらない）
-  const SECRET_JOY=2.5,PIT_DAMAGE=0.08,PIT_STRESS=5,KEY_JOY=0.5,DOOR_JOY=1.5,GUARD_RANGE=3,GUARD_MEET=0.3,TIRE=0.015,TIRE_MIN=0.75,SPOT_JOY=0.3;
+  const SECRET_JOY=2.5,PIT_DAMAGE=0.08,PIT_STRESS=5,KEY_JOY=0.5,DOOR_JOY=1.5,GUARD_RANGE=3,GUARD_MEET=0.3,ROAM_RANGE=6,ROAM_MEET=0.14,LAIR_MEET=0.6,TIRE=0.015,TIRE_MIN=0.75,SPOT_JOY=0.3;
   // 住みごこちのパーツと広い通路：
   //   休けい所（bench）：はじめて通るとストレスがへり、体力が少しもどる
   //   かざり（decor）：見るとわくわくする
@@ -78,6 +80,9 @@
     const mreach=new Uint8Array(CELLS);if(entrance>=0&&open(entrance)){const q=[entrance];mreach[entrance]=1;for(let k=0;k<q.length;k++)for(const n of mnb[q[k]])if(!mreach[n]){mreach[n]=1;q.push(n);}}
     const lairs=[],guards=[];for(let i=0;i<CELLS;i++)if(mreach[i]){if(g[i]==="lair")lairs.push(i);else if(g[i]==="guard")guards.push(i);}
     const fighters=[...lairs,...guards];let toLair=null;
+    // 巣の魔物がうろつく範囲：巣から ROAM_RANGE 歩以内のマス（いちばん近い巣。魔物は抜け道も通る）
+    const roamZone=new Int32Array(CELLS).fill(-1);
+    if(lairs.length){const d=new Int32Array(CELLS).fill(-1),q=[...lairs];lairs.forEach(i=>{d[i]=0;roamZone[i]=i;});for(let k=0;k<q.length;k++){const c=q[k];if(d[c]>=ROAM_RANGE)continue;for(const n of mnb[c])if(d[n]<0){d[n]=d[c]+1;roamZone[n]=roamZone[c];q.push(n);}}}
     // 腕だめしは、魔物の巣と見張りのいる方へ向かう
     if(fighters.length){toLair=new Int32Array(CELLS).fill(-1);const q=[...fighters];fighters.forEach(i=>{toLair[i]=0;});for(let k=0;k<q.length;k++)for(const n of nb[q[k]])if(toLair[n]<0){toLair[n]=toLair[q[k]]+1;q.push(n);}}
     // 見張りの見回る範囲：見張りから GUARD_RANGE 歩以内のマス（いちばん近い見張り）
@@ -90,7 +95,7 @@
     for(const f of fighters){let n=0;for(const c of teamDist(f).keys())if(c!==f&&fighters.includes(c)){n++;if(f<c)links.push([f,c]);}allies[f]=n;}
     // ボスを守りに来る魔物：ボスから ALLY_RANGE 歩以内（抜け道は数えない）の巣・見張り
     const b=g.indexOf("boss"),bossTeam=b>=0&&fromEntrance[b]>=0?[...teamDist(b).keys()].filter(c=>fighters.includes(c)):[];if(b>=0)for(const c of bossTeam)links.push([Math.min(b,c),Math.max(b,c)]);
-    return{g,open,near,bossTeam,distFrom,pathTo,route,reach,entrance,treasures,toTreasure,toLair,guardZone,guards,allies,links,boss:b>=0&&fromEntrance[b]>=0?b:-1,lairs};
+    return{g,open,near,bossTeam,distFrom,pathTo,route,reach,entrance,treasures,toTreasure,toLair,guardZone,roamZone,guards,allies,links,boss:b>=0&&fromEntrance[b]>=0?b:-1,lairs};
   }
 
   function walkOne(map,input,random,id,shared){
@@ -107,7 +112,7 @@
     const blocked=i=>map.g[i]==="secret"&&!found.has(i)||map.g[i]==="door"&&!hasKey;
     // ボスの部屋に入る勇気がある人は少ない。ほかの人はボスのマスに近づかない（ボスが倒されたあとは関係ない）
     const brave=!input.dark&&random()<like.brave,avoid=()=>brave||shared.bossDown?-1:map.boss;
-    // 魔物は魔物の巣と見張りに分かれて待つ。負けるたびに少し弱る（shared.tired：その場所が負けた回数）
+    // 魔物は魔物の巣（まわりをうろつく）と見張りに分かれる。負けるたびに少し弱る（shared.tired：その場所が負けた回数）
     const posts=map.lairs.length+map.guards.length,postPower=c=>posts?input.monsterPower/posts*Math.max(TIRE_MIN,1-TIRE*(shared.tired[c]||0))*(1+Math.min(ALLY_MAX,ALLY_BOOST*(map.allies[c]||0))):0;
     // 巣や見張りでの戦い。強すぎる相手からはかくれ、仲間がいれば呼ぶ。勝てば true（かくれたときも true）、冒険者が倒れたら false
     const postFight=(post,power,opponent)=>{
@@ -148,17 +153,21 @@
         next=plan.shift();
       }
       cell=next;const first=!visited.has(cell);visited.add(cell);
-      stress=Math.max(0,stress+(input.comfort.stress[cell]??0));if(first)joy+=(map.g[cell]!=="path"?JOY_NEW_ROOM:input.comfort.easy?.[cell]?JOY_NEW_WIDE:JOY_NEW_PATH)*(input.comfort.joyFactor??1)*like.newJoy;
+      stress=Math.max(0,stress+(input.comfort.stress[cell]??0));if(first)joy+=(map.g[cell]!=="path"||input.comfort.easy?.[cell]?JOY_NEW_ROOM:JOY_NEW_PATH)*(input.comfort.joyFactor??1)*like.newJoy;
       const part=map.g[cell];
       steps.push({cell,event:"walk",hp,stress,joy});
       // 暗いダンジョン（明かりを知る前）：冒険者は1つ目の部屋を見回ったら、こわくなって帰る。魔物ともしかけとも出会わない
-      if(input.dark){if(part!=="path"&&part!=="entrance")darkRoom=true;else if(darkRoom){steps.push({cell,event:"dark",hp,stress,joy});outcome=joy>=goal?"satisfied":"bored";break;}}
+      if(input.dark){if(part!=="entrance"&&(part!=="path"||input.comfort.easy?.[cell]))darkRoom=true;else if(darkRoom){steps.push({cell,event:"dark",hp,stress,joy});outcome=joy>=goal?"satisfied":"bored";break;}}
       if(input.dark&&part!=="treasure"){}
-      else if(first&&part==="lair"&&!fought.has(cell)){fought.add(cell);if(!postFight(cell,postPower(cell),"lair")){outcome="defeated";break;}}
       else if(map.guardZone[cell]>=0&&!metGuards.has(map.guardZone[cell])&&!["boss","treasure","trap","pit","key","door","bench","decor","sign"].includes(part)&&(part==="guard"||random()<GUARD_MEET*(input.comfort.easy?.[cell]?EASY_MEET:1)*(hp<hpMax*HUNT_HP?HUNT_MEET:1))){
         const post=map.guardZone[cell],sneak=Boolean(input.comfort.blind?.[cell]);metGuards.add(post);
         if(part!=="guard"&&hp<hpMax*HUNT_HP)steps.push({cell,event:"hunt",hp,stress,joy});
         if(!postFight(post,postPower(post)*(sneak?SURPRISE:1),sneak?"surprise":"guard")){outcome="defeated";break;}}
+      // 巣からうろついてきた魔物と出くわす（巣のマスでは出くわしやすい）。弱った冒険者は見つかりやすい
+      else if(map.roamZone[cell]>=0&&!fought.has(map.roamZone[cell])&&!["boss","treasure","trap","pit","key","door","bench","decor","sign"].includes(part)&&random()<(part==="lair"?LAIR_MEET:ROAM_MEET*(input.comfort.easy?.[cell]?EASY_MEET:1))*(hp<hpMax*HUNT_HP?HUNT_MEET:1)){
+        const post=map.roamZone[cell],sneak=part!=="lair"&&Boolean(input.comfort.blind?.[cell]);fought.add(post);
+        if(part!=="lair"&&hp<hpMax*HUNT_HP)steps.push({cell,event:"hunt",hp,stress,joy});
+        if(!postFight(post,postPower(post)*(sneak?SURPRISE:1),sneak?"surprise":"lair")){outcome="defeated";break;}}
       else if(first&&part==="key"){hasKey=true;joy+=KEY_JOY;steps.push({cell,event:"key",hp,stress,joy});}
       else if(first&&part==="door"){joy+=DOOR_JOY;steps.push({cell,event:"door",hp,stress,joy});}
       else if(first&&part==="secret"){steps.push({cell,event:"walk",hp,stress,joy});}
@@ -171,7 +180,7 @@
         // 体力をたっぷり残して勝てるほど強い冒険者だけがボスを倒す。そうでなければボスに追い返される
         if(hp>=hpMax*BOSS_BEAT_HP)shared.bossDown=true;else{outcome="pinch";break;}}
       else if(first&&!input.dark&&input.monsterPower>0&&input.comfort.blind?.[cell]&&random()<BLIND_CHANCE){if(!fight(input.monsterPower/(posts?posts*2:3)*SURPRISE,"surprise")){outcome="defeated";break;}}
-      else if(first&&!posts&&input.monsterPower>0&&["path","room","torch"].includes(part)&&random()<AMBUSH_CHANCE*(input.comfort.easy?.[cell]?EASY_AMBUSH:1)){if(!fight(input.monsterPower/3,"ambush")){outcome="defeated";break;}}
+      else if(first&&!posts&&input.monsterPower>0&&["path","torch"].includes(part)&&random()<AMBUSH_CHANCE*(input.comfort.easy?.[cell]?EASY_AMBUSH:1)){if(!fight(input.monsterPower/3,"ambush")){outcome="defeated";break;}}
       else if(first&&part==="bench"){hp=Math.round(Math.min(hpMax,hp+hpMax*BENCH_HEAL)*10)/10;stress=Math.max(0,stress-BENCH_REST);steps.push({cell,event:"rest",hp,stress,joy});}
       else if(first&&part==="decor"){joy+=DECOR_JOY;steps.push({cell,event:"decor",hp,stress,joy});}
       else if(first&&part==="sign"){sawSign=true;steps.push({cell,event:"sign",hp,stress,joy});}
@@ -315,5 +324,5 @@
     const weight={bossDown:6,defeated:1.3,stressed:1.3,bored:1,deadEnd:0.7,trap:0.5,unseen:0.15};
     return found.sort((a,b)=>b.count*weight[b.kind]-a.count*weight[a.kind]).slice(0,max).map(v=>({kind:v.kind,cell:v.cell,count:v.count,visitors:n,by:Object.entries(v.by).sort((a,b)=>b[1]-a[1])[0]?.[0]||null}));
   }
-  return{run,mood,sample,validWalk,flow,teamLinks,issues,ALLY_RANGE,TYPES,TYPE_IDS,SPRING_HEAL,OUTCOMES,LABELS,EVENTS,PINCH,hashText,W,H};
+  return{run,mood,ROAM_RANGE,GUARD_RANGE,sample,validWalk,flow,teamLinks,issues,ALLY_RANGE,TYPES,TYPE_IDS,SPRING_HEAL,OUTCOMES,LABELS,EVENTS,PINCH,hashText,W,H};
 });

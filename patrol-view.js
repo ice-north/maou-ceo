@@ -101,24 +101,24 @@ function drawSpark(ctx,x,y,t){ctx.save();ctx.translate(x,y);ctx.rotate(t*9);ctx.
 function drawPatrol(ctx,s){
   const {plan,rects,time:t}=s;ctx.clearRect(0,0,PATROL_W,PATROL_H);
   ctx.fillStyle="#1d2b26";ctx.fillRect(0,0,PATROL_W,PATROL_H);
-  const TILE={entrance:"#3f7a5e",path:"#5e5040",room:"#8a7658",torch:"#8a7658",lair:"#4d5a78",trap:"#7a463a",boss:"#5e3a78",treasure:"#8f7428",spring:"#2f6f8a",secret:"#4a4038",pit:"#2a2020",key:"#8a7658",door:"#6b4a2a",guard:"#4d5a78",bench:"#8a7658",decor:"#8a7658",sign:"#5e5040"};
+  const TILE={entrance:"#3f7a5e",path:"#5e5040",torch:"#8a7658",lair:"#4d5a78",trap:"#7a463a",boss:"#5e3a78",treasure:"#8f7428",spring:"#2f6f8a",secret:"#4a4038",pit:"#2a2020",key:"#8a7658",door:"#6b4a2a",guard:"#4d5a78",bench:"#8a7658",decor:"#8a7658",sign:"#5e5040"};
   // 絵があれば、壁と床を作り方ごとの絵でしきつめ、置いた物を絵で描く
   const cell0=rects[0]?.cell||20,art=typeof roomArtSet==="function"?roomArtSet(ctx,plan.kind,cell0):{},sprites=art.floor&&typeof ROOM_SPRITES!=="undefined"?ROOM_SPRITES:null;
   if(art.wall){ctx.save();ctx.translate(rects[0].x-plan.map.rooms[0].x*cell0,rects[0].y-plan.map.rooms[0].y*cell0);ctx.fillStyle=art.wall;ctx.fillRect(-PATROL_W,-PATROL_H,PATROL_W*3,PATROL_H*3);ctx.restore();ctx.fillStyle="rgba(6,4,4,.55)";ctx.fillRect(0,0,PATROL_W,PATROL_H);}
   plan.map.rooms.forEach((room,i)=>{const r=rects[i];
     if(sprites){ctx.save();ctx.translate(r.x-room.x*cell0,r.y-room.y*cell0);ctx.fillStyle=room.kind==="secret"?art.wall:art.floor;ctx.fillRect(room.x*cell0,room.y*cell0,cell0,cell0);ctx.restore();
-      if(room.kind==="path"||room.kind==="sign"){const pad=r.w*0.22;ctx.save();ctx.translate(r.x-room.x*cell0,r.y-room.y*cell0);ctx.fillStyle=art.wall;const X=room.x*cell0,Y=room.y*cell0;
+      if((room.kind==="path"||room.kind==="sign")&&!room.wide){const pad=r.w*0.22;ctx.save();ctx.translate(r.x-room.x*cell0,r.y-room.y*cell0);ctx.fillStyle=art.wall;const X=room.x*cell0,Y=room.y*cell0;
         if(!r.up)ctx.fillRect(X,Y,r.w,pad);if(!r.down)ctx.fillRect(X,Y+r.h-pad,r.w,pad);if(!r.left)ctx.fillRect(X,Y,pad,r.h);if(!r.right)ctx.fillRect(X+r.w-pad,Y,pad,r.h);
         ctx.fillRect(X,Y,pad,pad);ctx.fillRect(X+r.w-pad,Y,pad,pad);ctx.fillRect(X,Y+r.h-pad,pad,pad);ctx.fillRect(X+r.w-pad,Y+r.h-pad,pad,pad);ctx.restore();}
       // 壁に面したふちの盛り土（中を作る画面と同じ）
-      if(room.kind!=="secret"&&typeof drawWallFace==="function")drawWallFace(ctx,plan.kind,r.x,r.y,r.w,r,room.kind==="path"||room.kind==="sign",null,room.dark);
-      if(room.kind!=="secret"&&typeof drawEarthBank==="function")drawEarthBank(ctx,plan.kind,r.x,r.y,r.w,r,room.kind==="path"||room.kind==="sign");
+      if(room.kind!=="secret"&&typeof drawWallFace==="function")drawWallFace(ctx,plan.kind,r.x,r.y,r.w,r,(room.kind==="path"||room.kind==="sign")&&!room.wide,null,room.dark);
+      if(room.kind!=="secret"&&typeof drawEarthBank==="function")drawEarthBank(ctx,plan.kind,r.x,r.y,r.w,r,(room.kind==="path"||room.kind==="sign")&&!room.wide);
       const sp=room.kind!=="treasure"&&sprites[room.kind]&&artImage(sprites[room.kind]);if(sp)ctx.drawImage(sp,r.x,r.y,r.w,r.h);
       if(room.dark){ctx.fillStyle="rgba(8,10,20,.5)";ctx.fillRect(r.x,r.y,r.w,r.h);}
       return;}
-    ctx.fillStyle=TILE[room.kind]||"#5e5040";ctx.fillRect(r.x,r.y,r.w,r.h);
+    ctx.fillStyle=room.kind==="path"&&room.wide?"#8a7658":TILE[room.kind]||"#5e5040";ctx.fillRect(r.x,r.y,r.w,r.h);
     // 通路は細く見せる（ふちを岩の色で囲む。となりの床へは開ける）
-    if(room.kind==="path"){const pad=r.w*0.22;ctx.fillStyle="#2a221a";
+    if(room.kind==="path"&&!room.wide){const pad=r.w*0.22;ctx.fillStyle="#2a221a";
       if(!r.up)ctx.fillRect(r.x,r.y,r.w,pad);if(!r.down)ctx.fillRect(r.x,r.y+r.h-pad,r.w,pad);if(!r.left)ctx.fillRect(r.x,r.y,pad,r.h);if(!r.right)ctx.fillRect(r.x+r.w-pad,r.y,pad,r.h);
       ctx.fillRect(r.x,r.y,pad,pad);ctx.fillRect(r.x+r.w-pad,r.y,pad,pad);ctx.fillRect(r.x,r.y+r.h-pad,pad,pad);ctx.fillRect(r.x+r.w-pad,r.y+r.h-pad,pad,pad);}
     if(room.kind==="trap"){ctx.fillStyle="#d9c7b4";for(let k=0;k<3;k++){const bx=r.x+r.w*(0.25+k*0.25),by=r.y+r.h*0.8;ctx.beginPath();ctx.moveTo(bx-r.w*0.08,by);ctx.lineTo(bx,by-r.h*0.35);ctx.lineTo(bx+r.w*0.08,by);ctx.fill();}}
@@ -133,9 +133,11 @@ function drawPatrol(ctx,s){
   // Who is fighting whom right now.
   const fighting=new Map();
   for(const a of plan.adventurers){const pos=patrolPosition(a,t,rects);if(pos&&!pos.moving&&["win","fall"].includes(pos.visit.event))fighting.set(pos.visit.opponent,{a,v:pos.visit});}
-  const byRoom=new Map();plan.monsters.forEach(m=>{if(m.fallAt!==null&&t>=m.fallAt)return;const list=byRoom.get(m.room)||[];list.push(m);byRoom.set(m.room,list);});
-  for(const [room,list] of byRoom)list.forEach((m,i)=>{const r=rects[room],f=fighting.get(m.id),seed=Number(m.id.slice(1))*1.7;const slot=f?{x:r.cx+r.w*0.16,y:r.cy-r.h*0.05}:{x:r.cx+Math.sin(t*0.6+seed)*r.w*0.3,y:r.cy+Math.cos(t*0.45+seed*1.3)*r.h*0.22};const shake=f?Math.sin(t*40)*2:0,hp=PatrolCore.unitHp(plan,m.id,t);drawMonster(ctx,m.key,slot.x+shake,slot.y,size,t,hp);if(f)drawSpark(ctx,slot.x,slot.y-size*0.4,t);});
-  for(const m of plan.monsters){if(m.fallAt===null||t<m.fallAt||t>m.fallAt+0.8)continue;const slot=rects[m.room];const p=(t-m.fallAt)/0.8;ctx.fillStyle=`rgba(255,255,255,${1-p})`;for(let i=0;i<6;i++){const a=i/6*Math.PI*2;ctx.beginPath();ctx.arc(slot.cx+Math.cos(a)*p*24,slot.cy+Math.sin(a)*p*24,3,0,7);ctx.fill();}}
+  // 魔物は持ち場（巣・見張り）から出てうろつき、戦う時刻には その場所へ歩いて行く（PatrolCore.monsterAt）
+  plan.monsters.forEach((m,k)=>{if(m.fallAt!==null&&t>=m.fallAt)return;const f=fighting.get(m.id),spot=PatrolCore.monsterAt(m,t),a=rects[spot.a],b=rects[spot.b];const off=((k%3)-1)*a.w*0.2,offY=((Math.floor(k/3)%2)-0.5)*a.h*0.16;const slot=f?{x:a.cx+a.w*0.16,y:a.cy-a.h*0.05}:{x:a.cx+(b.cx-a.cx)*spot.p+off,y:a.cy+(b.cy-a.cy)*spot.p+offY};const shake=f?Math.sin(t*40)*2:0,hp=PatrolCore.unitHp(plan,m.id,t);drawMonster(ctx,m.key,slot.x+shake,slot.y,size,t,hp);if(f)drawSpark(ctx,slot.x,slot.y-size*0.4,t);});
+  // 持ち場ごとの魔物の数の札
+  for(const post of plan.posts||[]){const r=rects[post.room];if(!r)continue;const label=`×${post.count}`,fs=Math.max(9,Math.min(13,r.cell*0.3));ctx.font=`bold ${fs}px sans-serif`;const w=ctx.measureText(label).width+fs*0.6,h=fs*1.25,cx=r.x+r.w*0.85,cy=r.y+h*0.1;ctx.fillStyle="rgba(26,16,34,.88)";ctx.strokeStyle="#c9a85a";ctx.lineWidth=1.5;ctx.beginPath();ctx.roundRect(cx-w/2,cy-h/2,w,h,h/2);ctx.fill();ctx.stroke();ctx.fillStyle="#fff3d8";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(label,cx,cy+1);ctx.textBaseline="alphabetic";}
+  for(const m of plan.monsters){if(m.fallAt===null||t<m.fallAt||t>m.fallAt+0.8)continue;const slot=rects[PatrolCore.monsterAt(m,m.fallAt).a];const p=(t-m.fallAt)/0.8;ctx.fillStyle=`rgba(255,255,255,${1-p})`;for(let i=0;i<6;i++){const a=i/6*Math.PI*2;ctx.beginPath();ctx.arc(slot.cx+Math.cos(a)*p*24,slot.cy+Math.sin(a)*p*24,3,0,7);ctx.fill();}}
   // ミミック：宝箱が口を開けておそいかかる
   {const f=fighting.get("mimic");if(f){const r=rects[f.v.room],x=r.cx+r.w*0.16+Math.sin(t*35)*2,y=r.cy,open=Math.abs(Math.sin(t*9))*size*0.5;ctx.fillStyle="#b5652e";ctx.strokeStyle="#20382f";ctx.lineWidth=2;ctx.fillRect(x-size,y,size*2,size);ctx.strokeRect(x-size,y,size*2,size);ctx.save();ctx.translate(x-size,y);ctx.rotate(-open/size*0.6);ctx.fillRect(0,-size*0.7,size*2,size*0.7);ctx.strokeRect(0,-size*0.7,size*2,size*0.7);ctx.restore();ctx.fillStyle="#fff";for(let k=0;k<4;k++){ctx.beginPath();ctx.moveTo(x-size+k*size/2+2,y);ctx.lineTo(x-size+k*size/2+size/4+2,y-size*0.25);ctx.lineTo(x-size+(k+1)*size/2,y);ctx.fill();}ctx.fillStyle="#e33";ctx.beginPath();ctx.arc(x-size*0.4,y-open-size*0.35,size*0.12,0,7);ctx.arc(x+size*0.4,y-open-size*0.35,size*0.12,0,7);ctx.fill();drawSpark(ctx,x,y-size*0.5,t);}}
   if(plan.boss){const r=rects[plan.boss.room],f=fighting.get("boss"),hp=PatrolCore.unitHp(plan,"boss",t);drawBoss(ctx,r.cx+(f?Math.sin(t*35)*2:0),r.cy+r.h*0.08,size*1.5,t,hp,plan.boss.race);ctx.fillStyle="#fff3d8";ctx.font="bold 11px sans-serif";ctx.textAlign="center";ctx.fillText(`Lv${plan.boss.level}`,r.cx,r.y+r.h-3);if(f)drawSpark(ctx,r.cx,r.cy-size,t);}

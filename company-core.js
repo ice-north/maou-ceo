@@ -371,15 +371,15 @@
   function takeFromChest(d,n){const taken=emptyChest();for(let i=0;i<n;i++){const k=chestKeys(d.chest).filter(k=>!itemInfo(k).mimic&&d.chest[k]>0).sort((a,b)=>d.chest[b]-d.chest[a])[0];if(!k)break;d.chest[k]--;taken[k]=(taken[k]||0)+1;}return taken;}
 
   // ===== ダンジョンの中（方眼紙） =====
-  // 方眼紙（最大50×50）に、入口・通路・部屋を自分で掘って作る。人の流れ（どこを通り、どこで帰るか）を考えて道を引く。
+  // 方眼紙（最大50×50）に、入口と床（1マス幅は細い通路、2×2に広げた所は部屋）を自分で掘って作る。人の流れ（どこを通り、どこで帰るか）を考えて道を引く。
   // 使える広さはダンジョンの大きさ（小20・中35・大50）。広げると右と下へ増える。新しいダンジョンは真っ黒（何も掘っていない）。入口は使える広さのふちに1つだけ置ける。入口からボスと宝箱（いくつでも）まで道がつながっていないと営業できない。
   const GRID_W=50,GRID_H=50,GRID_CELLS=GRID_W*GRID_H;
   // stress：そのマスを1歩通るごとにたまるストレス（暗いとさらに DARK_STRESS）。room：広い床（部屋）として数える
+  //   床（path）は1つのパーツ。2×2に広がった床（roomComfort().easy）が部屋、それ以外は細い通路（通路と部屋はパーツで分けない）
   const roomParts={
-    path:{name:"通路",cost:0,stress:0.35,paint:true,hint:"細い道。ドラッグで掘れる。せまくて、通るとストレスがたまる"},
-    room:{name:"部屋",cost:1,stress:0.06,paint:true,room:true,hint:"広い床。ドラッグで広げられる。歩きやすくストレスが少ない。1マス素材1"},
+    path:{name:"床",cost:0,stress:0.35,paint:true,hint:"掘った床。ドラッグで掘れる。1マス幅は細い通路（せまくてストレスがたまる）、2マス幅以上に広げた所は部屋（歩きやすい）"},
     torch:{name:"たいまつ",cost:2,stress:0.1,room:true,hint:"まわり3マスを明るくする。暗いとストレスがたまる。素材2"},
-    lair:{name:"魔物の巣",cost:0,stress:0.2,room:true,hint:"魔物が待ちぶせして戦う。巣が多いと魔物が分かれて待つ。4歩以内にほかの巣や見張りがあると仲間を呼んで強くなる（点線でつながる）。強すぎる冒険者からはかくれる"},
+    lair:{name:"魔物の巣",cost:0,stress:0.2,room:true,hint:"魔物のすみか。魔物は巣にとどまらず、まわり6歩をうろついて、出会った冒険者と戦う（赤くうすい所）。巣が多いと魔物が分かれる（札は巣ごとの数）。4歩以内にほかの巣や見張りがあると仲間を呼んで強くなる（点線でつながる）。強すぎる冒険者からはかくれる"},
     spring:{name:"回復の泉",cost:8,stress:0,room:true,hint:"通った冒険者の体力が半分もどり、ストレスもへる。ボスの部屋の手前（4マス以内）に置くと、形の評価が大きく上がる。素材8"},
     secret:{name:"隠し扉",cost:6,stress:0.35,hint:"見つけるまでは壁に見える通り道。探検ずきがよく見つけ、見つけるとわくわくする。奥に宝をかくそう。素材6"},
     pit:{name:"落とし穴",cost:6,stress:0.35,hint:"はじめてふむと落ちて少しけがをし、入口まで もどされる（もう一度歩くのでストレス）。見ぬかれることもある。素材6"},
@@ -391,15 +391,15 @@
     sign:{name:"道しるべ",cost:2,stress:0.2,hint:"分かれ道の案内。見た冒険者は道にまよいにくく、行き止まりでイライラしにくい。素材2"},
     tunnel:{name:"魔物の抜け道",cost:2,stress:0,paint:true,monster:true,hint:"魔物だけが通れる細い道（冒険者には壁に見える）。はなれた巣や見張り・ボスの部屋をつなぐと、魔物がすぐ助けに来る。見張りは抜け道を通って見回る。素材2"},
     trap:{name:"ワナ",cost:5,stress:2,hint:"冒険者の体力をけずる。こわいのでストレスもたまる。素材5"},
-    boss:{name:"ボス",cost:0,stress:0.3,only:true,room:true,hint:"ボスが待つマス。1つだけ。置き直すと前の場所は部屋になる"},
+    boss:{name:"ボス",cost:0,stress:0.3,only:true,room:true,hint:"ボスが待つマス。1つだけ。置き直すと前の場所は床になる"},
     treasure:{name:"宝箱",cost:0,stress:0.1,room:true,hint:"宝箱を置くマス。いくつでも置ける（中身はすべての宝箱で分け合う）。冒険者は宝箱を目ざして進む"},
-    entrance:{name:"入口",cost:0,stress:0,only:true,hint:"冒険者が入ってくる所。使える広さのふちに1つだけ。置き直すと前の入口は通路になる"}
+    entrance:{name:"入口",cost:0,stress:0,only:true,hint:"冒険者が入ってくる所。使える広さのふちに1つだけ。置き直すと前の入口は床になる"}
   };
   // 使えるパーツはだんだんふえる（ミルカとの会話で1段ずつ）。s.unlocks は 段階のid → 開いた月
-  //   はじめ：入口・通路・部屋・宝箱・ボス → 明かり（第1話のあとロウソクをもらう）→ 魔物の巣と見張り → いごこち → しかけ
+  //   はじめ：入口・床・宝箱・ボス → 明かり（第1話のあとロウソクをもらう）→ 魔物の巣と見張り → いごこち → しかけ
   //   「けす」（岩にもどす）はいつでも使える。廃墟にはじめからある物は、まだ使えなくてもそのまま働く
   const PART_STEPS=[
-    {id:"start",parts:["entrance","path","room","treasure","boss"]},
+    {id:"start",parts:["entrance","path","treasure","boss"]},
     {id:"light",parts:["torch"]},
     {id:"monsters",parts:["lair","guard"]},
     {id:"comfort",parts:["spring","bench","decor","sign"]},
@@ -415,10 +415,10 @@
   function stepReady(s,prev){return Boolean(s.unlocks[prev])&&s.turn>s.unlocks[prev]&&s.dungeons.some(d=>d.opened&&d.last.visitors>0);}
   function validUnlocks(u){return Boolean(u)&&typeof u==="object"&&!Array.isArray(u)&&u.start===1&&Object.entries(u).every(([k,v])=>PART_STEPS.some(p=>p.id===k)&&Number.isSafeInteger(v)&&v>=1&&v<=10000);}
   // 住みごこち（人が家を快適と感じるもの）：
-  //   広い通路（2マス幅）は歩きやすくストレスが少なく、ワナを見ぬきやすく戦いでもよけやすい（easy）
-  //   せまい部屋（2×2に広がっていない部屋・たいまつ・宝箱のマス）は きゅうくつ・細道のまがり角は落ちつかず、見通しが悪い死角（blind：魔物の不意打ち）
+  //   広い所（2×2に広がった床＝部屋）は歩きやすくストレスが少なく（ROOM_STRESS、明るいとさらに LIT_REST）、ワナを見ぬきやすく戦いでもよけやすい（easy）
+  //   2×2に広がっていない たいまつ・宝箱のマスは きゅうくつ・細道のまがり角は落ちつかず、見通しが悪い死角（blind：魔物の不意打ち）
   //   魔物の巣と見張りのまわり2マスは うるさい・泉とかざりのまわり2マスは やすらぐ
-  const WIDE_REST=0.25,CRAMPED_STRESS=0.15,CORNER_STRESS=0.1,NOISE_STRESS=0.1,WATER_REST=0.2,DECOR_REST=0.1,NEAR_RANGE=2;
+  const ROOM_STRESS=0.06,WIDE_REST=0.25,CRAMPED_STRESS=0.15,CORNER_STRESS=0.1,NOISE_STRESS=0.1,WATER_REST=0.2,DECOR_REST=0.1,NEAR_RANGE=2;
   const DARK_STRESS=0.3,LIT_REST=0.15,LIGHT_RANGE=3,NARROW_ENTRANCE_STRESS=6,ENTRANCE_COST=20,NARROW_ENTRANCE_VISITORS=0.9;
   function roomArea(d){const n=dungeonSizes[d.size]?.cells||GRID_W;return{cols:n,rows:n};}
   const at=(x,y)=>y*GRID_W+x;
@@ -426,20 +426,29 @@
   function emptyRooms(){return Array(GRID_CELLS).fill("");}
   // おてほん（小20×20に入る）：入口→通路→魔物の巣と宝箱の部屋→上と下の2本の通路（バイパス）→ボスの部屋。下の通路のわきに宝箱の小部屋
   function defaultRooms(){const g=emptyRooms(),fill=(x0,y0,x1,y1,v)=>{for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)g[at(x,y)]=v;};
-    g[at(0,9)]="entrance";fill(1,9,3,9,"path");fill(4,8,7,11,"room");g[at(5,8)]="torch";g[at(6,10)]="lair";g[at(4,11)]="treasure";
+    g[at(0,9)]="entrance";fill(1,9,3,9,"path");fill(4,8,7,11,"path");g[at(5,8)]="torch";g[at(6,10)]="lair";g[at(4,11)]="treasure";
     fill(6,5,6,7,"path");fill(6,5,13,5,"path");fill(13,5,13,7,"path");fill(5,12,5,13,"path");fill(5,13,13,13,"path");fill(13,11,13,13,"path");
-    fill(12,8,14,10,"room");g[at(12,8)]="torch";g[at(14,9)]="boss";fill(10,14,10,14,"path");fill(9,15,11,17,"room");g[at(10,15)]="torch";g[at(11,17)]="treasure";return g;}
+    fill(12,8,14,10,"path");g[at(12,8)]="torch";g[at(14,9)]="boss";fill(10,14,10,14,"path");fill(9,15,11,17,"path");g[at(10,15)]="torch";g[at(11,17)]="treasure";return g;}
   // はじめての一本道（Lv1の初心者むけ）：入口→通路→魔物の巣と宝箱の部屋→通路→ボスの部屋。部屋は2つだけ
   function simpleRooms(){const g=emptyRooms(),fill=(x0,y0,x1,y1,v)=>{for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)g[at(x,y)]=v;};
-    g[at(0,9)]="entrance";fill(1,9,4,9,"path");fill(5,8,7,10,"room");g[at(6,8)]="torch";g[at(5,10)]="lair";g[at(7,10)]="treasure";
-    fill(8,9,11,9,"path");fill(12,8,14,10,"room");g[at(12,8)]="torch";g[at(14,9)]="boss";return g;}
+    g[at(0,9)]="entrance";fill(1,9,4,9,"path");fill(5,8,7,10,"path");g[at(6,8)]="torch";g[at(5,10)]="lair";g[at(7,10)]="treasure";
+    fill(8,9,11,9,"path");fill(12,8,14,10,"path");g[at(12,8)]="torch";g[at(14,9)]="boss";return g;}
   // 廃墟の中：昔のダンジョンの形が残っている（おてほんに、くずれた行き止まりの通路と小部屋がつく）
   function ruinRooms(){const g=defaultRooms(),fill=(x0,y0,x1,y1,v)=>{for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)g[at(x,y)]=v;};
-    fill(1,2,1,8,"path");fill(1,2,4,2,"path");fill(16,4,18,6,"room");fill(14,5,15,5,"path");g[at(17,5)]="lair";fill(14,13,16,13,"path");fill(16,14,16,16,"path");return g;}
+    fill(1,2,1,8,"path");fill(1,2,4,2,"path");fill(16,4,18,6,"path");fill(14,5,15,5,"path");g[at(17,5)]="lair";fill(14,13,16,13,"path");fill(16,14,16,16,"path");return g;}
   function layoutCost(g){return g.reduce((n,v)=>n+(v?roomParts[v].cost:0),0);}
   function roomsOf(d){return d.rooms;}
   // 使える広さの外は掘れない（保存データも外に何もないこと）
   function insideArea(d){const{cols,rows}=roomArea(d);return d.rooms.every((v,i)=>!v||i%GRID_W<cols&&Math.floor(i/GRID_W)<rows);}
+  // 持ち場（魔物の巣・見張り）ごとの魔物の数 {マス:数}。魔物は入口から行ける（抜け道も通る）持ち場に同じだけ分かれる（あまりはマスの順に前から1匹ずつ）
+  function postMonsters(d){
+    const g=roomsOf(d),{cols,rows}=roomArea(d),open=i=>i>=0&&i<GRID_CELLS&&i%GRID_W<cols&&Math.floor(i/GRID_W)<rows&&g[i]!=="",start=entranceOf(g),out={};
+    if(start<0||!open(start))return out;
+    const seen=new Uint8Array(GRID_CELLS),q=[start];seen[start]=1;for(let k=0;k<q.length;k++)for(const n of gridNear(q[k],open))if(!seen[n]){seen[n]=1;q.push(n);}
+    const posts=[];for(let i=0;i<GRID_CELLS;i++)if(seen[i]&&(g[i]==="lair"||g[i]==="guard"))posts.push(i);
+    const total=Object.values(d.garrison||{}).reduce((a,b)=>a+b,0),n=posts.length;
+    posts.forEach((c,i)=>{out[c]=Math.floor(total/n)+(i<total%n?1:0);});return out;
+  }
   // 冒険者が歩けるマス（魔物の抜け道は冒険者には壁）
   function walkable(v){return v!==""&&v!=="tunnel";}
   function entranceOf(g){return g.indexOf("entrance");}
@@ -458,15 +467,16 @@
     const reach=queue,count=kind=>reach.filter(i=>g[i]===kind).length,find=kind=>g.findIndex((v,i)=>v===kind&&open(i));
     const boss=find("boss"),bossDist=boss>=0?dist[boss]:-1,chestCells=reach.filter(i=>g[i]==="treasure"),anyChest=g.some((v,i)=>v==="treasure"&&open(i));
     const treasure=chestCells.length?chestCells.reduce((a,b)=>dist[b]<dist[a]?b:a):-1,treasureDist=treasure>=0?dist[treasure]:-1;
-    const lairs=count("lair"),traps=count("trap"),branches=reach.filter(i=>g[i]==="path"&&gridNear(i,open).length>=3).length;
-    // 部屋の数：となりあう広い床のかたまり
-    const seen=new Set();let roomsCount=0;for(const i of reach){if(seen.has(i)||!roomParts[g[i]].room)continue;roomsCount++;const q=[i];seen.add(i);for(let k=0;k<q.length;k++)for(const n of gridNear(q[k],open))if(!seen.has(n)&&roomParts[g[n]].room){seen.add(n);q.push(n);}}
+    const comfort=roomComfort(d),isRoom=i=>Boolean(roomParts[g[i]].room)||comfort.easy[i]&&g[i]==="path";
+    const lairs=count("lair"),traps=count("trap"),branches=reach.filter(i=>g[i]==="path"&&!comfort.easy[i]&&gridNear(i,open).length>=3).length;
+    // 部屋の数：となりあう広い所（2×2に広がった床と、置き物のマス）のかたまり
+    const seen=new Set();let roomsCount=0;for(const i of reach){if(seen.has(i)||!isRoom(i))continue;roomsCount++;const q=[i];seen.add(i);for(let k=0;k<q.length;k++)for(const n of gridNear(q[k],open))if(!seen.has(n)&&isRoom(n)){seen.add(n);q.push(n);}}
     // 鍵の扉があるなら、扉を通らずに行ける所に鍵がいる
     const doors=count("door"),keys=count("key");let keyOk=true;
     if(doors&&inArea){const seenK=new Set([entrance]),qk=[entrance];for(let k=0;k<qk.length;k++)for(const n of gridNear(qk[k],open))if(!seenK.has(n)&&g[n]!=="door"){seenK.add(n);qk.push(n);}keyOk=[...seenK].some(i=>g[i]==="key");}
     const problem=!inArea?"入口を置こう（使える広さのふち）":boss<0?"ボスを置こう":!anyChest?"宝箱を置こう":bossDist<0?"入口からボスまで道をつなげよう":treasureDist<0?"入口から宝箱まで道をつなげよう":!keyOk?"鍵の扉より入口側に、鍵を置こう":"";
-    const comfort=roomComfort(d),walk=reach.filter(i=>i!==entrance);
-    const dark=walk.filter(i=>!comfort.lit[i]).length,narrow=walk.filter(i=>g[i]==="path").length;
+    const walk=reach.filter(i=>i!==entrance);
+    const dark=walk.filter(i=>!comfort.lit[i]).length,narrow=walk.filter(i=>g[i]==="path"&&!comfort.easy[i]).length;
     const stressPerStep=walk.length?Math.round(walk.reduce((n,i)=>n+comfort.stress[i],0)/walk.length*10)/10:0;
     return{ok:!problem,problem,cols,rows,entrance,boss,treasure,chests:chestCells.length,bossDist,treasureDist,lairs,traps,guards:count("guard"),secrets:count("secret"),pits:count("pit"),tunnels:g.filter(v=>v==="tunnel").length,benches:count("bench"),decors:count("decor"),signs:count("sign"),doors,keys,branches,rooms:roomsCount,cells:reach.length,dark,narrow,stressPerStep,entranceWide:Boolean(d.entranceWide)};
   }
@@ -488,9 +498,11 @@
     const stress=g.map((v,i)=>{
       if(!inside(i)||!walkable(v))return null;
       if(v==="entrance")return 0;
-      let s=roomParts[v].stress+(lit[i]?(roomParts[v].room?-LIT_REST:0):DARK_STRESS);
-      if(thin(v)){factors.thin++;if(block[i]){s-=WIDE_REST;easy[i]=true;factors.wide++;}else if(corner(i)){s+=CORNER_STRESS;factors.corners++;blind[i]=true;}}
-      else if(!block[i]&&["room","torch","treasure"].includes(v)){s+=CRAMPED_STRESS;factors.cramped++;}
+      // 2×2に広がった床は部屋（歩きやすい広い所）。1マス幅の床は細い通路
+      const wideFloor=v==="path"&&block[i];
+      let s=(wideFloor?ROOM_STRESS:roomParts[v].stress)+(lit[i]?(roomParts[v].room||wideFloor?-LIT_REST:0):DARK_STRESS);
+      if(thin(v)){factors.thin++;if(block[i]){if(!wideFloor)s-=WIDE_REST;easy[i]=true;factors.wide++;}else if(corner(i)){s+=CORNER_STRESS;factors.corners++;blind[i]=true;}}
+      else if(!block[i]&&["torch","treasure"].includes(v)){s+=CRAMPED_STRESS;factors.cramped++;}
       if(noisy[i]&&v!=="lair"&&v!=="guard"){s+=NOISE_STRESS;factors.noisy++;}
       if(water[i]&&v!=="spring"||decor[i]&&v!=="decor"){s-=(water[i]?WATER_REST:0)+(decor[i]?DECOR_REST:0);factors.calm++;}
       return Math.round(s*100)/100;
@@ -499,11 +511,12 @@
   }
   // むずかしさ（0〜100点）：せまい道・死角・暗さ・ワナ・魔物の多さ。むずかしいダンジョンには強い冒険者（Lv+1・+2）が来て、
   //   いい魂（銀・金・虹）がとれやすい。そのかわり、こわがって来る人は少しへる（1段ごとに×0.93）
-  const DANGER_STEPS=[55,75],DANGER_VISITORS=0.07;
+  // せまい道：歩けるマスのうち1マス幅の細い床の割合。NARROW_FULL（半分）で満点
+  const DANGER_STEPS=[55,75],DANGER_VISITORS=0.07,NARROW_FULL=0.5;
   function roomDanger(d){
     const st=roomStats(d),f=roomComfort(d).factors;
     const parts=[
-      {id:"narrow",label:"せまい道",max:25,points:f.thin?Math.round((1-f.wide/f.thin)*25):0},
+      {id:"narrow",label:"せまい道",max:25,points:st.cells>1?Math.round(Math.min(1,st.narrow/(st.cells-1)/NARROW_FULL)*25):0},
       {id:"blind",label:"死角（まがり角）",max:20,points:Math.min(20,f.corners*2)},
       {id:"dark",label:"暗さ",max:20,points:st.cells?Math.round(st.dark/st.cells*20):0},
       {id:"traps",label:"ワナ・落とし穴",max:20,points:Math.min(20,(st.traps+st.pits)*4)},
@@ -531,7 +544,7 @@
     return{ok:best>=0,spring:best,dist:best>=0?fromBoss[best]:-1};
   }
   // ダンジョンの形の評価（0〜100点・星1〜5）。来る冒険者の数にかかる（0.8〜1.2倍）
-  //   バイパス（ぐるっと回れる道）20・宝箱の数15・明るさ20・通路と部屋のつりあい25（長すぎる通路、広すぎる部屋は減点）・ボス前の回復20
+  //   バイパス（ぐるっと回れる道）20・宝箱の数15・明るさ20・細い道と広い所のつりあい25（長すぎる細い道、広すぎる部屋は減点）・ボス前の回復20
   const RATING_TARGET={1:{loops:2,chests:3,corridor:12},2:{loops:3,chests:5,corridor:16},3:{loops:4,chests:6,corridor:20}},BIG_ROOM=64;
   function roomRating(d){
     const stats=roomStats(d),g=roomsOf(d),t=RATING_TARGET[d.size]||RATING_TARGET[3];
@@ -541,7 +554,7 @@
     for(let k=0;k<q.length;k++){reach.push(q[k]);for(const n of gridNear(q[k],open))if(!seen[n]){seen[n]=1;q.push(n);}}
     // ひとまとまりの床：となりあう部屋のマス、2×2以上に広がった所は1つにまとめて数える
     const parent=new Int32Array(GRID_CELLS).map((_,i)=>i),findSet=i=>{while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i];}return i;},join=(a,b)=>{a=findSet(a);b=findSet(b);if(a!==b)parent[a]=b;};
-    const isRoom=i=>Boolean(roomParts[g[i]].room);
+    const easy=roomComfort(d).easy,isRoom=i=>Boolean(roomParts[g[i]].room)||easy[i]&&g[i]==="path";
     for(const i of reach){const x=i%GRID_W;
       if(x+1<cols&&seen[i+1]&&isRoom(i)&&isRoom(i+1))join(i,i+1);
       if(seen[i+GRID_W]&&isRoom(i)&&isRoom(i+GRID_W))join(i,i+GRID_W);
@@ -562,7 +575,7 @@
       {key:"loops",label:"バイパス",points:Math.round(20*clamp01(loops/t.loops)),max:20,detail:`ぐるっと回れる道 ${loops}本（${t.loops}本で満点）`},
       {key:"chests",label:"宝箱",points:Math.round(15*clamp01(stats.chests/t.chests)),max:15,detail:`宝箱 ${stats.chests}個（${t.chests}個で満点）`},
       {key:"light",label:"明るさ",points:Math.round(20*lit),max:20,detail:`明るいマス ${Math.round(lit*100)}%`},
-      {key:"balance",label:"通路と部屋",points:Math.round((10*shareScore+10*clamp01(1-(longest-t.corridor)/t.corridor)+10*clamp01(1-(biggest-BIG_ROOM)/BIG_ROOM))*25/30),max:25,detail:`部屋 ${Math.round(roomShare*100)}%・いちばん長い通路 ${longest}マス・いちばん広い部屋 ${biggest}マス`},
+      {key:"balance",label:"細い道と広い所",points:Math.round((10*shareScore+10*clamp01(1-(longest-t.corridor)/t.corridor)+10*clamp01(1-(biggest-BIG_ROOM)/BIG_ROOM))*25/30),max:25,detail:`広い所 ${Math.round(roomShare*100)}%・いちばん長い細い道 ${longest}マス・いちばん広い部屋 ${biggest}マス`},
       {key:"care",label:"ボス前の回復",points:care.ok?20:0,max:20,detail:care.ok?`ボスの${care.dist}マス手前に回復の泉がある`:`ボスの手前${SPRING_NEAR}マス以内に回復の泉がない`}];
     const score=parts.reduce((n,p)=>n+p.points,0),stars=score>=90?5:score>=75?4:score>=55?3:score>=35?2:1;
     const tips=[];
@@ -570,9 +583,9 @@
     if(loops<t.loops)tips.push(loops?"バイパス（ぐるっと回れる道）をもう少しふやそう":"ぐるっと回れる道（バイパス）を作ると評価アップ");
     if(stats.chests<t.chests)tips.push("宝箱をふやすと評価アップ");
     if(lit<0.7)tips.push("たいまつで明るくしよう");
-    if(roomShare<0.3)tips.push("通路ばかり。部屋を作ろう");
-    if(roomShare>0.75)tips.push("部屋ばかり。通路でつなごう");
-    if(longest>t.corridor)tips.push(`長すぎる通路がある（${longest}マス）。とちゅうに部屋を作ろう`);
+    if(roomShare<0.3)tips.push("細い道ばかり。床を2マス幅に広げて部屋を作ろう");
+    if(roomShare>0.75)tips.push("広い所ばかり。1マス幅の細い道でつなごう");
+    if(longest>t.corridor)tips.push(`長すぎる細い道がある（${longest}マス）。とちゅうを2マス幅に広げて部屋を作ろう`);
     if(biggest>BIG_ROOM)tips.push(`広すぎる部屋がある（${biggest}マス）。分けよう`);
     return{score,stars,parts,tips,care,loops,chests:stats.chests,longest,biggest,lit,roomShare,visitorFactor:Math.round((0.8+0.4*score/100)*100)/100};
   }
@@ -592,12 +605,12 @@
   const templates={simple:{name:"一本道のおてほん",rooms:simpleRooms,cost:SIMPLE_TEMPLATE_COST},loop:{name:"バイパスつきおてほん",rooms:defaultRooms,cost:TEMPLATE_COST}};
   function templateRooms(s,id,which="loop"){const d=s.dungeons.find(d=>d.id===id),t=templates[which];if(locked(s)||!d||!t)return{ok:false,message:"今はダンジョンの中を変えられません。"};if(d.kind==="ruin")return{ok:false,message:"廃墟の形は変えられません。"};
     if(s.material<t.cost)return{ok:false,message:`${t.name}には素材${t.cost}が必要です。`};
-    markRemodel(s);s.material-=t.cost;d.rooms=t.rooms().map(v=>v&&!partUnlocked(s,v)?"room":v);return{ok:true,message:`${d.name}を${t.name}の形にした。ここから自分なりに作りかえよう。`};}
+    markRemodel(s);s.material-=t.cost;d.rooms=t.rooms().map(v=>v&&!partUnlocked(s,v)?"path":v);return{ok:true,message:`${d.name}を${t.name}の形にした。ここから自分なりに作りかえよう。`};}
   // 両替商のあとに中を作りかえたら「改築した」（宣伝部の案内の条件）
   function markRemodel(s){if(s.talksSeen.includes("merchant"))s.remodeled=true;}
   // 開店して3か月は「初心者の時期」：やって来る冒険者のLvが1下がり、ボスは倒されても持ちこたえる
   const BEGINNER_MONTHS=3;
-  // 1マスにパーツを置く（""で岩にもどす）。ボスと入口は1つだけなので、置き直すと前の場所はボスなら部屋、入口なら通路になる
+  // 1マスにパーツを置く（""で岩にもどす）。ボスと入口は1つだけなので、置き直すと前の場所は床になる
   function placeRoom(s,id,index,part){
     const d=s.dungeons.find(d=>d.id===id);
     if(locked(s)||!d)return{ok:false,message:"今はダンジョンの中を変えられません。"};
@@ -612,7 +625,7 @@
     if(part==="entrance"&&!onEdge(index,cols,rows))return{ok:false,message:"入口は、使える広さのいちばん外側のマスに置こう。"};
     const cost=part?roomParts[part].cost:0;
     if(s.material<cost)return{ok:false,message:`${roomParts[part].name}には素材${cost}が必要です。`};
-    if(part&&roomParts[part].only)g.forEach((v,i)=>{if(v===part)g[i]=part==="entrance"?"path":"room";});
+    if(part&&roomParts[part].only)g.forEach((v,i)=>{if(v===part)g[i]="path";});
     g[index]=part;s.material-=cost;d.rooms=g;markRemodel(s);
     return{ok:true,changed:true,message:part?`${d.name}に${roomParts[part].name}を置いた。`:`${d.name}のマスを岩にもどした。`};
   }
@@ -734,5 +747,5 @@
     return true;
   }
 
-  return{STATS,STAT_IDS,raceStats,rollStats,candidateStats,statOf,statBonus,DEPT_STAT,LICENSES,LICENSE_IDS,hasLicense,GENERAL_SEATS,generalOpen,generalMembers,generalLicensed,partLicense,partKnown,forgeLicensed,forgeLicenseMax,forgeLicenseNeed,licenseProblems,examChance,licenseReady,canExam,takeExam,bossPower,managerUpkeep,craftLevel,ROLE_SYNERGY,STORE_ROLES,storeRole,roleSynergy,MONTH_THEMES,monthTheme,DEPT_RESEARCH_MAX,deptResearchCost,researchDept,GRADE_S,gradeRank,RIVAL,rival,rivalLair,rivalFactor,survey,surveyTown,markRemodel,DEPTS,DEPT_IDS,emptyDepts,deptHead,deptSkills,deptSkill,deptWage,deptEffect,craftSkills,CRAFT_SOUL_LEVELS,craftSkill,craftHead,canCraft,canForge,craftGrow,craftShapes,craftSouls,craftColors,craftId,craftItem,itemInfo,chestItemsFor,FORGE_MAX,forgeParts,forgeCosts,emptyForge,validForge,forgeQuote,forgePart,bookAccounts,BOOK_YEAR,DEPRECIATION,balanceSheet,newBooks,bookSnap,postBooks,depreciate,bookStatements,closeBooks,closingMonth,validBooks,PART_STEPS,partUnlocked,darkDungeon,unlockStep,stepReady,levelCap,nextLevelCap,levelCaps,chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,simpleRooms,templates,SIMPLE_TEMPLATE_COST,BEGINNER_MONTHS,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,roomDanger,DANGER_STEPS,bossCare,SPRING_NEAR,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,walkable,placeRoom,undoRooms,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
+  return{STATS,STAT_IDS,raceStats,rollStats,candidateStats,statOf,statBonus,DEPT_STAT,LICENSES,LICENSE_IDS,hasLicense,GENERAL_SEATS,generalOpen,generalMembers,generalLicensed,partLicense,partKnown,forgeLicensed,forgeLicenseMax,forgeLicenseNeed,licenseProblems,examChance,licenseReady,canExam,takeExam,bossPower,managerUpkeep,craftLevel,ROLE_SYNERGY,STORE_ROLES,storeRole,roleSynergy,MONTH_THEMES,monthTheme,DEPT_RESEARCH_MAX,deptResearchCost,researchDept,GRADE_S,gradeRank,RIVAL,rival,rivalLair,rivalFactor,survey,surveyTown,markRemodel,DEPTS,DEPT_IDS,emptyDepts,deptHead,deptSkills,deptSkill,deptWage,deptEffect,craftSkills,CRAFT_SOUL_LEVELS,craftSkill,craftHead,canCraft,canForge,craftGrow,craftShapes,craftSouls,craftColors,craftId,craftItem,itemInfo,chestItemsFor,FORGE_MAX,forgeParts,forgeCosts,emptyForge,validForge,forgeQuote,forgePart,bookAccounts,BOOK_YEAR,DEPRECIATION,balanceSheet,newBooks,bookSnap,postBooks,depreciate,bookStatements,closeBooks,closingMonth,validBooks,PART_STEPS,partUnlocked,darkDungeon,unlockStep,stepReady,levelCap,nextLevelCap,levelCaps,chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,simpleRooms,templates,SIMPLE_TEMPLATE_COST,BEGINNER_MONTHS,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,roomDanger,DANGER_STEPS,bossCare,SPRING_NEAR,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,walkable,postMonsters,placeRoom,undoRooms,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
 });

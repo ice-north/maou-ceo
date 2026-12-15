@@ -341,9 +341,9 @@ test('dungeon rooms: broken paths close the store, guide to the editor, and the 
   run(`state.dungeons[0].rooms=CompanyCore.defaultRooms();`);
   run(`state.dungeons[0].size=2;`);
   const calm=run('forecastBattle(state.dungeons[0]).counts.stressed');
-  run(`{const g=state.dungeons[0].rooms;globalThis.detour=[[9,12],[9,13],[9,14],[9,15],[9,16],[10,16],[11,16],[12,16],[13,16],[14,16],[14,15],[14,14],[14,13],[14,12],[14,11]].map(([x,y])=>y*50+x);g[9*50+11]="";detour.forEach(c=>g[c]="path");}`);
+  run(`{const g=state.dungeons[0].rooms;globalThis.detour=[[9,12],[9,13],[9,14],[9,15],[9,16],[10,16],[11,16],[12,16],[13,16],[14,16],[14,15],[14,14],[14,13],[14,12],[14,11]].map(([x,y])=>y*50+x);g[9*50+11]="";detour.forEach(c=>g[c]="path");for(const[x,y]of [[5,9],[6,9],[5,10],[10,16],[13,9]])g[y*50+x]="";}`);
   assert.ok(run('forecastBattle(state.dungeons[0]).counts.stressed')>calm,'long dark narrow paths stress adventurers');
-  run(`{const g=state.dungeons[0].rooms;detour.forEach(c=>g[c]="room");g[detour[2]]="torch";g[detour[6]]="torch";state.material=100;CompanyCore.widenEntrance(state,state.dungeons[0].id);}`);
+  run(`{const g=state.dungeons[0].rooms;for(const[x,y]of [[5,9],[6,9],[5,10],[10,16],[13,9]])g[y*50+x]="path";detour.forEach(c=>g[c]="path");g[detour[2]]="torch";g[detour[6]]="torch";state.material=100;CompanyCore.widenEntrance(state,state.dungeons[0].id);}`);
   assert.ok(run('forecastBattle(state.dungeons[0]).counts.stressed')<=calm,'lit rooms and a wide entrance calm them');
   assert.ok(run('roomsAdvice(state.dungeons[0],CompanyCore.roomStats(state.dungeons[0]),forecastBattle(state.dungeons[0])).text').length>0);
   assert.equal(run('typeof renderRoomsEditor'),'function');
@@ -591,7 +591,7 @@ test('Milka hands over candles after the first guests, then parts open one step 
   assert.equal(run('pendingTalk()?.id'),'candle');assert.equal(run('pendingTalk().scene'),true);assert.equal(run('pendingTalk().unlock'),'light');
   assert.ok(run(`STORY.candle.lines.some(l=>l.text.includes('ロウソク'))&&STORY.candle.lines.some(l=>l.text.includes('暗'))&&STORY.candle.lines.some(l=>l.who==='lord')&&STORY.candle.lines.some(l=>l.who==='secretary')`));
   assert.equal(run('STORY.candle.lines[0].bg'),'cave');
-  assert.equal(run(`ROOM_TOOLS.filter(t=>roomsToolOpen(t.id)).map(t=>t.id).join()`),'path,room,entrance,boss,treasure,,move');
+  assert.equal(run(`ROOM_TOOLS.filter(t=>roomsToolOpen(t.id)).map(t=>t.id).join()`),'path,entrance,boss,treasure,,move');
   // 会話を見終えると たいまつが使える。次の段階は次の月から
   run(`state.talksSeen.push('candle');CompanyCore.unlockStep(state,'light');`);
   assert.ok(run('roomsToolOpen("torch")'));assert.notEqual(run('pendingTalk()?.id'),'nest');
@@ -638,10 +638,10 @@ test('a year of business closes the books: PL, BS and CF tie out, absorbing is n
   run(`reset();state.dungeons=[fixture('a')];state.monsters={'slime:lv1':10};state.material=300;CompanyCore.newBooks(state,monsterCost);
   for(let m=0;m<12;m++){let g=0;while(state.turn===m+1&&g++<5){advanceMonth();if(state.eventOpen){resolveStoryEvent(0);state.eventOpen=false;}}
     finishSettlement();
-    if(m===2)CompanyCore.placeRoom(state,'a',2*CompanyCore.GRID_W+2,'room');
+    if(m===2)CompanyCore.placeRoom(state,'a',2*CompanyCore.GRID_W+2,'torch');
     const lot=state.soulLots.find(l=>l.count>0);if(lot)tradeSoul(lot.id,1);
     buyMonsters('slime:lv1',2);deployMonsters(state.dungeons[0],'slime:lv1',2);buyMaterials(3);
-    if(m===5){const l2=state.soulLots.find(l=>l.count>0);if(l2)CompanyCore.absorbSouls(state,l2.id,1);}}`);
+    if(m>=1&&!globalThis.absorbed){const l2=state.soulLots.find(l=>l.count>0);if(l2){CompanyCore.absorbSouls(state,l2.id,1);globalThis.absorbed=true;}}}`);
   const r=JSON.parse(run('JSON.stringify(state.books.reports[0])'));
   assert.equal(r.year,1);assert.equal(r.from,1);assert.equal(r.to,12);
   assert.ok(Math.abs(r.close.assets-(r.close.debt+r.close.equity))<1e-6,'貸借一致');
