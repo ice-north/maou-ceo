@@ -117,6 +117,9 @@ func _init() -> void:
 	await shot("13_patrol_start", 10)
 	game.overlay.time = 12.0
 	await shot("14_patrol_mid", 4)
+	game.overlay._toggle_mode()
+	await shot("14b_patrol_iso", 4)
+	game.overlay._toggle_mode()
 	game.overlay.closed.emit()
 	game._on_command("research")
 	await shot("15_research")

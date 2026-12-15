@@ -82,7 +82,31 @@ func _run() -> void:
 	t.run()
 	check(t.result != null and not t.result.get("closed", false) and t.result.visitors == 20, "1か月うごかせる")
 	check(t.overlay != null, "巡回観察が開く")
+	check(t.overlay.mode == "iso", "テスターの巡回は斜め")
+	t.overlay.time = 14.0
 	await shot(dir, "t3_tester_patrol")
+	t.overlay._toggle_mode()
+	check(t.overlay.mode == "flat", "真上に切りかえられる")
+	await shot(dir, "t3b_tester_patrol_flat")
+	t.overlay._toggle_mode()
+	t.overlay._fit_iso(true)
+	await shot(dir, "t3c_tester_patrol_whole")
+	t._close_overlay()
+	# 廃墟と塔でも斜めで見られる
+	var keep := JSON.stringify(t.export_data())
+	for k in ["ruin", "tower"]:
+		t.build(k, 3)
+		if k == "tower":
+			G.coreOp("templateRooms", [t.dungeon().id, "loop"])
+		t._changed()
+		t.run()
+		check(t.overlay != null and t.overlay.walls.size() > 0, "%sの巡回を斜めで見られる" % k)
+		t.overlay.time = 12.0
+		await shot(dir, "t3d_patrol_%s" % k)
+		t._close_overlay()
+	t.import_data(JSON.parse_string(keep))
+	t._changed()
+	t.run()
 	t._close_overlay()
 	t.render()
 	await shot(dir, "t4_tester_result")
