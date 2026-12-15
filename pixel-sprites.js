@@ -118,6 +118,44 @@
     for(let x=9;x<24;x+=4)set(b,x,27,shade(c,0.6));
     return finish(b);
   }
+  // 大ネズミ：灰色の丸い体・大きな耳・長いしっぽ
+  function rat(f){
+    const b=blank(),c="#8a8078",ear="#e0a0a0",cy=f===0?22:23;
+    for(let i=0;i<8;i++)set(b,25+Math.round(i*0.6),cy+3-Math.round(Math.sin(i*0.8+f)*2),"#d09090");
+    oval(b,15,cy,9,6.5,c);oval(b,8,cy-2,5.5,4.5,c);oval(b,7,cy-7,2.8,2.8,c);oval(b,7,cy-7,1.6,1.6,ear);oval(b,12,cy-7,2.8,2.8,c);oval(b,12,cy-7,1.6,1.6,ear);
+    rect(b,7,cy-3,2,2,EYE);set(b,7,cy-3,WHITE);set(b,3,cy-1,"#e07080");
+    rect(b,9,cy+5,2,2,"#c09080");rect(b,18,cy+5,2,2,"#c09080");if(f===1){rect(b,12,cy+5,2,2,"#c09080");}
+    return finish(b);
+  }
+  // 大グモ：黒むらさきの丸い体・8本の足・赤い目
+  function spider(f){
+    const b=blank(),c="#403048",leg="#584868",up=f===0?0:1;
+    for(const s of[-1,1])for(let i=0;i<4;i++){const kx=16+s*(6+i*1.5),ky=13+i*3,tx=16+s*(12+i*1.2),ty=20+i*2+(i%2===up?0:-2);
+      for(let k=0;k<=6;k++){set(b,16+s*3+(kx-16-s*3)*k/6,16+(ky-16)*k/6,leg);set(b,kx+(tx-kx)*k/6,ky+(ty-ky)*k/6,leg);}}
+    oval(b,16,20,7,6,c);oval(b,16,12,5,4.5,c);rect(b,15,20,2,3,"#c04040");
+    rect(b,13,11,2,2,"#f04848");rect(b,17,11,2,2,"#f04848");set(b,14,13,"#f04848");set(b,17,13,"#f04848");
+    return finish(b);
+  }
+  // ゴースト：白くすけた体・すその波
+  function ghost(f){
+    const b=blank(),c="#d8e0f0",dy=f===0?0:-1;
+    oval(b,16,13+dy,9,9,c);rect(b,7,13+dy,18,11,c);
+    for(let x=7;x<25;x+=3){const d=((x-7)/3+f)%2;rect(b,x,24+dy,3,d?3:1,c);}
+    rect(b,4,15+dy,4,3,c);rect(b,24,13+dy,4,3,c);
+    oval(b,12.5,12+dy,2,2.6,"#304060");oval(b,19.5,12+dy,2,2.6,"#304060");oval(b,16,18+dy,2,1.6,"#304060");
+    return finish(b);
+  }
+  // ガーゴイル：灰色の石のからだ・つの・こうもりの羽
+  function gargoyle(f){
+    const b=blank(),c="#788088",wing="#585e68",dark="#4a5058";
+    if(f===0){tri(b,11,14,0,5,5,21,wing);tri(b,21,14,32,5,27,21,wing);}else{tri(b,11,15,0,11,6,23,wing);tri(b,21,15,32,11,26,23,wing);}
+    oval(b,16,21,7,7,c);oval(b,16,11,6.5,6,c);
+    tri(b,11,8,9,1,13,6,dark);tri(b,21,8,23,1,19,6,dark);
+    rect(b,12,10,3,2,"#f8d848");rect(b,17,10,3,2,"#f8d848");rect(b,13,15,6,1,dark);set(b,14,16,WHITE);set(b,17,16,WHITE);
+    rect(b,10,27,4,3,c);rect(b,18,27,4,3,c);
+    for(let y=19;y<26;y+=3)rect(b,13,y,6,1,dark);
+    return finish(b);
+  }
   const ZOMBIE={skin:"#88b070",hair:"#3a3a30",tunic:"#4a5a80",pants:"#3a3850",boots:"#2a2420",eye:"#f04848",
     face:(b,dir)=>{if(dir==="down")rect(b,14,16,4,1,"#405030");},front:(b,dir)=>{if(dir==="down"){set(b,12,22,"#88b070");set(b,19,24,"#88b070");}}};
   const SKELETON={skin:"#e8e0c8",hair:"#e8e0c8",tunic:"#e8e0c8",pants:"#e8e0c8",boots:"#c8c0a8",sleeve:"#e8e0c8",noEyes:true,
@@ -157,7 +195,7 @@
     adv_warrior:(d,f)=>person(ADV.warrior,d,f),adv_treasure:(d,f)=>person(ADV.treasure,d,f),adv_explorer:(d,f)=>person(ADV.explorer,d,f),
     zombie:(d,f)=>person(ZOMBIE,d,f),skeleton:(d,f)=>person(SKELETON,d,f),
     boss_goblin:(d,f)=>person(GOBLIN,d,f),boss_oni:(d,f)=>person(ONI,d,f),
-    slime:(d,f)=>slime(f,"#48b868","#b8f0c0"),bat:(d,f)=>bat(f),snake:(d,f)=>snake(f),
+    slime:(d,f)=>slime(f,"#48b868","#b8f0c0"),bat:(d,f)=>bat(f),snake:(d,f)=>snake(f),rat:(d,f)=>rat(f),spider:(d,f)=>spider(f),ghost:(d,f)=>ghost(f),gargoyle:(d,f)=>gargoyle(f),
     boss_slime:(d,f)=>slime(f,"#3890d0","#b8e0f8",true),boss_undead:(d,f)=>undead(f),boss_dragon:(d,f)=>dragon(f),
   };
   // 向きを持つもの（それ以外は、横向きのとき左右反転だけ）

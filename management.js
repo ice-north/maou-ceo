@@ -250,7 +250,7 @@ function renderDungeonDetail(d) {
       <label class="quantityLabel">何匹？<input id="monsterQuantity" type="number" min="1" max="999" value="5" aria-label="魔物数量"></label>
       <div class="quantityPresets wide" aria-label="魔物の数"><button data-quantity="monsterQuantity" data-count="1">１匹</button><button data-quantity="monsterQuantity" data-count="5">５匹</button><button data-quantity="monsterQuantity" data-count="10">10匹</button><button data-quantity="monsterQuantity" data-count="available">置けるだけ</button></div>
       <p id="monsterCostPreview" class="wide costPreview"></p>
-      <p id="monsterRoleDescription" class="wide hint"></p>
+      <p id="monsterRoleDescription" class="wide hint"></p>${lockedMonstersHTML()}
       <div class="actionRow wide"><button data-manage="buy">魔物を買う</button><button data-manage="deploy">手持ちから置く</button></div><button class="quietAction wide" data-manage="withdraw">手持ちにもどす</button>
     </div>
     <div id="prepare-treasure" class="managementSection"><h3>２ 宝箱に入れる</h3>
@@ -394,6 +394,12 @@ function updateSalePreview() {
   if(button){button.disabled=Boolean(state.outcome)||invalid||!count;button.textContent=`選んだ${count}個を売る（${cash}魔貨）`;}
 }
 
+// まだ買えない魔物（研究「種類研究」で上から順にふえる）
+function lockedMonstersHTML() {
+  const locked = MONSTERS.slice(state.research.monsterTypes);
+  return locked.length ? `<p class="wide hint lockedMonsters">研究でふえる魔物：${locked.map((m) => m.name).join("・")}（研究の「種類研究」で、次は${locked[0].name}）</p>` : "";
+}
+
 function updatePreparationPreview() {
   const key = document.getElementById("monsterChoice")?.value;
   const m = document.getElementById("monsterCostPreview");
@@ -505,8 +511,8 @@ function operatingMonth(d, random) {
   const raid = open && random() < clamp((d.threat - 12) / 110 * terrain.danger, 0, 0.8);
   const overwhelmed = visitors > 0 && level * 3 > power;
   const reason = [];
-  if(effects.lossFactor<1)reason.push("ゾンビがねばって、やられる魔物が減った");
-  if(effects.heatFactor<1)reason.push("コウモリが目くらましをして、街に目をつけられにくくなった");
+  if(effects.lossFactor<1)reason.push("ねばり強い魔物（ゾンビ・ゴースト）がいて、やられる魔物が減った");
+  if(effects.heatFactor<1)reason.push("目くらましの魔物（コウモリ・ゴースト）がいて、街に目をつけられにくくなった");
   if (raid || overwhelmed) {
     boss.injury = d.retreat === "safe" ? 1 : 2;
     const riskLoss = Math.min(totalGarrison(d), Math.ceil(totalGarrison(d) * (d.retreat === "safe" ? 0.15 : 0.4)));

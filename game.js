@@ -22,12 +22,17 @@ const TERRAIN = {
   coast: { name: "海岸", cost: 1.15, visitors: 0.95, danger: 0.95 },
 };
 
+// 雑魚の魔物（配置する消耗品）。研究「種類研究」で上から順にふえる。強いほど1匹が高く、力あたりの値段も少し高い（ユーザー指示：種類をふやし、コストも高く）
 const MONSTERS = [
   { id: "slime", name: "スライム", cost: 2, power: 1 },
-  { id: "bat", name: "コウモリ", cost: 3, power: 1.25 },
-  { id: "snake", name: "ヘビ", cost: 4, power: 1.55 },
-  { id: "zombie", name: "ゾンビ", cost: 5, power: 2.1 },
-  { id: "skeleton", name: "スケルトン", cost: 7, power: 2.8 },
+  { id: "rat", name: "大ネズミ", cost: 3, power: 1.1 },
+  { id: "bat", name: "コウモリ", cost: 4, power: 1.25 },
+  { id: "snake", name: "ヘビ", cost: 5, power: 1.55 },
+  { id: "spider", name: "大グモ", cost: 7, power: 1.8 },
+  { id: "zombie", name: "ゾンビ", cost: 9, power: 2.1 },
+  { id: "skeleton", name: "スケルトン", cost: 12, power: 2.8 },
+  { id: "ghost", name: "ゴースト", cost: 16, power: 3.3 },
+  { id: "gargoyle", name: "ガーゴイル", cost: 22, power: 4.2 },
 ];
 
 const MAX_MONSTER_LEVEL = 5;

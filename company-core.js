@@ -8,7 +8,7 @@
   function nextLevelCap(power){return levelCaps.find(c=>c.power>power)||null;}
   const scenarios={starter:{id:"starter",name:"はじめての経営",months:12,stores:2,profit:100,research:0},growth:{id:"growth",name:"３店舗チェーン",months:18,stores:3,profit:300,research:2},master:{id:"master",name:"魔界の名店",months:24,stores:4,profit:800,research:3}};
   scenarios.starter.rank=1;scenarios.growth.rank=3;scenarios.master.rank=5;
-  const monsterRoles={slime:"安い費用で数をそろえやすい基本の魔物",bat:"目くらまし：多いほど、街の人間に目をつけられにくい",snake:"強い相手に強い：Lv７以上の冒険者には力が1.4倍",zombie:"ねばり強い：多いほど、やられる魔物が減る（最大35%）",skeleton:"チームワーク：16匹以上置くと力が1.25倍"};
+  const monsterRoles={slime:"安い費用で数をそろえやすい基本の魔物",bat:"目くらまし：多いほど、街の人間に目をつけられにくい",snake:"強い相手に強い：Lv７以上の冒険者には力が1.4倍",zombie:"ねばり強い：多いほど、やられる魔物が減る（最大35%）",skeleton:"チームワーク：16匹以上置くと力が1.25倍",rat:"数で押す：24匹以上置くと力が1.2倍",spider:"あみで待ちぶせ：Lv４以下の冒険者には力が1.3倍",ghost:"すりぬける：ねばり強く（ゾンビの半分）、目くらましもする（コウモリの半分）",gargoyle:"石のからだ：とても強いが、とても高い"};
   const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
   // The hero is a lone monster who grows into the next Demon Lord: power comes from absorbed souls, rule from followers.
   const ranks=[{name:"はぐれ魔族",power:0,followers:0,bonus:"まだ名もない、ひとりの魔族。"},{name:"ダンジョンの主",power:15,followers:15,bonus:"魔物の守り＋6%"},{name:"魔物の親分",power:60,followers:40,bonus:"魔物の守り＋12%"},{name:"魔将",power:150,followers:80,bonus:"魔物の守り＋18%"},{name:"魔王候補",power:300,followers:130,bonus:"魔物の守り＋24%"},{name:"魔王",power:500,followers:200,bonus:"魔物の守り＋30%。この時代の魔王になった！"}];
@@ -173,7 +173,7 @@
   function managerUpkeep(s,d){const p=person(s,d.managerId);return p?clamp(0.7-0.02*(statOf(p,"wis")-5),0.55,0.8):1;}
   function monsterEffects(d,level,definitions,powerOf){
     let power=0,total=0,bats=0,zombies=0;const count=Object.values(d.garrison||{}).reduce((a,b)=>a+b,0);
-    for(const[key,n]of Object.entries(d.garrison||{})){const id=key.split(":lv")[0];let bonus=id==="snake"&&level>=7?1.4:id==="skeleton"&&count>=16?1.25:1;power+=powerOf(key)*n*bonus;total+=n;if(id==="bat")bats+=n;if(id==="zombie")zombies+=n;}
+    for(const[key,n]of Object.entries(d.garrison||{})){const id=key.split(":lv")[0];let bonus=id==="snake"&&level>=7?1.4:id==="skeleton"&&count>=16?1.25:id==="rat"&&count>=24?1.2:id==="spider"&&level<=4?1.3:1;power+=powerOf(key)*n*bonus;total+=n;if(id==="bat")bats+=n;if(id==="zombie")zombies+=n;if(id==="ghost"){bats+=n/2;zombies+=n/2;}}
     return{power,lossFactor:1-0.35*zombies/Math.max(1,total),heatFactor:1-0.35*bats/Math.max(1,total)};
   }
   // ダンジョンの大きさ：小20×20・中30×30・大40×40の方眼紙。大きいほど建てる素材が多く、魔物も多く置ける

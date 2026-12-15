@@ -3,7 +3,7 @@
 // Patrol view: watch adventurers walk, fight and go home. Everything shown is a real walk from DungeonSim
 // (kept by DungeonSim.sample, so the mix of outcomes matches the month), turned into a timeline by PatrolCore.plan.
 const PATROL_W=720,PATROL_H=420;
-const PATROL_COLORS={slime:"#5fbf6a",bat:"#7b5ca8",snake:"#c9a227",zombie:"#7f9a74",skeleton:"#e8e2d0"};
+const PATROL_COLORS={slime:"#5fbf6a",rat:"#8a8078",bat:"#7b5ca8",snake:"#c9a227",spider:"#584868",zombie:"#7f9a74",skeleton:"#e8e2d0",ghost:"#d8e0f0",gargoyle:"#788088"};
 let patrolSession=null;
 
 function patrolRoomRects(map){
