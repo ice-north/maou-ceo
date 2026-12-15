@@ -712,7 +712,7 @@ test('departments open one by one through Milka, heads change visitors, upkeep, 
   assert.equal(run('pendingTalk()?.id'),'monsterDept','魔物を20匹置いたら魔物管理部');run(`state.talksSeen.push('monsterDept');`);
   assert.notEqual(run('pendingTalk()?.id'),'intelDept','調査部は もう少しあと');run('state.turn=8');assert.equal(run('pendingTalk()?.id'),'intelDept');run(`state.talksSeen.push('intelDept');`);
   for(const id of ['prDept','financeDept','intelDept','monsterDept'])assert.ok(run(`storyLines('${id}').length>=3`),id);
-  assert.ok(run(`storyLines('financeDept').some(l=>/魔商簿記/.test(l.text||'')&&/1級/.test(l.text||''))`),'ミルカは魔商簿記1級');
+  assert.ok(run(`Object.values(STORY).some(sc=>sc.lines.some(l=>l.who==='secretary'&&/魔商簿記/.test(l.text||'')&&/1級/.test(l.text||'')))`),'ミルカは魔商簿記1級（台本のどこかで本人が言う）');
   run('openDepts()');assert.equal(run('JSON.stringify(deptsView)'),'{"pick":null,"page":null}');
   // 宣伝部：担当がいなくても噂と調査ができる。調査は月1回で、街の声が出る
   run(`state.maka=100;state.dungeons[0].awareness=40;deptsAction('page','pr');`);assert.equal(run('deptsView.page'),'pr');
