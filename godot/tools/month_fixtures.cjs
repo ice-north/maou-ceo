@@ -57,7 +57,10 @@ for (const [seed, style] of [[11, "plain"], [4242, "grow"], [90210, "plain"], [7
   const D = (i = 0) => S().dungeons[i];
   // op：game＝ゲームの関数、core＝CompanyCore の関数（state を先頭に）、set＝状態に直接書く、seen＝物語の場面を見た
   const rec = (op, name, args, fn) => {
-    const result = fn(), entry = { op, name, args: clean(args), result: clean(result), after: snap(), valid: context.validCompany(S()) };
+    const result = fn(), entry = { op, name, args: clean(args), result: clean(result), after: snap(), valid: context.validCompany(S()),
+      // 物語：条件がそろって まだ見ていない会話・月末の上に出せる会話・ミルカの簿記メモ
+      talks: run("TALKS.filter(t=>!state.talksSeen.includes(t.id)&&(!state.outcome||t.rank)&&t.when(state)).map(t=>t.id)"),
+      memo: run("monthMemoId(state,state.monthReport)") };
     // 巡回観察：月を進めたら先月の記録、予想ならその答えで、巡回の入力と再生計画を作る
     if (name === "advanceMonth") entry.patrol = S().dungeons.filter(d => d.lastWalk.length).map(d => patrolRecord(d, d.last, d.lastWalk));
     if (name === "forecastMonth" && result) entry.patrol = [patrolRecord(args[0].$d ? S().dungeons.find(d => d.id === args[0].$d) : args[0], result)];
@@ -74,9 +77,12 @@ for (const [seed, style] of [[11, "plain"], [4242, "grow"], [90210, "plain"], [7
   const core = (name, ...args) => rec("core", name, args, () => run("CompanyCore")[name](S(), ...args));
   const set = (key, value) => rec("set", key, [value], () => { const parts = key.split("."); let o = S(); while (parts.length > 1) o = o[parts.shift()]; o[parts[0]] = JSON.parse(JSON.stringify(value)); });
   const seen = (id) => rec("seen", id, [], () => { if (!S().talksSeen.includes(id)) S().talksSeen.push(id); });
+  // 会話を見終えた（とじた）ときと同じ：見たことを残し、パーツの段階を開け、あとの処理
+  const talk = (id) => rec("talk", id, [], () => { const t = run("TALKS").find(t => t.id === id); S().talksSeen.push(id); if (t.unlock) run("CompanyCore").unlockStep(S(), t.unlock); if (t.after) t.after(S()); });
+  const talksNow = () => { for (let i = 0; i < 4; i++) { const t = run("pendingTalk()"); if (!t) break; talk(t.id); } };
   const dref = (d) => ({ $d: d.id });
 
-  run(`state = initialState(${seed}); saveReady = false;`);
+  run(`state = initialState(${seed}); saveReady = false; state.introSeen = true;`);
   const start = { seed, map: clean(S().map), state: snap() };
   // 建てる場所：街のまわりで、道がつながり、ほかの施設から55以上はなれた所
   const site = (skip = 0) => {
@@ -122,6 +128,7 @@ for (const [seed, style] of [[11, "plain"], [4242, "grow"], [90210, "plain"], [7
     if (S().settlement) game("finishSettlement");
     if (S().outcome && run("CompanyCore").goals(S()).won && S().scenarioId === "starter") core("continueScenario");
     if (S().outcome) break;
+    talksNow();
     for (const d of S().dungeons) if (d.opened) restock(d);
     if (m === 5) { core("hire", 0); const p = S().people[S().people.length - 1]; if (p) core("assign", p.id, null, "pr"); }
     if (m === 6) { game("researchMonsters", "type"); game("buyMonsters", "rat:lv1", 4); game("deployMonsters", dref(D()), "rat:lv1", 4); }

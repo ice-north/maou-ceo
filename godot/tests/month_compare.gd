@@ -7,6 +7,7 @@ const Core = preload("res://scripts/core/company_core.gd")
 const G = preload("res://scripts/core/game_core.gd")
 const Patrol = preload("res://scripts/patrol_core.gd")
 const Storage = preload("res://scripts/core/company_storage.gd")
+const Story = preload("res://scripts/story/story.gd")
 
 var failures := 0
 
@@ -76,6 +77,11 @@ func run_op(op: Dictionary):
 				o = o[int(parts[i])] if o is Array else o[parts[i]]
 			o[parts[parts.size() - 1]] = args[0].duplicate(true) if args[0] is Dictionary or args[0] is Array else args[0]
 			return null
+		"talk":
+			for t in Story.talks():
+				if t.id == op.name:
+					Story.finishTalk(G.state, t)
+			return null
 		"seen":
 			if not G.state.talksSeen.has(op.name):
 				G.state.talksSeen.append(op.name)
@@ -115,6 +121,7 @@ func ints(v):
 	return v
 
 var patrols := 0
+var talks := 0
 var saves := 0
 
 # 巡回観察：Godot の状態から入力を作り、JS の入力・再生計画・魔物の場所と体力とくらべる
@@ -210,6 +217,7 @@ func _init() -> void:
 		var seed := int(game.start.seed)
 		var t := Time.get_ticks_msec()
 		G.state = G.initialState(seed)
+		G.state.introSeen = true  # JS の遊び方と同じ（はじまりの物語は見たことに）
 		var ms := Time.get_ticks_msec() - t
 		var m := same(G.state.map, unpack(game.start.map), "種%d map" % seed)
 		if m != "":
@@ -229,6 +237,11 @@ func _init() -> void:
 			var r := same(result, unpack(op.result), where + " 答え")
 			var s := same(G.state, unpack(op.after), where + " あと")
 			var checks: Array = [r, s, "" if G.validCompany(G.state) == op.valid else "%s 検証：Godot %s / JS %s" % [where, G.validCompany(G.state), op.valid]]
+			var ready: Array = Story.readyTalks(G.state).map(func(t): return t.id)
+			checks.append("" if str(ready) == str(op.talks) else "%s 会話：Godot %s / JS %s" % [where, ready, op.talks])
+			var memo := Story.monthMemoId(G.state, G.state.monthReport)
+			checks.append("" if memo == op.memo else "%s 簿記メモ：Godot %s / JS %s" % [where, memo, op.memo])
+			talks += ready.size()
 			if op.has("patrol"):
 				checks.append(check_patrol(op, result, where))
 			if op.has("save"):
@@ -246,5 +259,5 @@ func _init() -> void:
 		printerr("ちがう所が %d か所ありました" % failures)
 		quit(1)
 	else:
-		print("JS と Godot の月の流れは、すべて同じでした（操作 %d、巡回 %d、保存 %d）" % [total, patrols, saves])
+		print("JS と Godot の月の流れは、すべて同じでした（操作 %d、巡回 %d、保存 %d、会話の条件 %d）" % [total, patrols, saves, talks])
 		quit(0)

@@ -13,6 +13,8 @@ const Sim = preload("res://scripts/dungeon_sim.gd")
 const MapView = preload("res://scripts/ui/map_view.gd")
 const Rooms = preload("res://scripts/ui/rooms_editor.gd")
 const Patrol = preload("res://scripts/ui/patrol_view.gd")
+const Story = preload("res://scripts/story/story.gd")
+const TalkView = preload("res://scripts/ui/talk_view.gd")
 
 const STORE_MATERIAL_GUIDE := 106  # Math.round((48 + 26 + 18) * 1.15)
 const MINE_MATERIAL_GUIDE := 46    # Math.round(42 * 1.1)
@@ -33,6 +35,8 @@ var toast: Label
 var toast_time := 0.0
 var tip: Label
 var overlay: Control = null  # 中を作る・巡回観察（全画面）
+var talk_view: Control = null  # 会話（全画面の場面か、地図の下の案内）
+var talk_id := ""
 var last_log := ""
 # ダンジョンの詳細でえらんでいる物（ダンジョンごと）
 var draft := {}
@@ -142,6 +146,7 @@ func refresh(save := true) -> void:
 	move_child(toast, -1)
 	if overlay != null:
 		move_child(overlay, -1)
+	_update_talk()
 	map.queue_redraw()
 	if G.state.log.size() and G.state.log[0] != last_log:
 		last_log = G.state.log[0]
@@ -800,6 +805,9 @@ func _market(box: VBoxContainer) -> void:
 
 func _report(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
+	var memo := Story.monthMemoText(s)
+	if memo != "":
+		_text(box, "[color=#f3dca0][b]ミルカの簿記メモ[/b][/color]　%s" % UI.esc(Story.plain(memo)), 15)
 	var cash: Dictionary = G.companyCashReport()
 	_text(box, "[b]会社のお金[/b]　月のはじめ %s → 入ってきた %s・出ていった %s → いま %s魔貨" % [Core.js_str(cash.get("opening", 0)), Core.js_str(cash.get("income", 0)), Core.js_str(cash.get("spent", 0)), Core.js_str(cash.get("closing", s.maka))], 15)
 	if not s.monthReport.size():
@@ -831,6 +839,52 @@ func _report(box: VBoxContainer) -> void:
 		UI.primary(_btn(r, "支払いを確認して月末を終える" if shortage else "月末を終える", func(): G.finishSettlement(); refresh(), 280, 48))
 		if shortage and G.marketReady() and G.unsoldSoulCash() > 0:
 			_btn(r, "おまかせ：足りない分だけ魂を売って月末を終える", func(): G.autoSettle(); refresh(), 0, 48)
+
+# ===== 会話：はじまりの物語・全画面の場面・地図の下の案内 =====
+# 上から順に条件がそろった1つを出す。月末の確認中・建設の場所えらび・小窓を開いているあいだは、月末に出してよい場面だけ。
+# 中を作る・巡回観察を開いているあいだは出さない
+func _update_talk() -> void:
+	var s: Dictionary = G.state
+	var t = null
+	if not s.introSeen:
+		t = {"id": "prologue", "scene": true}
+	elif overlay == null:
+		var blocked: bool = s.settlement != null or s.build.armed or modal != null
+		t = Story.settlementTalk(s) if blocked else Story.pendingTalk(s)
+	if t == null:
+		_close_talk_view()
+		return
+	if talk_view != null and talk_id == t.id:
+		move_child(talk_view, -1)
+		return
+	_close_talk_view()
+	var v := TalkView.new()
+	v.state = s
+	v.scene = t.scene
+	if t.id == "prologue":
+		v.lines = Story.storyLines("prologue")
+		v.done_label = "ダンジョン経営をはじめる"
+	else:
+		v.lines = Story.talkLines(t, s)
+		v.chapter = Story.sceneTitle(t.id) if t.scene else ""
+	v.closed.connect(_on_talk_closed.bind(t))
+	talk_id = t.id
+	talk_view = v
+	add_child(v)
+
+func _close_talk_view() -> void:
+	if talk_view != null:
+		talk_view.queue_free()
+		talk_view = null
+	talk_id = ""
+
+func _on_talk_closed(t: Dictionary) -> void:
+	_close_talk_view()
+	if t.id == "prologue":
+		G.state.introSeen = true
+	elif Story.finishTalk(G.state, t):
+		G.addLog("ミルカの案内で、使えるパーツがふえました。")
+	refresh()
 
 # ===== 全画面：中を作る・巡回観察 =====
 func open_rooms(d) -> void:

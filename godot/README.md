@@ -1,6 +1,6 @@
 # Godot 版（移行中）
 
-HTML 版のゲームを Godot 4 へ移している途中のものです。いまはタイトル・セーブえらび・地図の経営画面（建設・ダンジョンの詳細・月を進める・月末の精算）・中を作る・巡回観察が動きます。物語と案内、社員・部署などの画面はこれからです。HTML 版は凍結し、これからはこちらが本体です。ゲーム本体（`index.html`）はこのフォルダーを読みません。進め方と状態は `MIGRATION.md`。
+HTML 版のゲームを Godot 4 へ移している途中のものです。いまはタイトル・セーブえらび・地図の経営画面（建設・ダンジョンの詳細・月を進める・月末の精算）・中を作る・巡回観察が動きます。はじまりの物語・ミルカの案内・全画面の物語の場面も出ます。社員・部署などの画面はこれからです。HTML 版は凍結し、これからはこちらが本体です。ゲーム本体（`index.html`）はこのフォルダーを読みません。進め方と状態は `MIGRATION.md`。
 
 ## できること
 - タイトル →「はじめる」→ 3つのセーブ枠からえらぶ（セーブは `user://saves/`）
@@ -22,6 +22,7 @@ HTML 版のゲームを Godot 4 へ移している途中のものです。いま
 - `scripts/core/company_storage.gd`：セーブ（`company-storage.js` の書き写し。中身は `var_to_bytes` のバイト列で `user://saves/` に置く）
 - `scripts/patrol_core.gd`：巡回観察の再生計画（`patrol-core.js` の書き写し）
 - `scripts/core/world_gen.gd`：世界の形（`world-gen.js` の書き写し）
+- `scripts/story/story.gd`：物語と案内（`story-view.js` の、画面をのぞいた部分の書き写し）。台本は `story/story_text.txt`（`story-text.js` から `tools/export_story.cjs` が作る。直接書きかえない）
 - `scripts/core/js_math.gd`：JS と最後の1桁まで同じ `sin`・`cos`・`exp`・`hypot`
 - `scripts/core/core_data.gd`：`company-core.js` の表（`tools/export_data.cjs` が作る。直接書きかえない）
 - `scripts/ui/`：画面（`app.gd` 入口・`title_screen.gd`・`game_screen.gd` 経営の画面・`map_view.gd` 地図・`rooms_editor.gd` 中を作る・`patrol_view.gd` 巡回観察・`ui.gd` 色と部品）。`scripts/grid_view.gd` は中を作る方眼紙
@@ -36,9 +37,11 @@ node godot/tools/export_data.cjs
 node godot/tools/make_fixtures.cjs
 node godot/tools/core_fixtures.cjs
 node godot/tools/month_fixtures.cjs
+node godot/tools/export_story.cjs
 godot --headless --path godot --script res://tests/compare.gd
 godot --headless --path godot --script res://tests/core_compare.gd
 godot --headless --path godot --script res://tests/month_compare.gd
+godot --headless --path godot --script res://tests/story_compare.gd
 godot --headless --path godot --script res://tests/storage_test.gd
 ```
 

@@ -1,0 +1,424 @@
+extends RefCounted
+# 物語と案内（story-view.js の、画面をのぞいた部分の書き写し）。
+# 台本は res://story/story_text.txt（story-text.js の中身を tools/export_story.cjs が書き出したもの）。
+# 会話の出る条件 TALKS・称号の場面のあとの一言・ミルカの簿記メモ・文節の区切り（せりふの折り返し）。
+
+const G = preload("res://scripts/core/game_core.gd")
+const Core = preload("res://scripts/core/company_core.gd")
+
+const STORY_PATH := "res://story/story_text.txt"
+const SECRETARY_NAME := "ミルカ"
+const LORD_NAME := "ヴェル"
+const LORD_FULL_NAME := "ヴェルゼ・クロウ"
+const LORD_FULL_RANK := 4
+const SLIME_NAME := "ポヨン"
+
+# 人物ごとの名前・立つ側・表情・案内の枠で胸から上を出すときの顔の位置（絵の幅・高さに対する割合）
+const CAST := {
+	"lord": {"name": LORD_NAME, "side": "left", "faces": ["normal", "happy", "determined", "surprised", "troubled"], "bust": [0.54, 0.03]},
+	"secretary": {"name": SECRETARY_NAME, "side": "right", "faces": ["normal", "smile", "explain", "worried", "surprised", "proud"], "bust": [0.40, 0.055]},
+	"slime": {"name": SLIME_NAME, "side": "right", "faces": ["normal", "happy", "surprised"]},
+	"soul_merchant": {"name": "両替商", "side": "right", "faces": ["normal"], "bust": [0.49, 0.2]},
+	"bank_officer": {"name": "リブラ", "side": "right", "faces": ["normal"], "bust": [0.45, 0.075]},
+	"hero_captain": {"name": "討伐隊長", "side": "right", "faces": ["normal"], "bust": [0.43, 0.06]},
+	"regular_adventurer": {"name": "常連の冒険者", "side": "right", "faces": ["normal"], "bust": [0.45, 0.06]},
+	"unknown": {"name": "？？？", "side": "right", "faces": ["normal"], "hidden": true},
+}
+const BACKGROUNDS := {"森": "forest", "洞くつ": "cave", "廃墟": "ruins", "街": "town", "事務所": "office", "夜": ""}
+const FACE_WORDS := {"ふつう": ["normal"], "えがお": ["happy", "smile"], "けつい": ["determined"], "おどろき": ["surprised"], "こまり": ["troubled"], "せつめい": ["explain"], "しんぱい": ["worried"], "とくい": ["proud"]}
+const RANK_TALKS := ["rankLord", "rankBoss", "rankGeneral", "rankHeir", "rankMaou"]
+
+static var STORY := {}
+static var STORY_ERRORS: Array = []
+static var _loaded := false
+static var _talks: Array = []
+static var _re := {}
+
+static func lordName(s: Dictionary) -> String:
+	return LORD_FULL_NAME if int(s.get("lord", {}).get("rank", 0)) >= LORD_FULL_RANK else LORD_NAME
+
+static func speakerName(who: String, s: Dictionary) -> String:
+	return lordName(s) if who == "lord" else CAST[who].name
+
+# ===== 台本を読む =====
+static func _rx(src: String) -> RegEx:
+	if not _re.has(src):
+		_re[src] = RegEx.create_from_string(src)
+	return _re[src]
+
+# JS の trim と同じ空白（全角の空白もふくむ）
+const JS_SPACES := " \t\n\r\u000b\u000c                 　﻿"
+static func js_trim(t: String) -> String:
+	var a := 0
+	var b := t.length()
+	while a < b and JS_SPACES.contains(t[a]):
+		a += 1
+	while b > a and JS_SPACES.contains(t[b - 1]):
+		b -= 1
+	return t.substr(a, b - a)
+
+static func storyRuby(text: String) -> String:
+	text = _rx("｜([^｜《》]+)《([^》]+)》").sub(text, "<ruby>$1<rt>$2</rt></ruby>", true)
+	return _rx("([一-龠々〆ヵヶ]+)《([^》]+)》").sub(text, "<ruby>$1<rt>$2</rt></ruby>", true)
+
+static func parseStory(source: String, errors: Array) -> Dictionary:
+	var scenes := {}
+	var speakers := {}
+	for who in CAST:
+		speakers[LORD_NAME if who == "lord" else CAST[who].name] = who
+	speakers["???"] = "unknown"
+	var names := ""
+	for k in speakers:
+		names += ("・" if names != "" else "") + k
+	var current = null
+	var rows := source.replace("\r\n", "\n").split("\n")
+	for i in rows.size():
+		var line := js_trim(rows[i])
+		var at := "台本 %d行目" % (i + 1)
+		if line == "" or line.begins_with("※") or line.begins_with("//"):
+			continue
+		if line.begins_with("＃") or line.begins_with("#"):
+			var m := _rx("^([A-Za-z]\\w*)[\\s　]*(.*)$").search(js_trim(line.substr(1)))
+			if m == null:
+				errors.append("%s：＃のあとに場面の名前（英字）がありません" % at)
+				current = null
+				continue
+			var scene := {"title": js_trim(m.get_string(2).split("※")[0]), "lines": [], "bg": ""}
+			if scenes.has(m.get_string(1)):
+				errors.append("%s：場面「%s」が2回あります（あとの方は使いません）" % [at, m.get_string(1)])
+			else:
+				scenes[m.get_string(1)] = scene
+			current = scene
+			continue
+		if current == null:
+			errors.append("%s：＃の行より前に せりふがあります" % at)
+			continue
+		var bg := _rx("^背景[\\s　]*[：:](.+)$").search(line)
+		if bg != null:
+			var word := js_trim(bg.get_string(1))
+			if not BACKGROUNDS.has(word):
+				errors.append("%s：背景「%s」はありません（%s）" % [at, word, "・".join(BACKGROUNDS.keys())])
+				continue
+			current.bg = BACKGROUNDS[word]
+			continue
+		var m := _rx("^([^：:（(]+)(?:[（(]([^）)]*)[）)])?[：:](.+)$").search(line)
+		if m == null:
+			errors.append("%s：「名前：せりふ」の形になっていません" % at)
+			continue
+		var name := js_trim(m.get_string(1))
+		var face_word := js_trim(m.get_string(2)) if m.get_string(2) != "" else "ふつう"
+		var text := storyRuby(js_trim(m.get_string(3))).replace("／", "\n")
+		if name == "ナレーション":
+			current.lines.append({"text": text, "bg": current.bg})
+			continue
+		if not speakers.has(name):
+			errors.append("%s：「%s」という人はいません（%s・ナレーション）" % [at, name, names])
+			continue
+		var who: String = speakers[name]
+		var face := ""
+		for f in FACE_WORDS.get(face_word, []):
+			if CAST[who].faces.has(f):
+				face = f
+				break
+		if face == "":
+			errors.append("%s：%sに「%s」の表情はありません" % [at, name, face_word])
+			continue
+		current.lines.append({"who": who, "face": face, "text": text, "bg": current.bg})
+	return scenes
+
+static func load_story() -> void:
+	if _loaded:
+		return
+	_loaded = true
+	var f := FileAccess.open(STORY_PATH, FileAccess.READ)
+	STORY = parseStory(f.get_as_text() if f != null else "", STORY_ERRORS)
+
+static func storyLines(id: String) -> Array:
+	load_story()
+	var scene = STORY.get(id)
+	if scene != null and scene.lines.size():
+		return scene.lines
+	if not STORY_ERRORS.any(func(e): return e.contains("「%s」" % id)):
+		STORY_ERRORS.append("場面「%s」が台本にありません" % id)
+	return [{"text": "……"}]
+
+static func sceneTitle(id: String) -> String:
+	load_story()
+	return STORY[id].title if STORY.has(id) else ""
+
+# ===== せりふの文節（折り返してよい所）=====
+# 1文字ずつ（ふりがなは <ruby>…</ruby> で1つ）に分ける
+static func tokens(text: String) -> Array:
+	var out: Array = []
+	var i := 0
+	while i < text.length():
+		if text.substr(i, 6) == "<ruby>":
+			var end := text.find("</ruby>", i)
+			if end >= 0:
+				out.append(text.substr(i, end + 7 - i))
+				i = end + 7
+				continue
+		if text[i] == "<":
+			var end := text.find(">", i)
+			if end >= 0:
+				out.append(text.substr(i, end + 1 - i))
+				i = end + 1
+				continue
+		out.append(text[i])
+		i += 1
+	return out
+
+static func charKind(p: String) -> String:
+	if p.begins_with("<ruby"):
+		return "kanji"
+	if _rx("^[ぁ-ゖゝゞ]$").search(p):
+		return "hira"
+	if _rx("^[ァ-ヺー]$").search(p):
+		return "kata"
+	if _rx("^[一-龠々〆ヵヶ]$").search(p):
+		return "kanji"
+	if "「『（(［【〈".contains(p) and p.length() == 1:
+		return "open"
+	if "」』）)］】〉".contains(p) and p.length() == 1:
+		return "bracket"
+	if "、。，．！？!?…‥・：:".contains(p) and p.length() == 1:
+		return "close"
+	if p.length() == 1 and JS_SPACES.contains(p):
+		return "space"
+	return "other"
+
+static func phraseBreak(prev: String, cur: String) -> bool:
+	if cur == "close" or cur == "bracket" or cur == "space":
+		return false
+	if prev == "bracket":
+		return cur != "hira"
+	if prev == "close" or prev == "space":
+		return true
+	if cur == "open":
+		return true
+	return prev == "hira" and cur != "hira"
+
+# 文節ごとの文字の列。改行は "\n" の1つだけの項目
+static func phrases(text: String) -> Array:
+	var out: Array = []
+	var group: Array = []
+	var prev := ""
+	for p in tokens(text):
+		if p.begins_with("<") and not p.begins_with("<ruby"):
+			if group.size():
+				out.append(group)
+			group = []
+			prev = ""
+			continue
+		if p == "\n":
+			if group.size():
+				out.append(group)
+			group = []
+			out.append("\n")
+			prev = ""
+			continue
+		var kind := charKind(p)
+		if prev != "" and phraseBreak(prev, kind) and group.size():
+			out.append(group)
+			group = []
+		group.append(p)
+		prev = kind
+	if group.size():
+		out.append(group)
+	return out
+
+# ふりがなを外したふつうの文字（小さな札などに）
+static func plain(text: String) -> String:
+	return _rx("<rt>.*?</rt>").sub(text, "", true).replace("<ruby>", "").replace("</ruby>", "")
+
+# ルビの1文字：{"base": 漢字, "ruby": よみ}（ふつうの文字は ruby が ""）
+static func rubyParts(p: String) -> Dictionary:
+	if p.begins_with("<ruby>"):
+		var m := _rx("^<ruby>(.*?)<rt>(.*?)</rt></ruby>$").search(p)
+		if m != null:
+			return {"base": m.get_string(1), "ruby": m.get_string(2)}
+	return {"base": p, "ruby": ""}
+
+# ===== 会話の出る条件 =====
+static func readyToOpen(d: Dictionary) -> bool:
+	return not d.opened and G.openChecklist(d).all(func(c): return c.ok)
+
+static func soulStockCount(s: Dictionary) -> int:
+	var n := 0
+	for l in s.soulLots:
+		n += int(l.count)
+	return n
+
+static func soulStockValue(s: Dictionary) -> float:
+	var n := 0.0
+	for l in s.soulLots:
+		n += Core.soulType(l.id).base * l.count
+	return n
+
+static func _garrison(d: Dictionary) -> int:
+	var n := 0
+	for k in d.get("garrison", {}):
+		n += int(d.garrison[k])
+	return n
+
+static func _monster_index(id: String) -> int:
+	for i in G.MONSTERS.size():
+		if G.MONSTERS[i].id == id:
+			return i
+	return -1
+
+static func rankNoteLines(s: Dictionary, n: int) -> Array:
+	var rank: Dictionary = Core.ranks[n]
+	if n + 1 >= Core.ranks.size():
+		return [{"text": "来た冒険者%s人のうち、%s人が生きて帰り、%s人の魂があなたの力になった。" % [Core.js_str(s.stats.visitors), Core.js_str(s.stats.escaped), Core.js_str(s.stats.souls)]},
+			{"text": "魔力%s・配下%s。経営はこのまま続けられます。" % [Core.js_str(s.lord.power), Core.js_str(Core.followers(s))]}]
+	var next: Dictionary = Core.ranks[n + 1]
+	return [{"text": "称号「%s」になった。%s。" % [rank.name, rank.bonus]},
+		{"text": "つぎの称号「%s」：魔力%s・配下%s（いま 魔力%s・配下%s）" % [next.name, Core.js_str(next.power), Core.js_str(next.followers), Core.js_str(s.lord.power), Core.js_str(Core.followers(s))]}]
+
+static func _t(id: String, when: Callable, extra := {}) -> Dictionary:
+	var t := {"id": id, "when": when, "scene": false}
+	t.merge(extra, true)
+	return t
+
+# 上から順に、条件がそろって まだ見ていないものを1つ出す（見たら talksSeen に残す）
+static func talks() -> Array:
+	if _talks.size():
+		return _talks
+	var out: Array = []
+	for i in RANK_TALKS.size():
+		var n := i + 1
+		out.append(_t(RANK_TALKS[i], func(s): return s.lord.rank >= n and s.lord.celebrated < n, {"scene": true, "rank": n, "settlement": true}))
+	var seen := func(s, id): return s.talksSeen.has(id)
+	var opened := func(s): return s.dungeons.any(func(d): return d.opened)
+	out.append(_t("build", func(s): return not s.dungeons.size()))
+	out.append(_t("built", func(s): return s.dungeons.size() > 0))
+	out.append(_t("rooms", func(s): return s.dungeons.any(func(d): return Core.roomStats(d).ok)))
+	out.append(_t("open", func(s): return s.dungeons.any(func(d): return readyToOpen(d))))
+	out.append(_t("firstGuests", func(s): return s.turn > 1 and s.dungeons.any(func(d): return d.opened and Core.or0(d.last.get("visitors")) > 0), {"scene": true}))
+	out.append(_t("candle", func(s): return seen.call(s, "firstGuests"), {"scene": true, "unlock": "light"}))
+	out.append(_t("merchant", func(s): return seen.call(s, "candle") and s.soulLots.any(func(l): return l.count > 0), {"scene": true, "settlement": true}))
+	out.append(_t("raid", func(s): return s.dungeons.any(func(d): return Core.or0(d.last.get("raidLoss")) > 0)))
+	out.append(_t("bank", func(s): return s.debt > 0))
+	out.append(_t("books", func(s): return s.books.reports.size() > 0))
+	out.append(_t("nest", func(s): return Core.stepReady(s, "light"), {"unlock": "monsters"}))
+	out.append(_t("comfort", func(s): return Core.stepReady(s, "monsters"), {"unlock": "comfort"}))
+	out.append(_t("prDept", func(s): return seen.call(s, "merchant") and s.remodeled and opened.call(s)))
+	out.append(_t("workshop", func(s): return seen.call(s, "prDept") and seen.call(s, "comfort") and opened.call(s)))
+	out.append(_t("tricks", func(s): return Core.stepReady(s, "comfort"), {"unlock": "tricks"}))
+	out.append(_t("financeDept", func(s): return seen.call(s, "tricks") and seen.call(s, "merchant")))
+	out.append(_t("monsterDept", func(s):
+		var total := 0
+		for d in s.dungeons:
+			total += _garrison(d)
+		return seen.call(s, "prDept") and (s.dungeons.size() >= 2 or total >= 20)))
+	out.append(_t("intelDept", func(s): return seen.call(s, "raid") or (seen.call(s, "financeDept") and s.turn >= 8)))
+	out.append(_t("rivalAppear", func(s): return seen.call(s, "candle") and s.turn >= 3 and opened.call(s), {"scene": true}))
+	out.append(_t("rivalPass", func(s): return seen.call(s, "rivalAppear") and s.lord.rank > Core.rival(s).rank, {"scene": true}))
+	out.append(_t("market", func(s): return seen.call(s, "firstGuests") and s.turn >= Core.MONSTER_MARKET_FROM and opened.call(s), {"scene": true}))
+	var boki := [
+		["bokiMonster", func(s): return s.dungeons.any(func(d): return d.get("garrison", {}).values().any(func(n): return n > 0))],
+		["bokiBuilding", func(s): return opened.call(s) and seen.call(s, "bokiMonster")],
+		["bokiChest", func(s): return s.dungeons.any(func(d): return d.opened and Core.or0(d.last.get("visitors")) > 0) and seen.call(s, "bokiBuilding")],
+		["bokiPeople", func(s): return s.people.size() >= 2],
+		["bokiSoul", func(s): return s.tutorial.traded],
+		["bokiAbsorb", func(s): return s.lord.power > 0],
+		["bokiLicense", func(s): return s.people.any(func(p): return p.licenses.size() > 0)],
+		["bokiRuin", func(s): return s.dungeons.any(func(d): return d.kind == "ruin")],
+		["bokiRaid", func(s): return seen.call(s, "raid")],
+		["bokiInjury", func(s): return s.people.any(func(p): return p.injury > 0 and s.dungeons.any(func(d): return d.bossId == p.id))],
+		["bokiControl", func(s): return seen.call(s, "financeDept") and not Core.truthy(s.depts.finance)],
+		["bokiCraft", func(s): return s.crafted.size() >= 3],
+		["bokiCash", func(s): return s.turn >= 5 and soulStockValue(s) > s.maka],
+		["bokiClosing", func(s): return seen.call(s, "books")],
+		["bankLoan", func(s): return seen.call(s, "bank") and soulStockCount(s) > 0],
+		["bankImpair", func(s): return seen.call(s, "bankLoan") and s.turn >= 6 and s.dungeons.any(func(d): return d.opened and Core.or0(d.last.get("visitors")) <= 3)],
+		["bankMonster", func(s): return seen.call(s, "bankLoan") and s.research.monsterTypes >= _monster_index("zombie") + 1],
+		["bankRepay", func(s): return seen.call(s, "bankLoan") and s.debt > 0 and soulStockCount(s) > 0],
+		["bokiGargoyle", func(s): return s.research.monsterTypes >= _monster_index("gargoyle") + 1],
+	]
+	for b in boki:
+		var when: Callable = b[1]
+		out.append(_t(b[0], func(s): return seen.call(s, "firstGuests") and when.call(s)))
+	_talks = out
+	return out
+
+static func talkLines(talk: Dictionary, s: Dictionary) -> Array:
+	var lines: Array = storyLines(talk.id).duplicate()
+	if talk.has("rank"):
+		lines.append_array(rankNoteLines(s, talk.rank))
+	return lines
+
+# 条件がそろって まだ見ていない会話（チャレンジが終わったあとは称号の場面だけ）
+static func readyTalks(s: Dictionary) -> Array:
+	return talks().filter(func(t): return not s.talksSeen.has(t.id) and (not Core.truthy(s.outcome) or t.has("rank")) and t.when.call(s))
+
+static func pendingTalk(s: Dictionary):
+	if not s.introSeen:
+		return null
+	for t in talks():
+		if not s.talksSeen.has(t.id) and (not Core.truthy(s.outcome) or t.has("rank")) and t.when.call(s):
+			return t
+	return null
+
+# 月末の結果を見ているあいだにも出してよい会話（両替商・称号の場面）
+static func settlementTalk(s: Dictionary):
+	if s.settlement == null or not s.introSeen:
+		return null
+	for t in talks():
+		if t.get("settlement", false) and not s.talksSeen.has(t.id) and (not Core.truthy(s.outcome) or t.has("rank")) and t.when.call(s):
+			return t
+	return null
+
+# 会話を見終えた（とじた）：見たことを残し、パーツの段階を開け、あとの処理をする
+static func finishTalk(s: Dictionary, talk: Dictionary) -> bool:
+	if s.talksSeen.has(talk.id):
+		return false
+	s.talksSeen.append(talk.id)
+	var opened := false
+	if talk.has("unlock"):
+		opened = Core.unlockStep(s, talk.unlock)
+	if talk.has("rank"):
+		s.lord.celebrated = maxi(int(s.lord.celebrated), int(talk.rank))
+	if talk.id == "merchant" and s.settlement != null:
+		s.marketOpen = true
+		s.reportOpen = false
+	return opened
+
+# ===== ミルカの簿記メモ（月末の結果のいちばん上）=====
+static func monthMemoId(s: Dictionary, report) -> String:
+	var list: Array = report if report is Array else []
+	var sum := func(k: String) -> float:
+		var n := 0.0
+		for d in list:
+			n += float(Core.or0(d.get(k)))
+		return n
+	var visitors: float = sum.call("visitors")
+	var profit: float = sum.call("profit")
+	var hits: Array = []
+	var checks := [
+		["memoDefeat", visitors >= 5 and sum.call("souls") / visitors > 0.55],
+		["memoInjury", s.people.any(func(p): return p.injury > 0 and s.dungeons.any(func(d): return d.bossId == p.id))],
+		["memoLoss", list.size() > 0 and profit < 0],
+		["memoCash", profit > 0 and soulStockValue(s) > s.maka],
+		["memoDebt", s.debt > 0],
+		["memoTreasure", sum.call("treasureLoss") > 0],
+		["memoDrops", sum.call("drops") > 0],
+		["memoMonsterUse", sum.call("monsterLoss") > 0],
+	]
+	for c in checks:
+		if c[1]:
+			hits.append(c[0])
+	for id in hits:
+		if ["memoDefeat", "memoInjury", "memoLoss"].has(id):
+			return id
+	return hits[int(Core.or0(s.get("turn"))) % hits.size()] if hits.size() else "memoQuiet"
+
+static func monthMemoText(s: Dictionary) -> String:
+	if not s.talksSeen.has("firstGuests"):
+		return ""
+	load_story()
+	var scene = STORY.get(monthMemoId(s, s.monthReport))
+	if scene == null or not scene.lines.size():
+		return ""
+	return String(scene.lines[0].text).replace("\n", "")

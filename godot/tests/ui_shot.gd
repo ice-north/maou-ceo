@@ -14,6 +14,26 @@ func shot(name: String, frames := 8) -> void:
 	root.get_texture().get_image().save_png("%s/%s.png" % [out, name])
 	print("shot ", name)
 
+var talk_shots := {}
+
+# 出ている会話をとじる（はじめて見た会話は、最初の行と、全部出したあとの写真をとる）
+func close_talks(game, tag: String) -> void:
+	for n in 12:
+		if game.talk_view == null:
+			return
+		var id: String = game.talk_id
+		if not talk_shots.has(id):
+			talk_shots[id] = true
+			await shot("talk_%s_%s" % [tag, id], 6)
+			game.talk_view._text.finish()
+			game.talk_view.index = mini(2, game.talk_view.lines.size() - 1)
+			game.talk_view._show()
+			game.talk_view._text.finish()
+			await shot("talk_%s_%s_b" % [tag, id], 3)
+		game.talk_view.closed.emit()
+		await process_frame
+	print("会話 ", talk_shots.keys())
+
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size():
@@ -31,7 +51,9 @@ func _init() -> void:
 	while not game.map.map_ready and Time.get_ticks_msec() - t0 < 60000:
 		await process_frame
 	print("map ready after %dms" % (Time.get_ticks_msec() - t0))
+	await close_talks(game, "a")
 	await shot("03_main", 4)
+	await close_talks(game, "a")
 	game._on_guide()  # 建設をはじめる
 	await shot("04_build")
 	game._arm_build()
@@ -50,6 +72,7 @@ func _init() -> void:
 			break
 	print("built ", built, " material ", G.state.material)
 	await shot("05_built", 12)
+	await close_talks(game, "b")
 	var d: Dictionary = G.state.dungeons[0]
 	game.open_rooms(d)
 	await shot("06_rooms_empty")
@@ -64,16 +87,24 @@ func _init() -> void:
 	G.buyMonsters("slime:lv1", 5)
 	G.deployMonsters(d, "slime:lv1", 5)
 	G.placeTreasure(d, "coins", 2)
+	game.refresh()
+	await close_talks(game, "c")
 	G.openDungeon(d)
 	game.refresh()
 	await shot("10_ready")
-	for i in 3:
+	for i in 5:
+		await close_talks(game, "m%d" % i)
 		game._on_month()
 		await process_frame
+		await close_talks(game, "s%d" % i)
 		if G.state.settlement != null:
 			await shot("11_report_%d" % i)
 			G.finishSettlement()
 			game.refresh()
+			await close_talks(game, "f%d" % i)
+			for dd in G.state.dungeons:
+				if Core.chestGoods(dd) < 2:
+					G.placeTreasure(dd, "coins", 2)
 		if G.state.get("eventOpen", false):
 			await shot("11_event_%d" % i)
 			G.resolveStoryEvent(0)
