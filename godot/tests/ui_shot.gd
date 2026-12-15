@@ -1,0 +1,94 @@
+extends SceneTree
+# 画面を動かして写真をとる（確認用）。セーブは MemoryStorage に書くので、本物のセーブはさわらない。
+#   xvfb-run godot --path godot --script res://tests/ui_shot.gd -- <出力フォルダ>
+const G = preload("res://scripts/core/game_core.gd")
+const Core = preload("res://scripts/core/company_core.gd")
+const Storage = preload("res://scripts/core/company_storage.gd")
+
+var out := "user://"
+var app
+
+func shot(name: String, frames := 8) -> void:
+	for i in frames:
+		await process_frame
+	root.get_texture().get_image().save_png("%s/%s.png" % [out, name])
+	print("shot ", name)
+
+func _init() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size():
+		out = args[0]
+	G.storage = Storage.MemoryStorage.new()
+	app = load("res://scenes/main.tscn").instantiate()
+	root.add_child(app)
+	await shot("01_title", 20)
+	app.screen._show_slots()
+	await shot("02_slots")
+	app._on_slot(1)
+	var game = app.screen
+	await shot("03a_loading", 4)
+	var t0 := Time.get_ticks_msec()
+	while not game.map.map_ready and Time.get_ticks_msec() - t0 < 60000:
+		await process_frame
+	print("map ready after %dms" % (Time.get_ticks_msec() - t0))
+	await shot("03_main", 4)
+	game._on_guide()  # 建設をはじめる
+	await shot("04_build")
+	game._arm_build()
+	# 街の近くの陸をさがして建てる
+	var city: Dictionary = G.state.map.cities[0]
+	var built := false
+	for r in range(40, 200, 10):
+		for a in 16:
+			var p := Vector2(city.x, city.y) + Vector2.from_angle(a * TAU / 16) * r
+			if G.isLand({"x": p.x, "y": p.y}) and G.cityAccess(p.x, p.y) != null:
+				game._on_build_point(p)
+				if G.state.dungeons.size():
+					built = true
+					break
+		if built:
+			break
+	print("built ", built, " material ", G.state.material)
+	await shot("05_built", 12)
+	var d: Dictionary = G.state.dungeons[0]
+	game.open_rooms(d)
+	await shot("06_rooms_empty")
+	game.overlay._command("simple")
+	await shot("07_rooms_simple")
+	game.overlay._trial()
+	await shot("08_rooms_trial", 60)
+	game.overlay.closed.emit()
+	G.state.selected = {"type": "dungeon", "id": d.id}
+	game.refresh()
+	await shot("09_detail")
+	G.buyMonsters("slime:lv1", 5)
+	G.deployMonsters(d, "slime:lv1", 5)
+	G.placeTreasure(d, "coins", 2)
+	G.openDungeon(d)
+	game.refresh()
+	await shot("10_ready")
+	for i in 3:
+		game._on_month()
+		await process_frame
+		if G.state.settlement != null:
+			await shot("11_report_%d" % i)
+			G.finishSettlement()
+			game.refresh()
+		if G.state.get("eventOpen", false):
+			await shot("11_event_%d" % i)
+			G.resolveStoryEvent(0)
+			G.advanceMonth()
+			game.refresh()
+	await shot("12_after")
+	d = G.state.dungeons[0]
+	print("lastWalk ", d.lastWalk.size(), " last ", d.last.get("visitors"))
+	game.open_patrol(d, G.forecastMonth(d), "予想")
+	await shot("13_patrol_start", 10)
+	game.overlay.time = 12.0
+	await shot("14_patrol_mid", 4)
+	game.overlay.closed.emit()
+	game._on_command("research")
+	await shot("15_research")
+	game._on_command("log")
+	await shot("16_log")
+	quit()

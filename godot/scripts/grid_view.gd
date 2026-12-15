@@ -3,9 +3,14 @@ extends Control
 
 signal painted  # 形が変わった（ドラッグを離したとき）
 signal hovered(cell: int)
+signal stroke_started  # ドラッグをはじめた（external のとき）
+signal paint_cell(cell: int, erase: bool)  # external のとき：マスを塗る操作を外にまかせる
 
 const GW := 50
-const CELL := 32
+var CELL := 32
+var external := false  # true なら塗る判定は外（Core.placeRoom）にまかせる
+var kind := "cave"
+var rocks: Array = []
 var cols := 20
 var rows := 20
 var rooms: Array = []
@@ -25,12 +30,15 @@ var log_lines: Array = []
 var tex := {}
 
 func _ready() -> void:
-	for name in ["room_floor_cave", "room_wall_cave", "room_rock_cave", "room_entrance", "room_chest", "room_chest_open", "room_boss", "room_lair", "room_torch", "room_guard", "room_trap", "room_spring", "unit_adv_explorer", "unit_adv_treasure", "unit_adv_warrior", "unit_slime", "unit_boss_slime"]:
+	for name in ["room_floor_cave", "room_floor_ruin", "room_floor_tower", "room_wall_cave", "room_wall_ruin", "room_wall_tower", "room_rock_cave", "room_chest_open", "unit_adv_explorer", "unit_adv_treasure", "unit_adv_warrior", "unit_slime", "unit_boss_slime"]:
 		tex[name] = load("res://art/%s.png" % name)
+	for k in PART_ART:
+		tex[PART_ART[k]] = load("res://art/%s.png" % PART_ART[k])
 	custom_minimum_size = Vector2(cols * CELL, rows * CELL)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
-const PART_ART := {"entrance": "room_entrance", "treasure": "room_chest", "boss": "room_boss", "lair": "room_lair", "torch": "room_torch", "guard": "room_guard", "trap": "room_trap", "spring": "room_spring"}
+const PART_ART := {"entrance": "room_entrance", "treasure": "room_chest", "boss": "room_boss", "lair": "room_lair", "torch": "room_torch", "guard": "room_guard", "trap": "room_trap", "spring": "room_spring",
+	"bench": "room_bench", "decor": "room_decor", "sign": "room_sign", "pit": "room_pit", "secret": "room_secret", "key": "room_key", "door": "room_door", "tunnel": "room_tunnel"}
 
 func cell_at(p: Vector2) -> int:
 	var x := int(p.x / CELL)
@@ -40,7 +48,8 @@ func cell_at(p: Vector2) -> int:
 	return y * GW + x
 
 func _draw() -> void:
-	var floor_tex: Texture2D = tex.room_floor_cave
+	var floor_tex: Texture2D = tex.get("room_floor_" + kind, tex.room_floor_cave)
+	var wall_tex: Texture2D = tex.get("room_wall_" + kind, tex.room_wall_cave)
 	for y in rows:
 		for x in cols:
 			var i := y * GW + x
@@ -49,8 +58,10 @@ func _draw() -> void:
 			if v == "":
 				# 掘っていない岩。となりが掘ってあれば壁の正面
 				var below_open: bool = y + 1 < rows and rooms[i + GW] != ""
-				if below_open:
-					draw_texture_rect_region(tex.room_wall_cave, r, Rect2((x % 2) * 64, 64, 64, 64))
+				if rocks.has(i) or rocks.has(float(i)):
+					draw_texture_rect(tex.room_rock_cave, r, false)
+				elif below_open:
+					draw_texture_rect_region(wall_tex, r, Rect2((x % 2) * 64, 64, 64, 64))
 				else:
 					draw_rect(r, Color("#140d1c"))
 				continue
@@ -159,7 +170,10 @@ func _gui_input(event: InputEvent) -> void:
 				painting = true
 				erase = mb.button_index == MOUSE_BUTTON_RIGHT
 				changed = false
-				get_parent().call("remember")
+				if external:
+					stroke_started.emit()
+				else:
+					get_parent().call("remember")
 				_paint(cell_at(mb.position))
 			else:
 				painting = false
@@ -177,6 +191,9 @@ func _gui_input(event: InputEvent) -> void:
 
 func _paint(c: int) -> void:
 	if c < 0:
+		return
+	if external:
+		paint_cell.emit(c, erase)
 		return
 	var v := "" if erase or tool == "erase" else tool
 	if v == "entrance":

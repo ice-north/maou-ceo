@@ -1,0 +1,175 @@
+extends RefCounted
+# 画面の共通の部品：色・テーマ・枠・ボタン・文字。HTML 版の theme.css（くすんだ金のふちどり・暗い紫の板）に合わせる。
+
+const GOLD := Color("#f3dca0")
+const LINE := Color("#d6b26a")
+const DIM_LINE := Color("#7a6340")
+const PANEL := Color("#21162f")
+const PANEL_DARK := Color("#170f22")
+const BG := Color("#120b1b")
+const TEXT := Color("#efe4ff")
+const MUTED := Color("#b9aacd")
+const GOOD := Color("#7fd38a")
+const BAD := Color("#ef7a6a")
+const OUT_COLORS := {"satisfied": Color("#6fc27a"), "pinch": Color("#e0b040"), "stressed": Color("#d07040"), "bored": Color("#8a86a8"), "defeated": Color("#c8463c")}
+
+static var _theme: Theme = null
+static var font: Font = null
+
+static func theme() -> Theme:
+	if _theme != null:
+		return _theme
+	var th := Theme.new()
+	font = load("res://fonts/ShipporiMinchoB1-Bold.woff2")
+	th.default_font = font
+	th.default_font_size = 16
+	var normal := box(Color("#2d1f42"), DIM_LINE, 1, 3)
+	normal.content_margin_left = 10
+	normal.content_margin_right = 10
+	normal.content_margin_top = 4
+	normal.content_margin_bottom = 4
+	var hover := normal.duplicate()
+	hover.bg_color = Color("#3b2a55")
+	hover.border_color = LINE
+	var pressed := normal.duplicate()
+	pressed.bg_color = Color("#5a4220")
+	pressed.border_color = GOLD
+	pressed.set_border_width_all(2)
+	var disabled := normal.duplicate()
+	disabled.bg_color = Color("#1d1528")
+	disabled.border_color = Color("#3c3048")
+	th.set_stylebox("normal", "Button", normal)
+	th.set_stylebox("hover", "Button", hover)
+	th.set_stylebox("pressed", "Button", pressed)
+	th.set_stylebox("hover_pressed", "Button", pressed)
+	th.set_stylebox("disabled", "Button", disabled)
+	th.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	th.set_color("font_color", "Button", TEXT)
+	th.set_color("font_hover_color", "Button", Color.WHITE)
+	th.set_color("font_pressed_color", "Button", GOLD)
+	th.set_color("font_hover_pressed_color", "Button", GOLD)
+	th.set_color("font_disabled_color", "Button", Color("#6d6080"))
+	th.set_color("default_color", "RichTextLabel", TEXT)
+	th.set_color("font_color", "Label", TEXT)
+	th.set_constant("line_separation", "RichTextLabel", 3)
+	th.set_stylebox("panel", "PanelContainer", box(PANEL, LINE, 2, 4))
+	# 細いスクロールバー（HTML 版では隠しているが、Godot ではマウスで動かせるよう細く出す）
+	var grabber := box(Color("#6a5638"), Color("#6a5638"), 0, 3)
+	th.set_stylebox("grabber", "VScrollBar", grabber)
+	th.set_stylebox("grabber_highlight", "VScrollBar", box(LINE, LINE, 0, 3))
+	th.set_stylebox("grabber_pressed", "VScrollBar", box(GOLD, GOLD, 0, 3))
+	var track := box(Color(0, 0, 0, 0.25), Color(0, 0, 0, 0), 0, 3)
+	track.content_margin_left = 3
+	track.content_margin_right = 3
+	th.set_stylebox("scroll", "VScrollBar", track)
+	_theme = th
+	return th
+
+static func box(bg: Color, border: Color, width := 2, radius := 4) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(width)
+	sb.set_corner_radius_all(radius)
+	return sb
+
+# 板（くすんだ金のふちどりの暗い紫）
+static func panel_style(shadow := true) -> StyleBoxFlat:
+	var sb := box(PANEL, LINE, 2, 6)
+	if shadow:
+		sb.shadow_color = Color(0, 0, 0, 0.5)
+		sb.shadow_size = 8
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 12
+	sb.content_margin_bottom = 12
+	return sb
+
+static func panel(parent: Node, r: Rect2, style: StyleBox = null) -> Panel:
+	var p := Panel.new()
+	p.position = r.position
+	p.size = r.size
+	p.add_theme_stylebox_override("panel", style if style != null else panel_style())
+	parent.add_child(p)
+	return p
+
+static func label(parent: Node, text: String, pos: Vector2, size := 16, color := TEXT, width := 0.0) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.position = pos
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	if width > 0:
+		l.size = Vector2(width, 0)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(l)
+	return l
+
+static func button(parent: Node, text: String, r: Rect2, on_press: Callable, size := 16) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.position = r.position
+	b.size = r.size
+	b.add_theme_font_size_override("font_size", size)
+	b.clip_text = true
+	b.pressed.connect(on_press)
+	parent.add_child(b)
+	return b
+
+# 主なボタン（金色）
+static func primary(b: Button) -> Button:
+	var n := box(Color("#c9a24f"), GOLD, 2, 4)
+	var h := box(Color("#e0bb62"), Color.WHITE, 2, 4)
+	var d := box(Color("#4a3c2a"), Color("#6a5638"), 2, 4)
+	b.add_theme_stylebox_override("normal", n)
+	b.add_theme_stylebox_override("hover", h)
+	b.add_theme_stylebox_override("pressed", h)
+	b.add_theme_stylebox_override("disabled", d)
+	b.add_theme_color_override("font_color", Color("#2a1a08"))
+	b.add_theme_color_override("font_hover_color", Color("#2a1a08"))
+	b.add_theme_color_override("font_pressed_color", Color("#2a1a08"))
+	b.add_theme_color_override("font_disabled_color", Color("#9a8a70"))
+	return b
+
+static func rich(parent: Node, r: Rect2, size := 15) -> RichTextLabel:
+	var t := RichTextLabel.new()
+	t.bbcode_enabled = true
+	t.position = r.position
+	t.size = r.size
+	t.fit_content = false
+	t.scroll_active = true
+	t.add_theme_font_size_override("normal_font_size", size)
+	t.add_theme_font_size_override("bold_font_size", size)
+	parent.add_child(t)
+	return t
+
+static func clear(node: Node) -> void:
+	for c in node.get_children():
+		node.remove_child(c)
+		c.queue_free()
+
+static func tex(name: String) -> Texture2D:
+	var path := "res://art/%s.png" % name
+	if ResourceLoader.exists(path):
+		return load(path)
+	return null
+
+# 帰り方の帯（満足・ピンチ・ストレス・ものたりない・倒れた）
+static func outcome_bar(parent: Node, r: Rect2, counts: Dictionary) -> void:
+	var total := 0.0
+	for k in OUT_COLORS:
+		total += float(counts.get(k, 0))
+	var x := r.position.x
+	for k in OUT_COLORS:
+		var n := float(counts.get(k, 0))
+		if n <= 0 or total <= 0:
+			continue
+		var c := ColorRect.new()
+		c.color = OUT_COLORS[k]
+		c.position = Vector2(x, r.position.y)
+		c.size = Vector2(r.size.x * n / total, r.size.y)
+		parent.add_child(c)
+		x += c.size.x
+
+static func esc(text) -> String:
+	return str(text).replace("[", "[lb]")

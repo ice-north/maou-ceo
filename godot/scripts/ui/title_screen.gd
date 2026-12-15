@@ -1,0 +1,98 @@
+extends Control
+# タイトル（ロゴと「はじめる」）とセーブえらび（3つの枠）。背景は洞くつの絵を暗くして、青い魂の火がのぼる。
+
+signal chosen(slot: int)
+
+const UI = preload("res://scripts/ui/ui.gd")
+const G = preload("res://scripts/core/game_core.gd")
+const Core = preload("res://scripts/core/company_core.gd")
+
+var wisps: Array = []
+var t := 0.0
+var layer: Control
+
+func _ready() -> void:
+	var bg := TextureRect.new()
+	bg.texture = UI.tex("bg_cave")
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.size = Vector2(1280, 720)
+	bg.modulate = Color(0.42, 0.38, 0.5)
+	bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	add_child(bg)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for i in 26:
+		wisps.append({"x": rng.randf() * 1280, "y": rng.randf() * 720, "s": 0.4 + rng.randf(), "r": 2 + rng.randf() * 4})
+	layer = Control.new()
+	layer.size = Vector2(1280, 720)
+	add_child(layer)
+	_show_title()
+
+func _process(delta: float) -> void:
+	t += delta
+	for w in wisps:
+		w.y -= w.s * 22 * delta
+		if w.y < -20:
+			w.y = 740
+	queue_redraw()
+
+func _draw() -> void:
+	for w in wisps:
+		var a: float = 0.35 + 0.25 * sin(t * 2 + w.x)
+		draw_circle(Vector2(w.x + sin(t + w.y * 0.02) * 8, w.y), w.r * 2.4, Color(0.3, 0.6, 1, a * 0.25))
+		draw_circle(Vector2(w.x + sin(t + w.y * 0.02) * 8, w.y), w.r, Color(0.6, 0.85, 1, a))
+
+func _show_title() -> void:
+	UI.clear(layer)
+	var logo := TextureRect.new()
+	logo.texture = UI.tex("title_logo")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	logo.position = Vector2(190, 90)
+	logo.size = Vector2(900, 380)
+	layer.add_child(logo)
+	if logo.texture == null:
+		UI.label(layer, "魔王CEOのダンジョンカンパニー", Vector2(300, 240), 48, UI.GOLD)
+	var b := UI.button(layer, "はじめる", Rect2(540, 540, 200, 56), _show_slots, 24)
+	b.add_theme_stylebox_override("normal", UI.box(Color(0.1, 0.06, 0.14, 0.6), UI.LINE, 1, 4))
+	b.add_theme_stylebox_override("hover", UI.box(Color(0.25, 0.16, 0.3, 0.8), UI.GOLD, 2, 4))
+	b.grab_focus()
+
+func _show_slots() -> void:
+	UI.clear(layer)
+	UI.label(layer, "セーブをえらぶ", Vector2(540, 70), 28, UI.GOLD)
+	for i in G.SAVE_SLOTS.size():
+		var slot: int = G.SAVE_SLOTS[i]
+		var sum: Dictionary = G.slotSummary(slot)
+		var r := Rect2(200, 140 + i * 160, 880, 140)
+		var card := UI.panel(layer, r, _card_style())
+		UI.label(card, "セーブ %d" % slot, Vector2(24, 18), 22, UI.GOLD)
+		var text := ""
+		match sum.status:
+			"ok":
+				text = "%sか月目　魔貨 %s　店 %s　%s" % [Core.js_str(sum.turn), Core.js_str(sum.maka), Core.js_str(sum.stores), sum.rank]
+				if Core.truthy(sum.get("outcome")):
+					text += "\nチャレンジ終了"
+			"empty":
+				text = "まだ何もありません。新しく始めます。"
+			"old":
+				text = "前の版のセーブです。新しく始めてください（前のセーブは別の場所に残します）。"
+			_:
+				text = "読めないセーブです。新しく始めてください。"
+		UI.label(card, text, Vector2(24, 58), 18, UI.TEXT, 620)
+		var label := "つづける" if sum.status == "ok" else "新しく始める"
+		var b := UI.primary(UI.button(card, label, Rect2(700, 44, 150, 52), _choose.bind(slot), 18))
+		if i == 0:
+			b.grab_focus()
+	UI.button(layer, "もどる", Rect2(40, 650, 120, 44), _show_title)
+
+func _card_style() -> StyleBoxFlat:
+	var sb := UI.box(Color(0.09, 0.06, 0.1, 0.92), Color("#a88a52"), 2, 6)
+	sb.shadow_color = Color(0, 0, 0, 0.6)
+	sb.shadow_size = 10
+	return sb
+
+func _choose(slot: int) -> void:
+	chosen.emit(slot)

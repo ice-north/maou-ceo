@@ -1,0 +1,797 @@
+extends Control
+# 世界地図（game.js の renderMap の書き写し）。ななめ上から見下ろす形：地面は縦を TILT 倍につぶし、
+# 山・木・街・施設は足もとの位置に立てて、奥から手前の順に描く。保存する座標は真上から見た世界座標のまま。
+# 押す・ドラッグで動かす・ホイールで拡大縮小。押した所は picked（施設）か clicked_point（建設の場所）で知らせる。
+
+signal picked(kind: String, id: String)
+signal clicked_point(point: Vector2)
+signal hovered_point(point, screen: Vector2)
+
+const G = preload("res://scripts/core/game_core.gd")
+const Core = preload("res://scripts/core/company_core.gd")
+const WG = preload("res://scripts/core/world_gen.gd")
+const M = preload("res://scripts/core/js_math.gd")
+const UI = preload("res://scripts/ui/ui.gd")
+
+const TILT := 0.62
+const CLIFF := 12.0
+const STEP := 8
+const SEA_OUTSIDE := Color8(16, 40, 60)
+
+var map_h := 0.0
+var cache_map = null
+var sea_tex: Texture2D
+var land_tex: Texture2D
+var land_tris: Array = []  # [points, uvs]（陸ごとに三角形に分けた頂点）
+var cliff_polys: Array = []
+var rivers: Array = []
+var roads: Array = []
+var life := {}
+var art := {}
+var dragging := false
+var drag_from := Vector2.ZERO
+var view_from := Vector2.ZERO
+var moved := false
+var hover_world = null
+
+func _ready() -> void:
+	map_h = round(G.WORLD_H * TILT + CLIFF + 30)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	clip_contents = true
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	for n in ["map_mountain1", "map_mountain2", "map_mountain3", "map_tree1", "map_tree2", "map_tree3", "map_town", "map_capital", "map_cave", "map_tower", "map_ruin_dungeon", "map_ruin", "map_mine", "map_ore", "map_mana", "map_serpent", "map_compass"]:
+		art[n] = UI.tex(n)
+
+func screen_y(y: float) -> float:
+	return y * TILT
+
+# 地図の全体を窓に合わせる倍率と、まん中に置くずれ（SVG の viewBox と同じ）
+func fit() -> float:
+	return minf(size.x / G.WORLD_W, size.y / map_h)
+
+func fit_offset() -> Vector2:
+	var f := fit()
+	return Vector2((size.x - G.WORLD_W * f) / 2, (size.y - map_h * f) / 2)
+
+# 地図の上の点（x, ななめの y）→ 画面
+func to_screen(p: Vector2) -> Vector2:
+	var v: Dictionary = G.state.view
+	return fit_offset() + fit() * (Vector2(v.x, v.y) + p * float(v.scale))
+
+func to_map(s: Vector2) -> Vector2:
+	var v: Dictionary = G.state.view
+	return ((s - fit_offset()) / fit() - Vector2(v.x, v.y)) / float(v.scale)
+
+func world_at(s: Vector2) -> Vector2:
+	var m := to_map(s)
+	return Vector2(m.x, m.y / TILT)
+
+# ===== 地図ごとに一度だけ作るもの =====
+# 海と地面の絵・川・道・海の上のものは地図の種だけで決まる。作るのに時間がかかる（GDScript で 10秒ほど）ので、
+# 裏のスレッドで作り、できたら user://map_cache に残して次からはすぐ読む。できるまでは陸を一色で描く。
+var map_ready := false
+var _thread: Thread = null
+const CACHE_VERSION := 1
+
+func _cache_path() -> String:
+	return "user://map_cache/map-%d-%d-v%d.bin" % [int(G.state.map.get("seed", G.state.seed)), G.state.map.lands.size(), CACHE_VERSION]
+
+func _prepare() -> void:
+	if is_same(cache_map, G.state.map):
+		if _thread != null and not _thread.is_alive():
+			_finish(_thread.wait_to_finish())
+			_thread = null
+		return
+	if _thread != null:
+		_thread.wait_to_finish()
+		_thread = null
+	cache_map = G.state.map
+	map_ready = false
+	land_tris = []
+	cliff_polys = []
+	for land in G.state.map.lands:
+		var pts := PackedVector2Array()
+		var uvs := PackedVector2Array()
+		for p in land:
+			pts.append(Vector2(p.x, screen_y(p.y)))
+			uvs.append(Vector2(p.x / G.WORLD_W, p.y / G.WORLD_H))
+		var idx := Geometry2D.triangulate_polygon(pts)
+		land_tris.append([pts, uvs, idx])
+		var cliff := PackedVector2Array()
+		for p in pts:
+			cliff.append(p + Vector2(0, CLIFF))
+		cliff_polys.append([cliff, Geometry2D.triangulate_polygon(cliff)])
+	var path := _cache_path()
+	if FileAccess.file_exists(path):
+		var f := FileAccess.open(path, FileAccess.READ)
+		var data = f.get_var(false) if f != null else null
+		if data is Dictionary and data.get("version") == CACHE_VERSION:
+			var sea := Image.new()
+			var land := Image.new()
+			if sea.load_png_from_buffer(data.sea) == OK and land.load_png_from_buffer(data.land) == OK:
+				data.sea = sea
+				data.land = land
+				_finish(data, false)
+				return
+	# スレッドで使う前に、G の覚えておく表（陸の方眼・旅の方眼）をここで作っておく
+	G.isLand({"x": 0, "y": 0})
+	G.travelGrid()
+	_thread = Thread.new()
+	_thread.start(_build)
+	set_process(true)
+
+func _build() -> Dictionary:
+	var t := Time.get_ticks_msec()
+	var shore := _shore_field()
+	var seed: int = int(G.state.map.get("seed", G.state.seed))
+	var out := {"version": CACHE_VERSION, "sea": _sea_image(shore), "land": _terrain_image()}
+	out.rivers = WG.rivers(seed, G.WORLD_W, G.WORLD_H, func(p): return G.isLand({"x": p.x, "y": p.y})).map(func(r): return _smooth(r, 2))
+	out.roads = _roads()
+	out.life = _sea_life(shore)
+	out.ms = Time.get_ticks_msec() - t
+	return out
+
+func _finish(data: Dictionary, save := true) -> void:
+	sea_tex = ImageTexture.create_from_image(data.sea)
+	land_tex = ImageTexture.create_from_image(data.land)
+	rivers = data.rivers
+	roads = data.roads
+	life = data.life
+	map_ready = true
+	if save:
+		print("地図の準備 %dms" % data.get("ms", 0))
+		DirAccess.make_dir_recursive_absolute("user://map_cache")
+		var f := FileAccess.open(_cache_path(), FileAccess.WRITE)
+		if f != null:
+			var copy := data.duplicate()
+			copy.sea = (data.sea as Image).save_png_to_buffer()
+			copy.land = (data.land as Image).save_png_to_buffer()
+			f.store_var(copy, false)
+	set_process(false)
+	queue_redraw()
+
+func _process(_delta: float) -> void:
+	if _thread != null and not _thread.is_alive():
+		_prepare()
+	else:
+		queue_redraw()  # 「地図を描いています」の点の動き
+
+func _exit_tree() -> void:
+	if _thread != null:
+		_thread.wait_to_finish()
+		_thread = null
+
+func _smooth(points: Array, rounds := 2) -> Array:
+	var pts := points
+	for n in rounds:
+		var out: Array = [pts[0]]
+		for i in pts.size() - 1:
+			var a: Vector2 = pts[i]
+			var b: Vector2 = pts[i + 1]
+			out.append(a * 0.75 + b * 0.25)
+			out.append(a * 0.25 + b * 0.75)
+		out.append(pts[pts.size() - 1])
+		pts = out
+	return pts
+
+# 陸までのきょり（海のマスごと。8pxの方眼、chamfer 法）
+func _shore_field() -> Dictionary:
+	var cols := int(ceil(G.WORLD_W / float(STEP)))
+	var rows := int(ceil(G.WORLD_H / float(STEP)))
+	var dist := PackedFloat32Array()
+	dist.resize(cols * rows)
+	var drop := CLIFF / TILT
+	for r in rows:
+		for c in cols:
+			var x := (c + 0.5) * STEP
+			var y := (r + 0.5) * STEP
+			dist[r * cols + c] = 0.0 if G.isLand({"x": x, "y": y}) or G.isLand({"x": x, "y": y - drop}) else 1e9
+	var D := float(STEP)
+	var DD := STEP * sqrt(2.0)
+	for pass_i in 2:
+		var dr := 1 if pass_i == 0 else -1
+		var rr: Array = range(rows) if pass_i == 0 else range(rows - 1, -1, -1)
+		var cc: Array = range(cols) if pass_i == 0 else range(cols - 1, -1, -1)
+		for r in rr:
+			for c in cc:
+				var i: int = r * cols + c
+				var best := dist[i]
+				for o in [[0, -dr, D], [-dr, 0, D], [-dr, -dr, DD], [-dr, dr, DD]]:
+					var r2: int = r + o[0]
+					var c2: int = c + o[1]
+					if r2 >= 0 and r2 < rows and c2 >= 0 and c2 < cols:
+						best = minf(best, dist[r2 * cols + c2] + o[2])
+				dist[i] = best
+	return {"cols": cols, "rows": rows, "dist": dist}
+
+func _shore_at(shore: Dictionary, x: float, y: float) -> float:
+	var r := clampi(int(floor(y / STEP)), 0, shore.rows - 1)
+	var c := clampi(int(floor(x / STEP)), 0, shore.cols - 1)
+	return shore.dist[r * shore.cols + c]
+
+func _sea_image(shore: Dictionary) -> Image:
+	# 海はなめらかなので、陸の方眼の半分の細かさで作り、絵を引きのばす
+	var cols: int = (int(shore.cols) + 1) / 2
+	var rows: int = (int(shore.rows) + 1) / 2
+	var seed: int = int(G.state.map.get("seed", G.state.seed))
+	var img := Image.create(cols, rows, false, Image.FORMAT_RGB8)
+	var stops := [[0, Color8(112, 198, 192)], [16, Color8(70, 168, 180)], [48, Color8(44, 128, 160)], [110, Color8(30, 92, 134)], [210, Color8(22, 68, 110)], [340, SEA_OUTSIDE]]
+	for r in rows:
+		for c in cols:
+			var d: float = shore.dist[mini(r * 2, shore.rows - 1) * shore.cols + mini(c * 2, shore.cols - 1)]
+			if d == 0:
+				img.set_pixel(c, r, Color8(78, 116, 112))
+				continue
+			var x := (c + 0.5) * STEP * 2
+			var y := (r + 0.5) * STEP * 2
+			var floor_e := WG.elevation(x, y, seed, G.WORLD_W, G.WORLD_H)
+			var depth := maxf(0, d * (1 + maxf(0, -floor_e) * 0.6) + WG.fbm(x / 90, y / 90, seed + 91, 3) * 26)
+			var color: Color = stops[stops.size() - 1][1]
+			for k in stops.size():
+				if stops[k][0] > depth:
+					color = stops[0][1] if k == 0 else (stops[k - 1][1] as Color).lerp(stops[k][1], (depth - stops[k - 1][0]) / float(stops[k][0] - stops[k - 1][0]))
+					break
+			var shimmer := 1 + WG.fbm(x / 26, y / 18, seed + 97, 2) * 0.07
+			var edge := clampf(minf(minf(x, y), minf(G.WORLD_W - x, G.WORLD_H - y)) / 140, 0, 1)
+			var lit := Color(color.r * shimmer, color.g * shimmer, color.b * shimmer)
+			img.set_pixel(c, r, SEA_OUTSIDE.lerp(lit, edge * edge * (3 - 2 * edge)))
+	return img
+
+# 地面の色（平地・森・山・湿地・砂浜）と光の当たり方
+func _terrain_image() -> Image:
+	var cols := int(ceil(G.WORLD_W / float(STEP)))
+	var rows := int(ceil(G.WORLD_H / float(STEP)))
+	var seed: int = int(G.state.map.get("seed", G.state.seed))
+	var img := Image.create(cols, rows, false, Image.FORMAT_RGB8)
+	# 高さは2マスおきに計算して、あいだは線でつなぐ（陰影と色分けに使うだけなので）
+	var W := cols + 2
+	var cw := (cols + 4) / 2 + 1
+	var ch := (rows + 4) / 2 + 1
+	var coarse := PackedFloat32Array()
+	coarse.resize(cw * ch)
+	for r in ch:
+		for c in cw:
+			coarse[r * cw + c] = WG.elevation((c * 2 - 1 + 0.5) * STEP, (r * 2 - 1 + 0.5) * STEP, seed, G.WORLD_W, G.WORLD_H)
+	var elev := PackedFloat32Array()
+	elev.resize(W * (rows + 2))
+	for r in rows + 2:
+		for c in W:
+			var fx := c / 2.0
+			var fy := r / 2.0
+			var x0 := mini(int(fx), cw - 2)
+			var y0 := mini(int(fy), ch - 2)
+			var tx := fx - x0
+			var ty := fy - y0
+			var top := lerpf(coarse[y0 * cw + x0], coarse[y0 * cw + x0 + 1], tx)
+			var bottom := lerpf(coarse[(y0 + 1) * cw + x0], coarse[(y0 + 1) * cw + x0 + 1], tx)
+			elev[r * W + c] = lerpf(top, bottom, ty)
+	var colors := {"plains": [118, 136, 84], "forest": [56, 88, 58], "mountain": [128, 118, 98], "swamp": [76, 90, 74], "coast": [128, 140, 94]}
+	for r in rows:
+		for c in cols:
+			var x := (c + 0.5) * STEP
+			var y := (r + 0.5) * STEP
+			if not G.isLand({"x": x, "y": y}):
+				img.set_pixel(c, r, Color8(170, 156, 118))
+				continue
+			var e := elev[(r + 1) * W + c + 1]
+			var sea: float = G.seaDistance(x, y)
+			var col: Array = colors.coast if sea < 32 else colors[WG.classify(e, x, y, seed)]
+			if sea < 11:
+				col = [170, 156, 118]
+			var shade := (elev[r * W + c] - elev[(r + 2) * W + c + 2]) * 9
+			var k := clampf(1 + shade + WG.fbm(x / 40, y / 40, seed + 71, 2) * 0.06, 0.7, 1.3)
+			img.set_pixel(c, r, Color8(clampi(int(col[0] * k), 0, 255), clampi(int(col[1] * k), 0, 255), clampi(int(col[2] * k), 0, 255)))
+	return img
+
+# 街どうしを結ぶ道：歩きやすい所を通る（山・湿地はさける）。全部の街がつながる最小の道＋近い街どうし
+func _roads() -> Array:
+	var grid: Dictionary = G.travelGrid()
+	var n: int = grid.points.size()
+	var step_cost := {"plains": 1.0, "coast": 1.15, "forest": 1.7, "swamp": 3.2, "mountain": 5.0, "sea": 99.0}
+	var cost := PackedFloat32Array()
+	cost.resize(n)
+	for i in n:
+		var p = grid.points[i]
+		cost[i] = step_cost[G.terrainAt(p.x, p.y)] if grid.land[i] else 99.0
+	var nodes: Array = []
+	for city in G.state.map.cities:
+		var s: int = G.attachToGrid(city, grid)
+		if s >= 0:
+			nodes.append({"city": city, "start": s})
+	var trees: Array = []
+	for node in nodes:
+		trees.append(_search(grid, cost, node.start))
+	var pairs: Array = []
+	for i in nodes.size():
+		for j in range(i + 1, nodes.size()):
+			var d: float = trees[i].best[nodes[j].start]
+			if d < 1e30:
+				pairs.append({"i": i, "j": j, "d": d})
+	pairs.sort_custom(func(a, b): return a.d < b.d)
+	var group: Array = range(nodes.size())
+	var root := func(i: int) -> int:
+		while group[i] != i:
+			i = group[i]
+		return i
+	var chosen: Array = []
+	for p in pairs:
+		var a: int = root.call(p.i)
+		var b: int = root.call(p.j)
+		if a != b:
+			group[a] = b
+			chosen.append(p)
+		elif p.d < 9:
+			chosen.append(p)
+	var out: Array = []
+	for p in chosen:
+		var i: int = p.i
+		var j: int = p.j
+		var raw: Array = [Vector2(nodes[j].city.x, nodes[j].city.y)]
+		var k: int = nodes[j].start
+		while k >= 0:
+			raw.append(Vector2(grid.points[k].x, grid.points[k].y))
+			if k == nodes[i].start:
+				break
+			k = trees[i].parent[k]
+		raw.append(Vector2(nodes[i].city.x, nodes[i].city.y))
+		out.append({"main": Core.truthy(nodes[i].city.get("capital")) or Core.truthy(nodes[j].city.get("capital")), "points": _smooth(raw, 3)})
+	return out
+
+func _search(grid: Dictionary, cost: PackedFloat32Array, start: int) -> Dictionary:
+	var n: int = grid.points.size()
+	var best := PackedFloat32Array()
+	best.resize(n)
+	best.fill(1e38)
+	var parent := PackedInt32Array()
+	parent.resize(n)
+	parent.fill(-1)
+	best[start] = 0
+	var heap: Array = [[0.0, start]]
+	while heap.size():
+		var top: Array = heap[0]
+		var last: Array = heap.pop_back()
+		if heap.size():
+			heap[0] = last
+			var h := 0
+			while true:
+				var l := h * 2 + 1
+				var r := l + 1
+				var m := h
+				if l < heap.size() and heap[l][0] < heap[m][0]:
+					m = l
+				if r < heap.size() and heap[r][0] < heap[m][0]:
+					m = r
+				if m == h:
+					break
+				var tmp = heap[h]
+				heap[h] = heap[m]
+				heap[m] = tmp
+				h = m
+		var d: float = top[0]
+		var i: int = top[1]
+		if d > best[i]:
+			continue
+		for j in grid.edges[i]:
+			var nd := d + (cost[i] + cost[j]) / 2
+			if nd < best[j]:
+				best[j] = nd
+				parent[j] = i
+				heap.append([nd, j])
+				var h2 := heap.size() - 1
+				while h2 > 0:
+					var up := (h2 - 1) / 2
+					if heap[up][0] <= heap[h2][0]:
+						break
+					var tmp2 = heap[h2]
+					heap[h2] = heap[up]
+					heap[up] = tmp2
+					h2 = up
+	return {"best": best, "parent": parent}
+
+# 海の上のもの（波のしるし・海の大へび・方位のマーク）
+func _sea_life(shore: Dictionary) -> Dictionary:
+	var seed: int = int(G.state.map.get("seed", G.state.seed))
+	var rng: Callable = G.mulberry32((seed ^ 0x5ea5ea) & 0xFFFFFFFF)
+	var open: Array = []
+	var y := 60
+	while y < G.WORLD_H - 50:
+		var x := 50
+		while x < G.WORLD_W - 50:
+			var px: float = x + (rng.call() - 0.5) * 30
+			var py: float = y + (rng.call() - 0.5) * 30
+			var rim := minf(minf(px, py), minf(G.WORLD_W - px, G.WORLD_H - py))
+			var sd := _shore_at(shore, px, py)
+			if sd > 46:
+				open.append({"x": px, "y": py, "d": minf(sd, rim * 1.2), "rim": rim})
+			x += 46
+		y += 46
+	var taken: Array = []
+	var free := func(p: Dictionary, gap: float) -> bool:
+		for q in taken:
+			if Vector2(p.x - q.x, p.y - q.y).length() <= gap:
+				return false
+		return true
+	var deep: Array = open.filter(func(p): return p.rim > 160)
+	deep.sort_custom(func(a, b): return a.d > b.d)
+	var serpent = deep[0] if deep.size() else null
+	if serpent != null:
+		taken.append(serpent)
+	var cands: Array = open.filter(func(p): return p.rim > 170 and free.call(p, 380))
+	cands.sort_custom(func(a, b): return a.d > b.d)
+	var compass = cands[0] if cands.size() else null
+	if compass != null:
+		taken.append(compass)
+	var waves: Array = []
+	for p in open:
+		if waves.size() >= 46:
+			break
+		if p.d > 60 and rng.call() < 0.22 and free.call(p, 60):
+			waves.append({"x": p.x, "y": p.y, "size": 0.8 + rng.call() * 0.6})
+	return {"serpent": serpent, "compass": compass, "waves": waves}
+
+# ===== 描く =====
+func _draw() -> void:
+	if G.state.is_empty() or not G.state.has("map"):
+		return
+	_prepare()
+	draw_rect(Rect2(Vector2.ZERO, size), SEA_OUTSIDE)
+	var v: Dictionary = G.state.view
+	var k := fit() * float(v.scale)
+	draw_set_transform(fit_offset() + fit() * Vector2(v.x, v.y), 0, Vector2(k, k))
+	if not map_ready:
+		_draw_plain(k)
+		return
+	# 海（縦をつぶす）
+	draw_texture_rect(sea_tex, Rect2(0, 0, G.WORLD_W, G.WORLD_H * TILT), false)
+	_draw_compass()
+	# 岸の白い波（陸の面とがけの下）
+	for dy in [0.0, CLIFF]:
+		for land in land_tris:
+			var pts: PackedVector2Array = land[0].duplicate()
+			for i in pts.size():
+				pts[i].y += dy
+			pts.append(pts[0])
+			draw_polyline(pts, Color(0.95, 0.98, 1, 0.05), 30.0, true)
+			draw_polyline(pts, Color(0.95, 0.98, 1, 0.1), 14, true)
+			draw_polyline(pts, Color(0.95, 0.98, 1, 0.3), 5, true)
+	for w in life.waves:
+		var x: float = w.x
+		var yy := screen_y(w.y)
+		var s: float = w.size
+		draw_arc(Vector2(x - 7 * s, yy), 7 * s, PI * 1.1, PI * 1.9, 6, Color(0.85, 0.95, 1, 0.35), 1.4)
+		draw_arc(Vector2(x + 7 * s, yy), 7 * s, PI * 1.1, PI * 1.9, 6, Color(0.85, 0.95, 1, 0.35), 1.4)
+	# がけ → 陸（地面の色の絵を陸の形で切りぬく）
+	for c in cliff_polys:
+		_tris(c[0], c[1], Color("#3e3226"))
+	for c in cliff_polys:
+		var outline: PackedVector2Array = c[0].duplicate()
+		outline.append(outline[0])
+		draw_polyline(outline, Color("#211a12"), 2.0 / k)
+	for land in land_tris:
+		_tris(land[0], land[2], Color.WHITE, land[1])
+	# 地面に寝ているもの：湿地・海辺のしるし、川、道、冒険者の道
+	for m in G.state.map.terrainMarks:
+		var x: float = m.x
+		var yy := screen_y(m.y)
+		if m.terrain == "swamp":
+			draw_arc(Vector2(x, yy), 10, PI * 1.15, PI * 1.85, 8, Color(0.3, 0.42, 0.36, 0.7), 1.6)
+	for river in rivers:
+		var pts := PackedVector2Array()
+		for p in river:
+			pts.append(Vector2(p.x, screen_y(p.y)))
+		if pts.size() > 1:
+			draw_polyline(pts, Color("#4f93b8"), 2.6, true)
+	for road in roads:
+		var pts := PackedVector2Array()
+		for p in road.points:
+			pts.append(Vector2(p.x, screen_y(p.y)))
+		draw_polyline(pts, Color(0.27, 0.2, 0.09, 0.55), 5.6 if road.main else 4.6, true)
+	for road in roads:
+		var pts := PackedVector2Array()
+		for p in road.points:
+			pts.append(Vector2(p.x, screen_y(p.y)))
+		if road.main:
+			draw_polyline(pts, Color("#f0dba2"), 3.4, true)
+		else:
+			_dashed(pts, Color("#e2c98d"), 2.4)
+	_draw_routes()
+	if life.serpent != null:
+		_sprite("map_serpent", life.serpent.x - 20, screen_y(life.serpent.y) + 6, 270, 135)
+	# 立っているもの（奥から手前の順）
+	var items: Array = []
+	for m in G.state.map.terrainMarks:
+		if m.terrain == "mountain" or m.terrain == "forest":
+			items.append({"y": m.y, "kind": "mark", "it": m})
+	for r in G.state.map.resources:
+		items.append({"y": r.y, "kind": "res", "it": r})
+	for c in G.state.map.cities:
+		items.append({"y": c.y, "kind": "city", "it": c})
+	for r in G.state.map.ruins:
+		if not G.state.dungeons.any(func(d): return d.get("ruinId") == r.id):
+			items.append({"y": r.y, "kind": "ruin", "it": r})
+	for m in G.state.mines:
+		items.append({"y": m.y, "kind": "mine", "it": m})
+	for d in G.state.dungeons:
+		items.append({"y": d.y, "kind": "dungeon", "it": d})
+	items.sort_custom(func(a, b): return a.y < b.y)
+	var sel = G.state.get("selected")
+	for item in items:
+		var it: Dictionary = item.it
+		var x: float = it.x
+		var g := screen_y(it.y)
+		match item.kind:
+			"mark":
+				var s: float = it.scale
+				if it.terrain == "mountain":
+					_sprite(_mountain_art(it), x, g + 3 * s, 36 * s)
+				else:
+					_sprite(_tree_art(it), x, g + 1, 28 * s)
+			"res":
+				_sprite("map_ore" if it.type == "ore" else "map_mana", x, g + 3, 36)
+			"city":
+				_sprite("map_capital" if Core.truthy(it.get("capital")) else "map_town", x, g + 4, 78 if Core.truthy(it.get("capital")) else 58)
+			"ruin":
+				_sprite("map_ruin", x, g + 5, 64)
+			"mine":
+				_sprite("map_mine", x, g + 4, 48)
+			"dungeon":
+				var on: bool = sel is Dictionary and sel.get("id") == it.id
+				_ground_ellipse(Vector2(x, g), 30, Color(1, 0.82, 0.45, 0.32 if on else 0.14))
+				_sprite({"cave": "map_cave", "tower": "map_tower", "ruin": "map_ruin_dungeon"}[it.kind], x, g + 5, 84 if it.kind == "tower" else 72)
+	_draw_labels()
+	# 建設中は、カーソルの所に置く場所の印
+	if G.state.build.armed and hover_world != null:
+		var hw: Vector2 = hover_world
+		var ok: bool = G.isLand({"x": hw.x, "y": hw.y})
+		_ground_ellipse(Vector2(hw.x, screen_y(hw.y)), 26, Color(1, 0.85, 0.4, 0.5) if ok else Color(1, 0.3, 0.3, 0.4))
+	draw_set_transform(Vector2.ZERO)
+
+# 地図の絵ができるまで：陸を一色で描き、「地図を描いています」
+func _draw_plain(k: float) -> void:
+	for c in cliff_polys:
+		_tris(c[0], c[1], Color("#3e3226"))
+	for land in land_tris:
+		_tris(land[0], land[2], Color("#5d6a45"))
+	draw_set_transform(Vector2.ZERO)
+	var dots := ".".repeat(int(Time.get_ticks_msec() / 400) % 4)
+	draw_string(UI.theme().default_font, Vector2(0, size.y / 2), "地図を描いています" + dots, HORIZONTAL_ALIGNMENT_CENTER, size.x, 22, UI.GOLD)
+
+func _tris(pts: PackedVector2Array, idx: PackedInt32Array, color: Color, uvs := PackedVector2Array()) -> void:
+	if idx.is_empty():
+		return
+	var tp := PackedVector2Array()
+	var tu := PackedVector2Array()
+	for i in idx:
+		tp.append(pts[i])
+		if uvs.size():
+			tu.append(uvs[i])
+	var cols := PackedColorArray()
+	cols.resize(tp.size())
+	cols.fill(color)
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), PackedInt32Array(range(tp.size())), tp, cols, tu, PackedInt32Array(), PackedFloat32Array(), land_tex.get_rid() if uvs.size() else RID())
+
+func _dashed(pts: PackedVector2Array, color: Color, width: float) -> void:
+	var on := true
+	var left := 9.0
+	for i in pts.size() - 1:
+		var a := pts[i]
+		var b := pts[i + 1]
+		var len := a.distance_to(b)
+		var t := 0.0
+		while t < len:
+			var seg := minf(left, len - t)
+			if on:
+				draw_line(a.lerp(b, t / len), a.lerp(b, (t + seg) / len), color, width)
+			t += seg
+			left -= seg
+			if left <= 0:
+				on = not on
+				left = 9.0 if on else 3.0
+
+func _ground_ellipse(c: Vector2, r: float, color: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in 24:
+		var a := i / 24.0 * TAU
+		pts.append(c + Vector2(cos(a) * r, sin(a) * r * TILT))
+	draw_colored_polygon(pts, color)
+
+# 地図の絵：足もと（foot）が絵の下のはしの真ん中。w×h の箱に、絵の形をたもって下ぞろえ
+func _sprite(name: String, x: float, foot: float, w: float, h := -1.0) -> void:
+	var t: Texture2D = art.get(name)
+	if t == null:
+		return
+	if h < 0:
+		h = w
+	var ts := t.get_size()
+	var k := minf(w / ts.x, h / ts.y)
+	var dw := ts.x * k
+	var dh := ts.y * k
+	var top := foot - h * 0.985 + (h - dh)
+	draw_texture_rect(t, Rect2(x - dw / 2, top, dw, dh), false)
+
+static func _pick(m: Dictionary, n: int) -> int:
+	return absi(int(G.js_round(m.x * 7 + m.y * 13))) % n
+
+func _mountain_art(m: Dictionary) -> String:
+	return "map_mountain1" if m.scale >= 1.45 else ["map_mountain1", "map_mountain2", "map_mountain3", "map_mountain2"][_pick(m, 4)]
+
+func _tree_art(m: Dictionary) -> String:
+	return ["map_tree1", "map_tree1", "map_tree2", "map_tree1", "map_tree2", "map_tree3"][_pick(m, 6)]
+
+func _draw_compass() -> void:
+	var c = life.get("compass")
+	if c == null:
+		return
+	var R := 74.0
+	var center := Vector2(c.x, screen_y(c.y))
+	for k in 16:
+		var a := k / 16.0 * TAU
+		var from := Vector2(c.x + cos(a) * R, screen_y(c.y + sin(a) * R))
+		var to := Vector2(c.x + cos(a) * 3000, screen_y(c.y + sin(a) * 3000))
+		var clipped := Geometry2D.clip_polyline_with_polygon(PackedVector2Array([from, to]), PackedVector2Array([Vector2(0, 0), Vector2(G.WORLD_W, 0), Vector2(G.WORLD_W, G.WORLD_H * TILT), Vector2(0, G.WORLD_H * TILT)]))
+		for seg in clipped:
+			draw_polyline(seg, Color(0.85, 0.75, 0.5, 0.16 if k % 2 else 0.26), 1.0)
+	draw_set_transform_matrix(_view_matrix() * Transform2D(0, Vector2(1, TILT), 0, center))
+	var t: Texture2D = art.get("map_compass")
+	if t != null:
+		draw_texture_rect(t, Rect2(-R, -R, R * 2, R * 2), false, Color(1, 1, 1, 0.85))
+	draw_arc(Vector2.ZERO, R, 0, TAU, 48, Color(0.85, 0.72, 0.45, 0.6), 1.0)
+	draw_set_transform_matrix(_view_matrix())
+	var f: Font = UI.font if UI.font != null else get_theme_default_font()
+	for e in [["北", 0, -1, Color("#b0584a")], ["東", 1, 0, Color("#c8b27a")], ["南", 0, 1, Color("#c8b27a")], ["西", -1, 0, Color("#c8b27a")]]:
+		var p := Vector2(c.x + e[1] * (R + 16), screen_y(c.y + e[2] * (R + 16)) + 6)
+		draw_string(f, p - Vector2(10, 0), e[0], HORIZONTAL_ALIGNMENT_CENTER, 20, 16, e[3])
+
+func _view_matrix() -> Transform2D:
+	var v: Dictionary = G.state.view
+	var k := fit() * float(v.scale)
+	return Transform2D(0, Vector2(k, k), 0, fit_offset() + fit() * Vector2(v.x, v.y))
+
+# 冒険者が歩く道（街からダンジョンまで、来る人が多いと太い）
+func _draw_routes() -> void:
+	for d in G.state.dungeons:
+		var near = G.cityAccess(d.x, d.y)
+		if near == null:
+			continue
+		var pts := PackedVector2Array()
+		for p in near.points:
+			pts.append(Vector2(p.x, screen_y(p.y)))
+		var v: float = d.last.get("visitors", 0)
+		var w := 3.0 if v > 24 else 2.0 if v > 10 else 1.3
+		draw_polyline(pts, Color("#ffd17a"), w, true)
+		if pts.size() > 1:
+			var tip := pts[pts.size() - 1]
+			var dir := (tip - pts[pts.size() - 2]).normalized()
+			draw_colored_polygon(PackedVector2Array([tip, tip - dir * 12 + dir.orthogonal() * 5, tip - dir * 12 - dir.orthogonal() * 5]), Color("#ffd17a"))
+
+# 名前のふだ：ほかの名前や建物と重ならない置き場所を、近い順にためしてえらぶ
+func _draw_labels() -> void:
+	var boxes: Array = []
+	var placed: Array = []
+	for c in G.state.map.cities:
+		boxes.append(Rect2(c.x - 17, screen_y(c.y) - 33, 34, 39))
+	for d in G.state.dungeons:
+		boxes.append(Rect2(d.x - 28, screen_y(d.y) - 50, 56, 58))
+	for m in G.state.mines:
+		boxes.append(Rect2(m.x - 14, screen_y(m.y) - 27, 28, 32))
+	for r in G.state.map.resources:
+		boxes.append(Rect2(r.x - 12, screen_y(r.y) - 23, 24, 26))
+	var free_ruins: Array = G.state.map.ruins.filter(func(r): return not G.state.dungeons.any(func(d): return d.get("ruinId") == r.id))
+	for r in free_ruins:
+		boxes.append(Rect2(r.x - 23, screen_y(r.y) - 35, 46, 38))
+	var items: Array = []
+	for c in G.state.map.cities:
+		var cap := Core.truthy(c.get("capital"))
+		items.append({"text": c.name, "x": c.x, "y": screen_y(c.y), "size": 36 if cap else 30, "color": Color("#ffe08a") if cap else Color("#fff4ce"), "rank": 0 if cap else 1, "gap": 20, "top": 34})
+	for r in free_ruins:
+		items.append({"text": "%s（廃墟）" % r.name, "x": r.x, "y": screen_y(r.y), "size": 22, "color": Color("#f4ecd8"), "rank": 2, "gap": 26, "top": 36})
+	for d in G.state.dungeons:
+		items.append({"text": d.name, "x": d.x, "y": screen_y(d.y), "size": 22, "color": Color("#ffd98a"), "rank": 3, "gap": 30, "top": 52})
+	items.sort_custom(func(a, b): return a.rank < b.rank)
+	var f: Font = UI.font if UI.font != null else get_theme_default_font()
+	for item in items:
+		var h: float = item.size
+		var w: float = f.get_string_size(item.text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h)).x
+		var g: float = item.gap
+		var x: float = item.x
+		var y: float = item.y
+		var spots := [["start", x + g, y - 4], ["end", x - g, y - 4], ["middle", x, y + h + 4], ["middle", x, y - item.top - 4],
+			["start", x + g - 4, y - item.top + 4], ["start", x + g - 4, y + h], ["end", x - g + 4, y - item.top + 4], ["end", x - g + 4, y + h],
+			["start", x + g + 18, y + h * 1.6], ["end", x - g - 18, y - item.top - h * 0.6]]
+		var best = null
+		for i in spots.size():
+			var s: Array = spots[i]
+			var x0: float = s[1] if s[0] == "start" else s[1] - w if s[0] == "end" else s[1] - w / 2
+			var b := Rect2(x0 - 4, s[2] - h * 0.86 - 3, w + 8, h * 1.04 + 6)
+			var cost := i * 12.0
+			for p in placed:
+				cost += _overlap(b, p) * 6
+			for p in boxes:
+				cost += _overlap(b, p) * 5
+			if best == null or cost < best.cost:
+				best = {"cost": cost, "x0": x0, "y": s[2], "b": b}
+		placed.append(best.b)
+		var pos := Vector2(best.x0, best.y)
+		draw_string_outline(f, pos, item.text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h), int(h * 0.2) + 2, Color(0.07, 0.06, 0.05, 0.88))
+		draw_string(f, pos, item.text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h), item.color)
+
+static func _overlap(a: Rect2, b: Rect2) -> float:
+	var r := a.intersection(b)
+	return r.get_area() if a.intersects(b) else 0.0
+
+# ===== さわる =====
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
+			zoom(1.15, mb.position)
+		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
+			zoom(1 / 1.15, mb.position)
+		elif mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				dragging = true
+				moved = false
+				drag_from = mb.position
+				view_from = Vector2(G.state.view.x, G.state.view.y)
+			else:
+				dragging = false
+				if not moved:
+					_click(mb.position)
+		accept_event()
+	elif event is InputEventMouseMotion:
+		var mm := event as InputEventMouseMotion
+		if dragging and not G.state.build.armed:
+			var d := (mm.position - drag_from) / fit()
+			if d.length() * fit() > 4:
+				moved = true
+			if moved:
+				G.state.view.x = view_from.x + d.x
+				G.state.view.y = view_from.y + d.y
+				queue_redraw()
+		var w := world_at(mm.position)
+		hover_world = w
+		hovered_point.emit(w, mm.position)
+		if G.state.build.armed:
+			queue_redraw()
+
+func zoom(factor: float, at: Vector2) -> void:
+	var v: Dictionary = G.state.view
+	var anchor := (at - fit_offset()) / fit()
+	var old: float = v.scale
+	var next := clampf(old * factor, 0.65, 3.2)
+	v.x = anchor.x - (anchor.x - v.x) / old * next
+	v.y = anchor.y - (anchor.y - v.y) / old * next
+	v.scale = next
+	queue_redraw()
+
+func reset_view() -> void:
+	G.state.view.x = 0
+	G.state.view.y = 0
+	G.state.view.scale = 1
+	queue_redraw()
+
+# クリックした所にいちばん近い施設・街（見た目の位置どうしでくらべる）
+func _click(s: Vector2) -> void:
+	var w := world_at(s)
+	if G.state.build.armed:
+		clicked_point.emit(w)
+		return
+	var px := w.x
+	var py := screen_y(w.y)
+	var best = null
+	var list: Array = []
+	for d in G.state.dungeons:
+		list.append({"type": "dungeon", "id": d.id, "x": d.x, "y": screen_y(d.y) - 15})
+	for m in G.state.mines:
+		list.append({"type": "mine", "id": m.id, "x": m.x, "y": screen_y(m.y) - 10})
+	for c in G.state.map.cities:
+		list.append({"type": "city", "id": c.id, "x": c.x, "y": screen_y(c.y) - 8})
+	for it in list:
+		var d := Vector2(it.x - px, it.y - py).length()
+		if best == null or d < best.d:
+			best = {"type": it.type, "id": it.id, "d": d}
+	var px_per_world := fit() * float(G.state.view.scale)
+	if best != null and best.d <= maxf(48, 22 / px_per_world):
+		picked.emit(best.type, best.id)
+	else:
+		picked.emit("", "")

@@ -298,3 +298,54 @@ static func lands(seed: int, W: int, H: int) -> Array:
 		if pts.size() >= 3:
 			out.append(pts.map(func(p): return {"x": js_round(p.x * 10) / 10, "y": js_round(p.y * 10) / 10}))
 	return out
+
+# 川（地図を描くときだけ使う。高い所から低い方へ、海か ほかの川に着くまで）
+static func rivers(seed: int, W: int, H: int, is_land: Callable) -> Array:
+	var r := Rand.new(seed ^ 0x2545f491)
+	var result: Array = []
+	var starts: Array = []
+	var t := 0
+	while t < 900 and starts.size() < 60:
+		var p := Vector2(80 + r.next() * (W - 160), 80 + r.next() * (H - 160))
+		t += 1
+		if not is_land.call(p):
+			continue
+		var e := elevation(p.x, p.y, seed, W, H) + ridge(p.x, p.y, seed) * 0.35
+		if e > 0.62:
+			starts.append(p)
+	var near := func(a: Vector2, list: Array, d: float) -> bool:
+		for riv in list:
+			for q in riv:
+				if js_hypot(q.x - a.x, q.y - a.y) < d:
+					return true
+		return false
+	for s in starts:
+		if result.size() >= 14 or near.call(s, result, 110):
+			continue
+		var path: Array = [s]
+		var p: Vector2 = s
+		var ok := false
+		var prev_angle = null
+		for k in 220:
+			var here := elevation(p.x, p.y, seed, W, H)
+			var best = null
+			for a in 16:
+				var ang := (a / 16.0) * PI * 2
+				if prev_angle != null and M.js_cos(ang - prev_angle) < 0.2:
+					continue
+				var q := Vector2(p.x + M.js_cos(ang) * 14, p.y + M.js_sin(ang) * 14)
+				var e := elevation(q.x, q.y, seed, W, H)
+				if best == null or e < best.e:
+					best = {"q": q, "e": e, "ang": ang}
+			if best == null or best.e > here + 0.02:
+				break
+			p = best.q
+			prev_angle = best.ang
+			if not is_land.call(p) or near.call(p, result, 12):
+				path.append(p)
+				ok = true
+				break
+			path.append(p)
+		if ok and path.size() >= 7:
+			result.append(path.map(func(q): return Vector2(js_round(q.x), js_round(q.y))))
+	return result
