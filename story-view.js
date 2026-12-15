@@ -27,6 +27,8 @@ const ART_FILES = new Set([
   "secretary_normal", "secretary_smile", "secretary_explain", "secretary_worried", "secretary_surprised", "secretary_proud",
   "soul_merchant_normal", "bank_officer_normal", "hero_captain_normal", "regular_adventurer",
   "bg_forest", "bg_cave", "bg_ruins", "bg_town", "bg_office",
+  "slime_normal", "goblin_normal", "oni_normal", "shiryo_normal", "dragon_normal",
+  "face_slime", "face_goblin", "face_oni", "face_shiryo", "face_dragon",
 ].map((name) => `art/${name}.png`));
 // 会話の背景（台本の「背景：森」）。「夜」はタイトルと同じ夜の風景
 const BACKGROUNDS = { "森": "forest", "洞くつ": "cave", "廃墟": "ruins", "街": "town", "事務所": "office", "夜": "" };

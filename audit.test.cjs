@@ -866,4 +866,11 @@ test('the dungeon tester stays off in the game, and its export reads back the sa
   assert.equal(run('JSON.stringify(testerExport())'),out,'読みこめなかったら変えない');
   run('reset();');
 });
+test('staff photos use each race face picture, and fall back to the pixel boss',()=>{
+  for(const [race,key] of [["大スライム","slime"],["ゴブリン","goblin"],["鬼族","oni"],["死霊族","shiryo"],["竜族","dragon"]]){
+    assert.ok(fs.existsSync(`art/face_${key}.png`),`${race}の顔写真がある`);
+    assert.ok(run(`staffPhotoHTML({id:"p1",race:${JSON.stringify(race)}})`).includes(`art/face_${key}.png`),`${race}は顔写真を使う`);
+  }
+  assert.ok(!run('staffPhotoHTML({id:"p1",race:"なぞ族"})').includes('art/face_'),'絵のない種族はドット絵か文字');
+});
 console.log(JSON.stringify({passed:results.length,checks:results},null,2));

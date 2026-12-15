@@ -38,7 +38,12 @@ function personStatsHTML(p){
   return `<div class="statLine">${stats}</div><p class="licenseLine">好きな仕事：${CompanyCore.likeName(p.likes)}${CompanyCore.licenseReady(state)||lic?`　資格：${lic||"まだない"}`:""}</p>`;
 }
 // 社員リスト：顔写真（種族のドット絵）・名前・仕事・能力値・資格を、名刺のような札で見る
+// 社員の顔写真：種族の絵（art/face_<種族>.png、全身の絵から顔を切り出したもの）。なければボスのドット絵
+const RACE_FACES={"大スライム":"slime","ゴブリン":"goblin","鬼族":"oni","死霊族":"shiryo","竜族":"dragon"};
+function staffFaceFile(race){const f=RACE_FACES[race]?`art/face_${RACE_FACES[race]}.png`:"";return f&&typeof ART_FILES!=="undefined"&&ART_FILES.has(f)?f:"";}
 function staffPhotoHTML(p){
+  const face=staffFaceFile(p.race);
+  if(face)return `<span class="staffPhoto face"><img src="${face}" alt="${companyText(p.race)}"></span>`;
   const id=typeof PixelSprites!=="undefined"?PixelSprites.BOSS[p.race]:null,url=id?PixelSprites.dataURL(PixelSprites.frame(id,"down",0)):"";
   const tint=["#2c2440","#24323c","#3a2a2a","#283426","#33293a","#2e3036"][Number(String(p.id).replace(/\D/g,""))%6];
   return `<span class="staffPhoto" style="background-color:${tint}">${url?`<img src="${url}" alt="">`:`<b>${companyText(p.race).slice(0,1)}</b>`}</span>`;
