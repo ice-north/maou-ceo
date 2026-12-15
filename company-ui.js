@@ -65,7 +65,8 @@ function candidateOptionHTML(c,i){
 }
 function candidatesHTML(disabled){
   const pool=CompanyCore.candidatePool(state),next=CompanyCore.candidates.find(c=>c.power>state.lord.power);
-  const first=pool.findIndex((c,i)=>!CompanyCore.hireTaken(state,i));
+  // はじめにえらんでおくのは、まだ雇っていない候補のうち、いまのお金で雇える最初の人（いなければ、まだ雇っていない最初の人）
+  const open=(c,i)=>!CompanyCore.hireTaken(state,i),afford=pool.findIndex((c,i)=>open(c,i)&&c.cost<=state.maka),first=afford>=0?afford:pool.findIndex(open);
   return `<p class="hint">今月の採用候補（毎月かわります）。好きな仕事につくと、部の働きがLv+1（ボスなら少し強く）。資格は1人1つまで。${next?`魔力${next.power}で${next.race}も来るようになります。`:""}</p><div class="hireRow">${choiceGroupHTML('id="hireCandidate"',"採用候補",pool.map((c,i)=>({value:i,disabled:CompanyCore.hireTaken(state,i),html:candidateOptionHTML(c,i)})),Math.max(0,first))}<button data-admin="hire" ${disabled||first<0?"disabled":""}>採用して待機</button></div>`;
 }
 // 資格のページ：資格ごとに、受ける社員をえらんで試験を受ける

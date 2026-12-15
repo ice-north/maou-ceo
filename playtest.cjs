@@ -136,7 +136,7 @@ const assert = require('node:assert/strict');
         if(month===4){
           const second=await visibleSite();assert.ok(second,'Second visible site');
           // 2つ目のボスを先に採用しておく（建設と素材の買い物でお金を使う前に）
-          const staff=await ev('state.people.length');if(await ev('state.maka<CompanyCore.candidates[0].cost'))await sellAll();if(await ev('!document.getElementById("companyModal").hidden'))await click('#closeCompanyModal');await click('#companyAdminBtn');await click('[data-admin="hire"]');assert.equal(await ev('state.people.length'),staff+1,'hire a new boss');const employee=await ev('state.people.at(-1).id');await click('[data-admin="close"]');
+          const staff=await ev('state.people.length');if(await ev('!CompanyCore.candidatePool(state).some((c,i)=>!CompanyCore.hireTaken(state,i)&&c.cost<=state.maka)'))await sellAll();if(await ev('!document.getElementById("companyModal").hidden'))await click('#closeCompanyModal');await click('#companyAdminBtn');await click('[data-admin="hire"]');assert.equal(await ev('state.people.length'),staff+1,'hire a new boss');const employee=await ev('state.people.at(-1).id');await click('[data-admin="close"]');
           // 建てる素材と、中を作る「おてほん」の素材をそろえておく（足りなければ魂を売ってお金を作る）
           // 地図によっては建てられない候補もあるので、次の候補も試す
           // 2つ目は地図の廃墟を直して使う（安く、中の形もできている）。使える廃墟がなければ洞くつを掘る

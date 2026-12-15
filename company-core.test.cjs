@@ -283,6 +283,7 @@ test('books: values every holding, posts the change of an action, depreciates an
   assert.equal(s.books.capital,s.maka+s.material+20);assert.equal(s.books.open.equity,s.books.capital);assert.equal(core.validBooks(s.books),true);
   let before=core.bookSnap(s,price);s.maka-=15;core.postBooks(s,'ad',before,core.bookSnap(s,price));assert.equal(s.books.pl.ad,-15);assert.equal(s.books.cf.ad,-15);
   before=core.bookSnap(s,price);s.maka-=10;s.material+=10;core.postBooks(s,'materialBuy',before,core.bookSnap(s,price));assert.equal(s.books.pl.other,undefined,'買い物は費用ではない');assert.equal(s.books.cf.materialBuy,-10);
+  before=core.bookSnap(s,price);s.maka-=7;s.material+=10;core.postBooks(s,'monsterBuy',before,core.bookSnap(s,price));assert.equal(s.books.pl.monsterDeal,3,'値引きで安く仕入れた分は「仕入れの値引き・割増」');assert.equal(s.books.pl.other,undefined);assert.equal(core.validBooks(s.books),true);
   s.books.buildings.x=100;assert.equal(core.depreciate(s),2);assert.equal(s.books.buildings.x,98);
   const r=core.closeBooks(s,12,price);
   assert.equal(r.cf.op+r.cf.inv+r.cf.fin,r.cf.change);assert.equal(r.pl.net,r.pl.sales+r.pl.cost+r.pl.sga+r.pl.other);

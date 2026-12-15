@@ -786,6 +786,7 @@ test('monster dept refills lost monsters from stock, buys cheaper and fights har
   assert.ok(run(`dungeonPowers(state.dungeons[0],3).monster`)>before,'きびしい担当で魔物が強い');assert.ok(run(`monsterBuyPrice('slime:lv1')`)<=price);
   assert.ok(run(`renderDepts.toString().length>0&&deptEffectHTML('monster').includes('手持ちから')`),'部署の画面に補充が出る');
   const m=run('state.maka');run(`buyMonsters('slime:lv1',10)`);assert.equal(run('state.maka'),m-run(`monsterBuyPrice('slime:lv1')`)*10);
+  if(run(`monsterBuyPrice('slime:lv1')!==monsterCost('slime:lv1')`)){assert.ok(run('Math.abs(state.books.pl.monsterDeal||0)>0'),'仕入れの値引き・割増は名前つきで出る');assert.equal(run('state.books.pl.other||0'),0,'その他の損益にはまぜない');}
   run(`advanceMonth();`);const r=run('state.monthReport[0]');assert.ok(r.visitors>0);
   if(r.refilled)assert.ok(/魔物管理部のおかげで、やられた魔物を手持ちから/.test(r.reason));
   assert.ok(r.refilled>0,'やられた魔物を手持ちからうめた');assert.ok(Math.abs(run('state.books.pl.other')||0)<1e-6,'記帳もれがない');
@@ -803,7 +804,7 @@ test('PR guard shows in the 活かさず殺さず meter when the forecast kills 
 test('the hiring page shows three monthly candidates with stats, liked job and license, and hiring one disables it',()=>{
   run(`reset();state.maka=999;state.lord.power=70;`);const html=run('candidatesHTML("")');
   assert.equal((html.match(/data-value=|value="/g)||[]).length>=3,true);assert.ok(html.includes('好きな仕事')&&html.includes('ちから')&&html.includes('今月の採用候補'));
-  const n=run('state.people.length');run('CompanyCore.hire(state,1)');assert.equal(run('state.people.length'),n+1);assert.ok(run('candidatesHTML("")').includes('入社ずみ'));assert.equal(run('CompanyCore.valid(state)'),true);
+  const n=run('state.people.length');run('CompanyCore.hire(state,1)');assert.equal(run('state.people.length'),n+1);assert.ok(run('candidatesHTML("")').includes('入社ずみ'));run(`globalThis.cheap=CompanyCore.candidatePool(state).map((c,i)=>({c,i})).filter(o=>!CompanyCore.hireTaken(state,o.i)).sort((a,b)=>a.c.cost-b.c.cost)[0];state.maka=cheap.c.cost;`);assert.ok(run('candidatesHTML("")').match(/id="hireCandidate" value="(\d+)"/)?.[1]===String(run('cheap.i'))||run(`CompanyCore.candidatePool(state).filter((c,i)=>!CompanyCore.hireTaken(state,i)&&c.cost<=state.maka).length>1`),'いまのお金で雇える候補をはじめからえらんでおく');assert.equal(run('CompanyCore.valid(state)'),true);
 });
 test('patrol quarter view (prototype): grid kept as is, walls around the dug cells, drawn back to front, camera fits or follows',()=>{
   run(`reset();state.dungeons=[fixture()];globalThis.rep=operatingMonth(state.dungeons[0],()=>0.5);globalThis.pl=PatrolCore.plan(patrolInput(state.dungeons[0],rep,state.dungeons[0].lastWalk));`);

@@ -742,7 +742,7 @@
     monsterUse:{name:"魔物の消耗",pl:"cost",cf:"op"},treasureUse:{name:"宝の持ち出し",pl:"cost",cf:"op"},
     upkeep:{name:"維持費・運搬費",pl:"sga",cf:"op"},salary:{name:"給料",pl:"sga",cf:"op"},ad:{name:"宣伝費（噂）",pl:"sga",cf:"op"},train:{name:"育成費",pl:"sga",cf:"op"},hire:{name:"採用費",pl:"sga",cf:"op"},
     research:{name:"研究費",pl:"sga",cf:"op"},repair:{name:"修繕費",pl:"sga",cf:"op"},move:{name:"移転費",pl:"sga",cf:"op"},depreciation:{name:"減価償却費",pl:"sga",cf:"op"},
-    fx:{name:"魂の売却損益（為替）",pl:"other",cf:"op"},gift:{name:"もらい物（受贈益）",pl:"other",cf:"op"},event:{name:"できごとの損益",pl:"other",cf:"op"},disposal:{name:"建物の除却損益",pl:"other",cf:"inv"},other:{name:"その他の損益",pl:"other",cf:"op"},
+    fx:{name:"魂の売却損益（為替）",pl:"other",cf:"op"},monsterDeal:{name:"魔物の仕入れの値引き・割増",pl:"other",cf:"op"},gift:{name:"もらい物（受贈益）",pl:"other",cf:"op"},event:{name:"できごとの損益",pl:"other",cf:"op"},disposal:{name:"建物の除却損益",pl:"other",cf:"inv"},other:{name:"その他の損益",pl:"other",cf:"op"},
     monsterBuy:{name:"魔物の仕入",pl:null,cf:"op"},chest:{name:"宝箱への詰めかえ",pl:null,cf:"op"},deploy:{name:"魔物の配置",pl:null,cf:"op"},
     materialBuy:{name:"素材の購入",pl:null,cf:"inv"},capex:{name:"建物への投資",pl:null,cf:"inv"},settle:{name:"月末の精算",pl:null,cf:"op"},absorb:{name:"魂の取り込み（魔王への上納）",pl:null,cf:"op"},
   };
@@ -763,7 +763,8 @@
   function postBooks(s,account,before,after){
     const b=s.books,acc=bookAccounts[account];if(!b||!acc)return;
     const dEq=after.equity-before.equity,dCash=after.cash-before.cash,dDebt=after.debt-before.debt,add=(o,k,v)=>{if(Math.abs(v)>1e-9)o[k]=(o[k]||0)+v;};
-    if(account==="absorb")b.absorb+=-dEq;else add(b.pl,acc.pl?account:"other",dEq);
+    // 魔物管理部の値引き・割増で、仕入れのねだんと在庫のねうち（monsterCost）に差が出た分は、その名前で出す
+    if(account==="absorb")b.absorb+=-dEq;else add(b.pl,acc.pl?account:account==="monsterBuy"?"monsterDeal":"other",dEq);
     add(b.cf,account,dCash-dDebt);add(b.cf,"borrow",dDebt);
   }
   // 1か月ぶん、建物のねうちを減らす（減価償却）

@@ -272,15 +272,16 @@ function drawPatrolIso(ctx,s){
   // 床：作り方の床の絵を、菱形にゆがめて しきつめる（絵がなければ色）
   const art=typeof roomArtSet==="function"?roomArtSet(ctx,plan.kind,0.5):{},sprites=typeof ROOM_SPRITES!=="undefined"?ROOM_SPRITES:{};
   isoTileMatrix(ctx,cam,ratio);
-  for(const r of map.rooms){
+  const shown=map.rooms.filter(r=>{const q=isoPoint(cam,r.x+0.5,r.y+0.5),m=ISO_TW*z*1.5;return q.x>-m&&q.x<PATROL_W+m&&q.y>-m&&q.y<PATROL_H+m;});
+  for(const r of shown){
     ctx.fillStyle=r.kind==="secret"?C.top:art.floor||(r.wide?"#8a7658":"#5e5040");ctx.fillRect(r.x,r.y,1.002,1.002);
     const sp=r.kind!=="treasure"&&r.kind!=="boss"&&sprites[r.kind]&&typeof artImage==="function"&&artImage(sprites[r.kind]);if(sp)ctx.drawImage(sp,r.x,r.y,1,1);
     if(r.dark){ctx.fillStyle="rgba(8,10,20,.5)";ctx.fillRect(r.x,r.y,1.002,1.002);}
   }
-  ctx.strokeStyle="rgba(0,0,0,.18)";ctx.lineWidth=0.03;for(const r of map.rooms)ctx.strokeRect(r.x,r.y,1,1);
+  ctx.strokeStyle="rgba(0,0,0,.18)";ctx.lineWidth=0.03;for(const r of shown)ctx.strokeRect(r.x,r.y,1,1);
   // 壁ぎわの床に落ちる影（壁に面した辺から、うすく3段）
   if(!s.wallSet)s.wallSet=new Set(s.walls.map(w=>`${w.x},${w.y}`));
-  for(const r of map.rooms){if(r.kind==="secret")continue;for(const[dx,dy]of[[-1,0],[0,-1],[1,0],[0,1]]){if(!s.wallSet.has(`${r.x+dx},${r.y+dy}`))continue;
+  for(const r of shown){if(r.kind==="secret")continue;for(const[dx,dy]of[[-1,0],[0,-1],[1,0],[0,1]]){if(!s.wallSet.has(`${r.x+dx},${r.y+dy}`))continue;
     for(let k=0;k<3;k++){const t0=k*0.09,a=[.32,.18,.08][k];ctx.fillStyle=`rgba(6,4,10,${a})`;
       if(dx===-1)ctx.fillRect(r.x+t0,r.y,0.09,1);else if(dx===1)ctx.fillRect(r.x+1-t0-0.09,r.y,0.09,1);else if(dy===-1)ctx.fillRect(r.x,r.y+t0,1,0.09);else ctx.fillRect(r.x,r.y+1-t0-0.09,1,0.09);}}}
   ctx.setTransform(ratio,0,0,ratio,0,0);
@@ -321,7 +322,9 @@ function drawPatrolIso(ctx,s){
   // となりも壁の面は描かず（継ぎ目を消す）、絵の位置は方眼の座標にそろえて つなげる。
   // 冒険者やボスより手前（x + y が大きい）で、ななめ前の近くにある壁は うすくする
   const isWall=(x,y)=>s.wallSet.has(`${x},${y}`),wallArt=art.wall||C.top;
-  for(const w of s.walls){const d=w.x+w.y+1;let see=1;for(const u of units){const ahead=w.x+0.5+w.y+0.5-(u.gx+u.gy),side=Math.abs((w.x+0.5-w.y-0.5)-(u.gx-u.gy));if(ahead>0&&ahead<=3.2&&side<=1.6){see=0.3;break;}}
+  // 画面の外の壁は描かない（拡大して大きなダンジョンを見るとき軽くする）
+  const off=(gx,gy)=>{const q=P(gx,gy),m=ISO_TW*z*1.5;return q.x<-m||q.x>PATROL_W+m||q.y<-m||q.y>PATROL_H+m+H;};
+  for(const w of s.walls){if(off(w.x+0.5,w.y+0.5))continue;const d=w.x+w.y+1;let see=1;for(const u of units){const ahead=w.x+0.5+w.y+0.5-(u.gx+u.gy),side=Math.abs((w.x+0.5-w.y-0.5)-(u.gx-u.gy));if(ahead>0&&ahead<=3.2&&side<=1.6){see=0.3;break;}}
     const openL=!isWall(w.x,w.y+1),openR=!isWall(w.x+1,w.y);
     items.push({d,wall:true,draw:()=>{ctx.globalAlpha=see;
       const face=(o,bx,by,u0,shade)=>{ctx.setTransform(ratio*bx,ratio*by,0,-ratio*H,ratio*o.x,ratio*o.y);
