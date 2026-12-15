@@ -76,23 +76,40 @@ func _tools() -> void:
 	var s: Dictionary = G.state
 	var dn := d()
 	UI.label(left, "パーツ　素材 %s" % Core.js_str(s.material), Vector2(14, 10), 16, UI.GOLD)
-	var y := 40
+	var groups := []
+	var rows2 := 0
 	for g in TOOL_GROUPS:
 		var shown: Array = g[1].filter(func(id): return id == "" or Core.partKnown(s, id))
-		if shown.is_empty():
-			continue
+		if not shown.is_empty():
+			groups.append([g[0], shown])
+			rows2 += (shown.size() + 1) / 2
+	# パーツがふえて欄に入りきらないときは、3列の小さいボタンにする
+	var cols := 2 if 40 + groups.size() * 26 + rows2 * 50 + 4 * 38 <= 696 else 3
+	var bw := 100 if cols == 2 else 68
+	var bh := 46 if cols == 2 else 50
+	var y := 40
+	for g in groups:
+		var shown: Array = g[1]
 		UI.label(left, g[0], Vector2(14, y), 13, UI.MUTED)
 		y += 20
 		for i in shown.size():
 			var id: String = shown[i]
 			var part: Dictionary = Core.roomParts.get(id, {})
 			var name: String = "けす" if id == "" else ("掘る" if id == "path" else part.name)
+			if cols == 3 and name.length() > 5:
+				name = name.right(3)  # 3列のときは短く（魔物の抜け道→抜け道）
 			var ok: bool = id == "" or Core.partUnlocked(s, id)
 			var cost: int = part.get("cost", 0)
 			var label := name + ("" if ok else "\n資格") + ("\n%d" % cost if ok and cost else "")
-			var b := UI.button(left, label, Rect2(14 + (i % 2) * 104, y + (i / 2) * 50, 100, 46), _pick.bind(id), 12)
+			var b := UI.button(left, label, Rect2(14 + (i % cols) * (bw + 4), y + (i / cols) * (bh + 4), bw, bh), _pick.bind(id), 12 if cols == 2 else 11)
 			b.clip_text = false
-			b.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+			if cols == 2:
+				b.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+			else:  # 3列：絵を上に、名前を下に（文字で大きさが変わらないように）
+				b.add_theme_font_size_override("font_size", 10)
+				b.clip_text = true
+				b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 			b.toggle_mode = true
 			b.button_pressed = tool == id
 			b.disabled = not ok
@@ -101,8 +118,8 @@ func _tools() -> void:
 			if art != "":
 				b.icon = UI.tex(art)
 				b.expand_icon = true
-				b.add_theme_constant_override("icon_max_width", 28)
-		y += ((shown.size() + 1) / 2) * 50 + 6
+				b.add_theme_constant_override("icon_max_width", 28 if cols == 2 else 18)
+		y += ((shown.size() + cols - 1) / cols) * (bh + 4) + 6
 	y += 4
 	var ruin: bool = dn.kind == "ruin"
 	var cmds := [["simple", "おてほん 一本道（素材%d）" % Core.SIMPLE_TEMPLATE_COST], ["loop", "おてほん 回り道（素材%d）" % Core.TEMPLATE_COST], ["reset", "全部うめる"], ["wide", "入口を広げる（素材%d）" % Core.ENTRANCE_COST]]
@@ -111,8 +128,8 @@ func _tools() -> void:
 			continue
 		if c[0] == "wide" and Core.truthy(dn.entranceWide):
 			continue
-		UI.button(left, c[1], Rect2(14, y, 208, 34), _command.bind(c[0]), 12)
-		y += 38
+		UI.button(left, c[1], Rect2(14, y, 208, 34 if cols == 2 else 30), _command.bind(c[0]), 12)
+		y += 38 if cols == 2 else 34
 
 func _pick(id: String) -> void:
 	tool = id

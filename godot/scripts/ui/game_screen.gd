@@ -20,6 +20,7 @@ const DeptsView = preload("res://scripts/ui/depts_view.gd")
 const WorkshopView = preload("res://scripts/ui/workshop_view.gd")
 const BooksView = preload("res://scripts/ui/books_view.gd")
 const ScoreView = preload("res://scripts/ui/score_view.gd")
+const RateChart = preload("res://scripts/ui/rate_chart.gd")
 
 # 下のコマンド（HTML 版の commandBar と同じ順）
 const COMMANDS := [["build", "建設"], ["market", "魂の\n両替所"], ["resources", "素材の\nお店"], ["people", "社員"], ["facilities", "店舗"], ["goals", "目標"], ["depts", "部署"], ["research", "研究"], ["log", "記録"], ["score", "成績表"]]
@@ -706,12 +707,19 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 		dr.item = "coins"
 	if not dr.has("tq"):
 		dr.tq = 3
+	_monster_market(box)
 	_heading(box, "１ 魔物をえらぶ")
 	var mrow := _row(box)
+	var marked: bool = s.turn >= Core.MONSTER_MARKET_FROM
 	for key in keys:
-		var b := _btn(mrow, "%s\n１匹%d魔貨" % [G.monsterLabel(key), G.monsterBuyPrice(key)], func(): dr.monster = key; refresh(false), 136, 48)
+		var mk := _market_mark(G.monsterMarket(key)) if marked else ""
+		var b := _btn(mrow, "%s\n１匹%d魔貨%s" % [G.monsterLabel(key), G.monsterBuyPrice(key), " " + mk if mk != "" else ""], func(): dr.monster = key; refresh(false), 136, 48)
 		b.toggle_mode = true
 		b.button_pressed = dr.monster == key
+		if mk == "▲高い":
+			b.add_theme_color_override("font_color", Color(RateChart.MK_UP))
+		elif mk == "▼安い":
+			b.add_theme_color_override("font_color", Color(RateChart.MK_DOWN))
 	var key: String = dr.monster
 	var room := G.dungeonCapacity(d) - garrison
 	var stock := int(s.monsters.get(key, 0))
@@ -868,6 +876,7 @@ func _resources(box: VBoxContainer) -> void:
 func _market(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
 	var shortage := maxi(0, int(s.debt - s.maka))
+	_soul_rate_board(box)
 	_text(box, "手元 %s魔貨 / あと払い %s魔貨 / 支払いの不足 %d魔貨" % [Core.js_str(s.maka), Core.js_str(s.debt), shortage], 17)
 	var any := false
 	for lot in s.soulLots:
@@ -888,11 +897,125 @@ func _market(box: VBoxContainer) -> void:
 	if s.settlement != null:
 		_btn(box, "けっかにもどる", func(): G.state.marketOpen = false; G.state.reportOpen = true; refresh(false), 0, 44)
 
+# 魂のニュース：今月のニュースと、先月のニュースのなごり（management.js の soulNewsHTML）
+func _soul_news(box: VBoxContainer) -> void:
+	var m := G.soulMonth()
+	var now = Core.soulNews(G.state.seed, m)
+	var prev = Core.soulNews(G.state.seed, m - 1)
+	var lines := []
+	if now != null:
+		lines.append("[b]魂のニュース[/b]「%s」[color=%s]%s %s[/color]" % [now.text, RateChart.SOUL_UP if now.up else RateChart.SOUL_DOWN, now.quality, _news_pct(now, false)])
+	if prev != null:
+		lines.append("[color=#9d90b4]先月のニュースのなごり：「%s」%s %s（来月には消える）[/color]" % [prev.text, prev.quality, _news_pct(prev, true)])
+	if lines.size():
+		_text(box, "\n".join(lines), 15)
+
+func _news_pct(n: Dictionary, half: bool) -> String:
+	return "%s%d%%" % ["+" if n.up else "−", int(G.js_round(n.size * (50 if half else 100)))]
+
+# 魂のレートの板：品質ごとに いまのレート・先月との差・この8か月のグラフ（soulRateBoardHTML）
+func _soul_rate_board(box: VBoxContainer) -> void:
+	_soul_news(box)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	box.add_child(grid)
+	var month := G.soulMonth()
+	for lot in G.state.soulLots:
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", UI.box(Color("#1d1329"), UI.DIM_LINE, 1, 6))
+		card.custom_minimum_size = Vector2(190, 0)
+		grid.add_child(card)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 2)
+		card.add_child(v)
+		var now: float = G.soulPrice(lot)
+		var before: float = G.soulPrice(lot, month - 1)
+		var trend := "[color=%s]▲%.1f[/color]" % [RateChart.SOUL_UP, now - before] if now > before else "[color=%s]▼%.1f[/color]" % [RateChart.SOUL_DOWN, before - now] if now < before else "[color=#b9aacd]→0.0[/color]"
+		var vals := []
+		for mo in RateChart.months_until(month):
+			vals.append(G.soulPrice(lot, mo))
+		var base: float = Core.soulType(lot.id).base
+		var t := _text(v, "%sの魂\n[b][color=#f3dca0]1魂＝%.1f魔貨[/color][/b] %s" % [lot.quality, now, trend], 14)
+		t.custom_minimum_size.x = 178
+		v.add_child(RateChart.make(vals, base, null, 178, 56))
+		var t2 := _text(v, "%s\n[color=#b9aacd]手持ち %s個 ／ 取り込むと魔力＋%s[/color]" % [RateChart.level_bb(vals, base), Core.js_str(lot.count), Core.js_str(Core.soulPower[lot.id])], 12)
+		t2.custom_minimum_size.x = 178
+	_text(box, "[color=#b9aacd]売る＝魔貨に、取り込む＝魔力に。▲▼は先月とくらべて、点線はいつものねだん。[/color]", 13)
+
+func _monster_name(id: String) -> String:
+	for m in G.MONSTERS:
+		if m.id == id:
+			return m.name
+	return "魔物"
+
+# 魔物のニュース：今月・先月のなごり・魔物管理部の見通し（monsterNewsHTML）。仕入れは上がる＝赤・下がる＝緑
+func _monster_news(box: VBoxContainer) -> void:
+	var s: Dictionary = G.state
+	var k := G.marketKinds()
+	var now = Core.monsterNews(s.seed, s.turn, k)
+	var prev = Core.monsterNews(s.seed, s.turn - 1, k)
+	var next = Core.monsterNews(s.seed, s.turn + 1, k) if Core.deptHead(s, "monster") != null else null
+	var text := func(n): return String(n.text).replace("{m}", _monster_name(n.id))
+	var lines := []
+	if now != null:
+		lines.append("[b]魔物のニュース[/b]「%s」[color=%s]%s %s[/color]" % [text.call(now), RateChart.MK_UP if now.up else RateChart.MK_DOWN, _monster_name(now.id), _news_pct(now, false)])
+	if prev != null:
+		lines.append("[color=#9d90b4]先月のニュースのなごり：「%s」%s %s（来月には消える）[/color]" % [text.call(prev), _monster_name(prev.id), _news_pct(prev, true)])
+	if next != null:
+		lines.append("[color=#e8e2d0]魔物管理部の見通し：来月「%s」%s %s[/color]" % [text.call(next), _monster_name(next.id), _news_pct(next, false)])
+	if lines.size():
+		_text(box, "\n".join(lines), 14)
+
+# 今月の魔物の相場：種類ごとに この8か月の相場のグラフ（monsterMarketHTML）
+func _monster_market(box: VBoxContainer) -> void:
+	var s: Dictionary = G.state
+	if s.turn < Core.MONSTER_MARKET_FROM:
+		_text(box, "[color=#b9aacd]魔物の仕入れ値は、%sか月目から月ごとに上がり下がりします（相場）。[/color]" % Core.js_str(Core.MONSTER_MARKET_FROM), 13)
+		return
+	_monster_news(box)
+	var head = Core.deptHead(s, "monster")
+	_text(box, "[b]今月の魔物の相場[/b]　[color=#b9aacd]点線はいつものねだん。%s[/color]" % ("白い丸は来月の見通し（魔物管理部）" if head != null else "魔物管理部の担当がいると、来月の見通しも出ます"), 14)
+	var kinds := []
+	for key in G.monsterRanks():
+		var id: String = G.parseMonsterKey(key).monster.id
+		if not kinds.has(id):
+			kinds.append(id)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	box.add_child(grid)
+	for id in kinds:
+		var rate := func(mo: int) -> float: return Core.monsterMarket(s.seed, mo, id, G.marketKinds())
+		var cost: float = G.monsterCost("%s:lv1" % id)
+		var vals := []
+		for mo in RateChart.months_until(s.turn):
+			vals.append(rate.call(mo) * cost)
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", UI.box(Color("#1d1329"), UI.DIM_LINE, 1, 6))
+		grid.add_child(card)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 1)
+		card.add_child(v)
+		var t := _text(v, "%s [b][color=#f3dca0]×%.2f[/color][/b]\n[color=#b9aacd]Lv1 いつも%s → いま%d魔貨[/color]" % [_monster_name(id), rate.call(s.turn), Core.js_str(cost), G.monsterBuyPrice("%s:lv1" % id)], 12)
+		t.custom_minimum_size.x = 200
+		v.add_child(RateChart.make(vals, cost, rate.call(s.turn + 1) * cost if head != null else null, 200, 44))
+		var t2 := _text(v, RateChart.level_bb(vals, cost, true), 12)
+		t2.custom_minimum_size.x = 200
+
+# 相場のしるし：高い・安い・ふつう（marketMark）
+func _market_mark(rate: float) -> String:
+	return "▲高い" if rate >= 1.1 else "▼安い" if rate <= 0.9 else "ふつう"
+
 func _report(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
 	var memo := Story.monthMemoText(s)
 	if memo != "":
 		_text(box, "[color=#f3dca0][b]ミルカの簿記メモ[/b][/color]　%s" % UI.esc(Story.plain(memo)), 15)
+	if G.marketReady():
+		_soul_news(box)
 	var cash: Dictionary = G.companyCashReport()
 	_text(box, "[b]会社のお金[/b]　月のはじめ %s → 入ってきた %s・出ていった %s → いま %s魔貨" % [Core.js_str(cash.get("opening", 0)), Core.js_str(cash.get("income", 0)), Core.js_str(cash.get("spent", 0)), Core.js_str(cash.get("closing", s.maka))], 15)
 	if not s.monthReport.size():

@@ -1,6 +1,6 @@
 # Godot 版（移行中）
 
-HTML 版のゲームを Godot 4 へ移している途中のものです。いまはタイトル・セーブえらび・地図の経営画面（建設・ダンジョンの詳細・月を進める・月末の精算）・中を作る・巡回観察が動きます。はじまりの物語・ミルカの案内・全画面の物語の場面も出ます。社員と会社（採用・任命・資格・店舗一覧・目標）・部署・製作部・決算書・成績表の画面もあります。テスター・相場のグラフ・効果音はこれからです。HTML 版は凍結し、これからはこちらが本体です。ゲーム本体（`index.html`）はこのフォルダーを読みません。進め方と状態は `MIGRATION.md`。
+HTML 版のゲームを Godot 4 へ移している途中のものです。いまはタイトル・セーブえらび・地図の経営画面（建設・ダンジョンの詳細・月を進める・月末の精算）・中を作る・巡回観察が動きます。はじまりの物語・ミルカの案内・全画面の物語の場面も出ます。社員と会社（採用・任命・資格・店舗一覧・目標）・部署・製作部・決算書・成績表の画面、両替所と魔物の相場のグラフ、ダンジョンのテスター（`scenes/tester.tscn` を開くか、`godot --path godot -- --tester`）もあります。効果音・巡回観察の斜めの表示はこれからです。HTML 版は凍結し、これからはこちらが本体です。ゲーム本体（`index.html`）はこのフォルダーを読みません。進め方と状態は `MIGRATION.md`。
 
 ## できること
 - タイトル →「はじめる」→ 3つのセーブ枠からえらぶ（セーブは `user://saves/`）
@@ -26,6 +26,7 @@ HTML 版のゲームを Godot 4 へ移している途中のものです。いま
 - `scripts/core/js_math.gd`：JS と最後の1桁まで同じ `sin`・`cos`・`exp`・`hypot`
 - `scripts/core/core_data.gd`：`company-core.js` の表（`tools/export_data.cjs` が作る。直接書きかえない）
 - `scripts/ui/`：画面（`app.gd` 入口・`title_screen.gd`・`game_screen.gd` 経営の画面・`map_view.gd` 地図・`rooms_editor.gd` 中を作る・`patrol_view.gd` 巡回観察・`ui.gd` 色と部品）。`scripts/grid_view.gd` は中を作る方眼紙
+- `scripts/ui/tester_screen.gd`：ダンジョンのテスター（`dungeon-tester.js` の書き写し。ゲームのセーブは使わず、形は `user://dungeon_tester.json`）。`tests/tester_test.gd` がたしかめる（引数にフォルダーをわたすと写真も）
 - `tests/ui_shot.gd`：画面を動かして写真をとる（`xvfb-run godot --path godot --script res://tests/ui_shot.gd -- <フォルダー>`。セーブはメモリーに書く）
 - `art/`・`fonts/`：ゲーム本体の絵とフォントのコピー
 
@@ -43,6 +44,7 @@ godot --headless --path godot --script res://tests/core_compare.gd
 godot --headless --path godot --script res://tests/month_compare.gd
 godot --headless --path godot --script res://tests/story_compare.gd
 godot --headless --path godot --script res://tests/storage_test.gd
+godot --headless --path godot --script res://tests/tester_test.gd
 ```
 
 `make_fixtures.cjs` は本物の JS で 5つの形 × 4つの条件（20件・800人）を歩かせ、`compare.gd` が Godot で同じ入力を歩かせて1歩ずつ（マス・できごと・体力・ストレス・楽しさ）くらべます。`core_fixtures.cjs` は `company-core.js` の関数をいろいろな入力で約6500回呼んで答えと呼んだあとの状態を記録し、`core_compare.gd` が同じ関数を Godot で呼んでくらべます。`month_fixtures.cjs` はゲーム全体を JS で読み、7つの種で建てる・魔物と宝・公開・月を進める・魂を売る・精算などを最大12か月くり返して記録し、`month_compare.gd` が同じ操作を Godot でくり返して、地図と、操作ごとの答え・状態全体・セーブの検証の答えをくらべます。月を進めたときと予想のときは巡回観察の入力・再生計画・魔物の場所と体力も、ところどころで保存する形と、こわしたセーブ53通りの検証もくらべます。`storage_test.gd` はセーブのバックアップ・古いセーブ・枠を Godot だけで確かめます。

@@ -778,7 +778,12 @@ static func storyEventOrder(seed: int) -> Array:
 	return order
 
 # 次に来る冒険者のLv（宝の魅力・首都・イベント）
+# テスターでえらんだ冒険者のLv（0＝ゲームと同じ計算。テスターの中だけ）
+static var testerLevel := 0
+
 static func adventurerLevel(d: Dictionary) -> int:
+	if testerLevel > 0:
+		return testerLevel
 	var route = cityAccess(d.x, d.y)
 	var effect = state.get("monthEffect")
 	var ev_level: float = effect.level if effect is Dictionary and effect.get("level") else 0

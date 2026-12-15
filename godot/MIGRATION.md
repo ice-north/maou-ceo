@@ -33,7 +33,8 @@ HTML 版には機能を足さず、書き写すときの「お手本」として
 | 4d | 月を進める・できごと・月末のけっか・あと払いの精算（おまかせ精算）・両替所・素材のお店とお助け便 | できた（両替所のグラフ・ニュースはまだ） |
 | 4e | 物語と案内（`scripts/story/story.gd`：台本の読み方 `parseStory`・会話の出る条件 `TALKS`・称号の場面のあとの一言・ミルカの簿記メモ・文節の区切り。`scripts/ui/talk_view.gd`：はじまりの物語・全画面の場面（背景・立ち絵・見出し・スキップ）・地図の下の案内（胸から上）。`story_text_view.gd`：ふりがなつきで1文字ずつフェード）。見終えるとパーツの段階が開き、両替所も開く | できた（台本307行・会話の条件1632回すべて一致。効果音・BGM・決算書のミルカのひとことはまだ） |
 | 4f | 社員と会社（`scripts/ui/admin_view.gd`：社員リスト・採用・任命・育成・資格の試験・店舗一覧（広げる・移転・解体）・目標・前のセーブ）・部署（`depts_view.gd`：総務部・各部の担当と効き目・宣伝部の噂と街の人の調査）・製作部（`workshop_view.gd`：宝を自作する・しかけをきたえる）・決算書（`books_view.gd`：損益計算書・貸借対照表・キャッシュフロー・仕訳帳・ミルカのひとこと。決算をすると自動で開く）・成績表（`score_view.gd`）。小窓の土台は `dialog_view.gd`。下のコマンド（社員・店舗・目標・部署・成績表）・研究の「部署の研修」・案内の「社員名簿へ」「宣伝部へ」・目標のライバルの札 | できた（宝のドット絵は形ごとの簡単な絵。テスターはまだ） |
-| 4g | テスター（`dungeon-tester.js`）・両替所と魔物の相場のグラフ・ニュース・巡回観察の斜めの表示・中を作るのいごこち／人の流れの色分け | これから |
+| 4g | テスター（`scripts/ui/tester_screen.gd`：`scenes/tester.tscn` か起動の引数 `--tester` で開く。物語・経営・セーブをとばし、作り方・大きさ・開店月・ボス・魔物・宝・しかけ・冒険者のLv・お題・人数をえらんで「中を作る」と「1か月うごかす（巡回観察）」。冒険者のLvとお題は `G.testerLevel`・`Core.testerTheme` でテスターの中だけ差しかえる。形は `user://dungeon_tester.json` に残し、書き出し・読みこみは HTML 版と同じ JSON）・両替所の魂のレートの板とグラフ（`rate_chart.gd`、`rateSvgHTML` の書き写し）・魂のニュース・魔物の相場のグラフとニュース・魔物の札の ▲高い／▼安い。中を作るのパーツの欄は、パーツがふえて入りきらないと3列になる | できた（巡回はまだ真上だけ） |
+| 4h | 巡回観察の斜めの表示（テスターははじめから斜め）・中を作るのいごこち／人の流れの色分け | これから |
 | 5 | 効果音とBGM・仕上げ・書き出し（Windows／Steam など） | これから |
 
 ## 確かめ方（リポジトリのルートで）
@@ -46,6 +47,7 @@ godot --headless --path godot --script res://tests/compare.gd
 godot --headless --path godot --script res://tests/core_compare.gd
 godot --headless --path godot --script res://tests/month_compare.gd
 godot --headless --path godot --script res://tests/storage_test.gd
+godot --headless --path godot --script res://tests/tester_test.gd
 ```
 `tests/fixtures.json`・`tests/core_fixtures.json`・`tests/month_fixtures.json` は大きいのでコミットしない。
 GDScript に書きまちがいがあると headless の Godot が止まらないことがあるので、自動で回すときは `timeout` をつける。

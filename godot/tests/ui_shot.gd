@@ -185,4 +185,25 @@ func _init() -> void:
 	game.refresh(false)
 	game._on_command("score")
 	await shot("30_score")
+	# 相場のグラフ：魂の両替所と、魔物の相場（写真のため月をすすめる）
+	if game.view != null:
+		game.view.closed.emit()
+	G.state.outcome = null
+	G.state.turn = 9
+	for lot in G.state.soulLots:
+		lot.count = 3
+	if not G.state.talksSeen.has("merchant"):
+		G.state.talksSeen.append("merchant")
+	game._on_command("market")
+	await shot("31_market")
+	game._close_modal()
+	G.state.selected = {"type": "dungeon", "id": G.state.dungeons[0].id}
+	game.refresh(false)
+	await close_talks(game, "mk")
+	game.refresh(false)
+	await process_frame
+	for c in game.detail.get_children():
+		if c is ScrollContainer:
+			c.scroll_vertical = 240
+	await shot("32_monster_market")
 	quit()

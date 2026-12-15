@@ -5,13 +5,20 @@ const UI = preload("res://scripts/ui/ui.gd")
 const G = preload("res://scripts/core/game_core.gd")
 const Title = preload("res://scripts/ui/title_screen.gd")
 const Game = preload("res://scripts/ui/game_screen.gd")
+const Tester = preload("res://scripts/ui/tester_screen.gd")
+
+# 起動の引数 --tester（godot --path godot -- --tester）か、scenes/tester.tscn で開くとテスター
+@export var tester_mode := false
 
 var screen: Control = null
 
 func _ready() -> void:
 	theme = UI.theme()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	show_title()
+	if tester_mode or OS.get_cmdline_user_args().has("--tester") or OS.get_cmdline_args().has("--tester"):
+		show_tester()
+	else:
+		show_title()
 
 func _swap(next: Control) -> void:
 	if screen != null:
@@ -35,3 +42,10 @@ func show_game() -> void:
 	g.size = Vector2(1280, 720)
 	g.to_title.connect(show_title)
 	_swap(g)
+
+# ダンジョンのテスター（物語・経営・セーブをとばす）
+func show_tester() -> void:
+	var t := Tester.new()
+	t.size = Vector2(1280, 720)
+	t.to_title.connect(show_title)
+	_swap(t)
