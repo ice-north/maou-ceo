@@ -758,7 +758,7 @@
     const assets=Object.values(a).reduce((n,v)=>n+v,0),liabilities=s.debt,equity=assets-liabilities;
     return{...a,assets,debt:s.debt,liabilities,equity,capital:s.books?s.books.capital:equity,retained:s.books?equity-s.books.capital:0};
   }
-  function newBooks(s,price){const b={capital:0,from:s.turn||1,year:1,pl:{},cf:{},absorb:0,invest:0,buildings:{},open:null,cashOpen:0,reports:[]};s.books=b;b.capital=balanceSheet(s,price).equity;b.open=bsSnapshot(balanceSheet(s,price));b.cashOpen=s.maka;return b;}
+  function newBooks(s,price){const b={capital:0,from:s.turn||1,year:1,pl:{},cf:{},buys:{},absorb:0,invest:0,buildings:{},open:null,cashOpen:0,reports:[]};s.books=b;b.capital=balanceSheet(s,price).equity;b.open=bsSnapshot(balanceSheet(s,price));b.cashOpen=s.maka;return b;}
   const BS_KEYS=["cash","souls","material","monsters","chest","buildings","assets","debt","equity","capital","retained"];
   function bsSnapshot(bs){const o={};for(const k of BS_KEYS)o[k]=bs[k];return o;}
   // 操作の前後をくらべて記帳する。before/after：{equity,cash,debt}
@@ -770,6 +770,9 @@
     if(account==="absorb")b.absorb+=-dEq;else add(b.pl,acc.pl?account:account==="monsterBuy"?"monsterDeal":"other",dEq);
     add(b.cf,account,dCash-dDebt);add(b.cf,"borrow",dDebt);
   }
+  // 魔物は帳簿では「器具及び備品」（動物園の動物と同じ）。仕訳帳に「備品（スライム）／現金」と書けるよう、
+  // この期に仕入れた魔物の種類ごとの金額（払った魔貨）を覚えておく。monster：魔物の種類のid（"slime:lv1" の ":lv" より前）
+  function bookMonsterBuy(s,key,cash){const b=s.books,id=String(key).split(":lv")[0];if(!b||!(cash>0)||!/^[a-z]{1,20}$/.test(id))return;b.buys[id]=(b.buys[id]||0)+cash;}
   // 1か月ぶん、建物のねうちを減らす（減価償却）
   function depreciate(s){const b=s.books;let total=0;for(const id of Object.keys(b.buildings)){const v=b.buildings[id],d=Math.min(v,Math.max(0,Math.round(v*DEPRECIATION*100)/100));b.buildings[id]=v-d;total+=d;}if(total)b.pl.depreciation=(b.pl.depreciation||0)-total;return total;}
   // 期のまとめ（決算書の数字）。表に出すときは1魔貨単位に丸め、丸めの差は「その他の損益」に入れて、表の合計がそろうようにする
@@ -789,9 +792,9 @@
   // 決算：いまの期を締めて報告書を残し、次の期を始める
   function closeBooks(s,month,price){
     const b=s.books,close=bsSnapshot(balanceSheet(s,price)),st=bookStatements(b.open,close,b.pl,b.cf,b.absorb,b.cashOpen,s.maka);
-    const report={year:b.year,from:b.from,to:month,open:b.open,close,invest:Math.round(b.invest),...st};
+    const report={year:b.year,from:b.from,to:month,open:b.open,close,invest:Math.round(b.invest),buys:{...b.buys},...st};
     b.reports.push(report);if(b.reports.length>4)b.reports.shift();
-    b.year++;b.from=month+1;b.pl={};b.cf={};b.absorb=0;b.invest=0;b.open=close;b.cashOpen=s.maka;
+    b.year++;b.from=month+1;b.pl={};b.cf={};b.buys={};b.absorb=0;b.invest=0;b.open=close;b.cashOpen=s.maka;
     return report;
   }
   function closingMonth(s,month){return month%BOOK_YEAR===0||month===scenario(s).months;}
@@ -799,9 +802,9 @@
     const num=v=>Number.isFinite(v)&&Math.abs(v)<=1e9,map=(o,keys)=>o&&typeof o==="object"&&!Array.isArray(o)&&Object.entries(o).every(([k,v])=>(!keys||keys(k))&&num(v));
     const snap=o=>o&&BS_KEYS.every(k=>num(o[k]));
     if(!b||typeof b!=="object"||!num(b.capital)||!Number.isSafeInteger(b.from)||b.from<1||!Number.isSafeInteger(b.year)||b.year<1||!num(b.absorb)||!num(b.invest)||!num(b.cashOpen))return false;
-    if(!map(b.pl,k=>bookAccounts[k]?.pl!==undefined)||!map(b.cf,k=>k==="borrow"||Boolean(bookAccounts[k]))||!map(b.buildings,k=>/^[\w-]{1,40}$/.test(k))||!Object.values(b.buildings).every(v=>v>=0)||!snap(b.open))return false;
+    if(!map(b.pl,k=>bookAccounts[k]?.pl!==undefined)||!map(b.cf,k=>k==="borrow"||Boolean(bookAccounts[k]))||!map(b.buys,k=>/^[a-z]{1,20}$/.test(k))||!Object.values(b.buys).every(v=>v>0)||!map(b.buildings,k=>/^[\w-]{1,40}$/.test(k))||!Object.values(b.buildings).every(v=>v>=0)||!snap(b.open))return false;
     if(!Array.isArray(b.reports)||b.reports.length>4)return false;
-    return b.reports.every(r=>r&&Number.isSafeInteger(r.year)&&Number.isSafeInteger(r.from)&&Number.isSafeInteger(r.to)&&r.from<=r.to&&snap(r.open)&&snap(r.close)&&num(r.absorb)&&num(r.invest)&&r.pl&&map(r.pl.lines,k=>Boolean(bookAccounts[k]))&&["sales","cost","gross","sga","operating","other","net"].every(k=>num(r.pl[k]))&&r.cf&&map(r.cf.lines,k=>Boolean(bookAccounts[k]))&&["op","inv","fin","change","open","close"].every(k=>num(r.cf[k])));
+    return b.reports.every(r=>r&&map(r.buys,k=>/^[a-z]{1,20}$/.test(k))&&Number.isSafeInteger(r.year)&&Number.isSafeInteger(r.from)&&Number.isSafeInteger(r.to)&&r.from<=r.to&&snap(r.open)&&snap(r.close)&&num(r.absorb)&&num(r.invest)&&r.pl&&map(r.pl.lines,k=>Boolean(bookAccounts[k]))&&["sales","cost","gross","sga","operating","other","net"].every(k=>num(r.pl[k]))&&r.cf&&map(r.cf.lines,k=>Boolean(bookAccounts[k]))&&["op","inv","fin","change","open","close"].every(k=>num(r.cf[k])));
   }
 
   // 経営ロジックが持つ項目の検証（保存形式version 4。全項目が必須）
@@ -825,5 +828,5 @@
     return true;
   }
 
-  return{generalLicenseTops,SOUL_NEWS_FROM,soulNews,soulNewsFactor,LIKE_IDS,likeName,likesJob,JOB_STAT,CANDIDATE_COUNT,candidatePool,hireTaken,GUARD_MAX,guardedRatingChange,BOOKS_SALE,SECRETARY,licensePlace,licenseBooks,examEligible,STATS,STAT_IDS,raceStats,rollStats,candidateStats,statOf,statBonus,DEPT_STAT,LICENSES,LICENSE_IDS,hasLicense,GENERAL_SEATS,generalOpen,generalMembers,generalLicensed,partLicense,partKnown,forgeLicensed,forgeLicenseMax,forgeLicenseNeed,licenseProblems,examChance,licenseReady,canExam,takeExam,bossPower,managerUpkeep,craftLevel,ROLE_SYNERGY,STORE_ROLES,storeRole,roleSynergy,MONTH_THEMES,monthTheme,DEPT_RESEARCH_MAX,deptResearchCost,researchDept,GRADE_S,gradeRank,RIVAL,rival,rivalLair,rivalFactor,survey,surveyTown,markRemodel,DEPTS,DEPT_IDS,emptyDepts,deptHead,deptSkills,deptSkill,deptWage,deptEffect,craftSkills,CRAFT_SOUL_LEVELS,craftSkill,craftHead,canCraft,canForge,craftGrow,craftShapes,craftSouls,craftColors,craftId,craftItem,itemInfo,chestItemsFor,FORGE_MAX,forgeParts,forgeCosts,emptyForge,validForge,forgeQuote,forgePart,bookAccounts,BOOK_YEAR,DEPRECIATION,balanceSheet,newBooks,bookSnap,postBooks,depreciate,bookStatements,closeBooks,closingMonth,validBooks,PART_STEPS,partUnlocked,darkDungeon,unlockStep,stepReady,levelCap,nextLevelCap,levelCaps,chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,FIRST_BUILD,firstBuild,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,simpleRooms,templates,SIMPLE_TEMPLATE_COST,BEGINNER_MONTHS,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,roomDanger,DANGER_STEPS,bossCare,SPRING_NEAR,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,walkable,postMonsters,placeRoom,undoRooms,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
+  return{generalLicenseTops,SOUL_NEWS_FROM,soulNews,soulNewsFactor,LIKE_IDS,likeName,likesJob,JOB_STAT,CANDIDATE_COUNT,candidatePool,hireTaken,GUARD_MAX,guardedRatingChange,BOOKS_SALE,SECRETARY,licensePlace,licenseBooks,examEligible,STATS,STAT_IDS,raceStats,rollStats,candidateStats,statOf,statBonus,DEPT_STAT,LICENSES,LICENSE_IDS,hasLicense,GENERAL_SEATS,generalOpen,generalMembers,generalLicensed,partLicense,partKnown,forgeLicensed,forgeLicenseMax,forgeLicenseNeed,licenseProblems,examChance,licenseReady,canExam,takeExam,bossPower,managerUpkeep,craftLevel,ROLE_SYNERGY,STORE_ROLES,storeRole,roleSynergy,MONTH_THEMES,monthTheme,DEPT_RESEARCH_MAX,deptResearchCost,researchDept,GRADE_S,gradeRank,RIVAL,rival,rivalLair,rivalFactor,survey,surveyTown,markRemodel,DEPTS,DEPT_IDS,emptyDepts,deptHead,deptSkills,deptSkill,deptWage,deptEffect,craftSkills,CRAFT_SOUL_LEVELS,craftSkill,craftHead,canCraft,canForge,craftGrow,craftShapes,craftSouls,craftColors,craftId,craftItem,itemInfo,chestItemsFor,FORGE_MAX,forgeParts,forgeCosts,emptyForge,validForge,forgeQuote,forgePart,bookAccounts,BOOK_YEAR,DEPRECIATION,balanceSheet,newBooks,bookSnap,postBooks,bookMonsterBuy,depreciate,bookStatements,closeBooks,closingMonth,validBooks,PART_STEPS,partUnlocked,darkDungeon,unlockStep,stepReady,levelCap,nextLevelCap,levelCaps,chestItems,CHEST_IDS,emptyChest,validChest,chestCount,chestGoods,chestLure,chestCost,chestFame,chestText,fillChest,takeFromChest,emptySouls,newCompany,derive,roomParts,dungeonSizes,FIRST_BUILD,firstBuild,MAX_SIZE,capacity,roomComfort,widenEntrance,ENTRANCE_COST,roomArea,defaultRooms,simpleRooms,templates,SIMPLE_TEMPLATE_COST,BEGINNER_MONTHS,ruinRooms,makeRocks,validRocks,LUXURY_JOY,dungeonKinds,RUIN_AWARENESS,emptyRooms,layoutCost,TEMPLATE_COST,templateRooms,roomRating,roomDanger,DANGER_STEPS,bossCare,SPRING_NEAR,GRID_W,GRID_H,GRID_CELLS,entranceOf,onEdge,roomsOf,validRooms,roomStats,walkable,postMonsters,placeRoom,undoRooms,resetRooms,ranks,soulPower,rumor,followers,rankFor,updateRank,rankPowerFactor,absorbSouls,sweetZone,escapeDrop,ratingChange,awarenessFactor,updateAwareness,spreadRumor,soulTypes,soulType,soulRate,soulRates,soulChances,rollSoul,saleCash,soulValue,validSouls,candidates,scenarios,monsterRoles,person,assignment,hire,assign,train,salary,subBossPower,monsterEffects,constructionCost,expansionQuote,expand,relocationQuote,relocate,demolitionQuote,demolish,scenario,goals,continueScenario,gradeBreakdown,valid};
 });

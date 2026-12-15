@@ -441,6 +441,7 @@ function buyMonsters(key, quantity) {
   if (state.maka < cost) { addLog(`魔貨不足。必要${cost}。`); return false; }
   state.maka -= cost;
   state.monsters[key] = (state.monsters[key] || 0) + quantity;
+  CompanyCore.bookMonsterBuy(state, key, cost);
   addLog(`仕入（${monsterLabel(key)}）${cost} / 魔貨 ${cost}。在庫+${quantity}。`);
   return true;
 }

@@ -18,7 +18,7 @@ function closeYear(month) {
 function interimReport() {
   const b = state.books, close = CompanyCore.balanceSheet(state, monsterCost);
   const snap = {}; for (const k of Object.keys(b.open)) snap[k] = close[k];
-  return { year: b.year, from: b.from, to: Math.max(b.from, state.turn - 1), open: b.open, close: snap, invest: Math.round(b.invest), interim: true,
+  return { year: b.year, from: b.from, to: Math.max(b.from, state.turn - 1), open: b.open, close: snap, invest: Math.round(b.invest), buys: { ...b.buys }, interim: true,
     ...CompanyCore.bookStatements(b.open, snap, b.pl, b.cf, b.absorb, b.cashOpen, state.maka) };
 }
 function booksReport() {
@@ -52,7 +52,7 @@ function bsHTML(r) {
   const head = `<tr class="bookCols"><th></th><td>期首</td><td>期末</td></tr>`;
   return `<div class="bookBS">
     <table class="bookTable"><caption>資産の部（持っているもの）</caption>${head}
-      ${row("現金（魔貨）", "cash")}${row("魂（在庫）", "souls")}${row("素材", "material")}${row("魔物（倉庫・配置）", "monsters")}${row("宝箱の中身", "chest")}${row("建物（ダンジョン・工場）", "buildings")}
+      ${row("現金（魔貨）", "cash")}${row("魂（在庫）", "souls")}${row("素材", "material")}${row("魔物＝器具及び備品（倉庫・配置）", "monsters")}${row("宝箱の中身", "chest")}${row("建物（ダンジョン・工場）", "buildings")}
       ${row("資産　合計", "assets", "bookGrand")}</table>
     <table class="bookTable"><caption>負債・純資産の部（借り・元手・たくわえ）</caption>${head}
       ${row("あと払い（魔界銀行）", "debt")}${row("負債　合計", "debt", "bookSum")}
@@ -74,19 +74,25 @@ function cfHTML(r) {
   <p class="bookNote">もうけ（当期純利益 ${bookNumber(r.pl.net)}）と、お金のふえ方（${bookNumber(r.cf.change)}）はちがいます。魂や魔物を持っているあいだは、もうけでもお金にはなっていません。</p>`;
 }
 
+// 魔物の種類の名前（game.js の MONSTERS）
+function bookMonsterName(id) { return (typeof MONSTERS !== "undefined" && MONSTERS.find((m) => m.id === id)?.name) || "魔物"; }
 // 仕訳帳：この期の取引を、借方（左）と貸方（右）にまとめて書く
 function journalEntries(r) {
   const l = r.pl.lines, c = r.cf.lines, out = [], add = (debit, credit, v, note) => { const n = Math.round(Math.abs(v)); if (n) out.push({ debit, credit, n, note }); };
   if (l.soulGain) add("魂（在庫）", "魂の獲得高", l.soulGain, "倒れた冒険者の魂を、いつものねだんで記帳");
   if (l.drops) add("現金", "落とし物の収入", l.drops, "生きて帰った冒険者の落とし物");
   if (l.mine) add("素材", "素材の産出", l.mine, "工場で掘った素材");
-  if (l.monsterUse) add("魔物の消耗", "魔物（在庫）", l.monsterUse, "戦って減った魔物");
+  if (l.monsterUse) add("魔物の消耗", "備品（魔物）", l.monsterUse, "戦って減った魔物");
   if (l.treasureUse) add("宝の持ち出し", "宝箱の中身", l.treasureUse, "冒険者が持ち帰った宝");
   if (l.upkeep) add("維持費・運搬費", r.cf.fin > 0 ? "現金・あと払い" : "現金", l.upkeep, "ダンジョンの維持費と社員の給料");
   for (const k of ["ad", "train", "hire", "research", "repair", "move"]) if (l[k]) add(bookName(k), k === "repair" ? "素材" : "現金・素材", l[k]);
   if (l.depreciation) add("減価償却費", "建物", l.depreciation, "建物のねうちを毎月少しずつ減らす");
   if (c.fx) { const gain = l.fx || 0; add("現金", "魂（在庫）", c.fx - gain, "魂を売った（いつものねだんの分）"); if (gain) add(gain > 0 ? "現金" : "魂の売却損", gain > 0 ? "魂の売却益" : "魂（在庫）", gain, "レートがいつもとちがった分"); }
-  if (c.monsterBuy) add("魔物（在庫）", "現金", c.monsterBuy, "魔物を仕入れた");
+  // 魔物は「器具及び備品」（動物園の動物と同じ）。種類ごとに「備品（スライム）／現金」と書く
+  const buys = Object.entries(r.buys || {}), named = buys.reduce((n, [, v]) => n + Math.round(v), 0), cash = Math.round(-(c.monsterBuy || 0));
+  for (const [id, v] of buys) add(`備品（${bookMonsterName(id)}）`, "現金", v, "魔物を仕入れた");
+  if (cash - named) add("備品（魔物）", "現金", cash - named, "魔物を仕入れた");
+  if (l.monsterDeal) add(l.monsterDeal > 0 ? "備品（魔物）" : "魔物の仕入れの割増", l.monsterDeal > 0 ? "魔物の仕入れの値引き" : "備品（魔物）", l.monsterDeal, "魔物管理部のおかげで、いつものねだんより安く（高く）買えた分");
   if (c.materialBuy) add("素材", "現金", c.materialBuy, "素材を買った");
   if (r.invest) add("建物", "素材・現金", r.invest, "建てた・掘った・広げた");
   if (l.gift) add("素材・魔物", "もらい物（受贈益）", l.gift);

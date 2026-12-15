@@ -866,6 +866,16 @@ test('the dungeon tester stays off in the game, and its export reads back the sa
   assert.equal(run('JSON.stringify(testerExport())'),out,'読みこめなかったら変えない');
   run('reset();');
 });
+test('monsters are booked as fixtures (器具及び備品) by kind in the journal',()=>{
+  run('reset();state.maka=500;');
+  assert.equal(run('buyMonsters("slime:lv1",10)'),true);
+  const price=run('monsterBuyPrice("slime:lv1")*10');
+  assert.equal(run('state.books.buys.slime'),price);
+  const j=run('JSON.stringify(journalEntries(interimReport()))');
+  assert.ok(j.includes(`"debit":"備品（スライム）","credit":"現金","n":${price}`),'仕訳帳に 備品（スライム）／現金');
+  assert.ok(fs.readFileSync('books-view.js','utf8').includes('魔物＝器具及び備品'),'貸借対照表の魔物に 器具及び備品 と添える');
+  run('reset();');
+});
 test('staff photos use each race face picture, and fall back to the pixel boss',()=>{
   for(const [race,key] of [["大スライム","slime"],["ゴブリン","goblin"],["鬼族","oni"],["死霊族","shiryo"],["竜族","dragon"]]){
     assert.ok(fs.existsSync(`art/face_${key}.png`),`${race}の顔写真がある`);
