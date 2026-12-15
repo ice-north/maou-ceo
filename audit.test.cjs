@@ -893,7 +893,7 @@ test('Milka tells bookkeeping trivia in many places, after the first episode',()
 test('monster buy prices follow the monthly market, and the difference is booked',()=>{
   run('reset();state.maka=2000;state.turn=1;');
   assert.equal(run('monsterBuyPrice("slime:lv1")'),run('monsterCost("slime:lv1")'),'はじめは いつものねだん');
-  run('state.turn=3;');let t=3;while(run(`monsterMarket("slime:lv1",${t})`)<1.1&&t<40)t++;
+  run('state.turn=3;');assert.equal(run('monsterBuyPrice("slime:lv1")'),run('monsterCost("slime:lv1")'),'3か月目までは いつものねだん');let t=4;while(run(`monsterMarket("slime:lv1",${t})`)<1.1&&t<40)t++;
   run(`state.turn=${t};`);
   const price=run('monsterBuyPrice("slime:lv1")'),cost=run('monsterCost("slime:lv1")');
   assert.equal(price,run('Math.ceil(monsterCost("slime:lv1")*monsterMarket("slime:lv1")-1e-9)'),'相場が仕入れ値に掛かる');
@@ -902,7 +902,11 @@ test('monster buy prices follow the monthly market, and the difference is booked
   run('state.depts.monster=state.people[0].id;');assert.ok(run('monsterMarketHTML()').includes('rateNext'),'魔物管理部の担当がいると来月の見通し');run('state.depts.monster=null;');
   const deal=run('state.books.pl.monsterDeal||0');run('buyMonsters("slime:lv1",10)');
   assert.equal(Math.round(run('state.books.pl.monsterDeal')-deal),(cost-price)*10,'相場との差は 仕入れの差額');
-  assert.ok(run('TALKS.some(t=>t.id==="bokiMarket")&&STORY.bokiMarket.lines.some(l=>l.text.includes("相場"))'),'ミルカが相場を教える');
+  assert.ok(run('TALKS.some(t=>t.id==="market"&&t.scene)&&STORY.market.lines.some(l=>l.who==="secretary"&&l.text.includes("点線"))&&STORY.market.lines.some(l=>l.text.includes("ニュース"))'),'ミルカが全画面で相場のグラフとニュースの読み方を教える');
+  assert.equal(run('JSON.stringify(CompanyCore.MARKET_KINDS)'),run('JSON.stringify(MONSTERS.map(m=>m.id))'),'相場の種類は MONSTERS と同じ順');
+  run('state.research.monsterTypes=3;');for(let mo=5;mo<30;mo++){const id=run(`CompanyCore.monsterNews(state.seed,${mo},3)?.id`);assert.ok(['slime','rat','bat'].includes(id),'ニュースは買える魔物から');}
+  run('state.turn=12;');const nh=run('monsterNewsHTML()');assert.ok(nh.includes('魔物のニュース')&&!nh.includes('{m}')&&!nh.includes('魔物管理部の見通し'),'ニュースは名前入り。担当がいないと来月のニュースは出ない');
+  run('state.depts.monster=state.people[0].id;');assert.ok(run('monsterNewsHTML()').includes('魔物管理部の見通し'),'担当がいると来月のニュース');run('state.depts.monster=null;');
   run('reset();');
 });
 test('staff photos use each race face picture, and fall back to the pixel boss',()=>{

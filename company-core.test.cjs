@@ -533,7 +533,11 @@ test('candidates differ in stats, liked job, license and wage, and mix dilemmas'
 test('monster market moves by month and kind, stays in range, and is flat in the first months',()=>{
   assert.equal(core.monsterMarket(7,1,'slime'),1);assert.equal(core.monsterMarket(7,2,'bat'),1);
   assert.equal(core.monsterMarket(7,5,'slime'),core.monsterMarket(7,5,'slime'),'種と月で決まる');
-  let diff=0;for(let m=3;m<40;m++){const a=core.monsterMarket(7,m,'slime'),b=core.monsterMarket(7,m,'bat');assert.ok(a>=0.7&&a<=1.3&&b>=0.7&&b<=1.3);if(Math.abs(a-b)>0.1)diff++;}
+  assert.equal(core.monsterMarket(7,3,'slime'),1);
+  let diff=0;for(let m=4;m<40;m++){const a=core.monsterMarket(7,m,'slime',1),b=core.monsterMarket(7,m,'bat',1);assert.ok(b>=0.7&&b<=1.3,'ニュースのない種類は0.7〜1.3');assert.ok(a>=0.5&&a<=1.7);if(Math.abs(a-b)>0.1)diff++;}
   assert.ok(diff>5,'種類ごとに別の動き（スライムが高い月にコウモリが安い）');
+  assert.equal(core.monsterNews(7,4,3),null,'ニュースは5か月目から');
+  for(let m=5;m<30;m++){const n=core.monsterNews(7,m,2);assert.ok(['slime','rat'].includes(n.id)&&n.size>=0.15&&n.size<=0.3&&n.text.includes('{m}'));
+    assert.ok(Math.abs(core.monsterNewsFactor(7,m,n.id,2)-1)>0.07,'ニュースの魔物は ねだんが動く');}
 });
 console.log(JSON.stringify({passed:completed.length,checks:completed},null,2));

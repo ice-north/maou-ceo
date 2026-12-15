@@ -439,7 +439,19 @@ function updatePreparationPreview() {
 
 // 魔物の仕入れ値（魔物管理部の担当しだいで安く、やさしい担当だと少し高く）
 // 魔物の相場（月ごとに上がり下がり）。month を変えると来月の見通し
-function monsterMarket(key, month = state.turn) { return CompanyCore.monsterMarket(state.seed, month, parseMonsterKey(key).monster.id); }
+function marketKinds() { return state.research?.monsterTypes || 1; }
+function monsterMarket(key, month = state.turn) { return CompanyCore.monsterMarket(state.seed, month, parseMonsterKey(key).monster.id, marketKinds()); }
+// 魔物のニュース：今月のニュースと、先月のなごり。魔物管理部の担当がいると、来月のニュースも
+function monsterNewsHTML() {
+  const m = state.turn, k = marketKinds(), name = (n) => MONSTERS.find((x) => x.id === n.id)?.name || "魔物", text = (n) => n.text.replaceAll("{m}", name(n));
+  const now = CompanyCore.monsterNews(state.seed, m, k), prev = CompanyCore.monsterNews(state.seed, m - 1, k), next = CompanyCore.deptHead(state, "monster") ? CompanyCore.monsterNews(state.seed, m + 1, k) : null;
+  const pct = (n, half) => `${n.up ? "+" : "−"}${Math.round(n.size * (half ? 50 : 100))}%`, lines = [];
+  // 仕入れは安いほうがうれしいので、上がる＝赤・下がる＝緑
+  if (now) lines.push(`<p class="soulNewsLine">${uiIcon("scroll")}<b>魔物のニュース</b>「${text(now)}」<span class="${now.up ? "mkUp" : "mkDown"}">${name(now)} ${pct(now)}</span></p>`);
+  if (prev) lines.push(`<p class="soulNewsLine fading">先月のニュースのなごり：「${text(prev)}」<span>${name(prev)} ${pct(prev, true)}（来月には消える）</span></p>`);
+  if (next) lines.push(`<p class="soulNewsLine ahead">魔物管理部の見通し：来月「${text(next)}」<span>${name(next)} ${pct(next)}</span></p>`);
+  return lines.length ? `<div class="soulNews monsterNews">${lines.join("")}</div>` : "";
+}
 function monsterBuyPrice(key, month = state.turn) { return Math.max(1, Math.ceil(monsterCost(key) * CompanyCore.deptEffect(state, "monster").buy * monsterMarket(key, month) - 1e-9)); }
 // 相場のしるし：高い・安い・ふつう
 function marketMark(rate) { return rate >= 1.1 ? `<em class="mkUp">▲高い</em>` : rate <= 0.9 ? `<em class="mkDown">▼安い</em>` : `<em class="mkFlat">ふつう</em>`; }
@@ -448,9 +460,9 @@ function monsterMarketHTML() {
   if (state.turn < CompanyCore.MONSTER_MARKET_FROM) return `<p class="wide hint marketNote">魔物の仕入れ値は、${CompanyCore.MONSTER_MARKET_FROM}か月目から月ごとに上がり下がりします（相場）。</p>`;
   const kinds = [...new Set(monsterRanks().map((k) => parseMonsterKey(k).monster.id))], head = CompanyCore.deptHead(state, "monster");
   const from = Math.max(1, state.turn - RATE_MONTHS + 1), months = []; for (let m = from; m <= state.turn; m++) months.push(m);
-  const card = (id) => { const m = MONSTERS.find((x) => x.id === id), rate = (mo) => CompanyCore.monsterMarket(state.seed, mo, id), now = rate(state.turn), cost = monsterCost(`${id}:lv1`);
+  const card = (id) => { const m = MONSTERS.find((x) => x.id === id), rate = (mo) => CompanyCore.monsterMarket(state.seed, mo, id, marketKinds()), now = rate(state.turn), cost = monsterCost(`${id}:lv1`);
     return `<div class="marketCard"><span>${m.name}<b>×${now.toFixed(2)}</b></span><small>Lv1 いつも${cost} → いま${monsterBuyPrice(`${id}:lv1`)}魔貨</small>${rateSvgHTML(months.map((mo) => rate(mo) * cost), cost, `${m.name}の相場の動き`, head ? rate(state.turn + 1) * cost : null)}</div>`; };
-  return `<div class="wide marketBoard"><p class="marketTitle"><b>今月の魔物の相場</b><small>点線はいつものねだん。${head ? "白い丸は来月の見通し（魔物管理部）" : "魔物管理部の担当がいると、来月の見通しも出ます"}</small></p>${kinds.map(card).join("")}</div>`;
+  return `<div class="wide marketBoard">${monsterNewsHTML()}<p class="marketTitle"><b>今月の魔物の相場</b><small>点線はいつものねだん。${head ? "白い丸は来月の見通し（魔物管理部）" : "魔物管理部の担当がいると、来月の見通しも出ます"}</small></p>${kinds.map(card).join("")}</div>`;
 }
 function buyMonsters(key, quantity) {
   if (state.outcome || state.settlement) return false;
