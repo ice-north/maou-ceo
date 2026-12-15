@@ -1,0 +1,318 @@
+extends "res://scripts/ui/dialog_view.gd"
+# 社員と会社の小窓（company-ui.js の renderCompanyAdmin の書き写し）。
+# ページ：社員リスト（名刺の札）・採用・任命・資格・店舗一覧・目標・セーブ。
+
+signal relocate(id: String)
+
+const ROLES := {"boss": "ボス", "subBoss": "サブボス", "manager": "管理官"}
+const CANDIDATE_TAGS := {"ace": "とがった才能", "licensed": "資格もち", "plain": "お手ごろ"}
+const RACE_FACES := {"大スライム": "slime", "ゴブリン": "goblin", "鬼族": "oni", "死霊族": "shiryo", "竜族": "dragon"}
+
+var hire_pick := -1           # えらんでいる採用候補
+var assign_pick := {}         # 社員id → えらんでいる任命先（"wait"・部のid・"general"・"ダンジョンid|役職"）
+var exam_pick := {}           # 資格id → 受ける社員id
+var expand_pick := {}         # ダンジョンid → 広げる大きさ
+
+func before_build() -> void:
+	title = "社員と会社"
+	tabs = [["list", "社員リスト"], ["people", "採用・任命"]]
+	if Core.licenseReady(G.state):
+		tabs.append(["licenses", "資格"])
+	tabs += [["facilities", "店舗一覧"], ["goals", "目標"], ["saves", "セーブ"]]
+	if not tabs.any(func(t): return t[0] == tab):
+		tab = "people"
+
+func build(box: VBoxContainer) -> void:
+	match tab:
+		"list": _list(box)
+		"people": _people(box)
+		"licenses": _licenses(box)
+		"facilities": _facilities(box)
+		"goals": _goals(box)
+		"saves": _saves(box)
+
+static func dept_open(k: String) -> bool:
+	return G.state.talksSeen.has(Core.DEPTS[k].talk)
+
+# 顔写真：種族の絵（art/face_<種族>.png）。なければ種族の頭文字
+func photo(parent: Control, p: Dictionary, s := 96) -> void:
+	var holder := Panel.new()
+	holder.custom_minimum_size = Vector2(s, s)
+	holder.add_theme_stylebox_override("panel", UI.box(Color("#2c2440"), UI.DIM_LINE, 2, 6))
+	parent.add_child(holder)
+	var t := UI.tex("face_" + RACE_FACES.get(p.race, "")) if RACE_FACES.has(p.race) else null
+	if t != null:
+		var r := TextureRect.new()
+		r.texture = t
+		r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		r.position = Vector2(3, 3)
+		r.size = Vector2(s - 6, s - 6)
+		holder.add_child(r)
+	else:
+		var l := UI.label(holder, str(p.race).substr(0, 1), Vector2(0, s / 2.0 - 22), 32, UI.GOLD)
+		l.size = Vector2(s, 40)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+# ===== 社員リスト：名刺のような札 =====
+func _list(box: VBoxContainer) -> void:
+	var s: Dictionary = G.state
+	var wage := 0
+	for p in s.people:
+		if Core.assignment(s, p.id) != null:
+			wage += int(p.wage)
+	text(box, "社員 %d人（はたらいている人の月給 合計%d魔貨）。採用や任命は「採用・任命」、資格の試験は「資格」で。" % [s.people.size(), wage])
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	box.add_child(grid)
+	for p in s.people:
+		var idle: bool = Core.assignment(s, p.id) == null
+		var c := card(grid, 550, idle)
+		var top := hbox(c, 14)
+		photo(top, p)
+		var info := vbox(top, 410, 3)
+		var name_row := hbox(info, 10)
+		small(name_row, p.name, 20, UI.GOLD)
+		small(name_row, "%s Lv%s" % [p.race, Core.js_str(p.level)], 15)
+		small(info, job_text(p), 15, UI.MUTED if idle else UI.GOOD)
+		small(info, "%s・月給%s魔貨・好き：%s" % ["けが・あと%sか月" % Core.js_str(p.injury) if p.injury else "元気", Core.js_str(p.wage), Core.likeName(p.likes)], 13, UI.MUTED)
+		stats_line(c, p)
+		var lic := license_names(p)
+		small(c, "資格：%s" % (lic if lic != "" else "まだない"), 14, UI.TEXT if lic != "" else UI.MUTED)
+
+# ===== 採用・任命 =====
+func _people(box: VBoxContainer) -> void:
+	var s: Dictionary = G.state
+	var power = s.lord.power
+	var cap := Core.levelCap(power)
+	var nxt = Core.nextLevelCap(power)
+	text(box, "社員 %d人。交代した社員も待機名簿に残ります。配置中の社員に月給を払います。" % s.people.size())
+	hint(box, "強い魔族は、魔王（あなた）の魔力が大きくないと来てくれません。いまの魔力%s：社員はLv%dまで育ちます%s。" % [Core.js_str(power), cap, "（魔力%sでLv%sまで）" % [Core.js_str(nxt.power), Core.js_str(nxt.level)] if nxt != null else ""])
+	_candidates(box)
+	heading(box, "社員名簿")
+	for p in s.people:
+		_person_row(box, p)
+
+func _candidates(box: VBoxContainer) -> void:
+	var s: Dictionary = G.state
+	var pool := Core.candidatePool(s)
+	var next_c = null
+	for c in Core.candidates:
+		if c.power > s.lord.power:
+			next_c = c
+			break
+	heading(box, "今月の採用候補")
+	hint(box, "毎月かわります。好きな仕事につくと、部の働きがLv+1（ボスなら少し強く）。資格は1人1つまで。%s" % ("魔力%sで%sも来るようになります。" % [Core.js_str(next_c.power), next_c.race] if next_c != null else ""))
+	# はじめにえらんでおくのは、まだ雇っていない候補のうち、いまのお金で雇える最初の人
+	if hire_pick < 0 or hire_pick >= pool.size() or Core.hireTaken(s, hire_pick):
+		hire_pick = -1
+		for i in pool.size():
+			if not Core.hireTaken(s, i) and pool[i].cost <= s.maka:
+				hire_pick = i
+				break
+		if hire_pick < 0:
+			for i in pool.size():
+				if not Core.hireTaken(s, i):
+					hire_pick = i
+					break
+	var r := hbox(box, 10)
+	for i in pool.size():
+		var c: Dictionary = pool[i]
+		var taken := Core.hireTaken(s, i)
+		var stats := " ".join(Core.STAT_IDS.map(func(k): return "%s%s" % [Core.STATS[k].name, Core.js_str(c.stats[k])]))
+		var lines := "%s（%s Lv%s）\n%s%s\n採用%s魔貨・月給%s魔貨\n%s\n好き：%s%s" % [c.name, c.race, Core.js_str(c.level), CANDIDATE_TAGS[c.kind], "・入社ずみ" if taken else "", Core.js_str(c.cost), Core.js_str(c.wage), stats, Core.likeName(c.likes), "\n資格：%s" % Core.LICENSES[c.license].name if c.license != null else ""]
+		var b := choice(r, lines, hire_pick == i, func(): hire_pick = i; rebuild(), 300, 150, 13)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.disabled = taken
+	var hb := UI.primary(btn(r, "採用して\n待機", func(): act(G.coreOp("hire", [hire_pick])), 120, 150, 16))
+	hb.disabled = locked() or hire_pick < 0
+
+func _destinations() -> Array:
+	var s: Dictionary = G.state
+	var out := [["wait", "待機"]]
+	for k in Core.DEPT_IDS:
+		if dept_open(k):
+			out.append([k, "%s担当" % Core.DEPTS[k].name])
+	if Core.generalOpen(s):
+		out.append(["general", "総務部"])
+	for d in s.dungeons:
+		for role in ROLES:
+			out.append(["%s|%s" % [d.id, role], "%s %s" % [d.name, ROLES[role]]])
+	return out
+
+func _current_dest(p: Dictionary) -> String:
+	var job = Core.assignment(G.state, p.id)
+	if job == null:
+		return "wait"
+	if job.get("dungeon") == null:
+		return job.role
+	return "%s|%s" % [job.dungeon.id, job.role]
+
+func _person_row(box: VBoxContainer, p: Dictionary) -> void:
+	var s: Dictionary = G.state
+	var c := card(box)
+	var top := hbox(c, 14)
+	photo(top, p, 64)
+	var info := vbox(top, 900, 3)
+	small(info, "%s / %s Lv%s" % [p.name, p.race, Core.js_str(p.level)], 17, UI.GOLD)
+	small(info, "%s / %s / 月給%s魔貨" % [job_text(p), "けが・あと%sか月" % Core.js_str(p.injury) if p.injury else "元気", Core.js_str(p.wage)], 14)
+	stats_line(info, p)
+	var lic := license_names(p)
+	small(info, "好きな仕事：%s%s" % [Core.likeName(p.likes), "　資格：%s" % (lic if lic != "" else "まだない") if Core.licenseReady(s) or lic != "" else ""], 13, UI.MUTED)
+	var skills: Array = Core.DEPT_IDS.filter(dept_open).map(func(k): return "%s「%s」" % [Core.DEPTS[k].name, Core.deptSkill(k, p.race).name])
+	small(info, "部の得意：%s" % ("・".join(skills) if skills.size() else "部ができると、ここに出ます"), 13, UI.MUTED)
+	var cur := _current_dest(p)
+	var pick: String = assign_pick.get(p.id, cur)
+	var r := row(c, 5)
+	for dest in _destinations():
+		choice(r, dest[1], pick == dest[0], func(): assign_pick[p.id] = dest[0]; rebuild(), 0, 32, 13)
+	var ar := hbox(c, 8)
+	btn(ar, "任命する", _assign.bind(p.id), 140).disabled = locked()
+	var cost: int = 8 + int(p.level) * 4
+	var cap := Core.levelCap(s.lord.power)
+	var tb := btn(ar, "魔力が足りない" if p.level >= cap and p.level < 10 else "育成 %d魔貨" % cost, func(): act(G.coreOp("train", [p.id])), 170)
+	tb.disabled = locked() or p.level >= cap or s.maka < cost
+
+func _assign(id) -> void:
+	var s: Dictionary = G.state
+	var p = Core.person(s, id)
+	var cur := _current_dest(p)
+	var value: String = assign_pick.get(id, cur)
+	var dungeon_id = null
+	var role = null
+	if value == "wait":
+		pass
+	elif Core.DEPT_IDS.has(value) or value == "general":
+		role = value
+	else:
+		var parts := value.split("|")
+		dungeon_id = parts[0]
+		role = parts[1]
+	if value == cur:
+		act({"ok": true, "message": "すでにその役職に任命されています。"})
+		return
+	var previous = null
+	if role == "general":
+		previous = null
+	elif Core.DEPT_IDS.has(role):
+		previous = s.depts.get(role)
+	elif dungeon_id != null:
+		var d = Core.find_dungeon(s, dungeon_id)
+		previous = d.get(role + "Id") if d != null else null
+	var go := func():
+		assign_pick.erase(id)
+		act(G.coreOp("assign", [id, dungeon_id, role]))
+	if cur != "wait" or (previous != null and previous != id):
+		ask("社員の配置を変えます。前任者は待機し、育ったレベルは残ります。ボスが不在になる店は休業します。よろしいですか？", go)
+	else:
+		go.call()
+
+# ===== 資格 =====
+func _licenses(box: VBoxContainer) -> void:
+	var s: Dictionary = G.state
+	text(box, "資格は試験に受かると持てます。受験料を払い、1人1か月に1回。合格の見こみは、資格にかかわる能力値で決まります（Lvが3上がるごとに能力値も上がる）。資格は1人1つまで。上の級に受かると持ちかえになり、下の級のこともできます。資格を持つ魔族を「部署」の総務部（魔商簿記は経理部）に入れると、できることがふえます。")
+	hint(box, "秘書の%sは%sを持っています（秘書なので部署には入りません）。" % [Core.SECRETARY.name, Core.LICENSES[Core.SECRETARY.license].name])
+	for id in Core.LICENSE_IDS:
+		var L: Dictionary = Core.LICENSES[id]
+		var place: String = Core.licensePlace(id)
+		var who: Array = s.people.filter(func(p): return Core.examEligible(p, id))
+		var holders: Array = []
+		for p in s.people:
+			if Core.hasLicense(p, id):
+				var where := ""
+				if L.has("place") and L.place:
+					where = "（%s）" % place if s.depts.get(L.place) == p.id else ""
+				elif s.general.has(p.id):
+					where = "（総務部）"
+				holders.append(p.name + where)
+		var c := card(box)
+		var head := hbox(c, 12)
+		small(head, L.name, 18, UI.GOLD)
+		small(head, "%sがものをいう・受験料%s魔貨%s" % [Core.STATS[L.stat].name, Core.js_str(L.fee), "・%sのあと" % Core.LICENSES[L.needs].name if L.get("needs") else ""], 14, UI.MUTED)
+		hint(c, "%sにいると：%s" % [place, L.hint], 1060)
+		small(c, "持っている：%s" % ("・".join(holders) if holders.size() else "まだいない"), 14)
+		if who.size():
+			var ready: Array = who.filter(func(p): return p.examTurn != s.turn and not p.injury)
+			ready.sort_custom(func(a, b): return Core.examChance(b, id) < Core.examChance(a, id))
+			var pick = exam_pick.get(id)
+			if not ready.any(func(p): return p.id == pick):
+				pick = ready[0].id if ready.size() else null
+			var r := row(c, 5)
+			for p in who:
+				var note := "今月は受験ずみ" if p.examTurn == s.turn else "お休み中" if p.injury else "合格%s%%" % Core.js_str(Core.examChance(p, id))
+				var b := choice(r, "%s　%s" % [p.name, note], pick == p.id, func(): exam_pick[id] = p.id; rebuild(), 0, 34, 13)
+				b.disabled = p.examTurn == s.turn or Core.truthy(p.injury)
+			var eb := btn(c, "試験を受ける", func(): act(G.coreOp("takeExam", [pick, id])), 160)
+			eb.disabled = locked() or pick == null or s.maka < L.fee
+		elif L.get("needs") and not s.people.any(func(p): return Core.hasLicense(p, L.needs)):
+			hint(c, "まず%sに受かろう。" % Core.LICENSES[L.needs].name)
+
+# ===== 店舗一覧：広げる・移転・解体 =====
+func _facilities(box: VBoxContainer) -> void:
+	var s: Dictionary = G.state
+	text(box, "移転では社員・魔物・宝を引き継ぎます。広げられる大きさは「建設の研究」で増えます。広げても中の形はそのままです。")
+	var max_scale := G.maxDungeonScale()
+	for d in s.dungeons:
+		var c := card(box)
+		small(c, d.name, 18, UI.GOLD)
+		small(c, "魔物 %d/%d匹 / 宝 %s個 / ボス %s" % [G.totalGarrison(d), G.dungeonCapacity(d), Core.js_str(Core.chestCount(d)), d.bossState.name if d.bossState is Dictionary and d.bossState.has("name") else "なし"], 14)
+		var info: Dictionary = Core.dungeonSizes[Core.js_str(d.size)]
+		small(c, "%s・いまの大きさ：%s（%s×%sマス）" % [Core.dungeonKinds[d.kind].name, info.name, Core.js_str(info.cells), Core.js_str(info.cells)], 14)
+		var size: int = int(d.size)
+		if size < Core.MAX_SIZE:
+			var pick: int = expand_pick.get(d.id, size + 1)
+			var r := row(c, 6)
+			for n in [2, 3]:
+				if n <= size:
+					continue
+				var ni: Dictionary = Core.dungeonSizes[str(n)]
+				var b := choice(r, "%s %s×%sマス%s" % [ni.name, Core.js_str(ni.cells), Core.js_str(ni.cells), "（研究で解放）" if n > max_scale else ""], pick == n, func(): expand_pick[d.id] = n; rebuild(), 0, 34)
+				b.disabled = n > max_scale
+			size = pick
+		var quote = Core.expansionQuote(d, size, max_scale)
+		hint(c, ("いちばん大きいダンジョンです。" if d.size >= Core.MAX_SIZE else "廃墟は広げられません。" if d.kind == "ruin" else "建設の研究を進めると、もっと大きくできます。") if quote == null else "必要な素材 %s / 手持ち %s" % [Core.js_str(quote), Core.js_str(s.material)])
+		var ar := hbox(c, 8)
+		btn(ar, "選んだ大きさに広げる", func(): act(G.coreOp("expand", [d.id, size, max_scale])), 220).disabled = locked() or quote == null or s.material < quote
+		btn(ar, "廃墟は動かせない" if d.kind == "ruin" else "移転する", func(): relocate.emit(d.id), 170).disabled = locked() or d.kind == "ruin"
+		btn(ar, "解体・素材回収", func(): ask("%sを解体します。素材%sを回収し、社員と魔物は手持ちに戻ります。建物は消えます。よろしいですか？" % [d.name, Core.js_str(Core.demolitionQuote(d))], func(): act(G.coreOp("demolish", [d.id, "dungeon"]))), 170).disabled = locked()
+	for m in s.mines:
+		var c := card(box)
+		small(c, m.name, 18, UI.GOLD)
+		small(c, "毎月の素材 %s個" % Core.js_str(m.yield), 14)
+		btn(c, "工場を解体する", func(): ask("%sを解体します。素材%sを回収し、社員と魔物は手持ちに戻ります。建物は消えます。よろしいですか？" % [m.name, Core.js_str(Core.demolitionQuote(m))], func(): act(G.coreOp("demolish", [m.id, "mine"]))), 170).disabled = locked()
+	if not s.dungeons.size() and not s.mines.size():
+		hint(box, "まだ店がありません。")
+
+# ===== 目標 =====
+func _goals(box: VBoxContainer) -> void:
+	var s: Dictionary = G.state
+	var goal := Core.goals(s)
+	var config: Dictionary = goal.config
+	var rank: Dictionary = Core.ranks[config.rank]
+	heading(box, config.name, 20)
+	text(box, "%sか月目までに達成しよう。" % Core.js_str(config.months))
+	var lines := "・営業した店舗 %s / %s\n・このチャレンジのもうけ %s / %s\n・あと払い %s / ０魔貨\n・称号「%s」（魔力%s・配下%s）：%s" % [Core.js_str(goal.stores), Core.js_str(config.stores), Core.js_str(goal.profit), Core.js_str(config.profit), Core.js_str(s.debt), rank.name, Core.js_str(rank.power), Core.js_str(rank.followers), "達成" if goal.rank else "挑戦中（いま魔力%s・配下%s）" % [Core.js_str(s.lord.power), Core.js_str(Core.followers(s))]]
+	text(box, lines, 16)
+	hint(box, "配下＝ダンジョンに置いた魔物の数＋店に任命した社員1人につき10（待機中の社員は数えません）")
+	text(box, "発展チャレンジでは、前のチャレンジ終了後からのもうけを数えます。")
+	if Core.truthy(s.outcome) and str(s.outcome).contains("目標達成") and config.id != "master":
+		UI.primary(btn(box, "今の会社で次のチャレンジへ", func(): act(G.coreOp("continueScenario", [])), 0, 44))
+	if s.turn == 1 and not s.dungeons.size() and not s.mines.size():
+		heading(box, "最初の目標")
+		var r := row(box, 6)
+		for sc in Core.scenarios.values():
+			choice(r, "%s（%sか月）" % [sc.name, Core.js_str(sc.months)], config.id == sc.id, func(): G.state.scenarioId = sc.id; G.state.scenarioProfitStart = G.state.cumulativeProfit; act({"ok": true, "message": "チャレンジを選びました。"}), 0, 40)
+
+# ===== セーブ：ひとつ前のセーブを読む =====
+func _saves(box: VBoxContainer) -> void:
+	text(box, "前のセーブを読むと、今の進行はその時点へ戻ります。")
+	var r := hbox(box, 10)
+	btn(r, "ひとつ前の自動セーブを読む", func(): _backup(false), 280, 44)
+	btn(r, "ひとつ前の手動セーブを読む", func(): _backup(true), 280, 44)
+
+func _backup(manual: bool) -> void:
+	if not G.loadCompany(manual, true):
+		G.addLog("読み込める前のセーブがありません。今の冒険はそのままです。")
+	changed.emit()

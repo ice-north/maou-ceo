@@ -15,7 +15,14 @@ const Rooms = preload("res://scripts/ui/rooms_editor.gd")
 const Patrol = preload("res://scripts/ui/patrol_view.gd")
 const Story = preload("res://scripts/story/story.gd")
 const TalkView = preload("res://scripts/ui/talk_view.gd")
+const AdminView = preload("res://scripts/ui/admin_view.gd")
+const DeptsView = preload("res://scripts/ui/depts_view.gd")
+const WorkshopView = preload("res://scripts/ui/workshop_view.gd")
+const BooksView = preload("res://scripts/ui/books_view.gd")
+const ScoreView = preload("res://scripts/ui/score_view.gd")
 
+# 下のコマンド（HTML 版の commandBar と同じ順）
+const COMMANDS := [["build", "建設"], ["market", "魂の\n両替所"], ["resources", "素材の\nお店"], ["people", "社員"], ["facilities", "店舗"], ["goals", "目標"], ["depts", "部署"], ["research", "研究"], ["log", "記録"], ["score", "成績表"]]
 const STORE_MATERIAL_GUIDE := 106  # Math.round((48 + 26 + 18) * 1.15)
 const MINE_MATERIAL_GUIDE := 46    # Math.round(42 * 1.1)
 
@@ -37,6 +44,8 @@ var tip: Label
 var overlay: Control = null  # 中を作る・巡回観察（全画面）
 var talk_view: Control = null  # 会話（全画面の場面か、地図の下の案内）
 var talk_id := ""
+var view: Control = null  # 社員と会社・部署・製作部・決算書・成績表（地図の上の大きな小窓）
+var reports_seen := -1
 var last_log := ""
 # ダンジョンの詳細でえらんでいる物（ダンジョンごと）
 var draft := {}
@@ -86,14 +95,12 @@ func _ready() -> void:
 	add_child(tip)
 	# 下の帯：次にやること＋コマンド
 	var bottom := UI.panel(self, Rect2(8, 604, 1264, 108), UI.panel_style(false))
-	var guide := UI.panel(bottom, Rect2(8, 8, 690, 88), UI.box(Color("#f6ecd2"), UI.LINE, 2, 6))
-	UI.label(guide, "つぎにやること", Vector2(18, 10), 13, Color("#7a6548"))
-	guide_text = UI.label(guide, "", Vector2(18, 32), 18, Color("#2a1a08"), 500)
-	guide_btn = UI.primary(UI.button(guide, "", Rect2(530, 20, 146, 48), _on_guide, 16))
-	var cmds := [["build", "建設"], ["market", "魂の両替所"], ["resources", "素材のお店"], ["research", "研究"], ["log", "記録"]]
-	for i in cmds.size():
-		var c: Array = cmds[i]
-		commands[c[0]] = UI.button(bottom, c[1], Rect2(708 + i * 110, 14, 104, 76), _on_command.bind(c[0]), 15)
+	var guide := UI.panel(bottom, Rect2(8, 8, 560, 88), UI.box(Color("#f6ecd2"), UI.LINE, 2, 6))
+	UI.label(guide, "つぎにやること", Vector2(16, 8), 13, Color("#7a6548"))
+	guide_text = UI.label(guide, "", Vector2(16, 28), 16, Color("#2a1a08"), 390)
+	guide_btn = UI.primary(UI.button(guide, "", Rect2(414, 20, 136, 48), _on_guide, 15))
+	for c in COMMANDS:
+		commands[c[0]] = UI.button(bottom, c[1], Rect2(578, 12, 64, 80), _on_command.bind(c[0]), 14)
 	# お知らせ（いちばん新しい記録）
 	toast = Label.new()
 	toast.position = Vector2(260, 540)
@@ -132,17 +139,25 @@ func refresh(save := true) -> void:
 	month_btn.text = "月末の確認" if G.state.settlement != null else "１か月進める"
 	commands.market.visible = G.marketReady()
 	commands.research.visible = G.state.tutorial.traded
+	commands.people.visible = G.state.dungeons.size() > 0
+	commands.facilities.visible = G.state.dungeons.any(func(d): return d.opened)
+	commands.depts.visible = DeptsView.any_open()
+	commands.score.visible = Core.truthy(G.state.outcome)
 	if G.state.build.armed and drawer_name != "build":
 		_open_drawer("build")
 	elif drawer != null:
 		_open_drawer(drawer_name, true)
-	var x := 708.0
+	var x := 578.0
 	for id in commands:
 		if commands[id].visible:
 			commands[id].position.x = x
-			x += 110
+			x += 68
 	_detail()
 	_modal()
+	_check_books()
+	if view != null:
+		view.rebuild()
+		move_child(view, -1)
 	move_child(toast, -1)
 	if overlay != null:
 		move_child(overlay, -1)
@@ -151,7 +166,7 @@ func refresh(save := true) -> void:
 	if G.state.log.size() and G.state.log[0] != last_log:
 		last_log = G.state.log[0]
 		toast.text = last_log
-		toast.visible = true
+		toast.visible = view == null
 		toast_time = 4.0
 	if save:
 		G.persistCompany()
@@ -180,8 +195,11 @@ func _goals() -> void:
 	var chips := [["もくひょう" if not Core.truthy(G.state.outcome) else "チャレンジ終了", goal.config.name, false],
 		["営業した店", "%s/%s" % [Core.js_str(goal.stores), Core.js_str(goal.config.stores)], goal.stores >= goal.config.stores],
 		["もうけ", "%s/%s" % [Core.js_str(goal.profit), Core.js_str(goal.config.profit)], goal.profit >= goal.config.profit],
-		["称号", Core.ranks[goal.config.rank].name, goal.rank],
-		["あと払い", Core.js_str(G.state.debt), G.state.debt == 0],
+		["称号", Core.ranks[goal.config.rank].name, goal.rank]]
+	if G.state.talksSeen.has("rivalAppear"):
+		var rv := Core.rival(G.state)
+		chips.append(["ライバル", "%s・%s" % [rv.name, rv.rankName], G.state.lord.rank > rv.rank])
+	chips += [["あと払い", Core.js_str(G.state.debt), G.state.debt == 0],
 		["期限", "%sか月目" % Core.js_str(goal.config.months), false]]
 	var x := 0.0
 	for c in chips:
@@ -218,9 +236,9 @@ func nextCompanyTask() -> Dictionary:
 		return {"text": "まずはダンジョンを作ろう", "label": "建設をはじめる", "action": "build"}
 	for d in s.dungeons:
 		if G.cityAccess(d.x, d.y) == null:
-			return {"text": "%sには街からの道がありません。移転か解体で立て直そう" % d.name, "label": "ダンジョンを見る", "action": "dungeon", "id": d.id}
+			return {"text": "%sには街からの道がありません。移転か解体で立て直そう" % d.name, "label": "場所を変える", "action": "facilities", "id": d.id}
 		if not Core.truthy(d.bossId):
-			return {"text": "%sにボスを任命しよう" % d.name, "label": "ダンジョンを見る", "action": "dungeon", "id": d.id}
+			return {"text": "%sにボスを任命しよう" % d.name, "label": "社員名簿へ", "action": "people", "id": d.id}
 		var rooms := Core.roomStats(d)
 		if not rooms.ok:
 			return {"text": "%sの中：%s" % [d.name, rooms.problem], "label": "中を作る", "action": "rooms", "id": d.id}
@@ -252,6 +270,28 @@ func nextCompanyTask() -> Dictionary:
 		if s.material >= MINE_MATERIAL_GUIDE:
 			return {"text": "%d店舗目には素材が約%dいるよ。先に素材を掘る工場を建てよう" % [next_store, STORE_MATERIAL_GUIDE], "label": "工場を建てる", "action": "buildMine"}
 		return {"text": "%d店舗目の前に、工場を建てる素材（約%d）をお店で買おう" % [next_store, MINE_MATERIAL_GUIDE], "label": "素材のお店", "action": "resources"}
+	var goal_rank: int = Core.scenario(s).rank
+	var next_rank = Core.ranks[s.lord.rank + 1] if s.lord.rank + 1 < Core.ranks.size() else null
+	var follower_gap: int = int(next_rank.followers - Core.followers(s)) if next_rank != null and s.lord.rank < goal_rank and s.lord.power >= next_rank.power else 0
+	if follower_gap > 0:
+		var idle: bool = s.people.any(func(p): return Core.assignment(s, p.id) == null)
+		var roomy = null
+		for d in s.dungeons:
+			if G.dungeonCapacity(d) > G.totalGarrison(d):
+				roomy = d
+				break
+		var gap_text := "魔力は足りているよ。「%s」まで配下があと%d。配下は、配置した魔物と、店に任命した社員（1人10）です" % [next_rank.name, follower_gap]
+		if idle:
+			return {"text": gap_text, "label": "社員名簿へ", "action": "people"}
+		if roomy != null:
+			return {"text": gap_text, "label": "魔物を置く", "action": "dungeon", "id": roomy.id}
+	if next_rank != null and s.lord.rank < goal_rank and s.lord.power < next_rank.power and s.soulLots.any(func(l): return l.count > 0) and G.marketReady() and s.maka >= 20:
+		return {"text": "魂を取り込んで魔力を%sにすると「%s」に近づくよ" % [Core.js_str(next_rank.power), next_rank.name], "label": "魂を取り込む", "action": "market"}
+	for d in s.dungeons:
+		if d.awareness < 40 and d.get("rumorMonth") != s.turn and s.maka >= Core.rumor.cost + 10 and deptOpen("pr"):
+			return {"text": "%sはまだ知られていないよ。宣伝部で噂を流して客を呼ぼう" % d.name, "label": "宣伝部へ", "action": "pr"}
+		if d.awareness < 40 and d.get("rumorMonth") != s.turn and s.maka >= Core.rumor.cost + 10:
+			break
 	for d in s.dungeons:
 		if d.bossState.injury:
 			return {"text": "%sのボスはあと%sか月お休み。月を進めて回復を待とう" % [d.name, Core.js_str(d.bossState.injury)], "label": "１か月休む", "action": "month"}
@@ -283,6 +323,12 @@ func _on_guide() -> void:
 		"open":
 			G.state.selected = {"type": "dungeon", "id": task.id}
 			G.openDungeon(Core.find_dungeon(G.state, task.id))
+		"people", "facilities":
+			open_view("admin", task.action)
+			return
+		"pr":
+			open_view("depts", "pr")
+			return
 	refresh()
 
 # ===== コマンド =====
@@ -294,6 +340,18 @@ func _on_command(id: String) -> void:
 			_open_modal("market")
 		"resources":
 			_open_modal("resources")
+		"people":
+			open_view("admin", "people")
+			return
+		"facilities", "goals":
+			open_view("admin", id)
+			return
+		"depts":
+			open_view("depts")
+			return
+		"score":
+			open_view("score")
+			return
 	refresh()
 
 func _on_month() -> void:
@@ -350,8 +408,9 @@ func _on_pick(kind: String, id: String) -> void:
 
 func _on_build_point(p: Vector2) -> void:
 	var before: int = G.state.dungeons.size() + G.state.mines.size()
+	var moving: bool = G.state.build.get("relocateId") != null
 	G.buildAt({"x": G.js_round(p.x), "y": G.js_round(p.y)})
-	if G.state.dungeons.size() + G.state.mines.size() > before:
+	if G.state.dungeons.size() + G.state.mines.size() > before or (moving and not G.state.build.armed):
 		_open_drawer("")
 	refresh()
 
@@ -504,20 +563,27 @@ func _research_drawer() -> void:
 		["level", "Lv研究", "完了" if s.research.monsterLevel >= G.MAX_MONSTER_LEVEL else "素材%d（いまLv%s）" % [G.monsterLevelResearchCost(), Core.js_str(s.research.monsterLevel)], s.research.monsterLevel >= G.MAX_MONSTER_LEVEL or s.material < G.monsterLevelResearchCost()],
 		["demon", "建設の研究", "完了" if G.demonSkillLevel() >= Core.MAX_SIZE - 1 else "魔貨%d" % G.demonTrainingCost(), G.demonSkillLevel() >= Core.MAX_SIZE - 1 or s.maka < G.demonTrainingCost()],
 	]
+	if Core.DEPT_IDS.any(deptOpen):
+		var done: bool = s.research.dept >= Core.DEPT_RESEARCH_MAX
+		rows.append(["dept", "部署の研修", "完了" if done else "魔貨%s" % Core.js_str(Core.deptResearchCost(s)), done or s.maka < Core.deptResearchCost(s)])
 	for i in rows.size():
 		var r: Array = rows[i]
 		var b := UI.button(drawer, "%s　%s" % [r[1], r[2]], Rect2(16, 56 + i * 56, 388, 46), _research.bind(r[0]), 15)
 		b.disabled = locked or r[3]
-	UI.label(drawer, "魔物 %s/%d ・ 建てられる大きさ %sまで" % [Core.js_str(s.research.monsterTypes), G.MONSTERS.size(), Core.dungeonSizes[str(G.maxDungeonScale())].name], Vector2(16, 230), 14, UI.MUTED, 388)
+	var info := "魔物 %s/%d ・ 建てられる大きさ %sまで" % [Core.js_str(s.research.monsterTypes), G.MONSTERS.size(), Core.dungeonSizes[str(G.maxDungeonScale())].name]
+	if Core.DEPT_IDS.any(deptOpen):
+		info += "\n部署の研修 %s/%s（どの部の担当も Lv＋%s の働き）" % [Core.js_str(s.research.dept), Core.js_str(Core.DEPT_RESEARCH_MAX), Core.js_str(s.research.dept)]
+	UI.label(drawer, info, Vector2(16, 56 + rows.size() * 56), 14, UI.MUTED, 388)
 	if locked:
-		UI.label(drawer, "月末の確認を終えると研究できます。" if s.settlement != null else "魂を一度売ると、研究できるようになります。", Vector2(16, 262), 14, UI.BAD, 388)
+		UI.label(drawer, "月末の確認を終えると研究できます。" if s.settlement != null else "魂を一度売ると、研究できるようになります。", Vector2(16, 110 + rows.size() * 56), 14, UI.BAD, 388)
 
 func _research(kind: String) -> void:
 	G.researchMonsters(kind)
 	refresh()
 
 func _log_drawer() -> void:
-	var t := UI.rich(drawer, Rect2(16, 52, 388, 388), 15)
+	var t := UI.rich(drawer, Rect2(16, 52, 388, 336), 15)
+	UI.button(drawer, "決算書を見る", Rect2(16, 398, 388, 44), func(): open_view("books"), 17)
 	var text := ""
 	for line in G.state.log:
 		text += "・%s\n" % UI.esc(line)
@@ -618,6 +684,7 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 		var ob := UI.primary(_btn(box, "公開する", func(): G.openDungeon(d); refresh(), 0, 44))
 		ob.disabled = not all_ok or locked
 	_text(box, "魔物 [b]%d / %d匹[/b]　宝箱 [b]%s個[/b]\n人気 ★%.1f ・ 認知度 %s　先月の満足度 %s" % [garrison, G.dungeonCapacity(d), Core.js_str(Core.chestCount(d)), d.rating, Core.js_str(G.js_round(d.awareness)), Core.js_str(d.last.get("satisfaction", "―")) if d.last.get("visitors", 0) else "―"])
+	_rival_note(box, d)
 	var r1 := _row(box)
 	var rb := _btn(r1, "ダンジョンの中を作る", func(): open_rooms(d), 210, 44)
 	if not rooms.ok:
@@ -685,6 +752,12 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 	# 守りと修理
 	_heading(box, "ボス・守りの設定")
 	_text(box, "%s Lv%s %s" % [boss.name, Core.js_str(boss.level), "負傷・あと%sか月" % Core.js_str(boss.injury) if boss.injury else "勤務中"] if Core.truthy(d.bossId) else "ボスがいません", 14)
+	var lrow := _row(box)
+	_btn(lrow, "社員名簿（任命）", func(): open_view("admin", "people"), 170)
+	if deptOpen("craft"):
+		_btn(lrow, "製作部で宝を作る", func(): open_view("workshop", d.id), 170)
+	if deptOpen("pr"):
+		_btn(lrow, "宣伝部へ（噂）", func(): open_view("depts", "pr"), 150)
 	var prow := _row(box)
 	for opt in [["safe", "早めに逃げる"], ["hold", "最後まで戦う"]]:
 		var b := _btn(prow, opt[1], func(): d.retreat = opt[0]; refresh(), 150)
@@ -703,6 +776,18 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 	_text(box, "人気 %.1f★ / 人間の警戒 %s / 建物のじょうぶさ %s/3\n%s" % [d.rating, Core.js_str(G.js_round(d.get("threat", 0))), Core.js_str(d.integrity), UI.esc(last.get("reason", "")) if Core.truthy(last.get("reason")) else "まだ営業していません。１か月進めると結果が出ます。"], 14)
 	if route != null:
 		_text(box, "[color=#b9aacd]冒険者が来る街：%s / 道のり：%s[/color]" % [route.city.name, "近い" if route.d < 145 else "ほどよい" if route.d < 300 else "遠い"], 14)
+
+# ライバル（ゾルガ）のねぐらが近いとき（management.js の rivalNoteHTML）
+func _rival_note(box: Control, d: Dictionary) -> void:
+	if not G.state.talksSeen.has("rivalAppear"):
+		return
+	var lair = Core.rivalLair(G.state, d)
+	if lair == null:
+		return
+	var r := Core.rival(G.state)
+	var f: float = Core.rivalFactor(G.state, d)
+	var how := "こちらの満足度（%s）が上。冒険者がこちらに流れてくる（来る人×%s）" % [Core.js_str(d.last.get("satisfaction")), Core.js_str(f)] if f > 1 else "まだ評判がない。冒険者をとられている（来る人×%s）" % Core.js_str(f) if f == Core.RIVAL.fresh else "ゾルガの評判（満足度%s）に負けて、冒険者をとられている（来る人×%s）" % [Core.js_str(r.mood), Core.js_str(f)]
+	_text(box, "[color=%s][b]%sのそばに、%sのねぐら[/b][/color]\n%s" % ["#7fd38a" if f > 1 else "#ef7a6a", lair.city, r.name, how], 14)
 
 static func _signed(n) -> String:
 	return ("+" if n > 0 else "") + Core.js_str(n)
@@ -849,7 +934,7 @@ func _update_talk() -> void:
 	if not s.introSeen:
 		t = {"id": "prologue", "scene": true}
 	elif overlay == null:
-		var blocked: bool = s.settlement != null or s.build.armed or modal != null
+		var blocked: bool = s.settlement != null or s.build.armed or modal != null or view != null
 		t = Story.settlementTalk(s) if blocked else Story.pendingTalk(s)
 	if t == null:
 		_close_talk_view()
@@ -913,3 +998,73 @@ func _close_overlay() -> void:
 	if overlay != null:
 		overlay.queue_free()
 		overlay = null
+
+# ===== 地図の上の大きな小窓：社員と会社・部署・製作部・決算書・成績表 =====
+func open_view(kind: String, page = null) -> void:
+	_close_view()
+	G.prepareCompany()
+	var v: Control
+	match kind:
+		"admin":
+			v = AdminView.new()
+			if page != null:
+				v.tab = page
+			v.relocate.connect(_begin_relocation)
+		"depts":
+			if not DeptsView.any_open():
+				return
+			v = DeptsView.new()
+			if page == "pr" and deptOpen("pr"):
+				v.page = "pr"
+			v.open_workshop.connect(func(): open_view("workshop"))
+			v.open_admin.connect(func(p): open_view("admin", p))
+		"workshop":
+			if not deptOpen("craft"):
+				return
+			v = WorkshopView.new()
+			v.setup(page if page != null else (G.state.selected.id if G.state.get("selected") is Dictionary and G.state.selected.type == "dungeon" else null))
+			v.open_admin.connect(func(p): open_view("admin", p))
+		"books":
+			v = BooksView.new()
+			v.setup()
+		"score":
+			v = ScoreView.new()
+	if drawer != null:
+		_open_drawer("")
+	toast.visible = false
+	v.changed.connect(func(): refresh())
+	v.closed.connect(func(): _close_view(); refresh(false))
+	view = v
+	add_child(v)
+	refresh(false)
+
+func _close_view() -> void:
+	if view != null:
+		view.queue_free()
+		view = null
+
+# 移転：地図で移転先をえらぶ（company-ui.js の beginRelocation）
+func _begin_relocation(id: String) -> void:
+	var d = Core.find_dungeon(G.state, id)
+	if d == null or Core.truthy(G.state.outcome) or G.state.settlement != null:
+		return
+	if d.kind == "ruin":
+		G.addLog("廃墟は動かせません。")
+		refresh()
+		return
+	_close_view()
+	G.state.selected = null
+	G.state.build = {"type": "dungeon", "kind": d.kind, "size": d.size, "armed": true, "relocateId": id}
+	G.addLog("移転先を地図でえらぼう。素材の費用はカーソルの横に出ます。")
+	refresh()
+
+# 決算をしたら決算書を開く（books-view.js の closeYear）
+func _check_books() -> void:
+	var n: int = G.state.books.reports.size()
+	if reports_seen < 0 or n < reports_seen:
+		reports_seen = n
+		return
+	if n > reports_seen:
+		reports_seen = n
+		if view == null and overlay == null:
+			call_deferred("open_view", "books")

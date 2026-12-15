@@ -122,4 +122,67 @@ func _init() -> void:
 	await shot("15_research")
 	game._on_command("log")
 	await shot("16_log")
+	# 社員と会社・部署・製作部・決算書・成績表
+	game._open_drawer("")
+	G.state.maka += 600
+	G.state.material += 200
+	game.open_view("admin", "list")
+	await shot("17_admin_list")
+	game.view.tab = "people"
+	game.view.rebuild()
+	await shot("18_admin_people")
+	game.view.act(G.coreOp("hire", [game.view.hire_pick]))
+	await process_frame
+	game.view.tab = "facilities"
+	game.view.rebuild()
+	await shot("19_admin_facilities")
+	game.view.tab = "goals"
+	game.view.rebuild()
+	await shot("20_admin_goals")
+	game.view.closed.emit()
+	for k in Core.DEPT_IDS:
+		if not G.state.talksSeen.has(Core.DEPTS[k].talk):
+			G.state.talksSeen.append(Core.DEPTS[k].talk)
+	if not G.state.talksSeen.has("tricks"):
+		G.state.talksSeen.append("tricks")
+	var idle = null
+	for p in G.state.people:
+		if Core.assignment(G.state, p.id) == null:
+			idle = p
+	game.open_view("depts")
+	await shot("21_depts")
+	game.view.sel = "finance"
+	game.view.rebuild()
+	await shot("22_depts_finance")
+	game.view.pick = "craft"
+	game.view.rebuild()
+	await shot("23_depts_pick")
+	if idle != null:
+		game.view._assign(idle.id, "craft")
+	await process_frame
+	game.view.page = "pr"
+	game.view.pick = ""
+	game.view.act(G.coreOp("surveyTown", [G.state.turn]))
+	await shot("24_pr")
+	game.view.closed.emit()
+	game.open_view("workshop")
+	await shot("25_workshop")
+	game.view.tab = "forge"
+	game.view.rebuild()
+	await shot("26_forge")
+	game.view.closed.emit()
+	game.open_view("admin", "licenses")
+	await shot("27_licenses")
+	game.view.closed.emit()
+	game.open_view("books")
+	await shot("28_books_pl")
+	for t in ["bs", "cf", "journal"]:
+		game.view.tab = t
+		game.view.rebuild()
+		await shot("29_books_%s" % t)
+	game.view.closed.emit()
+	G.state.outcome = "目標達成！（写真のため）"
+	game.refresh(false)
+	game._on_command("score")
+	await shot("30_score")
 	quit()
