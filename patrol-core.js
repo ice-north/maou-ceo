@@ -72,7 +72,9 @@
       const kindHomes=homes.filter(h=>!want||map.rooms[h].kind===want),pool=kindHomes.length?kindHomes:homes,home=pool.reduce((a,b)=>near(b)<near(a)?b:a,pool[0]);
       const free=m=>!(busy.get(m.id)||[]).some(([a,b])=>a<v.leave&&v.arrive<b);
       const alive=monsters.filter(m=>m.home===home&&(m.fallAt===null||m.fallAt>v.arrive));
-      const standing=alive.find(m=>m.fallAt===null&&free(m))||alive.find(m=>m.fallAt===null);
+      // その持ち場の魔物がみんな戦っていたら、近いほかの持ち場の手のあいた魔物が来る
+      const others=monsters.filter(m=>m.home!==home&&m.fallAt===null&&free(m)).sort((a,b)=>near(a.home)-near(b.home));
+      const standing=alive.find(m=>m.fallAt===null&&free(m))||others[0]||alive.find(m=>m.fallAt===null);
       const target=standing||alive[0]||monsters.find(m=>m.fallAt===null);
       if(target)(busy.get(target.id)||busy.set(target.id,[]).get(target.id)).push([v.arrive,v.leave]);
       if(v.opponent==="surprise")v.surprise=true;

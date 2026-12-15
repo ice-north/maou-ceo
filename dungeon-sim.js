@@ -40,6 +40,10 @@
   //   ボスを守る：ボスの近く（抜け道でつながっていてもよい）の巣・見張りは、ボス戦に助けに来る
   //   宝どろぼうを追いかける：宝を持って帰る冒険者を、帰り道の見張りが CHASE_CHANCE で追いかけて取りかえしに来る
   const ALLY_RANGE=4,ALLY_BOOST=0.25,ALLY_MAX=0.5,HUNT_HP=0.5,HUNT_MEET=2,HIDE_RATIO=0.12,CHASE_CHANCE=0.5;
+  // 見通し：冒険者は見えた物しか知らない。立っているマスから上下左右・ななめにまっすぐ見通せる所が見える
+  //   （明るい所は VIEW マス先まで、暗い所は VIEW_DARK マス先まで。壁・見つけていない隠し扉で止まる）。
+  //   見えた宝箱や魔物の巣を覚えて、そこを目ざす。まだ何も見えていなければ、行っていない方へ手さぐりで進む。道しるべを見ると、いちばん近い宝箱の場所が分かる
+  const VIEW=6,VIEW_DARK=2;
   // 冒険者のタイプ（お客さんの好み）。lure：宝箱へ向かう割合、seekLair：魔物の巣へ向かう割合、
   //   newJoy・winJoy・lootJoy：新しいマス・戦い・宝の楽しさの倍率、brave：ボスに挑む割合、deadEnd：行き止まりのがっかりの倍率
   const TYPES={
@@ -73,18 +77,15 @@
       for(let k=0;k<q.length;k++){const c=q[k];if(c!==from&&goal(c)){const p=[];for(let i=c;i!==from;i=prev[i])p.push(i);return p.reverse();}for(const n of nb[c])if(prev[n]===-2&&n!==avoid&&!(blocked&&blocked(n))){prev[n]=c;q.push(n);}}return null;};
     const route=(from,to,blocked=null)=>from===to?[from]:(()=>{const p=pathTo(from,c=>c===to,-1,blocked);return p?[from,...p]:[];})();
     const entrance=g.indexOf("entrance"),fromEntrance=distFrom(entrance),reach=[];for(let i=0;i<CELLS;i++)if(fromEntrance[i]>=0)reach.push(i);
-    // 宝箱はいくつでも置ける。toTreasure はいちばん近い宝箱までの道のり
-    const treasures=reach.filter(i=>g[i]==="treasure");let toTreasure=null;
-    if(treasures.length){toTreasure=new Int32Array(CELLS).fill(-1);const q=[...treasures];treasures.forEach(i=>{toTreasure[i]=0;});for(let k=0;k<q.length;k++)for(const n of nb[q[k]])if(toTreasure[n]<0){toTreasure[n]=toTreasure[q[k]]+1;q.push(n);}}
+    // 宝箱はいくつでも置ける（場所は冒険者に見えるまで分からない）
+    const treasures=reach.filter(i=>g[i]==="treasure");
     // 魔物の巣・見張りは、魔物が入口から行ける所ならよい（抜け道の先にかくした巣は、助けに来る予備の部隊になる）
     const mreach=new Uint8Array(CELLS);if(entrance>=0&&open(entrance)){const q=[entrance];mreach[entrance]=1;for(let k=0;k<q.length;k++)for(const n of mnb[q[k]])if(!mreach[n]){mreach[n]=1;q.push(n);}}
     const lairs=[],guards=[];for(let i=0;i<CELLS;i++)if(mreach[i]){if(g[i]==="lair")lairs.push(i);else if(g[i]==="guard")guards.push(i);}
-    const fighters=[...lairs,...guards];let toLair=null;
+    const fighters=[...lairs,...guards];
     // 巣の魔物がうろつく範囲：巣から ROAM_RANGE 歩以内のマス（いちばん近い巣。魔物は抜け道も通る）
     const roamZone=new Int32Array(CELLS).fill(-1);
     if(lairs.length){const d=new Int32Array(CELLS).fill(-1),q=[...lairs];lairs.forEach(i=>{d[i]=0;roamZone[i]=i;});for(let k=0;k<q.length;k++){const c=q[k];if(d[c]>=ROAM_RANGE)continue;for(const n of mnb[c])if(d[n]<0){d[n]=d[c]+1;roamZone[n]=roamZone[c];q.push(n);}}}
-    // 腕だめしは、魔物の巣と見張りのいる方へ向かう
-    if(fighters.length){toLair=new Int32Array(CELLS).fill(-1);const q=[...fighters];fighters.forEach(i=>{toLair[i]=0;});for(let k=0;k<q.length;k++)for(const n of nb[q[k]])if(toLair[n]<0){toLair[n]=toLair[q[k]]+1;q.push(n);}}
     // 見張りの見回る範囲：見張りから GUARD_RANGE 歩以内のマス（いちばん近い見張り）
     const guardZone=new Int32Array(CELLS).fill(-1);
     if(guards.length){const d=new Int32Array(CELLS).fill(-1),q=[...guards];guards.forEach(i=>{d[i]=0;guardZone[i]=i;});for(let k=0;k<q.length;k++){const c=q[k];if(d[c]>=GUARD_RANGE)continue;for(const n of mnb[c])if(d[n]<0){d[n]=d[c]+1;guardZone[n]=guardZone[c];q.push(n);}}}
@@ -95,7 +96,7 @@
     for(const f of fighters){let n=0;for(const c of teamDist(f).keys())if(c!==f&&fighters.includes(c)){n++;if(f<c)links.push([f,c]);}allies[f]=n;}
     // ボスを守りに来る魔物：ボスから ALLY_RANGE 歩以内（抜け道は数えない）の巣・見張り
     const b=g.indexOf("boss"),bossTeam=b>=0&&fromEntrance[b]>=0?[...teamDist(b).keys()].filter(c=>fighters.includes(c)):[];if(b>=0)for(const c of bossTeam)links.push([Math.min(b,c),Math.max(b,c)]);
-    return{g,open,near,bossTeam,distFrom,pathTo,route,reach,entrance,treasures,toTreasure,toLair,guardZone,roamZone,guards,allies,links,boss:b>=0&&fromEntrance[b]>=0?b:-1,lairs};
+    return{g,open,near,bossTeam,distFrom,pathTo,route,reach,entrance,treasures,guardZone,roamZone,guards,allies,links,boss:b>=0&&fromEntrance[b]>=0?b:-1,lairs};
   }
 
   function walkOne(map,input,random,id,shared){
@@ -106,10 +107,27 @@
     const stressLimit=STRESS_BASE+level,goal=Math.min(JOY_BASE+Math.round(level/2),4+2*level);
     let hp=hpMax,stress=input.comfort.entranceStress,joy=0,cell=map.entrance,outcome=null,carried="",sawChest=false;
     const visited=new Set([cell]),fought=new Set(),steps=[{cell,event:"enter",hp,stress,joy}];
-    const pressure=level*10,toTreasure=map.toTreasure,deadEnds=new Set();let plan=[];
+    const pressure=level*10,deadEnds=new Set();let plan=[];
     // しかけの記憶：見つけた隠し扉・ためした隠し扉・知っている落とし穴・会った見張り・鍵
     const found=new Set(),tried=new Set(),knownPits=new Set(),metGuards=new Set();let hasKey=false,sawDoor=false,sawSign=false,darkRoom=false;
     const blocked=i=>map.g[i]==="secret"&&!found.has(i)||map.g[i]==="door"&&!hasKey;
+    // 見えた宝箱・魔物の巣と見張り（覚えておく）
+    const knownChests=new Set(),knownPosts=new Set();
+    const look=()=>{
+      const x0=cell%W,y0=Math.floor(cell/W),range=input.dark?1:input.comfort.lit?.[cell]===false?VIEW_DARK:VIEW;
+      for(const[dx,dy]of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){
+        let x=x0,y=y0;
+        for(let k=1;k<=range;k++){
+          const px=x,py=y;x+=dx;y+=dy;if(x<0||y<0||x>=W||y>=H)break;const i=y*W+x;
+          if(!map.open(i)||map.g[i]==="secret"&&!found.has(i))break;
+          // ななめは、かどの両がわが壁なら見えない
+          if(dx&&dy&&!map.open(py*W+x)&&!map.open(y*W+px))break;
+          if(map.g[i]==="treasure")knownChests.add(i);else if(map.g[i]==="lair"||map.g[i]==="guard")knownPosts.add(i);
+          if(map.g[i]==="door"&&!hasKey)break;
+        }
+      }
+    };
+    const seek=set=>{const a=avoid();for(const i of set)if(!visited.has(i)&&i!==a){const p=map.pathTo(cell,c=>set.has(c)&&!visited.has(c),a,blocked);return p&&p.length?p:null;}return null;};
     // ボスの部屋に入る勇気がある人は少ない。ほかの人はボスのマスに近づかない（ボスが倒されたあとは関係ない）
     const brave=!input.dark&&random()<like.brave,avoid=()=>brave||shared.bossDown?-1:map.boss;
     // 魔物は魔物の巣（まわりをうろつく）と見張りに分かれる。負けるたびに少し弱る（shared.tired：その場所が負けた回数）
@@ -128,6 +146,7 @@
       if(damage>=hp){hp=0;steps.push({cell,event:"fall",opponent,hp,stress,joy,damage});return false;}
       hp=Math.round((hp-damage)*10)/10;joy+=Math.max(0.5,Math.min(JOY_WIN_MAX,damage/hpMax*25))*like.winJoy;shared.wins++;steps.push({cell,event:"win",opponent,hp,stress,joy,damage});return true;
     };
+    look();
     for(let n=0;n<MAX_STEPS&&!outcome;n++){
       // となりに隠し扉があれば、見つけられるか ためす（1つの扉につき1回）。鍵の扉は、鍵がなければ覚えておく
       for(const i of map.near(cell)){
@@ -141,11 +160,13 @@
       let next;
       if(fresh.length){plan=[];
         const pick=random();
-        if(toTreasure&&shared.chestLeft>0&&pick<like.lure)next=fresh.reduce((a,b)=>toTreasure[b]<toTreasure[a]?b:a);
-        else if(map.toLair&&pick<like.lure+like.seekLair)next=fresh.reduce((a,b)=>map.toLair[b]<map.toLair[a]?b:a);
-        else next=fresh[Math.floor(random()*fresh.length)];
+        // 見えた宝箱・魔物の巣があれば、そこへ向かう（見えていない物の場所は知らない）
+        const toChest=shared.chestLeft>0&&pick<like.lure?seek(knownChests):null,toPost=!toChest&&pick>=like.lure&&pick<like.lure+like.seekLair?seek(knownPosts):null;
+        next=toChest?toChest[0]:toPost?toPost[0]:fresh[Math.floor(random()*fresh.length)];
       }else{
         // まだ見ていない一番近い所までの道。見る所がもうなければ帰る
+        // 引き返すときも、見えたのにまだ行っていない宝箱を覚えていれば そこへ
+        if(!plan.length&&shared.chestLeft>0&&random()<like.lure)plan=seek(knownChests)||[];
         if(!plan.length){const a=avoid();plan=map.pathTo(cell,i=>!visited.has(i)&&i!==a&&!blocked(i),a,blocked)||[];}
         if(!plan.length){outcome=joy>=goal?"satisfied":"bored";break;}
         // 行き止まり（細い通路のつきあたり）はがっかりする
@@ -154,7 +175,7 @@
       }
       cell=next;const first=!visited.has(cell);visited.add(cell);
       stress=Math.max(0,stress+(input.comfort.stress[cell]??0));if(first)joy+=(map.g[cell]!=="path"||input.comfort.easy?.[cell]?JOY_NEW_ROOM:JOY_NEW_PATH)*(input.comfort.joyFactor??1)*like.newJoy;
-      const part=map.g[cell];
+      const part=map.g[cell];look();
       steps.push({cell,event:"walk",hp,stress,joy});
       // 暗いダンジョン（明かりを知る前）：冒険者は1つ目の部屋を見回ったら、こわくなって帰る。魔物ともしかけとも出会わない
       if(input.dark){if(part!=="entrance"&&(part!=="path"||input.comfort.easy?.[cell]))darkRoom=true;else if(darkRoom){steps.push({cell,event:"dark",hp,stress,joy});outcome=joy>=goal?"satisfied":"bored";break;}}
@@ -183,7 +204,7 @@
       else if(first&&!posts&&input.monsterPower>0&&["path","torch"].includes(part)&&random()<AMBUSH_CHANCE*(input.comfort.easy?.[cell]?EASY_AMBUSH:1)){if(!fight(input.monsterPower/3,"ambush")){outcome="defeated";break;}}
       else if(first&&part==="bench"){hp=Math.round(Math.min(hpMax,hp+hpMax*BENCH_HEAL)*10)/10;stress=Math.max(0,stress-BENCH_REST);steps.push({cell,event:"rest",hp,stress,joy});}
       else if(first&&part==="decor"){joy+=DECOR_JOY;steps.push({cell,event:"decor",hp,stress,joy});}
-      else if(first&&part==="sign"){sawSign=true;steps.push({cell,event:"sign",hp,stress,joy});}
+      else if(first&&part==="sign"){sawSign=true;const p=map.pathTo(cell,i=>map.g[i]==="treasure"&&!visited.has(i),-1,blocked);if(p)knownChests.add(p[p.length-1]);steps.push({cell,event:"sign",hp,stress,joy});}
       else if(first&&part==="spring"){hp=Math.round(Math.min(hpMax,hp+hpMax*SPRING_HEAL)*10)/10;stress=Math.max(0,stress-SPRING_REST);joy+=SPRING_JOY;steps.push({cell,event:"heal",hp,stress,joy});}
       else if(first&&part==="trap"&&random()<(like.spotTrap+(input.comfort.easy?.[cell]?EASY_SPOT:0))*(1-0.3*forge.trap)){joy+=SPOT_JOY;steps.push({cell,event:"spot:trap",hp,stress,joy});}
       else if(first&&part==="trap"){const damage=Math.round(hpMax*TRAP_DAMAGE*(1+0.35*forge.trap)*(0.5+random())*10)/10;if(damage>=hp){hp=0;steps.push({cell,event:"fall",opponent:"trap",hp,stress,joy,damage});outcome="defeated";break;}hp=Math.round((hp-damage)*10)/10;steps.push({cell,event:"trap",hp,stress,joy,damage});}

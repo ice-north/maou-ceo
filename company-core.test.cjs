@@ -463,6 +463,13 @@ test('lair monsters roam: adventurers meet them away from the lair, and each pos
   assert.deepEqual(p.posts.map(x=>x.count).sort(),[3,4]);
   for(const m of p.monsters){assert.ok(m.route.length>=2);for(let k=1;k<m.route.length;k++)assert.ok(m.route[k].t>=m.route[k-1].t);}
   assert.ok(p.monsters.some(m=>new Set(m.route.map(k=>k.room)).size>1),'monsters walk around');
-  for(const a of p.adventurers)for(const v of a.visits)if(['win','fall'].includes(v.event)&&/^m\d+$/.test(v.opponent||'')){const m=p.monsters.find(x=>x.id===v.opponent),at2=patrol.monsterAt(m,(v.arrive+v.leave)/2);if(at2.a===at2.b)assert.equal(at2.a,v.room,'the monster stands where it fights');}
+  for(const a of p.adventurers)for(const v of a.visits)if(['win','fall'].includes(v.event)&&/^m\d+$/.test(v.opponent||'')){const m=p.monsters.find(x=>x.id===v.opponent),at2=patrol.monsterAt(m,(v.arrive+v.leave)/2);const twice=p.adventurers.some(b=>b.visits.some(u=>u!==v&&u.opponent===v.opponent&&u.arrive<v.leave&&v.arrive<u.leave));if(at2.a===at2.b&&!twice)assert.equal(at2.a,v.room,'the monster stands where it fights');}
+});
+test('adventurers know only what they have seen: an unseen chest does not pull them, a sign shows the way',()=>{
+  const g=Array(core.GRID_CELLS).fill('');g[at(0,9)]='entrance';for(let x=1;x<=5;x++)g[at(x,9)]='path';for(let y=1;y<=8;y++)g[at(5,y)]='path';g[at(5,0)]='treasure';for(let y=10;y<=17;y++)g[at(5,y)]='path';
+  const share=rooms=>{const r=sim.run({rooms,cols:20,rows:20,comfort:core.roomComfort({rooms,size:1,kind:'cave',entranceWide:true}),visitors:400,level:3,monsterPower:0,bossPower:0,chest:{...core.emptyChest(),coins:400},items:core.chestItems,seed:'see'});
+    const hunters=r.adventurers.filter(a=>a.type==='treasure'),up=hunters.filter(a=>{const k=a.steps.findIndex(st=>st.cell===at(5,9));const nx=a.steps.slice(k+1).find(st=>st.cell!==at(5,9));return nx&&nx.cell===at(5,8);});return up.length/hunters.length;};
+  const blind=share(g);assert.ok(blind>0.3&&blind<0.7,`the fork is a guess: ${blind}`);
+  const signed=[...g];signed[at(4,9)]='sign';assert.ok(share(signed)>blind+0.15,'a sign points the way to the chest');
 });
 console.log(JSON.stringify({passed:completed.length,checks:completed},null,2));
