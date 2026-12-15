@@ -239,7 +239,7 @@ function patrolInput(d,report,walk){
 // 床・壁・置いた物・冒険者・魔物は 奥から手前（x + y の小さい順）に描く。人物のドット絵は立てて置き、動く向きで 正面・背面・横をえらぶ。
 // 冒険者の手前の壁は うすくして、うしろが見えるようにする。拡大・縮小（ボタン・ホイール・ピンチ）とドラッグで動かせる。「追う」で冒険者の多い所を追う
 let patrolMode="flat"; // "flat"＝真上（いままで）・"iso"＝斜め（試作）。セーブには書かない
-const ISO_TW=48,ISO_TH=24,ISO_WALL=0.55; // 菱形の幅・高さ（拡大1のとき）、壁の高さ（菱形の高さに対する割合。低めにして奥を見やすく）
+const ISO_TW=48,ISO_TH=24,ISO_WALL=0.65; // 菱形の幅・高さ（拡大1のとき）、壁の高さ（菱形の高さに対する割合。低めにして奥を見やすく）
 function isoGridRects(map){return map.rooms.map(r=>({x:r.x,y:r.y,w:1,h:1,cx:r.x+0.5,cy:r.y+0.5,cell:1}));}
 // 方眼の座標 → 画面の座標
 function isoPoint(cam,gx,gy){return{x:cam.x+(gx-gy)*ISO_TW/2*cam.zoom,y:cam.y+(gx+gy)*ISO_TH/2*cam.zoom};}
@@ -278,6 +278,11 @@ function drawPatrolIso(ctx,s){
     if(r.dark){ctx.fillStyle="rgba(8,10,20,.5)";ctx.fillRect(r.x,r.y,1.002,1.002);}
   }
   ctx.strokeStyle="rgba(0,0,0,.18)";ctx.lineWidth=0.03;for(const r of map.rooms)ctx.strokeRect(r.x,r.y,1,1);
+  // 壁ぎわの床に落ちる影（壁に面した辺から、うすく3段）
+  if(!s.wallSet)s.wallSet=new Set(s.walls.map(w=>`${w.x},${w.y}`));
+  for(const r of map.rooms){if(r.kind==="secret")continue;for(const[dx,dy]of[[-1,0],[0,-1],[1,0],[0,1]]){if(!s.wallSet.has(`${r.x+dx},${r.y+dy}`))continue;
+    for(let k=0;k<3;k++){const t0=k*0.09,a=[.32,.18,.08][k];ctx.fillStyle=`rgba(6,4,10,${a})`;
+      if(dx===-1)ctx.fillRect(r.x+t0,r.y,0.09,1);else if(dx===1)ctx.fillRect(r.x+1-t0-0.09,r.y,0.09,1);else if(dy===-1)ctx.fillRect(r.x,r.y+t0,1,0.09);else ctx.fillRect(r.x,r.y+1-t0-0.09,1,0.09);}}}
   ctx.setTransform(ratio,0,0,ratio,0,0);
   // 人物の位置（方眼の座標）。ここから奥→手前の順をきめる
   const items=[],H=ISO_TH*ISO_WALL*z,size=Math.max(6,Math.min(34,ISO_TW*z*0.2)),fighting=new Map(),units=[];
@@ -312,14 +317,32 @@ function drawPatrolIso(ctx,s){
     items.push({d:r.cx+r.cy-0.02,draw:()=>{const q=P(r.cx+0.15,r.cy-0.15),box=typeof artImage==="function"&&artImage(open?"room_chest_open":"room_chest"),w=ISO_TW*z*0.62;
       const mimic=fighting.get("mimic");if(mimic&&mimic.v.room===room){const sh=Math.sin(t*35)*2;ctx.fillStyle="#b5652e";ctx.fillRect(q.x-w/2+sh,q.y-w*0.6,w,w*0.6);ctx.fillStyle="#e33";ctx.beginPath();ctx.arc(q.x-w*0.18+sh,q.y-w*0.45,w*0.07,0,7);ctx.arc(q.x+w*0.18+sh,q.y-w*0.45,w*0.07,0,7);ctx.fill();drawSpark(ctx,q.x,q.y-w*0.7,t);return;}
       if(box)ctx.drawImage(box,q.x-w/2,q.y-w*0.85,w,w);else{ctx.fillStyle=open?"#7a6a45":"#e4b33d";ctx.strokeStyle="#20382f";ctx.lineWidth=2;ctx.fillRect(q.x-w/3,q.y-w*0.4,w*0.66,w*0.4);ctx.strokeRect(q.x-w/3,q.y-w*0.4,w*0.66,w*0.4);}}});}
-  // 壁のブロック：冒険者やボスより手前（x + y が大きい）で、ななめ前の近くにある壁は うすくする
+  // 壁のブロック：作り方の壁の絵を、上の面（菱形）と左右の面（平行四辺形）にゆがめて貼る。
+  // となりも壁の面は描かず（継ぎ目を消す）、絵の位置は方眼の座標にそろえて つなげる。
+  // 冒険者やボスより手前（x + y が大きい）で、ななめ前の近くにある壁は うすくする
+  const isWall=(x,y)=>s.wallSet.has(`${x},${y}`),wallArt=art.wall||C.top;
   for(const w of s.walls){const d=w.x+w.y+1;let see=1;for(const u of units){const ahead=w.x+0.5+w.y+0.5-(u.gx+u.gy),side=Math.abs((w.x+0.5-w.y-0.5)-(u.gx-u.gy));if(ahead>0&&ahead<=3.2&&side<=1.6){see=0.3;break;}}
-    items.push({d,wall:true,draw:()=>{ctx.globalAlpha=see;const L=P(w.x,w.y+1),R=P(w.x+1,w.y),B=P(w.x+1,w.y+1);
-      // 左の面（手前・左下向き）と右の面
-      ctx.fillStyle=C.left;ctx.beginPath();ctx.moveTo(L.x,L.y);ctx.lineTo(B.x,B.y);ctx.lineTo(B.x,B.y-H);ctx.lineTo(L.x,L.y-H);ctx.closePath();ctx.fill();
-      ctx.fillStyle=C.right;ctx.beginPath();ctx.moveTo(B.x,B.y);ctx.lineTo(R.x,R.y);ctx.lineTo(R.x,R.y-H);ctx.lineTo(B.x,B.y-H);ctx.closePath();ctx.fill();
-      ctx.save();ctx.translate(0,-H);isoDiamond(ctx,cam,w.x,w.y);ctx.restore();ctx.fillStyle=C.top;ctx.fill();ctx.strokeStyle=C.line;ctx.lineWidth=1;ctx.stroke();
-      ctx.globalAlpha=1;}});}
+    const openL=!isWall(w.x,w.y+1),openR=!isWall(w.x+1,w.y);
+    items.push({d,wall:true,draw:()=>{ctx.globalAlpha=see;
+      const face=(o,bx,by,u0,shade)=>{ctx.setTransform(ratio*bx,ratio*by,0,-ratio*H,ratio*o.x,ratio*o.y);
+        ctx.fillStyle=wallArt;ctx.fillRect(u0,0,1.002,1.002);
+        ctx.fillStyle=`rgba(10,6,14,${shade})`;ctx.fillRect(u0,0,1.002,1.002);
+        ctx.fillStyle="rgba(10,6,14,.35)";ctx.fillRect(u0,0,1.002,0.22);       // 足もとは暗く
+        ctx.fillStyle="rgba(255,236,200,.07)";ctx.fillRect(u0,0.78,1.002,0.22);};// 上のほうは少し明るく
+      // 左の面：方眼の x の向きに沿う（原点は P(0, y+1)）。右の面：方眼の −y の向き（原点は P(x+1, 0)）
+      if(openL)face(P(0,w.y+1),ISO_TW/2*z,ISO_TH/2*z,w.x,0.44);
+      if(openR)face(P(w.x+1,0),ISO_TW/2*z,-ISO_TH/2*z,-(w.y+1),0.64);
+      // 上の面：床と同じゆがめ方で、H だけ持ち上げる
+      const lift=-H*ratio;ctx.setTransform(ratio*ISO_TW/2*z,ratio*ISO_TH/2*z,-ratio*ISO_TW/2*z,ratio*ISO_TH/2*z,ratio*cam.x,ratio*cam.y+lift);
+      ctx.fillStyle=wallArt;ctx.fillRect(w.x,w.y,1.002,1.002);ctx.fillStyle="rgba(255,236,200,.08)";ctx.fillRect(w.x,w.y,1.002,1.002);
+      // ふち：床に面した辺だけ。手前の辺は光が当たって明るく、奥の辺は暗く
+      ctx.lineWidth=0.05;ctx.lineCap="round";
+      const edge=(x0,y0,x1,y1,col)=>{ctx.strokeStyle=col;ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();};
+      if(openL)edge(w.x,w.y+1,w.x+1,w.y+1,C.rim);
+      if(openR)edge(w.x+1,w.y,w.x+1,w.y+1,C.rim);
+      if(!isWall(w.x-1,w.y))edge(w.x,w.y,w.x,w.y+1,C.line);
+      if(!isWall(w.x,w.y-1))edge(w.x,w.y,w.x+1,w.y,C.line);
+      ctx.setTransform(ratio,0,0,ratio,0,0);ctx.globalAlpha=1;}});}
   items.sort((a,b)=>a.d-b.d||(a.wall?-1:0)-(b.wall?-1:0));
   for(const it of items)it.draw();
   // 文字（入口・持ち場の魔物の数）はいちばん上に
@@ -327,7 +350,8 @@ function drawPatrolIso(ctx,s){
   for(const r of map.rooms){if(r.kind!=="entrance")continue;const q=P(r.x+0.5,r.y+0.5);ctx.font=`bold ${Math.max(10,size*0.8)}px sans-serif`;ctx.fillStyle="#fff3d8";ctx.strokeStyle="#140c1c";ctx.lineWidth=3;ctx.strokeText("入口",q.x,q.y+size*0.5);ctx.fillText("入口",q.x,q.y+size*0.5);}
   for(const post of plan.posts||[]){const r=gr[post.room];if(!r)continue;const q=P(r.cx,r.cy),label=`×${post.count}`,fs=Math.max(9,Math.min(14,size*0.7));ctx.font=`bold ${fs}px sans-serif`;const w=ctx.measureText(label).width+fs*0.6,h=fs*1.25,cx=q.x+ISO_TW*z*0.3,cy=q.y+h*0.2;ctx.fillStyle="rgba(26,16,34,.88)";ctx.strokeStyle="#c9a85a";ctx.lineWidth=1.5;ctx.beginPath();ctx.roundRect(cx-w/2,cy-h/2,w,h,h/2);ctx.fill();ctx.stroke();ctx.fillStyle="#fff3d8";ctx.textBaseline="middle";ctx.fillText(label,cx,cy+1);ctx.textBaseline="alphabetic";}
 }
-const WALL_FACE_ISO={cave:{top:"#6e5638",left:"#4a3a28",right:"#33281c",line:"#241a10"},ruin:{top:"#6a6256",left:"#4a443c",right:"#34302a",line:"#201c18"},tower:{top:"#5a5268",left:"#3e384a",right:"#2a2634",line:"#18141e"}};
+// 壁の絵がないときの色と、上の面のふちの色（rim＝手前の明るいふち、line＝奥の暗いふち）
+const WALL_FACE_ISO={cave:{top:"#6e5638",rim:"rgba(222,190,140,.55)",line:"rgba(20,12,6,.7)"},ruin:{top:"#6a6256",rim:"rgba(214,206,186,.5)",line:"rgba(18,14,10,.7)"},tower:{top:"#5a5268",rim:"rgba(200,190,224,.5)",line:"rgba(12,8,18,.7)"}};
 // 「追う」：動いている冒険者のまん中へ、カメラを少しずつ寄せる
 function isoFollow(s,dt){
   const pts=s.plan.adventurers.map(a=>patrolPosition(a,s.time,s.grid)).filter(Boolean);if(!pts.length)return;
