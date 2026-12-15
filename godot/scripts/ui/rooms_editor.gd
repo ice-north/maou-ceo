@@ -30,6 +30,12 @@ var stroke = null  # ドラッグ中：{rooms, material}
 var forecast := {}
 var before = null  # ひとつ前の形の予想（くらべる用）
 var issues: Array = []
+var issues_stale := false
+var base_text := ""
+var lens := ""  # "" / "comfort" / "flow"
+var flow_btn: Button
+var comfort_btn: Button
+var legend: RichTextLabel
 
 func d() -> Dictionary:
 	return Core.find_dungeon(G.state, dungeon_id)
@@ -47,6 +53,7 @@ func _ready() -> void:
 	var cell: int = floori(minf(GRID_BOX.x / area.cols, GRID_BOX.y / area.rows))
 	grid = GridView.new()
 	grid.external = true
+	grid.overlays = true
 	grid.CELL = cell
 	grid.cols = area.cols
 	grid.rows = area.rows
@@ -59,18 +66,48 @@ func _ready() -> void:
 	grid.paint_cell.connect(_paint)
 	grid.painted.connect(_stroke_end)
 	grid.hovered.connect(_hover)
-	hint = UI.label(mid, "", Vector2(16, 676), 14, UI.MUTED, 632)
+	hint = UI.label(mid, "", Vector2(16, 678), 14, UI.MUTED)
+	hint.size = Vector2(632, 22)
+	hint.clip_text = true
+	hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	legend = UI.rich(mid, Rect2(16, 678, 632, 24), 13)
+	legend.scroll_active = false
+	legend.visible = false
+	# 色分け：人の流れ・いごこち（どちらか1つ）
+	flow_btn = UI.button(mid, "人の流れ", Rect2(436, 6, 104, 30), _toggle_lens.bind("flow"), 14)
+	comfort_btn = UI.button(mid, "いごこち", Rect2(546, 6, 104, 30), _toggle_lens.bind("comfort"), 14)
+	flow_btn.toggle_mode = true
+	comfort_btn.toggle_mode = true
 	var right := UI.panel(self, Rect2(924, 8, 348, 704))
 	UI.button(right, "とじる", Rect2(240, 10, 94, 36), func(): closed.emit(), 16)
 	UI.label(right, "予想とためしに営業", Vector2(14, 16), 17, UI.GOLD)
 	trial_btn = UI.primary(UI.button(right, "ためしに営業（%d人）" % TRIAL_WALKERS, Rect2(14, 56, 320, 46), _trial, 17))
 	undo_btn = UI.button(right, "元にもどす（Ctrl+Z）", Rect2(14, 108, 320, 36), _undo, 15)
 	info = UI.rich(right, Rect2(14, 152, 320, 540), 14)
+	info.meta_clicked.connect(_issue_clicked)
+	info.meta_underlined = false
 	_tools()
 	_pick("path")
+	_sync_lens()
 	_refresh()
 
 # ===== パーツの欄 =====
+func _toggle_lens(id: String) -> void:
+	lens = "" if lens == id else id
+	_sync_lens()
+	_refresh()
+
+const COMFORT_LEGEND := "[color=#3cc850]■落ちつく[/color] [color=#d0a050]■ふつう[/color] [color=#fa3c50]■ストレス大[/color]　白い点＝広い通路（見通しがよい）　[color=#ffd35a]▲[/color]＝死角（不意打ち）"
+const FLOW_LEGEND := "赤いほど人がよく通る道。印は帰った所：[color=#38b071]●満足[/color] [color=#e09a2e]●ピンチ[/color] [color=#b070f0]●ストレス[/color] [color=#a8b2c4]●ものたりない[/color] [color=#e8503c]●倒れた[/color]"
+
+func _sync_lens() -> void:
+	flow_btn.set_pressed_no_signal(lens == "flow")
+	comfort_btn.set_pressed_no_signal(lens == "comfort")
+	legend.visible = lens != ""
+	hint.visible = lens == ""
+	legend.text = COMFORT_LEGEND if lens == "comfort" else FLOW_LEGEND if lens == "flow" else ""
+	grid.lens = lens
+
 func _tools() -> void:
 	UI.clear(left)
 	var s: Dictionary = G.state
@@ -202,6 +239,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _after_change() -> void:
 	before = history[history.size() - 1].before if history.size() else null
+	issues_stale = issues.size() > 0
+	grid.focus = -1
 	_tools()
 	_refresh()
 	changed.emit()
@@ -218,9 +257,14 @@ func _refresh() -> void:
 	var dn := d()
 	grid.stop_trial()
 	grid.rooms = dn.rooms
-	issues = []
 	var comfort := Core.roomComfort(dn)
 	grid.comfort = comfort
+	var area := Core.roomArea(dn)
+	grid.links = Sim.teamLinks({"rooms": dn.rooms, "cols": area.cols, "rows": area.rows})
+	grid.posts = Core.postMonsters(dn)
+	grid.flow = {}
+	grid.issues = issues
+	grid.issues_stale = issues_stale
 	grid.queue_redraw()
 	forecast = {"comfort": comfort}
 	title.text = "%sの中を作る（%s・%s）" % [dn.name, Core.dungeonKinds[dn.kind].name, Core.dungeonSizes[Core.js_str(dn.size)].name]
@@ -228,10 +272,14 @@ func _refresh() -> void:
 	var stats := Core.roomStats(dn)
 	trial_btn.disabled = not stats.ok
 	if not stats.ok:
-		info.text = "[color=#f3dca0][b]まだ営業できません[/b][/color]\n%s" % stats.problem
+		base_text = "[color=#f3dca0][b]まだ営業できません[/b][/color]\n%s\n" % stats.problem
+		info.text = base_text + _issues_text()
 		return
 	var f := G.forecastBattle(dn)
 	forecast.result = f.sim
+	if lens == "flow" and f.sim.adventurers.size():
+		grid.flow = Sim.flow(f.sim)
+		grid.flow_n = f.sim.adventurers.size()
 	var m: Dictionary = Sim.mood(f.sim.counts)
 	var rating := Core.roomRating(dn)
 	var danger := Core.roomDanger(dn)
@@ -248,9 +296,30 @@ func _refresh() -> void:
 	for tip in rating.tips.slice(0, 3):
 		text += "・%s\n" % UI.esc(tip)
 	text += "[color=#f3dca0][b]むずかしさ[/b][/color]　%s点（%s）\n" % [Core.js_str(danger.score), danger.label]
-	if issues.size():
-		text += "\n[color=#f3dca0][b]見つかった課題[/b][/color]\n"
-	info.text = text
+	base_text = text
+	info.text = base_text + _issues_text()
+
+# ためしに営業で見つかった課題。押すとそのマスに印をつけ、直すのに向いたパーツを持つ
+func _issues_text() -> String:
+	if issues.is_empty():
+		return ""
+	var text := "\n[color=#f3dca0][b]ためしに営業で見つかった課題[/b][/color]%s\n" % ("（前の結果。もう一度ためそう）" if issues_stale else "（押すとその場所へ）")
+	for i in issues.size():
+		var info2 := _issue_info(issues[i])
+		text += "[url=%d][color=#%s]%d.[/color] %s[/url]\n[color=#c8b8a0]　%s[/color]\n" % [i, GridView.ISSUE_COLORS.get(issues[i].kind, Color.WHITE).to_html(false), i + 1, UI.esc(info2.title), UI.esc(info2.hint)]
+	return text
+
+func _issue_clicked(meta) -> void:
+	var k := int(str(meta))
+	if k < 0 or k >= issues.size():
+		return
+	var it: Dictionary = issues[k]
+	grid.focus = int(it.cell)
+	var info2 := _issue_info(it)
+	if info2.tool != null:
+		_pick(info2.tool)
+	hint.text = info2.hint
+	grid.queue_redraw()
 
 static func _cmp(name: String, diff, up_good: bool) -> String:
 	if diff == 0:
@@ -270,23 +339,59 @@ func _trial() -> void:
 		list.append({"type": w.type, "hpMax": 100.0, "outcome": w.outcome, "steps": steps, "back": w.back})
 	grid.start_trial(list)
 	issues = Sim.issues(forecast.result, d().rooms)
-	var text := info.text + "\n[color=#f3dca0][b]ためしに営業で見つかった課題[/b][/color]\n"
-	if issues.is_empty():
-		text += "大きな課題はありません。\n"
-	for i in issues.size():
-		var it: Dictionary = issues[i]
-		text += "%d. （%d, %d）%s\n" % [i + 1, int(it.cell) % Core.GRID_W, int(it.cell) / Core.GRID_W, _issue_text(it)]
-	info.text = text
+	issues_stale = false
+	grid.issues = issues
+	grid.issues_stale = false
+	grid.focus = -1
+	info.text = base_text + (_issues_text() if issues.size() else "\n[color=#f3dca0][b]ためしに営業で見つかった課題[/b][/color]\n大きな課題はありません。\n")
 	hint.text = "方眼紙を押すと終わります"
 	G.state.tutorial.rooms = true
 
-static func _issue_text(it: Dictionary) -> String:
+# rooms-view.js の issueText：まだ使えないパーツはすすめない（使えるものの中から、いちばん向いたものを持つ）
+func _open(id) -> bool:
+	return id == null or id == "" or Core.partUnlocked(G.state, id)
+
+func _pick_opt(options: Array) -> Array:
+	for o in options:
+		if _open(o[0]):
+			return o
+	return [null, ""]
+
+func _issue_info(it: Dictionary) -> Dictionary:
+	var n := Core.js_str(it.count)
+	var of := "%s人中%s人" % [Core.js_str(it.get("visitors", 0)), n]
+	var by_d = it.get("by")
+	var top := ""
+	if by_d is Dictionary:
+		var best := -1
+		for k in by_d:
+			if by_d[k] > best:
+				best = by_d[k]
+				top = k
+	elif by_d is String:
+		top = by_d
+	var by := "ボス" if top == "boss" else "ワナ" if top == "trap" or top == "pit" else "魔物"
+	var dark: bool = not Core.roomComfort(d()).lit[int(it.cell)]
 	match it.kind:
-		"defeated": return "ここで%s人倒れた。魔物を減らすか、手前に回復の泉を" % Core.js_str(it.count)
-		"stressed": return "ここでストレスがたまって%s人帰った。道を広げるか明るく" % Core.js_str(it.count)
-		"bored": return "ここでものたりなくて%s人帰った。宝や見どころを" % Core.js_str(it.count)
-		"deadEnd": return "行き止まりでがっかり（%s人）" % Core.js_str(it.count)
-		"trap": return "ワナで%s人がけがをした" % Core.js_str(it.count)
-		"bossDown": return "ここでボスがたおされた。ボスの前を守ろう"
-		"unseen": return "だれも来なかった場所（%s マス）" % Core.js_str(it.count)
-	return "%s（%s人）" % [str(it.kind), Core.js_str(it.count)]
+		"defeated":
+			if by == "ワナ":
+				return {"title": "%sが、ここで倒れた（ワナ）" % of, "hint": "倒しすぎ。ワナをへらすか、奥に移そう。", "tool": null}
+			var p := _pick_opt([["spring", "倒しすぎ。手前に回復の泉や休けい所を置くか、魔物をへらそう。"], [null, "倒しすぎ。魔物の数をへらすか、ボスを奥に置こう。"]])
+			return {"title": "%sが、ここで倒れた（%s）" % [of, by], "hint": p[1], "tool": p[0]}
+		"stressed":
+			var opts := [["torch", "ここは暗くてこわいみたい。たいまつで明るくしよう。"]] if dark else []
+			opts += [["bench", "細い道を2マス幅にするか、休けい所やかざりを近くに置こう。"], ["torch", "細い道を2マス幅にするか、たいまつで明るくしよう。"], ["path", "細い道がつづいて つかれたみたい。床を2マス幅に広げて、部屋を作ろう。"]]
+			var p := _pick_opt(opts)
+			return {"title": "%sが、ここでストレスで帰った" % of, "hint": p[1], "tool": p[0]}
+		"bored":
+			return {"title": "%sが、ここで「ものたりない」と帰った" % of, "hint": "この先に見どころを。宝箱・魔物の巣・新しい部屋を足そう。" if _open("lair") else "この先に見どころを。宝箱や新しい部屋を足そう。", "tool": "treasure"}
+		"deadEnd":
+			var p := _pick_opt([["sign", "道しるべを置くか、ぐるっと回れる道につなげよう。"], ["path", "行き止まりの先を、ほかの道とつなげて ぐるっと回れるようにしよう。"]])
+			return {"title": "%sが、行き止まりでがっかり" % of, "hint": p[1], "tool": p[0]}
+		"trap":
+			return {"title": "%sが、ワナにかかった" % of, "hint": "ワナはドキドキするけど、多いとストレス。ちょうどよい数に。", "tool": null}
+		"bossDown":
+			var p := _pick_opt([["guard", "ボスの近くに魔物の巣や見張りを置くと、ボス戦に助けに来ます。"], ["boss", "ボスを入口から遠い奥に置こう。魔物の数をふやすのも手です。"]])
+			return {"title": "ボスがたおされた（%s人に負けた）" % n, "hint": p[1], "tool": p[0]}
+	var p := _pick_opt([["sign", "入口から遠いか、行き止まりの先。道しるべや宝箱でさそおう。"], ["treasure", "入口から遠いか、行き止まりの先。宝箱を置いて さそおう。"]])
+	return {"title": "%sマスに、だれも来なかった" % n, "hint": p[1], "tool": p[0]}

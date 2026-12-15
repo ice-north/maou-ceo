@@ -886,6 +886,10 @@ static func valid_walk(list) -> bool:
 				return false
 	return true
 
+# 魔物のチーム：近く（ALLY_RANGE 歩以内）で助け合う巣・見張り（とボス）の組 [[a, b], …]
+static func teamLinks(input: Dictionary) -> Array:
+	return Grid.new(input).links
+
 # 人の流れ：マスごとに通った人数と、引き返した・倒れたマス
 static func flow(result: Dictionary) -> Dictionary:
 	var passed := []

@@ -80,6 +80,16 @@ func _init() -> void:
 	await shot("07_rooms_simple")
 	game.overlay._trial()
 	await shot("08_rooms_trial", 60)
+	# 色分け：課題の札・いごこち・人の流れ
+	game.overlay.grid.stop_trial()
+	if game.overlay.issues.size():
+		game.overlay._issue_clicked(0)
+	await shot("08b_rooms_issues")
+	game.overlay._toggle_lens("comfort")
+	await shot("08c_rooms_comfort")
+	game.overlay._toggle_lens("flow")
+	await shot("08d_rooms_flow")
+	game.overlay._toggle_lens("flow")
 	game.overlay.closed.emit()
 	G.state.selected = {"type": "dungeon", "id": d.id}
 	game.refresh()
