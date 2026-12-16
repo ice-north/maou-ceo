@@ -36,7 +36,11 @@ var commands := {}
 var drawer: Panel = null
 var drawer_name := ""
 var detail: Panel = null
+var detail_scroll: ScrollContainer = null
+var detail_key := ""
 var modal: Control = null
+var modal_scroll: ScrollContainer = null
+var modal_key := ""
 var menu: Panel = null
 var toast: Label
 var toast_time := 0.0
@@ -219,9 +223,6 @@ func _goals() -> void:
 		x += UI.theme().default_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 30
 
 # ===== 次にやること（management.js の nextCompanyTask） =====
-func deptOpen(dept: String) -> bool:
-	return G.state.talksSeen.has(Core.DEPTS[dept].talk)
-
 func nextCompanyTask() -> Dictionary:
 	var s: Dictionary = G.state
 	if Core.truthy(s.outcome):
@@ -288,7 +289,7 @@ func nextCompanyTask() -> Dictionary:
 	if next_rank != null and s.lord.rank < goal_rank and s.lord.power < next_rank.power and s.soulLots.any(func(l): return l.count > 0) and G.marketReady() and s.maka >= 20:
 		return {"text": "魂を取り込んで魔力を%sにすると「%s」に近づくよ" % [Core.js_str(next_rank.power), next_rank.name], "label": "魂を取り込む", "action": "market"}
 	for d in s.dungeons:
-		if d.awareness < 40 and d.get("rumorMonth") != s.turn and s.maka >= Core.rumor.cost + 10 and deptOpen("pr"):
+		if d.awareness < 40 and d.get("rumorMonth") != s.turn and s.maka >= Core.rumor.cost + 10 and G.deptOpen("pr"):
 			return {"text": "%sはまだ知られていないよ。宣伝部で噂を流して客を呼ぼう" % d.name, "label": "宣伝部へ", "action": "pr"}
 		if d.awareness < 40 and d.get("rumorMonth") != s.turn and s.maka >= Core.rumor.cost + 10:
 			break
@@ -514,13 +515,13 @@ func _build_drawer() -> void:
 			for size in [1, 2, 3]:
 				var info: Dictionary = Core.dungeonSizes[str(size)]
 				var note := ("2つ目から" if first else "研究で解放") if size > max_scale else "素材 %s" % _cost_range(size, s.build.kind)
-				var b := UI.button(drawer, "%s %s×%s\n%s" % [info.name, Core.js_str(info.cells), Core.js_str(info.cells), note], Rect2(16 + (size - 1) * 130, y, 122, 56), _set_size.bind(size), 13)
+				var b := UI.button(drawer, "%s %s×%s\n%s" % [info.name, Core.js_str(info.cells), Core.js_str(info.cells), note], Rect2(16 + (size - 1) * 130, y, 122, 56), _pick_size.bind(size), 13)
 				b.toggle_mode = true
 				b.button_pressed = s.build.size == size
 				b.disabled = size > max_scale
 			y += 68
 		UI.label(drawer, "3 地図で場所をえらぶ（建てたあと：中を作る → 魔物と宝 → 公開）", Vector2(16, y), 14, UI.GOLD, 388)
-		y += 44
+		y += 50
 	var sample := Core.js_str(G.buildCostAt(G.WORLD_W / 2.0, G.WORLD_H / 2.0)) if s.build.type == "mine" else _cost_range(1 if s.build.kind == "ruin" else s.build.size, s.build.kind)
 	var hint := ("地図の廃墟（灰色の建物）をえらぼう。" if s.build.kind == "ruin" and s.build.type == "dungeon" else "地図で場所をえらぼう。海には作れません。") if s.build.armed else "必要な素材の目安：%s。場所によって変わります。" % sample
 	UI.label(drawer, hint, Vector2(16, y), 14, UI.MUTED, 388)
@@ -563,7 +564,7 @@ func _research_drawer() -> void:
 		["level", "Lv研究", "完了" if s.research.monsterLevel >= G.MAX_MONSTER_LEVEL else "素材%d（いまLv%s）" % [G.monsterLevelResearchCost(), Core.js_str(s.research.monsterLevel)], s.research.monsterLevel >= G.MAX_MONSTER_LEVEL or s.material < G.monsterLevelResearchCost()],
 		["demon", "建設の研究", "完了" if G.demonSkillLevel() >= Core.MAX_SIZE - 1 else "魔貨%d" % G.demonTrainingCost(), G.demonSkillLevel() >= Core.MAX_SIZE - 1 or s.maka < G.demonTrainingCost()],
 	]
-	if Core.DEPT_IDS.any(deptOpen):
+	if G.deptOpenAny():
 		var done: bool = s.research.dept >= Core.DEPT_RESEARCH_MAX
 		rows.append(["dept", "部署の研修", "完了" if done else "魔貨%s" % Core.js_str(Core.deptResearchCost(s)), done or s.maka < Core.deptResearchCost(s)])
 	for i in rows.size():
@@ -571,7 +572,7 @@ func _research_drawer() -> void:
 		var b := UI.button(drawer, "%s　%s" % [r[1], r[2]], Rect2(16, 56 + i * 56, 388, 46), _research.bind(r[0]), 15)
 		b.disabled = locked or r[3]
 	var info := "魔物 %s/%d ・ 建てられる大きさ %sまで" % [Core.js_str(s.research.monsterTypes), G.MONSTERS.size(), Core.dungeonSizes[str(G.maxDungeonScale())].name]
-	if Core.DEPT_IDS.any(deptOpen):
+	if G.deptOpenAny():
 		info += "\n部署の研修 %s/%s（どの部の担当も Lv＋%s の働き）" % [Core.js_str(s.research.dept), Core.js_str(Core.DEPT_RESEARCH_MAX), Core.js_str(s.research.dept)]
 	UI.label(drawer, info, Vector2(16, 56 + rows.size() * 56), 14, UI.MUTED, 388)
 	if locked:
@@ -591,9 +592,14 @@ func _log_drawer() -> void:
 
 # ===== 右の詳細 =====
 func _detail() -> void:
+	var keep := 0
 	if detail != null:
+		if detail_key == _selected_key() and detail_scroll != null:
+			keep = detail_scroll.scroll_vertical
 		detail.queue_free()
 		detail = null
+	detail_scroll = null
+	detail_key = _selected_key()
 	var sel = G.state.get("selected")
 	if not (sel is Dictionary):
 		return
@@ -619,6 +625,8 @@ func _detail() -> void:
 	scroll.size = Vector2(446, 396)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	detail.add_child(scroll)
+	detail_scroll = scroll
+	scroll.set_deferred("scroll_vertical", keep)
 	var box := VBoxContainer.new()
 	box.custom_minimum_size = Vector2(428, 0)
 	box.add_theme_constant_override("separation", 8)
@@ -627,6 +635,11 @@ func _detail() -> void:
 		"dungeon": _dungeon_detail(box, item)
 		"mine": _text(box, "月産の素材 [b]%s[/b]\n地形 %s\nこれまでに掘った素材 %s\n\n毎月、素材を生産します。ダンジョンの拡張と宝の設置の土台です。" % [Core.js_str(item.yield), G.TERRAIN[item.terrain].name, Core.js_str(item.total)])
 		"city": _text(box, "人口圧 [b]%s[/b]\n規模 %s\n警戒 %s\n\n街の近くは来訪者が多い反面、ダンジョンが駆逐されやすくなります。" % [Core.js_str(G.populationAt(item.x, item.y)), Core.js_str(item.size), "高" if Core.truthy(item.get("capital")) else "中"])
+
+# えらんでいる施設（描き直しても同じ施設なら、詳細のスクロールの位置を保つ）
+func _selected_key() -> String:
+	var sel = G.state.get("selected")
+	return "%s:%s" % [sel.type, sel.id] if sel is Dictionary else ""
 
 func _text(box: Control, bb: String, size := 15) -> RichTextLabel:
 	var t := RichTextLabel.new()
@@ -754,9 +767,9 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 	_text(box, "%s Lv%s %s" % [boss.name, Core.js_str(boss.level), "負傷・あと%sか月" % Core.js_str(boss.injury) if boss.injury else "勤務中"] if Core.truthy(d.bossId) else "ボスがいません", 14)
 	var lrow := _row(box)
 	_btn(lrow, "社員名簿（任命）", func(): open_view("admin", "people"), 170)
-	if deptOpen("craft"):
+	if G.deptOpen("craft"):
 		_btn(lrow, "製作部で宝を作る", func(): open_view("workshop", d.id), 170)
-	if deptOpen("pr"):
+	if G.deptOpen("pr"):
 		_btn(lrow, "宣伝部へ（噂）", func(): open_view("depts", "pr"), 150)
 	var prow := _row(box)
 	for opt in [["safe", "早めに逃げる"], ["hold", "最後まで戦う"]]:
@@ -806,17 +819,25 @@ func _close_modal() -> void:
 	G.state.resourcesOpen = false
 	G.state.marketOpen = false
 	G.state.reportOpen = false
+	G.state.eventOpen = false
 	refresh(false)
 
 func _modal() -> void:
-	if modal != null:
-		modal.queue_free()
-		modal = null
 	var s: Dictionary = G.state
 	var event = G.pendingStoryEvent() if s.get("eventOpen", false) else null
 	var market_open: bool = s.get("marketOpen", false)
 	var resources_open: bool = s.get("resourcesOpen", false)
-	if event == null and not market_open and not s.get("reportOpen", false) and not resources_open:
+	var key := "event" if event != null else "resources" if resources_open else "market" if market_open else "report" if s.get("reportOpen", false) else ""
+	# 同じ小窓を描き直すときは、スクロールの位置を保つ
+	var keep := 0
+	if modal != null:
+		if key == modal_key and modal_scroll != null:
+			keep = modal_scroll.scroll_vertical
+		modal.queue_free()
+		modal = null
+	modal_scroll = null
+	modal_key = key
+	if key == "":
 		return
 	modal = ColorRect.new()
 	modal.color = Color(0, 0, 0, 0.55)
@@ -833,13 +854,15 @@ func _modal() -> void:
 	else:
 		title = "%sか月目のけっか" % Core.js_str(s.turn - 1)
 	UI.label(p, title, Vector2(20, 14), 22, UI.GOLD)
-	if event == null and s.settlement == null:
+	if s.settlement == null:
 		UI.button(p, "とじる", Rect2(744, 12, 82, 34), _close_modal, 18)
 	var scroll := ScrollContainer.new()
 	scroll.position = Vector2(16, 56)
 	scroll.size = Vector2(808, 568)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	p.add_child(scroll)
+	modal_scroll = scroll
+	scroll.set_deferred("scroll_vertical", keep)
 	var box := VBoxContainer.new()
 	box.custom_minimum_size = Vector2(784, 0)
 	box.add_theme_constant_override("separation", 10)
@@ -847,7 +870,8 @@ func _modal() -> void:
 	if event != null:
 		_text(box, UI.esc(event.text), 17)
 		for i in event.choices.size():
-			_btn(box, event.choices[i], func(): G.resolveStoryEvent(i); G.advanceMonth(); refresh(), 0, 48)
+			# えらんでも月は進めない（JS と同じ。もう一度「１か月進める」を押す）。えらべなかったときは小窓を残す
+			_btn(box, event.choices[i], func(): G.resolveStoryEvent(i); refresh(), 0, 48)
 	elif resources_open:
 		_resources(box)
 	elif market_open:
@@ -1014,12 +1038,12 @@ func open_view(kind: String, page = null) -> void:
 			if not DeptsView.any_open():
 				return
 			v = DeptsView.new()
-			if page == "pr" and deptOpen("pr"):
+			if page == "pr" and G.deptOpen("pr"):
 				v.page = "pr"
 			v.open_workshop.connect(func(): open_view("workshop"))
 			v.open_admin.connect(func(p): open_view("admin", p))
 		"workshop":
-			if not deptOpen("craft"):
+			if not G.deptOpen("craft"):
 				return
 			v = WorkshopView.new()
 			v.setup(page if page != null else (G.state.selected.id if G.state.get("selected") is Dictionary and G.state.selected.type == "dungeon" else null))

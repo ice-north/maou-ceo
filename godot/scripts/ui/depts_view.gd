@@ -19,11 +19,8 @@ var sel := ""         # えらんでいる部（"general" か 部のid）
 var pick := ""        # 担当をえらんでいる部（"" でなし）
 var page := ""        # 開いている部のページ（"pr"）
 
-static func dept_open(k: String) -> bool:
-	return G.state.talksSeen.has(Core.DEPTS[k].talk)
-
 static func any_open() -> bool:
-	return Core.DEPT_IDS.any(dept_open) or Core.generalOpen(G.state)
+	return G.deptOpenAny() or Core.generalOpen(G.state)
 
 func before_build() -> void:
 	tabs = []
@@ -47,10 +44,10 @@ func build(box: VBoxContainer) -> void:
 func _overview(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
 	var ids: Array = (["general"] if Core.generalOpen(s) else []) + Core.DEPT_IDS
-	if not ids.has(sel) or (sel != "general" and not dept_open(sel)):
+	if not ids.has(sel) or (sel != "general" and not G.deptOpen(sel)):
 		sel = ""
 		for k in ids:
-			if k == "general" or dept_open(k):
+			if k == "general" or G.deptOpen(k):
 				sel = k
 				break
 		if sel == "":
@@ -63,7 +60,7 @@ func _overview(box: VBoxContainer) -> void:
 		if k == "general":
 			label = "総務部\n%d/%d人" % [Core.generalMembers(s).size(), Core.GENERAL_SEATS]
 		else:
-			open = dept_open(k)
+			open = G.deptOpen(k)
 			var head = Core.deptHead(s, k)
 			label = "%s\n%s" % [Core.DEPTS[k].name, "まだない" if not open else head.name if head != null else "担当なし"]
 		var b := choice(nav, label, sel == k, func(): sel = k; rebuild(), 220, 62, 15)
@@ -191,7 +188,7 @@ static func raid_chance(d: Dictionary) -> float:
 
 func _dept_card(box: VBoxContainer, k: String) -> void:
 	heading(box, Core.DEPTS[k].name, 20)
-	if not dept_open(k):
+	if not G.deptOpen(k):
 		hint(box, "まだ ありません。会社が育つと、ミルカが作ってくれます。")
 		return
 	text(box, DEPT_LEADS[k], 15, 860)

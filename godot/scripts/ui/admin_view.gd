@@ -31,9 +31,6 @@ func build(box: VBoxContainer) -> void:
 		"goals": _goals(box)
 		"saves": _saves(box)
 
-static func dept_open(k: String) -> bool:
-	return G.state.talksSeen.has(Core.DEPTS[k].talk)
-
 # 顔写真：種族の絵（art/face_<種族>.png）。なければ種族の頭文字
 func photo(parent: Control, p: Dictionary, s := 96) -> void:
 	var holder := Panel.new()
@@ -133,7 +130,7 @@ func _destinations() -> Array:
 	var s: Dictionary = G.state
 	var out := [["wait", "待機"]]
 	for k in Core.DEPT_IDS:
-		if dept_open(k):
+		if G.deptOpen(k):
 			out.append([k, "%s担当" % Core.DEPTS[k].name])
 	if Core.generalOpen(s):
 		out.append(["general", "総務部"])
@@ -161,7 +158,7 @@ func _person_row(box: VBoxContainer, p: Dictionary) -> void:
 	stats_line(info, p)
 	var lic := license_names(p)
 	small(info, "好きな仕事：%s%s" % [Core.likeName(p.likes), "　資格：%s" % (lic if lic != "" else "まだない") if Core.licenseReady(s) or lic != "" else ""], 13, UI.MUTED)
-	var skills: Array = Core.DEPT_IDS.filter(dept_open).map(func(k): return "%s「%s」" % [Core.DEPTS[k].name, Core.deptSkill(k, p.race).name])
+	var skills: Array = Core.DEPT_IDS.filter(G.deptOpen).map(func(k): return "%s「%s」" % [Core.DEPTS[k].name, Core.deptSkill(k, p.race).name])
 	small(info, "部の得意：%s" % ("・".join(skills) if skills.size() else "部ができると、ここに出ます"), 13, UI.MUTED)
 	var cur := _current_dest(p)
 	var pick: String = assign_pick.get(p.id, cur)
