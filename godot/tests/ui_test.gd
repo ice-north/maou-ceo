@@ -32,6 +32,159 @@ func close_talks(game) -> void:
 		game.talk_view.closed.emit()
 		await process_frame
 
+# ゲームパッドのボタンを押して、はなす（pad.gd にじかにわたす）
+# タイトルの「はじめる」はコウモリの大群が画面をうめてからセーブえらびへ進むので、出てくるまで待つ
+func wait_button(app, text: String, frames := 600) -> void:
+	for n in frames:
+		if find_button(app.screen, text) != null:
+			return
+		await process_frame
+
+func joy(app, button: int) -> void:
+	for pressed in [true, false]:
+		var ev := InputEventJoypadButton.new()
+		ev.button_index = button as JoyButton
+		ev.pressed = pressed
+		app.pad._input(ev)
+	await process_frame
+	await process_frame
+
+# 中を作る画面が出ているあいだは、矢印キーを方眼紙のカーソルにまかせる
+func pad_key_checks(app) -> void:
+	app.show_tester()
+	await process_frame
+	await process_frame
+	check(not app.pad._keys_owned(), "パッド：テスターの一覧ではキーをパッドが受け持つ")
+	app.screen._open_rooms()
+	await process_frame
+	await process_frame
+	check(app.pad._keys_owned(), "パッド：中を作る画面ではキーを画面にまかせる")
+	var r = app.screen.overlay
+	var before: int = r.grid.cursor
+	for pressed in [true, false]:
+		var k := InputEventKey.new()
+		k.keycode = KEY_RIGHT
+		k.pressed = pressed
+		Input.parse_input_event(k)
+		await process_frame
+	await process_frame
+	check(r.grid.cursor != before and r.grid.cursor >= 0, "パッド：矢印キーで方眼紙のカーソルが動く（%d→%d）" % [before, r.grid.cursor])
+
+func stick(app, axis: int, value: float) -> void:
+	var ev := InputEventJoypadMotion.new()
+	ev.axis = axis as JoyAxis
+	ev.axis_value = value
+	app.pad._input(ev)
+
+func pad_text(app) -> String:
+	var n = app.pad.selected
+	return str(n.text) if n != null and is_instance_valid(n) and "text" in n else ""
+
+# ゲームパッドだけで：タイトル → セーブえらび → 会話 → 経営の画面 → 小窓 → 中を作る
+func pad_checks(app) -> void:
+	var pad = app.pad
+	app.show_title()
+	await process_frame
+	await joy(app, JOY_BUTTON_A)
+	check(pad.mode == pad.Mode.FOCUS and pad_text(app) == "はじめる", "パッド：最初のひと押しで「はじめる」をえらぶ（%s）" % pad_text(app))
+	await joy(app, JOY_BUTTON_A)
+	await wait_button(app, "もどる")
+	await process_frame
+	await process_frame
+	check(find_button(app.screen, "セーブ") == null and find_button(app.screen, "もどる") != null, "パッド：A でセーブえらびへ")
+	check(pad_text(app) in ["つづける", "新しく始める"], "パッド：セーブえらびで枠のボタンをえらんでいる（%s）" % pad_text(app))
+	var first = pad.selected
+	await joy(app, JOY_BUTTON_DPAD_DOWN)
+	check(pad.selected != first and pad_text(app) in ["つづける", "新しく始める"], "パッド：下で次の枠へ")
+	await joy(app, JOY_BUTTON_B)
+	check(find_button(app.screen, "はじめる") != null, "パッド：B でタイトルにもどる")
+	await joy(app, JOY_BUTTON_A)
+	await wait_button(app, "もどる")
+	await process_frame
+	await process_frame
+	await joy(app, JOY_BUTTON_DPAD_DOWN)
+	await joy(app, JOY_BUTTON_DPAD_DOWN)
+	await joy(app, JOY_BUTTON_A)
+	var game = app.screen
+	check(game.has_method("refresh") and G.state.turn == 1, "パッド：3つ目の枠で新しいゲームが始まる")
+	if not game.has_method("refresh"):
+		return
+	# はじまりの物語：A で進む
+	check(game.talk_view != null and game.talk_view.scene, "パッド：はじまりの物語が出る")
+	if game.talk_view != null:
+		var at: int = game.talk_view.index
+		await joy(app, JOY_BUTTON_A)
+		await joy(app, JOY_BUTTON_A)
+		check(game.talk_view != null and game.talk_view.index > at, "パッド：A で会話が進む")
+		for n in 400:
+			if game.talk_view == null or not game.talk_view.scene:
+				break
+			await joy(app, JOY_BUTTON_A)
+		check(G.state.introSeen, "パッド：A だけで はじまりの物語を読み終えられる")
+	await close_talks(game)
+	await process_frame
+	await process_frame
+	check(pad.selected == game.guide_btn, "パッド：経営の画面では「つぎにやること」のボタンをえらぶ（%s）" % pad_text(app))
+	# 押せる物は、どれも手前にあって かくれていない
+	var names: Array = pad.targets().map(func(t): return str(t.n.get("text")))
+	check(names.has("☰") and names.has("１か月進める") and names.has("建設"), "パッド：上の帯と下のコマンドにとどく")
+	# 小窓：開くと小窓の中だけをえらべる。B でとじる
+	game.open_view("score")
+	await process_frame
+	await process_frame
+	check(game.view != null and game.view.is_ancestor_of(pad.selected), "パッド：小窓を開くと、小窓の中をえらぶ")
+	names = pad.targets().map(func(t): return str(t.n.get("text")))
+	check(not names.has("１か月進める") and names.has("とじる"), "パッド：小窓のうしろのボタンは えらべない")
+	await joy(app, JOY_BUTTON_B)
+	check(game.view == null, "パッド：B で小窓がとじる")
+	check(pad.selected == game.guide_btn, "パッド：小窓をとじたら「つぎにやること」にもどる（うしろの「１か月進める」をえらばない。%s）" % pad_text(app))
+	# ☰メニュー：＋で開き、B でとじる
+	await joy(app, JOY_BUTTON_START)
+	check(game.menu != null, "パッド：＋でメニューが開く")
+	await joy(app, JOY_BUTTON_B)
+	check(game.menu == null, "パッド：B でメニューがとじる")
+	# 建設の小窓：A で開き、B でとじる
+	await joy(app, JOY_BUTTON_A)
+	check(game.drawer != null, "パッド：「つぎにやること」を A で押すと建設の小窓が開く（えらんでいる：%s・会話 %s）" % [pad_text(app), game.talk_id])
+	await joy(app, JOY_BUTTON_B)
+	check(game.drawer == null, "パッド：B で建設の小窓がとじる")
+	# 左スティック：カーソルが出て動く。地図の上で A を押すと、地図を押したことになる
+	stick(app, JOY_AXIS_LEFT_X, 1.0)
+	for n in 12:
+		await process_frame
+	stick(app, JOY_AXIS_LEFT_X, 0.0)
+	check(pad.mode == pad.Mode.POINTER and pad.pointer.x > game.guide_btn.get_global_rect().get_center().x, "パッド：左スティックでカーソルが動く")
+	await joy(app, JOY_BUTTON_DPAD_UP)
+	check(pad.mode == pad.Mode.FOCUS and pad.selected != null, "パッド：十字キーで えらぶ形にもどる")
+
+	# 中を作る：カーソルで方眼紙を掘れる。Y で元にもどす、B でとじる
+	app.show_title()
+	app._on_slot(1)
+	game = app.screen
+	await close_talks(game)
+	var d: Dictionary = G.state.dungeons[0]
+	# 前のたしかめで月末の確認中のままなら、ここだけ外す（中を変えられるように。このあと何も確かめない）
+	G.state.settlement = null
+	G.state.outcome = null
+	G.coreOp("resetRooms", [d.id])
+	game.open_rooms(d)
+	await process_frame
+	await process_frame
+	var ed = game.overlay
+	var grid: Control = ed.grid
+	var area := Core.roomArea(d)
+	var spot := grid.get_global_rect().position + Vector2(grid.CELL * 3.5, grid.CELL * (area.rows - 0.5))
+	ed._pick("entrance")
+	pad._set_mode(pad.Mode.POINTER)
+	pad.pointer = spot
+	var before: Array = d.rooms.duplicate()
+	await joy(app, JOY_BUTTON_A)
+	check(d.rooms != before, "パッド：カーソルと A で方眼紙に置ける（%s）" % ed.hint.text)
+	await joy(app, JOY_BUTTON_Y)
+	check(d.rooms == before, "パッド：Y で元にもどす")
+	await joy(app, JOY_BUTTON_B)
+	check(game.overlay == null, "パッド：B で中を作る画面がとじる")
+
 func _init() -> void:
 	G.storage = Storage.MemoryStorage.new()
 	var app = load("res://scenes/main.tscn").instantiate()
@@ -156,6 +309,9 @@ func _init() -> void:
 			check(G.state.turn == turn + 1 or G.state.settlement != null, "もう一度「１か月進める」で月が進む")
 	else:
 		check(false, "できごとが出る月まで進められなかった")
+
+	await pad_checks(app)
+	await pad_key_checks(app)
 
 	if failures:
 		printerr("画面のたしかめ：%d件ちがいました（通った %d）" % [failures, passed])

@@ -6,15 +6,19 @@ const G = preload("res://scripts/core/game_core.gd")
 const Title = preload("res://scripts/ui/title_screen.gd")
 const Game = preload("res://scripts/ui/game_screen.gd")
 const Tester = preload("res://scripts/ui/tester_screen.gd")
+const Pad = preload("res://scripts/ui/pad.gd")
 
 # 起動の引数 --tester（godot --path godot -- --tester）か、scenes/tester.tscn で開くとテスター
 @export var tester_mode := false
 
 var screen: Control = null
+var pad: CanvasLayer = null  # ゲームパッド・キーボードの操作（pad.gd。どの画面でも同じに動く）
 
 func _ready() -> void:
 	theme = UI.theme()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	pad = Pad.new()
+	add_child(pad)
 	if tester_mode or OS.get_cmdline_user_args().has("--tester") or OS.get_cmdline_args().has("--tester"):
 		show_tester()
 	else:

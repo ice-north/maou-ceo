@@ -50,6 +50,7 @@ func d() -> Dictionary:
 	return Core.find_dungeon(G.state, dungeon_id)
 
 func _ready() -> void:
+	add_to_group("pad_own_keys")  # 矢印キーと Enter は方眼紙のカーソルに使う（pad.gd はキーボードをまかせる）
 	var bg := ColorRect.new()
 	bg.color = UI.BG
 	bg.size = size
