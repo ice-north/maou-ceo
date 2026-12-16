@@ -5,8 +5,8 @@ extends "res://scripts/ui/dialog_view.gd"
 signal open_admin(page: String)
 
 const Depts = preload("res://scripts/ui/depts_view.gd")
+const Pixel = preload("res://scripts/pixel_sprites.gd")
 const QTYS := [1, 3, 5]
-const SOUL_GLOW := {"none": Color(0, 0, 0, 0), "normal": Color("#9fb8d8"), "silver": Color("#e0e6f0"), "gold": Color("#f3c84a"), "rainbow": Color("#d78cff")}
 const FORGE_ART := {"trap": "room_trap", "pit": "room_pit", "secret": "room_secret"}
 
 var shape := "ring"
@@ -16,49 +16,15 @@ var target = null
 var qty := 1
 var pick := ""   # 担当えらび（dept_pick と同じ名前）
 
-# 宝の絵（ドット絵の代わりに、形ごとの簡単な絵）
-class TreasureIcon extends Control:
-	var shape := "ring"
-	var color := Color.WHITE
-	var glow := Color(0, 0, 0, 0)
-	func _draw() -> void:
-		var s := size.x
-		var c := Vector2(s / 2, s / 2)
-		if glow.a > 0:
-			draw_circle(c, s * 0.46, Color(glow, 0.25))
-			draw_arc(c, s * 0.46, 0, TAU, 32, Color(glow, 0.7), 2)
-		var dark := color.darkened(0.45)
-		var light := color.lightened(0.35)
-		match shape:
-			"ring":
-				draw_arc(c + Vector2(0, s * 0.06), s * 0.24, 0, TAU, 32, dark, s * 0.11)
-				draw_arc(c + Vector2(0, s * 0.06), s * 0.24, 0, TAU, 32, color, s * 0.07)
-				draw_colored_polygon(PackedVector2Array([c + Vector2(0, -s * 0.34), c + Vector2(s * 0.1, -s * 0.2), c + Vector2(0, -s * 0.1), c + Vector2(-s * 0.1, -s * 0.2)]), light)
-			"sword":
-				var a := c + Vector2(-s * 0.26, s * 0.26)
-				var b := c + Vector2(s * 0.28, -s * 0.28)
-				draw_line(a, b, dark, s * 0.13)
-				draw_line(a, b, light, s * 0.07)
-				draw_line(c + Vector2(-s * 0.3, s * 0.06), c + Vector2(-s * 0.06, s * 0.3), color, s * 0.08)
-				draw_line(c + Vector2(-s * 0.3, s * 0.3), c + Vector2(-s * 0.2, s * 0.2), dark, s * 0.1)
-			"staff":
-				draw_line(c + Vector2(-s * 0.2, s * 0.36), c + Vector2(s * 0.12, -s * 0.16), dark, s * 0.08)
-				draw_line(c + Vector2(-s * 0.2, s * 0.36), c + Vector2(s * 0.12, -s * 0.16), color, s * 0.04)
-				draw_circle(c + Vector2(s * 0.17, -s * 0.22), s * 0.13, dark)
-				draw_circle(c + Vector2(s * 0.17, -s * 0.22), s * 0.09, light)
-			"crown":
-				var pts := PackedVector2Array([c + Vector2(-s * 0.32, s * 0.2), c + Vector2(-s * 0.32, -s * 0.18), c + Vector2(-s * 0.16, s * 0.0), c + Vector2(0, -s * 0.26), c + Vector2(s * 0.16, 0), c + Vector2(s * 0.32, -s * 0.18), c + Vector2(s * 0.32, s * 0.2)])
-				draw_colored_polygon(pts, color)
-				draw_polyline(pts + PackedVector2Array([pts[0]]), dark, 2)
-				draw_rect(Rect2(c + Vector2(-s * 0.32, s * 0.12), Vector2(s * 0.64, s * 0.1)), dark)
-				draw_circle(c + Vector2(0, s * 0.05), s * 0.05, light)
-
+# 宝の絵（PixelSprites.treasure のドット絵。workshop-view.js の treasureArtHTML）
 func icon(parent: Control, shp: String, sl: String, col: String, s := 64) -> Control:
-	var t := TreasureIcon.new()
-	t.shape = shp
-	t.color = Color(Core.craftColors[col].hex)
-	t.glow = SOUL_GLOW.get(sl, Color(0, 0, 0, 0))
+	var t := TextureRect.new()
+	t.texture = Pixel.texture(Pixel.treasure(shp, Core.craftColors[col].hex, sl))
+	t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_SCALE
 	t.custom_minimum_size = Vector2(s, s)
+	t.size = Vector2(s, s)
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(t)
 	return t

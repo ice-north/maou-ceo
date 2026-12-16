@@ -5,11 +5,13 @@ const UI = preload("res://scripts/ui/ui.gd")
 const G = preload("res://scripts/core/game_core.gd")
 const Title = preload("res://scripts/ui/title_screen.gd")
 const Game = preload("res://scripts/ui/game_screen.gd")
+const Sound = preload("res://scripts/ui/sound.gd")
 
 var screen: Control = null
 
 func _ready() -> void:
 	theme = UI.theme()
+	Sound.install(get_tree(), G)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	show_title()
 
@@ -28,6 +30,8 @@ func show_title() -> void:
 
 func _on_slot(slot: int) -> void:
 	G.chooseSlot(slot)
+	Sound.playSound("bell")
+	Sound.startBgm()
 	show_game()
 
 func show_game() -> void:

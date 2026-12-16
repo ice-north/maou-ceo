@@ -1576,7 +1576,14 @@ static func deptOpenAny() -> bool:
 # CompanyCore の、お金や持ち物が動く操作（JS では management.js が booked で包んでいる）
 const CORE_BOOKED := {"hire": "hire", "train": "train", "spreadRumor": "ad", "surveyTown": "ad", "demolish": "disposal", "absorbSouls": "absorb", "fillChest": "chest", "relocate": "move", "forgePart": "research", "takeExam": "train"}
 const CORE_ROOMS := ["placeRoom", "templateRooms", "undoRooms", "resetRooms", "widenEntrance", "expand"]
+static var opHook = null   # 画面がわの耳（操作の名前・引数・答え）。効果音が使う（scripts/ui/sound.gd）。ゲームの結果は変えない
 static func coreOp(fn: String, args: Array) -> Variant:
+	var r = _coreOp(fn, args)
+	if opHook != null:
+		opHook.call(fn, args, r)
+	return r
+
+static func _coreOp(fn: String, args: Array) -> Variant:
 	var s: Script = Core
 	var call_args: Array = [state] + args
 	if CORE_BOOKED.has(fn):

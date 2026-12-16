@@ -56,6 +56,7 @@ func _show_title() -> void:
 	if logo.texture == null:
 		UI.label(layer, "魔王CEOのダンジョンカンパニー", Vector2(300, 240), 48, UI.GOLD)
 	var b := UI.button(layer, "はじめる", Rect2(540, 540, 200, 56), _show_slots, 24)
+	b.set_meta("sound", "none")   # 「はじめる」は音を鳴らさない
 	b.add_theme_stylebox_override("normal", UI.box(Color(0.1, 0.06, 0.14, 0.6), UI.LINE, 1, 4))
 	b.add_theme_stylebox_override("hover", UI.box(Color(0.25, 0.16, 0.3, 0.8), UI.GOLD, 2, 4))
 	b.grab_focus()
