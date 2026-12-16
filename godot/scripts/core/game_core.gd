@@ -563,7 +563,7 @@ static func newDungeon(fields: Dictionary) -> Dictionary:
 	var d := {
 		"garrison": {}, "bossId": null, "subBossId": null, "managerId": null,
 		"chest": Core.emptyChest(), "retreat": "safe", "integrity": 3, "operatingMonths": 0,
-		"rating": Core.REVIEW_START, "scores": [], "threat": 0, "awareness": 45, "kind": "cave", "ruinId": null, "rooms": Core.emptyRooms(), "rocks": [], "entranceWide": false, "opened": false, "lastWalk": [],
+		"rating": Core.REVIEW_START, "scores": [], "threat": 0, "awareness": 45, "kind": "cave", "ruinId": null, "rooms": Core.emptyRooms(), "rocks": [], "entranceWide": false, "trapRate": Core.emptyTrapRate(), "opened": false, "lastWalk": [],
 		"reviews": [], "story": {"visitors": 0, "souls": 0, "escaped": 0, "loot": 0, "months": 0},
 		"last": {"visitors": 0, "souls": 0, "avgLevel": 0, "revenue": 0, "cost": 0, "profit": 0, "margin": 0, "raidLoss": 0, "bossReached": 0, "bossDown": 0, "upkeep": 0, "taken": Core.emptyChest()},
 	}
@@ -802,7 +802,7 @@ static func dungeonPowers(d: Dictionary, level) -> Dictionary:
 static func simInput(d: Dictionary, visitors, level, seed) -> Dictionary:
 	var area := Core.roomArea(d)
 	var p := dungeonPowers(d, level)
-	return {"rooms": Core.roomsOf(d), "cols": area.cols, "rows": area.rows, "comfort": Core.roomComfort(d), "visitors": visitors, "level": level, "monsterPower": p.monster, "bossPower": p.boss, "chest": d.chest, "items": Core.chestItemsFor(d.chest), "forge": state.forge, "seed": seed, "dark": Core.darkDungeon(state, d), "mix": Core.monthTheme(state).get("mix")}
+	return {"rooms": Core.roomsOf(d), "cols": area.cols, "rows": area.rows, "comfort": Core.roomComfort(d), "visitors": visitors, "level": level, "monsterPower": p.monster, "bossPower": p.boss, "chest": d.chest, "items": Core.chestItemsFor(d.chest), "forge": state.forge, "trapRate": {"trap": Core.trapChance(d, "trap"), "pit": Core.trapChance(d, "pit")}, "seed": seed, "dark": Core.darkDungeon(state, d), "mix": Core.monthTheme(state).get("mix")}
 
 const FORECAST_VISITORS := 40
 static func forecastBattle(d: Dictionary) -> Dictionary:
@@ -2007,6 +2007,8 @@ static func validCompany(s) -> bool:
 		if not Core.truthy(d.get("last")) or not (d.last is Dictionary) or not _vreport(d.last, ["reason"]):
 			return false
 		# 評価は直近50人の口コミ（★1〜5）の平均
+		if not Core.validTrapRate(d.get("trapRate")):
+			return false
 		var rv = d.get("scores")
 		if not (rv is Array) or rv.size() > Core.REVIEW_MAX or not rv.all(func(v): return _vnum(v, 1, 5)) or absf(float(d.rating) - Core.reviewAverage(rv)) > 0.001:
 			return false

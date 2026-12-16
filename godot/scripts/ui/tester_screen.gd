@@ -140,7 +140,7 @@ func export_data() -> Dictionary:
 	for i in d.rooms.size():
 		if Core.truthy(d.rooms[i]):
 			rooms.append([i, d.rooms[i]])
-	return {"kind": d.kind, "size": d.size, "rooms": rooms, "rocks": d.rocks, "entranceWide": d.entranceWide, "garrison": d.garrison, "chest": d.chest, "boss": {"race": b.race, "level": b.level}, "forge": G.state.forge, "months": months}
+	return {"kind": d.kind, "size": d.size, "rooms": rooms, "rocks": d.rocks, "entranceWide": d.entranceWide, "trapRate": d.trapRate, "garrison": d.garrison, "chest": d.chest, "boss": {"race": b.race, "level": b.level}, "forge": G.state.forge, "months": months}
 
 # JSON の数は小数で来るので、整数のときだけ整数にする（ちがえば null）
 static func _int(v) -> Variant:
@@ -210,6 +210,12 @@ func import_data(data) -> bool:
 			if Core.truthy(d.rooms[p[0]]):
 				d.rooms[p[0]] = p[1]
 	d.entranceWide = Core.truthy(data.get("entranceWide"))
+	var tr = data.get("trapRate")
+	if tr is Dictionary:  # JSON の数は小数なので、整数にもどしてから たしかめる
+		var fixed := {}
+		for k in tr:
+			fixed[k] = int(tr[k]) if (tr[k] is float or tr[k] is int) else tr[k]
+		d.trapRate = fixed if Core.validTrapRate(fixed) else Core.emptyTrapRate()
 	d.garrison = garrison
 	d.chest = chest
 	var fg = data.get("forge")

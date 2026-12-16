@@ -52,6 +52,7 @@ func _run() -> void:
 	G.coreOp("templateRooms", [d.id, "loop"])
 	d.chest.sword = 3
 	G.state.forge.trap = 2
+	d.trapRate = {"trap": 3, "pit": 2}
 	t.months = 5
 	t._changed()
 	var before := JSON.stringify(t.export_data())
@@ -67,6 +68,7 @@ func _run() -> void:
 	check(t.import_data(data), "書き出した形を読める")
 	check(JSON.stringify(t.export_data()) == before, "書き出し→読みこみで同じ")
 	check(t.months == 5 and G.state.forge.trap == 2 and t.dungeon().chest.sword == 3, "月・きたえ・宝ももどる")
+	check(t.dungeon().trapRate == {"trap": 3, "pit": 2}, "ワナの作動率ももどる（%s）" % [t.dungeon().trapRate])
 	# 保存したファイルから読みなおせる
 	t.save()
 	check(JSON.stringify(t._load_saved()) == JSON.stringify(JSON.parse_string(before)), "テストのダンジョンを残せる")
@@ -112,6 +114,25 @@ func _run() -> void:
 	await shot(dir, "t4_tester_result")
 	t._open_rooms()
 	await shot(dir, "t5_tester_rooms")
+	# ワナの作動率：右の欄の文字を押すと変わり、むずかしさの点も変わる
+	var ed = t.find_children("*", "Control", true, false).filter(func(n): return n.has_method("_trap_rate_text"))
+	if ed.size():
+		var room: Dictionary = t.dungeon()
+		room.rooms[9 * Core.GRID_W + 2] = "trap"
+		ed[0]._refresh()
+		var before_danger: int = Core.roomDanger(room).score
+		check(ed[0].info.get_parsed_text().contains("ワナの作動率"), "中を作る画面に、ワナの作動率が出る")
+		ed[0]._issue_clicked("rate:trap:5")
+		check(room.trapRate.trap == 5 and ed[0].info.get_parsed_text().contains("［1/5］"), "作動率の文字を押すと変わる")
+		check(Core.roomDanger(room).score <= before_danger, "作動率を下げると、むずかしさの点がふえない")
+		await process_frame
+		var bar: VScrollBar = ed[0].info.get_v_scroll_bar()
+		bar.value = 560
+		await shot(dir, "t5b_tester_trap_rate")
+		ed[0]._issue_clicked("rate:trap:4")
+		check(room.trapRate.trap == 5, "えらべない作動率にはならない")
+	else:
+		check(false, "中を作る画面が見つからない")
 	t._close_overlay()
 	t.export_data()
 	t.share_text = JSON.stringify(t.export_data())

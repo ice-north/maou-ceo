@@ -82,6 +82,7 @@ func _init() -> void:
 	trend_checks()
 	named_checks()
 	review_checks()
+	trap_rate_checks()
 	print("シミュレーションのたしかめ：%d 通った、%d だめ" % [ok, bad])
 	quit(1 if bad > 0 else 0)
 
@@ -138,6 +139,39 @@ func trend_checks() -> void:
 	check(Core.snsPosts(boom_seed, 9) == Core.snsPosts(boom_seed, 9), "同じ月の投稿はいつも同じ")
 
 # ネームド冒険者
+# ワナの作動率：毎回（1）は今までと同じ結果。低くすると、ワナと落とし穴でけがをする人がへる
+func trap_hits(sim: Dictionary) -> int:
+	var n := 0
+	for a in sim.adventurers:
+		for st in a.steps:
+			if st.event == "trap" or st.event == "pit" or (st.event == "fall" and (st.get("opponent") == "trap" or st.get("opponent") == "pit")):
+				n += 1
+	return n
+
+func trap_rate_checks() -> void:
+	var g := Core.simpleRooms()
+	for x in [2, 3, 4]:
+		g[9 * Core.GRID_W + x] = "trap"
+	for x in [9, 10]:
+		g[9 * Core.GRID_W + x] = "pit"
+	var d := {"kind": "tower", "size": 1, "rooms": g, "entranceWide": true, "trapRate": Core.emptyTrapRate()}
+	var chest := {"coins": 20}
+	var base := {"rooms": g, "cols": 20, "rows": 20, "comfort": Core.roomComfort(d), "visitors": 80, "level": 3, "monsterPower": 0, "bossPower": 50, "chest": chest, "items": Core.chestItemsFor(chest), "forge": {}, "seed": "trap-rate", "dark": false, "mix": null}
+	var plain := Sim.run(base.duplicate(true))
+	var every := base.duplicate(true)
+	every.trapRate = {"trap": 1.0, "pit": 1.0}
+	var same := Sim.run(every)
+	check(trap_hits(plain) == trap_hits(same) and plain.counts == same.counts, "作動率が毎回なら、今までと同じ結果")
+	var rare := base.duplicate(true)
+	rare.trapRate = {"trap": 0.2, "pit": 0.2}
+	var low := Sim.run(rare)
+	check(trap_hits(plain) > 0 and trap_hits(low) < trap_hits(plain) * 0.5, "5回に1回にすると、ワナでけがをする人がへる（%d → %d）" % [trap_hits(plain), trap_hits(low)])
+	var danger_all: int = Core.roomDanger(d).score
+	d.trapRate = {"trap": 5, "pit": 5}
+	check(Core.roomDanger(d).score < danger_all, "作動率を下げると、むずかしさの点もへる")
+	check(Core.validTrapRate({"trap": 1, "pit": 5}) and not Core.validTrapRate({"trap": 4, "pit": 1}) and not Core.validTrapRate({"trap": 1}), "作動率は 毎回・1/2・1/3・1/5 だけ")
+	check(Core.trapRateText(1) == "毎回" and Core.trapRateText(5) == "5回に1回", "作動率の言い方")
+
 # 評価：直近50人の口コミ（★1〜5）の平均。倒しすぎは「こわい店」の★1、広報でへる
 func review_checks() -> void:
 	check(Core.reviewAverage([]) == Core.REVIEW_START, "口コミがなければ はじめの評価")

@@ -612,6 +612,40 @@ static func _corner(i: int, open: Callable, cols: int) -> bool:
 const DANGER_VISITORS := 0.07
 const NARROW_FULL := 0.5
 
+# ----- ワナ・落とし穴の作動率（ユーザー指示：変えられるように） -----
+# d.trapRate＝{trap: n, pit: n}。見ぬかれなかったとき「n回に1回」うごく（1＝毎回）。店ごとに中を作る画面で変える。
+# 低くすると やさしく（ケガ・倒れる人がへる）、むずかしさの点もへる
+const TRAP_RATES := [1, 2, 3, 5]
+const TRAP_RATE_PARTS := ["trap", "pit"]
+
+static func emptyTrapRate() -> Dictionary:
+	return {"trap": 1, "pit": 1}
+
+static func trapChance(d: Dictionary, part: String) -> float:
+	var tr = d.get("trapRate")
+	if not (tr is Dictionary):
+		return 1.0
+	return 1.0 / maxf(1.0, float(tr.get(part, 1)))
+
+static func trapRateText(n: int) -> String:
+	return "毎回" if n <= 1 else "%d回に1回" % n
+
+static func validTrapRate(tr) -> bool:
+	if not (tr is Dictionary) or tr.size() != TRAP_RATE_PARTS.size():
+		return false
+	for k in TRAP_RATE_PARTS:
+		if not tr.has(k) or not is_int(tr[k]) or not TRAP_RATES.has(int(tr[k])):
+			return false
+	return true
+
+# 作動率を変える（お金はかからない。月末の確認中・チャレンジのあとはできない）
+static func setTrapRate(s: Dictionary, id, part: String, n: int) -> bool:
+	var d = find_dungeon(s, id)
+	if d == null or truthy(s.get("outcome")) or s.get("settlement") != null or not TRAP_RATE_PARTS.has(part) or not TRAP_RATES.has(n):
+		return false
+	d.trapRate[part] = n
+	return true
+
 static func roomDanger(d: Dictionary) -> Dictionary:
 	var st := roomStats(d)
 	var f: Dictionary = roomComfort(d).factors
@@ -619,7 +653,7 @@ static func roomDanger(d: Dictionary) -> Dictionary:
 		{"id": "narrow", "label": "せまい道", "max": 25, "points": int(js_round(minf(1, float(st.narrow) / (st.cells - 1) / NARROW_FULL) * 25)) if st.cells > 1 else 0},
 		{"id": "blind", "label": "死角（まがり角）", "max": 20, "points": mini(20, f.corners * 2)},
 		{"id": "dark", "label": "暗さ", "max": 20, "points": int(js_round(float(st.dark) / st.cells * 20)) if st.cells else 0},
-		{"id": "traps", "label": "ワナ・落とし穴", "max": 20, "points": mini(20, (st.traps + st.pits) * 4)},
+		{"id": "traps", "label": "ワナ・落とし穴", "max": 20, "points": mini(20, int(js_round((st.traps * trapChance(d, "trap") + st.pits * trapChance(d, "pit")) * 4)))},
 		{"id": "monsters", "label": "魔物の巣・見張り", "max": 15, "points": mini(15, (st.lairs + st.guards) * 3)},
 	]
 	var score := 0

@@ -405,12 +405,31 @@ func _refresh() -> void:
 			break
 	var effect := "強い冒険者がLv+%sで来て、銀・金・虹の魂がとれやすい。こわがって来る人は×%.2f。" % [Core.js_str(danger.levelBonus), float(danger.visitorFactor)] if Core.truthy(danger.levelBonus) else ("%s点でむずかしくなり、強い冒険者（Lv+1）が来るようになる。" % Core.js_str(next_step - danger.score) if next_step != null else "")
 	text += "[color=#c8b8a0]%sやさしくするとお客さんが満足しやすく、むずかしくすると強い冒険者を狩れる。[/color]\n" % effect
+	text += _trap_rate_text(dn)
 	if ready:
 		text += _types_text(f.sim)
 	text += _comfort_text(dn, stats)
 	text += _lead_text(dn, stats)
 	base_text = text
 	info.text = _issues_text() + base_text
+
+# ワナ・落とし穴の作動率（見ぬかれなかったとき、n回に1回うごく）。知っているパーツか、置いてあるときだけ出す
+func _trap_rate_text(dn: Dictionary) -> String:
+	var st := Core.roomStats(dn)
+	var text := ""
+	for part in Core.TRAP_RATE_PARTS:
+		var placed: int = st.traps if part == "trap" else st.pits
+		if not Core.partKnown(G.state, part) and placed == 0:
+			continue
+		var now := int(dn.trapRate[part])
+		var opts: Array = []
+		for n in Core.TRAP_RATES:
+			var label := "毎回" if n == 1 else "1/%d" % n
+			opts.append("[color=#ffd98a][b]［%s］[/b][/color]" % label if n == now else "[url=rate:%s:%d][color=#b9aacd]%s[/color][/url]" % [part, n, label])
+		text += "%s（%d個）　%s\n" % [Core.roomParts[part].name, placed, "　".join(opts)]
+	if text != "":
+		text = "[color=#f3dca0][b]ワナの作動率[/b][/color]　[color=#c8b8a0]見ぬかれなかったとき、うごく割合（1/5＝5回に1回）。低いほど やさしい[/color]\n" + text
+	return text
 
 # ためしに営業で見つかった課題。押すとそのマスに印をつけ、直すのに向いたパーツを持つ
 func _issues_text() -> String:
@@ -425,6 +444,13 @@ func _issues_text() -> String:
 func _issue_clicked(meta) -> void:
 	if str(meta) == "simple":
 		_command("simple")
+		return
+	if str(meta).begins_with("rate:"):
+		var bits := str(meta).split(":")
+		if Core.setTrapRate(G.state, dungeon_id, bits[1], int(bits[2])):
+			issues_stale = issues.size() > 0
+			_refresh()
+			changed.emit()
 		return
 	var k := int(str(meta))
 	if k < 0 or k >= issues.size():

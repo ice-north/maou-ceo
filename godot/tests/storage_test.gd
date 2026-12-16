@@ -142,6 +142,19 @@ func _init() -> void:
 	check(not G.validCompany(G.state), "%d人をこえる口コミはだめ" % Core.REVIEW_MAX)
 	d.erase("scores")
 	check(not G.validCompany(G.state), "口コミの記録がないとだめ")
+	d.scores = []
+	d.rating = Core.REVIEW_START
+	check(G.validCompany(G.state), "口コミをもどすと正しい")
+	# ワナの作動率：毎回・1/2・1/3・1/5 だけ
+	check(d.trapRate == {"trap": 1, "pit": 1}, "新しいダンジョンのワナは毎回うごく")
+	d.trapRate = {"trap": 5, "pit": 2}
+	check(G.validCompany(G.state), "作動率を変えた店は正しい")
+	d.trapRate = {"trap": 4, "pit": 1}
+	check(not G.validCompany(G.state), "えらべない作動率はだめ")
+	d.trapRate = {"trap": 1}
+	check(not G.validCompany(G.state), "落とし穴の作動率がないとだめ")
+	d.erase("trapRate")
+	check(not G.validCompany(G.state), "作動率の記録がないとだめ")
 
 	if failures:
 		printerr("セーブのたしかめ：%d か所ちがいました（%d 通過）" % [failures, passed])

@@ -308,6 +308,7 @@ class Walker:
 	var shared: Dictionary
 	var like: Dictionary
 	var forge := {"trap": 0.0, "pit": 0.0, "secret": 0.0}
+	var trap_rate := {"trap": 1.0, "pit": 1.0}  # 見ぬかれなかったワナ・落とし穴がうごく確率（1＝毎回。1のときは乱数を使わない）
 	var easy: Array
 	var blind: Array
 	var lit: Array
@@ -423,6 +424,10 @@ class Walker:
 		if f is Dictionary:
 			for k in f:
 				forge[k] = float(f[k])
+		var tr = input.get("trapRate")
+		if tr is Dictionary:
+			for k in tr:
+				trap_rate[k] = clampf(float(tr[k]), 0, 1)
 		var comfort: Dictionary = input.comfort
 		easy = comfort.get("easy", [])
 		blind = comfort.get("blind", [])
@@ -577,6 +582,8 @@ class Walker:
 				if r() < (like.spotTrap + (EASY_SPOT if is_easy(cell) else 0.0)) * (1 - 0.3 * forge.pit):
 					joy += SPOT_JOY
 					step("spot:pit")
+				elif trap_rate.pit < 1 and r() >= trap_rate.pit:
+					step("walk")  # うごかなかった
 				else:
 					var damage: float = js_round(hp_max * PIT_DAMAGE * (1 + 0.35 * forge.pit) * (0.5 + r()) * 10) / 10
 					if damage >= hp:
@@ -632,6 +639,8 @@ class Walker:
 			elif first and part == "trap" and r() < (like.spotTrap + (EASY_SPOT if is_easy(cell) else 0.0)) * (1 - 0.3 * forge.trap):
 				joy += SPOT_JOY
 				step("spot:trap")
+			elif first and part == "trap" and trap_rate.trap < 1 and r() >= trap_rate.trap:
+				step("walk")  # うごかなかった
 			elif first and part == "trap":
 				var damage: float = js_round(hp_max * TRAP_DAMAGE * (1 + 0.35 * forge.trap) * (0.5 + r()) * 10) / 10
 				if damage >= hp:
@@ -738,7 +747,7 @@ class Walker:
 				return id
 		return TYPE_IDS[TYPE_IDS.size() - 1]
 
-# input: {rooms, cols, rows, comfort, visitors, level, monsterPower, bossPower, chest:{中身:数}, items, forge, seed, dark, mix}
+# input: {rooms, cols, rows, comfort, visitors, level, monsterPower, bossPower, chest:{中身:数}, items, forge, trapRate:{trap,pit}（うごく確率）, seed, dark, mix}
 static func run(input: Dictionary) -> Dictionary:
 	var map := Grid.new(input)
 	var seed_v = input.get("seed")
