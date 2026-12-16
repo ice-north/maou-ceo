@@ -1012,6 +1012,52 @@ static func unsoldSoulCash() -> float:
 static func syncSouls() -> void:
 	state.soulValue = Core.soulValue(state.soulLots)
 
+# 魔法SNS「たびログ」が見られるか（ミルカの全画面の会話 sns を見たあと）
+static func snsReady() -> bool:
+	return state.talksSeen.has("sns")
+
+# はやりの効き目を、やさしい言葉で（数字と理由）
+static func trendEffectText(t: Dictionary) -> String:
+	if t.is_empty():
+		return ""
+	var name := trendName(t)
+	if t.kind == "dungeon":
+		return "%sの店は 来る人 ×%s" % [name, Core.js_str(t.visit)]
+	var buyable := false
+	for m in MONSTERS.slice(0, marketKinds()):
+		if m.id == t.target:
+			buyable = true
+	return "%sの仕入れ値 ×%s ／ %sを置いている店は 来る人 ×%s%s" % [name, Core.js_str(t.price), name, Core.js_str(t.visit), "" if buyable else "（%sは まだ買えない。研究で種類をふやそう）" % name]
+
+# ミルカの たびログの報告（いまのはやり・宣伝部の兆し・調査部の見通し）
+static func snsReport() -> Array:
+	var k := Core.trendKnown(state)
+	var now: Dictionary = k.now
+	var out: Array = []
+	var name := trendName(now)
+	if now.is_empty():
+		out.append("いまは大きなはやりは見当たりません。" if not k.hidden else "たびログは、いつもどおりに見えます。")
+	elif now.phase == "sign":
+		out.append("宣伝部より：%sの投稿が、すこし増えています。はやりの「兆し」かもしれません。いまのうちに準備すると得をするかも。" % name)
+	elif now.phase == "rumor":
+		out.append("%sの「噂」が広がっています。このまま広がると、ブームになるかもしれません。" % name)
+	elif now.phase == "boom":
+		out.append("空前の%sブームです！　%s。" % [name, trendEffectText(now)])
+	else:
+		out.append("%sブームが終わりました。ねだんも人気も下がっています。持ちすぎに気をつけて。%s。" % [name, trendEffectText(now)])
+	if now.has("phase") and now.phase in ["sign", "rumor"]:
+		out.append("いまの効き目：%s。" % trendEffectText(now))
+	if k.intel:
+		var nx: Dictionary = k.next
+		out.append("調査部の見通し：来月は %s。" % ("大きなはやりはなさそう" if nx.is_empty() else "%sが「%s」" % [trendName(nx), nx.name]))
+	if not k.pr and not k.intel:
+		out.append("宣伝部に担当がいると小さな兆しに、調査部に担当がいると来月の見通しに気づけます。")
+	elif not k.pr:
+		out.append("宣伝部に担当がいると、小さな兆しにも気づけます。")
+	elif not k.intel:
+		out.append("調査部に担当がいると、来月の見通しもわかります。")
+	return out
+
 static func marketReady() -> bool:
 	return state.talksSeen.has("merchant")
 
@@ -1248,6 +1294,23 @@ static func openDungeon(d) -> bool:
 	addLog("%sを公開しました！ 来月から冒険者がやって来ます。" % d.name)
 	return true
 
+# はやりの名前（魔物の名前・ダンジョンの作り方の名前）と、たびログの文
+static func trendName(t: Dictionary) -> String:
+	if t.is_empty():
+		return ""
+	if t.kind == "dungeon":
+		return Core.dungeonKinds[t.target].name
+	for m in MONSTERS:
+		if m.id == t.target:
+			return m.name
+	return "魔物"
+
+static func snsText(post: Dictionary) -> String:
+	if not post.get("trend", false):
+		return post.text
+	var name := trendName({"kind": post.kind, "target": post.target})
+	return String(post.text).replace("{m}", name).replace("{k}", name)
+
 # 魔物の相場と仕入れ値
 static func marketKinds() -> int:
 	return state.research.monsterTypes if state.get("research") else 1
@@ -1325,7 +1388,7 @@ static func forecastMonth(d: Dictionary) -> Dictionary:
 	var open: bool = near != null and has_boss and not boss.injury and d.integrity > 0 and garrison > 0 and Core.chestGoods(d) > 0 and rooms.ok
 	var visitors := 0
 	if open:
-		visitors = mini(dungeonCapacity(d) * 2, int(js_round(dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor)))
+		visitors = mini(dungeonCapacity(d) * 2, int(js_round(dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.trendVisit(state, d) * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor)))
 	var level := adventurerLevel(d)
 	var p := dungeonPowers(d, level)
 	var sim := Sim.run(simInput(d, visitors, level, "preview|%s|%s" % [d.id, js_str(state.turn)]))
@@ -1356,7 +1419,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var has_boss := Core.person(state, d.bossId) != null
 	var rooms := Core.roomStats(d)
 	var open: bool = d.opened and near != null and has_boss and not injured and d.integrity > 0 and garrison > 0 and Core.chestGoods(d) > 0 and rooms.ok
-	var demand: float = dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d)
+	var demand: float = dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.trendVisit(state, d)
 	var visitors := 0
 	if open:
 		visitors = mini(dungeonCapacity(d) * 2, int(js_round(demand * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor * (0.9 + _rand(random) * 0.2))))

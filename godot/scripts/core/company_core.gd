@@ -995,12 +995,120 @@ static func monsterNewsFactor(seed, month, id, count) -> float:
 		f *= 1 + (1 if prev.up else -1) * prev.size / 2
 	return f
 
+# ----- 流行り（人間の街の はやりすたり）と魔法SNS「たびログ」 -----
+# 種と月だけで決まり、保存しない。5か月目から6か月で1めぐり：兆し → 噂 → ブーム（2か月）→ 終わり → しずか。
+# ねらわれるのは魔物1種類（仕入れ値と、その魔物を置いた店の来る人が動く）か、ダンジョンの作り方1つ（その作り方の店の来る人が動く）。
+const TREND_FROM := 5
+const TREND_CYCLE := ["sign", "rumor", "boom", "boom", "end", "calm"]
+const TREND_PHASES := {
+	"sign": {"name": "兆し", "price": 1.05, "visit": 1.0, "posts": 1},
+	"rumor": {"name": "噂", "price": 1.15, "visit": 1.1, "posts": 3},
+	"boom": {"name": "ブーム", "price": 1.45, "visit": 1.35, "posts": 6},
+	"end": {"name": "終わり", "price": 0.7, "visit": 0.85, "posts": 2},
+}
+const TREND_KINDS := ["cave", "tower", "ruin"]
+
+static func trend(seed, month) -> Dictionary:
+	if not is_int(month) or month < TREND_FROM:
+		return {}
+	var c := int(month - TREND_FROM) / TREND_CYCLE.size()
+	var phase: String = TREND_CYCLE[int(month - TREND_FROM) % TREND_CYCLE.size()]
+	if phase == "calm":
+		return {}
+	var h := func(k): return hash01(seed, c, 700 + k)
+	var out := {"cycle": c, "phase": phase, "month": month, "start": TREND_FROM + c * TREND_CYCLE.size()}
+	if h.call(1) < 0.3:
+		out.kind = "dungeon"
+		out.target = TREND_KINDS[mini(2, int(floor(h.call(2) * 3)))]
+	else:
+		# はじめのうちは安い魔物、めぐるたびに強い魔物も はやる
+		var n := mini(MARKET_KINDS.size(), 3 + 2 * c)
+		out.kind = "monster"
+		out.target = MARKET_KINDS[mini(n - 1, int(floor(h.call(2) * n)))]
+	out.merge(TREND_PHASES[phase])
+	return out
+
+# はやりの魔物の仕入れ値の倍率
+static func trendPrice(seed, month, id) -> float:
+	var t := trend(seed, month)
+	return float(t.price) if t.get("kind") == "monster" and t.target == id else 1.0
+
+static func hasMonster(d: Dictionary, id: String) -> bool:
+	var g = d.get("garrison")
+	if not (g is Dictionary):
+		return false
+	for k in g:
+		if String(k).split(":lv")[0] == id and int(g[k]) > 0:
+			return true
+	return false
+
+# はやりで来る人の倍率（はやりの魔物を置いている店・はやりの作り方の店だけ）
+static func trendVisit(s: Dictionary, d: Dictionary, month = null) -> float:
+	var t := trend(s.get("seed"), s.get("turn") if month == null else month)
+	if t.is_empty():
+		return 1.0
+	if t.kind == "dungeon":
+		return float(t.visit) if d.get("kind") == t.target else 1.0
+	return float(t.visit) if hasMonster(d, t.target) else 1.0
+
+# いまのはやりを、プレイヤーがどこまで知っているか。
+#   だれでも：噂・ブーム・終わり（たびログにたくさん出る）
+#   宣伝部の担当がいる：兆しの段階で気づく（ミルカが知らせる）
+#   調査部の担当がいる：来月どうなるかの見通し
+static func trendKnown(s: Dictionary) -> Dictionary:
+	var t := trend(s.get("seed"), s.get("turn"))
+	var watch_pr: bool = deptHead(s, "pr") != null
+	var watch_intel: bool = deptHead(s, "intel") != null
+	var known: Dictionary = {} if t.is_empty() or (t.phase == "sign" and not watch_pr) else t
+	var next := trend(s.get("seed"), int(s.get("turn")) + 1) if watch_intel else {}
+	return {"now": known, "next": next, "pr": watch_pr, "intel": watch_intel, "hidden": not t.is_empty() and known.is_empty()}
+
+const SNS_USERS := ["ゆうしゃ見習いのトム", "まほう使いミナ", "たびの剣士ロウ", "宝さがしのピコ", "ぼうけん好きのサラ", "かけだしのケン", "ベテランのガルド", "吟遊詩人ルル", "めがねの学者ノア", "うで自慢のバルク", "地図屋のエマ", "薬草つみのリリ"]
+const SNS_TREND_POSTS := {
+	"monster": {
+		"sign": ["{m}って、よく見るとかわいくない？", "{m}から、めずらしい物が出たかも……"],
+		"rumor": ["{m}のレアドロップ、本当に出たらしい！", "{m}がいる洞くつ、どこ？　さがしてます", "友だちが{m}をたおして自慢してくる"],
+		"boom": ["空前の{m}ブーム！　{m}がいるダンジョンに行列", "#{m}たおした　今日も3人で行ってきた", "{m}のいる店、満員で入れなかった……", "{m}グッズ、街で売り切れ", "{m}に会いたくて、となり町から来ました", "{m}のレアドロップ、ついに出た！！"],
+		"end": ["{m}、もう飽きたかな", "{m}ブーム、終わったね"],
+	},
+	"dungeon": {
+		"sign": ["{k}のダンジョンって、なんかいいよね", "{k}、ちょっと気になってる"],
+		"rumor": ["これからは{k}の時代らしいよ", "{k}のダンジョンが、おしゃれって評判", "{k}めぐり、はじめました"],
+		"boom": ["{k}以外のダンジョンは古い！", "#{k}めぐり　今週3つ目！", "{k}のダンジョン、どこも人でいっぱい", "{k}こそ本物のぼうけん", "{k}で写真をとるのがはやってる", "{k}に行かない人、いる？"],
+		"end": ["{k}、ちょっと見飽きたかも", "{k}ブームも、そろそろ終わりかな"],
+	},
+}
+const SNS_PLAIN_POSTS := ["きょうは薬草つみ。平和な一日", "新しい剣を買った！", "宿屋のシチュー、おいしかった", "雨で ぼうけんは お休み", "魔王の うわさ、こわいね……", "ギルドで仲間をさがしてます", "はじめてダンジョンに入った！　どきどき", "回復薬、もっと安くならないかな", "地図を新しく買った", "ゾルガっていう魔族、強いらしい", "宝箱から銀貨が出た", "スライムにまけた……くやしい"]
+
+# たびログの投稿（その月）。trend：はやりの投稿か。いいねの数でもり上がりが分かる
+static func snsPosts(seed, month) -> Array:
+	var out: Array = []
+	var t := trend(seed, month)
+	var n := 0 if t.is_empty() else int(t.posts)
+	var h := func(k): return hash01(seed, month, 900 + k)
+	if n > 0:
+		var pool: Array = SNS_TREND_POSTS[t.kind][t.phase]
+		for i in n:
+			var likes := int(floor((3 + h.call(i * 3) * 9) * (1 if t.phase == "sign" else 4 if t.phase == "rumor" else 20 if t.phase == "boom" else 3)))
+			out.append({"user": SNS_USERS[int(floor(h.call(i * 3 + 1) * SNS_USERS.size())) % SNS_USERS.size()], "text": pool[i % pool.size()], "likes": likes, "trend": true, "kind": t.kind, "target": t.target})
+	var plain := 6 - mini(4, n / 2)
+	for i in plain:
+		var k := 200 + i * 3
+		out.append({"user": SNS_USERS[int(floor(h.call(k) * SNS_USERS.size())) % SNS_USERS.size()], "text": SNS_PLAIN_POSTS[int(floor(h.call(k + 1) * SNS_PLAIN_POSTS.size())) % SNS_PLAIN_POSTS.size()], "likes": int(floor(2 + h.call(k + 2) * 14)), "trend": false})
+	# ならびは、種と月で決まるまぜかた（同じ値でも順がゆれないよう番号でくらべる）
+	var keyed: Array = []
+	for i in out.size():
+		keyed.append([hash01(seed, month, 1200 + i), i])
+	keyed.sort_custom(func(a, b): return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
+	return keyed.map(func(e): return out[e[1]])
+
 static func monsterMarket(seed, month, id, count = 9) -> float:
 	if month < MONSTER_MARKET_FROM:
 		return 1
 	var i := hashText(str(id)) % 997
 	var wave := 0.62 * JsMath.js_sin(float(month) * (0.55 + (i % 7) * 0.09) + (int(seed) % 991) * 0.017 + i * 0.9) + 0.38 * (hash01(seed, month, i + 7) * 2 - 1)
-	return js_round((1 + 0.3 * wave) * monsterNewsFactor(seed, month, id, count) * 100) / 100.0
+	# 相場・ニュース・はやりが重なっても、いつもの0.45〜2倍の中におさめる
+	return js_round(clampf((1 + 0.3 * wave) * monsterNewsFactor(seed, month, id, count) * trendPrice(seed, month, id), 0.45, 2.0) * 100) / 100.0
 
 static func soulRates(seed, month) -> Dictionary:
 	var out := {}

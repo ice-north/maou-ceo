@@ -9,6 +9,8 @@ var failures := 0
 var passed := 0
 
 func check(ok: bool, what: String) -> void:
+	if OS.get_environment("UI_TEST_TRACE") != "":
+		print("…", what)
 	if ok:
 		passed += 1
 	else:
@@ -186,6 +188,10 @@ func pad_checks(app) -> void:
 	check(game.overlay == null, "パッド：B で中を作る画面がとじる")
 
 func _init() -> void:
+	# テストのとちゅうでスクリプトがまちがうと、終わらずに止まってしまう。時間切れで「だめ」として終える
+	create_timer(240).timeout.connect(func():
+		printerr("画面のたしかめ：時間切れ（とちゅうで止まった。上の SCRIPT ERROR を見る）")
+		quit(1))
 	G.storage = Storage.MemoryStorage.new()
 	var app = load("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
@@ -275,6 +281,19 @@ func _init() -> void:
 	await process_frame
 	await process_frame
 	check(at > 0 and game.detail_scroll.scroll_vertical == at, "詳細を描き直してもスクロールはそのまま（%d → %d）" % [at, game.detail_scroll.scroll_vertical])
+
+	# たびログ：会話 sns を見たらコマンドが出て、押すと小窓が開く
+	game.commands.sns.visible = false
+	check(not G.snsReady(), "会話の前は たびログは見られない")
+	G.state.talksSeen.append("sns")
+	game.refresh(false)
+	check(game.commands.sns.visible, "会話のあと「たびログ」のコマンドが出る")
+	game.commands.sns.pressed.emit()
+	await process_frame
+	check(game.modal_key == "sns" and find_button(game.modal, "とじる") != null, "「たびログ」を押すと小窓が開く")
+	find_button(game.modal, "とじる").pressed.emit()
+	await process_frame
+	check(game.modal_key == "" and not game.sns_open, "とじると小窓が消える")
 
 	# できごと：選択肢を押しても月は進まない。小窓がとじ、もう一度「１か月進める」で進む
 	G.state.selected = null

@@ -237,6 +237,14 @@ func _init() -> void:
 		if c is ScrollContainer:
 			c.scroll_vertical = 240
 	await shot("32_monster_market")
+	# 魔法SNS「たびログ」（ブームの月）
+	if not G.state.talksSeen.has("sns"):
+		G.state.talksSeen.append("sns")
+	G.state.turn = Core.TREND_FROM + 2
+	game.refresh(false)
+	game._on_command("sns")
+	await shot("32b_sns")
+	game._close_modal()
 	# メニューの「はじめから」：たしかめの小窓を出して、はじめからにする
 	game._toggle_menu()
 	await shot("33_menu", 2)

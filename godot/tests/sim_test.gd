@@ -4,6 +4,7 @@ extends SceneTree
 #   ・ボスの手前の宝箱はふつうに取れる
 #   ・ボスのうしろの宝箱は、ためしに営業の課題「ボスが守っている宝箱」になる
 #   ・階段は1つだけで、いまは床と同じに歩ける
+#   ・はやり（兆し→噂→ブーム→終わり）：種と月で決まり、ねだんと来る人の倍率に上限・下限がある
 # godot --headless --path godot --script res://tests/sim_test.gd
 const Core = preload("res://scripts/core/company_core.gd")
 const Sim = preload("res://scripts/dungeon_sim.gd")
@@ -77,5 +78,58 @@ func _init() -> void:
 	check(bool(first.ok) and bool(second.ok) and dd.rooms.count("stairs") == 1 and dd.rooms[5 * W + 4] == "path" and co.material == 93, "階段は1つだけ。置き直すと前の階段は床になる（素材3ずつ）")
 	var locked_co := {"dungeons": [dd], "material": 99, "talksSeen": [], "remodeled": false, "unlocks": {"start": 1}}
 	check(not bool(Core.placeRoom(locked_co, "d1", 5 * W + 3, "stairs").ok), "しかけの段階より前は階段を置けない")
+	trend_checks()
 	print("シミュレーションのたしかめ：%d 通った、%d だめ" % [ok, bad])
 	quit(1 if bad > 0 else 0)
+
+# はやり（流行り）と たびログ
+func trend_checks() -> void:
+	check(Core.trend(7, Core.TREND_FROM - 1).is_empty(), "はやりは%dか月目から" % Core.TREND_FROM)
+	var phases: Array = []
+	for m in range(Core.TREND_FROM, Core.TREND_FROM + 6):
+		var t := Core.trend(7, m)
+		phases.append("calm" if t.is_empty() else t.phase)
+	check(phases == ["sign", "rumor", "boom", "boom", "end", "calm"], "兆し→噂→ブーム→ブーム→終わり→しずか の順（%s）" % [phases])
+	check(Core.trend(7, 9).hash() == Core.trend(7, 9).hash(), "同じ種と月なら同じはやり")
+	var targets := {}
+	var kinds := {}
+	for seed in range(1, 60):
+		for m in range(Core.TREND_FROM, 40):
+			var t := Core.trend(seed, m)
+			if t.is_empty():
+				continue
+			kinds[t.kind] = true
+			check(t.price >= 0.7 and t.price <= 1.45 and t.visit >= 0.85 and t.visit <= 1.35, "倍率は上限・下限の中")
+			if t.cycle == 0 and t.kind == "monster":
+				targets[t.target] = true
+			if t.kind == "monster":
+				check(t.target == Core.trend(seed, t.start).target, "1めぐりのあいだ、はやりの魔物は変わらない")
+	check(kinds.has("monster") and kinds.has("dungeon"), "魔物のはやりと、作り方のはやりがある")
+	check(targets.keys().all(func(k): return Core.MARKET_KINDS.find(k) < 3), "はじめのはやりは安い魔物（%s）" % [targets.keys()])
+	# ブームの魔物は高く、終わると安い
+	var boom_seed := -1
+	for seed in range(1, 200):
+		var t := Core.trend(seed, Core.TREND_FROM + 2)
+		if t.get("kind") == "monster":
+			boom_seed = seed
+			break
+	var bt := Core.trend(boom_seed, Core.TREND_FROM + 2)
+	check(Core.trendPrice(boom_seed, Core.TREND_FROM + 2, bt.target) == 1.45 and Core.trendPrice(boom_seed, Core.TREND_FROM + 4, bt.target) == 0.7, "ブームで仕入れ値×1.45、終わると×0.7")
+	var other: String = "gargoyle" if bt.target != "gargoyle" else "slime"
+	check(Core.trendPrice(boom_seed, Core.TREND_FROM + 2, other) == 1.0, "はやっていない魔物の仕入れ値は変わらない")
+	# 来る人：はやりの魔物を置いている店だけ
+	var s := {"seed": boom_seed, "turn": Core.TREND_FROM + 2, "depts": {}, "people": []}
+	var with_m := {"kind": "cave", "garrison": {"%s:lv1" % bt.target: 3}}
+	var without := {"kind": "cave", "garrison": {"%s:lv1" % other: 3}}
+	check(Core.trendVisit(s, with_m) == 1.35 and Core.trendVisit(s, without) == 1.0, "ブームの魔物を置いた店だけ 来る人×1.35")
+	# 兆しは、宣伝部の担当がいないと見えない
+	s.turn = Core.TREND_FROM
+	check(Core.trendKnown(s).now.is_empty() and Core.trendKnown(s).hidden, "兆しは、宣伝部がいないと気づけない")
+	s.people = [{"id": "p1"}]
+	s.depts = {"pr": "p1", "intel": "p1"}
+	var k := Core.trendKnown(s)
+	check(k.now.get("phase") == "sign" and k.next.get("phase") == "rumor", "宣伝部がいると兆しに、調査部がいると来月に気づける")
+	# 投稿：はやりの投稿は段階ごとに増える
+	var count := func(m): return Core.snsPosts(boom_seed, m).filter(func(p): return p.trend).size()
+	check(count.call(Core.TREND_FROM) == 1 and count.call(Core.TREND_FROM + 2) == 6 and count.call(Core.TREND_FROM + 5) == 0, "はやりの投稿は 兆し1・ブーム6・しずか0")
+	check(Core.snsPosts(boom_seed, 9) == Core.snsPosts(boom_seed, 9), "同じ月の投稿はいつも同じ")

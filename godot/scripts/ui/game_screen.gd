@@ -24,7 +24,7 @@ const ScoreView = preload("res://scripts/ui/score_view.gd")
 const RateChart = preload("res://scripts/ui/rate_chart.gd")
 
 # 下のコマンド（HTML 版の commandBar と同じ順）
-const COMMANDS := [["build", "建設"], ["market", "魂の\n両替所"], ["resources", "素材の\nお店"], ["people", "社員"], ["facilities", "店舗"], ["goals", "目標"], ["depts", "部署"], ["research", "研究"], ["log", "記録"], ["score", "成績表"]]
+const COMMANDS := [["build", "建設"], ["market", "魂の\n両替所"], ["sns", "たび\nログ"], ["resources", "素材の\nお店"], ["people", "社員"], ["facilities", "店舗"], ["goals", "目標"], ["depts", "部署"], ["research", "研究"], ["log", "記録"], ["score", "成績表"]]
 const STORE_MATERIAL_GUIDE := 106  # Math.round((48 + 26 + 18) * 1.15)
 const MINE_MATERIAL_GUIDE := 46    # Math.round(42 * 1.1)
 
@@ -43,6 +43,7 @@ var detail_key := ""
 var modal: Control = null
 var modal_scroll: ScrollContainer = null
 var modal_key := ""
+var sns_open := false  # たびログの小窓（保存しない）
 var menu: Panel = null
 var toast: Label
 var toast_time := 0.0
@@ -145,6 +146,7 @@ func refresh(save := true) -> void:
 	month_btn.disabled = Core.truthy(G.state.outcome)
 	month_btn.text = "月末の確認" if G.state.settlement != null else "１か月進める"
 	commands.market.visible = G.marketReady()
+	commands.sns.visible = G.snsReady()
 	commands.research.visible = G.state.tutorial.traded
 	commands.people.visible = G.state.dungeons.size() > 0
 	commands.facilities.visible = G.state.dungeons.any(func(d): return d.opened)
@@ -155,10 +157,12 @@ func refresh(save := true) -> void:
 	elif drawer != null:
 		_open_drawer(drawer_name, true)
 	var x := 578.0
+	var shown := commands.values().filter(func(b): return b.visible).size()
+	var step := minf(68.0, (1256.0 - 578.0 - 64.0) / maxf(1, shown - 1))
 	for id in commands:
 		if commands[id].visible:
 			commands[id].position.x = x
-			x += 68
+			x += step
 	_detail()
 	_modal()
 	_check_books()
@@ -348,6 +352,8 @@ func _on_command(id: String) -> void:
 			_open_modal("market")
 		"resources":
 			_open_modal("resources")
+		"sns":
+			sns_open = true
 		"people":
 			open_view("admin", "people")
 			return
@@ -717,6 +723,7 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 	var role := Core.storeRole(d)
 	_text(box, "[color=#f3dca0][b]店の役割：%s[/b][/color]　%s。%s" % [role.name, role.hint, "狩り場の店があると、ここで育った冒険者がそちらへ向かう" if role.id == "easy" else "満足度の高いやさしい店があると、毎月 認知度が上がる" if role.id == "hunt" else "中を作る画面のむずかしさで変わる"], 14)
 	_rival_note(box, d)
+	_trend_note(box, d)
 	var theme := Core.monthTheme(s)
 	if theme.get("mix") != null:
 		_text(box, "[color=#f3dca0][b]今月のお題「%s」[/b][/color]　%s" % [theme.name, theme.hint], 14)
@@ -912,6 +919,23 @@ func _rival_note(box: Control, d: Dictionary) -> void:
 	var how := "こちらの満足度（%s）が上。冒険者がこちらに流れてくる（来る人×%s）" % [Core.js_str(d.last.get("satisfaction")), Core.js_str(f)] if f > 1 else "まだ評判がない。冒険者をとられている（来る人×%s）" % Core.js_str(f) if f == Core.RIVAL.fresh else "ゾルガの評判（満足度%s）に負けて、冒険者をとられている（来る人×%s）" % [Core.js_str(r.mood), Core.js_str(f)]
 	_text(box, "[color=%s][b]%sのそばに、%sのねぐら[/b][/color]\n%s" % ["#7fd38a" if f > 1 else "#ef7a6a", lair.city, r.name, how], 14)
 
+# はやり（たびログ）がこの店に効いているとき。知らないはやり（兆しで宣伝部がいない）は出さない
+func _trend_note(box: Control, d: Dictionary) -> void:
+	if not G.snsReady():
+		return
+	var t: Dictionary = Core.trendKnown(G.state).now
+	if t.is_empty():
+		return
+	var f := Core.trendVisit(G.state, d)
+	var name := G.trendName(t)
+	var why := "%sの店だから" % name if t.kind == "dungeon" else "%sを置いているから" % name
+	if t.phase == "sign":
+		_text(box, "[color=#f3dca0][b]はやりの兆し：%s[/b][/color]　まだ来る人は変わらない。いまのうちに準備すると得をするかも" % name, 14)
+	elif f != 1.0:
+		_text(box, "[color=%s][b]はやり：%s「%s」[/b][/color]　%s、来る人 ×%s" % ["#7fd38a" if f > 1 else "#ef7a6a", name, t.name, why, Core.js_str(f)], 14)
+	else:
+		_text(box, "[color=#b9aacd][b]はやり：%s「%s」[/b]　%s[/color]" % [name, t.name, "この店には効いていない（%s）" % ("作り方がちがう" if t.kind == "dungeon" else "%sを置くと来る人が ×%s" % [name, Core.js_str(t.visit)])], 14)
+
 static func _signed(n) -> String:
 	return ("+" if n > 0 else "") + Core.js_str(n)
 
@@ -926,6 +950,7 @@ func _open_modal(which: String) -> void:
 		G.state.reportOpen = true
 
 func _close_modal() -> void:
+	sns_open = false
 	G.state.resourcesOpen = false
 	G.state.marketOpen = false
 	G.state.reportOpen = false
@@ -937,7 +962,7 @@ func _modal() -> void:
 	var event = G.pendingStoryEvent() if s.get("eventOpen", false) else null
 	var market_open: bool = s.get("marketOpen", false)
 	var resources_open: bool = s.get("resourcesOpen", false)
-	var key := "event" if event != null else "resources" if resources_open else "market" if market_open else "report" if s.get("reportOpen", false) else ""
+	var key := "event" if event != null else "resources" if resources_open else "market" if market_open else "sns" if sns_open else "report" if s.get("reportOpen", false) else ""
 	# 同じ小窓を描き直すときは、スクロールの位置を保つ
 	var keep := 0
 	if modal != null:
@@ -961,6 +986,8 @@ func _modal() -> void:
 		title = "素材のお店・お助け便"
 	elif market_open:
 		title = "魂の両替所 / %sか月目のレート" % Core.js_str(G.soulMonth())
+	elif key == "sns":
+		title = "魔法SNS「たびログ」 / %sか月目" % Core.js_str(s.turn)
 	else:
 		title = "%sか月目のけっか" % Core.js_str(s.turn - 1)
 	UI.label(p, title, Vector2(20, 14), 22, UI.GOLD)
@@ -986,8 +1013,28 @@ func _modal() -> void:
 		_resources(box)
 	elif market_open:
 		_market(box)
+	elif key == "sns":
+		_sns(box)
 	else:
 		_report(box)
+
+# 魔法SNS「たびログ」：ミルカの報告・はやりの説明・今月の投稿
+func _sns(box: VBoxContainer) -> void:
+	var s: Dictionary = G.state
+	_text(box, "[color=#f3dca0][b]ミルカの報告[/b][/color]\n" + "\n".join(G.snsReport().map(func(l): return UI.esc(l))), 16)
+	_text(box, "[color=#b9aacd]はやり：人間の街で、ある魔物やダンジョンの作り方が急に人気になること。「兆し」→「噂」→「ブーム」→「終わり」と進みます。先に気づいて準備した人が得をし、ブームのあとに買いすぎていると損をします。[/color]", 13)
+	_heading(box, "今月の投稿")
+	for post in Core.snsPosts(s.seed, s.turn):
+		var card := PanelContainer.new()
+		var cs := UI.box(Color("#1d1329"), UI.DIM_LINE, 1, 6)
+		cs.content_margin_left = 10
+		cs.content_margin_right = 10
+		cs.content_margin_top = 4
+		cs.content_margin_bottom = 4
+		card.add_theme_stylebox_override("panel", cs)
+		box.add_child(card)
+		var t := _text(card, "[color=#c9b8e8][b]%s[/b][/color]\n%s　[color=#ef8fa8]♥%d[/color]" % [UI.esc(post.user), UI.esc(G.snsText(post)), int(post.likes)], 15)
+		t.custom_minimum_size.x = 740
 
 func _resources(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
@@ -1151,6 +1198,11 @@ func _report(box: VBoxContainer) -> void:
 		_text(box, "[color=#f3dca0][b]ミルカの簿記メモ[/b][/color]　%s" % UI.esc(Story.plain(memo)), 15)
 	if G.marketReady():
 		_soul_news(box)
+	if G.snsReady():
+		var r0 := _row(box)
+		var lines := G.snsReport()
+		_text(r0, "[color=#f3dca0][b]たびログ[/b][/color]　%s" % UI.esc(lines[0]), 14).custom_minimum_size.x = 600
+		_btn(r0, "たびログを見る", func(): sns_open = true; G.state.reportOpen = false; refresh(false), 160, 38)
 	var cash: Dictionary = G.companyCashReport() if s.settlement != null or not (s.get("lastCashReport") is Dictionary) else s.lastCashReport
 	var change: float = cash.get("change", 0)
 	_text(box, "[b]会社全体の魔貨の増減[/b]　手元のお金の増減 [b][color=%s]%s魔貨[/color][/b]\n月はじめ %s魔貨　魂を売ったお金・落とし物 ＋%s魔貨　買い物・運営・支払い −%s魔貨　%s %s魔貨\n[color=#b9aacd]売っていない魂：今のねだんで%s魔貨分。営業が黒字でも、魂を売るまではお金が増えません。[/color]" % ["#ef7a6a" if change < 0 else "#7fd38a", _signed(change), Core.js_str(cash.get("opening", 0)), Core.js_str(cash.get("income", 0)), Core.js_str(cash.get("spent", 0)), "いま" if s.settlement != null else "月おわり", Core.js_str(cash.get("closing", s.maka)), Core.js_str(G.unsoldSoulCash())], 15)

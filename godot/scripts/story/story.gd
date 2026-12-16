@@ -316,6 +316,7 @@ static func talks() -> Array:
 	out.append(_t("rivalAppear", func(s): return seen.call(s, "candle") and s.turn >= 3 and opened.call(s), {"scene": true}))
 	out.append(_t("rivalPass", func(s): return seen.call(s, "rivalAppear") and s.lord.rank > Core.rival(s).rank, {"scene": true}))
 	out.append(_t("market", func(s): return seen.call(s, "firstGuests") and s.turn >= Core.MONSTER_MARKET_FROM and opened.call(s), {"scene": true}))
+	out.append(_t("sns", func(s): return seen.call(s, "firstGuests") and s.turn >= Core.TREND_FROM and opened.call(s), {"scene": true}))
 	var boki := [
 		["bokiMonster", func(s): return s.dungeons.any(func(d): return d.get("garrison", {}).values().any(func(n): return n > 0))],
 		["bokiBuilding", func(s): return opened.call(s) and seen.call(s, "bokiMonster")],
