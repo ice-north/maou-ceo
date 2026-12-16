@@ -777,8 +777,21 @@ static func storyEventOrder(seed: int) -> Array:
 		order[j] = t
 	return order
 
+# テスター（tester_core.gd）だけが使う差しかえ。ふつうは 0 と "auto" のままで、何も変えない
+# （JS の dungeon-tester.js が adventurerLevel と CompanyCore.monthTheme を差しかえるのと同じ）
+static var testerLevel := 0
+static var testerTheme := "auto"
+static func testerMonthTheme() -> Dictionary:
+	if testerTheme == "auto" or not Core.MONTH_THEMES.has(testerTheme):
+		return Core.monthTheme(state)
+	var out := {"id": testerTheme}
+	out.merge(Core.MONTH_THEMES[testerTheme])
+	return out
+
 # 次に来る冒険者のLv（宝の魅力・首都・イベント）
 static func adventurerLevel(d: Dictionary) -> int:
+	if testerLevel > 0:
+		return testerLevel
 	var route = cityAccess(d.x, d.y)
 	var effect = state.get("monthEffect")
 	var ev_level: float = effect.level if effect is Dictionary and effect.get("level") else 0
@@ -797,7 +810,7 @@ static func dungeonPowers(d: Dictionary, level) -> Dictionary:
 static func simInput(d: Dictionary, visitors, level, seed) -> Dictionary:
 	var area := Core.roomArea(d)
 	var p := dungeonPowers(d, level)
-	return {"rooms": Core.roomsOf(d), "cols": area.cols, "rows": area.rows, "comfort": Core.roomComfort(d), "visitors": visitors, "level": level, "monsterPower": p.monster, "bossPower": p.boss, "chest": d.chest, "items": Core.chestItemsFor(d.chest), "forge": state.forge, "seed": seed, "dark": Core.darkDungeon(state, d), "mix": Core.monthTheme(state).get("mix")}
+	return {"rooms": Core.roomsOf(d), "cols": area.cols, "rows": area.rows, "comfort": Core.roomComfort(d), "visitors": visitors, "level": level, "monsterPower": p.monster, "bossPower": p.boss, "chest": d.chest, "items": Core.chestItemsFor(d.chest), "forge": state.forge, "seed": seed, "dark": Core.darkDungeon(state, d), "mix": testerMonthTheme().get("mix")}
 
 const FORECAST_VISITORS := 40
 static func forecastBattle(d: Dictionary) -> Dictionary:

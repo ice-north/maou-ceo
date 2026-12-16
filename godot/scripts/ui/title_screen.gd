@@ -2,6 +2,7 @@ extends Control
 # タイトル（ロゴと「はじめる」）とセーブえらび（3つの枠）。背景は洞くつの絵を暗くして、青い魂の火がのぼる。
 
 signal chosen(slot: int)
+signal tester  # 「ダンジョンのテスター」を押した
 
 const UI = preload("res://scripts/ui/ui.gd")
 const G = preload("res://scripts/core/game_core.gd")
@@ -60,6 +61,10 @@ func _show_title() -> void:
 	b.add_theme_stylebox_override("normal", UI.box(Color(0.1, 0.06, 0.14, 0.6), UI.LINE, 1, 4))
 	b.add_theme_stylebox_override("hover", UI.box(Color(0.25, 0.16, 0.3, 0.8), UI.GOLD, 2, 4))
 	b.grab_focus()
+	# 小さな入口：ダンジョンのテスター（セーブを使わず、中を作ると巡回だけを試す）
+	var tb := UI.button(layer, "ダンジョンのテスター", Rect2(1076, 668, 184, 34), func(): tester.emit(), 13)
+	tb.add_theme_stylebox_override("normal", UI.box(Color(0.1, 0.06, 0.14, 0.45), UI.DIM_LINE, 1, 4))
+	tb.add_theme_color_override("font_color", UI.MUTED)
 
 func _show_slots() -> void:
 	UI.clear(layer)
