@@ -1,3 +1,6 @@
+# 古いブラウザーのテストの設定と、ほかの道具の記録（ゲームとは関係ない。記録しない）
+.playtest-profile/
+.codex-server.*
 .env
 .env.*
 !.env.example
