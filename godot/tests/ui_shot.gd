@@ -130,7 +130,7 @@ func _init() -> void:
 			game.refresh()
 	await shot("12_after")
 	d = G.state.dungeons[0]
-	# 店の詳細を下までスクロール（メーター・名前・先月のけっか・たびログ）
+	# 店の詳細を下までスクロール（メーター・名前・先月のけっか・魔導掲示板）
 	G.state.selected = {"type": "dungeon", "id": d.id}
 	game.refresh(false)
 	await process_frame
@@ -237,7 +237,7 @@ func _init() -> void:
 		if c is ScrollContainer:
 			c.scroll_vertical = 240
 	await shot("32_monster_market")
-	# 魔法SNS「たびログ」（ブームの月）
+	# 魔導掲示板（ブームの月）
 	if not G.state.talksSeen.has("sns"):
 		G.state.talksSeen.append("sns")
 	G.state.turn = Core.TREND_FROM + 2

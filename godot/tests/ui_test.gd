@@ -290,15 +290,15 @@ func _init() -> void:
 	await process_frame
 	check(at > 0 and game.detail_scroll.scroll_vertical == at, "詳細を描き直してもスクロールはそのまま（%d → %d）" % [at, game.detail_scroll.scroll_vertical])
 
-	# たびログ：会話 sns を見たらコマンドが出て、押すと小窓が開く
+	# 魔導掲示板：会話 sns を見たらコマンドが出て、押すと小窓が開く
 	game.commands.sns.visible = false
-	check(not G.snsReady(), "会話の前は たびログは見られない")
+	check(not G.snsReady(), "会話の前は 魔導掲示板は見られない")
 	G.state.talksSeen.append("sns")
 	game.refresh(false)
-	check(game.commands.sns.visible, "会話のあと「たびログ」のコマンドが出る")
+	check(game.commands.sns.visible, "会話のあと「魔導掲示板」のコマンドが出る")
 	game.commands.sns.pressed.emit()
 	await process_frame
-	check(game.modal_key == "sns" and find_button(game.modal, "とじる") != null, "「たびログ」を押すと小窓が開く")
+	check(game.modal_key == "sns" and find_button(game.modal, "とじる") != null, "「魔導掲示板」を押すと小窓が開く")
 	find_button(game.modal, "とじる").pressed.emit()
 	await process_frame
 	check(game.modal_key == "" and not game.sns_open, "とじると小窓が消える")

@@ -1012,14 +1012,14 @@ static func unsoldSoulCash() -> float:
 static func syncSouls() -> void:
 	state.soulValue = Core.soulValue(state.soulLots)
 
-# 魔法SNS「たびログ」が見られるか（ミルカの全画面の会話 sns を見たあと）
+# 魔導掲示板が見られるか（ミルカの全画面の会話 sns を見たあと）
 static func dungeonById(id):
 	for d in state.dungeons:
 		if d.id == id:
 			return d
 	return null
 
-# ネームド冒険者の たびログの投稿（今月の予定・先月のけっか）
+# ネームド冒険者の 魔導掲示板の書きこみ（今月の予定・先月のけっか）
 static func namedPosts() -> Array:
 	var out: Array = []
 	var plan = state.named.plan
@@ -1066,16 +1066,16 @@ static func trendEffectText(t: Dictionary) -> String:
 			buyable = true
 	return "%sの仕入れ値 ×%s ／ %sを置いている店は 来る人 ×%s%s" % [name, Core.js_str(t.price), name, Core.js_str(t.visit), "" if buyable else "（%sは まだ買えない。研究で種類をふやそう）" % name]
 
-# ミルカの たびログの報告（いまのはやり・宣伝部の兆し・調査部の見通し）
+# ミルカの 魔導掲示板の報告（いまのはやり・宣伝部の兆し・調査部の見通し）
 static func snsReport() -> Array:
 	var k := Core.trendKnown(state)
 	var now: Dictionary = k.now
 	var out: Array = []
 	var name := trendName(now)
 	if now.is_empty():
-		out.append("いまは大きなはやりは見当たりません。" if not k.hidden else "たびログは、いつもどおりに見えます。")
+		out.append("いまは大きなはやりは見当たりません。" if not k.hidden else "魔導掲示板は、いつもどおりに見えます。")
 	elif now.phase == "sign":
-		out.append("宣伝部より：%sの投稿が、すこし増えています。はやりの「兆し」かもしれません。いまのうちに準備すると得をするかも。" % name)
+		out.append("宣伝部より：%sの書きこみが、すこし増えています。はやりの「兆し」かもしれません。いまのうちに準備すると得をするかも。" % name)
 	elif now.phase == "rumor":
 		out.append("%sの「噂」が広がっています。このまま広がると、ブームになるかもしれません。" % name)
 	elif now.phase == "boom":
@@ -1089,7 +1089,7 @@ static func snsReport() -> Array:
 		var n = Core.namedInfo(plan.id)
 		var d = dungeonById(plan.dungeonId)
 		if n != null and d != null:
-			out.append("ネームド冒険者の%s（Lv%d・%s）が、今月 %sに来るようです。倒せば%sの魂。でも口コミが落ちます。満足させて帰せば、たびログで宣伝してくれます。" % [n.name, n.level, Sim.TYPES[n.type].name, d.name, Core.soulType(n.soul).quality])
+			out.append("ネームド冒険者の%s（Lv%d・%s）が、今月 %sに来るようです。倒せば%sの魂。でも口コミが落ちます。満足させて帰せば、魔導掲示板で宣伝してくれます。" % [n.name, n.level, Sim.TYPES[n.type].name, d.name, Core.soulType(n.soul).quality])
 	if k.intel:
 		var nx: Dictionary = k.next
 		out.append("調査部の見通し：来月は %s。" % ("大きなはやりはなさそう" if nx.is_empty() else "%sが「%s」" % [trendName(nx), nx.name]))
@@ -1337,7 +1337,7 @@ static func openDungeon(d) -> bool:
 	addLog("%sを公開しました！ 来月から冒険者がやって来ます。" % d.name)
 	return true
 
-# はやりの名前（魔物の名前・ダンジョンの作り方の名前）と、たびログの文
+# はやりの名前（魔物の名前・ダンジョンの作り方の名前）と、魔導掲示板の文
 static func trendName(t: Dictionary) -> String:
 	if t.is_empty():
 		return ""
@@ -1683,10 +1683,10 @@ static func namedResultText(n: Dictionary, result: String, fx: Dictionary) -> St
 	if result == "defeated":
 		return t + "。%sの魂が手に入ったが、うわさが広まって 人気%s・認知度%s" % [Core.soulType(n.soul).quality, js_str(fx.rating), js_str(fx.awareness)]
 	if result in ["satisfied", "pinch"]:
-		return t + "。たびログで宣伝してくれた（人気+%s・認知度+%s）" % [js_str(fx.rating), js_str(fx.awareness)]
+		return t + "。魔導掲示板で宣伝してくれた（人気+%s・認知度+%s）" % [js_str(fx.rating), js_str(fx.awareness)]
 	if result == "closed":
 		return t
-	return t + "。たびログに少しわるい口コミ（認知度%s）" % js_str(fx.awareness)
+	return t + "。魔導掲示板に少しわるい口コミ（認知度%s）" % js_str(fx.awareness)
 
 static func _sum_profit() -> float:
 	var n := 0.0

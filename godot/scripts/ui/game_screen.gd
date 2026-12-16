@@ -24,7 +24,7 @@ const ScoreView = preload("res://scripts/ui/score_view.gd")
 const RateChart = preload("res://scripts/ui/rate_chart.gd")
 
 # 下のコマンド（HTML 版の commandBar と同じ順）
-const COMMANDS := [["build", "建設"], ["market", "魂の\n両替所"], ["sns", "たび\nログ"], ["resources", "素材の\nお店"], ["people", "社員"], ["facilities", "店舗"], ["goals", "目標"], ["depts", "部署"], ["research", "研究"], ["log", "記録"], ["score", "成績表"]]
+const COMMANDS := [["build", "建設"], ["market", "魂の\n両替所"], ["sns", "魔導\n掲示板"], ["resources", "素材の\nお店"], ["people", "社員"], ["facilities", "店舗"], ["goals", "目標"], ["depts", "部署"], ["research", "研究"], ["log", "記録"], ["score", "成績表"]]
 const STORE_MATERIAL_GUIDE := 106  # Math.round((48 + 26 + 18) * 1.15)
 const MINE_MATERIAL_GUIDE := 46    # Math.round(42 * 1.1)
 
@@ -43,7 +43,7 @@ var detail_key := ""
 var modal: Control = null
 var modal_scroll: ScrollContainer = null
 var modal_key := ""
-var sns_open := false  # たびログの小窓（保存しない）
+var sns_open := false  # 魔導掲示板の小窓（保存しない）
 var menu: Panel = null
 var toast: Label
 var toast_time := 0.0
@@ -849,8 +849,8 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 		_text(box, "[color=#b9aacd]冒険者が来る街：%s / 道のり：%s[/color]" % [route.city.name, "近い" if route.d < 145 else "ほどよい" if route.d < 300 else "遠い"], 14)
 	else:
 		_text(box, "[color=#ef7a6a]街から陸の道がつながっていません。冒険者は来られません。[/color]", 14)
-	# たびログ（生還した冒険者の口コミ）
-	_heading(box, "たびログ")
+	# 魔導掲示板（生還した冒険者の口コミ）
+	_heading(box, "魔導掲示板")
 	if d.reviews.size():
 		var lines := []
 		for rv in d.reviews:
@@ -929,9 +929,9 @@ func _named_note(box: Control, d: Dictionary) -> void:
 	if n == null:
 		return
 	var m := Core.namedMet(G.state, n.id)
-	_text(box, "[color=#f3dca0][b]今月、ネームド冒険者の%sが来る！[/b][/color]　Lv%d・%s・%sが好き（なかよし度：%s）\n%s\n[color=#b9aacd]倒す → %sの魂が1つ。でも 人気%s・認知度%s、もう来ない。\n満足して帰す → たびログで宣伝（人気・認知度が上がる）。ものたりない・つかれた → 少しわるい口コミ。[/color]" % [n.name, n.level, Sim.TYPES[n.type].name, "%sのダンジョン" % Core.dungeonKinds[n.kind].name, Core.NAMED_FRIEND[m.friend], n.personality, Core.soulType(n.soul).quality, Core.js_str(Core.NAMED_LOSS.rating), Core.js_str(Core.NAMED_LOSS.awareness)], 14)
+	_text(box, "[color=#f3dca0][b]今月、ネームド冒険者の%sが来る！[/b][/color]　Lv%d・%s・%sが好き（なかよし度：%s）\n%s\n[color=#b9aacd]倒す → %sの魂が1つ。でも 人気%s・認知度%s、もう来ない。\n満足して帰す → 魔導掲示板で宣伝（人気・認知度が上がる）。ものたりない・つかれた → 少しわるい口コミ。[/color]" % [n.name, n.level, Sim.TYPES[n.type].name, "%sのダンジョン" % Core.dungeonKinds[n.kind].name, Core.NAMED_FRIEND[m.friend], n.personality, Core.soulType(n.soul).quality, Core.js_str(Core.NAMED_LOSS.rating), Core.js_str(Core.NAMED_LOSS.awareness)], 14)
 
-# はやり（たびログ）がこの店に効いているとき。知らないはやり（兆しで宣伝部がいない）は出さない
+# はやり（魔導掲示板）がこの店に効いているとき。知らないはやり（兆しで宣伝部がいない）は出さない
 func _trend_note(box: Control, d: Dictionary) -> void:
 	if not G.snsReady():
 		return
@@ -999,7 +999,7 @@ func _modal() -> void:
 	elif market_open:
 		title = "魂の両替所 / %sか月目のレート" % Core.js_str(G.soulMonth())
 	elif key == "sns":
-		title = "魔法SNS「たびログ」 / %sか月目" % Core.js_str(s.turn)
+		title = "魔導掲示板 / %sか月目" % Core.js_str(s.turn)
 	else:
 		title = "%sか月目のけっか" % Core.js_str(s.turn - 1)
 	UI.label(p, title, Vector2(20, 14), 22, UI.GOLD)
@@ -1030,12 +1030,12 @@ func _modal() -> void:
 	else:
 		_report(box)
 
-# 魔法SNS「たびログ」：ミルカの報告・はやりの説明・今月の投稿
+# 魔導掲示板：ミルカの報告・はやりの説明・今月の書きこみ
 func _sns(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
 	_text(box, "[color=#f3dca0][b]ミルカの報告[/b][/color]\n" + "\n".join(G.snsReport().map(func(l): return UI.esc(l))), 16)
 	_text(box, "[color=#b9aacd]はやり：人間の街で、ある魔物やダンジョンの作り方が急に人気になること。「兆し」→「噂」→「ブーム」→「終わり」と進みます。先に気づいて準備した人が得をし、ブームのあとに買いすぎていると損をします。[/color]", 13)
-	_heading(box, "今月の投稿")
+	_heading(box, "今月の書きこみ")
 	# 倒したネームド冒険者は、もう書きこまない
 	var gone: Array = Core.NAMED.filter(func(n): return Core.namedMet(s, n.id).gone).map(func(n): return n.name)
 	for post in G.namedPosts() + Core.snsPosts(s.seed, s.turn).filter(func(p): return not gone.has(p.user)):
@@ -1047,7 +1047,7 @@ func _sns(box: VBoxContainer) -> void:
 		cs.content_margin_bottom = 4
 		card.add_theme_stylebox_override("panel", cs)
 		box.add_child(card)
-		var t := _text(card, "[color=%s][b]%s[/b][/color]%s\n%s　[color=#ef8fa8]♥%d[/color]" % ["#f3dca0" if post.get("named", false) else "#c9b8e8", UI.esc(post.user), "　[color=#f3dca0]★ネームド[/color]" if post.get("named", false) and Core.isNamedName(post.user) else "", UI.esc(G.snsText(post)), int(post.likes)], 15)
+		var t := _text(card, "[color=%s][b]%s[/b][/color]%s\n%s　[color=#ef8fa8]同感 %d[/color]" % ["#f3dca0" if post.get("named", false) else "#c9b8e8", UI.esc(post.user), "　[color=#f3dca0]★ネームド[/color]" if post.get("named", false) and Core.isNamedName(post.user) else "", UI.esc(G.snsText(post)), int(post.likes)], 15)
 		t.custom_minimum_size.x = 740
 	_named_list(box)
 
@@ -1229,8 +1229,8 @@ func _report(box: VBoxContainer) -> void:
 	if G.snsReady():
 		var r0 := _row(box)
 		var lines := G.snsReport()
-		_text(r0, "[color=#f3dca0][b]たびログ[/b][/color]　%s" % UI.esc(lines[0]), 14).custom_minimum_size.x = 600
-		_btn(r0, "たびログを見る", func(): sns_open = true; G.state.reportOpen = false; refresh(false), 160, 38)
+		_text(r0, "[color=#f3dca0][b]魔導掲示板[/b][/color]　%s" % UI.esc(lines[0]), 14).custom_minimum_size.x = 600
+		_btn(r0, "魔導掲示板を見る", func(): sns_open = true; G.state.reportOpen = false; refresh(false), 160, 38)
 	var cash: Dictionary = G.companyCashReport() if s.settlement != null or not (s.get("lastCashReport") is Dictionary) else s.lastCashReport
 	var change: float = cash.get("change", 0)
 	_text(box, "[b]会社全体の魔貨の増減[/b]　手元のお金の増減 [b][color=%s]%s魔貨[/color][/b]\n月はじめ %s魔貨　魂を売ったお金・落とし物 ＋%s魔貨　買い物・運営・支払い −%s魔貨　%s %s魔貨\n[color=#b9aacd]売っていない魂：今のねだんで%s魔貨分。営業が黒字でも、魂を売るまではお金が増えません。[/color]" % ["#ef7a6a" if change < 0 else "#7fd38a", _signed(change), Core.js_str(cash.get("opening", 0)), Core.js_str(cash.get("income", 0)), Core.js_str(cash.get("spent", 0)), "いま" if s.settlement != null else "月おわり", Core.js_str(cash.get("closing", s.maka)), Core.js_str(G.unsoldSoulCash())], 15)

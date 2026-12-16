@@ -84,7 +84,7 @@ func _init() -> void:
 	print("シミュレーションのたしかめ：%d 通った、%d だめ" % [ok, bad])
 	quit(1 if bad > 0 else 0)
 
-# はやり（流行り）と たびログ
+# はやり（流行り）と 魔導掲示板
 func trend_checks() -> void:
 	check(Core.trend(7, Core.TREND_FROM - 1).is_empty(), "はやりは%dか月目から" % Core.TREND_FROM)
 	var phases: Array = []

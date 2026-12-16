@@ -125,7 +125,7 @@ function recordExperience(d,report) {
 }
 
 function reviewsHTML(d) {
-  return `<section class="travelerReviews"><h3>たびログ</h3>${d.reviews.length?d.reviews.map(r=>`<article><b>${"★".repeat(r.stars)}${"☆".repeat(5-r.stars)}</b><span> 冒険者Lv${r.level}・${r.month}か月目</span><p>${r.text}</p></article>`).join(""):'<p>生還した冒険者が、ここに口コミを書きます。</p>'}</section>`;
+  return `<section class="travelerReviews"><h3>魔導掲示板</h3>${d.reviews.length?d.reviews.map(r=>`<article><b>${"★".repeat(r.stars)}${"☆".repeat(5-r.stars)}</b><span> 冒険者Lv${r.level}・${r.month}か月目</span><p>${r.text}</p></article>`).join(""):'<p>生還した冒険者が、ここに口コミを書きます。</p>'}</section>`;
 }
 
 function pendingStoryEvent() {
