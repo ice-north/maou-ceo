@@ -6,6 +6,8 @@ signal closed
 
 const UI = preload("res://scripts/ui/ui.gd")
 const Core = preload("res://scripts/core/company_core.gd")
+const G = preload("res://scripts/core/game_core.gd")
+const Sim = preload("res://scripts/dungeon_sim.gd")
 const PatrolCore = preload("res://scripts/patrol_core.gd")
 
 var input := {}
@@ -16,6 +18,9 @@ var speed := 1.0
 var paused := false
 var board: Control
 var status: Label
+var log_label: Label
+var events: Array = []
+var shown_log := -1
 var tex := {}
 var cell := 24.0
 var origin := Vector2.ZERO
@@ -23,6 +28,33 @@ var bbox := Rect2i()
 
 const BOSS_ART := {"slime": "unit_boss_slime", "goblin": "unit_boss_goblin", "oni": "unit_boss_oni", "shiryo": "unit_boss_undead", "dragon": "unit_boss_dragon"}
 const MONSTER_ART := {"slime": "unit_slime", "bat": "unit_bat", "snake": "unit_snake", "zombie": "unit_zombie", "skeleton": "unit_skeleton"}
+const PS = preload("res://scripts/pixel_sprites.gd")
+const Light = preload("res://scripts/entrance_light.gd")
+const GridView = preload("res://scripts/grid_view.gd")
+const FM = preload("res://scripts/fight_motion.gd")
+const RACE_KEYS := {"大スライム": "slime", "ゴブリン": "goblin", "鬼族": "oni", "死霊族": "shiryo", "竜族": "dragon"}
+
+# ===== 斜め（等角投影）=====（patrol-view.js の drawPatrolIso の書き写し）
+# データ・足取り・魔物の道すじは方眼のまま、表示だけ斜めにする。セーブには書かない
+const ISO_TW := 48.0
+const ISO_TH := 24.0
+const ISO_WALL := 0.65
+const ISO_MIN_TILE := 36.0
+const ISO_NEAR_TILE := 64.0
+const WALL_FACE_ISO := {"cave": {"top": Color("#6e5638"), "rim": Color(222 / 255.0, 190 / 255.0, 140 / 255.0, 0.55), "line": Color(20 / 255.0, 12 / 255.0, 6 / 255.0, 0.7)},
+	"ruin": {"top": Color("#6a6256"), "rim": Color(214 / 255.0, 206 / 255.0, 186 / 255.0, 0.5), "line": Color(18 / 255.0, 14 / 255.0, 10 / 255.0, 0.7)},
+	"tower": {"top": Color("#5a5268"), "rim": Color(200 / 255.0, 190 / 255.0, 224 / 255.0, 0.5), "line": Color(12 / 255.0, 8 / 255.0, 6 / 255.0, 0.7)}}
+static var last_mode := "flat"  # 前に見た向き（ゲームを終えるまで覚える）
+var mode := ""  # "flat"＝真上・"iso"＝斜め。空なら last_mode
+var cam := {"x": 0.0, "y": 0.0, "zoom": 1.0}
+var follow := false
+var walls: Array = []
+var wall_set := {}
+var view_btn: Button
+var cam_btns: Array = []
+var follow_btn: Button
+var drag_at = null
+
 
 func _ready() -> void:
 	plan = PatrolCore.plan(input)
@@ -38,19 +70,50 @@ func _ready() -> void:
 		UI.button(p, tools[i][0], Rect2(560 + i * 104, 10, 98, 36), tools[i][1], 15)
 	board = Control.new()
 	board.position = Vector2(16, 56)
-	board.size = Vector2(1168, 580)
+	board.size = Vector2(1168, 520)
 	board.clip_contents = true
 	board.draw.connect(_draw_board)
 	p.add_child(board)
-	status = UI.label(p, "", Vector2(18, 644), 15, UI.MUTED, 1160)
+	status = UI.label(p, "", Vector2(18, 646), 14, UI.MUTED, 660)
+	log_label = UI.label(p, "", Vector2(18, 580), 14, UI.TEXT, 1160)
+	log_label.size = Vector2(1160, 60)
+	log_label.clip_text = true
+	events = patrol_events(plan)
+	view_btn = UI.button(p, "", Rect2(690, 640, 124, 36), _toggle_mode, 14)
+	cam_btns = [UI.button(p, "＋", Rect2(820, 640, 44, 36), func(): _zoom(1.25), 16), UI.button(p, "−", Rect2(868, 640, 44, 36), func(): _zoom(0.8), 16),
+		UI.button(p, "全体", Rect2(916, 640, 70, 36), func(): _fit_iso(true); _sync_buttons(), 14)]
+	follow_btn = UI.button(p, "", Rect2(990, 640, 190, 36), func(): follow = not follow; _sync_buttons(), 14)
+	cam_btns.append(follow_btn)
+	board.gui_input.connect(_board_input)
 	for k in UI.PART_ART:
 		tex[UI.PART_ART[k]] = UI.tex(UI.PART_ART[k])
-	for n in ["room_chest_open", "room_floor_" + _kind(), "room_wall_" + _kind(), "unit_slime"]:
+	for n in ["room_chest_open", "room_floor_" + _kind(), "room_wall_" + _kind(), "room_bank_" + _kind(), "unit_slime"]:
 		tex[n] = UI.tex(n)
 	for dict in [UI.ADV_ART, BOSS_ART, MONSTER_ART]:
 		for k in dict:
 			tex[dict[k]] = UI.tex(dict[k])
 	_fit()
+	if mode == "":
+		mode = last_mode
+	walls = _iso_walls()
+	for w in walls:
+		wall_set[w] = true
+	_fit_iso()
+	_sync_buttons()
+
+func _toggle_mode() -> void:
+	mode = "flat" if mode == "iso" else "iso"
+	last_mode = mode
+	if mode == "iso":
+		_fit_iso()
+	_sync_buttons()
+
+func _sync_buttons() -> void:
+	var iso := mode == "iso"
+	view_btn.text = "真上で見る" if iso else "斜めで見る"
+	for b in cam_btns:
+		b.visible = iso
+	follow_btn.text = "追うのをやめる" if follow else "冒険者を追う"
 
 func _kind() -> String:
 	return str(input.get("kind", "cave"))
@@ -85,9 +148,86 @@ func _process(delta: float) -> void:
 		time += delta * speed
 		if time > plan.duration:
 			time = plan.duration
+	if mode == "iso" and follow:
+		_iso_follow(delta)
 	board.queue_redraw()
 	var c: Dictionary = plan.counts
-	status.text = "%.0f / %.0f 秒　冒険者 %d人（倒れた %d・帰った %d・宝を持ち帰った %d）　魔物 %d匹（たおれた %d）" % [time, plan.duration, c.adventurers, c.defeated, c.escaped, c.looters, c.monsters, c.monstersFallen]
+	# いままでのできごと：数と、新しい3つ
+	var done: Array = events.filter(func(e): return e.t <= time)
+	var count := func(k: String) -> int:
+		var n := 0
+		for e in done:
+			if e.get("kind") == k:
+				n += int(e.get("count", 1)) if e.get("count", 0) else 1
+		return n
+	status.text = "%.0f / %.0f 秒　倒れた冒険者 %d/%d　帰った %d/%d　宝の持ち帰り %d/%d　やられた魔物 %d/%d" % [time, plan.duration, count.call("defeated"), c.defeated, count.call("escaped"), c.escaped, count.call("loot"), c.looters, count.call("monster"), c.monstersFallen]
+	if done.size() != shown_log:
+		shown_log = done.size()
+		var lines: Array = []
+		for k in range(done.size() - 1, maxi(-1, done.size() - 4), -1):
+			lines.append("・" + str(done[k].text))
+		log_label.text = "\n".join(lines) if lines.size() else "冒険者を待っています…"
+
+const LEAVE := {"satisfied": "満足して帰っていった（いい口コミを書いてくれそう）", "pinch": "ピンチになって逃げ帰った", "stressed": "せまくて暗い道にうんざりして帰った", "bored": "見る所がなくて、ものたりなそうに帰った"}
+
+# 巡回のできごと（patrol-view.js の patrolEvents）。{t, text, kind, count}
+static func patrol_events(p: Dictionary) -> Array:
+	var events: Array = []
+	var name := func(id) -> String:
+		var sid := str(id)
+		if sid == "boss": return "ボス%s" % p.boss.name if p.boss != null else "ボス"
+		if sid == "trap": return "わな"
+		if sid == "pit": return "落とし穴"
+		if sid == "guard": return "見張りの魔物"
+		if sid == "mimic": return "ミミック"
+		for m in p.monsters:
+			if m.id == sid:
+				return G.monsterLabel(m.key)
+		return "魔物"
+	for a in p.adventurers:
+		var label := "%sLv%s" % [Sim.TYPES[a.type].name if Sim.TYPES.has(a.type) else "冒険者", Core.js_str(a.level)]
+		var vs: Array = a.visits
+		for k in vs.size():
+			var v: Dictionary = vs[k]
+			var ev := str(v.event)
+			var opp := str(v.get("opponent", ""))
+			var fight := ev == "win" or ev == "fall"
+			if k == 0: events.append({"t": v.arrive, "text": "%sが入口からやってきた" % label})
+			if Core.truthy(v.get("surprise")) and fight: events.append({"t": v.arrive, "text": "まがり角の物かげから、魔物が%sに不意打ち！" % label})
+			var notes = v.get("notes")
+			for note in (notes if notes is Array else []):
+				if note == "chase": events.append({"t": v.arrive, "text": "宝を持って帰る%sを、見張りの魔物が追いかけてきた！" % label})
+				if note == "hunt": events.append({"t": v.arrive, "text": "弱った%sを、見張りの魔物がねらってきた！" % label})
+				if note == "call": events.append({"t": v.arrive, "text": "魔物たちが抜け道を通って、ボスを守りに来た！" if opp == "boss" else "魔物が仲間を呼んだ！ 近くの魔物が助けに来た"})
+			var kills = v.get("kills")
+			var nk: int = kills.size() if kills is Array else 0
+			match ev:
+				"hide": events.append({"t": v.leave, "text": "%sが強すぎて、魔物はかくれてやりすごした" % label})
+				"win": events.append({"t": v.leave, "text": ("%sが%sをたおした" if nk else "%sが%sと戦って先へ進んだ") % [label, name.call(opp)], "kind": "monster" if nk else null, "count": nk})
+				"fall": events.append({"t": v.leave, "text": "%sが%sにやられ、魂になった！" % [label, name.call(opp)], "kind": "defeated"})
+				"secret": events.append({"t": v.leave, "text": "%sが隠し扉を見つけた！" % label})
+				"locked": events.append({"t": v.leave, "text": "%sは鍵のかかった扉を見つけた。鍵をさがそう" % label})
+				"key": events.append({"t": v.leave, "text": "%sが鍵を手に入れた" % label})
+				"door": events.append({"t": v.leave, "text": "%sが鍵で扉を開けた" % label})
+				"pit": events.append({"t": v.leave, "text": "%sが落とし穴に落ちて、入口まで もどされた！" % label})
+				"spot": events.append({"t": v.leave, "text": "%sが%sを見ぬいた" % [label, "ミミック" if opp == "mimic" else "落とし穴" if opp == "pit" else "ワナ"]})
+				"rest": events.append({"t": v.leave, "text": "%sが休けい所でひと息ついた" % label})
+				"decor": events.append({"t": v.leave, "text": "%sがかざりを見て「すごい！」" % label})
+				"sign": events.append({"t": v.leave, "text": "%sが道しるべを読んだ" % label})
+				"dark": events.append({"t": v.leave, "text": "%s「暗くて何も見えないや……」" % label})
+				"heal": events.append({"t": v.leave, "text": "%sが回復の泉でひと休みした" % label})
+				"trap": events.append({"t": v.leave, "text": "%sがワナにかかった！" % label})
+				"loot":
+					var info = Core.itemInfo(opp)
+					events.append({"t": v.leave, "text": "%sが宝箱から%sを見つけた！" % [label, info.name if info is Dictionary else "宝"], "kind": "loot" if Core.truthy(a.get("loot")) else null})
+				"empty": events.append({"t": v.leave, "text": "%sは宝を見つけられなかった" % label})
+			if opp == "mimic" and fight: events.append({"t": v.arrive, "text": "宝箱がミミックだった！ %sがびっくり" % label})
+		if a.fate == "escaped": events.append({"t": a.end, "text": "%sが%s" % [label, LEAVE.get(a.reason, "帰った")], "kind": "escaped"})
+	# 時刻の順（同じ時刻は元の順のまま）
+	for i in events.size():
+		events[i].i = i
+	events.sort_custom(func(x, y): return x.t < y.t or (x.t == y.t and x.i < y.i))
+	return events
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
@@ -95,11 +235,19 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		closed.emit()
 
 func _draw_board() -> void:
+	if mode == "iso":
+		_draw_iso()
+		return
 	var rooms: Array = input.rooms
 	var lit = input.get("lit")
 	var floor_t: Texture2D = tex.get("room_floor_" + _kind())
 	var wall_t: Texture2D = tex.get("room_wall_" + _kind())
 	var taken := _taken_chests()
+	var bank_t: Texture2D = tex.get("room_bank_" + _kind())
+	var wide := {}  # 2×2に広がった床（部屋）のマス
+	for rm in plan.map.rooms:
+		if rm.wide:
+			wide[int(rm.cell)] = true
 	for y in range(bbox.position.y, bbox.end.y):
 		for x in range(bbox.position.x, bbox.end.x):
 			if x < 0 or y < 0 or x >= int(input.roomCols) or y >= int(input.roomRows):
@@ -118,6 +266,12 @@ func _draw_board() -> void:
 				continue
 			if floor_t != null:
 				board.draw_texture_rect_region(floor_t, r, Rect2((x % 2) * 64, (y % 2) * 64, 64, 64))
+			if v != "secret":
+				var open := GridView.open_around(rooms, int(input.roomCols), int(input.roomRows), i)
+				var narrow: bool = (v == "path" or v == "sign") and not wide.has(i)
+				if narrow:
+					GridView.narrow_walls(board, r, open)
+				GridView.draw_bank(board, r, open, narrow, bank_t)
 			var art = UI.PART_ART.get(v)
 			if v == "treasure" and taken.has(i):
 				art = "room_chest_open"
@@ -125,24 +279,45 @@ func _draw_board() -> void:
 				board.draw_texture_rect(tex[art], r.grow(-1), false)
 			if lit is Array and not lit[i]:
 				board.draw_rect(r, Color(0.02, 0.0, 0.06, 0.45))
+	# 入口の外から差しこむ光
+	var ent := rooms.find("entrance")
+	if ent >= 0:
+		Light.draw(board, rooms, ent, int(input.roomCols), int(input.roomRows), Core.GRID_W, origin, cell, time)
 	var font := UI.theme().default_font
 	var s := cell / 32.0
+	var fighting := _fighting()
 	# 魔物
 	for m in plan.monsters:
 		if m.fallAt != null and time > m.fallAt + 0.6:
 			continue
 		var at := PatrolCore.monsterAt(m, time)
 		var pos := _room_center(at.a).lerp(_room_center(at.b), at.p)
-		var art: String = MONSTER_ART.get(str(m.key).split(":")[0], "unit_slime")
+		var art := _monster_art(m.key)
 		var bob := sin(time * 4 + float(m.id.hash() % 7)) * 2 * s
 		var a := 1.0 if m.fallAt == null or time < m.fallAt else 0.4
-		_sprite(art, pos + Vector2(0, bob), 26 * s, false, a)
+		var mdir := PS.facing(_room_center(at.b).x - _room_center(at.a).x, _room_center(at.b).y - _room_center(at.a).y) if at.p > 0 and at.a != at.b else "down"
+		var f = fighting.get(m.id)
+		var mp: Dictionary = FM.pose(f, "foe", time) if f != null else {}
+		if f != null:
+			pos = center(int(f.cell)) + Vector2(mp.dx * cell + FM.shake(mp, time, s), 0)
+			mdir = "left"
+		_sprite(art, pos + Vector2(0, bob), 26 * s, false, a, mdir, FM.modulate(mp) if f != null else Color(1, 1, 1))
 		_hp(pos, PatrolCore.unitHp(plan, m.id, time), s)
+		if f != null:
+			FM.draw_slash(board, pos, 26 * s, -1, mp)
+			FM.draw_impact(board, pos + Vector2(0, -13 * s), 26 * s, mp)
 	# ボス
 	if plan.boss != null and int(plan.boss.room) >= 0:
 		var pos := _room_center(plan.boss.room)
-		_sprite(BOSS_ART.get(str(input.get("bossRace", "slime")), "unit_boss_slime"), pos, 36 * s, false, 1.0)
+		var f = fighting.get("boss")
+		var bp: Dictionary = FM.pose(f, "foe", time) if f != null else {}
+		if f != null:
+			pos += Vector2(bp.dx * cell + FM.shake(bp, time, s), 0)
+		_sprite(_boss_art(), pos, 36 * s, false, 1.0, "left" if f != null else "", FM.modulate(bp) if f != null else Color(1, 1, 1))
 		_hp(pos + Vector2(0, -6 * s), PatrolCore.unitHp(plan, "boss", time), s)
+		if f != null:
+			FM.draw_slash(board, pos, 36 * s, -1, bp)
+			FM.draw_impact(board, pos + Vector2(0, -18 * s), 36 * s, bp)
 	# 冒険者
 	for a in plan.adventurers:
 		var v := _visit_at(a, time)
@@ -150,8 +325,17 @@ func _draw_board() -> void:
 			continue
 		var pos: Vector2 = v.pos
 		var gone: bool = v.dead
-		_sprite(UI.ADV_ART.get(a.type, "unit_adv_explorer"), pos, 28 * s, v.flip, 0.35 if gone else 1.0)
+		var dir := PS.facing(v.to.x - v.from.x, v.to.y - v.from.y) if v.has("from") else "down"
+		var ap: Dictionary = FM.adv_pose(v.visit, time) if v.staying and not gone else {}
+		if not ap.is_empty():
+			pos += Vector2(ap.dx * cell + FM.shake(ap, time, s), 0)
+			if FM.is_fight(v.visit) and not FM.hurt_only(v.visit):
+				dir = "right"
+		_sprite(UI.ADV_ART.get(a.type, "unit_adv_explorer"), pos, 28 * s, v.flip, 0.35 if gone else 1.0, dir, FM.modulate(ap) if not ap.is_empty() else Color(1, 1, 1))
 		_hp(pos, v.hp, s)
+		if not ap.is_empty():
+			FM.draw_slash(board, pos, 28 * s, 1, ap)
+			FM.draw_impact(board, pos + Vector2(0, -14 * s), 28 * s, ap)
 		var bubble: String = UI.BUBBLES.get(str(v.event).split(":")[0], "")
 		if str(v.event).begins_with("loot"):
 			bubble = "宝だ！"
@@ -169,7 +353,8 @@ func _taken_chests() -> Dictionary:
 	return out
 
 # 冒険者の、いまの場所（visits の arrive と leave のあいだは止まり、次のマスへ MOVE 秒で歩く）
-func _visit_at(a: Dictionary, t: float) -> Dictionary:
+func _visit_at(a: Dictionary, t: float, to_pos := Callable()) -> Dictionary:
+	var at := to_pos if to_pos.is_valid() else center
 	var vs: Array = a.visits
 	if vs.is_empty() or t < vs[0].arrive:
 		return {}
@@ -181,28 +366,471 @@ func _visit_at(a: Dictionary, t: float) -> Dictionary:
 		if t <= v.leave:
 			if t >= v.arrive:
 				var hp: float = v.hpBefore + (v.hpAfter - v.hpBefore) * clampf((t - v.arrive) / maxf(0.01, v.leave - v.arrive), 0, 1)
-				return {"pos": center(int(v.cell)), "hp": hp, "event": v.event, "flip": false, "staying": true, "dead": a.deathVisit == i and t >= v.leave}
+				return {"pos": at.call(int(v.cell)), "hp": hp, "event": v.event, "flip": false, "staying": true, "dead": a.deathVisit == i and t >= v.leave, "visit": v, "index": i}
 			var prev: Dictionary = vs[i - 1]
 			var q: float = clampf((t - prev.leave) / maxf(0.01, v.arrive - prev.leave), 0, 1)
-			var from := center(int(prev.cell))
-			var to := center(int(v.cell))
-			return {"pos": from.lerp(to, q), "hp": prev.hpAfter, "event": "", "flip": to.x < from.x, "staying": false, "dead": false}
+			var from: Vector2 = at.call(int(prev.cell))
+			var to: Vector2 = at.call(int(v.cell))
+			return {"pos": from.lerp(to, q), "hp": prev.hpAfter, "event": "", "flip": to.x < from.x, "staying": false, "dead": false, "from": from, "to": to, "visit": prev}
 	var last: Dictionary = vs[vs.size() - 1]
-	return {"pos": center(int(last.cell)), "hp": last.hpAfter, "event": last.event, "flip": false, "staying": true, "dead": a.fate == "defeated"}
+	return {"pos": at.call(int(last.cell)), "hp": last.hpAfter, "event": last.event, "flip": false, "staying": true, "dead": a.fate == "defeated", "visit": last, "index": vs.size() - 1}
 
-func _sprite(name: String, pos: Vector2, w: float, flip: bool, alpha: float) -> void:
-	var t: Texture2D = tex.get(name)
+func _sprite(name: String, pos: Vector2, w: float, flip: bool, alpha: float, dir := "", mod := Color(1, 1, 1)) -> void:
 	var rect := Rect2(pos + Vector2(-w / 2, -w * 0.8), Vector2(w, w))
+	# ドット絵（PixelSprites）。足もとにかげ、歩く2コマ、向き（left は横の反転）
+	var id := name.trim_prefix("unit_")
+	if PS.IDS.has(id):
+		var d := dir if dir != "" else ("left" if flip else "down")
+		var f := int(floor(time * 4 + pos.x)) % 2
+		board.draw_set_transform(pos + Vector2(0, w * 0.17), 0, Vector2(1, 0.32))
+		board.draw_circle(Vector2.ZERO, w * 0.32, Color(0, 0, 0, 0.45 * alpha))
+		board.draw_set_transform(Vector2.ZERO)
+		board.draw_texture_rect(PS.texture(id, d, f), rect, false, Color(mod.r, mod.g, mod.b, alpha))
+		return
+	var t: Texture2D = tex.get(name)
 	if t == null:
 		board.draw_circle(pos, w * 0.3, Color(0.8, 0.7, 0.9, alpha))
 		return
 	if flip:
 		board.draw_set_transform(Vector2(pos.x * 2, 0), 0, Vector2(-1, 1))
-	board.draw_texture_rect(t, rect, false, Color(1, 1, 1, alpha))
+	board.draw_texture_rect(t, rect, false, Color(mod.r, mod.g, mod.b, alpha))
 	board.draw_set_transform(Vector2.ZERO)
+
+# いま戦っている相手（魔物の id か "boss"）→ その冒険者の visit
+func _fighting() -> Dictionary:
+	var out := {}
+	for a in plan.adventurers:
+		var v := _visit_at(a, time)
+		if not v.is_empty() and v.staying and not v.dead and FM.is_fight(v.visit) and time <= float(v.visit.leave):
+			out[str(v.visit.get("opponent", ""))] = v.visit
+	return out
 
 func _hp(pos: Vector2, rate: float, s: float) -> void:
 	var w := 24 * s
 	var top := pos + Vector2(-w / 2, -30 * s)
 	board.draw_rect(Rect2(top, Vector2(w, 4)), Color(0, 0, 0, 0.7))
 	board.draw_rect(Rect2(top, Vector2(w * clampf(rate, 0, 1), 4)), Color("#5fd16b") if rate > 0.3 else Color("#e0a040"))
+
+func _boss_art() -> String:
+	var race := str(input.get("bossRace", ""))
+	return BOSS_ART.get(RACE_KEYS.get(race, race), "unit_boss_slime")
+
+func _monster_art(key) -> String:
+	var id := str(key).split(":")[0]
+	return "unit_" + id if PS.IDS.has(id) else MONSTER_ART.get(id, "unit_slime")
+
+# ===== 斜めの表示 =====
+func gcell(c: int) -> Vector2:
+	return Vector2((c % Core.GRID_W) + 0.5, (c / Core.GRID_W) + 0.5)
+
+func _groom(room_id) -> Vector2:
+	return gcell(int(plan.map.rooms[int(room_id)].cell))
+
+# 方眼の座標 → 画面の座標
+func iso_point(gx: float, gy: float) -> Vector2:
+	var z: float = cam.zoom
+	return Vector2(cam.x + (gx - gy) * ISO_TW / 2 * z, cam.y + (gx + gy) * ISO_TH / 2 * z)
+
+# 壁のブロックを置くマス（掘っていないマスで、床と8方向でとなり合うもの）。キーは Vector2i
+func _iso_walls() -> Array:
+	var dug := {}
+	for r in plan.map.rooms:
+		if r.kind != "secret":
+			dug[Vector2i(r.x, r.y)] = true
+	var out := {}
+	for r in plan.map.rooms:
+		if r.kind == "secret":
+			continue
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				var k := Vector2i(r.x + dx, r.y + dy)
+				if not dug.has(k):
+					out[k] = true
+	return out.keys()
+
+func _iso_bounds() -> Rect2:
+	var a := 1e9
+	var b := -1e9
+	var c := 1e9
+	var d := -1e9
+	var pts: Array = []
+	for r in plan.map.rooms:
+		pts.append(Vector2i(r.x, r.y))
+	pts.append_array(walls)
+	for p in pts:
+		for o in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+			var sx := float(p.x + o.x - p.y - o.y) * ISO_TW / 2
+			var sy := float(p.x + o.x + p.y + o.y) * ISO_TH / 2
+			a = minf(a, sx)
+			b = maxf(b, sx)
+			c = minf(c, sy)
+			d = maxf(d, sy)
+	c -= ISO_TH * ISO_WALL * 2
+	return Rect2(a, c, b - a, d - c)
+
+# 全体が入る拡大。大きなダンジョンで人物が小さくなりすぎるときは、入口から始めて冒険者を追う（whole なら全体）
+func _fit_iso(whole := false) -> void:
+	var W := board.size.x
+	var H := board.size.y
+	var b := _iso_bounds()
+	var fit := minf((W - 20) / b.size.x, (H - 20) / b.size.y)
+	var near := not whole and fit * ISO_TW < ISO_MIN_TILE
+	cam = {"zoom": clampf(ISO_NEAR_TILE / ISO_TW if near else fit, 0.2, 2.4), "x": 0.0, "y": 0.0}
+	follow = near
+	if not near:
+		cam.x = W / 2 - (b.position.x + b.size.x / 2) * cam.zoom
+		cam.y = H / 2 - (b.position.y + b.size.y / 2) * cam.zoom
+	else:
+		var e = plan.map.rooms[0]
+		for r in plan.map.rooms:
+			if r.kind == "entrance":
+				e = r
+				break
+		_iso_center(cam, e.x + 0.5, e.y + 0.5)
+
+func _iso_center(c: Dictionary, gx: float, gy: float) -> void:
+	c.x = board.size.x / 2 - (gx - gy) * ISO_TW / 2 * c.zoom
+	c.y = board.size.y / 2 - (gx + gy) * ISO_TH / 2 * c.zoom
+
+func _zoom(factor: float, at = null) -> void:
+	var p: Vector2 = at if at != null else board.size / 2
+	var z := clampf(cam.zoom * factor, 0.2, 3.0)
+	var k: float = z / cam.zoom
+	cam.x = p.x - (p.x - cam.x) * k
+	cam.y = p.y - (p.y - cam.y) * k
+	cam.zoom = z
+
+# 「追う」：動いている冒険者のまん中へ、カメラを少しずつ寄せる
+func _iso_follow(dt: float) -> void:
+	var sum := Vector2.ZERO
+	var n := 0
+	for a in plan.adventurers:
+		var v := _visit_at(a, time, gcell)
+		if v.is_empty() or v.dead:
+			continue
+		sum += v.pos
+		n += 1
+	if not n:
+		return
+	var goal := cam.duplicate()
+	_iso_center(goal, sum.x / n, sum.y / n)
+	var k := minf(1.0, dt * 2.5)
+	cam.x += (goal.x - cam.x) * k
+	cam.y += (goal.y - cam.y) * k
+
+# ドラッグで動かす・ホイールとピンチで拡大
+func _board_input(e: InputEvent) -> void:
+	if mode != "iso":
+		return
+	if e is InputEventMouseButton:
+		if e.button_index == MOUSE_BUTTON_WHEEL_UP and e.pressed:
+			_zoom(1.15, e.position)
+		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN and e.pressed:
+			_zoom(1 / 1.15, e.position)
+		elif e.button_index == MOUSE_BUTTON_LEFT:
+			drag_at = e.position if e.pressed else null
+			if e.pressed and follow:
+				follow = false
+				_sync_buttons()
+	elif e is InputEventMouseMotion and drag_at != null:
+		cam.x += e.position.x - drag_at.x
+		cam.y += e.position.y - drag_at.y
+		drag_at = e.position
+	elif e is InputEventMagnifyGesture:
+		_zoom(e.factor, e.position)
+	elif e is InputEventPanGesture:
+		cam.x -= e.delta.x * 8
+		cam.y -= e.delta.y * 8
+
+func _iso_tile_matrix(lift := 0.0) -> void:
+	var z: float = cam.zoom
+	board.draw_set_transform_matrix(Transform2D(Vector2(ISO_TW / 2 * z, ISO_TH / 2 * z), Vector2(-ISO_TW / 2 * z, ISO_TH / 2 * z), Vector2(cam.x, cam.y - lift)))
+
+func _offscreen(q: Vector2, m: float, extra := 0.0) -> bool:
+	return q.x < -m or q.x > board.size.x + m or q.y < -m or q.y > board.size.y + m + extra
+
+func _draw_iso() -> void:
+	var z: float = cam.zoom
+	var C: Dictionary = WALL_FACE_ISO.get(_kind(), WALL_FACE_ISO.cave)
+	var floor_t: Texture2D = tex.get("room_floor_" + _kind())
+	var wall_t: Texture2D = tex.get("room_wall_" + _kind())
+	board.draw_rect(Rect2(Vector2.ZERO, board.size), Color("#0d0a12"))
+	var m := ISO_TW * z * 1.5
+	var shown: Array = plan.map.rooms.filter(func(r): return not _offscreen(iso_point(r.x + 0.5, r.y + 0.5), m))
+	# 床：作り方の床の絵を、菱形にゆがめて しきつめる
+	_iso_tile_matrix()
+	for r in shown:
+		var rect := Rect2(r.x, r.y, 1.002, 1.002)
+		if r.kind == "secret":
+			board.draw_rect(rect, C.top)
+		elif floor_t != null:
+			board.draw_texture_rect_region(floor_t, rect, Rect2(posmod(r.x, 2) * 64, posmod(r.y, 2) * 64, 64, 64))
+		else:
+			board.draw_rect(rect, Color("#8a7658") if r.wide else Color("#5e5040"))
+		var art = UI.PART_ART.get(r.kind)
+		if art != null and r.kind != "treasure" and r.kind != "boss" and tex.get(art) != null:
+			board.draw_texture_rect(tex[art], Rect2(r.x, r.y, 1, 1), false)
+		if r.dark:
+			board.draw_rect(rect, Color(8 / 255.0, 10 / 255.0, 20 / 255.0, 0.5))
+	for r in shown:
+		board.draw_rect(Rect2(r.x, r.y, 1, 1), Color(0, 0, 0, 0.18), false, 0.03)
+	# 壁ぎわの床に落ちる影（壁に面した辺から、うすく3段）
+	for r in shown:
+		if r.kind == "secret":
+			continue
+		for o in [Vector2i(-1, 0), Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1)]:
+			if not wall_set.has(Vector2i(r.x + o.x, r.y + o.y)):
+				continue
+			for k in 3:
+				var t0 := k * 0.09
+				var col := Color(6 / 255.0, 4 / 255.0, 10 / 255.0, [0.32, 0.18, 0.08][k])
+				if o.x == -1:
+					board.draw_rect(Rect2(r.x + t0, r.y, 0.09, 1), col)
+				elif o.x == 1:
+					board.draw_rect(Rect2(r.x + 1 - t0 - 0.09, r.y, 0.09, 1), col)
+				elif o.y == -1:
+					board.draw_rect(Rect2(r.x, r.y + t0, 1, 0.09), col)
+				else:
+					board.draw_rect(Rect2(r.x, r.y + 1 - t0 - 0.09, 1, 0.09), col)
+	# 入口の外から差しこむ光（床の上。壁はあとで上に重なる）
+	Light.draw(board, input.rooms, (input.rooms as Array).find("entrance"), int(input.roomCols), int(input.roomRows), Core.GRID_W, Vector2.ZERO, 1.0, time)
+	board.draw_set_transform(Vector2.ZERO)
+	# 人物・宝箱・壁を、奥（x + y が小さい）から手前の順に描く
+	var H := ISO_TH * ISO_WALL * z
+	var size := clampf(ISO_TW * z * 0.2, 6, 34)
+	var items: Array = []
+	var units: Array = []
+	var fighting := {}
+	var advs: Array = plan.adventurers
+	var states: Array = []
+	for a in advs:
+		var v := _visit_at(a, time, gcell)
+		states.append(v)
+		if not v.is_empty() and v.staying and not v.dead and (v.event == "win" or v.event == "fall"):
+			fighting[str(v.visit.get("opponent", ""))] = v
+	var span := ISO_TW * z * 1.1  # 向かい合うはなれを、画面のピクセルに
+	var font := UI.theme().default_font
+	for i in advs.size():
+		var a: Dictionary = advs[i]
+		var v: Dictionary = states[i]
+		if v.is_empty():
+			continue
+		var g: Vector2 = v.pos
+		if v.dead:  # 倒れた冒険者は魂になってのぼる
+			var p := clampf((time - a.end) / 2.0, 0, 1)
+			items.append([g.x + g.y, false, func():
+				var q := iso_point(g.x, g.y)
+				board.draw_circle(q + Vector2(((i % 3) - 1) * size, -size - p * 60 * z), maxf(3, size * 0.45), Color(190 / 255.0, 140 / 255.0, 1, 1 - p))])
+			continue
+		var in_fight: bool = v.staying and (v.event == "win" or v.event == "fall")
+		var ap: Dictionary = FM.adv_pose(v.visit, time) if v.staying else {}
+		if not ap.is_empty():
+			pass
+		elif v.staying:
+			var ang := float(i) / maxf(1, advs.size()) * PI * 2 + 0.6
+			var rr := 0.26 if advs.size() > 1 else 0.0
+			g += Vector2(cos(ang) * rr, sin(ang) * rr * 0.8)
+		units.append(g)
+		var flip := false
+		var dir := "down"
+		if v.has("from"):
+			var dv: Vector2 = iso_point(v.to.x, v.to.y) - iso_point(v.from.x, v.from.y)
+			flip = dv.x < 0
+			dir = PS.facing(dv.x, dv.y)
+		if in_fight and not FM.hurt_only(v.visit):
+			dir = "right"
+		var carrying: bool = Core.truthy(a.loot) and a.visits.any(func(x): return str(x.event).begins_with("loot") and x.leave <= time)
+		var bubble: String = UI.BUBBLES.get(str(v.event).split(":")[0], "") if v.staying else ""
+		var hp: float = v.hp
+		var moving: bool = not v.staying
+		var stress: float = float(v.visit.get("stress", 0)) if v.has("visit") else 0.0
+		items.append([g.x + g.y, false, func():
+			var q := iso_point(g.x, g.y)
+			var hop := -absf(sin(time * 12 + i)) * 3 * z if moving else 0.0
+			var pos := q + Vector2((ap.dx * span + FM.shake(ap, time, z)) if not ap.is_empty() else 0.0, hop)
+			_sprite(UI.ADV_ART.get(a.type, "unit_adv_explorer"), pos, size * 3.6, flip, 1.0, dir, FM.modulate(ap) if not ap.is_empty() else Color(1, 1, 1))
+			if not ap.is_empty():
+				FM.draw_slash(board, pos, size * 3.6, 1, ap)
+				FM.draw_impact(board, pos + Vector2(0, -size * 1.6), size * 3.6, ap)
+			if carrying:
+				board.draw_circle(pos + Vector2(-size * 0.8, -size * 0.6), size * 0.32, Color("#e4b33d"))
+			_hp_bar(pos.x, pos.y - size * 3.3, size * 2.2, hp, maxf(3, size * 0.3))
+			if stress > 0.6:
+				board.draw_string_outline(font, pos + Vector2(size * 0.7, -size * 2.6), "！", HORIZONTAL_ALIGNMENT_LEFT, -1, int(maxf(10, size * 0.9)), 3, Color("#140c1c"))
+				board.draw_string(font, pos + Vector2(size * 0.7, -size * 2.6), "！", HORIZONTAL_ALIGNMENT_LEFT, -1, int(maxf(10, size * 0.9)), Color("#ff6a5a"))
+			if bubble != "":
+				board.draw_string_outline(font, pos + Vector2(-70, -size * 3.6 - 4), bubble, HORIZONTAL_ALIGNMENT_CENTER, 140, int(maxf(11, size * 0.75)), 4, Color("#140c1c"))
+				board.draw_string(font, pos + Vector2(-70, -size * 3.6 - 4), bubble, HORIZONTAL_ALIGNMENT_CENTER, 140, int(maxf(11, size * 0.75)), Color("#fff4cf"))])
+	# 魔物
+	for k in plan.monsters.size():
+		var mo: Dictionary = plan.monsters[k]
+		if mo.fallAt != null and time >= mo.fallAt:
+			if time < mo.fallAt + 0.8:  # やられた魔物は白い粒になって消える
+				var r: Vector2 = _groom(PatrolCore.monsterAt(mo, mo.fallAt).a)
+				var p: float = (time - mo.fallAt) / 0.8
+				items.append([r.x + r.y, false, func():
+					var q := iso_point(r.x, r.y)
+					for j in 6:
+						var an := j / 6.0 * PI * 2
+						board.draw_circle(q + Vector2(cos(an) * p * 24 * z, -size + sin(an) * p * 12 * z), 3, Color(1, 1, 1, 1 - p))])
+			continue
+		var f = fighting.get(mo.id)
+		var spot := PatrolCore.monsterAt(mo, time)
+		var ga := _groom(spot.a)
+		var gb := _groom(spot.b)
+		var off: float = ((k % 3) - 1) * 0.2
+		var off_y: float = ((int(k / 3) % 2) - 0.5) * 0.16
+		var mp: Dictionary = FM.pose(f.visit, "foe", time) if f != null else {}
+		var g := gcell(int(f.visit.cell)) if f != null else ga.lerp(gb, spot.p) + Vector2(off, off_y)
+		var flip: bool = f != null or (spot.p > 0 and spot.a != spot.b and (iso_point(gb.x, gb.y) - iso_point(ga.x, ga.y)).x < 0)
+		var mdir := "left" if f != null else (PS.facing((iso_point(gb.x, gb.y) - iso_point(ga.x, ga.y)).x, (iso_point(gb.x, gb.y) - iso_point(ga.x, ga.y)).y) if spot.p > 0 and spot.a != spot.b else "down")
+		var art := _monster_art(mo.key)
+		var hp := PatrolCore.unitHp(plan, mo.id, time)
+		items.append([g.x + g.y, false, func():
+			var q := iso_point(g.x, g.y)
+			var pos := q + Vector2((mp.dx * span + FM.shake(mp, time, z)) if f != null else 0.0, sin(time * 4 + k) * size * 0.08)
+			_sprite(art, pos, size * 3.6, flip, 1.0, mdir, FM.modulate(mp) if f != null else Color(1, 1, 1))
+			_hp_bar(pos.x, pos.y - size * 2.9, size * 2, hp, maxf(3, size * 0.3))
+			if f != null:
+				FM.draw_slash(board, pos, size * 3.6, -1, mp)
+				FM.draw_impact(board, pos + Vector2(0, -size * 1.4), size * 3.6, mp)])
+	# ボス
+	if plan.boss != null and int(plan.boss.room) >= 0:
+		var g := _groom(plan.boss.room)
+		var f = fighting.get("boss")
+		var bp: Dictionary = FM.pose(f.visit, "foe", time) if f != null else {}
+		units.append(g)
+		var hp := PatrolCore.unitHp(plan, "boss", time)
+		items.append([g.x + g.y + 0.01, false, func():
+			var q := iso_point(g.x, g.y)
+			var pos := q + Vector2((bp.dx * span + FM.shake(bp, time, z)) if f != null else 0.0, sin(time * 2) * 2)
+			_sprite(_boss_art(), pos, size * 4.8, f != null, 1.0, "left" if f != null else "", FM.modulate(bp) if f != null else Color(1, 1, 1))
+			if f != null:
+				FM.draw_slash(board, pos, size * 4.8, -1, bp)
+				FM.draw_impact(board, pos + Vector2(0, -size * 2), size * 4.8, bp)
+			_hp_bar(pos.x, pos.y - size * 4.2, size * 2.8, hp, maxf(3, size * 0.32))
+			var label := "ボス Lv%s" % Core.js_str(plan.boss.level)
+			var fs := int(maxf(10, size * 0.8))
+			board.draw_string_outline(font, pos + Vector2(-60, size * 0.9), label, HORIZONTAL_ALIGNMENT_CENTER, 120, fs, 4, Color("#140c1c"))
+			board.draw_string(font, pos + Vector2(-60, size * 0.9), label, HORIZONTAL_ALIGNMENT_CENTER, 120, fs, Color("#fff3d8"))
+			pass])
+	# 宝箱（立てて置く）とミミック
+	for room in plan.map.get("treasures", []):
+		var g := _groom(room)
+		var total := 0
+		var looted := 0
+		for a in advs:
+			for v in a.visits:
+				if v.event == "loot" and v.room == room:
+					total += 1
+					if v.leave <= time:
+						looted += 1
+					break
+		var open := looted > 0 and looted >= total
+		var mimic = fighting.get("mimic")
+		var is_mimic: bool = mimic != null and mimic.visit.room == room
+		items.append([g.x + g.y - 0.02, false, func():
+			var q := iso_point(g.x + 0.15, g.y - 0.15)
+			var w := ISO_TW * z * 0.62
+			if is_mimic:
+				var sh := sin(time * 35) * 2
+				board.draw_rect(Rect2(q.x - w / 2 + sh, q.y - w * 0.6, w, w * 0.6), Color("#b5652e"))
+				board.draw_circle(Vector2(q.x - w * 0.18 + sh, q.y - w * 0.45), w * 0.07, Color("#e33"))
+				board.draw_circle(Vector2(q.x + w * 0.18 + sh, q.y - w * 0.45), w * 0.07, Color("#e33"))
+				_spark(Vector2(q.x, q.y - w * 0.7))
+				return
+			var t: Texture2D = tex.get("room_chest_open" if open else "room_chest")
+			if t != null:
+				board.draw_texture_rect(t, Rect2(q.x - w / 2, q.y - w * 0.85, w, w), false)])
+	# 壁のブロック：作り方の壁の絵を、上の面（菱形）と左右の面にゆがめて貼る。となりも壁の面は描かない。
+	# 冒険者やボスのななめ前の近くにある壁は うすくする
+	for w in walls:
+		if _offscreen(iso_point(w.x + 0.5, w.y + 0.5), m, H):
+			continue
+		var see := 1.0
+		for u in units:
+			var ahead: float = w.x + 0.5 + w.y + 0.5 - (u.x + u.y)
+			var side: float = absf((w.x + 0.5 - w.y - 0.5) - (u.x - u.y))
+			if ahead > 0 and ahead <= 3.2 and side <= 1.6:
+				see = 0.3
+				break
+		var wl: Vector2i = w
+		items.append([w.x + w.y + 1, true, func(): _iso_wall(wl, see, H, C, wall_t)])
+	items.sort_custom(func(a, b): return a[0] < b[0] or (a[0] == b[0] and a[1] and not b[1]))
+	for it in items:
+		it[2].call()
+	# 文字（入口・持ち場の魔物の数）はいちばん上に
+	for r in plan.map.rooms:
+		if r.kind != "entrance":
+			continue
+		var q := iso_point(r.x + 0.5, r.y + 0.5)
+		var fs := int(maxf(10, size * 0.8))
+		board.draw_string_outline(font, q + Vector2(-40, size * 0.5), "入口", HORIZONTAL_ALIGNMENT_CENTER, 80, fs, 5, Color("#140c1c"))
+		board.draw_string(font, q + Vector2(-40, size * 0.5), "入口", HORIZONTAL_ALIGNMENT_CENTER, 80, fs, Color("#fff3d8"))
+	for post in plan.get("posts", []):
+		var g := _groom(post.room)
+		var q := iso_point(g.x, g.y)
+		var label := "×%s" % Core.js_str(post.count)
+		var fs := int(clampf(size * 0.7, 9, 14))
+		var tw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + fs * 0.6
+		var th := fs * 1.25
+		var c := Vector2(q.x + ISO_TW * z * 0.3, q.y + th * 0.2)
+		var box := StyleBoxFlat.new()
+		box.bg_color = Color(26 / 255.0, 16 / 255.0, 34 / 255.0, 0.88)
+		box.border_color = Color("#c9a85a")
+		box.set_border_width_all(1)
+		box.set_corner_radius_all(int(th / 2))
+		board.draw_style_box(box, Rect2(c.x - tw / 2, c.y - th / 2, tw, th))
+		board.draw_string(font, Vector2(c.x - tw / 2, c.y + fs * 0.36), label, HORIZONTAL_ALIGNMENT_CENTER, tw, fs, Color("#fff3d8"))
+
+func _iso_wall(w: Vector2i, see: float, H: float, C: Dictionary, wall_t: Texture2D) -> void:
+	var z: float = cam.zoom
+	var open_l := not wall_set.has(Vector2i(w.x, w.y + 1))
+	var open_r := not wall_set.has(Vector2i(w.x + 1, w.y))
+	var mod := Color(1, 1, 1, see)
+	# 左右の面：左は方眼の x の向き（原点は P(0, y+1)）、右は方眼の −y の向き（原点は P(x+1, 0)）
+	var face := func(o: Vector2, axis: Vector2, u0: int, shade: float):
+		board.draw_set_transform_matrix(Transform2D(axis, Vector2(0, H), o - Vector2(0, H)))
+		var rect := Rect2(u0, 0, 1.002, 1.002)
+		if wall_t != null:
+			board.draw_texture_rect_region(wall_t, rect, Rect2(posmod(u0, 2) * 64, 64, 64, 64), mod)
+		else:
+			board.draw_rect(rect, Color(C.top, see))
+		board.draw_rect(rect, Color(10 / 255.0, 6 / 255.0, 14 / 255.0, shade * see))
+		board.draw_rect(Rect2(u0, 0.78, 1.002, 0.22), Color(10 / 255.0, 6 / 255.0, 14 / 255.0, 0.35 * see))  # 足もとは暗く
+		board.draw_rect(Rect2(u0, 0, 1.002, 0.22), Color(1, 236 / 255.0, 200 / 255.0, 0.07 * see))  # 上のほうは少し明るく
+	if open_l:
+		face.call(iso_point(0, w.y + 1), Vector2(ISO_TW / 2 * z, ISO_TH / 2 * z), w.x, 0.44)
+	if open_r:
+		face.call(iso_point(w.x + 1, 0), Vector2(ISO_TW / 2 * z, -ISO_TH / 2 * z), -(w.y + 1), 0.64)
+	# 上の面：床と同じゆがめ方で、H だけ持ち上げる
+	_iso_tile_matrix(H)
+	var top := Rect2(w.x, w.y, 1.002, 1.002)
+	if wall_t != null:
+		board.draw_texture_rect_region(wall_t, top, Rect2(posmod(w.x, 2) * 64, posmod(w.y, 2) * 64, 64, 64), mod)
+	else:
+		board.draw_rect(top, Color(C.top, see))
+	board.draw_rect(top, Color(1, 236 / 255.0, 200 / 255.0, 0.08 * see))
+	# ふち：床に面した辺だけ。手前の辺は明るく、奥の辺は暗く
+	var rim: Color = C.rim
+	var line: Color = C.line
+	rim.a *= see
+	line.a *= see
+	if open_l:
+		board.draw_line(Vector2(w.x, w.y + 1), Vector2(w.x + 1, w.y + 1), rim, 0.05)
+	if open_r:
+		board.draw_line(Vector2(w.x + 1, w.y), Vector2(w.x + 1, w.y + 1), rim, 0.05)
+	if not wall_set.has(Vector2i(w.x - 1, w.y)):
+		board.draw_line(Vector2(w.x, w.y), Vector2(w.x, w.y + 1), line, 0.05)
+	if not wall_set.has(Vector2i(w.x, w.y - 1)):
+		board.draw_line(Vector2(w.x, w.y), Vector2(w.x + 1, w.y), line, 0.05)
+	board.draw_set_transform(Vector2.ZERO)
+
+func _hp_bar(cx: float, top: float, w: float, rate: float, h: float) -> void:
+	board.draw_rect(Rect2(cx - w / 2, top, w, h), Color(0, 0, 0, 0.7))
+	board.draw_rect(Rect2(cx - w / 2, top, w * clampf(rate, 0, 1), h), Color("#5fd16b") if rate > 0.3 else Color("#e0a040"))
+
+func _spark(p: Vector2) -> void:
+	for j in 5:
+		var an := time * 9 + j * 1.26
+		board.draw_line(p, p + Vector2(cos(an), sin(an)) * 8, Color(1, 0.9, 0.5, 0.85), 2)

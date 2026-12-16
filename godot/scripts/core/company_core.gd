@@ -1926,7 +1926,14 @@ static func rankFor(power, count) -> int:
 	return r
 
 const THEME_ORDER := ["usual", "treasure", "fighter", "explorer", "usual"]
+# テスターでえらんだお題（""＝ゲームと同じ。テスターの中だけ）
+static var testerTheme := ""
+
 static func monthTheme(s: Dictionary, turn = null) -> Dictionary:
+	if testerTheme != "":
+		var t := {"id": testerTheme}
+		t.merge(MONTH_THEMES[testerTheme])
+		return t
 	if turn == null:
 		turn = s.get("turn")
 	var id: String = "usual" if turn <= 2 else THEME_ORDER[hashText("theme|%s|%s" % [js_str(s.get("seed")), js_str(turn)]) % THEME_ORDER.size()]

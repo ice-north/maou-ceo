@@ -15,7 +15,7 @@ const OUT_COLORS := {"satisfied": Color("#6fc27a"), "pinch": Color("#e0b040"), "
 
 # 中のパーツ・冒険者の絵と、できごとの吹き出し（中を作る・ためしに営業・巡回観察で同じものを使う）
 const PART_ART := {"entrance": "room_entrance", "treasure": "room_chest", "boss": "room_boss", "lair": "room_lair", "torch": "room_torch", "guard": "room_guard", "trap": "room_trap", "spring": "room_spring",
-	"bench": "room_bench", "decor": "room_decor", "sign": "room_sign", "pit": "room_pit", "secret": "room_secret", "key": "room_key", "door": "room_door", "tunnel": "room_tunnel"}
+	"bench": "room_bench", "decor": "room_decor", "sign": "room_sign", "pit": "room_pit", "secret": "room_secret", "key": "room_key", "door": "room_door", "tunnel": "room_tunnel", "stairs": "room_stairs"}
 const ADV_ART := {"treasure": "unit_adv_treasure", "fighter": "unit_adv_warrior", "explorer": "unit_adv_explorer"}
 const BUBBLES := {"win": "えいっ", "fall": "うわぁ…", "loot": "宝だ！", "trap": "いたっ", "pit": "わあっ", "deadEnd": "行き止まり…", "hide": "？", "empty": "からっぽ…", "heal": "ふぅ", "dark": "暗くて何も見えないや……", "mimic": "ミミック！", "surprise": "うしろから！"}
 
@@ -182,3 +182,19 @@ static func outcome_bar(parent: Node, r: Rect2, counts: Dictionary) -> void:
 
 static func esc(text) -> String:
 	return str(text).replace("[", "[lb]")
+
+# たしかめの小窓（はい／いいえ）。画面いっぱいの暗い幕の上に出し、どちらかを押すと消える
+static func confirm(parent: Node, text: String, yes_label: String, on_yes: Callable) -> Control:
+	var veil := ColorRect.new()
+	veil.color = Color(0, 0, 0, 0.6)
+	veil.size = Vector2(1280, 720)
+	veil.mouse_filter = Control.MOUSE_FILTER_STOP
+	parent.add_child(veil)
+	var p := panel(veil, Rect2(390, 250, 500, 220))
+	label(p, text, Vector2(28, 26), 18, TEXT, 444)
+	var no := button(p, "やめる", Rect2(60, 146, 170, 50), func(): veil.queue_free(), 17)
+	primary(button(p, yes_label, Rect2(270, 146, 170, 50), func():
+		veil.queue_free()
+		on_yes.call(), 17))
+	no.grab_focus()
+	return veil

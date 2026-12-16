@@ -42,8 +42,13 @@ func _init() -> void:
 	app = load("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
 	await shot("01_title", 20)
-	app.screen._show_slots()
-	await shot("02_slots")
+	app.screen.leave()
+	app.screen.leave()
+	for k in 4:
+		await create_timer(0.25).timeout
+		await shot("01b_title_bats_%d" % k, 0)
+	await create_timer(0.8).timeout
+	await shot("02_slots", 2)
 	app._on_slot(1)
 	var game = app.screen
 	await shot("03a_loading", 4)
@@ -80,6 +85,20 @@ func _init() -> void:
 	await shot("07_rooms_simple")
 	game.overlay._trial()
 	await shot("08_rooms_trial", 60)
+	# 色分け：課題の札・いごこち・人の流れ
+	game.overlay.grid.stop_trial(true)
+	if game.overlay.issues.size():
+		game.overlay._issue_clicked(0)
+	await shot("08b_rooms_issues")
+	game.overlay._toggle_lens("comfort")
+	await shot("08c_rooms_comfort")
+	game.overlay._toggle_lens("flow")
+	game.overlay._zoom(1)
+	game.overlay._zoom(1)
+	await shot("08e_rooms_zoom")
+	game.overlay._set_cell(game.overlay.fit_cell)
+	await shot("08d_rooms_flow")
+	game.overlay._toggle_lens("flow")
 	game.overlay.closed.emit()
 	G.state.selected = {"type": "dungeon", "id": d.id}
 	game.refresh()
@@ -111,11 +130,24 @@ func _init() -> void:
 			game.refresh()
 	await shot("12_after")
 	d = G.state.dungeons[0]
+	# 店の詳細を下までスクロール（メーター・名前・先月のけっか・たびログ）
+	G.state.selected = {"type": "dungeon", "id": d.id}
+	game.refresh(false)
+	await process_frame
+	var sc: ScrollContainer = game.detail.get_child(game.detail.get_child_count() - 1)
+	for k in 4:
+		sc.scroll_vertical = 1000 + k * 520
+		await shot("12b_detail_%d" % k, 3)
+	G.state.selected = null
+	game.refresh(false)
 	print("lastWalk ", d.lastWalk.size(), " last ", d.last.get("visitors"))
 	game.open_patrol(d, G.forecastMonth(d), "予想")
 	await shot("13_patrol_start", 10)
 	game.overlay.time = 12.0
 	await shot("14_patrol_mid", 4)
+	game.overlay._toggle_mode()
+	await shot("14b_patrol_iso", 4)
+	game.overlay._toggle_mode()
 	game.overlay.closed.emit()
 	game._on_command("research")
 	await shot("15_research")
@@ -184,4 +216,45 @@ func _init() -> void:
 	game.refresh(false)
 	game._on_command("score")
 	await shot("30_score")
+	# 相場のグラフ：魂の両替所と、魔物の相場（写真のため月をすすめる）
+	if game.view != null:
+		game.view.closed.emit()
+	G.state.outcome = ""
+	G.state.turn = 9
+	for lot in G.state.soulLots:
+		lot.count = 3
+	if not G.state.talksSeen.has("merchant"):
+		G.state.talksSeen.append("merchant")
+	game._on_command("market")
+	await shot("31_market")
+	game._close_modal()
+	G.state.selected = {"type": "dungeon", "id": G.state.dungeons[0].id}
+	game.refresh(false)
+	await close_talks(game, "mk")
+	game.refresh(false)
+	await process_frame
+	for c in game.detail.get_children():
+		if c is ScrollContainer:
+			c.scroll_vertical = 240
+	await shot("32_monster_market")
+	# メニューの「はじめから」：たしかめの小窓を出して、はじめからにする
+	game._toggle_menu()
+	await shot("33_menu", 2)
+	game._restart()
+	await shot("34_restart_confirm", 2)
+	var turn_before: int = G.state.turn
+	var veil: Control = game.get_child(game.get_child_count() - 1)
+	var yes: Button = null
+	for b in veil.find_children("*", "Button", true, false):
+		if b.text == "はじめから":
+			yes = b
+	yes.pressed.emit()
+	await process_frame
+	await process_frame
+	print("restart: turn ", turn_before, " -> ", G.state.turn, " dungeons ", G.state.dungeons.size())
+	await shot("35_restarted", 10)
+	# セーブえらび：セーブがある枠には「けす」
+	app.show_title()
+	app.screen._show_slots()
+	await shot("36_slots_saved", 4)
 	quit()

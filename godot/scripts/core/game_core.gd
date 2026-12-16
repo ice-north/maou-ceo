@@ -778,7 +778,12 @@ static func storyEventOrder(seed: int) -> Array:
 	return order
 
 # 次に来る冒険者のLv（宝の魅力・首都・イベント）
+# テスターでえらんだ冒険者のLv（0＝ゲームと同じ計算。テスターの中だけ）
+static var testerLevel := 0
+
 static func adventurerLevel(d: Dictionary) -> int:
+	if testerLevel > 0:
+		return testerLevel
 	var route = cityAccess(d.x, d.y)
 	var effect = state.get("monthEffect")
 	var ev_level: float = effect.level if effect is Dictionary and effect.get("level") else 0
@@ -1038,6 +1043,84 @@ static func _trade_soul(lot_id: String, count) -> bool:
 
 static func tradeSoul(lot_id: String, count) -> bool:
 	return booked_call("fx", func(): return _trade_soul(lot_id, count))
+
+# 月の報告の「常連の冒険者」：d.lastWalk でいちばんLvの高い人の帰り方（management.js の regularHTML）
+const REGULAR_FATE := {"satisfied": "満足して帰った。「また来るよ」", "pinch": "ぎりぎりで逃げ帰った。「スリル満点だったな」", "stressed": "へとへとで帰った。「次はもっと明るくしてくれ」", "bored": "ものたりなそうに帰った。「もう少し見どころがほしいな」", "defeated": "……今月は、帰ってこなかった"}
+const OUTCOME_SHORT := {"satisfied": "満足", "pinch": "ピンチ", "stressed": "ストレス", "bored": "ものたりない", "defeated": "倒れた"}
+static func regularText(d, report: Dictionary) -> String:
+	if d == null or not report.get("visitors", 0) or not (d.get("lastWalk") is Array) or not d.lastWalk.size():
+		return ""
+	var r: Dictionary = d.lastWalk[0]
+	for w in d.lastWalk:
+		if w.level > r.level:
+			r = w
+	return "常連の冒険者（%s・Lv%s）は、%s" % [Sim.TYPES[r.type].name, js_str(r.level), REGULAR_FATE.get(r.outcome, "帰っていった")]
+
+# 赤字のわけ（management.js の lossAdvice）
+static func lossAdvice(r) -> String:
+	if not (r is Dictionary) or r.get("profit", 0) >= 0 or not r.get("visitors", 0) or r.get("monsterCost") == null:
+		return ""
+	var items := [
+		{"name": "やられた魔物の買い直し", "value": r.monsterCost, "tip": "冒険者に魔物がたくさんやられています。強い魔物を少し混ぜるか、宝を安くして冒険者のLvを下げよう"},
+		{"name": "持ち帰られた宝", "value": r.treasureCost, "tip": "宝がたくさん持ち出されています。安い宝にするか、魔物を足して倒す割合を少し上げよう"},
+		{"name": "維持費・給料", "value": r.upkeep, "tip": "店の維持費や給料が、今の客の数には重めです。噂を流して客を増やそう"},
+	]
+	# 大きい順（同じなら元の順。JS の安定ソート）
+	var order := [0, 1, 2]
+	order.sort_custom(func(a, b): return items[a].value > items[b].value if items[a].value != items[b].value else a < b)
+	var top: Dictionary = items[order[0]]
+	var few: bool = float(r.souls) / r.visitors < Core.sweetZone.low
+	return "赤字のわけ：いちばん大きい費用は「%s」（%s魔貨）。%s" % [top.name, js_str(top.value), "倒した人が少なく、魂のねうちが足りません。魔物を増やして、倒す割合を25〜55%に近づけよう" if few else top.tip]
+
+# ダンジョンの二つ名（experience.js の dungeonIdentity）
+static func dungeonIdentity(d: Dictionary) -> String:
+	if not d.story.months:
+		return "これから育つ、新しいダンジョン"
+	var rate: float = float(d.story.souls) / maxf(1, d.story.visitors)
+	if rate > 0.65:
+		return "命がけの難関ダンジョン"
+	if float(d.story.loot) / d.story.months >= 4:
+		return "お宝でうわさのダンジョン"
+	if d.rating >= 3.5 and d.last.get("avgLevel", 0) <= 5:
+		return "初心者に人気のダンジョン"
+	if d.rating >= 3.8:
+		return "口コミで人気のダンジョン"
+	return "冒険者が腕を試すダンジョン"
+
+# 名前をつける（management.js の rename）
+static func renameDungeon(d: Dictionary, name: String) -> bool:
+	name = name.strip_edges()
+	if name == "" or name.length() > 24 or name.contains("<") or name.contains(">") or name.contains("\"") or name.contains("&"):
+		addLog("名前は１〜24文字で、文字と数字を使ってください。")
+		return false
+	d.name = name
+	addLog("%sという名前にしました。" % name)
+	return true
+
+# ゾルガのねぐらの地図の置き場所（game.js の rivalLairSpots）。街のそばの陸で、ダンジョンやほかのねぐらとはなす
+const RIVAL_OFFSETS := [[70, 46], [-70, 46], [70, -40], [-70, -40], [0, 70], [0, -66], [100, 0], [-100, 0]]
+static func rivalLairSpots() -> Array:
+	if not state.talksSeen.has("rivalAppear"):
+		return []
+	var spots: Array = []
+	for l in Core.rival(state).lairs:
+		for o in RIVAL_OFFSETS:
+			var p := {"x": l.x + o[0], "y": l.y + o[1]}
+			if p.x <= 20 or p.y <= 20 or p.x >= WORLD_W - 20 or p.y >= WORLD_H - 20 or not isLand(p):
+				continue
+			var near := false
+			for d in state.dungeons + spots:
+				if Vector2(d.x - p.x, d.y - p.y).length() < 90:
+					near = true
+					break
+			if near:
+				continue
+			var spot: Dictionary = l.duplicate()
+			spot.x = p.x
+			spot.y = p.y
+			spots.append(spot)
+			break
+	return spots
 
 static func companyCashReport() -> Dictionary:
 	var income: float = state.cashSales - state.cashSalesOpening

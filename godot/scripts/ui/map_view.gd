@@ -27,6 +27,10 @@ var cliff_polys: Array = []
 var rivers: Array = []
 var roads: Array = []
 var life := {}
+var sea_fx: Control   # うずしおと船だけを毎フレーム描き直す薄い層（地図ぜんぶは描き直さない）
+var anim_t := 0.0
+var population: Array = []
+var population_key := ""
 var art := {}
 var dragging := false
 var drag_from := Vector2.ZERO
@@ -39,8 +43,20 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	sea_fx = SeaFx.new()
+	sea_fx.map = self
+	sea_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sea_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(sea_fx)
 	for n in ["map_mountain1", "map_mountain2", "map_mountain3", "map_tree1", "map_tree2", "map_tree3", "map_town", "map_capital", "map_cave", "map_tower", "map_ruin_dungeon", "map_ruin", "map_mine", "map_ore", "map_mana", "map_serpent", "map_compass"]:
 		art[n] = UI.tex(n)
+
+class SeaFx extends Control:
+	var map
+	func _process(delta: float) -> void:
+		map._sea_tick(delta)
+	func _draw() -> void:
+		map._draw_sea_fx()
 
 func screen_y(y: float) -> float:
 	return y * TILT
@@ -71,7 +87,7 @@ func world_at(s: Vector2) -> Vector2:
 # 裏のスレッドで作り、できたら user://map_cache に残して次からはすぐ読む。できるまでは陸を一色で描く。
 var map_ready := false
 var _thread: Thread = null
-const CACHE_VERSION := 1
+const CACHE_VERSION := 2
 
 func _cache_path() -> String:
 	return "user://map_cache/map-%d-%d-v%d.bin" % [int(G.state.map.get("seed", G.state.seed)), G.state.map.lands.size(), CACHE_VERSION]
@@ -149,6 +165,11 @@ func _finish(data: Dictionary, save := true) -> void:
 			f.store_var(copy, false)
 	set_process(false)
 	queue_redraw()
+
+func _sea_tick(delta: float) -> void:
+	anim_t += delta
+	if map_ready and not life.is_empty() and (life.get("whirl") != null or life.get("ships", []).size()):
+		sea_fx.queue_redraw()
 
 func _process(_delta: float) -> void:
 	if _thread != null and not _thread.is_alive():
@@ -421,13 +442,36 @@ func _sea_life(shore: Dictionary) -> Dictionary:
 	var compass = cands[0] if cands.size() else null
 	if compass != null:
 		taken.append(compass)
-	var waves: Array = []
-	for p in open:
-		if waves.size() >= 46:
+	# うずしおは2番目に深い所（はなれた所）
+	var whirl = null
+	for p in deep:
+		if free.call(p, 380) and p.d > 90:
+			whirl = p
 			break
-		if p.d > 60 and rng.call() < 0.22 and free.call(p, 60):
-			waves.append({"x": p.x, "y": p.y, "size": 0.8 + rng.call() * 0.6})
-	return {"serpent": serpent, "compass": compass, "waves": waves}
+	if whirl != null:
+		taken.append(whirl)
+	# 船は、海辺の街の沖に（3そうまで）
+	var ships: Array = []
+	for city in G.state.map.cities:
+		if ships.size() >= 3 or G.seaDistance(city.x, city.y) > 60:
+			continue
+		var spots: Array = open.filter(func(p): return p.d > 46 and p.d < 110 and free.call(p, 160))
+		var best = null
+		var bd := INF
+		for p in spots:
+			var dd := Vector2(p.x - city.x, p.y - city.y).length()
+			if dd < bd:
+				bd = dd
+				best = p
+		if best != null and bd < 260:
+			taken.append(best)
+			ships.append({"x": best.x, "y": best.y, "flip": best.x < city.x})
+	# 波のしるし（JS と同じ順に乱数を使う：先にえらんでから大きさ）
+	var picked: Array = open.filter(func(p): return p.d > 60 and rng.call() < 0.22 and free.call(p, 60)).slice(0, 46)
+	var waves: Array = []
+	for i in picked.size():
+		waves.append({"x": picked[i].x, "y": picked[i].y, "size": 0.8 + rng.call() * 0.6, "delay": fmod(i * 0.37, 5.0)})
+	return {"serpent": serpent, "compass": compass, "whirl": whirl, "ships": ships, "waves": waves}
 
 # ===== 描く =====
 func _draw() -> void:
@@ -494,6 +538,7 @@ func _draw() -> void:
 			draw_polyline(pts, Color("#f0dba2"), 3.4, true)
 		else:
 			_dashed(pts, Color("#e2c98d"), 2.4)
+	_draw_population()
 	_draw_routes()
 	if life.serpent != null:
 		_sprite("map_serpent", life.serpent.x - 20, screen_y(life.serpent.y) + 6, 270, 135)
@@ -513,6 +558,8 @@ func _draw() -> void:
 		items.append({"y": m.y, "kind": "mine", "it": m})
 	for d in G.state.dungeons:
 		items.append({"y": d.y, "kind": "dungeon", "it": d})
+	for l in G.rivalLairSpots():
+		items.append({"y": l.y, "kind": "lair", "it": l})
 	items.sort_custom(func(a, b): return a.y < b.y)
 	var sel = G.state.get("selected")
 	for item in items:
@@ -534,6 +581,14 @@ func _draw() -> void:
 				_sprite("map_ruin", x, g + 5, 64)
 			"mine":
 				_sprite("map_mine", x, g + 4, 48)
+			"lair":
+				# ライバルのゾルガのねぐら（赤黒い洞くつと名前）
+				_sprite("map_cave", x, g + 5, 60, -1.0, Color(0.85, 0.42, 0.36))
+				var f: Font = UI.font if UI.font != null else get_theme_default_font()
+				var nm: String = Core.RIVAL.name
+				var tw := f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+				draw_string_outline(f, Vector2(x - tw / 2, g - 50), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 5, Color(0.12, 0.04, 0.05, 0.9))
+				draw_string(f, Vector2(x - tw / 2, g - 50), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("#f0b0a0"))
 			"dungeon":
 				var on: bool = sel is Dictionary and sel.get("id") == it.id
 				_ground_ellipse(Vector2(x, g), 30, Color(1, 0.82, 0.45, 0.32 if on else 0.14))
@@ -596,7 +651,7 @@ func _ground_ellipse(c: Vector2, r: float, color: Color) -> void:
 	draw_colored_polygon(pts, color)
 
 # 地図の絵：足もと（foot）が絵の下のはしの真ん中。w×h の箱に、絵の形をたもって下ぞろえ
-func _sprite(name: String, x: float, foot: float, w: float, h := -1.0) -> void:
+func _sprite(name: String, x: float, foot: float, w: float, h := -1.0, tint := Color.WHITE) -> void:
 	var t: Texture2D = art.get(name)
 	if t == null:
 		return
@@ -607,7 +662,7 @@ func _sprite(name: String, x: float, foot: float, w: float, h := -1.0) -> void:
 	var dw := ts.x * k
 	var dh := ts.y * k
 	var top := foot - h * 0.985 + (h - dh)
-	draw_texture_rect(t, Rect2(x - dw / 2, top, dw, dh), false)
+	draw_texture_rect(t, Rect2(x - dw / 2, top, dw, dh), false, tint)
 
 static func _pick(m: Dictionary, n: int) -> int:
 	return absi(int(G.js_round(m.x * 7 + m.y * 13))) % n
@@ -642,10 +697,86 @@ func _draw_compass() -> void:
 		var p := Vector2(c.x + e[1] * (R + 16), screen_y(c.y + e[2] * (R + 16)) + 6)
 		draw_string(f, p - Vector2(10, 0), e[0], HORIZONTAL_ALIGNMENT_CENTER, 20, 16, e[3])
 
+# うずしお（ゆっくり回る）と、海辺の街の沖の船（ゆれる）。game.js の renderSeaLife
+func _draw_sea_fx() -> void:
+	var ci: Control = sea_fx
+	if not map_ready or life.is_empty():
+		return
+	ci.draw_set_transform_matrix(_view_matrix())
+	var w = life.get("whirl")
+	if w != null:
+		var c := Vector2(w.x, screen_y(w.y))
+		ci.draw_set_transform_matrix(_view_matrix() * Transform2D(0, Vector2(1, TILT), 0, c))
+		ci.draw_circle(Vector2.ZERO, 34, Color(0.055, 0.2, 0.33, 0.5))
+		var spin := -anim_t / 9.0 * TAU
+		for a in [0.0, 120.0, 240.0]:
+			var pts := PackedVector2Array()
+			var rot := deg_to_rad(a) + spin
+			for i in 13:
+				var u := i / 12.0
+				# M0 0 C8 -4 14 -14 8 -22 C2 -30 -14 -30 -24 -20 のおおよそ
+				var p: Vector2
+				if u <= 0.5:
+					p = _bez(Vector2(0, 0), Vector2(8, -4), Vector2(14, -14), Vector2(8, -22), u * 2)
+				else:
+					p = _bez(Vector2(8, -22), Vector2(2, -30), Vector2(-14, -30), Vector2(-24, -20), u * 2 - 1)
+				pts.append(p.rotated(rot))
+			ci.draw_polyline(pts, Color(0.75, 0.9, 1, 0.6), 3.0, true)
+		ci.draw_set_transform_matrix(_view_matrix())
+	for ship in life.get("ships", []):
+		var bob := sin(anim_t * TAU / 3.6 + ship.x) * 1.5
+		var o := Vector2(ship.x, screen_y(ship.y) + bob)
+		var sx := -1.0 if ship.flip else 1.0
+		var tf := func(pts: Array) -> PackedVector2Array:
+			var out := PackedVector2Array()
+			for p in pts:
+				out.append(o + Vector2(p.x * sx, p.y))
+			return out
+		ci.draw_set_transform_matrix(_view_matrix() * Transform2D(0, Vector2(1, 0.18), 0, o + Vector2(6 * sx, 2)))
+		ci.draw_circle(Vector2.ZERO, 22, Color(0.91, 0.97, 1, 0.35))
+		ci.draw_set_transform_matrix(_view_matrix())
+		ci.draw_colored_polygon(tf.call([Vector2(-16, -4), Vector2(16, -4), Vector2(11, 4), Vector2(-12, 4)]), Color("#7a4a26"))
+		ci.draw_polyline(tf.call([Vector2(-16, -4), Vector2(16, -4), Vector2(11, 4), Vector2(-12, 4), Vector2(-16, -4)]), Color("#3c2210"), 1.5)
+		ci.draw_line(o + Vector2(0, -4), o + Vector2(0, -30), Color("#3c2210"), 2)
+		var sail := []
+		var back := []
+		for i in 9:
+			var u := i / 8.0
+			sail.append(_bez(Vector2(1, -28), Vector2(14, -18) , Vector2(14, -18), Vector2(2, -8), u))
+			back.append(_bez(Vector2(-1, -26), Vector2(-11, -18), Vector2(-11, -18), Vector2(-1, -10), u))
+		ci.draw_colored_polygon(tf.call(back), Color("#e2d6bc"))
+		ci.draw_colored_polygon(tf.call(sail), Color("#f5ecd8"))
+		ci.draw_colored_polygon(tf.call([Vector2(0, -30), Vector2(8, -28), Vector2(0, -26)]), Color("#d8463a"))
+
+static func _bez(a: Vector2, b: Vector2, c: Vector2, d: Vector2, u: float) -> Vector2:
+	var v := 1.0 - u
+	return a * v * v * v + b * 3 * v * v * u + c * 3 * v * u * u + d * u * u * u
+
 func _view_matrix() -> Transform2D:
 	var v: Dictionary = G.state.view
 	var k := fit() * float(v.scale)
 	return Transform2D(0, Vector2(k, k), 0, fit_offset() + fit() * Vector2(v.x, v.y))
+
+# 人の多さ（game.js の renderPopulationLayer）：街のまわりを赤くうすく
+func _draw_population() -> void:
+	var key := _cache_path()
+	if population_key != key:
+		population_key = key
+		population = []
+		var y := 45
+		while y < G.WORLD_H:
+			var x := 45
+			while x < G.WORLD_W:
+				var v := G.populationAt(x, y)
+				if v >= 6:
+					population.append([Vector2(x, y), clampf(v * 1.25, 15, 88), 0.22 if v > 70 else 0.11 if v > 28 else 0.06])
+				x += 42
+			y += 42
+	for p in population:
+		var c: Vector2 = p[0]
+		draw_set_transform_matrix(_view_matrix() * Transform2D(0, Vector2(1, TILT), 0, Vector2(c.x, screen_y(c.y))))
+		draw_circle(Vector2.ZERO, p[1], Color(0.62, 0.16, 0.08, p[2] * 0.16))
+	draw_set_transform_matrix(_view_matrix())
 
 # 冒険者が歩く道（街からダンジョンまで、来る人が多いと太い）
 func _draw_routes() -> void:

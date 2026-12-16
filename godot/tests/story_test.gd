@@ -1,0 +1,60 @@
+extends SceneTree
+# 台本のたしかめ（HTML 版とくらべていた story_compare.gd のかわり）：
+#   ・台本 story/story_text.txt と下書き story/scenario_draft.txt に、まちがった行がない
+#   ・ゲームが使う場面（はじまりの物語と、会話 Story.talks() のすべて）が台本にある
+#   ・台本と下書きに同じ名前の場面がない
+#   ・台本エディター（tools/scenario-editor/used-scenes.js）の「ゲームで使用中」の場面の一覧が、story.gd と同じ
+#   ・まちがった台本を読ませると、まちがいの文が出る
+# 使い方：godot --headless --path godot --script res://tests/story_test.gd
+const Story = preload("res://scripts/story/story.gd")
+
+var ok := 0
+var bad := 0
+
+func check(what: String, pass_: bool, detail := "") -> void:
+	if pass_:
+		ok += 1
+	else:
+		bad += 1
+		print("だめ：%s %s" % [what, detail])
+
+func read(path: String) -> String:
+	var f := FileAccess.open(path, FileAccess.READ)
+	return f.get_as_text() if f else ""
+
+func _init() -> void:
+	Story.load_story()
+	check("台本にまちがいがない", Story.STORY_ERRORS.is_empty(), str(Story.STORY_ERRORS))
+	check("台本に場面がある", Story.STORY.size() > 30, str(Story.STORY.size()))
+	var used: Array = ["prologue"]
+	for t in Story.talks():
+		used.append(t.id)
+	var missing: Array = used.filter(func(id): return not Story.STORY.has(id))
+	check("ゲームが使う場面がすべて台本にある", missing.is_empty(), str(missing))
+	for id in used:
+		check("場面 %s に行がある" % id, Story.STORY.has(id) and Story.STORY[id].lines.size() > 0)
+
+	var draft_errors: Array = []
+	var draft := Story.parseStory(read("res://story/scenario_draft.txt"), draft_errors)
+	check("下書きにまちがいがない", draft_errors.is_empty(), str(draft_errors))
+	var both: Array = draft.keys().filter(func(id): return Story.STORY.has(id))
+	check("台本と下書きに同じ名前の場面がない", both.is_empty(), str(both))
+
+	# 台本エディターの一覧（tools/scenario-editor/used-scenes.js の ED_USED_IDS）
+	var src := read("res://tools/scenario-editor/used-scenes.js")
+	check("台本エディターに ED_USED_IDS がある", src.contains("const ED_USED_IDS"))
+	var ed_ids: Array = []
+	var rx := RegEx.create_from_string("\"(\\w+)\"")
+	for m in rx.search_all(src.substr(src.find("["))):
+		ed_ids.append(m.get_string(1))
+	var gd_ids: Array = used.duplicate()
+	ed_ids.sort()
+	gd_ids.sort()
+	check("台本エディターの「ゲームで使用中」が story.gd と同じ", ed_ids == gd_ids, "\n  エディター %s\n  story.gd   %s" % [ed_ids, gd_ids])
+
+	var errors: Array = []
+	Story.parseStory("せりふ：前\n＃1x\n＃ok　見出し\n背景：海\nだれか：こんにちは\nこれは形がちがう\n", errors)
+	check("まちがった台本はまちがいの文が出る", errors.size() >= 4, str(errors))
+
+	print("台本のたしかめ：%d 通った、%d だめ（場面 %d・ゲームが使う場面 %d）" % [ok, bad, Story.STORY.size(), used.size()])
+	quit(1 if bad > 0 else 0)

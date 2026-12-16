@@ -1,0 +1,116 @@
+extends RefCounted
+# 戦いのモーション（攻撃とダメージ）：巡回観察（真上・斜め）と、ためしに営業で同じ動きにする。画面なし。
+# 戦いは足取りの記録の1つの visit（arrive〜leave、ふつう PatrolCore.FIGHT 秒）。そのあいだに3回うち合う。
+#   冒険者が勝つ（win）：冒険者 → 相手 → 冒険者（さいごの一撃は冒険者）
+#   冒険者がたおれる（fall）：相手 → 冒険者 → 相手
+# 冒険者は左、相手（魔物・ボス）は右に立ち、向かい合う。ワナ・落とし穴・ミミックは相手が見えないので、ダメージだけ。
+# pose() の dx は、立つ場所からのずれ（マスの幅を1とする。＋は右）。
+
+const BEATS := [0.12, 0.45, 0.78]  # 戦いの長さに対する、うち合う時刻
+const STAND := 0.3                 # 向かい合うときの、まん中からのはなれ
+const LUNGE := 0.28                # ふみこむ長さ
+const KNOCK := 0.12                # うたれて、のけぞる長さ
+const LUNGE_IN := 0.1              # ふみこむ時間（秒）
+const LUNGE_OUT := 0.18            # もどる時間（秒）
+const HIT_AT := 0.09               # ふみこみはじめから当たるまで（秒）
+const HIT_TIME := 0.3              # のけぞり・光る時間（秒）
+const HURT := ["trap", "pit", "mimic"]
+
+static func is_fight(v) -> bool:
+	return v is Dictionary and (v.get("event") == "win" or v.get("event") == "fall")
+
+# 相手が見えない戦い（ワナ・落とし穴・ミミック）か
+static func hurt_only(v: Dictionary) -> bool:
+	return HURT.has(str(v.get("opponent", "")))
+
+static func order(win: bool) -> Array:
+	return ["adv", "foe", "adv"] if win else ["foe", "adv", "foe"]
+
+static func _lunge(x: float) -> float:
+	if x < 0:
+		return 0.0
+	if x < LUNGE_IN:
+		return x / LUNGE_IN
+	if x < LUNGE_IN + LUNGE_OUT:
+		return 1.0 - (x - LUNGE_IN) / LUNGE_OUT
+	return 0.0
+
+static func _hit(x: float) -> float:
+	return 1.0 - x / HIT_TIME if x >= 0 and x < HIT_TIME else 0.0
+
+# role は "adv"（冒険者）か "foe"（魔物・ボス）。返すのは
+#   dx：立つ場所からのずれ（マス）・lunge：ふみこみ 0〜1・hit：うたれた強さ 0〜1・flash：白く光るコマか・
+#   tint：光らないコマの色・slash：ふりおろす斬撃を描くか・face："right"／"left"
+static func pose(v: Dictionary, role: String, t: float) -> Dictionary:
+	var arrive := float(v.arrive)
+	var leave := float(v.leave)
+	var dur := maxf(0.01, leave - arrive)
+	var lunge := 0.0
+	var hit := 0.0
+	if hurt_only(v):
+		if role == "adv":
+			hit = _hit(t - arrive - dur * 0.15)
+		return _out(0.0, 0.0, hit, "right" if role == "adv" else "left", role)
+	var who := order(v.event == "win")
+	for k in BEATS.size():
+		var tb: float = arrive + dur * BEATS[k]
+		if who[k] == role:
+			lunge = maxf(lunge, _lunge(t - tb))
+		else:
+			hit = maxf(hit, _hit(t - tb - HIT_AT))
+	var base := -STAND if role == "adv" else STAND
+	var toward := 1.0 if role == "adv" else -1.0
+	return _out(base + toward * (lunge * LUNGE - hit * KNOCK), lunge, hit, "right" if role == "adv" else "left", role)
+
+static func _out(dx: float, lunge: float, hit: float, face: String, role: String) -> Dictionary:
+	var flash := hit > 0 and int(hit * 10) % 2 == 0
+	return {"dx": dx, "lunge": lunge, "hit": hit, "flash": flash, "slash": lunge > 0.45, "face": face, "role": role}
+
+# 光るコマは白っぽく、そうでないコマは赤っぽく（1より大きい色で明るくする）
+static func modulate(p: Dictionary, alpha := 1.0) -> Color:
+	if p.hit <= 0:
+		return Color(1, 1, 1, alpha)
+	return Color(3.2, 3.2, 3.2, alpha) if p.flash else Color(1.6, 0.55, 0.5, alpha)
+
+# うたれたとき、ぶるっとふるえる（画面のピクセル）
+static func shake(p: Dictionary, t: float, px: float) -> float:
+	return sin(t * 70.0) * px * 1.5 * p.hit
+
+# 斬撃：ふみこんだ人の前に、白い三日月の弧（dir は向き：右なら 1、左なら -1）
+static func draw_slash(ci: CanvasItem, pos: Vector2, size: float, dir: float, p: Dictionary) -> void:
+	if not p.slash:
+		return
+	var a: float = clampf((float(p.lunge) - 0.45) / 0.55, 0, 1)
+	var c := pos + Vector2(dir * size * 0.42, -size * 0.45)
+	var r := size * 0.42
+	var from := -PI * 0.55 if dir > 0 else PI * 1.55
+	var to := PI * 0.35 if dir > 0 else PI * 0.65
+	var pts := PackedVector2Array()
+	var n := 10
+	for i in n + 1:
+		var an := lerpf(from, to, float(i) / n)
+		pts.append(c + Vector2(cos(an), sin(an)) * r)
+	ci.draw_polyline(pts, Color(1, 1, 1, 0.85 * a), maxf(2, size * 0.09), true)
+	ci.draw_polyline(pts, Color(1, 0.9, 0.55, 0.6 * a), maxf(1, size * 0.04), true)
+
+# 当たった所の光（8本のとげの星）。hit が大きいほど大きい
+static func draw_impact(ci: CanvasItem, pos: Vector2, size: float, p: Dictionary) -> void:
+	if p.hit < 0.35:
+		return
+	var k: float = (float(p.hit) - 0.35) / 0.65
+	var r: float = size * (0.18 + 0.22 * (1 - k))
+	for j in 8:
+		var an := j * PI / 4 + 0.39
+		var len: float = r * (1.0 if j % 2 == 0 else 0.55)
+		ci.draw_line(pos, pos + Vector2(cos(an), sin(an)) * len, Color(1, 0.95, 0.6, k), maxf(1.5, size * 0.06))
+	ci.draw_circle(pos, r * 0.32, Color(1, 1, 1, k))
+
+# 冒険者の、いまのポーズ（戦い・ワナ・落とし穴の visit のときだけ。ほかは空）
+static func adv_pose(v, t: float) -> Dictionary:
+	if not (v is Dictionary) or t < float(v.get("arrive", 0)) or t > float(v.get("leave", 0)):
+		return {}
+	if is_fight(v):
+		return pose(v, "adv", t)
+	if v.get("event") == "trap" or v.get("event") == "pit":
+		return pose({"arrive": v.arrive, "leave": v.leave, "event": "win", "opponent": "trap"}, "adv", t)
+	return {}

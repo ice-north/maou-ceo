@@ -17,19 +17,18 @@ concurrency:
 
 jobs:
   check:
-    name: JS と Godot のテスト
+    name: Godot のテスト
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
       - name: Godot を用意する
         uses: actions/cache@v4
         with:
           path: ~/.cache/maou-godot
           key: godot-${{ hashFiles('godot/tools/setup_godot.sh') }}
+      - name: 画面を出すテストのための xvfb を入れる
+        run: command -v xvfb-run || (sudo apt-get update && sudo apt-get install -y xvfb)
       - name: テストを回す
         run: |
           set -o pipefail

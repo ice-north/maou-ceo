@@ -71,7 +71,7 @@ const TYPES := {
 const TYPE_IDS := ["treasure", "fighter", "explorer"]
 const OUTCOMES := ["satisfied", "pinch", "stressed", "bored", "defeated"]
 const LABELS := {"satisfied": "満足して帰った", "pinch": "ピンチで逃げ帰った", "stressed": "ストレスで帰った", "bored": "ものたりなくて帰った", "defeated": "倒れた（魂になった）"}
-const NO_FIGHT := ["boss", "treasure", "trap", "pit", "key", "door", "bench", "decor", "sign"]
+const NO_FIGHT := ["boss", "treasure", "trap", "pit", "key", "door", "bench", "decor", "sign", "stairs"]
 
 # JS の Math.round と同じ丸め（0.5 は上へ）
 static func js_round(x: float) -> float:
@@ -123,6 +123,9 @@ class Grid:
 	var allies := {}
 	var links: Array = []
 	var boss_team: Array = []
+	# ボスの部屋：ボスのマスと、そのとなり（入口はのぞく）。ボスに挑まない人は入らない。
+	# 挑む人は入るとボスが立ちはだかる（ボスの横をすり抜けて、うしろの宝箱だけ取れないように）
+	var boss_zone := {}
 
 	func _init(input: Dictionary) -> void:
 		g = input.rooms
@@ -185,6 +188,11 @@ class Grid:
 			for c in boss_team:
 				links.append([mini(b, c), maxi(b, c)])
 		boss = b if b >= 0 and from_entrance[b] >= 0 else -1
+		if boss >= 0:
+			boss_zone[boss] = true
+			for c in nb[boss]:
+				if c != entrance:
+					boss_zone[c] = true
 
 	func is_open(i: int) -> bool:
 		return i >= 0 and i < CELLS and open_cell[i] == 1
@@ -335,8 +343,14 @@ class Walker:
 	func blocked(i: int) -> bool:
 		return (map.g[i] == "secret" and not found.has(i)) or (map.g[i] == "door" and not has_key)
 
-	func avoid() -> int:
-		return -1 if brave or shared.bossDown else map.boss
+	var boss_alive := false
+
+	# ボスに挑まない人は、ボスの部屋（ボスとそのとなり）に入らない
+	func shunned(i: int) -> bool:
+		return boss_alive and not brave and not shared.bossDown and map.boss_zone.has(i)
+
+	func barred(i: int) -> bool:
+		return blocked(i) or shunned(i)
 
 	func look() -> void:
 		var x0 := cell % W
@@ -368,10 +382,9 @@ class Walker:
 					break
 
 	func seek(set: Dictionary) -> Variant:
-		var a := avoid()
 		for i in set.keys():
-			if not visited.has(i) and i != a:
-				var p: Variant = map.path_to(cell, func(c): return set.has(c) and not visited.has(c), a, blocked)
+			if not visited.has(i) and not shunned(i):
+				var p: Variant = map.path_to(cell, func(c): return set.has(c) and not visited.has(c), -1, barred)
 				return p if p != null and p.size() else null
 		return null
 
@@ -448,7 +461,8 @@ class Walker:
 		posts = map.lairs.size() + map.guards.size()
 		var monster_power := float(input.monsterPower)
 		var boss_power := float(input.bossPower)
-		var blocked_c := Callable(self, "blocked")
+		var barred_c := Callable(self, "barred")
+		boss_alive = boss_power > 0 and map.boss >= 0
 		look()
 		for n in MAX_STEPS:
 			if outcome != "":
@@ -465,14 +479,13 @@ class Walker:
 					saw_door = true
 					step("locked")
 			if has_key and saw_door and plan.is_empty():
-				var a := avoid()
-				var p: Variant = map.path_to(cell, func(i): return map.g[i] == "door" and not visited.has(i), a, blocked_c)
+				var p: Variant = map.path_to(cell, func(i): return map.g[i] == "door" and not visited.has(i), -1, barred_c)
 				if p != null:
 					plan = p
 			var fresh: Array = []
 			if plan.is_empty():
 				for i in map.nb[cell]:
-					if not visited.has(i) and i != avoid() and not blocked(i):
+					if not visited.has(i) and not barred(i):
 						fresh.append(i)
 			var next: int
 			if fresh.size():
@@ -491,8 +504,7 @@ class Walker:
 					var s: Variant = seek(known_chests)
 					plan = s if s != null else []
 				if plan.is_empty():
-					var a := avoid()
-					var p: Variant = map.path_to(cell, func(i): return not visited.has(i) and i != a and not blocked(i), a, blocked_c)
+					var p: Variant = map.path_to(cell, func(i): return not visited.has(i) and not barred(i), -1, barred_c)
 					plan = p if p != null else []
 				if plan.is_empty():
 					outcome = "satisfied" if joy >= goal else "bored"
@@ -513,6 +525,14 @@ class Walker:
 			var part: String = map.g[cell]
 			look()
 			step("walk")
+			# ボスの部屋に入ると、ボスが立ちはだかる（となりのボスのマスへ）
+			if boss_alive and brave and not shared.bossDown and cell != map.boss and map.boss_zone.has(cell) and not visited.has(map.boss):
+				cell = map.boss
+				first = true
+				visited[cell] = true
+				part = "boss"
+				look()
+				step("walk")
 			# 暗いダンジョン：1つ目の部屋を見回ったら、こわくなって帰る
 			if dark:
 				if part != "entrance" and (part != "path" or is_easy(cell)):
@@ -600,7 +620,7 @@ class Walker:
 				step("decor")
 			elif first and part == "sign":
 				saw_sign = true
-				var p: Variant = map.path_to(cell, func(i): return map.g[i] == "treasure" and not visited.has(i), -1, blocked_c)
+				var p: Variant = map.path_to(cell, func(i): return map.g[i] == "treasure" and not visited.has(i), -1, barred_c)
 				if p != null:
 					known_chests[p[p.size() - 1]] = true
 				step("sign")
@@ -673,7 +693,12 @@ class Walker:
 		if outcome == "":
 			outcome = "satisfied" if joy >= goal else "bored"
 		# 宝を持って帰る人を、帰り道の見張りが追いかける（1つの見張りにつき1回）
-		var back: Array = [] if outcome == "defeated" else map.route(cell, map.entrance, blocked_c).slice(1)
+		var back: Array = []
+		if outcome != "defeated":
+			back = map.route(cell, map.entrance, barred_c)
+			if back.is_empty():
+				back = map.route(cell, map.entrance, Callable(self, "blocked"))
+			back = back.slice(1)
 		if carried != "" and outcome != "defeated" and map.guards.size() and not dark:
 			var chased := {}
 			var k := 0
@@ -886,6 +911,10 @@ static func valid_walk(list) -> bool:
 				return false
 	return true
 
+# 魔物のチーム：近く（ALLY_RANGE 歩以内）で助け合う巣・見張り（とボス）の組 [[a, b], …]
+static func teamLinks(input: Dictionary) -> Array:
+	return Grid.new(input).links
+
 # 人の流れ：マスごとに通った人数と、引き返した・倒れたマス
 static func flow(result: Dictionary) -> Dictionary:
 	var passed := []
@@ -922,6 +951,24 @@ static func _bfs_near(rooms: Array, start: int, limit: int) -> PackedInt32Array:
 		var x := i % W
 		for m in [i - 1 if x > 0 else -1, i + 1 if x < W - 1 else -1, i - W, i + W]:
 			if m >= 0 and m < CELLS and rooms[m] and rooms[m] != "tunnel" and dist[m] < 0:
+				dist[m] = dist[i] + 1
+				q.append(m)
+	return dist
+
+# 入口からの歩数（zone のマスは通らない）。とどかないマスは -1
+static func _bfs_avoid(rooms: Array, start: int, zone: Dictionary) -> PackedInt32Array:
+	var dist := PackedInt32Array()
+	dist.resize(CELLS)
+	dist.fill(-1)
+	dist[start] = 0
+	var q := [start]
+	var k := 0
+	while k < q.size():
+		var i: int = q[k]
+		k += 1
+		var x := i % W
+		for m in [i - 1 if x > 0 else -1, i + 1 if x < W - 1 else -1, i - W, i + W]:
+			if m >= 0 and m < CELLS and rooms[m] and rooms[m] != "tunnel" and dist[m] < 0 and not zone.has(m):
 				dist[m] = dist[i] + 1
 				q.append(m)
 	return dist
@@ -980,7 +1027,20 @@ static func issues(result: Dictionary, rooms: Array, max_n := 4) -> Array:
 				if dist[b] > dist[far]:
 					far = b
 			found.append({"kind": "unseen", "cell": far, "count": unseen.size(), "by": {}})
-	var weight := {"bossDown": 6, "defeated": 1.3, "stressed": 1.3, "bored": 1, "deadEnd": 0.7, "trap": 0.5, "unseen": 0.15}
+		# だれも開けに来なかった宝箱（ボスの部屋の中や向こうは「ボスが守る宝箱」）
+		var boss_c := rooms.find("boss")
+		var zone := {}
+		if boss_c >= 0:
+			zone[boss_c] = true
+			for i in [boss_c - 1, boss_c + 1, boss_c - W, boss_c + W]:
+				if i >= 0 and i < CELLS and abs(i % W - boss_c % W) <= 1:
+					zone[i] = true
+		zone.erase(start)
+		var around := _bfs_avoid(rooms, start, zone)
+		for i in CELLS:
+			if rooms[i] == "treasure" and dist[i] > 0 and not passed[i]:
+				found.append({"kind": "guarded" if around[i] < 0 else "lonelyChest", "cell": i, "count": n, "by": {}})
+	var weight := {"bossDown": 6, "guarded": 5, "lonelyChest": 1.5, "defeated": 1.3, "stressed": 1.3, "bored": 1, "deadEnd": 0.7, "trap": 0.5, "unseen": 0.15}
 	var idx: Array = range(found.size())
 	idx.sort_custom(func(a, b):
 		var wa: float = found[a].count * weight[found[a].kind]

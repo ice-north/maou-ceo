@@ -1,6 +1,6 @@
 extends RefCounted
 # 物語と案内（story-view.js の、画面をのぞいた部分の書き写し）。
-# 台本は res://story/story_text.txt（story-text.js の中身を tools/export_story.cjs が書き出したもの）。
+# 台本は res://story/story_text.txt（ユーザーが直す正本。台本エディター tools/scenario-editor/index.html で書ける）。
 # 会話の出る条件 TALKS・称号の場面のあとの一言・ミルカの簿記メモ・文節の区切り（せりふの折り返し）。
 
 const G = preload("res://scripts/core/game_core.gd")
