@@ -11,6 +11,8 @@
 - 数のあつかいは JS に合わせる：`js_round`＝floor(x+0.5)、`imul` は16ビットに分けてかける、表のキーは文字列（`js_str`）。
 - 乱数は mulberry32 を同じに書き写す。
 - `sin`・`cos`・`exp`・`hypot` は Godot のものを使わず、`scripts/core/js_math.gd` の `js_sin`・`js_cos`・`js_exp`・`js_hypot` を使う（V8 と同じ fdlibm の計算。Godot の計算は最後の1桁がずれることがあり、地図や人数が変わってしまう。どの機械でも同じ答えになる）。
+- 部ができているかは `G.deptOpen(部)`・`G.deptOpenAny()`。中のパーツ・冒険者の絵と吹き出しの表は `ui.gd` の `PART_ART`・`ADV_ART`・`BUBBLES`。
+- 幅を決めて折り返す文字は `UI.label(…, 幅)` を使う（場所を先に決めると折り返さないので、関数の中の順番を変えない）。
 - GDScript の小数の書き方は、桁が長いと最後の1桁がずれる。長い桁の定数はビットで書く（`js_math.gd` の `from_words`）。Godot の JSON の読みも最後の1桁がずれるので、比べるテストは小さな差を同じとみなす。
 - JS の `sort` はならびを保つ（同じ値は前の順のまま）が、Godot の `sort_custom` は保たない。同じ値がありうる所は、元の番号でくらべる。
 
@@ -41,9 +43,12 @@
 | 6 | 効果音とBGM（指示があってから）・コントローラーの操作・仕上げ・書き出し（Windows／Steam など） | これから |
 
 ## 確かめ方（リポジトリのルートで）
+まとめて回すには `godot/tools/check.sh`（全部・5分ほど）か `godot/tools/check.sh --quick`（速いものだけ）。Godot がなければ `godot/tools/setup_godot.sh` が Linux 用を自分で入れる。プルリクエストを出すと GitHub でも同じ物が回る（`.github/workflows/check.yml`）。1つずつ回すときは下のとおり。
 ```sh
 godot --headless --path godot --script res://tests/story_test.gd
 godot --headless --path godot --script res://tests/storage_test.gd
+godot --headless --path godot --script res://tests/sim_test.gd
+godot --headless --path godot --script res://tests/ui_test.gd       # 画面のボタンを押して、状態と帳簿をたしかめる
 xvfb-run -a godot --path godot --resolution 1280x720 --script res://tests/tester_test.gd -- <写真のフォルダー>
 xvfb-run -a godot --path godot --resolution 1280x720 --script res://tests/ui_shot.gd -- <写真のフォルダー>
 ```

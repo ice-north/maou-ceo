@@ -10,6 +10,17 @@
 
 はじめは HTML（ブラウザー）で作り、2026-12-16 に Godot へ一本化して HTML 版を消した（ユーザーの決定。HTML 版は git の履歴にある）。Godot 版は HTML 版を関数名・状態の形・キーまで同じに書き写したもので、下の決まりに出てくる関数名（`roomStats`・`booked` など）は Godot でも同じ名前。コードのコメントの「○○.js の △△」は、もとの HTML 版の名前を示す。もとのファイルとの対応：`company-core.js`→`scripts/core/company_core.gd`（表は `core_data.gd`）・`dungeon-sim.js`→`scripts/dungeon_sim.gd`・`patrol-core.js`→`scripts/patrol_core.gd`・`pixel-sprites.js`→`scripts/pixel_sprites.gd`・`world-gen.js`→`scripts/core/world_gen.gd`・`company-storage.js`→`scripts/core/company_storage.gd`・`game.js`／`experience.js`／`management.js` の画面でない部分→`scripts/core/game_core.gd`（画面は `scripts/ui/`：地図 `map_view.gd`・経営の画面 `game_screen.gd`・中を作る `rooms_editor.gd`＋方眼紙 `scripts/grid_view.gd`・巡回観察 `patrol_view.gd`・社員と会社 `admin_view.gd`・部署 `depts_view.gd`・製作部 `workshop_view.gd`・決算書 `books_view.gd`・成績表 `score_view.gd`・相場のグラフ `rate_chart.gd`・会話 `talk_view.gd`＋`story_text_view.gd`・タイトル `title_screen.gd`＋`title_bats.gd`・テスター `tester_screen.gd`・部品 `ui.gd`・小窓の土台 `dialog_view.gd`）・`story-view.js`→`scripts/story/story.gd`（画面は `talk_view.gd`）・`story-text.js`→`story/story_text.txt`。
 
+## 進め方（いちばん大事）
+
+このリポジトリの持ち主はエンジニアではなく、制作はすべて AI にまかせている。次を守る。
+
+- **人にコマンドを打たせない。** 環境の用意・テストは AI が自分でやる。「これを実行してください」と頼まない。どうしても人の手が要るときは、何のためかを やさしい言葉で言う。
+- **直したら、自分でテストを回す。** `godot/tools/check.sh`（下の「検証」）。Godot がなければ、このスクリプトが自分で入れる。通ってから「できました」と言う。通らなければ、通るまで直す。
+- **報告は、やさしい日本語で短く。** 何がどう変わったか（遊ぶ人から見て）・確かめたこと・まだ確かめていないこと。
+- **決まりを変えたら、文も直す。** 仕様はこの `CLAUDE.md`、Godot 移行の記録は `godot/MIGRATION.md`。
+- プルリクエストを出すと、GitHub が同じテストを自動で回す（`.github/workflows/check.yml`）。赤くなったら、記録を読んで直す。
+- 機能がふえると困りそうな所は `docs/future-notes.md` に「こうなったら → こうする」の形でまとめてある。画面を足す・コントローラー対応・数字を変える・階数などの大きな作りかえの前に、合う項目を読む。
+
 ## 守るべき制約
 
 - `scripts/core/`（`company_core.gd`・`game_core.gd`・`company_storage.gd`・`world_gen.gd`）と `dungeon_sim.gd`・`patrol_core.gd`・`story.gd` は画面（ノード）なしで動き、テストできる。純粋な経営判断はできる限りこちらへ寄せ、画面（`scripts/ui/`）は表示と操作だけにする。`dungeon_sim.gd`（冒険者のシミュレーション）が月次の結果・予想・巡回観察の共通の元。`patrol_core.gd` は記録された足取りを再生用の時間の流れに直すだけ。`pixel_sprites.gd` は冒険者・魔物・ボスのファミコン風ドット絵。
@@ -66,18 +77,19 @@ Nintendo Switch 2・Steam 向けに、画面は1920×1080（16:9）の固定（�
 
 ## 検証
 
-変更後は `godot/` で（Godot の実行ファイルを `godot` として。headless の Godot は書きまちがいで止まらないことがあるので `timeout` をつける）：
+まとめて回すのは、リポジトリのどこからでも `godot/tools/check.sh`（全部・5分ほど。画面を出すテスターと写真は xvfb-run があるときだけ）か `godot/tools/check.sh --quick`（速いものだけ）。1つずつ回すときは `godot/` で（Godot の実行ファイルを `godot` として。headless の Godot は書きまちがいで止まらないことがあるので `timeout` をつける）：
 
 ```sh
 godot --headless --path . --check-only --script res://<直したスクリプト>
 godot --headless --path . --script res://tests/story_test.gd
 godot --headless --path . --script res://tests/storage_test.gd
 godot --headless --path . --script res://tests/sim_test.gd
+godot --headless --path . --script res://tests/ui_test.gd      # 画面のボタンを本当に押して、状態と帳簿をたしかめる
 xvfb-run -a godot --path . --resolution 1280x720 --script res://tests/tester_test.gd -- <写真のフォルダー>
 xvfb-run -a godot --path . --resolution 1280x720 --script res://tests/ui_shot.gd -- <写真のフォルダー>
 ```
 
-警告もエラーになる設定なので、型ははっきり書く。ラムダは外の変数を値で取りこむ（書きかえたいときは配列に入れる）。画面を変えたら `ui_shot.gd` の写真（90枚あまり）を見て、文字のはみ出し・「保存できませんでした」がないかを確かめる（セーブはメモリーに書くので、本物のセーブはさわらない）。テストのために実際のプレイヤーのセーブを初期化しない。
+警告もエラーになる設定なので、型ははっきり書く。ラムダは外の変数を値で取りこむ（書きかえたいときは配列に入れる）。画面のボタンを足したら `ui_test.gd` で押して状態が変わることを確かめる。画面を変えたら `ui_shot.gd` の写真（90枚あまり）を見て、文字のはみ出し・「保存できませんでした」がないかを確かめる（セーブはメモリーに書くので、本物のセーブはさわらない）。テストのために実際のプレイヤーのセーブを初期化しない。
 
 ## 次の作業候補と既知の制約
 

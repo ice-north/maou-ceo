@@ -1,0 +1,51 @@
+# プルリクエストと main への変更のたびに、テストを自動で回す（人が何か打つ必要はない）。
+# 中身は godot/tools/check.sh と同じ。結果は、このページの下の「まとめ」に日本語で出る。
+name: テスト
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Godot のテスト
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Godot を用意する
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/maou-godot
+          key: godot-${{ hashFiles('godot/tools/setup_godot.sh') }}
+      - name: 画面を出すテストのための xvfb を入れる
+        run: command -v xvfb-run || (sudo apt-get update && sudo apt-get install -y xvfb)
+      - name: テストを回す
+        run: |
+          set -o pipefail
+          godot/tools/check.sh 2>&1 | tee check.log
+      - name: まとめを書く
+        if: always()
+        run: |
+          {
+            if grep -q '^すべて通りました' check.log 2>/dev/null; then
+              echo '## ✅ テストはすべて通りました'
+              echo 'このまま取りこんで大丈夫です。'
+            else
+              echo '## ❌ 通らなかったテストがあります'
+              echo 'AI（Claude など）に「テストが落ちたので直して」と伝え、下の記録を見せてください。'
+            fi
+            echo
+            echo '```'
+            cat check.log 2>/dev/null || echo '（記録がありません。テストを始める前に止まりました）'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

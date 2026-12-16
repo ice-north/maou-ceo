@@ -10,6 +10,8 @@ signal pan_request(rel: Vector2)
 var panning := false
 var cursor := -1  # 矢印キーでえらんでいるマス  # external のとき：マスを塗る操作を外にまかせる
 
+const UI = preload("res://scripts/ui/ui.gd")
+
 const GW := 50
 var CELL := 32
 var external := false  # true なら塗る判定は外（Core.placeRoom）にまかせる
@@ -61,13 +63,11 @@ const ISSUE_COLORS := {"defeated": Color("#e8503c"), "stressed": Color("#b070f0"
 func _ready() -> void:
 	for name in ["room_bank_cave", "room_bank_ruin", "room_bank_tower", "room_floor_cave", "room_floor_ruin", "room_floor_tower", "room_wall_cave", "room_wall_ruin", "room_wall_tower", "room_rock_cave", "room_chest_open", "unit_adv_explorer", "unit_adv_treasure", "unit_adv_warrior", "unit_slime", "unit_boss_slime"]:
 		tex[name] = load("res://art/%s.png" % name)
-	for k in PART_ART:
-		tex[PART_ART[k]] = load("res://art/%s.png" % PART_ART[k])
+	for k in UI.PART_ART:
+		tex[UI.PART_ART[k]] = load("res://art/%s.png" % UI.PART_ART[k])
 	custom_minimum_size = Vector2(cols * CELL, rows * CELL)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
-const PART_ART := {"entrance": "room_entrance", "treasure": "room_chest", "boss": "room_boss", "lair": "room_lair", "torch": "room_torch", "guard": "room_guard", "trap": "room_trap", "spring": "room_spring",
-	"bench": "room_bench", "decor": "room_decor", "sign": "room_sign", "pit": "room_pit", "secret": "room_secret", "key": "room_key", "door": "room_door", "tunnel": "room_tunnel", "stairs": "room_stairs"}
 
 func cell_at(p: Vector2) -> int:
 	var x := int(p.x / CELL)
@@ -110,8 +110,8 @@ func _draw() -> void:
 					_narrow_walls(r, open)
 				if CELL >= 10:
 					_bank(r, open, narrow, bank_tex)
-			if PART_ART.has(v):
-				draw_texture_rect(tex[PART_ART[v]], r.grow(-1), false)
+			if UI.PART_ART.has(v):
+				draw_texture_rect(tex[UI.PART_ART[v]], r.grow(-1), false)
 			if comfort.has("lit") and not comfort.lit[i]:
 				draw_rect(r, Color(0.02, 0.0, 0.06, 0.45))
 	# 入口の外から差しこむ光

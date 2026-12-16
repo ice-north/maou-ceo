@@ -26,9 +26,6 @@ var cell := 24.0
 var origin := Vector2.ZERO
 var bbox := Rect2i()
 
-const PART_ART := {"entrance": "room_entrance", "treasure": "room_chest", "boss": "room_boss", "lair": "room_lair", "torch": "room_torch", "guard": "room_guard", "trap": "room_trap", "spring": "room_spring",
-	"bench": "room_bench", "decor": "room_decor", "sign": "room_sign", "pit": "room_pit", "secret": "room_secret", "key": "room_key", "door": "room_door", "tunnel": "room_tunnel", "stairs": "room_stairs"}
-const ADV_ART := {"treasure": "unit_adv_treasure", "fighter": "unit_adv_warrior", "explorer": "unit_adv_explorer"}
 const BOSS_ART := {"slime": "unit_boss_slime", "goblin": "unit_boss_goblin", "oni": "unit_boss_oni", "shiryo": "unit_boss_undead", "dragon": "unit_boss_dragon"}
 const MONSTER_ART := {"slime": "unit_slime", "bat": "unit_bat", "snake": "unit_snake", "zombie": "unit_zombie", "skeleton": "unit_skeleton"}
 const PS = preload("res://scripts/pixel_sprites.gd")
@@ -58,7 +55,6 @@ var cam_btns: Array = []
 var follow_btn: Button
 var drag_at = null
 
-const BUBBLES := {"win": "えいっ", "fall": "うわぁ…", "loot": "宝だ！", "trap": "いたっ", "pit": "わあっ", "deadEnd": "行き止まり…", "hide": "？", "empty": "からっぽ…", "heal": "ふぅ", "dark": "暗くて何も見えないや……", "mimic": "ミミック！", "surprise": "うしろから！"}
 
 func _ready() -> void:
 	plan = PatrolCore.plan(input)
@@ -89,11 +85,11 @@ func _ready() -> void:
 	follow_btn = UI.button(p, "", Rect2(990, 640, 190, 36), func(): follow = not follow; _sync_buttons(), 14)
 	cam_btns.append(follow_btn)
 	board.gui_input.connect(_board_input)
-	for k in PART_ART:
-		tex[PART_ART[k]] = UI.tex(PART_ART[k])
+	for k in UI.PART_ART:
+		tex[UI.PART_ART[k]] = UI.tex(UI.PART_ART[k])
 	for n in ["room_chest_open", "room_floor_" + _kind(), "room_wall_" + _kind(), "room_bank_" + _kind(), "unit_slime"]:
 		tex[n] = UI.tex(n)
-	for dict in [ADV_ART, BOSS_ART, MONSTER_ART]:
+	for dict in [UI.ADV_ART, BOSS_ART, MONSTER_ART]:
 		for k in dict:
 			tex[dict[k]] = UI.tex(dict[k])
 	_fit()
@@ -276,7 +272,7 @@ func _draw_board() -> void:
 				if narrow:
 					GridView.narrow_walls(board, r, open)
 				GridView.draw_bank(board, r, open, narrow, bank_t)
-			var art = PART_ART.get(v)
+			var art = UI.PART_ART.get(v)
 			if v == "treasure" and taken.has(i):
 				art = "room_chest_open"
 			if art != null and v != "boss" and tex.get(art) != null:
@@ -335,12 +331,12 @@ func _draw_board() -> void:
 			pos += Vector2(ap.dx * cell + FM.shake(ap, time, s), 0)
 			if FM.is_fight(v.visit) and not FM.hurt_only(v.visit):
 				dir = "right"
-		_sprite(ADV_ART.get(a.type, "unit_adv_explorer"), pos, 28 * s, v.flip, 0.35 if gone else 1.0, dir, FM.modulate(ap) if not ap.is_empty() else Color(1, 1, 1))
+		_sprite(UI.ADV_ART.get(a.type, "unit_adv_explorer"), pos, 28 * s, v.flip, 0.35 if gone else 1.0, dir, FM.modulate(ap) if not ap.is_empty() else Color(1, 1, 1))
 		_hp(pos, v.hp, s)
 		if not ap.is_empty():
 			FM.draw_slash(board, pos, 28 * s, 1, ap)
 			FM.draw_impact(board, pos + Vector2(0, -14 * s), 28 * s, ap)
-		var bubble: String = BUBBLES.get(str(v.event).split(":")[0], "")
+		var bubble: String = UI.BUBBLES.get(str(v.event).split(":")[0], "")
 		if str(v.event).begins_with("loot"):
 			bubble = "宝だ！"
 		if bubble != "" and v.staying:
@@ -571,7 +567,7 @@ func _draw_iso() -> void:
 			board.draw_texture_rect_region(floor_t, rect, Rect2(posmod(r.x, 2) * 64, posmod(r.y, 2) * 64, 64, 64))
 		else:
 			board.draw_rect(rect, Color("#8a7658") if r.wide else Color("#5e5040"))
-		var art = PART_ART.get(r.kind)
+		var art = UI.PART_ART.get(r.kind)
 		if art != null and r.kind != "treasure" and r.kind != "boss" and tex.get(art) != null:
 			board.draw_texture_rect(tex[art], Rect2(r.x, r.y, 1, 1), false)
 		if r.dark:
@@ -644,7 +640,7 @@ func _draw_iso() -> void:
 		if in_fight and not FM.hurt_only(v.visit):
 			dir = "right"
 		var carrying: bool = Core.truthy(a.loot) and a.visits.any(func(x): return str(x.event).begins_with("loot") and x.leave <= time)
-		var bubble: String = BUBBLES.get(str(v.event).split(":")[0], "") if v.staying else ""
+		var bubble: String = UI.BUBBLES.get(str(v.event).split(":")[0], "") if v.staying else ""
 		var hp: float = v.hp
 		var moving: bool = not v.staying
 		var stress: float = float(v.visit.get("stress", 0)) if v.has("visit") else 0.0
@@ -652,7 +648,7 @@ func _draw_iso() -> void:
 			var q := iso_point(g.x, g.y)
 			var hop := -absf(sin(time * 12 + i)) * 3 * z if moving else 0.0
 			var pos := q + Vector2((ap.dx * span + FM.shake(ap, time, z)) if not ap.is_empty() else 0.0, hop)
-			_sprite(ADV_ART.get(a.type, "unit_adv_explorer"), pos, size * 3.6, flip, 1.0, dir, FM.modulate(ap) if not ap.is_empty() else Color(1, 1, 1))
+			_sprite(UI.ADV_ART.get(a.type, "unit_adv_explorer"), pos, size * 3.6, flip, 1.0, dir, FM.modulate(ap) if not ap.is_empty() else Color(1, 1, 1))
 			if not ap.is_empty():
 				FM.draw_slash(board, pos, size * 3.6, 1, ap)
 				FM.draw_impact(board, pos + Vector2(0, -size * 1.6), size * 3.6, ap)

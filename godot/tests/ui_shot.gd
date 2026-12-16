@@ -127,7 +127,6 @@ func _init() -> void:
 		if G.state.get("eventOpen", false):
 			await shot("11_event_%d" % i)
 			G.resolveStoryEvent(0)
-			G.advanceMonth()
 			game.refresh()
 	await shot("12_after")
 	d = G.state.dungeons[0]

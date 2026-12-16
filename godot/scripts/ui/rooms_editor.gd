@@ -55,6 +55,8 @@ func _ready() -> void:
 	bg.size = size
 	add_child(bg)
 	var dn := d()
+	# 開いたら「中を作ってみよう」の案内は終わり（rooms-view.js の openRoomsEditor と同じ）
+	G.state.tutorial.rooms = true
 	left = UI.panel(self, Rect2(8, 8, 236, 704))
 	var mid := UI.panel(self, Rect2(252, 8, 664, 704), UI.box(UI.PANEL_DARK, UI.LINE, 2, 6))
 	title = UI.label(mid, "", Vector2(16, 8), 18, UI.GOLD)
@@ -178,7 +180,7 @@ func _tools() -> void:
 			b.button_pressed = tool == id
 			b.disabled = not ok
 			b.tooltip_text = "けす：岩にもどす（右クリックでも）" if id == "" else part.hint
-			var art = GridView.PART_ART.get(id, "room_floor_" + dn.kind if id == "path" else "")
+			var art = UI.PART_ART.get(id, "room_floor_" + dn.kind if id == "path" else "")
 			if art != "":
 				b.icon = UI.tex(art)
 				b.expand_icon = true
@@ -211,7 +213,7 @@ func _stroke_start() -> void:
 
 func _paint(c: int, erase: bool) -> void:
 	var part := "" if erase else tool
-	var r := Core.placeRoom(G.state, dungeon_id, c, part)
+	var r: Dictionary = G.coreOp("placeRoom", [dungeon_id, c, part])
 	if not r.ok:
 		hint.text = r.message
 		return
@@ -237,9 +239,9 @@ func _command(id: String) -> void:
 	var mat: int = G.state.material
 	var r: Dictionary
 	match id:
-		"simple", "loop": r = Core.templateRooms(G.state, dungeon_id, id)
-		"reset": r = Core.resetRooms(G.state, dungeon_id)
-		"wide": r = Core.widenEntrance(G.state, dungeon_id)
+		"simple", "loop": r = G.coreOp("templateRooms", [dungeon_id, id])
+		"reset": r = G.coreOp("resetRooms", [dungeon_id])
+		"wide": r = G.coreOp("widenEntrance", [dungeon_id])
 	hint.text = r.message
 	if not r.ok:
 		return
@@ -253,7 +255,7 @@ func _undo() -> void:
 	if history.is_empty():
 		return
 	var h: Dictionary = history.pop_back()
-	var r := Core.undoRooms(G.state, dungeon_id, h.rooms, h.spent)
+	var r: Dictionary = G.coreOp("undoRooms", [dungeon_id, h.rooms, h.spent])
 	hint.text = r.message
 	_after_change()
 

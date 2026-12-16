@@ -1649,6 +1649,13 @@ static func booked_call(account: String, fn: Callable, capex = null) -> Variant:
 		closeYear(month)
 	return result
 
+# 部ができているか（depts-view.js の deptOpen・game.js の deptOpenAny）
+static func deptOpen(dept: String) -> bool:
+	return state.talksSeen.has(Core.DEPTS[dept].talk)
+
+static func deptOpenAny() -> bool:
+	return Core.DEPT_IDS.any(deptOpen)
+
 # CompanyCore の、お金や持ち物が動く操作（JS では management.js が booked で包んでいる）
 const CORE_BOOKED := {"hire": "hire", "train": "train", "spreadRumor": "ad", "surveyTown": "ad", "demolish": "disposal", "absorbSouls": "absorb", "fillChest": "chest", "relocate": "move", "forgePart": "research", "takeExam": "train"}
 const CORE_ROOMS := ["placeRoom", "templateRooms", "undoRooms", "resetRooms", "widenEntrance", "expand"]

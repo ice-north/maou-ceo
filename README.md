@@ -71,17 +71,20 @@
 
 ## 開発とテスト
 
-Godot の実行ファイルを `godot` とすると、リポジトリのルートで：
+まとめて回すには、リポジトリのどこからでも `godot/tools/check.sh`（全部・5分ほど）か `godot/tools/check.sh --quick`（速いものだけ・1分ほど）。Godot がなければ Linux では `godot/tools/setup_godot.sh` が自分で入れます。プルリクエストを出すと GitHub でも同じテストが自動で回り、結果は ✅／❌ で出ます（`.github/workflows/check.yml`）。
+
+1つずつ回すときは、Godot の実行ファイルを `godot` とすると、リポジトリのルートで：
 
 ```sh
 godot --headless --path godot --script res://tests/story_test.gd
 godot --headless --path godot --script res://tests/storage_test.gd
 godot --headless --path godot --script res://tests/sim_test.gd
+godot --headless --path godot --script res://tests/ui_test.gd
 xvfb-run -a godot --path godot --resolution 1280x720 --script res://tests/tester_test.gd -- <写真のフォルダー>
 xvfb-run -a godot --path godot --resolution 1280x720 --script res://tests/ui_shot.gd -- <写真のフォルダー>
 ```
 
-（Windows では `xvfb-run -a` を付けずに動かします。）`story_test.gd` は台本と下書きのまちがい・ゲームが使う場面がそろっているか、`storage_test.gd` はセーブ、`sim_test.gd` は冒険者のシミュレーション（ボスのうしろの宝箱・階段）、`tester_test.gd` はダンジョンのテスター、`ui_shot.gd` は画面を順に動かして写真をとります（セーブはメモリーに書くので、本物のセーブはさわりません）。
+（Windows では `xvfb-run -a` を付けずに動かします。）`story_test.gd` は台本と下書きのまちがい・ゲームが使う場面がそろっているか、`storage_test.gd` はセーブ、`sim_test.gd` は冒険者のシミュレーション（ボスのうしろの宝箱・階段）、`ui_test.gd` は画面のボタンを本当に押して状態と帳簿が正しく動くか、`tester_test.gd` はダンジョンのテスター、`ui_shot.gd` は画面を順に動かして写真をとります（セーブはメモリーに書くので、本物のセーブはさわりません）。
 
 ## ファイル構成
 
@@ -106,3 +109,10 @@ xvfb-run -a godot --path godot --resolution 1280x720 --script res://tests/ui_sho
 | `scenario.md` | あらすじ・人物・伏線・場面の出る条件のノート |
 | `maou-ceo-kikakusho.md` | 企画の原案（将来の構想をふくむ） |
 | `contest-review.md` | コンテストに向けたレビュー（HTML 版のころに書いたもの） |
+| `docs/future-notes.md` | 機能がふえたときに気をつけること（AI 向けの「こうなったら → こうする」） |
+| `tools/autoplay-report.md` | HTML 版のころの自動プレイ（30の種×9の遊び方×24か月）でバランスを点検した結果の記録。道具は HTML 版とともに消した |
+
+## AI にまかせて作るときの案内
+
+- AI（Claude など）向けの引き継ぎは `CLAUDE.md`、これから気をつけることは `docs/future-notes.md`。
+- テストは `godot/tools/check.sh` が全部まとめて回す（AI が自分で回す）。プルリクエストを出すと GitHub でも自動で回り、結果は ✅／❌ で出る。
