@@ -1,19 +1,18 @@
 # Godot 移行の計画
 
-HTML 版（ルートの `index.html` と JS）は**凍結しました**（2026-12-15、ユーザーの決定）。これからの本体は Godot 版です。
-HTML 版には機能を足さず、書き写すときの「お手本」としてだけ使います。すべての段階で **JS と同じ入力から同じ答えが出る**ことをテストで確かめます。
-新しい機能は、移行が終わってから Godot 版に足します（それまでは JS と同じ答えを保つ）。
+**移行は終わりました。** HTML 版（`index.html` と JS）は 2026-12-15 に凍結し、2026-12-16 に Godot 版へ一本化して消しました（段階 5b。HTML 版は git の履歴に残っています）。
+移しているあいだは、すべての段階で **JS と同じ入力から同じ答えが出る**ことをテストで確かめていました（シミュレーション800人・company-core 約6500回・月の流れ・台本・ドット絵がすべて一致）。いまは Godot 版が正本で、新しい機能はここに足します。
+下の「決まりごと」は書き写しのときのもの。関数名・状態の形・キーは JS と同じ名前のままなので、コメントの「○○.js の △△」は、もとの名前を示しています。
 
 ## 決まりごと
 - 関数の名前・状態（`state`）の形・キーの名前は JS と同じにする（キャメルケースのまま）。
 - セーブ（`scripts/core/company_storage.gd`）は JS と同じ決まり（version 26・保存しない項目・`-backup`・`-old`・枠のキー）で、中身だけ JSON の文字ではなく `var_to_bytes` のバイト列にする（Godot の JSON は小数の最後の桁がずれ、読みもどすと数が変わるため）。置き場所は `user://saves/<キー>.sav`（`FileStorage`）。ブラウザー版のセーブは読まない。
-- 表（パーツ・大きさ・資格など）は手で写さず、`tools/export_data.cjs` で `company-core.js` から `scripts/core/core_data.gd` を作る（自動生成。直接書きかえない）。
+- 表（パーツ・大きさ・資格など）は、もとは `company-core.js` から書き出した `scripts/core/core_data.gd`。一本化してからは、このファイルを直接直す。
 - 数のあつかいは JS に合わせる：`js_round`＝floor(x+0.5)、`imul` は16ビットに分けてかける、表のキーは文字列（`js_str`）。
 - 乱数は mulberry32 を同じに書き写す。
 - `sin`・`cos`・`exp`・`hypot` は Godot のものを使わず、`scripts/core/js_math.gd` の `js_sin`・`js_cos`・`js_exp`・`js_hypot` を使う（V8 と同じ fdlibm の計算。Godot の計算は最後の1桁がずれることがあり、地図や人数が変わってしまう。どの機械でも同じ答えになる）。
 - GDScript の小数の書き方は、桁が長いと最後の1桁がずれる。長い桁の定数はビットで書く（`js_math.gd` の `from_words`）。Godot の JSON の読みも最後の1桁がずれるので、比べるテストは小さな差を同じとみなす。
 - JS の `sort` はならびを保つ（同じ値は前の順のまま）が、Godot の `sort_custom` は保たない。同じ値がありうる所は、元の番号でくらべる。
-- Godot 側を直したら、比べるテストを回す（下の「確かめ方」）。
 
 ## 段階
 | 段階 | 中身 | 状態 |
@@ -38,19 +37,14 @@ HTML 版には機能を足さず、書き写すときの「お手本」として
 | 4i | 中を作るのいごこち／人の流れの色分け（魔物の数の札・チームの点線・うろつく範囲・課題の番号の札も） | 済み |
 | 4j | 残りの細部：ファミコン風のドット絵 `scripts/pixel_sprites.gd`（`pixel-sprites.js` の書き写し。冒険者・魔物・ボスの向きと歩く2コマ・自作の宝。`node godot/tools/sprite_fixtures.cjs` → `res://tests/sprite_compare.gd` で162枚が JS と同じ）・ためしに営業を `PatrolCore.plan` で（魔物がうろつく・吹き出し・体力のバー・魂・できごとの一行、押すと終わる）・中を作るの右の欄（課題・形の評価のメーター・ヒント・むずかしさの内訳・お客さんの好み・住みごこちチェック）とつくる→ためす→みつける→なおすの4段・拡大と縮小（＋−・全体・ホイール・中ボタンでうごかす）・矢印キーとEnterで置く・盛り土の9スライス（`grid_view.gd` の `draw_bank`）と壁の正面・巡回観察の真上の表示にも盛り土とドット絵とできごとの記録（`patrol_events`）・製作部の宝のドット絵・タイトルのコウモリの大群（`title_bats.gd`） | 済み |
 | 5a | 総監査の補い：店の詳細（店の役割・お題・宣伝（認知度）・活かさず殺さずメーター（予想の帰り方・守りと戦力）・ボスの採用と製作部へ・修復・店舗一覧へ・名前を変える `renameDungeon`・結果のうちわけと赤字のアドバイス `lossAdvice`・常連の冒険者 `regularText`）・月の報告（会社全体の魔貨の増減・店ごとの帰り方）・両替所の「不足分だけ売る」・地図（ゾルガのねぐら `rivalLairSpots`・うずしおと船の動き・人の多さ）・☰の「はじめから」とセーブの「けす」（確かめの小窓 `UI.confirm`）・中を作るの何も掘っていないときの案内と作り方ごとの説明・お知らせが小窓にかぶらない | 済み |
-| 5 | 効果音とBGM・仕上げ・書き出し（Windows／Steam など） | これから |
+| 5b | Godot に一本化：HTML 版のゲーム・テスト・JS とくらべるテストと書き出しの道具（`tools/*.cjs`・`tests/*_compare.gd`）を消した。台本は `story/story_text.txt`（と下書き `story/scenario_draft.txt`）が正本。台本エディターだけ `tools/scenario-editor/` に移して txt を直接ひらいて保存するように。台本のたしかめは `tests/story_test.gd` | 済み |
+| 6 | 効果音とBGM（指示があってから）・コントローラーの操作・仕上げ・書き出し（Windows／Steam など） | これから |
 
 ## 確かめ方（リポジトリのルートで）
 ```sh
-node godot/tools/export_data.cjs          # 表を作り直す
-node godot/tools/make_fixtures.cjs        # シミュレーションの答えを JS で作る
-node godot/tools/core_fixtures.cjs        # company-core の答えを JS で作る
-node godot/tools/month_fixtures.cjs       # 月の流れを JS で遊んで記録する
-godot --headless --path godot --script res://tests/compare.gd
-godot --headless --path godot --script res://tests/core_compare.gd
-godot --headless --path godot --script res://tests/month_compare.gd
+godot --headless --path godot --script res://tests/story_test.gd
 godot --headless --path godot --script res://tests/storage_test.gd
-godot --headless --path godot --script res://tests/tester_test.gd
+xvfb-run -a godot --path godot --resolution 1280x720 --script res://tests/tester_test.gd -- <写真のフォルダー>
+xvfb-run -a godot --path godot --resolution 1280x720 --script res://tests/ui_shot.gd -- <写真のフォルダー>
 ```
-`tests/fixtures.json`・`tests/core_fixtures.json`・`tests/month_fixtures.json` は大きいのでコミットしない。
 GDScript に書きまちがいがあると headless の Godot が止まらないことがあるので、自動で回すときは `timeout` をつける。

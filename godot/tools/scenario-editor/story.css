@@ -1,0 +1,115 @@
+/* セーブえらび・はじまりの物語（立ち絵の会話）・秘書の案内 */
+
+/* セーブえらび：会話の枠と同じ「二重のふちどり＋四すみの飾り＋暗い名札」にそろえる */
+.slotShade, .storyShade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(8, 4, 24, .55), rgba(8, 4, 24, .78)); pointer-events: none; }
+.slotScene .slotShade { background: radial-gradient(ellipse 640px 420px at 50% 52%, rgba(6, 3, 14, .55), rgba(6, 3, 14, .86)); }
+.slotContent { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; padding: 16px; }
+.slotTitle { position: relative; margin: 0; padding: 0 74px; font-size: 34px; font-weight: 700; letter-spacing: .22em; text-indent: .22em; color: #ecd497; text-shadow: 0 2px 4px #000, 0 0 18px rgba(0, 0, 0, .9); }
+.slotTitle::before, .slotTitle::after { content: ""; position: absolute; top: 50%; width: 56px; height: 1px; background: linear-gradient(90deg, transparent, rgba(214, 178, 106, .9)); }
+.slotTitle::before { left: 0; }
+.slotTitle::after { right: 0; transform: scaleX(-1); }
+.slotLead { margin: 12px 0 34px; font-size: 15px; letter-spacing: .04em; color: #d9cfe8; text-shadow: 0 1px 3px #000, 0 0 10px rgba(0, 0, 0, .9); text-align: center; }
+.slotList { display: flex; flex-direction: column; gap: 30px; width: 640px; }
+.slotCard { position: relative; display: flex; }
+.slotScene .slotMain { position: relative; flex: 1; height: 96px; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; align-content: center; align-items: center; gap: 4px 20px; padding: 14px 34px 10px; text-align: left; cursor: pointer; transition: filter .15s, box-shadow .15s; }
+.slotScene .slotMain:hover { filter: brightness(1.15); box-shadow: 0 0 0 4px rgba(12, 7, 22, .92), 0 0 0 5px rgba(214, 178, 106, .7), inset 0 0 0 1px rgba(255, 236, 190, .1), inset 0 0 48px rgba(110, 70, 190, .22), 0 0 26px rgba(120, 170, 255, .22), 0 14px 36px rgba(0, 0, 0, .62); }
+.slotScene .slotMain:focus-visible { outline: 2px solid #9ec7ff; outline-offset: 7px; }
+.slotNo { position: absolute; top: -15px; left: 30px; padding: 2px 20px 3px; font-size: 14px; font-weight: 700; letter-spacing: .16em; white-space: nowrap; color: #f3dca0; background: linear-gradient(180deg, #33234a, #1b112b); border: 1px solid #d6b26a; border-radius: 3px; box-shadow: 0 0 0 3px rgba(12, 7, 22, .9); }
+.slotMain b { grid-column: 1; font-size: 21px; font-weight: 700; letter-spacing: .06em; color: #f5eeff; text-shadow: 0 2px 3px #000; }
+.slotStats { grid-column: 1; font-size: 13px; letter-spacing: .06em; color: #c9bcdc; text-shadow: 0 1px 2px #000; }
+.slotDone { position: absolute; top: -13px; right: 30px; padding: 1px 12px; font-size: 12px; letter-spacing: .1em; color: #bfe8c6; background: #121a16; border: 1px solid rgba(150, 210, 160, .6); border-radius: 3px; }
+.slotGo { grid-column: 2; grid-row: 1 / span 2; min-width: 150px; height: 34px; display: flex; align-items: center; justify-content: center; padding: 0 14px; border-radius: 3px; font-size: 15px; font-weight: 700; letter-spacing: .04em; color: #2a1704; background: linear-gradient(180deg, #ecd497, #c49a48); border: 1px solid #f2dfae; }
+.slotCard.empty .slotMain b { color: #a99cbc; font-weight: 400; letter-spacing: .08em; }
+.slotCard.empty .slotGo { color: #e9ddc0; background: rgba(20, 12, 34, .6); border-color: rgba(214, 178, 106, .55); }
+.slotCard.broken .slotMain b { color: #e6b0b0; }
+.slotScene .slotDelete { position: absolute; bottom: -12px; right: 30px; height: 24px; min-height: 0; min-width: 0; line-height: 20px; padding: 0 14px; border-radius: 3px; font-size: 12px; letter-spacing: .12em; color: #e8c0c0; background: #1c0f16; border: 1px solid rgba(200, 120, 120, .6); box-shadow: 0 0 0 3px rgba(12, 7, 22, .9); cursor: pointer; }
+.slotScene .slotDelete:hover { color: #fff; border-color: #e08a8a; }
+.slotScene .titleSub { margin-top: 36px; min-width: 150px; height: 36px; padding: 0 20px; border-radius: 3px; font-size: 15px; font-weight: 700; letter-spacing: .1em; color: #e9ddc0; background: rgba(20, 12, 34, .7); border: 1px solid rgba(214, 178, 106, .55); box-shadow: 0 0 0 3px rgba(12, 7, 22, .7); cursor: pointer; }
+.slotScene .titleSub:hover { border-color: #d6b26a; color: #fff3cf; }
+
+/* はじまりの物語：全画面 */
+.experienceModal.storyMode { padding: 0; background: #07051a; place-items: stretch; }
+.storyMode .companyDialog { position: relative; width: 100%; max-width: none; height: 100%; max-height: none; padding: 0; overflow: hidden; border: 0; border-radius: 0; background: #07051a; color: #fff; }
+.storyMode .companyDialog > header { display: none; }
+.storyMode #experienceBody { height: 100%; }
+.storyStage { position: relative; width: 100%; height: 100%; overflow: hidden; }
+.storyStage .titleArt { position: absolute; inset: 0; width: 100%; height: 100%; }
+.storyBg, .storyBgArt { position: absolute; inset: 0; width: 100%; height: 100%; }
+.storyBgArt { object-fit: cover; }
+.storyBg[data-bg]:not([data-bg=""]) + .storyShade { background: linear-gradient(180deg, rgba(8, 4, 24, .1), rgba(8, 4, 24, .45)); }
+.storyActors { position: absolute; left: 0; right: 0; bottom: 0; height: 92%; pointer-events: none; }
+.storyActor { position: absolute; bottom: 0; height: 100%; width: min(588.8px, 560px); display: flex; align-items: flex-end; justify-content: center; }
+.storyActor.side-left { left: max(0px, calc(50% - 600px)); }
+.storyActor.side-right { right: max(0px, calc(50% - 600px)); }
+.storyActor.listening { filter: brightness(.45) saturate(.6); }
+.storyArt { max-height: 100%; max-width: 100%; object-fit: contain; object-position: bottom; user-select: none; }
+.artFallbackBox { height: 78%; aspect-ratio: 2 / 3; display: flex; align-items: flex-end; }
+.artFallback { width: 100%; height: 100%; filter: drop-shadow(0 8px 18px rgba(0, 0, 0, .6)); }
+.storyBox { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); width: 960px; height: 212px; padding: 34px 38px 0; cursor: pointer; }
+.storyBox p { height: 138px; margin: 0; overflow: hidden; font-size: 25px; line-height: 1.84; font-weight: 700; letter-spacing: .02em; }
+.storyBox.narration { text-align: center; border-color: rgba(190, 180, 220, .55); }
+.storyBox.narration p { color: #e4dcff; letter-spacing: .06em; }
+.storyName { position: absolute; top: -21px; min-width: 150px; text-align: center; padding: 5px 26px 6px; font-size: 20px; font-weight: 900; letter-spacing: .14em; color: #f3dca0; background: linear-gradient(180deg, #33234a, #1b112b); border: 1px solid #d6b26a; border-radius: 3px; box-shadow: 0 0 0 3px rgba(12, 7, 22, .9), 0 4px 10px rgba(0, 0, 0, .5); }
+.storyName::before, .storyName::after { content: ""; position: absolute; top: 50%; width: 7px; height: 7px; background: #d6b26a; transform: translateY(-50%) rotate(45deg); }
+.storyName::before { left: 9px; } .storyName::after { right: 9px; }
+.storyName.side-left { left: 34px; }
+.storyName.side-right { right: 34px; }
+/* 会話の枠は文字の長さやボタンの文字で動かない：大きさ・ボタンの幅・置き場所を決めておく */
+.storyNav { position: absolute; left: 40px; right: 34px; bottom: 14px; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.storyCount { margin-right: auto; font-size: 13px; letter-spacing: .1em; color: rgba(214, 178, 106, .7); }
+.storyStage .storyNav button { height: 34px; padding: 0 14px; white-space: nowrap; border-radius: 3px; font-size: 15px; font-weight: 900; letter-spacing: .08em; cursor: pointer; color: #e9ddc0; background: rgba(20, 12, 34, .6); border: 1px solid rgba(214, 178, 106, .55); }
+.storyStage .storyNav button:hover { border-color: #d6b26a; color: #fff3cf; }
+.storyStage .storyNav .storyBack { width: 110px; }
+.storyStage .storyNav .storyBack:disabled { visibility: hidden; }
+.storyStage .storyNav .storyNext { min-width: 150px; color: #2a1704; background: linear-gradient(180deg, #ecd497, #c49a48); border-color: #f2dfae; }
+.storyNext::after, .talkNext::after { content: ""; display: inline-block; margin-left: 10px; border: 6px solid transparent; border-top: 8px solid currentColor; border-bottom: 0; vertical-align: 1px; animation: nextBob 1s ease-in-out infinite; }
+@keyframes nextBob { 50% { transform: translateY(3px); } }
+.storyStage .storySkip { position: absolute; top: 14px; right: 14px; padding: 6px 16px; border-radius: 3px; font-weight: 700; letter-spacing: .1em; color: #e9ddc0; background: rgba(14, 8, 26, .7); border: 1px solid rgba(214, 178, 106, .55); cursor: pointer; }
+@keyframes storyIn { from { opacity: 0; transform: translateY(18px); } }
+
+/* 会話の枠：二重のふちどりと四すみの飾り（金はくすませる）。大きさは固定 */
+.storyBox, .talkText, .slotScene .slotMain { --frame: #d6b26a; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'%3E%3Cg transform='rotate(0 17 17)' fill='none' stroke='%23d6b26a'%3E%3Cpath d='M3 31V7a4 4 0 0 1 4-4h24' stroke-width='1.6'/%3E%3Cpath d='M8 31V12a4 4 0 0 1 4-4h19' stroke-width='.8' opacity='.6'/%3E%3Cpath d='M3 3l4 4' stroke-width='1'/%3E%3C/g%3E%3Crect x='14' y='-1' width='6' height='6' transform='rotate(0 17 17) rotate(45 17 2)' fill='%23d6b26a' opacity='0'/%3E%3C/svg%3E") left 6px top 6px no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'%3E%3Cg transform='rotate(90 17 17)' fill='none' stroke='%23d6b26a'%3E%3Cpath d='M3 31V7a4 4 0 0 1 4-4h24' stroke-width='1.6'/%3E%3Cpath d='M8 31V12a4 4 0 0 1 4-4h19' stroke-width='.8' opacity='.6'/%3E%3Cpath d='M3 3l4 4' stroke-width='1'/%3E%3C/g%3E%3Crect x='14' y='-1' width='6' height='6' transform='rotate(90 17 17) rotate(45 17 2)' fill='%23d6b26a' opacity='0'/%3E%3C/svg%3E") right 6px top 6px no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'%3E%3Cg transform='rotate(270 17 17)' fill='none' stroke='%23d6b26a'%3E%3Cpath d='M3 31V7a4 4 0 0 1 4-4h24' stroke-width='1.6'/%3E%3Cpath d='M8 31V12a4 4 0 0 1 4-4h19' stroke-width='.8' opacity='.6'/%3E%3Cpath d='M3 3l4 4' stroke-width='1'/%3E%3C/g%3E%3Crect x='14' y='-1' width='6' height='6' transform='rotate(270 17 17) rotate(45 17 2)' fill='%23d6b26a' opacity='0'/%3E%3C/svg%3E") left 6px bottom 6px no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'%3E%3Cg transform='rotate(180 17 17)' fill='none' stroke='%23d6b26a'%3E%3Cpath d='M3 31V7a4 4 0 0 1 4-4h24' stroke-width='1.6'/%3E%3Cpath d='M8 31V12a4 4 0 0 1 4-4h19' stroke-width='.8' opacity='.6'/%3E%3Cpath d='M3 3l4 4' stroke-width='1'/%3E%3C/g%3E%3Crect x='14' y='-1' width='6' height='6' transform='rotate(180 17 17) rotate(45 17 2)' fill='%23d6b26a' opacity='0'/%3E%3C/svg%3E") right 6px bottom 6px no-repeat, linear-gradient(180deg, rgba(30, 20, 48, .95), rgba(13, 8, 24, .97)); border: 1px solid rgba(214, 178, 106, .85); border-radius: 6px; box-shadow: 0 0 0 4px rgba(12, 7, 22, .92), 0 0 0 5px rgba(214, 178, 106, .38), inset 0 0 0 1px rgba(255, 236, 190, .07), inset 0 0 48px rgba(110, 70, 190, .14), 0 14px 36px rgba(0, 0, 0, .62); color: #f5eeff; }
+.fadeText { letter-spacing: .03em; text-shadow: 0 2px 2px rgba(0, 0, 0, .95), 0 0 6px rgba(0, 0, 0, .75), 0 0 14px rgba(40, 20, 80, .55); line-break: strict; }
+.fadeText .ph { white-space: nowrap; }
+.fadeText rt { font-size: .44em; letter-spacing: 0; color: #e8dcc0; }
+
+/* 秘書の案内（地図の下のほうに出る会話） */
+.talkLayer[hidden] { display: none; }
+.talkLayer { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; display: flex; justify-content: center; padding: 0 0 8px; pointer-events: none; }
+.talkPanel { position: relative; display: flex; align-items: flex-end; gap: 8px; width: 1072px; pointer-events: none; }
+.talkPanel.enter { animation: storyIn .3s ease-out both; }
+/* 案内の立ち絵：枠なしで胸から上を出し、セリフ枠の後ろに少し入りこむ（下は画面のふちまでのばし、切れ目は枠と画面のふちがかくす） */
+.talkActor { position: relative; flex: 0 0 auto; width: 204px; height: 150px; margin-bottom: 4px; }
+.talkBust { position: absolute; bottom: -12px; width: 300px; height: 342px; overflow: hidden; pointer-events: none; -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); }
+.talkActor.left .talkBust { right: -70px; }
+.talkActor.right .talkBust { left: -70px; }
+.talkBust .talkArt { position: absolute; width: 480px; height: 720px; max-width: none; left: calc(50% - var(--fx) * 480px); top: calc(10px - var(--ty) * 720px); filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .5)); }
+.talkBust .talkArt.artFallbackBox { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.talkText { position: relative; z-index: 1; flex: 0 0 auto; width: 660px; height: 178px; pointer-events: auto; cursor: pointer; margin-bottom: 6px; padding: 30px 26px 0; }
+.talkText b { position: absolute; top: -17px; left: 44px; padding: 3px 20px 4px; font-size: 16px; letter-spacing: .12em; color: #f3dca0; background: linear-gradient(180deg, #33234a, #1b112b); border: 1px solid #d6b26a; border-radius: 3px; box-shadow: 0 0 0 3px rgba(12, 7, 22, .9); }
+.talkText p { height: 106px; margin: 0; overflow: hidden; font-size: 19px; line-height: 1.84; font-weight: 700; letter-spacing: .02em; }
+.talkNav { position: absolute; right: 20px; bottom: 12px; display: flex; justify-content: flex-end; gap: 8px; }
+.talkNav button { min-width: 96px; height: 30px; padding: 0 12px; white-space: nowrap; border-radius: 3px; font-size: 14px; font-weight: 900; letter-spacing: .06em; cursor: pointer; color: #e9ddc0; background: rgba(20, 12, 34, .6); border: 1px solid rgba(214, 178, 106, .55); }
+.talkNav .talkNext { color: #2a1704; background: linear-gradient(180deg, #ecd497, #c49a48); border-color: #f2dfae; }
+
+@media (prefers-reduced-motion: reduce) {
+  .talkPanel { animation: none; }
+  .storyNext::after, .talkNext::after { animation: none; }
+}
+
+/* 物語の場面（全画面）：秘書の案内と同じしくみで、画面いっぱいに出す */
+.talkLayer.talkScene { top: 0; z-index: 70; padding: 0; background: #07051a; pointer-events: auto; }
+.talkScene .storyStage { color: #fff; }
+.storyChapter { position: absolute; top: clamp(14px, 28.8px, 40px); left: 0; right: 0; margin: 0; text-align: center; font-size: clamp(18px, 33.3px, 28px); font-weight: 900; letter-spacing: .12em; color: #ffd25a; text-shadow: 0 2px 0 #5a1d06, 0 0 16px rgba(255, 150, 40, .5); animation: storyIn .8s ease-out both; pointer-events: none; }
+
+/* せりふを1文字ずつフェードで出す（fadeTextHTML）。押すと fadeDone で全部出る */
+.fadeChar, ruby.fadeChar rt { opacity: 0; animation: fadeChar 280ms ease-out forwards; animation-delay: calc(var(--i) * 35ms); }
+/* ruby の不透明度は ふりがな（rt）にかからないので、ふりがなも同じ順番でフェードさせる */
+.fadeDone .fadeChar, .fadeDone ruby.fadeChar rt { animation: none; opacity: 1; }
+@keyframes fadeChar { from { opacity: 0; filter: blur(3px); } to { opacity: 1; filter: none; } }
+@media (prefers-reduced-motion: reduce) { .fadeChar, ruby.fadeChar rt { animation: none; opacity: 1; } }
+/* 9スライスの枠：art/frame_talk.png があれば、会話の枠とセーブの札をその絵でかこむ（読めたら html に .nineFrame）。
+   絵は 212×212（2倍の 424×424 で描く）。まわり6pxは枠の外にはみ出す影、ふちから48pxが角と辺、残りの まん中は のばす */
+.nineFrame .storyBox, .nineFrame .talkText, .nineFrame .slotScene .slotMain { background: none; border: 1px solid transparent; border-image: url("../../art/frame_talk.png") 96 fill / 48px / 6px stretch; box-shadow: 0 14px 36px rgba(0, 0, 0, .62); }
+.nineFrame .slotScene .slotMain:hover { box-shadow: 0 0 26px rgba(120, 170, 255, .22), 0 14px 36px rgba(0, 0, 0, .62); }
+.talkText.narration p { color: #d8cfe4; }

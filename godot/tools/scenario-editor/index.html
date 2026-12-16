@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <!-- 絵（art/）は godot/ の下にあるので、ここからの場所の基準を godot/ にする -->
+    <base href="../../" />
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>台本エディター（魔王CEOのダンジョンカンパニー）</title>
+    <link rel="stylesheet" href="tools/scenario-editor/fonts.css" />
+    <link rel="stylesheet" href="tools/scenario-editor/title.css" />
+    <link rel="stylesheet" href="tools/scenario-editor/story.css" />
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { font-family: var(--game-font); color: #efe6d6; background: #120b1c; font-size: 14px; }
+      button { font: inherit; color: inherit; cursor: pointer; }
+      input, textarea { font: inherit; color: #f4ecdc; background: #0d0814; border: 1px solid #4a3a5e; border-radius: 4px; padding: 6px 8px; }
+      input:focus, textarea:focus { outline: 2px solid #b8975a; outline-offset: -1px; }
+      .edApp { display: flex; flex-direction: column; height: 100%; }
+      .edApp > .edBody { flex: 1; }
+      .edTop { display: flex; align-items: center; gap: 14px; padding: 8px 14px; background: #1c1229; border-bottom: 1px solid #6b5636; }
+      .edTop h1 { margin: 0; font-size: 18px; color: #e3c98c; letter-spacing: .06em; white-space: nowrap; }
+      #edTabs { display: flex; gap: 6px; }
+      #edTabs button, .edTop .edSave { padding: 5px 14px; border: 1px solid #6b5636; border-radius: 4px; background: #241733; text-align: left; line-height: 1.25; }
+      #edTabs button small { display: block; font-size: 11px; opacity: .7; }
+      #edTabs button.on { background: #b8975a; color: #22140a; border-color: #e3c98c; }
+      #edStatus { flex: 1; display: flex; gap: 12px; align-items: center; font-size: 13px; min-width: 0; }
+      .edMsg { color: #e3c98c; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .edBad { color: #ff9a9a; white-space: nowrap; } .edGood { color: #9fd8a4; white-space: nowrap; }
+      .edTop .edSave { background: #b8975a; color: #22140a; font-weight: 700; }
+      .edTop a { color: #c9b6e6; font-size: 12px; white-space: nowrap; }
+      #edResume { display: flex; gap: 10px; align-items: center; padding: 6px 14px; background: #3a2a14; color: #f5e2b8; }
+      #edResume[hidden], #edOpen[hidden] { display: none; }
+      #edOpen { display: flex; gap: 10px; align-items: center; padding: 6px 14px; background: #14283a; color: #d8ecff; }
+      #edOpen button { padding: 3px 10px; border: 1px solid #b8975a; border-radius: 4px; background: #241733; }
+      #edResume button { padding: 3px 10px; border: 1px solid #b8975a; border-radius: 4px; background: #241733; }
+      .edBody { display: grid; grid-template-columns: 250px minmax(420px, 1fr) 560px; min-height: 0; }
+      #edScenes { display: flex; flex-direction: column; gap: 5px; padding: 10px; overflow-y: auto; border-right: 1px solid #3a2c4c; background: #160e22; }
+      #edScenes button { text-align: left; padding: 7px 9px; border: 1px solid #3f3052; border-radius: 4px; background: #1f1430; }
+      #edScenes button.on { border-color: #e3c98c; background: #2e1f42; }
+      #edScenes button b { display: block; font-size: 14px; }
+      #edScenes button small { font-size: 11px; color: #a99c86; }
+      #edScenes em { font-style: normal; font-size: 10px; padding: 0 5px; border-radius: 3px; margin-left: 4px; }
+      #edScenes em.use { background: #3a5a3c; color: #d6f2d2; } #edScenes em.wait { background: #4a3c22; color: #f0dcb0; }
+      #edScenes .edAdd { text-align: center; border-style: dashed; color: #e3c98c; }
+      #edMain { padding: 12px 14px; overflow-y: auto; }
+      .edHead { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: flex-end; padding-bottom: 10px; border-bottom: 1px solid #3a2c4c; margin-bottom: 10px; }
+      .edHead label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: #a99c86; }
+      .edHead label.grow { flex: 1; min-width: 200px; }
+      .edHead input[readonly] { opacity: .6; }
+      .edHeadBtns { display: flex; gap: 5px; flex-wrap: wrap; }
+      .edHeadBtns button, .edAddRow button, .edRowBtns button, .edChips button { padding: 4px 10px; border: 1px solid #4f3e66; border-radius: 4px; background: #231732; }
+      .edHeadBtns button.on, .edChips button.on { background: #b8975a; color: #22140a; border-color: #e3c98c; }
+      .edHeadBtns .danger { border-color: #7a3a3a; color: #f0b0b0; }
+      .edNote { width: 100%; margin: 0; font-size: 12px; color: #c9b38a; }
+      .edLines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+      .edRow { display: grid; grid-template-columns: 120px 1fr auto; gap: 8px; align-items: start; padding: 5px 6px; border: 1px solid transparent; border-radius: 5px; }
+      .edRow.on { border-color: #b8975a; background: #241834; }
+      .edRow .who { padding-top: 6px; font-weight: 700; color: #e3c98c; font-size: 13px; }
+      .edRow .who small { color: #c9b6e6; font-weight: 400; }
+      .edRow.narr .who { color: #b9c8e6; } .edRow.memo .who, .edRow.memo textarea { color: #9a8f7c; font-style: italic; }
+      .edRow.raw .who { color: #ff9a9a; }
+      .edRow.bg { grid-template-columns: 120px auto 1fr auto; } .edRow.bg .place { padding-top: 6px; } .edRow .hintText { padding-top: 7px; font-size: 11px; color: #7f7590; }
+      .edRow textarea { width: 100%; resize: none; overflow: hidden; line-height: 1.6; min-height: 34px; }
+      .edRowBtns { display: flex; gap: 3px; visibility: hidden; padding-top: 3px; }
+      .edRow:hover .edRowBtns, .edRow.on .edRowBtns { visibility: visible; }
+      .edRowBtns button { padding: 2px 7px; }
+      .edAddRow { display: flex; gap: 6px; margin-top: 10px; }
+      .edAddRow button { border-style: dashed; color: #e3c98c; }
+      .edRaw { width: 100%; height: calc(100% - 140px); min-height: 360px; line-height: 1.8; }
+      .edSide { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-left: 1px solid #3a2c4c; overflow-y: auto; background: #160e22; }
+      #edStage { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid #6b5636; border-radius: 4px; background: #07051a; }
+      .edStageInner { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; }
+      .edStageInner > .storyStage { position: absolute; inset: 0; }
+      .edStageInner .storySkip { display: none; }
+      .edPickLabel { margin: 4px 0 3px; font-size: 11px; color: #a99c86; }
+      .edChips { display: flex; flex-wrap: wrap; gap: 5px; }
+      .edTip { margin: 6px 0 0; font-size: 11px; color: #8f8478; line-height: 1.6; }
+      #edErrors { margin: 0; padding: 8px 10px 8px 26px; background: #4a1420; border-radius: 4px; color: #ffd8d8; font-size: 12px; line-height: 1.7; }
+      #edErrors[hidden] { display: none; }
+      .edEmpty { padding: 20px; color: #a99c86; }
+    </style>
+  </head>
+  <body>
+    <div class="edApp">
+      <header class="edTop">
+        <h1>台本エディター</h1>
+        <div id="edTabs"></div>
+        <div id="edStatus"></div>
+        <button class="edSave" data-ed="open">ひらく</button>
+        <button class="edSave" data-ed="save" title="Ctrl+S">保存</button>
+      </header>
+      <div id="edOpen" hidden>「ひらく」を押して、godot/story/ の <b>story_text.txt</b>（台本）と <b>scenario_draft.txt</b>（下書き）をえらんでください（2つ同時にえらべます）。<button data-ed="open">ひらく</button></div>
+      <div id="edResume" hidden>前に書いていた続き（まだ保存していない分）があります。<button data-ed="resume">続きを開く</button><button data-ed="dropResume">すてて、ファイルの内容を使う</button></div>
+      <div class="edBody">
+        <nav id="edScenes"></nav>
+        <main id="edMain"></main>
+        <aside class="edSide">
+          <div id="edStage"></div>
+          <div id="edPicker"></div>
+          <ul id="edErrors" hidden></ul>
+        </aside>
+      </div>
+    </div>
+    <script>
+      // 試し見のための仮の状態（ゲームのセーブには さわらない）
+      var state = { lord: { rank: 0 } };
+    </script>
+    <script src="tools/scenario-editor/story-view.js"></script>
+    <script src="tools/scenario-editor/experience.js"></script>
+    <script src="tools/scenario-editor/used-scenes.js"></script>
+    <script src="tools/scenario-editor/scenario-editor.js"></script>
+  </body>
+</html>

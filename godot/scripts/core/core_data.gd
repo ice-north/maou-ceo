@@ -1,5 +1,5 @@
 extends RefCounted
-# 自動で作ったファイル（godot/tools/export_data.cjs）。手で直さない。company-core.js の表を変えたら作り直す
+# 会社の表（もとは HTML 版の company-core.js から書き出したもの）。いまはこのファイルが正本なので、直接直す
 
 const dungeonSizes = {"1":{"name":"小","cells":20,"base":92,"capacity":32},"2":{"name":"中","cells":30,"base":150,"capacity":64},"3":{"name":"大","cells":40,"base":220,"capacity":96}}
 const FIRST_BUILD = {"kind":"cave","size":1}
