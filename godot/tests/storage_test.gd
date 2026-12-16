@@ -4,6 +4,7 @@ extends SceneTree
 
 const G = preload("res://scripts/core/game_core.gd")
 const Storage = preload("res://scripts/core/company_storage.gd")
+const Core = preload("res://scripts/core/company_core.gd")
 
 var failures := 0
 var passed := 0
@@ -117,6 +118,30 @@ func _init() -> void:
 	G.state.named.plan = null
 	G.state.erase("named")
 	check(not G.validCompany(G.state), "ネームド冒険者の記録がないとだめ")
+
+	# 評価の口コミ：直近50人の★（1〜5）で、評価はその平均
+	G.state = G.initialState(11)
+	var chest := Core.emptyChest()
+	chest.coins = 3
+	var d := G.newDungeon({"id": "dungeon-1", "name": "t", "x": G.state.map.cities[0].x, "y": G.state.map.cities[0].y, "terrain": "plains", "size": 1, "kind": "cave", "ruinId": null, "investedMaterials": 0, "rooms": Core.emptyRooms(), "chest": chest})
+	G.state.dungeons = [d]
+	G.prepareCompany()
+	check(d.scores == [] and d.rating == Core.REVIEW_START, "新しいダンジョンは口コミなし・はじめの評価")
+	check(G.validCompany(G.state), "口コミなしの店は正しい")
+	Core.addReviews(d, [5.0, 4.2, 1.0])
+	check(G.validCompany(G.state) and d.rating == 3.4, "口コミの平均が評価（%s）" % d.rating)
+	d.rating = 4.0
+	check(not G.validCompany(G.state), "評価が口コミの平均とちがうのはだめ")
+	d.rating = 3.4
+	d.scores.append(7.0)
+	check(not G.validCompany(G.state), "★5をこえる口コミはだめ")
+	d.scores = []
+	for i in Core.REVIEW_MAX + 1:
+		d.scores.append(3.0)
+	d.rating = 3.0
+	check(not G.validCompany(G.state), "%d人をこえる口コミはだめ" % Core.REVIEW_MAX)
+	d.erase("scores")
+	check(not G.validCompany(G.state), "口コミの記録がないとだめ")
 
 	if failures:
 		printerr("セーブのたしかめ：%d か所ちがいました（%d 通過）" % [failures, passed])

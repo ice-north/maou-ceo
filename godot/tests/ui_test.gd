@@ -362,11 +362,15 @@ func _init() -> void:
 		game.refresh(false)
 		# 星評価：公開した店は人気★を整数の星にし、理由つきで詳細と地図の名前に出る。公開前は星なし
 		var rv: Dictionary = G.starReview(shop)
-		check(rv.stars == clampi(int(G.js_round(shop.rating)), 1, 5) and rv.stars == G.starCount(shop), "星評価は人気★を整数にしたもの（%d）" % rv.stars)
+		check(rv.stars == clampi(int(G.js_round(shop.rating)), 1, 5) and rv.stars == G.starCount(shop), "絵の星は評価を整数にしたもの（%d）" % rv.stars)
+		if shop.scores.is_empty():  # この流れでは店がお休みのことがある。口コミを足して見る
+			Core.addReviews(shop, [5.0, 4.2, 2.6])
+			rv = G.starReview(shop)
+		check(shop.rating == Core.reviewAverage(shop.scores) and shop.scores.size() > 0 and shop.scores.size() <= Core.REVIEW_MAX, "評価は直近%d人の口コミの平均（★%.1f・%d人）" % [Core.REVIEW_MAX, shop.rating, shop.scores.size()])
 		check(rv.good.size() <= G.STAR_REASONS_MAX and rv.bad.size() <= G.STAR_REASONS_MAX and rv.good.size() + rv.bad.size() > 0, "星評価に理由がつく（%s / %s）" % [rv.good, rv.bad])
 		G.state.selected = {"type": "dungeon", "id": shop.id}
 		game.refresh(false)
-		check(find_text(game.detail, "冒険者の評判") and find_text(game.detail, G.starText(rv.stars)), "店の詳細のいちばん上に星評価が出る")
+		check(find_text(game.detail, "冒険者の評価") and find_text(game.detail, G.starText(rv.stars)) and find_text(game.detail, "%.1f" % shop.rating) and find_text(game.detail, "直近%d人の平均" % shop.scores.size()), "店の詳細のいちばん上に、評価（小数第1位・直近の人数）が出る")
 		G.state.selected = null
 		var rating0: float = shop.rating
 		shop.rating = 1.0

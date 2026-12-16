@@ -818,7 +818,7 @@ func _draw_labels() -> void:
 		items.append({"text": "%s（廃墟）" % r.name, "x": r.x, "y": screen_y(r.y), "size": 22, "color": Color("#f4ecd8"), "rank": 2, "gap": 26, "top": 36})
 	for d in G.state.dungeons:
 		var stars: int = G.starCount(d)
-		items.append({"text": d.name + ("　" + "★".repeat(stars) if stars else ""), "x": d.x, "y": screen_y(d.y), "size": 22, "color": Color("#ffd98a"), "rank": 3, "gap": 30, "top": 52})
+		items.append({"text": d.name + ("　★%.1f" % d.rating if stars else ""), "x": d.x, "y": screen_y(d.y), "size": 22, "color": Color("#ffd98a"), "rank": 3, "gap": 30, "top": 52})
 	items.sort_custom(func(a, b): return a.rank < b.rank)
 	var f: Font = UI.font if UI.font != null else get_theme_default_font()
 	for item in items:

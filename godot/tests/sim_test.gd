@@ -81,6 +81,7 @@ func _init() -> void:
 	check(not bool(Core.placeRoom(locked_co, "d1", 5 * W + 3, "stairs").ok), "しかけの段階より前は階段を置けない")
 	trend_checks()
 	named_checks()
+	review_checks()
 	print("シミュレーションのたしかめ：%d 通った、%d だめ" % [ok, bad])
 	quit(1 if bad > 0 else 0)
 
@@ -137,8 +138,31 @@ func trend_checks() -> void:
 	check(Core.snsPosts(boom_seed, 9) == Core.snsPosts(boom_seed, 9), "同じ月の投稿はいつも同じ")
 
 # ネームド冒険者
+# 評価：直近50人の口コミ（★1〜5）の平均。倒しすぎは「こわい店」の★1、広報でへる
+func review_checks() -> void:
+	check(Core.reviewAverage([]) == Core.REVIEW_START, "口コミがなければ はじめの評価")
+	var all_happy := Core.monthReviews({"satisfied": 10, "pinch": 0, "bored": 0, "stressed": 0, "defeated": 0}, 0, 0.0, "d1", 5)
+	check(all_happy.size() == 10 and Core.reviewAverage(all_happy) == 5.0, "みんな満足なら★5")
+	var mixed := Core.monthReviews({"satisfied": 2, "pinch": 2, "bored": 2, "stressed": 2, "defeated": 0}, 0, 0.0, "d1", 5)
+	check(Core.reviewAverage(mixed) == 3.2, "帰り方ごとの★の平均（%s）" % Core.reviewAverage(mixed))
+	var treasure := Core.monthReviews({"satisfied": 0, "pinch": 0, "bored": 2, "stressed": 0, "defeated": 0}, 1, 0.0, "d1", 5)
+	check(treasure.has(2.6 + Core.REVIEW_TREASURE) and treasure.has(2.6), "宝を持ち帰った人は★+0.5")
+	var harsh := Core.monthReviews({"satisfied": 2, "pinch": 0, "bored": 0, "stressed": 0, "defeated": 8}, 0, 0.0, "d1", 5)
+	check(harsh.size() == 2 + 3 and harsh.count(Core.REVIEW_SCARY) == 3, "倒しすぎた分は「こわい店」の★1（%s）" % [harsh])
+	var guarded := Core.monthReviews({"satisfied": 2, "pinch": 0, "bored": 0, "stressed": 0, "defeated": 8}, 0, Core.GUARD_MAX, "d1", 5)
+	check(guarded.count(Core.REVIEW_SCARY) < harsh.count(Core.REVIEW_SCARY), "宣伝部の広報で「こわい」口コミがへる")
+	var ok := Core.monthReviews({"satisfied": 5, "pinch": 0, "bored": 0, "stressed": 0, "defeated": 5}, 0, 0.0, "d1", 5)
+	check(not ok.has(Core.REVIEW_SCARY), "倒すのが半分くらいなら「こわい」口コミはつかない")
+	var d := {"rating": Core.REVIEW_START, "scores": []}
+	for m in 6:
+		Core.addReviews(d, Core.monthReviews({"satisfied": 20, "pinch": 0, "bored": 0, "stressed": 0, "defeated": 0}, 0, 0.0, "d1", m))
+	check(d.scores.size() == Core.REVIEW_MAX and d.rating == 5.0, "口コミは直近%d人ぶんだけ" % Core.REVIEW_MAX)
+	Core.addReviews(d, Core.monthReviews({"satisfied": 0, "pinch": 0, "bored": 0, "stressed": 25, "defeated": 0}, 0, 0.0, "d1", 9))
+	check(d.rating == 3.0, "新しい口コミが半分になると、評価も半分ぶん変わる（%s）" % d.rating)
+	check(Core.reviewPreview(d, [1.0]) <= d.rating and d.scores.size() == Core.REVIEW_MAX, "予想は口コミを足さない")
+
 func named_checks() -> void:
-	var s := {"seed": 3, "turn": Core.NAMED_FROM - 1, "dungeons": [{"id": "d1", "kind": "cave", "opened": true, "awareness": 50.0, "rating": 3.0}], "named": Core.emptyNamed(), "soulLots": Core.emptySouls()}
+	var s := {"seed": 3, "turn": Core.NAMED_FROM - 1, "dungeons": [{"id": "d1", "kind": "cave", "opened": true, "awareness": 50.0, "rating": Core.REVIEW_START, "scores": []}], "named": Core.emptyNamed(), "soulLots": Core.emptySouls()}
 	Core.planNamed(s)
 	check(s.named.plan == null, "%dか月目より前は来ない" % Core.NAMED_FROM)
 	var planned := 0

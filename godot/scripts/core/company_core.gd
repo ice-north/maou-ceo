@@ -1104,8 +1104,8 @@ static func snsPosts(seed, month) -> Array:
 
 # ----- ネームド冒険者（名前のある冒険者） -----
 # たまに1人、どこかの店に来る（その月のはじめに決まり、魔導掲示板と店の詳細で分かる）。中の形を歩いた結果で決まる：
-#   倒す → いい魂が1つ。でも口コミが落ちる（人気と認知度が下がる）。その人はもう来ない
-#   満足して帰る → 魔導掲示板で宣伝してくれる（認知度・人気が上がる）。なかよしの度合いが上がる
+#   倒す → いい魂が1つ。でも口コミが落ちる（評価と認知度が下がる）。その人はもう来ない
+#   満足して帰る → 魔導掲示板で宣伝してくれる（認知度・評価が上がる）。なかよしの度合いが上がる
 #   ものたりない・ストレスで帰る → 少しわるい口コミ
 const NAMED_FROM := 6
 const NAMED := [
@@ -1117,9 +1117,10 @@ const NAMED := [
 	{"id": "gald", "name": "ベテランのガルド", "level": 10, "type": "fighter", "kind": "tower", "soul": "rainbow", "fans": 1.5, "personality": "若い冒険者のあこがれ。かれの話はみんなが聞く"},
 ]
 const NAMED_FRIEND := ["はじめて", "顔なじみ", "常連", "大ファン"]
-const NAMED_GAIN := {"awareness": 12, "rating": 0.3}
-const NAMED_LOSS := {"awareness": -12, "rating": -0.4}
-const NAMED_MEH := {"awareness": -4, "rating": 0.0}
+# reviews：口コミの数（ネームドの口コミはファンが多いので、何人ぶんにもなる）と、そのときの★
+const NAMED_GAIN := {"awareness": 12, "reviews": 2, "score": 5.0}
+const NAMED_LOSS := {"awareness": -12, "reviews": 4, "score": 1.0}
+const NAMED_MEH := {"awareness": -4, "reviews": 1, "score": 2.6}
 
 static func emptyNamed() -> Dictionary:
 	return {"met": {}, "plan": null, "last": null}
@@ -1161,24 +1162,38 @@ static func applyNamed(s: Dictionary, d: Dictionary, id: String, result: String)
 	var m := namedMet(s, id)
 	m = m.duplicate()
 	var fx: Dictionary = {}
+	var add := 0
+	var score := 0.0
 	if result == "defeated":
-		fx = NAMED_LOSS.duplicate()
+		fx = {"awareness": NAMED_LOSS.awareness}
+		add = NAMED_LOSS.reviews
+		score = NAMED_LOSS.score
 		m.gone = true
 		var lot = _lot(s, n.soul)
 		if lot != null:
 			lot.count += 1
 	elif result in ["satisfied", "pinch"]:
 		var boost: float = n.fans * (1.0 + 0.25 * m.friend)
-		fx = {"awareness": js_round(NAMED_GAIN.awareness * boost), "rating": js_round(NAMED_GAIN.rating * boost * 10) / 10.0}
+		fx = {"awareness": js_round(NAMED_GAIN.awareness * boost)}
+		add = int(js_round(NAMED_GAIN.reviews * boost))
+		score = NAMED_GAIN.score
 		m.friend = mini(NAMED_FRIEND.size() - 1, m.friend + 1)
 	elif result == "closed":
-		fx = {"awareness": 0, "rating": 0.0}
+		fx = {"awareness": 0}
 	else:
-		fx = NAMED_MEH.duplicate()
+		fx = {"awareness": NAMED_MEH.awareness}
+		add = NAMED_MEH.reviews
+		score = NAMED_MEH.score
 	if result != "closed":
 		m.visits += 1
 	d.awareness = clampf(float(d.awareness) + fx.awareness, 0, 100)
-	d.rating = clampf(float(d.rating) + fx.rating, 1, 5)
+	var before := float(d.rating)
+	var list: Array = []
+	for i in add:
+		list.append(score)
+	addReviews(d, list)
+	fx.rating = js_round((float(d.rating) - before) * 10) / 10.0
+	fx.reviews = add
 	s.named.met[id] = m
 	s.named.last = {"id": id, "dungeonId": d.id, "month": s.turn, "result": result}
 	return fx
@@ -1637,11 +1652,6 @@ static func deptEffect(s: Dictionary, dept) -> Dictionary:
 		e.loss = _r(clamp_(e.loss, 0.6, 1.4), 100)
 		return e
 	return {}
-
-static func guardedRatingChange(change, guard):
-	if change < 0:
-		return js_round(change * (1 - clamp_(or0(guard), 0, GUARD_MAX)) * 1000) / 1000.0
-	return change
 
 static func deptResearchCost(s: Dictionary) -> float:
 	return 60 + 40 * or0(s.research.get("dept"))
@@ -2219,8 +2229,62 @@ static func satisfactionCurve(r: float) -> float:
 			return va + (vb - va) * (r - a) / (b - a)
 	return 0
 
-static func ratingChange(v) -> float:
-	return 0.15 if v >= 70 else 0.05 if v >= 45 else -0.2 if v >= 25 else -0.5
+# ----- ダンジョンの評価（直近50人の口コミの平均、ユーザー指示） -----
+# 生きて帰った冒険者が1人1つ、帰り方で口コミの★をつける（満足5・ピンチ4.2・ものたりない2.6・ストレス1）。
+# 宝を持ち帰った人は+0.5（5まで）。倒しすぎ（倒れた人が55%をこえた分）は、仲間が「こわい店」と★1をつける（宣伝部の広報でへる）。
+# d.scores に直近 REVIEW_MAX 人ぶんの★を持ち、d.rating はその平均（小数第1位まで）。まだだれも来ていなければ REVIEW_START
+const REVIEW_MAX := 50
+const REVIEW_START := 3.0
+const REVIEW_SCORE := {"satisfied": 5.0, "pinch": 4.2, "bored": 2.6, "stressed": 1.0}
+const REVIEW_SCARY := 1.0
+const REVIEW_TREASURE := 0.5
+const REVIEW_KILL_LINE := 0.55
+
+static func reviewAverage(list: Array) -> float:
+	if list.is_empty():
+		return REVIEW_START
+	var sum := 0.0
+	for v in list:
+		sum += float(v)
+	return js_round(sum / list.size() * 10) / 10.0
+
+# その月の口コミ（ならびは店と月で決まるまぜかた。50人をこえる月も、帰り方の割合がかたよらない）
+static func monthReviews(counts: Dictionary, treasure: int, guard: float, key: String, month: int) -> Array:
+	var out: Array = []
+	var bumped := 0
+	# 宝を持ち帰った人：★が低い人から順に+0.5（満足の人は5のまま）
+	var order := ["stressed", "bored", "pinch", "satisfied"]
+	for k in order:
+		for i in int(counts.get(k, 0)):
+			var v: float = REVIEW_SCORE[k]
+			if bumped < treasure:
+				bumped += 1
+				v = minf(5.0, v + REVIEW_TREASURE)
+			out.append(v)
+	var defeated := int(counts.get("defeated", 0))
+	var visitors := defeated + out.size()
+	if visitors > 0:
+		var excess := float(defeated) - REVIEW_KILL_LINE * visitors
+		if excess > 0:
+			for i in int(js_round(excess * (1.0 - clamp_(guard, 0, GUARD_MAX)))):
+				out.append(REVIEW_SCARY)
+	var seed := hashText(key)
+	var keyed: Array = []
+	for i in out.size():
+		keyed.append([hash01(seed, month, 3100 + i), i])
+	keyed.sort_custom(func(a, b): return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
+	return keyed.map(func(e): return out[e[1]])
+
+static func addReviews(d: Dictionary, list: Array) -> void:
+	var all: Array = d.scores + list
+	d.scores = all.slice(maxi(0, all.size() - REVIEW_MAX))
+	d.rating = reviewAverage(d.scores)
+
+# 口コミを足したら評価がいくつになるか（予想）
+static func reviewPreview(d: Dictionary, list: Array) -> float:
+	var all: Array = d.scores + list
+	return reviewAverage(all.slice(maxi(0, all.size() - REVIEW_MAX)))
+
 
 static func _aw(d: Dictionary) -> float:
 	var a = d.get("awareness")

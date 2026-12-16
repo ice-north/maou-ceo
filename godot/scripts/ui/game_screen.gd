@@ -658,10 +658,10 @@ func _detail() -> void:
 		"mine": _text(box, "月産の素材 [b]%s[/b]\n地形 %s\nこれまでに掘った素材 %s\n\n毎月、素材を生産します。ダンジョンの拡張と宝の設置の土台です。" % [Core.js_str(item.yield), G.TERRAIN[item.terrain].name, Core.js_str(item.total)])
 		"city": _text(box, "人口圧 [b]%s[/b]\n規模 %s\n警戒 %s\n\n街の近くは来訪者が多い反面、ダンジョンが駆逐されやすくなります。" % [Core.js_str(G.populationAt(item.x, item.y)), Core.js_str(item.size), "高" if Core.truthy(item.get("capital")) else "中"])
 
-# 星評価（冒険者の評判）：星と、よい所（○）・わるい所（△）の短い理由
+# 冒険者の評価：星と直近50人の平均（小数第1位）、よい所（○）・わるい所（△）の短い理由
 func _star_review(box: VBoxContainer, d: Dictionary) -> void:
 	var r := G.starReview(d)
-	var head := "[color=#f3dca0][b]冒険者の評判[/b][/color]　" + ("[color=#ffd98a][font_size=20]%s[/font_size][/color]" % G.starText(r.stars) if r.stars else "[color=#b9aacd]まだ星はつかない[/color]")
+	var head := "[color=#f3dca0][b]冒険者の評価[/b][/color]　" + ("[color=#ffd98a][font_size=20]%s[/font_size]　[b]%.1f[/b][/color]　[color=#b9aacd]%s[/color]" % [G.starText(r.stars), r.rating, "直近%d人の平均" % r.count if r.count else "まだ口コミがない"] if r.stars else "[color=#b9aacd]まだ星はつかない[/color]")
 	var lines: Array = [head]
 	for t in r.good:
 		lines.append("[color=#7fd38a]○[/color] %s" % UI.esc(t))
@@ -740,8 +740,8 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 		_text(box, list.strip_edges())
 		var ob := UI.primary(_btn(box, "公開する", func(): G.openDungeon(d); refresh(), 0, 44))
 		ob.disabled = not all_ok or locked
-	_text(box, "魔物 [b]%d / %d匹[/b]　宝箱 [b]%s個[/b]\n人気 ★%.1f ・ 認知度 %s　先月の満足度 %s" % [garrison, G.dungeonCapacity(d), Core.js_str(Core.chestCount(d)), d.rating, Core.js_str(G.js_round(d.awareness)), Core.js_str(d.last.get("satisfaction", "―")) if d.last.get("visitors", 0) else "―"])
-	_text(box, "[color=#b9aacd]満足度が高い → 口コミで[b]人気★[/b]と[b]認知度[/b]が上がる → 来る冒険者が増える[/color]", 13)
+	_text(box, "魔物 [b]%d / %d匹[/b]　宝箱 [b]%s個[/b]\n評価 ★%.1f ・ 認知度 %s　先月の満足度 %s" % [garrison, G.dungeonCapacity(d), Core.js_str(Core.chestCount(d)), d.rating, Core.js_str(G.js_round(d.awareness)), Core.js_str(d.last.get("satisfaction", "―")) if d.last.get("visitors", 0) else "―"])
+	_text(box, "[color=#b9aacd]満足度が高い → 口コミで[b]評価★[/b]と[b]認知度[/b]が上がる → 来る冒険者が増える[/color]", 13)
 	var role := Core.storeRole(d)
 	_text(box, "[color=#f3dca0][b]店の役割：%s[/b][/color]　%s。%s" % [role.name, role.hint, "狩り場の店があると、ここで育った冒険者がそちらへ向かう" if role.id == "easy" else "満足度の高いやさしい店があると、毎月 認知度が上がる" if role.id == "hunt" else "中を作る画面のむずかしさで変わる"], 14)
 	_rival_note(box, d)
@@ -866,7 +866,7 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 		if advice != "":
 			_text(box, "[color=#ffb08a]%s[/color]" % advice, 14)
 		_text(box, "[color=#b9aacd]魂は売ってはじめて魔貨になります。この店が今月直接払った運営費は%s魔貨。売上のうち、もうけの割合 %s%% / 魔物の消費 %s匹[/color]" % [Core.js_str(last.get("upkeep", 0)), Core.js_str(last.get("margin", 0)), Core.js_str(last.get("monsterLoss", 0))], 13)
-	_text(box, "人気 %.1f★ / 人間の警戒 %s / 建物のじょうぶさ %s/3\n%s" % [d.rating, Core.js_str(G.js_round(d.get("threat", 0))), Core.js_str(d.integrity), UI.esc(last.get("reason", "")) if Core.truthy(last.get("reason")) else "まだ営業していません。１か月進めると結果が出ます。"], 14)
+	_text(box, "評価 ★%.1f / 人間の警戒 %s / 建物のじょうぶさ %s/3\n%s" % [d.rating, Core.js_str(G.js_round(d.get("threat", 0))), Core.js_str(d.integrity), UI.esc(last.get("reason", "")) if Core.truthy(last.get("reason")) else "まだ営業していません。１か月進めると結果が出ます。"], 14)
 	if route != null:
 		_text(box, "[color=#b9aacd]冒険者が来る街：%s / 道のり：%s[/color]" % [route.city.name, "近い" if route.d < 145 else "ほどよい" if route.d < 300 else "遠い"], 14)
 	else:
@@ -907,10 +907,14 @@ func _balance(box: VBoxContainer, d: Dictionary) -> void:
 	lines.append("冒険者%d人を歩かせた予想 ／ 予想満足度 [b]%s[/b]（%s）" % [G.FORECAST_VISITORS, Core.js_str(f.satisfaction), f.mood.label])
 	_text(box, "\n".join(lines), 14)
 	_outcome(box, f.counts, 420)
-	var raw: float = Core.ratingChange(f.satisfaction)
+	# この形のまま40人来たら、口コミで評価がどうなるか（直近50人の平均）
 	var guard: float = Core.deptEffect(G.state, "pr").guard
-	if f.mood.cause == "defeated" and raw < 0:
-		_text(box, "[color=#ffb08a]倒しすぎると、人気が★%.2f下がりそう%s[/color]" % [-raw, "。宣伝部の広報のおかげで ★%.2f ですむ（%d%%へる）" % [-Core.guardedRatingChange(raw, guard), int(G.js_round(guard * 100))] if guard else "。宣伝部に担当がいると、広報で下がり方をへらせる"], 14)
+	var month_reviews := Core.monthReviews(f.counts, int(f.sim.treasureTaken), guard, str(d.id), int(G.state.turn))
+	var after := Core.reviewPreview(d, month_reviews)
+	var scary: int = month_reviews.size() - int(f.counts.satisfied + f.counts.pinch + f.counts.bored + f.counts.stressed)
+	_text(box, "口コミの予想：評価 ★%.1f → [b]★%.1f[/b]（直近%d人の平均）" % [d.rating, after, Core.REVIEW_MAX], 14)
+	if scary > 0:
+		_text(box, "[color=#ffb08a]倒しすぎると、「こわい店」の★1の口コミが%d件つきそう%s[/color]" % [scary, "。宣伝部の広報のおかげで %d%%へっている" % int(G.js_round(guard * 100)) if guard else "。宣伝部に担当がいると、広報でへらせる"], 14)
 	var mx: float = maxf(maxf(f.power, f.pressure), 1)
 	for row in [["ダンジョンの守り", f.power, Color("#8fb6ff")], ["冒険者の戦力", f.pressure, Color("#ef7a6a")]]:
 		var line := Control.new()
@@ -951,7 +955,7 @@ func _named_note(box: Control, d: Dictionary) -> void:
 	if n == null:
 		return
 	var m := Core.namedMet(G.state, n.id)
-	_text(box, "[color=#f3dca0][b]今月、ネームド冒険者の%sが来る！[/b][/color]　Lv%d・%s・%sが好き（なかよし度：%s）\n%s\n[color=#b9aacd]倒す → %sの魂が1つ。でも 人気%s・認知度%s、もう来ない。\n満足して帰す → 魔導掲示板で宣伝（人気・認知度が上がる）。ものたりない・つかれた → 少しわるい口コミ。[/color]" % [n.name, n.level, Sim.TYPES[n.type].name, "%sのダンジョン" % Core.dungeonKinds[n.kind].name, Core.NAMED_FRIEND[m.friend], n.personality, Core.soulType(n.soul).quality, Core.js_str(Core.NAMED_LOSS.rating), Core.js_str(Core.NAMED_LOSS.awareness)], 14)
+	_text(box, "[color=#f3dca0][b]今月、ネームド冒険者の%sが来る！[/b][/color]　Lv%d・%s・%sが好き（なかよし度：%s）\n%s\n[color=#b9aacd]倒す → %sの魂が1つ。でも「こわい店」の★1が%d件・認知度%s、もう来ない。\n満足して帰す → 魔導掲示板で宣伝（★5の口コミと認知度が上がる）。ものたりない・つかれた → 少しわるい口コミ。[/color]" % [n.name, n.level, Sim.TYPES[n.type].name, "%sのダンジョン" % Core.dungeonKinds[n.kind].name, Core.NAMED_FRIEND[m.friend], n.personality, Core.soulType(n.soul).quality, int(Core.NAMED_LOSS.reviews), Core.js_str(Core.NAMED_LOSS.awareness)], 14)
 
 # はやり（魔導掲示板）がこの店に効いているとき。知らないはやり（兆しで宣伝部がいない）は出さない
 func _trend_note(box: Control, d: Dictionary) -> void:

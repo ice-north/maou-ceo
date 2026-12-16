@@ -226,7 +226,7 @@ func _effects(box: VBoxContainer, dept: String) -> void:
 				items.append("来る冒険者のLv +%s（いい魂が出やすい）" % Core.js_str(e.level))
 			if e.rumor != 1:
 				items.append("「噂を流す」の効き目 ×%s" % Core.js_str(e.rumor))
-			items.append("広報：倒しすぎて人気が下がるとき、下がり方 −%d%%（%d%%まで）" % [G.js_round(e.guard * 100), G.js_round(Core.GUARD_MAX * 100)])
+			items.append("広報：倒しすぎて「こわい店」の口コミがつくとき、その数 −%d%%（%d%%まで）" % [G.js_round(e.guard * 100), G.js_round(Core.GUARD_MAX * 100)])
 			_li(box, items)
 		"finance":
 			var month := G.soulMonth()

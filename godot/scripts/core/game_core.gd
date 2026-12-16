@@ -563,7 +563,7 @@ static func newDungeon(fields: Dictionary) -> Dictionary:
 	var d := {
 		"garrison": {}, "bossId": null, "subBossId": null, "managerId": null,
 		"chest": Core.emptyChest(), "retreat": "safe", "integrity": 3, "operatingMonths": 0,
-		"rating": 3.0, "threat": 0, "awareness": 45, "kind": "cave", "ruinId": null, "rooms": Core.emptyRooms(), "rocks": [], "entranceWide": false, "opened": false, "lastWalk": [],
+		"rating": Core.REVIEW_START, "scores": [], "threat": 0, "awareness": 45, "kind": "cave", "ruinId": null, "rooms": Core.emptyRooms(), "rocks": [], "entranceWide": false, "opened": false, "lastWalk": [],
 		"reviews": [], "story": {"visitors": 0, "souls": 0, "escaped": 0, "loot": 0, "months": 0},
 		"last": {"visitors": 0, "souls": 0, "avgLevel": 0, "revenue": 0, "cost": 0, "profit": 0, "margin": 0, "raidLoss": 0, "bossReached": 0, "bossDown": 0, "upkeep": 0, "taken": Core.emptyChest()},
 	}
@@ -825,7 +825,7 @@ static func forecastBattle(d: Dictionary) -> Dictionary:
 	elif d.chest.mimic > Core.chestGoods(d):
 		warning = "ミミックが多すぎ！ だまされた冒険者のストレスがたまり、魂より評判が下がりそう"
 	elif mood.cause == "defeated":
-		warning = "倒しすぎ注意！ 生きて帰る人が減ると、満足度と人気が下がります"
+		warning = "倒しすぎ注意！ 生きて帰る人が減ると、満足度と評価が下がります"
 	elif level * 3 > p.total:
 		warning = "冒険者が強すぎてボスがけがをしそう。魔物を増やそう"
 	elif mood.cause == "stressed" and mood.score < 70:
@@ -1591,12 +1591,14 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var satisfied: int = mood.score if visitors else 0
 	# いい宝を持ち帰った人が自慢して、評判と認知度が上がる
 	var fame := Core.chestFame(taken)
-	var fame_rating := minf(0.3, fame * 0.03)
-	var raw_change := Core.ratingChange(satisfied)
-	var guard = Core.deptEffect(state, "pr").guard if mood.cause == "defeated" else 0
-	var change = Core.guardedRatingChange(raw_change, guard)
+	# 来た人の口コミ（直近50人の平均が評価）。倒しすぎの「こわい」口コミは宣伝部の広報でへる
+	var guard: float = Core.deptEffect(state, "pr").guard
+	var rating_before: float = d.rating
+	var scary := 0
 	if visitors:
-		d.rating = clampf(d.rating + change + fame_rating, 1, 5)
+		var month_reviews := Core.monthReviews(sim.counts, treasure_taken, guard, str(d.id), int(state.turn))
+		scary = month_reviews.size() - int(sim.counts.satisfied + sim.counts.pinch + sim.counts.bored + sim.counts.stressed)
+		Core.addReviews(d, month_reviews)
 	Core.updateAwareness(d, visitors, escaped, satisfied)
 	if fame:
 		d.awareness = minf(100, d.awareness + minf(12, fame))
@@ -1626,8 +1628,10 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		reason.append("ボスがけがを治していて、お休み")
 	if distance_to_city > 380:
 		reason.append("街から遠いので、客が少なく、運ぶお金も多くかかる")
-	if visitors and mood.cause == "defeated" and raw_change < 0:
-		reason.append("倒しすぎて人気が下がった。宣伝部の広報のおかげで、下がり方が%d%%へった" % int(js_round(guard * 100)) if guard else "倒しすぎて、人気が下がりました")
+	if visitors and scary > 0:
+		reason.append("倒しすぎて「こわい店」の口コミが%d件ついた%s" % [scary, "（宣伝部の広報のおかげで、%d%%へった）" % int(js_round(guard * 100)) if guard else ""])
+	if visitors and absf(d.rating - rating_before) >= 0.1:
+		reason.append("評価 ★%.1f → ★%.1f（直近%d人の平均）" % [rating_before, d.rating, d.scores.size()])
 	if state.debt:
 		reason.append("あと払いが残っている")
 	if not d.integrity:
@@ -1646,12 +1650,12 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	recordExperience(d, report)
 	return report
 
-# 星評価（冒険者の評判）：人気★（1〜5）を整数の星にして、よい所・わるい所の短い理由をつける（保存しない）。
+# 冒険者の評価：直近50人の口コミの平均 d.rating（小数第1位まで）と、絵の星（整数）、よい所・わるい所の短い理由（保存しない）。
 # 公開前は星0。理由は先月の結果（満足度・帰り方・持ち帰った宝）と、いまの形・宝箱から。それぞれ多くて3つ
 const STAR_REASONS_MAX := 3
 static func starReview(d: Dictionary) -> Dictionary:
 	if not Core.truthy(d.get("opened")):
-		return {"stars": 0, "good": [], "bad": ["まだ公開していない"]}
+		return {"stars": 0, "rating": float(d.rating), "count": d.scores.size(), "good": [], "bad": ["まだ公開していない"]}
 	var good: Array = []
 	var bad: Array = []
 	var last: Dictionary = d.last
@@ -1678,7 +1682,7 @@ static func starReview(d: Dictionary) -> Dictionary:
 		if Core.or0(last.get("fame", 0)) > 0:
 			good.append("持ち帰った宝を自慢してくれている")
 	else:
-		bad.append("まだ冒険者が来ていない（口コミがない）")
+		bad.append("先月は冒険者が来なかった" if d.scores.size() else "まだ冒険者が来ていない（口コミがない）")
 	if rooms.ok:
 		var rr := Core.roomRating(d)
 		if rr.stars >= 4:
@@ -1690,7 +1694,7 @@ static func starReview(d: Dictionary) -> Dictionary:
 		good.append("宝箱の中身が豪華")
 	elif Core.chestGoods(d) and lure < 8:
 		bad.append("宝箱の中身が地味")
-	return {"stars": starCount(d), "good": good.slice(0, STAR_REASONS_MAX), "bad": bad.slice(0, STAR_REASONS_MAX)}
+	return {"stars": starCount(d), "rating": float(d.rating), "count": d.scores.size(), "good": good.slice(0, STAR_REASONS_MAX), "bad": bad.slice(0, STAR_REASONS_MAX)}
 
 # 星の数だけ（地図に毎回描くので、形の計算をしない軽い方）
 static func starCount(d: Dictionary) -> int:
@@ -1734,9 +1738,9 @@ static func resolveNamed() -> void:
 static func namedResultText(n: Dictionary, result: String, fx: Dictionary) -> String:
 	var t := "ネームド冒険者の%s（Lv%d）が%s" % [n.name, n.level, NAMED_RESULT_TEXT[result]]
 	if result == "defeated":
-		return t + "。%sの魂が手に入ったが、うわさが広まって 人気%s・認知度%s" % [Core.soulType(n.soul).quality, js_str(fx.rating), js_str(fx.awareness)]
+		return t + "。%sの魂が手に入ったが、うわさが広まって 評価%s・認知度%s" % [Core.soulType(n.soul).quality, js_str(fx.rating), js_str(fx.awareness)]
 	if result in ["satisfied", "pinch"]:
-		return t + "。魔導掲示板で宣伝してくれた（人気+%s・認知度+%s）" % [js_str(fx.rating), js_str(fx.awareness)]
+		return t + "。魔導掲示板で宣伝してくれた（評価+%s・認知度+%s）" % [js_str(fx.rating), js_str(fx.awareness)]
 	if result == "closed":
 		return t
 	return t + "。魔導掲示板に少しわるい口コミ（認知度%s）" % js_str(fx.awareness)
@@ -2001,6 +2005,10 @@ static func validCompany(s) -> bool:
 		if not facility.call(d) or not _vint(d.get("size"), 1, Core.MAX_SIZE) or d.has("floors") or not _vcounts(d.get("garrison")) or not _vnum(d.get("rating"), 1, 5) or not _vnum(d.get("threat"), 0, 100):
 			return false
 		if not Core.truthy(d.get("last")) or not (d.last is Dictionary) or not _vreport(d.last, ["reason"]):
+			return false
+		# 評価は直近50人の口コミ（★1〜5）の平均
+		var rv = d.get("scores")
+		if not (rv is Array) or rv.size() > Core.REVIEW_MAX or not rv.all(func(v): return _vnum(v, 1, 5)) or absf(float(d.rating) - Core.reviewAverage(rv)) > 0.001:
 			return false
 		return _vint(d.get("integrity"), 0, 3) and ["safe", "hold"].has(d.get("retreat")) and _vint(d.get("operatingMonths")) and Sim.valid_walk(d.get("lastWalk"))
 	if not _vlist(s.get("dungeons"), dungeon_ok):
