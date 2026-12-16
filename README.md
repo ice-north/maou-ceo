@@ -64,6 +64,14 @@ node company-core.test.cjs
 node audit.test.cjs
 ```
 
+ゲームのバランスを自動プレイで点検する（ゲームの数字は変えない。30の種×9の遊び方を24か月まで遊ばせ、約5分）:
+
+```sh
+node tools/autoplay.cjs
+```
+
+結果は `tools/autoplay-report.md` に書かれます（目標の達成率・経営破綻・だれも来ない月・ダンジョン1つの収支くらべ）。`--seeds 10` で種の数、`--only ふつう` で1つの遊び方だけ、`--report` で遊びなおさず報告だけ作りなおせます。
+
 WindowsとMicrosoft Edgeを使う画面操作テスト:
 
 ```sh
