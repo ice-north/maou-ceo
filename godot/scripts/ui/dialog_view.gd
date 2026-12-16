@@ -57,7 +57,7 @@ func rebuild() -> void:
 	_close_confirm()
 	before_build()
 	UI.label(_content, title, Vector2(20, 14), 22, UI.GOLD)
-	UI.button(_content, "とじる", Rect2(PANEL_RECT.size.x - 100, 12, 84, 34), close, 18)
+	UI.button(_content, "とじる", Rect2(PANEL_RECT.size.x - 100, 12, 84, 34), close, 18).set_meta("pad_cancel", true)  # ゲームパッドの B で押す所（pad.gd）
 	# いちばん新しいお知らせ（地図の画面のお知らせの代わりに、見出しの横に出す）
 	if G.state.log.size() and G.state.log[0] != _log_at_open:
 		var tx := 44 + UI.theme().default_font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x

@@ -103,6 +103,7 @@ func _ready() -> void:
 	UI.label(guide, "つぎにやること", Vector2(16, 8), 13, Color("#7a6548"))
 	guide_text = UI.label(guide, "", Vector2(16, 28), 16, Color("#2a1a08"), 390)
 	guide_btn = UI.primary(UI.button(guide, "", Rect2(414, 20, 136, 48), _on_guide, 15))
+	guide_btn.set_meta("pad_default", true)  # ゲームパッドで最初にえらぶ所（pad.gd）
 	for c in COMMANDS:
 		commands[c[0]] = UI.button(bottom, c[1], Rect2(578, 12, 64, 80), _on_command.bind(c[0]), 14)
 	# お知らせ（いちばん新しい記録）

@@ -5,12 +5,16 @@ const UI = preload("res://scripts/ui/ui.gd")
 const G = preload("res://scripts/core/game_core.gd")
 const Title = preload("res://scripts/ui/title_screen.gd")
 const Game = preload("res://scripts/ui/game_screen.gd")
+const Pad = preload("res://scripts/ui/pad.gd")
 
 var screen: Control = null
+var pad: CanvasLayer = null  # ゲームパッド・キーボードの操作（pad.gd。どの画面でも同じに動く）
 
 func _ready() -> void:
 	theme = UI.theme()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	pad = Pad.new()
+	add_child(pad)
 	show_title()
 
 func _swap(next: Control) -> void:
