@@ -83,6 +83,7 @@ godot/tools/check.sh --js      # JS のテストだけ
 
 - 1行ずつ `OK`／`NG` が出て、落ちたらその記録と名前が出る。最後が「すべて通りました」なら合格。
 - Godot（4.4 以降）が見つからなければ、`godot/tools/setup_godot.sh` が Linux 用を `~/.cache/maou-godot/` に自分で入れる。
+- クラウドの作業場所（Claude Code on the web など）で、毎回の入れ直しをなくしたいときは、その環境のセットアップスクリプトに `if [ -d maou-ceo ]; then maou-ceo/godot/tools/setup_godot.sh; fi` を入れる（なくても動く。入れ直しは10秒ほど）。設定は持ち主の環境のものなので、AI から提案して、承認してもらう。
 - 画面を直したら `tests/ui_test.gd`（check.sh に入っている）に確かめを足す。見た目は `tests/ui_shot.gd`（`xvfb-run -a godot --path godot --script res://tests/ui_shot.gd -- <フォルダー>`）で写真をとって、自分で見る。
 - プルリクエストを出す前に、全部（引数なし）を一度通す。
 - HTML 版を変えたとき（ふつうは変えない）は、Windows+Edge で `node playtest.cjs` も。固定パス・ポート・プロファイルは README。テストのために実際のプレイヤーのセーブを初期化しない。`audit.test.cjs` は実際のスクリプト全体を DOM なしで評価するので、ブラウザー起動処理の `typeof document !== "undefined"` のガードを保つ。
