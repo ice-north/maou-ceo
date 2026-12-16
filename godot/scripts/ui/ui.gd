@@ -13,6 +13,12 @@ const GOOD := Color("#7fd38a")
 const BAD := Color("#ef7a6a")
 const OUT_COLORS := {"satisfied": Color("#6fc27a"), "pinch": Color("#e0b040"), "stressed": Color("#d07040"), "bored": Color("#8a86a8"), "defeated": Color("#c8463c")}
 
+# 中のパーツ・冒険者の絵と、できごとの吹き出し（中を作る・ためしに営業・巡回観察で同じものを使う）
+const PART_ART := {"entrance": "room_entrance", "treasure": "room_chest", "boss": "room_boss", "lair": "room_lair", "torch": "room_torch", "guard": "room_guard", "trap": "room_trap", "spring": "room_spring",
+	"bench": "room_bench", "decor": "room_decor", "sign": "room_sign", "pit": "room_pit", "secret": "room_secret", "key": "room_key", "door": "room_door", "tunnel": "room_tunnel"}
+const ADV_ART := {"treasure": "unit_adv_treasure", "fighter": "unit_adv_warrior", "explorer": "unit_adv_explorer"}
+const BUBBLES := {"win": "えいっ", "fall": "うわぁ…", "loot": "宝だ！", "trap": "いたっ", "pit": "わあっ", "deadEnd": "行き止まり…", "hide": "？", "empty": "からっぽ…", "heal": "ふぅ", "dark": "暗くて何も見えないや……", "mimic": "ミミック！", "surprise": "うしろから！"}
+
 static var _theme: Theme = null
 static var font: Font = null
 
@@ -96,13 +102,16 @@ static func panel(parent: Node, r: Rect2, style: StyleBox = null) -> Panel:
 static func label(parent: Node, text: String, pos: Vector2, size := 16, color := TEXT, width := 0.0) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.position = pos
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
 	if width > 0:
-		l.size = Vector2(width, 0)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	parent.add_child(l)
+	# 幅と場所は、折り返しを決めて親に入れてから（先に場所を決めると、折り返す前の1行ぶんの幅が
+	# 最小の大きさとして残り、長い文が幅をこえて はみ出す）
+	if width > 0:
+		l.size = Vector2(width, 0)
+	l.position = pos
 	return l
 
 static func button(parent: Node, text: String, r: Rect2, on_press: Callable, size := 16) -> Button:
