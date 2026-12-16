@@ -157,6 +157,69 @@ func _init() -> void:
 	else:
 		check(false, "できごとが出る月まで進められなかった")
 
+	# 地図の道：陸でつながる街どうしは、道でもつながる（距離を32ビットで持つと、道が1本しか引けなかった）
+	var roads: Array = game.map._roads()
+	var grid: Dictionary = G.travelGrid()
+	var cities: Array = G.state.map.cities
+	var group := {}
+	for c in cities:
+		group[c.id] = c.id
+	var top_of := func(k):
+		while group[k] != k:
+			k = group[k]
+		return k
+	for r in roads:
+		var ends: Array = [r.points[0], r.points[r.points.size() - 1]]
+		var ids: Array = ends.map(func(p): return cities.filter(func(c): return absf(c.x - p.x) < 0.5 and absf(c.y - p.y) < 0.5).map(func(c): return c.id))
+		if ids[0].size() and ids[1].size():
+			group[top_of.call(ids[0][0])] = top_of.call(ids[1][0])
+	var reach := func(a: int) -> Dictionary:
+		var seen := {a: true}
+		var queue := [a]
+		while queue.size():
+			for j in grid.edges[queue.pop_back()]:
+				if not seen.has(j):
+					seen[j] = true
+					queue.append(j)
+		return seen
+	var road_ok := true
+	for i in cities.size():
+		var ai := G.attachToGrid(cities[i], grid)
+		if ai < 0:
+			continue
+		var seen: Dictionary = reach.call(ai)
+		for j in range(i + 1, cities.size()):
+			var bj := G.attachToGrid(cities[j], grid)
+			if bj >= 0 and seen.has(bj) and top_of.call(cities[i].id) != top_of.call(cities[j].id):
+				road_ok = false
+	check(roads.size() > 1 and road_ok, "陸でつながる街は、道でもつながる（道%d本）" % roads.size())
+
+	# 成績表：人数が整数でも「活かさず殺さず」の点が出る（整数どうしの割り算で0点になっていた）
+	var gs: Dictionary = G.state.duplicate(true)
+	gs.stats = {"visitors": 10, "escaped": 6, "injuries": 0}
+	var balance = Core.gradeBreakdown(gs).filter(func(r): return r.label == "活かさず殺さず")[0]
+	check(balance.points == 20, "倒す割合40%%なら「活かさず殺さず」は満点（%s点）" % balance.points)
+
+	# ライバルのねぐら：物語で知らされてから地図に出る
+	var known: bool = G.state.talksSeen.has("rivalAppear")
+	G.state.talksSeen.erase("rivalAppear")
+	check(game.map.rival_lair_spots().is_empty(), "知らされる前は、ゾルガのねぐらを地図に出さない")
+	G.state.talksSeen.append("rivalAppear")
+	check(game.map.rival_lair_spots().size() >= 1, "知らされたあとは、ゾルガのねぐらを地図に出す")
+	if not known:
+		G.state.talksSeen.erase("rivalAppear")
+
+	# 店の詳細：店の役割を出す
+	G.state.selected = {"type": "dungeon", "id": d.id}
+	game.refresh(false)
+	await process_frame
+	var role_shown := false
+	for t in game.detail.find_children("*", "RichTextLabel", true, false):
+		if (t as RichTextLabel).get_parsed_text().begins_with("店の役割："):
+			role_shown = true
+	check(role_shown, "店の詳細に「店の役割」が出る")
+	G.state.selected = null
+
 	if failures:
 		printerr("画面のたしかめ：%d件ちがいました（通った %d）" % [failures, passed])
 	else:

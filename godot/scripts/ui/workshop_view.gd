@@ -166,7 +166,7 @@ func _treasure(box: VBoxContainer) -> void:
 	for id in Core.craftColors:
 		var c: Dictionary = Core.craftColors[id]
 		var b := choice(r, str(c.name).trim_suffix("色の").trim_suffix("い"), color == id, func(): color = id; rebuild(), 90, 40, 14)
-		b.add_theme_color_override("font_color", Color(c.hex).lightened(0.3))
+		b.icon = _dot(Color(c.hex))  # JS と同じく、色の丸を名前の前に
 	if s.crafted.size():
 		var rr := row(left, 6)
 		small(rr, "前に作った宝", 13, UI.MUTED)
@@ -261,3 +261,13 @@ func _forge(box: VBoxContainer) -> void:
 			var enough: bool = s.material >= cost.material and soul_count(cost.soul) >= cost.souls
 			text(c, "素材 %s・%s %s個" % [Core.js_str(cost.material), Core.craftSouls[cost.soul].name, Core.js_str(cost.souls)], 14, 320)
 			UI.primary(btn(c, "月末を終えてから" if locked() else "段階%dにきたえる" % (lv + 1) if enough else "素材か魂が足りない", func(): act(G.coreOp("forgePart", [id])), 0, 42)).disabled = locked() or not enough
+
+# 色の丸（14px）
+static func _dot(c: Color) -> ImageTexture:
+	var img := Image.create(14, 14, false, Image.FORMAT_RGBA8)
+	for y in 14:
+		for x in 14:
+			var d := Vector2(x + 0.5 - 7, y + 0.5 - 7).length()
+			if d <= 6.5:
+				img.set_pixel(x, y, Color(0.85, 0.78, 0.6) if d > 5.3 else c)
+	return ImageTexture.create_from_image(img)

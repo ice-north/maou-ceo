@@ -1252,7 +1252,7 @@ static func forecastMonth(d: Dictionary) -> Dictionary:
 	r.merge(outcomeCounts(sim.counts))
 	var loss := 0
 	if visitors:
-		loss = maxi(1, int(js_round(escaped * level / (12 + p.total / 8) * p.effects.lossFactor * Core.deptEffect(state, "monster").loss)))
+		loss = maxi(1, int(js_round(float(escaped * level) / (12 + float(p.total) / 8) * p.effects.lossFactor * Core.deptEffect(state, "monster").loss)))
 	r.merge({"drops": js_round(Core.escapeDrop(escaped, level) * Core.deptEffect(state, "finance").drops), "avgLevel": level, "treasureTaken": sim.treasureTaken, "taken": sim.taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "monsterLoss": minf(garrison, loss), "walk": Sim.sample(sim)})
 	return r
 
@@ -1293,7 +1293,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var keeper := Core.deptEffect(state, "monster")
 	var losses := 0.0
 	if visitors:
-		losses = minf(garrison, maxi(1, int(js_round(float(escaped * level) / (12 + power / 8) * effects.lossFactor * keeper.loss))))
+		losses = minf(garrison, maxi(1, int(js_round(float(escaped * level) / (12 + float(power) / 8) * effects.lossFactor * keeper.loss))))
 	var remaining := losses
 	var consumed_cost := 0.0
 	var lost_keys := {}

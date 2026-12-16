@@ -12,6 +12,11 @@ func shot(name: String, frames := 8) -> void:
 	for i in frames:
 		await process_frame
 	root.get_texture().get_image().save_png("%s/%s.png" % [out, name])
+	# JS版と見くらべるときは、その時の状態も残す（godot/tools/js_shots.cjs が読む）
+	if OS.get_environment("MAOU_SHOT_STATE") != "":
+		var f := FileAccess.open("%s/%s.json" % [out, name], FileAccess.WRITE)
+		f.store_string(JSON.stringify(G.state))
+		f.close()
 	print("shot ", name)
 
 var talk_shots := {}

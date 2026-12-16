@@ -2098,7 +2098,7 @@ static func gradeBreakdown(s: Dictionary) -> Array:
 	var stores := _stores(s)
 	var l = s.get("lord")
 	var rank := int(or0(l.get("rank")) if l is Dictionary else 0.0)
-	var kill_share: float = 1 - stats.escaped / stats.visitors if truthy(stats.visitors) else 0.0
+	var kill_share: float = 1 - float(stats.escaped) / float(stats.visitors) if truthy(stats.visitors) else 0.0  # int どうしの割り算にしない
 	var balance: float = js_round(20 * satisfactionCurve(kill_share) / 100) if truthy(stats.visitors) else 0.0
 	return [{"label": "もうけ", "points": clamp_(js_round(30 * profit / full), 0, 30), "max": 30, "detail": "今回のもうけ %s（%sで満点）" % [js_str(profit), js_str(full)]},
 		{"label": "営業した店舗", "points": clamp_(js_round(20.0 * stores / config.stores), 0, 20), "max": 20, "detail": "営業した店舗 %d / 目標%s" % [stores, js_str(config.stores)]},

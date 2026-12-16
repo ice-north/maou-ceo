@@ -116,7 +116,8 @@ func _cell(s: String, kind := "", right := false, w := 0.0) -> Label:
 	return l
 
 func _row2(label: String, value, kind := "") -> void:
-	_cell(("　" if kind == "" else "") + label, kind, false, 480)
+	# 名前の列をのばして、金額を表の右はしにそろえる（JS と同じ）
+	_cell(("　" if kind == "" else "") + label, kind, false, 480).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_cell("" if value == null else num(value), kind, true, 140)
 
 func _rows(lines: Dictionary, keys: Array, sign := 1) -> void:

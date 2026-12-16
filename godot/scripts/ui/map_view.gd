@@ -71,7 +71,7 @@ func world_at(s: Vector2) -> Vector2:
 # 裏のスレッドで作り、できたら user://map_cache に残して次からはすぐ読む。できるまでは陸を一色で描く。
 var map_ready := false
 var _thread: Thread = null
-const CACHE_VERSION := 1
+const CACHE_VERSION := 2  # 2：道の計算を直した（前の版の道は足りない）
 
 func _cache_path() -> String:
 	return "user://map_cache/map-%d-%d-v%d.bin" % [int(G.state.map.get("seed", G.state.seed)), G.state.map.lands.size(), CACHE_VERSION]
@@ -288,7 +288,7 @@ func _roads() -> Array:
 	var grid: Dictionary = G.travelGrid()
 	var n: int = grid.points.size()
 	var step_cost := {"plains": 1.0, "coast": 1.15, "forest": 1.7, "swamp": 3.2, "mountain": 5.0, "sea": 99.0}
-	var cost := PackedFloat32Array()
+	var cost := PackedFloat64Array()
 	cost.resize(n)
 	for i in n:
 		var p = grid.points[i]
@@ -337,9 +337,10 @@ func _roads() -> Array:
 		out.append({"main": Core.truthy(nodes[i].city.get("capital")) or Core.truthy(nodes[j].city.get("capital")), "points": _smooth(raw, 3)})
 	return out
 
-func _search(grid: Dictionary, cost: PackedFloat32Array, start: int) -> Dictionary:
+func _search(grid: Dictionary, cost: PackedFloat64Array, start: int) -> Dictionary:
 	var n: int = grid.points.size()
-	var best := PackedFloat32Array()
+	# 64ビットで持つ（32ビットだと、heap の距離より丸めた best が小さくなり、先へ進まなくなる）
+	var best := PackedFloat64Array()
 	best.resize(n)
 	best.fill(1e38)
 	var parent := PackedInt32Array()
@@ -513,6 +514,8 @@ func _draw() -> void:
 		items.append({"y": m.y, "kind": "mine", "it": m})
 	for d in G.state.dungeons:
 		items.append({"y": d.y, "kind": "dungeon", "it": d})
+	for l in rival_lair_spots():
+		items.append({"y": l.y, "kind": "rival", "it": l})
 	items.sort_custom(func(a, b): return a.y < b.y)
 	var sel = G.state.get("selected")
 	for item in items:
@@ -534,6 +537,18 @@ func _draw() -> void:
 				_sprite("map_ruin", x, g + 5, 64)
 			"mine":
 				_sprite("map_mine", x, g + 4, 48)
+			"rival":
+				# ライバルのねぐら：赤黒い洞くつと名前（押せない）
+				var t: Texture2D = art.get("map_cave")
+				if t != null:
+					var dw := 60.0
+					var dh := t.get_size().y * dw / t.get_size().x
+					draw_texture_rect(t, Rect2(x - dw / 2, g + 5 - dh * 0.985, dw, dh), false, Color(0.62, 0.36, 0.32))
+				var f: Font = UI.font if UI.font != null else get_theme_default_font()
+				var name: String = Core.RIVAL.name
+				var tw: float = f.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+				draw_string_outline(f, Vector2(x - tw / 2, g - 50), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, 6, Color(0.12, 0.04, 0.05, 0.9))
+				draw_string(f, Vector2(x - tw / 2, g - 50), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("#f0b0a0"))
 			"dungeon":
 				var on: bool = sel is Dictionary and sel.get("id") == it.id
 				_ground_ellipse(Vector2(x, g), 30, Color(1, 0.82, 0.45, 0.32 if on else 0.14))
@@ -679,6 +694,13 @@ func _draw_labels() -> void:
 	var free_ruins: Array = G.state.map.ruins.filter(func(r): return not G.state.dungeons.any(func(d): return d.get("ruinId") == r.id))
 	for r in free_ruins:
 		boxes.append(Rect2(r.x - 23, screen_y(r.y) - 35, 46, 38))
+	for l in rival_lair_spots():
+		boxes.append(Rect2(l.x - 28, screen_y(l.y) - 62, 56, 70))
+	# 山は文字の後ろに少しだけ見えてよいので、軽くさける
+	var peaks: Array = []
+	for m in G.state.map.terrainMarks:
+		if m.terrain == "mountain":
+			peaks.append(Rect2(m.x - 15 * m.scale, screen_y(m.y) - 24 * m.scale, 30 * m.scale, 24 * m.scale))
 	var items: Array = []
 	for c in G.state.map.cities:
 		var cap := Core.truthy(c.get("capital"))
@@ -708,12 +730,39 @@ func _draw_labels() -> void:
 				cost += _overlap(b, p) * 6
 			for p in boxes:
 				cost += _overlap(b, p) * 5
+			for p in peaks:
+				cost += _overlap(b, p) * 0.3
+			cost += (maxf(0, -b.position.x) + maxf(0, b.end.x - G.WORLD_W) + maxf(0, -b.position.y) + maxf(0, b.end.y - map_h)) * h * 4
 			if best == null or cost < best.cost:
 				best = {"cost": cost, "x0": x0, "y": s[2], "b": b}
 		placed.append(best.b)
 		var pos := Vector2(best.x0, best.y)
 		draw_string_outline(f, pos, item.text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h), int(h * 0.2) + 2, Color(0.07, 0.06, 0.05, 0.88))
 		draw_string(f, pos, item.text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h), item.color)
+
+# ライバル「ゾルガ」のねぐら：街のそばの陸（物語でミルカが知らせてから。押せない）。game.js の rivalLairSpots
+const RIVAL_OFFSETS := [[70, 46], [-70, 46], [70, -40], [-70, -40], [0, 70], [0, -66], [100, 0], [-100, 0]]
+static func rival_lair_spots() -> Array:
+	if not G.state.talksSeen.has("rivalAppear"):
+		return []
+	var spots: Array = []
+	for l in Core.rival(G.state).lairs:
+		for o in RIVAL_OFFSETS:
+			var p := {"x": l.x + o[0], "y": l.y + o[1]}
+			if p.x <= 20 or p.y <= 20 or p.x >= G.WORLD_W - 20 or p.y >= G.WORLD_H - 20 or not G.isLand(p):
+				continue
+			var near := false
+			for d in G.state.dungeons + spots:
+				if Core._dist(d.x, d.y, p.x, p.y) < 90:
+					near = true
+			if near:
+				continue
+			var spot: Dictionary = l.duplicate()
+			spot.x = p.x
+			spot.y = p.y
+			spots.append(spot)
+			break
+	return spots
 
 static func _overlap(a: Rect2, b: Rect2) -> float:
 	var r := a.intersection(b)

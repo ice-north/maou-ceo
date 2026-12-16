@@ -25,6 +25,9 @@ func unpack(v):
 		return d
 	if v is Array:
 		return v.map(func(x): return unpack(x))
+	# JSON の数はすべて小数になる。本物のゲームでは整数のことが多いので、整数にもどしてくらべる（int どうしの割り算のまちがいを見つける）
+	if v is float and v == floor(v) and absf(v) < 1e15:
+		return int(v)
 	return v
 
 # 関数の引数（tools/core_fixtures.cjs の FNS と同じ）

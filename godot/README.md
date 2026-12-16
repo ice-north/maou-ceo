@@ -28,6 +28,7 @@ HTML 版のゲームを Godot 4 へ移している途中のものです。いま
 - `scripts/ui/`：画面（`app.gd` 入口・`title_screen.gd`・`game_screen.gd` 経営の画面・`map_view.gd` 地図・`rooms_editor.gd` 中を作る・`patrol_view.gd` 巡回観察・`ui.gd` 色と部品）。`scripts/grid_view.gd` は中を作る方眼紙
 - `tests/ui_test.gd`：画面のボタンを本当に押して、状態と帳簿が正しく動くかをたしかめる（`godot --headless --path godot --script res://tests/ui_test.gd`。セーブはメモリー）
 - `tests/ui_shot.gd`：画面を動かして写真をとる（`xvfb-run godot --path godot --script res://tests/ui_shot.gd -- <フォルダー>`。セーブはメモリーに書く）
+- `tools/js_shots.cjs`：JS版と見くらべる。`MAOU_SHOT_STATE=1` をつけて `ui_shot.gd` を回すと写真ごとの状態（`.json`）も残るので、`node godot/tools/js_shots.cjs <フォルダー>` が JS版（`index.html`）を同じ状態にして写真をとり、上に JS・下に Godot をならべた `pair_<名前>.png` を作る（Playwright を使う）
 - `art/`・`fonts/`：ゲーム本体の絵とフォントのコピー
 
 ## JS と同じ答えになるかを確かめる

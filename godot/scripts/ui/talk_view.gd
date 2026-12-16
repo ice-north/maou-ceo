@@ -138,7 +138,10 @@ func _build_scene() -> void:
 		add_child(t)
 		_actors[side] = t
 	if chapter != "":
-		var c := UI.label(self, chapter, Vector2(40, 30), 24, UI.GOLD)
+		# 見出しは上の真ん中に（story.css の場面の見出しと同じ）
+		var c := UI.label(self, chapter, Vector2(0, 30), 30, UI.GOLD)
+		c.size = Vector2(1280, 44)
+		c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		c.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 		c.add_theme_constant_override("shadow_offset_x", 2)
 		c.add_theme_constant_override("shadow_offset_y", 2)
@@ -243,6 +246,7 @@ func _show() -> void:
 	var who: String = line.get("who", "")
 	var speaker = Story.CAST.get(who) if who != "" else null
 	var end := index == lines.size() - 1
+	_text.center = scene and speaker == null
 	_text.text = line.text
 	_text.color = Color("#e4dcff") if speaker == null else UI.TEXT
 	_name_tag.visible = speaker != null

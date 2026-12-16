@@ -206,18 +206,18 @@ func card(box: Control, width := 0.0, dim := false) -> VBoxContainer:
 	return v
 
 # 横の棒（能力値・認知度など）
-func bar(parent: Control, value: float, max_v: float, w := 80.0, color := Color("#d6b26a")) -> Control:
+func bar(parent: Control, value: float, max_v: float, w := 80.0, color := Color("#d6b26a"), h := 10.0) -> Control:
 	var c := Control.new()
-	c.custom_minimum_size = Vector2(w, 12)
+	c.custom_minimum_size = Vector2(w, h + 2)
 	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var bg := ColorRect.new()
 	bg.color = Color(0, 0, 0, 0.45)
-	bg.size = Vector2(w, 10)
+	bg.size = Vector2(w, h)
 	bg.position = Vector2(0, 1)
 	c.add_child(bg)
 	var fg := ColorRect.new()
 	fg.color = color
-	fg.size = Vector2(w * clampf(value / maxf(0.001, max_v), 0, 1), 10)
+	fg.size = Vector2(w * clampf(value / maxf(0.001, max_v), 0, 1), h)
 	fg.position = Vector2(0, 1)
 	c.add_child(fg)
 	parent.add_child(c)
@@ -240,7 +240,7 @@ func stats_line(parent: Control, p: Dictionary) -> void:
 		cell.tooltip_text = Core.STATS[k].hint
 		small(cell, Core.STATS[k].name, 12, UI.MUTED)
 		var v: int = Core.statOf(p, k)
-		bar(cell, v, 10, 24)
+		bar(cell, v, 10, 34, Color("#d6b26a"), 4)  # JS の statBar と同じ、細い線
 		small(cell, str(v), 14)
 
 static func esc(s) -> String:

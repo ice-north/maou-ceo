@@ -11,6 +11,12 @@ const FADE_TIME := 0.28
 var font_size := 22
 var color := UI.TEXT
 var shadow := true
+# 行ごとに真ん中にそろえる（全画面の場面のナレーション。story.css の .storyBox.narration）
+var center := false:
+	set(v):
+		center = v
+		_layout()
+		queue_redraw()
 var _chars: Array = []  # {base, ruby, pos, w, i}
 var _count := 0
 var _time := 0.0
@@ -73,6 +79,13 @@ func _layout() -> void:
 			_count += 1
 			_chars.append(it)
 			x += it.w
+	if center:
+		# 同じ高さの文字を1行として、行の幅だけ右へずらす
+		var widths := {}
+		for c in _chars:
+			widths[c.pos.y] = maxf(widths.get(c.pos.y, 0.0), c.pos.x + c.w)
+		for c in _chars:
+			c.pos.x += (size.x - widths[c.pos.y]) / 2
 
 func _draw() -> void:
 	var font: Font = UI.theme().default_font
