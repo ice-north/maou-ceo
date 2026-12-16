@@ -50,11 +50,13 @@ var issues_stale := false
 var focus := -1
 const PS = preload("res://scripts/pixel_sprites.gd")
 const PatrolCore = preload("res://scripts/patrol_core.gd")
+const FM = preload("res://scripts/fight_motion.gd")
+const Light = preload("res://scripts/entrance_light.gd")
 const Core = preload("res://scripts/core/company_core.gd")
 const ROAM_RANGE := 6
 const GUARD_RANGE := 3
 const FLOW_COLORS := {"satisfied": Color("#38b071"), "pinch": Color("#e09a2e"), "stressed": Color("#b070f0"), "bored": Color("#a8b2c4"), "defeated": Color("#e8503c")}
-const ISSUE_COLORS := {"defeated": Color("#e8503c"), "stressed": Color("#b070f0"), "bored": Color("#a8b2c4"), "deadEnd": Color("#e09a2e"), "trap": Color("#d0a050"), "bossDown": Color("#f0c75e"), "unseen": Color("#6aa8d8")}
+const ISSUE_COLORS := {"defeated": Color("#e8503c"), "stressed": Color("#b070f0"), "bored": Color("#a8b2c4"), "deadEnd": Color("#e09a2e"), "trap": Color("#d0a050"), "bossDown": Color("#f0c75e"), "guarded": Color("#f0c75e"), "lonelyChest": Color("#6aa8d8"), "unseen": Color("#6aa8d8")}
 
 func _ready() -> void:
 	for name in ["room_bank_cave", "room_bank_ruin", "room_bank_tower", "room_floor_cave", "room_floor_ruin", "room_floor_tower", "room_wall_cave", "room_wall_ruin", "room_wall_tower", "room_rock_cave", "room_chest_open", "unit_adv_explorer", "unit_adv_treasure", "unit_adv_warrior", "unit_slime", "unit_boss_slime"]:
@@ -65,7 +67,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 const PART_ART := {"entrance": "room_entrance", "treasure": "room_chest", "boss": "room_boss", "lair": "room_lair", "torch": "room_torch", "guard": "room_guard", "trap": "room_trap", "spring": "room_spring",
-	"bench": "room_bench", "decor": "room_decor", "sign": "room_sign", "pit": "room_pit", "secret": "room_secret", "key": "room_key", "door": "room_door", "tunnel": "room_tunnel"}
+	"bench": "room_bench", "decor": "room_decor", "sign": "room_sign", "pit": "room_pit", "secret": "room_secret", "key": "room_key", "door": "room_door", "tunnel": "room_tunnel", "stairs": "room_stairs"}
 
 func cell_at(p: Vector2) -> int:
 	var x := int(p.x / CELL)
@@ -112,6 +114,10 @@ func _draw() -> void:
 				draw_texture_rect(tex[PART_ART[v]], r.grow(-1), false)
 			if comfort.has("lit") and not comfort.lit[i]:
 				draw_rect(r, Color(0.02, 0.0, 0.06, 0.45))
+	# 入口の外から差しこむ光
+	var ent := rooms.find("entrance")
+	if ent >= 0 and ent % GW < cols and ent / GW < rows:
+		Light.draw(self, rooms, ent, cols, rows, GW, Vector2.ZERO, CELL, maxf(trial_time, 0.0))
 	# うすい方眼
 	for x in cols + 1:
 		draw_line(Vector2(x * CELL, 0), Vector2(x * CELL, rows * CELL), Color(1, 1, 1, 0.05))
@@ -428,10 +434,10 @@ func _shadow(x: float, y: float, size: float) -> void:
 	draw_circle(Vector2.ZERO, size * 0.32, Color(0, 0, 0, 0.4))
 	draw_set_transform(Vector2.ZERO)
 
-func _ps(id: String, dir: String, f: int, x: float, foot: float, size: float, alpha := 1.0) -> void:
+func _ps(id: String, dir: String, f: int, x: float, foot: float, size: float, alpha := 1.0, mod := Color(1, 1, 1)) -> void:
 	var t := PS.texture(id, dir, f)
 	if t != null:
-		draw_texture_rect(t, Rect2(roundf(x) - size / 2, roundf(foot) - size * 31 / 32, size, size), false, Color(1, 1, 1, alpha))
+		draw_texture_rect(t, Rect2(roundf(x) - size / 2, roundf(foot) - size * 31 / 32, size, size), false, Color(mod.r, mod.g, mod.b, alpha))
 
 func _spark(x: float, y: float, time: float, px: float) -> void:
 	var k := int(floor(time * 12)) % 2
@@ -482,7 +488,8 @@ func _draw_trial() -> void:
 		var rb := _room_pos(spot.b)
 		var off: float = ((k % 3) - 1) * z * 0.22
 		var off_y: float = ((int(k / 3) % 2) - 0.5) * z * 0.18
-		var x: float = ra.x + z * 0.3 + sin(time * 40) * 1.5 if f != null else ra.x + (rb.x - ra.x) * spot.p + off
+		var mp: Dictionary = FM.pose(f.v, "foe", time) if f != null else {}
+		var x: float = ra.x + mp.dx * z + FM.shake(mp, time, px) if f != null else ra.x + (rb.x - ra.x) * spot.p + off
 		var y: float = ra.y + z * 0.2 if f != null else ra.y + (rb.y - ra.y) * spot.p + z * 0.25 + off_y
 		var key_id := str(m.key).split(":lv")[0]
 		var id := key_id if PS.IDS.has(key_id) else "slime"
@@ -492,30 +499,30 @@ func _draw_trial() -> void:
 		var hp := PatrolCore.unitHp(plan, m.id, time)
 		var lift := -size * 0.25 if id == "bat" else 0.0
 		var fr := int(floor(time * (4 if moving else 1.5) + k)) % 2
-		var spark_x := 0.0
-		if f != null:
-			spark_x = (x + _room_pos(f.v.room).x) / 2
 		units.append([y, func():
 			_shadow(x, y, size)
-			_ps(id, dir, fr, x, y + lift, size)
+			_ps(id, dir, fr, x, y + lift, size, 1.0, FM.modulate(mp) if f != null else Color(1, 1, 1))
 			_hp_bar(x, y + lift - size * 0.85, size * 0.6, hp, px)
 			if f != null:
-				_spark(spark_x, y - size * 0.5, time, px)])
+				FM.draw_slash(self, Vector2(x, y + lift), size, -1, mp)
+				FM.draw_impact(self, Vector2(x, y + lift - size * 0.5), size, mp)])
 	if plan.boss != null and int(plan.boss.room) >= 0:
 		var r := _room_pos(plan.boss.room)
 		var f = fighting.get("boss")
 		var id: String = PS.BOSS.get(plan.boss.race, "boss_slime")
 		var big := size * 1.5
-		var x: float = r.x + (z * 0.3 + sin(time * 40) * 1.5 if f != null else 0.0)
+		var bp: Dictionary = FM.pose(f.v, "foe", time) if f != null else {}
+		var x: float = r.x + (bp.dx * z + FM.shake(bp, time, px) if f != null else 0.0)
 		var y: float = r.y + z * 0.35
 		var hp := PatrolCore.unitHp(plan, "boss", time)
 		var fr := int(floor(time * 1.5)) % 2
 		units.append([y, func():
 			_shadow(x, y, big)
-			_ps(id, "left" if f != null else "down", fr, x, y, big)
+			_ps(id, "left" if f != null else "down", fr, x, y, big, 1.0, FM.modulate(bp) if f != null else Color(1, 1, 1))
 			_hp_bar(x, y - big * 0.9, big * 0.6, hp, px)
 			if f != null:
-				_spark(x - z * 0.4, y - big * 0.5, time, px)])
+				FM.draw_slash(self, Vector2(x, y), big, -1, bp)
+				FM.draw_impact(self, Vector2(x, y - big * 0.5), big, bp)])
 	var n_adv: int = plan.adventurers.size()
 	for i in n_adv:
 		var a: Dictionary = plan.adventurers[i]
@@ -529,8 +536,9 @@ func _draw_trial() -> void:
 		var x: float = pos.p.x
 		var y: float = pos.p.y + z * 0.3
 		var in_fight: bool = not pos.moving and (pos.visit.event == "win" or pos.visit.event == "fall")
-		if in_fight:
-			x -= z * 0.3 - sin(time * 38 + i) * 1.5
+		var ap: Dictionary = FM.adv_pose(pos.visit, time) if not pos.moving else {}
+		if not ap.is_empty():
+			x += ap.dx * z + FM.shake(ap, time, px)
 		elif not pos.moving:
 			var c := _room_pos(pos.room)
 			var an := float(i) / maxf(1, n_adv) * PI * 2 + 0.6
@@ -570,8 +578,11 @@ func _draw_trial() -> void:
 		var art: String = PS.ADVENTURER.get(a.type, "adv_explorer")
 		units.append([y, func():
 			_shadow(x, y, size)
-			_ps(art, dir, fr, x, y - hop, size)
+			_ps(art, dir, fr, x, y - hop, size, 1.0, FM.modulate(ap) if not ap.is_empty() else Color(1, 1, 1))
 			_hp_bar(x, y - size - 4, size * 0.7, hp, px)
+			if not ap.is_empty():
+				FM.draw_slash(self, Vector2(x, y), size, 1, ap)
+				FM.draw_impact(self, Vector2(x, y - size * 0.5), size, ap)
 			if emote != "":
 				_emote(emote, x + size * 0.35, y - size - 7 - px * 2, maxf(1, roundf(px * 0.8)))])
 	units.sort_custom(func(p1, p2): return p1[0] < p2[0])

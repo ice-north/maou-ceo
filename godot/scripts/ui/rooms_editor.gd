@@ -14,7 +14,7 @@ const PatrolCore = preload("res://scripts/patrol_core.gd")
 const PatrolView = preload("res://scripts/ui/patrol_view.gd")
 
 const TRIAL_WALKERS := 10
-const TOOL_GROUPS := [["掘る", ["path", "entrance", ""]], ["置く", ["treasure", "boss", "torch"]], ["魔物", ["lair", "guard", "tunnel"]],
+const TOOL_GROUPS := [["掘る", ["path", "entrance", ""]], ["置く", ["treasure", "boss", "torch", "stairs"]], ["魔物", ["lair", "guard", "tunnel"]],
 	["いごこち", ["spring", "bench", "decor", "sign"]], ["しかけ", ["trap", "pit", "secret", "key", "door"]]]
 const GRID_BOX := Vector2(632, 632)
 
@@ -603,6 +603,11 @@ func _issue_info(it: Dictionary) -> Dictionary:
 			return {"title": "%sが、行き止まりでがっかり" % of, "hint": p[1], "tool": p[0]}
 		"trap":
 			return {"title": "%sが、ワナにかかった" % of, "hint": "ワナはドキドキするけど、多いとストレス。ちょうどよい数に。", "tool": null}
+		"guarded":
+			return {"title": "ボスが守っている宝箱（だれも取れなかった）", "hint": "ボスの部屋の中や向こうの宝箱は、ボスに勝つ人しか取れません。宝箱をボスの手前に移すか、べつの道から行けるようにしよう。", "tool": "treasure"}
+		"lonelyChest":
+			var pc := _pick_opt([["sign", "この宝箱まで、だれも来なかった。道しるべで場所を教えるか、通り道の近くに移そう。"], ["treasure", "この宝箱まで、だれも来なかった。通り道の近くに移そう。"]])
+			return {"title": "この宝箱には、だれも来なかった", "hint": pc[1], "tool": pc[0]}
 		"bossDown":
 			var p := _pick_opt([["guard", "ボスの近くに魔物の巣や見張りを置くと、ボス戦に助けに来ます。"], ["boss", "ボスを入口から遠い奥に置こう。魔物の数をふやすのも手です。"]])
 			return {"title": "ボスがたおされた（%s人に負けた）" % n, "hint": p[1], "tool": p[0]}

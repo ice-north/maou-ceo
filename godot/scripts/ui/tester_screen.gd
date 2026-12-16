@@ -19,7 +19,7 @@ const TESTER_PATH := "user://dungeon_tester.json"
 const TESTER_RACES := ["大スライム", "ゴブリン", "鬼族", "死霊族", "竜族"]
 const TESTER_VISITORS := [0, 10, 20, 40, 80]  # 0＝ゲームと同じ計算
 const TESTER_LEVELS := [0, 1, 2, 3, 4, 5, 6, 8, 10]
-const TESTER_ISSUES := {"defeated": "倒れすぎ", "stressed": "ストレスで帰った", "bored": "ものたりなくて帰った", "deadEnd": "行き止まりでがっかり", "trap": "ワナ・落とし穴にかかった", "bossDown": "ボスがたおされた", "unseen": "だれも来なかった"}
+const TESTER_ISSUES := {"defeated": "倒れすぎ", "stressed": "ストレスで帰った", "bored": "ものたりなくて帰った", "deadEnd": "行き止まりでがっかり", "trap": "ワナ・落とし穴にかかった", "bossDown": "ボスがたおされた", "guarded": "ボスが守る宝箱", "lonelyChest": "だれも来ない宝箱", "unseen": "だれも来なかった"}
 const COL_W := 310.0
 
 var level := 0
