@@ -7,6 +7,7 @@ extends Control
 signal to_title
 
 const UI = preload("res://scripts/ui/ui.gd")
+const RateChart = preload("res://scripts/ui/rate_chart.gd")
 const G = preload("res://scripts/core/game_core.gd")
 const Core = preload("res://scripts/core/company_core.gd")
 const Sim = preload("res://scripts/dungeon_sim.gd")
@@ -689,6 +690,114 @@ func _btn(parent: Control, text: String, on_press: Callable, w := 0, h := 38) ->
 	parent.add_child(b)
 	return b
 
+# ===== レート・相場のグラフとニュース（management.js の rateChartHTML・soulNewsHTML・monsterMarketHTML など） =====
+static func _news_pct(n: Dictionary, half := false) -> String:
+	return "%s%d%%" % ["+" if n.up else "−", G.js_round(n.size * (50 if half else 100))]
+
+# 先月とくらべて：▲▼
+static func rateTrend(lot: Dictionary) -> String:
+	var now := G.soulPrice(lot)
+	var before := G.soulPrice(lot, G.soulMonth() - 1)
+	if now > before:
+		return "[color=#e7c66b]▲%.1f[/color]" % (now - before)
+	if now < before:
+		return "[color=#8aa9c9]▼%.1f[/color]" % (before - now)
+	return "[color=#b9aacd]→0.0[/color]"
+
+static func soulRateValues(lot: Dictionary) -> Array:
+	var now := G.soulMonth()
+	var vals: Array = []
+	for m in range(maxi(1, now - RateChart.RATE_MONTHS + 1), now + 1):
+		vals.append(G.soulPrice(lot, m))
+	return vals
+
+# 魂のニュース：今月のニュースと、先月のニュースのなごり（次の月は半分、そのあとは消える）
+func _soul_news(box: Control) -> void:
+	var m := G.soulMonth()
+	var now = Core.soulNews(G.state.seed, m)
+	var prev = Core.soulNews(G.state.seed, m - 1)
+	if now != null:
+		_text(box, "[color=#f3dca0][b]魂のニュース[/b][/color]「%s」[color=%s]%s %s[/color]" % [UI.esc(now.text), "#e7c66b" if now.up else "#8aa9c9", now.quality, _news_pct(now)], 15).name = "soulNewsNow"
+	if prev != null:
+		_text(box, "[color=#b9aacd]先月のニュースのなごり：「%s」%s %s（来月には消える）[/color]" % [UI.esc(prev.text), prev.quality, _news_pct(prev, true)], 13).name = "soulNewsPrev"
+
+# 今月の魂のレート：品質ごとに、ねだん・先月とのちがい・グラフ
+func _soul_rate_board(box: Control) -> void:
+	_soul_news(box)
+	var row := _row(box)
+	row.name = "soulRateBoard"
+	for lot in G.state.soulLots:
+		var card := VBoxContainer.new()
+		card.custom_minimum_size = Vector2(188, 0)
+		card.add_theme_constant_override("separation", 2)
+		row.add_child(card)
+		var vals := soulRateValues(lot)
+		var base: float = Core.soulType(lot.id).base
+		var level: Array = RateChart.rateLevel(vals, base)
+		_text(card, "[b]%sの魂[/b]　%s\n1魂＝[b]%.1f[/b]魔貨" % [lot.quality, rateTrend(lot), G.soulPrice(lot)], 14).custom_minimum_size.x = 188
+		card.add_child(RateChart.make(vals, base, null, false, Vector2(188, 60)))
+		_text(card, "[color=#%s]%s[/color]\n[color=#b9aacd]手持ち %s個 ／ 取り込むと魔力＋%s[/color]" % [RateChart.levelColor(level[0]).to_html(false), level[1], Core.js_str(lot.count), Core.js_str(Core.soulPower[lot.id])], 12).custom_minimum_size.x = 188
+	_text(box, "[color=#b9aacd]売る＝魔貨に、取り込む＝魔力に。▲▼は先月とくらべて、点線はいつものねだん。[/color]", 13)
+
+# 相場のしるし：高い・安い・ふつう
+static func marketMark(rate: float) -> String:
+	return "▲高い" if rate >= 1.1 else "▼安い" if rate <= 0.9 else "ふつう"
+
+static func _monster_name(id) -> String:
+	for m in G.MONSTERS:
+		if m.id == id:
+			return m.name
+	return "魔物"
+
+# 魔物のニュース：今月のニュースと、先月のなごり。魔物管理部の担当がいると、来月のニュースも
+func _monster_news(box: Control) -> void:
+	var s: Dictionary = G.state
+	var k := G.marketKinds()
+	var now = Core.monsterNews(s.seed, s.turn, k)
+	var prev = Core.monsterNews(s.seed, s.turn - 1, k)
+	var next = Core.monsterNews(s.seed, s.turn + 1, k) if Core.deptHead(s, "monster") != null else null
+	var words := func(n: Dictionary) -> String: return UI.esc(String(n.text).replace("{m}", _monster_name(n.id)))
+	# 仕入れは安いほうがうれしいので、上がる＝赤・下がる＝緑
+	if now != null:
+		_text(box, "[color=#f3dca0][b]魔物のニュース[/b][/color]「%s」[color=%s]%s %s[/color]" % [words.call(now), "#c77a6a" if now.up else "#8fbf8a", _monster_name(now.id), _news_pct(now)], 14).name = "monsterNewsNow"
+	if prev != null:
+		_text(box, "[color=#b9aacd]先月のニュースのなごり：「%s」%s %s（来月には消える）[/color]" % [words.call(prev), _monster_name(prev.id), _news_pct(prev, true)], 13).name = "monsterNewsPrev"
+	if next != null:
+		_text(box, "[color=#d8d0e6]魔物管理部の見通し：来月「%s」%s %s[/color]" % [words.call(next), _monster_name(next.id), _news_pct(next)], 13).name = "monsterNewsNext"
+
+# 今月の魔物の相場：種類ごとに、この8か月の相場のグラフ。魔物管理部の担当がいると、来月の見通しも
+func _monster_market(box: Control) -> void:
+	var s: Dictionary = G.state
+	if s.turn < Core.MONSTER_MARKET_FROM:
+		_text(box, "[color=#b9aacd]魔物の仕入れ値は、%dか月目から月ごとに上がり下がりします（相場）。[/color]" % Core.MONSTER_MARKET_FROM, 13).name = "marketNote"
+		return
+	var head: bool = Core.deptHead(s, "monster") != null
+	_monster_news(box)
+	_text(box, "[b]今月の魔物の相場[/b]　[color=#b9aacd]点線はいつものねだん。%s[/color]" % ("白い丸は来月の見通し（魔物管理部）" if head else "魔物管理部の担当がいると、来月の見通しも出ます"), 13)
+	var kinds: Array = []
+	for key in G.monsterRanks():
+		var id = G.parseMonsterKey(key).monster.id
+		if not kinds.has(id):
+			kinds.append(id)
+	var row := _row(box)
+	row.name = "marketBoard"
+	var w := 200
+	for id in kinds:
+		var lv1 := "%s:lv1" % id
+		var cost := G.monsterCost(lv1)
+		var rate := func(mo: int) -> float: return Core.monsterMarket(s.seed, mo, id, G.marketKinds())
+		var vals: Array = []
+		for mo in range(maxi(1, s.turn - RateChart.RATE_MONTHS + 1), s.turn + 1):
+			vals.append(rate.call(mo) * cost)
+		var card := VBoxContainer.new()
+		card.custom_minimum_size = Vector2(w, 0)
+		card.add_theme_constant_override("separation", 2)
+		row.add_child(card)
+		_text(card, "[b]%s[/b]　×%.2f\n[color=#b9aacd]Lv1 いつも%d → いま%d魔貨[/color]" % [_monster_name(id), rate.call(s.turn), cost, G.monsterBuyPrice(lv1)], 13).custom_minimum_size.x = w
+		card.add_child(RateChart.make(vals, cost, (rate.call(s.turn + 1) * cost) if head else null, true, Vector2(w, 56)))
+		var level: Array = RateChart.rateLevel(vals, cost)
+		_text(card, "[color=#%s]%s[/color]" % [RateChart.levelColor(level[0], true).to_html(false), level[1]], 12).custom_minimum_size.x = w
+
 func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 	var s: Dictionary = G.state
 	var locked: bool = Core.truthy(s.outcome) or s.settlement != null
@@ -735,10 +844,11 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 	_heading(box, "１ 魔物をえらぶ")
 	var mrow := _row(box)
 	for key in keys:
-		var b := _btn(mrow, "%s\n１匹%d魔貨" % [G.monsterLabel(key), G.monsterBuyPrice(key)], func(): dr.monster = key; refresh(false), 136, 48)
+		var b := _btn(mrow, "%s\n１匹%d魔貨%s" % [G.monsterLabel(key), G.monsterBuyPrice(key), ("\n" + marketMark(G.monsterMarket(key))) if s.turn >= Core.MONSTER_MARKET_FROM else ""], func(): dr.monster = key; refresh(false), 136, 66 if s.turn >= Core.MONSTER_MARKET_FROM else 48)
 		b.toggle_mode = true
 		b.button_pressed = dr.monster == key
 	var key: String = dr.monster
+	_monster_market(box)
 	var room := G.dungeonCapacity(d) - garrison
 	var stock := int(s.monsters.get(key, 0))
 	var qrow := _row(box)
@@ -906,6 +1016,7 @@ func _market(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
 	var shortage := maxi(0, int(s.debt - s.maka))
 	_text(box, "手元 %s魔貨 / あと払い %s魔貨 / 支払いの不足 %d魔貨" % [Core.js_str(s.maka), Core.js_str(s.debt), shortage], 17)
+	_soul_rate_board(box)
 	var any := false
 	for lot in s.soulLots:
 		if lot.count <= 0:
@@ -931,6 +1042,8 @@ func _report(box: VBoxContainer) -> void:
 	if memo != "":
 		_text(box, "[color=#f3dca0][b]ミルカの簿記メモ[/b][/color]　%s" % UI.esc(Story.plain(memo)), 15)
 	var cash: Dictionary = G.companyCashReport()
+	if G.marketReady():
+		_soul_news(box)
 	_text(box, "[b]会社のお金[/b]　月のはじめ %s → 入ってきた %s・出ていった %s → いま %s魔貨" % [Core.js_str(cash.get("opening", 0)), Core.js_str(cash.get("income", 0)), Core.js_str(cash.get("spent", 0)), Core.js_str(cash.get("closing", s.maka))], 15)
 	if not s.monthReport.size():
 		_text(box, "営業したダンジョンはありません。")

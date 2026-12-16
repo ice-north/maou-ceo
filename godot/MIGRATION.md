@@ -32,12 +32,13 @@ HTML 版には機能を足さず、書き写すときの「お手本」として
 | 3 | 世界の形（`scripts/core/world_gen.gd`：高さ・地形・海岸線 `lands`）。川（`rivers`）は画面を移すときに | できた（地図ごと一致） |
 | 4a | 画面の土台：タイトル・セーブえらび（3枠）・上の帯（状態と目標）・地図（`scripts/ui/map_view.gd`：海・地面・がけ・川・道・山と木と街の絵・名前・海の大へびとコンパス。絵は裏のスレッドで作り `user://map_cache` に残す）・下の「つぎにやること」（`nextCompanyTask`）とコマンド・☰メニュー（セーブ・ロード・タイトルへ）・建設／研究／記録の小窓 | できた |
 | 4b | 建設（作り方・大きさ・場所えらび・はじめは洞くつの小だけ・工場）とダンジョンの詳細（公開の準備・魔物の購入と配置・宝箱・守りの設定・修復・先月のけっか） | できた |
-| 4c | 中を作る（`scripts/ui/rooms_editor.gd`：本物のダンジョンを `placeRoom` で書きかえる、パーツの段階と資格、おてほん・全部うめる・入口を広げる・元にもどす、予想と「さっきの形とくらべると」、ためしに営業と課題）・巡回観察（`scripts/ui/patrol_view.gd`：真上から、`patrol_core.gd` の再生） | できた（斜めの表示・いごこち／人の流れの色分け・課題の札はまだ） |
-| 4d | 月を進める・できごと・月末のけっか・あと払いの精算（おまかせ精算）・両替所・素材のお店とお助け便 | できた（両替所のグラフ・ニュースはまだ） |
-| 4e | 物語と案内（`scripts/story/story.gd`：台本の読み方 `parseStory`・会話の出る条件 `TALKS`・称号の場面のあとの一言・ミルカの簿記メモ・文節の区切り。`scripts/ui/talk_view.gd`：はじまりの物語・全画面の場面（背景・立ち絵・見出し・スキップ）・地図の下の案内（胸から上）。`story_text_view.gd`：ふりがなつきで1文字ずつフェード）。見終えるとパーツの段階が開き、両替所も開く | できた（台本307行・会話の条件1632回すべて一致。効果音・BGM・決算書のミルカのひとことはまだ） |
+| 4c | 中を作る（`scripts/ui/rooms_editor.gd`：本物のダンジョンを `placeRoom` で書きかえる、パーツの段階と資格、おてほん・全部うめる・入口を広げる・元にもどす、予想と「さっきの形とくらべると」、ためしに営業と課題）・巡回観察（`scripts/ui/patrol_view.gd`：真上から、`patrol_core.gd` の再生） | できた（斜めの表示・色分け・課題の札は 4g） |
+| 4d | 月を進める・できごと・月末のけっか・あと払いの精算（おまかせ精算）・両替所・素材のお店とお助け便 | できた（グラフ・ニュースは 4g） |
+| 4e | 物語と案内（`scripts/story/story.gd`：台本の読み方 `parseStory`・会話の出る条件 `TALKS`・称号の場面のあとの一言・ミルカの簿記メモ・文節の区切り。`scripts/ui/talk_view.gd`：はじまりの物語・全画面の場面（背景・立ち絵・見出し・スキップ）・地図の下の案内（胸から上）。`story_text_view.gd`：ふりがなつきで1文字ずつフェード）。見終えるとパーツの段階が開き、両替所も開く | できた（台本307行・会話の条件1632回すべて一致。効果音・BGM は 5） |
 | 4f | 社員と会社（`scripts/ui/admin_view.gd`：社員リスト・採用・任命・育成・資格の試験・店舗一覧（広げる・移転・解体）・目標・前のセーブ）・部署（`depts_view.gd`：総務部・各部の担当と効き目・宣伝部の噂と街の人の調査）・製作部（`workshop_view.gd`：宝を自作する・しかけをきたえる）・決算書（`books_view.gd`：損益計算書・貸借対照表・キャッシュフロー・仕訳帳・ミルカのひとこと。決算をすると自動で開く）・成績表（`score_view.gd`）。小窓の土台は `dialog_view.gd`。下のコマンド（社員・店舗・目標・部署・成績表）・研究の「部署の研修」・案内の「社員名簿へ」「宣伝部へ」・目標のライバルの札 | できた（宝のドット絵は形ごとの簡単な絵。テスターはまだ） |
-| 4g | テスター（`dungeon-tester.js`）・両替所と魔物の相場のグラフ・ニュース・巡回観察の斜めの表示・中を作るのいごこち／人の流れの色分け | これから |
-| 5 | 効果音とBGM・仕上げ・書き出し（Windows／Steam など） | これから |
+| 4g | テスター（`scripts/core/tester_core.gd`・`scripts/ui/tester_view.gd`：タイトルの「ダンジョンのテスター」か起動の引数 `-- --tester`。ゲームのセーブには書かず、テスト中のダンジョンは `demon-ceo-dungeon-tester` に残す。冒険者のLvとお題は `G.testerLevel`・`G.testerTheme` で差しかえる。巡回は斜めで開く）・レートと相場のグラフ（`scripts/ui/rate_chart.gd`：両替所の魂のレート、店の詳細の魔物の相場と ▲高い・▼安い、魂と魔物のニュース、魔物管理部の来月の見通し。月のけっかにも魂のニュース）・巡回観察の斜めの表示（`scripts/ui/patrol_iso.gd`、`patrol_view.gd` の `patrolMode`＝"flat"/"iso"。切りかえ・拡大・全体・追う・ドラッグ・ホイール）・中を作る（いごこち・人の流れの色分け、住みごこちチェック、課題の番号の札（押すとそのマスへ飛びパーツを持つ、形を変えると前の結果）、すすめ方の4段階、魔物のチームの点線と持ち場の札、盛り土と壁の正面、矢印キーとEnter）・宝のドット絵（`scripts/pixel_sprites.gd` の `treasure`、JS と同じドット） | できた（まだ：冒険者・魔物・ボスのドット絵（`PixelSprites` の人物。斜めの人物の向きは左右の反転だけ）、中を作るの拡大・縮小と「うごかす」、ためしに営業で魔物が歩く表示、おてほん・全部うめるの確かめ、称号アップの小窓） |
+| 5a | 効果音とBGM（`scripts/ui/sound.gd`：HTML 版と同じ9つの音とBGMを、音のファイルなしで合成。設定は `user://sound.cfg` でセーブとは別、☰メニューの「効果音」。ボタンの音は木に入ったボタンを1か所で聞き、操作の音は `G.opHook` から） | できた（耳では まだ聞いていない。音の大きさは実機で確かめる） |
+| 5b | 仕上げ・書き出し（Windows／Steam など）・コントローラー | これから |
 
 ## 確かめ方（リポジトリのルートで）
 まとめて回すには `godot/tools/check.sh`（全部・5分ほど）か `godot/tools/check.sh --quick`（速いものだけ）。Godot がなければ `godot/tools/setup_godot.sh` が Linux 用を自分で入れる。プルリクエストを出すと GitHub でも同じ物が回る（`.github/workflows/check.yml`）。1つずつ回すときは下のとおり。
@@ -51,6 +52,7 @@ godot --headless --path godot --script res://tests/core_compare.gd
 godot --headless --path godot --script res://tests/month_compare.gd
 godot --headless --path godot --script res://tests/storage_test.gd
 godot --headless --path godot --script res://tests/ui_test.gd       # 画面のボタンを押して、状態と帳簿をたしかめる
+# 画面ごとのたしかめ：ui_test_editor（中を作る）・ui_test_iso（斜めの巡回）・ui_test_tester（テスター）・ui_test_charts（グラフとニュース）・ui_test_sound（音と宝の絵）
 ```
 `tests/fixtures.json`・`tests/core_fixtures.json`・`tests/month_fixtures.json` は大きいのでコミットしない。
 GDScript に書きまちがいがあると headless の Godot が止まらないことがあるので、自動で回すときは `timeout` をつける。

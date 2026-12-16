@@ -59,6 +59,11 @@ if [ "$MODE" != "--js" ]; then
 	gd 120 story_compare
 	gd 120 storage_test
 	gd 300 ui_test
+	gd 300 ui_test_editor
+	gd 300 ui_test_iso
+	gd 300 ui_test_tester
+	gd 300 ui_test_charts
+	gd 300 ui_test_sound
 	if [ "$MODE" != "--quick" ]; then
 		run core_fixtures node godot/tools/core_fixtures.cjs
 		run month_fixtures node godot/tools/month_fixtures.cjs

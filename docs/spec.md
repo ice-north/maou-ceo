@@ -141,3 +141,5 @@ Nintendo Switch 2 向けに、画面は1920×1080（16:9）の固定（ユーザ
 
 
 `dungeon-tester.html`（ダブルクリックで開く）は `index.html?tester` を開くだけで、`dungeon-tester.js` が物語・経営・セーブをとばして「中を作る」と「1か月うごかす（巡回観察）」だけを試せる板 `#testerPanel` を出す（ユーザーの依頼）。ゲームと同じスクリプトを使うので、ゲームを直せばテスターも同じに動く。すべてのパーツ・資格（総務部の係）・魔貨と素材は使いほうだい。作り方・大きさ・開店して何か月目・ボスの種族とLv・魔物（Lv1）・宝箱・しかけのきたえ・冒険者のLv・お題・人数をえらべる（Lvとお題は `adventurerLevel`・`CompanyCore.monthTheme` をテスターの中だけ差しかえる）。巡回は、はじめから斜め（`patrolMode="iso"`）で見る。テスターの部品の class 名は、ほかのCSSの動き（タイトルの `.tStep` など）とぶつけない（ぶつかると項目が揺れる。audit で確かめる）。ゲームのセーブには書かず（`persistCompany` を空にする）、テスト中のダンジョンは localStorage `demon-ceo-dungeon-tester`（セーブとは別）に残す。形は `testerExport`／`testerImport`（文字で書き出し・読みこみ、まちがった形は読まず何も変えない）。audit がふつうのときは動かないことと、書き出し→読みこみで同じになることを確かめる。
+
+Godot 版のテスター（`scripts/core/tester_core.gd`・`scripts/ui/tester_view.gd`）は、タイトル画面の「ダンジョンのテスター」か起動の引数 `-- --tester` で開く。冒険者のLvとお題は `G.testerLevel`・`G.testerTheme`（`adventurerLevel` と `simInput` の mix だけが見る。ふつうは 0 と "auto"）で差しかえる。ゲームのセーブには書かず（`G.saveReady=false`）、テスト中のダンジョンはキー `demon-ceo-dungeon-tester` に残す。つながっていない形は歩かせず「営業できません」と出す。たしかめは `tests/ui_test_tester.gd`。

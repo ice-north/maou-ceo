@@ -12,6 +12,7 @@ const G = preload("res://scripts/core/game_core.gd")
 const Core = preload("res://scripts/core/company_core.gd")
 const Sim = preload("res://scripts/dungeon_sim.gd")
 const GridView = preload("res://scripts/grid_view.gd")
+const Sound = preload("res://scripts/ui/sound.gd")
 
 const TRIAL_WALKERS := 10
 const ROOM_HISTORY := 30
@@ -751,6 +752,7 @@ func _trial() -> void:
 	grid.issues = []
 	grid.focus = -1
 	trial_on = true
+	Sound.playSound("pop")
 	grid.start_trial(list)
 	hint.text = "方眼紙を押すか「結果を見る」で終わります"
 	set_process(true)
@@ -769,6 +771,7 @@ func _on_trial_stopped(show: bool) -> void:
 	trial_on = false
 	if show and result != null:
 		issues = result
+		Sound.playSound("pop" if result.list.size() else "coin")
 	result = null
 	grid.issues = issues.list if issues != null else []
 	grid.issues_stale = issues != null and issues.stale
