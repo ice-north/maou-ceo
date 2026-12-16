@@ -65,6 +65,8 @@ const VARIANTS = [
   { id: "1店：宝は回復薬3", treasure: ["potion", 3] },
   { id: "1店：宝は鉄の剣2", treasure: ["sword", 2] },
   { id: "1店：宝は銀貨8", treasure: ["coins", 8] },
+  { id: "1店：宝は欠けた魔剣2", treasure: ["blade", 2] },
+  { id: "1店：宝は妖光の秘宝1", treasure: ["relic", 1] },
   { id: "1店：形は一本道のまま", keepSimple: true },
   { id: "1店：街から遠め（道のり180以上）", minCity: 180 },
   { id: "1店：街からもっと遠め（道のり240以上）", minCity: 240 },
@@ -317,10 +319,12 @@ function summarize(results) {
     const maxMonth = Math.max(...rs.flatMap(r => r.months.map(m => m.profit)));
     const finalMaka = rs.map(r => r.final?.maka ?? 0);
     const finalWorth = rs.map(r => r.months.at(-1)?.worth ?? 0);
-    tableRows.push(`| ${st.id} | ${pct(chain(12), n)} | ${pct(chain(18), n)} | ${pct(chain(24), n)} | ${pct(bank, n)} | ${pct(zeroMonths, allMonths)} | ${deadGames} | ${med(finalMaka)}（${Math.min(...finalMaka)}〜${Math.max(...finalMaka)}） | ${maxMonth} |`);
+    const redMonths = rs.reduce((n, r) => n + r.months.filter(m => m.profit < 0).length, 0);
+    const kill = pct(rs.reduce((n, r) => n + r.months.reduce((a, m) => a + m.souls, 0), 0), rs.reduce((n, r) => n + r.months.reduce((a, m) => a + m.visitors, 0), 0));
+    tableRows.push(`| ${st.id} | ${pct(chain(12), n)} | ${pct(chain(18), n)} | ${pct(chain(24), n)} | ${pct(bank, n)} | ${pct(redMonths, allMonths)} | ${kill} | ${pct(zeroMonths, allMonths)} | ${deadGames} | ${med(finalMaka)}（${Math.min(...finalMaka)}〜${Math.max(...finalMaka)}） | ${maxMonth} |`);
   }
-  lines.push("| 遊び方 | 12か月の目標 | 18か月まで | 24か月まで | 経営破綻 | だれも来ない店がある月 | 3か月だれも来ない | 24か月目の魔貨 中央（最小〜最大） | 1か月の最高もうけ |");
-  lines.push("|---|---|---|---|---|---|---|---|---|");
+  lines.push("| 遊び方 | 12か月の目標 | 18か月まで | 24か月まで | 経営破綻 | 赤字の月 | 倒す割合 | だれも来ない店がある月 | 3か月だれも来ない | 24か月目の魔貨 中央（最小〜最大） | 1か月の最高もうけ |");
+  lines.push("|---|---|---|---|---|---|---|---|---|---|---|");
   lines.push(...tableRows);
   return lines.join("\n");
 }
@@ -396,12 +400,12 @@ async function main() {
   }
   md.push("");
   if (singles.length) {
-    md.push("## ダンジョン1つだけの収支くらべ（12か月、鉱山なし）", "", "1つの条件だけ変えて、同じ種で遊んだ平均。4〜12か月目の1か月あたり。", "", "| 条件 | もうけ | 来た人 | 魂 | 満足度 | お休みの月 | 討伐隊 | 12か月目の魔貨 |", "|---|---|---|---|---|---|---|---|");
+    md.push("## ダンジョン1つだけの収支くらべ（12か月、鉱山なし）", "", "1つの条件だけ変えて、同じ種で遊んだ平均。4〜12か月目の1か月あたり。", "", "| 条件 | もうけ | 赤字の月 | 来た人 | 魂 | 満足度 | お休みの月 | 討伐隊 | 12か月目の魔貨 |", "|---|---|---|---|---|---|---|---|---|");
     for (const v of VARIANTS) {
       const rs = singles.filter(r => r.strategy === v.id); if (!rs.length) continue;
       const ms = rs.flatMap(r => r.months.slice(3)), ps = ms.map(m => m.perStore[0]).filter(Boolean);
       const avg = (xs) => xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length * 10) / 10 : 0;
-      md.push(`| ${v.id.replace("1店：", "")} | ${avg(ms.map(m => m.profit))} | ${avg(ps.map(p => p.v))} | ${avg(ps.map(p => p.souls))} | ${avg(ps.filter(p => p.v).map(p => p.sat))} | ${pct(ps.filter(p => !p.v).length, ps.length)} | ${pct(ps.filter(p => p.raid).length, ps.length)} | ${avg(rs.map(r => r.final?.maka ?? 0))} |`);
+      md.push(`| ${v.id.replace("1店：", "")} | ${avg(ms.map(m => m.profit))} | ${pct(ms.filter(m => m.profit < 0).length, ms.length)} | ${avg(ps.map(p => p.v))} | ${avg(ps.map(p => p.souls))} | ${avg(ps.filter(p => p.v).map(p => p.sat))} | ${pct(ps.filter(p => !p.v).length, ps.length)} | ${pct(ps.filter(p => p.raid).length, ps.length)} | ${avg(rs.map(r => r.final?.maka ?? 0))} |`);
     }
     md.push("");
   }
