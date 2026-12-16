@@ -250,13 +250,18 @@ func _init() -> void:
 	game.modal_scroll.scroll_vertical = 2000
 	await shot("32c_sns_named")
 	game._close_modal()
-	G.state.selected = {"type": "dungeon", "id": G.state.dungeons[0].id}
+	# 星評価（公開した店。地図の名前と、店の詳細のいちばん上）
+	var star_shop: Dictionary = G.state.dungeons[0]
+	var opened0: bool = star_shop.opened
+	star_shop.opened = true
+	G.state.selected = {"type": "dungeon", "id": star_shop.id}
 	game.refresh(false)
-	await process_frame
+	await shot("32e_star_review")
 	for c in game.detail.get_children():
 		if c is ScrollContainer:
 			c.scroll_vertical = 170
 	await shot("32d_named_detail")
+	star_shop.opened = opened0
 	G.state.selected = null
 	G.state.named = Core.emptyNamed()
 	game.refresh(false)

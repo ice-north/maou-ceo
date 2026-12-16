@@ -658,6 +658,27 @@ func _detail() -> void:
 		"mine": _text(box, "月産の素材 [b]%s[/b]\n地形 %s\nこれまでに掘った素材 %s\n\n毎月、素材を生産します。ダンジョンの拡張と宝の設置の土台です。" % [Core.js_str(item.yield), G.TERRAIN[item.terrain].name, Core.js_str(item.total)])
 		"city": _text(box, "人口圧 [b]%s[/b]\n規模 %s\n警戒 %s\n\n街の近くは来訪者が多い反面、ダンジョンが駆逐されやすくなります。" % [Core.js_str(G.populationAt(item.x, item.y)), Core.js_str(item.size), "高" if Core.truthy(item.get("capital")) else "中"])
 
+# 星評価（冒険者の評判）：星と、よい所（○）・わるい所（△）の短い理由
+func _star_review(box: VBoxContainer, d: Dictionary) -> void:
+	var r := G.starReview(d)
+	var head := "[color=#f3dca0][b]冒険者の評判[/b][/color]　" + ("[color=#ffd98a][font_size=20]%s[/font_size][/color]" % G.starText(r.stars) if r.stars else "[color=#b9aacd]まだ星はつかない[/color]")
+	var lines: Array = [head]
+	for t in r.good:
+		lines.append("[color=#7fd38a]○[/color] %s" % UI.esc(t))
+	for t in r.bad:
+		lines.append("[color=#f3a070]△[/color] %s" % UI.esc(t))
+	if r.stars and r.good.is_empty() and r.bad.is_empty():
+		lines.append("[color=#b9aacd]とくに目立つ所はありません[/color]")
+	var card := PanelContainer.new()
+	var cs := UI.box(Color("#1d1329"), UI.DIM_LINE, 1, 6)
+	cs.content_margin_left = 10
+	cs.content_margin_right = 10
+	cs.content_margin_top = 6
+	cs.content_margin_bottom = 6
+	card.add_theme_stylebox_override("panel", cs)
+	box.add_child(card)
+	_text(card, "\n".join(lines), 14).custom_minimum_size.x = 400
+
 # えらんでいる施設（描き直しても同じ施設なら、詳細のスクロールの位置を保つ）
 func _selected_key() -> String:
 	var sel = G.state.get("selected")
@@ -707,6 +728,7 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 	var garrison := G.totalGarrison(d)
 	var line: String = "こわれています。修理しましょう" if not d.integrity else "街から陸の道がなく、冒険者が来られません" if route == null else "社員名簿からボスを任命しよう" if not Core.truthy(d.bossId) else "ダンジョンの中：%s" % rooms.problem if not rooms.ok else "ボスがお休み中です" if boss.injury else "魔物を置くと、準備が進みます" if not garrison else "あと少し！ 宝箱に宝を入れましょう" if not Core.chestGoods(d) else "準備OK！ 「公開する」を押すと冒険者が来ます" if not d.opened else "営業の準備OK！ １か月進めましょう"
 	var ready: bool = d.integrity and route != null and Core.truthy(d.bossId) and rooms.ok and not boss.injury and garrison and Core.chestGoods(d)
+	_star_review(box, d)
 	_text(box, "[color=%s][b]%s[/b][/color]" % ["#7fd38a" if ready else "#f3c070", line], 16)
 	if not d.opened:
 		_heading(box, "公開する")

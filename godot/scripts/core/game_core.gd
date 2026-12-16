@@ -1646,6 +1646,59 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	recordExperience(d, report)
 	return report
 
+# 星評価（冒険者の評判）：人気★（1〜5）を整数の星にして、よい所・わるい所の短い理由をつける（保存しない）。
+# 公開前は星0。理由は先月の結果（満足度・帰り方・持ち帰った宝）と、いまの形・宝箱から。それぞれ多くて3つ
+const STAR_REASONS_MAX := 3
+static func starReview(d: Dictionary) -> Dictionary:
+	if not Core.truthy(d.get("opened")):
+		return {"stars": 0, "good": [], "bad": ["まだ公開していない"]}
+	var good: Array = []
+	var bad: Array = []
+	var last: Dictionary = d.last
+	var visitors := int(last.get("visitors", 0))
+	if not d.integrity:
+		bad.append("こわれていて入れない")
+	elif d.bossState.injury:
+		bad.append("ボスがけがでお休み")
+	var rooms := Core.roomStats(d)
+	if not rooms.ok:
+		bad.append("中の道がつながっていない（お休み）")
+	if visitors:
+		var counts := {"defeated": int(last.get("souls", 0)), "satisfied": int(last.get("satisfied", 0)), "pinch": int(last.get("pinch", 0)), "stressed": int(last.get("stressed", 0)), "bored": int(last.get("bored", 0))}
+		var mood := Sim.mood(counts)
+		var escaped := maxi(1, int(last.get("escaped", visitors - counts.defeated)))
+		if mood.score >= 70:
+			good.append("先月の満足度%d：楽しんで帰る人が多い" % mood.score)
+		if mood.cause == "defeated" and float(counts.defeated) / visitors > 0.55:
+			bad.append("倒される人が多く、こわい店と思われている")
+		if float(counts.stressed) / escaped > 0.3:
+			bad.append("せまい・くらい道で つかれて帰る人が多い")
+		if float(counts.bored) / escaped > 0.35:
+			bad.append("見る所が少なく、ものたりない")
+		if Core.or0(last.get("fame", 0)) > 0:
+			good.append("持ち帰った宝を自慢してくれている")
+	else:
+		bad.append("まだ冒険者が来ていない（口コミがない）")
+	if rooms.ok:
+		var rr := Core.roomRating(d)
+		if rr.stars >= 4:
+			good.append("道の形がいい（形の評価★%d）" % rr.stars)
+		elif rr.stars <= 2:
+			bad.append("道の形がいまひとつ（形の評価★%d）" % rr.stars)
+	var lure := Core.chestLure(d)
+	if lure >= 12:
+		good.append("宝箱の中身が豪華")
+	elif Core.chestGoods(d) and lure < 8:
+		bad.append("宝箱の中身が地味")
+	return {"stars": starCount(d), "good": good.slice(0, STAR_REASONS_MAX), "bad": bad.slice(0, STAR_REASONS_MAX)}
+
+# 星の数だけ（地図に毎回描くので、形の計算をしない軽い方）
+static func starCount(d: Dictionary) -> int:
+	return clampi(int(js_round(d.rating)), 1, 5) if Core.truthy(d.get("opened")) else 0
+
+static func starText(n: int) -> String:
+	return "★".repeat(n) + "☆".repeat(5 - n)
+
 # ネームド冒険者：その月に来る予定の人が、店の中を1人で歩いた結果で決まる（月の営業のあと）
 const NAMED_RESULT_TEXT := {"defeated": "倒れて魂になった", "satisfied": "満足して帰った", "pinch": "ピンチを切りぬけて、楽しそうに帰った", "bored": "ものたりなくて帰った", "stressed": "つかれて とちゅうで帰った", "closed": "店がお休みで、入れずに帰った"}
 static func resolveNamed() -> void:
