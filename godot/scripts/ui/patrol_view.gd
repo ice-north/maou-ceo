@@ -1,12 +1,14 @@
 extends Control
 # 巡回観察（patrol-view.js の真上から見る形の書き写し）。patrol_core.gd の plan で、記録された足取りと魔物の道すじを再生する。
 # 冒険者・魔物・ボスの頭の上に緑の体力のバー、できごとの吹き出し。速さ×1・×2、一時停止、はじめから。
+# 「斜めで見る」（patrolMode＝"iso"）は表示だけ等角投影にする（patrol_iso.gd）。セーブには書かない。ふだんは真上。
 
 signal closed
 
 const UI = preload("res://scripts/ui/ui.gd")
 const Core = preload("res://scripts/core/company_core.gd")
 const PatrolCore = preload("res://scripts/patrol_core.gd")
+const Iso = preload("res://scripts/ui/patrol_iso.gd")
 
 var input := {}
 var title := ""
@@ -20,6 +22,18 @@ var tex := {}
 var cell := 24.0
 var origin := Vector2.ZERO
 var bbox := Rect2i()
+var patrolMode := "flat"  # "flat"＝真上・"iso"＝斜め。開く前に外からえらべる
+var isoCam := {"zoom": 1.0, "x": 0.0, "y": 0.0}
+var isoFollowOn := false  # 冒険者を追う（JS の s.follow）
+var isoWallList: Array = []
+var isoWallSet := {}
+var isoButtons: Array = []  # 斜めのときだけ出すボタン
+var viewButton: Button
+var followButton: Button
+var _isoGrid := false  # true のあいだ、center は方眼の座標を返す
+var _drag := false
+var _touches := {}
+var _pinch := 0.0
 
 const BOSS_ART := {"slime": "unit_boss_slime", "goblin": "unit_boss_goblin", "oni": "unit_boss_oni", "shiryo": "unit_boss_undead", "dragon": "unit_boss_dragon"}
 const MONSTER_ART := {"slime": "unit_slime", "bat": "unit_bat", "snake": "unit_snake", "zombie": "unit_zombie", "skeleton": "unit_skeleton"}
@@ -51,6 +65,118 @@ func _ready() -> void:
 		for k in dict:
 			tex[dict[k]] = UI.tex(dict[k])
 	_fit()
+	# 斜めの表示：切りかえと、カメラのボタン（斜めのときだけ出す）
+	isoWallList = Iso.isoWalls(plan.map)
+	for w in isoWallList:
+		isoWallSet[Vector2i(w.x, w.y)] = true
+	viewButton = UI.button(p, "斜めで見る", Rect2(1052, 64, 124, 34), isoToggleView, 15)
+	var cams := [["＋", func(): isoZoomBy(1.25)], ["−", func(): isoZoomBy(0.8)], ["全体", isoShowAll], ["追う", isoToggleFollow]]
+	for i in cams.size():
+		var b := UI.button(p, cams[i][0], Rect2([1052, 1116, 1052, 1104][i], 104 + int(i / 2) * 40, [60, 60, 48, 72][i], 34), cams[i][1], 14)
+		isoButtons.append(b)
+	followButton = isoButtons[3]
+	board.gui_input.connect(isoBoardInput)
+	isoApplyFit(false)
+	isoSyncButtons()
+
+func isoApplyFit(whole: bool) -> void:
+	var f := Iso.isoFit(plan.map, board.size, whole)
+	isoCam = f.cam
+	isoFollowOn = f.follow
+
+func isoToggleView() -> void:
+	patrolMode = "flat" if patrolMode == "iso" else "iso"
+	if patrolMode == "iso":
+		isoApplyFit(false)
+	isoSyncButtons()
+
+func isoZoomBy(factor: float) -> void:
+	Iso.isoZoom(isoCam, factor, board.size / 2)
+
+func isoShowAll() -> void:
+	isoApplyFit(true)
+	isoSyncButtons()
+
+func isoToggleFollow() -> void:
+	isoFollowOn = not isoFollowOn
+	isoSyncButtons()
+
+func isoSyncButtons() -> void:
+	var iso := patrolMode == "iso"
+	viewButton.text = "真上で見る" if iso else "斜めで見る"
+	for b in isoButtons:
+		b.visible = iso
+	followButton.text = "追う中" if isoFollowOn else "追う"
+
+# ドラッグ・ホイール・ピンチ（指もふくむ）でカメラを動かす
+func isoBoardInput(event: InputEvent) -> void:
+	if patrolMode != "iso":
+		return
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
+			Iso.isoZoom(isoCam, 1.15, mb.position)
+		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
+			Iso.isoZoom(isoCam, 1 / 1.15, mb.position)
+		elif mb.button_index == MOUSE_BUTTON_LEFT:
+			_drag = mb.pressed
+			if mb.pressed:
+				isoFollowOn = false
+				isoSyncButtons()
+	elif event is InputEventMouseMotion and _drag and _touches.size() < 2:
+		isoCam.x += (event as InputEventMouseMotion).relative.x
+		isoCam.y += (event as InputEventMouseMotion).relative.y
+	elif event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.pressed:
+			_touches[st.index] = st.position
+		else:
+			_touches.erase(st.index)
+		_pinch = 0.0
+		if _touches.size() == 2:
+			var ps: Array = _touches.values()
+			_pinch = (ps[0] as Vector2).distance_to(ps[1])
+	elif event is InputEventScreenDrag:
+		var sd := event as InputEventScreenDrag
+		_touches[sd.index] = sd.position
+		if _touches.size() == 2:
+			var ps: Array = _touches.values()
+			var dist: float = (ps[0] as Vector2).distance_to(ps[1])
+			if _pinch > 0:
+				Iso.isoZoom(isoCam, dist / _pinch, ((ps[0] as Vector2) + ps[1]) / 2)
+			_pinch = dist
+	elif event is InputEventMagnifyGesture:
+		Iso.isoZoom(isoCam, (event as InputEventMagnifyGesture).factor, (event as InputEventMagnifyGesture).position)
+
+# 冒険者の、いまの場所を方眼の座標で（斜めの表示用。_visit_at と同じ決まり）。opponent・cell・carrying も返す
+func isoVisit(a: Dictionary, t: float) -> Dictionary:
+	_isoGrid = true
+	var v := _visit_at(a, t)
+	_isoGrid = false
+	if v.is_empty():
+		return v
+	var cur = null
+	var carrying := false
+	for q in a.visits:
+		if q.arrive <= t:
+			cur = q
+			if Core.truthy(a.loot) and q.leave <= t and str(q.event).begins_with("loot"):
+				carrying = true
+	v.opponent = cur.get("opponent") if cur != null and v.staying else null
+	v.cell = int(cur.cell) if cur != null else -1
+	v.carrying = carrying
+	if v.dead:
+		v.dead = t > a.end
+	return v
+
+# いま歩いている冒険者の場所（方眼の座標）。「追う」で使う
+func isoAdventurerPoints() -> Array:
+	var pts: Array = []
+	for a in plan.adventurers:
+		var v := isoVisit(a, time)
+		if not v.is_empty() and not v.dead:
+			pts.append(v.pos)
+	return pts
 
 func _kind() -> String:
 	return str(input.get("kind", "cave"))
@@ -75,6 +201,8 @@ func _fit() -> void:
 	origin = (board.size - Vector2(bbox.size) * cell) / 2.0 - Vector2(lo) * cell
 
 func center(c: int) -> Vector2:
+	if _isoGrid:
+		return Vector2((c % Core.GRID_W) + 0.5, (c / Core.GRID_W) + 0.5)
 	return origin + Vector2((c % Core.GRID_W) + 0.5, (c / Core.GRID_W) + 0.5) * cell
 
 func _room_center(room_id) -> Vector2:
@@ -85,6 +213,8 @@ func _process(delta: float) -> void:
 		time += delta * speed
 		if time > plan.duration:
 			time = plan.duration
+	if patrolMode == "iso" and isoFollowOn:
+		Iso.isoFollow(isoCam, board.size, isoAdventurerPoints(), delta)
 	board.queue_redraw()
 	var c: Dictionary = plan.counts
 	status.text = "%.0f / %.0f 秒　冒険者 %d人（倒れた %d・帰った %d・宝を持ち帰った %d）　魔物 %d匹（たおれた %d）" % [time, plan.duration, c.adventurers, c.defeated, c.escaped, c.looters, c.monsters, c.monstersFallen]
@@ -95,6 +225,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		closed.emit()
 
 func _draw_board() -> void:
+	if patrolMode == "iso":
+		Iso.drawPatrolIso(self)
+		return
 	var rooms: Array = input.rooms
 	var lit = input.get("lit")
 	var floor_t: Texture2D = tex.get("room_floor_" + _kind())
