@@ -19,6 +19,7 @@ const AdminView = preload("res://scripts/ui/admin_view.gd")
 const DeptsView = preload("res://scripts/ui/depts_view.gd")
 const WorkshopView = preload("res://scripts/ui/workshop_view.gd")
 const BooksView = preload("res://scripts/ui/books_view.gd")
+const Sound = preload("res://scripts/ui/sound.gd")
 const ScoreView = preload("res://scripts/ui/score_view.gd")
 
 # 下のコマンド（HTML 版の commandBar と同じ順）
@@ -364,6 +365,7 @@ func _on_month() -> void:
 		refresh()
 		return
 	G.advanceMonth()
+	Sound.playSound("bell")
 	refresh()
 
 func _map_tool(i: int) -> void:
@@ -379,10 +381,21 @@ func _toggle_menu() -> void:
 		menu.queue_free()
 		menu = null
 		return
-	menu = UI.panel(self, Rect2(1090, 64, 180, 214))
-	var items := [["セーブ", _save], ["ロード", _load], ["タイトルへ", func(): to_title.emit()]]
+	menu = UI.panel(self, Rect2(1090, 64, 180, 278))
+	var items := [["セーブ", _save], ["ロード", _load], ["効果音：ON" if Sound.soundEnabled() else "効果音：OFF", _toggle_sound], ["タイトルへ", func(): to_title.emit()]]
 	for i in items.size():
 		UI.button(menu, items[i][0], Rect2(14, 14 + i * 64, 152, 52), items[i][1], 17)
+
+# 効果音とBGMの切りかえ（設定はセーブとは別）
+func _toggle_sound() -> void:
+	Sound.setSoundEnabled(not Sound.soundEnabled())
+	Sound.playSound("coin")
+	if Sound.soundEnabled():
+		Sound.startBgm()
+	else:
+		Sound.stopBgm()
+	_toggle_menu()
+	_toggle_menu()
 
 func _save() -> void:
 	G.persistCompany(true)
@@ -904,8 +917,8 @@ func _market(box: VBoxContainer) -> void:
 		l.custom_minimum_size = Vector2(330, 40)
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		r.add_child(l)
-		_btn(r, "1個売る", func(): G.tradeSoul(lot.id, 1); refresh(), 100).disabled = Core.truthy(s.outcome)
-		_btn(r, "全部売る", func(): G.tradeSoul(lot.id, int(lot.count)); refresh(), 100).disabled = Core.truthy(s.outcome)
+		_btn(r, "1個売る", func(): _trade(lot.id, 1), 100).disabled = Core.truthy(s.outcome)
+		_btn(r, "全部売る", func(): _trade(lot.id, int(lot.count)), 100).disabled = Core.truthy(s.outcome)
 		_btn(r, "1個取り込む", func(): G.coreOp("absorbSouls", [lot.id, 1]); refresh(), 120).disabled = Core.truthy(s.outcome)
 	if not any:
 		_text(box, "魂はまだありません。")
@@ -977,6 +990,8 @@ func _update_talk() -> void:
 		v.lines = Story.talkLines(t, s)
 		v.chapter = Story.sceneTitle(t.id) if t.scene else ""
 	v.closed.connect(_on_talk_closed.bind(t))
+	if t.has("rank"):
+		Sound.playSound("fanfare")   # 称号が上がった場面
 	talk_id = t.id
 	talk_view = v
 	add_child(v)
@@ -987,12 +1002,18 @@ func _close_talk_view() -> void:
 		talk_view = null
 	talk_id = ""
 
+func _trade(lot_id: String, count: int) -> void:
+	if G.tradeSoul(lot_id, count):
+		Sound.playSound("coin")
+	refresh()
+
 func _on_talk_closed(t: Dictionary) -> void:
 	_close_talk_view()
 	if t.id == "prologue":
 		G.state.introSeen = true
 	elif Story.finishTalk(G.state, t):
 		G.addLog("ミルカの案内で、使えるパーツがふえました。")
+		Sound.playSound("coin")
 	refresh()
 
 # ===== 全画面：中を作る・巡回観察 =====
@@ -1090,5 +1111,6 @@ func _check_books() -> void:
 		return
 	if n > reports_seen:
 		reports_seen = n
+		Sound.playSound("fanfare")   # 決算をした
 		if view == null and overlay == null:
 			call_deferred("open_view", "books")

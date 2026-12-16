@@ -7,6 +7,7 @@ signal closed
 const UI = preload("res://scripts/ui/ui.gd")
 const Core = preload("res://scripts/core/company_core.gd")
 const PatrolCore = preload("res://scripts/patrol_core.gd")
+const Sound = preload("res://scripts/ui/sound.gd")
 
 var input := {}
 var title := ""
@@ -85,6 +86,7 @@ func _process(delta: float) -> void:
 		time += delta * speed
 		if time > plan.duration:
 			time = plan.duration
+	Sound.patrolTick(self, plan, time, paused)
 	board.queue_redraw()
 	var c: Dictionary = plan.counts
 	status.text = "%.0f / %.0f 秒　冒険者 %d人（倒れた %d・帰った %d・宝を持ち帰った %d）　魔物 %d匹（たおれた %d）" % [time, plan.duration, c.adventurers, c.defeated, c.escaped, c.looters, c.monsters, c.monstersFallen]
