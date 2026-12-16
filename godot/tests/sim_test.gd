@@ -4,6 +4,7 @@ extends SceneTree
 #   ・ボスの手前の宝箱はふつうに取れる
 #   ・ボスのうしろの宝箱は、ためしに営業の課題「ボスが守っている宝箱」になる
 #   ・階段は1つだけで、いまは床と同じに歩ける
+#   ・ネームド冒険者：倒すと魂・口コミが落ちてもう来ない、満足させると宣伝・なかよし度が上がる
 #   ・はやり（兆し→噂→ブーム→終わり）：種と月で決まり、ねだんと来る人の倍率に上限・下限がある
 # godot --headless --path godot --script res://tests/sim_test.gd
 const Core = preload("res://scripts/core/company_core.gd")
@@ -79,6 +80,7 @@ func _init() -> void:
 	var locked_co := {"dungeons": [dd], "material": 99, "talksSeen": [], "remodeled": false, "unlocks": {"start": 1}}
 	check(not bool(Core.placeRoom(locked_co, "d1", 5 * W + 3, "stairs").ok), "しかけの段階より前は階段を置けない")
 	trend_checks()
+	named_checks()
 	print("シミュレーションのたしかめ：%d 通った、%d だめ" % [ok, bad])
 	quit(1 if bad > 0 else 0)
 
@@ -133,3 +135,48 @@ func trend_checks() -> void:
 	var count := func(m): return Core.snsPosts(boom_seed, m).filter(func(p): return p.trend).size()
 	check(count.call(Core.TREND_FROM) == 1 and count.call(Core.TREND_FROM + 2) == 6 and count.call(Core.TREND_FROM + 5) == 0, "はやりの投稿は 兆し1・ブーム6・しずか0")
 	check(Core.snsPosts(boom_seed, 9) == Core.snsPosts(boom_seed, 9), "同じ月の投稿はいつも同じ")
+
+# ネームド冒険者
+func named_checks() -> void:
+	var s := {"seed": 3, "turn": Core.NAMED_FROM - 1, "dungeons": [{"id": "d1", "kind": "cave", "opened": true, "awareness": 50.0, "rating": 3.0}], "named": Core.emptyNamed(), "soulLots": Core.emptySouls()}
+	Core.planNamed(s)
+	check(s.named.plan == null, "%dか月目より前は来ない" % Core.NAMED_FROM)
+	var planned := 0
+	for m in range(Core.NAMED_FROM, Core.NAMED_FROM + 40):
+		s.turn = m
+		Core.planNamed(s)
+		if s.named.plan != null:
+			planned += 1
+			var n = Core.namedInfo(s.named.plan.id)
+			check(n.level <= 3 + m / 2, "強すぎるネームドは早く来ない")
+	check(planned > 8 and planned < 32, "ときどき来る（40か月で%d回）" % planned)
+	s.dungeons[0].opened = false
+	s.turn = 20
+	for m in range(20, 40):
+		s.turn = m
+		Core.planNamed(s)
+		check(s.named.plan == null, "公開した店がなければ来ない")
+	s.dungeons[0].opened = true
+	var d: Dictionary = s.dungeons[0]
+	var fx := Core.applyNamed(s, d, "pico", "satisfied")
+	check(fx.awareness > 0 and fx.rating > 0 and d.awareness > 50 and Core.namedMet(s, "pico").friend == 1, "満足して帰ると宣伝してくれて、なかよし度が上がる")
+	var before := 0
+	for l in s.soulLots:
+		if l.id == "silver":
+			before = l.count
+	fx = Core.applyNamed(s, d, "pico", "defeated")
+	var after := 0
+	for l in s.soulLots:
+		if l.id == "silver":
+			after = l.count
+	check(after == before + 1 and fx.awareness < 0 and Core.namedMet(s, "pico").gone, "倒すと銀の魂が1つ、口コミが落ち、もう来ない")
+	for i in 30:
+		Core.applyNamed(s, d, "gald", "defeated")
+		Core.applyNamed(s, d, "lulu", "satisfied")
+	check(d.rating >= 1 and d.rating <= 5 and d.awareness >= 0 and d.awareness <= 100, "人気と認知度は はばの中")
+	check(Core.namedMet(s, "lulu").friend == Core.NAMED_FRIEND.size() - 1, "なかよし度は大ファンで止まる")
+	for m in range(Core.NAMED_FROM, 80):
+		s.turn = m
+		Core.planNamed(s)
+		if s.named.plan != null:
+			check(not Core.namedMet(s, s.named.plan.id).gone, "倒したネームドはもう来ない")

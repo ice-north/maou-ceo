@@ -6,7 +6,7 @@
 
 ## 決まりごと
 - 関数の名前・状態（`state`）の形・キーの名前は JS と同じにする（キャメルケースのまま）。
-- セーブ（`scripts/core/company_storage.gd`）は JS と同じ決まり（version 26・保存しない項目・`-backup`・`-old`・枠のキー）で、中身だけ JSON の文字ではなく `var_to_bytes` のバイト列にする（Godot の JSON は小数の最後の桁がずれ、読みもどすと数が変わるため）。置き場所は `user://saves/<キー>.sav`（`FileStorage`）。ブラウザー版のセーブは読まない。
+- セーブ（`scripts/core/company_storage.gd`）は JS と同じ決まり（はじめ version 26、いまは 27＝ネームド冒険者の記録・保存しない項目・`-backup`・`-old`・枠のキー）で、中身だけ JSON の文字ではなく `var_to_bytes` のバイト列にする（Godot の JSON は小数の最後の桁がずれ、読みもどすと数が変わるため）。置き場所は `user://saves/<キー>.sav`（`FileStorage`）。ブラウザー版のセーブは読まない。
 - 表（パーツ・大きさ・資格など）は、もとは `company-core.js` から書き出した `scripts/core/core_data.gd`。一本化してからは、このファイルを直接直す。
 - 数のあつかいは JS に合わせる：`js_round`＝floor(x+0.5)、`imul` は16ビットに分けてかける、表のキーは文字列（`js_str`）。
 - 乱数は mulberry32 を同じに書き写す。

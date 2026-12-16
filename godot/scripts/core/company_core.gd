@@ -1102,6 +1102,103 @@ static func snsPosts(seed, month) -> Array:
 	keyed.sort_custom(func(a, b): return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
 	return keyed.map(func(e): return out[e[1]])
 
+# ----- ネームド冒険者（名前のある冒険者） -----
+# たまに1人、どこかの店に来る（その月のはじめに決まり、たびログと店の詳細で分かる）。中の形を歩いた結果で決まる：
+#   倒す → いい魂が1つ。でも口コミが落ちる（人気と認知度が下がる）。その人はもう来ない
+#   満足して帰る → たびログで宣伝してくれる（認知度・人気が上がる）。なかよしの度合いが上がる
+#   ものたりない・ストレスで帰る → 少しわるい口コミ
+const NAMED_FROM := 6
+const NAMED := [
+	{"id": "pico", "name": "宝さがしのピコ", "level": 4, "type": "treasure", "kind": "cave", "soul": "silver", "fans": 1.0, "personality": "ちゃっかり者。宝の話になると目がかがやく"},
+	{"id": "lulu", "name": "吟遊詩人ルル", "level": 5, "type": "explorer", "kind": "tower", "soul": "silver", "fans": 1.6, "personality": "歌でうわさを広める人気者。きれいな所が好き"},
+	{"id": "emma", "name": "地図屋のエマ", "level": 6, "type": "explorer", "kind": "ruin", "soul": "gold", "fans": 1.2, "personality": "まだだれも描いていない道をさがしている"},
+	{"id": "balk", "name": "うで自慢のバルク", "level": 7, "type": "fighter", "kind": "cave", "soul": "gold", "fans": 1.0, "personality": "負けずぎらい。強い魔物ほど燃える"},
+	{"id": "noa", "name": "めがねの学者ノア", "level": 8, "type": "explorer", "kind": "ruin", "soul": "gold", "fans": 1.3, "personality": "しかけを見ると、しらべずにいられない"},
+	{"id": "gald", "name": "ベテランのガルド", "level": 10, "type": "fighter", "kind": "tower", "soul": "rainbow", "fans": 1.5, "personality": "若い冒険者のあこがれ。かれの話はみんなが聞く"},
+]
+const NAMED_FRIEND := ["はじめて", "顔なじみ", "常連", "大ファン"]
+const NAMED_GAIN := {"awareness": 12, "rating": 0.3}
+const NAMED_LOSS := {"awareness": -12, "rating": -0.4}
+const NAMED_MEH := {"awareness": -4, "rating": 0.0}
+
+static func emptyNamed() -> Dictionary:
+	return {"met": {}, "plan": null, "last": null}
+
+static func namedInfo(id):
+	for n in NAMED:
+		if n.id == id:
+			return n
+	return null
+
+static func isNamedName(name) -> bool:
+	return NAMED.any(func(n): return n.name == name)
+
+static func namedMet(s: Dictionary, id: String) -> Dictionary:
+	var m = s.named.met.get(id)
+	return m if m is Dictionary else {"visits": 0, "friend": 0, "gone": false}
+
+# その月に来るネームド冒険者を決める（月のはじめ。種と月と、いまの店で決まる）
+static func planNamed(s: Dictionary) -> void:
+	s.named.plan = null
+	var month: int = s.turn
+	if month < NAMED_FROM or hash01(s.seed, month, 1500) >= 0.5:
+		return
+	var shops: Array = s.dungeons.filter(func(d): return d.opened)
+	if shops.is_empty():
+		return
+	var pool: Array = NAMED.filter(func(n): return not namedMet(s, n.id).gone and n.level <= 3 + month / 2)
+	if pool.is_empty():
+		return
+	var n: Dictionary = pool[int(floor(hash01(s.seed, month, 1501) * pool.size())) % pool.size()]
+	var fav: Array = shops.filter(func(d): return d.kind == n.kind)
+	var pick: Array = fav if fav.size() else shops
+	var d: Dictionary = pick[int(floor(hash01(s.seed, month, 1502) * pick.size())) % pick.size()]
+	s.named.plan = {"id": n.id, "dungeonId": d.id, "month": month}
+
+# 歩いた結果から、口コミと なかよし度を決める。result：defeated・satisfied・pinch・bored・stressed・closed
+static func applyNamed(s: Dictionary, d: Dictionary, id: String, result: String) -> Dictionary:
+	var n = namedInfo(id)
+	var m := namedMet(s, id)
+	m = m.duplicate()
+	var fx: Dictionary = {}
+	if result == "defeated":
+		fx = NAMED_LOSS.duplicate()
+		m.gone = true
+		var lot = _lot(s, n.soul)
+		if lot != null:
+			lot.count += 1
+	elif result in ["satisfied", "pinch"]:
+		var boost: float = n.fans * (1.0 + 0.25 * m.friend)
+		fx = {"awareness": js_round(NAMED_GAIN.awareness * boost), "rating": js_round(NAMED_GAIN.rating * boost * 10) / 10.0}
+		m.friend = mini(NAMED_FRIEND.size() - 1, m.friend + 1)
+	elif result == "closed":
+		fx = {"awareness": 0, "rating": 0.0}
+	else:
+		fx = NAMED_MEH.duplicate()
+	if result != "closed":
+		m.visits += 1
+	d.awareness = clampf(float(d.awareness) + fx.awareness, 0, 100)
+	d.rating = clampf(float(d.rating) + fx.rating, 1, 5)
+	s.named.met[id] = m
+	s.named.last = {"id": id, "dungeonId": d.id, "month": s.turn, "result": result}
+	return fx
+
+static func validNamed(s: Dictionary) -> bool:
+	var nm = s.get("named")
+	if not (nm is Dictionary) or nm.size() != 3 or not (nm.get("met") is Dictionary):
+		return false
+	for id in nm.met:
+		var m = nm.met[id]
+		if namedInfo(id) == null or not (m is Dictionary) or m.size() != 3 or not is_int(m.get("visits")) or m.visits < 0 or not is_int(m.get("friend")) or m.friend < 0 or m.friend >= NAMED_FRIEND.size() or not (m.get("gone") is bool):
+			return false
+	var p = nm.get("plan")
+	if p != null and (not (p is Dictionary) or p.size() != 3 or namedInfo(p.get("id")) == null or not (p.get("dungeonId") is String) or not is_int(p.get("month")) or p.month != s.turn):
+		return false
+	var l = nm.get("last")
+	if l != null and (not (l is Dictionary) or l.size() != 4 or namedInfo(l.get("id")) == null or not (l.get("dungeonId") is String) or not is_int(l.get("month")) or l.month > s.turn or not ["defeated", "satisfied", "pinch", "bored", "stressed", "closed"].has(l.get("result"))):
+		return false
+	return true
+
 static func monsterMarket(seed, month, id, count = 9) -> float:
 	if month < MONSTER_MARKET_FROM:
 		return 1
@@ -1812,6 +1909,7 @@ static func newCompany(s: Dictionary) -> Dictionary:
 	s.general = []
 	s.remodeled = false
 	s.surveyMonth = 0
+	s.named = emptyNamed()
 	return s
 
 static func derive(s: Dictionary) -> void:
@@ -2531,6 +2629,8 @@ static func valid(s: Dictionary) -> bool:
 		if not (x is String) or not re_test("^[A-Za-z]{1,24}$", x):
 			return false
 	if not (s.get("remodeled") is bool) or not is_int(s.get("surveyMonth")) or s.surveyMonth < 0 or s.surveyMonth > s.turn or not validUnlocks(s.get("unlocks")) or not validForge(s.get("forge")):
+		return false
+	if not (s.get("dungeons") is Array) or not validNamed(s):
 		return false
 	var c = s.get("crafted")
 	if not (c is Array) or c.size() > 8 or not _unique(c) or not c.all(func(id): return craftItem(id) != null) or not (s.get("saleDraft") is Dictionary):

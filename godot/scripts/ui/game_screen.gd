@@ -723,6 +723,7 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 	var role := Core.storeRole(d)
 	_text(box, "[color=#f3dca0][b]店の役割：%s[/b][/color]　%s。%s" % [role.name, role.hint, "狩り場の店があると、ここで育った冒険者がそちらへ向かう" if role.id == "easy" else "満足度の高いやさしい店があると、毎月 認知度が上がる" if role.id == "hunt" else "中を作る画面のむずかしさで変わる"], 14)
 	_rival_note(box, d)
+	_named_note(box, d)
 	_trend_note(box, d)
 	var theme := Core.monthTheme(s)
 	if theme.get("mix") != null:
@@ -919,6 +920,17 @@ func _rival_note(box: Control, d: Dictionary) -> void:
 	var how := "こちらの満足度（%s）が上。冒険者がこちらに流れてくる（来る人×%s）" % [Core.js_str(d.last.get("satisfaction")), Core.js_str(f)] if f > 1 else "まだ評判がない。冒険者をとられている（来る人×%s）" % Core.js_str(f) if f == Core.RIVAL.fresh else "ゾルガの評判（満足度%s）に負けて、冒険者をとられている（来る人×%s）" % [Core.js_str(r.mood), Core.js_str(f)]
 	_text(box, "[color=%s][b]%sのそばに、%sのねぐら[/b][/color]\n%s" % ["#7fd38a" if f > 1 else "#ef7a6a", lair.city, r.name, how], 14)
 
+# 今月この店に来るネームド冒険者
+func _named_note(box: Control, d: Dictionary) -> void:
+	var plan = G.state.named.plan
+	if plan == null or plan.dungeonId != d.id:
+		return
+	var n = Core.namedInfo(plan.id)
+	if n == null:
+		return
+	var m := Core.namedMet(G.state, n.id)
+	_text(box, "[color=#f3dca0][b]今月、ネームド冒険者の%sが来る！[/b][/color]　Lv%d・%s・%sが好き（なかよし度：%s）\n%s\n[color=#b9aacd]倒す → %sの魂が1つ。でも 人気%s・認知度%s、もう来ない。\n満足して帰す → たびログで宣伝（人気・認知度が上がる）。ものたりない・つかれた → 少しわるい口コミ。[/color]" % [n.name, n.level, Sim.TYPES[n.type].name, "%sのダンジョン" % Core.dungeonKinds[n.kind].name, Core.NAMED_FRIEND[m.friend], n.personality, Core.soulType(n.soul).quality, Core.js_str(Core.NAMED_LOSS.rating), Core.js_str(Core.NAMED_LOSS.awareness)], 14)
+
 # はやり（たびログ）がこの店に効いているとき。知らないはやり（兆しで宣伝部がいない）は出さない
 func _trend_note(box: Control, d: Dictionary) -> void:
 	if not G.snsReady():
@@ -1024,7 +1036,9 @@ func _sns(box: VBoxContainer) -> void:
 	_text(box, "[color=#f3dca0][b]ミルカの報告[/b][/color]\n" + "\n".join(G.snsReport().map(func(l): return UI.esc(l))), 16)
 	_text(box, "[color=#b9aacd]はやり：人間の街で、ある魔物やダンジョンの作り方が急に人気になること。「兆し」→「噂」→「ブーム」→「終わり」と進みます。先に気づいて準備した人が得をし、ブームのあとに買いすぎていると損をします。[/color]", 13)
 	_heading(box, "今月の投稿")
-	for post in Core.snsPosts(s.seed, s.turn):
+	# 倒したネームド冒険者は、もう書きこまない
+	var gone: Array = Core.NAMED.filter(func(n): return Core.namedMet(s, n.id).gone).map(func(n): return n.name)
+	for post in G.namedPosts() + Core.snsPosts(s.seed, s.turn).filter(func(p): return not gone.has(p.user)):
 		var card := PanelContainer.new()
 		var cs := UI.box(Color("#1d1329"), UI.DIM_LINE, 1, 6)
 		cs.content_margin_left = 10
@@ -1033,8 +1047,22 @@ func _sns(box: VBoxContainer) -> void:
 		cs.content_margin_bottom = 4
 		card.add_theme_stylebox_override("panel", cs)
 		box.add_child(card)
-		var t := _text(card, "[color=#c9b8e8][b]%s[/b][/color]\n%s　[color=#ef8fa8]♥%d[/color]" % [UI.esc(post.user), UI.esc(G.snsText(post)), int(post.likes)], 15)
+		var t := _text(card, "[color=%s][b]%s[/b][/color]%s\n%s　[color=#ef8fa8]♥%d[/color]" % ["#f3dca0" if post.get("named", false) else "#c9b8e8", UI.esc(post.user), "　[color=#f3dca0]★ネームド[/color]" if post.get("named", false) and Core.isNamedName(post.user) else "", UI.esc(G.snsText(post)), int(post.likes)], 15)
 		t.custom_minimum_size.x = 740
+	_named_list(box)
+
+# 会ったことのあるネームド冒険者（性格・好み・なかよし度）
+func _named_list(box: VBoxContainer) -> void:
+	var met: Dictionary = G.state.named.met
+	if met.is_empty():
+		return
+	_heading(box, "会ったことのあるネームド冒険者")
+	for n in Core.NAMED:
+		if not met.has(n.id):
+			continue
+		var m: Dictionary = met[n.id]
+		var rel := "[color=#ef7a6a]もう来ない（倒した）[/color]" if m.gone else "なかよし度：[b]%s[/b]（来た回数 %d）" % [Core.NAMED_FRIEND[m.friend], m.visits]
+		_text(box, "[color=#f3dca0][b]%s[/b][/color]　Lv%d・%s・%sのダンジョンが好き　%s\n[color=#b9aacd]%s[/color]" % [n.name, n.level, Sim.TYPES[n.type].name, Core.dungeonKinds[n.kind].name, rel, n.personality], 14)
 
 func _resources(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state

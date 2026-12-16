@@ -3,7 +3,7 @@ extends RefCounted
 # ちがいは中身の書き方だけ：JS は JSON の文字、Godot は var_to_bytes の バイト列（Godot の JSON は小数の最後の桁がずれるので、
 # 読みなおしても同じ数にもどるバイト列にする。整数と小数の区別も残る）。置き場所は storage（get_item・set_item・remove_item を持つもの）。
 
-const VERSION := 26
+const VERSION := 27
 # 画面の開閉や操作中の値、正本から作り直せる値は保存しない
 const TRANSIENT := ["adminOpen", "marketOpen", "resourcesOpen", "eventOpen", "scoreOpen", "reportOpen", "soulValue"]
 

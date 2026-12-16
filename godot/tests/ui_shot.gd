@@ -241,10 +241,25 @@ func _init() -> void:
 	if not G.state.talksSeen.has("sns"):
 		G.state.talksSeen.append("sns")
 	G.state.turn = Core.TREND_FROM + 2
+	G.state.named.plan = {"id": "balk", "dungeonId": G.state.dungeons[0].id, "month": G.state.turn}
+	G.state.named.met = {"pico": {"visits": 2, "friend": 2, "gone": false}, "lulu": {"visits": 1, "friend": 0, "gone": true}}
+	G.state.named.last = {"id": "pico", "dungeonId": G.state.dungeons[0].id, "month": G.state.turn - 1, "result": "satisfied"}
 	game.refresh(false)
 	game._on_command("sns")
 	await shot("32b_sns")
+	game.modal_scroll.scroll_vertical = 2000
+	await shot("32c_sns_named")
 	game._close_modal()
+	G.state.selected = {"type": "dungeon", "id": G.state.dungeons[0].id}
+	game.refresh(false)
+	await process_frame
+	for c in game.detail.get_children():
+		if c is ScrollContainer:
+			c.scroll_vertical = 170
+	await shot("32d_named_detail")
+	G.state.selected = null
+	G.state.named = Core.emptyNamed()
+	game.refresh(false)
 	# メニューの「はじめから」：たしかめの小窓を出して、はじめからにする
 	game._toggle_menu()
 	await shot("33_menu", 2)

@@ -100,6 +100,24 @@ func _init() -> void:
 	check(files.get_item("t") == null, "ファイルを消せる")
 	DirAccess.remove_absolute("user://storage_test")
 
+	# ネームド冒険者の記録：正しい形だけを受けつける
+	G.state = G.initialState(11)
+	G.prepareCompany()
+	check(G.state.named == {"met": {}, "plan": null, "last": null}, "新しいゲームのネームド冒険者の記録は からっぽ")
+	G.state.named.met["pico"] = {"visits": 1, "friend": 1, "gone": false}
+	check(G.validCompany(G.state), "会った記録は正しい")
+	G.state.named.met["nobody"] = {"visits": 1, "friend": 1, "gone": false}
+	check(not G.validCompany(G.state), "いないネームド冒険者はだめ")
+	G.state.named.met.erase("nobody")
+	G.state.named.met["pico"].friend = 9
+	check(not G.validCompany(G.state), "なかよし度が大きすぎるのはだめ")
+	G.state.named.met["pico"].friend = 1
+	G.state.named.plan = {"id": "pico", "dungeonId": "dungeon-1", "month": G.state.turn + 1}
+	check(not G.validCompany(G.state), "ちがう月の予定はだめ")
+	G.state.named.plan = null
+	G.state.erase("named")
+	check(not G.validCompany(G.state), "ネームド冒険者の記録がないとだめ")
+
 	if failures:
 		printerr("セーブのたしかめ：%d か所ちがいました（%d 通過）" % [failures, passed])
 		quit(1)

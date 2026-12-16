@@ -18,6 +18,14 @@ func check(ok: bool, what: String) -> void:
 		printerr("ちがう：" + what)
 
 # 文字が text で始まるボタンをさがす（子・孫まで）
+func find_text(node: Node, text: String) -> bool:
+	if node == null:
+		return false
+	for c in node.find_children("*", "RichTextLabel", true, false):
+		if (c as RichTextLabel).get_parsed_text().contains(text):
+			return true
+	return false
+
 func find_button(node: Node, text: String) -> Button:
 	for c in node.get_children():
 		if c is Button and (c as Button).text.begins_with(text):
@@ -328,6 +336,32 @@ func _init() -> void:
 			check(G.state.turn == turn + 1 or G.state.settlement != null, "もう一度「１か月進める」で月が進む")
 	else:
 		check(false, "できごとが出る月まで進められなかった")
+
+	# ネームド冒険者：予定の月を営業すると、けっかが記録され、帳簿の「その他」は出ない
+	if G.state.settlement != null:
+		G.finishSettlement()
+	G.state.monthEffect = null
+	var shop = G.state.dungeons[0] if G.state.dungeons.size() else null
+	if shop != null:
+		shop.opened = true  # 写真の流れでは公開していないので、ためしのために公開する
+	if shop != null and G.pendingStoryEvent() == null:
+		G.state.named.plan = {"id": "pico", "dungeonId": shop.id, "month": G.state.turn}
+		G.state.selected = {"type": "dungeon", "id": shop.id}
+		game.refresh(false)
+		check(find_text(game.detail, "宝さがしのピコが来る"), "店の詳細に、今月来るネームド冒険者が出る")
+		G.state.selected = null
+		var month: int = G.state.turn
+		var other_before: float = G.state.books.pl.get("other", 0)
+		game._on_month()
+		check(G.state.named.last != null and G.state.named.last.id == "pico" and G.state.named.last.month == month, "ネームド冒険者のけっかが記録される（%s）" % [G.state.named.last])
+		check(G.state.named.plan == null or G.state.named.plan.month == G.state.turn, "予定は使いおわる")
+		check(G.state.books.pl.get("other", 0) == other_before, "ネームド冒険者が来ても、帳簿の合わない分は出ない")
+		check(G.validCompany(G.state), "ネームド冒険者のあとも正しい状態")
+		if G.state.settlement != null:
+			G.finishSettlement()
+		game.refresh(false)
+	else:
+		check(false, "ネームド冒険者をためす店がなかった")
 
 	await pad_checks(app)
 	await pad_key_checks(app)

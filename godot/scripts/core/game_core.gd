@@ -1013,6 +1013,43 @@ static func syncSouls() -> void:
 	state.soulValue = Core.soulValue(state.soulLots)
 
 # 魔法SNS「たびログ」が見られるか（ミルカの全画面の会話 sns を見たあと）
+static func dungeonById(id):
+	for d in state.dungeons:
+		if d.id == id:
+			return d
+	return null
+
+# ネームド冒険者の たびログの投稿（今月の予定・先月のけっか）
+static func namedPosts() -> Array:
+	var out: Array = []
+	var plan = state.named.plan
+	if plan != null:
+		var n = Core.namedInfo(plan.id)
+		var d = dungeonById(plan.dungeonId)
+		if n != null and d != null:
+			out.append({"user": n.name, "text": "今月は %sに行ってみる！　%s" % [d.name, "%sのダンジョンは大好きなんだ" % Core.dungeonKinds[n.kind].name if d.kind == n.kind else "どんな所かな"], "likes": 30, "named": true})
+	var last = state.named.last
+	if last != null and last.month == state.turn - 1:
+		var n = Core.namedInfo(last.id)
+		var d = dungeonById(last.dungeonId)
+		var place: String = d.name if d != null else "あのダンジョン"
+		var text := ""
+		var user: String = n.name
+		match last.result:
+			"defeated":
+				user = Core.SNS_USERS[0]
+				text = "%sが帰ってこない……。%sは こわい所らしい" % [n.name, place]
+			"satisfied", "pinch":
+				text = "%s、最高だった！　みんなも行ってみて" % place
+			"bored":
+				text = "%s、ちょっと ものたりなかったな" % place
+			"stressed":
+				text = "%s、道がせまくて つかれた……" % place
+			_:
+				text = "%sに行ったら、お休みだった" % place
+		out.append({"user": user, "text": text, "likes": 60 if last.result in ["defeated", "satisfied", "pinch"] else 15, "named": true})
+	return out
+
 static func snsReady() -> bool:
 	return state.talksSeen.has("sns")
 
@@ -1047,6 +1084,12 @@ static func snsReport() -> Array:
 		out.append("%sブームが終わりました。ねだんも人気も下がっています。持ちすぎに気をつけて。%s。" % [name, trendEffectText(now)])
 	if now.has("phase") and now.phase in ["sign", "rumor"]:
 		out.append("いまの効き目：%s。" % trendEffectText(now))
+	var plan = state.named.plan
+	if plan != null:
+		var n = Core.namedInfo(plan.id)
+		var d = dungeonById(plan.dungeonId)
+		if n != null and d != null:
+			out.append("ネームド冒険者の%s（Lv%d・%s）が、今月 %sに来るようです。倒せば%sの魂。でも口コミが落ちます。満足させて帰せば、たびログで宣伝してくれます。" % [n.name, n.level, Sim.TYPES[n.type].name, d.name, Core.soulType(n.soul).quality])
 	if k.intel:
 		var nx: Dictionary = k.next
 		out.append("調査部の見通し：来月は %s。" % ("大きなはやりはなさそう" if nx.is_empty() else "%sが「%s」" % [trendName(nx), nx.name]))
@@ -1603,6 +1646,48 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	recordExperience(d, report)
 	return report
 
+# ネームド冒険者：その月に来る予定の人が、店の中を1人で歩いた結果で決まる（月の営業のあと）
+const NAMED_RESULT_TEXT := {"defeated": "倒れて魂になった", "satisfied": "満足して帰った", "pinch": "ピンチを切りぬけて、楽しそうに帰った", "bored": "ものたりなくて帰った", "stressed": "つかれて とちゅうで帰った", "closed": "店がお休みで、入れずに帰った"}
+static func resolveNamed() -> void:
+	var plan = state.named.plan
+	state.named.plan = null
+	if plan == null:
+		return
+	var n = Core.namedInfo(plan.id)
+	var idx := -1
+	for i in state.dungeons.size():
+		if state.dungeons[i].id == plan.dungeonId:
+			idx = i
+	if n == null or idx < 0:
+		return
+	var d: Dictionary = state.dungeons[idx]
+	var rep: Dictionary = state.monthReport[idx]
+	var result := "closed"
+	if rep.visitors > 0:
+		var input := simInput(d, 1, n.level, "named|%s|%s" % [n.id, js_str(state.turn)])
+		input.mix = {"treasure": 0.0, "fighter": 0.0, "explorer": 0.0}
+		input.mix[n.type] = 1.0
+		var sim := Sim.run(input)
+		for k in ["defeated", "satisfied", "pinch", "stressed", "bored"]:
+			if int(sim.counts.get(k, 0)) > 0:
+				result = k
+				break
+	var fx := Core.applyNamed(state, d, n.id, result)
+	var text := namedResultText(n, result, fx)
+	rep.reason = "%s / %s" % [text, rep.reason]
+	d.last.reason = rep.reason
+	addLog("%sで、%s" % [d.name, text])
+
+static func namedResultText(n: Dictionary, result: String, fx: Dictionary) -> String:
+	var t := "ネームド冒険者の%s（Lv%d）が%s" % [n.name, n.level, NAMED_RESULT_TEXT[result]]
+	if result == "defeated":
+		return t + "。%sの魂が手に入ったが、うわさが広まって 人気%s・認知度%s" % [Core.soulType(n.soul).quality, js_str(fx.rating), js_str(fx.awareness)]
+	if result in ["satisfied", "pinch"]:
+		return t + "。たびログで宣伝してくれた（人気+%s・認知度+%s）" % [js_str(fx.rating), js_str(fx.awareness)]
+	if result == "closed":
+		return t
+	return t + "。たびログに少しわるい口コミ（認知度%s）" % js_str(fx.awareness)
+
 static func _sum_profit() -> float:
 	var n := 0.0
 	for r in state.monthReport:
@@ -1627,6 +1712,7 @@ static func advanceMonth() -> void:
 	for d in state.dungeons:
 		reports.append(operatingMonth(d, random))
 	state.monthReport = reports
+	resolveNamed()
 	# 部の担当の月給（会社全体の費用）と、宣伝部の毎月の宣伝
 	var craft_pay := Core.deptWage(state)
 	var pr_auto: float = Core.deptEffect(state, "pr").auto
@@ -1664,6 +1750,7 @@ static func advanceMonth() -> void:
 	syncSouls()
 	var completed: int = state.turn
 	state.turn += 1
+	Core.planNamed(state)
 	state.settlement = {"month": completed}
 	state.marketOpen = false
 	state.reportOpen = true
