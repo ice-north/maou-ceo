@@ -40,6 +40,7 @@ HTML 版には機能を足さず、書き写すときの「お手本」として
 | 5 | 効果音とBGM・仕上げ・書き出し（Windows／Steam など） | これから |
 
 ## 確かめ方（リポジトリのルートで）
+まとめて回すには `godot/tools/check.sh`（全部・5分ほど）か `godot/tools/check.sh --quick`（速いものだけ）。Godot がなければ `godot/tools/setup_godot.sh` が Linux 用を自分で入れる。プルリクエストを出すと GitHub でも同じ物が回る（`.github/workflows/check.yml`）。1つずつ回すときは下のとおり。
 ```sh
 node godot/tools/export_data.cjs          # 表を作り直す
 node godot/tools/make_fixtures.cjs        # シミュレーションの答えを JS で作る
