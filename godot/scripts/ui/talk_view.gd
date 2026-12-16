@@ -29,6 +29,8 @@ var _back: Button
 var _next: Button
 var _bust: Control
 var _bust_art: TextureRect
+var _hold := {}  # 読みこんだ絵（パス→絵。会話のあいだ持っておく）
+var _warmed := -1  # 次の行の用意をすませた行の番号
 
 func _ready() -> void:
 	size = Vector2(1280, 720)
@@ -39,12 +41,41 @@ func _ready() -> void:
 		_build_bust()
 	_show()
 
+# 文字を出しきって読んでいるあいだに、次の行の字と絵を用意しておく（押したときに待たないように）。
+# 裏のスレッドでは読まない（機械によっては読みこみが止まってしまうため）
+func _process(_delta: float) -> void:
+	if _warmed == index or not _text.done():
+		return
+	_warmed = index
+	if index + 1 >= lines.size():
+		return
+	var line: Dictionary = lines[index + 1]
+	_text.warm(line.text)
+	var who: String = line.get("who", "")
+	if who != "" and not Story.CAST[who].get("hidden", false):
+		var p := portrait_path(who, line.get("face", "normal"))
+		if p != "":
+			_tex_path(p)
+	if scene and str(line.get("bg", "")) != "":
+		var bp := "res://art/bg_%s.png" % line.bg
+		if ResourceLoader.exists(bp):
+			_tex_path(bp)
+
 # ===== 絵 =====
 func lordStage() -> int:
 	var rank := int(state.get("lord", {}).get("rank", 0))
 	return 3 if rank >= 4 else 2 if rank >= 2 else 1
 
 func portrait(who: String, face: String) -> Texture2D:
+	var p := portrait_path(who, face)
+	return null if p == "" else _tex_path(p)
+
+func _tex_path(p: String) -> Texture2D:
+	if not _hold.has(p):
+		_hold[p] = load(p) as Texture2D
+	return _hold[p]
+
+func portrait_path(who: String, face: String) -> String:
 	var names: Array = []
 	if who == "lord":
 		for stage in range(lordStage(), 0, -1):
@@ -54,10 +85,10 @@ func portrait(who: String, face: String) -> Texture2D:
 	else:
 		names.append_array([who + "_" + face, who + "_normal", who])
 	for n in names:
-		var t := UI.tex(n)
-		if t != null:
-			return t
-	return null
+		var p := "res://art/%s.png" % n
+		if ResourceLoader.exists(p):
+			return p
+	return ""
 
 # 9スライスの枠（art/frame_talk.png：424px の絵のふちから96px を、画面では48px で。まわり6px は外にはみ出す）
 static func frame(parent: Control, r: Rect2) -> void:
@@ -165,7 +196,8 @@ func _set_bg(name) -> void:
 		return
 	_bg_name = name
 	UI.clear(_bg)
-	var tex := UI.tex("bg_" + str(name)) if str(name) != "" else null
+	var bp := "res://art/bg_%s.png" % name
+	var tex: Texture2D = _tex_path(bp) if str(name) != "" and ResourceLoader.exists(bp) else null
 	if tex != null:
 		var t := TextureRect.new()
 		t.texture = tex
@@ -283,6 +315,11 @@ func _show() -> void:
 			_bust_art.position = Vector2(150 - w * bust[0], 6 - h * bust[1])
 		_bust.position.x = 0 if speaker == null or speaker.side == "left" else 772
 		_box.position.x = 206 if speaker != null and speaker.side == "left" else 106 if speaker != null else 206
+
+# 全画面の場面では、枠の外（背景や人物）を押しても 全文を出す・次へ進む
+func _gui_input(event: InputEvent) -> void:
+	if scene:
+		_on_box_input(event)
 
 func _on_box_input(event: InputEvent) -> void:
 	var mb := event as InputEventMouseButton

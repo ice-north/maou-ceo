@@ -5,8 +5,9 @@ extends Control
 const Story = preload("res://scripts/story/story.gd")
 const UI = preload("res://scripts/ui/ui.gd")
 
-const FADE_STEP := 0.035
-const FADE_TIME := 0.28
+# 1文字ずつの間と、1文字が出きるまでの時間（実機で重く感じたので速くした）
+const FADE_STEP := 0.014
+const FADE_TIME := 0.1
 
 var font_size := 22
 var color := UI.TEXT
@@ -43,6 +44,18 @@ func _process(delta: float) -> void:
 
 func _width(t: String, s: int) -> float:
 	return UI.theme().default_font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, s).x
+
+# 次に出す文の字を先に用意しておく（はじめて使う字は、出すときに少し時間がかかるため）
+func warm(t: String) -> void:
+	var ruby_size := int(font_size * 0.5)
+	for ph in Story.phrases(t):
+		if ph is String:
+			continue
+		for p in ph:
+			var r := Story.rubyParts(p)
+			_width(r.base, font_size)
+			if r.ruby != "":
+				_width(r.ruby, ruby_size)
 
 func _layout() -> void:
 	_chars = []
