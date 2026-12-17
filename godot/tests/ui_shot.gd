@@ -176,6 +176,16 @@ func _init() -> void:
 	game.view.tab = "people"
 	game.view.rebuild()
 	await shot("18_admin_people")
+	game.view._scroll.scroll_vertical = 330
+	await shot("18b_admin_resume_candidate")
+	game.view._scroll.scroll_vertical = 0
+	game.view.tab = "list"
+	game.view.resume_id = G.state.people[0].id
+	game.view.rebuild()
+	await shot("17b_admin_resume")
+	game.view.resume_id = null
+	game.view.tab = "people"
+	game.view.rebuild()
 	game.view.act(G.coreOp("hire", [game.view.hire_pick]))
 	await process_frame
 	game.view.tab = "facilities"

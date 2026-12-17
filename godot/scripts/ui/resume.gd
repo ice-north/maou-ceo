@@ -1,0 +1,257 @@
+extends RefCounted
+# 履歴書（社員と会社の小窓の「採用・任命」の候補と、「社員リスト」の各社員）。
+# 紙のような札に、写真・氏名・種族・学歴と職歴・資格・能力値・志望の動機を書く。表示だけで、状態は変えない。
+# 出身や前の仕事は、種族と名前から決まる飾りの文（保存しない）。
+
+const UI = preload("res://scripts/ui/ui.gd")
+const G = preload("res://scripts/core/game_core.gd")
+const Core = preload("res://scripts/core/company_core.gd")
+
+# 種族 → 絵の名前（art/id_<名前>.png・face_<名前>.png）
+const RACE_FACES := {"大スライム": "slime", "ゴブリン": "goblin", "鬼族": "oni", "死霊族": "shiryo", "竜族": "dragon"}
+
+const PAPER := Color("#ece2c8")
+const INK := Color("#2a1d14")
+const SUB := Color("#6b5440")
+const RULE := Color("#8a7254")
+
+# 種族ごとの 学歴（出身の学校）と 前の仕事
+const SCHOOLS := {
+	"大スライム": ["しずくの沼 スライム学園", "ぷるぷる谷 こども広場", "雨の森 水たまり塾"],
+	"ゴブリン": ["ゴブリン村 わんぱく小屋", "森の見張り小屋 見習い組", "街道ぞい 荷はこび学校"],
+	"鬼族": ["鬼の島 力の道場", "火の山 ふもとの鍛冶塾", "岩山 すもう部屋"],
+	"死霊族": ["古い墓地 夜間学校", "霧の谷 呪文の塾", "しずかな教会 地下の図書室"],
+	"竜族": ["竜の山 長老塾", "雲の上の巣 空の学校", "宝の山 番人の修行場"],
+}
+const JOBS := {
+	"大スライム": ["沼のそうじ係", "洞くつのしずく番", "井戸の見はり"],
+	"ゴブリン": ["街道の荷物はこび", "洞くつの見張り番", "市場のかぎ屋の手つだい"],
+	"鬼族": ["山の関所の門番", "鍛冶屋のふいご係", "力くらべ大会の用心棒"],
+	"死霊族": ["お城の夜回り", "呪文書の図書係", "古い屋敷のるす番"],
+	"竜族": ["宝の山の番人", "空の見回り", "火山の温度係"],
+}
+const MOTIVES := {
+	"boss": "ダンジョンのいちばん奥で、強い冒険者をむかえうちたいです。",
+	"craft": "手先をいかして、冒険者がよろこぶ宝を作りたいです。",
+	"pr": "街の人に、このダンジョンのよさを広めたいです。",
+	"finance": "お金の流れを見はって、会社をささえたいです。",
+	"intel": "人間の動きをいち早くつかんで、会社を守りたいです。",
+	"monster": "魔物たちの世話をして、強く育てたいです。",
+}
+
+# カタカナ → ひらがな（ふりがなの欄）
+static func kana(s: String) -> String:
+	var out := ""
+	for ch in s:
+		var c := ch.unicode_at(0)
+		out += char(c - 0x60) if c >= 0x30A1 and c <= 0x30F6 else ch
+	return out
+
+static func _pick(list: Array, key: String) -> String:
+	return list[Core.hashText(key) % list.size()]
+
+# 写真の絵（証明写真 → 顔の絵 → なし）
+static func photo_tex(race: String) -> Texture2D:
+	var key: String = RACE_FACES.get(race, "")
+	if key == "":
+		return null
+	var t := UI.tex("id_" + key)
+	return t if t != null else UI.tex("face_" + key)
+
+static func _label(parent: Control, s: String, size := 15, color := INK) -> Label:
+	var l := Label.new()
+	l.text = s
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0))
+	l.add_theme_constant_override("outline_size", 0)
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	parent.add_child(l)
+	return l
+
+# 罫線でかこんだ欄。中の VBox を返す
+static func _cell(parent: Control, w := 0.0, h := 0.0, top_line := true) -> VBoxContainer:
+	var p := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0, 0, 0, 0)
+	sb.border_color = RULE
+	sb.border_width_left = 1
+	sb.border_width_right = 1
+	sb.border_width_bottom = 1
+	sb.border_width_top = 1 if top_line else 0
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	sb.content_margin_top = 5
+	sb.content_margin_bottom = 5
+	p.add_theme_stylebox_override("panel", sb)
+	p.custom_minimum_size = Vector2(w, h)
+	if w <= 0:
+		p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 3)
+	p.add_child(v)
+	return v
+
+static func _hbox(parent: Control, sep := 0) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", sep)
+	parent.add_child(h)
+	return h
+
+static func _vbox(parent: Control, sep := 0) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", sep)
+	parent.add_child(v)
+	return v
+
+# いちばん高い能力値
+static func _top_stat(p: Dictionary) -> String:
+	var top: String = Core.STAT_IDS[0]
+	for k in Core.STAT_IDS:
+		if Core.statOf(p, k) > Core.statOf(p, top):
+			top = k
+	return top
+
+# p：社員（state.people の1人）か採用候補（candidatePool の1つ）。candidate=true なら候補として書く。
+static func build(parent: Control, p: Dictionary, candidate: bool, width := 1060.0) -> PanelContainer:
+	var s: Dictionary = G.state
+	var paper := PanelContainer.new()
+	var sb := UI.box(PAPER, Color("#5a4630"), 2, 4)
+	sb.content_margin_left = 22
+	sb.content_margin_right = 22
+	sb.content_margin_top = 16
+	sb.content_margin_bottom = 18
+	paper.add_theme_stylebox_override("panel", sb)
+	paper.custom_minimum_size = Vector2(width, 0)
+	paper.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	parent.add_child(paper)
+	var body := _vbox(paper, 10)
+	var key: String = "%s|%s" % [p.name, p.race]
+	# ----- 上：題・氏名・種族（左）と写真（右）
+	var top := _hbox(body, 18)
+	var left := _vbox(top, 0)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var head := _hbox(left, 0)
+	var t := _label(head, "履　歴　書", 30)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_label(head, "魔界暦 %sか月目 現在" % Core.js_str(s.turn), 14, SUB)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 8)
+	left.add_child(gap)
+	var furi := _cell(left)
+	_label(furi, "ふりがな　%s" % kana(str(p.name)), 13, SUB)
+	var nm := _cell(left, 0, 0, false)
+	var nr := _hbox(nm, 14)
+	_label(nr, "氏名", 13, SUB)
+	_label(nr, str(p.name), 28)
+	var info := _hbox(left, 0)
+	var c1 := _cell(info, 0, 0, false)
+	_label(c1, "種族", 13, SUB)
+	_label(c1, str(p.race), 18)
+	var c2 := _cell(info, 0, 0, false)
+	_label(c2, "レベル", 13, SUB)
+	_label(c2, "Lv%s" % Core.js_str(p.level), 18)
+	var c3 := _cell(info, 0, 0, false)
+	_label(c3, "月給" if not candidate else "採用費・月給", 13, SUB)
+	_label(c3, ("%s魔貨" % Core.js_str(p.wage)) if not candidate else ("%s魔貨・%s魔貨" % [Core.js_str(p.cost), Core.js_str(p.wage)]), 18)
+	# 写真（縦横3:4、大きさ固定）
+	var frame := Panel.new()
+	frame.custom_minimum_size = Vector2(150, 200)
+	frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	frame.add_theme_stylebox_override("panel", UI.box(Color("#d8ccb0"), RULE, 1, 0))
+	top.add_child(frame)
+	var tex := photo_tex(str(p.race))
+	if tex != null:
+		var r := TextureRect.new()
+		r.texture = tex
+		r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		r.position = Vector2(5, 5)
+		r.size = Vector2(140, 190)
+		frame.add_child(r)
+	else:
+		var l := _label(frame, "写真", 18, SUB)
+		l.position = Vector2(0, 86)
+		l.size = Vector2(150, 30)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# ----- 学歴・職歴
+	var hist := _vbox(body, 0)
+	var hh := _cell(hist)
+	_label(hh, "学歴・職歴", 14, SUB).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var lines: Array = [
+		"%s　卒業" % _pick(SCHOOLS.get(p.race, ["魔界の学校"]), key + "|school"),
+		"%s　として はたらく" % _pick(JOBS.get(p.race, ["いろいろな仕事"]), key + "|job"),
+	]
+	if candidate:
+		lines.append("いま：仕事をさがしています")
+	else:
+		lines.append("魔王CEOのダンジョンカンパニー　入社")
+		lines.append("いま：%s" % _job_text(s, p))
+	for ln in lines:
+		_label(_cell(hist, 0, 0, false), ln, 16)
+	# ----- 免許・資格（左） と 特技＝能力値（右）
+	var mid := _hbox(body, 12)
+	var lic := _vbox(mid, 0)
+	lic.custom_minimum_size = Vector2(width * 0.38, 0)
+	_label(_cell(lic), "免許・資格", 14, SUB).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var lic_names: Array = []
+	if candidate:
+		if p.get("license") != null:
+			lic_names.append(Core.LICENSES[p.license].name)
+	else:
+		for id in p.get("licenses", []):
+			lic_names.append(Core.LICENSES[id].name)
+	_label(_cell(lic, 0, 0, false), "、".join(lic_names) if lic_names.size() else "とくになし", 16, INK if lic_names.size() else SUB)
+	var st := _vbox(mid, 0)
+	st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_label(_cell(st), "特技（能力値）", 14, SUB).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var sc := _cell(st, 0, 0, false)
+	var srow := _hbox(sc, 16)
+	for k in Core.STAT_IDS:
+		var v: int = int(Core.statOf(p, k))
+		var cell := _hbox(srow, 4)
+		cell.tooltip_text = Core.STATS[k].hint
+		_label(cell, Core.STATS[k].name, 13, SUB)
+		var bar := Control.new()
+		bar.custom_minimum_size = Vector2(40, 12)
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var bg := ColorRect.new()
+		bg.color = Color("#cbbd9c")
+		bg.size = Vector2(40, 10)
+		bar.add_child(bg)
+		var fg := ColorRect.new()
+		fg.color = Color("#7a4a26")
+		fg.size = Vector2(40 * clampf(v / 10.0, 0, 1), 10)
+		bar.add_child(fg)
+		cell.add_child(bar)
+		_label(cell, str(v), 16)
+	# ----- 志望の動機・本人希望
+	var mot := _vbox(body, 0)
+	_label(_cell(mot), "志望の動機・本人希望記入欄", 14, SUB).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var mc := _cell(mot, 0, 0, false)
+	var top_k := _top_stat(p)
+	var extra := "とくに%sには自信があります。" % Core.STATS[top_k].name
+	if candidate and p.get("kind") == "licensed" and p.get("license") != null:
+		extra = "%sを持っています。すぐに役に立てます。" % Core.LICENSES[p.license].name
+	elif candidate and p.get("kind") == "plain":
+		extra = "まだ未熟ですが、そのぶんお安くがんばります。"
+	var ml := _label(mc, "%s%s" % [MOTIVES.get(p.likes, ""), extra], 16)
+	ml.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	ml.custom_minimum_size = Vector2(width - 70, 0)
+	_label(mc, "希望の仕事：%s（この仕事につくと、働きがLv+1）" % Core.likeName(p.likes), 14, SUB)
+	if not candidate and p.get("injury"):
+		_label(mc, "いま、けがをしています（あと%sか月）。" % Core.js_str(p.injury), 14, Color("#9a3020"))
+	return paper
+
+static func _job_text(s: Dictionary, p: Dictionary) -> String:
+	var roles := {"boss": "ボス", "subBoss": "サブボス", "manager": "管理官", "keeper": "宝箱補充係"}
+	var job = Core.assignment(s, p.id)
+	if job == null:
+		return "待機中"
+	if job.role == "general":
+		return "総務部"
+	if job.get("dungeon") == null:
+		return "%sの担当" % Core.DEPTS[job.role].name
+	return "%sの%s" % [job.dungeon.name, roles.get(job.role, job.role)]

@@ -6,12 +6,14 @@ signal relocate(id: String)
 
 const ROLES := {"boss": "ボス", "subBoss": "サブボス", "manager": "管理官", "keeper": "宝箱補充係"}
 const CANDIDATE_TAGS := {"ace": "とがった才能", "licensed": "資格もち", "plain": "お手ごろ"}
-const RACE_FACES := {"大スライム": "slime", "ゴブリン": "goblin", "鬼族": "oni", "死霊族": "shiryo", "竜族": "dragon"}
+const Resume = preload("res://scripts/ui/resume.gd")
+const RACE_FACES := Resume.RACE_FACES
 
 var hire_pick := -1           # えらんでいる採用候補
 var assign_pick := {}         # 社員id → えらんでいる任命先（"wait"・部のid・"general"・"ダンジョンid|役職"）
 var exam_pick := {}           # 資格id → 受ける社員id
 var expand_pick := {}         # ダンジョンid → 広げる大きさ
+var resume_id = null          # 社員リストで履歴書を見ている社員のid
 
 func before_build() -> void:
 	title = "社員と会社"
@@ -21,6 +23,8 @@ func before_build() -> void:
 	tabs += [["facilities", "店舗一覧"], ["goals", "目標"], ["saves", "セーブ"]]
 	if not tabs.any(func(t): return t[0] == tab):
 		tab = "people"
+	if tab != "list":
+		resume_id = null
 
 func build(box: VBoxContainer) -> void:
 	match tab:
@@ -33,10 +37,6 @@ func build(box: VBoxContainer) -> void:
 
 # 顔写真：証明写真の絵（art/id_<種族>.png、縦横3:4）。なければ顔の絵（face_<種族>）、それもなければ種族の頭文字。
 # 枠の大きさは幅 s・高さ s×4/3 に固定（絵があってもなくても札の大きさは変わらない）
-static func photo_tex(race_key: String) -> Texture2D:
-	var t := UI.tex("id_" + race_key)
-	return t if t != null else UI.tex("face_" + race_key)
-
 func photo(parent: Control, p: Dictionary, s := 96) -> void:
 	photo_box(parent, RACE_FACES.get(p.race, ""), str(p.race).substr(0, 1), s)
 
@@ -47,7 +47,7 @@ func photo_box(parent: Control, race_key: String, letter: String, s := 96) -> vo
 	holder.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	holder.add_theme_stylebox_override("panel", UI.box(Color("#2c2440"), UI.DIM_LINE, 2, 6))
 	parent.add_child(holder)
-	var t: Texture2D = photo_tex(race_key) if race_key != "" else null
+	var t: Texture2D = (UI.tex("id_" + race_key) if UI.tex("id_" + race_key) != null else UI.tex("face_" + race_key)) if race_key != "" else null
 	if t != null:
 		var r := TextureRect.new()
 		r.texture = t
@@ -64,6 +64,13 @@ func photo_box(parent: Control, race_key: String, letter: String, s := 96) -> vo
 # ===== 社員リスト：名刺のような札 =====
 func _list(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
+	var shown = Core.person(s, resume_id) if resume_id != null else null
+	if shown != null:
+		var back := btn(box, "← 社員リストへもどる", func(): resume_id = null; _scroll.scroll_vertical = 0; rebuild(), 0, 38, 15)
+		back.set_meta("pad_default", true)
+		Resume.build(box, shown, false, BODY_W - 20)
+		return
+	resume_id = null
 	var wage := 0
 	for p in s.people:
 		if Core.assignment(s, p.id) != null:
@@ -88,6 +95,8 @@ func _list(box: VBoxContainer) -> void:
 		stats_line(c, p)
 		var lic := license_names(p)
 		small(c, "資格：%s" % (lic if lic != "" else "まだない"), 14, UI.TEXT if lic != "" else UI.MUTED)
+		var pid = p.id
+		btn(c, "履歴書を見る", func(): resume_id = pid; rebuild(), 160, 34, 14)
 
 # ===== 採用・任命 =====
 func _people(box: VBoxContainer) -> void:
@@ -135,6 +144,9 @@ func _candidates(box: VBoxContainer) -> void:
 		b.disabled = taken
 	var hb := UI.primary(btn(r, "採用して\n待機", func(): act(G.coreOp("hire", [hire_pick])), 120, 150, 16))
 	hb.disabled = locked() or hire_pick < 0
+	if hire_pick >= 0:
+		hint(box, "えらんだ候補の履歴書（候補のボタンを押すと、その人の履歴書に変わります）")
+		Resume.build(box, pool[hire_pick], true, BODY_W - 20)
 
 func _destinations() -> Array:
 	var s: Dictionary = G.state

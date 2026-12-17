@@ -395,6 +395,23 @@ func _init() -> void:
 			av.assign_pick[hired.id] = "%s|keeper" % kshop.id
 			av._assign(hired.id)
 			check(kshop.keeperId == hired.id and Core.assignment(G.state, hired.id).role == "keeper", "宝箱補充係に任命できる")
+			# 履歴書：採用の候補（えらんだ人）と、社員リストの各社員
+			check(find_any(av, "志望の動機・本人希望記入欄"), "採用・任命に、えらんだ候補の履歴書が出る")
+			av.tab = "list"
+			av.rebuild()
+			await process_frame
+			var rb := find_button(av, "履歴書を見る")
+			check(rb != null, "社員リストに「履歴書を見る」がある")
+			if rb != null:
+				rb.pressed.emit()
+				await process_frame
+				check(find_any(av, "履　歴　書") and find_any(av, "学歴・職歴") and av.resume_id != null, "社員の履歴書が開く")
+				var back := find_button(av, "← 社員リストへもどる")
+				check(back != null, "履歴書から社員リストへもどれる")
+				if back != null:
+					back.pressed.emit()
+					await process_frame
+					check(av.resume_id == null and find_button(av, "履歴書を見る") != null, "社員リストにもどる")
 			av.closed.emit()
 			await process_frame
 			G.state.selected = {"type": "dungeon", "id": kshop.id}
