@@ -87,6 +87,7 @@ func _init() -> void:
 	keeper_checks()
 	copycat_checks()
 	race_checks()
+	city_name_checks()
 	print("シミュレーションのたしかめ：%d 通った、%d だめ" % [ok, bad])
 	quit(1 if bad > 0 else 0)
 
@@ -332,6 +333,26 @@ func copycat_checks() -> void:
 	check(not Core.validCopycats(s), "買っていないのに買った月があるのはだめ")
 
 # 種族：採用候補の表の種族は、能力値・名前・製作・部の働きがそろい、効き目は上限と下限の中
+# 街の名前：候補が足りていて重ならず、種で ちがう名前になる（ユーザー指示：種類をふやす）
+func city_name_checks() -> void:
+	var G = load("res://scripts/core/game_core.gd")
+	var names: Array = G.cityNames(7)
+	check(G.NAMES.size() >= G.CITY_COUNT * 3, "街の名前の候補が街の数の3倍以上ある")
+	var uniq := {}
+	for n in G.NAMES:
+		uniq[n] = true
+	check(uniq.size() == G.NAMES.size(), "街の名前の候補が重ならない")
+	check(names.size() == G.NAMES.size() and names == G.cityNames(7), "街の名前のまぜかたは種で決まる")
+	var firsts := {}
+	for seed in 20:
+		firsts[str(G.cityNames(seed).slice(0, G.CITY_COUNT))] = true
+	check(firsts.size() >= 15, "種がちがうと 街の名前の組み合わせもちがう")
+	var m: Dictionary = G.generateMap(12345)
+	var used := {}
+	for c in m.cities:
+		used[c.name] = true
+	check(used.size() == m.cities.size(), "地図の街の名前が重ならない")
+
 func race_checks() -> void:
 	var races: Array = []
 	for c in Core.candidates:

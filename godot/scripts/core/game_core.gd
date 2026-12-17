@@ -36,7 +36,21 @@ const MONSTERS := [
 	{"id": "gargoyle", "name": "ガーゴイル", "cost": 22, "power": 4.2},
 ]
 const MAX_MONSTER_LEVEL := 5
-const NAMES := ["アルディア", "ベリン", "カルミア", "ドルセン", "エルウッド", "ファルク", "グレンナ", "ハーヴィク", "イストラ", "ジュノ", "カルテン", "リス", "モルディア", "ネヴィス", "オルタ", "ヴァレン", "セリア", "ラグナ"]
+# 街の名前の候補（ユーザー指示：種類をふやす）。種から まぜて、前から街の数だけ使う（cityNames）
+const NAMES := ["アルディア", "ベリン", "カルミア", "ドルセン", "エルウッド", "ファルク", "グレンナ", "ハーヴィク", "イストラ", "ジュノ", "カルテン", "リス", "モルディア", "ネヴィス", "オルタ", "ヴァレン", "セリア", "ラグナ",
+	"ローゼン", "ミストラ", "ザイラス", "フェルン", "オーベル", "フィオラ", "トリスタ", "ゼフィル", "ノルデン", "クレスタ", "ヘイム", "ルミナ", "アステル", "ガラード",
+	"エスカ", "ヴィント", "マーレ", "ティルナ", "コルヴァ", "ラザン", "ウィンデル", "ペルカ", "ソルム", "ガルナ", "エリオン", "サルヴァ", "メリダ", "オルネ", "キルシュ", "ダリア"]
+
+# 街の名前を種で まぜる（地図の形の乱数とは別の流れなので、名前をふやしても地図は変わらない）
+static func cityNames(seed: int) -> Array:
+	var rng := mulberry32(seed ^ 0x5bd1e995)
+	var out: Array = NAMES.duplicate()
+	for i in range(out.size() - 1, 0, -1):
+		var j := int(floor(_rand(rng) * (i + 1)))
+		var t = out[i]
+		out[i] = out[j]
+		out[j] = t
+	return out
 
 static var state: Dictionary = {}
 
@@ -100,9 +114,10 @@ static func generateMap(seed: int) -> Dictionary:
 	var terrain := func(p) -> String: return terrainAt(p.x, p.y, lands, seed)
 	var city := func(p) -> bool: return not ["mountain", "swamp"].has(terrain.call(p)) and p.x > 90 and p.x < WORLD_W - 140 and p.y > 80 and p.y < WORLD_H - 80
 	var cities: Array = []
+	var names := cityNames(seed)
 	var add_city := func(p, capital: bool) -> void:
 		var size: float = 95 + js_round(_rand(rng) * 18) if capital else 35 + js_round(_rand(rng) * 44)
-		cities.append({"id": "city-%d" % (cities.size() + 1), "name": NAMES[cities.size()], "x": js_round(p.x), "y": js_round(p.y), "size": size, "capital": capital})
+		cities.append({"id": "city-%d" % (cities.size() + 1), "name": names[cities.size()], "x": js_round(p.x), "y": js_round(p.y), "size": size, "capital": capital})
 	var spaced := func(gap: float) -> Callable:
 		return func(p) -> bool:
 			if not city.call(p):

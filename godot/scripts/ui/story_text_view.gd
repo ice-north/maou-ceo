@@ -5,9 +5,9 @@ extends Control
 const Story = preload("res://scripts/story/story.gd")
 const UI = preload("res://scripts/ui/ui.gd")
 
-# 1文字ずつの間と、1文字が出きるまでの時間（実機で重く感じたので速くした）
-const FADE_STEP := 0.014
-const FADE_TIME := 0.1
+# 1文字ずつの間と、1文字が出きるまでの時間（実機で重く感じたので速くした → 軽くなったので少しゆっくりにもどした）
+const FADE_STEP := 0.025
+const FADE_TIME := 0.2
 
 var font_size := 22
 var color := UI.TEXT
