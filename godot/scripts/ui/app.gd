@@ -35,6 +35,7 @@ func show_title() -> void:
 	var t := Title.new()
 	t.size = Vector2(1280, 720)
 	t.chosen.connect(_on_slot)
+	t.tester.connect(show_tester)
 	_swap(t)
 
 func _on_slot(slot: int) -> void:

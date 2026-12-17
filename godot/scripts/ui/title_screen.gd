@@ -2,6 +2,7 @@ extends Control
 # タイトル（ロゴと「はじめる」）とセーブえらび（3つの枠）。背景は洞くつの絵を暗くして、青い魂の火がのぼる。
 
 signal chosen(slot: int)
+signal tester  # セーブえらびの左上「テスター」（開発中だけ）
 
 const UI = preload("res://scripts/ui/ui.gd")
 const G = preload("res://scripts/core/game_core.gd")
@@ -105,6 +106,9 @@ func _show_slots() -> void:
 		if i == 0:
 			b.grab_focus()
 	UI.button(layer, "もどる", Rect2(40, 650, 120, 44), _show_title)
+	# ダンジョンのテスターの入口（ユーザー指示：セーブの画面の左上）。開発中（Godot のエディターで動かすとき）だけ出し、書き出したゲームには出さない
+	if OS.has_feature("editor"):
+		UI.button(layer, "テスター", Rect2(40, 24, 140, 44), func(): tester.emit(), 18)
 
 func _card_style() -> StyleBoxFlat:
 	var sb := UI.box(Color(0.09, 0.06, 0.1, 0.92), Color("#a88a52"), 2, 6)

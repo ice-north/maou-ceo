@@ -213,6 +213,16 @@ func _init() -> void:
 	var app = load("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
 	await process_frame
+	# セーブえらびの左上「テスター」で、ダンジョンのテスターが開く（開発中だけのボタン）
+	app.screen._show_slots()
+	var tb := find_button(app.screen, "テスター")
+	check(tb != null, "セーブえらびに テスターの入口がある")
+	if tb != null:
+		tb.pressed.emit()
+		await process_frame
+		check(app.screen.get_script() == load("res://scripts/ui/tester_screen.gd"), "テスターの入口を押すと テスターが開く")
+		find_button(app.screen, "タイトルへ").pressed.emit()
+		await process_frame
 	app._on_slot(1)
 	var game = app.screen
 	await close_talks(game)
