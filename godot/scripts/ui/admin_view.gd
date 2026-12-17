@@ -4,7 +4,7 @@ extends "res://scripts/ui/dialog_view.gd"
 
 signal relocate(id: String)
 
-const ROLES := {"boss": "ボス", "subBoss": "サブボス", "manager": "管理官"}
+const ROLES := {"boss": "ボス", "subBoss": "サブボス", "manager": "管理官", "keeper": "宝箱補充係"}
 const CANDIDATE_TAGS := {"ace": "とがった才能", "licensed": "資格もち", "plain": "お手ごろ"}
 const RACE_FACES := {"大スライム": "slime", "ゴブリン": "goblin", "鬼族": "oni", "死霊族": "shiryo", "竜族": "dragon"}
 

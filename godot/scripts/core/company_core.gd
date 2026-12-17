@@ -1944,7 +1944,7 @@ static func makePerson(s: Dictionary, spec: Dictionary) -> Dictionary:
 	return {"id": id, "name": spec.name, "race": spec.get("race") if truthy(spec.get("race")) else "魔族", "level": level if truthy(level) else 1, "xp": or0(spec.get("xp")), "injury": or0(spec.get("injury")), "absence": or0(spec.get("absence")), "wage": wage if truthy(wage) else 1,
 		"stats": spec.stats if truthy(spec.get("stats")) else rollStats(spec.get("race"), null), "licenses": [spec.license] if truthy(spec.get("license")) else [], "examTurn": 0, "likes": spec.likes if LIKE_IDS.has(spec.get("likes")) else "boss"}
 
-const ROLES := ["boss", "subBoss", "manager"]
+const ROLES := ["boss", "subBoss", "manager", "keeper"]
 static func assignment(s: Dictionary, id):
 	for d in s.dungeons:
 		for role in ROLES:
@@ -2085,6 +2085,47 @@ static func bossPower(p) -> float:
 static func managerUpkeep(s: Dictionary, d: Dictionary) -> float:
 	var p = person(s, d.get("managerId"))
 	return clamp_(0.7 - 0.02 * (statOf(p, "wis") - 5), 0.55, 0.8) if p != null else 1.0
+
+# 宝箱補充係（店の役職。プレイヤーが任命する）：月の営業のあと、持ち帰られた宝を素材でつめなおす。
+# rate＝つめなおす割合（すばやさ・Lv）、rare＝冒険者の落とした掘り出し物（魔剣か秘宝）を見つける見こみ（きようさ・Lv）
+const KEEPER_RATE_MIN := 0.3
+const KEEPER_RARE_MAX := 0.25
+static func keeperEffect(s: Dictionary, d: Dictionary) -> Dictionary:
+	var p = person(s, d.get("keeperId"))
+	if p == null or truthy(p.get("injury")):
+		return {"rate": 0.0, "rare": 0.0, "name": ""}
+	var rate := clamp_(0.4 + 0.1 * (statOf(p, "agi") - 5) + 0.03 * p.level, KEEPER_RATE_MIN, 1.0)
+	var rare := clamp_(0.06 + 0.03 * (statOf(p, "dex") - 5) + 0.01 * p.level, 0.02, KEEPER_RARE_MAX)
+	return {"rate": js_round(rate * 100) / 100.0, "rare": js_round(rare * 100) / 100.0, "name": p.name}
+
+# taken：この月に持ち帰られた宝。自作の宝とミミックはつめなおさない（自作は製作部で作る）。素材が足りない分はつめない
+static func keeperRefill(s: Dictionary, d: Dictionary, taken: Dictionary, visitors: int) -> Dictionary:
+	var fx := keeperEffect(s, d)
+	var out := {"refilled": emptyChest(), "count": 0, "material": 0.0, "short": 0, "rare": "", "rareValue": 0.0}
+	if fx.rate <= 0:
+		return out
+	for item in CHEST_IDS:
+		if item == "mimic":
+			continue
+		var want := int(js_round(or0(taken.get(item)) * fx.rate))
+		var cost: float = chestItems[item].cost
+		var n := mini(want, int(floor(s.material / cost)))
+		n = mini(n, 9999 - int(or0(d.chest.get(item))))
+		if n > 0:
+			s.material -= cost * n
+			d.chest[item] = or0(d.chest.get(item)) + n
+			out.refilled[item] = n
+			out.count += n
+			out.material += cost * n
+		out.short += maxi(0, want - n)
+	var key := hashText(str(d.id))
+	if visitors > 0 and hash01(s.seed, s.turn, 5100 + key % 1000) < fx.rare:
+		var item: String = "blade" if hash01(s.seed, s.turn, 5200 + key % 1000) < 0.7 else "relic"
+		if or0(d.chest.get(item)) < 9999:
+			d.chest[item] = or0(d.chest.get(item)) + 1
+			out.rare = item
+			out.rareValue = float(chestItems[item].cost)
+	return out
 
 static func monsterEffects(d: Dictionary, level, _definitions, powerOf: Callable) -> Dictionary:
 	var power := 0.0

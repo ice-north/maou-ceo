@@ -155,6 +155,17 @@ func _init() -> void:
 	check(not G.validCompany(G.state), "落とし穴の作動率がないとだめ")
 	d.erase("trapRate")
 	check(not G.validCompany(G.state), "作動率の記録がないとだめ")
+	d.trapRate = Core.emptyTrapRate()
+	# 宝箱補充係：店の役職。いない人や、ほかの役職と掛け持ちはだめ
+	check(d.has("keeperId") and d.keeperId == null and G.validCompany(G.state), "新しいダンジョンの宝箱補充係はいない")
+	d.keeperId = "person-999"
+	check(not G.validCompany(G.state), "いない社員を宝箱補充係にはできない")
+	d.keeperId = d.bossId
+	check(d.bossId == null or not G.validCompany(G.state), "ボスと宝箱補充係の掛け持ちはだめ")
+	d.erase("keeperId")
+	check(not G.validCompany(G.state), "宝箱補充係の記録がないとだめ")
+	d.keeperId = null
+	check(G.validCompany(G.state), "宝箱補充係をもどすと正しい")
 
 	if failures:
 		printerr("セーブのたしかめ：%d か所ちがいました（%d 通過）" % [failures, passed])

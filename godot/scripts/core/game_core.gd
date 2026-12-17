@@ -561,7 +561,7 @@ static func initialState(seed: int) -> Dictionary:
 # ダンジョンの全項目（保存される正本）
 static func newDungeon(fields: Dictionary) -> Dictionary:
 	var d := {
-		"garrison": {}, "bossId": null, "subBossId": null, "managerId": null,
+		"garrison": {}, "bossId": null, "subBossId": null, "managerId": null, "keeperId": null,
 		"chest": Core.emptyChest(), "retreat": "safe", "integrity": 3, "operatingMonths": 0,
 		"rating": Core.REVIEW_START, "scores": [], "threat": 0, "awareness": 45, "kind": "cave", "ruinId": null, "rooms": Core.emptyRooms(), "rocks": [], "entranceWide": false, "trapRate": Core.emptyTrapRate(), "opened": false, "lastWalk": [],
 		"reviews": [], "story": {"visitors": 0, "souls": 0, "escaped": 0, "loot": 0, "months": 0},
@@ -1636,6 +1636,14 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		reason.append("あと払いが残っている")
 	if not d.integrity:
 		reason.append("建物がこわれた。修理しよう")
+	# 宝箱補充係：持ち帰られた宝を素材でつめなおし、ときどき掘り出し物を見つける
+	var refill := Core.keeperRefill(state, d, taken, visitors)
+	if refill.count:
+		reason.append("宝箱補充係の%sが、持ち帰られた宝を%d個つめなおした（素材%s）" % [Core.person(state, d.keeperId).name, refill.count, js_str(refill.material)])
+	if refill.short:
+		reason.append("素材が足りず、宝を%d個つめなおせなかった" % refill.short)
+	if refill.rare != "":
+		reason.append("宝箱補充係が、冒険者の落とした「%s」を見つけて宝箱に入れた" % Core.chestItems[refill.rare].name)
 	var treasure_cost: float = Core.chestCost(taken) + stolen_cost + mimic_cost
 	var cost: float = consumed_cost + treasure_cost + upkeep
 	var income: float = revenue + drops
@@ -1643,12 +1651,23 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		"margin": js_round((income - cost) / income * 100) if income else 0.0, "upkeep": upkeep, "monsterCost": consumed_cost, "treasureCost": treasure_cost, "monsterLoss": garrison - totalGarrison(d),
 		"treasureLoss": loot, "treasureTaken": treasure_taken, "taken": taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "fame": fame, "raidLoss": 1 if raid else 0, "bossReached": sim.bossReached, "bossDown": 1 if boss_down else 0, "satisfaction": satisfied}
 	d.last.merge(outcomeCounts(sim.counts))
-	d.last.merge({"awareness": d.awareness, "refilled": refilled, "reason": " / ".join(reason) if reason.size() else "冒険者と魔物の強さがちょうどいい"})
+	d.last.merge({"awareness": d.awareness, "refilled": refilled, "chestRefill": refill.count, "rareValue": refill.rareValue, "reason": " / ".join(reason) if reason.size() else "冒険者と魔物の強さがちょうどいい"})
 	d.lastWalk = Sim.sample(sim)
 	var report := {"name": d.name}
 	report.merge(d.last)
 	recordExperience(d, report)
 	return report
+
+# 店の詳細の「宝箱補充係」の一行（だれか・効き目・先月つめなおした数）
+static func keeperText(d: Dictionary) -> String:
+	var p = Core.person(state, d.get("keeperId"))
+	if p == null:
+		return "[color=#b9aacd]宝箱補充係：いない（社員名簿で任命すると、持ち帰られた宝を素材でつめなおし、ときどき掘り出し物を見つけます）[/color]"
+	var fx := Core.keeperEffect(state, d)
+	if p.injury:
+		return "宝箱補充係：%s（けがでお休み・あと%sか月）" % [p.name, js_str(p.injury)]
+	var last := "　先月つめなおした宝 %s個" % js_str(d.last.get("chestRefill", 0)) if d.last.get("chestRefill") else ""
+	return "宝箱補充係：%s　持ち帰られた宝の%d%%をつめなおす（すばやさ）・掘り出し物 %d%%（きようさ）%s" % [p.name, int(js_round(fx.rate * 100)), int(js_round(fx.rare * 100)), last]
 
 # 冒険者の評価：直近50人の口コミの平均 d.rating（小数第1位まで）と、絵の星（整数）、よい所・わるい所の短い理由（保存しない）。
 # 公開前は星0。理由は先月の結果（満足度・帰り方・持ち帰った宝）と、いまの形・宝箱から。それぞれ多くて3つ
@@ -1890,7 +1909,7 @@ static func bookMonth(before: Dictionary, souls_before: float, craft_pay := 0.0)
 	for m in state.mines:
 		mine += m.yield
 	var lines := {"soulGain": Core.balanceSheet(state, price_fn()).souls - souls_before, "drops": sum.call("drops"), "mine": mine,
-		"monsterUse": -sum.call("monsterCost"), "treasureUse": -sum.call("treasureCost"), "upkeep": -sum.call("upkeep") - craft_pay}
+		"monsterUse": -sum.call("monsterCost"), "treasureUse": -sum.call("treasureCost"), "rareFind": sum.call("rareValue"), "upkeep": -sum.call("upkeep") - craft_pay}
 	var depreciation := Core.depreciate(state)
 	var after := Core.bookSnap(state, price_fn())
 	var known := 0.0

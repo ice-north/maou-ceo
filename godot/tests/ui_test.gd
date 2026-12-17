@@ -364,6 +364,47 @@ func _init() -> void:
 	else:
 		check(false, "できごとが出る月まで進められなかった")
 
+	# 宝箱補充係：社員名簿で店の役職に任命すると、店の詳細に出る。月の営業で持ち帰られた宝をつめなおし、帳簿は合う
+	if G.state.settlement != null:
+		G.finishSettlement()
+	var kshop = G.state.dungeons[0] if G.state.dungeons.size() else null
+	if kshop != null:
+		G.state.maka += 300
+		G.state.cashOpening += 300  # 月のお金の報告が合うように
+		var hired: Dictionary = {}
+		for i in Core.CANDIDATE_COUNT:
+			var hr: Dictionary = G.coreOp("hire", [i])
+			if hr.ok:
+				hired = hr.person
+				break
+		check(not hired.is_empty(), "宝箱補充係にする社員を採用できる")
+		if not hired.is_empty():
+			game.open_view("admin", "people")
+			await process_frame
+			var av = game.view
+			check(find_button(av, "%s 宝箱補充係" % kshop.name) != null, "任命先に「宝箱補充係」がある")
+			av.assign_pick[hired.id] = "%s|keeper" % kshop.id
+			av._assign(hired.id)
+			check(kshop.keeperId == hired.id and Core.assignment(G.state, hired.id).role == "keeper", "宝箱補充係に任命できる")
+			av.closed.emit()
+			await process_frame
+			G.state.selected = {"type": "dungeon", "id": kshop.id}
+			game.refresh(false)
+			check(find_text(game.detail, "宝箱補充係：%s" % hired.name), "店の詳細に宝箱補充係が出る")
+			G.state.selected = null
+			# 持ち帰られた宝を素材でつめなおす（帳簿は「宝箱への詰めかえ」と同じで、純資産は変わらない）
+			var mat0: float = G.state.material
+			var chest0: float = Core.or0(kshop.chest.get("sword"))
+			var ref: Dictionary = Core.keeperRefill(G.state, kshop, {"sword": 4, "mimic": 2}, 0)
+			var fx: Dictionary = Core.keeperEffect(G.state, kshop)
+			check(ref.count == int(G.js_round(4 * fx.rate)) and Core.or0(kshop.chest.get("sword")) == chest0 + ref.count and G.state.material == mat0 - ref.count * Core.chestItems.sword.cost and ref.rare == "", "持ち帰られた宝の%d%%をつめなおし、ミミックはつめない（%d個）" % [int(fx.rate * 100), ref.count])
+			check(G.validCompany(G.state), "宝箱補充係がいても正しい状態")
+			var other0: float = G.state.books.pl.get("other", 0)
+			game._on_month()
+			check(G.state.books.pl.get("other", 0) == other0, "宝箱補充係がいる月も、帳簿の合わない分は出ない")
+			if G.state.settlement != null:
+				G.finishSettlement()
+
 	# ネームド冒険者：予定の月を営業すると、けっかが記録され、帳簿の「その他」は出ない
 	if G.state.settlement != null:
 		G.finishSettlement()

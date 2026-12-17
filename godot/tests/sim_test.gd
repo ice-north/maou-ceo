@@ -84,6 +84,7 @@ func _init() -> void:
 	review_checks()
 	trap_rate_checks()
 	dig_checks()
+	keeper_checks()
 	print("シミュレーションのたしかめ：%d 通った、%d だめ" % [ok, bad])
 	quit(1 if bad > 0 else 0)
 
@@ -261,3 +262,36 @@ func dig_checks() -> void:
 	check(Core.digCount(Core.emptyRooms(), Core.simpleRooms()) == Core.simpleRooms().filter(func(v): return v != "").size(), "おてほんの掘るマスの数")
 	co.maka = 1
 	check(not bool(Core.templateRooms(co, "g1", "simple").ok), "お金が足りないと、おてほんは使えない")
+
+# 宝箱補充係：すばやさでつめなおす割合、きようさで掘り出し物。素材が足りない分はつめない。来た人がいない月は掘り出し物なし
+func keeper_checks() -> void:
+	var p := {"id": "person-1", "name": "テスト係", "level": 3, "injury": 0, "stats": {"str": 5, "wis": 5, "cha": 5, "dex": 5, "agi": 5}}
+	var d := {"id": "k1", "keeperId": null, "chest": Core.emptyChest()}
+	var s := {"seed": 7, "turn": 3, "people": [p], "dungeons": [d], "material": 100}
+	check(Core.keeperEffect(s, d).rate == 0 and Core.keeperRefill(s, d, {"sword": 5}, 10).count == 0, "係がいなければ、つめなおさない")
+	d.keeperId = "person-1"
+	var fx := Core.keeperEffect(s, d)
+	check(fx.rate >= Core.KEEPER_RATE_MIN and fx.rate <= 1.0 and fx.rare > 0 and fx.rare <= Core.KEEPER_RARE_MAX, "つめなおす割合と掘り出し物の見こみ（%s・%s）" % [fx.rate, fx.rare])
+	p.stats.agi = 9
+	check(Core.keeperEffect(s, d).rate > fx.rate, "すばやいほど、たくさんつめなおす")
+	p.stats.dex = 9
+	check(Core.keeperEffect(s, d).rare > fx.rare, "きようなほど、掘り出し物を見つけやすい")
+	p.injury = 1
+	check(Core.keeperEffect(s, d).rate == 0, "けがの係は働かない")
+	p.injury = 0
+	var r := Core.keeperRefill(s, d, {"coins": 10, "mimic": 3}, 0)
+	check(r.count > 0 and d.chest.coins == r.count and d.chest.mimic == 0 and s.material == 100 - r.count * Core.chestItems.coins.cost, "銀貨をつめなおし、ミミックはつめない（%d個）" % r.count)
+	s.material = 12
+	var r2 := Core.keeperRefill(s, d, {"sword": 3}, 0)
+	check(r2.count == 1 and r2.short > 0 and s.material == 0, "素材が足りない分はつめない（%d個・足りない%d）" % [r2.count, r2.short])
+	var rare := 0
+	var rare0 := 0
+	for m in 200:
+		s.turn = m
+		s.material = 0
+		if Core.keeperRefill(s, d, {}, 10).rare != "":
+			rare += 1
+		if Core.keeperRefill(s, d, {}, 0).rare != "":
+			rare0 += 1
+	check(rare > 0 and rare < 200 * (Core.KEEPER_RARE_MAX + 0.08), "掘り出し物はときどき（200か月で%d回）" % rare)
+	check(rare0 == 0, "冒険者が来ない月は、掘り出し物はない")

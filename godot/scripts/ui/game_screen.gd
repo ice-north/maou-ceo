@@ -832,6 +832,7 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 	# 守りと修理
 	_heading(box, "ボス・守りの設定")
 	_text(box, "%s Lv%s %s" % [boss.name, Core.js_str(boss.level), "負傷・あと%sか月" % Core.js_str(boss.injury) if boss.injury else "勤務中"] if Core.truthy(d.bossId) else "ボスがいません", 14)
+	_text(box, G.keeperText(d), 13)
 	var lrow := _row(box)
 	_btn(lrow, "社員名簿で採用・任命・育成", func(): open_view("admin", "people"), 240)
 	if G.deptOpen("craft"):

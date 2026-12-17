@@ -3,7 +3,7 @@ extends "res://scripts/ui/dialog_view.gd"
 # 数字は Core の帳簿（state.books）から作る。今期の途中も「今期（途中）」として同じ形で見られる。
 
 const Story = preload("res://scripts/story/story.gd")
-const PL_ORDER := {"sales": ["soulGain", "mine"], "cost": ["monsterUse", "treasureUse"], "sga": ["upkeep", "salary", "ad", "train", "hire", "research", "repair", "move", "depreciation"], "other": ["drops", "fx", "gift", "event", "disposal", "other"]}
+const PL_ORDER := {"sales": ["soulGain", "mine"], "cost": ["monsterUse", "treasureUse"], "sga": ["upkeep", "salary", "ad", "train", "hire", "research", "repair", "move", "depreciation"], "other": ["drops", "fx", "gift", "rareFind", "event", "disposal", "other"]}
 const LEADS := {"pl": "この期に、どれだけもうかったか", "bs": "期の終わりに、会社が何を持ち、何を借りているか", "cf": "お金（魔貨）が、どこから入って、どこへ出たか", "journal": "取引を、借方と貸方に分けて書いた記録"}
 
 var period = "now"   # 決算の番号 か "now"
@@ -225,6 +225,8 @@ static func journal_entries(r: Dictionary) -> Array:
 		add.call("魔物消耗費", "魔物在庫", l.monsterUse, "戦って減った魔物（在庫から費用へ）")
 	if l.get("treasureUse"):
 		add.call("宝の持ち出し（売上原価）", "商品（宝箱の中身）", l.treasureUse, "冒険者が持ち帰った宝（お客さんに渡した商品の原価）")
+	if l.get("rareFind"):
+		add.call("商品（宝箱の中身）", "掘り出し物（受贈益）", l.rareFind, "宝箱補充係が見つけた冒険者の落とし物を、宝箱に入れた")
 	if l.get("upkeep"):
 		add.call("維持費・運搬費", "現金・借入金" if r.cf.fin > 0 else "現金", l.upkeep, "ダンジョンの維持費と社員の給料")
 	for k in ["ad", "train", "hire", "research", "repair", "move"]:
