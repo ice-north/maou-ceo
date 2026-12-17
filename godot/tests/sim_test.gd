@@ -86,6 +86,7 @@ func _init() -> void:
 	dig_checks()
 	keeper_checks()
 	copycat_checks()
+	race_checks()
 	print("シミュレーションのたしかめ：%d 通った、%d だめ" % [ok, bad])
 	quit(1 if bad > 0 else 0)
 
@@ -329,3 +330,59 @@ func copycat_checks() -> void:
 	c.goodwillLeft = 0.0
 	c.owned = false
 	check(not Core.validCopycats(s), "買っていないのに買った月があるのはだめ")
+
+# 種族：採用候補の表の種族は、能力値・名前・製作・部の働きがそろい、効き目は上限と下限の中
+func race_checks() -> void:
+	var races: Array = []
+	for c in Core.candidates:
+		races.append(c.race)
+	check(races.size() == 17, "採用できる種族は17（%d）" % races.size())
+	var tiers := {}
+	for c in Core.candidates:
+		tiers[c.power] = true
+		var rs = Core.raceStats.get(c.race)
+		check(rs is Dictionary and Core.STAT_IDS.all(func(k): return rs.has(k) and rs[k] >= 1 and rs[k] <= 10), "%sの生まれつきの能力値" % c.race)
+		var total := 0
+		for k in Core.STAT_IDS:
+			total += int(rs[k])
+		check(total >= 18 and total <= 30, "%sの能力値の合計は18〜30（%d）" % [c.race, total])
+		check(Core.candidateNames.get(c.race, []).size() >= 5, "%sの名前の候補" % c.race)
+		var cs: Dictionary = Core.craftSkill(c.race)
+		check(cs.has("name") and cs.shapes.size() >= 1 and cs.shapes.all(func(x): return Core.craftShapes.has(x)) and cs.forge.all(func(x): return Core.forgeParts.has(x)), "%sの製作の得意" % c.race)
+		check(levelOk(c), "%sの採用の値段とLvが魔力の段に合う" % c.race)
+	check(tiers.keys().all(func(pw): return Core.levelCaps.any(func(l): return l.power == pw)), "種族の魔力の段は、社員のLv上限の段と同じ")
+	for dept in Core.RACE_PERKS:
+		for race in Core.RACE_PERKS[dept]:
+			check(races.has(race) and Core.deptSkills[dept].has(race), "%sの%sの働きに名前がある" % [race, dept])
+	# どの種族を部の担当にしても、効き目は上限と下限の中
+	var p := {"id": "person-1", "name": "テスト", "race": "", "level": 10, "injury": 0, "likes": "boss", "licenses": [], "stats": {"str": 10, "wis": 10, "cha": 10, "dex": 10, "agi": 10}}
+	var s := {"people": [p], "depts": {"pr": "person-1", "finance": "person-1", "intel": "person-1", "monster": "person-1"}, "research": {"dept": 3}}
+	var fine := true
+	for race in races:
+		p.race = race
+		for lv in [1, 10]:
+			p.level = lv
+			var pr := Core.deptEffect(s, "pr")
+			var fi := Core.deptEffect(s, "finance")
+			var it := Core.deptEffect(s, "intel")
+			var mo := Core.deptEffect(s, "monster")
+			if pr.visitors < 0.9 or pr.visitors > 1.25 or pr.rumor < 1 or pr.rumor > 1.5:
+				fine = false
+				print("  宣伝部 %s Lv%d %s" % [race, lv, pr])
+			if fi.upkeep < 0.75 or fi.upkeep > 1 or fi.soul < 1 or fi.soul > 1.2:
+				fine = false
+				print("  経理部 %s Lv%d %s" % [race, lv, fi])
+			if it.threat < 0.6 or it.threat > 1:
+				fine = false
+				print("  調査部 %s Lv%d %s" % [race, lv, it])
+			if mo.power < 1 or mo.power > 1.3 or mo.buy < 0.7 or mo.buy > 1.15 or mo.refill < 0 or mo.refill > 1:
+				fine = false
+				print("  魔物管理部 %s Lv%d %s" % [race, lv, mo])
+	check(fine, "どの種族の部の働きも、上限と下限の中")
+
+func levelOk(c: Dictionary) -> bool:
+	# 魔力が高い段ほど、Lv・採用費・月給が下がらない（同じ段の中はほぼ同じ）
+	for o in Core.candidates:
+		if o.power < c.power and (o.level > c.level or o.cost > c.cost * 1.25 or o.wage > c.wage):
+			return false
+	return true

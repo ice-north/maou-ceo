@@ -14,7 +14,10 @@ const IDS := ["adv_warrior", "adv_treasure", "adv_explorer", "zombie", "skeleton
 	"slime", "bat", "snake", "rat", "spider", "ghost", "gargoyle", "boss_slime", "boss_undead", "boss_dragon"]
 const DIRECTIONAL := ["adv_warrior", "adv_treasure", "adv_explorer", "zombie", "skeleton", "boss_goblin", "boss_oni"]
 const ADVENTURER := {"treasure": "adv_treasure", "fighter": "adv_warrior", "explorer": "adv_explorer"}
-const BOSS := {"大スライム": "boss_slime", "ゴブリン": "boss_goblin", "鬼族": "boss_oni", "死霊族": "boss_undead", "竜族": "boss_dragon"}
+const BOSS := {"大スライム": "boss_slime", "ゴブリン": "boss_goblin", "鬼族": "boss_oni", "死霊族": "boss_undead", "竜族": "boss_dragon",
+	# あとから足した種族は、にた形のドット絵を使う（専用の絵はまだない）
+	"インプ": "boss_goblin", "ハーピー": "boss_goblin", "ダークエルフ": "boss_goblin", "ドワーフ": "boss_oni", "ウェアウルフ": "boss_oni", "ミノタウロス": "boss_oni",
+	"魔女": "boss_undead", "セイレーン": "boss_undead", "ヴァンパイア": "boss_undead", "サキュバス": "boss_undead", "亡霊騎士": "boss_undead", "リッチ": "boss_undead"}
 const GEMS := {"none": "#7d7686", "normal": "#8fb0c8", "silver": "#dfe3ee", "gold": "#e2b64a", "rainbow": "#c27ad6"}
 
 static var memo := {}

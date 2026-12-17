@@ -32,7 +32,10 @@ const PS = preload("res://scripts/pixel_sprites.gd")
 const Light = preload("res://scripts/entrance_light.gd")
 const GridView = preload("res://scripts/grid_view.gd")
 const FM = preload("res://scripts/fight_motion.gd")
-const RACE_KEYS := {"大スライム": "slime", "ゴブリン": "goblin", "鬼族": "oni", "死霊族": "shiryo", "竜族": "dragon"}
+const RACE_KEYS := {"大スライム": "slime", "ゴブリン": "goblin", "鬼族": "oni", "死霊族": "shiryo", "竜族": "dragon",
+	# あとから足した種族は、にた形のボスの絵を使う（専用の絵はまだない）
+	"インプ": "goblin", "ハーピー": "goblin", "ダークエルフ": "goblin", "ドワーフ": "oni", "ウェアウルフ": "oni", "ミノタウロス": "oni",
+	"魔女": "shiryo", "セイレーン": "shiryo", "ヴァンパイア": "shiryo", "サキュバス": "shiryo", "亡霊騎士": "shiryo", "リッチ": "shiryo"}
 
 # ===== 斜め（等角投影）=====（patrol-view.js の drawPatrolIso の書き写し）
 # データ・足取り・魔物の道すじは方眼のまま、表示だけ斜めにする。セーブには書かない

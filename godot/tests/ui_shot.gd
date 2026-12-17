@@ -180,6 +180,20 @@ func _init() -> void:
 	await shot("18b_admin_resume_candidate")
 	game.view._scroll.scroll_vertical = 100000
 	await shot("18c_admin_resume_candidate_end")
+	# あとから足した種族の候補（魔力を上げて、その種族の候補をえらぶ）
+	var keep_power = G.state.lord.power
+	G.state.lord.power = 300
+	var cpool: Array = Core.candidatePool(G.state)
+	for i in cpool.size():
+		if not ["大スライム", "ゴブリン", "鬼族", "死霊族", "竜族"].has(cpool[i].race):
+			game.view.hire_pick = i
+			break
+	game.view.rebuild()
+	await process_frame
+	game.view._scroll.scroll_vertical = 140
+	await shot("18d_admin_resume_new_race")
+	G.state.lord.power = keep_power
+	game.view.hire_pick = -1
 	game.view._scroll.scroll_vertical = 0
 	game.view.tab = "list"
 	game.view.resume_id = G.state.people[0].id

@@ -1647,6 +1647,25 @@ static func deptSkill(dept, race) -> Dictionary:
 static func _r(v: float, k: float) -> float:
 	return js_round(v * k) / k
 
+# あとから足した種族の部の働き（deptSkills の名前と同じ中身）。
+# 宣伝部・経理部・調査部は [もと, Lvごと] の値に置きかえる（"exact" は先読み・予報を正確に）。魔物管理部は足し算（あとで上限・下限にとめる）
+const RACE_PERKS := {
+	"pr": {"インプ": {"rumor": [1.3, 0]}, "ハーピー": {"visitors": [1.05, 0.01]}, "セイレーン": {"visitors": [1.08, 0.01]}, "サキュバス": {"visitors": [1.06, 0.01], "rumor": [1.5, 0]}},
+	"finance": {"ドワーフ": {"upkeep": [0.93, -0.01]}, "魔女": {"exact": true}, "ヴァンパイア": {"soul": [1.04, 0.01]}, "リッチ": {"soul": [1.04, 0.01], "exact": true}},
+	"intel": {"ハーピー": {"threat": [0.9, -0.01]}, "ウェアウルフ": {"threat": [0.88, -0.01]}, "ダークエルフ": {"threat": [0.84, -0.01], "exact": true}, "亡霊騎士": {"threat": [0.86, -0.01]}},
+	"monster": {"インプ": {"buy": -0.05}, "ウェアウルフ": {"power": 0.04, "refill": 0.1}, "ミノタウロス": {"power": 0.08, "loss": 0.1}, "亡霊騎士": {"refill": 0.2}, "ヴァンパイア": {"power": 0.05}},
+}
+static func _race_perk(e: Dictionary, dept: String, race, lv: float) -> void:
+	var perk: Dictionary = RACE_PERKS.get(dept, {}).get(race, {})
+	for k in perk:
+		if k == "exact":
+			if dept == "finance": e.foresight = "exact"
+			if dept == "intel": e.forecast = "exact"
+		elif dept == "monster":
+			e[k] = e[k] + perk[k]
+		else:
+			e[k] = _r(perk[k][0] + perk[k][1] * lv, 1000)
+
 static func deptEffect(s: Dictionary, dept) -> Dictionary:
 	var p = deptHead(s, dept)
 	var research = s.get("research")
@@ -1666,6 +1685,7 @@ static func deptEffect(s: Dictionary, dept) -> Dictionary:
 		if race == "死霊族":
 			e.level = 1
 			e.visitors = 0.95
+		_race_perk(e, "pr", race, lv)
 		return e
 	if dept == "finance":
 		var e := {"foresight": null, "upkeep": 1, "drops": 1, "soul": 1, "books": 0}
@@ -1677,6 +1697,7 @@ static func deptEffect(s: Dictionary, dept) -> Dictionary:
 		if race == "竜族": e.upkeep = 0.95 - 0.01 * lv
 		if race == "鬼族": e.drops = 1.15 + 0.02 * lv
 		if race == "死霊族" or race == "竜族": e.soul = 1.03 + 0.01 * lv
+		_race_perk(e, "finance", race, lv)
 		e.books = licenseBooks(p)
 		if e.books:
 			e.foresight = "exact"
@@ -1691,6 +1712,7 @@ static func deptEffect(s: Dictionary, dept) -> Dictionary:
 		e.forecast = "exact" if lv >= 3 or race == "死霊族" or race == "竜族" else "rough"
 		e.news = true
 		e.threat = {"大スライム": 0.95, "ゴブリン": 0.9 - 0.01 * lv, "鬼族": 0.88 - 0.01 * lv, "死霊族": 0.82 - 0.01 * lv, "竜族": 0.8 - 0.01 * lv}.get(race, 0.97)
+		_race_perk(e, "intel", race, lv)
 		return e
 	if dept == "monster":
 		var e := {"refill": 0, "buy": 1, "power": 1, "loss": 1, "keeper": false}
@@ -1703,6 +1725,7 @@ static func deptEffect(s: Dictionary, dept) -> Dictionary:
 		e.buy = 0.95 - 0.02 * lv - (0.08 if race == "ゴブリン" else 0.0) - (0.05 if e.keeper else 0.0) + 0.05 * cha
 		e.power = 1 + 0.04 * st + (0.08 if race == "鬼族" else 0.05 if race == "竜族" else 0.0)
 		e.loss = 1 + 0.1 * st - 0.1 * cha - (0.1 if race == "大スライム" else 0.0) + (0.1 if race == "鬼族" else 0.0)
+		_race_perk(e, "monster", race, lv)
 		e.refill = _r(clamp_(e.refill, 0, 1), 100)
 		e.buy = _r(clamp_(e.buy, 0.7, 1.15), 100)
 		e.power = _r(clamp_(e.power, 1, 1.3), 100)
@@ -1748,7 +1771,13 @@ static func candidateStats(s: Dictionary, index):
 		return null
 	return pool[int(index)].stats
 
-const candidateNames := {"大スライム": ["プルン", "モチ", "ポテ", "ぷにお", "ゼリィ", "タプン", "ムニ"], "ゴブリン": ["ギル", "ゴブ太", "ラッカ", "チビ", "ズック", "ノコ", "ピコ"], "鬼族": ["ガラン", "ゴウキ", "アカネ", "テツ", "オボロ", "ライ", "ザンバ"], "死霊族": ["ネロ", "シェイド", "モルテ", "カゲ", "リッチ", "ユーレ", "ボーン"], "竜族": ["ヴァルグ", "イグニ", "ドラコ", "ザフィル", "ルビア", "ゴルド", "シグル"]}
+const candidateNames := {"大スライム": ["プルン", "モチ", "ポテ", "ぷにお", "ゼリィ", "タプン", "ムニ"], "ゴブリン": ["ギル", "ゴブ太", "ラッカ", "チビ", "ズック", "ノコ", "ピコ"], "鬼族": ["ガラン", "ゴウキ", "アカネ", "テツ", "オボロ", "ライ", "ザンバ"], "死霊族": ["ネロ", "シェイド", "モルテ", "カゲ", "リッチ", "ユーレ", "ボーン"], "竜族": ["ヴァルグ", "イグニ", "ドラコ", "ザフィル", "ルビア", "ゴルド", "シグル"],
+	"インプ": ["ピック", "チッチ", "ポコ", "イタズ", "キキ", "モモ", "ププ"], "ハーピー": ["ピイ", "フェザ", "ソラ", "ハネコ", "ツバサ", "ピルル", "カゼミ"],
+	"ドワーフ": ["ガンツ", "ボルド", "ドルフ", "ハンマ", "グリム", "テツオ", "ブロン"], "ウェアウルフ": ["ガロ", "ウルフ", "キバ", "ルガ", "フェン", "ハウル", "ロボ"],
+	"ダークエルフ": ["シルヴァ", "ノワ", "リーフ", "エルザ", "カゲハ", "ミスティ", "ユエ"], "ミノタウロス": ["ブル", "モーガン", "ツノダ", "タウロ", "ゴズ", "バッファ", "ドン"],
+	"魔女": ["ベラ", "マギー", "ヘクセ", "ルーナ", "グリマ", "オババ", "ミント"], "セイレーン": ["ローレ", "マリン", "シエラ", "ウタ", "パール", "ナミ", "コーラ"],
+	"ヴァンパイア": ["カーミラ", "ヴラド", "ノクタ", "ブラッド", "ルージュ", "クロム", "アゼル"], "サキュバス": ["リリム", "ミルル", "ラブラ", "ユメ", "ナイト", "ローズ", "キャンディ"],
+	"亡霊騎士": ["バルド", "ナイトレス", "アーマ", "ゴスト", "シルバ", "ランス", "ヘルム"], "リッチ": ["ノクス", "モルド", "アーク", "ネクロ", "ソウル", "ゼノ", "エルダ"]}
 
 static func candidatePool(s: Dictionary) -> Array:
 	var power := _lord_power(s)

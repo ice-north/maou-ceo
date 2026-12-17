@@ -397,6 +397,11 @@ func _init() -> void:
 			check(kshop.keeperId == hired.id and Core.assignment(G.state, hired.id).role == "keeper", "宝箱補充係に任命できる")
 			# 履歴書：採用の候補（えらんだ人）と、社員リストの各社員
 			check(find_any(av, "志望の動機・本人希望記入欄"), "採用・任命に、えらんだ候補の履歴書が出る")
+			var no_photo: Array = []
+			for c in Core.candidates:
+				if preload("res://scripts/ui/resume.gd").photo_tex(c.race) == null:
+					no_photo.append(c.race)
+			check(no_photo.is_empty(), "どの種族にも履歴書の写真がある（ない：%s）" % ",".join(no_photo))
 			av.tab = "list"
 			av.rebuild()
 			await process_frame
