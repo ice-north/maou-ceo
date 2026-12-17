@@ -87,6 +87,13 @@ func _layout() -> void:
 			_chars.append(it)
 			x += it.w
 
+# いまの文が何行になるか（台本のせりふが枠におさまるかを story_test がたしかめる）
+func line_count() -> int:
+	if _chars.is_empty():
+		return 0
+	var line_h := font_size * 1.85
+	return int(roundf((_chars[_chars.size() - 1].pos.y - _chars[0].pos.y) / line_h)) + 1
+
 func _draw() -> void:
 	var font: Font = UI.theme().default_font
 	var ruby_size := int(font_size * 0.5)

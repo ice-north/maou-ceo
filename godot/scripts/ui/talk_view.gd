@@ -91,12 +91,13 @@ func portrait_path(who: String, face: String) -> String:
 	return ""
 
 # 9スライスの枠（art/frame_talk.png：424px の絵のふちから96px を、画面では48px で。まわり6px は外にはみ出す）
-static func frame(parent: Control, r: Rect2) -> void:
-	# 枠の中は暗くして、うしろの地図や文字がすけないように
+# 絵の中は半分すけている。back は下にしく暗さ：地図の下の案内は 1（うしろの地図や文字がすけないように）、
+# 全画面の場面は うすく（ユーザー指示：会話の枠を半透明に）
+static func frame(parent: Control, r: Rect2, back_alpha := 1.0) -> void:
 	var back := Panel.new()
 	back.position = r.position + Vector2(4, 4)
 	back.size = r.size - Vector2(8, 8)
-	back.add_theme_stylebox_override("panel", UI.box(Color(0.06, 0.035, 0.1, 0.94), Color(0, 0, 0, 0), 0, 6))
+	back.add_theme_stylebox_override("panel", UI.box(Color(0.06, 0.035, 0.1, back_alpha), Color(0, 0, 0, 0), 0, 6))
 	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(back)
 	var tex := UI.tex("frame_talk")
@@ -180,11 +181,11 @@ func _build_scene() -> void:
 	_box.mouse_filter = Control.MOUSE_FILTER_STOP
 	_box.gui_input.connect(_on_box_input)
 	add_child(_box)
-	frame(_box, Rect2(Vector2.ZERO, _box.size))
+	frame(_box, Rect2(Vector2.ZERO, _box.size), 0.1)
 	_name_tag = _name_label(_box, Vector2(44, -17))
 	_text = TextView.new()
 	_text.position = Vector2(38, 22)
-	_text.size = Vector2(884, 140)
+	_text.size = Vector2(884, 140)  # 3行まで（台本のせりふは3行におさめる。story_test が確かめる）
 	_text.font_size = 25
 	_box.add_child(_text)
 	_count = UI.label(_box, "", Vector2(40, 170), 14, UI.MUTED)

@@ -5,8 +5,10 @@ extends SceneTree
 #   ・台本と下書きに同じ名前の場面がない
 #   ・台本エディター（tools/scenario-editor/used-scenes.js）の「ゲームで使用中」の場面の一覧が、story.gd と同じ
 #   ・まちがった台本を読ませると、まちがいの文が出る
+#   ・ゲームが使うせりふが、会話の枠に3行までで おさまる（全画面の場面も、地図の下の案内も）
 # 使い方：godot --headless --path godot --script res://tests/story_test.gd
 const Story = preload("res://scripts/story/story.gd")
+const TextView = preload("res://scripts/ui/story_text_view.gd")
 
 var ok := 0
 var bad := 0
@@ -56,5 +58,22 @@ func _init() -> void:
 	Story.parseStory("せりふ：前\n＃1x\n＃ok　見出し\n背景：海\nだれか：こんにちは\nこれは形がちがう\n", errors)
 	check("まちがった台本はまちがいの文が出る", errors.size() >= 4, str(errors))
 
+	# せりふが3行まで（talk_view.gd の文字の欄と同じ幅・字の大きさで並べてみる）
+	var tv := TextView.new()
+	var long: Array = []
+	var scenes: Array = [["prologue", true]]
+	for t in Story.talks():
+		scenes.append([t.id, t.scene])
+	for pair in scenes:
+		var full: bool = pair[1]
+		tv.size = Vector2(884, 140) if full else Vector2(608, 108)
+		tv.font_size = 25 if full else 19
+		var lines: Array = Story.storyLines(pair[0])
+		for i in lines.size():
+			tv.text = str(lines[i].text)
+			if tv.line_count() > 3:
+				long.append("%s の %d 行目（%d行）" % [pair[0], i + 1, tv.line_count()])
+	tv.free()
+	check("せりふが会話の枠に3行までで おさまる", long.is_empty(), str(long))
 	print("台本のたしかめ：%d 通った、%d だめ（場面 %d・ゲームが使う場面 %d）" % [ok, bad, Story.STORY.size(), used.size()])
 	quit(1 if bad > 0 else 0)
