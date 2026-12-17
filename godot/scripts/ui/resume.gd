@@ -14,6 +14,7 @@ const PAPER := Color("#ece2c8")
 const INK := Color("#2a1d14")
 const SUB := Color("#6b5440")
 const RULE := Color("#8a7254")
+const PHOTO_W := 118.0  # 写真の欄の幅（高さは左の表に合わせる。およそ縦横3:4）
 
 # 種族ごとの 学歴（出身の学校）と 前の仕事
 const SCHOOLS := {
@@ -130,20 +131,20 @@ static func build(parent: Control, p: Dictionary, candidate: bool, width := 620.
 	var body := _vbox(paper, 10)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var key: String = "%s|%s" % [p.name, p.race]
-	# ----- 上：題・氏名・種族（左）と写真（右）
-	var top := _hbox(body, 14)
-	var left := _vbox(top, 0)
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var head := _hbox(left, 0)
+	# ----- 上：題と日付（1行）、その下に 氏名・種族の表（左）と写真（右）を1つの表としてならべる。
+	# 写真の欄は表と同じ高さ・同じ罫線なので、上下のふちがそろう
+	var head := _hbox(body, 0)
 	var t := _label(head, "履　歴　書", 28)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_label(head, "魔界暦 %sか月目 現在" % Core.js_str(s.turn), 13, SUB)
-	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 8)
-	left.add_child(gap)
+	var top := _hbox(body, 0)
+	var left := _vbox(top, 0)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var furi := _cell(left)
 	_label(furi, "ふりがな　%s" % kana(str(p.name)), 13, SUB)
 	var nm := _cell(left, 0, 0, false)
+	nm.get_parent().custom_minimum_size.y = 70  # 表の高さを 写真の欄がおよそ縦横3:4 になるくらいに
+	nm.alignment = BoxContainer.ALIGNMENT_CENTER
 	var nr := _hbox(nm, 14)
 	_label(nr, "氏名", 13, SUB)
 	_label(nr, str(p.name), 28)
@@ -157,11 +158,17 @@ static func build(parent: Control, p: Dictionary, candidate: bool, width := 620.
 	var c3 := _cell(info, 0, 0, false)
 	_label(c3, "月給" if not candidate else "採用費／月給", 13, SUB)
 	_label(c3, ("%s魔貨" % Core.js_str(p.wage)) if not candidate else ("%s／%s魔貨" % [Core.js_str(p.cost), Core.js_str(p.wage)]), 16)
-	# 写真（縦横3:4、大きさ固定）
+	# 写真の欄（左の表と同じ高さ。左の罫線は表の右の罫線と重ねる）
 	var frame := Panel.new()
-	frame.custom_minimum_size = Vector2(120, 160)
-	frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	frame.add_theme_stylebox_override("panel", UI.box(Color("#d8ccb0"), RULE, 1, 0))
+	frame.custom_minimum_size = Vector2(PHOTO_W, 0)
+	frame.size_flags_vertical = Control.SIZE_FILL
+	var fsb := StyleBoxFlat.new()
+	fsb.bg_color = Color("#d8ccb0")
+	fsb.border_color = RULE
+	fsb.border_width_top = 1
+	fsb.border_width_bottom = 1
+	fsb.border_width_right = 1
+	frame.add_theme_stylebox_override("panel", fsb)
 	top.add_child(frame)
 	var tex := photo_tex(str(p.race))
 	if tex != null:
@@ -169,14 +176,17 @@ static func build(parent: Control, p: Dictionary, candidate: bool, width := 620.
 		r.texture = tex
 		r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		r.position = Vector2(5, 5)
-		r.size = Vector2(110, 150)
+		r.set_anchors_preset(Control.PRESET_FULL_RECT)
+		r.offset_left = 5
+		r.offset_top = 5
+		r.offset_right = -5
+		r.offset_bottom = -5
 		frame.add_child(r)
 	else:
 		var l := _label(frame, "写真", 18, SUB)
-		l.position = Vector2(0, 66)
-		l.size = Vector2(120, 30)
+		l.set_anchors_preset(Control.PRESET_FULL_RECT)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	# ----- 学歴・職歴
 	var hist := _vbox(body, 0)
 	var hh := _cell(hist)
