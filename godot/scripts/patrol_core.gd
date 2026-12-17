@@ -16,7 +16,7 @@ const M_REST := 0.35
 const ROAM_RANGE := 6
 const GUARD_RANGE := 3
 const BOSS_BEAT := 0.6
-const EVENTS := ["win", "fall", "trap", "loot", "empty", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot", "call", "hunt", "hide", "chase", "dark"]
+const EVENTS := ["win", "fall", "trap", "loot", "empty", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot", "call", "hunt", "hide", "chase", "dark", "pray", "pick"]
 
 static func _round(x: float) -> int:
 	return int(floor(x + 0.5))
@@ -228,7 +228,7 @@ static func plan(input: Dictionary) -> Dictionary:
 				var lv: Dictionary = visits[visits.size() - 1]
 				visits.append({"cell": int(cell), "room": room.call(cell), "arrive": t, "leave": t + LOOK, "event": "look", "hpBefore": lv.hpAfter, "hpAfter": lv.hpAfter, "stress": lv.stress})
 				t += LOOK
-		adventurers.append({"id": "a%d" % i, "type": w.type, "level": w.level, "fate": "defeated" if w.outcome == "defeated" else "escaped", "reason": w.outcome, "loot": w.loot, "visits": visits, "deathVisit": deathVisit, "end": t})
+		adventurers.append({"id": "a%d" % i, "type": w.type, "job": w.get("job", "normal"), "level": w.level, "fate": "defeated" if w.outcome == "defeated" else "escaped", "reason": w.outcome, "loot": w.loot, "visits": visits, "deathVisit": deathVisit, "end": t})
 	# 魔物との戦い：その部屋の魔物を相手にする。月にやられた魔物の割合ぶん、冒険者が勝った戦いで魔物がたおれる
 	var encounters: Array = []
 	for a in adventurers:

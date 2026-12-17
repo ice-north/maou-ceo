@@ -817,7 +817,8 @@ static func dungeonPowers(d: Dictionary, level) -> Dictionary:
 static func simInput(d: Dictionary, visitors, level, seed) -> Dictionary:
 	var area := Core.roomArea(d)
 	var p := dungeonPowers(d, level)
-	return {"rooms": Core.roomsOf(d), "cols": area.cols, "rows": area.rows, "comfort": Core.roomComfort(d), "visitors": visitors, "level": level, "monsterPower": p.monster, "bossPower": p.boss, "chest": d.chest, "items": Core.chestItemsFor(d.chest), "forge": state.forge, "trapRate": {"trap": Core.trapChance(d, "trap"), "pit": Core.trapChance(d, "pit")}, "seed": seed, "dark": Core.darkDungeon(state, d), "mix": Core.monthTheme(state).get("mix")}
+	return {"rooms": Core.roomsOf(d), "cols": area.cols, "rows": area.rows, "comfort": Core.roomComfort(d), "visitors": visitors, "level": level, "monsterPower": p.monster, "bossPower": p.boss, "chest": d.chest, "items": Core.chestItemsFor(d.chest), "forge": state.forge, "trapRate": {"trap": Core.trapChance(d, "trap"), "pit": Core.trapChance(d, "pit")}, "seed": seed, "dark": Core.darkDungeon(state, d), "mix": Core.monthTheme(state).get("mix"),
+		"undead": float(p.effects.undead) * float(p.effects.power) / maxf(0.001, p.monster), "ghost": float(p.effects.ghost) * float(p.effects.power) / maxf(0.001, p.monster)}
 
 const FORECAST_VISITORS := 40
 # 予想は重い（冒険者を何十人も歩かせる）ので、同じ状態なら前の答えを使う。
@@ -1123,7 +1124,7 @@ static func snsReport() -> Array:
 		var n = Core.namedInfo(plan.id)
 		var d = dungeonById(plan.dungeonId)
 		if n != null and d != null:
-			out.append("ネームド冒険者の%s（Lv%d・%s）が、今月 %sに来るようです。倒せば%sの魂。でも口コミが落ちます。満足させて帰せば、魔導掲示板で宣伝してくれます。" % [n.name, n.level, Sim.TYPES[n.type].name, d.name, Core.soulType(n.soul).quality])
+			out.append("ネームド冒険者の%s（Lv%d・%s）が、今月 %sに来るようです。倒せば%sの魂。でも口コミが落ちます。満足させて帰せば、魔導掲示板で宣伝してくれます。" % [n.name, n.level, "%s・%s" % [Sim.JOBS[n.job].short, Sim.TYPES[n.type].name], d.name, Core.soulType(n.soul).quality])
 	if k.intel:
 		var nx: Dictionary = k.next
 		out.append("調査部の見通し：来月は %s。" % ("大きなはやりはなさそう" if nx.is_empty() else "%sが「%s」" % [trendName(nx), nx.name]))
@@ -1832,6 +1833,7 @@ static func resolveNamed() -> void:
 		var input := simInput(d, 1, n.level, "named|%s|%s" % [n.id, js_str(state.turn)])
 		input.mix = {"treasure": 0.0, "fighter": 0.0, "explorer": 0.0}
 		input.mix[n.type] = 1.0
+		input.job = n.job
 		var sim := Sim.run(input)
 		for k in ["defeated", "satisfied", "pinch", "stressed", "bored"]:
 			if int(sim.counts.get(k, 0)) > 0:

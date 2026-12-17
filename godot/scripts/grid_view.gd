@@ -594,13 +594,13 @@ func _draw_trial() -> void:
 		var emote := ""
 		if not pos.moving and ev in ["trap", "pit", "locked", "secret", "dark"]: emote = "surprise"
 		elif not pos.moving and ev == "win" and Core.truthy(v.get("surprise")): emote = "surprise"
-		elif not pos.moving and ev in ["heal", "rest"]: emote = "heart"
+		elif not pos.moving and ev in ["heal", "rest", "pray"]: emote = "heart"
 		elif not pos.moving and ev == "loot": emote = "note"
 		elif float(v.get("stress", 0)) >= 0.8: emote = "angry"
 		elif home and a.get("reason") == "satisfied": emote = "note"
 		elif home and a.get("reason") == "bored": emote = "dots"
 		var hop := absf(sin(time * 10 + i)) * px if pos.moving else 0.0
-		var art: String = PS.ADVENTURER.get(a.type, "adv_explorer")
+		var art: String = PS.ADVENTURER.get(a.get("job", "normal"), "adv_explorer")
 		units.append([y, func():
 			_shadow(x, y, size)
 			_ps(art, dir, fr, x, y - hop, size, 1.0, FM.modulate(ap) if not ap.is_empty() else Color(1, 1, 1))

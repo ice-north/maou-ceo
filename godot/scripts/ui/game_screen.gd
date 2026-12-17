@@ -992,7 +992,7 @@ func _named_note(box: Control, d: Dictionary) -> void:
 	if n == null:
 		return
 	var m := Core.namedMet(G.state, n.id)
-	_text(box, "[color=#f3dca0][b]今月、ネームド冒険者の%sが来る！[/b][/color]　Lv%d・%s・%sが好き（なかよし度：%s）\n%s\n[color=#b9aacd]倒す → %sの魂が1つ。でも「こわい店」の★1が%d件・認知度%s、もう来ない。\n満足して帰す → 魔導掲示板で宣伝（★5の口コミと認知度が上がる）。ものたりない・つかれた → 少しわるい口コミ。[/color]" % [n.name, n.level, Sim.TYPES[n.type].name, "%sのダンジョン" % Core.dungeonKinds[n.kind].name, Core.NAMED_FRIEND[m.friend], n.personality, Core.soulType(n.soul).quality, int(Core.NAMED_LOSS.reviews), Core.js_str(Core.NAMED_LOSS.awareness)], 14)
+	_text(box, "[color=#f3dca0][b]今月、ネームド冒険者の%sが来る！[/b][/color]　Lv%d・%s・%sが好き（なかよし度：%s）\n%s\n[color=#b9aacd]倒す → %sの魂が1つ。でも「こわい店」の★1が%d件・認知度%s、もう来ない。\n満足して帰す → 魔導掲示板で宣伝（★5の口コミと認知度が上がる）。ものたりない・つかれた → 少しわるい口コミ。[/color]" % [n.name, n.level, "%s・%s" % [Sim.JOBS[n.job].short, Sim.TYPES[n.type].name], "%sのダンジョン" % Core.dungeonKinds[n.kind].name, Core.NAMED_FRIEND[m.friend], n.personality, Core.soulType(n.soul).quality, int(Core.NAMED_LOSS.reviews), Core.js_str(Core.NAMED_LOSS.awareness)], 14)
 
 # はやり（魔導掲示板）がこの店に効いているとき。知らないはやり（兆しで宣伝部がいない）は出さない
 func _trend_note(box: Control, d: Dictionary) -> void:
@@ -1125,7 +1125,7 @@ func _named_list(box: VBoxContainer) -> void:
 			continue
 		var m: Dictionary = met[n.id]
 		var rel := "[color=#ef7a6a]もう来ない（倒した）[/color]" if m.gone else "なかよし度：[b]%s[/b]（来た回数 %d）" % [Core.NAMED_FRIEND[m.friend], m.visits]
-		_text(box, "[color=#f3dca0][b]%s[/b][/color]　Lv%d・%s・%sのダンジョンが好き　%s\n[color=#b9aacd]%s[/color]" % [n.name, n.level, Sim.TYPES[n.type].name, Core.dungeonKinds[n.kind].name, rel, n.personality], 14)
+		_text(box, "[color=#f3dca0][b]%s[/b][/color]　Lv%d・%s・%sのダンジョンが好き　%s\n[color=#b9aacd]%s[/color]" % [n.name, n.level, "%s・%s" % [Sim.JOBS[n.job].short, Sim.TYPES[n.type].name], Core.dungeonKinds[n.kind].name, rel, n.personality], 14)
 
 func _resources(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state

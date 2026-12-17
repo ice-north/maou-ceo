@@ -88,6 +88,7 @@ func _init() -> void:
 	copycat_checks()
 	race_checks()
 	city_name_checks()
+	job_checks()
 	print("シミュレーションのたしかめ：%d 通った、%d だめ" % [ok, bad])
 	quit(1 if bad > 0 else 0)
 
@@ -333,6 +334,78 @@ func copycat_checks() -> void:
 	check(not Core.validCopycats(s), "買っていないのに買った月があるのはだめ")
 
 # 種族：採用候補の表の種族は、能力値・名前・製作・部の働きがそろい、効き目は上限と下限の中
+# 冒険者の職業（ノーマル・戦士・魔法使い・僧侶・シーフ）：Lvで職業がつき、職業ごとに働きがちがう
+func job_count(sim: Dictionary, ev: String) -> int:
+	var n := 0
+	for a in sim.adventurers:
+		for st in a.steps:
+			if st.event == ev:
+				n += 1
+	return n
+
+func job_checks() -> void:
+	var g := Core.simpleRooms()
+	for x in [2, 3, 4]:
+		g[9 * Core.GRID_W + x] = "trap"
+	var d := {"kind": "tower", "size": 1, "rooms": g, "entranceWide": true}
+	var chest := {"coins": 20, "mimic": 10}
+	var base := {"rooms": g, "cols": 20, "rows": 20, "comfort": Core.roomComfort(d), "visitors": 120, "level": 1, "monsterPower": 30, "bossPower": 50, "chest": chest, "items": Core.chestItemsFor(chest), "forge": {}, "seed": "jobs", "dark": false, "mix": null}
+	var lv1 := Sim.run(base.duplicate(true))
+	check(lv1.adventurers.all(func(a): return a.level > 1 or a.job == "normal") and lv1.adventurers.any(func(a): return a.level == 1), "Lv1の冒険者は みんなノーマル冒険者")
+	var hi := base.duplicate(true)
+	hi.level = 6
+	var r6 := Sim.run(hi)
+	var jobs := {}
+	var sum := 0
+	for j in Sim.JOB_IDS:
+		for k in Sim.OUTCOMES:
+			sum += int(r6.byJob[j][k])
+	for a in r6.adventurers:
+		jobs[a.job] = true
+	check(jobs.size() == Sim.JOB_IDS.size() and sum == int(r6.visitors), "Lv6になると 5つの職業がそろって来る（%s）" % str(jobs.keys()))
+	var walk := Sim.sample(r6)
+	check(walk.all(func(a): return Sim.JOB_IDS.has(a.job)) and Sim.valid_walk(walk), "残す足取りに職業が入り、検証を通る")
+	var bad_walk: Array = walk.duplicate(true)
+	bad_walk[0].job = "ninja"
+	check(not Sim.valid_walk(bad_walk), "知らない職業の足取りは不正")
+	var forced := func(job: String, extra := {}) -> Dictionary:
+		var inp: Dictionary = hi.duplicate(true)
+		inp.job = job
+		inp.merge(extra, true)
+		return Sim.run(inp)
+	var normal: Dictionary = forced.call("normal")
+	var thief: Dictionary = forced.call("thief")
+	check(job_count(thief, "spot:trap") > job_count(normal, "spot:trap") * 1.5, "シーフはワナをよく見ぬく（%d → %d）" % [job_count(normal, "spot:trap"), job_count(thief, "spot:trap")])
+	check(job_count(thief, "spot:mimic") > job_count(normal, "spot:mimic"), "シーフはミミックをよく見ぬく")
+	var warrior: Dictionary = forced.call("warrior")
+	var mage: Dictionary = forced.call("mage")
+	check(int(warrior.counts.defeated) < int(normal.counts.defeated) and int(mage.counts.defeated) > int(warrior.counts.defeated), "戦士は倒れにくく、魔法使いは戦士より倒れやすい（戦士%d・ふつう%d・魔法使い%d）" % [warrior.counts.defeated, normal.counts.defeated, mage.counts.defeated])
+	var priest: Dictionary = forced.call("priest")
+	check(job_count(priest, "pray") > 0 and job_count(normal, "pray") == 0, "僧侶だけが ピンチでいのって回復する")
+	var undead_n: Dictionary = forced.call("normal", {"undead": 1.0})
+	var undead_p: Dictionary = forced.call("priest", {"undead": 1.0})
+	var priest_plain: Dictionary = forced.call("priest", {"undead": 0.0})
+	check(int(undead_p.counts.defeated) < int(priest_plain.counts.defeated), "僧侶はゾンビ・スケルトン・ゴーストに強い（%d → %d）" % [priest_plain.counts.defeated, undead_p.counts.defeated])
+	check(int(undead_n.counts.defeated) == int(normal.counts.defeated), "ノーマル冒険者には ゾンビなどの割合は関係ない")
+	# 鍵の扉：鍵がないと ふつうの人は通れないが、シーフはあけて通る
+	var gd := Core.simpleRooms()
+	var door_at: int = -1
+	for i in gd.size():
+		if gd[i] == "path" and i % Core.GRID_W > 3:
+			door_at = i
+			break
+	gd[door_at] = "door"
+	var dinp: Dictionary = hi.duplicate(true)
+	dinp.rooms = gd
+	dinp.job = "thief"
+	check(job_count(Sim.run(dinp), "pick") > 0, "シーフは鍵なしで鍵の扉をあける")
+	dinp.job = "normal"
+	check(job_count(Sim.run(dinp), "pick") == 0, "ノーマル冒険者は鍵がないと扉をあけない")
+	var m := Core.monsterEffects({"garrison": {"zombie:lv1": 5, "slime:lv1": 5}}, 3, null, func(k): return 2.0)
+	check(m.undead > 0.4 and m.undead < 0.6 and m.ghost == 0.0, "魔物の力のうち、ゾンビなどの割合が出る")
+	for n in Core.NAMED:
+		check(Sim.JOBS.has(n.get("job", "")), "ネームド冒険者%sに職業がある" % n.name)
+
 # 街の名前：候補が足りていて重ならず、種で ちがう名前になる（ユーザー指示：種類をふやす）
 func city_name_checks() -> void:
 	var G = load("res://scripts/core/game_core.gd")

@@ -69,6 +69,32 @@ const TYPES := {
 	"explorer": {"name": "探検ずき", "share": 0.35, "lure": 0.3, "seekLair": 0.0, "newJoy": 1.8, "winJoy": 0.8, "lootJoy": 1.0, "brave": 0.08, "deadEnd": 2.5, "find": 0.45, "spotTrap": 0.4, "spotMimic": 0.1},
 }
 const TYPE_IDS := ["treasure", "fighter", "explorer"]
+
+# 冒険者の職業（ユーザーの案。好み＝なぜ来るか とは別の「何ができるか」）。数は仮。
+#   hp・atk：体力と強さの倍率（atk は戦いのダメージを へらす＝pressure に掛ける）
+#   spot：ワナ・落とし穴を見ぬく力に足す　mimic：ミミックを見ぬく力に足す　find：隠し扉を見つける力に足す
+#   darkView：暗い所でも見通せるマス（VIEW_DARK のかわり）　undead・ghost：ゾンビ・スケルトン・ゴースト／ゴーストの力を へらす割合
+#   pray：ピンチのとき1回だけ体力を もどす割合　calm：ストレスで帰るまでの がまんに足す
+#   lockpick：鍵がなくても鍵の扉を あけられる　escape：宝を持って帰るとき、見張りに追いかけられる確率の倍率
+#   spotTrap が下がる戦士は、見ぬく力に掛ける（trapMul）
+const JOBS := {
+	"normal": {"name": "ノーマル冒険者", "short": "冒険者", "hp": 1.0, "atk": 1.0, "spot": 0.0, "trapMul": 1.0, "mimic": 0.0, "find": 0.0, "darkView": VIEW_DARK, "undead": 0.0, "ghost": 0.0, "pray": 0.0, "calm": 0, "lockpick": false, "escape": 1.0},
+	"warrior": {"name": "戦士", "short": "戦士", "hp": 1.3, "atk": 1.25, "spot": 0.0, "trapMul": 0.5, "mimic": 0.0, "find": 0.0, "darkView": VIEW_DARK, "undead": 0.0, "ghost": 0.0, "pray": 0.0, "calm": 0, "lockpick": false, "escape": 1.0},
+	"mage": {"name": "魔法使い", "short": "魔法使い", "hp": 0.75, "atk": 1.35, "spot": 0.0, "trapMul": 1.0, "mimic": 0.0, "find": 0.1, "darkView": 5, "undead": 0.0, "ghost": 0.4, "pray": 0.0, "calm": 0, "lockpick": false, "escape": 1.0},
+	"priest": {"name": "僧侶", "short": "僧侶", "hp": 1.0, "atk": 0.9, "spot": 0.0, "trapMul": 1.0, "mimic": 0.0, "find": 0.0, "darkView": VIEW_DARK, "undead": 0.35, "ghost": 0.0, "pray": 0.4, "calm": 5, "lockpick": false, "escape": 1.0},
+	"thief": {"name": "シーフ", "short": "シーフ", "hp": 0.9, "atk": 0.95, "spot": 0.35, "trapMul": 1.0, "mimic": 0.4, "find": 0.4, "darkView": VIEW_DARK, "undead": 0.0, "ghost": 0.0, "pray": 0.0, "calm": 0, "lockpick": true, "escape": 0.4},
+}
+const JOB_IDS := ["normal", "warrior", "mage", "priest", "thief"]
+# Lvが上がるほど職業がつく（Lv1はみんなノーマル。Lv2で22.5%・Lv3で45%…最大85%）
+const JOB_PER_LEVEL := 0.225
+const JOB_MAX := 0.85
+# 職業がつくとき、好みごとの なりやすさ（戦士・魔法使い・僧侶・シーフ）
+const JOB_WEIGHTS := {
+	"treasure": {"warrior": 1.0, "mage": 1.0, "priest": 1.0, "thief": 3.0},
+	"fighter": {"warrior": 3.0, "mage": 2.0, "priest": 1.0, "thief": 1.0},
+	"explorer": {"warrior": 1.0, "mage": 2.0, "priest": 2.0, "thief": 1.5},
+}
+
 const OUTCOMES := ["satisfied", "pinch", "stressed", "bored", "defeated"]
 const LABELS := {"satisfied": "満足して帰った", "pinch": "ピンチで逃げ帰った", "stressed": "ストレスで帰った", "bored": "ものたりなくて帰った", "defeated": "倒れた（魂になった）"}
 const NO_FIGHT := ["boss", "treasure", "trap", "pit", "key", "door", "bench", "decor", "sign", "stairs"]
@@ -307,6 +333,9 @@ class Walker:
 	var rng: Rng
 	var shared: Dictionary
 	var like: Dictionary
+	var job: Dictionary = JOBS.normal
+	var job_seed := 0
+	var prayed := false
 	var forge := {"trap": 0.0, "pit": 0.0, "secret": 0.0}
 	var trap_rate := {"trap": 1.0, "pit": 1.0}  # 見ぬかれなかったワナ・落とし穴がうごく確率（1＝毎回。1のときは乱数を使わない）
 	var easy: Array
@@ -315,6 +344,7 @@ class Walker:
 	var cell := -1
 	var hp := 0.0
 	var hp_max := 0
+	var hit_base := 0.0  # ダメージの もとになる体力（職業の体力の倍率を掛ける前。体力の多い職業ほど ダメージが相対的に小さい）
 	var stress := 0.0
 	var joy := 0.0
 	var pressure := 0
@@ -330,6 +360,22 @@ class Walker:
 	func r() -> float:
 		return rng.next()
 
+	# 職業をきめる。冒険者ごとの別の乱数（種と番号から）を使うので、ふだんの歩き方の乱数はずれない
+	static func pick_job(type: String, level: int, seed: int, id: int) -> String:
+		var jr := Rng.new(seed ^ Rng.imul(id + 1, 0x9E3779B1))
+		if jr.next() >= minf(JOB_MAX, (level - 1) * JOB_PER_LEVEL):
+			return "normal"
+		var w: Dictionary = JOB_WEIGHTS.get(type, JOB_WEIGHTS.explorer)
+		var total := 0.0
+		for k in w:
+			total += float(w[k])
+		var x := jr.next() * total
+		for k in ["warrior", "mage", "priest", "thief"]:
+			x -= float(w[k])
+			if x < 0:
+				return k
+		return "thief"
+
 	static func js_round(x: float) -> float:
 		return floor(x + 0.5)
 
@@ -342,7 +388,7 @@ class Walker:
 		return bool(easy[i]) if easy.size() > i and easy[i] != null else false
 
 	func blocked(i: int) -> bool:
-		return (map.g[i] == "secret" and not found.has(i)) or (map.g[i] == "door" and not has_key)
+		return (map.g[i] == "secret" and not found.has(i)) or (map.g[i] == "door" and not has_key and not job.lockpick)
 
 	var boss_alive := false
 
@@ -356,7 +402,7 @@ class Walker:
 	func look() -> void:
 		var x0 := cell % W
 		var y0 := cell / W
-		var range_ := 1 if input.dark else (VIEW_DARK if lit[cell] == false else VIEW)
+		var range_ := 1 if input.dark else (int(job.darkView) if lit[cell] == false else VIEW)
 		for dir in [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]:
 			var dx: int = dir[0]
 			var dy: int = dir[1]
@@ -379,7 +425,7 @@ class Walker:
 					known_chests[i] = true
 				elif map.g[i] == "lair" or map.g[i] == "guard":
 					known_posts[i] = true
-				if map.g[i] == "door" and not has_key:
+				if map.g[i] == "door" and not has_key and not job.lockpick:
 					break
 
 	func seek(set: Dictionary) -> Variant:
@@ -392,7 +438,11 @@ class Walker:
 	func post_power(c: int) -> float:
 		if not posts:
 			return 0.0
-		return float(input.monsterPower) / posts * maxf(TIRE_MIN, 1 - TIRE * shared.tired.get(c, 0)) * (1 + minf(ALLY_MAX, ALLY_BOOST * map.allies.get(c, 0)))
+		return float(input.monsterPower) / posts * maxf(TIRE_MIN, 1 - TIRE * shared.tired.get(c, 0)) * (1 + minf(ALLY_MAX, ALLY_BOOST * map.allies.get(c, 0))) * job_ward()
+
+	# 僧侶はゾンビ・スケルトン・ゴーストに、魔法使いはゴーストに強い（魔物の力のうち、その魔物の分を へらす）
+	func job_ward() -> float:
+		return 1 - float(job.undead) * float(input.get("undead", 0.0)) - float(job.ghost) * float(input.get("ghost", 0.0))
 
 	func post_fight(post: int, power: float, opponent: String) -> bool:
 		if power * (EASY_FIGHT if is_easy(cell) else 1.0) < pressure * HIDE_RATIO:
@@ -408,13 +458,13 @@ class Walker:
 	func fight(power: float, opponent: String) -> bool:
 		if is_easy(cell):
 			power *= EASY_FIGHT
-		var damage: float = js_round(hp_max * power / maxi(1, pressure) * DAMAGE * -log(1 - r() * 0.999) * 10) / 10
+		var damage: float = js_round(hit_base * power / maxi(1, pressure) * DAMAGE * -log(1 - r() * 0.999) * 10) / 10
 		if damage >= hp:
 			hp = 0
 			step("fall", {"opponent": opponent, "damage": damage})
 			return false
 		hp = js_round((hp - damage) * 10) / 10
-		joy += maxf(0.5, minf(JOY_WIN_MAX, damage / hp_max * 25)) * like.winJoy
+		joy += maxf(0.5, minf(JOY_WIN_MAX, damage / hit_base * 25)) * like.winJoy
 		shared.wins += 1
 		step("win", {"opponent": opponent, "damage": damage})
 		return true
@@ -438,9 +488,12 @@ class Walker:
 		var type := _pick_type()
 		like = TYPES[type]
 		var level := int(maxf(1, js_round(float(input.level) + int(r() * 3) - 1)))
-		hp_max = HP_BASE + level * HP_PER_LEVEL
+		var job_id: String = str(input.job) if JOBS.has(str(input.get("job", ""))) else pick_job(type, level, job_seed, id)
+		job = JOBS[job_id]
+		hit_base = HP_BASE + level * HP_PER_LEVEL
+		hp_max = int(js_round(hit_base * float(job.hp)))
 		# 初心者（Lv1〜3）は小さなダンジョンでも楽しめる
-		var stress_limit := STRESS_BASE + level
+		var stress_limit := STRESS_BASE + level + int(job.calm)
 		var goal := mini(JOY_BASE + int(js_round(level / 2.0)), 4 + 2 * level)
 		hp = hp_max
 		stress = float(comfort.entranceStress)
@@ -453,7 +506,7 @@ class Walker:
 		var fought := {}
 		steps = []
 		step("enter")
-		pressure = level * 10
+		pressure = int(js_round(level * 10 * float(job.atk)))
 		var dead_ends := {}
 		var plan: Array = []
 		var tried := {}
@@ -476,11 +529,11 @@ class Walker:
 			for i in map.nb[cell]:
 				if map.g[i] == "secret" and not found.has(i) and not tried.has(i):
 					tried[i] = true
-					if r() < like.find:
+					if r() < like.find + float(job.find):
 						found[i] = true
 						joy += SECRET_JOY * (1 + 0.6 * forge.secret)
 						step("secret")
-				if map.g[i] == "door" and not has_key and not saw_door:
+				if map.g[i] == "door" and not has_key and not job.lockpick and not saw_door:
 					saw_door = true
 					step("locked")
 			if has_key and saw_door and plan.is_empty():
@@ -574,18 +627,18 @@ class Walker:
 				step("key")
 			elif first and part == "door":
 				joy += DOOR_JOY
-				step("door")
+				step("door" if has_key else "pick")
 			elif first and part == "secret":
 				step("walk")
 			elif part == "pit" and not known_pits.has(cell):
 				known_pits[cell] = true
-				if r() < (like.spotTrap + (EASY_SPOT if is_easy(cell) else 0.0)) * (1 - 0.3 * forge.pit):
+				if r() < ((like.spotTrap + float(job.spot)) * float(job.trapMul) + (EASY_SPOT if is_easy(cell) else 0.0)) * (1 - 0.3 * forge.pit):
 					joy += SPOT_JOY
 					step("spot:pit")
 				elif trap_rate.pit < 1 and r() >= trap_rate.pit:
 					step("walk")  # うごかなかった
 				else:
-					var damage: float = js_round(hp_max * PIT_DAMAGE * (1 + 0.35 * forge.pit) * (0.5 + r()) * 10) / 10
+					var damage: float = js_round(hit_base * PIT_DAMAGE * (1 + 0.35 * forge.pit) * (0.5 + r()) * 10) / 10
 					if damage >= hp:
 						hp = 0
 						step("fall", {"opponent": "pit", "damage": damage})
@@ -611,11 +664,11 @@ class Walker:
 					outcome = "pinch"
 					break
 			elif first and not dark and monster_power > 0 and bool(blind[cell]) and r() < BLIND_CHANCE:
-				if not fight(monster_power / (posts * 2 if posts else 3) * SURPRISE, "surprise"):
+				if not fight(monster_power / (posts * 2 if posts else 3) * SURPRISE * job_ward(), "surprise"):
 					outcome = "defeated"
 					break
 			elif first and not posts and monster_power > 0 and (part == "path" or part == "torch") and r() < AMBUSH_CHANCE * (EASY_AMBUSH if is_easy(cell) else 1.0):
-				if not fight(monster_power / 3, "ambush"):
+				if not fight(monster_power / 3 * job_ward(), "ambush"):
 					outcome = "defeated"
 					break
 			elif first and part == "bench":
@@ -636,13 +689,13 @@ class Walker:
 				stress = maxf(0, stress - SPRING_REST)
 				joy += SPRING_JOY
 				step("heal")
-			elif first and part == "trap" and r() < (like.spotTrap + (EASY_SPOT if is_easy(cell) else 0.0)) * (1 - 0.3 * forge.trap):
+			elif first and part == "trap" and r() < ((like.spotTrap + float(job.spot)) * float(job.trapMul) + (EASY_SPOT if is_easy(cell) else 0.0)) * (1 - 0.3 * forge.trap):
 				joy += SPOT_JOY
 				step("spot:trap")
 			elif first and part == "trap" and trap_rate.trap < 1 and r() >= trap_rate.trap:
 				step("walk")  # うごかなかった
 			elif first and part == "trap":
-				var damage: float = js_round(hp_max * TRAP_DAMAGE * (1 + 0.35 * forge.trap) * (0.5 + r()) * 10) / 10
+				var damage: float = js_round(hit_base * TRAP_DAMAGE * (1 + 0.35 * forge.trap) * (0.5 + r()) * 10) / 10
 				if damage >= hp:
 					hp = 0
 					step("fall", {"opponent": "trap", "damage": damage})
@@ -670,7 +723,7 @@ class Walker:
 								id_ = k
 								break
 					var item: Dictionary = input.items[id_]
-					if item.get("mimic", false) and (dark or r() < like.spotMimic):
+					if item.get("mimic", false) and (dark or r() < like.spotMimic + float(job.mimic)):
 						joy += SPOT_JOY
 						step("spot:mimic")
 					elif item.get("mimic", false):
@@ -692,6 +745,11 @@ class Walker:
 				else:
 					stress += EMPTY_CHEST_STRESS
 					step("empty")
+			# 僧侶は ピンチのとき1回だけ いのって体力を もどす
+			if hp < hp_max * PINCH and float(job.pray) > 0 and not prayed:
+				prayed = true
+				hp = js_round(minf(hp_max, hp + hp_max * float(job.pray)) * 10) / 10
+				step("pray")
 			if hp < hp_max * PINCH:
 				outcome = "pinch"
 			elif stress >= stress_limit:
@@ -718,7 +776,7 @@ class Walker:
 					k += 1
 					continue
 				chased[post] = true
-				if r() >= CHASE_CHANCE:
+				if r() >= CHASE_CHANCE * float(job.escape):
 					k += 1
 					continue
 				for w in back.slice(0, k + 1):
@@ -736,7 +794,7 @@ class Walker:
 			shared.chest[carried] += 1
 			shared.chestLeft += 1
 			carried = ""
-		return {"id": "a%d" % id, "type": type, "level": level, "hpMax": hp_max, "stressLimit": stress_limit, "goal": goal, "steps": steps, "outcome": outcome, "loot": carried, "back": back}
+		return {"id": "a%d" % id, "type": type, "job": job_id, "level": level, "hpMax": hp_max, "stressLimit": stress_limit, "goal": goal, "steps": steps, "outcome": outcome, "loot": carried, "back": back}
 
 	func _pick_type() -> String:
 		var x := r()
@@ -747,11 +805,13 @@ class Walker:
 				return id
 		return TYPE_IDS[TYPE_IDS.size() - 1]
 
-# input: {rooms, cols, rows, comfort, visitors, level, monsterPower, bossPower, chest:{中身:数}, items, forge, trapRate:{trap,pit}（うごく確率）, seed, dark, mix}
+# input: {rooms, cols, rows, comfort, visitors, level, monsterPower, bossPower, chest:{中身:数}, items, forge, trapRate:{trap,pit}（うごく確率）, seed, dark, mix,
+#         undead・ghost（魔物の力のうち ゾンビ・スケルトン・ゴースト／ゴーストの割合。なければ0）, job（ネームド冒険者など職業をきめるとき）}
 static func run(input: Dictionary) -> Dictionary:
 	var map := Grid.new(input)
 	var seed_v = input.get("seed")
-	var rng := Rng.new(int(seed_v) if typeof(seed_v) in [TYPE_INT, TYPE_FLOAT] else hash_text(str(seed_v) if seed_v else "dungeon"))
+	var seed_i: int = int(seed_v) if typeof(seed_v) in [TYPE_INT, TYPE_FLOAT] else hash_text(str(seed_v) if seed_v else "dungeon")
+	var rng := Rng.new(seed_i)
 	var chest := {}
 	var chest_left := 0
 	var c_in = input.get("chest")
@@ -767,6 +827,7 @@ static func run(input: Dictionary) -> Dictionary:
 		w.map = map
 		w.input = input
 		w.rng = rng
+		w.job_seed = seed_i
 		w.shared = shared
 		adventurers.append(w.walk(i))
 	var counts := {}
@@ -793,7 +854,14 @@ static func run(input: Dictionary) -> Dictionary:
 			by_type[t][k] = 0
 	for a in adventurers:
 		by_type[a.type][a.outcome] += 1
-	return {"adventurers": adventurers, "counts": counts, "byType": by_type, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "links": map.links, "lairs": map.lairs, "guards": map.guards}
+	var by_job := {}
+	for j in JOB_IDS:
+		by_job[j] = {}
+		for k in OUTCOMES:
+			by_job[j][k] = 0
+	for a in adventurers:
+		by_job[a.job][a.outcome] += 1
+	return {"adventurers": adventurers, "counts": counts, "byType": by_type, "byJob": by_job, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "links": map.links, "lairs": map.lairs, "guards": map.guards}
 
 # 満足度（0〜100）：生きて帰った人の気分の平均から、倒しすぎをひく
 const MOOD := {"satisfied": 100, "pinch": 80, "bored": 40, "stressed": 0}
@@ -823,7 +891,7 @@ static func mood(counts: Dictionary) -> Dictionary:
 	return {"score": int(score), "label": label, "cause": cause if loss[cause] > 0 else null}
 
 # ===== 巡回観察・ためしに営業の下ごしらえ（JS の sample・flow・issues・validWalk） =====
-const EVENTS := ["enter", "walk", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot:pit", "spot:trap", "spot:mimic", "win:guard", "fall:guard", "win:surprise", "fall:surprise", "call", "hunt", "hide", "chase", "fall:pit", "win:lair", "win:boss", "win:ambush", "win:mimic", "fall:lair", "fall:boss", "fall:ambush", "fall:mimic", "fall:trap", "trap", "empty", "deadEnd", "dark"]
+const EVENTS := ["enter", "walk", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot:pit", "spot:trap", "spot:mimic", "win:guard", "fall:guard", "win:surprise", "fall:surprise", "call", "hunt", "hide", "chase", "fall:pit", "win:lair", "win:boss", "win:ambush", "win:mimic", "fall:lair", "fall:boss", "fall:ambush", "fall:mimic", "fall:trap", "trap", "empty", "deadEnd", "dark", "pray", "pick"]
 static var _loot_re: RegEx
 static func valid_event(e) -> bool:
 	if not (e is String):
@@ -892,7 +960,7 @@ static func sample(result: Dictionary, n := 8) -> Array:
 			if st.has("opponent") and st.opponent:
 				ev = "%s:%s" % [st.event, st.opponent]
 			steps.append([st.cell, ev, int(js_round(st.hp / a.hpMax * 100)), mini(200, int(js_round(st.stress / a.stressLimit * 100)))])
-		out.append({"type": a.type, "level": a.level, "outcome": a.outcome, "loot": a.loot, "steps": steps, "back": a.back})
+		out.append({"type": a.type, "job": a.job, "level": a.level, "outcome": a.outcome, "loot": a.loot, "steps": steps, "back": a.back})
 	return out
 
 static func valid_walk(list) -> bool:
@@ -902,7 +970,7 @@ static func valid_walk(list) -> bool:
 		return (typeof(v) == TYPE_INT or (typeof(v) == TYPE_FLOAT and v == floor(v))) and v >= 0 and v <= mx
 	var lre := RegEx.create_from_string("^([a-z][a-z0-9-]{0,39})?$")
 	for a in list:
-		if not (a is Dictionary) or not TYPE_IDS.has(a.get("type")) or not is_int.call(a.get("level"), 99) or a.level < 1 or not OUTCOMES.has(a.get("outcome")):
+		if not (a is Dictionary) or not TYPE_IDS.has(a.get("type")) or not JOB_IDS.has(a.get("job")) or not is_int.call(a.get("level"), 99) or a.level < 1 or not OUTCOMES.has(a.get("outcome")):
 			return false
 		if not (a.get("loot") is String) or lre.search(a.loot) == null:
 			return false

@@ -10,10 +10,11 @@ const OUT := "#1a1220"
 const EYE := "#1a1220"
 const WHITE := "#f8f8f0"
 
-const IDS := ["adv_warrior", "adv_treasure", "adv_explorer", "zombie", "skeleton", "boss_goblin", "boss_oni",
+const IDS := ["adv_warrior", "adv_treasure", "adv_explorer", "adv_mage", "adv_priest", "zombie", "skeleton", "boss_goblin", "boss_oni",
 	"slime", "bat", "snake", "rat", "spider", "ghost", "gargoyle", "boss_slime", "boss_undead", "boss_dragon"]
-const DIRECTIONAL := ["adv_warrior", "adv_treasure", "adv_explorer", "zombie", "skeleton", "boss_goblin", "boss_oni"]
-const ADVENTURER := {"treasure": "adv_treasure", "fighter": "adv_warrior", "explorer": "adv_explorer"}
+const DIRECTIONAL := ["adv_warrior", "adv_treasure", "adv_explorer", "adv_mage", "adv_priest", "zombie", "skeleton", "boss_goblin", "boss_oni"]
+# 冒険者の絵は職業で決める（ノーマル＝旅人・戦士・魔法使い・僧侶・シーフ＝バンダナと袋）
+const ADVENTURER := {"normal": "adv_explorer", "warrior": "adv_warrior", "mage": "adv_mage", "priest": "adv_priest", "thief": "adv_treasure"}
 const BOSS := {"大スライム": "boss_slime", "ゴブリン": "boss_goblin", "鬼族": "boss_oni", "死霊族": "boss_undead", "竜族": "boss_dragon",
 	# あとから足した種族は、にた形のドット絵を使う（専用の絵はまだない）
 	"インプ": "boss_goblin", "ハーピー": "boss_goblin", "ダークエルフ": "boss_goblin", "ドワーフ": "boss_oni", "ウェアウルフ": "boss_oni", "ミノタウロス": "boss_oni",
@@ -128,6 +129,8 @@ const ADV := {
 	"warrior": {"skin": "#f0b888", "hair": "#a8b0c0", "tunic": "#c03838", "belt": "#704020", "pants": "#604030", "boots": "#40281c", "collar": "#e0b030", "blush": "#e88878"},
 	"treasure": {"skin": "#f0b888", "hair": "#6a4020", "tunic": "#8a5a30", "collar": "#e8d8b0", "sleeve": "#e8d8b0", "pants": "#505878", "boots": "#40281c", "blush": "#e88878"},
 	"explorer": {"skin": "#f0b888", "hair": "#c08038", "tunic": "#3890a0", "belt": "#704020", "pants": "#b09860", "boots": "#503020", "blush": "#e88878"},
+	"mage": {"skin": "#f0b888", "hair": "#d8c8e8", "tunic": "#5a3a90", "collar": "#e0b030", "sleeve": "#5a3a90", "pants": "#4a2e78", "boots": "#2a1a40", "blush": "#e88878"},
+	"priest": {"skin": "#f0b888", "hair": "#d8a060", "tunic": "#e8e4dc", "collar": "#3868b8", "belt": "#3868b8", "sleeve": "#e8e4dc", "pants": "#d0ccc4", "boots": "#5a4838", "blush": "#e88878"},
 	"zombie": {"skin": "#88b070", "hair": "#3a3a30", "tunic": "#4a5a80", "pants": "#3a3850", "boots": "#2a2420", "eye": "#f04848"},
 	"skeleton": {"skin": "#e8e0c8", "hair": "#e8e0c8", "tunic": "#e8e0c8", "pants": "#e8e0c8", "boots": "#c8c0a8", "sleeve": "#e8e0c8", "noEyes": true},
 	"goblin": {"skin": "#70a040", "hair": "#70a040", "tunic": "#7a5030", "belt": "#503018", "pants": "#5a4028", "boots": "#3a2818", "eye": "#f8d848"},
@@ -146,6 +149,11 @@ static func _behind(id: String, b: PackedStringArray, dir: String, _f: int) -> v
 			if dir == "down":
 				rect(b, 7, 18, 3, 6, "#8a5a30"); rect(b, 22, 18, 3, 6, "#8a5a30")
 			if dir == "side": rect(b, 7, 17, 6, 8, "#8a5a30")
+		"mage":
+			if dir == "up": rect(b, 10, 18, 12, 9, "#4a2e78")
+		"priest":
+			if dir == "up":
+				rect(b, 10, 18, 12, 9, "#e8e4dc"); rect(b, 15, 19, 2, 6, "#3868b8"); rect(b, 13, 21, 6, 2, "#3868b8")
 
 static func _head(id: String, b: PackedStringArray, dir: String, _f: int) -> void:
 	match id:
@@ -163,6 +171,16 @@ static func _head(id: String, b: PackedStringArray, dir: String, _f: int) -> voi
 		"explorer":
 			oval(b, 16, 6, 12.5, 2.6, "#8a6030"); oval(b, 16, 4, 7, 3.5, "#8a6030"); rect(b, 9, 5, 15, 1, "#c04030")
 			if dir == "side": rect(b, 4, 6, 4, 1, "#8a6030")
+		"mage":
+			# とんがり帽子
+			oval(b, 16, 6, 12, 2.4, "#4a2e78")
+			if dir == "side": tri(b, 9, 5, 22, 5, 7, -3, "#5a3a90")
+			else: tri(b, 9, 5, 23, 5, 18, -4, "#5a3a90")
+			rect(b, 10, 4, 12, 1, "#e0b030")
+		"priest":
+			# 青いふちの白い帽子
+			rect(b, 9, 2, 14, 5, "#e8e4dc"); rect(b, 9, 6, 14, 1, "#3868b8")
+			if dir != "up": rect(b, 15, 2, 2, 4, "#e0b030"); rect(b, 14, 3, 4, 1, "#e0b030")
 		"goblin":
 			if dir != "side":
 				tri(b, 8, 10, 1, 6, 8, 14, "#70a040"); tri(b, 24, 10, 31, 6, 24, 14, "#70a040")
@@ -211,6 +229,25 @@ static func _front(id: String, b: PackedStringArray, dir: String, f: int) -> voi
 				rect(b, 20, y, 1, 2, "#40281c"); rect(b, 19, y + 2, 3, 3, "#f8d848"); sset(b, 20, y + 3, WHITE)
 			if dir == "down":
 				rect(b, 22, 25, 1, 1, "#40281c"); rect(b, 21, 26, 3, 3, "#f8d848"); sset(b, 22, 27, WHITE)
+		"mage":
+			# 先に玉のついた杖
+			if dir == "down":
+				rect(b, 24, 10, 2, 16, "#8a5a30"); oval(b, 25, 8, 2.5, 2.5, "#68d8f8"); sset(b, 24, 7, WHITE)
+			elif dir == "side":
+				var y := 7 if f == 0 else 8
+				rect(b, 21, y + 2, 2, 16, "#8a5a30"); oval(b, 22, y, 2.5, 2.5, "#68d8f8"); sset(b, 21, y - 1, WHITE)
+			else:
+				rect(b, 23, 11, 2, 14, "#8a5a30"); oval(b, 24, 9, 2.5, 2.5, "#68d8f8")
+		"priest":
+			# 金の十字の杖
+			if dir == "down":
+				rect(b, 24, 9, 2, 17, "#e0b030"); rect(b, 22, 11, 6, 2, "#e0b030")
+				rect(b, 15, 20, 2, 5, "#3868b8")
+			elif dir == "side":
+				var y := 7 if f == 0 else 8
+				rect(b, 21, y, 2, 17, "#e0b030"); rect(b, 19, y + 2, 6, 2, "#e0b030")
+			else:
+				rect(b, 23, 10, 2, 15, "#e0b030"); rect(b, 21, 12, 6, 2, "#e0b030")
 		"zombie":
 			if dir == "down":
 				sset(b, 12, 22, "#88b070"); sset(b, 19, 24, "#88b070")
@@ -441,6 +478,8 @@ static func _make(id: String, view: String, f: int) -> PackedStringArray:
 		"adv_warrior": return person("warrior", view, f)
 		"adv_treasure": return person("treasure", view, f)
 		"adv_explorer": return person("explorer", view, f)
+		"adv_mage": return person("mage", view, f)
+		"adv_priest": return person("priest", view, f)
 		"zombie": return person("zombie", view, f)
 		"skeleton": return person("skeleton", view, f)
 		"boss_goblin": return person("goblin", view, f)

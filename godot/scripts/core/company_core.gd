@@ -1166,12 +1166,12 @@ static func snsPosts(seed, month) -> Array:
 #   ものたりない・ストレスで帰る → 少しわるい口コミ
 const NAMED_FROM := 6
 const NAMED := [
-	{"id": "pico", "name": "宝さがしのピコ", "level": 4, "type": "treasure", "kind": "cave", "soul": "silver", "fans": 1.0, "personality": "ちゃっかり者。宝の話になると目がかがやく"},
-	{"id": "lulu", "name": "吟遊詩人ルル", "level": 5, "type": "explorer", "kind": "tower", "soul": "silver", "fans": 1.6, "personality": "歌でうわさを広める人気者。きれいな所が好き"},
-	{"id": "emma", "name": "地図屋のエマ", "level": 6, "type": "explorer", "kind": "ruin", "soul": "gold", "fans": 1.2, "personality": "まだだれも描いていない道をさがしている"},
-	{"id": "balk", "name": "うで自慢のバルク", "level": 7, "type": "fighter", "kind": "cave", "soul": "gold", "fans": 1.0, "personality": "負けずぎらい。強い魔物ほど燃える"},
-	{"id": "noa", "name": "めがねの学者ノア", "level": 8, "type": "explorer", "kind": "ruin", "soul": "gold", "fans": 1.3, "personality": "しかけを見ると、しらべずにいられない"},
-	{"id": "gald", "name": "ベテランのガルド", "level": 10, "type": "fighter", "kind": "tower", "soul": "rainbow", "fans": 1.5, "personality": "若い冒険者のあこがれ。かれの話はみんなが聞く"},
+	{"id": "pico", "name": "宝さがしのピコ", "level": 4, "job": "thief", "type": "treasure", "kind": "cave", "soul": "silver", "fans": 1.0, "personality": "ちゃっかり者。宝の話になると目がかがやく"},
+	{"id": "lulu", "name": "吟遊詩人ルル", "level": 5, "job": "priest", "type": "explorer", "kind": "tower", "soul": "silver", "fans": 1.6, "personality": "歌でうわさを広める人気者。きれいな所が好き"},
+	{"id": "emma", "name": "地図屋のエマ", "level": 6, "job": "normal", "type": "explorer", "kind": "ruin", "soul": "gold", "fans": 1.2, "personality": "まだだれも描いていない道をさがしている"},
+	{"id": "balk", "name": "うで自慢のバルク", "level": 7, "job": "warrior", "type": "fighter", "kind": "cave", "soul": "gold", "fans": 1.0, "personality": "負けずぎらい。強い魔物ほど燃える"},
+	{"id": "noa", "name": "めがねの学者ノア", "level": 8, "job": "mage", "type": "explorer", "kind": "ruin", "soul": "gold", "fans": 1.3, "personality": "しかけを見ると、しらべずにいられない"},
+	{"id": "gald", "name": "ベテランのガルド", "level": 10, "job": "warrior", "type": "fighter", "kind": "tower", "soul": "rainbow", "fans": 1.5, "personality": "若い冒険者のあこがれ。かれの話はみんなが聞く"},
 ]
 const NAMED_FRIEND := ["はじめて", "顔なじみ", "常連", "大ファン"]
 # reviews：口コミの数（ネームドの口コミはファンが多いので、何人ぶんにもなる）と、そのときの★
@@ -2164,20 +2164,28 @@ static func monsterEffects(d: Dictionary, level, _definitions, powerOf: Callable
 	var zombies := 0.0
 	var g: Dictionary = d.get("garrison", {}) if d.get("garrison") is Dictionary else {}
 	var count := 0.0
+	var undead := 0.0
+	var ghost := 0.0
 	for k in g:
 		count += g[k]
 	for key in g:
 		var n: float = g[key]
 		var id: String = key.split(":lv")[0]
 		var bonus := 1.4 if id == "snake" and level >= 7 else 1.25 if id == "skeleton" and count >= 16 else 1.2 if id == "rat" and count >= 24 else 1.3 if id == "spider" and level <= 4 else 1.0
-		power += powerOf.call(key) * n * bonus
+		var pw: float = powerOf.call(key) * n * bonus
+		power += pw
+		if id == "zombie" or id == "skeleton" or id == "ghost":
+			undead += pw
+		if id == "ghost":
+			ghost += pw
 		total += n
 		if id == "bat": bats += n
 		if id == "zombie": zombies += n
 		if id == "ghost":
 			bats += n / 2
 			zombies += n / 2
-	return {"power": power, "lossFactor": 1 - 0.35 * zombies / maxf(1, total), "heatFactor": 1 - 0.35 * bats / maxf(1, total)}
+	# undead・ghost：魔物の力のうち、ゾンビ・スケルトン・ゴースト／ゴーストの割合（僧侶・魔法使いが強い相手。DungeonSim の job_ward）
+	return {"power": power, "lossFactor": 1 - 0.35 * zombies / maxf(1, total), "heatFactor": 1 - 0.35 * bats / maxf(1, total), "undead": undead / power if power > 0 else 0.0, "ghost": ghost / power if power > 0 else 0.0}
 
 # ----- ダンジョンを広げる・動かす・こわす -----
 static func expand(s: Dictionary, id, size, limit) -> Dictionary:

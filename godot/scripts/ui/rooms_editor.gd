@@ -511,6 +511,29 @@ func _types_text(sim: Dictionary) -> String:
 		var n := int(round(pct / 10.0))
 		text += "%s%s　[color=#7fd38a]%s[/color][color=#4a3a52]%s[/color]　%s\n" % ["★" if theme.id == t else "", Sim.TYPES[t].name, "■".repeat(n), "■".repeat(10 - n), "%d%%" % pct if total else "―"]
 	text += "[color=#c8b8a0]%s[/color]\n" % ("今月のお題「%s」：%s。" % [theme.name, theme.hint] if Core.truthy(theme.get("mix")) else "宝さがし＝宝箱と中身、腕だめし＝魔物の巣、探検ずき＝広い道とバイパス（行き止まりが大きらい）が好き。")
+	text += _jobs_text(sim)
+	return text
+
+# 来る冒険者の職業（Lvが上がるほど職業の人がふえる）。来た人の割合と、満足して帰った割合
+const JOB_HINTS := {"warrior": "体力と力が高い", "mage": "暗い所も見え、ゴーストに強い", "priest": "ピンチで回復、ゾンビ・ゴーストに強い", "thief": "ワナ・ミミック・隠し扉を見ぬく、鍵の扉をあける"}
+func _jobs_text(sim: Dictionary) -> String:
+	var by: Dictionary = sim.get("byJob", {})
+	var all := 0
+	var rows: Array = []
+	for j in Sim.JOB_IDS:
+		var c: Dictionary = by.get(j, {})
+		var n := 0
+		for k in Sim.OUTCOMES:
+			n += int(c.get(k, 0))
+		all += n
+		rows.append([j, n, int(c.get("satisfied", 0))])
+	if all == 0:
+		return ""
+	var text := "[color=#f3dca0][b]来る職業[/b][/color]（来た人の割合・満足した割合）\n"
+	for r in rows:
+		if r[1] == 0:
+			continue
+		text += "%s　%d%%・満足%d%%%s\n" % [Sim.JOBS[r[0]].name, int(Sim.js_round(r[1] * 100.0 / all)), int(Sim.js_round(r[2] * 100.0 / r[1])), "　[color=#c8b8a0]%s[/color]" % JOB_HINTS[r[0]] if JOB_HINTS.has(r[0]) else ""]
 	return text
 
 # 住みごこちチェック（roomsComfortHTML）

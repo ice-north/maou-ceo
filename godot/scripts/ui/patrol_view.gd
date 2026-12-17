@@ -188,7 +188,9 @@ static func patrol_events(p: Dictionary) -> Array:
 				return G.monsterLabel(m.key)
 		return "魔物"
 	for a in p.adventurers:
-		var label := "%sLv%s" % [Sim.TYPES[a.type].name if Sim.TYPES.has(a.type) else "冒険者", Core.js_str(a.level)]
+		# 職業のある人は職業、ノーマルの人は好み（宝さがし など）で呼ぶ
+		var job := str(a.get("job", "normal"))
+		var label := "%sLv%s" % [Sim.JOBS[job].short if job != "normal" and Sim.JOBS.has(job) else Sim.TYPES[a.type].name if Sim.TYPES.has(a.type) else "冒険者", Core.js_str(a.level)]
 		var vs: Array = a.visits
 		for k in vs.size():
 			var v: Dictionary = vs[k]
@@ -215,6 +217,8 @@ static func patrol_events(p: Dictionary) -> Array:
 				"pit": events.append({"t": v.leave, "text": "%sが落とし穴に落ちて、入口まで もどされた！" % label})
 				"spot": events.append({"t": v.leave, "text": "%sが%sを見ぬいた" % [label, "ミミック" if opp == "mimic" else "落とし穴" if opp == "pit" else "ワナ"]})
 				"rest": events.append({"t": v.leave, "text": "%sが休けい所でひと息ついた" % label})
+				"pray": events.append({"t": v.leave, "text": "%sが いのって、体力をとりもどした" % label})
+				"pick": events.append({"t": v.leave, "text": "%sが鍵なしで扉をこじあけた！" % label})
 				"decor": events.append({"t": v.leave, "text": "%sがかざりを見て「すごい！」" % label})
 				"sign": events.append({"t": v.leave, "text": "%sが道しるべを読んだ" % label})
 				"dark": events.append({"t": v.leave, "text": "%s「暗くて何も見えないや……」" % label})
@@ -334,7 +338,7 @@ func _draw_board() -> void:
 			pos += Vector2(ap.dx * cell + FM.shake(ap, time, s), 0)
 			if FM.is_fight(v.visit) and not FM.hurt_only(v.visit):
 				dir = "right"
-		_sprite(UI.ADV_ART.get(a.type, "unit_adv_explorer"), pos, 28 * s, v.flip, 0.35 if gone else 1.0, dir, FM.modulate(ap) if not ap.is_empty() else Color(1, 1, 1))
+		_sprite(UI.ADV_ART.get(a.get("job", "normal"), "unit_adv_explorer"), pos, 28 * s, v.flip, 0.35 if gone else 1.0, dir, FM.modulate(ap) if not ap.is_empty() else Color(1, 1, 1))
 		_hp(pos, v.hp, s)
 		if not ap.is_empty():
 			FM.draw_slash(board, pos, 28 * s, 1, ap)
@@ -651,7 +655,7 @@ func _draw_iso() -> void:
 			var q := iso_point(g.x, g.y)
 			var hop := -absf(sin(time * 12 + i)) * 3 * z if moving else 0.0
 			var pos := q + Vector2((ap.dx * span + FM.shake(ap, time, z)) if not ap.is_empty() else 0.0, hop)
-			_sprite(UI.ADV_ART.get(a.type, "unit_adv_explorer"), pos, size * 3.6, flip, 1.0, dir, FM.modulate(ap) if not ap.is_empty() else Color(1, 1, 1))
+			_sprite(UI.ADV_ART.get(a.get("job", "normal"), "unit_adv_explorer"), pos, size * 3.6, flip, 1.0, dir, FM.modulate(ap) if not ap.is_empty() else Color(1, 1, 1))
 			if not ap.is_empty():
 				FM.draw_slash(board, pos, size * 3.6, 1, ap)
 				FM.draw_impact(board, pos + Vector2(0, -size * 1.6), size * 3.6, ap)
