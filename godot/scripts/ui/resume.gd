@@ -115,7 +115,7 @@ static func _top_stat(p: Dictionary) -> String:
 	return top
 
 # p：社員（state.people の1人）か採用候補（candidatePool の1つ）。candidate=true なら候補として書く。
-static func build(parent: Control, p: Dictionary, candidate: bool, width := 1060.0) -> PanelContainer:
+static func build(parent: Control, p: Dictionary, candidate: bool, width := 620.0) -> PanelContainer:
 	var s: Dictionary = G.state
 	var paper := PanelContainer.new()
 	var sb := UI.box(PAPER, Color("#5a4630"), 2, 4)
@@ -124,19 +124,20 @@ static func build(parent: Control, p: Dictionary, candidate: bool, width := 1060
 	sb.content_margin_top = 16
 	sb.content_margin_bottom = 18
 	paper.add_theme_stylebox_override("panel", sb)
-	paper.custom_minimum_size = Vector2(width, 0)
+	paper.custom_minimum_size = Vector2(width, roundf(width * 1.414))  # 本物の履歴書のように縦長（A判の縦横比）
 	paper.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	parent.add_child(paper)
 	var body := _vbox(paper, 10)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var key: String = "%s|%s" % [p.name, p.race]
 	# ----- 上：題・氏名・種族（左）と写真（右）
-	var top := _hbox(body, 18)
+	var top := _hbox(body, 14)
 	var left := _vbox(top, 0)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var head := _hbox(left, 0)
-	var t := _label(head, "履　歴　書", 30)
+	var t := _label(head, "履　歴　書", 28)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_label(head, "魔界暦 %sか月目 現在" % Core.js_str(s.turn), 14, SUB)
+	_label(head, "魔界暦 %sか月目 現在" % Core.js_str(s.turn), 13, SUB)
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 8)
 	left.add_child(gap)
@@ -149,16 +150,16 @@ static func build(parent: Control, p: Dictionary, candidate: bool, width := 1060
 	var info := _hbox(left, 0)
 	var c1 := _cell(info, 0, 0, false)
 	_label(c1, "種族", 13, SUB)
-	_label(c1, str(p.race), 18)
+	_label(c1, str(p.race), 16)
 	var c2 := _cell(info, 0, 0, false)
 	_label(c2, "レベル", 13, SUB)
-	_label(c2, "Lv%s" % Core.js_str(p.level), 18)
+	_label(c2, "Lv%s" % Core.js_str(p.level), 16)
 	var c3 := _cell(info, 0, 0, false)
-	_label(c3, "月給" if not candidate else "採用費・月給", 13, SUB)
-	_label(c3, ("%s魔貨" % Core.js_str(p.wage)) if not candidate else ("%s魔貨・%s魔貨" % [Core.js_str(p.cost), Core.js_str(p.wage)]), 18)
+	_label(c3, "月給" if not candidate else "採用費／月給", 13, SUB)
+	_label(c3, ("%s魔貨" % Core.js_str(p.wage)) if not candidate else ("%s／%s魔貨" % [Core.js_str(p.cost), Core.js_str(p.wage)]), 16)
 	# 写真（縦横3:4、大きさ固定）
 	var frame := Panel.new()
-	frame.custom_minimum_size = Vector2(150, 200)
+	frame.custom_minimum_size = Vector2(120, 160)
 	frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	frame.add_theme_stylebox_override("panel", UI.box(Color("#d8ccb0"), RULE, 1, 0))
 	top.add_child(frame)
@@ -169,12 +170,12 @@ static func build(parent: Control, p: Dictionary, candidate: bool, width := 1060
 		r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		r.position = Vector2(5, 5)
-		r.size = Vector2(140, 190)
+		r.size = Vector2(110, 150)
 		frame.add_child(r)
 	else:
 		var l := _label(frame, "写真", 18, SUB)
-		l.position = Vector2(0, 86)
-		l.size = Vector2(150, 30)
+		l.position = Vector2(0, 66)
+		l.size = Vector2(120, 30)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# ----- 学歴・職歴
 	var hist := _vbox(body, 0)
@@ -190,11 +191,11 @@ static func build(parent: Control, p: Dictionary, candidate: bool, width := 1060
 		lines.append("魔王CEOのダンジョンカンパニー　入社")
 		lines.append("いま：%s" % _job_text(s, p))
 	for ln in lines:
-		_label(_cell(hist, 0, 0, false), ln, 16)
+		var hl := _label(_cell(hist, 0, 0, false), ln, 15)
+		hl.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+		hl.custom_minimum_size = Vector2(width - 70, 0)
 	# ----- 免許・資格（左） と 特技＝能力値（右）
-	var mid := _hbox(body, 12)
-	var lic := _vbox(mid, 0)
-	lic.custom_minimum_size = Vector2(width * 0.38, 0)
+	var lic := _vbox(body, 0)
 	_label(_cell(lic), "免許・資格", 14, SUB).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var lic_names: Array = []
 	if candidate:
@@ -204,33 +205,38 @@ static func build(parent: Control, p: Dictionary, candidate: bool, width := 1060
 		for id in p.get("licenses", []):
 			lic_names.append(Core.LICENSES[id].name)
 	_label(_cell(lic, 0, 0, false), "、".join(lic_names) if lic_names.size() else "とくになし", 16, INK if lic_names.size() else SUB)
-	var st := _vbox(mid, 0)
-	st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var st := _vbox(body, 0)
 	_label(_cell(st), "特技（能力値）", 14, SUB).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var sc := _cell(st, 0, 0, false)
-	var srow := _hbox(sc, 16)
+	var srow := GridContainer.new()
+	srow.columns = 2
+	srow.add_theme_constant_override("h_separation", 28)
+	srow.add_theme_constant_override("v_separation", 4)
+	sc.add_child(srow)
 	for k in Core.STAT_IDS:
 		var v: int = int(Core.statOf(p, k))
-		var cell := _hbox(srow, 4)
+		var cell := _hbox(srow, 6)
 		cell.tooltip_text = Core.STATS[k].hint
-		_label(cell, Core.STATS[k].name, 13, SUB)
+		_label(cell, Core.STATS[k].name, 14, SUB).custom_minimum_size = Vector2(64, 0)
 		var bar := Control.new()
-		bar.custom_minimum_size = Vector2(40, 12)
+		bar.custom_minimum_size = Vector2(150, 12)
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var bg := ColorRect.new()
 		bg.color = Color("#cbbd9c")
-		bg.size = Vector2(40, 10)
+		bg.size = Vector2(150, 10)
 		bar.add_child(bg)
 		var fg := ColorRect.new()
 		fg.color = Color("#7a4a26")
-		fg.size = Vector2(40 * clampf(v / 10.0, 0, 1), 10)
+		fg.size = Vector2(150 * clampf(v / 10.0, 0, 1), 10)
 		bar.add_child(fg)
 		cell.add_child(bar)
 		_label(cell, str(v), 16)
 	# ----- 志望の動機・本人希望
 	var mot := _vbox(body, 0)
+	mot.size_flags_vertical = Control.SIZE_EXPAND_FILL  # 紙のあまりはこの欄がうめる
 	_label(_cell(mot), "志望の動機・本人希望記入欄", 14, SUB).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var mc := _cell(mot, 0, 0, false)
+	mc.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var top_k := _top_stat(p)
 	var extra := "とくに%sには自信があります。" % Core.STATS[top_k].name
 	if candidate and p.get("kind") == "licensed" and p.get("license") != null:
@@ -240,7 +246,9 @@ static func build(parent: Control, p: Dictionary, candidate: bool, width := 1060
 	var ml := _label(mc, "%s%s" % [MOTIVES.get(p.likes, ""), extra], 16)
 	ml.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 	ml.custom_minimum_size = Vector2(width - 70, 0)
-	_label(mc, "希望の仕事：%s（この仕事につくと、働きがLv+1）" % Core.likeName(p.likes), 14, SUB)
+	var hope := _label(mc, "希望の仕事：%s（この仕事につくと、働きがLv+1）" % Core.likeName(p.likes), 14, SUB)
+	hope.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	hope.custom_minimum_size = Vector2(width - 70, 0)
 	if not candidate and p.get("injury"):
 		_label(mc, "いま、けがをしています（あと%sか月）。" % Core.js_str(p.injury), 14, Color("#9a3020"))
 	return paper

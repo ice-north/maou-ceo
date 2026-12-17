@@ -176,13 +176,17 @@ func _init() -> void:
 	game.view.tab = "people"
 	game.view.rebuild()
 	await shot("18_admin_people")
-	game.view._scroll.scroll_vertical = 330
+	game.view._scroll.scroll_vertical = 140
 	await shot("18b_admin_resume_candidate")
+	game.view._scroll.scroll_vertical = 100000
+	await shot("18c_admin_resume_candidate_end")
 	game.view._scroll.scroll_vertical = 0
 	game.view.tab = "list"
 	game.view.resume_id = G.state.people[0].id
 	game.view.rebuild()
 	await shot("17b_admin_resume")
+	game.view._scroll.scroll_vertical = 100000
+	await shot("17c_admin_resume_end")
 	game.view.resume_id = null
 	game.view.tab = "people"
 	game.view.rebuild()

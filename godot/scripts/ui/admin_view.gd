@@ -68,7 +68,10 @@ func _list(box: VBoxContainer) -> void:
 	if shown != null:
 		var back := btn(box, "← 社員リストへもどる", func(): resume_id = null; _scroll.scroll_vertical = 0; rebuild(), 0, 38, 15)
 		back.set_meta("pad_default", true)
-		Resume.build(box, shown, false, BODY_W - 20)
+		var center := CenterContainer.new()
+		center.custom_minimum_size = Vector2(BODY_W - 20, 0)
+		box.add_child(center)
+		Resume.build(center, shown, false)
 		return
 	resume_id = null
 	var wage := 0
@@ -133,20 +136,21 @@ func _candidates(box: VBoxContainer) -> void:
 				if not Core.hireTaken(s, i):
 					hire_pick = i
 					break
-	var r := hbox(box, 10)
+	# 左：候補のボタン（たて）と採用のボタン、右：えらんだ候補の履歴書（縦長の紙）
+	var desk := hbox(box, 16)
+	var r := vbox(desk, 340, 10)
 	for i in pool.size():
 		var c: Dictionary = pool[i]
 		var taken := Core.hireTaken(s, i)
-		var stats := " ".join(Core.STAT_IDS.map(func(k): return "%s%s" % [Core.STATS[k].name, Core.js_str(c.stats[k])]))
-		var lines := "%s（%s Lv%s）\n%s%s\n採用%s魔貨・月給%s魔貨\n%s\n好き：%s%s" % [c.name, c.race, Core.js_str(c.level), CANDIDATE_TAGS[c.kind], "・入社ずみ" if taken else "", Core.js_str(c.cost), Core.js_str(c.wage), stats, Core.likeName(c.likes), "\n資格：%s" % Core.LICENSES[c.license].name if c.license != null else ""]
-		var b := choice(r, lines, hire_pick == i, func(): hire_pick = i; rebuild(), 300, 150, 13)
+		var lines := "%s（%s Lv%s）\n%s%s\n採用%s魔貨・月給%s魔貨\n好き：%s%s" % [c.name, c.race, Core.js_str(c.level), CANDIDATE_TAGS[c.kind], "・入社ずみ" if taken else "", Core.js_str(c.cost), Core.js_str(c.wage), Core.likeName(c.likes), "　資格：%s" % Core.LICENSES[c.license].name if c.license != null else ""]
+		var b := choice(r, lines, hire_pick == i, func(): hire_pick = i; rebuild(), 340, 118, 14)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.disabled = taken
-	var hb := UI.primary(btn(r, "採用して\n待機", func(): act(G.coreOp("hire", [hire_pick])), 120, 150, 16))
+	var hb := UI.primary(btn(r, "えらんだ人を採用して待機", func(): act(G.coreOp("hire", [hire_pick])), 340, 56, 16))
 	hb.disabled = locked() or hire_pick < 0
+	hint(r, "候補のボタンを押すと、右の履歴書がその人に変わります。", 340)
 	if hire_pick >= 0:
-		hint(box, "えらんだ候補の履歴書（候補のボタンを押すと、その人の履歴書に変わります）")
-		Resume.build(box, pool[hire_pick], true, BODY_W - 20)
+		Resume.build(desk, pool[hire_pick], true)
 
 func _destinations() -> Array:
 	var s: Dictionary = G.state
