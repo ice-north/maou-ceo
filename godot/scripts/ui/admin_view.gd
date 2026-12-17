@@ -31,23 +31,33 @@ func build(box: VBoxContainer) -> void:
 		"goals": _goals(box)
 		"saves": _saves(box)
 
-# 顔写真：種族の絵（art/face_<種族>.png）。なければ種族の頭文字
+# 顔写真：証明写真の絵（art/id_<種族>.png、縦横3:4）。なければ顔の絵（face_<種族>）、それもなければ種族の頭文字。
+# 枠の大きさは幅 s・高さ s×4/3 に固定（絵があってもなくても札の大きさは変わらない）
+static func photo_tex(race_key: String) -> Texture2D:
+	var t := UI.tex("id_" + race_key)
+	return t if t != null else UI.tex("face_" + race_key)
+
 func photo(parent: Control, p: Dictionary, s := 96) -> void:
+	photo_box(parent, RACE_FACES.get(p.race, ""), str(p.race).substr(0, 1), s)
+
+func photo_box(parent: Control, race_key: String, letter: String, s := 96) -> void:
+	var h := roundi(s * 4.0 / 3.0)
 	var holder := Panel.new()
-	holder.custom_minimum_size = Vector2(s, s)
+	holder.custom_minimum_size = Vector2(s, h)
+	holder.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	holder.add_theme_stylebox_override("panel", UI.box(Color("#2c2440"), UI.DIM_LINE, 2, 6))
 	parent.add_child(holder)
-	var t := UI.tex("face_" + RACE_FACES.get(p.race, "")) if RACE_FACES.has(p.race) else null
+	var t: Texture2D = photo_tex(race_key) if race_key != "" else null
 	if t != null:
 		var r := TextureRect.new()
 		r.texture = t
 		r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		r.position = Vector2(3, 3)
-		r.size = Vector2(s - 6, s - 6)
+		r.size = Vector2(s - 6, h - 6)
 		holder.add_child(r)
 	else:
-		var l := UI.label(holder, str(p.race).substr(0, 1), Vector2(0, s / 2.0 - 22), 32, UI.GOLD)
+		var l := UI.label(holder, letter, Vector2(0, h / 2.0 - 22), 32, UI.GOLD)
 		l.size = Vector2(s, 40)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
@@ -210,7 +220,13 @@ func _assign(id) -> void:
 func _licenses(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
 	text(box, "資格は試験に受かると持てます。受験料を払い、1人1か月に1回。合格の見こみは、資格にかかわる能力値で決まります（Lvが3上がるごとに能力値も上がる）。資格は1人1つまで。上の級に受かると持ちかえになり、下の級のこともできます。資格を持つ魔族を「部署」の総務部（魔商簿記は経理部）に入れると、できることがふえます。")
-	hint(box, "秘書の%sは%sを持っています（秘書なので部署には入りません）。" % [Core.SECRETARY.name, Core.LICENSES[Core.SECRETARY.license].name])
+	var mc := card(box)
+	var mrow := hbox(mc, 14)
+	photo_box(mrow, "mirka", "ミ", 72)
+	var minfo := vbox(mrow, 900, 3)
+	small(minfo, "秘書　%s" % Core.SECRETARY.name, 18, UI.GOLD)
+	small(minfo, "資格：%s" % Core.LICENSES[Core.SECRETARY.license].name, 15)
+	small(minfo, "秘書なので部署には入りません。", 13, UI.MUTED)
 	for id in Core.LICENSE_IDS:
 		var L: Dictionary = Core.LICENSES[id]
 		var place: String = Core.licensePlace(id)
