@@ -494,6 +494,10 @@ func _open_drawer(name: String, keep := false) -> void:
 		if G.state.build.armed:
 			G.state.build.armed = false
 		return
+	# 場所をえらんでいる間は、地図をかくさないよう小さな帯だけにする（ユーザー指摘：小窓がじゃまで建てられる所が限られる）
+	if name == "build" and G.state.build.armed:
+		_build_armed_bar()
+		return
 	drawer = UI.panel(self, Rect2(72, 128, 420, 456))
 	var title: String = {"build": "建設", "research": "研究・パワーアップ", "log": "できごとの記録"}[name]
 	UI.label(drawer, title, Vector2(16, 12), 20, UI.GOLD)
@@ -560,6 +564,15 @@ func _build_drawer() -> void:
 	else:
 		var go := UI.primary(UI.button(drawer, "場所をえらぶ", Rect2(16, 396, 388, 44), _arm_build, 18))
 		go.disabled = Core.truthy(s.outcome) or s.settlement != null
+
+func _build_armed_bar() -> void:
+	var s: Dictionary = G.state
+	drawer = UI.panel(self, Rect2(72, 128, 420, 108))
+	var what := "素材を掘る工場" if s.build.type == "mine" else "%s・%s" % [Core.dungeonKinds[s.build.kind].name, "廃墟の大きさ" if s.build.kind == "ruin" else Core.size_info(s.build.size).get("name", "")]
+	UI.label(drawer, "建設：" + what, Vector2(16, 10), 18, UI.GOLD, 388)
+	var hint := "地図の廃墟（灰色の建物）をえらぼう。" if s.build.kind == "ruin" and s.build.type == "dungeon" else "地図で場所をえらぼう。海には作れません。"
+	UI.label(drawer, hint, Vector2(16, 38), 14, UI.MUTED, 388)
+	UI.button(drawer, "建設をやめる", Rect2(16, 64, 388, 34), func(): G.state.build.armed = false; _open_drawer("build"); refresh(false), 16)
 
 func _set_kind(id: String) -> void:
 	G.state.build.kind = id

@@ -242,8 +242,10 @@ func _build_bust() -> void:
 	panel.size = Vector2(1072, 204)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(panel)
+	# 胸から上が見えるように、枠より上まで出す（HTML 版の .talkBust：300×342、下に12はみ出す）
 	_bust = Control.new()
-	_bust.size = Vector2(300, 204)
+	_bust.size = Vector2(300, 342)
+	_bust.position.y = 204 + 12 - 342
 	_bust.clip_contents = true
 	_bust.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(_bust)
@@ -310,10 +312,10 @@ func _show() -> void:
 		_bust_art.texture = art
 		if art != null:
 			var bust: Array = speaker.get("bust", [0.5, 0.05])
-			var w := 520.0
+			var w := 480.0
 			var h := w * art.get_height() / art.get_width()
 			_bust_art.size = Vector2(w, h)
-			_bust_art.position = Vector2(150 - w * bust[0], 6 - h * bust[1])
+			_bust_art.position = Vector2(150 - w * bust[0], 10 - h * bust[1])
 		_bust.position.x = 0 if speaker == null or speaker.side == "left" else 772
 		_box.position.x = 206 if speaker != null and speaker.side == "left" else 106 if speaker != null else 206
 

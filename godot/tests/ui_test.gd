@@ -219,6 +219,10 @@ func _init() -> void:
 
 	# 建てる
 	game._on_guide()
+	find_button(game, "場所をえらぶ").pressed.emit()
+	check(G.state.build.armed and game.drawer.size.y < 150, "場所をえらぶ間は 建設の小窓が小さな帯になる（地図をかくさない）")
+	find_button(game, "建設をやめる").pressed.emit()
+	check(not G.state.build.armed and game.drawer_name == "build" and find_button(game, "場所をえらぶ") != null, "建設をやめると 建設の小窓にもどる")
 	game._arm_build()
 	var city: Dictionary = G.state.map.cities[0]
 	for r in range(40, 200, 10):

@@ -62,6 +62,7 @@ func _init() -> void:
 	game._on_guide()  # 建設をはじめる
 	await shot("04_build")
 	game._arm_build()
+	await shot("04b_build_armed")
 	# 街の近くの陸をさがして建てる
 	var city: Dictionary = G.state.map.cities[0]
 	var built := false
