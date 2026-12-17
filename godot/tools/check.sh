@@ -69,6 +69,14 @@ gd 120 story_test
 gd 120 storage_test
 gd 120 sim_test
 gd 300 ui_test
+# 自動プレイの道具がこわれていないか（1つの種・1つの遊び方・6か月だけ）
+autoplay_smoke() {
+	local out
+	out="$(timeout 300 "$GODOT" --headless --path godot --script res://tools/autoplay.gd -- --seeds 1 --only バランス型 --months 6 --json "$(mktemp)" 2>&1)"
+	echo "$out"
+	! echo "$out" | grep -q "SCRIPT ERROR" && echo "$out" | grep -q "1ゲームを"
+}
+run autoplay_smoke autoplay_smoke
 if [ "$MODE" != "--quick" ]; then
 	if command -v xvfb-run >/dev/null 2>&1; then
 		SHOTS="$(mktemp -d)"
