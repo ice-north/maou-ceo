@@ -1,0 +1,13 @@
+# 改行をそろえる設定（Windows で Godot を開いても、.import などの改行のちがいで「変更あり」にならないように）
+# 文字のファイルは、リポジトリでもパソコンでも LF（Godot が書く形）にする
+* text=auto eol=lf
+
+# 絵・フォントなどは文字ではないので、そのまま
+*.png binary
+*.jpg binary
+*.webp binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.ico binary
+*.sav binary
