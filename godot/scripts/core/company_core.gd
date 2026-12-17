@@ -1977,6 +1977,7 @@ static func newCompany(s: Dictionary) -> Dictionary:
 	s.remodeled = false
 	s.surveyMonth = 0
 	s.named = emptyNamed()
+	s.copycats = []
 	return s
 
 static func derive(s: Dictionary) -> void:
@@ -2530,7 +2531,7 @@ static func balanceSheet(s: Dictionary, price: Callable) -> Dictionary:
 	if b is Dictionary and b.get("buildings") is Dictionary:
 		for k in b.buildings:
 			buildings += b.buildings[k]
-	var a := {"cash": s.maka, "souls": souls, "material": s.material, "monsters": monsters, "chest": chest, "buildings": buildings}
+	var a := {"cash": s.maka, "souls": souls, "material": s.material, "monsters": monsters, "chest": chest, "buildings": buildings, "subs": subsidiaryValue(s)}
 	var assets := 0.0
 	for k in a:
 		assets += a[k]
@@ -2538,7 +2539,7 @@ static func balanceSheet(s: Dictionary, price: Callable) -> Dictionary:
 	a.merge({"assets": assets, "debt": s.debt, "liabilities": s.debt, "equity": equity, "capital": b.capital if truthy(b) else equity, "retained": equity - b.capital if truthy(b) else 0.0})
 	return a
 
-const BS_KEYS := ["cash", "souls", "material", "monsters", "chest", "buildings", "assets", "debt", "equity", "capital", "retained"]
+const BS_KEYS := ["cash", "souls", "material", "monsters", "chest", "buildings", "subs", "assets", "debt", "equity", "capital", "retained"]
 static func bsSnapshot(bs: Dictionary) -> Dictionary:
 	var o := {}
 	for k in BS_KEYS:
@@ -2792,7 +2793,7 @@ static func valid(s: Dictionary) -> bool:
 			return false
 	if not (s.get("remodeled") is bool) or not is_int(s.get("surveyMonth")) or s.surveyMonth < 0 or s.surveyMonth > s.turn or not validUnlocks(s.get("unlocks")) or not validForge(s.get("forge")):
 		return false
-	if not (s.get("dungeons") is Array) or not validNamed(s):
+	if not (s.get("dungeons") is Array) or not validNamed(s) or not validCopycats(s):
 		return false
 	var c = s.get("crafted")
 	if not (c is Array) or c.size() > 8 or not _unique(c) or not c.all(func(id): return craftItem(id) != null) or not (s.get("saleDraft") is Dictionary):
@@ -2845,4 +2846,107 @@ static func valid(s: Dictionary) -> bool:
 		if not (v is String) or not ids.has(v) or used.has(v):
 			return false
 		used[v] = true
+	return true
+
+
+# ===================================================================
+# ===== M&A：まねっこダンジョン（他社）を買って子会社にする =====
+# ===================================================================
+# COPY_FROM か月目から COPY_EVERY か月ごとに、評判のいい店のそばに まねっこダンジョンが1つできる（最大 COPY_MAX）。
+# 買っていない まねっこは、まねした店の冒険者を取る（COPY_STEAL）。買うと子会社になり、毎月もうけ（配当）を送ってくる。
+# 買う値段 ＝ 純資産（建物などのねうち）＋ のれん（かせぐ力のねだん ＝ 月のもうけ × GOODWILL_MONTHS）。
+# のれんは GOODWILL_AMORT か月で少しずつ費用にする（のれん償却）。
+const COPY_FROM := 9
+const COPY_EVERY := 5
+const COPY_MAX := 3
+const COPY_STEAL := 0.88
+const COPY_STEAL_MIN := 0.7
+const GOODWILL_MONTHS := 8
+const GOODWILL_AMORT := 20
+
+static func copyPrice(c: Dictionary) -> int:
+	return int(c.assets + c.goodwill)
+
+static func copycat(s: Dictionary, id):
+	for c in s.get("copycats", []):
+		if c.id == id:
+			return c
+	return null
+
+# 子会社のねうち（貸借対照表の「子会社株式」）＝ 純資産 ＋ のこっている のれん
+static func subsidiaryValue(s: Dictionary) -> float:
+	var v := 0.0
+	for c in (s.get("copycats") if s.get("copycats") is Array else []):
+		if c.owned:
+			v += c.assets + c.goodwillLeft
+	return v
+
+# 買っていない まねっこに冒険者を取られる倍率（月次と予想の両方）
+static func copyFactor(s: Dictionary, d: Dictionary) -> float:
+	var f := 1.0
+	for c in (s.get("copycats") if s.get("copycats") is Array else []):
+		if not c.owned and c.from == d.id:
+			f *= COPY_STEAL
+	return maxf(COPY_STEAL_MIN, f)
+
+static func buyCopycat(s: Dictionary, id) -> Dictionary:
+	var c = copycat(s, id)
+	if locked(s) or c == null:
+		return {"ok": false, "message": "今は買えません。"}
+	if c.owned:
+		return {"ok": false, "message": "%sは、もう子会社です。" % c.name}
+	var price := copyPrice(c)
+	if s.maka < price:
+		return {"ok": false, "message": "%sを買うには%d魔貨いります（あと%s魔貨）。" % [c.name, price, js_str(price - s.maka)]}
+	s.maka -= price
+	c.owned = true
+	c.bought = s.turn
+	c.goodwillLeft = float(c.goodwill)
+	c.lastIncome = 0
+	return {"ok": true, "message": "%sを%d魔貨で買い、子会社にした（のれん%d魔貨）。来月から、もうけを送ってきます。" % [c.name, price, c.goodwill]}
+
+# 子会社の今月のもうけ（種と月で 0.7〜1.3 倍にゆれる）
+static func copyIncome(s: Dictionary, c: Dictionary, month: int) -> int:
+	var k := hashText(str(c.id)) % 1000
+	return maxi(0, int(js_round(c.profit * (0.7 + 0.6 * hash01(s.seed, month, 6000 + k)))))
+
+# 月末：子会社のもうけを受けとり、のれんを償却する。{income, amort, lines}（お金は呼ぶ側で受けとる）
+static func subsidiaryMonth(s: Dictionary, month: int) -> Dictionary:
+	var out := {"income": 0, "amort": 0.0, "lines": []}
+	for c in s.copycats:
+		if not c.owned or c.bought >= month:
+			continue
+		var inc := copyIncome(s, c, month)
+		var am := minf(c.goodwillLeft, js_round(c.goodwill * 100.0 / GOODWILL_AMORT) / 100.0)
+		c.goodwillLeft = js_round((c.goodwillLeft - am) * 100) / 100.0
+		c.lastIncome = inc
+		out.income += inc
+		out.amort += am
+		out.lines.append("子会社の%sから、もうけ%d魔貨が届いた" % [c.name, inc])
+	return out
+
+static func validCopycats(s: Dictionary) -> bool:
+	var list = s.get("copycats")
+	if not (list is Array) or list.size() > COPY_MAX:
+		return false
+	var ids := {}
+	for c in list:
+		if not (c is Dictionary) or c.size() != 16:
+			return false
+		if not (c.get("id") is String) or not re_test("^copy-\\d+$", c.id) or ids.has(c.id) or not (c.get("name") is String) or c.name.length() > 30 or re_test("[<>\"&]", c.name):
+			return false
+		ids[c.id] = true
+		if not _finite(c.get("x")) or not _finite(c.get("y")) or not dungeonKinds.has(c.get("kind")) or not (c.get("from") is String) or not (c.get("owned") is bool):
+			return false
+		for k in ["month", "bought", "profit", "upkeep", "assets", "goodwill", "lastIncome"]:
+			if not is_int(c.get(k)) or c[k] < 0 or c[k] > 100000:
+				return false
+		if not is_int(c.get("size")) or c.size < 1 or c.size > MAX_SIZE or c.month > s.turn or c.bought > s.turn:
+			return false
+		if not _finite(c.get("goodwillLeft")) or c.goodwillLeft < 0 or c.goodwillLeft > c.goodwill:
+			return false
+		if not c.owned and (c.bought != 0 or c.goodwillLeft != 0):
+			return false
+		if c.owned and c.bought < c.month:
+			return false
 	return true

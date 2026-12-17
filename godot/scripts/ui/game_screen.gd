@@ -745,6 +745,7 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 	var role := Core.storeRole(d)
 	_text(box, "[color=#f3dca0][b]店の役割：%s[/b][/color]　%s。%s" % [role.name, role.hint, "狩り場の店があると、ここで育った冒険者がそちらへ向かう" if role.id == "easy" else "満足度の高いやさしい店があると、毎月 認知度が上がる" if role.id == "hunt" else "中を作る画面のむずかしさで変わる"], 14)
 	_rival_note(box, d)
+	_copy_note(box, d)
 	_named_note(box, d)
 	_trend_note(box, d)
 	var theme := Core.monthTheme(s)
@@ -946,6 +947,16 @@ func _rival_note(box: Control, d: Dictionary) -> void:
 	var f: float = Core.rivalFactor(G.state, d)
 	var how := "こちらの満足度（%s）が上。冒険者がこちらに流れてくる（来る人×%s）" % [Core.js_str(d.last.get("satisfaction")), Core.js_str(f)] if f > 1 else "まだ評判がない。冒険者をとられている（来る人×%s）" % Core.js_str(f) if f == Core.RIVAL.fresh else "ゾルガの評判（満足度%s）に負けて、冒険者をとられている（来る人×%s）" % [Core.js_str(r.mood), Core.js_str(f)]
 	_text(box, "[color=%s][b]%sのそばに、%sのねぐら[/b][/color]\n%s" % ["#7fd38a" if f > 1 else "#ef7a6a", lair.city, r.name, how], 14)
+
+# まねっこダンジョン（他社・子会社）
+func _copy_note(box: Control, d: Dictionary) -> void:
+	var t: String = G.copyNoteText(d)
+	if t == "":
+		return
+	var owned := t.begins_with("子会社")
+	_text(box, "[color=%s]%s[/color]" % ["#7fd38a" if owned else "#ef7a6a", t], 14)
+	if not owned:
+		_btn(box, "店舗一覧で買う", func(): open_view("admin", "facilities"), 0, 34)
 
 # 今月この店に来るネームド冒険者
 func _named_note(box: Control, d: Dictionary) -> void:

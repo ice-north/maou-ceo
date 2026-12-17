@@ -3,7 +3,7 @@ extends "res://scripts/ui/dialog_view.gd"
 # 数字は Core の帳簿（state.books）から作る。今期の途中も「今期（途中）」として同じ形で見られる。
 
 const Story = preload("res://scripts/story/story.gd")
-const PL_ORDER := {"sales": ["soulGain", "mine"], "cost": ["monsterUse", "treasureUse"], "sga": ["upkeep", "salary", "ad", "train", "hire", "research", "repair", "move", "depreciation"], "other": ["drops", "fx", "gift", "rareFind", "event", "disposal", "other"]}
+const PL_ORDER := {"sales": ["soulGain", "mine"], "cost": ["monsterUse", "treasureUse"], "sga": ["upkeep", "salary", "ad", "train", "hire", "research", "repair", "move", "depreciation", "goodwill"], "other": ["drops", "fx", "gift", "rareFind", "dividend", "event", "disposal", "other"]}
 const LEADS := {"pl": "この期に、どれだけもうかったか", "bs": "期の終わりに、会社が何を持ち、何を借りているか", "cf": "お金（魔貨）が、どこから入って、どこへ出たか", "journal": "取引を、借方と貸方に分けて書いた記録"}
 
 var period = "now"   # 決算の番号 か "now"
@@ -159,7 +159,7 @@ func _bs(box: VBoxContainer, r: Dictionary) -> void:
 	_cell("", "head", false, 260)
 	_cell("期首", "head", true, 90)
 	_cell("期末", "head", true, 90)
-	for it in [["現金（魔貨）", "cash"], ["魂（棚卸資産）", "souls"], ["素材", "material"], ["魔物在庫（倉庫・配置）", "monsters"], ["商品（宝箱の中身）", "chest"], ["建物（ダンジョン・工場）", "buildings"]]:
+	for it in [["現金（魔貨）", "cash"], ["魂（棚卸資産）", "souls"], ["素材", "material"], ["魔物在庫（倉庫・配置）", "monsters"], ["商品（宝箱の中身）", "chest"], ["建物（ダンジョン・工場）", "buildings"], ["子会社株式（純資産＋のれん）", "subs"]]:
 		bs_row.call(it[0], it[1])
 	bs_row.call("資産　合計", "assets", "grand")
 	var right := vbox(two, 545, 4)
@@ -225,6 +225,10 @@ static func journal_entries(r: Dictionary) -> Array:
 		add.call("魔物消耗費", "魔物在庫", l.monsterUse, "戦って減った魔物（在庫から費用へ）")
 	if l.get("treasureUse"):
 		add.call("宝の持ち出し（売上原価）", "商品（宝箱の中身）", l.treasureUse, "冒険者が持ち帰った宝（お客さんに渡した商品の原価）")
+	if l.get("dividend"):
+		add.call("現金", "受取配当金", l.dividend, "子会社が送ってきた、その月のもうけ")
+	if l.get("goodwill"):
+		add.call("のれん償却", "子会社株式", l.goodwill, "買ったときの のれん（かせぐ力のねだん）を、%dか月かけて少しずつ費用にする" % Core.GOODWILL_AMORT)
 	if l.get("rareFind"):
 		add.call("商品（宝箱の中身）", "掘り出し物（受贈益）", l.rareFind, "宝箱補充係が見つけた冒険者の落とし物を、宝箱に入れた")
 	if l.get("upkeep"):

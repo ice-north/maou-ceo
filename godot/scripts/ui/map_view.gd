@@ -560,6 +560,8 @@ func _draw() -> void:
 		items.append({"y": d.y, "kind": "dungeon", "it": d})
 	for l in G.rivalLairSpots():
 		items.append({"y": l.y, "kind": "lair", "it": l})
+	for c in G.state.copycats:
+		items.append({"y": c.y, "kind": "copy", "it": c})
 	items.sort_custom(func(a, b): return a.y < b.y)
 	var sel = G.state.get("selected")
 	for item in items:
@@ -589,6 +591,14 @@ func _draw() -> void:
 				var tw := f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
 				draw_string_outline(f, Vector2(x - tw / 2, g - 50), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 5, Color(0.12, 0.04, 0.05, 0.9))
 				draw_string(f, Vector2(x - tw / 2, g - 50), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("#f0b0a0"))
+			"copy":
+				# まねっこダンジョン（他社は灰色がかった絵、子会社は金色の名札）
+				_sprite({"cave": "map_cave", "tower": "map_tower", "ruin": "map_ruin_dungeon"}[it.kind], x, g + 5, 60, -1.0, Color(1, 0.92, 0.7) if it.owned else Color(0.62, 0.66, 0.72))
+				var cf: Font = UI.font if UI.font != null else get_theme_default_font()
+				var cn: String = ("子会社 " if it.owned else "他社 ") + it.name
+				var cw := cf.get_string_size(cn, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+				draw_string_outline(cf, Vector2(x - cw / 2, g + 24), cn, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 5, Color(0.06, 0.05, 0.1, 0.9))
+				draw_string(cf, Vector2(x - cw / 2, g + 24), cn, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#f3dca0") if it.owned else Color("#c8cdd8"))
 			"dungeon":
 				var on: bool = sel is Dictionary and sel.get("id") == it.id
 				_ground_ellipse(Vector2(x, g), 30, Color(1, 0.82, 0.45, 0.32 if on else 0.14))

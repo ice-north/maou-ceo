@@ -85,6 +85,7 @@ func _init() -> void:
 	trap_rate_checks()
 	dig_checks()
 	keeper_checks()
+	copycat_checks()
 	print("シミュレーションのたしかめ：%d 通った、%d だめ" % [ok, bad])
 	quit(1 if bad > 0 else 0)
 
@@ -295,3 +296,36 @@ func keeper_checks() -> void:
 			rare0 += 1
 	check(rare > 0 and rare < 200 * (Core.KEEPER_RARE_MAX + 0.08), "掘り出し物はときどき（200か月で%d回）" % rare)
 	check(rare0 == 0, "冒険者が来ない月は、掘り出し物はない")
+
+# M&A：まねっこは冒険者を取り、買うと子会社になって もうけを送り、のれんを償却する
+func copycat_checks() -> void:
+	var c := {"id": "copy-1", "name": "まねっこ洞くつ", "x": 100.0, "y": 100.0, "kind": "cave", "size": 1, "from": "d1", "month": 9, "owned": false, "bought": 0,
+		"profit": 10, "upkeep": 5, "assets": 50, "goodwill": 10 * Core.GOODWILL_MONTHS, "goodwillLeft": 0.0, "lastIncome": 0}
+	var d := {"id": "d1"}
+	var s := {"seed": 5, "turn": 10, "maka": 100, "copycats": [c]}
+	check(Core.validCopycats(s), "まねっこの記録は正しい")
+	check(is_equal_approx(Core.copyFactor(s, d), Core.COPY_STEAL) and Core.copyFactor(s, {"id": "d2"}) == 1.0, "まねされた店だけ冒険者を取られる")
+	check(Core.copyPrice(c) == 50 + 10 * Core.GOODWILL_MONTHS, "買う値段 ＝ 純資産＋のれん（%d）" % Core.copyPrice(c))
+	var no := Core.buyCopycat(s, "copy-1")
+	check(not no.ok and not c.owned and s.maka == 100, "お金が足りないと買えない")
+	s.maka = 200
+	var yes := Core.buyCopycat(s, "copy-1")
+	check(yes.ok and c.owned and c.bought == 10 and s.maka == 200 - Core.copyPrice(c) and c.goodwillLeft == c.goodwill, "買うと子会社になる")
+	check(Core.subsidiaryValue(s) == c.assets + c.goodwill, "子会社のねうち ＝ 純資産＋のこりの のれん")
+	check(Core.copyFactor(s, d) == 1.0, "子会社は冒険者を取らない")
+	check(not Core.buyCopycat(s, "copy-1").ok, "二度は買えない")
+	check(Core.validCopycats(s), "買ったあとも正しい")
+	var same := Core.subsidiaryMonth(s, 10)
+	check(same.income == 0 and same.amort == 0, "買った月は、まだもうけが来ない")
+	var total := 0
+	for m in range(11, 11 + Core.GOODWILL_AMORT + 5):
+		var r := Core.subsidiaryMonth(s, m)
+		total += r.income
+		check(r.income >= int(c.profit * 0.7) - 1 and r.income <= int(c.profit * 1.3) + 1, "子会社のもうけは0.7〜1.3倍（%d）" % r.income)
+	check(c.goodwillLeft == 0.0 and Core.subsidiaryValue(s) == c.assets, "のれんは%dか月で償却しおわる" % Core.GOODWILL_AMORT)
+	check(total > 0, "子会社はもうけを送ってくる（合計%d）" % total)
+	c.goodwillLeft = c.goodwill + 1.0
+	check(not Core.validCopycats(s), "のれんの のこりが のれんより多いのはだめ")
+	c.goodwillLeft = 0.0
+	c.owned = false
+	check(not Core.validCopycats(s), "買っていないのに買った月があるのはだめ")

@@ -281,6 +281,28 @@ func _facilities(box: VBoxContainer) -> void:
 		btn(c, "工場を解体する", func(): ask("%sを解体します。素材%sを回収し、社員と魔物は手持ちに戻ります。建物は消えます。よろしいですか？" % [m.name, Core.js_str(Core.demolitionQuote(m))], func(): act(G.coreOp("demolish", [m.id, "mine"]))), 170).disabled = locked()
 	if not s.dungeons.size() and not s.mines.size():
 		hint(box, "まだ店がありません。")
+	_copycats(box)
+
+# M&A：まねっこダンジョン（他社）を買って子会社にする
+func _copycats(box: VBoxContainer) -> void:
+	var s: Dictionary = G.state
+	if s.copycats.is_empty():
+		return
+	small(box, "まねっこダンジョン（他社）とM&A", 18, UI.GOLD)
+	text(box, "あなたの店のまねをした他社のダンジョンです。買っていないと、まねされた店の冒険者を取られます。お金をはらって買う（M&A）と、子会社になります。子会社は毎月もうけを送ってきて、冒険者も取らなくなります。")
+	hint(box, "買う値段 ＝ 純資産（建物などのねうち）＋ のれん。のれんは「この店がこれからかせぐ力」のねだんで、月のもうけ×%dか月ぶん。のれんは目に見えないので、帳簿では%dか月かけて少しずつ費用にします（のれん償却）。" % [Core.GOODWILL_MONTHS, Core.GOODWILL_AMORT])
+	for c in s.copycats:
+		var cd := card(box)
+		var from = Core.find_dungeon(s, c.from)
+		small(cd, "%s（%s）%s" % [c.name, Core.dungeonKinds[c.kind].name, "　子会社" if c.owned else "　他社"], 18, UI.GOLD)
+		small(cd, "まねした店：%s / できた月：%dか月目" % [from.name if from != null else "（もうない店）", c.month], 14)
+		small(cd, "月の売上 %d魔貨 − 維持費 %d魔貨 ＝ 月のもうけ 約%d魔貨（月によって0.7〜1.3倍）" % [c.profit + c.upkeep, c.upkeep, c.profit], 14)
+		if c.owned:
+			small(cd, "%dか月目に買った / 先月のもうけ %d魔貨 / のれんののこり %s魔貨" % [c.bought, c.lastIncome, Core.js_str(c.goodwillLeft)], 14)
+		else:
+			small(cd, "純資産 %d魔貨 ＋ のれん %d魔貨 ＝ 買う値段 %d魔貨（もとがとれるまで 約%dか月）" % [c.assets, c.goodwill, Core.copyPrice(c), int(ceil(float(Core.copyPrice(c)) / maxi(1, c.profit)))], 14)
+			var price := Core.copyPrice(c)
+			btn(cd, "子会社にする（%d魔貨）" % price, func(): ask("%sを%d魔貨で買って、子会社にします。よろしいですか？" % [c.name, price], func(): act(G.coreOp("buyCopycat", [c.id]))), 260).disabled = locked() or s.maka < price
 
 # ===== 目標 =====
 func _goals(box: VBoxContainer) -> void:

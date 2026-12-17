@@ -166,6 +166,19 @@ func _init() -> void:
 	check(not G.validCompany(G.state), "宝箱補充係の記録がないとだめ")
 	d.keeperId = null
 	check(G.validCompany(G.state), "宝箱補充係をもどすと正しい")
+	# まねっこダンジョン（M&A）：はじめは0。形のまちがいはだめ
+	check(G.state.copycats == [] and G.validCompany(G.state), "はじめは まねっこダンジョンがない")
+	G.state.copycats.append({"id": "copy-1", "name": "まねっこ洞くつ", "x": 100.0, "y": 100.0, "kind": "cave", "size": 1, "from": d.id, "month": 1, "owned": false, "bought": 0, "profit": 8, "upkeep": 5, "assets": 40, "goodwill": 64, "goodwillLeft": 0.0, "lastIncome": 0})
+	check(G.validCompany(G.state), "まねっこダンジョンのある会社は正しい")
+	G.state.copycats[0].erase("lastIncome")
+	check(not G.validCompany(G.state), "まねっこの項目が足りないとだめ")
+	G.state.copycats[0].lastIncome = 0
+	G.state.copycats[0].month = 999
+	check(not G.validCompany(G.state), "これからできる まねっこはだめ")
+	G.state.copycats = []
+	G.state.erase("copycats")
+	check(not G.validCompany(G.state), "まねっこの記録がないとだめ")
+	G.state.copycats = []
 
 	if failures:
 		printerr("セーブのたしかめ：%d か所ちがいました（%d 通過）" % [failures, passed])

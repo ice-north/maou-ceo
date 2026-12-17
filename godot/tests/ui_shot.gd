@@ -181,10 +181,31 @@ func _init() -> void:
 	game.view.tab = "facilities"
 	game.view.rebuild()
 	await shot("19_admin_facilities")
+	# M&A：まねっこダンジョンを1つ作って、店舗一覧・地図・会話を写す
+	if G.state.dungeons.size():
+		G.state.dungeons[0].opened = true
+		var rt: int = G.state.turn
+		G.state.turn = Core.COPY_FROM
+		G.spawnCopycat()
+		G.state.turn = rt
+		if G.state.copycats.size():
+			G.state.copycats[0].month = rt
+	game.view.rebuild()
+	await process_frame
+	game.view._scroll.scroll_vertical = 100000
+	await process_frame
+	await shot("19b_admin_copycat")
 	game.view.tab = "goals"
 	game.view.rebuild()
 	await shot("20_admin_goals")
 	game.view.closed.emit()
+	if G.state.copycats.size():
+		var cc: Dictionary = G.state.copycats[0]
+		game.map.zoom(3.0, game.map.to_screen(Vector2(cc.x, game.map.screen_y(cc.y))))
+		game.refresh(false)
+		await process_frame
+		await close_talks(game, "copycat")
+		await shot("20b_map_copycat", 10)
 	for k in Core.DEPT_IDS:
 		if not G.state.talksSeen.has(Core.DEPTS[k].talk):
 			G.state.talksSeen.append(Core.DEPTS[k].talk)

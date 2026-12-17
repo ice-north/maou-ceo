@@ -26,6 +26,15 @@ func find_text(node: Node, text: String) -> bool:
 			return true
 	return false
 
+# RichTextLabel と Label の両方から文字をさがす
+func find_any(node: Node, text: String) -> bool:
+	if find_text(node, text):
+		return true
+	for c in node.find_children("*", "Label", true, false):
+		if (c as Label).text.contains(text):
+			return true
+	return false
+
 func find_button(node: Node, text: String) -> Button:
 	for c in node.get_children():
 		if c is Button and (c as Button).text.begins_with(text):
@@ -404,6 +413,62 @@ func _init() -> void:
 			check(G.state.books.pl.get("other", 0) == other0, "宝箱補充係がいる月も、帳簿の合わない分は出ない")
 			if G.state.settlement != null:
 				G.finishSettlement()
+
+	# M&A：まねっこダンジョンができると冒険者を取られ、店舗一覧で買うと子会社になる。帳簿は合う
+	if G.state.settlement != null:
+		G.finishSettlement()
+	var mshop = G.state.dungeons[0] if G.state.dungeons.size() else null
+	if mshop != null:
+		mshop.opened = true
+		var real_turn: int = G.state.turn
+		G.state.turn = Core.COPY_FROM
+		G.spawnCopycat()
+		G.state.turn = real_turn
+		check(G.state.copycats.size() == 1, "評判のいい店のそばに、まねっこダンジョンができる")
+		if G.state.copycats.size() == 1:
+			var cc: Dictionary = G.state.copycats[0]
+			cc.month = real_turn
+			G.state.talksSeen.append("copycat")
+			check(cc.from == mshop.id and Core.copyFactor(G.state, mshop) < 1.0 and G.distance(cc, mshop) >= 55, "まねされた店は冒険者を取られる")
+			check(G.validCompany(G.state), "まねっこがいても正しい状態")
+			G.state.selected = {"type": "dungeon", "id": mshop.id}
+			game.refresh(false)
+			check(find_text(game.detail, "まねっこの「%s」に冒険者を取られている" % cc.name), "店の詳細に、まねっこに取られていると出る")
+			G.state.selected = null
+			var price := Core.copyPrice(cc)
+			G.state.maka += price
+			G.state.cashOpening += price
+			game.open_view("admin", "facilities")
+			await process_frame
+			var fv = game.view
+			check(find_any(fv, "のれん") and find_any(fv, "買う値段 %d魔貨" % price), "店舗一覧に、純資産・のれん・買う値段が出る")
+			var buy := find_button(fv, "子会社にする")
+			check(buy != null and not buy.disabled, "「子会社にする」を押せる")
+			var eq0: float = Core.bookSnap(G.state, G.price_fn()).equity
+			var other_b: float = G.state.books.pl.get("other", 0)
+			if buy != null:
+				buy.pressed.emit()
+				await process_frame
+				var yes := find_button(fv, "はい")
+				if yes != null:
+					yes.pressed.emit()
+			check(cc.owned and Core.copyFactor(G.state, mshop) == 1.0, "買うと子会社になり、冒険者を取られなくなる")
+			check(absf(Core.bookSnap(G.state, G.price_fn()).equity - eq0) < 0.01 and G.state.books.pl.get("other", 0) == other_b and G.state.books.cf.get("subsidiary", 0) == -price, "買っても純資産は変わらず、投資のお金の動きに出る")
+			fv.closed.emit()
+			await process_frame
+			cc.month = real_turn - 1  # 前の月に買ったことにして、この月末にもうけが届くかを見る
+			cc.bought = real_turn - 1
+			var div0: float = G.state.books.pl.get("dividend", 0)
+			var gw0: float = G.state.books.pl.get("goodwill", 0)
+			var oth0: float = G.state.books.pl.get("other", 0)
+			game._on_month()
+			check(G.state.books.pl.get("dividend", 0) > div0 and G.state.books.pl.get("goodwill", 0) < gw0, "次の月、子会社のもうけ（受取配当金）と のれん償却が帳簿に出る")
+			check(G.state.books.pl.get("other", 0) == oth0, "子会社がある月も、帳簿の合わない分は出ない")
+			check(G.validCompany(G.state), "子会社のあとも正しい状態")
+			if G.state.settlement != null:
+				G.finishSettlement()
+			if G.pendingStoryEvent() != null:
+				G.resolveStoryEvent(0)
 
 	# ネームド冒険者：予定の月を営業すると、けっかが記録され、帳簿の「その他」は出ない
 	if G.state.settlement != null:

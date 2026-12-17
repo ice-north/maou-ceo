@@ -670,7 +670,7 @@ static func _build_at(p) -> void:
 			addLog("移転先は陸地をえらぼう。")
 			return
 		var blocked := false
-		for f in state.dungeons + state.mines + state.map.cities:
+		for f in state.dungeons + state.mines + state.map.cities + state.copycats:
 			if f.id != d.id and distance(f, p) < 55:
 				blocked = true
 		var loc := {"x": p.x, "y": p.y, "terrain": terrainAt(p.x, p.y), "reachable": cityAccess(p.x, p.y) != null, "blocked": blocked}
@@ -691,7 +691,7 @@ static func _build_at(p) -> void:
 		addLog("街からの道が見つかりません。別の陸地をえらぼう。")
 		return
 	if p != null:
-		for f in state.dungeons + state.mines + state.map.cities:
+		for f in state.dungeons + state.mines + state.map.cities + state.copycats:
 			if distance(p, f) < 55:
 				addLog("施設や街から55以上離してください。")
 				return
@@ -1186,6 +1186,58 @@ static func renameDungeon(d: Dictionary, name: String) -> bool:
 	addLog("%sという名前にしました。" % name)
 	return true
 
+# まねっこダンジョンができる（月のはじめ）。評判のいちばんいい公開中の店（まだまねされていない）のそばの陸に。
+# 置ける場所がなければ、その月はできない
+const COPY_NAMES := ["まねっこ洞くつ", "そっくり迷宮", "にせもの塔"]
+static func spawnCopycat() -> void:
+	var s: Dictionary = state
+	var t: int = s.turn
+	if t < Core.COPY_FROM or (t - Core.COPY_FROM) % Core.COPY_EVERY != 0 or s.copycats.size() >= Core.COPY_MAX:
+		return
+	var best = null
+	for d in s.dungeons:
+		if not d.opened or s.copycats.any(func(c): return c.from == d.id):
+			continue
+		if best == null or d.rating > best.rating:
+			best = d
+	if best == null:
+		return
+	var k := Core.hashText(str(best.id)) % 1000
+	var start := int(floor(Core.hash01(s.seed, t, 6100 + k) * 12))
+	var spot = null
+	for i in 24:
+		var ang := float((start + i) % 12) / 12.0 * TAU
+		var r := 80.0 + 30.0 * float(i / 12)
+		var p := {"x": best.x + r * M.js_cos(ang), "y": best.y + r * M.js_sin(ang)}
+		if p.x <= 20 or p.y <= 20 or p.x >= WORLD_W - 20 or p.y >= WORLD_H - 20 or not isLand(p):
+			continue
+		var near := false
+		for f in s.dungeons + s.mines + s.map.cities + s.map.ruins + s.copycats + rivalLairSpots():
+			if distance(p, f) < (90 if s.map.cities.has(f) or s.map.ruins.has(f) else 70):
+				near = true
+				break
+		if not near:
+			spot = p
+			break
+	if spot == null:
+		return
+	var n: int = s.copycats.size()
+	var size: int = int(best.size)
+	var profit := int(js_round(4 + size * 3 + Core.hash01(s.seed, t, 6200 + k) * 4))
+	var assets := int(js_round(Core.constructionCost(terrainAt(spot.x, spot.y), size, best.kind) * 0.6))
+	s.copycats.append({"id": "copy-%d" % (n + 1), "name": COPY_NAMES[n % COPY_NAMES.size()], "x": spot.x, "y": spot.y, "kind": best.kind, "size": size, "from": best.id,
+		"month": t, "owned": false, "bought": 0, "profit": profit, "upkeep": int(js_round(3 + size * 2)), "assets": assets, "goodwill": profit * Core.GOODWILL_MONTHS, "goodwillLeft": 0.0, "lastIncome": 0})
+	addLog("%sのそばに、まねをした他社のダンジョン「%s」ができた。冒険者を取られています（店舗一覧で買える）。" % [best.name, COPY_NAMES[n % COPY_NAMES.size()]])
+
+# 店の詳細の一行：まねっこに客を取られているか、子会社か
+static func copyNoteText(d: Dictionary) -> String:
+	for c in state.copycats:
+		if c.from == d.id:
+			if c.owned:
+				return "子会社の「%s」は、この店のまねをしていた店。いまは仲間です（先月のもうけ%d魔貨）" % [c.name, c.lastIncome]
+			return "まねっこの「%s」に冒険者を取られている（来る人×%.2f）。店舗一覧で%d魔貨で買うと、子会社になって取られなくなる" % [c.name, Core.COPY_STEAL, Core.copyPrice(c)]
+	return ""
+
 # ゾルガのねぐらの地図の置き場所（game.js の rivalLairSpots）。街のそばの陸で、ダンジョンやほかのねぐらとはなす
 const RIVAL_OFFSETS := [[70, 46], [-70, 46], [70, -40], [-70, -40], [0, 70], [0, -66], [100, 0], [-100, 0]]
 static func rivalLairSpots() -> Array:
@@ -1431,7 +1483,7 @@ static func forecastMonth(d: Dictionary) -> Dictionary:
 	var open: bool = near != null and has_boss and not boss.injury and d.integrity > 0 and garrison > 0 and Core.chestGoods(d) > 0 and rooms.ok
 	var visitors := 0
 	if open:
-		visitors = mini(dungeonCapacity(d) * 2, int(js_round(dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.trendVisit(state, d) * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor)))
+		visitors = mini(dungeonCapacity(d) * 2, int(js_round(dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.copyFactor(state, d) * Core.trendVisit(state, d) * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor)))
 	var level := adventurerLevel(d)
 	var p := dungeonPowers(d, level)
 	var sim := Sim.run(simInput(d, visitors, level, "preview|%s|%s" % [d.id, js_str(state.turn)]))
@@ -1462,7 +1514,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var has_boss := Core.person(state, d.bossId) != null
 	var rooms := Core.roomStats(d)
 	var open: bool = d.opened and near != null and has_boss and not injured and d.integrity > 0 and garrison > 0 and Core.chestGoods(d) > 0 and rooms.ok
-	var demand: float = dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.trendVisit(state, d)
+	var demand: float = dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.copyFactor(state, d) * Core.trendVisit(state, d)
 	var visitors := 0
 	if open:
 		visitors = mini(dungeonCapacity(d) * 2, int(js_round(demand * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor * (0.9 + _rand(random) * 0.2))))
@@ -1820,13 +1872,21 @@ static func advanceMonth() -> void:
 	for mine in state.mines:
 		state.material += mine.yield
 		mine.total += mine.yield
-	bookMonth(books_before, souls_before, craft_pay)
+	# 子会社：もうけを受けとり、のれんを償却する
+	var subs := Core.subsidiaryMonth(state, int(state.turn))
+	if subs.income:
+		receiveCash(subs.income)
+	for line in subs.lines:
+		addLog(line)
+	state.cumulativeProfit += subs.income - subs.amort
+	bookMonth(books_before, souls_before, craft_pay, subs)
 	if not state.tutorial.operated:
 		state.tutorial.operated = state.monthReport.any(func(r): return r.visitors > 0)
 	syncSouls()
 	var completed: int = state.turn
 	state.turn += 1
 	Core.planNamed(state)
+	spawnCopycat()
 	state.settlement = {"month": completed}
 	state.marketOpen = false
 	state.reportOpen = true
@@ -1883,7 +1943,7 @@ static func deptOpenAny() -> bool:
 	return Core.DEPT_IDS.any(deptOpen)
 
 # CompanyCore の、お金や持ち物が動く操作（JS では management.js が booked で包んでいる）
-const CORE_BOOKED := {"hire": "hire", "train": "train", "spreadRumor": "ad", "surveyTown": "ad", "demolish": "disposal", "absorbSouls": "absorb", "fillChest": "chest", "relocate": "move", "forgePart": "research", "takeExam": "train"}
+const CORE_BOOKED := {"buyCopycat": "subsidiary", "hire": "hire", "train": "train", "spreadRumor": "ad", "surveyTown": "ad", "demolish": "disposal", "absorbSouls": "absorb", "fillChest": "chest", "relocate": "move", "forgePart": "research", "takeExam": "train"}
 const CORE_ROOMS := ["placeRoom", "templateRooms", "undoRooms", "resetRooms", "widenEntrance", "expand"]
 static func coreOp(fn: String, args: Array) -> Variant:
 	var s: Script = Core
@@ -1895,7 +1955,7 @@ static func coreOp(fn: String, args: Array) -> Variant:
 	return s.callv(fn, call_args)
 
 # 月の営業：魂の獲得・落とし物・素材の産出・魔物の消耗・宝の持ち出し・維持費・減価償却に分けて記帳
-static func bookMonth(before: Dictionary, souls_before: float, craft_pay := 0.0) -> void:
+static func bookMonth(before: Dictionary, souls_before: float, craft_pay := 0.0, subs := {}) -> void:
 	var b: Dictionary = state.books
 	var add := func(k: String, v: float) -> void:
 		if v:
@@ -1909,7 +1969,7 @@ static func bookMonth(before: Dictionary, souls_before: float, craft_pay := 0.0)
 	for m in state.mines:
 		mine += m.yield
 	var lines := {"soulGain": Core.balanceSheet(state, price_fn()).souls - souls_before, "drops": sum.call("drops"), "mine": mine,
-		"monsterUse": -sum.call("monsterCost"), "treasureUse": -sum.call("treasureCost"), "rareFind": sum.call("rareValue"), "upkeep": -sum.call("upkeep") - craft_pay}
+		"monsterUse": -sum.call("monsterCost"), "treasureUse": -sum.call("treasureCost"), "rareFind": sum.call("rareValue"), "dividend": float(subs.get("income", 0)), "goodwill": -float(subs.get("amort", 0.0)), "upkeep": -sum.call("upkeep") - craft_pay}
 	var depreciation := Core.depreciate(state)
 	var after := Core.bookSnap(state, price_fn())
 	var known := 0.0
@@ -1922,8 +1982,11 @@ static func bookMonth(before: Dictionary, souls_before: float, craft_pay := 0.0)
 	var drops: float = lines.drops
 	if drops:
 		b.cf.drops = b.cf.get("drops", 0) + drops
-	if cash - debt - drops:
-		b.cf.upkeep = b.cf.get("upkeep", 0) + cash - debt - drops
+	var dividend: float = lines.dividend
+	if dividend:
+		b.cf.dividend = b.cf.get("dividend", 0) + dividend
+	if cash - debt - drops - dividend:
+		b.cf.upkeep = b.cf.get("upkeep", 0) + cash - debt - drops - dividend
 	if debt:
 		b.cf.borrow = b.cf.get("borrow", 0) + debt
 

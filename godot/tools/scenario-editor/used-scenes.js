@@ -4,6 +4,7 @@
 const ED_USED_IDS = [
   "prologue",
   "sns",
+  "copycat",
   "bank",
   "bankImpair",
   "bankLoan",
