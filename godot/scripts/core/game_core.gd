@@ -1498,7 +1498,7 @@ static func placeTreasure(d, id: String, quantity) -> bool:
 
 static func repairDungeon(d) -> bool:
 	return booked_call("repair", func():
-		if d == null or d.integrity >= 3 or state.material < 20:
+		if d == null or Core.locked(state) or d.integrity >= 3 or state.material < 20:
 			return false
 		state.material -= 20
 		d.integrity = 3

@@ -90,12 +90,13 @@
 godot --headless --path godot --script res://tests/story_test.gd
 godot --headless --path godot --script res://tests/storage_test.gd
 godot --headless --path godot --script res://tests/sim_test.gd
+godot --headless --path godot --script res://tests/autoplay_test.gd
 godot --headless --path godot --script res://tests/ui_test.gd
 xvfb-run -a godot --path godot --resolution 1280x720 --script res://tests/tester_test.gd -- <写真のフォルダー>
 xvfb-run -a godot --path godot --resolution 1280x720 --script res://tests/ui_shot.gd -- <写真のフォルダー>
 ```
 
-（Windows では `xvfb-run -a` を付けずに動かします。）`story_test.gd` は台本と下書きのまちがい・ゲームが使う場面がそろっているか、`storage_test.gd` はセーブ、`sim_test.gd` は冒険者のシミュレーション（ボスのうしろの宝箱・階段）、`ui_test.gd` は画面のボタンを本当に押して状態と帳簿が正しく動くか、`tester_test.gd` はダンジョンのテスター、`ui_shot.gd` は画面を順に動かして写真をとります（セーブはメモリーに書くので、本物のセーブはさわりません）。
+（Windows では `xvfb-run -a` を付けずに動かします。）`story_test.gd` は台本と下書きのまちがい・ゲームが使う場面がそろっているか、`storage_test.gd` はセーブ、`sim_test.gd` は冒険者のシミュレーション（ボスのうしろの宝箱・階段）、`autoplay_test.gd` はいくつかの種で最後の月まででたらめに遊ばせ、操作のたびにセーブの検証・帳簿の合わない分・マイナスの数がないかと、セーブの読みなおし・同じ種で同じ結果になるかを確かめます。`ui_test.gd` は画面のボタンを本当に押して状態と帳簿が正しく動くか、`tester_test.gd` はダンジョンのテスター、`ui_shot.gd` は画面を順に動かして写真をとります（セーブはメモリーに書くので、本物のセーブはさわりません）。
 
 ## ファイル構成
 

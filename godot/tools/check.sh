@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # テストをまとめて回す。リポジトリのどこから呼んでもよい。
-#   godot/tools/check.sh           全部（台本・セーブ・シミュレーション・画面のボタン・テスター・画面の写真。5分ほど）
+#   godot/tools/check.sh           全部（台本・セーブ・シミュレーション・自動プレイ・画面のボタン・テスター・画面の写真。5分ほど）
 #   godot/tools/check.sh --quick   速いものだけ（画面を出すテスター・写真をとばす。1分ほど）
 # Godot は GODOT=<実行ファイル> でえらべる（なければ godot。それもなければ setup_godot.sh が自分で入れる）。1つでも落ちたら、最後に落ちた名前を出して 1 で終わる。
 # 画面を出すテスト（tester_test・ui_shot）は xvfb-run があるときだけ回す（写真は一時フォルダーに出して消す）。
@@ -68,6 +68,7 @@ ui_shot() {  # ui_shot <写真のフォルダー>
 gd 120 story_test
 gd 120 storage_test
 gd 120 sim_test
+gd 300 autoplay_test
 gd 300 ui_test
 if [ "$MODE" != "--quick" ]; then
 	if command -v xvfb-run >/dev/null 2>&1; then
