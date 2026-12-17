@@ -89,6 +89,7 @@ func _init() -> void:
 	race_checks()
 	city_name_checks()
 	job_checks()
+	math_checks()
 	print("シミュレーションのたしかめ：%d 通った、%d だめ" % [ok, bad])
 	quit(1 if bad > 0 else 0)
 
@@ -480,3 +481,11 @@ func levelOk(c: Dictionary) -> bool:
 		if o.power < c.power and (o.level > c.level or o.cost > c.cost * 1.25 or o.wage > c.wage):
 			return false
 	return true
+
+# どの機械でも同じ答えにする log・pow（ゾルガの魔力に使う）
+func math_checks() -> void:
+	var M = load("res://scripts/core/js_math.gd")
+	check(M.js_log(1.0) == 0.0 and absf(M.js_log(2.718281828459045) - 1.0) < 1e-15 and absf(M.js_log(1000.0) - log(1000.0)) < 1e-12, "js_log がふつうの log と同じ答え")
+	check(M.js_pow_pos(0.0, 1.45) == 0.0 and absf(M.js_pow_pos(4.0, 0.5) - 2.0) < 1e-15 and absf(M.js_pow_pos(10.0, 1.45) - pow(10.0, 1.45)) < 1e-12, "js_pow_pos がふつうの pow と同じ答え")
+	var s := {"seed": 7, "turn": 13, "map": {"cities": []}}
+	check(Core.rival(s).power == Core.js_round((3.4 + (Core.hashText("rival|7") % 1000) / 1000.0 * 0.5) * pow(12.0, 1.45)), "ゾルガの魔力は前と同じ値")
