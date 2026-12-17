@@ -166,8 +166,19 @@ func _finish(data: Dictionary, save := true) -> void:
 	set_process(false)
 	queue_redraw()
 
+# うずしおと船はゆっくり動くので、1秒に SEA_FPS 回だけ描き直す（毎コマ描き直すと、地図ぜんぶを描き直すことになって重い）。
+# 小窓や全画面の画面が地図をかくしている間（fx_paused）は止める
+const SEA_FPS := 12.0
+var fx_paused := false
+var _sea_wait := 0.0
 func _sea_tick(delta: float) -> void:
+	if fx_paused or not is_visible_in_tree():
+		return
 	anim_t += delta
+	_sea_wait -= delta
+	if _sea_wait > 0:
+		return
+	_sea_wait = 1.0 / SEA_FPS
 	if map_ready and not life.is_empty() and (life.get("whirl") != null or life.get("ships", []).size()):
 		sea_fx.queue_redraw()
 

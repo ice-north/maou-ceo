@@ -805,7 +805,26 @@ static func simInput(d: Dictionary, visitors, level, seed) -> Dictionary:
 	return {"rooms": Core.roomsOf(d), "cols": area.cols, "rows": area.rows, "comfort": Core.roomComfort(d), "visitors": visitors, "level": level, "monsterPower": p.monster, "bossPower": p.boss, "chest": d.chest, "items": Core.chestItemsFor(d.chest), "forge": state.forge, "trapRate": {"trap": Core.trapChance(d, "trap"), "pit": Core.trapChance(d, "pit")}, "seed": seed, "dark": Core.darkDungeon(state, d), "mix": Core.monthTheme(state).get("mix")}
 
 const FORECAST_VISITORS := 40
+# 予想は重い（冒険者を何十人も歩かせる）ので、同じ状態なら前の答えを使う。
+# かぎは 状態ぜんぶ・その店・テスターの差しかえ の hash（どれかが少しでも変われば計算しなおす）。答えは写しをわたす
+static var _forecast_cache := {}
+static func _forecast_key(kind: String, d: Dictionary) -> int:
+	return hash([kind, state, d, testerLevel, Core.testerTheme])
+
+static func _forecast_memo(kind: String, d: Dictionary, f: Callable) -> Dictionary:
+	var k := _forecast_key(kind, d)
+	if _forecast_cache.has(k):
+		return _forecast_cache[k].duplicate(true)
+	var r: Dictionary = f.call()
+	if _forecast_cache.size() >= 64:
+		_forecast_cache.clear()
+	_forecast_cache[k] = r.duplicate(true)
+	return r
+
 static func forecastBattle(d: Dictionary) -> Dictionary:
+	return _forecast_memo("battle", d, func(): return _forecastBattle(d))
+
+static func _forecastBattle(d: Dictionary) -> Dictionary:
 	var level := adventurerLevel(d)
 	var p := dungeonPowers(d, level)
 	var rooms := Core.roomStats(d)
@@ -1475,6 +1494,9 @@ static func outcomeCounts(c: Dictionary) -> Dictionary:
 
 # 月の営業と同じ式で、乱数を使わずに来月を予想する（巡回観察の「のぞく」）
 static func forecastMonth(d: Dictionary) -> Dictionary:
+	return _forecast_memo("month", d, func(): return _forecastMonth(d))
+
+static func _forecastMonth(d: Dictionary) -> Dictionary:
 	var near = cityAccess(d.x, d.y)
 	var boss: Dictionary = d.bossState
 	var garrison := totalGarrison(d)

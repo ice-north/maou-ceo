@@ -40,6 +40,7 @@ var drawer_name := ""
 var detail: Panel = null
 var detail_scroll: ScrollContainer = null
 var detail_key := ""
+var detail_sig := 0  # いまの店の詳細を作ったときの状態の hash（同じなら作り直さない。作り直しは重い）
 var modal: Control = null
 var modal_scroll: ScrollContainer = null
 var modal_key := ""
@@ -51,6 +52,7 @@ var tip: Label
 var overlay: Control = null  # 中を作る・巡回観察（全画面）
 var talk_view: Control = null  # 会話（全画面の場面か、地図の下の案内）
 var talk_id := ""
+var view_sig := 0  # 小窓を作ったときの状態の hash（同じなら refresh で作り直さない）
 var view: Control = null  # 社員と会社・部署・製作部・決算書・成績表（地図の上の大きな小窓）
 var reports_seen := -1
 var last_log := ""
@@ -129,6 +131,8 @@ func _ready() -> void:
 	refresh()
 
 func _process(delta: float) -> void:
+	# 地図をかくす画面（社員と会社などの小窓・中を作る・巡回観察・全画面の会話）が出ている間は、海の動きを止める
+	map.fx_paused = view != null or overlay != null or (talk_view != null and talk_view.get("scene") == true)
 	if toast.visible:
 		toast_time -= delta
 		if toast_time <= 0:
@@ -167,7 +171,11 @@ func refresh(save := true) -> void:
 	_modal()
 	_check_books()
 	if view != null:
-		view.rebuild()
+		# 小窓の中の操作は状態を変えるので作り直す。状態が同じ（ほかの所の描き直し）なら作り直さない
+		var vs := hash(G.state)
+		if vs != view_sig:
+			view_sig = vs
+			view.rebuild()
 		move_child(view, -1)
 	move_child(toast, -1)
 	if overlay != null:
@@ -614,6 +622,10 @@ func _log_drawer() -> void:
 
 # ===== 右の詳細 =====
 func _detail() -> void:
+	var sig := hash([G.state, _selected_key(), draft, G.testerLevel, Core.testerTheme])
+	if detail != null and is_instance_valid(detail) and sig == detail_sig:
+		return
+	detail_sig = sig
 	var keep := 0
 	if detail != null:
 		if detail_key == _selected_key() and detail_scroll != null:
@@ -1418,6 +1430,7 @@ func open_view(kind: String, page = null) -> void:
 	v.closed.connect(func(): _close_view(); refresh(false))
 	view = v
 	add_child(v)
+	view_sig = hash(G.state)  # add_child で作ったばかりなので、すぐあとの refresh では作り直さない
 	refresh(false)
 
 func _close_view() -> void:
