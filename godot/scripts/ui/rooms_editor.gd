@@ -142,7 +142,7 @@ func _tools() -> void:
 	UI.clear(left)
 	var s: Dictionary = G.state
 	var dn := d()
-	UI.label(left, "パーツ　素材 %s" % Core.js_str(s.material), Vector2(14, 10), 16, UI.GOLD)
+	UI.label(left, "素材 %s　魔貨 %s" % [Core.js_str(s.material), Core.js_str(s.maka)], Vector2(14, 10), 16, UI.GOLD)
 	var groups := []
 	var rows2 := 0
 	for g in TOOL_GROUPS:
@@ -189,7 +189,7 @@ func _tools() -> void:
 		y += ((shown.size() + cols - 1) / cols) * (bh + 4) + 6
 	y += 4
 	var ruin: bool = dn.kind == "ruin"
-	var cmds := [["simple", "おてほん 一本道（素材%d）" % Core.SIMPLE_TEMPLATE_COST], ["loop", "おてほん 回り道（素材%d）" % Core.TEMPLATE_COST], ["reset", "全部うめる"], ["wide", "入口を広げる（素材%d）" % Core.ENTRANCE_COST]]
+	var cmds := [["simple", "おてほん一本道（%d魔貨）" % [Core.digCount(Core.roomsOf(dn), Core.simpleRooms()) * Core.DIG_COST]], ["loop", "おてほん回り道（%d魔貨）" % [Core.digCount(Core.roomsOf(dn), Core.defaultRooms()) * Core.DIG_COST]], ["reset", "全部うめる"], ["wide", "入口を広げる（素材%d）" % Core.ENTRANCE_COST]]
 	for c in cmds:
 		if ruin and c[0] != "wide":
 			continue
@@ -210,7 +210,7 @@ func _pick(id: String) -> void:
 
 # ===== 方眼紙の操作 =====
 func _stroke_start() -> void:
-	stroke = {"rooms": Core.roomsOf(d()).duplicate(), "material": G.state.material, "before": forecast.get("summary")}
+	stroke = {"rooms": Core.roomsOf(d()).duplicate(), "material": G.state.material, "maka": G.state.maka, "before": forecast.get("summary")}
 
 func _paint(c: int, erase: bool) -> void:
 	var part := "" if erase else tool
@@ -219,6 +219,8 @@ func _paint(c: int, erase: bool) -> void:
 		hint.text = r.message
 		return
 	if r.get("changed", false):
+		if r.get("dig", 0):
+			grid.pop_text(c, "-%d魔貨" % r.dig)
 		grid.changed = true
 		grid.rooms = d().rooms
 		grid.queue_redraw()
@@ -226,18 +228,19 @@ func _paint(c: int, erase: bool) -> void:
 func _stroke_end() -> void:
 	if stroke == null:
 		return
-	_remember(stroke.rooms, int(stroke.material - G.state.material))
+	_remember(stroke.rooms, int(stroke.material - G.state.material), int(round(stroke.maka - G.state.maka)))
 	stroke = null
 	_after_change()
 
-func _remember(rooms: Array, spent: int) -> void:
-	history.append({"rooms": rooms, "spent": maxi(0, spent), "before": forecast.get("summary")})
+func _remember(rooms: Array, spent: int, money := 0) -> void:
+	history.append({"rooms": rooms, "spent": maxi(0, spent), "money": maxi(0, money), "before": forecast.get("summary")})
 	if history.size() > 40:
 		history.pop_front()
 
 func _command(id: String) -> void:
 	var prev: Array = Core.roomsOf(d()).duplicate()
 	var mat: int = G.state.material
+	var maka: float = G.state.maka
 	var r: Dictionary
 	match id:
 		"simple", "loop": r = G.coreOp("templateRooms", [dungeon_id, id])
@@ -247,7 +250,7 @@ func _command(id: String) -> void:
 	if not r.ok:
 		return
 	if id != "wide":
-		_remember(prev, mat - G.state.material)
+		_remember(prev, mat - G.state.material, int(round(maka - G.state.maka)))
 	else:
 		G.addLog(r.message)
 	_after_change()
@@ -256,7 +259,7 @@ func _undo() -> void:
 	if history.is_empty():
 		return
 	var h: Dictionary = history.pop_back()
-	var r: Dictionary = G.coreOp("undoRooms", [dungeon_id, h.rooms, h.spent])
+	var r: Dictionary = G.coreOp("undoRooms", [dungeon_id, h.rooms, h.spent, h.get("money", 0)])
 	hint.text = r.message
 	_after_change()
 

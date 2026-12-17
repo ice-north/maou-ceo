@@ -81,6 +81,20 @@ func _init() -> void:
 	var d: Dictionary = G.state.dungeons[0]
 	game.open_rooms(d)
 	await shot("06_rooms_empty")
+	# 掘るたびに「-1魔貨」：入口から3マス掘ったところ
+	var ed0 = game.overlay
+	ed0._pick("entrance")
+	ed0._stroke_start(); ed0._paint(9 * Core.GRID_W, false); ed0._stroke_end()
+	ed0._pick("path")
+	ed0._stroke_start()
+	for x in range(1, 4):
+		ed0._paint(9 * Core.GRID_W + x, false)
+		for f in 3:
+			await process_frame
+	ed0._stroke_end()
+	await shot("06b_rooms_dig", 2)
+	ed0._undo()
+	ed0._undo()
 	game.overlay._command("simple")
 	await shot("07_rooms_simple")
 	game.overlay._trial()

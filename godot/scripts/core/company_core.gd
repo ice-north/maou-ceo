@@ -24,6 +24,7 @@ const SPRING_NEAR = D.SPRING_NEAR
 const ENTRANCE_COST = D.ENTRANCE_COST
 const TEMPLATE_COST = D.TEMPLATE_COST
 const SIMPLE_TEMPLATE_COST = D.SIMPLE_TEMPLATE_COST
+const DIG_COST = 1  # 壁を1マス掘るお金（魔貨）。建物への投資になり、毎月へっていく（減価償却）
 const BEGINNER_MONTHS = D.BEGINNER_MONTHS
 const MONSTER_MARKET_FROM = D.MONSTER_MARKET_FROM
 const MONSTER_NEWS_FROM = D.MONSTER_NEWS_FROM
@@ -867,13 +868,25 @@ static func templateRooms(s: Dictionary, id, which := "loop") -> Dictionary:
 	if d.kind == "ruin":
 		return {"ok": false, "message": "廃墟の形は変えられません。"}
 	var cost := SIMPLE_TEMPLATE_COST if which == "simple" else TEMPLATE_COST
+	var g := simpleRooms() if which == "simple" else defaultRooms()
+	var dig := digCount(d.rooms, g) * DIG_COST
 	if s.material < cost:
 		return {"ok": false, "message": "%sには素材%dが必要です。" % [TEMPLATE_NAMES[which], cost]}
+	if s.maka < dig:
+		return {"ok": false, "message": "%sには、掘るお金が%d魔貨いります（1マス%d魔貨）。" % [TEMPLATE_NAMES[which], dig, DIG_COST]}
 	markRemodel(s)
 	s.material -= cost
-	var g := simpleRooms() if which == "simple" else defaultRooms()
+	s.maka -= dig
 	d.rooms = g.map(func(v): return "path" if v != "" and not partUnlocked(s, v) else v)
-	return {"ok": true, "message": "%sを%sの形にした。ここから自分なりに作りかえよう。" % [d.name, TEMPLATE_NAMES[which]]}
+	return {"ok": true, "dig": dig, "message": "%sを%sの形にした（掘るのに%d魔貨）。ここから自分なりに作りかえよう。" % [d.name, TEMPLATE_NAMES[which], dig]}
+
+# 新しく掘るマスの数（壁だった所に何かを置く数）
+static func digCount(old: Array, new: Array) -> int:
+	var n := 0
+	for i in mini(old.size(), new.size()):
+		if old[i] == "" and new[i] != "":
+			n += 1
+	return n
 
 static func markRemodel(s: Dictionary) -> void:
 	if s.talksSeen.has("merchant"):
@@ -907,22 +920,26 @@ static func placeRoom(s: Dictionary, id, index, part: String) -> Dictionary:
 	var cost: int = roomParts[part].cost if part != "" else 0
 	if s.material < cost:
 		return {"ok": false, "message": "%sには素材%dが必要です。" % [roomParts[part].name, cost]}
+	var dig: int = DIG_COST if g[index] == "" and part != "" else 0
+	if s.maka < dig:
+		return {"ok": false, "message": "掘るには、1マス%d魔貨いります。お金が足りません。" % DIG_COST}
 	if part != "" and roomParts[part].get("only", false):
 		for i in g.size():
 			if g[i] == part:
 				g[i] = "path"
 	g[index] = part
 	s.material -= cost
+	s.maka -= dig
 	d.rooms = g
 	markRemodel(s)
-	return {"ok": true, "changed": true, "message": ("%sに%sを置いた。" % [d.name, roomParts[part].name]) if part != "" else ("%sのマスを岩にもどした。" % d.name)}
+	return {"ok": true, "changed": true, "dig": dig, "message": ("%sに%sを置いた。" % [d.name, roomParts[part].name]) if part != "" else ("%sのマスを岩にもどした。" % d.name)}
 
 # 「元にもどす」：ひとつ前の形にもどし、そのとき使った素材を返す
-static func undoRooms(s: Dictionary, id, rooms, refund) -> Dictionary:
+static func undoRooms(s: Dictionary, id, rooms, refund, money = 0) -> Dictionary:
 	var d = find_dungeon(s, id)
 	if locked(s) or d == null:
 		return {"ok": false, "message": "今はダンジョンの中を変えられません。"}
-	if not validRooms(rooms) or not is_int(refund) or refund < 0 or refund > 9999:
+	if not validRooms(rooms) or not is_int(refund) or refund < 0 or refund > 9999 or not is_int(money) or money < 0 or money > digCount(rooms, d.rooms) * DIG_COST:
 		return {"ok": false, "message": "もどせませんでした。"}
 	var trial: Dictionary = d.duplicate()
 	trial.rooms = rooms
@@ -934,7 +951,13 @@ static func undoRooms(s: Dictionary, id, rooms, refund) -> Dictionary:
 				return {"ok": false, "message": "もどせませんでした。"}
 	d.rooms = rooms.duplicate()
 	s.material += int(refund)
-	return {"ok": true, "message": ("%sをひとつ前の形にもどした（素材%dがもどった）。" % [d.name, refund]) if refund else ("%sをひとつ前の形にもどした。" % d.name)}
+	s.maka += int(money)
+	var back: Array = []
+	if refund:
+		back.append("素材%d" % refund)
+	if money:
+		back.append("%d魔貨" % money)
+	return {"ok": true, "message": ("%sをひとつ前の形にもどした（%sがもどった）。" % [d.name, "と".join(back)]) if back else ("%sをひとつ前の形にもどした。" % d.name)}
 
 # ===================================================================
 # ===== ここから：経済（魂・相場・宝・製作・しかけ） =====

@@ -73,16 +73,17 @@ func _init() -> void:
 	dd["id"] = "d1"
 	dd["rocks"] = []
 	dd["name"] = "テスト"
-	var co := {"dungeons": [dd], "material": 99, "talksSeen": [], "remodeled": false, "unlocks": {"start": 1, "light": 1, "monsters": 1, "comfort": 1, "tricks": 1}}
+	var co := {"dungeons": [dd], "material": 99, "maka": 0, "talksSeen": [], "remodeled": false, "unlocks": {"start": 1, "light": 1, "monsters": 1, "comfort": 1, "tricks": 1}}
 	var first := Core.placeRoom(co, "d1", 5 * W + 4, "stairs")
 	var second := Core.placeRoom(co, "d1", 5 * W + 6, "stairs")
 	check(bool(first.ok) and bool(second.ok) and dd.rooms.count("stairs") == 1 and dd.rooms[5 * W + 4] == "path" and co.material == 93, "階段は1つだけ。置き直すと前の階段は床になる（素材3ずつ）")
-	var locked_co := {"dungeons": [dd], "material": 99, "talksSeen": [], "remodeled": false, "unlocks": {"start": 1}}
+	var locked_co := {"dungeons": [dd], "material": 99, "maka": 0, "talksSeen": [], "remodeled": false, "unlocks": {"start": 1}}
 	check(not bool(Core.placeRoom(locked_co, "d1", 5 * W + 3, "stairs").ok), "しかけの段階より前は階段を置けない")
 	trend_checks()
 	named_checks()
 	review_checks()
 	trap_rate_checks()
+	dig_checks()
 	print("シミュレーションのたしかめ：%d 通った、%d だめ" % [ok, bad])
 	quit(1 if bad > 0 else 0)
 
@@ -238,3 +239,25 @@ func named_checks() -> void:
 		Core.planNamed(s)
 		if s.named.plan != null:
 			check(not Core.namedMet(s, s.named.plan.id).gone, "倒したネームドはもう来ない")
+
+# 掘るお金：壁を1マス掘ると DIG_COST 魔貨。床の上に置くのはただ。お金がないと掘れない。元にもどすと返る
+func dig_checks() -> void:
+	var dd := {"id": "g1", "name": "テスト", "kind": "cave", "size": 1, "rooms": Core.emptyRooms(), "rocks": []}
+	var co := {"dungeons": [dd], "material": 99, "maka": 3, "talksSeen": [], "remodeled": false, "unlocks": {"start": 1}, "settlement": null, "outcome": ""}
+	var a := Core.placeRoom(co, "g1", 5 * Core.GRID_W + 5, "path")
+	check(bool(a.ok) and co.maka == 3 - Core.DIG_COST and int(a.dig) == Core.DIG_COST, "壁を掘ると%d魔貨（のこり %s）" % [Core.DIG_COST, str(co.maka)])
+	var b := Core.placeRoom(co, "g1", 5 * Core.GRID_W + 5, "treasure")
+	check(bool(b.ok) and co.maka == 3 - Core.DIG_COST and int(b.dig) == 0, "掘った床の上に置くのに魔貨はいらない")
+	var before: Array = dd.rooms.duplicate()
+	co.maka = 0
+	var c := Core.placeRoom(co, "g1", 5 * Core.GRID_W + 6, "path")
+	check(not bool(c.ok) and dd.rooms[5 * Core.GRID_W + 6] == "", "お金がないと掘れない")
+	co.maka = 5
+	Core.placeRoom(co, "g1", 5 * Core.GRID_W + 6, "path")
+	Core.placeRoom(co, "g1", 5 * Core.GRID_W + 7, "path")
+	check(not bool(Core.undoRooms(co, "g1", before, 0, 3).ok), "掘ったより多いお金はもどせない")
+	var u := Core.undoRooms(co, "g1", before, 0, 2)
+	check(bool(u.ok) and co.maka == 5 and dd.rooms == before, "元にもどすと掘ったお金がもどる（%s）" % u.message)
+	check(Core.digCount(Core.emptyRooms(), Core.simpleRooms()) == Core.simpleRooms().filter(func(v): return v != "").size(), "おてほんの掘るマスの数")
+	co.maka = 1
+	check(not bool(Core.templateRooms(co, "g1", "simple").ok), "お金が足りないと、おてほんは使えない")

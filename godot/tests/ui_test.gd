@@ -251,10 +251,13 @@ func _init() -> void:
 	check(G.state.tutorial.rooms, "中を作る画面を開くと、案内は終わる")
 	var built: float = G.state.books.buildings.get(d.id, 0)
 	var mat: float = G.state.material
+	var maka0: float = G.state.maka
+	var dig_need: int = Core.digCount(d.rooms, Core.simpleRooms()) * Core.DIG_COST
 	ed._command("simple")
 	var spent: float = mat - G.state.material
 	check(spent == Core.SIMPLE_TEMPLATE_COST, "おてほんで素材を使う")
-	check(G.state.books.buildings.get(d.id, 0) == built + spent, "おてほんの素材は建物のねうちに足す")
+	check(dig_need > 0 and maka0 - G.state.maka == dig_need, "おてほんは掘ったマスの数だけ魔貨を使う（%d魔貨）" % dig_need)
+	check(G.state.books.buildings.get(d.id, 0) == built + spent + dig_need, "おてほんの素材と掘ったお金は建物のねうちに足す")
 	check(not G.state.books.pl.get("other", 0), "合わない分（その他の損益）は出ない")
 	# ドラッグで1マス掘って たいまつ…ではなく宝箱を置く（素材がいるパーツ）
 	var cost: float = Core.roomParts.treasure.cost
@@ -273,6 +276,30 @@ func _init() -> void:
 	check(G.state.books.buildings.get(d.id, 0) == built + (mat - G.state.material), "置いたパーツの素材は建物のねうちに足す（素材%s）" % cost)
 	ed._undo()
 	check(d.rooms[cell] == "path" and G.state.material == mat, "元にもどすと形と素材がもどる")
+	# 壁を1マス掘ると1魔貨。方眼紙に「-1魔貨」が出て、元にもどすとお金ももどる。お金がないと掘れない
+	var wall := -1
+	for i in d.rooms.size():
+		if d.rooms[i] == "" and i % Core.GRID_W > 0 and i % Core.GRID_W < 19 and i / Core.GRID_W < 19 and d.rooms[i - 1] == "path" and not d.rocks.has(i) and not d.rocks.has(float(i)):
+			wall = i
+			break
+	var maka1: float = G.state.maka
+	built = G.state.books.buildings.get(d.id, 0)
+	ed._pick("path")
+	ed._stroke_start()
+	ed._paint(wall, false)
+	ed._stroke_end()
+	check(wall >= 0 and d.rooms[wall] == "path" and maka1 - G.state.maka == Core.DIG_COST, "壁を1マス掘ると%d魔貨" % Core.DIG_COST)
+	check(ed.grid.pops.size() > 0 and String(ed.grid.pops[-1].text) == "-%d魔貨" % Core.DIG_COST, "方眼紙に「-%d魔貨」が出る" % Core.DIG_COST)
+	check(G.state.books.buildings.get(d.id, 0) == built + Core.DIG_COST, "掘ったお金は建物のねうちに足す")
+	ed._undo()
+	check(d.rooms[wall] == "" and G.state.maka == maka1, "元にもどすと掘ったお金ももどる")
+	G.state.maka = 0
+	ed._stroke_start()
+	ed._paint(wall, false)
+	ed._stroke_end()
+	check(d.rooms[wall] == "" and ed.hint.text.contains("魔貨"), "お金がないと掘れない（%s）" % ed.hint.text)
+	G.state.maka = maka1
+	check(not G.state.books.pl.get("other", 0), "掘ったあとも合わない分は出ない")
 	check(G.state.books.buildings.get(d.id, 0) == built, "元にもどすと建物のねうちももどる")
 	check(not G.state.books.pl.get("other", 0), "中を作っても、合わない分は出ない")
 	ed.closed.emit()

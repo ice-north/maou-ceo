@@ -131,6 +131,31 @@ func _draw() -> void:
 		draw_rect(Rect2(hx * CELL, hy * CELL, CELL, CELL), Color("#f3dca0"), false, 2.0)
 	if trial_time >= 0:
 		_draw_trial()
+	_draw_pops()
+
+# 掘ったマスの上に出る「-1魔貨」の小さな文字（上へうかんで消える）
+const POP_TIME := 0.9
+var pops: Array = []  # {cell, text, t}
+
+func pop_text(c: int, text: String) -> void:
+	pops.append({"cell": c, "text": text, "t": 0.0})
+	if pops.size() > 24:
+		pops.pop_front()
+	set_process(true)
+	queue_redraw()
+
+func _draw_pops() -> void:
+	if pops.is_empty():
+		return
+	var font := get_theme_default_font()
+	var fs := clampi(int(CELL * 0.5), 11, 18)
+	for p in pops:
+		var k: float = p.t / POP_TIME
+		var a := clampf(1.4 - k * 1.4, 0, 1)
+		var w := float(CELL) * 3
+		var pos := Vector2((p.cell % GW) * CELL + CELL / 2.0 - w / 2, (p.cell / GW) * CELL - k * CELL * 0.9 + CELL * 0.3)
+		draw_string_outline(font, pos, p.text, HORIZONTAL_ALIGNMENT_CENTER, w, fs, 4, Color(0, 0, 0, 0.8 * a))
+		draw_string(font, pos, p.text, HORIZONTAL_ALIGNMENT_CENTER, w, fs, Color(1.0, 0.82, 0.45, a))
 
 # まわり8マスが歩けるか（隠し扉は壁に見えるので壁あつかい）。roomsOpenAround
 func _open_around(i: int) -> Dictionary:
@@ -598,6 +623,11 @@ func _draw_trial() -> void:
 		trial_log.emit(text)
 
 func _process(delta: float) -> void:
+	if not pops.is_empty():
+		for p in pops:
+			p.t += delta
+		pops = pops.filter(func(p): return p.t < POP_TIME)
+		queue_redraw()
 	if trial_time < 0:
 		return
 	trial_time = minf(trial_plan.duration, trial_time + minf(0.1, delta))

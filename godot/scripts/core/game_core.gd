@@ -538,7 +538,7 @@ static func maxDungeonScale() -> int:
 # ===== 新しいゲーム・新しいダンジョン =====
 static func initialState(seed: int) -> Dictionary:
 	var company := {
-		"seed": seed, "nextId": 1, "turn": 1, "maka": 100, "material": 260,
+		"seed": seed, "nextId": 1, "turn": 1, "maka": 160, "material": 260,
 		"monsters": {monsterKey(MONSTERS[0], 1): 12},
 		"demons": {"training": 0},
 		"research": {"monsterTypes": 1, "monsterLevel": 1, "dept": 0},
@@ -548,7 +548,7 @@ static func initialState(seed: int) -> Dictionary:
 		"view": {"x": 0, "y": 0, "scale": 1, "dragging": false, "moved": false},
 		"selected": null,
 		"log": ["最初のダンジョンを建てる場所を選んでください。街に近すぎると危険、遠すぎると客が来ません。"],
-		"cumulativeProfit": 0, "cashSales": 0, "debt": 0, "cashOpening": 100, "cashSalesOpening": 0,
+		"cumulativeProfit": 0, "cashSales": 0, "debt": 0, "cashOpening": 160, "cashSalesOpening": 0,
 		"outcome": "", "monthReport": [], "settlement": null, "rescueUsed": false,
 		"tutorial": {"built": false, "deployed": false, "treasure": false, "traded": false, "operated": false, "rooms": false},
 		"eventHistory": [], "monthEffect": null,
