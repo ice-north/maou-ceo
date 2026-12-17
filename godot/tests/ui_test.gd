@@ -325,6 +325,17 @@ func _init() -> void:
 	check(not G.state.books.pl.get("other", 0), "掘ったあとも合わない分は出ない")
 	check(G.state.books.buildings.get(d.id, 0) == built, "元にもどすと建物のねうちももどる")
 	check(not G.state.books.pl.get("other", 0), "中を作っても、合わない分は出ない")
+	# ためしに営業のあいだは「斜めで見る」が出て、押すと斜めの巡回の画面で同じ人たちを見られる。とじると課題が出る
+	check(not ed.iso_btn.visible, "ためす前は「斜めで見る」は出ない")
+	ed._trial()  # この店はまだ魔物がいないのでボタンは押せないが、ためしの流れは同じ
+	await process_frame
+	check(ed.iso_btn.visible and ed.grid.trial_time >= 0, "ためしに営業のあいだは「斜めで見る」が出る")
+	ed.iso_btn.pressed.emit()
+	await process_frame
+	check(ed.iso_view != null and ed.iso_view.mode == "iso" and ed.grid.trial_time < 0, "「斜めで見る」を押すと、斜めの画面で見られる")
+	find_button(ed.iso_view, "とじる").pressed.emit()
+	await process_frame
+	check(ed.iso_view == null and ed.tried and not ed.iso_btn.visible and ed.undo_btn.visible, "斜めの画面をとじると、ためしに営業の結果が出る")
 	ed.closed.emit()
 	await process_frame
 

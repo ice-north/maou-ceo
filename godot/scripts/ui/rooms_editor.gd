@@ -30,6 +30,9 @@ var hint: Label
 var title: Label
 var trial_btn: Button
 var undo_btn: Button
+var iso_btn: Button  # ためしに営業のあいだだけ：斜めで見る（巡回観察の斜めの画面で同じ10人を見る）
+var trial_input := {}
+var iso_view: Control
 var history: Array = []  # {rooms, spent, before}
 var stroke = null  # ドラッグ中：{rooms, material}
 var forecast := {}
@@ -113,6 +116,8 @@ func _ready() -> void:
 		pdca_labels.append(l)
 	trial_btn = UI.primary(UI.button(right, "ためしに営業（%d人）" % TRIAL_WALKERS, Rect2(14, 56, 320, 46), _trial_button, 17))
 	undo_btn = UI.button(right, "元にもどす（Ctrl+Z）", Rect2(14, 108, 320, 36), _undo, 15)
+	iso_btn = UI.button(right, "斜めで見る", Rect2(14, 108, 320, 36), _open_iso, 15)
+	iso_btn.visible = false
 	info = UI.rich(right, Rect2(14, 152, 320, 540), 14)
 	info.meta_clicked.connect(_issue_clicked)
 	info.meta_underlined = false
@@ -323,6 +328,11 @@ func _key_cursor(k: InputEventKey) -> bool:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
+	if iso_view != null:  # 斜めの画面が上にあるあいだは、方眼紙のキーを使わない（Esc は斜めの画面をとじる）
+		if k != null and k.pressed and k.keycode == KEY_ESCAPE:
+			get_viewport().set_input_as_handled()
+			iso_view.closed.emit()
+		return
 	if k != null and k.pressed and _key_cursor(k):
 		get_viewport().set_input_as_handled()
 	elif k != null and k.pressed and k.keycode == KEY_Z and k.ctrl_pressed:
@@ -573,7 +583,10 @@ func _sync_pdca() -> void:
 		l.text = PDCA[i]
 		l.add_theme_color_override("font_outline_color", Color("#6a4a10"))
 		l.add_theme_constant_override("outline_size", 4 if i == stage else 0)
-	if grid.trial_time >= 0:
+	var running: bool = grid.trial_time >= 0
+	iso_btn.visible = running
+	undo_btn.visible = not running
+	if running:
 		trial_btn.text = "結果を見る"
 		trial_btn.disabled = false
 	else:
@@ -589,7 +602,8 @@ func _trial() -> void:
 	var counts: Dictionary = sim.counts
 	var report := {"visitors": sim.visitors, "souls": counts.defeated, "escaped": sim.visitors - counts.defeated, "monsterLoss": mini(int(G.totalGarrison(dn)), int(Sim.js_round(sim.wins * 0.25)))}
 	report.merge(G.outcomeCounts(counts))
-	var plan := PatrolCore.plan(G.patrolInput(dn, report, walk))
+	trial_input = G.patrolInput(dn, report, walk)
+	var plan := PatrolCore.plan(trial_input)
 	pending_issues = Sim.issues(sim, dn.rooms)
 	issues = []
 	grid.issues = []
@@ -600,6 +614,25 @@ func _trial() -> void:
 	hint.visible = true
 	_sync_pdca()
 	G.state.tutorial.rooms = true
+
+# ためしに営業の10人を、巡回観察の斜めの画面で見る（同じ足取りなので同じ動き）。とじたら結果を出す
+func _open_iso() -> void:
+	if grid.trial_time < 0 or trial_input.is_empty() or iso_view != null:
+		return
+	grid.stop_trial()
+	var p := PatrolView.new()
+	p.input = trial_input
+	p.title = "ためしに営業（%d人）" % TRIAL_WALKERS
+	p.mode = "iso"
+	p.size = size
+	p.closed.connect(func():
+		iso_view.queue_free()
+		iso_view = null
+		add_to_group("pad_own_keys")
+		_trial_done())
+	iso_view = p
+	remove_from_group("pad_own_keys")
+	add_child(p)
 
 # 最後まで見た（または方眼紙を押した）ら、課題の札を立てる
 func _trial_done() -> void:

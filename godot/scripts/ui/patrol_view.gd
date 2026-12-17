@@ -239,6 +239,7 @@ static func patrol_events(p: Dictionary) -> Array:
 func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
 	if k != null and k.pressed and k.keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()  # 下の画面（中を作る）までとじないように
 		closed.emit()
 
 func _draw_board() -> void:
