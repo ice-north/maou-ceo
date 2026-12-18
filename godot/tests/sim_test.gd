@@ -727,6 +727,8 @@ func dull_checks() -> void:
 		check(near_e >= 0 and int(r5.photos) > 0 and int(r5.photos) <= int(r5.visitors) - int(r5.counts.defeated), "出口の記念撮影で、生きて帰る人が写真をとる（%d人）" % int(r5.photos))
 	var ph := Core.monthReviews({"satisfied": 0, "pinch": 0, "bored": 3, "stressed": 0, "defeated": 0}, 0, 0.0, "d1", 1, 0, 0, 2)
 	check(ph.count(Core.REVIEW_SCORE.bored + Core.REVIEW_PHOTO) == 2, "記念撮影をした人の口コミは★+0.5")
+	check(Core.dropCash({"dropPolicy": "sell"}, 15.0) == 15.0 and Core.dropCash({"dropPolicy": "return"}, 15.0) == 0.0 and Core.dropCash({"dropPolicy": "chest"}, 17.0) == 2.0, "予想の落とし物の現金も、店の扱いにあわせる")
+	check(String(Core.roomParts.photo.get("short", "")) == "写真" and String(Core.roomParts.paidspring.get("short", "")) == "有料泉", "長いパーツ名には3列用の短い名前がある")
 	check(Core.soulDown("gold") == "silver" and Core.soulDown("normal") == "normal", "魂の質は1段ずつ下がり、普通より下はない")
 	var seen_rv := Core.monthReviews({"satisfied": 4, "pinch": 0, "bored": 0, "stressed": 0, "defeated": 0}, 0, 0.0, "d1", 1, 0, 2)
 	check(seen_rv.count(Core.REVIEW_SEEN) == 2 and seen_rv.size() == 4, "運ばれる仲間を見た人の口コミは★2（人数はかわらない）")

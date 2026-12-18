@@ -15,6 +15,15 @@ const DROP_RETURN_AWARE_MAX := 8.0
 const DROP_RETURN_CALM := 0.15   # 1魔貨ぶんにつき警戒が下がる（上限 DROP_RETURN_CALM_MAX）
 const DROP_RETURN_CALM_MAX := 6.0
 
+# 予想用：落とし物のうち現金になる分（店の扱いしだい。中身は変えない）
+static func dropCash(d: Dictionary, value: float) -> float:
+	match String(d.get("dropPolicy", "sell")):
+		"return":
+			return 0.0
+		"chest":
+			return fmod(fmod(value, float(chestItems.potion.cost)), float(chestItems.coins.cost))
+	return value
+
 static func useDrops(d: Dictionary, value: float) -> Dictionary:
 	var out := {"cash": 0.0, "goods": 0.0, "returned": 0.0, "aware": 0.0, "calm": 0.0, "text": ""}
 	var policy: String = d.get("dropPolicy", "sell")

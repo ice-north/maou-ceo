@@ -1025,7 +1025,8 @@ static func nextMove(d: Dictionary) -> Dictionary:
 static func recordExperience(d: Dictionary, report: Dictionary) -> void:
 	var stats: Dictionary = state.stats
 	stats.visitors += report.visitors
-	stats.souls += report.souls
+	# 会社の「魂になった人」は、仲間に連れ帰られた人をのぞく（倒れた人の数 report.souls は、倒す割合に使う）
+	stats.souls += report.souls - int(report.get("rescued", 0))
 	stats.escaped += report.escaped
 	var taken = report.get("treasureTaken")
 	if taken == null:
@@ -1679,7 +1680,7 @@ static func _forecastMonth(d: Dictionary) -> Dictionary:
 	var loss := 0
 	if visitors:
 		loss = maxi(1, int(js_round(escaped * level / (12 + p.total / 8) * p.effects.lossFactor * Core.deptEffect(state, "monster").loss)))
-	r.merge({"drops": js_round(Core.escapeDrops(sim.counts, level) * Core.deptEffect(state, "finance").drops + float(sim.get("springFees", 0.0))), "avgLevel": level, "treasureTaken": sim.treasureTaken, "taken": sim.taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "monsterLoss": minf(garrison, loss), "walk": Sim.sample(sim)})
+	r.merge({"drops": js_round(Core.dropCash(d, Core.escapeDrops(sim.counts, level) * Core.deptEffect(state, "finance").drops) + float(sim.get("springFees", 0.0))), "avgLevel": level, "treasureTaken": sim.treasureTaken, "taken": sim.taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "monsterLoss": minf(garrison, loss), "walk": Sim.sample(sim)})
 	return r
 
 static func _effect_visitors() -> float:
@@ -1908,7 +1909,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		if int(sim.get("earlyFled", 0)) > 0:
 			reason.append("入口の近くで いきなり襲われた%d人が逃げ出した（魂はとれず、口コミが悪い。強い魔物は奥に置こう）" % int(sim.earlyFled))
 		if killed > 0:
-			var carry_txt := "担架で%sへ%d人（平均%d歩）" % ["外" if carry.get("outside", true) else "魂変換器", killed, int(js_round(float(carry.get("steps", 0)) / killed))]
+			var carry_txt := "担架で%sへ%d人（平均%d歩）" % ["外" if carry.get("outside", true) else "魂変換器", int(carry.get("carried", killed)), int(js_round(float(carry.get("steps", 0)) / killed))]
 			if int(carry.get("seen", 0)):
 				carry_txt += "・見られた%d回" % int(carry.seen)
 			if rescued:
@@ -1967,7 +1968,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var treasure_cost: float = Core.chestCost(taken) + stolen_cost + mimic_cost
 	var cost: float = consumed_cost + treasure_cost + upkeep
 	var income: float = revenue + drops
-	d.last = {"visitors": visitors, "escaped": escaped, "souls": killed, "avgLevel": level, "revenue": revenue, "drops": drops, "cost": cost, "profit": income - cost,
+	d.last = {"visitors": visitors, "escaped": escaped, "souls": killed, "rescued": rescued, "avgLevel": level, "revenue": revenue, "drops": drops, "cost": cost, "profit": income - cost,
 		"margin": js_round((income - cost) / income * 100) if income else 0.0, "upkeep": upkeep, "monsterCost": consumed_cost, "treasureCost": treasure_cost, "monsterLoss": garrison - totalGarrison(d),
 		"treasureLoss": loot, "treasureTaken": treasure_taken, "taken": taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "fame": fame, "raidLoss": 1 if raid else 0, "bossReached": sim.bossReached, "bossDown": 1 if boss_down else 0, "satisfaction": satisfied}
 	d.last.merge(outcomeCounts(sim.counts))
