@@ -32,6 +32,7 @@ CLAUDE.md と README.md から移した、開発する人（AI）向けの文書
 | `contest-review.md` | コンテストに向けたレビュー（HTML 版のころに書いたもの） |
 | `docs/spec-*.md`・`docs/features.md` | 仕様（ダンジョン・会社・市場・画面・物語）と、できていることの一覧 |
 | `docs/manual/` | 遊ぶ人向けの説明書（絵つき）。絵は `screens.tsv`・`marks.tsv` の表どおりに `godot/tools/doc_shots.sh`（`tools/doc_shot.gd`）が撮る。取りこぼしは `godot/tools/manual_sync.sh` で見る |
+| `docs/pv/` | PV（宣伝の動画）の絵コンテと表（`shots.tsv`）。`godot/tools/pv.sh`（`tools/pv_shot.gd`）が表どおりに録画して mp4 にする |
 | `docs/development.md` | この文書（ファイル構成・テスト・次の作業） |
 | `docs/future-notes.md` | 機能がふえたときに気をつけること（AI 向けの「こうなったら → こうする」） |
 | `godot/tools/autoplay.gd`・`autoplay.sh` | 自動プレイでバランスを点検する道具（下の「バランスの点検」） |

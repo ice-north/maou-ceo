@@ -48,6 +48,7 @@ HTML 版は 2026-12-16 に Godot へ一本化して消した（git の履歴に�
 | 画面のつくりと軽さ・世界地図・タイトル・中を作る画面と巡回観察の見た目・パッド操作・テスター | `docs/spec-ui.md` |
 | 台本と会話の場面・物語・立ち絵・背景 | `docs/spec-story.md`（書き方は `godot/story/README.md`、あらすじは `scenario.md`） |
 | できていることの一覧 | `docs/features.md` |
+| PV（宣伝の動画）の絵コンテ・字幕・録画のしかた（`godot/tools/pv.sh`） | `docs/pv/README.md` |
 | 機能がふえたときに気をつけること | `docs/future-notes.md` |
 | Godot 移行の記録 | `godot/MIGRATION.md` |
 | 企画の原案（将来の構想。いまの仕様ではない） | `maou-ceo-kikakusho.md` |
