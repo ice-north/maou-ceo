@@ -174,8 +174,13 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 		var profit := -Core.deptWage(s)
 		var zero := 0
 		var reasons: Array = []
+		var raids := 0
+		var covered := 0
 		for i in rep.size():
 			var r: Dictionary = rep[i]
+			raids += int(r.get("raidLoss", 0))
+			if String(r.get("reason", "")).contains("代わりにボスを務めた"):
+				covered += 1
 			visitors += int(r.visitors)
 			souls += int(r.souls)
 			profit += float(r.profit)
@@ -186,7 +191,7 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 		if args.has("trace"):
 			print("%dか月目 魔貨%d 来た%d 魂%d %s" % [m, int(s.maka), visitors, souls, " | ".join(rep.map(func(r): return String(r.get("reason", "")).left(160)))])
 		months.append({"m": m, "maka": float(s.maka), "debt": float(s.debt), "visitors": visitors, "souls": souls, "profit": profit, "stores": opened.size(),
-			"rank": int(s.lord.rank), "power": float(s.lord.power), "zero": zero, "reasons": reasons, "worth": float(Core.balanceSheet(s, G.price_fn()).get("equity", 0)), "ratings": ratings,
+			"rank": int(s.lord.rank), "power": float(s.lord.power), "zero": zero, "reasons": reasons, "raids": raids, "covered": covered, "worth": float(Core.balanceSheet(s, G.price_fn()).get("equity", 0)), "ratings": ratings,
 			"sales": Core.monthSales(s)})
 		if Core.truthy(s.map.open) and not frontier:
 			frontier = m
@@ -544,8 +549,8 @@ func report(all: Array, seeds: int) -> String:
 	md.append("")
 	md.append("## まとめ")
 	md.append("")
-	md.append("| 遊び方 | 破産 | 詰み（3か月だれも来ない） | 24か月目の魔貨 中央（最小〜最大） | 24か月目の純資産 中央（最小〜最大） | 店の数 中央 | 赤字の月 | 倒す割合 | 店の評価★ 中央（最小〜最大） | 1か月の最高もうけ | ボスのけがでお休み |")
-	md.append("|---|---|---|---|---|---|---|---|---|---|---|")
+	md.append("| 遊び方 | 破産 | 詰み（3か月だれも来ない） | 24か月目の魔貨 中央（最小〜最大） | 24か月目の純資産 中央（最小〜最大） | 店の数 中央 | 赤字の月 | 倒す割合 | 店の評価★ 中央（最小〜最大） | 1か月の最高もうけ | ボスのけがでお休み | ボスが休んで代わりが入った | 討伐隊が来た |")
+	md.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
 	for s0 in STRATEGIES:
 		if not by.has(s0.id):
 			continue
@@ -564,21 +569,25 @@ func report(all: Array, seeds: int) -> String:
 			ratings.append_array(r.ratings)
 		var store_months := 0
 		var injured := 0
+		var covered := 0
+		var raids := 0
 		var best_profit := -1e9
 		for m in ms:
 			store_months += int(m.stores)
 			best_profit = maxf(best_profit, float(m.profit))
+			raids += int(m.get("raids", 0))
+			covered += int(m.get("covered", 0))
 			for reason in m.reasons:
-				if String(reason).contains("ボスがけが"):
+				if String(reason).contains("ボスがけがを治していて"):
 					injured += 1
 		var rating_text := "-" if ratings.is_empty() else "%.1f（%.1f〜%.1f）" % [med(ratings), ratings.min(), ratings.max()]
-		md.append("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |" % [s0.id, pct(rs.filter(func(r): return r.bankrupt).size(), n), pct(rs.filter(func(r): return r.stuck).size(), n),
+		md.append("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |" % [s0.id, pct(rs.filter(func(r): return r.bankrupt).size(), n), pct(rs.filter(func(r): return r.stuck).size(), n),
 			rng(rs.map(func(r): return r.final.get("maka", 0.0))), rng(rs.map(func(r): return r.final.get("worth", 0.0))), num(med(rs.map(func(r): return float(r.final.get("stores", 0))))),
 			pct(ms.filter(func(m): return m.profit < 0).size(), ms.size()), pct(sou, vis),
-			rating_text, num(best_profit), pct(injured, store_months)])
+			rating_text, num(best_profit), pct(injured, store_months), pct(covered, store_months), pct(raids, store_months)])
 	md.append("")
 	md.append("- 破産：あと払いが40魔貨に達して「経営破綻」で終わったゲームの割合。詰み：店を開けているのに、3か月つづけて どの店にもだれも来なかったゲームの割合。")
-	md.append("- 倒す割合：来た冒険者のうち、倒れて魂になった人の割合（冒険者の死亡率）。評価★：24か月目に公開しているすべての店の評価（直近50人の口コミの平均）。ボスのけがでお休み：公開中の店×月のうち、ボスのけがで休んだ割合。")
+	md.append("- 倒す割合：来た冒険者のうち、倒れて魂になった人の割合（冒険者の死亡率）。評価★：24か月目に公開しているすべての店の評価（直近50人の口コミの平均）。ボスのけがでお休み：公開中の店×月のうち、ボスのけがで店を閉めた割合。ボスが休んで代わりが入った：ボスはけがで休み、ほかの魔族が代わりに店を開けた割合。討伐隊が来た：討伐隊がせめてきた割合（どれも公開中の店×月のうち）。")
 	md.append("")
 	# 称号
 	md.append("## 称号とチャレンジの目標")

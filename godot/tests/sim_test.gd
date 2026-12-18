@@ -7,6 +7,7 @@ extends SceneTree
 #   ・ネームド冒険者：倒すと魂・口コミが落ちてもう来ない、満足させると宣伝・なかよし度が上がる
 #   ・はやり（兆し→噂→ブーム→終わり）：種と月で決まり、ねだんと来る人の倍率に上限・下限がある
 #   ・外の土地：はじめは雲の下で建てられず、1か月の売上が届いて会話を見ると一度だけ開く
+#   ・ボスの交代：けがのボスのかわりに非番の魔族・サブボス・臨時の代役が入る（1人が2店をかけもちしない）。討伐隊の予告は種と月で決まる
 # godot --headless --path godot --script res://tests/sim_test.gd
 const Core = preload("res://scripts/core/company_core.gd")
 const Sim = preload("res://scripts/dungeon_sim.gd")
@@ -94,6 +95,7 @@ func _init() -> void:
 	job_checks()
 	frontier_checks()
 	math_checks()
+	stand_in_checks()
 	print("シミュレーションのたしかめ：%d 通った、%d だめ" % [ok, bad])
 	quit(1 if bad > 0 else 0)
 
@@ -550,3 +552,44 @@ func math_checks() -> void:
 	check(M.js_pow_pos(0.0, 1.45) == 0.0 and absf(M.js_pow_pos(4.0, 0.5) - 2.0) < 1e-15 and absf(M.js_pow_pos(10.0, 1.45) - pow(10.0, 1.45)) < 1e-12, "js_pow_pos がふつうの pow と同じ答え")
 	var s := {"seed": 7, "turn": 13, "map": {"cities": []}}
 	check(Core.rival(s).power == Core.js_round((3.4 + (Core.hashText("rival|7") % 1000) / 1000.0 * 0.5) * pow(12.0, 1.45)), "ゾルガの魔力は前と同じ値")
+
+# ボスの交代と討伐隊の予告
+func stand_in_checks() -> void:
+	var mk := func(id: String, lv: int) -> Dictionary: return {"id": id, "name": id, "level": lv, "injury": 0, "stats": {"str": 5, "wis": 5, "cha": 5, "dex": 5, "agi": 5}, "likes": "boss"}
+	var b1: Dictionary = mk.call("b1", 3)
+	var b2: Dictionary = mk.call("b2", 3)
+	var sub: Dictionary = mk.call("sub", 2)
+	var free: Dictionary = mk.call("free", 4)
+	var d1 := {"id": "d1", "opened": true, "bossId": "b1", "subBossId": "sub"}
+	var d2 := {"id": "d2", "opened": true, "bossId": "b2", "subBossId": null}
+	var s := {"people": [b1, b2, sub, free], "dungeons": [d1, d2], "depts": {}, "general": []}
+	check(Core.standIn(s, d1) == null, "ボスが元気なら、代わりはいない")
+	b1.injury = 2
+	var c1 = Core.standIn(s, d1)
+	check(c1 != null and c1.person == free and not c1.sub, "けがのボスの代わりは、非番の魔族（役職のない社員）")
+	b2.injury = 1
+	var c2 = Core.standIn(s, d2)
+	check(c2 != null and c2.person == null and c2.power == Core.STAND_IN_POWER, "非番の魔族は1つの店だけ。2つ目の店は臨時の代役")
+	free.injury = 1
+	c1 = Core.standIn(s, d1)
+	check(c1 != null and c1.person == sub and c1.sub, "非番の魔族がいなければ、サブボスが上がる")
+	var closed := {"id": "d3", "opened": false, "bossId": "free", "subBossId": null}
+	free.injury = 0
+	s.dungeons.append(closed)
+	check(Core.standIn(s, d1).person == free, "まだ公開していない店のボスは非番として代われる")
+	# 討伐隊の予告：同じ種・月・警戒なら同じ答え、警戒が低いと来ない、公開していない店には来ない
+	var saved: Dictionary = G.state
+	G.state = {"seed": 11, "turn": 5}
+	var t := {"id": "d1", "opened": true, "threat": 0.0, "terrain": "plains"}
+	check(not G.raidComing(t), "警戒が低いと討伐隊は来ない")
+	t.threat = 100.0
+	var hits := 0
+	for m in 40:
+		G.state.turn = m
+		var a: bool = G.raidComing(t)
+		check(a == G.raidComing(t), "討伐隊の予告は同じ月なら同じ（%d月）" % m)
+		hits += 1 if a else 0
+	check(hits > 0 and hits < 40, "警戒が高いと、ときどき予告が出る（40か月で%d回）" % hits)
+	t.opened = false
+	check(not G.raidComing(t), "公開していない店には討伐隊は来ない")
+	G.state = saved

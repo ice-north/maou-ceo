@@ -490,6 +490,40 @@ static func subBossPower(s: Dictionary, d: Dictionary) -> float:
 static func bossPower(p) -> float:
 	return maxf(1, p.level + (statOf(p, "str") - 5) * 0.2 + (0.5 if likesJob(p, "boss") else 0.0)) if p != null else 0.0
 
+# ボスの交代：ボスがけがで休むあいだ、店は閉めず、代わりの魔族がボスを務める（労務への配慮。休むのも仕事）。
+# 代わり：非番の魔族（店の役職も部の担当もない元気な社員と、まだ公開していない店のボス）の いちばん強い人 → その店のサブボス → だれもいなければ臨時の代役（弱い）。
+# 店の順に決めるので、1人が2つの店をかけもちしない。保存しない（毎回 社員の状態から出す）。
+# 答え：{"person": 社員かnull, "name", "power", "sub": サブボスが上がったか}。ボスが元気・いないときは null
+const STAND_IN_POWER := 1.0
+static func standIn(s: Dictionary, d: Dictionary):
+	var taken := {}
+	for e in s.dungeons:
+		var boss = person(s, e.get("bossId"))
+		if boss == null or not truthy(boss.get("injury")):
+			continue
+		var best = null
+		for p in s.people:
+			if taken.has(p.id) or truthy(p.get("injury")) or not _off_duty(s, p.id):
+				continue
+			if best == null or bossPower(p) > bossPower(best):
+				best = p
+		var cover := {"person": null, "name": "臨時の代役", "power": STAND_IN_POWER, "sub": false}
+		var sub = person(s, e.get("subBossId"))
+		if best != null:
+			cover = {"person": best, "name": best.name, "power": bossPower(best), "sub": false}
+		elif sub != null and not truthy(sub.get("injury")) and not taken.has(sub.id):
+			cover = {"person": sub, "name": sub.name, "power": bossPower(sub), "sub": true}
+		if cover.person != null:
+			taken[cover.person.id] = true
+		if e.id == d.id:
+			return cover
+	return null
+
+# 非番：どの役職にもついていないか、まだ公開していない店のボス
+static func _off_duty(s: Dictionary, id) -> bool:
+	var a = assignment(s, id)
+	return a == null or (a.role == "boss" and a.dungeon != null and not truthy(a.dungeon.get("opened")))
+
 static func managerUpkeep(s: Dictionary, d: Dictionary) -> float:
 	var p = person(s, d.get("managerId"))
 	return clamp_(0.7 - 0.02 * (statOf(p, "wis") - 5), 0.55, 0.8) if p != null else 1.0

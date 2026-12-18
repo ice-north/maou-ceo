@@ -314,8 +314,8 @@ func nextCompanyTask() -> Dictionary:
 		if d.awareness < 40 and d.get("rumorMonth") != s.turn and s.maka >= Core.rumor.cost + 10:
 			break
 	for d in s.dungeons:
-		if d.bossState.injury:
-			return {"text": "%sのボスはあと%sか月お休み。月を進めて回復を待とう" % [d.name, Core.js_str(d.bossState.injury)], "label": "１か月休む", "action": "month"}
+		if G.raidComing(d):
+			return {"text": "%sに 次の月、人間の討伐隊が来そう！ 魔物を足すか、「強い敵が来たら」を決めて備えよう" % d.name, "label": "店を見る", "action": "dungeon", "id": d.id}
 	if wants_store:
 		return {"text": "%d店舗目の素材をためよう（いま%s／目安%d）。工場が毎月掘ってくれます" % [next_store, Core.js_str(s.material), STORE_MATERIAL_GUIDE], "label": "１か月進める", "action": "month"}
 	return {"text": "準備OK！ １か月進めて冒険者を待とう", "label": "１か月進める", "action": "month"}
@@ -758,6 +758,28 @@ func _text(box: Control, bb: String, size := 15) -> RichTextLabel:
 	box.add_child(t)
 	return t
 
+# 人間の警戒：数字だけでなく、なぜ上がったか・どう下げられるか・討伐隊の予告を見せる
+func _threat(box: Control, d: Dictionary) -> void:
+	var t: Dictionary = G.threatInfo(d)
+	if t.coming:
+		_text(box, "[color=#ef7a6a][b]討伐隊の予告：次の月、人間の討伐隊が来そう！[/b][/color]\n[color=#ffb08a]備え：魔物を足して守りを厚くする・「強い敵が来たら」を えらぶ（早めに逃げると けがは軽いが宝と建物が減る）[/color]", 14)
+	var why: Array = []
+	if t.near >= 0.5:
+		why.append("街に近い（毎月 +%s）" % Core.js_str(G.js_round(t.near)))
+	if t.kills > 0:
+		why.append("先月 %s人倒した（+%s）" % [Core.js_str(t.kills), Core.js_str(G.js_round(t.killHeat))])
+	var how: Array = ["警戒は毎月 3割ずつ下がる"]
+	if t.kills > 0:
+		how.push_front("倒す人をへらす")
+	if t.near >= 0.5:
+		how.push_front("次の店は街から少しはなす")
+	if t.heat >= 1:
+		how.append("コウモリ・ゴーストを置く（目をつけられにくい）")
+	if t.intel >= 1:
+		how.append("調査部に担当を置く")
+	var level := "低い" if t.threat < 12 else "高い・討伐隊が来ることがある" if t.chance >= 0.1 else "ふつう"
+	_text(box, "人間の警戒 [b]%s[/b]（%s）\n[color=#b9aacd]上がったわけ：%s\n下げるには：%s[/color]" % [Core.js_str(G.js_round(t.threat)), level, "・".join(why) if why.size() else "とくになし", "・".join(how)], 14)
+
 func _heading(box: Control, text: String) -> void:
 	var l := Label.new()
 	l.text = text
@@ -788,8 +810,8 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 	var route = G.cityAccess(d.x, d.y)
 	var rooms := Core.roomStats(d)
 	var garrison := G.totalGarrison(d)
-	var line: String = "こわれています。修理しましょう" if not d.integrity else "街から陸の道がなく、冒険者が来られません" if route == null else "社員名簿からボスを任命しよう" if not Core.truthy(d.bossId) else "ダンジョンの中：%s" % rooms.problem if not rooms.ok else "ボスがお休み中です" if boss.injury else "魔物を置くと、準備が進みます" if not garrison else "あと少し！ 宝箱に宝を入れましょう" if not Core.chestGoods(d) else "準備OK！ 「公開する」を押すと冒険者が来ます" if not d.opened else "営業の準備OK！ １か月進めましょう"
-	var ready: bool = d.integrity and route != null and Core.truthy(d.bossId) and rooms.ok and not boss.injury and garrison and Core.chestGoods(d)
+	var line: String = "こわれています。修理しましょう" if not d.integrity else "街から陸の道がなく、冒険者が来られません" if route == null else "社員名簿からボスを任命しよう" if not Core.truthy(d.bossId) else "ダンジョンの中：%s" % rooms.problem if not rooms.ok else "魔物を置くと、準備が進みます" if not garrison else "あと少し！ 宝箱に宝を入れましょう" if not Core.chestGoods(d) else "準備OK！ 「公開する」を押すと冒険者が来ます" if not d.opened else "営業の準備OK！ １か月進めましょう"
+	var ready: bool = d.integrity and route != null and Core.truthy(d.bossId) and rooms.ok and garrison and Core.chestGoods(d)
 	_star_review(box, d)
 	_text(box, "[color=%s][b]%s[/b][/color]" % ["#7fd38a" if ready else "#f3c070", line], 16)
 	if not d.opened:
@@ -894,7 +916,10 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 	_balance(box, d)
 	# 守りと修理
 	_heading(box, "ボス・守りの設定")
-	_text(box, "%s Lv%s %s" % [boss.name, Core.js_str(boss.level), "負傷・あと%sか月" % Core.js_str(boss.injury) if boss.injury else "勤務中"] if Core.truthy(d.bossId) else "ボスがいません", 14)
+	_text(box, "%s Lv%s %s" % [boss.name, Core.js_str(boss.level), "けがで休養中・あと%sか月" % Core.js_str(boss.injury) if boss.injury else "勤務中"] if Core.truthy(d.bossId) else "ボスがいません", 14)
+	var cover = Core.standIn(G.state, d)
+	if cover != null:
+		_text(box, "[color=#b9aacd]ボスが休むあいだも店は開けます。代わりにボスを務めるのは %s。%s[/color]" % ["非番の" + String(cover.name) if cover.person != null and not cover.sub else "サブボスの" + String(cover.name) if cover.sub else "臨時の代役（弱い）", "非番の魔族（役職のない社員）がいると、代わりが強くなります。" if cover.person == null else "休むのも仕事のうち。"], 13)
 	_text(box, G.keeperText(d), 13)
 	var lrow := _row(box)
 	_btn(lrow, "社員名簿で採用・任命・育成", func(): open_view("admin", "people"), 240)
@@ -906,7 +931,7 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 		var b := _btn(prow, opt[1], func(): d.retreat = opt[0]; refresh(), 150)
 		b.toggle_mode = true
 		b.button_pressed = d.retreat == opt[0]
-	_text(box, "[color=#b9aacd]早めに逃げると魔物とボスの被害が減りますが、残った宝の半分と建物のじょうぶさ１を失います。最後まで戦うと宝と建物を守れますが、魔物の被害とボスのお休みが増えます。[/color]", 13)
+	_text(box, "[color=#b9aacd]早めに逃げると魔物とボスの被害が減りますが、残った宝の半分と建物のじょうぶさ１を失います。最後まで戦うと宝と建物を守れますが、魔物の被害が増え、ボスのけがが長引きます（けがの間は代わりの魔族が店を開けます）。[/color]", 13)
 	var grow := _row(box)
 	_btn(grow, "修復 素材20", func(): G.repairDungeon(d); refresh(), 120).disabled = locked
 	_btn(grow, "店舗一覧で移転・拡張・解体", func(): open_view("admin", "facilities"), 250)
@@ -930,7 +955,8 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 		if advice != "":
 			_text(box, "[color=#ffb08a]%s[/color]" % advice, 14)
 		_text(box, "[color=#b9aacd]魂は売ってはじめて魔貨になります。この店が今月直接払った運営費は%s魔貨。売上のうち、もうけの割合 %s%% / 魔物の消費 %s匹[/color]" % [Core.js_str(last.get("upkeep", 0)), Core.js_str(last.get("margin", 0)), Core.js_str(last.get("monsterLoss", 0))], 13)
-	_text(box, "評価 ★%.1f / 人間の警戒 %s / 建物のじょうぶさ %s/3\n%s" % [d.rating, Core.js_str(G.js_round(d.get("threat", 0))), Core.js_str(d.integrity), UI.esc(last.get("reason", "")) if Core.truthy(last.get("reason")) else "まだ営業していません。１か月進めると結果が出ます。"], 14)
+	_threat(box, d)
+	_text(box, "評価 ★%.1f / 建物のじょうぶさ %s/3\n%s" % [d.rating, Core.js_str(d.integrity), UI.esc(last.get("reason", "")) if Core.truthy(last.get("reason")) else "まだ営業していません。１か月進めると結果が出ます。"], 14)
 	if route != null:
 		_text(box, "[color=#b9aacd]冒険者が来る街：%s / 道のり：%s[/color]" % [route.city.name, "近い" if route.d < 145 else "ほどよい" if route.d < 300 else "遠い"], 14)
 	else:
