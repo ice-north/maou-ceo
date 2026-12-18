@@ -14,7 +14,7 @@ CLAUDE.md と README.md から移した、開発する人（AI）向けの文書
 | `godot/scripts/core/company_core.gd` | 経営のロジック（社員・魂・研究・部署・資格・決算など、画面なし） |
 | `godot/scripts/core/core_data.gd` | 会社の表（大きさ・作り方・パーツ・資格・部署など） |
 | `godot/scripts/core/game_core.gd` | 地図・魔物・月の流れ・セーブの検証とセーブ枠 |
-| `godot/scripts/core/company_storage.gd` | セーブ（version 32、バックアップ） |
+| `godot/scripts/core/company_storage.gd` | セーブ（version 34、バックアップ） |
 | `godot/scripts/core/world_gen.gd` | 世界の形（種から大陸・地形・川・街） |
 | `godot/scripts/core/js_math.gd` | `sin`・`cos`・`exp`・`hypot`（HTML 版と同じ計算） |
 | `godot/scripts/dungeon_sim.gd` | 冒険者のシミュレーション（月の結果・予想・巡回観察の共通の元） |
@@ -33,7 +33,10 @@ CLAUDE.md と README.md から移した、開発する人（AI）向けの文書
 | `docs/manual/` | 遊ぶ人向けの説明書（絵つき）。絵は `screens.tsv`・`marks.tsv` の表どおりに `godot/tools/doc_shots.sh`（`tools/doc_shot.gd`）が撮る。取りこぼしは `godot/tools/manual_sync.sh` で見る |
 | `docs/development.md` | この文書（ファイル構成・テスト・次の作業） |
 | `docs/future-notes.md` | 機能がふえたときに気をつけること（AI 向けの「こうなったら → こうする」） |
-| `tools/autoplay-report.md` | HTML 版のころの自動プレイ（30の種×9の遊び方×24か月）でバランスを点検した結果の記録。道具は HTML 版とともに消した |
+| `godot/tools/autoplay.gd`・`autoplay.sh` | 自動プレイでバランスを点検する道具（下の「バランスの点検」） |
+| `tools/autoplay-report.md` | いまの自動プレイの結果（Godot 版） |
+| `tools/autoplay-findings.md` | 自動プレイの結果を読んで分かったこと（気になる所・HTML 版とのくらべ） |
+| `tools/autoplay-report-html.md` | HTML 版のころの自動プレイの結果（くらべるために残してある） |
 
 ## テストの回し方
 
@@ -69,6 +72,18 @@ xvfb-run -a godot --path . --resolution 1280x720 --script res://tests/ui_shot.gd
 ```
 
 警告はエラーにしていない（`project.godot` に設定なし。整数どうしの割り算は小数が切りすてられるので、JS と同じ小数がほしい所は `float()` にする）が、`:=` で型が決まらない所はエラーで止まるので、型ははっきり書く。ラムダは外の変数を値で取りこむ（書きかえたいときは配列に入れる）。画面のボタンを足したら `ui_test.gd` で押して状態が変わることを確かめる（`UI_TEST_TRACE=1` で、たしかめた項目を順に出す。とちゅうで止まったら240秒で時間切れの「だめ」になる）。画面を変えたら `ui_shot.gd` の写真（110枚ほど）を見て、文字のはみ出し・「保存できませんでした」がないかを確かめる（セーブはメモリーに書くので、本物のセーブはさわらない）。テストのために実際のプレイヤーのセーブを初期化しない。
+
+## バランスの点検（自動プレイ）
+
+数字（値段・強さ・来る人数・目標など）を変えたら、変える前と後で回して、結果をくらべる。
+
+- `godot/tools/autoplay.sh`：30の種 × 9の遊び方 × 24か月を、画面なしで自動で遊ばせ、`tools/autoplay-report.md` に書く（4つ同時に動かして7分ほど）。
+- `--seeds 10`：種の数を変える（速く見たいとき）。`--only バランス型`：1つの遊び方だけ。
+- 1ゲームの月ごとのようすを見るとき（`godot/` で）：`godot --headless --path . --script res://tools/autoplay.gd -- --seeds 1 --only バランス型 --trace --json /tmp/a.bin`
+- 遊び方（`autoplay.gd` の `STRATEGIES`）：バランス型・倒しまくる型・やさしい店型・宝重視型・魔物重視型・宣伝重視型・魂を売る型・魂を取り込む型・放置に近い型。数字は「どうふるまうか」だけで、ゲームの数字は変えない。
+- ゲームと同じスクリプト（`scripts/core/`・`dungeon_sim.gd`）を使い、乱数も種と月で決まるので、同じ版なら何度回しても同じ結果になる。
+- 報告：破産・詰み（3か月だれも来ない）の割合、24か月目の魔貨と純資産、店の数、赤字の月、倒す割合、店の評価★、称号とチャレンジの目標、魔王に届いた月、もうけの内訳（帳簿の勘定ごと）、だれも来なかった店の理由、「バランス型」の月ごとの平均。
+- 遊び方の動き（建てる場所・魔物の数・宝・魂の売り方）を変えたら、それも報告の頭に書く。
 
 ## 次の作業候補と既知の制約
 

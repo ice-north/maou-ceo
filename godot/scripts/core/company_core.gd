@@ -240,6 +240,31 @@ static func partUnlocked(s: Dictionary, part: String) -> bool:
 	var lic = partLicense(part)
 	return lic == null or generalLicensed(s, lic)
 
+# ===== 外の土地（最初は雲の下。1か月の売上が FRONTIER_SALES に届くと、会話 frontier のあとで開く）=====
+const FRONTIER_SALES := 120
+
+# 先月の売上（店ごとの魂の獲得高 d.last.revenue の合計。帳簿の「魂の獲得高」と同じもの）
+static func monthSales(s: Dictionary) -> float:
+	var n := 0.0
+	for d in s.get("dungeons", []):
+		n += float(or0(d.get("last", {}).get("revenue")))
+	return n
+
+static func frontierReady(s: Dictionary) -> bool:
+	return not truthy(s.map.get("open")) and monthSales(s) >= FRONTIER_SALES
+
+# 外の土地を開く：しまっておいた街・資源・廃墟を地図に出す（2回目は何もしない）
+static func openFrontier(s: Dictionary) -> bool:
+	var m: Dictionary = s.map
+	if truthy(m.get("open")):
+		return false
+	m.cities.append_array(m.outer.cities)
+	m.resources.append_array(m.outer.resources)
+	m.ruins.append_array(m.outer.ruins)
+	m.outer = {"cities": [], "resources": [], "ruins": []}
+	m.open = true
+	return true
+
 static func unlockStep(s: Dictionary, id: String) -> bool:
 	var ok := false
 	for p in PART_STEPS:
@@ -2308,7 +2333,8 @@ static func rival(s: Dictionary) -> Dictionary:
 		if power >= ranks[i].power:
 			rank = i
 	var m = s.get("map")
-	var cities: Array = (m.get("cities", []) if m is Dictionary else []).duplicate()
+	# ゾルガのねぐらは最初の土地の街のそばだけ（外の土地が開いても動かない）
+	var cities: Array = (m.get("cities", []) if m is Dictionary else []).filter(func(c): return not truthy(c.get("outer")))
 	var key := func(c): return hashText("%s|%s" % [js_str(s.get("seed")), js_str(c.id)])
 	cities.sort_custom(func(a, b): return key.call(a) < key.call(b))
 	cities = cities.slice(0, mini(4, 1 + rank))

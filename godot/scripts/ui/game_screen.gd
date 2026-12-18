@@ -46,6 +46,7 @@ var modal_scroll: ScrollContainer = null
 var modal_key := ""
 var sns_open := false  # 魔導掲示板の小窓（保存しない）
 var menu: Panel = null
+var test_panel: Panel = null  # テスト用の操作（☰メニューの「テスト用」から。開発中の確かめ用）
 var toast: Label
 var toast_time := 0.0
 var tip: Label
@@ -400,10 +401,46 @@ func _toggle_menu() -> void:
 		menu.queue_free()
 		menu = null
 		return
-	menu = UI.panel(self, Rect2(1090, 64, 180, 278))
-	var items := [["セーブ", _save], ["ロード", _load], ["はじめから", _restart], ["タイトルへ", func(): to_title.emit()]]
+	menu = UI.panel(self, Rect2(1090, 64, 180, 342))
+	var items := [["セーブ", _save], ["ロード", _load], ["はじめから", _restart], ["タイトルへ", func(): to_title.emit()], ["テスト用", _open_test_panel]]
 	for i in items.size():
 		UI.button(menu, items[i][0], Rect2(14, 14 + i * 64, 152, 52), items[i][1], 17)
+
+# ===== テスト用の操作パネル（開発中の確かめ用。外の土地の雲を晴らす・もどす） =====
+func _open_test_panel() -> void:
+	if menu != null:
+		_toggle_menu()
+	_close_test_panel()
+	test_panel = UI.panel(self, Rect2(860, 64, 410, 300))
+	UI.label(test_panel, "テスト用の操作", Vector2(20, 14), 20, UI.GOLD)
+	var open: bool = Core.truthy(G.state.map.get("open"))
+	UI.label(test_panel, "外の土地：%s" % ("開いている（雲が晴れている）" if open else "雲でかくれている"), Vector2(20, 52), 16)
+	var clear_btn := UI.button(test_panel, "雲が晴れる（外の土地を開く）", Rect2(20, 90, 370, 52), _test_open_frontier, 17)
+	clear_btn.disabled = open
+	var hide_btn := UI.button(test_panel, "雲でかくす（外の土地をとじる）", Rect2(20, 152, 370, 52), _test_close_frontier, 17)
+	hide_btn.disabled = not open
+	UI.button(test_panel, "とじる", Rect2(20, 228, 370, 52), _close_test_panel, 17)
+
+func _close_test_panel() -> void:
+	if test_panel != null:
+		test_panel.queue_free()
+		test_panel = null
+
+# 雲が晴れる：会話は出さずに外の土地を開く（会話は見たことにする）
+func _test_open_frontier() -> void:
+	if Core.openFrontier(G.state):
+		if not G.state.talksSeen.has("frontier"):
+			G.state.talksSeen.append("frontier")
+		G.addLog("（テスト）雲が晴れて、外の土地が開きました。")
+	refresh()
+	_open_test_panel()
+
+# 雲でかくす：外の土地をまた雲の下にもどす（次の月から、売上が届けば会話でもう一度開く）
+func _test_close_frontier() -> void:
+	var r: Dictionary = G.closeFrontier()
+	G.addLog(("（テスト）" + r.message) if r.ok else r.message)
+	refresh()
+	_open_test_panel()
 
 # はじめから（game.js の resetBtn）：同じセーブ枠で新しいゲームにする。手動セーブは残る
 func _restart() -> void:

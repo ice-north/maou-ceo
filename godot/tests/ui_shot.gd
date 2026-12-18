@@ -239,6 +239,30 @@ func _init() -> void:
 		await process_frame
 		await close_talks(game, "copycat")
 		await shot("20b_map_copycat", 10)
+	# 外の土地：はじめは雲の下（引いて見る）→ 1か月の売上が届いて会話 → 雲が晴れて世界ぜんぶが見える
+	game.map.reset_view()
+	game.map.zoom(0.65, game.map.size / 2)
+	await shot("20c_map_clouds", 6)
+	game.map.reset_view()
+	G.state.dungeons[0].last.revenue = Core.FRONTIER_SALES
+	game.refresh(false)
+	await process_frame
+	await close_talks(game, "frontier")
+	game.refresh(false)
+	await shot("20d_map_frontier_fade", 3)
+	await create_timer(2.6).timeout
+	await shot("20e_map_frontier_open", 4)
+	# テスト用の操作パネル：雲でかくす → 雲がもどる → また晴らす
+	game._toggle_menu()
+	await shot("20f_menu_test", 3)
+	game._open_test_panel()
+	await shot("20g_test_panel", 3)
+	game._test_close_frontier()
+	await create_timer(2.6).timeout
+	await shot("20h_test_clouds_back", 4)
+	game._test_open_frontier()
+	game._close_test_panel()
+	await create_timer(2.6).timeout
 	for k in Core.DEPT_IDS:
 		if not G.state.talksSeen.has(Core.DEPTS[k].talk):
 			G.state.talksSeen.append(Core.DEPTS[k].talk)
