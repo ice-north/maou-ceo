@@ -14,7 +14,7 @@ CLAUDE.md と README.md から移した、開発する人（AI）向けの文書
 | `godot/scripts/core/company_core.gd` | 経営のロジック（社員・魂・研究・部署・資格・決算など、画面なし） |
 | `godot/scripts/core/core_data.gd` | 会社の表（大きさ・作り方・パーツ・資格・部署など） |
 | `godot/scripts/core/game_core.gd` | 地図・魔物・月の流れ・セーブの検証とセーブ枠 |
-| `godot/scripts/core/company_storage.gd` | セーブ（version 33、バックアップ） |
+| `godot/scripts/core/company_storage.gd` | セーブ（version 34、バックアップ） |
 | `godot/scripts/core/world_gen.gd` | 世界の形（種から大陸・地形・川・街） |
 | `godot/scripts/core/js_math.gd` | `sin`・`cos`・`exp`・`hypot`（HTML 版と同じ計算） |
 | `godot/scripts/dungeon_sim.gd` | 冒険者のシミュレーション（月の結果・予想・巡回観察の共通の元） |

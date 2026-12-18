@@ -9,13 +9,13 @@ const Sim = preload("res://scripts/dungeon_sim.gd")
 const WG = preload("res://scripts/core/world_gen.gd")
 const M = preload("res://scripts/core/js_math.gd")
 
-const WORLD_W := 4000
-const WORLD_H := 2600
+const WORLD_W := 5600
+const WORLD_H := 3600
 const CITY_COUNT := 12
 const CITY_GAP := 240
 const LAND_CELL := 8
 const TRAVEL_STEP := 32
-const RUIN_NAMES := ["古い砦", "忘れられた塔", "石の神殿", "朽ちた城", "霧の祭壇"]
+const RUIN_NAMES := ["古い砦", "忘れられた塔", "石の神殿", "朽ちた城", "霧の祭壇", "沈んだ神殿", "黒い城門"]
 const TERRAIN := {
 	"plains": {"name": "平地", "cost": 1.8, "visitors": 1.12, "danger": 1.2},
 	"forest": {"name": "森", "cost": 0.92, "visitors": 0.86, "danger": 0.9},
@@ -110,11 +110,11 @@ static func randomPointOn(land: Array, rng: Callable, test: Callable, tries := 3
 
 # 最初の土地（はじめから見えている、世界のまん中）。外の土地は雲の下で、openFrontier で開く
 const HOME_CITIES := 8
-const OUTER_CITIES := 8
+const OUTER_CITIES := 14
 const HOME_RESOURCES := 20
-const OUTER_RESOURCES := 16
+const OUTER_RESOURCES := 28
 const HOME_RUINS := 3
-const OUTER_RUINS := 2
+const OUTER_RUINS := 4
 
 static func homeRect() -> Rect2:
 	return WG.home(WORLD_W, WORLD_H)
@@ -175,10 +175,10 @@ static func generateMap(seed: int) -> Dictionary:
 					return false
 			return true
 	var big_all: Array = lands.filter(func(land): return polygonArea(land) > 30000)
-	# 土地ごとに街を置く：最初の土地は首都2つ、外の土地は首都1つ
+	# 土地ごとに街を置く：最初の土地は首都2つ、外の土地も首都2つ
 	for outer in [false, true]:
 		var big: Array = big_all.filter(func(land): return in_home.call(land[0]) != outer)
-		var capitals := 1 if outer else 2
+		var capitals := 2
 		var goal := cities.size() + (OUTER_CITIES if outer else HOME_CITIES)
 		var inland := func(p) -> bool:
 			if not (spaced.call(220).call(p) and seaDistance(p.x, p.y, lands) > 90):

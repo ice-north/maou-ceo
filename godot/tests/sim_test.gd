@@ -436,7 +436,7 @@ func frontier_checks() -> void:
 	var s: Dictionary = G.state
 	var m: Dictionary = s.map
 	check(m.open == false and m.cities.size() == G.HOME_CITIES and m.outer.cities.size() == G.OUTER_CITIES, "はじめは最初の土地の街%dだけ（外の土地に%d）" % [m.cities.size(), m.outer.cities.size()])
-	check(m.cities.filter(func(c): return Core.truthy(c.get("capital"))).size() == 2 and m.outer.cities.filter(func(c): return Core.truthy(c.get("capital"))).size() == 1, "首都は最初の土地に2つ、外の土地に1つ")
+	check(m.cities.filter(func(c): return Core.truthy(c.get("capital"))).size() == 2 and m.outer.cities.filter(func(c): return Core.truthy(c.get("capital"))).size() == 2, "首都は最初の土地に2つ、外の土地にも2つ")
 	check((m.cities + m.resources + m.ruins).all(func(x): return G.inHome(x) and not Core.truthy(x.get("outer"))), "見えている街・資源・廃墟は、どれも最初の土地にある")
 	check((m.outer.cities + m.outer.resources + m.outer.ruins).all(func(x): return not G.inHome(x) and Core.truthy(x.get("outer"))), "しまってある街・資源・廃墟は、どれも外の土地にある")
 	check(m.outer.resources.size() == G.OUTER_RESOURCES and m.outer.ruins.size() == G.OUTER_RUINS, "外の土地に資源%d・廃墟%d" % [m.outer.resources.size(), m.outer.ruins.size()])

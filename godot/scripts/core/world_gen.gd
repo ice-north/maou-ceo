@@ -93,21 +93,33 @@ static func home_margin(x: float, y: float, W: int, H: int) -> float:
 	var dy := maxf(maxf(y0 - y, 0), y - y1)
 	return js_hypot(dx, dy)
 
-# 大陸の中心と大きさ。最初の土地に大陸3つと島5つ、外の土地に大陸4つと島9つ
+# 大陸の中心と大きさ。最初の土地に大陸3つと島5つ、外の土地に大陸6つと島14（外の大陸は最初の土地の大陸より大きい。ユーザー指示：外の世界のほうを広く）
 const HOME_SIZES := [[560, 380], [460, 320], [340, 240]]
-const OUTER_SIZES := [[420, 260], [380, 240], [340, 220], [300, 200]]
+const OUTER_SIZES := [[680, 440], [640, 420], [600, 400], [560, 380], [520, 360], [480, 330]]
 const HOME_ISLES := 5
-const OUTER_ISLES := 9
+const OUTER_ISLES := 14
 static var plans := {}
 static var _last_plan_key := ""
 static var _last_plan: Dictionary
+static var _last_seed := 0
+static var _last_w := -1
+static var _last_h := -1
 static func plan(seed: int, W: int, H: int) -> Dictionary:
+	# 同じ種・大きさが続くときは、文字を作らずに すぐ返す（高さを何十万回もはかるので）
+	if seed == _last_seed and W == _last_w and H == _last_h:
+		return _last_plan
 	var key := "%d|%d|%d" % [seed, W, H]
 	if key == _last_plan_key:
+		_last_seed = seed
+		_last_w = W
+		_last_h = H
 		return _last_plan
 	if plans.has(key):
 		_last_plan_key = key
 		_last_plan = plans[key]
+		_last_seed = seed
+		_last_w = W
+		_last_h = H
 		return _last_plan
 	var r := Rand.new(seed ^ 0x5bd1e995)
 	var hr := home(W, H)
@@ -179,10 +191,14 @@ static func plan(seed: int, W: int, H: int) -> Dictionary:
 		plans.erase(plans.keys()[0])
 	_last_plan_key = key
 	_last_plan = p
+	_last_seed = seed
+	_last_w = W
+	_last_h = H
 	return p
 
 # ゆがみ（wx, wy）で点が動くのは、いちばん遠くて WARP_MAX まで
 const WARP_MAX := 160.0
+# 何十万回も呼ぶので、きょりは js_hypot でなく sqrt で出す（sqrt はどの機械でも同じ答え）。
 # 高さ：0より上が陸。世界のふちと、最初の土地のふちに近いほど海になる。
 # exact が false のときは、どの大陸・島からも遠い深い海を、ゆがみや細かいでこぼこを計算せずに「海」と返す
 # （その点のとなりも かならず海なので、海岸線は exact と同じになる。lands だけが使う）
@@ -196,25 +212,34 @@ static func elevation(x: float, y: float, seed: int, W: int, H: int, exact := tr
 		hm += fbm(x / 90, y / 90, seed + 61, 2) * 40
 	edge = minf(edge, minf(1, maxf(0, (hm - 30) / 110)))
 	if not exact:
+		if edge <= 0:
+			return -0.6
 		var top := -INF
 		for b in p.blobs:
-			var bound: float = (1 - (js_hypot(x - b.x, y - b.y) - WARP_MAX) / b.rmax) * b.weight
+			var bx: float = x - b.x
+			var by: float = y - b.y
+			var bound: float = (1 - (sqrt(bx * bx + by * by) - WARP_MAX) / b.rmax) * b.weight
 			top = maxf(top, bound)
-		if top < -0.65 or edge <= 0:
-			return -0.6 if edge <= 0 else (top * 0.95 - 0.28) * edge - (1 - edge) * 0.6
+		if top < -0.65:
+			return (top * 0.95 - 0.28) * edge - (1 - edge) * 0.6
 	var wx := x + fbm(x / 260, y / 260, seed + 11, 3) * 110
 	var wy := y + fbm(x / 260 + 40, y / 260 + 40, seed + 17, 3) * 110
 	var first := -1.0
 	var second := -1.0
 	var isle := -1.0
 	for b in p.blobs:
-		var c: float = b.c
-		var s: float = b.s
 		var dx: float = wx - b.x
 		var dy: float = wy - b.y
+		# m は (1 - きょり/いちばん長い半径)×weight より大きくならない。結果を変えられない遠い大陸・島は、計算をとばす（同じ値になる）
+		var t: float = isle if b.weight < 1 else (second if second >= -0.3 else minf(first, -0.3))
+		var reach: float = b.rmax * (1 - t / b.weight)
+		if reach > 0 and dx * dx + dy * dy > reach * reach:
+			continue
+		var c: float = b.c
+		var s: float = b.s
 		var u: float = (dx * c + dy * s) / b.rx
 		var v: float = (-dx * s + dy * c) / b.ry
-		var m: float = (1 - js_hypot(u, v)) * b.weight
+		var m: float = (1 - sqrt(u * u + v * v)) * b.weight
 		if b.weight < 1:
 			isle = maxf(isle, m)
 		elif m > first:
@@ -391,8 +416,10 @@ static func lands(seed: int, W: int, H: int) -> Array:
 				else:
 					at.call(i, j)
 	for j in rows:
+		var row := j * cols
 		for i in cols:
-			at.call(i, j)
+			if not done[row + i]:
+				at.call(i, j)
 	var loops := contours(values, cols, rows, STEP)
 	if loops.is_empty():
 		return []
