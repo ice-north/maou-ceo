@@ -1,0 +1,532 @@
+extends "res://scripts/core/company_rooms.gd"
+# 経営の判断（3段目）：社員（部署・能力値・資格・採用・任命・育成・給料）。
+
+static func levelCap(power) -> int:
+	var cap: int = levelCaps[0].level
+	for c in levelCaps:
+		if power >= c.power:
+			cap = c.level
+	return cap
+
+static func nextLevelCap(power):
+	for c in levelCaps:
+		if c.power > power:
+			return c
+	return null
+
+# ----- 部署 -----
+static func emptyDepts() -> Dictionary:
+	var out := {}
+	for k in DEPT_IDS:
+		out[k] = null
+	return out
+
+static func deptHead(s: Dictionary, dept):
+	var depts = s.get("depts")
+	var id = depts.get(dept) if depts is Dictionary else null
+	return person(s, id) if truthy(id) else null
+
+static func deptWage(s: Dictionary) -> float:
+	var n := 0.0
+	for k in DEPT_IDS:
+		var p = deptHead(s, k)
+		n += or0(p.get("wage")) if p != null else 0.0
+	for id in s.get("general", []):
+		var p = person(s, id)
+		n += or0(p.get("wage")) if p != null else 0.0
+	return n
+
+static func likeName(id) -> String:
+	if id == "boss":
+		return "ボス"
+	return DEPTS.get(id, {}).get("name", "")
+
+static func likesJob(p, job) -> bool:
+	return p != null and p.get("likes") == job
+
+const NO_DEPT_SKILL := {"name": "見ならい", "hint": "とくに得意はない"}
+static func deptSkill(dept, race) -> Dictionary:
+	if dept == "craft":
+		return craftSkill(race)
+	return deptSkills.get(dept, {}).get(race, NO_DEPT_SKILL)
+
+static func _r(v: float, k: float) -> float:
+	return js_round(v * k) / k
+
+# あとから足した種族の部の働き（deptSkills の名前と同じ中身）。
+# 宣伝部・経理部・調査部は [もと, Lvごと] の値に置きかえる（"exact" は先読み・予報を正確に）。魔物管理部は足し算（あとで上限・下限にとめる）
+const RACE_PERKS := {
+	"pr": {"インプ": {"rumor": [1.3, 0]}, "ハーピー": {"visitors": [1.05, 0.01]}, "セイレーン": {"visitors": [1.08, 0.01]}, "サキュバス": {"visitors": [1.06, 0.01], "rumor": [1.5, 0]}},
+	"finance": {"ドワーフ": {"upkeep": [0.93, -0.01]}, "魔女": {"exact": true}, "ヴァンパイア": {"soul": [1.04, 0.01]}, "リッチ": {"soul": [1.04, 0.01], "exact": true}},
+	"intel": {"ハーピー": {"threat": [0.9, -0.01]}, "ウェアウルフ": {"threat": [0.88, -0.01]}, "ダークエルフ": {"threat": [0.84, -0.01], "exact": true}, "亡霊騎士": {"threat": [0.86, -0.01]}},
+	"monster": {"インプ": {"buy": -0.05}, "ウェアウルフ": {"power": 0.04, "refill": 0.1}, "ミノタウロス": {"power": 0.08, "loss": 0.1}, "亡霊騎士": {"refill": 0.2}, "ヴァンパイア": {"power": 0.05}},
+}
+static func _race_perk(e: Dictionary, dept: String, race, lv: float) -> void:
+	var perk: Dictionary = RACE_PERKS.get(dept, {}).get(race, {})
+	for k in perk:
+		if k == "exact":
+			if dept == "finance": e.foresight = "exact"
+			if dept == "intel": e.forecast = "exact"
+		elif dept == "monster":
+			e[k] = e[k] + perk[k]
+		else:
+			e[k] = _r(perk[k][0] + perk[k][1] * lv, 1000)
+
+static func deptEffect(s: Dictionary, dept) -> Dictionary:
+	var p = deptHead(s, dept)
+	var research = s.get("research")
+	var lv := 0.0
+	if p != null:
+		lv = maxf(0, or0(p.get("level")) + (or0(research.get("dept")) if research is Dictionary else 0.0) + statBonus(p, DEPT_STAT.get(dept, "")) + (1 if likesJob(p, dept) else 0))
+	var race = p.get("race") if p != null else null
+	if dept == "pr":
+		var e := {"auto": 0, "visitors": 1, "level": 0, "rumor": 1, "guard": 0}
+		if p == null:
+			return e
+		e.auto = 1 + ceil(lv / 2)
+		e.guard = _r(clamp_(0.2 + 0.05 * lv, 0.2, GUARD_MAX), 100)
+		if race == "大スライム": e.auto += 2
+		if race == "ゴブリン" or race == "竜族": e.visitors = 1.06 + 0.01 * lv
+		if race == "鬼族" or race == "竜族": e.rumor = 1.5
+		if race == "死霊族":
+			e.level = 1
+			e.visitors = 0.95
+		_race_perk(e, "pr", race, lv)
+		return e
+	if dept == "finance":
+		var e := {"foresight": null, "upkeep": 1, "drops": 1, "soul": 1, "books": 0}
+		if p == null:
+			return e
+		e.foresight = "exact" if lv >= 3 or race == "大スライム" else "trend"
+		if race == "大スライム": e.upkeep = 0.98
+		if race == "ゴブリン": e.upkeep = 0.92 - 0.01 * lv
+		if race == "竜族": e.upkeep = 0.95 - 0.01 * lv
+		if race == "鬼族": e.drops = 1.15 + 0.02 * lv
+		if race == "死霊族" or race == "竜族": e.soul = 1.03 + 0.01 * lv
+		_race_perk(e, "finance", race, lv)
+		e.books = licenseBooks(p)
+		if e.books:
+			e.foresight = "exact"
+			e.soul = _r(e.soul * (1 + BOOKS_SALE[e.books]), 1000)
+			if e.books >= 3:
+				e.upkeep = _r(e.upkeep * 0.95, 1000)
+		return e
+	if dept == "intel":
+		var e := {"threat": 1, "forecast": null, "news": false}
+		if p == null:
+			return e
+		e.forecast = "exact" if lv >= 3 or race == "死霊族" or race == "竜族" else "rough"
+		e.news = true
+		e.threat = {"大スライム": 0.95, "ゴブリン": 0.9 - 0.01 * lv, "鬼族": 0.88 - 0.01 * lv, "死霊族": 0.82 - 0.01 * lv, "竜族": 0.8 - 0.01 * lv}.get(race, 0.97)
+		_race_perk(e, "intel", race, lv)
+		return e
+	if dept == "monster":
+		var e := {"refill": 0, "buy": 1, "power": 1, "loss": 1, "keeper": false}
+		if p == null:
+			return e
+		var st := maxf(0, statBonus(p, "str"))
+		var cha := maxf(0, statBonus(p, "cha"))
+		e.keeper = hasLicense(p, "beastkeeper")
+		e.refill = 0.3 + 0.08 * lv + (0.2 if race == "死霊族" or race == "竜族" else 0.0) + (0.15 if e.keeper else 0.0)
+		e.buy = 0.95 - 0.02 * lv - (0.08 if race == "ゴブリン" else 0.0) - (0.05 if e.keeper else 0.0) + 0.05 * cha
+		e.power = 1 + 0.04 * st + (0.08 if race == "鬼族" else 0.05 if race == "竜族" else 0.0)
+		e.loss = 1 + 0.1 * st - 0.1 * cha - (0.1 if race == "大スライム" else 0.0) + (0.1 if race == "鬼族" else 0.0)
+		_race_perk(e, "monster", race, lv)
+		e.refill = _r(clamp_(e.refill, 0, 1), 100)
+		e.buy = _r(clamp_(e.buy, 0.7, 1.15), 100)
+		e.power = _r(clamp_(e.power, 1, 1.3), 100)
+		e.loss = _r(clamp_(e.loss, 0.6, 1.4), 100)
+		return e
+	return {}
+
+static func deptResearchCost(s: Dictionary) -> float:
+	return 60 + 40 * or0(s.research.get("dept"))
+
+static func _dept_any_open(s: Dictionary) -> bool:
+	for k in DEPT_IDS:
+		if s.talksSeen.has(DEPTS[k].talk):
+			return true
+	return false
+
+static func researchDept(s: Dictionary) -> Dictionary:
+	if locked(s):
+		return {"ok": false, "message": "今は研究できません。"}
+	if not _dept_any_open(s):
+		return {"ok": false, "message": "部ができると、部署の研修ができます。"}
+	if or0(s.research.get("dept")) >= DEPT_RESEARCH_MAX:
+		return {"ok": false, "message": "部署の研修はもう完了しています。"}
+	var cost := deptResearchCost(s)
+	if s.maka < cost:
+		return {"ok": false, "message": "部署の研修には%s魔貨が必要です。" % js_str(cost)}
+	s.maka -= cost
+	s.research.dept = or0(s.research.get("dept")) + 1
+	return {"ok": true, "message": "部署の研修をした。どの部の担当も、Lvが%s上がったのと同じ働きをする。" % js_str(s.research.dept)}
+
+# ----- 能力値 -----
+const PLAIN_STATS := {"str": 4, "wis": 4, "cha": 4, "dex": 4, "agi": 4}
+static func rollStats(race, key) -> Dictionary:
+	var b: Dictionary = raceStats.get(race, PLAIN_STATS)
+	var out := {}
+	for k in STAT_IDS:
+		out[k] = clamp_(b[k] + (0 if key == null else hashText("%s|%s" % [js_str(key), k]) % 3 - 1), 1, 10)
+	return out
+
+static func candidateStats(s: Dictionary, index):
+	var pool := candidatePool(s)
+	if not is_int(index) or index < 0 or index >= pool.size():
+		return null
+	return pool[int(index)].stats
+
+const candidateNames := {"大スライム": ["プルン", "モチ", "ポテ", "ぷにお", "ゼリィ", "タプン", "ムニ"], "ゴブリン": ["ギル", "ゴブ太", "ラッカ", "チビ", "ズック", "ノコ", "ピコ"], "鬼族": ["ガラン", "ゴウキ", "アカネ", "テツ", "オボロ", "ライ", "ザンバ"], "死霊族": ["ネロ", "シェイド", "モルテ", "カゲ", "リッチ", "ユーレ", "ボーン"], "竜族": ["ヴァルグ", "イグニ", "ドラコ", "ザフィル", "ルビア", "ゴルド", "シグル"],
+	"インプ": ["ピック", "チッチ", "ポコ", "イタズ", "キキ", "モモ", "ププ"], "ハーピー": ["ピイ", "フェザ", "ソラ", "ハネコ", "ツバサ", "ピルル", "カゼミ"],
+	"ドワーフ": ["ガンツ", "ボルド", "ドルフ", "ハンマ", "グリム", "テツオ", "ブロン"], "ウェアウルフ": ["ガロ", "ウルフ", "キバ", "ルガ", "フェン", "ハウル", "ロボ"],
+	"ダークエルフ": ["シルヴァ", "ノワ", "リーフ", "エルザ", "カゲハ", "ミスティ", "ユエ"], "ミノタウロス": ["ブル", "モーガン", "ツノダ", "タウロ", "ゴズ", "バッファ", "ドン"],
+	"魔女": ["ベラ", "マギー", "ヘクセ", "ルーナ", "グリマ", "オババ", "ミント"], "セイレーン": ["ローレ", "マリン", "シエラ", "ウタ", "パール", "ナミ", "コーラ"],
+	"ヴァンパイア": ["カーミラ", "ヴラド", "ノクタ", "ブラッド", "ルージュ", "クロム", "アゼル"], "サキュバス": ["リリム", "ミルル", "ラブラ", "ユメ", "ナイト", "ローズ", "キャンディ"],
+	"亡霊騎士": ["バルド", "ナイトレス", "アーマ", "ゴスト", "シルバ", "ランス", "ヘルム"], "リッチ": ["ノクス", "モルド", "アーク", "ネクロ", "ソウル", "ゼノ", "エルダ"]}
+
+static func candidatePool(s: Dictionary) -> Array:
+	var power := _lord_power(s)
+	var open: Array = candidates.filter(func(c): return power >= c.power)
+	var tag := "cand|%s|%s|" % [js_str(s.get("seed")), js_str(s.get("turn"))]
+	var h := func(k: String) -> int: return hashText(tag + k)
+	var kinds := ["ace", "licensed", "plain"]
+	var shift: int = h.call("kind") % 3
+	var firsts: Array = LICENSE_IDS.filter(func(id): return not LICENSES[id].has("needs"))
+	var out: Array = []
+	for i in CANDIDATE_COUNT:
+		var base: Dictionary = open[mini(open.size() - 1, int(floor(open.size() * float(h.call("race%d" % i) % 1000) / 1000.0)))]
+		var kind: String = kinds[(i + shift) % 3]
+		var stats := rollStats(base.race, "hire|%s|%s|%d" % [js_str(s.get("seed")), js_str(s.get("turn")), i])
+		var names: Array = candidateNames.get(base.race, ["ナナシ"])
+		var top: String = STAT_IDS[0]
+		for k in STAT_IDS:
+			if stats[k] > stats[top]:
+				top = k
+		var likes
+		var license = null
+		var wage = base.wage
+		var cost = base.cost
+		if kind == "ace":
+			var talent: String = STAT_IDS[h.call("talent%d" % i) % STAT_IDS.size()]
+			stats[talent] = clamp_(stats[talent] + 2, 1, 10)
+			var other: Array = LIKE_IDS.filter(func(j): return JOB_STAT[j] != talent)
+			likes = other[h.call("like%d" % i) % other.size()]
+			cost = js_round(base.cost * 1.2)
+		elif kind == "licensed":
+			license = firsts[h.call("lic%d" % i) % firsts.size()]
+			likes = LIKE_IDS[h.call("like%d" % i) % LIKE_IDS.size()]
+			wage = base.wage + 1
+			cost = js_round(base.cost * 1.5)
+		else:
+			var fit: Array = LIKE_IDS.filter(func(j): return JOB_STAT[j] == top)
+			likes = fit[h.call("like%d" % i) % fit.size()] if fit.size() else "boss"
+			cost = js_round(base.cost * 0.8)
+		out.append({"name": names[h.call("name%d" % i) % names.size()], "race": base.race, "level": base.level, "cost": cost, "wage": wage, "power": base.power, "stats": stats, "likes": likes, "license": license, "kind": kind})
+	return out
+
+static func statOf(p, k) -> float:
+	if p == null or not truthy(p.get("stats")):
+		return 5
+	var lv = p.get("level")
+	return clamp_(float(p.stats.get(k, NAN)) + floor((or0(lv) - 1 if truthy(lv) else 0.0) / 3), 1, 10)
+
+static func statBonus(p, k) -> int:
+	return int(floor((statOf(p, k) - 5) / 2))
+
+# ----- 資格 -----
+static func generalOpen(s: Dictionary) -> bool:
+	var t = s.get("talksSeen")
+	return t is Array and t.has("tricks")
+
+static func generalLicenseTops() -> Array:
+	return LICENSE_IDS.filter(func(id):
+		if LICENSES[id].has("place"):
+			return false
+		for o in LICENSE_IDS:
+			if LICENSES[o].get("needs") == id:
+				return false
+		return true)
+
+static func licensePlace(id) -> String:
+	var place = LICENSES.get(id, {}).get("place")
+	return DEPTS[place].name if truthy(place) else "総務部"
+
+static func licenseBooks(p) -> int:
+	var n := 0
+	for id in LICENSE_IDS:
+		if LICENSES[id].has("books") and hasLicense(p, id):
+			n = maxi(n, int(LICENSES[id].books))
+	return n
+
+static func examEligible(p, id) -> bool:
+	var L = LICENSES.get(id)
+	if p == null or L == null or hasLicense(p, id):
+		return false
+	if L.has("needs") and not hasLicense(p, L.needs):
+		return false
+	return p.licenses.size() == 0 or p.licenses[0] == L.get("needs")
+
+static func forgeLicensed(part) -> bool:
+	for id in LICENSE_IDS:
+		if LICENSES[id].has("forge") and LICENSES[id].forge.parts.has(part):
+			return true
+	return false
+
+static func forgeLicenseMax(s: Dictionary, part) -> int:
+	if not forgeLicensed(part):
+		return FORGE_MAX
+	var m := 0
+	for id in LICENSE_IDS:
+		if LICENSES[id].has("forge") and LICENSES[id].forge.parts.has(part) and generalLicensed(s, id):
+			m = maxi(m, int(LICENSES[id].forge.level))
+	return m
+
+static func forgeLicenseNeed(part, level):
+	var best = null
+	for id in LICENSE_IDS:
+		var L: Dictionary = LICENSES[id]
+		if L.has("forge") and L.forge.parts.has(part) and L.forge.level >= level and (best == null or L.forge.level < LICENSES[best].forge.level):
+			best = id
+	return best
+
+static func licenseProblems() -> Array:
+	var out: Array = []
+	for id in LICENSE_IDS:
+		var L: Dictionary = LICENSES[id]
+		if not truthy(L.get("name")) or not truthy(L.get("hint")): out.append("%s：name と hint が要る" % id)
+		if not STATS.has(L.get("stat")): out.append("%s：stat が能力値ではない" % id)
+		if not is_int(L.get("need")) or L.need < 1 or L.need > 10: out.append("%s：need は1〜10" % id)
+		if not is_int(L.get("fee")) or L.fee < 0: out.append("%s：fee は0以上" % id)
+		if truthy(L.get("needs")) and (not LICENSES.has(L.needs) or L.needs == id): out.append("%s：needs の資格がない" % id)
+		for part in L.get("parts", []):
+			if not roomParts.has(part): out.append("%s：パーツ %s がない" % [id, part])
+			elif partLicense(part) != id: out.append("%s：パーツ %s はほかの資格にもある" % [id, part])
+		if L.has("forge"):
+			var fp = L.forge.get("parts")
+			if not (fp is Array) or fp.size() == 0 or fp.any(func(part): return not forgeParts.has(part)): out.append("%s：forge.parts はきたえられるしかけ" % id)
+			if not is_int(L.forge.get("level")) or L.forge.level < 1 or L.forge.level > FORGE_MAX: out.append("%s：forge.level は1〜%d" % [id, FORGE_MAX])
+		if L.has("place") and not DEPTS.has(L.place): out.append("%s：place が部署ではない" % id)
+		if L.has("books") and (not is_int(L.books) or L.books < 1 or L.books > BOOKS_SALE.size() - 1 or L.get("place") != "finance"): out.append("%s：books は1〜%dで、place は finance" % [id, BOOKS_SALE.size() - 1])
+		if not L.get("parts", []).size() and not L.has("forge") and not truthy(L.get("books")): out.append("%s：できること（parts か forge か books）がない" % id)
+		if truthy(L.get("place")) and (L.has("parts") or L.has("forge")): out.append("%s：parts と forge は総務部の資格だけ" % id)
+	for id in LICENSE_IDS:
+		var seen := {}
+		var at = id
+		while LICENSES.has(at) and truthy(LICENSES[at].get("needs")):
+			if seen.has(at):
+				out.append("%s：needs が輪になっている" % id)
+				break
+			seen[at] = true
+			at = LICENSES[at].needs
+	return out
+
+static func examChance(p, id) -> float:
+	var L = LICENSES.get(id)
+	if p == null or L == null:
+		return 0
+	return clamp_(js_round((0.6 + 0.1 * (statOf(p, L.stat) - L.need)) * 100), 10, 95)
+
+static func licenseReady(s: Dictionary) -> bool:
+	return generalOpen(s)
+
+static func canExam(s: Dictionary, p, id) -> Dictionary:
+	var L = LICENSES.get(id)
+	if p == null or L == null:
+		return {"ok": false, "message": "資格をえらんでください。"}
+	if not licenseReady(s):
+		return {"ok": false, "message": "総務部ができると、資格の試験を受けられます。"}
+	if hasLicense(p, id):
+		return {"ok": false, "message": "%sは%sをもう持っています。" % [p.name, L.name]}
+	if L.has("needs") and not hasLicense(p, L.needs):
+		return {"ok": false, "message": "%sは、%sを持っていると受けられます。" % [L.name, LICENSES[L.needs].name]}
+	if not examEligible(p, id):
+		return {"ok": false, "message": "資格は1人1つまで。%sはもう%sを持っています。" % [p.name, LICENSES[p.licenses[0]].name]}
+	if p.get("examTurn") == s.turn:
+		return {"ok": false, "message": "%sは今月もう試験を受けました。来月また受けられます。" % p.name}
+	if truthy(p.get("injury")):
+		return {"ok": false, "message": "%sはけがでお休み中です。" % p.name}
+	if s.maka < L.fee:
+		return {"ok": false, "message": "受験料%s魔貨が足りません。" % js_str(L.fee)}
+	return {"ok": true}
+
+static func takeExam(s: Dictionary, pid, id) -> Dictionary:
+	if locked(s):
+		return {"ok": false, "message": "月末を終えてから試験を受けよう。"}
+	var p = person(s, pid)
+	var c := canExam(s, p, id)
+	if not c.ok:
+		return c
+	var L: Dictionary = LICENSES[id]
+	var chance := examChance(p, id)
+	s.maka -= L.fee
+	p.examTurn = s.turn
+	var roll := hashText("exam|%s|%s|%s|%s" % [js_str(s.seed), js_str(s.turn), p.id, id]) % 100
+	if roll < chance:
+		p.licenses = [id]
+		var hint: String = L.hint
+		if hint.ends_with("。"):
+			hint = hint.left(hint.length() - 1)
+		return {"ok": true, "passed": true, "message": "%sが%sに合格しました！ %sにいると、%s。" % [p.name, L.name, licensePlace(id), hint]}
+	return {"ok": true, "passed": false, "message": "%sは%sに落ちてしまった……（合格の見こみ%s%%）。来月また受けられます。" % [p.name, L.name, js_str(chance)]}
+
+# ----- 社員 -----
+static func makePerson(s: Dictionary, spec: Dictionary) -> Dictionary:
+	var id := "person-%s" % js_str(s.nextId)
+	s.nextId += 1
+	var level = spec.get("level")
+	var wage = spec.get("wage")
+	return {"id": id, "name": spec.name, "race": spec.get("race") if truthy(spec.get("race")) else "魔族", "level": level if truthy(level) else 1, "xp": or0(spec.get("xp")), "injury": or0(spec.get("injury")), "absence": or0(spec.get("absence")), "wage": wage if truthy(wage) else 1,
+		"stats": spec.stats if truthy(spec.get("stats")) else rollStats(spec.get("race"), null), "licenses": [spec.license] if truthy(spec.get("license")) else [], "examTurn": 0, "likes": spec.likes if LIKE_IDS.has(spec.get("likes")) else "boss"}
+
+const ROLES := ["boss", "subBoss", "manager", "keeper"]
+static func assignment(s: Dictionary, id):
+	for d in s.dungeons:
+		for role in ROLES:
+			if d.get(role + "Id") == id:
+				return {"dungeon": d, "role": role}
+	if truthy(id) and s.get("depts") is Dictionary:
+		for k in DEPT_IDS:
+			if s.depts.get(k) == id:
+				return {"dungeon": null, "role": k}
+	if truthy(id) and s.get("general") is Array and s.general.has(id):
+		return {"dungeon": null, "role": "general"}
+	return null
+
+static func hireTaken(s: Dictionary, index) -> bool:
+	var h = s.get("hired")
+	return h is Dictionary and h.get("turn") == s.turn and has_val(h.taken, index)
+
+static func hire(s: Dictionary, index) -> Dictionary:
+	if locked(s):
+		return {"ok": false, "message": "月末を終えてから採用しよう。"}
+	var pool := candidatePool(s)
+	var spec = pool[int(index)] if is_int(index) and index >= 0 and index < pool.size() else null
+	if spec == null:
+		return {"ok": false, "message": "採用候補をえらんでください。"}
+	if hireTaken(s, index):
+		return {"ok": false, "message": "%sはもう入社しました。来月また新しい候補が来ます。" % spec.name}
+	if _lord_power(s) < spec.power:
+		return {"ok": false, "message": "%sは、魔力が%sになると来てくれます（いま魔力%s）。魂を取り込んで魔力を上げよう。" % [spec.race, js_str(spec.power), js_str(_lord_power(s))]}
+	if s.maka < spec.cost:
+		return {"ok": false, "message": "採用するお金が足りません。"}
+	var name: String = spec.name
+	for q in s.people:
+		if q.name == spec.name:
+			name = spec.name + js_str(s.nextId)
+			break
+	var sp: Dictionary = spec.duplicate()
+	sp.name = name
+	var p := makePerson(s, sp)
+	s.maka -= spec.cost
+	s.people.append(p)
+	if s.hired.turn != s.turn:
+		s.hired = {"turn": s.turn, "taken": []}
+	s.hired.taken.append(index)
+	return {"ok": true, "person": p, "message": "%sが入社しました。まだ待機中です（好きな仕事：%s）。" % [p.name, likeName(p.likes)]}
+
+static func assign(s: Dictionary, id, dungeonId, role) -> Dictionary:
+	if locked(s) or person(s, id) == null:
+		return {"ok": false, "message": "今は任命できません。"}
+	var target: Variant = find_dungeon(s, dungeonId) if truthy(dungeonId) else null
+	var dept = role if not truthy(dungeonId) and DEPT_IDS.has(role) else null
+	var general: bool = not truthy(dungeonId) and role == "general"
+	if general and not generalOpen(s):
+		return {"ok": false, "message": "総務部はまだありません。"}
+	if general and not s.general.has(id) and s.general.size() >= GENERAL_SEATS:
+		return {"ok": false, "message": "総務部の席は%dつまでです。だれかを待機にもどそう。" % GENERAL_SEATS}
+	if general and s.general.has(id):
+		return {"ok": true, "message": "すでに総務部にいます。"}
+	if truthy(dungeonId) and (target == null or not ROLES.has(role)):
+		return {"ok": false, "message": "任命先を確認してください。"}
+	for d in s.dungeons:
+		for r in ROLES:
+			if d.get(r + "Id") == id:
+				d[r + "Id"] = null
+	for k in DEPT_IDS:
+		if s.depts.get(k) == id:
+			s.depts[k] = null
+	s.general = s.general.filter(func(g): return g != id)
+	if target != null:
+		target[role + "Id"] = id
+	if dept != null:
+		s.depts[dept] = id
+	if general:
+		s.general.append(id)
+	derive(s)
+	var nm: String = person(s, id).name
+	var msg: String
+	if target != null: msg = "%sを%sに任命しました。前任者は待機しています。" % [nm, target.name]
+	elif dept != null: msg = "%sを%sの担当に任命しました。前の担当は待機しています。" % [nm, DEPTS[dept].name]
+	elif general: msg = "%sを総務部に入れました。" % nm
+	else: msg = "%sは待機になりました。" % nm
+	return {"ok": true, "message": msg}
+
+static func train(s: Dictionary, id) -> Dictionary:
+	var p = person(s, id)
+	var cost: float = 8 + p.level * 4 if p != null else 0.0
+	var cap := levelCap(_lord_power(s))
+	var nxt = nextLevelCap(_lord_power(s))
+	if p != null and p.level >= cap and cap < 10:
+		return {"ok": false, "message": "いまの魔力ではLv%dまでしか育てられません。魔力%sでLv%sまで育てられます。" % [cap, js_str(nxt.power), js_str(nxt.level)]}
+	if locked(s) or p == null or p.level >= 10 or s.maka < cost:
+		return {"ok": false, "message": "育成の費用かレベル上限を確認してください。"}
+	s.maka -= cost
+	p.level += 1
+	p.xp = 0
+	return {"ok": true, "message": "%sがLv%sになりました。" % [p.name, js_str(p.level)]}
+
+static func salary(s: Dictionary, d: Dictionary) -> float:
+	var n := 0.0
+	for r in ROLES:
+		var p = person(s, d.get(r + "Id"))
+		n += or0(p.get("wage")) if p != null else 0.0
+	return n
+
+static func subBossPower(s: Dictionary, d: Dictionary) -> float:
+	var p = person(s, d.get("subBossId"))
+	return maxf(1, 6 + p.level * 3 + (statOf(p, "str") - 5)) if p != null and not truthy(p.get("injury")) else 0.0
+
+static func bossPower(p) -> float:
+	return maxf(1, p.level + (statOf(p, "str") - 5) * 0.2 + (0.5 if likesJob(p, "boss") else 0.0)) if p != null else 0.0
+
+static func managerUpkeep(s: Dictionary, d: Dictionary) -> float:
+	var p = person(s, d.get("managerId"))
+	return clamp_(0.7 - 0.02 * (statOf(p, "wis") - 5), 0.55, 0.8) if p != null else 1.0
+
+
+# 種族ごとの製作の得意（製作部・しかけ）
+const NO_SKILL := {"name": "見ならい", "shapes": ["ring"], "forge": [], "hint": "小さな指輪なら作れる"}
+
+static func craftSkill(race) -> Dictionary:
+	return craftSkills.get(race, NO_SKILL)
+
+# ----- 配下の数と称号（任命で変わるので、社員の段に置く） -----
+static func followers(s: Dictionary) -> float:
+	var n := 0.0
+	for p in s.people:
+		if assignment(s, p.id) != null:
+			n += 10
+	for d in s.dungeons:
+		var g = d.get("garrison")
+		if g is Dictionary:
+			for k in g:
+				n += g[k]
+	return n
+
+static func rankFor(power, count) -> int:
+	var r := 0
+	for i in ranks.size():
+		if power >= ranks[i].power and count >= ranks[i].followers:
+			r = i
+	return r
+
+static func updateRank(s: Dictionary) -> int:
+	s.lord.rank = maxi(int(s.lord.rank), rankFor(s.lord.power, followers(s)))
+	return s.lord.rank
+
+static func derive(s: Dictionary) -> void:
+	for d in s.dungeons:
+		var p = person(s, d.get("bossId"))
+		d.bossState = p if p != null else {"name": "ボス不在", "level": 1, "xp": 0, "injury": 0, "absence": 0}
+	updateRank(s)
