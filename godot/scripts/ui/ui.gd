@@ -15,7 +15,7 @@ const OUT_COLORS := {"satisfied": Color("#6fc27a"), "pinch": Color("#e0b040"), "
 
 # 中のパーツ・冒険者の絵と、できごとの吹き出し（中を作る・ためしに営業・巡回観察で同じものを使う）
 const PART_ART := {"entrance": "room_entrance", "treasure": "room_chest", "boss": "room_boss", "lair": "room_lair", "torch": "room_torch", "guard": "room_guard", "trap": "room_trap", "spring": "room_spring",
-	"bench": "room_bench", "decor": "room_decor", "sign": "room_sign", "pit": "room_pit", "secret": "room_secret", "key": "room_key", "door": "room_door", "tunnel": "room_tunnel", "stairs": "room_stairs", "converter": "room_converter"}
+	"bench": "room_bench", "decor": "room_decor", "sign": "room_sign", "pit": "room_pit", "secret": "room_secret", "key": "room_key", "door": "room_door", "tunnel": "room_tunnel", "stairs": "room_stairs", "converter": "room_converter", "paidspring": "room_paidspring", "photo": "room_photo"}
 # 巡回観察の冒険者の絵（職業ごと。unit_ をとった名前が PixelSprites の絵）
 const ADV_ART := {"normal": "unit_adv_explorer", "warrior": "unit_adv_warrior", "mage": "unit_adv_mage", "priest": "unit_adv_priest", "thief": "unit_adv_treasure"}
 const BUBBLES := {"win": "えいっ", "fall": "うわぁ…", "loot": "宝だ！", "trap": "いたっ", "pit": "わあっ", "deadEnd": "行き止まり…", "hide": "？", "empty": "からっぽ…", "heal": "ふぅ", "dark": "暗くて何も見えないや……", "mimic": "ミミック！", "surprise": "うしろから！"}

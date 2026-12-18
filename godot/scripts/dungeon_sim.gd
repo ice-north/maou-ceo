@@ -106,7 +106,7 @@ const JOB_WEIGHTS := {
 
 const OUTCOMES := ["satisfied", "pinch", "stressed", "bored", "defeated"]
 const LABELS := {"satisfied": "満足して帰った", "pinch": "ピンチで逃げ帰った", "stressed": "ストレスで帰った", "bored": "ものたりなくて帰った", "defeated": "倒れた（魂になった）"}
-const NO_FIGHT := ["boss", "treasure", "trap", "pit", "key", "door", "bench", "decor", "sign", "stairs", "converter"]
+const NO_FIGHT := ["boss", "treasure", "trap", "pit", "key", "door", "bench", "decor", "sign", "stairs", "converter", "paidspring", "photo"]
 # 魂の運搬（改善指示3）：倒れた冒険者は、魔物が担架で魂変換器まで運ぶ（変換器がなければ入口から外へ）。
 #   CARRY_FREE 歩をこえた1歩ごとに、魂の質が1段下がる見こみ +CARRY_DECAY（上限 CARRY_DECAY_MAX）
 #   冒険者の歩く床を通る1歩ごとに、ほかの冒険者に見つかる見こみ +CARRY_SEEN（上限 CARRY_SEEN_MAX。魔物の抜け道は見つからない）
@@ -118,7 +118,26 @@ const CARRY_DECAY_MAX := 0.5
 const CARRY_SEEN := 0.008
 const CARRY_SEEN_MAX := 0.3
 const CARRY_RESCUE := 0.3
-const CONVERTER_STRESS := 3.0
+const CONVERTER_STRESS := 1.0
+# 性格（改善指示4）：逃げる体力の線と、ふるまいが変わる。種と人で決まり、乱数の順は変えない
+#   臆病＝早めに逃げる・ストレスに弱い／欲張り＝宝のためにねばる／勇敢＝ボスに挑み、ぎりぎりまで戦う
+const TRAITS := {"usual": {"name": "ふつう", "pinch": 0.3, "calm": 0, "goal": 0, "brave": false},
+	"coward": {"name": "臆病", "pinch": 0.45, "calm": -1, "goal": 0, "brave": false},
+	"greedy": {"name": "欲張り", "pinch": 0.2, "calm": 0, "goal": 2, "brave": false},
+	"brave": {"name": "勇敢", "pinch": 0.22, "calm": 1, "goal": 0, "brave": true}}
+const TRAIT_WEIGHTS := [["usual", 0.5], ["coward", 0.2], ["greedy", 0.15], ["brave", 0.15]]
+# パーティ（改善指示4）：3人ずつの組のうち PARTY_RATE がパーティ。倒れた仲間を、生きている仲間が運び出そうとする。
+#   こちらの担架が遠いほど（運ぶ歩数1歩ごとに PARTY_RACE）、仲間が先に連れ帰る（上限 PARTY_SAVE_MAX）
+const PARTY_SIZE := 3
+const PARTY_RATE := 0.5
+const PARTY_RACE := 0.025
+const PARTY_SAVE_MAX := 0.6
+# しかけ（改善指示5）
+#   有料の回復泉：体力が PAID_SPRING_HP より少ない人だけ、PAID_SPRING_FEE 魔貨を払って体力を PAID_SPRING_HEAL もどす（1人1回）
+#   記念撮影スポット：生きて帰る人が帰り道でとなりを通ると、写真をとって口コミが上がる（会社の monthReviews の photo）
+const PAID_SPRING_HP := 0.6
+const PAID_SPRING_FEE := 2.0
+const PAID_SPRING_HEAL := 0.6
 
 # JS の Math.round と同じ丸め（0.5 は上へ）
 static func js_round(x: float) -> float:
@@ -405,7 +424,10 @@ class Walker:
 	var visited := {}
 	var early_fled := false
 	var fled_now := false
-	var saw_converter := false  # いまの戦いで入口から逃げ出した（勝ったことにしない）
+	var pinch_line := PINCH
+	var trait_id := "usual"
+	var saw_converter := false
+	var paid_spring := false  # いまの戦いで入口から逃げ出した（勝ったことにしない）
 	var found := {}
 	var has_key := false
 	var brave := false
@@ -417,6 +439,19 @@ class Walker:
 		return rng.next()
 
 	# 職業をきめる。冒険者ごとの別の乱数（種と番号から）を使うので、ふだんの歩き方の乱数はずれない
+	static func pick_trait(seed: int, id: int) -> String:
+		var tr := Rng.new(seed ^ Rng.imul(id + 7, 0x85EBCA6B))
+		var x := tr.next()
+		for w in TRAIT_WEIGHTS:
+			x -= float(w[1])
+			if x < 0:
+				return w[0]
+		return "usual"
+
+	static func in_party(seed: int, id: int) -> bool:
+		var pr := Rng.new(seed ^ Rng.imul(int(id / PARTY_SIZE) + 11, 0xC2B2AE35))
+		return pr.next() < PARTY_RATE
+
 	static func pick_job(type: String, level: int, seed: int, id: int) -> String:
 		var jr := Rng.new(seed ^ Rng.imul(id + 1, 0x9E3779B1))
 		if jr.next() >= minf(JOB_MAX, (level - 1) * JOB_PER_LEVEL):
@@ -556,11 +591,14 @@ class Walker:
 		var level := int(maxf(1, js_round(float(input.level) + int(r() * 3) - 1)))
 		var job_id: String = str(input.job) if JOBS.has(str(input.get("job", ""))) else pick_job(type, level, job_seed, id)
 		job = JOBS[job_id]
+		trait_id = pick_trait(job_seed, id)
+		var tinfo: Dictionary = TRAITS[trait_id]
+		pinch_line = float(tinfo.pinch)
 		hit_base = HP_BASE + level * HP_PER_LEVEL
 		hp_max = int(js_round(hit_base * float(job.hp)))
 		# 初心者（Lv1〜3）は小さなダンジョンでも楽しめる
-		var stress_limit := STRESS_BASE + level + int(job.calm)
-		var goal := mini(JOY_BASE + int(js_round(level / 2.0)), 4 + 2 * level)
+		var stress_limit := STRESS_BASE + level + int(job.calm) + int(tinfo.calm)
+		var goal := mini(JOY_BASE + int(js_round(level / 2.0)), 4 + 2 * level) + int(tinfo.goal)
 		hp = hp_max
 		stress = float(comfort.entranceStress)
 		joy = 0.0
@@ -583,7 +621,7 @@ class Walker:
 		var saw_door := false
 		var saw_sign := false
 		var dark_room := false
-		brave = not dark and r() < like.brave
+		brave = not dark and (r() < like.brave or bool(tinfo.brave))
 		posts = map.lairs.size() + map.guards.size()
 		var monster_power := float(input.monsterPower)
 		var boss_power := float(input.bossPower)
@@ -758,6 +796,11 @@ class Walker:
 				if p != null:
 					known_chests[p[p.size() - 1]] = true
 				step("sign")
+			elif part == "paidspring" and not paid_spring and hp < hp_max * PAID_SPRING_HP:
+				paid_spring = true
+				shared.springFees += PAID_SPRING_FEE
+				hp = js_round(minf(hp_max, hp + hp_max * PAID_SPRING_HEAL) * 10) / 10
+				step("heal")
 			elif first and part == "spring":
 				hp = js_round(minf(hp_max, hp + hp_max * SPRING_HEAL) * 10) / 10
 				stress = maxf(0, stress - SPRING_REST)
@@ -823,7 +866,7 @@ class Walker:
 					stress += EMPTY_CHEST_STRESS
 					step("empty")
 			# 僧侶は ピンチのとき1回だけ いのって体力を もどす
-			if hp < hp_max * PINCH and float(job.pray) > 0 and not prayed and not early_fled:
+			if hp < hp_max * pinch_line and float(job.pray) > 0 and not prayed and not early_fled:
 				prayed = true
 				hp = js_round(minf(hp_max, hp + hp_max * float(job.pray)) * 10) / 10
 				step("pray")
@@ -835,7 +878,7 @@ class Walker:
 				if dull > DULL_LIMIT:
 					stress += DULL_STRESS
 			dull_joy = joy
-			if hp < hp_max * PINCH:
+			if hp < hp_max * pinch_line:
 				outcome = "pinch"
 			elif stress >= stress_limit:
 				outcome = "stressed"
@@ -875,12 +918,21 @@ class Walker:
 					break
 				back = back.slice(k + 1)
 				k = 0
+		# 記念撮影：生きて帰る人が、帰り道（と帰りはじめの場所）で記念撮影スポットのとなりを通る
+		var photo := false
+		if outcome != "defeated" and map.g.has("photo"):
+			for c in [cell] + back:
+				if map.g[c] == "photo" or Array(map.nb[c]).any(func(n): return map.g[n] == "photo"):
+					photo = true
+					break
+			if photo:
+				shared.photos += 1
 		# 倒れた人が持っていた宝は、宝箱にもどる
 		if outcome == "defeated" and carried != "":
 			shared.chest[carried] += 1
 			shared.chestLeft += 1
 			carried = ""
-		return {"id": "a%d" % id, "type": type, "job": job_id, "level": level, "hpMax": hp_max, "stressLimit": stress_limit, "goal": goal, "steps": steps, "outcome": outcome, "loot": carried, "back": back, "earlyFled": early_fled, "at": cell}
+		return {"id": "a%d" % id, "type": type, "job": job_id, "level": level, "hpMax": hp_max, "stressLimit": stress_limit, "goal": goal, "steps": steps, "outcome": outcome, "loot": carried, "back": back, "earlyFled": early_fled, "at": cell, "trait": trait_id}
 
 	func _pick_type() -> String:
 		var x := r()
@@ -905,7 +957,7 @@ static func run(input: Dictionary) -> Dictionary:
 		for k in c_in:
 			chest[k] = int(c_in[k])
 			chest_left += int(c_in[k])
-	var shared := {"chest": chest, "chestLeft": chest_left, "wins": 0, "mimicsBeaten": 0, "bossReached": 0, "bossDown": false, "tired": {}, "earlyFled": 0}
+	var shared := {"chest": chest, "chestLeft": chest_left, "wins": 0, "mimicsBeaten": 0, "bossReached": 0, "bossDown": false, "tired": {}, "earlyFled": 0, "springFees": 0.0, "photos": 0}
 	var adventurers: Array = []
 	var visitors := 0 if map.entrance < 0 else maxi(0, int(input.visitors))
 	for i in visitors:
@@ -923,8 +975,13 @@ static func run(input: Dictionary) -> Dictionary:
 		counts[a.outcome] += 1
 	# 倒れた人を担架で運ぶ（歩くのが終わってから。乱数の順はここまで同じ）
 	var cm := map.carry_map()
-	var carry := {"carried": 0, "decayed": 0, "seen": 0, "rescued": 0, "steps": 0, "outside": cm.outside, "converters": cm.converters}
-	for a in adventurers:
+	var carry := {"carried": 0, "decayed": 0, "seen": 0, "rescued": 0, "partySaved": 0, "steps": 0, "outside": cm.outside, "converters": cm.converters}
+	var party_alive := {}
+	for i in adventurers.size():
+		if adventurers[i].outcome != "defeated" and Walker.in_party(seed_i, i):
+			party_alive[int(i / PARTY_SIZE)] = true
+	for ai in adventurers.size():
+		var a: Dictionary = adventurers[ai]
 		if a.outcome != "defeated":
 			continue
 		var at: int = a.at
@@ -933,6 +990,12 @@ static func run(input: Dictionary) -> Dictionary:
 		if cm.outside:
 			n += CARRY_OUTSIDE
 		carry.steps += n
+		# 生きている仲間が、こちらの担架より先に運び出す（パーティ）
+		if Walker.in_party(seed_i, ai) and party_alive.has(int(ai / PARTY_SIZE)) and rng.next() < minf(PARTY_SAVE_MAX, PARTY_RACE * n):
+			carry.rescued += 1
+			carry.partySaved += 1
+			a.rescued = true
+			continue
 		if rng.next() < minf(CARRY_SEEN_MAX, CARRY_SEEN * vis):
 			carry.seen += 1
 			if rng.next() < CARRY_RESCUE:
@@ -968,7 +1031,7 @@ static func run(input: Dictionary) -> Dictionary:
 			by_job[j][k] = 0
 	for a in adventurers:
 		by_job[a.job][a.outcome] += 1
-	return {"adventurers": adventurers, "counts": counts, "byType": by_type, "byJob": by_job, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "earlyFled": shared.earlyFled, "carry": carry, "links": map.links, "lairs": map.lairs, "guards": map.guards}
+	return {"adventurers": adventurers, "counts": counts, "byType": by_type, "byJob": by_job, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "earlyFled": shared.earlyFled, "carry": carry, "springFees": shared.springFees, "photos": shared.photos, "links": map.links, "lairs": map.lairs, "guards": map.guards}
 
 # 満足度（0〜100）：生きて帰った人の気分の平均から、倒しすぎをひく
 const MOOD := {"satisfied": 100, "pinch": 80, "bored": 40, "stressed": 0}
@@ -1069,7 +1132,7 @@ static func sample(result: Dictionary, n := 8) -> Array:
 			if st.has("opponent") and st.opponent:
 				ev = "%s:%s" % [st.event, st.opponent]
 			steps.append([st.cell, ev, int(js_round(st.hp / a.hpMax * 100)), mini(200, int(js_round(st.stress / a.stressLimit * 100)))])
-		out.append({"type": a.type, "job": a.job, "level": a.level, "outcome": a.outcome, "loot": a.loot, "steps": steps, "back": a.back})
+		out.append({"type": a.type, "job": a.job, "trait": a.get("trait", "usual"), "level": a.level, "outcome": a.outcome, "loot": a.loot, "steps": steps, "back": a.back})
 	return out
 
 static func valid_walk(list) -> bool:
@@ -1079,7 +1142,7 @@ static func valid_walk(list) -> bool:
 		return (typeof(v) == TYPE_INT or (typeof(v) == TYPE_FLOAT and v == floor(v))) and v >= 0 and v <= mx
 	var lre := RegEx.create_from_string("^([a-z][a-z0-9-]{0,39})?$")
 	for a in list:
-		if not (a is Dictionary) or not TYPE_IDS.has(a.get("type")) or not JOB_IDS.has(a.get("job")) or not is_int.call(a.get("level"), 99) or a.level < 1 or not OUTCOMES.has(a.get("outcome")):
+		if not (a is Dictionary) or not TYPE_IDS.has(a.get("type")) or not JOB_IDS.has(a.get("job")) or not TRAITS.has(a.get("trait")) or not is_int.call(a.get("level"), 99) or a.level < 1 or not OUTCOMES.has(a.get("outcome")):
 			return false
 		if not (a.get("loot") is String) or lre.search(a.loot) == null:
 			return false

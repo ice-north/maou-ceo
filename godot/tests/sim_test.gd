@@ -683,6 +683,50 @@ func dull_checks() -> void:
 		var conv: Dictionary = run3.call(g4)
 		var per := func(r: Dictionary) -> float: return float(r.carry.steps) / maxi(1, int(r.counts.defeated))
 		check(not conv.carry.outside and per.call(conv) < per.call(no_conv), "ボスのそばの変換器で運ぶ歩数がへる（%.1f → %.1f）" % [per.call(no_conv), per.call(conv)])
+	# 性格とパーティ（改善指示4）：性格は種と人で決まり、臆病な人ほど早く逃げる
+	check(Sim.Walker.pick_trait(5, 3) == Sim.Walker.pick_trait(5, 3), "性格は種と人で決まる")
+	var tcount := {}
+	for i in 400:
+		var t: String = Sim.Walker.pick_trait(9, i)
+		tcount[t] = int(tcount.get(t, 0)) + 1
+	check(tcount.size() == 4 and int(tcount.usual) > int(tcount.coward), "性格は4つ（ふつうがいちばん多い）%s" % str(tcount))
+	check(float(Sim.TRAITS.coward.pinch) > float(Sim.TRAITS.usual.pinch) and float(Sim.TRAITS.brave.pinch) < float(Sim.TRAITS.usual.pinch), "臆病は早く、勇敢はぎりぎりまで逃げない")
+	var by_trait := {}
+	for a in no_conv.adventurers:
+		var bt: Dictionary = by_trait.get(a["trait"], {"n": 0, "pinch": 0})
+		bt.n += 1
+		bt.pinch += 1 if a.outcome == "pinch" else 0
+		by_trait[a["trait"]] = bt
+	check(by_trait.has("coward") and by_trait.has("brave"), "冒険者に性格がつく")
+	var smp: Array = Sim.sample(no_conv)
+	check(smp.size() and smp.all(func(a): return Sim.TRAITS.has(a["trait"])) and Sim.valid_walk(smp), "見本の冒険者にも性格が入り、セーブの検証を通る")
+	var bad_smp: Array = smp.duplicate(true)
+	bad_smp[0]["trait"] = "angry"
+	check(not Sim.valid_walk(bad_smp), "知らない性格はセーブの検証で落とす")
+	check(int(no_conv.carry.partySaved) <= int(no_conv.carry.rescued), "仲間が連れ帰った人は、助けられた人に入る")
+	if spot >= 0:
+		var conv2: Dictionary = run3.call(g4)
+		check(float(conv2.carry.partySaved) / maxi(1, int(conv2.counts.defeated)) <= float(no_conv.carry.partySaved) / maxi(1, int(no_conv.counts.defeated)) + 0.001, "変換器が近いと、仲間に先に連れ帰られにくい（%d/%d → %d/%d）" % [int(no_conv.carry.partySaved), int(no_conv.counts.defeated), int(conv2.carry.partySaved), int(conv2.counts.defeated)])
+	# しかけ（改善指示5）：有料の回復泉は料金が入る。記念撮影スポットは帰る人が写真をとる
+	if spot >= 0:
+		var g5: Array = g3.duplicate()
+		var ent: int = g5.find("entrance")
+		var near_e := -1
+		for o in [1, -1, Core.GRID_W, -Core.GRID_W]:
+			if ent + o >= 0 and ent + o < g5.size() and g5[ent + o] != "" and g5[ent + o] != "entrance":
+				near_e = ent + o
+				break
+		for i in g5.size():
+			if g5[i] == "path" and i % 3 == 0:
+				g5[i] = "paidspring"
+		if near_e >= 0:
+			g5[near_e] = "photo"
+		check(Core.roomStats({"kind": "tower", "size": 1, "rooms": g5, "entranceWide": true}).ok, "泉をならべても道はつながる")
+		var r5: Dictionary = run3.call(g5)
+		check(float(r5.springFees) > 0 and int(float(r5.springFees) / Sim.PAID_SPRING_FEE) <= int(r5.visitors), "有料の回復泉で料金が入る（%s魔貨）" % r5.springFees)
+		check(near_e >= 0 and int(r5.photos) > 0 and int(r5.photos) <= int(r5.visitors) - int(r5.counts.defeated), "出口の記念撮影で、生きて帰る人が写真をとる（%d人）" % int(r5.photos))
+	var ph := Core.monthReviews({"satisfied": 0, "pinch": 0, "bored": 3, "stressed": 0, "defeated": 0}, 0, 0.0, "d1", 1, 0, 0, 2)
+	check(ph.count(Core.REVIEW_SCORE.bored + Core.REVIEW_PHOTO) == 2, "記念撮影をした人の口コミは★+0.5")
 	check(Core.soulDown("gold") == "silver" and Core.soulDown("normal") == "normal", "魂の質は1段ずつ下がり、普通より下はない")
 	var seen_rv := Core.monthReviews({"satisfied": 4, "pinch": 0, "bored": 0, "stressed": 0, "defeated": 0}, 0, 0.0, "d1", 1, 0, 2)
 	check(seen_rv.count(Core.REVIEW_SEEN) == 2 and seen_rv.size() == 4, "運ばれる仲間を見た人の口コミは★2（人数はかわらない）")

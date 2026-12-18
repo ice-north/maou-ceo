@@ -1679,7 +1679,7 @@ static func _forecastMonth(d: Dictionary) -> Dictionary:
 	var loss := 0
 	if visitors:
 		loss = maxi(1, int(js_round(escaped * level / (12 + p.total / 8) * p.effects.lossFactor * Core.deptEffect(state, "monster").loss)))
-	r.merge({"drops": js_round(Core.escapeDrops(sim.counts, level) * Core.deptEffect(state, "finance").drops), "avgLevel": level, "treasureTaken": sim.treasureTaken, "taken": sim.taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "monsterLoss": minf(garrison, loss), "walk": Sim.sample(sim)})
+	r.merge({"drops": js_round(Core.escapeDrops(sim.counts, level) * Core.deptEffect(state, "finance").drops + float(sim.get("springFees", 0.0))), "avgLevel": level, "treasureTaken": sim.treasureTaken, "taken": sim.taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "monsterLoss": minf(garrison, loss), "walk": Sim.sample(sim)})
 	return r
 
 static func _effect_visitors() -> float:
@@ -1871,9 +1871,15 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var dropped := js_round(Core.escapeDrops(sim.counts, level) * Core.deptEffect(state, "finance").drops) if open else 0.0
 	# 落とし物の扱い（改善指示3）：売る＝現金／宝箱にもどす＝次の冒険者のえさ／街に返す＝認知度が上がり警戒が下がる
 	var drop_use := Core.useDrops(d, dropped)
-	var drops: float = drop_use.cash
+	# 有料の回復泉の料金（改善指示5）も、その場の現金（帳簿は落とし物と同じ）
+	var fees: float = float(sim.get("springFees", 0.0)) if open else 0.0
+	var drops: float = drop_use.cash + fees
 	if drops:
 		receiveCash(drops)
+	if fees:
+		reason.append("有料の回復泉で%s魔貨の料金が入った" % js_str(fees))
+	if open and int(sim.get("photos", 0)):
+		reason.append("出口の記念撮影で%d人が写真をとり、口コミが上がった" % int(sim.photos))
 	if drop_use.goods:
 		reason.append("落とし物を宝箱にもどした（%s）" % drop_use.text)
 	elif drop_use.returned:
@@ -1887,7 +1893,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var rating_before: float = d.rating
 	var scary := 0
 	if visitors:
-		var month_reviews := Core.monthReviews(sim.counts, treasure_taken, guard, str(d.id), int(state.turn), int(sim.get("earlyFled", 0)), int(carry.get("seen", 0)))
+		var month_reviews := Core.monthReviews(sim.counts, treasure_taken, guard, str(d.id), int(state.turn), int(sim.get("earlyFled", 0)), int(carry.get("seen", 0)), int(sim.get("photos", 0)))
 		scary = month_reviews.size() - int(sim.counts.satisfied + sim.counts.pinch + sim.counts.bored + sim.counts.stressed)
 		Core.addReviews(d, month_reviews)
 	Core.updateAwareness(d, visitors, escaped, satisfied)
@@ -1904,7 +1910,9 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		if killed > 0:
 			var carry_txt := "担架で%sへ%d人（平均%d歩）" % ["外" if carry.get("outside", true) else "魂変換器", killed, int(js_round(float(carry.get("steps", 0)) / killed))]
 			if int(carry.get("seen", 0)):
-				carry_txt += "・見られた%d回（%d人は仲間が連れ帰った）" % [int(carry.seen), rescued]
+				carry_txt += "・見られた%d回" % int(carry.seen)
+			if rescued:
+				carry_txt += "・%d人は仲間が先に連れ帰った（変換器が近いほど取られにくい）" % rescued
 			if decayed:
 				carry_txt += "・質が下がった魂%d個" % decayed
 			reason.append(carry_txt)

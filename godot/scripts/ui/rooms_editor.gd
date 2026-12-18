@@ -15,7 +15,7 @@ const PatrolView = preload("res://scripts/ui/patrol_view.gd")
 
 const TRIAL_WALKERS := 10
 const TOOL_GROUPS := [["掘る", ["path", "entrance", ""]], ["置く", ["treasure", "boss", "torch", "stairs"]], ["魔物", ["lair", "guard", "tunnel", "converter"]],
-	["いごこち", ["spring", "bench", "decor", "sign"]], ["しかけ", ["trap", "pit", "secret", "key", "door"]]]
+	["いごこち", ["spring", "bench", "decor", "sign", "paidspring", "photo"]], ["しかけ", ["trap", "pit", "secret", "key", "door"]]]
 const GRID_BOX := Vector2(632, 632)
 
 var dungeon_id := ""

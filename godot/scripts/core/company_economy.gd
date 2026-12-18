@@ -664,8 +664,9 @@ static func reviewAverage(list: Array) -> float:
 # その月の口コミ（ならびは店と月で決まるまぜかた。50人をこえる月も、帰り方の割合がかたよらない）
 # early：入口の近くで いきなり襲われて逃げた人の数（ピンチのうち。★REVIEW_EARLY）
 const REVIEW_EARLY := 2.0
-const REVIEW_SEEN := 2.0  # 仲間が運ばれていくのを見た
-static func monthReviews(counts: Dictionary, treasure: int, guard: float, key: String, month: int, early := 0, seen := 0) -> Array:
+const REVIEW_SEEN := 3.0  # 仲間が運ばれていくのを見た
+const REVIEW_PHOTO := 0.5  # 出口の記念撮影
+static func monthReviews(counts: Dictionary, treasure: int, guard: float, key: String, month: int, early := 0, seen := 0, photo := 0) -> Array:
 	var out: Array = []
 	var bumped := 0
 	var startled := 0
@@ -681,6 +682,14 @@ static func monthReviews(counts: Dictionary, treasure: int, guard: float, key: S
 				bumped += 1
 				v = minf(5.0, v + REVIEW_TREASURE)
 			out.append(v)
+	# 記念撮影をした人は★+REVIEW_PHOTO（★の低い人から。改善指示5）
+	var snapped := 0
+	for i in out.size():
+		if snapped >= photo:
+			break
+		if out[i] < 5.0:
+			out[i] = minf(5.0, out[i] + REVIEW_PHOTO)
+			snapped += 1
 	# 仲間が担架で運ばれていくのを見た人の口コミ（改善指示3）：★の高い人から REVIEW_SEEN まで下がる
 	var lowered := 0
 	for i in range(out.size() - 1, -1, -1):

@@ -190,7 +190,8 @@ static func patrol_events(p: Dictionary) -> Array:
 	for a in p.adventurers:
 		# 職業のある人は職業、ノーマルの人は好み（宝さがし など）で呼ぶ
 		var job := str(a.get("job", "normal"))
-		var label := "%sLv%s" % [Sim.JOBS[job].short if job != "normal" and Sim.JOBS.has(job) else Sim.TYPES[a.type].name if Sim.TYPES.has(a.type) else "冒険者", Core.js_str(a.level)]
+		var tr := str(a.get("trait", "usual"))
+		var label := "%s%sLv%s" % ["" if tr == "usual" or not Sim.TRAITS.has(tr) else Sim.TRAITS[tr].name + "な", Sim.JOBS[job].short if job != "normal" and Sim.JOBS.has(job) else Sim.TYPES[a.type].name if Sim.TYPES.has(a.type) else "冒険者", Core.js_str(a.level)]
 		var vs: Array = a.visits
 		for k in vs.size():
 			var v: Dictionary = vs[k]
@@ -339,8 +340,13 @@ func _draw_board() -> void:
 			pos += Vector2(ap.dx * cell + FM.shake(ap, time, s), 0)
 			if FM.is_fight(v.visit) and not FM.hurt_only(v.visit):
 				dir = "right"
+		var fleeing: bool = not gone and v.visit is Dictionary and v.visit.get("flee", false)
+		if fleeing:
+			pos.x += sin(time * 22 + a.id.hash() % 5) * 2.5 * s  # ふらふら
 		_sprite(UI.ADV_ART.get(a.get("job", "normal"), "unit_adv_explorer"), pos, 28 * s, v.flip, 0.35 if gone else 1.0, dir, FM.modulate(ap) if not ap.is_empty() else Color(1, 1, 1))
 		_hp(pos, v.hp, s)
+		if fleeing:
+			_sweat(pos + Vector2(10 * s, -24 * s), s)
 		if not ap.is_empty():
 			FM.draw_slash(board, pos, 28 * s, 1, ap)
 			FM.draw_impact(board, pos + Vector2(0, -14 * s), 28 * s, ap)
@@ -349,6 +355,13 @@ func _draw_board() -> void:
 			bubble = "宝だ！"
 		if bubble != "" and v.staying:
 			board.draw_string(font, pos + Vector2(-60, -24 * s - 6), bubble, HORIZONTAL_ALIGNMENT_CENTER, 120, int(maxf(11, 13 * s)), Color("#fff4cf"))
+
+# あわてて逃げる人の汗（2つのしずくが落ちる）
+func _sweat(p: Vector2, s: float) -> void:
+	for k in 2:
+		var ph := fmod(time * 2.5 + k * 0.5, 1.0)
+		var q := p + Vector2(k * 5 * s, ph * 10 * s)
+		board.draw_circle(q, 2.2 * s, Color(0.6, 0.85, 1.0, 1.0 - ph))
 
 func _taken_chests() -> Dictionary:
 	var out := {}
