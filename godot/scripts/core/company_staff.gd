@@ -499,7 +499,7 @@ static func standIn(s: Dictionary, d: Dictionary):
 	var taken := {}
 	for e in s.dungeons:
 		var boss = person(s, e.get("bossId"))
-		if boss == null or not truthy(boss.get("injury")):
+		if boss == null or not truthy(boss.get("injury")) or not truthy(e.get("opened")):
 			continue
 		var best = null
 		for p in s.people:

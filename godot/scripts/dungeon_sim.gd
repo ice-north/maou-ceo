@@ -360,6 +360,7 @@ class Walker:
 	var steps: Array = []
 	var visited := {}
 	var early_fled := false
+	var fled_now := false  # いまの戦いで入口から逃げ出した（勝ったことにしない）
 	var found := {}
 	var has_key := false
 	var brave := false
@@ -462,15 +463,19 @@ class Walker:
 			step("call")
 		if not fight(power, opponent):
 			return false
+		if fled_now:
+			return true
 		shared.tired[post] = shared.tired.get(post, 0) + 1
 		return true
 
 	func fight(power: float, opponent: String) -> bool:
 		if is_easy(cell):
 			power *= EASY_FIGHT
+		fled_now = false
 		var damage: float = js_round(hit_base * power / maxi(1, pressure) * DAMAGE * -log(1 - r() * 0.999) * 10) / 10
 		if damage >= hp and opponent != "boss" and visited.size() <= EARLY_CELLS and not early_fled:
 			early_fled = true
+			fled_now = true
 			shared.earlyFled += 1
 			hp = minf(hp, 1.0)
 			step("win", {"opponent": opponent, "damage": damage})
@@ -751,6 +756,9 @@ class Walker:
 						if not fight(pressure * MIMIC_POWER, "mimic"):
 							outcome = "defeated"
 							break
+						if fled_now:
+							outcome = "pinch"
+							break
 						chest[id_] -= 1
 						shared.chestLeft -= 1
 						shared.mimicsBeaten += 1
@@ -766,7 +774,7 @@ class Walker:
 					stress += EMPTY_CHEST_STRESS
 					step("empty")
 			# 僧侶は ピンチのとき1回だけ いのって体力を もどす
-			if hp < hp_max * PINCH and float(job.pray) > 0 and not prayed:
+			if hp < hp_max * PINCH and float(job.pray) > 0 and not prayed and not early_fled:
 				prayed = true
 				hp = js_round(minf(hp_max, hp + hp_max * float(job.pray)) * 10) / 10
 				step("pray")
@@ -823,7 +831,7 @@ class Walker:
 			shared.chest[carried] += 1
 			shared.chestLeft += 1
 			carried = ""
-		return {"id": "a%d" % id, "type": type, "job": job_id, "level": level, "hpMax": hp_max, "stressLimit": stress_limit, "goal": goal, "steps": steps, "outcome": outcome, "loot": carried, "back": back}
+		return {"id": "a%d" % id, "type": type, "job": job_id, "level": level, "hpMax": hp_max, "stressLimit": stress_limit, "goal": goal, "steps": steps, "outcome": outcome, "loot": carried, "back": back, "earlyFled": early_fled}
 
 	func _pick_type() -> String:
 		var x := r()

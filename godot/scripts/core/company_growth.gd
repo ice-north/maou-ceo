@@ -22,11 +22,15 @@ static func expand(s: Dictionary, id, size, limit) -> Dictionary:
 static func _finite(v) -> bool:
 	return typeof(v) in [TYPE_INT, TYPE_FLOAT] and is_finite(v)
 
+# 移転先の広さの上限（game_core.gd の WORLD_W・WORLD_H と同じ。世界を広げたら合わせる）
+const RELOCATE_W := 5600
+const RELOCATE_H := 3600
+
 static func relocate(s: Dictionary, id, location: Dictionary) -> Dictionary:
 	var d = find_dungeon(s, id)
 	if d != null and d.kind == "ruin":
 		return {"ok": false, "message": "廃墟は動かせません。"}
-	if locked(s) or d == null or not truthy(location.get("reachable")) or truthy(location.get("blocked")) or not _finite(location.get("x")) or not _finite(location.get("y")) or location.x < 0 or location.x > 2400 or location.y < 0 or location.y > 1400 or not ["plains", "forest", "mountain", "swamp", "coast"].has(location.get("terrain")):
+	if locked(s) or d == null or not truthy(location.get("reachable")) or truthy(location.get("blocked")) or not _finite(location.get("x")) or not _finite(location.get("y")) or location.x < 0 or location.x > RELOCATE_W or location.y < 0 or location.y > RELOCATE_H or not ["plains", "forest", "mountain", "swamp", "coast"].has(location.get("terrain")):
 		return {"ok": false, "message": "街から道がつながる、他の施設から離れた陸地をえらぼう。"}
 	var cost = relocationQuote(d, location.terrain)
 	if s.material < cost:

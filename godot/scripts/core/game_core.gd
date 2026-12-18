@@ -53,6 +53,15 @@ static func cityNames(seed: int) -> Array:
 	return out
 
 static var state: Dictionary = {}
+# 月の精算のあいだだけ使う：月はじめに決めた代わりのボス（店のid→standIn）と、今月けがをした人のid
+static var _month_covers := {}
+static var _hurt_now := {}
+
+# 代わりのボス。月の精算中は月はじめに決めたものを使う（前の店の精算で けがが治っても入れかわらない）
+static func coverFor(d: Dictionary):
+	if _month_covers.has(d.id):
+		return _month_covers[d.id]
+	return Core.standIn(state, d)
 
 # ===== 小さな道具 =====
 static func js_round(x: float) -> float:
@@ -909,7 +918,7 @@ static func dungeonPowers(d: Dictionary, level) -> Dictionary:
 	var sub := Core.subBossPower(state, d)
 	var boss := Core.bossPower(Core.person(state, d.bossId))
 	# ボスがけがで休んでいる月は、代わりの魔族の強さで戦う（サブボスが上がったら、サブボスのぶんはなくなる）
-	var cover = Core.standIn(state, d)
+	var cover = coverFor(d)
 	if cover != null:
 		boss = cover.power
 		if cover.sub:
@@ -1711,7 +1720,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var garrison := totalGarrison(d)
 	# ボスがけがの月も店は閉めない。ボスは休み、代わりの魔族がボスを務める（standIn）
 	var injured: bool = boss.injury > 0
-	var cover = Core.standIn(state, d) if injured else null
+	var cover = coverFor(d) if injured else null
 	# 討伐隊は前の月に予告してから来る（raidComing。月はじめの警戒で決まる）
 	var raid_notice := raidComing(d)
 	var has_boss := Core.person(state, d.bossId) != null
@@ -1785,6 +1794,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		var hurt = cover.person if injured and cover != null else boss if not injured else null
 		if hurt != null:
 			hurt.injury = maxi(int(hurt.injury), 1 if d.retreat == "safe" else 2)
+			_hurt_now[hurt.id] = true
 		var tg := totalGarrison(d)
 		var risk_loss := minf(tg, ceil(tg * (0.15 if d.retreat == "safe" else 0.4)))
 		var left := risk_loss
@@ -1810,6 +1820,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		var downed = boss if not injured else cover.person if cover != null else null
 		if downed != null:
 			downed.injury = maxi(int(downed.injury), BOSS_DOWN_MONTHS)
+			_hurt_now[downed.id] = true
 		reason.append("冒険者がボスを倒した！ %sがけがをして、%dか月 休む（店は代わりの魔族が開ける）" % ["ボス" if not injured else "代わりの" + String(cover.name) if cover != null else "代わりのボス", BOSS_DOWN_MONTHS])
 	elif sim.bossDown:
 		reason.append("強い冒険者にボスが倒されかけた！ 開店したばかりなので、なんとか持ちこたえた")
@@ -2062,8 +2073,13 @@ static func advanceMonth() -> void:
 	var books_before := Core.bookSnap(state, price_fn())
 	var souls_before: float = Core.balanceSheet(state, price_fn()).souls
 	var reports: Array = []
+	_hurt_now = {}
+	_month_covers = {}
+	for d in state.dungeons:
+		_month_covers[d.id] = Core.standIn(state, d)
 	for d in state.dungeons:
 		reports.append(operatingMonth(d, random))
+	_month_covers = {}
 	state.monthReport = reports
 	resolveNamed()
 	# 部の担当の月給（会社全体の費用）と、宣伝部の毎月の宣伝
@@ -2088,8 +2104,9 @@ static func advanceMonth() -> void:
 	for d in state.dungeons:
 		active[d.bossId] = true
 	for p in state.people:
-		if not active.has(p.id) and p.injury > 0:
+		if not active.has(p.id) and p.injury > 0 and not _hurt_now.has(p.id):
 			p.injury -= 1
+	_hurt_now = {}
 	if _sum_profit() > 0:
 		state.stats.profitableMonths += 1
 	state.monthEffect = null

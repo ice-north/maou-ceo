@@ -585,6 +585,17 @@ func stand_in_checks() -> void:
 	free.injury = 0
 	s.dungeons.append(closed)
 	check(Core.standIn(s, d1).person == free, "まだ公開していない店のボスは非番として代われる")
+	# 公開していない店のボスがけがでも、代わりの魔族をとらない（公開中の店にまわす）
+	var b3: Dictionary = mk.call("b3", 3)
+	b3.injury = 2
+	s.people.append(b3)
+	var closed2 := {"id": "d4", "opened": false, "bossId": "b3", "subBossId": null}
+	s.dungeons.push_front(closed2)
+	check(Core.standIn(s, closed2) == null, "公開していない店には代わりを出さない")
+	check(Core.standIn(s, d1).person == free, "公開していない店が前にあっても、非番の魔族は公開中の店へ")
+	s.dungeons.erase(closed2)
+	# 移転：広げた世界のまん中（はじめの陸地）にも動かせる（上限は世界の広さ）
+	check(Core.RELOCATE_W == G.WORLD_W and Core.RELOCATE_H == G.WORLD_H, "移転の上限は世界の広さと同じ")
 	# 討伐隊の予告：同じ種・月・警戒なら同じ答え、警戒が低いと来ない、公開していない店には来ない
 	var saved: Dictionary = G.state
 	G.state = {"seed": 11, "turn": 5}
@@ -648,5 +659,7 @@ func dull_checks() -> void:
 	var ch := {"coins": 20}
 	var near := Sim.run({"rooms": g2, "cols": 20, "rows": 20, "comfort": Core.roomComfort(dd), "visitors": 120, "level": 3, "monsterPower": 400, "bossPower": 5, "chest": ch, "items": Core.chestItemsFor(ch), "forge": {}, "seed": "early", "dark": false, "mix": null})
 	check(int(near.earlyFled) > 0, "入口の近くの強い魔物からは、逃げ出す人が出る（%d人）" % int(near.earlyFled))
+	var fled: Array = near.adventurers.filter(func(a): return a.earlyFled)
+	check(fled.size() == int(near.earlyFled) and fled.all(func(a): return a.outcome == "pinch"), "逃げ出した人は、そのままピンチで帰る（僧侶のいのりでも奥へ進まない）")
 	var rv := Core.monthReviews({"satisfied": 0, "pinch": 3, "bored": 0, "stressed": 0, "defeated": 0}, 0, 0.0, "d1", 1, 2)
 	check(rv.count(Core.REVIEW_EARLY) == 2, "いきなり襲われて逃げた人の口コミは★2")
