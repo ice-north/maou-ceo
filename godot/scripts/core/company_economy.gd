@@ -681,9 +681,11 @@ static func keeperEffect(s: Dictionary, d: Dictionary) -> Dictionary:
 	return {"rate": js_round(rate * 100) / 100.0, "rare": js_round(rare * 100) / 100.0, "name": p.name}
 
 # taken：この月に持ち帰られた宝。自作の宝とミミックはつめなおさない（自作は製作部で作る）。素材が足りない分はつめない
-static func keeperRefill(s: Dictionary, d: Dictionary, taken: Dictionary, visitors: int) -> Dictionary:
+# dropped：ピンチで逃げた冒険者の数。あわてて落としていった装備（回復薬・鉄の剣）を、係が KEEPER_PICKUP×rate の割合でひろって宝箱にもどす（改善指示3。次の冒険者の餌になる）
+const KEEPER_PICKUP := 0.25
+static func keeperRefill(s: Dictionary, d: Dictionary, taken: Dictionary, visitors: int, dropped := 0) -> Dictionary:
 	var fx := keeperEffect(s, d)
-	var out := {"refilled": emptyChest(), "count": 0, "material": 0.0, "short": 0, "rare": "", "rareValue": 0.0}
+	var out := {"refilled": emptyChest(), "count": 0, "material": 0.0, "short": 0, "rare": "", "rareValue": 0.0, "picked": 0}
 	if fx.rate <= 0:
 		return out
 	for item in CHEST_IDS:
@@ -701,12 +703,19 @@ static func keeperRefill(s: Dictionary, d: Dictionary, taken: Dictionary, visito
 			out.material += cost * n
 		out.short += maxi(0, want - n)
 	var key := hashText(str(d.id))
+	var pick := int(floor(dropped * fx.rate * KEEPER_PICKUP + 1e-9))
+	for i in pick:
+		var gear: String = "sword" if hash01(s.seed, s.turn, 5300 + key % 1000 + i) < 0.3 else "potion"
+		if or0(d.chest.get(gear)) < 9999:
+			d.chest[gear] = or0(d.chest.get(gear)) + 1
+			out.picked += 1
+			out.rareValue += float(chestItems[gear].cost)
 	if visitors > 0 and hash01(s.seed, s.turn, 5100 + key % 1000) < fx.rare:
 		var item: String = "blade" if hash01(s.seed, s.turn, 5200 + key % 1000) < 0.7 else "relic"
 		if or0(d.chest.get(item)) < 9999:
 			d.chest[item] = or0(d.chest.get(item)) + 1
 			out.rare = item
-			out.rareValue = float(chestItems[item].cost)
+			out.rareValue += float(chestItems[item].cost)
 	return out
 
 static func monsterEffects(d: Dictionary, level, _definitions, powerOf: Callable) -> Dictionary:

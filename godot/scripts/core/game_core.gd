@@ -1913,11 +1913,13 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	if not d.integrity:
 		reason.append("建物がこわれた。修理しよう")
 	# 宝箱補充係：持ち帰られた宝を素材でつめなおし、ときどき掘り出し物を見つける
-	var refill := Core.keeperRefill(state, d, taken, visitors)
+	var refill := Core.keeperRefill(state, d, taken, visitors, int(sim.counts.pinch) if open else 0)
 	if refill.count:
 		reason.append("宝箱補充係の%sが、持ち帰られた宝を%d個つめなおした（素材%s）" % [Core.person(state, d.keeperId).name, refill.count, js_str(refill.material)])
 	if refill.short:
 		reason.append("素材が足りず、宝を%d個つめなおせなかった" % refill.short)
+	if refill.picked:
+		reason.append("宝箱補充係が、逃げた冒険者の落とした装備を%d個ひろって宝箱にもどした" % refill.picked)
 	if refill.rare != "":
 		reason.append("宝箱補充係が、冒険者の落とした「%s」を見つけて宝箱に入れた" % Core.chestItems[refill.rare].name)
 	var treasure_cost: float = Core.chestCost(taken) + stolen_cost + mimic_cost

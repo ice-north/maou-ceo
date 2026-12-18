@@ -311,6 +311,9 @@ func keeper_checks() -> void:
 			rare0 += 1
 	check(rare > 0 and rare < 200 * (Core.KEEPER_RARE_MAX + 0.08), "掘り出し物はときどき（200か月で%d回）" % rare)
 	check(rare0 == 0, "冒険者が来ない月は、掘り出し物はない")
+	var goods: int = Core.chestGoods(d)
+	var pk := Core.keeperRefill(s, d, {}, 10, 20)
+	check(pk.picked > 0 and Core.chestGoods(d) >= goods + pk.picked and pk.rareValue > 0, "ピンチで逃げた人の落とし物を、係がひろって宝箱にもどす（%d個）" % pk.picked)
 
 # M&A：まねっこは冒険者を取り、買うと子会社になって もうけを送り、のれんを償却する
 func copycat_checks() -> void:
