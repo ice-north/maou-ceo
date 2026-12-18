@@ -7,6 +7,7 @@ extends SceneTree
 #   ・ネームド冒険者：倒すと魂・口コミが落ちてもう来ない、満足させると宣伝・なかよし度が上がる
 #   ・はやり（兆し→噂→ブーム→終わり）：種と月で決まり、ねだんと来る人の倍率に上限・下限がある
 #   ・外の土地：はじめは雲の下で建てられず、1か月の売上が届いて会話を見ると一度だけ開く
+#   ・ボスの交代：けがのボスのかわりに非番の魔族・サブボス・臨時の代役が入る（1人が2店をかけもちしない）。討伐隊の予告は種と月で決まる
 # godot --headless --path godot --script res://tests/sim_test.gd
 const Core = preload("res://scripts/core/company_core.gd")
 const Sim = preload("res://scripts/dungeon_sim.gd")
@@ -94,6 +95,9 @@ func _init() -> void:
 	job_checks()
 	frontier_checks()
 	math_checks()
+	stand_in_checks()
+	rank_checks()
+	dull_checks()
 	print("シミュレーションのたしかめ：%d 通った、%d だめ" % [ok, bad])
 	quit(1 if bad > 0 else 0)
 
@@ -193,11 +197,14 @@ func review_checks() -> void:
 	var treasure := Core.monthReviews({"satisfied": 0, "pinch": 0, "bored": 2, "stressed": 0, "defeated": 0}, 1, 0.0, "d1", 5)
 	check(treasure.has(2.6 + Core.REVIEW_TREASURE) and treasure.has(2.6), "宝を持ち帰った人は★+0.5")
 	var harsh := Core.monthReviews({"satisfied": 2, "pinch": 0, "bored": 0, "stressed": 0, "defeated": 8}, 0, 0.0, "d1", 5)
-	check(harsh.size() == 2 + 3 and harsh.count(Core.REVIEW_SCARY) == 3, "倒しすぎた分は「こわい店」の★1（%s）" % [harsh])
+	check(harsh.size() == 2 + 5 and harsh.count(Core.REVIEW_SCARY) == 5, "倒しすぎた分は「こわい店」の★1（%s）" % [harsh])
 	var guarded := Core.monthReviews({"satisfied": 2, "pinch": 0, "bored": 0, "stressed": 0, "defeated": 8}, 0, Core.GUARD_MAX, "d1", 5)
 	check(guarded.count(Core.REVIEW_SCARY) < harsh.count(Core.REVIEW_SCARY), "宣伝部の広報で「こわい」口コミがへる")
-	var ok := Core.monthReviews({"satisfied": 5, "pinch": 0, "bored": 0, "stressed": 0, "defeated": 5}, 0, 0.0, "d1", 5)
-	check(not ok.has(Core.REVIEW_SCARY), "倒すのが半分くらいなら「こわい」口コミはつかない")
+	var ok := Core.monthReviews({"satisfied": 7, "pinch": 0, "bored": 0, "stressed": 0, "defeated": 3}, 0, 0.0, "d1", 5)
+	check(not ok.has(Core.REVIEW_SCARY), "倒すのが3割くらいなら「こわい」口コミはつかない")
+	# 落とし物：ピンチで逃げた人は多く落とす。口コミの広がりは倒れる割合で変わる（1割前後がいちばん）
+	check(Core.escapeDrops({"pinch": 2}, 6) > Core.escapeDrops({"satisfied": 2}, 6), "ピンチで逃げた人は、満足して帰った人より多く落とす")
+	check(Core.thrillKind(0.0) == "dull" and Core.thrillKind(0.1) == "thrill" and Core.thrillKind(0.3) == "usual" and Core.thrillKind(0.6) == "scary", "倒れる割合で口コミの広がりが変わる")
 	var d := {"rating": Core.REVIEW_START, "scores": []}
 	for m in 6:
 		Core.addReviews(d, Core.monthReviews({"satisfied": 20, "pinch": 0, "bored": 0, "stressed": 0, "defeated": 0}, 0, 0.0, "d1", m))
@@ -304,6 +311,9 @@ func keeper_checks() -> void:
 			rare0 += 1
 	check(rare > 0 and rare < 200 * (Core.KEEPER_RARE_MAX + 0.08), "掘り出し物はときどき（200か月で%d回）" % rare)
 	check(rare0 == 0, "冒険者が来ない月は、掘り出し物はない")
+	var goods: int = Core.chestGoods(d)
+	var pk := Core.keeperRefill(s, d, {}, 10, 20)
+	check(pk.picked > 0 and Core.chestGoods(d) >= goods + pk.picked and pk.rareValue > 0, "ピンチで逃げた人の落とし物を、係がひろって宝箱にもどす（%d個）" % pk.picked)
 
 # M&A：まねっこは冒険者を取り、買うと子会社になって もうけを送り、のれんを償却する
 func copycat_checks() -> void:
@@ -388,8 +398,8 @@ func job_checks() -> void:
 	var priest: Dictionary = forced.call("priest")
 	check(job_count(priest, "pray") > 0 and job_count(normal, "pray") == 0, "僧侶だけが ピンチでいのって回復する")
 	var undead_n: Dictionary = forced.call("normal", {"undead": 1.0})
-	var undead_p: Dictionary = forced.call("priest", {"undead": 1.0})
-	var priest_plain: Dictionary = forced.call("priest", {"undead": 0.0})
+	var undead_p: Dictionary = forced.call("priest", {"undead": 1.0, "visitors": 400})
+	var priest_plain: Dictionary = forced.call("priest", {"undead": 0.0, "visitors": 400})
 	check(int(undead_p.counts.defeated) < int(priest_plain.counts.defeated), "僧侶はゾンビ・スケルトン・ゴーストに強い（%d → %d）" % [priest_plain.counts.defeated, undead_p.counts.defeated])
 	check(int(undead_n.counts.defeated) == int(normal.counts.defeated), "ノーマル冒険者には ゾンビなどの割合は関係ない")
 	# 鍵の扉：鍵がないと ふつうの人は通れないが、シーフはあけて通る
@@ -550,3 +560,177 @@ func math_checks() -> void:
 	check(M.js_pow_pos(0.0, 1.45) == 0.0 and absf(M.js_pow_pos(4.0, 0.5) - 2.0) < 1e-15 and absf(M.js_pow_pos(10.0, 1.45) - pow(10.0, 1.45)) < 1e-12, "js_pow_pos がふつうの pow と同じ答え")
 	var s := {"seed": 7, "turn": 13, "map": {"cities": []}}
 	check(Core.rival(s).power == Core.js_round((3.4 + (Core.hashText("rival|7") % 1000) / 1000.0 * 0.5) * pow(12.0, 1.45)), "ゾルガの魔力は前と同じ値")
+
+# ボスの交代と討伐隊の予告
+func stand_in_checks() -> void:
+	var mk := func(id: String, lv: int) -> Dictionary: return {"id": id, "name": id, "level": lv, "injury": 0, "stats": {"str": 5, "wis": 5, "cha": 5, "dex": 5, "agi": 5}, "likes": "boss"}
+	var b1: Dictionary = mk.call("b1", 3)
+	var b2: Dictionary = mk.call("b2", 3)
+	var sub: Dictionary = mk.call("sub", 2)
+	var free: Dictionary = mk.call("free", 4)
+	var d1 := {"id": "d1", "opened": true, "bossId": "b1", "subBossId": "sub"}
+	var d2 := {"id": "d2", "opened": true, "bossId": "b2", "subBossId": null}
+	var s := {"people": [b1, b2, sub, free], "dungeons": [d1, d2], "depts": {}, "general": []}
+	check(Core.standIn(s, d1) == null, "ボスが元気なら、代わりはいない")
+	b1.injury = 2
+	var c1 = Core.standIn(s, d1)
+	check(c1 != null and c1.person == free and not c1.sub, "けがのボスの代わりは、非番の魔族（役職のない社員）")
+	b2.injury = 1
+	var c2 = Core.standIn(s, d2)
+	check(c2 != null and c2.person == null and c2.power == Core.STAND_IN_POWER, "非番の魔族は1つの店だけ。2つ目の店は臨時の代役")
+	free.injury = 1
+	c1 = Core.standIn(s, d1)
+	check(c1 != null and c1.person == sub and c1.sub, "非番の魔族がいなければ、サブボスが上がる")
+	var closed := {"id": "d3", "opened": false, "bossId": "free", "subBossId": null}
+	free.injury = 0
+	s.dungeons.append(closed)
+	check(Core.standIn(s, d1).person == free, "まだ公開していない店のボスは非番として代われる")
+	# 公開していない店のボスがけがでも、代わりの魔族をとらない（公開中の店にまわす）
+	var b3: Dictionary = mk.call("b3", 3)
+	b3.injury = 2
+	s.people.append(b3)
+	var closed2 := {"id": "d4", "opened": false, "bossId": "b3", "subBossId": null}
+	s.dungeons.push_front(closed2)
+	check(Core.standIn(s, closed2) == null, "公開していない店には代わりを出さない")
+	check(Core.standIn(s, d1).person == free, "公開していない店が前にあっても、非番の魔族は公開中の店へ")
+	s.dungeons.erase(closed2)
+	# 移転：広げた世界のまん中（はじめの陸地）にも動かせる（上限は世界の広さ）
+	check(Core.RELOCATE_W == G.WORLD_W and Core.RELOCATE_H == G.WORLD_H, "移転の上限は世界の広さと同じ")
+	# 討伐隊の予告：同じ種・月・警戒なら同じ答え、警戒が低いと来ない、公開していない店には来ない
+	var saved: Dictionary = G.state
+	G.state = {"seed": 11, "turn": 5}
+	var t := {"id": "d1", "opened": true, "threat": 0.0, "terrain": "plains"}
+	check(not G.raidComing(t), "警戒が低いと討伐隊は来ない")
+	t.threat = 100.0
+	var hits := 0
+	for m in 40:
+		G.state.turn = m
+		var a: bool = G.raidComing(t)
+		check(a == G.raidComing(t), "討伐隊の予告は同じ月なら同じ（%d月）" % m)
+		hits += 1 if a else 0
+	check(hits > 0 and hits < 40, "警戒が高いと、ときどき予告が出る（40か月で%d回）" % hits)
+	t.opened = false
+	check(not G.raidComing(t), "公開していない店には討伐隊は来ない")
+	G.state = saved
+
+# 称号：魔力と配下のほかに、上の称号は 店の評判・会社のもうけ・倒れる割合のちょうどよさ がいる
+func rank_checks() -> void:
+	var d := {"id": "d1", "opened": true, "rating": 4.2, "garrison": {"slime:lv1": 300}, "bossId": null, "subBossId": null, "managerId": null, "keeperId": null}
+	var s := {"lord": {"power": 999, "rank": 0}, "people": [], "dungeons": [d], "depts": {}, "general": [], "cumulativeProfit": 999, "stats": {"visitors": 100, "souls": 10}}
+	check(Core.rankFor(s) == 5, "条件がそろえば魔王")
+	s.stats.souls = 60
+	check(Core.rankFor(s) == 3, "倒しすぎ（60%%）だと魔将まで（%d）" % Core.rankFor(s))
+	s.stats.souls = 0
+	check(Core.rankFor(s) == 3, "まったく倒さないと魔将まで")
+	s.stats.souls = 10
+	d.rating = 3.0
+	check(Core.rankFor(s) == 1, "評判が★3だと ダンジョンの主まで")
+	d.rating = 4.2
+	s.cumulativeProfit = 100
+	check(Core.rankFor(s) == 2, "もうけが少ないと 魔物の親分まで")
+	check(Core.rankNeeds(s, 5).any(func(n): return n.id == "profit" and not n.ok), "足りない条件が分かる")
+	s.lord.power = 0
+	check(Core.growthPreview(s).size() > 0, "取り込むと近づくものが分かる")
+
+# 道だけが長いと不満：長い一本道は、とちゅうに休けい所（見どころ）があるとストレスがへる
+func dull_checks() -> void:
+	var mk := func(rest: bool) -> Dictionary:
+		var g := Core.emptyRooms()
+		var y := 5
+		g[y * W] = "entrance"
+		for x in range(1, 19):
+			g[y * W + x] = "path"
+		for x in range(1, 19):
+			g[(y + 1) * W + x] = "path" if x == 18 else ""
+		for yy in range(6, 18):
+			g[yy * W + 18] = "path"
+		g[17 * W + 18] = "treasure"
+		if rest:
+			for x in [6, 12]:
+				g[y * W + x] = "bench"
+			g[11 * W + 18] = "bench"
+		return {"kind": "tower", "size": 1, "rooms": g, "entranceWide": true}
+	var plain := run(mk.call(false), 9999, "dull")
+	var rested := run(mk.call(true), 9999, "dull")
+	check(float(plain.avgStress) > float(rested.avgStress), "長い一本道は、見どころがないとストレスがたまる（%s → %s）" % [plain.avgStress, rested.avgStress])
+	# 入口の近くの強い魔物：倒れる前に出口へ逃げ出す人が出る（魂はとれず、落とし物と★2の口コミ）
+	var g2 := Core.simpleRooms()
+	var dd := {"kind": "tower", "size": 1, "rooms": g2, "entranceWide": true}
+	var ch := {"coins": 20}
+	var near := Sim.run({"rooms": g2, "cols": 20, "rows": 20, "comfort": Core.roomComfort(dd), "visitors": 120, "level": 3, "monsterPower": 400, "bossPower": 5, "chest": ch, "items": Core.chestItemsFor(ch), "forge": {}, "seed": "early", "dark": false, "mix": null})
+	check(int(near.earlyFled) > 0, "入口の近くの強い魔物からは、逃げ出す人が出る（%d人）" % int(near.earlyFled))
+	var fled: Array = near.adventurers.filter(func(a): return a.earlyFled)
+	check(fled.size() == int(near.earlyFled) and fled.all(func(a): return a.outcome == "pinch"), "逃げ出した人は、そのままピンチで帰る（僧侶のいのりでも奥へ進まない）")
+	# 魂の運搬（改善指示3）：変換器がなければ入口から外へ。ボスのそばに変換器を置くと運ぶ歩数がへる
+	var g3 := Core.simpleRooms()
+	var run3 := func(rooms: Array) -> Dictionary:
+		var dd3 := {"kind": "tower", "size": 1, "rooms": rooms, "entranceWide": true}
+		var ch3 := {"coins": 40}
+		return Sim.run({"rooms": rooms, "cols": 20, "rows": 20, "comfort": Core.roomComfort(dd3), "visitors": 120, "level": 2, "monsterPower": 60, "bossPower": 30, "chest": ch3, "items": Core.chestItemsFor(ch3), "forge": {}, "seed": "carry", "dark": false, "mix": null})
+	var no_conv: Dictionary = run3.call(g3)
+	check(no_conv.carry.outside and int(no_conv.counts.defeated) > 0, "魂変換器がないと、入口から外まで運ぶ（倒れた%d人）" % int(no_conv.counts.defeated))
+	check(int(no_conv.carry.carried) + int(no_conv.carry.rescued) == int(no_conv.counts.defeated), "運んだ人＋助けられた人＝倒れた人")
+	var g4: Array = g3.duplicate()
+	var boss_i: int = g4.find("boss")
+	var spot := -1
+	for o in [1, -1, Core.GRID_W, -Core.GRID_W]:
+		if boss_i + o >= 0 and boss_i + o < g4.size() and g4[boss_i + o] == "path":
+			spot = boss_i + o
+			break
+	check(spot >= 0, "ボスのとなりに床がある")
+	if spot >= 0:
+		g4[spot] = "converter"
+		var conv: Dictionary = run3.call(g4)
+		var per := func(r: Dictionary) -> float: return float(r.carry.steps) / maxi(1, int(r.counts.defeated))
+		check(not conv.carry.outside and per.call(conv) < per.call(no_conv), "ボスのそばの変換器で運ぶ歩数がへる（%.1f → %.1f）" % [per.call(no_conv), per.call(conv)])
+	# 性格とパーティ（改善指示4）：性格は種と人で決まり、臆病な人ほど早く逃げる
+	check(Sim.Walker.pick_trait(5, 3) == Sim.Walker.pick_trait(5, 3), "性格は種と人で決まる")
+	var tcount := {}
+	for i in 400:
+		var t: String = Sim.Walker.pick_trait(9, i)
+		tcount[t] = int(tcount.get(t, 0)) + 1
+	check(tcount.size() == 4 and int(tcount.usual) > int(tcount.coward), "性格は4つ（ふつうがいちばん多い）%s" % str(tcount))
+	check(float(Sim.TRAITS.coward.pinch) > float(Sim.TRAITS.usual.pinch) and float(Sim.TRAITS.brave.pinch) < float(Sim.TRAITS.usual.pinch), "臆病は早く、勇敢はぎりぎりまで逃げない")
+	var by_trait := {}
+	for a in no_conv.adventurers:
+		var bt: Dictionary = by_trait.get(a["trait"], {"n": 0, "pinch": 0})
+		bt.n += 1
+		bt.pinch += 1 if a.outcome == "pinch" else 0
+		by_trait[a["trait"]] = bt
+	check(by_trait.has("coward") and by_trait.has("brave"), "冒険者に性格がつく")
+	var smp: Array = Sim.sample(no_conv)
+	check(smp.size() and smp.all(func(a): return Sim.TRAITS.has(a["trait"])) and Sim.valid_walk(smp), "見本の冒険者にも性格が入り、セーブの検証を通る")
+	var bad_smp: Array = smp.duplicate(true)
+	bad_smp[0]["trait"] = "angry"
+	check(not Sim.valid_walk(bad_smp), "知らない性格はセーブの検証で落とす")
+	check(int(no_conv.carry.partySaved) <= int(no_conv.carry.rescued), "仲間が連れ帰った人は、助けられた人に入る")
+	if spot >= 0:
+		var conv2: Dictionary = run3.call(g4)
+		check(float(conv2.carry.partySaved) / maxi(1, int(conv2.counts.defeated)) <= float(no_conv.carry.partySaved) / maxi(1, int(no_conv.counts.defeated)) + 0.001, "変換器が近いと、仲間に先に連れ帰られにくい（%d/%d → %d/%d）" % [int(no_conv.carry.partySaved), int(no_conv.counts.defeated), int(conv2.carry.partySaved), int(conv2.counts.defeated)])
+	# しかけ（改善指示5）：有料の回復泉は料金が入る。記念撮影スポットは帰る人が写真をとる
+	if spot >= 0:
+		var g5: Array = g3.duplicate()
+		var ent: int = g5.find("entrance")
+		var near_e := -1
+		for o in [1, -1, Core.GRID_W, -Core.GRID_W]:
+			if ent + o >= 0 and ent + o < g5.size() and g5[ent + o] != "" and g5[ent + o] != "entrance":
+				near_e = ent + o
+				break
+		for i in g5.size():
+			if g5[i] == "path" and i % 3 == 0:
+				g5[i] = "paidspring"
+		if near_e >= 0:
+			g5[near_e] = "photo"
+		check(Core.roomStats({"kind": "tower", "size": 1, "rooms": g5, "entranceWide": true}).ok, "泉をならべても道はつながる")
+		var r5: Dictionary = run3.call(g5)
+		check(float(r5.springFees) > 0 and int(float(r5.springFees) / Sim.PAID_SPRING_FEE) <= int(r5.visitors), "有料の回復泉で料金が入る（%s魔貨）" % r5.springFees)
+		check(near_e >= 0 and int(r5.photos) > 0 and int(r5.photos) <= int(r5.visitors) - int(r5.counts.defeated), "出口の記念撮影で、生きて帰る人が写真をとる（%d人）" % int(r5.photos))
+	var ph := Core.monthReviews({"satisfied": 0, "pinch": 0, "bored": 3, "stressed": 0, "defeated": 0}, 0, 0.0, "d1", 1, 0, 0, 2)
+	check(ph.count(Core.REVIEW_SCORE.bored + Core.REVIEW_PHOTO) == 2, "記念撮影をした人の口コミは★+0.5")
+	check(Core.dropCash({"dropPolicy": "sell"}, 15.0) == 15.0 and Core.dropCash({"dropPolicy": "return"}, 15.0) == 0.0 and Core.dropCash({"dropPolicy": "chest"}, 17.0) == 2.0, "予想の落とし物の現金も、店の扱いにあわせる")
+	check(String(Core.roomParts.photo.get("short", "")) == "写真" and String(Core.roomParts.paidspring.get("short", "")) == "有料泉", "長いパーツ名には3列用の短い名前がある")
+	check(Core.soulDown("gold") == "silver" and Core.soulDown("normal") == "normal", "魂の質は1段ずつ下がり、普通より下はない")
+	var seen_rv := Core.monthReviews({"satisfied": 4, "pinch": 0, "bored": 0, "stressed": 0, "defeated": 0}, 0, 0.0, "d1", 1, 0, 2)
+	check(seen_rv.count(Core.REVIEW_SEEN) == 2 and seen_rv.size() == 4, "運ばれる仲間を見た人の口コミは★2（人数はかわらない）")
+	var rv := Core.monthReviews({"satisfied": 0, "pinch": 3, "bored": 0, "stressed": 0, "defeated": 0}, 0, 0.0, "d1", 1, 2)
+	check(rv.count(Core.REVIEW_EARLY) == 2, "いきなり襲われて逃げた人の口コミは★2")

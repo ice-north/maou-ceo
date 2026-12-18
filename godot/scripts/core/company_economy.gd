@@ -8,6 +8,53 @@ static func soulType(id):
 			return t
 	return null
 
+# 落とし物の扱い（改善指示3、店ごと d.dropPolicy）
+const DROP_POLICIES := {"sell": {"name": "売る", "hint": "そのまま現金にする"}, "chest": {"name": "宝箱にもどす", "hint": "回復薬や銀貨にして宝箱へ。次の冒険者のえさになる（現金は入らない）"}, "return": {"name": "街に返す", "hint": "持ち主に返す。現金は入らないが、認知度が上がり、人間の警戒が下がる"}}
+const DROP_RETURN_AWARE := 0.25  # 返した落とし物1魔貨ぶんにつき認知度（上限 DROP_RETURN_AWARE_MAX）
+const DROP_RETURN_AWARE_MAX := 8.0
+const DROP_RETURN_CALM := 0.15   # 1魔貨ぶんにつき警戒が下がる（上限 DROP_RETURN_CALM_MAX）
+const DROP_RETURN_CALM_MAX := 6.0
+
+# 予想用：落とし物のうち現金になる分（店の扱いしだい。中身は変えない）
+static func dropCash(d: Dictionary, value: float) -> float:
+	match String(d.get("dropPolicy", "sell")):
+		"return":
+			return 0.0
+		"chest":
+			return fmod(fmod(value, float(chestItems.potion.cost)), float(chestItems.coins.cost))
+	return value
+
+static func useDrops(d: Dictionary, value: float) -> Dictionary:
+	var out := {"cash": 0.0, "goods": 0.0, "returned": 0.0, "aware": 0.0, "calm": 0.0, "text": ""}
+	var policy: String = d.get("dropPolicy", "sell")
+	if value <= 0:
+		return out
+	if policy == "chest":
+		var left := value
+		var potions := int(floor(left / float(chestItems.potion.cost)))
+		left -= potions * float(chestItems.potion.cost)
+		var coins := int(floor(left / float(chestItems.coins.cost)))
+		left -= coins * float(chestItems.coins.cost)
+		d.chest.potion = int(d.chest.get("potion", 0)) + potions
+		d.chest.coins = int(d.chest.get("coins", 0)) + coins
+		out.goods = value - left
+		out.cash = left
+		out.text = "回復薬%d個・銀貨%d枚" % [potions, coins]
+	elif policy == "return":
+		out.returned = value
+		out.aware = minf(DROP_RETURN_AWARE_MAX, js_round(value * DROP_RETURN_AWARE))
+		out.calm = minf(DROP_RETURN_CALM_MAX, js_round(value * DROP_RETURN_CALM))
+		d.awareness = minf(100, float(or0(d.get("awareness"))) + out.aware)
+		d.threat = maxf(0, float(or0(d.get("threat"))) - out.calm)
+	else:
+		out.cash = value
+	return out
+
+# 魂の質を1段下げる（普通はそのまま）
+static func soulDown(id: String) -> String:
+	var i := _soul_index(id)
+	return soulTypes[i - 1].id if i > 0 else id
+
 static func _soul_index(id) -> int:
 	for i in soulTypes.size():
 		if soulTypes[i].id == id:
@@ -606,14 +653,14 @@ static func forgePart(s: Dictionary, part) -> Dictionary:
 
 # ----- ダンジョンの評価（直近50人の口コミの平均、ユーザー指示） -----
 # 生きて帰った冒険者が1人1つ、帰り方で口コミの★をつける（満足5・ピンチ4.2・ものたりない2.6・ストレス1）。
-# 宝を持ち帰った人は+0.5（5まで）。倒しすぎ（倒れた人が55%をこえた分）は、仲間が「こわい店」と★1をつける（宣伝部の広報でへる）。
+# 宝を持ち帰った人は+0.5（5まで）。倒しすぎ（倒れた人が35%をこえた分）は、仲間が「こわい店」と★1をつける（宣伝部の広報でへる）。
 # d.scores に直近 REVIEW_MAX 人ぶんの★を持ち、d.rating はその平均（小数第1位まで）。まだだれも来ていなければ REVIEW_START
 const REVIEW_MAX := 50
 const REVIEW_START := 3.0
 const REVIEW_SCORE := {"satisfied": 5.0, "pinch": 4.2, "bored": 2.6, "stressed": 1.0}
 const REVIEW_SCARY := 1.0
 const REVIEW_TREASURE := 0.5
-const REVIEW_KILL_LINE := 0.55
+const REVIEW_KILL_LINE := 0.35
 
 static func reviewAverage(list: Array) -> float:
 	if list.is_empty():
@@ -624,18 +671,42 @@ static func reviewAverage(list: Array) -> float:
 	return js_round(sum / list.size() * 10) / 10.0
 
 # その月の口コミ（ならびは店と月で決まるまぜかた。50人をこえる月も、帰り方の割合がかたよらない）
-static func monthReviews(counts: Dictionary, treasure: int, guard: float, key: String, month: int) -> Array:
+# early：入口の近くで いきなり襲われて逃げた人の数（ピンチのうち。★REVIEW_EARLY）
+const REVIEW_EARLY := 2.0
+const REVIEW_SEEN := 3.0  # 仲間が運ばれていくのを見た
+const REVIEW_PHOTO := 0.5  # 出口の記念撮影
+static func monthReviews(counts: Dictionary, treasure: int, guard: float, key: String, month: int, early := 0, seen := 0, photo := 0) -> Array:
 	var out: Array = []
 	var bumped := 0
+	var startled := 0
 	# 宝を持ち帰った人：★が低い人から順に+0.5（満足の人は5のまま）
 	var order := ["stressed", "bored", "pinch", "satisfied"]
 	for k in order:
 		for i in int(counts.get(k, 0)):
 			var v: float = REVIEW_SCORE[k]
-			if bumped < treasure:
+			if k == "pinch" and startled < early:
+				startled += 1
+				v = REVIEW_EARLY
+			elif bumped < treasure:
 				bumped += 1
 				v = minf(5.0, v + REVIEW_TREASURE)
 			out.append(v)
+	# 記念撮影をした人は★+REVIEW_PHOTO（★の低い人から。改善指示5）
+	var snapped := 0
+	for i in out.size():
+		if snapped >= photo:
+			break
+		if out[i] < 5.0:
+			out[i] = minf(5.0, out[i] + REVIEW_PHOTO)
+			snapped += 1
+	# 仲間が担架で運ばれていくのを見た人の口コミ（改善指示3）：★の高い人から REVIEW_SEEN まで下がる
+	var lowered := 0
+	for i in range(out.size() - 1, -1, -1):
+		if lowered >= seen:
+			break
+		if out[i] > REVIEW_SEEN:
+			out[i] = REVIEW_SEEN
+			lowered += 1
 	var defeated := int(counts.get("defeated", 0))
 	var visitors := defeated + out.size()
 	if visitors > 0:
@@ -675,9 +746,11 @@ static func keeperEffect(s: Dictionary, d: Dictionary) -> Dictionary:
 	return {"rate": js_round(rate * 100) / 100.0, "rare": js_round(rare * 100) / 100.0, "name": p.name}
 
 # taken：この月に持ち帰られた宝。自作の宝とミミックはつめなおさない（自作は製作部で作る）。素材が足りない分はつめない
-static func keeperRefill(s: Dictionary, d: Dictionary, taken: Dictionary, visitors: int) -> Dictionary:
+# dropped：ピンチで逃げた冒険者の数。あわてて落としていった装備（回復薬・鉄の剣）を、係が KEEPER_PICKUP×rate の割合でひろって宝箱にもどす（改善指示3。次の冒険者の餌になる）
+const KEEPER_PICKUP := 0.25
+static func keeperRefill(s: Dictionary, d: Dictionary, taken: Dictionary, visitors: int, dropped := 0) -> Dictionary:
 	var fx := keeperEffect(s, d)
-	var out := {"refilled": emptyChest(), "count": 0, "material": 0.0, "short": 0, "rare": "", "rareValue": 0.0}
+	var out := {"refilled": emptyChest(), "count": 0, "material": 0.0, "short": 0, "rare": "", "rareValue": 0.0, "picked": 0}
 	if fx.rate <= 0:
 		return out
 	for item in CHEST_IDS:
@@ -695,12 +768,19 @@ static func keeperRefill(s: Dictionary, d: Dictionary, taken: Dictionary, visito
 			out.material += cost * n
 		out.short += maxi(0, want - n)
 	var key := hashText(str(d.id))
+	var pick := int(floor(dropped * fx.rate * KEEPER_PICKUP + 1e-9))
+	for i in pick:
+		var gear: String = "sword" if hash01(s.seed, s.turn, 5300 + key % 1000 + i) < 0.3 else "potion"
+		if or0(d.chest.get(gear)) < 9999:
+			d.chest[gear] = or0(d.chest.get(gear)) + 1
+			out.picked += 1
+			out.rareValue += float(chestItems[gear].cost)
 	if visitors > 0 and hash01(s.seed, s.turn, 5100 + key % 1000) < fx.rare:
 		var item: String = "blade" if hash01(s.seed, s.turn, 5200 + key % 1000) < 0.7 else "relic"
 		if or0(d.chest.get(item)) < 9999:
 			d.chest[item] = or0(d.chest.get(item)) + 1
 			out.rare = item
-			out.rareValue = float(chestItems[item].cost)
+			out.rareValue += float(chestItems[item].cost)
 	return out
 
 static func monsterEffects(d: Dictionary, level, _definitions, powerOf: Callable) -> Dictionary:

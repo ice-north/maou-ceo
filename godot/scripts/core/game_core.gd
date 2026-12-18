@@ -53,6 +53,15 @@ static func cityNames(seed: int) -> Array:
 	return out
 
 static var state: Dictionary = {}
+# 月の精算のあいだだけ使う：月はじめに決めた代わりのボス（店のid→standIn）と、今月けがをした人のid
+static var _month_covers := {}
+static var _hurt_now := {}
+
+# 代わりのボス。月の精算中は月はじめに決めたものを使う（前の店の精算で けがが治っても入れかわらない）
+static func coverFor(d: Dictionary):
+	if _month_covers.has(d.id):
+		return _month_covers[d.id]
+	return Core.standIn(state, d)
 
 # ===== 小さな道具 =====
 static func js_round(x: float) -> float:
@@ -668,7 +677,7 @@ static func initialState(seed: int) -> Dictionary:
 static func newDungeon(fields: Dictionary) -> Dictionary:
 	var d := {
 		"garrison": {}, "bossId": null, "subBossId": null, "managerId": null, "keeperId": null,
-		"chest": Core.emptyChest(), "retreat": "safe", "integrity": 3, "operatingMonths": 0,
+		"chest": Core.emptyChest(), "retreat": "safe", "dropPolicy": "sell", "integrity": 3, "operatingMonths": 0,
 		"rating": Core.REVIEW_START, "scores": [], "threat": 0, "awareness": 45, "kind": "cave", "ruinId": null, "rooms": Core.emptyRooms(), "rocks": [], "entranceWide": false, "trapRate": Core.emptyTrapRate(), "opened": false, "lastWalk": [],
 		"reviews": [], "story": {"visitors": 0, "souls": 0, "escaped": 0, "loot": 0, "months": 0},
 		"last": {"visitors": 0, "souls": 0, "avgLevel": 0, "revenue": 0, "cost": 0, "profit": 0, "margin": 0, "raidLoss": 0, "bossReached": 0, "bossDown": 0, "upkeep": 0, "taken": Core.emptyChest()},
@@ -906,8 +915,15 @@ static func adventurerLevel(d: Dictionary) -> int:
 # 魔物全体の強さ（魔物の巣に分かれて住む）とボスの強さ
 static func dungeonPowers(d: Dictionary, level) -> Dictionary:
 	var effects := Core.monsterEffects(d, level, MONSTERS, func(k): return monsterPower(k))
-	var monster: float = effects.power * Core.rankPowerFactor(state) * Core.deptEffect(state, "monster").power + Core.subBossPower(state, d)
+	var sub := Core.subBossPower(state, d)
 	var boss := Core.bossPower(Core.person(state, d.bossId))
+	# ボスがけがで休んでいる月は、代わりの魔族の強さで戦う（サブボスが上がったら、サブボスのぶんはなくなる）
+	var cover = coverFor(d)
+	if cover != null:
+		boss = cover.power
+		if cover.sub:
+			sub = 0.0
+	var monster: float = effects.power * Core.rankPowerFactor(state) * Core.deptEffect(state, "monster").power + sub
 	return {"monster": monster, "boss": boss, "total": monster + boss * 2, "effects": effects}
 
 # DungeonSim に渡す入力
@@ -972,10 +988,45 @@ static func _forecastBattle(d: Dictionary) -> Dictionary:
 		warning = "もう少し。帰り方のバランスを見てみよう"
 	return {"level": level, "power": p.total, "pressure": pressure, "rate": shares.defeated, "counts": sim.counts, "shares": shares, "mood": mood, "satisfaction": mood.score, "warning": warning, "sim": sim}
 
+# 中を作る画面の「いちばん効く次の一手」（改善指示1-5）：いまの形と予想から、直すとよく効くものを1つだけえらぶ。
+# {"title": 大きく出す一文, "why": なぜ効くか, "part": 向いたパーツ（なければ ""）}
+static func nextMove(d: Dictionary) -> Dictionary:
+	var st := Core.roomStats(d)
+	if not st.ok:
+		return {"title": "まず道をつなごう", "why": st.problem, "part": "path"}
+	if not totalGarrison(d):
+		return {"title": "魔物を置こう", "why": "魔物がいないと営業できません。魔物の巣を奥に置き、魔物を入れよう。", "part": "lair"}
+	if not Core.chestGoods(d):
+		return {"title": "宝箱に宝を入れよう", "why": "宝を目ざして冒険者が来ます。", "part": ""}
+	if st.treasureDist >= 0 and st.bossDist > 0 and st.treasureDist * 3 < st.bossDist:
+		return {"title": "宝物が入口に近すぎます。奥に移すと引き込めます", "why": "宝を取った冒険者は満足してすぐ帰ります。奥に置くと、深く入って戦い、帰り道で疲れます。", "part": "treasure"}
+	var f := forecastBattle(d)
+	var kind := Core.thrillKind(float(f.rate))
+	if kind == "scary":
+		return {"title": "倒れる人が多すぎます。入口近くの魔物をへらそう", "why": "こわい店は口コミが広まらず、街の警戒も上がります。1割くらいがちょうどいい。", "part": "lair"}
+	if f.mood.cause == "stressed" and f.mood.score < 70:
+		return {"title": "せまい・くらい道で疲れています。道を2マス幅に広げよう" if not Core.partUnlocked(state, "torch") else "せまい・くらい道で疲れています。道を広げるか、たいまつを置こう", "why": "ストレスで帰る人がへると、奥まで来てくれます。", "part": "torch"}
+	if f.mood.cause == "bored" and f.mood.score < 70:
+		return {"title": "道のとちゅうに見どころを足そう", "why": "変化のない道が長いと、ものたりなくて帰ります。%s で引き込もう。" % ("部屋・かざり・小さな宝" if Core.partUnlocked(state, "decor") else "部屋・宝箱"), "part": "decor" if Core.partUnlocked(state, "decor") else "treasure"}
+	if float(f.rate) > 0 and Core.partUnlocked(state, "converter") and not d.rooms.has("converter"):
+		return {"title": "魂変換器を置こう（倒れる場所の近くに）", "why": "ないと、倒れた冒険者を入口から外まで運ぶので、魂の質が落ち、運ぶところを見られて口コミも下がります。", "part": "converter"}
+	if kind == "dull":
+		return {"title": "だれも倒れません。奥に魔物を足そう", "why": "安全すぎる店は「つまらない」と思われます。行きは楽しく、帰りに本気で襲うのがコツ。", "part": "lair"}
+	var r := Core.roomRating(d)
+	var gap = null
+	for part in r.parts:
+		if gap == null or float(part.max) - float(part.points) > float(gap.max) - float(gap.points):
+			gap = part
+	var tips: Array = r.tips.filter(func(t): return not Core.roomParts.keys().any(func(id): return not Core.partUnlocked(state, id) and String(t).contains(Core.roomParts[id].name)))
+	if gap != null and float(gap.max) - float(gap.points) >= 5 and tips.size():
+		return {"title": String(tips[0]), "why": "「%s」の点が いちばん のびしろがあります（%s/%s）。" % [gap.label, js_str(gap.points), js_str(gap.max)], "part": ""}
+	return {"title": "いい形です！ ためしに営業して、人の流れを見よう", "why": "大きな直しは要りません。", "part": ""}
+
 static func recordExperience(d: Dictionary, report: Dictionary) -> void:
 	var stats: Dictionary = state.stats
 	stats.visitors += report.visitors
-	stats.souls += report.souls
+	# 会社の「魂になった人」は、仲間に連れ帰られた人をのぞく（倒れた人の数 report.souls は、倒す割合に使う）
+	stats.souls += report.souls - int(report.get("rescued", 0))
 	stats.escaped += report.escaped
 	var taken = report.get("treasureTaken")
 	if taken == null:
@@ -1291,7 +1342,7 @@ static func lossAdvice(r) -> String:
 	order.sort_custom(func(a, b): return items[a].value > items[b].value if items[a].value != items[b].value else a < b)
 	var top: Dictionary = items[order[0]]
 	var few: bool = float(r.souls) / r.visitors < Core.sweetZone.low
-	return "赤字のわけ：いちばん大きい費用は「%s」（%s魔貨）。%s" % [top.name, js_str(top.value), "倒した人が少なく、魂のねうちが足りません。魔物を増やして、倒す割合を25〜55%に近づけよう" if few else top.tip]
+	return "赤字のわけ：いちばん大きい費用は「%s」（%s魔貨）。%s" % [top.name, js_str(top.value), "倒した人が少なく、魂のねうちが足りません。魔物を奥に足して、倒れる人を1割くらいに近づけよう" if few else top.tip]
 
 # ダンジョンの二つ名（experience.js の dungeonIdentity）
 static func dungeonIdentity(d: Dictionary) -> String:
@@ -1615,10 +1666,10 @@ static func _forecastMonth(d: Dictionary) -> Dictionary:
 	var garrison := totalGarrison(d)
 	var has_boss := Core.person(state, d.bossId) != null
 	var rooms := Core.roomStats(d)
-	var open: bool = near != null and has_boss and not boss.injury and d.integrity > 0 and garrison > 0 and Core.chestGoods(d) > 0 and rooms.ok
+	var open: bool = near != null and has_boss and d.integrity > 0 and garrison > 0 and Core.chestGoods(d) > 0 and rooms.ok
 	var visitors := 0
 	if open:
-		visitors = mini(dungeonCapacity(d) * 2, int(js_round(dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.copyFactor(state, d) * Core.trendVisit(state, d) * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor)))
+		visitors = mini(dungeonCapacity(d) * 2, int(js_round(dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.copyFactor(state, d) * Core.trendVisit(state, d) * Core.rankVisitFactor(state) * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor)))
 	var level := adventurerLevel(d)
 	var p := dungeonPowers(d, level)
 	var sim := Sim.run(simInput(d, visitors, level, "preview|%s|%s" % [d.id, js_str(state.turn)]))
@@ -1629,7 +1680,7 @@ static func _forecastMonth(d: Dictionary) -> Dictionary:
 	var loss := 0
 	if visitors:
 		loss = maxi(1, int(js_round(escaped * level / (12 + p.total / 8) * p.effects.lossFactor * Core.deptEffect(state, "monster").loss)))
-	r.merge({"drops": js_round(Core.escapeDrop(escaped, level) * Core.deptEffect(state, "finance").drops), "avgLevel": level, "treasureTaken": sim.treasureTaken, "taken": sim.taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "monsterLoss": minf(garrison, loss), "walk": Sim.sample(sim)})
+	r.merge({"drops": js_round(Core.dropCash(d, Core.escapeDrops(sim.counts, level) * Core.deptEffect(state, "finance").drops) + float(sim.get("springFees", 0.0))), "avgLevel": level, "treasureTaken": sim.treasureTaken, "taken": sim.taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "monsterLoss": minf(garrison, loss), "walk": Sim.sample(sim)})
 	return r
 
 static func _effect_visitors() -> float:
@@ -1637,19 +1688,48 @@ static func _effect_visitors() -> float:
 	return float(e.visitors) if e is Dictionary and e.get("visitors") else 1.0
 
 const BOSS_DOWN_MONTHS := 2
+
+# ===== 人間の警戒と討伐隊 =====
+# 討伐隊の来やすさ（月はじめの警戒と土地のあぶなさで決まる）
+static func raidChance(d: Dictionary) -> float:
+	return clampf((float(d.get("threat", 0)) - 12) / 110.0 * float(TERRAIN.get(d.terrain, {}).get("danger", 1)), 0, 0.8)
+
+# 討伐隊は前の月に予告してから来る：今月 営業したら来るかどうか。種・月・店と、月はじめの警戒で決まるので、
+# 月を進める前に画面で分かり、そのとおりに来る（保存しない）。公開していない店には来ない
+static func raidComing(d: Dictionary) -> bool:
+	if not Core.truthy(d.get("opened")):
+		return false
+	var chance := raidChance(d)
+	if chance <= 0:
+		return false
+	var rng := mulberry32((int(state.seed) * 31 + int(state.turn) * 7919 + hash(str(d.id))) & 0xFFFFFFFF)
+	return _rand(rng) < chance
+
+# 人間の警戒のわけ（店の詳細で見せる）。警戒は毎月 前の7割にへり、街の近さと倒した人の数で上がる
+#   near＝街に近いので毎月ふえる分、kills＝先月 倒した人でふえた分（どちらも 目くらましの魔物・調査部の効き目をかけたあと）
+static func threatInfo(d: Dictionary) -> Dictionary:
+	var near = cityAccess(d.x, d.y)
+	var dist: float = near.d if near != null else 800.0
+	var heat: float = dungeonPowers(d, maxi(1, adventurerLevel(d))).effects.heatFactor
+	var intel: float = Core.deptEffect(state, "intel").threat
+	var last: Dictionary = d.get("last") if d.get("last") is Dictionary else {}
+	var kills := float(last.get("souls", 0))
+	return {"threat": float(d.get("threat", 0)), "near": clampf((220 - dist) / 150, 0, 1.5) * 15 * heat * intel, "kills": kills, "killHeat": kills * 0.65 * heat * intel,
+		"heat": heat, "intel": intel, "chance": raidChance(d), "coming": raidComing(d)}
 static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var boss: Dictionary = d.bossState
 	var near = cityAccess(d.x, d.y)
 	var distance_to_city: float = near.d if near != null else 800.0
-	var terrain: Dictionary = TERRAIN[d.terrain]
 	var garrison := totalGarrison(d)
+	# ボスがけがの月も店は閉めない。ボスは休み、代わりの魔族がボスを務める（standIn）
 	var injured: bool = boss.injury > 0
-	if injured:
-		boss.injury -= 1
+	var cover = coverFor(d) if injured else null
+	# 討伐隊は前の月に予告してから来る（raidComing。月はじめの警戒で決まる）
+	var raid_notice := raidComing(d)
 	var has_boss := Core.person(state, d.bossId) != null
 	var rooms := Core.roomStats(d)
-	var open: bool = d.opened and near != null and has_boss and not injured and d.integrity > 0 and garrison > 0 and Core.chestGoods(d) > 0 and rooms.ok
-	var demand: float = dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.copyFactor(state, d) * Core.trendVisit(state, d)
+	var open: bool = d.opened and near != null and has_boss and d.integrity > 0 and garrison > 0 and Core.chestGoods(d) > 0 and rooms.ok
+	var demand: float = dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.copyFactor(state, d) * Core.trendVisit(state, d) * Core.rankVisitFactor(state)
 	var visitors := 0
 	if open:
 		visitors = mini(dungeonCapacity(d) * 2, int(js_round(demand * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor * (0.9 + _rand(random) * 0.2))))
@@ -1693,7 +1773,8 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var proximity := clampf((220 - distance_to_city) / 150, 0, 1.5)
 	var threat_now: float = d.threat if d.get("threat") else 0.0
 	d.threat = clampf((threat_now * 0.7 + (proximity * 15 + killed * 0.65) * effects.heatFactor) * Core.deptEffect(state, "intel").threat, 0, 100)
-	var raid: bool = open and _rand(random) < clampf((d.threat - 12) / 110 * terrain.danger, 0, 0.8)
+	_rand(random) # むかしはここで討伐隊を決めていた。乱数の並びを変えないために1つ使う
+	var raid: bool = open and raid_notice
 	var overwhelmed := visitors > 0 and level * 3 > power
 	var reason: Array = []
 	if effects.lossFactor < 1:
@@ -1708,8 +1789,15 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		reason.append("魔物管理部が魔物をうめようとしたが、手持ちの魔物がいなかった")
 	if effects.heatFactor < 1:
 		reason.append("目くらましの魔物（コウモリ・ゴースト）がいて、街に目をつけられにくくなった")
+	# 休んでいるボスの療養は、営業のあと1か月すすむ（代わりの強さは営業の前に決めた）
+	if injured:
+		boss.injury -= 1
 	if raid or overwhelmed:
-		boss.injury = 1 if d.retreat == "safe" else 2
+		# けがをするのは、その月にボスを務めた魔族（臨時の代役はけがの記録なし）
+		var hurt = cover.person if injured and cover != null else boss if not injured else null
+		if hurt != null:
+			hurt.injury = maxi(int(hurt.injury), 1 if d.retreat == "safe" else 2)
+			_hurt_now[hurt.id] = true
 		var tg := totalGarrison(d)
 		var risk_loss := minf(tg, ceil(tg * (0.15 if d.retreat == "safe" else 0.4)))
 		var left := risk_loss
@@ -1718,7 +1806,8 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 			d.garrison[key] -= lost
 			consumed_cost += lost * monsterCost(key)
 			left -= lost
-		reason.append("人間の討伐隊がせめてきて、ボスがけがをした" if raid else "冒険者が強すぎて、ボスがけがをした")
+		var who := "ボス" if not injured else "代わりの%s" % cover.name if cover != null else "代わりのボス"
+		reason.append(("予告どおり 人間の討伐隊がせめてきて、%sがけがをした" if raid else "冒険者が強すぎて、%sがけがをした") % who)
 		if d.retreat == "safe":
 			var stolen := int(ceil(Core.chestGoods(d) / 2))
 			var stolen_items := Core.takeFromChest(d, stolen)
@@ -1731,14 +1820,16 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var months_open: int = int(d.operatingMonths) if d.get("operatingMonths") else 0
 	var boss_down: bool = sim.bossDown and months_open >= Core.BEGINNER_MONTHS
 	if boss_down:
-		boss.injury = maxi(boss.injury, BOSS_DOWN_MONTHS)
-		reason.append("冒険者がボスを倒した！ ボスがけがをして、%dか月お休み" % BOSS_DOWN_MONTHS)
+		var downed = boss if not injured else cover.person if cover != null else null
+		if downed != null:
+			downed.injury = maxi(int(downed.injury), BOSS_DOWN_MONTHS)
+			_hurt_now[downed.id] = true
+		reason.append("冒険者がボスを倒した！ %sがけがをして、%dか月 休む（店は代わりの魔族が開ける）" % ["ボス" if not injured else "代わりの" + String(cover.name) if cover != null else "代わりのボス", BOSS_DOWN_MONTHS])
 	elif sim.bossDown:
 		reason.append("強い冒険者にボスが倒されかけた！ 開店したばかりなので、なんとか持ちこたえた")
+	# 休んだ月をかぞえる（店は代わりが開けるので、建物はいたまない）
 	if injured:
 		boss.absence += 1
-		if boss.absence >= 2:
-			d.integrity = maxi(0, d.integrity - 1)
 	else:
 		boss.absence = 0
 	if not has_boss:
@@ -1748,7 +1839,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	else:
 		d.bosslessMonths = 0
 	# ボスは倒した冒険者の数で育つ。ただし主人公の魔力で決まるLvの上限までで止まる
-	if open and boss.level < Core.levelCap(state.lord.power):
+	if open and not injured and boss.level < Core.levelCap(state.lord.power):
 		boss.xp += killed
 		if boss.xp >= boss.level * 12:
 			boss.xp -= boss.level * 12
@@ -1764,16 +1855,36 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	state.maka -= paid
 	state.debt += upkeep - paid
 	var revenue := 0.0
-	for i in killed:
+	# 倒れた人は担架で魂変換器へ（改善指示3）。仲間に助けられた人は魂にならず、遠いと魂の質が1段下がる
+	var carry: Dictionary = sim.get("carry", {})
+	var rescued := int(carry.get("rescued", 0))
+	var decayed := int(carry.get("decayed", 0))
+	var souls_got := maxi(0, killed - rescued)
+	for i in souls_got:
 		var id := Core.rollSoul(level, random)
+		if i < decayed:
+			id = Core.soulDown(id)
 		for lot in state.soulLots:
 			if lot.id == id:
 				lot.count += 1
 				revenue += Core.soulType(lot.id).base
 	revenue = js_round(revenue)
-	var drops := js_round(Core.escapeDrop(escaped, level) * Core.deptEffect(state, "finance").drops) if open else 0.0
+	var dropped := js_round(Core.escapeDrops(sim.counts, level) * Core.deptEffect(state, "finance").drops) if open else 0.0
+	# 落とし物の扱い（改善指示3）：売る＝現金／宝箱にもどす＝次の冒険者のえさ／街に返す＝認知度が上がり警戒が下がる
+	var drop_use := Core.useDrops(d, dropped)
+	# 有料の回復泉の料金（改善指示5）も、その場の現金（帳簿は落とし物と同じ）
+	var fees: float = float(sim.get("springFees", 0.0)) if open else 0.0
+	var drops: float = drop_use.cash + fees
 	if drops:
 		receiveCash(drops)
+	if fees:
+		reason.append("有料の回復泉で%s魔貨の料金が入った" % js_str(fees))
+	if open and int(sim.get("photos", 0)):
+		reason.append("出口の記念撮影で%d人が写真をとり、口コミが上がった" % int(sim.photos))
+	if drop_use.goods:
+		reason.append("落とし物を宝箱にもどした（%s）" % drop_use.text)
+	elif drop_use.returned:
+		reason.append("落とし物を街に返した（認知度＋%s・警戒−%s）" % [js_str(drop_use.aware), js_str(drop_use.calm)])
 	var mood := Sim.mood(sim.counts)
 	var satisfied: int = mood.score if visitors else 0
 	# いい宝を持ち帰った人が自慢して、評判と認知度が上がる
@@ -1783,7 +1894,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var rating_before: float = d.rating
 	var scary := 0
 	if visitors:
-		var month_reviews := Core.monthReviews(sim.counts, treasure_taken, guard, str(d.id), int(state.turn))
+		var month_reviews := Core.monthReviews(sim.counts, treasure_taken, guard, str(d.id), int(state.turn), int(sim.get("earlyFled", 0)), int(carry.get("seen", 0)), int(sim.get("photos", 0)))
 		scary = month_reviews.size() - int(sim.counts.satisfied + sim.counts.pinch + sim.counts.bored + sim.counts.stressed)
 		Core.addReviews(d, month_reviews)
 	Core.updateAwareness(d, visitors, escaped, satisfied)
@@ -1791,6 +1902,23 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		d.awareness = minf(100, d.awareness + minf(12, fame))
 	if visitors:
 		reason.push_front("満足度%d（%s）" % [satisfied, mood.label])
+		match Core.thrillKind(float(killed) / visitors):
+			"dull": reason.append("だれも倒れない安全すぎる店で、「つまらない」と口コミが広まりにくい")
+			"thrill": reason.append("倒れる人が少しいる「危ないけど面白い店」として、口コミがよく広まった")
+			"scary": reason.append("倒れる人が多く「こわい店」として、口コミが広まりにくい")
+		if int(sim.get("earlyFled", 0)) > 0:
+			reason.append("入口の近くで いきなり襲われた%d人が逃げ出した（魂はとれず、口コミが悪い。強い魔物は奥に置こう）" % int(sim.earlyFled))
+		if killed > 0:
+			var carry_txt := "担架で%sへ%d人（平均%d歩）" % ["外" if carry.get("outside", true) else "魂変換器", int(carry.get("carried", killed)), int(js_round(float(carry.get("steps", 0)) / killed))]
+			if int(carry.get("seen", 0)):
+				carry_txt += "・見られた%d回" % int(carry.seen)
+			if rescued:
+				carry_txt += "・%d人は仲間が先に連れ帰った（変換器が近いほど取られにくい）" % rescued
+			if decayed:
+				carry_txt += "・質が下がった魂%d個" % decayed
+			reason.append(carry_txt)
+		if int(sim.counts.pinch) > 0 and drops > 0:
+			reason.append("ピンチで逃げた%d人が、あわてて装備やお金を落としていった" % int(sim.counts.pinch))
 	if not rooms.ok:
 		reason.append("ダンジョンの中の道がつながっていないので、お休み（%s）" % rooms.problem)
 	if visitors and float(sim.counts.stressed) / maxi(1, escaped) > 0.3:
@@ -1811,8 +1939,12 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		reason.append("街から陸の道がつながらず、冒険者が来られません")
 	if not Core.chestGoods(d):
 		reason.append("宝箱がからっぽ。宝を入れよう")
-	if injured:
-		reason.append("ボスがけがを治していて、お休み")
+	if injured and not open:
+		reason.append("ボスの%sはけがで休養中（%s）" % [boss.name, "あと%dか月" % int(boss.injury) if boss.injury > 0 else "来月から復帰"])
+	elif injured and cover != null:
+		reason.append("ボスの%sはけがで休養中（%s）。%sが代わりにボスを務めた%s" % [boss.name, "あと%dか月" % int(boss.injury) if boss.injury > 0 else "来月から復帰", "非番の%s" % cover.name if cover.person != null and not cover.sub else "サブボスの%s" % cover.name if cover.sub else "臨時の代役", "（代役は弱いので、非番の魔族を雇っておくと安心）" if cover.person == null else ""])
+	if raid_notice and not raid:
+		reason.append("討伐隊は来るはずだったが、店を開けていなかったので来なかった")
 	if distance_to_city > 380:
 		reason.append("街から遠いので、客が少なく、運ぶお金も多くかかる")
 	if visitors and scary > 0:
@@ -1824,21 +1956,23 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	if not d.integrity:
 		reason.append("建物がこわれた。修理しよう")
 	# 宝箱補充係：持ち帰られた宝を素材でつめなおし、ときどき掘り出し物を見つける
-	var refill := Core.keeperRefill(state, d, taken, visitors)
+	var refill := Core.keeperRefill(state, d, taken, visitors, int(sim.counts.pinch) if open else 0)
 	if refill.count:
 		reason.append("宝箱補充係の%sが、持ち帰られた宝を%d個つめなおした（素材%s）" % [Core.person(state, d.keeperId).name, refill.count, js_str(refill.material)])
 	if refill.short:
 		reason.append("素材が足りず、宝を%d個つめなおせなかった" % refill.short)
+	if refill.picked:
+		reason.append("宝箱補充係が、逃げた冒険者の落とした装備を%d個ひろって宝箱にもどした" % refill.picked)
 	if refill.rare != "":
 		reason.append("宝箱補充係が、冒険者の落とした「%s」を見つけて宝箱に入れた" % Core.chestItems[refill.rare].name)
 	var treasure_cost: float = Core.chestCost(taken) + stolen_cost + mimic_cost
 	var cost: float = consumed_cost + treasure_cost + upkeep
 	var income: float = revenue + drops
-	d.last = {"visitors": visitors, "escaped": escaped, "souls": killed, "avgLevel": level, "revenue": revenue, "drops": drops, "cost": cost, "profit": income - cost,
+	d.last = {"visitors": visitors, "escaped": escaped, "souls": killed, "rescued": rescued, "avgLevel": level, "revenue": revenue, "drops": drops, "cost": cost, "profit": income - cost,
 		"margin": js_round((income - cost) / income * 100) if income else 0.0, "upkeep": upkeep, "monsterCost": consumed_cost, "treasureCost": treasure_cost, "monsterLoss": garrison - totalGarrison(d),
 		"treasureLoss": loot, "treasureTaken": treasure_taken, "taken": taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "fame": fame, "raidLoss": 1 if raid else 0, "bossReached": sim.bossReached, "bossDown": 1 if boss_down else 0, "satisfaction": satisfied}
 	d.last.merge(outcomeCounts(sim.counts))
-	d.last.merge({"awareness": d.awareness, "refilled": refilled, "chestRefill": refill.count, "rareValue": refill.rareValue, "reason": " / ".join(reason) if reason.size() else "冒険者と魔物の強さがちょうどいい"})
+	d.last.merge({"awareness": d.awareness, "refilled": refilled, "chestRefill": refill.count, "rareValue": refill.rareValue + drop_use.goods, "reason": _cap_text(" / ".join(reason)) if reason.size() else "冒険者と魔物の強さがちょうどいい"})
 	d.lastWalk = Sim.sample(sim)
 	var report := {"name": d.name}
 	report.merge(d.last)
@@ -1868,8 +2002,6 @@ static func starReview(d: Dictionary) -> Dictionary:
 	var visitors := int(last.get("visitors", 0))
 	if not d.integrity:
 		bad.append("こわれていて入れない")
-	elif d.bossState.injury:
-		bad.append("ボスがけがでお休み")
 	var rooms := Core.roomStats(d)
 	if not rooms.ok:
 		bad.append("中の道がつながっていない（お休み）")
@@ -1879,7 +2011,7 @@ static func starReview(d: Dictionary) -> Dictionary:
 		var escaped := maxi(1, int(last.get("escaped", visitors - counts.defeated)))
 		if mood.score >= 70:
 			good.append("先月の満足度%d：楽しんで帰る人が多い" % mood.score)
-		if mood.cause == "defeated" and float(counts.defeated) / visitors > 0.55:
+		if mood.cause == "defeated" and float(counts.defeated) / visitors > Sim.KILL_LINE:
 			bad.append("倒される人が多く、こわい店と思われている")
 		if float(counts.stressed) / escaped > 0.3:
 			bad.append("せまい・くらい道で つかれて帰る人が多い")
@@ -1973,8 +2105,13 @@ static func advanceMonth() -> void:
 	var books_before := Core.bookSnap(state, price_fn())
 	var souls_before: float = Core.balanceSheet(state, price_fn()).souls
 	var reports: Array = []
+	_hurt_now = {}
+	_month_covers = {}
+	for d in state.dungeons:
+		_month_covers[d.id] = Core.standIn(state, d)
 	for d in state.dungeons:
 		reports.append(operatingMonth(d, random))
+	_month_covers = {}
 	state.monthReport = reports
 	resolveNamed()
 	# 部の担当の月給（会社全体の費用）と、宣伝部の毎月の宣伝
@@ -1999,8 +2136,9 @@ static func advanceMonth() -> void:
 	for d in state.dungeons:
 		active[d.bossId] = true
 	for p in state.people:
-		if not active.has(p.id) and p.injury > 0:
+		if not active.has(p.id) and p.injury > 0 and not _hurt_now.has(p.id):
 			p.injury -= 1
+	_hurt_now = {}
 	if _sum_profit() > 0:
 		state.stats.profitableMonths += 1
 	state.monthEffect = null
@@ -2179,6 +2317,10 @@ static func _vcounts(v) -> bool:
 	return true
 
 # d.last・月の報告の数の欄：reason（と name）は文字、taken は宝の中身、ほかは数
+# 月の結果の文は500字まで（セーブの検証と同じ）。こえたら後ろを「…」にする
+static func _cap_text(t: String) -> String:
+	return t if t.length() <= 500 else t.substr(0, 499) + "…"
+
 static func _vreport(r: Dictionary, texts: Array) -> bool:
 	for k in r:
 		var v = r[k]
@@ -2253,7 +2395,7 @@ static func validCompany(s) -> bool:
 		var rv = d.get("scores")
 		if not (rv is Array) or rv.size() > Core.REVIEW_MAX or not rv.all(func(v): return _vnum(v, 1, 5)) or absf(float(d.rating) - Core.reviewAverage(rv)) > 0.001:
 			return false
-		return _vint(d.get("integrity"), 0, 3) and ["safe", "hold"].has(d.get("retreat")) and _vint(d.get("operatingMonths")) and Sim.valid_walk(d.get("lastWalk"))
+		return _vint(d.get("integrity"), 0, 3) and ["safe", "hold"].has(d.get("retreat")) and Core.DROP_POLICIES.has(d.get("dropPolicy")) and _vint(d.get("operatingMonths")) and Sim.valid_walk(d.get("lastWalk"))
 	if not _vlist(s.get("dungeons"), dungeon_ok):
 		return false
 	if not _vlist(s.get("mines"), func(m): return facility.call(m) and _vint(m.get("yield")) and _vint(m.get("total"))):

@@ -348,9 +348,9 @@ func _goals(box: VBoxContainer) -> void:
 	var rank: Dictionary = Core.ranks[config.rank]
 	heading(box, config.name, 20)
 	text(box, "%sか月目までに達成しよう。" % Core.js_str(config.months))
-	var lines := "・営業した店舗 %s / %s\n・このチャレンジのもうけ %s / %s\n・あと払い %s / ０魔貨\n・称号「%s」（魔力%s・配下%s）：%s" % [Core.js_str(goal.stores), Core.js_str(config.stores), Core.js_str(goal.profit), Core.js_str(config.profit), Core.js_str(s.debt), rank.name, Core.js_str(rank.power), Core.js_str(rank.followers), "達成" if goal.rank else "挑戦中（いま魔力%s・配下%s）" % [Core.js_str(s.lord.power), Core.js_str(Core.followers(s))]]
+	var lines := "・営業した店舗 %s / %s\n・このチャレンジのもうけ %s / %s\n・あと払い %s / ０魔貨\n・称号「%s」：%s" % [Core.js_str(goal.stores), Core.js_str(config.stores), Core.js_str(goal.profit), Core.js_str(config.profit), Core.js_str(s.debt), rank.name, "達成" if goal.rank else "　".join(Core.rankNeeds(s, int(config.rank)).map(func(x): return "%s%s %s / %s" % ["○" if x.ok else "×", x.label, x.now, x.need]))]
 	text(box, lines, 16)
-	hint(box, "配下＝ダンジョンに置いた魔物の数＋店に任命した社員1人につき10（待機中の社員は数えません）")
+	hint(box, "配下＝ダンジョンに置いた魔物の数＋店に任命した社員1人につき10（待機中の社員は数えません）。上の称号には、店の評判・会社のもうけ・倒れる割合のちょうどよさ（3〜30%）もいります")
 	text(box, "発展チャレンジでは、前のチャレンジ終了後からのもうけを数えます。")
 	if Core.truthy(s.outcome) and str(s.outcome).contains("目標達成") and config.id != "master":
 		UI.primary(btn(box, "今の会社で次のチャレンジへ", func(): act(G.coreOp("continueScenario", [])), 0, 44))

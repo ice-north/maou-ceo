@@ -15,7 +15,7 @@ CLAUDE.md と README.md から移した、開発する人（AI）向けの文書
 | `godot/scripts/core/company_base.gd` → `company_rooms.gd` → `company_staff.gd` → `company_economy.gd` → `company_growth.gd` | `company_core.gd` の下の段（`extends` でつながる。2026-12-18 に分けた）。base＝表の名前と小さな道具、rooms＝大きさ・パーツ・方眼紙・形の評価、staff＝社員・部署・資格・配下と称号の計算、economy＝魂・相場・流行り・ネームド・口コミ・宝・製作、growth＝広げる・ライバル・満足度・噂・チャレンジ・M&A。下の段から上の段の関数は呼べないので、新しい関数は それを使う段か、それより上の段に置く |
 | `godot/scripts/core/core_data.gd` | 会社の表（大きさ・作り方・パーツ・資格・部署など） |
 | `godot/scripts/core/game_core.gd` | 地図・魔物・月の流れ・セーブの検証とセーブ枠 |
-| `godot/scripts/core/company_storage.gd` | セーブ（version 34、バックアップ） |
+| `godot/scripts/core/company_storage.gd` | セーブ（version 35、バックアップ） |
 | `godot/scripts/core/world_gen.gd` | 世界の形（種から大陸・地形・川・街） |
 | `godot/scripts/core/js_math.gd` | `sin`・`cos`・`exp`・`hypot`（HTML 版と同じ計算） |
 | `godot/scripts/dungeon_sim.gd` | 冒険者のシミュレーション（月の結果・予想・巡回観察の共通の元） |
@@ -36,6 +36,7 @@ CLAUDE.md と README.md から移した、開発する人（AI）向けの文書
 | `docs/future-notes.md` | 機能がふえたときに気をつけること（AI 向けの「こうなったら → こうする」） |
 | `godot/tools/autoplay.gd`・`autoplay.sh` | 自動プレイでバランスを点検する道具（下の「バランスの点検」） |
 | `tools/autoplay-report.md` | いまの自動プレイの結果（Godot 版） |
+| `godot/tools/layout_compare.gd`・`tools/layout-compare.md` | 配置くらべ（適当配置・入口固め・奥引き込み を同じ部品でくらべる。`godot --headless --path godot --script res://tools/layout_compare.gd`） |
 | `tools/autoplay-findings.md` | 自動プレイの結果を読んで分かったこと（気になる所・HTML 版とのくらべ） |
 | `tools/autoplay-report-html.md` | HTML 版のころの自動プレイの結果（くらべるために残してある） |
 
@@ -78,10 +79,10 @@ xvfb-run -a godot --path . --resolution 1280x720 --script res://tests/ui_shot.gd
 
 数字（値段・強さ・来る人数・目標など）を変えたら、変える前と後で回して、結果をくらべる。
 
-- `godot/tools/autoplay.sh`：30の種 × 9の遊び方 × 24か月を、画面なしで自動で遊ばせ、`tools/autoplay-report.md` に書く（4つ同時に動かして7分ほど）。
+- `godot/tools/autoplay.sh`：30の種 × 10の遊び方 × 24か月を、画面なしで自動で遊ばせ、`tools/autoplay-report.md` に書く（4つ同時に動かして20分ほど）。`--verbose` で1ゲームずつ「次の称号に足りない物」と魔王になった月も出す。
 - `--seeds 10`：種の数を変える（速く見たいとき）。`--only バランス型`：1つの遊び方だけ。
 - 1ゲームの月ごとのようすを見るとき（`godot/` で）：`godot --headless --path . --script res://tools/autoplay.gd -- --seeds 1 --only バランス型 --trace --json /tmp/a.bin`
-- 遊び方（`autoplay.gd` の `STRATEGIES`）：バランス型・倒しまくる型・やさしい店型・宝重視型・魔物重視型・宣伝重視型・魂を売る型・魂を取り込む型・放置に近い型。数字は「どうふるまうか」だけで、ゲームの数字は変えない。
+- 遊び方（`autoplay.gd` の `STRATEGIES`）：バランス型・倒しまくる型・やさしい店型・宝重視型・魔物重視型・宣伝重視型・魂を売る型・魂を取り込む型・奥引き込み型（宝箱を奥だけにし、倒れる人が1割前後になるよう毎月 魔物の数を合わせる）・放置に近い型。数字は「どうふるまうか」だけで、ゲームの数字は変えない。
 - ゲームと同じスクリプト（`scripts/core/`・`dungeon_sim.gd`）を使い、乱数も種と月で決まるので、同じ版なら何度回しても同じ結果になる。
 - 報告：破産・詰み（3か月だれも来ない）の割合、24か月目の魔貨と純資産、店の数、赤字の月、倒す割合、店の評価★、称号とチャレンジの目標、魔王に届いた月、もうけの内訳（帳簿の勘定ごと）、だれも来なかった店の理由、「バランス型」の月ごとの平均。
 - 遊び方の動き（建てる場所・魔物の数・宝・魂の売り方）を変えたら、それも報告の頭に書く。
@@ -95,7 +96,7 @@ xvfb-run -a godot --path . --resolution 1280x720 --script res://tests/ui_shot.gd
 4. `game_core.gd` と `game_screen.gd` は大きい。小さく切り出すときは `ui_shot.gd`・`tester_test.gd` で回帰を確かめる。HTML 版とくらべるテストは一本化で消えたので、シミュレーションや経営の計算を変えるときは、変える前と後で同じ種の結果をくらべるなどして、意図しない変化がないかを確かめる。
 5. 世界統一、本格的なCXO組織、8能力値と固有スキルの詳細な社員生成は企画全体として未完成。実装済みと断言しない。
 6. 階数（地下2階など）はいずれ作るかもしれない（ユーザー談）。いまは大きさ `d.size` だけで、階数のフィールドはない。作るときは1階ぶんの方眼紙 `d.rooms` を階ごとに持つ形などを考え、保存形式のversionを上げる。
-7. ボスの交代制（新アイデアの5）はユーザーの判断で見おくり（1ターン＝1か月なので、非番のあいだ何をするか・休むと何がよいかを練ってから作る）。
+7. ボスの交代制は 2026-12-18 にいしださんの改善指示（1-1）で入れた（`docs/spec-dungeon.md` の「ボスの交代」）。
 
 ## 決まりのくわしい元の文
 

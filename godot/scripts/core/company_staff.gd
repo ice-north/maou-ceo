@@ -490,6 +490,40 @@ static func subBossPower(s: Dictionary, d: Dictionary) -> float:
 static func bossPower(p) -> float:
 	return maxf(1, p.level + (statOf(p, "str") - 5) * 0.2 + (0.5 if likesJob(p, "boss") else 0.0)) if p != null else 0.0
 
+# ボスの交代：ボスがけがで休むあいだ、店は閉めず、代わりの魔族がボスを務める（労務への配慮。休むのも仕事）。
+# 代わり：非番の魔族（店の役職も部の担当もない元気な社員と、まだ公開していない店のボス）の いちばん強い人 → その店のサブボス → だれもいなければ臨時の代役（弱い）。
+# 店の順に決めるので、1人が2つの店をかけもちしない。保存しない（毎回 社員の状態から出す）。
+# 答え：{"person": 社員かnull, "name", "power", "sub": サブボスが上がったか}。ボスが元気・いないときは null
+const STAND_IN_POWER := 1.0
+static func standIn(s: Dictionary, d: Dictionary):
+	var taken := {}
+	for e in s.dungeons:
+		var boss = person(s, e.get("bossId"))
+		if boss == null or not truthy(boss.get("injury")) or not truthy(e.get("opened")):
+			continue
+		var best = null
+		for p in s.people:
+			if taken.has(p.id) or truthy(p.get("injury")) or not _off_duty(s, p.id):
+				continue
+			if best == null or bossPower(p) > bossPower(best):
+				best = p
+		var cover := {"person": null, "name": "臨時の代役", "power": STAND_IN_POWER, "sub": false}
+		var sub = person(s, e.get("subBossId"))
+		if best != null:
+			cover = {"person": best, "name": best.name, "power": bossPower(best), "sub": false}
+		elif sub != null and not truthy(sub.get("injury")) and not taken.has(sub.id):
+			cover = {"person": sub, "name": sub.name, "power": bossPower(sub), "sub": true}
+		if cover.person != null:
+			taken[cover.person.id] = true
+		if e.id == d.id:
+			return cover
+	return null
+
+# 非番：どの役職にもついていないか、まだ公開していない店のボス
+static func _off_duty(s: Dictionary, id) -> bool:
+	var a = assignment(s, id)
+	return a == null or (a.role == "boss" and a.dungeon != null and not truthy(a.dungeon.get("opened")))
+
 static func managerUpkeep(s: Dictionary, d: Dictionary) -> float:
 	var p = person(s, d.get("managerId"))
 	return clamp_(0.7 - 0.02 * (statOf(p, "wis") - 5), 0.55, 0.8) if p != null else 1.0
@@ -514,15 +548,75 @@ static func followers(s: Dictionary) -> float:
 				n += g[k]
 	return n
 
-static func rankFor(power, count) -> int:
+# 称号の条件（改善指示1-3）：魔力と配下のほかに、上の称号は 店の評判（公開中の店の★の平均）・会社のもうけ（累計）・
+# 倒れる割合のちょうどよさ（会社の累計。倒しすぎも、まったく倒さないのもだめ）がいる。倒す数だけでは上がらない
+const RANK_TERMS := {2: {"rating": 3.2}, 3: {"rating": 3.4, "profit": 150}, 4: {"rating": 3.5, "profit": 300, "kill": [0.03, 0.3]}, 5: {"rating": 3.8, "profit": 500, "kill": [0.03, 0.3]}}
+
+static func companyRating(s: Dictionary) -> float:
+	var open: Array = s.dungeons.filter(func(d): return truthy(d.get("opened")))
+	if open.is_empty():
+		return 0.0
+	var sum := 0.0
+	for d in open:
+		sum += float(d.rating)
+	return js_round(sum / open.size() * 10) / 10.0
+
+static func companyKillShare(s: Dictionary) -> float:
+	var st = s.get("stats")
+	return float(st.souls) / float(st.visitors) if st is Dictionary and or0(st.get("visitors")) > 0 else 0.0
+
+# 称号 i の条件ひとつずつ：{label, ok, now, need}（画面の「あと何が足りないか」にも使う）
+static func rankNeeds(s: Dictionary, i: int) -> Array:
+	var r: Dictionary = ranks[i]
+	var power := _lord_power(s)
+	var count := followers(s)
+	var out: Array = [{"id": "power", "label": "魔力", "ok": power >= r.power, "now": js_str(power), "need": js_str(r.power)},
+		{"id": "followers", "label": "配下", "ok": count >= r.followers, "now": js_str(count), "need": js_str(r.followers)}]
+	var t: Dictionary = RANK_TERMS.get(i, {})
+	if t.has("rating"):
+		var rt := companyRating(s)
+		out.append({"id": "rating", "label": "店の評判", "ok": rt >= t.rating, "now": "★%.1f" % rt, "need": "★%.1f" % t.rating})
+	if t.has("profit"):
+		var p := float(or0(s.get("cumulativeProfit")))
+		out.append({"id": "profit", "label": "会社のもうけ", "ok": p >= t.profit, "now": js_str(p), "need": js_str(t.profit)})
+	if t.has("kill"):
+		var k := companyKillShare(s)
+		out.append({"id": "kill", "label": "倒れる割合", "ok": k >= t.kill[0] and k <= t.kill[1], "now": "%d%%" % int(js_round(k * 100)), "need": "%d〜%d%%" % [int(js_round(t.kill[0] * 100)), int(js_round(t.kill[1] * 100))]})
+	return out
+
+static func rankFor(s: Dictionary) -> int:
 	var r := 0
 	for i in ranks.size():
-		if power >= ranks[i].power and count >= ranks[i].followers:
+		if rankNeeds(s, i).all(func(n): return n.ok):
 			r = i
 	return r
 
+# 称号ひとつ上がるごとに、名が知れて客が少しふえる（改善指示1-3：取り込んで育つと、店にも効く）
+const RANK_VISIT := 0.05
+static func rankVisitFactor(s: Dictionary) -> float:
+	var l = s.get("lord")
+	return 1 + RANK_VISIT * (or0(l.get("rank")) if l is Dictionary else 0.0)
+
+# 魂を取り込むと何が近づくか（両替所で見せる）：次に雇える種族・ボスのLvの上限・次の称号
+static func growthPreview(s: Dictionary) -> Array:
+	var power := _lord_power(s)
+	var out: Array = []
+	var race = null
+	for c in candidates:
+		if c.power > power and (race == null or c.power < race.power):
+			race = c
+	if race != null:
+		out.append("魔力%sで「%s」を雇える" % [js_str(race.power), race.race])
+	var cap = nextLevelCap(power)
+	if cap != null:
+		out.append("魔力%sでボスのLvの上限が%sに" % [js_str(cap.power), js_str(cap.level)])
+	var n := int(s.lord.rank) + 1
+	if n < ranks.size() and ranks[n].power > power:
+		out.append("魔力%sで称号「%s」に近づく" % [js_str(ranks[n].power), ranks[n].name])
+	return out
+
 static func updateRank(s: Dictionary) -> int:
-	s.lord.rank = maxi(int(s.lord.rank), rankFor(s.lord.power, followers(s)))
+	s.lord.rank = maxi(int(s.lord.rank), rankFor(s))
 	return s.lord.rank
 
 static func derive(s: Dictionary) -> void:

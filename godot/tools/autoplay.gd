@@ -27,9 +27,11 @@ const Sim = preload("res://scripts/dungeon_sim.gd")
 #   keeper    … 宝箱補充係を任命する
 #   copy      … まねっこダンジョンを買って子会社にする
 #   idle      … 最初のダンジョンを公開したら、あとは月を進めて精算するだけ
+#   aim       … 倒れる人の割合（予想）をこの はばに入れるよう、毎月 魔物の数を合わせる（null なら fill のまま）
+#   deep      … おてほんの入口近くの宝箱をなくし、宝は奥の箱だけにする（奥へ引き込む）
 # ---------------------------------------------------------------------------
 const BASE := {"fill": 0.5, "fixed": 0, "strong": false, "treasure": ["coins", 3], "absorb": 0.35, "stores": 4, "kinds": ["cave"], "mines": 1,
-	"reserve": 25, "rumor": false, "trap": 1, "keeper": false, "copy": false, "idle": false, "prHire": false}
+	"reserve": 25, "rumor": false, "trap": 1, "keeper": false, "copy": false, "idle": false, "prHire": false, "aim": null, "deep": false}
 const STRATEGIES := [
 	{"id": "バランス型", "note": "ほどほどに魔物と宝を置き、魂は売って少し取り込む。ふえたら2つ目・3つ目を建てる。噂も流す", "rumor": true, "copy": true},
 	{"id": "倒しまくる型", "note": "定員いっぱいまで いちばん強い魔物を置き、ワナは毎回うごく", "fill": 1.0, "strong": true, "reserve": 10, "rumor": true},
@@ -39,6 +41,7 @@ const STRATEGIES := [
 	{"id": "宣伝重視型", "note": "宣伝部に担当を置き、毎月どの店にも噂を流し、街の調査もする", "rumor": true, "prHire": true, "reserve": 15},
 	{"id": "魂を売る型", "note": "魂は全部売る。取り込まない", "absorb": 0.0, "rumor": true},
 	{"id": "魂を取り込む型", "note": "魂はほとんど売らず、取り込んで魔力（称号）を上げる", "absorb": 0.9, "rumor": true},
+	{"id": "奥引き込み型", "note": "宝箱は奥だけにして奥へ引き込み、倒れる人が1割前後（予想6〜16%）になるよう毎月 魔物の数を合わせる", "aim": [0.06, 0.16], "deep": true, "rumor": true, "copy": true},
 	{"id": "放置に近い型", "note": "最初のダンジョンを開けたら、あとは月を進めて精算するだけ", "idle": true},
 ]
 const RANK_NAMES := ["はぐれ魔族", "ダンジョンの主", "魔物の親分", "魔将", "魔王候補", "魔王"]
@@ -94,7 +97,8 @@ func _init() -> void:
 			var r := play(seed, st, base)
 			results.append(r)
 			if verbose:
-				print("%s 種%d：%dか月 魔貨%d 店%d 称号%d %s%s" % [st.id, seed, r.months.size(), int(r.final.get("maka", 0)), int(r.final.get("stores", 0)), int(r.final.get("rank", 0)), "".join([12, 18, 24].map(func(m): return "-" if not r.milestones.has(m) else ("○" if r.milestones[m].won else "×"))), " 破産%d" % r.bankrupt if r.bankrupt else ""])
+				print("%s 種%d：%dか月 魔貨%d 魔力%d 店%d 称号%d%s %s%s 次の称号に足りない：%s" % [st.id, seed, r.months.size(), int(r.final.get("maka", 0)), int(r.final.get("power", 0)), int(r.final.get("stores", 0)), int(r.final.get("rank", 0)), "（魔王%dか月目）" % r.maou if r.maou else "", "".join([12, 18, 24].map(func(m): return "-" if not r.milestones.has(m) else ("○" if r.milestones[m].won else "×"))), " 破産%d" % r.bankrupt if r.bankrupt else "",
+					" ".join(Core.rankNeeds(G.state, mini(5, int(G.state.lord.rank) + 1)).filter(func(n): return not n.ok).map(func(n): return "%s%s/%s" % [n.label, n.now, n.need]))])
 		print("種%d おわり（%d秒）" % [seed, (Time.get_ticks_msec() - t0) / 1000])
 	var path := String(args.get("json", "user://autoplay.bin"))
 	var f := FileAccess.open(path, FileAccess.WRITE)
@@ -107,6 +111,7 @@ func _init() -> void:
 # ---------------------------------------------------------------------------
 var st := {}
 var layout_step := {}
+var aim_target := {}
 
 func S() -> Dictionary:
 	return G.state
@@ -114,6 +119,7 @@ func S() -> Dictionary:
 func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 	st = strategy
 	layout_step = {}
+	aim_target = {}
 	G.state = base.duplicate(true)
 	G.saveReady = false
 	G.state.introSeen = true
@@ -174,8 +180,13 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 		var profit := -Core.deptWage(s)
 		var zero := 0
 		var reasons: Array = []
+		var raids := 0
+		var covered := 0
 		for i in rep.size():
 			var r: Dictionary = rep[i]
+			raids += int(r.get("raidLoss", 0))
+			if String(r.get("reason", "")).contains("代わりにボスを務めた"):
+				covered += 1
 			visitors += int(r.visitors)
 			souls += int(r.souls)
 			profit += float(r.profit)
@@ -186,12 +197,14 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 		if args.has("trace"):
 			print("%dか月目 魔貨%d 来た%d 魂%d %s" % [m, int(s.maka), visitors, souls, " | ".join(rep.map(func(r): return String(r.get("reason", "")).left(160)))])
 		months.append({"m": m, "maka": float(s.maka), "debt": float(s.debt), "visitors": visitors, "souls": souls, "profit": profit, "stores": opened.size(),
-			"rank": int(s.lord.rank), "power": float(s.lord.power), "zero": zero, "reasons": reasons, "worth": float(Core.balanceSheet(s, G.price_fn()).get("equity", 0)), "ratings": ratings,
+			"rank": int(s.lord.rank), "power": float(s.lord.power), "zero": zero, "reasons": reasons, "raids": raids, "covered": covered, "worth": float(Core.balanceSheet(s, G.price_fn()).get("equity", 0)), "ratings": ratings,
 			"sales": Core.monthSales(s)})
 		if Core.truthy(s.map.open) and not frontier:
 			frontier = m
 		if s.lord.rank >= 5 and not maou:
 			maou = m
+			if verbose:
+				print("  魔王になった月 %d：配下%d 魔力%d ★%.2f もうけ%d" % [m, int(Core.followers(s)), int(Core._lord_power(s)), Core.companyRating(s), int(s.cumulativeProfit)])
 		if opened.size() and visitors == 0:
 			zero_streak += 1
 		else:
@@ -319,6 +332,18 @@ func restock(d: Dictionary) -> void:
 	var s := S()
 	var cap := G.dungeonCapacity(d)
 	var target := mini(cap, int(st.fixed)) if st.fixed else maxi(4, int(G.js_round(cap * float(st.fill))))
+	if st.aim != null:
+		# 予想の倒れる割合を見て、目標の数を2匹ずつ上げ下げする
+		var t: int = int(aim_target.get(d.id, maxi(4, int(G.js_round(cap * 0.4)))))
+		if int(G.totalGarrison(d)) > 0 and Core.chestGoods(d) > 0:
+			var rate: float = float(G.forecastBattle(d).rate)
+			if rate < float(st.aim[0]):
+				t += 2
+			elif rate > float(st.aim[1]):
+				t -= 2
+		t = clampi(t, 2, cap)
+		aim_target[d.id] = t
+		target = t
 	var need := target - int(G.totalGarrison(d))
 	if need <= 0:
 		return
@@ -364,6 +389,48 @@ func relayout(d: Dictionary) -> void:
 	var which := "loop" if s.material >= Core.TEMPLATE_COST + 10 else "simple"
 	if Core.truthy(G.coreOp("templateRooms", [d.id, which]).get("ok")):
 		layout_step[d.id] = key
+		deepen(d)
+
+# 魂変換器が置けるようになったら、ボスのそばの床に1つ置く（倒れる人はボスの近くが多い）。st.noConverter なら置かない
+func place_converter(d: Dictionary) -> void:
+	var s := S()
+	if st.get("noConverter", false) or d.kind == "ruin" or not Core.partUnlocked(s, "converter") or d.rooms.has("converter") or s.material < 12:
+		return
+	var boss: int = d.rooms.find("boss")
+	if boss < 0:
+		return
+	var best := -1
+	var best_d := 1 << 30
+	var bx := boss % Core.GRID_W
+	var by := boss / Core.GRID_W
+	for i in d.rooms.size():
+		if d.rooms[i] != "path":
+			continue
+		var dd: int = absi(i % Core.GRID_W - bx) + absi(i / Core.GRID_W - by)
+		var open_n := 0
+		for o in [-1, 1, -Core.GRID_W, Core.GRID_W]:
+			var n: int = i + o
+			if n >= 0 and n < d.rooms.size() and d.rooms[n] != "" and d.rooms[n] != "tunnel":
+				open_n += 1
+		dd += 0 if open_n <= 1 else 4  # 行き止まり（冒険者が通らない所）を先に
+		if dd >= 2 and dd < best_d:
+			best_d = dd
+			best = i
+	if best >= 0:
+		var before: Dictionary = Core.roomStats(d)
+		var old: String = d.rooms[best]
+		G.coreOp("placeRoom", [d.id, best, "converter"])
+		if before.ok and not Core.roomStats(d).ok:
+			G.coreOp("placeRoom", [d.id, best, old])
+
+# 奥引き込み型：入口近くの宝箱（おてほんの左の部屋）を、かざり（なければ床）にかえる
+func deepen(d: Dictionary) -> void:
+	if not st.deep:
+		return
+	var cell := Core._at(4, 11)
+	if d.rooms[cell] == "treasure":
+		var part := "decor" if Core.partUnlocked(S(), "decor") and S().material >= 10 else "path"
+		G.coreOp("placeRoom", [d.id, cell, part])
 
 # ボスがいないダンジョンに、待機中の社員か、雇える中でいちばんよい魔族を任命する
 func hire_one(max_cost: float):
@@ -404,6 +471,7 @@ func prepare_and_open(d: Dictionary) -> bool:
 	if d.kind != "ruin" and not Core.roomStats(d).ok:
 		var which := "loop" if s.material >= Core.TEMPLATE_COST and s.turn > 1 else "simple"
 		G.coreOp("templateRooms", [d.id, which])
+		deepen(d)
 	if not hire_boss(d):
 		return false
 	restock(d)
@@ -435,6 +503,7 @@ func month_start(m: int) -> void:
 	var s := S()
 	for d in s.dungeons:
 		relayout(d)
+		place_converter(d)
 		if not d.opened:
 			prepare_and_open(d)
 			continue
@@ -544,8 +613,8 @@ func report(all: Array, seeds: int) -> String:
 	md.append("")
 	md.append("## まとめ")
 	md.append("")
-	md.append("| 遊び方 | 破産 | 詰み（3か月だれも来ない） | 24か月目の魔貨 中央（最小〜最大） | 24か月目の純資産 中央（最小〜最大） | 店の数 中央 | 赤字の月 | 倒す割合 | 店の評価★ 中央（最小〜最大） | 1か月の最高もうけ | ボスのけがでお休み |")
-	md.append("|---|---|---|---|---|---|---|---|---|---|---|")
+	md.append("| 遊び方 | 破産 | 詰み（3か月だれも来ない） | 24か月目の魔貨 中央（最小〜最大） | 24か月目の純資産 中央（最小〜最大） | 店の数 中央 | 赤字の月 | 倒す割合 | 店の評価★ 中央（最小〜最大） | 1か月の最高もうけ | ボスのけがでお休み | ボスが休んで代わりが入った | 討伐隊が来た |")
+	md.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
 	for s0 in STRATEGIES:
 		if not by.has(s0.id):
 			continue
@@ -564,21 +633,25 @@ func report(all: Array, seeds: int) -> String:
 			ratings.append_array(r.ratings)
 		var store_months := 0
 		var injured := 0
+		var covered := 0
+		var raids := 0
 		var best_profit := -1e9
 		for m in ms:
 			store_months += int(m.stores)
 			best_profit = maxf(best_profit, float(m.profit))
+			raids += int(m.get("raids", 0))
+			covered += int(m.get("covered", 0))
 			for reason in m.reasons:
-				if String(reason).contains("ボスがけが"):
+				if String(reason).contains("ボスがけがを治していて"):
 					injured += 1
 		var rating_text := "-" if ratings.is_empty() else "%.1f（%.1f〜%.1f）" % [med(ratings), ratings.min(), ratings.max()]
-		md.append("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |" % [s0.id, pct(rs.filter(func(r): return r.bankrupt).size(), n), pct(rs.filter(func(r): return r.stuck).size(), n),
+		md.append("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |" % [s0.id, pct(rs.filter(func(r): return r.bankrupt).size(), n), pct(rs.filter(func(r): return r.stuck).size(), n),
 			rng(rs.map(func(r): return r.final.get("maka", 0.0))), rng(rs.map(func(r): return r.final.get("worth", 0.0))), num(med(rs.map(func(r): return float(r.final.get("stores", 0))))),
 			pct(ms.filter(func(m): return m.profit < 0).size(), ms.size()), pct(sou, vis),
-			rating_text, num(best_profit), pct(injured, store_months)])
+			rating_text, num(best_profit), pct(injured, store_months), pct(covered, store_months), pct(raids, store_months)])
 	md.append("")
 	md.append("- 破産：あと払いが40魔貨に達して「経営破綻」で終わったゲームの割合。詰み：店を開けているのに、3か月つづけて どの店にもだれも来なかったゲームの割合。")
-	md.append("- 倒す割合：来た冒険者のうち、倒れて魂になった人の割合（冒険者の死亡率）。評価★：24か月目に公開しているすべての店の評価（直近50人の口コミの平均）。ボスのけがでお休み：公開中の店×月のうち、ボスのけがで休んだ割合。")
+	md.append("- 倒す割合：来た冒険者のうち、倒れて魂になった人の割合（冒険者の死亡率）。評価★：24か月目に公開しているすべての店の評価（直近50人の口コミの平均）。ボスのけがでお休み：公開中の店×月のうち、ボスのけがで店を閉めた割合。ボスが休んで代わりが入った：ボスはけがで休み、ほかの魔族が代わりに店を開けた割合。討伐隊が来た：討伐隊がせめてきた割合（どれも公開中の店×月のうち）。")
 	md.append("")
 	# 称号
 	md.append("## 称号とチャレンジの目標")

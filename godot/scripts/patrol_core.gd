@@ -6,6 +6,7 @@ const Core = preload("res://scripts/core/company_core.gd")
 
 # 1マス歩く・戦う・見る時間（×1の速さで秒）。ゆっくり目で、どこを通ってだれと戦うかを目で追えるように
 const MOVE := 0.22
+const FLEE_SPEED := 0.6  # ピンチで逃げる人の歩く時間（ふつうの何倍か）
 const FIGHT := 1.8
 const LOOK := 0.08
 const GAP := 1.4
@@ -223,12 +224,19 @@ static func plan(input: Dictionary) -> Dictionary:
 			t += stay
 		var deathVisit: int = visits.size() - 1 if w.outcome == "defeated" else -1
 		if w.outcome != "defeated":
+			# ピンチで逃げる人は、あわてて速く走る（改善指示3：汗をかき、ふらふら。絵は patrol_view）
+			var flee: bool = w.outcome == "pinch"
+			var mv: float = MOVE * (FLEE_SPEED if flee else 1.0)
+			var lk: float = LOOK * (FLEE_SPEED if flee else 1.0)
 			for cell in w.back:
-				t += MOVE
+				t += mv
 				var lv: Dictionary = visits[visits.size() - 1]
-				visits.append({"cell": int(cell), "room": room.call(cell), "arrive": t, "leave": t + LOOK, "event": "look", "hpBefore": lv.hpAfter, "hpAfter": lv.hpAfter, "stress": lv.stress})
-				t += LOOK
-		adventurers.append({"id": "a%d" % i, "type": w.type, "job": w.get("job", "normal"), "level": w.level, "fate": "defeated" if w.outcome == "defeated" else "escaped", "reason": w.outcome, "loot": w.loot, "visits": visits, "deathVisit": deathVisit, "end": t})
+				var bv := {"cell": int(cell), "room": room.call(cell), "arrive": t, "leave": t + lk, "event": "look", "hpBefore": lv.hpAfter, "hpAfter": lv.hpAfter, "stress": lv.stress}
+				if flee:
+					bv.flee = true
+				visits.append(bv)
+				t += lk
+		adventurers.append({"id": "a%d" % i, "type": w.type, "job": w.get("job", "normal"), "level": w.level, "fate": "defeated" if w.outcome == "defeated" else "escaped", "reason": w.outcome, "trait": w.get("trait", "usual"), "loot": w.loot, "visits": visits, "deathVisit": deathVisit, "end": t})
 	# 魔物との戦い：その部屋の魔物を相手にする。月にやられた魔物の割合ぶん、冒険者が勝った戦いで魔物がたおれる
 	var encounters: Array = []
 	for a in adventurers:

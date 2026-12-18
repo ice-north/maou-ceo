@@ -326,6 +326,13 @@ func _init() -> void:
 	check(not G.state.books.pl.get("other", 0), "掘ったあとも合わない分は出ない")
 	check(G.state.books.buildings.get(d.id, 0) == built, "元にもどすと建物のねうちももどる")
 	check(not G.state.books.pl.get("other", 0), "中を作っても、合わない分は出ない")
+	# いちばん効く次の一手を1つ大きく出し、点数の棒は「点数のうちわけを見る」で開く
+	ed._refresh()
+	check(ed.info.text.contains("次の一手："), "中を作る画面に「次の一手」が出る")
+	check(not ed.info.text.contains("細い道と広い所"), "点数の棒は、はじめはとじている")
+	ed._issue_clicked("points")
+	check(ed.show_points and ed.info.text.contains("点数のうちわけをとじる"), "「点数のうちわけを見る」で棒が開く")
+	ed._issue_clicked("points")
 	# ためしに営業のあいだは「斜めで見る」が出て、押すと斜めの巡回の画面で同じ人たちを見られる。とじると課題が出る
 	check(not ed.iso_btn.visible, "ためす前は「斜めで見る」は出ない")
 	ed._trial()  # この店はまだ魔物がいないのでボタンは押せないが、ためしの流れは同じ
@@ -399,6 +406,24 @@ func _init() -> void:
 	else:
 		check(false, "できごとが出る月まで進められなかった")
 
+	# 月の結果：まず 現金・利益・魂の在庫 の3つ。くわしい内訳は「くわしい内訳を見る」で開く
+	if G.state.settlement == null and not Core.truthy(G.state.outcome):
+		game._on_month()
+	if G.state.settlement != null:
+		G.state.marketOpen = false
+		G.state.reportOpen = true
+		game.report_detail = false
+		game.refresh(false)
+		await process_frame
+		check(find_any(game, "現金（手元のお金）") and find_any(game, "今月の利益") and find_any(game, "魂の在庫"), "月の結果は、現金・利益・魂の在庫を先に出す")
+		check(not find_any(game, "会社全体の魔貨の増減"), "くわしい内訳は、はじめはとじている")
+		var db := find_button(game, "くわしい内訳を見る")
+		check(db != null, "「くわしい内訳を見る」がある")
+		if db != null:
+			db.pressed.emit()
+			await process_frame
+			check(find_any(game, "会社全体の魔貨の増減"), "押すと、お金の出入りのくわしい内訳が出る")
+		game.report_detail = false
 	# 宝箱補充係：社員名簿で店の役職に任命すると、店の詳細に出る。月の営業で持ち帰られた宝をつめなおし、帳簿は合う
 	if G.state.settlement != null:
 		G.finishSettlement()
@@ -448,6 +473,20 @@ func _init() -> void:
 			G.state.selected = {"type": "dungeon", "id": kshop.id}
 			game.refresh(false)
 			check(find_text(game.detail, "宝箱補充係：%s" % hired.name), "店の詳細に宝箱補充係が出る")
+			# 落とし物の扱い（売る・宝箱にもどす・街に返す）をボタンでえらぶ
+			for pol in [["宝箱にもどす", "chest"], ["街に返す", "return"], ["売る", "sell"]]:
+				var pb := find_button(game.detail, pol[0])
+				check(pb != null, "店の詳細に落とし物の「%s」ボタンがある" % pol[0])
+				if pb != null:
+					pb.pressed.emit()
+					await process_frame
+					check(kshop.dropPolicy == pol[1], "「%s」を押すと落とし物の扱いが変わる" % pol[0])
+			var pc0: int = int(kshop.chest.potion)
+			var use_c := Core.useDrops({"dropPolicy": "chest", "chest": kshop.chest}, 15.0)
+			check(int(kshop.chest.potion) == pc0 + 2 and use_c.goods == 15.0 and use_c.cash == 0.0, "宝箱にもどすと、落とし物15魔貨ぶんが回復薬2つ・銀貨1枚になる")
+			var dr := {"dropPolicy": "return", "awareness": 10.0, "threat": 20.0}
+			var use_r := Core.useDrops(dr, 20.0)
+			check(use_r.cash == 0.0 and dr.awareness > 10.0 and dr.threat < 20.0, "街に返すと現金は入らず、認知度が上がり警戒が下がる")
 			G.state.selected = null
 			# 持ち帰られた宝を素材でつめなおす（帳簿は「宝箱への詰めかえ」と同じで、純資産は変わらない）
 			var mat0: float = G.state.material
