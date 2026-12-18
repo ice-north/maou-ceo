@@ -21,7 +21,6 @@ func _init() -> void:
 	G.state = G.initialState(11)
 	G.prepareCompany()
 	check(G.validCompany(G.state), "新しいゲームは正しい状態")
-
 	# inspect：なし・こわれた・古い・正しい
 	check(Storage.inspect(null, v) == "empty", "なし")
 	check(Storage.inspect(PackedByteArray([1, 2, 3, 4, 5, 6, 7, 8]), v) == "broken", "でたらめなバイト列はこわれている")
@@ -128,6 +127,15 @@ func _init() -> void:
 	G.prepareCompany()
 	check(d.scores == [] and d.rating == Core.REVIEW_START, "新しいダンジョンは口コミなし・はじめの評価")
 	check(G.validCompany(G.state), "口コミなしの店は正しい")
+	# 落とし物の扱い（version 35）：新しい店は「売る」。知らない値・ないときはこわれたセーブ
+	check(d.dropPolicy == "sell", "新しい店の落とし物は「売る」")
+	d.dropPolicy = "toss"
+	check(not G.validCompany(G.state), "落とし物の扱いが知らない値ならだめ")
+	d.erase("dropPolicy")
+	check(not G.validCompany(G.state), "落とし物の扱いがないとだめ")
+	d.dropPolicy = "return"
+	check(G.validCompany(G.state), "街に返す は正しい")
+	d.dropPolicy = "sell"
 	Core.addReviews(d, [5.0, 4.2, 1.0])
 	check(G.validCompany(G.state) and d.rating == 3.4, "口コミの平均が評価（%s）" % d.rating)
 	d.rating = 4.0

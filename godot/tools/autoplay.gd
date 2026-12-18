@@ -391,6 +391,38 @@ func relayout(d: Dictionary) -> void:
 		layout_step[d.id] = key
 		deepen(d)
 
+# 魂変換器が置けるようになったら、ボスのそばの床に1つ置く（倒れる人はボスの近くが多い）。st.noConverter なら置かない
+func place_converter(d: Dictionary) -> void:
+	var s := S()
+	if st.get("noConverter", false) or d.kind == "ruin" or not Core.partUnlocked(s, "converter") or d.rooms.has("converter") or s.material < 12:
+		return
+	var boss: int = d.rooms.find("boss")
+	if boss < 0:
+		return
+	var best := -1
+	var best_d := 1 << 30
+	var bx := boss % Core.GRID_W
+	var by := boss / Core.GRID_W
+	for i in d.rooms.size():
+		if d.rooms[i] != "path":
+			continue
+		var dd: int = absi(i % Core.GRID_W - bx) + absi(i / Core.GRID_W - by)
+		var open_n := 0
+		for o in [-1, 1, -Core.GRID_W, Core.GRID_W]:
+			var n: int = i + o
+			if n >= 0 and n < d.rooms.size() and d.rooms[n] != "" and d.rooms[n] != "tunnel":
+				open_n += 1
+		dd += 0 if open_n <= 1 else 4  # 行き止まり（冒険者が通らない所）を先に
+		if dd >= 2 and dd < best_d:
+			best_d = dd
+			best = i
+	if best >= 0:
+		var before: Dictionary = Core.roomStats(d)
+		var old: String = d.rooms[best]
+		G.coreOp("placeRoom", [d.id, best, "converter"])
+		if before.ok and not Core.roomStats(d).ok:
+			G.coreOp("placeRoom", [d.id, best, old])
+
 # 奥引き込み型：入口近くの宝箱（おてほんの左の部屋）を、かざり（なければ床）にかえる
 func deepen(d: Dictionary) -> void:
 	if not st.deep:
@@ -471,6 +503,7 @@ func month_start(m: int) -> void:
 	var s := S()
 	for d in s.dungeons:
 		relayout(d)
+		place_converter(d)
 		if not d.opened:
 			prepare_and_open(d)
 			continue

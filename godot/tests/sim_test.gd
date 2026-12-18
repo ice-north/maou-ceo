@@ -661,5 +661,30 @@ func dull_checks() -> void:
 	check(int(near.earlyFled) > 0, "入口の近くの強い魔物からは、逃げ出す人が出る（%d人）" % int(near.earlyFled))
 	var fled: Array = near.adventurers.filter(func(a): return a.earlyFled)
 	check(fled.size() == int(near.earlyFled) and fled.all(func(a): return a.outcome == "pinch"), "逃げ出した人は、そのままピンチで帰る（僧侶のいのりでも奥へ進まない）")
+	# 魂の運搬（改善指示3）：変換器がなければ入口から外へ。ボスのそばに変換器を置くと運ぶ歩数がへる
+	var g3 := Core.simpleRooms()
+	var run3 := func(rooms: Array) -> Dictionary:
+		var dd3 := {"kind": "tower", "size": 1, "rooms": rooms, "entranceWide": true}
+		var ch3 := {"coins": 40}
+		return Sim.run({"rooms": rooms, "cols": 20, "rows": 20, "comfort": Core.roomComfort(dd3), "visitors": 120, "level": 2, "monsterPower": 60, "bossPower": 30, "chest": ch3, "items": Core.chestItemsFor(ch3), "forge": {}, "seed": "carry", "dark": false, "mix": null})
+	var no_conv: Dictionary = run3.call(g3)
+	check(no_conv.carry.outside and int(no_conv.counts.defeated) > 0, "魂変換器がないと、入口から外まで運ぶ（倒れた%d人）" % int(no_conv.counts.defeated))
+	check(int(no_conv.carry.carried) + int(no_conv.carry.rescued) == int(no_conv.counts.defeated), "運んだ人＋助けられた人＝倒れた人")
+	var g4: Array = g3.duplicate()
+	var boss_i: int = g4.find("boss")
+	var spot := -1
+	for o in [1, -1, Core.GRID_W, -Core.GRID_W]:
+		if boss_i + o >= 0 and boss_i + o < g4.size() and g4[boss_i + o] == "path":
+			spot = boss_i + o
+			break
+	check(spot >= 0, "ボスのとなりに床がある")
+	if spot >= 0:
+		g4[spot] = "converter"
+		var conv: Dictionary = run3.call(g4)
+		var per := func(r: Dictionary) -> float: return float(r.carry.steps) / maxi(1, int(r.counts.defeated))
+		check(not conv.carry.outside and per.call(conv) < per.call(no_conv), "ボスのそばの変換器で運ぶ歩数がへる（%.1f → %.1f）" % [per.call(no_conv), per.call(conv)])
+	check(Core.soulDown("gold") == "silver" and Core.soulDown("normal") == "normal", "魂の質は1段ずつ下がり、普通より下はない")
+	var seen_rv := Core.monthReviews({"satisfied": 4, "pinch": 0, "bored": 0, "stressed": 0, "defeated": 0}, 0, 0.0, "d1", 1, 0, 2)
+	check(seen_rv.count(Core.REVIEW_SEEN) == 2 and seen_rv.size() == 4, "運ばれる仲間を見た人の口コミは★2（人数はかわらない）")
 	var rv := Core.monthReviews({"satisfied": 0, "pinch": 3, "bored": 0, "stressed": 0, "defeated": 0}, 0, 0.0, "d1", 1, 2)
 	check(rv.count(Core.REVIEW_EARLY) == 2, "いきなり襲われて逃げた人の口コミは★2")

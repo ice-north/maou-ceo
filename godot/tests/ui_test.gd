@@ -473,6 +473,20 @@ func _init() -> void:
 			G.state.selected = {"type": "dungeon", "id": kshop.id}
 			game.refresh(false)
 			check(find_text(game.detail, "宝箱補充係：%s" % hired.name), "店の詳細に宝箱補充係が出る")
+			# 落とし物の扱い（売る・宝箱にもどす・街に返す）をボタンでえらぶ
+			for pol in [["宝箱にもどす", "chest"], ["街に返す", "return"], ["売る", "sell"]]:
+				var pb := find_button(game.detail, pol[0])
+				check(pb != null, "店の詳細に落とし物の「%s」ボタンがある" % pol[0])
+				if pb != null:
+					pb.pressed.emit()
+					await process_frame
+					check(kshop.dropPolicy == pol[1], "「%s」を押すと落とし物の扱いが変わる" % pol[0])
+			var pc0: int = int(kshop.chest.potion)
+			var use_c := Core.useDrops({"dropPolicy": "chest", "chest": kshop.chest}, 15.0)
+			check(int(kshop.chest.potion) == pc0 + 2 and use_c.goods == 15.0 and use_c.cash == 0.0, "宝箱にもどすと、落とし物15魔貨ぶんが回復薬2つ・銀貨1枚になる")
+			var dr := {"dropPolicy": "return", "awareness": 10.0, "threat": 20.0}
+			var use_r := Core.useDrops(dr, 20.0)
+			check(use_r.cash == 0.0 and dr.awareness > 10.0 and dr.threat < 20.0, "街に返すと現金は入らず、認知度が上がり警戒が下がる")
 			G.state.selected = null
 			# 持ち帰られた宝を素材でつめなおす（帳簿は「宝箱への詰めかえ」と同じで、純資産は変わらない）
 			var mat0: float = G.state.material

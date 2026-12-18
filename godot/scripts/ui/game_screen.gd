@@ -939,6 +939,13 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 		b.toggle_mode = true
 		b.button_pressed = d.retreat == opt[0]
 	_text(box, "[color=#b9aacd]早めに逃げると魔物とボスの被害が減りますが、残った宝の半分と建物のじょうぶさ１を失います。最後まで戦うと宝と建物を守れますが、魔物の被害が増え、ボスのけがが長引きます（けがの間は代わりの魔族が店を開けます）。[/color]", 13)
+	_text(box, "逃げた冒険者の落とし物", 14)
+	var drow := _row(box)
+	for pid in ["sell", "chest", "return"]:
+		var db := _btn(drow, Core.DROP_POLICIES[pid].name, func(): d.dropPolicy = pid; refresh(), 150)
+		db.toggle_mode = true
+		db.button_pressed = d.dropPolicy == pid
+	_text(box, "[color=#b9aacd]%s[/color]" % Core.DROP_POLICIES[d.dropPolicy].hint, 13)
 	var grow := _row(box)
 	_btn(grow, "修復 素材20", func(): G.repairDungeon(d); refresh(), 120).disabled = locked
 	_btn(grow, "店舗一覧で移転・拡張・解体", func(): open_view("admin", "facilities"), 250)

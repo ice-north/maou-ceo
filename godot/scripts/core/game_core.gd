@@ -677,7 +677,7 @@ static func initialState(seed: int) -> Dictionary:
 static func newDungeon(fields: Dictionary) -> Dictionary:
 	var d := {
 		"garrison": {}, "bossId": null, "subBossId": null, "managerId": null, "keeperId": null,
-		"chest": Core.emptyChest(), "retreat": "safe", "integrity": 3, "operatingMonths": 0,
+		"chest": Core.emptyChest(), "retreat": "safe", "dropPolicy": "sell", "integrity": 3, "operatingMonths": 0,
 		"rating": Core.REVIEW_START, "scores": [], "threat": 0, "awareness": 45, "kind": "cave", "ruinId": null, "rooms": Core.emptyRooms(), "rocks": [], "entranceWide": false, "trapRate": Core.emptyTrapRate(), "opened": false, "lastWalk": [],
 		"reviews": [], "story": {"visitors": 0, "souls": 0, "escaped": 0, "loot": 0, "months": 0},
 		"last": {"visitors": 0, "souls": 0, "avgLevel": 0, "revenue": 0, "cost": 0, "profit": 0, "margin": 0, "raidLoss": 0, "bossReached": 0, "bossDown": 0, "upkeep": 0, "taken": Core.emptyChest()},
@@ -1008,6 +1008,8 @@ static func nextMove(d: Dictionary) -> Dictionary:
 		return {"title": "せまい・くらい道で疲れています。道を2マス幅に広げよう" if not Core.partUnlocked(state, "torch") else "せまい・くらい道で疲れています。道を広げるか、たいまつを置こう", "why": "ストレスで帰る人がへると、奥まで来てくれます。", "part": "torch"}
 	if f.mood.cause == "bored" and f.mood.score < 70:
 		return {"title": "道のとちゅうに見どころを足そう", "why": "変化のない道が長いと、ものたりなくて帰ります。%s で引き込もう。" % ("部屋・かざり・小さな宝" if Core.partUnlocked(state, "decor") else "部屋・宝箱"), "part": "decor" if Core.partUnlocked(state, "decor") else "treasure"}
+	if float(f.rate) > 0 and Core.partUnlocked(state, "converter") and not d.rooms.has("converter"):
+		return {"title": "魂変換器を置こう（倒れる場所の近くに）", "why": "ないと、倒れた冒険者を入口から外まで運ぶので、魂の質が落ち、運ぶところを見られて口コミも下がります。", "part": "converter"}
 	if kind == "dull":
 		return {"title": "だれも倒れません。奥に魔物を足そう", "why": "安全すぎる店は「つまらない」と思われます。行きは楽しく、帰りに本気で襲うのがコツ。", "part": "lair"}
 	var r := Core.roomRating(d)
@@ -1852,16 +1854,30 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	state.maka -= paid
 	state.debt += upkeep - paid
 	var revenue := 0.0
-	for i in killed:
+	# 倒れた人は担架で魂変換器へ（改善指示3）。仲間に助けられた人は魂にならず、遠いと魂の質が1段下がる
+	var carry: Dictionary = sim.get("carry", {})
+	var rescued := int(carry.get("rescued", 0))
+	var decayed := int(carry.get("decayed", 0))
+	var souls_got := maxi(0, killed - rescued)
+	for i in souls_got:
 		var id := Core.rollSoul(level, random)
+		if i < decayed:
+			id = Core.soulDown(id)
 		for lot in state.soulLots:
 			if lot.id == id:
 				lot.count += 1
 				revenue += Core.soulType(lot.id).base
 	revenue = js_round(revenue)
-	var drops := js_round(Core.escapeDrops(sim.counts, level) * Core.deptEffect(state, "finance").drops) if open else 0.0
+	var dropped := js_round(Core.escapeDrops(sim.counts, level) * Core.deptEffect(state, "finance").drops) if open else 0.0
+	# 落とし物の扱い（改善指示3）：売る＝現金／宝箱にもどす＝次の冒険者のえさ／街に返す＝認知度が上がり警戒が下がる
+	var drop_use := Core.useDrops(d, dropped)
+	var drops: float = drop_use.cash
 	if drops:
 		receiveCash(drops)
+	if drop_use.goods:
+		reason.append("落とし物を宝箱にもどした（%s）" % drop_use.text)
+	elif drop_use.returned:
+		reason.append("落とし物を街に返した（認知度＋%s・警戒−%s）" % [js_str(drop_use.aware), js_str(drop_use.calm)])
 	var mood := Sim.mood(sim.counts)
 	var satisfied: int = mood.score if visitors else 0
 	# いい宝を持ち帰った人が自慢して、評判と認知度が上がる
@@ -1871,7 +1887,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var rating_before: float = d.rating
 	var scary := 0
 	if visitors:
-		var month_reviews := Core.monthReviews(sim.counts, treasure_taken, guard, str(d.id), int(state.turn), int(sim.get("earlyFled", 0)))
+		var month_reviews := Core.monthReviews(sim.counts, treasure_taken, guard, str(d.id), int(state.turn), int(sim.get("earlyFled", 0)), int(carry.get("seen", 0)))
 		scary = month_reviews.size() - int(sim.counts.satisfied + sim.counts.pinch + sim.counts.bored + sim.counts.stressed)
 		Core.addReviews(d, month_reviews)
 	Core.updateAwareness(d, visitors, escaped, satisfied)
@@ -1885,6 +1901,13 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 			"scary": reason.append("倒れる人が多く「こわい店」として、口コミが広まりにくい")
 		if int(sim.get("earlyFled", 0)) > 0:
 			reason.append("入口の近くで いきなり襲われた%d人が逃げ出した（魂はとれず、口コミが悪い。強い魔物は奥に置こう）" % int(sim.earlyFled))
+		if killed > 0:
+			var carry_txt := "担架で%sへ%d人（平均%d歩）" % ["外" if carry.get("outside", true) else "魂変換器", killed, int(js_round(float(carry.get("steps", 0)) / killed))]
+			if int(carry.get("seen", 0)):
+				carry_txt += "・見られた%d回（%d人は仲間が連れ帰った）" % [int(carry.seen), rescued]
+			if decayed:
+				carry_txt += "・質が下がった魂%d個" % decayed
+			reason.append(carry_txt)
 		if int(sim.counts.pinch) > 0 and drops > 0:
 			reason.append("ピンチで逃げた%d人が、あわてて装備やお金を落としていった" % int(sim.counts.pinch))
 	if not rooms.ok:
@@ -1940,7 +1963,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		"margin": js_round((income - cost) / income * 100) if income else 0.0, "upkeep": upkeep, "monsterCost": consumed_cost, "treasureCost": treasure_cost, "monsterLoss": garrison - totalGarrison(d),
 		"treasureLoss": loot, "treasureTaken": treasure_taken, "taken": taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "fame": fame, "raidLoss": 1 if raid else 0, "bossReached": sim.bossReached, "bossDown": 1 if boss_down else 0, "satisfaction": satisfied}
 	d.last.merge(outcomeCounts(sim.counts))
-	d.last.merge({"awareness": d.awareness, "refilled": refilled, "chestRefill": refill.count, "rareValue": refill.rareValue, "reason": " / ".join(reason) if reason.size() else "冒険者と魔物の強さがちょうどいい"})
+	d.last.merge({"awareness": d.awareness, "refilled": refilled, "chestRefill": refill.count, "rareValue": refill.rareValue + drop_use.goods, "reason": _cap_text(" / ".join(reason)) if reason.size() else "冒険者と魔物の強さがちょうどいい"})
 	d.lastWalk = Sim.sample(sim)
 	var report := {"name": d.name}
 	report.merge(d.last)
@@ -2285,6 +2308,10 @@ static func _vcounts(v) -> bool:
 	return true
 
 # d.last・月の報告の数の欄：reason（と name）は文字、taken は宝の中身、ほかは数
+# 月の結果の文は500字まで（セーブの検証と同じ）。こえたら後ろを「…」にする
+static func _cap_text(t: String) -> String:
+	return t if t.length() <= 500 else t.substr(0, 499) + "…"
+
 static func _vreport(r: Dictionary, texts: Array) -> bool:
 	for k in r:
 		var v = r[k]
@@ -2359,7 +2386,7 @@ static func validCompany(s) -> bool:
 		var rv = d.get("scores")
 		if not (rv is Array) or rv.size() > Core.REVIEW_MAX or not rv.all(func(v): return _vnum(v, 1, 5)) or absf(float(d.rating) - Core.reviewAverage(rv)) > 0.001:
 			return false
-		return _vint(d.get("integrity"), 0, 3) and ["safe", "hold"].has(d.get("retreat")) and _vint(d.get("operatingMonths")) and Sim.valid_walk(d.get("lastWalk"))
+		return _vint(d.get("integrity"), 0, 3) and ["safe", "hold"].has(d.get("retreat")) and Core.DROP_POLICIES.has(d.get("dropPolicy")) and _vint(d.get("operatingMonths")) and Sim.valid_walk(d.get("lastWalk"))
 	if not _vlist(s.get("dungeons"), dungeon_ok):
 		return false
 	if not _vlist(s.get("mines"), func(m): return facility.call(m) and _vint(m.get("yield")) and _vint(m.get("total"))):

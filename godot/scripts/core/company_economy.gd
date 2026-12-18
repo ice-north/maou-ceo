@@ -8,6 +8,44 @@ static func soulType(id):
 			return t
 	return null
 
+# 落とし物の扱い（改善指示3、店ごと d.dropPolicy）
+const DROP_POLICIES := {"sell": {"name": "売る", "hint": "そのまま現金にする"}, "chest": {"name": "宝箱にもどす", "hint": "回復薬や銀貨にして宝箱へ。次の冒険者のえさになる（現金は入らない）"}, "return": {"name": "街に返す", "hint": "持ち主に返す。現金は入らないが、認知度が上がり、人間の警戒が下がる"}}
+const DROP_RETURN_AWARE := 0.25  # 返した落とし物1魔貨ぶんにつき認知度（上限 DROP_RETURN_AWARE_MAX）
+const DROP_RETURN_AWARE_MAX := 8.0
+const DROP_RETURN_CALM := 0.15   # 1魔貨ぶんにつき警戒が下がる（上限 DROP_RETURN_CALM_MAX）
+const DROP_RETURN_CALM_MAX := 6.0
+
+static func useDrops(d: Dictionary, value: float) -> Dictionary:
+	var out := {"cash": 0.0, "goods": 0.0, "returned": 0.0, "aware": 0.0, "calm": 0.0, "text": ""}
+	var policy: String = d.get("dropPolicy", "sell")
+	if value <= 0:
+		return out
+	if policy == "chest":
+		var left := value
+		var potions := int(floor(left / float(chestItems.potion.cost)))
+		left -= potions * float(chestItems.potion.cost)
+		var coins := int(floor(left / float(chestItems.coins.cost)))
+		left -= coins * float(chestItems.coins.cost)
+		d.chest.potion = int(d.chest.get("potion", 0)) + potions
+		d.chest.coins = int(d.chest.get("coins", 0)) + coins
+		out.goods = value - left
+		out.cash = left
+		out.text = "回復薬%d個・銀貨%d枚" % [potions, coins]
+	elif policy == "return":
+		out.returned = value
+		out.aware = minf(DROP_RETURN_AWARE_MAX, js_round(value * DROP_RETURN_AWARE))
+		out.calm = minf(DROP_RETURN_CALM_MAX, js_round(value * DROP_RETURN_CALM))
+		d.awareness = minf(100, float(or0(d.get("awareness"))) + out.aware)
+		d.threat = maxf(0, float(or0(d.get("threat"))) - out.calm)
+	else:
+		out.cash = value
+	return out
+
+# 魂の質を1段下げる（普通はそのまま）
+static func soulDown(id: String) -> String:
+	var i := _soul_index(id)
+	return soulTypes[i - 1].id if i > 0 else id
+
 static func _soul_index(id) -> int:
 	for i in soulTypes.size():
 		if soulTypes[i].id == id:
@@ -626,7 +664,8 @@ static func reviewAverage(list: Array) -> float:
 # その月の口コミ（ならびは店と月で決まるまぜかた。50人をこえる月も、帰り方の割合がかたよらない）
 # early：入口の近くで いきなり襲われて逃げた人の数（ピンチのうち。★REVIEW_EARLY）
 const REVIEW_EARLY := 2.0
-static func monthReviews(counts: Dictionary, treasure: int, guard: float, key: String, month: int, early := 0) -> Array:
+const REVIEW_SEEN := 2.0  # 仲間が運ばれていくのを見た
+static func monthReviews(counts: Dictionary, treasure: int, guard: float, key: String, month: int, early := 0, seen := 0) -> Array:
 	var out: Array = []
 	var bumped := 0
 	var startled := 0
@@ -642,6 +681,14 @@ static func monthReviews(counts: Dictionary, treasure: int, guard: float, key: S
 				bumped += 1
 				v = minf(5.0, v + REVIEW_TREASURE)
 			out.append(v)
+	# 仲間が担架で運ばれていくのを見た人の口コミ（改善指示3）：★の高い人から REVIEW_SEEN まで下がる
+	var lowered := 0
+	for i in range(out.size() - 1, -1, -1):
+		if lowered >= seen:
+			break
+		if out[i] > REVIEW_SEEN:
+			out[i] = REVIEW_SEEN
+			lowered += 1
 	var defeated := int(counts.get("defeated", 0))
 	var visitors := defeated + out.size()
 	if visitors > 0:

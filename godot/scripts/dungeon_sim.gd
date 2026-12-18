@@ -106,7 +106,19 @@ const JOB_WEIGHTS := {
 
 const OUTCOMES := ["satisfied", "pinch", "stressed", "bored", "defeated"]
 const LABELS := {"satisfied": "満足して帰った", "pinch": "ピンチで逃げ帰った", "stressed": "ストレスで帰った", "bored": "ものたりなくて帰った", "defeated": "倒れた（魂になった）"}
-const NO_FIGHT := ["boss", "treasure", "trap", "pit", "key", "door", "bench", "decor", "sign", "stairs"]
+const NO_FIGHT := ["boss", "treasure", "trap", "pit", "key", "door", "bench", "decor", "sign", "stairs", "converter"]
+# 魂の運搬（改善指示3）：倒れた冒険者は、魔物が担架で魂変換器まで運ぶ（変換器がなければ入口から外へ）。
+#   CARRY_FREE 歩をこえた1歩ごとに、魂の質が1段下がる見こみ +CARRY_DECAY（上限 CARRY_DECAY_MAX）
+#   冒険者の歩く床を通る1歩ごとに、ほかの冒険者に見つかる見こみ +CARRY_SEEN（上限 CARRY_SEEN_MAX。魔物の抜け道は見つからない）
+#   見つかると、そのうち CARRY_RESCUE の割合で仲間が助けて連れ帰る（魂にならない）。変換器を見た冒険者はストレス +CONVERTER_STRESS
+const CARRY_FREE := 6
+const CARRY_OUTSIDE := 8
+const CARRY_DECAY := 0.02
+const CARRY_DECAY_MAX := 0.5
+const CARRY_SEEN := 0.008
+const CARRY_SEEN_MAX := 0.3
+const CARRY_RESCUE := 0.3
+const CONVERTER_STRESS := 3.0
 
 # JS の Math.round と同じ丸め（0.5 は上へ）
 static func js_round(x: float) -> float:
@@ -161,6 +173,7 @@ class Grid:
 	# ボスの部屋：ボスのマスと、そのとなり（入口はのぞく）。ボスに挑まない人は入らない。
 	# 挑む人は入るとボスが立ちはだかる（ボスの横をすり抜けて、うしろの宝箱だけ取れないように）
 	var boss_zone := {}
+	var has_converter := false
 
 	func _init(input: Dictionary) -> void:
 		g = input.rooms
@@ -176,6 +189,7 @@ class Grid:
 			nb.append(_around(i, open_cell) if open_cell[i] else PackedInt32Array())
 			mnb.append(_around(i, monster_open) if monster_open[i] else PackedInt32Array())
 		entrance = g.find("entrance")
+		has_converter = g.has("converter")
 		var from_entrance := dist_from(entrance)
 		var reach: Array = []
 		for i in CELLS:
@@ -286,6 +300,36 @@ class Grid:
 			k += 1
 		return d
 
+	# 担架の運び先（魂変換器。なければ入口）までの歩数と、そのうち冒険者の床を通る歩数（全マス分）
+	func carry_map() -> Dictionary:
+		var targets: Array = []
+		for i in CELLS:
+			if g[i] == "converter" and monster_open[i]:
+				targets.append(i)
+		var outside := targets.is_empty()
+		if outside and entrance >= 0:
+			targets.append(entrance)
+		var steps := PackedInt32Array()
+		steps.resize(CELLS)
+		steps.fill(-1)
+		var seen := PackedInt32Array()
+		seen.resize(CELLS)
+		seen.fill(0)
+		var q: Array = []
+		for t in targets:
+			steps[t] = 0
+			q.append(t)
+		var k := 0
+		while k < q.size():
+			var c: int = q[k]
+			for m in mnb[c]:
+				if steps[m] < 0:
+					steps[m] = steps[c] + 1
+					seen[m] = seen[c] + (0 if g[m] == "tunnel" else 1)
+					q.append(m)
+			k += 1
+		return {"steps": steps, "seen": seen, "outside": outside, "converters": targets.size() if not outside else 0}
+
 	func dist_from(from: int) -> PackedInt32Array:
 		var dist := PackedInt32Array()
 		dist.resize(CELLS)
@@ -360,7 +404,8 @@ class Walker:
 	var steps: Array = []
 	var visited := {}
 	var early_fled := false
-	var fled_now := false  # いまの戦いで入口から逃げ出した（勝ったことにしない）
+	var fled_now := false
+	var saw_converter := false  # いまの戦いで入口から逃げ出した（勝ったことにしない）
 	var found := {}
 	var has_key := false
 	var brave := false
@@ -606,6 +651,10 @@ class Walker:
 			var part: String = map.g[cell]
 			look()
 			step("walk")
+			# 魂変換器を見てしまうと、こわくなる（1人1回）
+			if not saw_converter and map.has_converter and (part == "converter" or Array(map.nb[cell]).any(func(n): return map.g[n] == "converter")):
+				saw_converter = true
+				stress += CONVERTER_STRESS
 			# ボスの部屋に入ると、ボスが立ちはだかる（となりのボスのマスへ）
 			if boss_alive and brave and not shared.bossDown and cell != map.boss and map.boss_zone.has(cell) and not visited.has(map.boss):
 				cell = map.boss
@@ -831,7 +880,7 @@ class Walker:
 			shared.chest[carried] += 1
 			shared.chestLeft += 1
 			carried = ""
-		return {"id": "a%d" % id, "type": type, "job": job_id, "level": level, "hpMax": hp_max, "stressLimit": stress_limit, "goal": goal, "steps": steps, "outcome": outcome, "loot": carried, "back": back, "earlyFled": early_fled}
+		return {"id": "a%d" % id, "type": type, "job": job_id, "level": level, "hpMax": hp_max, "stressLimit": stress_limit, "goal": goal, "steps": steps, "outcome": outcome, "loot": carried, "back": back, "earlyFled": early_fled, "at": cell}
 
 	func _pick_type() -> String:
 		var x := r()
@@ -872,6 +921,27 @@ static func run(input: Dictionary) -> Dictionary:
 		counts[k] = 0
 	for a in adventurers:
 		counts[a.outcome] += 1
+	# 倒れた人を担架で運ぶ（歩くのが終わってから。乱数の順はここまで同じ）
+	var cm := map.carry_map()
+	var carry := {"carried": 0, "decayed": 0, "seen": 0, "rescued": 0, "steps": 0, "outside": cm.outside, "converters": cm.converters}
+	for a in adventurers:
+		if a.outcome != "defeated":
+			continue
+		var at: int = a.at
+		var n: int = cm.steps[at] if at >= 0 and cm.steps[at] >= 0 else 30
+		var vis: int = cm.seen[at] if at >= 0 and cm.steps[at] >= 0 else 30
+		if cm.outside:
+			n += CARRY_OUTSIDE
+		carry.steps += n
+		if rng.next() < minf(CARRY_SEEN_MAX, CARRY_SEEN * vis):
+			carry.seen += 1
+			if rng.next() < CARRY_RESCUE:
+				carry.rescued += 1
+				a.rescued = true
+				continue
+		carry.carried += 1
+		if rng.next() < minf(CARRY_DECAY_MAX, CARRY_DECAY * maxi(0, n - CARRY_FREE)):
+			carry.decayed += 1
 	var taken := {}
 	for k in chest:
 		taken[k] = 0
@@ -898,7 +968,7 @@ static func run(input: Dictionary) -> Dictionary:
 			by_job[j][k] = 0
 	for a in adventurers:
 		by_job[a.job][a.outcome] += 1
-	return {"adventurers": adventurers, "counts": counts, "byType": by_type, "byJob": by_job, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "earlyFled": shared.earlyFled, "links": map.links, "lairs": map.lairs, "guards": map.guards}
+	return {"adventurers": adventurers, "counts": counts, "byType": by_type, "byJob": by_job, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "earlyFled": shared.earlyFled, "carry": carry, "links": map.links, "lairs": map.lairs, "guards": map.guards}
 
 # 満足度（0〜100）：生きて帰った人の気分の平均から、倒しすぎをひく
 const MOOD := {"satisfied": 100, "pinch": 80, "bored": 40, "stressed": 0}
