@@ -5,7 +5,8 @@ extends SceneTree
 # screens.tsv：1行＝「操作をしてから1枚撮る」。上から順に、ひとつながりのプレイで流す（前の行の続きから）。
 #   列：ファイル名（空なら撮らずに操作だけ）・操作（空白で区切った下の言葉）・待つコマ・切り抜き（x,y,w,h。空なら全体）・倍率
 #   座標はすべて 1280×720 の舞台の上の値。倍率は舞台の1ピクセルを何ピクセルにするか（1920×1080で撮るので 1.5 まで細かい）。
-# marks.tsv：ファイル名・番号・x・y・w・h（舞台の座標）。撮るときに赤い枠と番号を描いてから写す。
+# marks.tsv：ファイル名・番号・x・y・w・h（舞台の座標）。撮るときに赤い枠と番号を描いてから写す。「-」なら使わない。
+# PV（宣伝の動画）の録画は、これを広げた pv_shot.gd が使う（godot/tools/pv.sh）。
 # --sheet N：撮る場面をさがすためのモード。N コマごとに小さく撮って、16枚ずつ一覧（sheet_01.png …）にする。
 #   左上の「#番号 さいごの操作」で、どの操作のあとかが分かる。
 # セーブは MemoryStorage に書くので、本物のセーブはさわらない。
@@ -168,7 +169,8 @@ func run_token(tok: String) -> void:
 		"iso":  # ためしに営業を斜めで見る
 			game().overlay._open_iso()
 		"iso_close":
-			game().overlay.iso_view.closed.emit()
+			if game().overlay.iso_view != null:
+				game().overlay.iso_view.closed.emit()
 		"lens":  # 色分け（comfort・flow）
 			game().overlay._toggle_lens(arg)
 		"close":  # 中を作る・巡回観察をとじる
@@ -356,7 +358,7 @@ func _init() -> void:
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	if args.size() >= 5 and args[3] == "--sheet":
 		sheet_every = maxi(1, int(args[4]))
-	for m in read_tsv(args[1]):
+	for m in (read_tsv(args[1]) if args[1] != "-" else []):  # 「-」なら赤い枠は描かない（PV の録画で使う）
 		var name := col(m, 0)
 		if not marks.has(name):
 			marks[name] = []

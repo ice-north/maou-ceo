@@ -1,0 +1,30 @@
+# PV（宣伝の動画）の表。godot/tools/pv.sh が上から順に、ひとつながりのプレイで流す（前の行の続きから）。
+# 列はタブ区切り。操作の言葉は godot/tools/doc_shot.gd の run_token と、pv_shot.gd の run_token にある。座標は 1280×720 の舞台の値。
+# clip:<名前> から clip_end までが1つの場面。場面と場面は pv.sh がフェードでつなぐ。字幕の文は caption:、文字だけの札は card:。
+ファイル名	操作	待つコマ	切り抜き	倍率
+	clip:01_title sec:5 clip_end	1		
+	title_leave sec:2.5 newgame:20261218 wait:4	1		
+	clip:02_prologue talk_line:0 sec:3.6 talk_line:1 sec:4.6 talk_line:3 sec:3.4 talk_line:5 sec:3.6 talk_line:16 sec:3.8 talk_line:18 sec:4.2 talk_line:21 sec:4.4 clip_end	1		
+	clip:03_card card:はぐれ魔族と秘書がはじめる、／ダンジョン経営。 sec:3.6 clip_end card_off	1		
+	talks wait:4 talks seen:build	1		
+	clip:04_map caption:自動でできる世界地図に、ダンジョンを建てよう cam: sec:1.2 pan:300,160,760,428:5 sec:5.4 caption: sec:0.4 clip_end	1		
+	cam: guide talks arm wait:10	1		
+	clip:05_build caption:街の近くに、わたしたちの第一号店 sec:1.5 build sec:1.2 talk_line:2 sec:3 caption: talks sec:1.2 clip_end	1		
+	rooms wait:10	1		
+	clip:06_dig cam:250,40,680,680 caption:まっ暗な方眼紙を掘って、通路と部屋をつくる pan:262,240,440,248:1 sec:1 dig:8 sec:1.2 undo undo pan:225,170,800,450:1 sample:loop stock sec:1.2 caption:魔物の巣・宝箱・ボスを置いて、ダンジョンのできあがり sec:3.5 caption: sec:0.3 clip_end	1		
+	clip:07_trial cam:225,170,800,450 caption:冒険者は、どこを通り、どこで戦い、どこで帰る？ trial sec:7 caption:冒険者の動きを見ながら、作りなおす sec:5 caption: sec:0.3 clip_end	1		
+	clip:08_iso cam:225,170,800,450 pan:40,40,1200,675:0.8 sec:0.8 iso caption:ななめから見ると、こんな感じ sec:4 caption: sec:5 clip_end iso_close	1		
+	trial_stop	4		
+	clip:09_issue cam: pan:225,170,800,450:0.6 issue:0 caption:こまっている所には、札が立つ sec:3.6 lens:flow caption:人の流れや　いごこちを色で見る sec:2.8 lens:flow lens:comfort sec:2.8 lens:comfort caption: sec:0.3 clip_end	1		
+	cam: close select talks talks	8		
+	clip:10_open caption:準備ができたら、いざ公開！ sec:2 open_shop talks sec:2 caption: sec:0.3 clip_end	1		
+	clip:11_month caption:1か月すすめると、冒険者がやって来る sec:1.2 month cam:60,20,700,394 sec:4 caption: sec:0.3 clip_end cam:	1		
+	talks wait:4 talks settle talks refill event_pick talks	8		
+	clip:12_map caption:倒しすぎず、帰しすぎず。合言葉は「活かさず殺さず」 sec:4.5 caption: sec:0.3 clip_end	1		
+	patrol wait:10 patrol_mode wait:4	1		
+	clip:13_patrol caption:来月の予想を、巡回観察でたしかめる sec:4.5 caption: sec:5 clip_end close	1		
+	view:admin:list talks	8		
+	clip:14_staff caption:魔族の社員をやとって、育てる sec:1.5 tab:people pan:300,200,900,506:1.2 sec:3.5 caption: sec:0.3 clip_end	1		
+	cam: view_close view:books	8		
+	clip:15_books caption:決算書で、会社のお金を見る sec:4 caption: sec:0.3 clip_end view_close	1		
+	clip:16_end card:魔王CEOの／ダンジョンカンパニー sec:2 caption:ただいま開発中 sec:3.5 clip_end	1		
