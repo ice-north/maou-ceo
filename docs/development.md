@@ -11,7 +11,8 @@ CLAUDE.md と README.md から移した、開発する人（AI）向けの文書
 | ファイル | 担当 |
 | --- | --- |
 | `godot/project.godot` | Godot のプロジェクト（1280×720 の舞台を1920×1080 に拡大） |
-| `godot/scripts/core/company_core.gd` | 経営のロジック（社員・魂・研究・部署・資格・決算など、画面なし） |
+| `godot/scripts/core/company_core.gd` | 経営のロジック（画面なし）のいちばん上の段：新しい会社・帳簿（決算）・セーブの検証。ほかのファイルは `Core = preload("…/company_core.gd")` だけを使い、`Core.関数名` で下の段の関数も呼べる |
+| `godot/scripts/core/company_base.gd` → `company_rooms.gd` → `company_staff.gd` → `company_economy.gd` → `company_growth.gd` | `company_core.gd` の下の段（`extends` でつながる。2026-12-18 に分けた）。base＝表の名前と小さな道具、rooms＝大きさ・パーツ・方眼紙・形の評価、staff＝社員・部署・資格・配下と称号の計算、economy＝魂・相場・流行り・ネームド・口コミ・宝・製作、growth＝広げる・ライバル・満足度・噂・チャレンジ・M&A。下の段から上の段の関数は呼べないので、新しい関数は それを使う段か、それより上の段に置く |
 | `godot/scripts/core/core_data.gd` | 会社の表（大きさ・作り方・パーツ・資格・部署など） |
 | `godot/scripts/core/game_core.gd` | 地図・魔物・月の流れ・セーブの検証とセーブ枠 |
 | `godot/scripts/core/company_storage.gd` | セーブ（version 34、バックアップ） |

@@ -1,0 +1,370 @@
+extends "res://scripts/core/company_economy.gd"
+# 経営の判断（5段目）：ダンジョンを広げる・動かす・こわす・称号・ライバル・今月のお題・満足度・認知度・噂・チャレンジと成績・M&A。
+
+# ----- ダンジョンを広げる・動かす・こわす -----
+static func expand(s: Dictionary, id, size, limit) -> Dictionary:
+	var d = find_dungeon(s, id)
+	var cost = expansionQuote(d, size, limit) if d != null else null
+	if locked(s) or d == null or cost == null or s.material < cost:
+		return {"ok": false, "message": "研究の上限と必要な素材を確認してください。"}
+	s.material -= cost
+	d.investedMaterials += cost
+	var old_size = d.size
+	d.size = size
+	if dungeonKinds[d.kind].get("rocks", false):
+		var all: Array = d.rocks.duplicate()
+		all.append_array(makeRocks(d, old_size))
+		all.sort_custom(func(a, b): return a < b)
+		d.rocks = all
+	var info := size_info(size)
+	return {"ok": true, "message": "%sを%s（%s×%sマス）に広げました。中の形・社員・魔物・宝はそのままです。" % [d.name, info.name, js_str(info.cells), js_str(info.cells)]}
+
+static func _finite(v) -> bool:
+	return typeof(v) in [TYPE_INT, TYPE_FLOAT] and is_finite(v)
+
+static func relocate(s: Dictionary, id, location: Dictionary) -> Dictionary:
+	var d = find_dungeon(s, id)
+	if d != null and d.kind == "ruin":
+		return {"ok": false, "message": "廃墟は動かせません。"}
+	if locked(s) or d == null or not truthy(location.get("reachable")) or truthy(location.get("blocked")) or not _finite(location.get("x")) or not _finite(location.get("y")) or location.x < 0 or location.x > 2400 or location.y < 0 or location.y > 1400 or not ["plains", "forest", "mountain", "swamp", "coast"].has(location.get("terrain")):
+		return {"ok": false, "message": "街から道がつながる、他の施設から離れた陸地をえらぼう。"}
+	var cost = relocationQuote(d, location.terrain)
+	if s.material < cost:
+		return {"ok": false, "message": "移転には素材%sが必要です。" % js_str(cost)}
+	s.material -= cost
+	d.x = location.x
+	d.y = location.y
+	d.terrain = location.terrain
+	d.investedMaterials += cost
+	d.threat = 0
+	var g: Dictionary = d.get("garrison", {})
+	var total := 0.0
+	for k in g:
+		total += g[k]
+	var overflow := maxf(0, total - capacity(d))
+	for key in g:
+		var returned := minf(g[key], overflow)
+		g[key] -= returned
+		s.monsters[key] = or0(s.monsters.get(key)) + returned
+		overflow -= returned
+	return {"ok": true, "message": "%sを移転しました。社員・宝を引き継ぎ、入りきらない魔物は手持ちへ戻りました。" % d.name}
+
+static func demolitionQuote(d: Dictionary) -> float:
+	return floor(or0(d.get("investedMaterials")) / 2) + (chestCost(d.chest) if truthy(d.get("chest")) else 0.0)
+
+static func demolish(s: Dictionary, id, type) -> Dictionary:
+	var list: Array = s.mines if type == "mine" else s.dungeons
+	var index := -1
+	for i in list.size():
+		if list[i].id == id:
+			index = i
+			break
+	if locked(s) or index < 0:
+		return {"ok": false, "message": "今は解体できません。"}
+	var d: Dictionary = list[index]
+	var refund := demolitionQuote(d)
+	if type != "mine":
+		var g: Dictionary = d.get("garrison", {})
+		for key in g:
+			s.monsters[key] = or0(s.monsters.get(key)) + g[key]
+	list.remove_at(index)
+	s.material += refund
+	return {"ok": true, "message": "%sを解体。素材%sを回収し、社員と魔物は戻りました。" % [d.name, js_str(refund)]}
+
+# ----- 称号・ライバル・今月のお題 -----
+const THEME_ORDER := ["usual", "treasure", "fighter", "explorer", "usual"]
+# テスターでえらんだお題（""＝ゲームと同じ。テスターの中だけ）
+static var testerTheme := ""
+
+static func monthTheme(s: Dictionary, turn = null) -> Dictionary:
+	if testerTheme != "":
+		var t := {"id": testerTheme}
+		t.merge(MONTH_THEMES[testerTheme])
+		return t
+	if turn == null:
+		turn = s.get("turn")
+	var id: String = "usual" if turn <= 2 else THEME_ORDER[hashText("theme|%s|%s" % [js_str(s.get("seed")), js_str(turn)]) % THEME_ORDER.size()]
+	var out := {"id": id}
+	out.merge(MONTH_THEMES[id])
+	return out
+
+static func _dist(ax, ay, bx, by) -> float:
+	var dx := float(ax) - float(bx)
+	var dy := float(ay) - float(by)
+	return JsMath.js_hypot(dx, dy)
+
+static func rival(s: Dictionary) -> Dictionary:
+	var turn = s.get("turn")
+	var t := maxf(0, (or0(turn) if truthy(turn) else 1.0) - 1)
+	var k := 3.4 + (hashText("rival|%s" % js_str(s.get("seed"))) % 1000) / 1000.0 * 0.5
+	var power := js_round(k * JsMath.js_pow_pos(t, 1.45))
+	var rank := 0
+	for i in ranks.size():
+		if power >= ranks[i].power:
+			rank = i
+	var m = s.get("map")
+	# ゾルガのねぐらは最初の土地の街のそばだけ（外の土地が開いても動かない）
+	var cities: Array = (m.get("cities", []) if m is Dictionary else []).filter(func(c): return not truthy(c.get("outer")))
+	var key := func(c): return hashText("%s|%s" % [js_str(s.get("seed")), js_str(c.id)])
+	cities.sort_custom(func(a, b): return key.call(a) < key.call(b))
+	cities = cities.slice(0, mini(4, 1 + rank))
+	return {"name": RIVAL.name, "power": power, "rank": rank, "rankName": ranks[rank].name, "mood": RIVAL.mood[rank], "lairs": cities.map(func(c): return {"id": c.id, "city": c.name, "x": c.x, "y": c.y})}
+
+static func rivalLair(s: Dictionary, d: Dictionary):
+	for l in rival(s).lairs:
+		if _dist(l.x, l.y, d.x, d.y) < RIVAL.range:
+			return l
+	return null
+
+static func rivalFactor(s: Dictionary, d: Dictionary) -> float:
+	var r := rival(s)
+	if rivalLair(s, d) == null:
+		return 1
+	var last = d.get("last")
+	if not (last is Dictionary) or not truthy(last.get("visitors")) or not _finite(last.get("satisfaction")):
+		return RIVAL.fresh
+	return RIVAL.win if last.satisfaction >= r.mood else RIVAL.lose
+
+static func rankPowerFactor(s: Dictionary) -> float:
+	var l = s.get("lord")
+	return 1 + 0.06 * (or0(l.get("rank")) if l is Dictionary else 0.0)
+
+static func absorbSouls(s: Dictionary, id, count) -> Dictionary:
+	var lot = _lot(s, id)
+	if truthy(s.get("outcome")) or lot == null or not is_int(count) or count < 1 or count > lot.count:
+		return {"ok": false, "message": "取り込む数をたしかめよう。"}
+	lot.count -= count
+	_sale_zero(s, id)
+	s.lord.power += soulPower[id] * count
+	var before = s.lord.rank
+	updateRank(s)
+	return {"ok": true, "power": soulPower[id] * count, "rankUp": s.lord.rank > before, "message": "%sの魂を%s個取り込み、魔力が%s上がった。" % [lot.quality, js_str(count), js_str(soulPower[id] * count)]}
+
+# ----- 満足度・認知度・噂 -----
+const curve := [[0, 30], [0.25, 70], [0.35, 100], [0.45, 100], [0.55, 70], [0.75, 25], [0.96, 0]]
+static func escapeDrop(escaped, level) -> float:
+	return maxf(0, floor(or0(escaped))) * (1 + floor(maxf(0, or0(level)) / 6))
+
+static func satisfactionCurve(r: float) -> float:
+	if r >= curve[curve.size() - 1][0]:
+		return 0
+	for i in range(1, curve.size()):
+		var a: float = curve[i - 1][0]
+		var va: float = curve[i - 1][1]
+		var b: float = curve[i][0]
+		var vb: float = curve[i][1]
+		if r <= b:
+			return va + (vb - va) * (r - a) / (b - a)
+	return 0
+
+static func _aw(d: Dictionary) -> float:
+	var a = d.get("awareness")
+	return float(a) if a != null else 70.0
+
+static func awarenessFactor(d: Dictionary) -> float:
+	return 0.55 + clamp_(_aw(d), 0, 100) / 100 * 0.65
+
+static func updateAwareness(d: Dictionary, visitors, escaped, sat) -> void:
+	var word: float = sat / 100.0 * minf(10, escaped) if truthy(escaped) else 0.0
+	d.awareness = js_round(clamp_(_aw(d) + word - (2 if truthy(visitors) else 4), 0, 100))
+
+static func spreadRumor(s: Dictionary, id, turn) -> Dictionary:
+	var d = find_dungeon(s, id)
+	if locked(s) or d == null:
+		return {"ok": false, "message": "今は噂を流せません。"}
+	if not s.talksSeen.has(DEPTS.pr.talk):
+		return {"ok": false, "message": "宣伝部ができると、噂を流せます。"}
+	if d.get("rumorMonth") == turn:
+		return {"ok": false, "message": "今月はもう噂を流しました。"}
+	if s.maka < rumor.cost:
+		return {"ok": false, "message": "噂を流すには%s魔貨が必要です。" % js_str(rumor.cost)}
+	if _aw(d) >= 100:
+		return {"ok": false, "message": "もう十分に知られています。"}
+	s.maka -= rumor.cost
+	d.awareness = minf(100, _aw(d) + js_round(rumor.gain * deptEffect(s, "pr").rumor))
+	d.rumorMonth = turn
+	return {"ok": true, "message": "%sの噂を街に流した。認知度が%sになった。" % [d.name, js_str(d.awareness)]}
+
+static func surveyTown(s: Dictionary, turn) -> Dictionary:
+	if locked(s):
+		return {"ok": false, "message": "今は調査できません。"}
+	if not s.talksSeen.has(DEPTS.pr.talk):
+		return {"ok": false, "message": "宣伝部ができると、街の人を調査できます。"}
+	if s.surveyMonth == turn:
+		return {"ok": false, "message": "今月はもう街の人を調査しました。"}
+	if s.maka < survey.cost:
+		return {"ok": false, "message": "調査には%s魔貨が必要です。" % js_str(survey.cost)}
+	s.maka -= survey.cost
+	s.surveyMonth = turn
+	for d in s.dungeons:
+		if truthy(d.get("opened")):
+			d.awareness = minf(100, d.awareness + survey.gain)
+	return {"ok": true, "message": "街の人に話を聞いた。ダンジョンの名前も少し広まった。"}
+
+static func roleSynergy(s: Dictionary) -> Array:
+	var open: Array = s.dungeons.filter(func(d): return truthy(d.get("opened")) and or0(d.get("integrity")) > 0)
+	var easy := false
+	for d in open:
+		var last = d.get("last")
+		if storeRole(d).id == "easy" and last is Dictionary and or0(last.get("visitors")) > 0 and (float(last.satisfaction) if last.get("satisfaction") != null else 0.0) >= 70:
+			easy = true
+	if not easy:
+		return []
+	return open.filter(func(d): return storeRole(d).id == "hunt").map(func(d): return d.id)
+
+# ----- チャレンジと成績 -----
+static func scenario(s: Dictionary) -> Dictionary:
+	return scenarios.get(s.get("scenarioId"), scenarios.starter)
+
+static func _stores(s: Dictionary) -> int:
+	return s.dungeons.filter(func(d): return or0(d.get("integrity")) > 0 and or0(d.get("operatingMonths")) > 0).size()
+
+static func goals(s: Dictionary) -> Dictionary:
+	var config := scenario(s)
+	var stores := _stores(s)
+	var profit: float = s.cumulativeProfit - or0(s.get("scenarioProfitStart"))
+	var l = s.get("lord")
+	var rank: bool = (or0(l.get("rank")) if l is Dictionary else 0.0) >= config.rank
+	return {"config": config, "stores": stores, "profit": profit, "rank": rank, "won": stores >= config.stores and profit >= config.profit and rank and s.debt == 0}
+
+static func continueScenario(s: Dictionary) -> Dictionary:
+	var nxt = "growth" if s.scenarioId == "starter" else "master" if s.scenarioId == "growth" else null
+	var outcome = s.get("outcome")
+	if nxt == null or not (outcome is String and outcome.contains("目標達成")) or truthy(s.get("settlement")):
+		return {"ok": false, "message": "目標を達成すると次のチャレンジへ進めます。"}
+	s.scenarioId = nxt
+	s.scenarioProfitStart = s.cumulativeProfit
+	s.outcome = ""
+	s.scoreOpen = false
+	return {"ok": true, "message": "%sへ！ 今の会社を引き継ぎます。" % scenarios[nxt].name}
+
+static func gradeBreakdown(s: Dictionary) -> Array:
+	var stats: Dictionary = s.stats
+	var config := scenario(s)
+	var profit := maxf(0, s.cumulativeProfit - or0(s.get("scenarioProfitStart")))
+	var full := maxf(300, config.profit * 1.5)
+	var stores := _stores(s)
+	var l = s.get("lord")
+	var rank := int(or0(l.get("rank")) if l is Dictionary else 0.0)
+	var kill_share: float = 1 - stats.escaped / stats.visitors if truthy(stats.visitors) else 0.0
+	var balance: float = js_round(20 * satisfactionCurve(kill_share) / 100) if truthy(stats.visitors) else 0.0
+	return [{"label": "もうけ", "points": clamp_(js_round(30 * profit / full), 0, 30), "max": 30, "detail": "今回のもうけ %s（%sで満点）" % [js_str(profit), js_str(full)]},
+		{"label": "営業した店舗", "points": clamp_(js_round(20.0 * stores / config.stores), 0, 20), "max": 20, "detail": "営業した店舗 %d / 目標%s" % [stores, js_str(config.stores)]},
+		{"label": "称号", "points": clamp_(js_round(20.0 * rank / maxf(1, config.rank)), 0, 20), "max": 20, "detail": "いまの称号「%s」／目標「%s」" % [ranks[rank].name, ranks[int(config.rank)].name]},
+		{"label": "活かさず殺さず", "points": balance, "max": 20, "detail": "%s人中%s人を倒し、%s人が生きて帰った（倒す割合25〜55%%で満点）" % [js_str(stats.visitors), js_str(stats.visitors - stats.escaped), js_str(stats.escaped)]},
+		{"label": "ボスの安全", "points": maxf(0, 10 - 2 * stats.injuries) if stats.visitors > 0 else 0.0, "max": 10, "detail": "ボスのけが %s回（1回ごとに−2点）" % js_str(stats.injuries)}]
+
+static func gradeRank(breakdown: Array) -> Dictionary:
+	var score := 0.0
+	var balance := 0.0
+	for r in breakdown:
+		score += r.points
+		if r.label == "活かさず殺さず":
+			balance = r.points
+	var rank := "S" if score >= GRADE_S.score and balance >= GRADE_S.balance else "A" if score >= 65 else "B" if score >= 45 else "C"
+	var to_s := ""
+	if rank != "S":
+		to_s = ("Sランクまであと%s点" % js_str(GRADE_S.score - score)) if score < GRADE_S.score else ("Sランクには「活かさず殺さず」%s点以上がいる" % js_str(GRADE_S.balance))
+	return {"score": score, "rank": rank, "toS": to_s}
+
+# ===================================================================
+# ===== M&A：まねっこダンジョン（他社）を買って子会社にする =====
+# ===================================================================
+# COPY_FROM か月目から COPY_EVERY か月ごとに、評判のいい店のそばに まねっこダンジョンが1つできる（最大 COPY_MAX）。
+# 買っていない まねっこは、まねした店の冒険者を取る（COPY_STEAL）。買うと子会社になり、毎月もうけ（配当）を送ってくる。
+# 買う値段 ＝ 純資産（建物などのねうち）＋ のれん（かせぐ力のねだん ＝ 月のもうけ × GOODWILL_MONTHS）。
+# のれんは GOODWILL_AMORT か月で少しずつ費用にする（のれん償却）。
+const COPY_FROM := 9
+const COPY_EVERY := 5
+const COPY_MAX := 3
+const COPY_STEAL := 0.88
+const COPY_STEAL_MIN := 0.7
+const GOODWILL_MONTHS := 8
+const GOODWILL_AMORT := 20
+
+static func copyPrice(c: Dictionary) -> int:
+	return int(c.assets + c.goodwill)
+
+static func copycat(s: Dictionary, id):
+	for c in s.get("copycats", []):
+		if c.id == id:
+			return c
+	return null
+
+# 子会社のねうち（貸借対照表の「子会社株式」）＝ 純資産 ＋ のこっている のれん
+static func subsidiaryValue(s: Dictionary) -> float:
+	var v := 0.0
+	for c in (s.get("copycats") if s.get("copycats") is Array else []):
+		if c.owned:
+			v += c.assets + c.goodwillLeft
+	return v
+
+# 買っていない まねっこに冒険者を取られる倍率（月次と予想の両方）
+static func copyFactor(s: Dictionary, d: Dictionary) -> float:
+	var f := 1.0
+	for c in (s.get("copycats") if s.get("copycats") is Array else []):
+		if not c.owned and c.from == d.id:
+			f *= COPY_STEAL
+	return maxf(COPY_STEAL_MIN, f)
+
+static func buyCopycat(s: Dictionary, id) -> Dictionary:
+	var c = copycat(s, id)
+	if locked(s) or c == null:
+		return {"ok": false, "message": "今は買えません。"}
+	if c.owned:
+		return {"ok": false, "message": "%sは、もう子会社です。" % c.name}
+	var price := copyPrice(c)
+	if s.maka < price:
+		return {"ok": false, "message": "%sを買うには%d魔貨いります（あと%s魔貨）。" % [c.name, price, js_str(price - s.maka)]}
+	s.maka -= price
+	c.owned = true
+	c.bought = s.turn
+	c.goodwillLeft = float(c.goodwill)
+	c.lastIncome = 0
+	return {"ok": true, "message": "%sを%d魔貨で買い、子会社にした（のれん%d魔貨）。来月から、もうけを送ってきます。" % [c.name, price, c.goodwill]}
+
+# 子会社の今月のもうけ（種と月で 0.7〜1.3 倍にゆれる）
+static func copyIncome(s: Dictionary, c: Dictionary, month: int) -> int:
+	var k := hashText(str(c.id)) % 1000
+	return maxi(0, int(js_round(c.profit * (0.7 + 0.6 * hash01(s.seed, month, 6000 + k)))))
+
+# 月末：子会社のもうけを受けとり、のれんを償却する。{income, amort, lines}（お金は呼ぶ側で受けとる）
+static func subsidiaryMonth(s: Dictionary, month: int) -> Dictionary:
+	var out := {"income": 0, "amort": 0.0, "lines": []}
+	for c in s.copycats:
+		if not c.owned or c.bought >= month:
+			continue
+		var inc := copyIncome(s, c, month)
+		var am := minf(c.goodwillLeft, js_round(c.goodwill * 100.0 / GOODWILL_AMORT) / 100.0)
+		c.goodwillLeft = js_round((c.goodwillLeft - am) * 100) / 100.0
+		c.lastIncome = inc
+		out.income += inc
+		out.amort += am
+		out.lines.append("子会社の%sから、もうけ%d魔貨が届いた" % [c.name, inc])
+	return out
+
+static func validCopycats(s: Dictionary) -> bool:
+	var list = s.get("copycats")
+	if not (list is Array) or list.size() > COPY_MAX:
+		return false
+	var ids := {}
+	for c in list:
+		if not (c is Dictionary) or c.size() != 16:
+			return false
+		if not (c.get("id") is String) or not re_test("^copy-\\d+$", c.id) or ids.has(c.id) or not (c.get("name") is String) or c.name.length() > 30 or re_test("[<>\"&]", c.name):
+			return false
+		ids[c.id] = true
+		if not _finite(c.get("x")) or not _finite(c.get("y")) or not dungeonKinds.has(c.get("kind")) or not (c.get("from") is String) or not (c.get("owned") is bool):
+			return false
+		for k in ["month", "bought", "profit", "upkeep", "assets", "goodwill", "lastIncome"]:
+			if not is_int(c.get(k)) or c[k] < 0 or c[k] > 100000:
+				return false
+		if not is_int(c.get("size")) or c.size < 1 or c.size > MAX_SIZE or c.month > s.turn or c.bought > s.turn:
+			return false
+		if not _finite(c.get("goodwillLeft")) or c.goodwillLeft < 0 or c.goodwillLeft > c.goodwill:
+			return false
+		if not c.owned and (c.bought != 0 or c.goodwillLeft != 0):
+			return false
+		if c.owned and c.bought < c.month:
+			return false
+	return true
