@@ -606,14 +606,14 @@ static func forgePart(s: Dictionary, part) -> Dictionary:
 
 # ----- ダンジョンの評価（直近50人の口コミの平均、ユーザー指示） -----
 # 生きて帰った冒険者が1人1つ、帰り方で口コミの★をつける（満足5・ピンチ4.2・ものたりない2.6・ストレス1）。
-# 宝を持ち帰った人は+0.5（5まで）。倒しすぎ（倒れた人が55%をこえた分）は、仲間が「こわい店」と★1をつける（宣伝部の広報でへる）。
+# 宝を持ち帰った人は+0.5（5まで）。倒しすぎ（倒れた人が35%をこえた分）は、仲間が「こわい店」と★1をつける（宣伝部の広報でへる）。
 # d.scores に直近 REVIEW_MAX 人ぶんの★を持ち、d.rating はその平均（小数第1位まで）。まだだれも来ていなければ REVIEW_START
 const REVIEW_MAX := 50
 const REVIEW_START := 3.0
 const REVIEW_SCORE := {"satisfied": 5.0, "pinch": 4.2, "bored": 2.6, "stressed": 1.0}
 const REVIEW_SCARY := 1.0
 const REVIEW_TREASURE := 0.5
-const REVIEW_KILL_LINE := 0.55
+const REVIEW_KILL_LINE := 0.35
 
 static func reviewAverage(list: Array) -> float:
 	if list.is_empty():

@@ -997,6 +997,8 @@ func _balance(box: VBoxContainer, d: Dictionary) -> void:
 	lines.append("冒険者%d人を歩かせた予想 ／ 予想満足度 [b]%s[/b]（%s）" % [G.FORECAST_VISITORS, Core.js_str(f.satisfaction), f.mood.label])
 	_text(box, "\n".join(lines), 14)
 	_outcome(box, f.counts, 420)
+	var thrill := {"dull": "だれも倒れない安全すぎる店は「つまらない」と口コミが広まりにくい。奥に魔物を足そう", "thrill": "倒れる人が1割前後：「危ないけど面白い店」として口コミがよく広まる", "usual": "倒れる人が多め。1割前後にすると口コミがいちばん広まる", "scary": "倒れる人が多すぎ：「こわい店」として口コミが広まりにくく、街の警戒も上がる"}
+	_text(box, "[color=#b9aacd]%s[/color]" % thrill[Core.thrillKind(float(f.rate))], 13)
 	# この形のまま40人来たら、口コミで評価がどうなるか（直近50人の平均）
 	var guard: float = Core.deptEffect(G.state, "pr").guard
 	var month_reviews := Core.monthReviews(f.counts, int(f.sim.treasureTaken), guard, str(d.id), int(G.state.turn))

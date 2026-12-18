@@ -1298,7 +1298,7 @@ static func lossAdvice(r) -> String:
 	order.sort_custom(func(a, b): return items[a].value > items[b].value if items[a].value != items[b].value else a < b)
 	var top: Dictionary = items[order[0]]
 	var few: bool = float(r.souls) / r.visitors < Core.sweetZone.low
-	return "赤字のわけ：いちばん大きい費用は「%s」（%s魔貨）。%s" % [top.name, js_str(top.value), "倒した人が少なく、魂のねうちが足りません。魔物を増やして、倒す割合を25〜55%に近づけよう" if few else top.tip]
+	return "赤字のわけ：いちばん大きい費用は「%s」（%s魔貨）。%s" % [top.name, js_str(top.value), "倒した人が少なく、魂のねうちが足りません。魔物を奥に足して、倒れる人を1割くらいに近づけよう" if few else top.tip]
 
 # ダンジョンの二つ名（experience.js の dungeonIdentity）
 static func dungeonIdentity(d: Dictionary) -> String:
@@ -1636,7 +1636,7 @@ static func _forecastMonth(d: Dictionary) -> Dictionary:
 	var loss := 0
 	if visitors:
 		loss = maxi(1, int(js_round(escaped * level / (12 + p.total / 8) * p.effects.lossFactor * Core.deptEffect(state, "monster").loss)))
-	r.merge({"drops": js_round(Core.escapeDrop(escaped, level) * Core.deptEffect(state, "finance").drops), "avgLevel": level, "treasureTaken": sim.treasureTaken, "taken": sim.taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "monsterLoss": minf(garrison, loss), "walk": Sim.sample(sim)})
+	r.merge({"drops": js_round(Core.escapeDrops(sim.counts, level) * Core.deptEffect(state, "finance").drops), "avgLevel": level, "treasureTaken": sim.treasureTaken, "taken": sim.taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "monsterLoss": minf(garrison, loss), "walk": Sim.sample(sim)})
 	return r
 
 static func _effect_visitors() -> float:
@@ -1816,7 +1816,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 				lot.count += 1
 				revenue += Core.soulType(lot.id).base
 	revenue = js_round(revenue)
-	var drops := js_round(Core.escapeDrop(escaped, level) * Core.deptEffect(state, "finance").drops) if open else 0.0
+	var drops := js_round(Core.escapeDrops(sim.counts, level) * Core.deptEffect(state, "finance").drops) if open else 0.0
 	if drops:
 		receiveCash(drops)
 	var mood := Sim.mood(sim.counts)
@@ -1836,6 +1836,12 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		d.awareness = minf(100, d.awareness + minf(12, fame))
 	if visitors:
 		reason.push_front("満足度%d（%s）" % [satisfied, mood.label])
+		match Core.thrillKind(float(killed) / visitors):
+			"dull": reason.append("だれも倒れない安全すぎる店で、「つまらない」と口コミが広まりにくい")
+			"thrill": reason.append("倒れる人が少しいる「危ないけど面白い店」として、口コミがよく広まった")
+			"scary": reason.append("倒れる人が多く「こわい店」として、口コミが広まりにくい")
+		if int(sim.counts.pinch) > 0 and drops > 0:
+			reason.append("ピンチで逃げた%d人が、あわてて装備やお金を落としていった" % int(sim.counts.pinch))
 	if not rooms.ok:
 		reason.append("ダンジョンの中の道がつながっていないので、お休み（%s）" % rooms.problem)
 	if visitors and float(sim.counts.stressed) / maxi(1, escaped) > 0.3:
@@ -1926,7 +1932,7 @@ static func starReview(d: Dictionary) -> Dictionary:
 		var escaped := maxi(1, int(last.get("escaped", visitors - counts.defeated)))
 		if mood.score >= 70:
 			good.append("先月の満足度%d：楽しんで帰る人が多い" % mood.score)
-		if mood.cause == "defeated" and float(counts.defeated) / visitors > 0.55:
+		if mood.cause == "defeated" and float(counts.defeated) / visitors > Sim.KILL_LINE:
 			bad.append("倒される人が多く、こわい店と思われている")
 		if float(counts.stressed) / escaped > 0.3:
 			bad.append("せまい・くらい道で つかれて帰る人が多い")

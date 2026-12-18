@@ -27,9 +27,11 @@ const Sim = preload("res://scripts/dungeon_sim.gd")
 #   keeper    … 宝箱補充係を任命する
 #   copy      … まねっこダンジョンを買って子会社にする
 #   idle      … 最初のダンジョンを公開したら、あとは月を進めて精算するだけ
+#   aim       … 倒れる人の割合（予想）をこの はばに入れるよう、毎月 魔物の数を合わせる（null なら fill のまま）
+#   deep      … おてほんの入口近くの宝箱をなくし、宝は奥の箱だけにする（奥へ引き込む）
 # ---------------------------------------------------------------------------
 const BASE := {"fill": 0.5, "fixed": 0, "strong": false, "treasure": ["coins", 3], "absorb": 0.35, "stores": 4, "kinds": ["cave"], "mines": 1,
-	"reserve": 25, "rumor": false, "trap": 1, "keeper": false, "copy": false, "idle": false, "prHire": false}
+	"reserve": 25, "rumor": false, "trap": 1, "keeper": false, "copy": false, "idle": false, "prHire": false, "aim": null, "deep": false}
 const STRATEGIES := [
 	{"id": "バランス型", "note": "ほどほどに魔物と宝を置き、魂は売って少し取り込む。ふえたら2つ目・3つ目を建てる。噂も流す", "rumor": true, "copy": true},
 	{"id": "倒しまくる型", "note": "定員いっぱいまで いちばん強い魔物を置き、ワナは毎回うごく", "fill": 1.0, "strong": true, "reserve": 10, "rumor": true},
@@ -39,6 +41,7 @@ const STRATEGIES := [
 	{"id": "宣伝重視型", "note": "宣伝部に担当を置き、毎月どの店にも噂を流し、街の調査もする", "rumor": true, "prHire": true, "reserve": 15},
 	{"id": "魂を売る型", "note": "魂は全部売る。取り込まない", "absorb": 0.0, "rumor": true},
 	{"id": "魂を取り込む型", "note": "魂はほとんど売らず、取り込んで魔力（称号）を上げる", "absorb": 0.9, "rumor": true},
+	{"id": "奥引き込み型", "note": "宝箱は奥だけにして奥へ引き込み、倒れる人が1割前後（予想6〜16%）になるよう毎月 魔物の数を合わせる", "aim": [0.06, 0.16], "deep": true, "rumor": true, "copy": true},
 	{"id": "放置に近い型", "note": "最初のダンジョンを開けたら、あとは月を進めて精算するだけ", "idle": true},
 ]
 const RANK_NAMES := ["はぐれ魔族", "ダンジョンの主", "魔物の親分", "魔将", "魔王候補", "魔王"]
@@ -107,6 +110,7 @@ func _init() -> void:
 # ---------------------------------------------------------------------------
 var st := {}
 var layout_step := {}
+var aim_target := {}
 
 func S() -> Dictionary:
 	return G.state
@@ -114,6 +118,7 @@ func S() -> Dictionary:
 func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 	st = strategy
 	layout_step = {}
+	aim_target = {}
 	G.state = base.duplicate(true)
 	G.saveReady = false
 	G.state.introSeen = true
@@ -324,6 +329,18 @@ func restock(d: Dictionary) -> void:
 	var s := S()
 	var cap := G.dungeonCapacity(d)
 	var target := mini(cap, int(st.fixed)) if st.fixed else maxi(4, int(G.js_round(cap * float(st.fill))))
+	if st.aim != null:
+		# 予想の倒れる割合を見て、目標の数を2匹ずつ上げ下げする
+		var t: int = int(aim_target.get(d.id, maxi(4, int(G.js_round(cap * 0.4)))))
+		if int(G.totalGarrison(d)) > 0 and Core.chestGoods(d) > 0:
+			var rate: float = float(G.forecastBattle(d).rate)
+			if rate < float(st.aim[0]):
+				t += 2
+			elif rate > float(st.aim[1]):
+				t -= 2
+		t = clampi(t, 2, cap)
+		aim_target[d.id] = t
+		target = t
 	var need := target - int(G.totalGarrison(d))
 	if need <= 0:
 		return
@@ -369,6 +386,16 @@ func relayout(d: Dictionary) -> void:
 	var which := "loop" if s.material >= Core.TEMPLATE_COST + 10 else "simple"
 	if Core.truthy(G.coreOp("templateRooms", [d.id, which]).get("ok")):
 		layout_step[d.id] = key
+		deepen(d)
+
+# 奥引き込み型：入口近くの宝箱（おてほんの左の部屋）を、かざり（なければ床）にかえる
+func deepen(d: Dictionary) -> void:
+	if not st.deep:
+		return
+	var cell := Core._at(4, 11)
+	if d.rooms[cell] == "treasure":
+		var part := "decor" if Core.partUnlocked(S(), "decor") and S().material >= 10 else "path"
+		G.coreOp("placeRoom", [d.id, cell, part])
 
 # ボスがいないダンジョンに、待機中の社員か、雇える中でいちばんよい魔族を任命する
 func hire_one(max_cost: float):
@@ -409,6 +436,7 @@ func prepare_and_open(d: Dictionary) -> bool:
 	if d.kind != "ruin" and not Core.roomStats(d).ok:
 		var which := "loop" if s.material >= Core.TEMPLATE_COST and s.turn > 1 else "simple"
 		G.coreOp("templateRooms", [d.id, which])
+		deepen(d)
 	if not hire_boss(d):
 		return false
 	restock(d)

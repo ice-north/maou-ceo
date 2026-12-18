@@ -402,7 +402,7 @@ static func monthMemoId(s: Dictionary, report) -> String:
 	var profit: float = sum.call("profit")
 	var hits: Array = []
 	var checks := [
-		["memoDefeat", visitors >= 5 and sum.call("souls") / visitors > 0.55],
+		["memoDefeat", visitors >= 5 and sum.call("souls") / visitors > 0.35],
 		["memoInjury", s.people.any(func(p): return p.injury > 0 and s.dungeons.any(func(d): return d.bossId == p.id))],
 		["memoLoss", list.size() > 0 and profit < 0],
 		["memoCash", profit > 0 and soulStockValue(s) > s.maka],

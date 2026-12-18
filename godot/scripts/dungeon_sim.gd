@@ -865,6 +865,8 @@ static func run(input: Dictionary) -> Dictionary:
 
 # 満足度（0〜100）：生きて帰った人の気分の平均から、倒しすぎをひく
 const MOOD := {"satisfied": 100, "pinch": 80, "bored": 40, "stressed": 0}
+# 倒しすぎの線（改善指示1-2：死亡率1割前後が「危ないけど面白い」。この線をこえると「こわい店」）
+const KILL_LINE := 0.35
 static func mood(counts: Dictionary) -> Dictionary:
 	var visitors := 0
 	for k in OUTCOMES:
@@ -879,10 +881,10 @@ static func mood(counts: Dictionary) -> Dictionary:
 		for k in MOOD:
 			score += MOOD[k] * int(counts.get(k, 0))
 		score /= alive
-	if kill > 0.55:
-		score -= (kill - 0.55) * 200
+	if kill > KILL_LINE:
+		score -= (kill - KILL_LINE) * 200
 	score = js_round(clampf(score, 0, 100))
-	var loss := {"defeated": (kill - 0.55) * 200 if kill > 0.55 else 0.0, "stressed": 100.0 * counts.get("stressed", 0) / alive if alive else 0.0, "bored": 60.0 * counts.get("bored", 0) / alive if alive else 0.0}
+	var loss := {"defeated": (kill - KILL_LINE) * 200 if kill > KILL_LINE else 0.0, "stressed": 100.0 * counts.get("stressed", 0) / alive if alive else 0.0, "bored": 60.0 * counts.get("bored", 0) / alive if alive else 0.0}
 	var cause := "defeated"
 	for k in ["stressed", "bored"]:
 		if loss[k] > loss[cause]:
@@ -1069,7 +1071,7 @@ static func issues(result: Dictionary, rooms: Array, max_n := 4) -> Array:
 	var kill: float = float(result.counts.defeated) / n
 	for a in list:
 		var last: Dictionary = a.steps[a.steps.size() - 1]
-		if a.outcome == "defeated" and kill > 0.55:
+		if a.outcome == "defeated" and kill > KILL_LINE:
 			add.call("defeated", last.cell, last.get("opponent") if last.get("opponent") else last.event)
 		if a.outcome == "stressed":
 			add.call("stressed", last.cell, null)

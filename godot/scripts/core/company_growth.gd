@@ -141,9 +141,27 @@ static func absorbSouls(s: Dictionary, id, count) -> Dictionary:
 	return {"ok": true, "power": soulPower[id] * count, "rankUp": s.lord.rank > before, "message": "%sの魂を%s個取り込み、魔力が%s上がった。" % [lot.quality, js_str(count), js_str(soulPower[id] * count)]}
 
 # ----- 満足度・認知度・噂 -----
-const curve := [[0, 30], [0.25, 70], [0.35, 100], [0.45, 100], [0.55, 70], [0.75, 25], [0.96, 0]]
+# 活かさず殺さずの点（改善指示1-2：死亡率1割前後が満点。安全すぎても、倒しすぎても下がる）
+const curve := [[0, 30], [0.05, 80], [0.08, 100], [0.18, 100], [0.3, 70], [0.5, 25], [0.8, 0]]
 static func escapeDrop(escaped, level) -> float:
 	return maxf(0, floor(or0(escaped))) * (1 + floor(maxf(0, or0(level)) / 6))
+
+# 逃げた冒険者の落とし物（改善指示1-2）：だれでも少し落とし、本気で襲われてピンチで逃げた人は、
+# あわてて剣や防具・お金まで落としていく（PINCH_DROP＋Lv/3）。倒せば魂、逃がしても落とし物、のちがい
+const PINCH_DROP := 1
+static func escapeDrops(counts: Dictionary, level) -> float:
+	var escaped := 0
+	for k in ["satisfied", "pinch", "stressed", "bored"]:
+		escaped += int(or0(counts.get(k)))
+	var lv := maxf(0, or0(level))
+	return escapeDrop(escaped, lv) + floor(or0(counts.get("pinch"))) * (PINCH_DROP + floor(lv / 3))
+
+# 口コミの広がり（改善指示1-2）：倒れる人の割合で、生きて帰った人の口コミの広がりが変わる。
+# 安全すぎる（3%未満）とつまらない店、1割前後（5〜20%）は「危ないけど面白い」、倒しすぎ（35%こえ）は「こわい店」で広まりにくい
+const THRILL := {"dull": 0.6, "thrill": 1.5, "usual": 1.0, "scary": 0.5}
+static func thrillKind(kill: float) -> String:
+	return "dull" if kill < 0.03 else "thrill" if kill <= 0.2 else "usual" if kill <= 0.35 else "scary"
+
 
 static func satisfactionCurve(r: float) -> float:
 	if r >= curve[curve.size() - 1][0]:
@@ -166,6 +184,8 @@ static func awarenessFactor(d: Dictionary) -> float:
 
 static func updateAwareness(d: Dictionary, visitors, escaped, sat) -> void:
 	var word: float = sat / 100.0 * minf(10, escaped) if truthy(escaped) else 0.0
+	if truthy(visitors):
+		word *= THRILL[thrillKind(1.0 - float(or0(escaped)) / float(visitors))]
 	d.awareness = js_round(clamp_(_aw(d) + word - (2 if truthy(visitors) else 4), 0, 100))
 
 static func spreadRumor(s: Dictionary, id, turn) -> Dictionary:
@@ -251,7 +271,7 @@ static func gradeBreakdown(s: Dictionary) -> Array:
 	return [{"label": "もうけ", "points": clamp_(js_round(30 * profit / full), 0, 30), "max": 30, "detail": "今回のもうけ %s（%sで満点）" % [js_str(profit), js_str(full)]},
 		{"label": "営業した店舗", "points": clamp_(js_round(20.0 * stores / config.stores), 0, 20), "max": 20, "detail": "営業した店舗 %d / 目標%s" % [stores, js_str(config.stores)]},
 		{"label": "称号", "points": clamp_(js_round(20.0 * rank / maxf(1, config.rank)), 0, 20), "max": 20, "detail": "いまの称号「%s」／目標「%s」" % [ranks[rank].name, ranks[int(config.rank)].name]},
-		{"label": "活かさず殺さず", "points": balance, "max": 20, "detail": "%s人中%s人を倒し、%s人が生きて帰った（倒す割合25〜55%%で満点）" % [js_str(stats.visitors), js_str(stats.visitors - stats.escaped), js_str(stats.escaped)]},
+		{"label": "活かさず殺さず", "points": balance, "max": 20, "detail": "%s人中%s人を倒し、%s人が生きて帰った（倒す割合8〜18%%で満点）" % [js_str(stats.visitors), js_str(stats.visitors - stats.escaped), js_str(stats.escaped)]},
 		{"label": "ボスの安全", "points": maxf(0, 10 - 2 * stats.injuries) if stats.visitors > 0 else 0.0, "max": 10, "detail": "ボスのけが %s回（1回ごとに−2点）" % js_str(stats.injuries)}]
 
 static func gradeRank(breakdown: Array) -> Dictionary:
