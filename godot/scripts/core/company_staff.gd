@@ -550,7 +550,7 @@ static func followers(s: Dictionary) -> float:
 
 # 称号の条件（改善指示1-3）：魔力と配下のほかに、上の称号は 店の評判（公開中の店の★の平均）・会社のもうけ（累計）・
 # 倒れる割合のちょうどよさ（会社の累計。倒しすぎも、まったく倒さないのもだめ）がいる。倒す数だけでは上がらない
-const RANK_TERMS := {2: {"rating": 3.2}, 3: {"rating": 3.4, "profit": 150}, 4: {"rating": 3.5, "profit": 300, "kill": [0.03, 0.3]}, 5: {"rating": 3.6, "profit": 500, "kill": [0.03, 0.3]}}
+const RANK_TERMS := {2: {"rating": 3.2}, 3: {"rating": 3.4, "profit": 150}, 4: {"rating": 3.5, "profit": 300, "kill": [0.03, 0.3]}, 5: {"rating": 3.9, "profit": 500, "kill": [0.03, 0.3]}}
 
 static func companyRating(s: Dictionary) -> float:
 	var open: Array = s.dungeons.filter(func(d): return truthy(d.get("opened")))
