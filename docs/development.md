@@ -1,0 +1,111 @@
+# 開発の手引き（ファイル・テスト・これからの作業）
+
+CLAUDE.md と README.md から移した、開発する人（AI）向けの文書です（2026-12-17）。
+
+## HTML 版とのつながり
+
+はじめは HTML（ブラウザー）で作り、2026-12-16 に Godot へ一本化して HTML 版を消した（ユーザーの決定。HTML 版は git の履歴にある）。Godot 版は HTML 版を関数名・状態の形・キーまで同じに書き写したもので、下の決まりに出てくる関数名（`roomStats`・`booked` など）は Godot でも同じ名前。ただし画面の関数（HTML 版の `〜HTML` など）は Godot では `scripts/ui/` の `_snake_case` の名前になっている（下の文は Godot の名前に直してある。`monsterMarketHTML`・`soulNewsHTML` のように HTML 版の名前のまま書いてある所は、コードのコメントにその名前がある）。コードのコメントの「○○.js の △△」は、もとの HTML 版の名前を示す。もとのファイルとの対応：`company-core.js`→`scripts/core/company_core.gd`（表は `core_data.gd`）・`dungeon-sim.js`→`scripts/dungeon_sim.gd`・`patrol-core.js`→`scripts/patrol_core.gd`・`pixel-sprites.js`→`scripts/pixel_sprites.gd`・`world-gen.js`→`scripts/core/world_gen.gd`・`company-storage.js`→`scripts/core/company_storage.gd`・`game.js`／`experience.js`／`management.js` の画面でない部分→`scripts/core/game_core.gd`（画面は `scripts/ui/`：地図 `map_view.gd`・経営の画面 `game_screen.gd`・中を作る `rooms_editor.gd`＋方眼紙 `scripts/grid_view.gd`・巡回観察 `patrol_view.gd`・社員と会社 `admin_view.gd`（履歴書 `resume.gd`）・部署 `depts_view.gd`・製作部 `workshop_view.gd`・決算書 `books_view.gd`・成績表 `score_view.gd`・相場のグラフ `rate_chart.gd`・会話 `talk_view.gd`＋`story_text_view.gd`・タイトル `title_screen.gd`＋`title_bats.gd`・テスター `tester_screen.gd`・部品 `ui.gd`・小窓の土台 `dialog_view.gd`）・`story-view.js`→`scripts/story/story.gd`（画面は `talk_view.gd`）・`story-text.js`→`story/story_text.txt`。
+
+## ファイル構成
+
+| ファイル | 担当 |
+| --- | --- |
+| `godot/project.godot` | Godot のプロジェクト（1280×720 の舞台を1920×1080 に拡大） |
+| `godot/scripts/core/company_core.gd` | 経営のロジック（社員・魂・研究・部署・資格・決算など、画面なし） |
+| `godot/scripts/core/core_data.gd` | 会社の表（大きさ・作り方・パーツ・資格・部署など） |
+| `godot/scripts/core/game_core.gd` | 地図・魔物・月の流れ・セーブの検証とセーブ枠 |
+| `godot/scripts/core/company_storage.gd` | セーブ（version 32、バックアップ） |
+| `godot/scripts/core/world_gen.gd` | 世界の形（種から大陸・地形・川・街） |
+| `godot/scripts/core/js_math.gd` | `sin`・`cos`・`exp`・`hypot`（HTML 版と同じ計算） |
+| `godot/scripts/dungeon_sim.gd` | 冒険者のシミュレーション（月の結果・予想・巡回観察の共通の元） |
+| `godot/scripts/patrol_core.gd` | 巡回観察の再生計画 |
+| `godot/scripts/pixel_sprites.gd` | ファミコン風のドット絵 |
+| `godot/scripts/story/story.gd` | 台本の読み方と会話の出る条件 |
+| `godot/scripts/ui/` | 画面（タイトル・地図の経営画面・中を作る・巡回観察・会話・社員と会社・部署・製作部・決算書・成績表・テスター） |
+| `godot/story/` | 台本と下書き（txt） |
+| `godot/art/`・`godot/fonts/` | 絵とフォント（しっぽり明朝 B1、SIL OFL） |
+| `godot/tools/scenario-editor/` | 台本エディター（ブラウザーで開く道具。ゲームは読まない） |
+| `godot/tests/` | テスト |
+| `scenario.md` | あらすじ・人物・伏線・場面の出る条件のノート |
+| `maou-ceo-kikakusho.md` | 企画の原案（将来の構想をふくむ） |
+| `contest-review.md` | コンテストに向けたレビュー（HTML 版のころに書いたもの） |
+| `docs/spec-*.md`・`docs/features.md` | 仕様（ダンジョン・会社・市場・画面・物語）と、できていることの一覧 |
+| `docs/development.md` | この文書（ファイル構成・テスト・次の作業） |
+| `docs/future-notes.md` | 機能がふえたときに気をつけること（AI 向けの「こうなったら → こうする」） |
+| `tools/autoplay-report.md` | HTML 版のころの自動プレイ（30の種×9の遊び方×24か月）でバランスを点検した結果の記録。道具は HTML 版とともに消した |
+
+## テストの回し方
+
+まとめて回すには、リポジトリのどこからでも `godot/tools/check.sh`（全部・5分ほど）か `godot/tools/check.sh --quick`（速いものだけ・1分ほど）。Godot がなければ Linux では `godot/tools/setup_godot.sh` が自分で入れます。プルリクエストを出すと GitHub でも同じテストが自動で回り、結果は ✅／❌ で出ます（`.github/workflows/check.yml`）。
+
+1つずつ回すときは、Godot の実行ファイルを `godot` とすると、リポジトリのルートで：
+
+```sh
+godot --headless --path godot --script res://tests/story_test.gd
+godot --headless --path godot --script res://tests/storage_test.gd
+godot --headless --path godot --script res://tests/sim_test.gd
+godot --headless --path godot --script res://tests/autoplay_test.gd
+godot --headless --path godot --script res://tests/ui_test.gd
+xvfb-run -a godot --path godot --resolution 1280x720 --script res://tests/tester_test.gd -- <写真のフォルダー>
+xvfb-run -a godot --path godot --resolution 1280x720 --script res://tests/ui_shot.gd -- <写真のフォルダー>
+```
+
+（Windows では `xvfb-run -a` を付けずに動かします。）`story_test.gd` は台本と下書きのまちがい・ゲームが使う場面がそろっているか、`storage_test.gd` はセーブ、`sim_test.gd` は冒険者のシミュレーション（ボスのうしろの宝箱・階段）、`autoplay_test.gd` はいくつかの種で最後の月まででたらめに遊ばせ、操作のたびにセーブの検証・帳簿の合わない分・マイナスの数がないかと、セーブの読みなおし・同じ種で同じ結果になるかを確かめます。`ui_test.gd` は画面のボタンを本当に押して状態と帳簿が正しく動くか、`tester_test.gd` はダンジョンのテスター、`ui_shot.gd` は画面を順に動かして写真をとります（セーブはメモリーに書くので、本物のセーブはさわりません）。
+
+### くわしい決まり
+
+まとめて回すのは、リポジトリのどこからでも `godot/tools/check.sh`（全部・5分ほど。画面を出すテスターと写真は xvfb-run があるときだけ）か `godot/tools/check.sh --quick`（速いものだけ）。1つずつ回すときは `godot/` で（Godot の実行ファイルを `godot` として。headless の Godot は書きまちがいで止まらないことがあるので `timeout` をつける）：
+
+```sh
+godot --headless --path . --check-only --script res://<直したスクリプト>
+godot --headless --path . --script res://tests/story_test.gd
+godot --headless --path . --script res://tests/storage_test.gd
+godot --headless --path . --script res://tests/sim_test.gd
+godot --headless --path . --script res://tests/autoplay_test.gd   # 自動で最後の月まで遊ばせ、操作のたびにセーブの検証・帳簿・マイナスがないかを確かめる
+godot --headless --path . --script res://tests/ui_test.gd      # 画面のボタンを本当に押して、状態と帳簿をたしかめる
+xvfb-run -a godot --path . --resolution 1280x720 --script res://tests/tester_test.gd -- <写真のフォルダー>
+xvfb-run -a godot --path . --resolution 1280x720 --script res://tests/ui_shot.gd -- <写真のフォルダー>
+```
+
+警告はエラーにしていない（`project.godot` に設定なし。整数どうしの割り算は小数が切りすてられるので、JS と同じ小数がほしい所は `float()` にする）が、`:=` で型が決まらない所はエラーで止まるので、型ははっきり書く。ラムダは外の変数を値で取りこむ（書きかえたいときは配列に入れる）。画面のボタンを足したら `ui_test.gd` で押して状態が変わることを確かめる（`UI_TEST_TRACE=1` で、たしかめた項目を順に出す。とちゅうで止まったら240秒で時間切れの「だめ」になる）。画面を変えたら `ui_shot.gd` の写真（110枚ほど）を見て、文字のはみ出し・「保存できませんでした」がないかを確かめる（セーブはメモリーに書くので、本物のセーブはさわらない）。テストのために実際のプレイヤーのセーブを初期化しない。
+
+## 次の作業候補と既知の制約
+
+0. コンテスト応募に向けた課題は `contest-review.md`（HTML 版のころのレビュー）。Godot 版でまだのこと：効果音とBGM（指示があってから）・コントローラーの操作の仕上げ（しくみは `pad.gd` にある。地図や方眼紙で十字キーでとなりへとぶ動き・「A：決定　B：もどる」の案内はまだ）・両替所の数を入れて売る操作（いまは1個・全部・不足分のボタン）・海の波のしるしの動き・書き出し（Windows／Steam など。ユーザーが言うまでしない）。
+1. 18・24か月編を初期資金・通常UI操作で通しプレイし、複数シードで詰みや極端な収益を調べる。
+2. 継続チャレンジの期限はゲーム開始から18・24か月目。各ステージに18・24か月を追加する方式ではない。利益目標はステージ開始からの増分。
+3. 採点の利益はステージ単位だが、生還者・負傷などは会社の累計。集計単位を変更する際は表示と保存形式のversionを整合させる。
+4. `game_core.gd` と `game_screen.gd` は大きい。小さく切り出すときは `ui_shot.gd`・`tester_test.gd` で回帰を確かめる。HTML 版とくらべるテストは一本化で消えたので、シミュレーションや経営の計算を変えるときは、変える前と後で同じ種の結果をくらべるなどして、意図しない変化がないかを確かめる。
+5. 世界統一、本格的なCXO組織、8能力値と固有スキルの詳細な社員生成は企画全体として未完成。実装済みと断言しない。
+6. 階数（地下2階など）はいずれ作るかもしれない（ユーザー談）。いまは大きさ `d.size` だけで、階数のフィールドはない。作るときは1階ぶんの方眼紙 `d.rooms` を階ごとに持つ形などを考え、保存形式のversionを上げる。
+7. ボスの交代制（新アイデアの5）はユーザーの判断で見おくり（1ターン＝1か月なので、非番のあいだ何をするか・休むと何がよいかを練ってから作る）。
+
+## 決まりのくわしい元の文
+
+`CLAUDE.md` には短くした決まりだけをのこした。ここは、短くする前の文（2026-12-17 まで）。
+
+「魔王CEOのダンジョンカンパニー」は開発途中の日本語ダンジョン経営ゲーム。対象は小中学生。立地・魔物・宝の釣り合いを考え、冒険者を全滅させすぎず、魂を獲得して経営を続けることが核です。
+
+遊びの核（ユーザー談）：ダンジョンを作り、その中で冒険者がタクティカルに動く。プレイヤーは冒険者の動線（どこを通り、どこで戦い、どこで宝を見て、どこで帰るか）を考えて、より最適な配置を目指す（お店の動線づくりのような配置パズル）。そのうえで、複数のダンジョンと会社をトータルで経営することがゲームの肝。新しい機能はこの2つ（動線の配置パズル・全体の経営）を深めるかで優先を決める。
+
+ゲーム本体は `godot/`（Godot 4.4）。まず `README.md`（開き方・ファイル構成）、`godot/scripts/core/company_core.gd`、`godot/scripts/core/game_core.gd`、`godot/scripts/ui/game_screen.gd` を読み、現在のコードを確認してください。`maou-ceo-kikakusho.md` は将来構想を含む原案で、現状の実装仕様そのものではありません。
+
+このリポジトリの持ち主はエンジニアではなく、制作はすべて AI にまかせている。次を守る。
+
+- **人にコマンドを打たせない。** 環境の用意・テストは AI が自分でやる。「これを実行してください」と頼まない。どうしても人の手が要るときは、何のためかを やさしい言葉で言う。
+- **直したら、自分でテストを回す。** `godot/tools/check.sh`（下の「検証」）。Godot がなければ、このスクリプトが自分で入れる。通ってから「できました」と言う。通らなければ、通るまで直す。
+- **報告は、やさしい日本語で短く。** 何がどう変わったか（遊ぶ人から見て）・確かめたこと・まだ確かめていないこと。
+- **決まりを変えたら、文も直す。** 仕様はこの `CLAUDE.md`、Godot 移行の記録は `godot/MIGRATION.md`。
+- プルリクエストを出すと、GitHub が同じテストを自動で回す（`.github/workflows/check.yml`）。赤くなったら、記録を読んで直す。
+- 機能がふえると困りそうな所は `docs/future-notes.md` に「こうなったら → こうする」の形でまとめてある。画面を足す・コントローラー対応・数字を変える・階数などの大きな作りかえの前に、合う項目を読む。
+
+- `scripts/core/`（`company_core.gd`・`game_core.gd`・`company_storage.gd`・`world_gen.gd`）と `dungeon_sim.gd`・`patrol_core.gd`・`story.gd` は画面（ノード）なしで動き、テストできる。純粋な経営判断はできる限りこちらへ寄せ、画面（`scripts/ui/`）は表示と操作だけにする。`dungeon_sim.gd`（冒険者のシミュレーション）が月次の結果・予想・巡回観察の共通の元。`patrol_core.gd` は記録された足取りを再生用の時間の流れに直すだけ。`pixel_sprites.gd` は冒険者・魔物・ボスのファミコン風ドット絵。
+- 乱数は mulberry32（種と月で決まる）。`sin`・`cos`・`exp`・`hypot` は `scripts/core/js_math.gd` の `js_sin` などを使う（どの機械でも同じ地図・同じ結果になるように）。数のあつかいは `js_round`（floor(x+0.5)）など HTML 版の決まりのまま。Godot の `sort_custom` は同じ値の順を保たないので、同じ値がありうる所は元の番号でくらべる。
+- 効果音とBGMは、ユーザーが指示するまで入れない（下の決まりにある BGM・効果音は HTML 版にあったもので、Godot 版にはない）。
+
+既存の動作を先に確認し、ユーザーの最新指示を優先する。無関係な全面書き換えは避ける。
+
+AI にまかせて作るときの案内（もとの README）：
+
+- AI（Claude など）向けの引き継ぎは `CLAUDE.md`、これから気をつけることは `docs/future-notes.md`。
+- テストは `godot/tools/check.sh` が全部まとめて回す（AI が自分で回す）。プルリクエストを出すと GitHub でも自動で回り、結果は ✅／❌ で出る。
