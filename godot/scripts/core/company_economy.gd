@@ -624,15 +624,21 @@ static func reviewAverage(list: Array) -> float:
 	return js_round(sum / list.size() * 10) / 10.0
 
 # その月の口コミ（ならびは店と月で決まるまぜかた。50人をこえる月も、帰り方の割合がかたよらない）
-static func monthReviews(counts: Dictionary, treasure: int, guard: float, key: String, month: int) -> Array:
+# early：入口の近くで いきなり襲われて逃げた人の数（ピンチのうち。★REVIEW_EARLY）
+const REVIEW_EARLY := 2.0
+static func monthReviews(counts: Dictionary, treasure: int, guard: float, key: String, month: int, early := 0) -> Array:
 	var out: Array = []
 	var bumped := 0
+	var startled := 0
 	# 宝を持ち帰った人：★が低い人から順に+0.5（満足の人は5のまま）
 	var order := ["stressed", "bored", "pinch", "satisfied"]
 	for k in order:
 		for i in int(counts.get(k, 0)):
 			var v: float = REVIEW_SCORE[k]
-			if bumped < treasure:
+			if k == "pinch" and startled < early:
+				startled += 1
+				v = REVIEW_EARLY
+			elif bumped < treasure:
 				bumped += 1
 				v = minf(5.0, v + REVIEW_TREASURE)
 			out.append(v)

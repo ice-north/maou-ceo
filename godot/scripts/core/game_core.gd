@@ -1860,7 +1860,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var rating_before: float = d.rating
 	var scary := 0
 	if visitors:
-		var month_reviews := Core.monthReviews(sim.counts, treasure_taken, guard, str(d.id), int(state.turn))
+		var month_reviews := Core.monthReviews(sim.counts, treasure_taken, guard, str(d.id), int(state.turn), int(sim.get("earlyFled", 0)))
 		scary = month_reviews.size() - int(sim.counts.satisfied + sim.counts.pinch + sim.counts.bored + sim.counts.stressed)
 		Core.addReviews(d, month_reviews)
 	Core.updateAwareness(d, visitors, escaped, satisfied)
@@ -1872,6 +1872,8 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 			"dull": reason.append("だれも倒れない安全すぎる店で、「つまらない」と口コミが広まりにくい")
 			"thrill": reason.append("倒れる人が少しいる「危ないけど面白い店」として、口コミがよく広まった")
 			"scary": reason.append("倒れる人が多く「こわい店」として、口コミが広まりにくい")
+		if int(sim.get("earlyFled", 0)) > 0:
+			reason.append("入口の近くで いきなり襲われた%d人が逃げ出した（魂はとれず、口コミが悪い。強い魔物は奥に置こう）" % int(sim.earlyFled))
 		if int(sim.counts.pinch) > 0 and drops > 0:
 			reason.append("ピンチで逃げた%d人が、あわてて装備やお金を落としていった" % int(sim.counts.pinch))
 	if not rooms.ok:

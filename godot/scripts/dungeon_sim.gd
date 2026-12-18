@@ -60,6 +60,15 @@ const HUNT_MEET := 2
 const HIDE_RATIO := 0.12
 const CHASE_CHANCE := 0.5
 const VIEW := 6
+# 道だけが長いと不満（改善指示2）：楽しいこと（部屋・宝・魔物・泉・かざり・道しるべ…）がないまま
+# DULL_LIMIT 歩をこえると、1歩ごとに DULL_STRESS ずつストレスがたまる。楽しいことがあると0にもどる
+const DULL_LIMIT := 8
+const DULL_STRESS := 0.5
+# 帰り道（改善指示2）：重い宝（値の高い宝）を持つほど足がおそく、帰り道の見張りに追いつかれやすい
+const LOAD_CHASE := 0.5
+# 入口の近く（歩いたマスが EARLY_CELLS 以下）で倒されそうになった冒険者は、出口が近いので逃げ出す（改善指示2）。
+# 魂はとれないが、あわてて落とし物をし、「いきなり襲われた」と口コミは悪い
+const EARLY_CELLS := 8
 const VIEW_DARK := 2
 
 # 冒険者のタイプ（お客さんの好み）
@@ -350,6 +359,7 @@ class Walker:
 	var pressure := 0
 	var steps: Array = []
 	var visited := {}
+	var early_fled := false
 	var found := {}
 	var has_key := false
 	var brave := false
@@ -459,6 +469,12 @@ class Walker:
 		if is_easy(cell):
 			power *= EASY_FIGHT
 		var damage: float = js_round(hit_base * power / maxi(1, pressure) * DAMAGE * -log(1 - r() * 0.999) * 10) / 10
+		if damage >= hp and opponent != "boss" and visited.size() <= EARLY_CELLS and not early_fled:
+			early_fled = true
+			shared.earlyFled += 1
+			hp = minf(hp, 1.0)
+			step("win", {"opponent": opponent, "damage": damage})
+			return true
 		if damage >= hp:
 			hp = 0
 			step("fall", {"opponent": opponent, "damage": damage})
@@ -501,6 +517,8 @@ class Walker:
 		cell = map.entrance
 		var outcome := ""
 		var carried := ""
+		var dull := 0
+		var dull_joy := 0.0
 		var saw_chest := false
 		visited = {cell: true}
 		var fought := {}
@@ -674,12 +692,14 @@ class Walker:
 			elif first and part == "bench":
 				hp = js_round(minf(hp_max, hp + hp_max * BENCH_HEAL) * 10) / 10
 				stress = maxf(0, stress - BENCH_REST)
+				dull = 0
 				step("rest")
 			elif first and part == "decor":
 				joy += DECOR_JOY
 				step("decor")
 			elif first and part == "sign":
 				saw_sign = true
+				dull = 0
 				var p: Variant = map.path_to(cell, func(i): return map.g[i] == "treasure" and not visited.has(i), -1, barred_c)
 				if p != null:
 					known_chests[p[p.size() - 1]] = true
@@ -750,6 +770,14 @@ class Walker:
 				prayed = true
 				hp = js_round(minf(hp_max, hp + hp_max * float(job.pray)) * 10) / 10
 				step("pray")
+			# 変化のない歩数をかぞえる（新しい細い道の少しのわくわくは数えない）
+			if joy - dull_joy > JOY_NEW_PATH * joy_factor * like.newJoy + 0.001:
+				dull = 0
+			else:
+				dull += 1
+				if dull > DULL_LIMIT:
+					stress += DULL_STRESS
+			dull_joy = joy
 			if hp < hp_max * PINCH:
 				outcome = "pinch"
 			elif stress >= stress_limit:
@@ -776,7 +804,8 @@ class Walker:
 					k += 1
 					continue
 				chased[post] = true
-				if r() >= CHASE_CHANCE * float(job.escape):
+				var load := LOAD_CHASE * clampf(float(input.items[carried].get("cost", 0)) / 40.0, 0, 1) if input.items.has(carried) else 0.0
+				if r() >= CHASE_CHANCE * float(job.escape) * (1 + load):
 					k += 1
 					continue
 				for w in back.slice(0, k + 1):
@@ -819,7 +848,7 @@ static func run(input: Dictionary) -> Dictionary:
 		for k in c_in:
 			chest[k] = int(c_in[k])
 			chest_left += int(c_in[k])
-	var shared := {"chest": chest, "chestLeft": chest_left, "wins": 0, "mimicsBeaten": 0, "bossReached": 0, "bossDown": false, "tired": {}}
+	var shared := {"chest": chest, "chestLeft": chest_left, "wins": 0, "mimicsBeaten": 0, "bossReached": 0, "bossDown": false, "tired": {}, "earlyFled": 0}
 	var adventurers: Array = []
 	var visitors := 0 if map.entrance < 0 else maxi(0, int(input.visitors))
 	for i in visitors:
@@ -861,7 +890,7 @@ static func run(input: Dictionary) -> Dictionary:
 			by_job[j][k] = 0
 	for a in adventurers:
 		by_job[a.job][a.outcome] += 1
-	return {"adventurers": adventurers, "counts": counts, "byType": by_type, "byJob": by_job, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "links": map.links, "lairs": map.lairs, "guards": map.guards}
+	return {"adventurers": adventurers, "counts": counts, "byType": by_type, "byJob": by_job, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "earlyFled": shared.earlyFled, "links": map.links, "lairs": map.lairs, "guards": map.guards}
 
 # 満足度（0〜100）：生きて帰った人の気分の平均から、倒しすぎをひく
 const MOOD := {"satisfied": 100, "pinch": 80, "bored": 40, "stressed": 0}

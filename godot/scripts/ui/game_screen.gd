@@ -1008,7 +1008,7 @@ func _balance(box: VBoxContainer, d: Dictionary) -> void:
 	_text(box, "[color=#b9aacd]%s[/color]" % thrill[Core.thrillKind(float(f.rate))], 13)
 	# この形のまま40人来たら、口コミで評価がどうなるか（直近50人の平均）
 	var guard: float = Core.deptEffect(G.state, "pr").guard
-	var month_reviews := Core.monthReviews(f.counts, int(f.sim.treasureTaken), guard, str(d.id), int(G.state.turn))
+	var month_reviews := Core.monthReviews(f.counts, int(f.sim.treasureTaken), guard, str(d.id), int(G.state.turn), int(f.sim.get("earlyFled", 0)))
 	var after := Core.reviewPreview(d, month_reviews)
 	var scary: int = month_reviews.size() - int(f.counts.satisfied + f.counts.pinch + f.counts.bored + f.counts.stressed)
 	_text(box, "口コミの予想：評価 ★%.1f → [b]★%.1f[/b]（直近%d人の平均）" % [d.rating, after, Core.REVIEW_MAX], 14)

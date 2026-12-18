@@ -97,6 +97,7 @@ func _init() -> void:
 	math_checks()
 	stand_in_checks()
 	rank_checks()
+	dull_checks()
 	print("シミュレーションのたしかめ：%d 通った、%d だめ" % [ok, bad])
 	quit(1 if bad > 0 else 0)
 
@@ -394,8 +395,8 @@ func job_checks() -> void:
 	var priest: Dictionary = forced.call("priest")
 	check(job_count(priest, "pray") > 0 and job_count(normal, "pray") == 0, "僧侶だけが ピンチでいのって回復する")
 	var undead_n: Dictionary = forced.call("normal", {"undead": 1.0})
-	var undead_p: Dictionary = forced.call("priest", {"undead": 1.0})
-	var priest_plain: Dictionary = forced.call("priest", {"undead": 0.0})
+	var undead_p: Dictionary = forced.call("priest", {"undead": 1.0, "visitors": 400})
+	var priest_plain: Dictionary = forced.call("priest", {"undead": 0.0, "visitors": 400})
 	check(int(undead_p.counts.defeated) < int(priest_plain.counts.defeated), "僧侶はゾンビ・スケルトン・ゴーストに強い（%d → %d）" % [priest_plain.counts.defeated, undead_p.counts.defeated])
 	check(int(undead_n.counts.defeated) == int(normal.counts.defeated), "ノーマル冒険者には ゾンビなどの割合は関係ない")
 	# 鍵の扉：鍵がないと ふつうの人は通れないが、シーフはあけて通る
@@ -616,3 +617,33 @@ func rank_checks() -> void:
 	check(Core.rankNeeds(s, 5).any(func(n): return n.id == "profit" and not n.ok), "足りない条件が分かる")
 	s.lord.power = 0
 	check(Core.growthPreview(s).size() > 0, "取り込むと近づくものが分かる")
+
+# 道だけが長いと不満：長い一本道は、とちゅうに休けい所（見どころ）があるとストレスがへる
+func dull_checks() -> void:
+	var mk := func(rest: bool) -> Dictionary:
+		var g := Core.emptyRooms()
+		var y := 5
+		g[y * W] = "entrance"
+		for x in range(1, 19):
+			g[y * W + x] = "path"
+		for x in range(1, 19):
+			g[(y + 1) * W + x] = "path" if x == 18 else ""
+		for yy in range(6, 18):
+			g[yy * W + 18] = "path"
+		g[17 * W + 18] = "treasure"
+		if rest:
+			for x in [6, 12]:
+				g[y * W + x] = "bench"
+			g[11 * W + 18] = "bench"
+		return {"kind": "tower", "size": 1, "rooms": g, "entranceWide": true}
+	var plain := run(mk.call(false), 9999, "dull")
+	var rested := run(mk.call(true), 9999, "dull")
+	check(float(plain.avgStress) > float(rested.avgStress), "長い一本道は、見どころがないとストレスがたまる（%s → %s）" % [plain.avgStress, rested.avgStress])
+	# 入口の近くの強い魔物：倒れる前に出口へ逃げ出す人が出る（魂はとれず、落とし物と★2の口コミ）
+	var g2 := Core.simpleRooms()
+	var dd := {"kind": "tower", "size": 1, "rooms": g2, "entranceWide": true}
+	var ch := {"coins": 20}
+	var near := Sim.run({"rooms": g2, "cols": 20, "rows": 20, "comfort": Core.roomComfort(dd), "visitors": 120, "level": 3, "monsterPower": 400, "bossPower": 5, "chest": ch, "items": Core.chestItemsFor(ch), "forge": {}, "seed": "early", "dark": false, "mix": null})
+	check(int(near.earlyFled) > 0, "入口の近くの強い魔物からは、逃げ出す人が出る（%d人）" % int(near.earlyFled))
+	var rv := Core.monthReviews({"satisfied": 0, "pinch": 3, "bored": 0, "stressed": 0, "defeated": 0}, 0, 0.0, "d1", 1, 2)
+	check(rv.count(Core.REVIEW_EARLY) == 2, "いきなり襲われて逃げた人の口コミは★2")
