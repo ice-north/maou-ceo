@@ -18,7 +18,9 @@ const CLIFF := 12.0
 const STEP := 8
 const SEA_OUTSIDE := Color8(16, 40, 60)
 
-var map_h := 0.0
+var cloud_tex: Texture2D
+var cloud_fade := 0.0   # 外の土地が開いたとき、雲がうすれて消えるまで（1→0）
+var shown_open = null   # 前に描いたときに外の土地が開いていたか（開いた瞬間を知るため）
 var cache_map = null
 var sea_tex: Texture2D
 var land_tex: Texture2D
@@ -39,7 +41,6 @@ var moved := false
 var hover_world = null
 
 func _ready() -> void:
-	map_h = round(G.WORLD_H * TILT + CLIFF + 30)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -61,13 +62,23 @@ class SeaFx extends Control:
 func screen_y(y: float) -> float:
 	return y * TILT
 
-# 地図の全体を窓に合わせる倍率と、まん中に置くずれ（SVG の viewBox と同じ）
+# 見せる広さ：外の土地が開くまでは最初の土地だけ、開いたら世界ぜんぶ（世界座標、真上から見た形）
+func view_rect() -> Rect2:
+	return Rect2(0, 0, G.WORLD_W, G.WORLD_H) if _is_open() else G.homeRect()
+
+func _is_open() -> bool:
+	return Core.truthy(G.state.map.get("open"))
+
+# 見せる広さを窓に合わせる倍率と、まん中に置くずれ（SVG の viewBox と同じ）
 func fit() -> float:
-	return minf(size.x / G.WORLD_W, size.y / map_h)
+	var r := view_rect()
+	return minf(size.x / r.size.x, size.y / roundf(r.size.y * TILT + CLIFF + 30))
 
 func fit_offset() -> Vector2:
 	var f := fit()
-	return Vector2((size.x - G.WORLD_W * f) / 2, (size.y - map_h * f) / 2)
+	var r := view_rect()
+	var h := roundf(r.size.y * TILT + CLIFF + 30)
+	return Vector2((size.x - r.size.x * f) / 2, (size.y - h * f) / 2) - Vector2(r.position.x, r.position.y * TILT) * f
 
 # 地図の上の点（x, ななめの y）→ 画面
 func to_screen(p: Vector2) -> Vector2:
@@ -87,7 +98,7 @@ func world_at(s: Vector2) -> Vector2:
 # 裏のスレッドで作り、できたら user://map_cache に残して次からはすぐ読む。できるまでは陸を一色で描く。
 var map_ready := false
 var _thread: Thread = null
-const CACHE_VERSION := 3
+const CACHE_VERSION := 4
 
 func _cache_path() -> String:
 	return "user://map_cache/map-%d-%d-v%d.bin" % [int(G.state.map.get("seed", G.state.seed)), G.state.map.lands.size(), CACHE_VERSION]
@@ -124,9 +135,11 @@ func _prepare() -> void:
 		if data is Dictionary and data.get("version") == CACHE_VERSION:
 			var sea := Image.new()
 			var land := Image.new()
-			if sea.load_png_from_buffer(data.sea) == OK and land.load_png_from_buffer(data.land) == OK:
+			var cloud := Image.new()
+			if sea.load_png_from_buffer(data.sea) == OK and land.load_png_from_buffer(data.land) == OK and cloud.load_png_from_buffer(data.get("cloud", PackedByteArray())) == OK:
 				data.sea = sea
 				data.land = land
+				data.cloud = cloud
 				_finish(data, false)
 				return
 	# スレッドで使う前に、G の覚えておく表（陸の方眼・旅の方眼）をここで作っておく
@@ -144,12 +157,14 @@ func _build() -> Dictionary:
 	out.rivers = WG.rivers(seed, G.WORLD_W, G.WORLD_H, func(p): return G.isLand({"x": p.x, "y": p.y})).map(func(r): return _smooth(r, 2))
 	out.roads = _roads()
 	out.life = _sea_life(shore)
+	out.cloud = _cloud_image()
 	out.ms = Time.get_ticks_msec() - t
 	return out
 
 func _finish(data: Dictionary, save := true) -> void:
 	sea_tex = ImageTexture.create_from_image(data.sea)
 	land_tex = ImageTexture.create_from_image(data.land)
+	cloud_tex = ImageTexture.create_from_image(data.cloud)
 	rivers = data.rivers
 	roads = data.roads
 	life = data.life
@@ -162,6 +177,7 @@ func _finish(data: Dictionary, save := true) -> void:
 			var copy := data.duplicate()
 			copy.sea = (data.sea as Image).save_png_to_buffer()
 			copy.land = (data.land as Image).save_png_to_buffer()
+			copy.cloud = (data.cloud as Image).save_png_to_buffer()
 			f.store_var(copy, false)
 	set_process(false)
 	queue_redraw()
@@ -169,11 +185,15 @@ func _finish(data: Dictionary, save := true) -> void:
 # うずしおと船はゆっくり動くので、1秒に SEA_FPS 回だけ描き直す（毎コマ描き直すと、地図ぜんぶを描き直すことになって重い）。
 # 小窓や全画面の画面が地図をかくしている間（fx_paused）は止める
 const SEA_FPS := 12.0
+const CLOUD_FADE_TIME := 2.0
 var fx_paused := false
 var _sea_wait := 0.0
 func _sea_tick(delta: float) -> void:
 	if fx_paused or not is_visible_in_tree():
 		return
+	if cloud_fade > 0:
+		cloud_fade = maxf(0, cloud_fade - delta / CLOUD_FADE_TIME)
+		queue_redraw()
 	anim_t += delta
 	_sea_wait -= delta
 	if _sea_wait > 0:
@@ -213,28 +233,47 @@ func _shore_field() -> Dictionary:
 	var dist := PackedFloat32Array()
 	dist.resize(cols * rows)
 	var drop := CLIFF / TILT
+	var raster: Dictionary = G.landRaster(G.state.map.lands)
 	for r in rows:
 		for c in cols:
 			var x := (c + 0.5) * STEP
 			var y := (r + 0.5) * STEP
-			dist[r * cols + c] = 0.0 if G.isLand({"x": x, "y": y}) or G.isLand({"x": x, "y": y - drop}) else 1e9
+			dist[r * cols + c] = 0.0 if _land_fast(raster, x, y) or _land_fast(raster, x, y - drop) else 1e9
 	var D := float(STEP)
 	var DD := STEP * sqrt(2.0)
+	# 2回なぞって、となりのマスからのきょりで うめる（4つのとなりを、配列を作らずに直接見る。広い地図でも速いように）
 	for pass_i in 2:
 		var dr := 1 if pass_i == 0 else -1
-		var rr: Array = range(rows) if pass_i == 0 else range(rows - 1, -1, -1)
-		var cc: Array = range(cols) if pass_i == 0 else range(cols - 1, -1, -1)
-		for r in rr:
-			for c in cc:
+		for k in rows:
+			var r := k if pass_i == 0 else rows - 1 - k
+			var r2 := r - dr
+			var row_ok := r2 >= 0 and r2 < rows
+			for m in cols:
+				var c := m if pass_i == 0 else cols - 1 - m
 				var i: int = r * cols + c
 				var best := dist[i]
-				for o in [[0, -dr, D], [-dr, 0, D], [-dr, -dr, DD], [-dr, dr, DD]]:
-					var r2: int = r + o[0]
-					var c2: int = c + o[1]
-					if r2 >= 0 and r2 < rows and c2 >= 0 and c2 < cols:
-						best = minf(best, dist[r2 * cols + c2] + o[2])
+				var c2 := c - dr
+				var c3 := c + dr
+				if c2 >= 0 and c2 < cols:
+					best = minf(best, dist[r * cols + c2] + D)
+				if row_ok:
+					best = minf(best, dist[r2 * cols + c] + D)
+					if c2 >= 0 and c2 < cols:
+						best = minf(best, dist[r2 * cols + c2] + DD)
+					if c3 >= 0 and c3 < cols:
+						best = minf(best, dist[r2 * cols + c3] + DD)
 				dist[i] = best
 	return {"cols": cols, "rows": rows, "dist": dist}
+
+# 陸か（G.isLand と同じ答え）。陸の方眼のまん中のマスなら方眼だけで決め、海岸のマスだけ くわしく調べる。
+# 地図の絵を作るときに何十万回も呼ぶので、ふつうの isLand より軽くしてある
+static func _land_fast(raster: Dictionary, x: float, y: float) -> bool:
+	if x < 0 or y < 0 or x >= G.WORLD_W or y >= G.WORLD_H:
+		return G.isLand({"x": x, "y": y})
+	var v: int = raster.cell[int(y / G.LAND_CELL) * int(raster.cols) + int(x / G.LAND_CELL)]
+	if v >= 0:
+		return v > 0
+	return G.isLand({"x": x, "y": y})
 
 func _shore_at(shore: Dictionary, x: float, y: float) -> float:
 	var r := clampi(int(floor(y / STEP)), 0, shore.rows - 1)
@@ -256,8 +295,11 @@ func _sea_image(shore: Dictionary) -> Image:
 				continue
 			var x := (c + 0.5) * STEP * 2
 			var y := (r + 0.5) * STEP * 2
-			var floor_e := WG.elevation(x, y, seed, G.WORLD_W, G.WORLD_H)
-			var depth := maxf(0, d * (1 + maxf(0, -floor_e) * 0.6) + WG.fbm(x / 90, y / 90, seed + 91, 3) * 26)
+			# 岸から遠い深い海は、いちばん深い色に決まっているので、高さをはからない（外の土地のぶん広いので速くする）
+			var depth := 1e9
+			if d < 366:
+				var floor_e := WG.elevation(x, y, seed, G.WORLD_W, G.WORLD_H)
+				depth = maxf(0, d * (1 + maxf(0, -floor_e) * 0.6) + WG.fbm(x / 90, y / 90, seed + 91, 3) * 26)
 			var color: Color = stops[stops.size() - 1][1]
 			for k in stops.size():
 				if stops[k][0] > depth:
@@ -281,9 +323,18 @@ func _terrain_image() -> Image:
 	var ch := (rows + 4) / 2 + 1
 	var coarse := PackedFloat32Array()
 	coarse.resize(cw * ch)
+	var raster: Dictionary = G.landRaster(G.state.map.lands)
 	for r in ch:
 		for c in cw:
-			coarse[r * cw + c] = WG.elevation((c * 2 - 1 + 0.5) * STEP, (r * 2 - 1 + 0.5) * STEP, seed, G.WORLD_W, G.WORLD_H)
+			var cx := (c * 2 - 1 + 0.5) * STEP
+			var cy := (r * 2 - 1 + 0.5) * STEP
+			# 陸から遠い海は色をぬらないので、高さをはからない
+			var near_land := false
+			for o in [Vector2(0, 0), Vector2(-24, -24), Vector2(24, -24), Vector2(-24, 24), Vector2(24, 24)]:
+				if _land_fast(raster, cx + o.x, cy + o.y):
+					near_land = true
+					break
+			coarse[r * cw + c] = WG.elevation(cx, cy, seed, G.WORLD_W, G.WORLD_H) if near_land else -0.6
 	var elev := PackedFloat32Array()
 	elev.resize(W * (rows + 2))
 	for r in rows + 2:
@@ -302,7 +353,7 @@ func _terrain_image() -> Image:
 		for c in cols:
 			var x := (c + 0.5) * STEP
 			var y := (r + 0.5) * STEP
-			if not G.isLand({"x": x, "y": y}):
+			if not _land_fast(raster, x, y):
 				img.set_pixel(c, r, Color8(170, 156, 118))
 				continue
 			var e := elev[(r + 1) * W + c + 1]
@@ -326,7 +377,8 @@ func _roads() -> Array:
 		var p = grid.points[i]
 		cost[i] = step_cost[G.terrainAt(p.x, p.y)] if grid.land[i] else 99.0
 	var nodes: Array = []
-	for city in G.state.map.cities:
+	# 外の土地の街どうしの道も先に作っておく（雲の下にあり、開くと見える。海をこえる道はできない）
+	for city in G.state.map.cities + G.state.map.outer.cities:
 		var s: int = G.attachToGrid(city, grid)
 		if s >= 0:
 			nodes.append({"city": city, "start": s})
@@ -432,9 +484,13 @@ func _sea_life(shore: Dictionary) -> Dictionary:
 			var px: float = x + (rng.call() - 0.5) * 30
 			var py: float = y + (rng.call() - 0.5) * 30
 			var rim := minf(minf(px, py), minf(G.WORLD_W - px, G.WORLD_H - py))
+			# 大へび・コンパス・うずしお・船は、はじめから見える最初の土地の海に置く（ふちからのきょりも最初の土地で測る）
+			var home := G.inHome({"x": px, "y": py})
+			if home:
+				rim = WG.home_margin(px, py, G.WORLD_W, G.WORLD_H)
 			var sd := _shore_at(shore, px, py)
 			if sd > 46:
-				open.append({"x": px, "y": py, "d": minf(sd, rim * 1.2), "rim": rim})
+				open.append({"x": px, "y": py, "d": minf(sd, rim * 1.2), "rim": rim, "home": home})
 			x += 46
 		y += 46
 	var taken: Array = []
@@ -443,12 +499,12 @@ func _sea_life(shore: Dictionary) -> Dictionary:
 			if Vector2(p.x - q.x, p.y - q.y).length() <= gap:
 				return false
 		return true
-	var deep: Array = open.filter(func(p): return p.rim > 160)
+	var deep: Array = open.filter(func(p): return p.home and p.rim > 160)
 	deep.sort_custom(func(a, b): return a.d > b.d)
 	var serpent = deep[0] if deep.size() else null
 	if serpent != null:
 		taken.append(serpent)
-	var cands: Array = open.filter(func(p): return p.rim > 170 and free.call(p, 380))
+	var cands: Array = open.filter(func(p): return p.home and p.rim > 170 and free.call(p, 380))
 	cands.sort_custom(func(a, b): return a.d > b.d)
 	var compass = cands[0] if cands.size() else null
 	if compass != null:
@@ -466,7 +522,7 @@ func _sea_life(shore: Dictionary) -> Dictionary:
 	for city in G.state.map.cities:
 		if ships.size() >= 3 or G.seaDistance(city.x, city.y) > 60:
 			continue
-		var spots: Array = open.filter(func(p): return p.d > 46 and p.d < 110 and free.call(p, 160))
+		var spots: Array = open.filter(func(p): return p.home and p.d > 46 and p.d < 110 and free.call(p, 160))
 		var best = null
 		var bd := INF
 		for p in spots:
@@ -478,7 +534,7 @@ func _sea_life(shore: Dictionary) -> Dictionary:
 			taken.append(best)
 			ships.append({"x": best.x, "y": best.y, "flip": best.x < city.x})
 	# 波のしるし（JS と同じ順に乱数を使う：先にえらんでから大きさ）
-	var picked: Array = open.filter(func(p): return p.d > 60 and rng.call() < 0.22 and free.call(p, 60)).slice(0, 46)
+	var picked: Array = open.filter(func(p): return p.d > 60 and rng.call() < 0.22 and free.call(p, 60)).slice(0, 140)
 	var waves: Array = []
 	for i in picked.size():
 		waves.append({"x": picked[i].x, "y": picked[i].y, "size": 0.8 + rng.call() * 0.6, "delay": fmod(i * 0.37, 5.0)})
@@ -489,7 +545,8 @@ func _draw() -> void:
 	if G.state.is_empty() or not G.state.has("map"):
 		return
 	_prepare()
-	draw_rect(Rect2(Vector2.ZERO, size), SEA_OUTSIDE)
+	_check_open()
+	draw_rect(Rect2(Vector2.ZERO, size), SEA_OUTSIDE if _is_open() and cloud_fade <= 0 else CLOUD_BASE.lerp(SEA_OUTSIDE, 1 - cloud_fade if _is_open() else 0.0))
 	var v: Dictionary = G.state.view
 	var k := fit() * float(v.scale)
 	draw_set_transform(fit_offset() + fit() * Vector2(v.x, v.y), 0, Vector2(k, k))
@@ -614,20 +671,70 @@ func _draw() -> void:
 				var on: bool = sel is Dictionary and sel.get("id") == it.id
 				_ground_ellipse(Vector2(x, g), 30, Color(1, 0.82, 0.45, 0.32 if on else 0.14))
 				_sprite({"cave": "map_cave", "tower": "map_tower", "ruin": "map_ruin_dungeon"}[it.kind], x, g + 5, 84 if it.kind == "tower" else 72)
+	_draw_clouds()
 	_draw_labels()
 	# 建設中は、カーソルの所に置く場所の印
 	if G.state.build.armed and hover_world != null:
 		var hw: Vector2 = hover_world
-		var ok: bool = G.isLand({"x": hw.x, "y": hw.y})
+		var ok: bool = G.isLand({"x": hw.x, "y": hw.y}) and G.inOpenLand({"x": hw.x, "y": hw.y})
 		_ground_ellipse(Vector2(hw.x, screen_y(hw.y)), 26, Color(1, 0.85, 0.4, 0.5) if ok else Color(1, 0.3, 0.3, 0.4))
 	draw_set_transform(Vector2.ZERO)
 
+# ===== 雲（外の土地をかくす） =====
+const CLOUD_BASE := Color8(52, 54, 70)
+const CLOUD_LIGHT := Color8(104, 104, 120)
+const CLOUD_CELL := 16  # 雲の絵の1点が、世界の何マスぶんか
+
+# 雲の絵：世界ぜんぶの大きさ（ななめにつぶした形）。最初の土地の中はすけ、ふちはもくもくとぼかす
+func _cloud_image() -> Image:
+	var seed: int = int(G.state.map.get("seed", G.state.seed))
+	var cols := int(ceil(G.WORLD_W / float(CLOUD_CELL))) + 1
+	var rows := int(ceil(G.WORLD_H / float(CLOUD_CELL))) + 1
+	var img := Image.create(cols, rows, false, Image.FORMAT_RGBA8)
+	var hr: Rect2 = G.homeRect()
+	for r in rows:
+		for c in cols:
+			var x := c * float(CLOUD_CELL)
+			var y := r * float(CLOUD_CELL)
+			var m := WG.home_margin(x, y, G.WORLD_W, G.WORLD_H)
+			var out := -m if hr.has_point(Vector2(x, y)) else m
+			var puff := WG.fbm(x / 120, y / 120, seed + 131, 3)
+			var a := clampf((out + 40 + puff * 70) / 110, 0, 1)
+			if a <= 0:
+				img.set_pixel(c, r, Color(CLOUD_BASE, 0))
+				continue
+			var light := clampf(0.5 + WG.fbm(x / 70, y / 50, seed + 137, 3) * 0.9, 0, 1)
+			var col := CLOUD_BASE.lerp(CLOUD_LIGHT, light * light)
+			# ふちの近くは、雲の影で少し暗く
+			col = col.darkened(0.25 * (1 - a))
+			img.set_pixel(c, r, Color(col, a * a * (3 - 2 * a)))
+	return img
+
+func _draw_clouds() -> void:
+	if cloud_tex == null or (_is_open() and cloud_fade <= 0):
+		return
+	var alpha := cloud_fade if _is_open() else 1.0
+	draw_texture_rect(cloud_tex, Rect2(0, 0, G.WORLD_W, G.WORLD_H * TILT), false, Color(1, 1, 1, alpha))
+
+# 外の土地が開いた瞬間：雲をうすれさせ、世界ぜんぶが見えるように引く
+func _check_open() -> void:
+	var now := _is_open()
+	if shown_open != null and now and not shown_open:
+		cloud_fade = 1.0
+		G.state.view.x = 0
+		G.state.view.y = 0
+		G.state.view.scale = 1
+	shown_open = now
+
 # 地図の絵ができるまで：陸を一色で描き、「地図を描いています」
 func _draw_plain(k: float) -> void:
-	for c in cliff_polys:
-		_tris(c[0], c[1], Color("#3e3226"))
-	for land in land_tris:
-		_tris(land[0], land[2], Color("#5d6a45"))
+	if not _is_open():
+		var hr: Rect2 = G.homeRect()
+		draw_rect(Rect2(hr.position.x, hr.position.y * TILT, hr.size.x, hr.size.y * TILT), Color8(22, 68, 110))
+	for i in land_tris.size():
+		if _is_open() or G.inHome(G.state.map.lands[i][0]):
+			_tris(cliff_polys[i][0], cliff_polys[i][1], Color("#3e3226"))
+			_tris(land_tris[i][0], land_tris[i][2], Color("#5d6a45"))
 	draw_set_transform(Vector2.ZERO)
 	var dots := ".".repeat(int(Time.get_ticks_msec() / 400) % 4)
 	draw_string(UI.theme().default_font, Vector2(0, size.y / 2), "地図を描いています" + dots, HORIZONTAL_ALIGNMENT_CENTER, size.x, 22, UI.GOLD)
@@ -780,7 +887,7 @@ func _view_matrix() -> Transform2D:
 
 # 人の多さ（game.js の renderPopulationLayer）：街のまわりを赤くうすく
 func _draw_population() -> void:
-	var key := _cache_path()
+	var key := _cache_path() + str(G.state.map.cities.size())
 	if population_key != key:
 		population_key = key
 		population = []

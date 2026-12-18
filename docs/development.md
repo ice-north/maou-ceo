@@ -14,7 +14,7 @@ CLAUDE.md と README.md から移した、開発する人（AI）向けの文書
 | `godot/scripts/core/company_core.gd` | 経営のロジック（社員・魂・研究・部署・資格・決算など、画面なし） |
 | `godot/scripts/core/core_data.gd` | 会社の表（大きさ・作り方・パーツ・資格・部署など） |
 | `godot/scripts/core/game_core.gd` | 地図・魔物・月の流れ・セーブの検証とセーブ枠 |
-| `godot/scripts/core/company_storage.gd` | セーブ（version 32、バックアップ） |
+| `godot/scripts/core/company_storage.gd` | セーブ（version 33、バックアップ） |
 | `godot/scripts/core/world_gen.gd` | 世界の形（種から大陸・地形・川・街） |
 | `godot/scripts/core/js_math.gd` | `sin`・`cos`・`exp`・`hypot`（HTML 版と同じ計算） |
 | `godot/scripts/dungeon_sim.gd` | 冒険者のシミュレーション（月の結果・予想・巡回観察の共通の元） |
@@ -74,7 +74,7 @@ xvfb-run -a godot --path . --resolution 1280x720 --script res://tests/ui_shot.gd
 
 数字（値段・強さ・来る人数・目標など）を変えたら、変える前と後で回して、結果をくらべる。
 
-- `godot/tools/autoplay.sh`：30の種 × 9の遊び方 × 24か月を、画面なしで自動で遊ばせ、`tools/autoplay-report.md` に書く（4つ同時に動かして5分ほど）。
+- `godot/tools/autoplay.sh`：30の種 × 9の遊び方 × 24か月を、画面なしで自動で遊ばせ、`tools/autoplay-report.md` に書く（4つ同時に動かして7分ほど）。
 - `--seeds 10`：種の数を変える（速く見たいとき）。`--only バランス型`：1つの遊び方だけ。
 - 1ゲームの月ごとのようすを見るとき（`godot/` で）：`godot --headless --path . --script res://tools/autoplay.gd -- --seeds 1 --only バランス型 --trace --json /tmp/a.bin`
 - 遊び方（`autoplay.gd` の `STRATEGIES`）：バランス型・倒しまくる型・やさしい店型・宝重視型・魔物重視型・宣伝重視型・魂を売る型・魂を取り込む型・放置に近い型。数字は「どうふるまうか」だけで、ゲームの数字は変えない。

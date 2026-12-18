@@ -6,9 +6,12 @@ extends SceneTree
 #   ・階段は1つだけで、いまは床と同じに歩ける
 #   ・ネームド冒険者：倒すと魂・口コミが落ちてもう来ない、満足させると宣伝・なかよし度が上がる
 #   ・はやり（兆し→噂→ブーム→終わり）：種と月で決まり、ねだんと来る人の倍率に上限・下限がある
+#   ・外の土地：はじめは雲の下で建てられず、1か月の売上が届いて会話を見ると一度だけ開く
 # godot --headless --path godot --script res://tests/sim_test.gd
 const Core = preload("res://scripts/core/company_core.gd")
 const Sim = preload("res://scripts/dungeon_sim.gd")
+const G = preload("res://scripts/core/game_core.gd")
+const Story = preload("res://scripts/story/story.gd")
 const W := 50
 
 var ok := 0
@@ -89,6 +92,7 @@ func _init() -> void:
 	race_checks()
 	city_name_checks()
 	job_checks()
+	frontier_checks()
 	print("シミュレーションのたしかめ：%d 通った、%d だめ" % [ok, bad])
 	quit(1 if bad > 0 else 0)
 
@@ -425,6 +429,53 @@ func city_name_checks() -> void:
 	for c in m.cities:
 		used[c.name] = true
 	check(used.size() == m.cities.size(), "地図の街の名前が重ならない")
+
+func frontier_checks() -> void:
+	var keep: Dictionary = G.state
+	G.state = G.initialState(12345)
+	var s: Dictionary = G.state
+	var m: Dictionary = s.map
+	check(m.open == false and m.cities.size() == G.HOME_CITIES and m.outer.cities.size() == G.OUTER_CITIES, "はじめは最初の土地の街%dだけ（外の土地に%d）" % [m.cities.size(), m.outer.cities.size()])
+	check(m.cities.filter(func(c): return Core.truthy(c.get("capital"))).size() == 2 and m.outer.cities.filter(func(c): return Core.truthy(c.get("capital"))).size() == 1, "首都は最初の土地に2つ、外の土地に1つ")
+	check((m.cities + m.resources + m.ruins).all(func(x): return G.inHome(x) and not Core.truthy(x.get("outer"))), "見えている街・資源・廃墟は、どれも最初の土地にある")
+	check((m.outer.cities + m.outer.resources + m.outer.ruins).all(func(x): return not G.inHome(x) and Core.truthy(x.get("outer"))), "しまってある街・資源・廃墟は、どれも外の土地にある")
+	check(m.outer.resources.size() == G.OUTER_RESOURCES and m.outer.ruins.size() == G.OUTER_RUINS, "外の土地に資源%d・廃墟%d" % [m.outer.resources.size(), m.outer.ruins.size()])
+	check(m.lands.all(func(land): return land.all(func(p): return G.inHome(p) == G.inHome(land[0]))), "最初の土地と外の土地は海でへだてられている（陸が両方にまたがらない）")
+	var lairs: Array = Core.rival(s).lairs.map(func(l): return l.id)
+	check(not Core.frontierReady(s) and Core.monthSales(s) == 0, "店がないうちは外の土地は開かない")
+	var sold := {"dungeons": [{"last": {"revenue": Core.FRONTIER_SALES - 1}}], "map": {"open": false}}
+	check(not Core.frontierReady(sold), "売上が%d魔貨にとどかなければ開かない" % Core.FRONTIER_SALES)
+	sold.dungeons.append({"last": {"revenue": 1}})
+	check(Core.frontierReady(sold), "店の売上の合計が%d魔貨にとどくと開く" % Core.FRONTIER_SALES)
+	# 雲の下には建てられない（資源のそばの鉱山で、街からいちばん遠い所）
+	var far: Dictionary = m.outer.resources[0]
+	for r in m.outer.resources:
+		var near := INF
+		var near_far := INF
+		for c in m.cities + m.outer.cities:
+			near = minf(near, G.distance(c, r))
+			near_far = minf(near_far, G.distance(c, far))
+		if near > near_far:
+			far = r
+	s.build = {"type": "mine", "kind": "cave", "size": 1, "armed": true, "relocateId": null}
+	G.buildAt({"x": far.x, "y": far.y})
+	check(s.mines.is_empty() and String(s.log[0]).contains("雲"), "雲の向こうの土地には建てられない")
+	check(not G.inOpenLand(far) and G.inOpenLand(m.cities[0]), "建ててよい所は、開くまで最初の土地だけ")
+	# 会話を見おえると開く（一度だけ）
+	var talk: Dictionary = Story.talks().filter(func(t): return t.id == "frontier")[0]
+	Story.finishTalk(s, talk)
+	check(m.open == true and m.cities.size() == G.HOME_CITIES + G.OUTER_CITIES and m.outer.cities.is_empty() and m.outer.resources.is_empty() and m.outer.ruins.is_empty(), "会話を見おえると外の土地が開き、街が地図に出る")
+	check(not Core.openFrontier(s) and m.cities.size() == G.HOME_CITIES + G.OUTER_CITIES, "外の土地は二度は開かない（街がふえない）")
+	check(not Core.frontierReady(s), "開いたあとは、もう会話の条件にならない")
+	check(Core.rival(s).lairs.map(func(l): return l.id) == lairs, "外の土地が開いても、ゾルガのねぐらは動かない")
+	check(G.inOpenLand(far), "開いたあとは外の土地にも建てられる")
+	var outer_city: Dictionary = m.cities[m.cities.size() - 1]
+	var access = G.cityAccess(outer_city.x + 60, outer_city.y)
+	check(access == null or Core.truthy(access.city.get("outer")), "外の土地の店に来るのは、外の土地の街の冒険者（海はこえない）")
+	check(G.validCompany(s), "開いたあとの会社の状態も正しい")
+	m.outer.cities.append(m.cities[0].duplicate())
+	check(not G.validCompany(s), "開いたあとに しまってある街が残っているのはだめ")
+	G.state = keep
 
 func race_checks() -> void:
 	var races: Array = []

@@ -318,6 +318,7 @@ static func talks() -> Array:
 	out.append(_t("market", func(s): return seen.call(s, "firstGuests") and s.turn >= Core.MONSTER_MARKET_FROM and opened.call(s), {"scene": true}))
 	out.append(_t("sns", func(s): return seen.call(s, "firstGuests") and s.turn >= Core.TREND_FROM and opened.call(s), {"scene": true}))
 	out.append(_t("copycat", func(s): return s.get("copycats", []).size() > 0, {"scene": true}))
+	out.append(_t("frontier", func(s): return seen.call(s, "firstGuests") and Core.frontierReady(s), {"scene": true, "settlement": true}))
 	var boki := [
 		["bokiMonster", func(s): return s.dungeons.any(func(d): return d.get("garrison", {}).values().any(func(n): return n > 0))],
 		["bokiBuilding", func(s): return opened.call(s) and seen.call(s, "bokiMonster")],
@@ -382,6 +383,8 @@ static func finishTalk(s: Dictionary, talk: Dictionary) -> bool:
 		opened = Core.unlockStep(s, talk.unlock)
 	if talk.has("rank"):
 		s.lord.celebrated = maxi(int(s.lord.celebrated), int(talk.rank))
+	if talk.id == "frontier":
+		Core.openFrontier(s)
 	if talk.id == "merchant" and s.settlement != null:
 		s.marketOpen = true
 		s.reportOpen = false

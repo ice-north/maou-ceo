@@ -179,6 +179,30 @@ func _init() -> void:
 	G.state.erase("copycats")
 	check(not G.validCompany(G.state), "まねっこの記録がないとだめ")
 	G.state.copycats = []
+	# 外の土地：はじめは開いていない（open が false、outer に街・資源・廃墟）。形のまちがいはだめ。開いたあとも保存して読める
+	var mp: Dictionary = G.state.map
+	check(mp.open == false and mp.outer.cities.size() > 0 and G.validCompany(G.state), "はじめは外の土地が開いていない")
+	mp.open = 0
+	check(not G.validCompany(G.state), "外の土地が開いたかは true か false だけ")
+	mp.open = false
+	var hidden: Dictionary = mp.outer
+	mp.erase("outer")
+	check(not G.validCompany(G.state), "しまってある外の土地の記録がないとだめ")
+	mp.outer = {"cities": hidden.cities, "resources": hidden.resources}
+	check(not G.validCompany(G.state), "しまってある外の土地の項目が足りないとだめ")
+	mp.outer = hidden
+	mp.outer.cities.append(mp.cities[0].duplicate())
+	check(not G.validCompany(G.state), "同じ番号の街が2つあるのはだめ")
+	mp.outer.cities.pop_back()
+	mp.open = true
+	check(not G.validCompany(G.state), "開いたのに、しまってある街が残っているのはだめ")
+	mp.open = false
+	Core.openFrontier(G.state)
+	check(G.validCompany(G.state), "外の土地を開いた会社は正しい")
+	var opened_store := Storage.MemoryStorage.new()
+	Storage.save(opened_store, "k", G.state, v, false)
+	var reread = Storage.load(opened_store, "k", v)
+	check(reread is Dictionary and reread.map.open == true and reread.map.cities.size() == mp.cities.size() and reread.map.outer.cities.is_empty(), "外の土地を開いたセーブを読みなおしても開いたまま")
 
 	if failures:
 		printerr("セーブのたしかめ：%d か所ちがいました（%d 通過）" % [failures, passed])

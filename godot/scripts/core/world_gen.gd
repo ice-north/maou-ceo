@@ -7,13 +7,10 @@ const STEP := 12 # 海岸線をとる方眼の細かさ
 const M := preload("res://scripts/core/js_math.gd")
 
 static func imul(a: int, b: int) -> int:
+	# 32ビットのかけ算の下32ビット（Math.imul と同じ）。どの途中の値も 2^48 をこえない
 	a &= 0xFFFFFFFF
 	b &= 0xFFFFFFFF
-	var al := a & 0xFFFF
-	var ah := a >> 16
-	var bl := b & 0xFFFF
-	var bh := b >> 16
-	return (al * bl + (((ah * bl + al * bh) & 0xFFFF) << 16)) & 0xFFFFFFFF
+	return (a * (b & 0xFFFF) + (((a * (b >> 16)) & 0xFFFF) << 16)) & 0xFFFFFFFF
 
 static func js_hypot(a: float, b: float) -> float:
 	return M.js_hypot(a, b)
@@ -22,9 +19,14 @@ static func js_round(x: float) -> float:
 	return floor(x + 0.5)
 
 static func hash3(ix: int, iy: int, seed: int) -> float:
-	var h := imul(ix, 374761393) ^ imul(iy, 668265263) ^ imul(seed, 1442695041)
-	h = imul(h ^ (h >> 13), 1274126177)
-	return float((h ^ (h >> 16)) & 0xFFFFFFFF) / 4294967296.0
+	# imul(ix, 374761393) ^ imul(iy, 668265263) ^ imul(seed, 1442695041) を、関数を呼ばずに書いたもの（たくさん呼ばれるので速くする）
+	var a := ix & 0xFFFFFFFF
+	var b := iy & 0xFFFFFFFF
+	var c := seed & 0xFFFFFFFF
+	var h := ((a * 0x67b1 + (((a * 0x1656) & 0xFFFF) << 16)) ^ (b * 0xeb2f + (((b * 0x27d4) & 0xFFFF) << 16)) ^ (c * 0xc781 + (((c * 0x55fd) & 0xFFFF) << 16))) & 0xFFFFFFFF
+	h = h ^ (h >> 13)
+	h = (h * 0x9f61 + (((h * 0x4bf1) & 0xFFFF) << 16)) & 0xFFFFFFFF  # imul(h, 1274126177)
+	return float(h ^ (h >> 16)) / 4294967296.0
 
 static func valueNoise(x: float, y: float, seed: int) -> float:
 	var fx0 := floorf(x)
@@ -69,7 +71,33 @@ class Rand:
 		b &= 0xFFFFFFFF
 		return ((a & 0xFFFF) * (b & 0xFFFF) + ((((a >> 16) * (b & 0xFFFF) + (a & 0xFFFF) * (b >> 16)) & 0xFFFF) << 16)) & 0xFFFFFFFF
 
-# 大陸の中心と大きさ。大陸5つ（大きいもの2つ）と島
+# 世界は外がわに広い。まん中の「最初の土地」（HOME_W×HOME_H。むかしの地図と同じ大きさ）だけが、はじめは見えている。
+# まわりの「外の土地」は雲の下にあり、売上が届くと開く（game_core.gd の openFrontier）。
+# 最初の土地と外の土地のあいだは、かならず海（elevation の moat）。
+const HOME_W := 2400
+const HOME_H := 1400
+
+static func home(W: int, H: int) -> Rect2:
+	return Rect2((W - HOME_W) / 2, (H - HOME_H) / 2, HOME_W, HOME_H)
+
+# 点から最初の土地のふちまでのきょり（内でも外でも正）
+static func home_margin(x: float, y: float, W: int, H: int) -> float:
+	var r := home(W, H)
+	var x0 := r.position.x
+	var y0 := r.position.y
+	var x1 := r.end.x
+	var y1 := r.end.y
+	if x >= x0 and x <= x1 and y >= y0 and y <= y1:
+		return minf(minf(x - x0, x1 - x), minf(y - y0, y1 - y))
+	var dx := maxf(maxf(x0 - x, 0), x - x1)
+	var dy := maxf(maxf(y0 - y, 0), y - y1)
+	return js_hypot(dx, dy)
+
+# 大陸の中心と大きさ。最初の土地に大陸3つと島5つ、外の土地に大陸4つと島9つ
+const HOME_SIZES := [[560, 380], [460, 320], [340, 240]]
+const OUTER_SIZES := [[420, 260], [380, 240], [340, 220], [300, 200]]
+const HOME_ISLES := 5
+const OUTER_ISLES := 9
 static var plans := {}
 static var _last_plan_key := ""
 static var _last_plan: Dictionary
@@ -82,32 +110,69 @@ static func plan(seed: int, W: int, H: int) -> Dictionary:
 		_last_plan = plans[key]
 		return _last_plan
 	var r := Rand.new(seed ^ 0x5bd1e995)
+	var hr := home(W, H)
+	var hx := hr.position.x
+	var hy := hr.position.y
 	var blobs: Array = []
-	var sizes := [[560, 380], [500, 340], [400, 280], [360, 250], [300, 220]]
-	for sz in sizes:
+	var place := func(sz: Array, outer: bool) -> void:
 		var rx: float = sz[0]
 		var ry: float = sz[1]
 		var best = null
 		for t in 40:
-			var cx: float = 300 + r.next() * (W - 600)
-			var cy: float = 260 + r.next() * (H - 520)
+			var cx: float
+			var cy: float
+			if outer:
+				cx = 260 + r.next() * (W - 520)
+				cy = 220 + r.next() * (H - 440)
+				# 外の土地の大陸は、まん中が最初の土地と世界のふちから十分はなれた所だけ
+				if hr.has_point(Vector2(cx, cy)) or home_margin(cx, cy, W, H) < ry * 0.95 + 40 or minf(minf(cx, cy), minf(W - cx, H - cy)) < ry * 0.95 + 60:
+					continue
+			else:
+				cx = hx + 300 + r.next() * (HOME_W - 600)
+				cy = hy + 260 + r.next() * (HOME_H - 520)
 			var gap := INF
 			for b in blobs:
 				gap = minf(gap, js_hypot((b.x - cx) / (b.rx + rx), (b.y - cy) / (b.ry + ry)))
 			if best == null or gap > best.gap:
 				best = {"x": cx, "y": cy, "gap": gap}
+		if best == null:
+			return
 		var k := 0.85 + r.next() * 0.3
-		blobs.append({"x": best.x, "y": best.y, "rx": rx * k, "ry": ry * k, "angle": r.next() * PI, "weight": 1.0})
-	for i in 12:
-		var rx2: float = 45 + r.next() * 70
-		var bx: float = 120 + r.next() * (W - 240)
-		var by: float = 110 + r.next() * (H - 220)
-		var ry2: float = rx2 * (0.6 + r.next() * 0.4)
-		blobs.append({"x": bx, "y": by, "rx": rx2, "ry": ry2, "angle": r.next() * PI, "weight": 0.75})
-	# 速く読むために、角度の cos・sin を先に計算しておく（同じ値になる）
+		var angle := r.next() * PI
+		if outer:
+			# 外の土地の大陸は、細い海の帯に沿って長くのびる向き（左右の帯ではたて、上下の帯ではよこ）
+			var side := absf(best.x - hr.get_center().x) / hr.size.x > absf(best.y - hr.get_center().y) / hr.size.y
+			angle = (PI / 2 if side else 0.0) + (angle - PI / 2) * 0.2
+		blobs.append({"x": best.x, "y": best.y, "rx": rx * k, "ry": ry * k, "angle": angle, "weight": 1.0})
+	for sz in HOME_SIZES:
+		place.call(sz, false)
+	for sz in OUTER_SIZES:
+		place.call(sz, true)
+	var isle := func(outer: bool) -> void:
+		for t in 60:
+			var rx2: float = 45 + r.next() * 70
+			var bx: float
+			var by: float
+			if outer:
+				bx = 140 + r.next() * (W - 280)
+				by = 130 + r.next() * (H - 260)
+				if hr.has_point(Vector2(bx, by)) or home_margin(bx, by, W, H) < rx2 + 60:
+					continue
+			else:
+				bx = hx + 120 + r.next() * (HOME_W - 240)
+				by = hy + 110 + r.next() * (HOME_H - 220)
+			var ry2: float = rx2 * (0.6 + r.next() * 0.4)
+			blobs.append({"x": bx, "y": by, "rx": rx2, "ry": ry2, "angle": r.next() * PI, "weight": 0.75})
+			return
+	for i in HOME_ISLES:
+		isle.call(false)
+	for i in OUTER_ISLES:
+		isle.call(true)
+	# 速く読むために、角度の cos・sin と、いちばん長い半径を先に計算しておく（同じ値になる）
 	for b in blobs:
 		b.c = M.js_cos(b.angle)
 		b.s = M.js_sin(b.angle)
+		b.rmax = maxf(b.rx, b.ry)
 	var p := {"blobs": blobs, "seed": seed}
 	plans[key] = p
 	if plans.size() > 8:
@@ -116,9 +181,27 @@ static func plan(seed: int, W: int, H: int) -> Dictionary:
 	_last_plan = p
 	return p
 
-# 高さ：0より上が陸。ふちに近いほど海になる
-static func elevation(x: float, y: float, seed: int, W: int, H: int) -> float:
+# ゆがみ（wx, wy）で点が動くのは、いちばん遠くて WARP_MAX まで
+const WARP_MAX := 160.0
+# 高さ：0より上が陸。世界のふちと、最初の土地のふちに近いほど海になる。
+# exact が false のときは、どの大陸・島からも遠い深い海を、ゆがみや細かいでこぼこを計算せずに「海」と返す
+# （その点のとなりも かならず海なので、海岸線は exact と同じになる。lands だけが使う）
+static func elevation(x: float, y: float, seed: int, W: int, H: int, exact := true) -> float:
 	var p := plan(seed, W, H)
+	var margin := minf(minf(x, y), minf(W - x, H - y))
+	var edge := minf(1, maxf(0, (margin - 30) / 110))
+	# 最初の土地のふち：まっすぐな海岸にならないよう、きょりを少しゆらす
+	var hm := home_margin(x, y, W, H)
+	if hm < 200:
+		hm += fbm(x / 90, y / 90, seed + 61, 2) * 40
+	edge = minf(edge, minf(1, maxf(0, (hm - 30) / 110)))
+	if not exact:
+		var top := -INF
+		for b in p.blobs:
+			var bound: float = (1 - (js_hypot(x - b.x, y - b.y) - WARP_MAX) / b.rmax) * b.weight
+			top = maxf(top, bound)
+		if top < -0.65 or edge <= 0:
+			return -0.6 if edge <= 0 else (top * 0.95 - 0.28) * edge - (1 - edge) * 0.6
 	var wx := x + fbm(x / 260, y / 260, seed + 11, 3) * 110
 	var wy := y + fbm(x / 260 + 40, y / 260 + 40, seed + 17, 3) * 110
 	var first := -1.0
@@ -141,8 +224,6 @@ static func elevation(x: float, y: float, seed: int, W: int, H: int) -> float:
 			second = m
 	var mask := maxf(first - maxf(0, second + 0.3) * 2.2, isle)
 	var detail := fbm(x / 150, y / 150, seed + 3, 5)
-	var margin := minf(minf(x, y), minf(W - x, H - y))
-	var edge := minf(1, maxf(0, (margin - 30) / 110))
 	return (mask * 0.95 + detail * 0.32 + 0.04) * edge - (1 - edge) * 0.6
 
 # 山なみ（尾根のような細長い高まり）
@@ -265,11 +346,53 @@ static func lands(seed: int, W: int, H: int) -> Array:
 	var rows := H / STEP + 1
 	var values := PackedFloat32Array()
 	values.resize(cols * rows)
+	# 速くするため、まず4つおきの点（48ごと）だけ高さをはかり、次に2つおき（24ごと）、最後にぜんぶ（12ごと）とこまかくする。
+	# あいだの点は、まわりの4点がどれも海岸から遠い（同じ側で、0から near 以上はなれている）ときだけ平均でうめ、
+	# 海岸に近い所だけ はかる。種が同じなら、いつも同じ形になる
+	var done := PackedByteArray()
+	done.resize(cols * rows)
+	var at := func(i: int, j: int) -> void:
+		var k := j * cols + i
+		if done[k]:
+			return
+		done[k] = 1
+		if i == 0 or j == 0 or i == cols - 1 or j == rows - 1:
+			values[k] = -1.0
+			return
+		var v := elevation(i * STEP, j * STEP, seed, W, H, false)
+		values[k] = -1e-6 if absf(v) < 1e-6 else v
+	for j in range(0, rows, 4):
+		for i in range(0, cols, 4):
+			at.call(i, j)
+	for level in [[2, 0.45], [1, 0.22]]:
+		var st: int = level[0]
+		var near: float = level[1]
+		var big := st * 2
+		for j in range(0, rows, st):
+			for i in range(0, cols, st):
+				if done[j * cols + i]:
+					continue
+				var i0 := i - (i % big)
+				var j0 := j - (j % big)
+				var i1 := i0 + big
+				var j1 := j0 + big
+				if i1 > (cols - 1) - ((cols - 1) % big) or j1 > (rows - 1) - ((rows - 1) % big):
+					at.call(i, j)
+					continue
+				var a := values[j0 * cols + i0]
+				var b := values[j0 * cols + i1]
+				var c := values[j1 * cols + i0]
+				var d := values[j1 * cols + i1]
+				var lo := minf(minf(a, b), minf(c, d))
+				var hi := maxf(maxf(a, b), maxf(c, d))
+				if (lo > near or hi < -near) and i > 0 and j > 0 and i < cols - 1 and j < rows - 1:
+					done[j * cols + i] = 1
+					values[j * cols + i] = (a + b + c + d) / 4
+				else:
+					at.call(i, j)
 	for j in rows:
 		for i in cols:
-			var edge := i == 0 or j == 0 or i == cols - 1 or j == rows - 1
-			var v := -1.0 if edge else elevation(i * STEP, j * STEP, seed, W, H)
-			values[j * cols + i] = -1e-6 if absf(v) < 1e-6 else v
+			at.call(i, j)
 	var loops := contours(values, cols, rows, STEP)
 	if loops.is_empty():
 		return []

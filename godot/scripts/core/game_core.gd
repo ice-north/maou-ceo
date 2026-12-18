@@ -9,13 +9,13 @@ const Sim = preload("res://scripts/dungeon_sim.gd")
 const WG = preload("res://scripts/core/world_gen.gd")
 const M = preload("res://scripts/core/js_math.gd")
 
-const WORLD_W := 2400
-const WORLD_H := 1400
+const WORLD_W := 4000
+const WORLD_H := 2600
 const CITY_COUNT := 12
 const CITY_GAP := 240
 const LAND_CELL := 8
 const TRAVEL_STEP := 32
-const RUIN_NAMES := ["古い砦", "忘れられた塔", "石の神殿"]
+const RUIN_NAMES := ["古い砦", "忘れられた塔", "石の神殿", "朽ちた城", "霧の祭壇"]
 const TERRAIN := {
 	"plains": {"name": "平地", "cost": 1.8, "visitors": 1.12, "danger": 1.2},
 	"forest": {"name": "森", "cost": 0.92, "visitors": 0.86, "danger": 0.9},
@@ -108,16 +108,47 @@ static func randomPointOn(land: Array, rng: Callable, test: Callable, tries := 3
 			return p
 	return null
 
+# 最初の土地（はじめから見えている、世界のまん中）。外の土地は雲の下で、openFrontier で開く
+const HOME_CITIES := 8
+const OUTER_CITIES := 8
+const HOME_RESOURCES := 20
+const OUTER_RESOURCES := 16
+const HOME_RUINS := 3
+const OUTER_RUINS := 2
+
+static func homeRect() -> Rect2:
+	return WG.home(WORLD_W, WORLD_H)
+
+static func inHome(p) -> bool:
+	return homeRect().has_point(Vector2(p.x, p.y))
+
+# 建てたり移したりしてよい所（外の土地は、開くまで雲の下）
+static func inOpenLand(p) -> bool:
+	return p != null and (Core.truthy(state.map.get("open")) or inHome(p))
+
 static func generateMap(seed: int) -> Dictionary:
 	var rng := mulberry32(seed)
 	var lands := WG.lands(seed, WORLD_W, WORLD_H)
+	var hr := homeRect()
+	var hx := hr.position.x
+	var hy := hr.position.y
 	var terrain := func(p) -> String: return terrainAt(p.x, p.y, lands, seed)
-	var city := func(p) -> bool: return not ["mountain", "swamp"].has(terrain.call(p)) and p.x > 90 and p.x < WORLD_W - 140 and p.y > 80 and p.y < WORLD_H - 80
+	var in_home := func(p) -> bool: return hr.has_point(Vector2(p.x, p.y))
+	# 街を置けるのは、山と湿地のほか、それぞれの土地のふちから少し内がわ
+	var city := func(p) -> bool:
+		if ["mountain", "swamp"].has(terrain.call(p)):
+			return false
+		if in_home.call(p):
+			return p.x > hx + 90 and p.x < hx + WG.HOME_W - 140 and p.y > hy + 80 and p.y < hy + WG.HOME_H - 80
+		return p.x > 90 and p.x < WORLD_W - 140 and p.y > 80 and p.y < WORLD_H - 80
 	var cities: Array = []
 	var names := cityNames(seed)
-	var add_city := func(p, capital: bool) -> void:
+	var add_city := func(p, capital: bool, outer: bool) -> void:
 		var size: float = 95 + js_round(_rand(rng) * 18) if capital else 35 + js_round(_rand(rng) * 44)
-		cities.append({"id": "city-%d" % (cities.size() + 1), "name": names[cities.size()], "x": js_round(p.x), "y": js_round(p.y), "size": size, "capital": capital})
+		var c := {"id": "city-%d" % (cities.size() + 1), "name": names[cities.size()], "x": js_round(p.x), "y": js_round(p.y), "size": size, "capital": capital}
+		if outer:
+			c.outer = true
+		cities.append(c)
 	var spaced := func(gap: float) -> Callable:
 		return func(p) -> bool:
 			if not city.call(p):
@@ -126,66 +157,88 @@ static func generateMap(seed: int) -> Dictionary:
 				if distance(c, p) < gap:
 					return false
 			return true
-	var big: Array = lands.filter(func(land): return polygonArea(land) > 30000)
-	var inland := func(p) -> bool: return spaced.call(220).call(p) and seaDistance(p.x, p.y, lands) > 90 and p.x > 220 and p.x < WORLD_W - 320
-	for land in big.slice(0, 2):
-		var p = randomPointOn(land, rng, inland)
-		if p == null:
-			p = randomPointOn(land, rng, spaced.call(220))
-		if p != null:
-			add_city.call(p, true)
-	for land in big.slice(2):
-		var p = randomPointOn(land, rng, spaced.call(220))
-		if p != null:
-			add_city.call(p, false)
-	var weights: Array = big.map(func(l): return polygonArea(l))
-	var total := 0.0
-	for w in weights:
-		total += w
-	var attempts := 0
-	while cities.size() < CITY_COUNT and attempts < 600:
-		var pick: float = _rand(rng) * total
-		var land: Array = big[0]
-		for i in big.size():
-			pick -= weights[i]
-			if pick <= 0:
-				land = big[i]
-				break
-		var p = randomPointOn(land, rng, spaced.call(CITY_GAP), 20)
-		if p != null:
-			add_city.call(p, false)
-		attempts += 1
+	var big_all: Array = lands.filter(func(land): return polygonArea(land) > 30000)
+	# 土地ごとに街を置く：最初の土地は首都2つ、外の土地は首都1つ
+	for outer in [false, true]:
+		var big: Array = big_all.filter(func(land): return in_home.call(land[0]) != outer)
+		var capitals := 1 if outer else 2
+		var goal := cities.size() + (OUTER_CITIES if outer else HOME_CITIES)
+		var inland := func(p) -> bool:
+			if not (spaced.call(220).call(p) and seaDistance(p.x, p.y, lands) > 90):
+				return false
+			return outer or (p.x > hx + 220 and p.x < hx + WG.HOME_W - 320)
+		for land in big.slice(0, capitals):
+			var p = randomPointOn(land, rng, inland)
+			if p == null:
+				p = randomPointOn(land, rng, spaced.call(220))
+			if p != null:
+				add_city.call(p, true, outer)
+		for land in big.slice(capitals):
+			var p = randomPointOn(land, rng, spaced.call(220))
+			if p != null:
+				add_city.call(p, false, outer)
+		var weights: Array = big.map(func(l): return polygonArea(l))
+		var total := 0.0
+		for w in weights:
+			total += w
+		var attempts := 0
+		while not big.is_empty() and cities.size() < goal and attempts < 600:
+			var pick: float = _rand(rng) * total
+			var land: Array = big[0]
+			for i in big.size():
+				pick -= weights[i]
+				if pick <= 0:
+					land = big[i]
+					break
+			var p = randomPointOn(land, rng, spaced.call(CITY_GAP), 20)
+			if p != null:
+				add_city.call(p, false, outer)
+			attempts += 1
 
 	var resources: Array = []
-	attempts = 0
-	while resources.size() < 28 and attempts < 1400:
-		attempts += 1
-		var p := {"x": 60 + _rand(rng) * (WORLD_W - 120), "y": 60 + _rand(rng) * (WORLD_H - 120)}
-		if not isLand(p, lands):
-			continue
-		if resources.any(func(r): return distance(r, p) < 70) or cities.any(func(c): return distance(c, p) < 40):
-			continue
-		var id := "resource-%d" % (resources.size() + 1)
-		var kind := "ore" if terrain.call(p) == "mountain" or _rand(rng) > 0.42 else "mana"
-		resources.append({"id": id, "x": js_round(p.x), "y": js_round(p.y), "type": kind, "power": 12 + js_round(_rand(rng) * 28)})
+	for outer in [false, true]:
+		var goal := resources.size() + (OUTER_RESOURCES if outer else HOME_RESOURCES)
+		var attempts := 0
+		while resources.size() < goal and attempts < 1400:
+			attempts += 1
+			var p := {"x": 60 + _rand(rng) * (WORLD_W - 120), "y": 60 + _rand(rng) * (WORLD_H - 120)}
+			if not outer:
+				p = {"x": hx + 60 + _rand(rng) * (WG.HOME_W - 120), "y": hy + 60 + _rand(rng) * (WG.HOME_H - 120)}
+			if in_home.call(p) == outer or not isLand(p, lands):
+				continue
+			if resources.any(func(r): return distance(r, p) < 70) or cities.any(func(c): return distance(c, p) < 40):
+				continue
+			var id := "resource-%d" % (resources.size() + 1)
+			var kind := "ore" if terrain.call(p) == "mountain" or _rand(rng) > 0.42 else "mana"
+			var res := {"id": id, "x": js_round(p.x), "y": js_round(p.y), "type": kind, "power": 12 + js_round(_rand(rng) * 28)}
+			if outer:
+				res.outer = true
+			resources.append(res)
 
 	# 廃墟：昔の砦や塔。街のある陸地に数か所だけ
 	var ruins: Array = []
 	var city_lands: Array = lands.filter(func(land): return cities.any(func(c): return pointInPolygon(c, land)))
-	attempts = 0
-	while ruins.size() < 3 and attempts < 1400:
-		attempts += 1
-		var p := {"x": 80 + _rand(rng) * (WORLD_W - 160), "y": 80 + _rand(rng) * (WORLD_H - 160)}
-		if not city_lands.any(func(land): return pointInPolygon(p, land)) or seaDistance(p.x, p.y, lands) < 40:
-			continue
-		var near := INF
-		for c in cities:
-			near = minf(near, distance(c, p))
-		if near < 80 or near > 220:
-			continue
-		if ruins.any(func(r): return distance(r, p) < 260) or resources.any(func(r): return distance(r, p) < 40):
-			continue
-		ruins.append({"id": "ruin-%d" % (ruins.size() + 1), "name": RUIN_NAMES[ruins.size()], "x": js_round(p.x), "y": js_round(p.y), "size": 2 if _rand(rng) < 0.35 else 1})
+	for outer in [false, true]:
+		var goal := ruins.size() + (OUTER_RUINS if outer else HOME_RUINS)
+		var attempts := 0
+		while ruins.size() < goal and attempts < 1400:
+			attempts += 1
+			var p := {"x": 80 + _rand(rng) * (WORLD_W - 160), "y": 80 + _rand(rng) * (WORLD_H - 160)}
+			if not outer:
+				p = {"x": hx + 80 + _rand(rng) * (WG.HOME_W - 160), "y": hy + 80 + _rand(rng) * (WG.HOME_H - 160)}
+			if in_home.call(p) == outer or not city_lands.any(func(land): return pointInPolygon(p, land)) or seaDistance(p.x, p.y, lands) < 40:
+				continue
+			var near := INF
+			for c in cities:
+				near = minf(near, distance(c, p))
+			if near < 80 or near > 220:
+				continue
+			if ruins.any(func(r): return distance(r, p) < 260) or resources.any(func(r): return distance(r, p) < 40):
+				continue
+			var ruin := {"id": "ruin-%d" % (ruins.size() + 1), "name": RUIN_NAMES[ruins.size()], "x": js_round(p.x), "y": js_round(p.y), "size": 2 if _rand(rng) < 0.35 else 1}
+			if outer:
+				ruin.outer = true
+			ruins.append(ruin)
 
 	# 地形のしるし
 	var marks: Array = []
@@ -215,7 +268,11 @@ static func generateMap(seed: int) -> Dictionary:
 				scale = 0.65 + _rand(rng) * 0.5
 			marks.append({"x": js_round(p.x), "y": js_round(p.y), "terrain": kind, "scale": js_round(scale * 100) / 100})
 		gy += 26
-	return {"seed": seed, "lands": lands, "cities": cities, "resources": resources, "terrainMarks": marks, "ruins": ruins}
+	# 外の土地の街・資源・廃墟は、開くまで outer にしまっておく（地図にも出ず、客も来ない）
+	var shown := func(x) -> bool: return not Core.truthy(x.get("outer"))
+	var hidden := func(x) -> bool: return Core.truthy(x.get("outer"))
+	return {"seed": seed, "lands": lands, "cities": cities.filter(shown), "resources": resources.filter(shown), "terrainMarks": marks, "ruins": ruins.filter(shown),
+		"open": false, "outer": {"cities": cities.filter(hidden), "resources": resources.filter(hidden), "ruins": ruins.filter(hidden)}}
 
 # まだダンジョンにしていない廃墟のうち、点の近くにあるもの
 static func ruinNear(point, range_ := 50.0):
@@ -266,7 +323,13 @@ static func landRaster(lands: Array) -> Dictionary:
 					cell[r * cols + c] = k + 1
 					c += 1
 				n += 2
-	for land in lands:
+	# 海岸のマス（-1）には、どの陸の海岸か（owner：陸の番号+1、2つ以上の陸が近いときは -1）も残す。
+	# あとで点をくわしく調べるとき、その陸の形だけを見ればよい
+	var owner := PackedInt32Array()
+	owner.resize(cols * rows)
+	owner.fill(0)
+	for k in lands.size():
+		var land: Array = lands[k]
 		var j: int = land.size() - 1
 		for i in land.size():
 			var a: Dictionary = land[j]
@@ -281,6 +344,8 @@ static func landRaster(lands: Array) -> Dictionary:
 						var cc: int = c + dc
 						if rr >= 0 and rr < rows and cc >= 0 and cc < cols:
 							cell[rr * cols + cc] = -1
+							var o := owner[rr * cols + cc]
+							owner[rr * cols + cc] = k + 1 if o == 0 or o == k + 1 else -1
 			j = i
 	# 海までのきょり（マスの中心から。chamfer 法）
 	var dist := PackedFloat32Array()
@@ -312,7 +377,7 @@ static func landRaster(lands: Array) -> Dictionary:
 				if c > 0:
 					dist[i] = minf(dist[i], dist[i + cols - 1] + DD)
 	_raster_lands = lands
-	_raster = {"cols": cols, "rows": rows, "cell": cell, "dist": dist}
+	_raster = {"cols": cols, "rows": rows, "cell": cell, "dist": dist, "owner": owner}
 	return _raster
 
 static func _lands(lands):
@@ -329,9 +394,13 @@ static func landIndexAt(point, lands = null) -> int:
 				return k
 		return -1
 	var raster := landRaster(lands)
-	var v: int = raster.cell[int(floor(py / LAND_CELL)) * raster.cols + int(floor(px / LAND_CELL))]
+	var idx: int = int(floor(py / LAND_CELL)) * raster.cols + int(floor(px / LAND_CELL))
+	var v: int = raster.cell[idx]
 	if v >= 0:
 		return v - 1
+	var o: int = raster.owner[idx]
+	if o > 0:
+		return o - 1 if pointInPolygon(point, lands[o - 1]) else -1
 	for k in lands.size():
 		if pointInPolygon(point, lands[k]):
 			return k
@@ -386,6 +455,11 @@ static func landSegment(a, b) -> bool:
 
 static func travelGrid() -> Dictionary:
 	if _travel_map != null and is_same(_travel_map, state.map):
+		# 外の土地が開いて街がふえたら、街からの道を作り直す
+		if _travel.get("cityCount", -1) != state.map.cities.size():
+			_travel.cityNodes = null
+			_travel.routes = {}
+			_travel.cityCount = state.map.cities.size()
 		return _travel
 	var width := int(ceil(float(WORLD_W) / TRAVEL_STEP))
 	var height := int(ceil(float(WORLD_H) / TRAVEL_STEP))
@@ -405,7 +479,7 @@ static func travelGrid() -> Dictionary:
 					list.append(j)
 		edges.append(list)
 	_travel_map = state.map
-	_travel = {"width": width, "height": height, "points": points, "land": land, "edges": edges, "trees": {}, "routes": {}, "cityNodes": null}
+	_travel = {"width": width, "height": height, "points": points, "land": land, "edges": edges, "trees": {}, "routes": {}, "cityNodes": null, "cityCount": state.map.cities.size()}
 	return _travel
 
 static func attachToGrid(point, grid: Dictionary) -> int:
@@ -684,6 +758,9 @@ static func _build_at(p) -> void:
 		if d == null or p == null or not isLand(p):
 			addLog("移転先は陸地をえらぼう。")
 			return
+		if not inOpenLand(p):
+			addLog("雲の向こうの土地には、まだ行けません。")
+			return
 		var blocked := false
 		for f in state.dungeons + state.mines + state.map.cities + state.copycats:
 			if f.id != d.id and distance(f, p) < 55:
@@ -702,6 +779,9 @@ static func _build_at(p) -> void:
 			addLog("廃墟を使うときは、地図の灰色の建物（廃墟）をえらぼう。")
 			return
 		p = {"x": ruin.x, "y": ruin.y}
+	if p != null and not inOpenLand(p):
+		addLog("雲の向こうの土地には、まだ行けません。")
+		return
 	if p != null and isLand(p) and state.build.type == "dungeon" and cityAccess(p.x, p.y) == null:
 		addLog("街からの道が見つかりません。別の陸地をえらぼう。")
 		return
@@ -1244,7 +1324,7 @@ static func spawnCopycat() -> void:
 		var ang := float((start + i) % 12) / 12.0 * TAU
 		var r := 80.0 + 30.0 * float(i / 12)
 		var p := {"x": best.x + r * M.js_cos(ang), "y": best.y + r * M.js_sin(ang)}
-		if p.x <= 20 or p.y <= 20 or p.x >= WORLD_W - 20 or p.y >= WORLD_H - 20 or not isLand(p):
+		if p.x <= 20 or p.y <= 20 or p.x >= WORLD_W - 20 or p.y >= WORLD_H - 20 or not isLand(p) or not inOpenLand(p):
 			continue
 		var near := false
 		for f in s.dungeons + s.mines + s.map.cities + s.map.ruins + s.copycats + rivalLairSpots():
@@ -2102,14 +2182,27 @@ static func validCompany(s) -> bool:
 	var map = s.get("map")
 	if not (map is Dictionary) or not _vlist(map.get("lands"), func(p): return _vlist(p, func(q): return _vpoint(q), 1000) and p.size() >= 3, 100) or map.lands.is_empty():
 		return false
-	if not _vlist(map.get("cities"), func(c): return _vpoint(c) and _vtext(c.get("id")) and _vtext(c.get("name")) and _vnum(c.get("size")), 100):
-		return false
-	if not _vlist(map.get("resources"), func(x): return _vpoint(x) and ["ore", "mana"].has(x.get("type")) and _vnum(x.get("power")), 1000):
+	var city_ok := func(c): return _vpoint(c) and _vtext(c.get("id")) and _vtext(c.get("name")) and _vnum(c.get("size"))
+	var resource_ok := func(x): return _vpoint(x) and ["ore", "mana"].has(x.get("type")) and _vnum(x.get("power"))
+	var ruin_ok := func(x): return _vpoint(x) and x.get("id") is String and Core.re_test("^ruin-\\d+$", x.id) and _vtext(x.get("name")) and _vint(x.get("size"), 1, Core.MAX_SIZE)
+	if not _vlist(map.get("cities"), city_ok, 100) or not _vlist(map.get("resources"), resource_ok, 1000) or not _vlist(map.get("ruins"), ruin_ok, 10):
 		return false
 	if not _vlist(map.get("terrainMarks"), func(m): return _vpoint(m) and TERRAIN.has(m.get("terrain")) and _vnum(m.get("scale"), 0.1, 10)):
 		return false
-	if not _vlist(map.get("ruins"), func(x): return _vpoint(x) and x.get("id") is String and Core.re_test("^ruin-\\d+$", x.id) and _vtext(x.get("name")) and _vint(x.get("size"), 1, Core.MAX_SIZE), 10):
+	# 外の土地：開いたか（open）と、開くまでしまっておく街・資源・廃墟（outer）。開いたあとの outer は空
+	var outer = map.get("outer")
+	if not (map.get("open") is bool) or not (outer is Dictionary) or outer.size() != 3:
 		return false
+	if not _vlist(outer.get("cities"), city_ok, 100) or not _vlist(outer.get("resources"), resource_ok, 1000) or not _vlist(outer.get("ruins"), ruin_ok, 10):
+		return false
+	if map.open and not (outer.cities.is_empty() and outer.resources.is_empty() and outer.ruins.is_empty()):
+		return false
+	var map_ids := {}
+	for x in map.cities + map.resources + map.ruins + outer.cities + outer.resources + outer.ruins:
+		if x.get("id") is String:
+			if map_ids.has(x.id):
+				return false
+			map_ids[x.id] = true
 	var ruin_ids: Array = []
 	if s.get("dungeons") is Array:
 		for d in s.dungeons:

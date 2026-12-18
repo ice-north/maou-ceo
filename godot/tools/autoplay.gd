@@ -124,13 +124,14 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 	var bankrupt := 0
 	var pl := {}  # 24か月ぶんの損益の勘定ごとの合計
 	var maou := 0
+	var frontier := 0  # 外の土地が開いた月
 	var zero_streak := 0
 	var stuck := 0
 	var note := func(m: int, text: String) -> void: events.append("%dか月目：%s" % [m, text])
 
 	var first = build("dungeon", "cave", 1)
 	if first == null:
-		return {"seed": seed, "strategy": st.id, "months": [], "events": ["最初のダンジョンを建てる場所がない"], "milestones": {}, "bankrupt": 0, "stuck": 1, "final": {}, "pl": {}, "maou": 0, "ratings": []}
+		return {"seed": seed, "strategy": st.id, "months": [], "events": ["最初のダンジョンを建てる場所がない"], "milestones": {}, "bankrupt": 0, "stuck": 1, "final": {}, "pl": {}, "maou": 0, "frontier": 0, "ratings": []}
 	talks()
 	prepare_and_open(first)
 	if not first.opened:
@@ -185,7 +186,10 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 		if args.has("trace"):
 			print("%dか月目 魔貨%d 来た%d 魂%d %s" % [m, int(s.maka), visitors, souls, " | ".join(rep.map(func(r): return String(r.get("reason", "")).left(160)))])
 		months.append({"m": m, "maka": float(s.maka), "debt": float(s.debt), "visitors": visitors, "souls": souls, "profit": profit, "stores": opened.size(),
-			"rank": int(s.lord.rank), "power": float(s.lord.power), "zero": zero, "reasons": reasons, "worth": float(Core.balanceSheet(s, G.price_fn()).get("equity", 0)), "ratings": ratings})
+			"rank": int(s.lord.rank), "power": float(s.lord.power), "zero": zero, "reasons": reasons, "worth": float(Core.balanceSheet(s, G.price_fn()).get("equity", 0)), "ratings": ratings,
+			"sales": Core.monthSales(s)})
+		if Core.truthy(s.map.open) and not frontier:
+			frontier = m
 		if s.lord.rank >= 5 and not maou:
 			maou = m
 		if opened.size() and visitors == 0:
@@ -213,12 +217,14 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 		if m >= months_max:
 			break
 		talks()
+		if Core.truthy(s.map.open) and not frontier:
+			frontier = m
 		if st.idle:
 			continue
 		month_start(m)
 	var s := S()
 	var opened2: Array = s.dungeons.filter(func(d): return d.opened)
-	var r := {"seed": seed, "strategy": st.id, "months": months, "events": events, "milestones": milestones, "bankrupt": bankrupt, "stuck": stuck, "maou": maou, "pl": pl,
+	var r := {"seed": seed, "strategy": st.id, "months": months, "events": events, "milestones": milestones, "bankrupt": bankrupt, "stuck": stuck, "maou": maou, "frontier": frontier, "pl": pl,
 		"ratings": opened2.map(func(d): return float(d.rating)),
 		"final": {"maka": float(s.maka), "debt": float(s.debt), "stores": opened2.size(), "rank": int(s.lord.rank), "power": float(s.lord.power), "people": s.people.size(),
 			"worth": float(Core.balanceSheet(s, G.price_fn()).get("equity", 0)), "copycats": s.copycats.size(), "subs": s.copycats.filter(func(c): return c.get("owned", false)).size(),
@@ -265,15 +271,16 @@ func best_site(type: String, kind: String, size: int):
 var _sites := {}
 func sites() -> Array:
 	var s := S()
-	if _sites.has(s.seed):
-		return _sites[s.seed]
+	var key := "%d|%d" % [s.seed, s.map.cities.size()]  # 外の土地が開いて街がふえたら、もう一度さがす
+	if _sites.has(key):
+		return _sites[key]
 	var out: Array = []
 	for c in s.map.cities:
 		for rad in [120, 150, 185, 220]:
 			for a in 16:
 				var ang := a / 16.0 * TAU
 				var p := {"x": float(G.js_round(c.x + cos(ang) * rad)), "y": float(G.js_round(c.y + sin(ang) * rad))}
-				if p.x < 0 or p.y < 0 or p.x > G.WORLD_W or p.y > G.WORLD_H or not G.isLand(p):
+				if p.x < 0 or p.y < 0 or p.x > G.WORLD_W or p.y > G.WORLD_H or not G.isLand(p) or not G.inOpenLand(p):
 					continue
 				var near = G.cityAccess(p.x, p.y)
 				if near == null or near.d < 115:
@@ -281,7 +288,7 @@ func sites() -> Array:
 				if s.map.cities.any(func(f): return G.distance(f, p) < 100):
 					continue
 				out.append({"p": p, "demand": G.dungeonDemand(p.x, p.y, G.terrainAt(p.x, p.y), 6, 3, near), "mine": float(G.miningPreview(p.x, p.y).yield)})
-	_sites = {s.seed: out}
+	_sites = {key: out}
 	return out
 
 func build(type: String, kind: String, size: int):
@@ -592,6 +599,27 @@ func report(all: Array, seeds: int) -> String:
 		md.append("| %s | %s | %s | %s | %s | %s | %s |" % [s0.id, pct(chain.call(12), n), pct(chain.call(18), n), pct(chain.call(24), n), "・".join(counts.map(func(c): return str(c))), pct(maou.size(), n), rng(maou)])
 	md.append("")
 	md.append("- 「18か月まで」「24か月まで」は、12か月目からつづけて目標（店の数・もうけ・称号・あと払いなし）を達成できた割合。届かなかったときも、こっそり次のチャレンジへ進めて24か月まで続けている。")
+	md.append("")
+	# 外の土地
+	md.append("## 外の土地が開いた月（1か月の売上が %d魔貨に届いた月）" % Core.FRONTIER_SALES)
+	md.append("")
+	md.append("| 遊び方 | 24か月までに開いた | 開いた月 中央（最小〜最大） | 月の売上 6か月目 | 12か月目 | 24か月目 |")
+	md.append("|---|---|---|---|---|---|")
+	for s0 in STRATEGIES:
+		if not by.has(s0.id):
+			continue
+		var rs: Array = by[s0.id]
+		var opened_at: Array = rs.filter(func(r): return r.get("frontier", 0)).map(func(r): return float(r.frontier))
+		var sales_at := func(k: int) -> String:
+			var v: Array = []
+			for r in rs:
+				for mm in r.months:
+					if int(mm.m) == k:
+						v.append(float(mm.get("sales", 0.0)))
+			return "-" if v.is_empty() else num(med(v))
+		md.append("| %s | %s | %s | %s | %s | %s |" % [s0.id, pct(opened_at.size(), rs.size()), rng(opened_at), sales_at.call(6), sales_at.call(12), sales_at.call(24)])
+	md.append("")
+	md.append("- 月の売上：その月の店の魂の獲得高の合計（中央）。外の土地が開くと、新しい街・資源・廃墟が地図に出る。")
 	md.append("")
 	# 届かなかった理由
 	md.append("## 目標に届かなかった理由（ゲームの数、重なりあり）")
