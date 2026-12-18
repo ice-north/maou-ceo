@@ -82,6 +82,9 @@ if [ "$MODE" != "--quick" ]; then
 	fi
 fi
 
+# 説明書（docs/manual/）にまだ反映していない、遊ぶ人に見える変更の数（知らせるだけ。落とさない）
+echo "--   説明書にまだ反映していない変更：$(godot/tools/manual_sync.sh --count 2>/dev/null || echo '?') 件（一覧は godot/tools/manual_sync.sh）"
+
 if [ ${#FAILED[@]} -gt 0 ]; then
 	echo "落ちたテスト：${FAILED[*]}"
 	exit 1
