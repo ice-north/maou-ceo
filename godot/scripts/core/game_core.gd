@@ -979,6 +979,38 @@ static func _forecastBattle(d: Dictionary) -> Dictionary:
 		warning = "もう少し。帰り方のバランスを見てみよう"
 	return {"level": level, "power": p.total, "pressure": pressure, "rate": shares.defeated, "counts": sim.counts, "shares": shares, "mood": mood, "satisfaction": mood.score, "warning": warning, "sim": sim}
 
+# 中を作る画面の「いちばん効く次の一手」（改善指示1-5）：いまの形と予想から、直すとよく効くものを1つだけえらぶ。
+# {"title": 大きく出す一文, "why": なぜ効くか, "part": 向いたパーツ（なければ ""）}
+static func nextMove(d: Dictionary) -> Dictionary:
+	var st := Core.roomStats(d)
+	if not st.ok:
+		return {"title": "まず道をつなごう", "why": st.problem, "part": "path"}
+	if not totalGarrison(d):
+		return {"title": "魔物を置こう", "why": "魔物がいないと営業できません。魔物の巣を奥に置き、魔物を入れよう。", "part": "lair"}
+	if not Core.chestGoods(d):
+		return {"title": "宝箱に宝を入れよう", "why": "宝を目ざして冒険者が来ます。", "part": ""}
+	if st.treasureDist >= 0 and st.bossDist > 0 and st.treasureDist * 3 < st.bossDist:
+		return {"title": "宝物が入口に近すぎます。奥に移すと引き込めます", "why": "宝を取った冒険者は満足してすぐ帰ります。奥に置くと、深く入って戦い、帰り道で疲れます。", "part": "treasure"}
+	var f := forecastBattle(d)
+	var kind := Core.thrillKind(float(f.rate))
+	if kind == "scary":
+		return {"title": "倒れる人が多すぎます。入口近くの魔物をへらそう", "why": "こわい店は口コミが広まらず、街の警戒も上がります。1割くらいがちょうどいい。", "part": "lair"}
+	if f.mood.cause == "stressed" and f.mood.score < 70:
+		return {"title": "せまい・くらい道で疲れています。道を2マス幅に広げよう" if not Core.partUnlocked(state, "torch") else "せまい・くらい道で疲れています。道を広げるか、たいまつを置こう", "why": "ストレスで帰る人がへると、奥まで来てくれます。", "part": "torch"}
+	if f.mood.cause == "bored" and f.mood.score < 70:
+		return {"title": "道のとちゅうに見どころを足そう", "why": "変化のない道が長いと、ものたりなくて帰ります。%s で引き込もう。" % ("部屋・かざり・小さな宝" if Core.partUnlocked(state, "decor") else "部屋・宝箱"), "part": "decor" if Core.partUnlocked(state, "decor") else "treasure"}
+	if kind == "dull":
+		return {"title": "だれも倒れません。奥に魔物を足そう", "why": "安全すぎる店は「つまらない」と思われます。行きは楽しく、帰りに本気で襲うのがコツ。", "part": "lair"}
+	var r := Core.roomRating(d)
+	var gap = null
+	for part in r.parts:
+		if gap == null or float(part.max) - float(part.points) > float(gap.max) - float(gap.points):
+			gap = part
+	var tips: Array = r.tips.filter(func(t): return not Core.roomParts.keys().any(func(id): return not Core.partUnlocked(state, id) and String(t).contains(Core.roomParts[id].name)))
+	if gap != null and float(gap.max) - float(gap.points) >= 5 and tips.size():
+		return {"title": String(tips[0]), "why": "「%s」の点が いちばん のびしろがあります（%s/%s）。" % [gap.label, js_str(gap.points), js_str(gap.max)], "part": ""}
+	return {"title": "いい形です！ ためしに営業して、人の流れを見よう", "why": "大きな直しは要りません。", "part": ""}
+
 static func recordExperience(d: Dictionary, report: Dictionary) -> void:
 	var stats: Dictionary = state.stats
 	stats.visitors += report.visitors
@@ -1625,7 +1657,7 @@ static func _forecastMonth(d: Dictionary) -> Dictionary:
 	var open: bool = near != null and has_boss and d.integrity > 0 and garrison > 0 and Core.chestGoods(d) > 0 and rooms.ok
 	var visitors := 0
 	if open:
-		visitors = mini(dungeonCapacity(d) * 2, int(js_round(dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.copyFactor(state, d) * Core.trendVisit(state, d) * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor)))
+		visitors = mini(dungeonCapacity(d) * 2, int(js_round(dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.copyFactor(state, d) * Core.trendVisit(state, d) * Core.rankVisitFactor(state) * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor)))
 	var level := adventurerLevel(d)
 	var p := dungeonPowers(d, level)
 	var sim := Sim.run(simInput(d, visitors, level, "preview|%s|%s" % [d.id, js_str(state.turn)]))
@@ -1685,7 +1717,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var has_boss := Core.person(state, d.bossId) != null
 	var rooms := Core.roomStats(d)
 	var open: bool = d.opened and near != null and has_boss and d.integrity > 0 and garrison > 0 and Core.chestGoods(d) > 0 and rooms.ok
-	var demand: float = dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.copyFactor(state, d) * Core.trendVisit(state, d)
+	var demand: float = dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.copyFactor(state, d) * Core.trendVisit(state, d) * Core.rankVisitFactor(state)
 	var visitors := 0
 	if open:
 		visitors = mini(dungeonCapacity(d) * 2, int(js_round(demand * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor * (0.9 + _rand(random) * 0.2))))

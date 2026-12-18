@@ -45,6 +45,7 @@ var pdca_labels: Array = []
 const PDCA := ["つくる", "ためす", "みつける", "なおす"]
 var base_text := ""
 var lens := ""  # "" / "comfort" / "flow"
+var show_points := false  # 形の評価・むずかしさの棒を開いているか（保存しない）
 var flow_btn: Button
 var comfort_btn: Button
 var legend: RichTextLabel
@@ -394,7 +395,10 @@ func _refresh() -> void:
 	var rating := Core.roomRating(dn)
 	var danger := Core.roomDanger(dn)
 	forecast.summary = {"score": m.score, "stars": rating.score, "defeated": f.sim.counts.defeated, "stressed": f.sim.counts.stressed}
-	var text := "[color=#f3dca0][b]予想（%d人・Lv%s）[/b][/color]\n満足度 [b]%s[/b]（%s）\n" % [f.sim.adventurers.size(), Core.js_str(f.level), Core.js_str(m.score), m.label]
+	# いちばん効く次の一手（改善指示1-5）：1つだけ大きく出す。点数の棒は開いたら見える
+	var move := G.nextMove(dn)
+	var text := "[color=#ffd98a][font_size=19][b]次の一手：%s[/b][/font_size][/color]\n[color=#c8b8a0]%s[/color]\n\n" % [UI.esc(move.title), UI.esc(move.why)]
+	text += "[color=#f3dca0][b]予想（%d人・Lv%s）[/b][/color]\n満足度 [b]%s[/b]（%s）\n" % [f.sim.adventurers.size(), Core.js_str(f.level), Core.js_str(m.score), m.label]
 	for k in Sim.OUTCOMES:
 		text += "[color=#%s]■[/color] %s　%s人\n" % [UI.OUT_COLORS[k].to_html(false), Sim.LABELS[k], Core.js_str(f.sim.counts[k])]
 	if f.warning != "":
@@ -402,22 +406,27 @@ func _refresh() -> void:
 	if before != null:
 		text += "\n[color=#f3dca0][b]さっきの形とくらべると[/b][/color]\n"
 		text += _cmp("満足度", m.score - before.score, true) + _cmp("形の評価", rating.score - before.stars, true) + _cmp("倒れる人", f.sim.counts.defeated - before.defeated, false) + _cmp("ストレスで帰る人", f.sim.counts.stressed - before.stressed, false)
-	text += "\n[color=#f3dca0][b]形の評価[/b][/color]　%s（%s点・来る人×%.2f）\n" % ["★".repeat(rating.stars) + "☆".repeat(5 - rating.stars), Core.js_str(rating.score), float(rating.visitorFactor)]
-	for part in rating.parts:
-		text += _meter(part.label, part.points, part.max)
+	text += "\n[color=#f3dca0][b]形の評価[/b][/color]　%s（%s点・来る人×%.2f）　むずかしさ [b]%s[/b]（%s点）\n" % ["★".repeat(rating.stars) + "☆".repeat(5 - rating.stars), Core.js_str(rating.score), float(rating.visitorFactor), danger.label, Core.js_str(danger.score)]
+	text += "[url=points][color=#b9aacd]%s[/color][/url]\n" % ("▲ 点数のうちわけをとじる" if show_points else "▼ 点数のうちわけを見る（形の評価・むずかしさの棒）")
+	if show_points:
+		for part in rating.parts:
+			text += _meter(part.label, part.points, part.max)
 	var tips: Array = rating.tips.filter(func(t): return not _locked_words(t))
-	text += ("[color=#c8b8a0]%s。[/color]\n" % UI.esc("。".join(tips.slice(0, 2)))) if tips.size() else "[color=#7fd38a]すばらしい形！[/color]\n"
+	if show_points:
+		text += ("[color=#c8b8a0]%s。[/color]\n" % UI.esc("。".join(tips.slice(0, 2)))) if tips.size() else "[color=#7fd38a]すばらしい形！[/color]\n"
 	# むずかしさ：やさしい＝人がたくさん来て満足しやすい。むずかしい＝強い冒険者が来て、いい魂がとれやすい
-	text += "\n[color=#f3dca0][b]むずかしさ[/b][/color]　[b]%s[/b]（%s点）\n" % [danger.label, Core.js_str(danger.score)]
-	for part in danger.parts:
-		text += _meter(part.label, part.points, part.max)
+	if show_points:
+		text += "\n[color=#f3dca0][b]むずかしさ[/b][/color]　[b]%s[/b]（%s点）\n" % [danger.label, Core.js_str(danger.score)]
+		for part in danger.parts:
+			text += _meter(part.label, part.points, part.max)
 	var next_step = null
 	for v in Core.DANGER_STEPS:
 		if v > danger.score:
 			next_step = v
 			break
 	var effect := "強い冒険者がLv+%sで来て、銀・金・虹の魂がとれやすい。こわがって来る人は×%.2f。" % [Core.js_str(danger.levelBonus), float(danger.visitorFactor)] if Core.truthy(danger.levelBonus) else ("%s点でむずかしくなり、強い冒険者（Lv+1）が来るようになる。" % Core.js_str(next_step - danger.score) if next_step != null else "")
-	text += "[color=#c8b8a0]%sやさしくするとお客さんが満足しやすく、むずかしくすると強い冒険者を狩れる。[/color]\n" % effect
+	if show_points:
+		text += "[color=#c8b8a0]%sやさしくするとお客さんが満足しやすく、むずかしくすると強い冒険者を狩れる。[/color]\n" % effect
 	text += _trap_rate_text(dn)
 	if ready:
 		text += _types_text(f.sim)
@@ -455,6 +464,10 @@ func _issues_text() -> String:
 	return text + "\n"
 
 func _issue_clicked(meta) -> void:
+	if str(meta) == "points":
+		show_points = not show_points
+		_refresh()
+		return
 	if str(meta) == "simple":
 		_command("simple")
 		return

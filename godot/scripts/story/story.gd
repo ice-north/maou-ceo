@@ -274,7 +274,7 @@ static func rankNoteLines(s: Dictionary, n: int) -> Array:
 			{"text": "魔力%s・配下%s。経営はこのまま続けられます。" % [Core.js_str(s.lord.power), Core.js_str(Core.followers(s))]}]
 	var next: Dictionary = Core.ranks[n + 1]
 	return [{"text": "称号「%s」になった。%s。" % [rank.name, rank.bonus]},
-		{"text": "つぎの称号「%s」：魔力%s・配下%s（いま 魔力%s・配下%s）" % [next.name, Core.js_str(next.power), Core.js_str(next.followers), Core.js_str(s.lord.power), Core.js_str(Core.followers(s))]}]
+		{"text": "つぎの称号「%s」：%s" % [next.name, "・".join(Core.rankNeeds(s, n + 1).map(func(x): return "%s%s（いま%s）" % [x.label, x.need, x.now]))]}]
 
 static func _t(id: String, when: Callable, extra := {}) -> Dictionary:
 	var t := {"id": id, "when": when, "scene": false}

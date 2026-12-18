@@ -96,6 +96,7 @@ func _init() -> void:
 	frontier_checks()
 	math_checks()
 	stand_in_checks()
+	rank_checks()
 	print("シミュレーションのたしかめ：%d 通った、%d だめ" % [ok, bad])
 	quit(1 if bad > 0 else 0)
 
@@ -596,3 +597,22 @@ func stand_in_checks() -> void:
 	t.opened = false
 	check(not G.raidComing(t), "公開していない店には討伐隊は来ない")
 	G.state = saved
+
+# 称号：魔力と配下のほかに、上の称号は 店の評判・会社のもうけ・倒れる割合のちょうどよさ がいる
+func rank_checks() -> void:
+	var d := {"id": "d1", "opened": true, "rating": 4.2, "garrison": {"slime:lv1": 300}, "bossId": null, "subBossId": null, "managerId": null, "keeperId": null}
+	var s := {"lord": {"power": 999, "rank": 0}, "people": [], "dungeons": [d], "depts": {}, "general": [], "cumulativeProfit": 999, "stats": {"visitors": 100, "souls": 10}}
+	check(Core.rankFor(s) == 5, "条件がそろえば魔王")
+	s.stats.souls = 60
+	check(Core.rankFor(s) == 3, "倒しすぎ（60%%）だと魔将まで（%d）" % Core.rankFor(s))
+	s.stats.souls = 0
+	check(Core.rankFor(s) == 3, "まったく倒さないと魔将まで")
+	s.stats.souls = 10
+	d.rating = 3.0
+	check(Core.rankFor(s) == 1, "評判が★3だと ダンジョンの主まで")
+	d.rating = 4.2
+	s.cumulativeProfit = 100
+	check(Core.rankFor(s) == 2, "もうけが少ないと 魔物の親分まで")
+	check(Core.rankNeeds(s, 5).any(func(n): return n.id == "profit" and not n.ok), "足りない条件が分かる")
+	s.lord.power = 0
+	check(Core.growthPreview(s).size() > 0, "取り込むと近づくものが分かる")
