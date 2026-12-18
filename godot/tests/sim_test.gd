@@ -475,6 +475,16 @@ func frontier_checks() -> void:
 	check(G.validCompany(s), "開いたあとの会社の状態も正しい")
 	m.outer.cities.append(m.cities[0].duplicate())
 	check(not G.validCompany(s), "開いたあとに しまってある街が残っているのはだめ")
+	m.outer.cities.pop_back()
+	# テスト用：雲でかくす（外の土地に店があるときは、かくさない）
+	s.mines.append({"id": 999, "x": far.x, "y": far.y})
+	check(not G.closeFrontier().ok and m.open == true, "外の土地に鉱山があるときは雲でかくせない")
+	s.mines.clear()
+	check(G.closeFrontier().ok and m.open == false and m.cities.size() == G.HOME_CITIES and m.outer.cities.size() == G.OUTER_CITIES and G.validCompany(s), "雲でかくすと、外の街・資源・廃墟がしまわれる")
+	check(not G.closeFrontier().ok, "雲の下のときは、もう一度はかくせない")
+	check(s.talksSeen.has("frontier"), "かくした月は、会話 frontier をまた出さない")
+	G.advanceMonth()
+	check(not s.talksSeen.has("frontier") and m.open == false, "次の月をしめると、売上が届けば会話からまた開けるようになる")
 	G.state = keep
 
 func race_checks() -> void:

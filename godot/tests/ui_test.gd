@@ -4,6 +4,7 @@ extends SceneTree
 const G = preload("res://scripts/core/game_core.gd")
 const Core = preload("res://scripts/core/company_core.gd")
 const Storage = preload("res://scripts/core/company_storage.gd")
+const Story = preload("res://scripts/story/story.gd")
 
 var failures := 0
 var passed := 0
@@ -564,6 +565,38 @@ func _init() -> void:
 		game.refresh(false)
 	else:
 		check(false, "ネームド冒険者をためす店がなかった")
+
+	# テスト用の操作パネル（☰メニューの「テスト用」）：雲が晴れる・雲でかくす
+	if game.menu == null:
+		game._toggle_menu()
+	var test_btn: Button = find_button(game.menu, "テスト用")
+	check(test_btn != null, "☰メニューに「テスト用」がある")
+	if test_btn != null:
+		test_btn.pressed.emit()
+		await process_frame
+		check(game.menu == null and game.test_panel != null and find_any(game.test_panel, "テスト用の操作"), "「テスト用」でテスト用の操作パネルが開く")
+		var was_open: bool = Core.truthy(G.state.map.open)
+		if was_open:
+			find_button(game.test_panel, "雲でかくす（外の土地をとじる）").pressed.emit()
+			await process_frame
+		var clear_btn: Button = find_button(game.test_panel, "雲が晴れる（外の土地を開く）")
+		check(G.state.map.open == false and clear_btn != null and not clear_btn.disabled and find_button(game.test_panel, "雲でかくす（外の土地をとじる）").disabled, "雲の下のときは「雲が晴れる」だけ押せる")
+		var home_n: int = G.state.map.cities.size()
+		clear_btn.pressed.emit()
+		await process_frame
+		check(G.state.map.open == true and G.state.map.cities.size() > home_n and G.state.map.outer.cities.is_empty() and G.state.talksSeen.has("frontier"), "「雲が晴れる」で外の土地が開く（街 %d → %d）" % [home_n, G.state.map.cities.size()])
+		check(game.test_panel != null and find_any(game.test_panel, "開いている") and find_button(game.test_panel, "雲が晴れる（外の土地を開く）").disabled, "開いたあとはパネルの表示が変わる")
+		find_button(game.test_panel, "雲でかくす（外の土地をとじる）").pressed.emit()
+		await process_frame
+		check(G.state.map.open == false and G.state.map.cities.size() == home_n and G.validCompany(G.state), "「雲でかくす」で外の土地が雲の下にもどる")
+		var again = Story.pendingTalk(G.state)
+		check(again == null or again.id != "frontier", "雲でかくしたすぐあとに、会話でまた開いてしまわない")
+		find_button(game.test_panel, "とじる").pressed.emit()
+		await process_frame
+		check(game.test_panel == null, "「とじる」でテスト用の操作パネルがとじる")
+		if was_open:
+			Core.openFrontier(G.state)
+		game.refresh(false)
 
 	await pad_checks(app)
 	await pad_key_checks(app)

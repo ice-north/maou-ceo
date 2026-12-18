@@ -126,6 +126,23 @@ static func inHome(p) -> bool:
 static func inOpenLand(p) -> bool:
 	return p != null and (Core.truthy(state.map.get("open")) or inHome(p))
 
+# テスト用：外の土地を、また雲の下にもどす（openFrontier の逆）。外の土地に店・鉱山・まねっこがあるときは、もどさない。
+# その月は雲のまま。次の月をしめたとき、売上が届いていれば もう一度 会話 frontier から開く
+static func closeFrontier() -> Dictionary:
+	var m: Dictionary = state.map
+	if not Core.truthy(m.get("open")):
+		return {"ok": false, "message": "外の土地は、もう雲の下です。"}
+	if (state.dungeons + state.mines + state.copycats).any(func(f): return not inHome(f)):
+		return {"ok": false, "message": "外の土地に店・鉱山・まねっこダンジョンがあるので、雲でかくせません。"}
+	var outer := func(x) -> bool: return Core.truthy(x.get("outer"))
+	var home := func(x) -> bool: return not Core.truthy(x.get("outer"))
+	m.outer = {"cities": m.cities.filter(outer), "resources": m.resources.filter(outer), "ruins": m.ruins.filter(outer)}
+	m.cities = m.cities.filter(home)
+	m.resources = m.resources.filter(home)
+	m.ruins = m.ruins.filter(home)
+	m.open = false
+	return {"ok": true, "message": "外の土地を、雲でかくしました。"}
+
 static func generateMap(seed: int) -> Dictionary:
 	var rng := mulberry32(seed)
 	var lands := WG.lands(seed, WORLD_W, WORLD_H)
@@ -2007,6 +2024,9 @@ static func advanceMonth() -> void:
 	Core.planNamed(state)
 	spawnCopycat()
 	state.settlement = {"month": completed}
+	# テストで雲にもどした月のあとは、売上が届けば もう一度 会話 frontier から開く
+	if not Core.truthy(state.map.get("open")):
+		state.talksSeen.erase("frontier")
 	state.marketOpen = false
 	state.reportOpen = true
 	state.selected = null

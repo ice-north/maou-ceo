@@ -546,7 +546,7 @@ func _draw() -> void:
 		return
 	_prepare()
 	_check_open()
-	draw_rect(Rect2(Vector2.ZERO, size), SEA_OUTSIDE if _is_open() and cloud_fade <= 0 else CLOUD_BASE.lerp(SEA_OUTSIDE, 1 - cloud_fade if _is_open() else 0.0))
+	draw_rect(Rect2(Vector2.ZERO, size), CLOUD_BASE.lerp(SEA_OUTSIDE, 1 - _cloud_alpha()))
 	var v: Dictionary = G.state.view
 	var k := fit() * float(v.scale)
 	draw_set_transform(fit_offset() + fit() * Vector2(v.x, v.y), 0, Vector2(k, k))
@@ -710,16 +710,20 @@ func _cloud_image() -> Image:
 			img.set_pixel(c, r, Color(col, a * a * (3 - 2 * a)))
 	return img
 
+# 雲のこさ：開いている間は0、雲の下は1。開いた・とじた直後は CLOUD_FADE_TIME かけて うつりかわる
+func _cloud_alpha() -> float:
+	return cloud_fade if _is_open() else 1.0 - cloud_fade
+
 func _draw_clouds() -> void:
-	if cloud_tex == null or (_is_open() and cloud_fade <= 0):
+	var alpha := _cloud_alpha()
+	if cloud_tex == null or alpha <= 0:
 		return
-	var alpha := cloud_fade if _is_open() else 1.0
 	draw_texture_rect(cloud_tex, Rect2(0, 0, G.WORLD_W, G.WORLD_H * TILT), false, Color(1, 1, 1, alpha))
 
-# 外の土地が開いた瞬間：雲をうすれさせ、世界ぜんぶが見えるように引く
+# 外の土地が開いた瞬間：雲をうすれさせ、世界ぜんぶが見えるように引く（テスト用の操作でとじたときは、雲がもどってくる）
 func _check_open() -> void:
 	var now := _is_open()
-	if shown_open != null and now and not shown_open:
+	if shown_open != null and now != shown_open:
 		cloud_fade = 1.0
 		G.state.view.x = 0
 		G.state.view.y = 0
