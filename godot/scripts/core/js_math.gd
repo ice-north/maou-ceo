@@ -1,5 +1,5 @@
 extends RefCounted
-# JS（V8）の Math.sin・Math.cos・Math.exp・Math.hypot と、最後の1桁まで同じ答えを出す計算。
+# JS（V8）の Math.sin・Math.cos・Math.exp・Math.hypot と（log・pow は fdlibm の式で、どの機械でも同じ答えに）、最後の1桁まで同じ答えを出す計算。
 # V8 は fdlibm の計算を使い、Godot はその機械の C の計算を使うので、まれに最後の1桁がずれる。
 # 地図や冒険者の数の計算を JS と同じにし、どの機械（Switch など）でも同じ答えにするために使う。
 
@@ -226,3 +226,67 @@ static func js_hypot(a: float, b: float) -> float:
 	comp = (pre - sum) - summand
 	sum = pre
 	return sqrt(sum) * mx
+
+# ===== log（fdlibm の e_log.c）・pow（正の数どうし。exp(y×log(x)) で、どの機械でも同じ答え） =====
+static var LG1 := from_words(0x3fe55555, 0x55555593) # 6.666666666666735130e-01
+static var LG2 := from_words(0x3fd99999, 0x9997fa04) # 3.999999999940941908e-01
+static var LG3 := from_words(0x3fd24924, 0x94229359) # 2.857142874366239149e-01
+static var LG4 := from_words(0x3fcc71c5, 0x1d8e78af) # 2.222219843214978396e-01
+static var LG5 := from_words(0x3fc74664, 0x96cb03de) # 1.818357216161805012e-01
+static var LG6 := from_words(0x3fc39a09, 0xd078c69f) # 1.531383769920937332e-01
+static var LG7 := from_words(0x3fc2f112, 0xdf3e5244) # 1.479819860511658591e-01
+static var LOG_LN2HI := from_words(0x3fe62e42, 0xfee00000) # 6.93147180369123816490e-01
+static var LOG_LN2LO := from_words(0x3dea39ef, 0x35793c76) # 1.90821492927058770002e-10
+
+static func js_log(x: float) -> float:
+	var hx := high(x)
+	var lx := low(x)
+	var k := 0
+	if hx < 0x00100000:
+		if ((hx & 0x7fffffff) | lx) == 0:
+			return -INF
+		if hx < 0:
+			return NAN
+		k -= 54
+		x *= 18014398509481984.0  # 2の54乗（とても小さい数）
+		hx = high(x)
+		lx = low(x)
+	if hx >= 0x7ff00000:
+		return x + x
+	k += (hx >> 20) - 1023
+	hx &= 0x000fffff
+	var i := (hx + 0x95f64) & 0x100000
+	x = from_words(hx | (i ^ 0x3ff00000), lx)
+	k += i >> 20
+	var f := x - 1.0
+	var dk := float(k)
+	if (0x000fffff & (2 + hx)) < 3:
+		if f == 0.0:
+			return 0.0 if k == 0 else dk * LOG_LN2HI + dk * LOG_LN2LO
+		var r0 := f * f * (0.5 - 0.33333333333333333 * f)
+		return f - r0 if k == 0 else dk * LOG_LN2HI - ((r0 - dk * LOG_LN2LO) - f)
+	var s := f / (2.0 + f)
+	var z := s * s
+	var ii := hx - 0x6147a
+	var w := z * z
+	var j := 0x6b851 - hx
+	var t1 := w * (LG2 + w * (LG4 + w * LG6))
+	var t2 := z * (LG1 + w * (LG3 + w * (LG5 + w * LG7)))
+	ii |= j
+	var r := t2 + t1
+	if ii > 0:
+		var hfsq := 0.5 * f * f
+		if k == 0:
+			return f - (hfsq - s * (hfsq + r))
+		return dk * LOG_LN2HI - ((hfsq - (s * (hfsq + r) + dk * LOG_LN2LO)) - f)
+	if k == 0:
+		return f - s * (f - r)
+	return dk * LOG_LN2HI - ((s * (f - r) - dk * LOG_LN2LO) - f)
+
+# x は0以上。x＝0なら0（y＞0のとき）
+static func js_pow_pos(x: float, y: float) -> float:
+	if x == 0.0:
+		return 0.0
+	if x == 1.0 or y == 0.0:
+		return 1.0
+	return js_exp(y * js_log(x))

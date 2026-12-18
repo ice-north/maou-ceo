@@ -511,6 +511,12 @@ func _init() -> void:
 			game._on_month()
 			check(G.state.books.pl.get("dividend", 0) > div0 and G.state.books.pl.get("goodwill", 0) < gw0, "次の月、子会社のもうけ（受取配当金）と のれん償却が帳簿に出る")
 			check(G.state.books.pl.get("other", 0) == oth0, "子会社がある月も、帳簿の合わない分は出ない")
+			var month_log := ""
+			for line in G.state.log:
+				if String(line).contains("か月目のけっか"):
+					month_log = line
+					break
+			check(month_log.contains("子会社の配当"), "月末のログの もうけに、子会社の配当とのれん償却をふくむと書く（%s）" % month_log)
 			check(G.validCompany(G.state), "子会社のあとも正しい状態")
 			if G.state.settlement != null:
 				G.finishSettlement()

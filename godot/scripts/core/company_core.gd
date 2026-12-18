@@ -2302,7 +2302,7 @@ static func rival(s: Dictionary) -> Dictionary:
 	var turn = s.get("turn")
 	var t := maxf(0, (or0(turn) if truthy(turn) else 1.0) - 1)
 	var k := 3.4 + (hashText("rival|%s" % js_str(s.get("seed"))) % 1000) / 1000.0 * 0.5
-	var power := js_round(k * pow(t, 1.45))
+	var power := js_round(k * JsMath.js_pow_pos(t, 1.45))
 	var rank := 0
 	for i in ranks.size():
 		if power >= ranks[i].power:

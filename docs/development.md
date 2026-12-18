@@ -4,7 +4,7 @@ CLAUDE.md と README.md から移した、開発する人（AI）向けの文書
 
 ## HTML 版とのつながり
 
-はじめは HTML（ブラウザー）で作り、2026-12-16 に Godot へ一本化して HTML 版を消した（ユーザーの決定。HTML 版は git の履歴にある）。Godot 版は HTML 版を関数名・状態の形・キーまで同じに書き写したもので、下の決まりに出てくる関数名（`roomStats`・`booked` など）は Godot でも同じ名前。コードのコメントの「○○.js の △△」は、もとの HTML 版の名前を示す。もとのファイルとの対応：`company-core.js`→`scripts/core/company_core.gd`（表は `core_data.gd`）・`dungeon-sim.js`→`scripts/dungeon_sim.gd`・`patrol-core.js`→`scripts/patrol_core.gd`・`pixel-sprites.js`→`scripts/pixel_sprites.gd`・`world-gen.js`→`scripts/core/world_gen.gd`・`company-storage.js`→`scripts/core/company_storage.gd`・`game.js`／`experience.js`／`management.js` の画面でない部分→`scripts/core/game_core.gd`（画面は `scripts/ui/`：地図 `map_view.gd`・経営の画面 `game_screen.gd`・中を作る `rooms_editor.gd`＋方眼紙 `scripts/grid_view.gd`・巡回観察 `patrol_view.gd`・社員と会社 `admin_view.gd`（履歴書 `resume.gd`）・部署 `depts_view.gd`・製作部 `workshop_view.gd`・決算書 `books_view.gd`・成績表 `score_view.gd`・相場のグラフ `rate_chart.gd`・会話 `talk_view.gd`＋`story_text_view.gd`・タイトル `title_screen.gd`＋`title_bats.gd`・テスター `tester_screen.gd`・部品 `ui.gd`・小窓の土台 `dialog_view.gd`）・`story-view.js`→`scripts/story/story.gd`（画面は `talk_view.gd`）・`story-text.js`→`story/story_text.txt`。
+はじめは HTML（ブラウザー）で作り、2026-12-16 に Godot へ一本化して HTML 版を消した（ユーザーの決定。HTML 版は git の履歴にある）。Godot 版は HTML 版を関数名・状態の形・キーまで同じに書き写したもので、下の決まりに出てくる関数名（`roomStats`・`booked` など）は Godot でも同じ名前。ただし画面の関数（HTML 版の `〜HTML` など）は Godot では `scripts/ui/` の `_snake_case` の名前になっている（下の文は Godot の名前に直してある。`monsterMarketHTML`・`soulNewsHTML` のように HTML 版の名前のまま書いてある所は、コードのコメントにその名前がある）。コードのコメントの「○○.js の △△」は、もとの HTML 版の名前を示す。もとのファイルとの対応：`company-core.js`→`scripts/core/company_core.gd`（表は `core_data.gd`）・`dungeon-sim.js`→`scripts/dungeon_sim.gd`・`patrol-core.js`→`scripts/patrol_core.gd`・`pixel-sprites.js`→`scripts/pixel_sprites.gd`・`world-gen.js`→`scripts/core/world_gen.gd`・`company-storage.js`→`scripts/core/company_storage.gd`・`game.js`／`experience.js`／`management.js` の画面でない部分→`scripts/core/game_core.gd`（画面は `scripts/ui/`：地図 `map_view.gd`・経営の画面 `game_screen.gd`・中を作る `rooms_editor.gd`＋方眼紙 `scripts/grid_view.gd`・巡回観察 `patrol_view.gd`・社員と会社 `admin_view.gd`（履歴書 `resume.gd`）・部署 `depts_view.gd`・製作部 `workshop_view.gd`・決算書 `books_view.gd`・成績表 `score_view.gd`・相場のグラフ `rate_chart.gd`・会話 `talk_view.gd`＋`story_text_view.gd`・タイトル `title_screen.gd`＋`title_bats.gd`・テスター `tester_screen.gd`・部品 `ui.gd`・小窓の土台 `dialog_view.gd`）・`story-view.js`→`scripts/story/story.gd`（画面は `talk_view.gd`）・`story-text.js`→`story/story_text.txt`。
 
 ## ファイル構成
 
@@ -44,12 +44,13 @@ CLAUDE.md と README.md から移した、開発する人（AI）向けの文書
 godot --headless --path godot --script res://tests/story_test.gd
 godot --headless --path godot --script res://tests/storage_test.gd
 godot --headless --path godot --script res://tests/sim_test.gd
+godot --headless --path godot --script res://tests/autoplay_test.gd
 godot --headless --path godot --script res://tests/ui_test.gd
 xvfb-run -a godot --path godot --resolution 1280x720 --script res://tests/tester_test.gd -- <写真のフォルダー>
 xvfb-run -a godot --path godot --resolution 1280x720 --script res://tests/ui_shot.gd -- <写真のフォルダー>
 ```
 
-（Windows では `xvfb-run -a` を付けずに動かします。）`story_test.gd` は台本と下書きのまちがい・ゲームが使う場面がそろっているか、`storage_test.gd` はセーブ、`sim_test.gd` は冒険者のシミュレーション（ボスのうしろの宝箱・階段）、`ui_test.gd` は画面のボタンを本当に押して状態と帳簿が正しく動くか、`tester_test.gd` はダンジョンのテスター、`ui_shot.gd` は画面を順に動かして写真をとります（セーブはメモリーに書くので、本物のセーブはさわりません）。
+（Windows では `xvfb-run -a` を付けずに動かします。）`story_test.gd` は台本と下書きのまちがい・ゲームが使う場面がそろっているか、`storage_test.gd` はセーブ、`sim_test.gd` は冒険者のシミュレーション（ボスのうしろの宝箱・階段）、`autoplay_test.gd` はいくつかの種で最後の月まででたらめに遊ばせ、操作のたびにセーブの検証・帳簿の合わない分・マイナスの数がないかと、セーブの読みなおし・同じ種で同じ結果になるかを確かめます。`ui_test.gd` は画面のボタンを本当に押して状態と帳簿が正しく動くか、`tester_test.gd` はダンジョンのテスター、`ui_shot.gd` は画面を順に動かして写真をとります（セーブはメモリーに書くので、本物のセーブはさわりません）。
 
 ### くわしい決まり
 
@@ -60,12 +61,13 @@ godot --headless --path . --check-only --script res://<直したスクリプト>
 godot --headless --path . --script res://tests/story_test.gd
 godot --headless --path . --script res://tests/storage_test.gd
 godot --headless --path . --script res://tests/sim_test.gd
+godot --headless --path . --script res://tests/autoplay_test.gd   # 自動で最後の月まで遊ばせ、操作のたびにセーブの検証・帳簿・マイナスがないかを確かめる
 godot --headless --path . --script res://tests/ui_test.gd      # 画面のボタンを本当に押して、状態と帳簿をたしかめる
 xvfb-run -a godot --path . --resolution 1280x720 --script res://tests/tester_test.gd -- <写真のフォルダー>
 xvfb-run -a godot --path . --resolution 1280x720 --script res://tests/ui_shot.gd -- <写真のフォルダー>
 ```
 
-警告もエラーになる設定なので、型ははっきり書く。ラムダは外の変数を値で取りこむ（書きかえたいときは配列に入れる）。画面のボタンを足したら `ui_test.gd` で押して状態が変わることを確かめる（`UI_TEST_TRACE=1` で、たしかめた項目を順に出す。とちゅうで止まったら240秒で時間切れの「だめ」になる）。画面を変えたら `ui_shot.gd` の写真（90枚あまり）を見て、文字のはみ出し・「保存できませんでした」がないかを確かめる（セーブはメモリーに書くので、本物のセーブはさわらない）。テストのために実際のプレイヤーのセーブを初期化しない。
+警告はエラーにしていない（`project.godot` に設定なし。整数どうしの割り算は小数が切りすてられるので、JS と同じ小数がほしい所は `float()` にする）が、`:=` で型が決まらない所はエラーで止まるので、型ははっきり書く。ラムダは外の変数を値で取りこむ（書きかえたいときは配列に入れる）。画面のボタンを足したら `ui_test.gd` で押して状態が変わることを確かめる（`UI_TEST_TRACE=1` で、たしかめた項目を順に出す。とちゅうで止まったら240秒で時間切れの「だめ」になる）。画面を変えたら `ui_shot.gd` の写真（110枚ほど）を見て、文字のはみ出し・「保存できませんでした」がないかを確かめる（セーブはメモリーに書くので、本物のセーブはさわらない）。テストのために実際のプレイヤーのセーブを初期化しない。
 
 ## 次の作業候補と既知の制約
 

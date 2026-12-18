@@ -1498,7 +1498,7 @@ static func placeTreasure(d, id: String, quantity) -> bool:
 
 static func repairDungeon(d) -> bool:
 	return booked_call("repair", func():
-		if d == null or d.integrity >= 3 or state.material < 20:
+		if d == null or Core.locked(state) or d.integrity >= 3 or state.material < 20:
 			return false
 		state.material -= 20
 		d.integrity = 3
@@ -1930,7 +1930,14 @@ static func advanceMonth() -> void:
 	state.marketOpen = false
 	state.reportOpen = true
 	state.selected = null
-	addLog("%dか月目のけっか：もうけ%s。%s" % [completed, js_str(_sum_profit() - craft_pay), "（部の担当の月給%s魔貨をふくむ）" % js_str(craft_pay) if craft_pay else ""])
+	# 累計の利益（cumulativeProfit）と同じく、部の担当の月給・子会社の配当・のれん償却もふくめる
+	var sub_net: float = subs.income - subs.amort
+	var notes: Array = []
+	if craft_pay:
+		notes.append("部の担当の月給%s魔貨" % js_str(craft_pay))
+	if subs.income or subs.amort:
+		notes.append("子会社の配当%s魔貨・のれん償却%s魔貨" % [js_str(subs.income), js_str(subs.amort)])
+	addLog("%dか月目のけっか：もうけ%s。%s" % [completed, js_str(_sum_profit() - craft_pay + sub_net), "（%sをふくむ）" % "・".join(notes) if notes.size() else ""])
 	render()
 
 # ===== 決算の記帳（management.js の booked・bookMonth、books-view.js の closeYear） =====
