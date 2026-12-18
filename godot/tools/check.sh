@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # テストをまとめて回す。リポジトリのどこから呼んでもよい。
-#   godot/tools/check.sh           全部（台本・セーブ・シミュレーション・画面のボタン・テスター・画面の写真。5分ほど）
+#   godot/tools/check.sh           全部（台本・セーブ・シミュレーション・自動プレイ・画面のボタン・テスター・画面の写真。5分ほど）
 #   godot/tools/check.sh --quick   速いものだけ（画面を出すテスター・写真をとばす。1分ほど）
 # Godot は GODOT=<実行ファイル> でえらべる（なければ godot。それもなければ setup_godot.sh が自分で入れる）。1つでも落ちたら、最後に落ちた名前を出して 1 で終わる。
 # 画面を出すテスト（tester_test・ui_shot）は xvfb-run があるときだけ回す（写真は一時フォルダーに出して消す）。
@@ -68,6 +68,7 @@ ui_shot() {  # ui_shot <写真のフォルダー>
 gd 120 story_test
 gd 120 storage_test
 gd 120 sim_test
+gd 300 autoplay_test
 gd 300 ui_test
 # 自動プレイの道具がこわれていないか（1つの種・1つの遊び方・6か月だけ）
 autoplay_smoke() {
@@ -88,6 +89,9 @@ if [ "$MODE" != "--quick" ]; then
 		echo "--   tester_test・ui_shot は xvfb-run がないので とばしました"
 	fi
 fi
+
+# 説明書（docs/manual/）にまだ反映していない、遊ぶ人に見える変更の数（知らせるだけ。落とさない）
+echo "--   説明書にまだ反映していない変更：$(godot/tools/manual_sync.sh --count 2>/dev/null || echo '?') 件（一覧は godot/tools/manual_sync.sh）"
 
 if [ ${#FAILED[@]} -gt 0 ]; then
 	echo "落ちたテスト：${FAILED[*]}"

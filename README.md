@@ -23,7 +23,7 @@
 - 魂を売ってお金にするか、取りこんで主人公の称号（魔王まで）を上げるかを決める
 - 魔族の社員を雇って育て、部署を作って、会社全体を経営する
 
-できていることの一覧は [docs/features.md](docs/features.md) にあります。企画書の全内容が実装済みではありません。原案は [企画書](maou-ceo-kikakusho.md) を参照してください。
+画面の絵つきの説明書は [docs/manual/](docs/manual/README.md) にあります。できていることの一覧は [docs/features.md](docs/features.md) にあります。企画書の全内容が実装済みではありません。原案は [企画書](maou-ceo-kikakusho.md) を参照してください。
 
 ## 台本（会話）の直し方
 

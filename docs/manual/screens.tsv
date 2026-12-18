@@ -1,0 +1,29 @@
+# 説明書の絵を撮る表。godot/tools/doc_shots.sh が上から順に、ひとつながりのプレイで流す（前の行の続きから）。
+# 列はタブ区切り。操作の言葉は godot/tools/doc_shot.gd の run_token にある。座標は 1280×720 の舞台の値。
+ファイル名	操作	待つコマ	切り抜き	倍率
+title.png		20		0.75
+slots.png	title_leave sec:2.5	4		0.75
+prologue.png	newgame:20261218 wait:10 talk_finish	6		0.75
+map.png	talks wait:4 talks	6		1
+build.png	guide talks	8	0,0,800,720	1
+build_armed.png	arm	8		0.75
+built.png	build sec:1 talks	12		0.75
+rooms_empty.png	rooms	10		1
+rooms_dig.png	dig:3	2	266,280,280,120	2
+	undo undo	2		
+rooms_simple.png	sample:simple	8		1
+trial.png	trial	60	260,40,660,680	1
+	trial_stop	4		
+	rec:trial.gif:266,250,640,190:0.9 sec:0.5 press:ためしに営業 trial sec:8 rec_stop	2		
+issues.png	trial_stop issue:0	8		1
+flow.png	lens:flow	8	260,40,660,680	1
+comfort.png	lens:flow lens:comfort	8	260,40,660,680	1
+detail.png	lens:comfort close select talks talks	8		1
+ready.png	stock talks talks open_shop talks	8		1
+report.png	month wait:4 talks wait:4 talks	8		1
+after.png	settle talks refill event_pick talks	8		0.75
+patrol.png	patrol wait:10 patrol_time:12	6		1
+	close	4		
+admin.png	view:admin:list talks	8		0.75
+admin_people.png	tab:people	8		0.75
+books.png	view_close view:books	8		0.75

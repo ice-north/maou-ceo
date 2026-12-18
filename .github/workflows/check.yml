@@ -22,6 +22,8 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # 説明書にまだ反映していない変更を数えるのに、履歴がいる
       - name: Godot を用意する
         uses: actions/cache@v4
         with:
