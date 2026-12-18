@@ -97,7 +97,8 @@ func _init() -> void:
 			var r := play(seed, st, base)
 			results.append(r)
 			if verbose:
-				print("%s 種%d：%dか月 魔貨%d 店%d 称号%d %s%s" % [st.id, seed, r.months.size(), int(r.final.get("maka", 0)), int(r.final.get("stores", 0)), int(r.final.get("rank", 0)), "".join([12, 18, 24].map(func(m): return "-" if not r.milestones.has(m) else ("○" if r.milestones[m].won else "×"))), " 破産%d" % r.bankrupt if r.bankrupt else ""])
+				print("%s 種%d：%dか月 魔貨%d 店%d 称号%d%s %s%s 次の称号に足りない：%s" % [st.id, seed, r.months.size(), int(r.final.get("maka", 0)), int(r.final.get("stores", 0)), int(r.final.get("rank", 0)), "（魔王%dか月目）" % r.maou if r.maou else "", "".join([12, 18, 24].map(func(m): return "-" if not r.milestones.has(m) else ("○" if r.milestones[m].won else "×"))), " 破産%d" % r.bankrupt if r.bankrupt else "",
+					" ".join(Core.rankNeeds(G.state, mini(5, int(G.state.lord.rank) + 1)).filter(func(n): return not n.ok).map(func(n): return "%s%s/%s" % [n.label, n.now, n.need]))])
 		print("種%d おわり（%d秒）" % [seed, (Time.get_ticks_msec() - t0) / 1000])
 	var path := String(args.get("json", "user://autoplay.bin"))
 	var f := FileAccess.open(path, FileAccess.WRITE)
@@ -202,6 +203,8 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 			frontier = m
 		if s.lord.rank >= 5 and not maou:
 			maou = m
+			if verbose:
+				print("  魔王になった月 %d：配下%d 魔力%d ★%.2f もうけ%d" % [m, int(Core.followers(s)), int(Core._lord_power(s)), Core.companyRating(s), int(s.cumulativeProfit)])
 		if opened.size() and visitors == 0:
 			zero_streak += 1
 		else:

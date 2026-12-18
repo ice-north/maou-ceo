@@ -62,13 +62,13 @@ const CHASE_CHANCE := 0.5
 const VIEW := 6
 # 道だけが長いと不満（改善指示2）：楽しいこと（部屋・宝・魔物・泉・かざり・道しるべ…）がないまま
 # DULL_LIMIT 歩をこえると、1歩ごとに DULL_STRESS ずつストレスがたまる。楽しいことがあると0にもどる
-const DULL_LIMIT := 8
+const DULL_LIMIT := 12
 const DULL_STRESS := 0.5
 # 帰り道（改善指示2）：重い宝（値の高い宝）を持つほど足がおそく、帰り道の見張りに追いつかれやすい
 const LOAD_CHASE := 0.5
-# 入口の近く（歩いたマスが EARLY_CELLS 以下）で倒されそうになった冒険者は、出口が近いので逃げ出す（改善指示2）。
+# 入口のすぐ近く（歩いたマスが EARLY_CELLS 以下）で倒されそうになった冒険者は、出口が近いので逃げ出す（改善指示2）。
 # 魂はとれないが、あわてて落とし物をし、「いきなり襲われた」と口コミは悪い
-const EARLY_CELLS := 8
+const EARLY_CELLS := 5
 const VIEW_DARK := 2
 
 # 冒険者のタイプ（お客さんの好み）

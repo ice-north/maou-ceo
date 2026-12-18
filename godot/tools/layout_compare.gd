@@ -104,7 +104,7 @@ func _init() -> void:
 			roundi(100.0 * s.defeated / s.visitors), roundi(100.0 * s.back / s.visitors), roundi(100.0 * s.pinch / s.visitors), roundi(100.0 * s.early / s.visitors), star, star / 3.0, roundi((s.souls + s.drops - s.treasure) / m * star / 3.0)])
 	md.append("")
 	md.append("- ゲームでは、店の評価（口コミの★の平均）÷3 の割合で来る人がふえる・へる（`dungeonDemand`）。評判ぶんを入れた月収は、その倍率をかけたもの。")
-	md.append("- 入口でいきなり逃げた：入口の近く（歩いたマスが8以下）で倒されそうになり、出口へ逃げた人。魂はとれず、あわてて落とし物をし、口コミは★2。")
+	md.append("- 入口でいきなり逃げた：入口のすぐ近く（歩いたマスが5以下）で倒されそうになり、出口へ逃げた人。魂はとれず、あわてて落とし物をし、口コミは★2。")
 	md.append("")
 	var f := FileAccess.open(out_path, FileAccess.WRITE)
 	f.store_string("\n".join(md) + "\n")
