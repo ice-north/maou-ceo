@@ -123,6 +123,10 @@ const CARRY_SEEN := 0.008
 const CARRY_SEEN_MAX := 0.3
 const CARRY_RESCUE := 0.3
 const CONVERTER_STRESS := 1.0
+# 奥で倒れた人の魂（配置くらべの案3）：入口から DEEP_SOUL_STEPS 歩より奥で倒れ、質が下がらずに運べた魂は、
+#   DEEP_SOUL_UP の見こみで1段よくなる（宝を目ざして奥まで来た人は、思いの強い魂になる）
+const DEEP_SOUL_STEPS := 15
+const DEEP_SOUL_UP := 0.3
 # 性格（改善指示4）：逃げる体力の線と、ふるまいが変わる。種と人で決まり、乱数の順は変えない
 #   臆病＝早めに逃げる・ストレスに弱い／欲張り＝宝のためにねばる／勇敢＝ボスに挑み、ぎりぎりまで戦う
 const TRAITS := {"usual": {"name": "ふつう", "pinch": 0.3, "calm": 0, "goal": 0, "brave": false},
@@ -1000,7 +1004,8 @@ static func run(input: Dictionary) -> Dictionary:
 		counts[a.outcome] += 1
 	# 倒れた人を担架で運ぶ（歩くのが終わってから。乱数の順はここまで同じ）
 	var cm := map.carry_map()
-	var carry := {"carried": 0, "decayed": 0, "seen": 0, "rescued": 0, "partySaved": 0, "steps": 0, "outside": cm.outside, "converters": cm.converters}
+	var carry := {"carried": 0, "decayed": 0, "upgraded": 0, "seen": 0, "rescued": 0, "partySaved": 0, "steps": 0, "outside": cm.outside, "converters": cm.converters}
+	var depth := map.dist_from(map.entrance)
 	var party_alive := {}
 	for i in adventurers.size():
 		if adventurers[i].outcome != "defeated" and Walker.in_party(seed_i, i):
@@ -1030,6 +1035,8 @@ static func run(input: Dictionary) -> Dictionary:
 		carry.carried += 1
 		if rng.next() < minf(CARRY_DECAY_MAX, CARRY_DECAY * maxi(0, n - CARRY_FREE)):
 			carry.decayed += 1
+		elif at >= 0 and depth[at] >= DEEP_SOUL_STEPS and rng.next() < DEEP_SOUL_UP:
+			carry.upgraded += 1
 	var taken := {}
 	for k in chest:
 		taken[k] = 0

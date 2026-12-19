@@ -50,6 +50,11 @@ static func useDrops(d: Dictionary, value: float) -> Dictionary:
 		out.cash = value
 	return out
 
+# 魂の質を1段上げる（金までで、金と虹はそのまま。虹は奥で倒れても生まれない）
+static func soulUp(id: String) -> String:
+	var i := _soul_index(id)
+	return soulTypes[i + 1].id if i >= 0 and i + 1 < soulTypes.size() - 1 else id
+
 # 魂の質を1段下げる（普通はそのまま）
 static func soulDown(id: String) -> String:
 	var i := _soul_index(id)

@@ -2100,11 +2100,14 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var carry: Dictionary = sim.get("carry", {})
 	var rescued := int(carry.get("rescued", 0))
 	var decayed := int(carry.get("decayed", 0))
+	var upgraded := int(carry.get("upgraded", 0))
 	var souls_got := maxi(0, killed - rescued)
 	for i in souls_got:
 		var id := Core.rollSoul(level, random)
 		if i < decayed:
 			id = Core.soulDown(id)
+		elif i < decayed + upgraded:
+			id = Core.soulUp(id)
 		for lot in state.soulLots:
 			if lot.id == id:
 				lot.count += 1

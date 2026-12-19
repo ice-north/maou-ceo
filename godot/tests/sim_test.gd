@@ -836,6 +836,19 @@ func dull_checks() -> void:
 		var conv: Dictionary = run3.call(g4)
 		var per := func(r: Dictionary) -> float: return float(r.carry.steps) / maxi(1, int(r.counts.defeated))
 		check(not conv.carry.outside and per.call(conv) < per.call(no_conv), "ボスのそばの変換器で運ぶ歩数がへる（%.1f → %.1f）" % [per.call(no_conv), per.call(conv)])
+		# 奥で倒れた魂（配置くらべの案3）：入口から DEEP_SOUL_STEPS 歩より奥で倒れ、質が下がらずに運べた魂は、ときどき1段よくなる。
+		# おてほんのボス（入口から14歩）では上がらず、ボスを奥（18歩）へ動かすと上がる
+		check(int(conv.carry.upgraded) == 0, "入口から近いボスで倒れても、魂は上がらない")
+		var g5: Array = g3.duplicate()
+		g5[boss_i] = "path"
+		for x in [15, 16, 17]:
+			g5[9 * Core.GRID_W + x] = "path"
+		g5[9 * Core.GRID_W + 18] = "boss"
+		g5[8 * Core.GRID_W + 18] = "converter"
+		var ch5 := {"coins": 40}
+		# 魔物は弱く、ボスは強く（倒れるのは ほとんどボスの前＝入口から18歩）
+		var deep: Dictionary = Sim.run({"rooms": g5, "cols": 20, "rows": 20, "comfort": Core.roomComfort({"kind": "tower", "size": 1, "rooms": g5, "entranceWide": true}), "visitors": 120, "level": 2, "monsterPower": 3, "bossPower": 90, "chest": ch5, "items": Core.chestItemsFor(ch5), "forge": {}, "seed": "carry", "dark": false, "mix": null})
+		check(int(deep.carry.upgraded) > 0 and int(deep.carry.upgraded) + int(deep.carry.decayed) <= int(deep.carry.carried), "奥で倒れた魂が1段よくなる（%d/%d人）" % [int(deep.carry.upgraded), int(deep.carry.carried)])
 	# 性格とパーティ（改善指示4）：性格は種と人で決まり、臆病な人ほど早く逃げる
 	check(Sim.Walker.pick_trait(5, 3) == Sim.Walker.pick_trait(5, 3), "性格は種と人で決まる")
 	var tcount := {}
@@ -883,6 +896,7 @@ func dull_checks() -> void:
 	check(Core.dropCash({"dropPolicy": "sell"}, 15.0) == 15.0 and Core.dropCash({"dropPolicy": "return"}, 15.0) == 0.0 and Core.dropCash({"dropPolicy": "chest"}, 17.0) == 2.0, "予想の落とし物の現金も、店の扱いにあわせる")
 	check(String(Core.roomParts.photo.get("short", "")) == "写真" and String(Core.roomParts.paidspring.get("short", "")) == "有料泉", "長いパーツ名には3列用の短い名前がある")
 	check(Core.soulDown("gold") == "silver" and Core.soulDown("normal") == "normal", "魂の質は1段ずつ下がり、普通より下はない")
+	check(Core.soulUp("normal") == "silver" and Core.soulUp("silver") == "gold" and Core.soulUp("gold") == "gold" and Core.soulUp("rainbow") == "rainbow", "奥で倒れた魂は1段上がるが、金より上（虹）にはならない")
 	var seen_rv := Core.monthReviews({"satisfied": 4, "pinch": 0, "bored": 0, "stressed": 0, "defeated": 0}, 0, 0.0, "d1", 1, 0, 2)
 	check(seen_rv.count(Core.REVIEW_SEEN) == 2 and seen_rv.size() == 4, "運ばれる仲間を見た人の口コミは★2（人数はかわらない）")
 	var rv := Core.monthReviews({"satisfied": 0, "pinch": 3, "bored": 0, "stressed": 0, "defeated": 0}, 0, 0.0, "d1", 1, 2)

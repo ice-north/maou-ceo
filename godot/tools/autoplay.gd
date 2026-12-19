@@ -49,6 +49,7 @@ const RANK_NAMES := ["はぐれ魔族", "ダンジョンの主", "魔物の親�
 var args := {}
 var months_max := 24
 var verbose := false
+var drop_policy := ""  # --drop chest など：すべての店の落とし物の扱いをそろえる（くらべる用）
 
 func _init() -> void:
 	var raw := OS.get_cmdline_user_args()
@@ -63,6 +64,7 @@ func _init() -> void:
 				args[a.substr(2)] = true
 		i += 1
 	months_max = int(args.get("months", 24))
+	drop_policy = String(args.get("drop", ""))
 	verbose = args.has("verbose")
 	if args.has("report"):
 		var all: Array = []
@@ -504,6 +506,8 @@ func month_start(m: int) -> void:
 	for d in s.dungeons:
 		relayout(d)
 		place_converter(d)
+		if drop_policy != "" and Core.DROP_POLICIES.has(drop_policy):
+			d.dropPolicy = drop_policy
 		if not d.opened:
 			prepare_and_open(d)
 			continue
