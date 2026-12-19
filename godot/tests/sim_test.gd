@@ -273,8 +273,8 @@ func named_checks() -> void:
 		if n.has("heirOf"):
 			check(Core.namedInfo(n.heirOf) != null and n.level >= Core.namedInfo(n.heirOf).level, "%sの親がいて、親より弱くない" % n.name)
 	# 黒字でも現金がない：来月の支払いのめやすは、公開中の店の先月の維持費・給料と部署の給料
-	var fc := {"dungeons": [{"opened": true, "last": {"upkeep": 12.0}}, {"opened": false, "last": {"upkeep": 99.0}}], "depts": Core.emptyDepts(), "people": [], "general": []}
-	check(Core.fixedCosts(fc) == 12.0, "来月の支払いのめやすは、公開中の店の維持費・給料（%s）" % Core.fixedCosts(fc))
+	var fc := {"dungeons": [{"opened": true, "integrity": 3, "last": {"upkeep": 12.0}}, {"opened": false, "integrity": 3, "last": {"upkeep": 10.0}}, {"opened": true, "integrity": 0, "last": {"upkeep": 99.0}}], "depts": Core.emptyDepts(), "people": [], "general": []}
+	check(Core.fixedCosts(fc) == 22.0, "来月の支払いのめやすは、公開前もふくめた店の維持費・給料（こわれた店はのぞく）（%s）" % Core.fixedCosts(fc))
 	# お忍び：月に1回・お金がいる・兆しと来月の見通しがわかる。見つかると公開中の店の警戒が上がる
 	var co := {"seed": 5, "turn": 3, "maka": 20.0, "incognitoMonth": 0, "settlement": null, "outcome": "", "talksSeen": [], "depts": Core.emptyDepts(), "people": [], "dungeons": [{"id": "d1", "opened": true, "threat": 10.0}, {"id": "d2", "opened": false, "threat": 10.0}]}
 	check(not Core.trendKnown(co).sneak, "出かけていない月は、お忍びの見通しはない")
