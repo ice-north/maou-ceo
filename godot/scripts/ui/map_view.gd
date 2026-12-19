@@ -598,6 +598,7 @@ func _draw() -> void:
 		for p in road.points:
 			pts.append(Vector2(p.x, screen_y(p.y)))
 		draw_polyline(pts, Color(0.27, 0.2, 0.09, 0.55), 5.6 if road.main else 4.6, true)
+	_draw_site_overlay()
 	for road in roads:
 		var pts := PackedVector2Array()
 		for p in road.points:
@@ -680,6 +681,67 @@ func _draw() -> void:
 		_ground_ellipse(Vector2(hw.x, screen_y(hw.y)), 26, Color(1, 0.85, 0.4, 0.5) if ok else Color(1, 0.3, 0.3, 0.4))
 	draw_set_transform(Vector2.ZERO)
 
+# ===== 立地の色（ダンジョンを建てる場所をえらぶあいだだけ） =====
+# 道の網の点ごとに G.siteGrade で色をつけた小さな絵を、陸の形で切りぬいて重ねる（なめらかに見えるよう、線形でのばす）。
+# 街の数・外の土地の開き・地図が変わったときだけ作り直す（毎コマは作らない）
+# 地面の色（荒れ地の赤・草原の緑）にまぎれないよう、あざやかで濃いめにする。遠め（far）は色をつけない
+const SITE_COLORS := {"near": Color(1.0, 0.12, 0.2, 0.55), "watch": Color(1.0, 0.25, 0.35, 0.3), "good": Color(0.2, 1.0, 0.75, 0.62)}
+var site_tex: Texture2D = null
+var site_key := ""
+var site_uvs: Array = []
+
+func _site_overlay_wanted() -> bool:
+	var b: Dictionary = G.state.build
+	return Core.truthy(b.get("armed")) and b.get("type") == "dungeon" and b.get("kind") != "ruin"
+
+func _site_texture() -> Texture2D:
+	var key := "%s|%d|%d|%s" % [str(G.state.map.get("seed", G.state.seed)), G.state.map.lands.size(), G.state.map.cities.size(), str(_is_open())]
+	if site_tex != null and key == site_key:
+		return site_tex
+	var f: Dictionary = G.siteField()
+	var grid: Dictionary = G.travelGrid()
+	var w: int = f.width
+	var h: int = f.height
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var known := PackedByteArray()
+	known.resize(w * h)
+	for i in w * h:
+		if not grid.land[i] or not G.inOpenLand(grid.points[i]):
+			continue
+		var d: float = f.dist[i]
+		var grade := G.siteGrade(null if is_inf(d) else d)
+		if SITE_COLORS.has(grade):
+			img.set_pixel(i % w, i / w, SITE_COLORS[grade])
+			known[i] = 1
+	# 色のない点は、となりの色を すき通らせて入れる（線形でのばしたとき、ふちが黒ずまないように）
+	for i in w * h:
+		if known[i]:
+			continue
+		for n in [-1, 1, -w, w]:
+			var j: int = i + n
+			if j >= 0 and j < w * h and known[j]:
+				var c := img.get_pixel(j % w, j / w)
+				img.set_pixel(i % w, i / w, Color(c.r, c.g, c.b, 0))
+				break
+	site_tex = ImageTexture.create_from_image(img)
+	site_key = key
+	# 陸の形の点を、この絵の中の位置にする（絵は網の大きさ ＝ 幅 w×TRAVEL_STEP、高さ h×TRAVEL_STEP）
+	site_uvs = []
+	for land in G.state.map.lands:
+		var uvs := PackedVector2Array()
+		for p in land:
+			uvs.append(Vector2(p.x / (w * G.TRAVEL_STEP), p.y / (h * G.TRAVEL_STEP)))
+		site_uvs.append(uvs)
+	return site_tex
+
+func _draw_site_overlay() -> void:
+	if not _site_overlay_wanted():
+		return
+	var tex := _site_texture()
+	for i in mini(land_tris.size(), site_uvs.size()):
+		_tris(land_tris[i][0], land_tris[i][2], Color.WHITE, site_uvs[i], tex)
+
 # ===== 雲（外の土地をかくす） =====
 const CLOUD_BASE := Color8(52, 54, 70)
 const CLOUD_LIGHT := Color8(104, 104, 120)
@@ -743,7 +805,7 @@ func _draw_plain(k: float) -> void:
 	var dots := ".".repeat(int(Time.get_ticks_msec() / 400) % 4)
 	draw_string(UI.theme().default_font, Vector2(0, size.y / 2), "地図を描いています" + dots, HORIZONTAL_ALIGNMENT_CENTER, size.x, 22, UI.GOLD)
 
-func _tris(pts: PackedVector2Array, idx: PackedInt32Array, color: Color, uvs := PackedVector2Array()) -> void:
+func _tris(pts: PackedVector2Array, idx: PackedInt32Array, color: Color, uvs := PackedVector2Array(), tex: Texture2D = null) -> void:
 	if idx.is_empty():
 		return
 	var tp := PackedVector2Array()
@@ -755,7 +817,7 @@ func _tris(pts: PackedVector2Array, idx: PackedInt32Array, color: Color, uvs := 
 	var cols := PackedColorArray()
 	cols.resize(tp.size())
 	cols.fill(color)
-	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), PackedInt32Array(range(tp.size())), tp, cols, tu, PackedInt32Array(), PackedFloat32Array(), land_tex.get_rid() if uvs.size() else RID())
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), PackedInt32Array(range(tp.size())), tp, cols, tu, PackedInt32Array(), PackedFloat32Array(), (tex if tex != null else land_tex).get_rid() if uvs.size() else RID())
 
 func _dashed(pts: PackedVector2Array, color: Color, width: float) -> void:
 	var on := true

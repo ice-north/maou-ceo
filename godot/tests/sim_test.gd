@@ -94,6 +94,7 @@ func _init() -> void:
 	city_name_checks()
 	job_checks()
 	frontier_checks()
+	siting_checks()
 	math_checks()
 	stand_in_checks()
 	rank_checks()
@@ -440,6 +441,42 @@ func city_name_checks() -> void:
 	for c in m.cities:
 		used[c.name] = true
 	check(used.size() == m.cities.size(), "地図の街の名前が重ならない")
+
+func siting_checks() -> void:
+	check(G.siteGrade(null) == "none" and G.siteGrade(0.0) == "near" and G.siteGrade(150.0) == "watch" and G.siteGrade(260.0) == "good" and G.siteGrade(400.0) == "far" and G.siteGrade(600.0) == "none", "立地のよさは街からの道のりで5つに分かれる")
+	check(G.siteGradeText("good", true).begins_with("◎") and G.siteGradeText("none", false).contains("道がない") and G.siteGradeText("none", true).contains("遠すぎ"), "立地の札の文")
+	var keep: Dictionary = G.state
+	G.state = G.initialState(12345)
+	var s: Dictionary = G.state
+	var f: Dictionary = G.siteField()
+	var grid: Dictionary = G.travelGrid()
+	var same := 0
+	var total := 0
+	var counts := {}
+	for i in range(0, grid.points.size(), 5):
+		if not grid.land[i] or not G.inOpenLand(grid.points[i]):
+			continue
+		var p: Dictionary = grid.points[i]
+		var near = G.cityAccess(p.x, p.y)
+		var d: float = f.dist[i]
+		var g := G.siteGrade(null if is_inf(d) else d)
+		counts[g] = true
+		total += 1
+		if g == G.siteGrade(near.d if near != null else null):
+			same += 1
+	check(total > 50 and same >= total * 0.8, "地図の色の目安は、本当の道のりの判定とおおむね同じ（%d / %d）" % [same, total])
+	check(counts.has("good") and counts.has("near"), "最初の土地には、ちょうどよい所と近すぎる所がある")
+	check(is_same(G.siteField(), f), "立地の目安は、地図が同じあいだ作り直さない")
+	var talk = Story.armedTalk(s)
+	check(talk == null, "建設の場所えらびの前は、えらび方の会話は出ない")
+	s.introSeen = true
+	s.build.armed = true
+	s.build.type = "dungeon"
+	talk = Story.armedTalk(s)
+	check(talk != null and talk.id == "siting", "はじめての場所えらびで、えらび方の会話が出る")
+	s.build.type = "mine"
+	check(Story.armedTalk(s) == null, "工場の場所えらびでは、えらび方の会話は出ない")
+	G.state = keep
 
 func frontier_checks() -> void:
 	var keep: Dictionary = G.state

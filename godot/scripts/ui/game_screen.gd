@@ -504,6 +504,8 @@ func _site_text(w: Vector2) -> String:
 	var pt := {"x": w.x, "y": w.y}
 	if not G.isLand(pt):
 		return "海には建てられません"
+	if not G.inOpenLand(pt):
+		return "雲の向こうの土地には、まだ行けません"
 	var b: Dictionary = G.state.build
 	var cost := G.buildCostAt(w.x, w.y)
 	if b.type == "mine":
@@ -525,7 +527,8 @@ func _site_text(w: Vector2) -> String:
 		risk = "高"
 	elif pop > 42:
 		risk = "中"
-	return "%sの候補\n地形：%s　人口：%s　討伐される危険：%s\n%s\n来訪の目安：%s（安い宝を置いた場合）\n必要な素材：%d / 持っている素材：%s" % [Core.dungeonKinds[b.kind].name, G.TERRAIN[terrain].name, "高" if pop > 55 else "中" if pop > 22 else "低", risk,
+	var verdict := G.siteGradeText(G.siteGrade(near.d if near != null else null), near != null)
+	return "%s\n%sの候補\n地形：%s　人口：%s　討伐される危険：%s\n%s\n来訪の目安：%s（安い宝を置いた場合）\n必要な素材：%d / 持っている素材：%s" % [verdict, Core.dungeonKinds[b.kind].name, G.TERRAIN[terrain].name, "高" if pop > 55 else "中" if pop > 22 else "低", risk,
 		"つながる街：%s" % near.city.name if near != null else "注意：街から陸の道がありません", "なし" if near == null else "多" if visitors > 20 else "中" if visitors > 9 else "少", cost, Core.js_str(G.state.material)]
 
 # ===== 地図の上の小窓：建設・研究・記録 =====
@@ -1454,7 +1457,7 @@ func _report_advice(s: Dictionary, profit: float, change: float, souls: int) -> 
 	return "[color=#7fd38a]黒字です。[/color][color=#b9aacd]現金・利益・魂の在庫の3つを見て、次の月の手を決めよう。[/color]"
 
 # ===== 会話：はじまりの物語・全画面の場面・地図の下の案内 =====
-# 上から順に条件がそろった1つを出す。月末の確認中・建設の場所えらび・小窓を開いているあいだは、月末に出してよい場面だけ。
+# 上から順に条件がそろった1つを出す。月末の確認中・建設の場所えらび・小窓を開いているあいだは、月末に出してよい場面だけ（場所えらびのあいだは、そのための会話 armedTalk も）。
 # 中を作る・巡回観察を開いているあいだは出さない
 func _update_talk() -> void:
 	var s: Dictionary = G.state
@@ -1464,6 +1467,8 @@ func _update_talk() -> void:
 	elif overlay == null:
 		var blocked: bool = s.settlement != null or s.build.armed or modal != null or view != null
 		t = Story.settlementTalk(s) if blocked else Story.pendingTalk(s)
+		if t == null and s.build.armed and s.settlement == null and modal == null and view == null:
+			t = Story.armedTalk(s)
 	if t == null:
 		_close_talk_view()
 		return

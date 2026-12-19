@@ -292,6 +292,7 @@ static func talks() -> Array:
 	var seen := func(s, id): return s.talksSeen.has(id)
 	var opened := func(s): return s.dungeons.any(func(d): return d.opened)
 	out.append(_t("build", func(s): return not s.dungeons.size()))
+	out.append(_t("siting", func(s): return not s.dungeons.size() and Core.truthy(s.build.get("armed")) and s.build.get("type") == "dungeon", {"armed": true}))
 	out.append(_t("built", func(s): return s.dungeons.size() > 0))
 	out.append(_t("rooms", func(s): return s.dungeons.any(func(d): return Core.roomStats(d).ok)))
 	out.append(_t("open", func(s): return s.dungeons.any(func(d): return readyToOpen(d))))
@@ -370,6 +371,15 @@ static func settlementTalk(s: Dictionary):
 		return null
 	for t in talks():
 		if t.get("settlement", false) and not s.talksSeen.has(t.id) and (not Core.truthy(s.outcome) or t.has("rank")) and t.when.call(s):
+			return t
+	return null
+
+# 建設の場所をえらんでいるあいだにも出してよい会話（建てる場所のえらび方）
+static func armedTalk(s: Dictionary):
+	if not s.introSeen:
+		return null
+	for t in talks():
+		if t.get("armed", false) and not s.talksSeen.has(t.id) and not Core.truthy(s.outcome) and t.when.call(s):
 			return t
 	return null
 

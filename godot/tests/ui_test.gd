@@ -232,6 +232,11 @@ func _init() -> void:
 	game._on_guide()
 	find_button(game, "場所をえらぶ").pressed.emit()
 	check(G.state.build.armed and game.drawer.size.y < 150, "場所をえらぶ間は 建設の小窓が小さな帯になる（地図をかくさない）")
+	await process_frame
+	check(game.talk_view != null and game.talk_id == "siting", "はじめて場所をえらぶと、建てる場所のえらび方の会話が出る")
+	check(game.map._site_overlay_wanted() and game.map._site_texture() != null, "場所をえらぶあいだ、地図に立地の色が出る")
+	var c0: Dictionary = G.state.map.cities[0]
+	check(game._site_text(Vector2(c0.x, c0.y)).begins_with("× 街に近すぎ"), "街のすぐそばの札には「× 街に近すぎ」と出る")
 	find_button(game, "建設をやめる").pressed.emit()
 	check(not G.state.build.armed and game.drawer_name == "build" and find_button(game, "場所をえらぶ") != null, "建設をやめると 建設の小窓にもどる")
 	game._arm_build()

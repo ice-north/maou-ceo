@@ -63,6 +63,25 @@ func _init() -> void:
 	await shot("04_build")
 	game._arm_build()
 	await shot("04b_build_armed")
+	await close_talks(game, "siting")
+	# 立地の色と札：ちょうどよい所にカーソルを置く
+	var c0: Dictionary = G.state.map.cities[0]
+	var good = null
+	for r in range(230, 340, 15):
+		for a in 24:
+			var q := Vector2(c0.x, c0.y) + Vector2.from_angle(a * TAU / 24) * r
+			var acc = G.cityAccess(q.x, q.y)
+			if good == null and G.isLand({"x": q.x, "y": q.y}) and acc != null and G.siteGrade(acc.d) == "good":
+				good = q
+	if good != null:
+		var gp: Vector2 = good
+		var sp: Vector2 = game.map.to_screen(Vector2(gp.x, gp.y * game.map.TILT))
+		game.map.hover_world = gp
+		game._on_hover(gp, sp)
+		game.map.queue_redraw()
+	await shot("04c_build_site", 4)
+	game.tip.visible = false
+	game.map.hover_world = null
 	# 街の近くの陸をさがして建てる
 	var city: Dictionary = G.state.map.cities[0]
 	var built := false

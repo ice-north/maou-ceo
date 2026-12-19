@@ -594,6 +594,119 @@ static func cityAccess(x: float, y: float):
 	grid.routes[key] = best
 	return best
 
+# ===== 立地の目安（建てる場所をえらぶとき） =====
+# 街からの道のり d（cityAccess の d）で、場所のよさを5つに分ける。
+#   145 より近い：討伐される危険が高い／220 より近い：人間の警戒が毎月ふえる（threatInfo の near）
+#   340 まで：お客が来て、警戒もふえない／480 まで：お客が少なめ（dungeonDemand の access）／それより遠い・道がない：ほとんど来ない
+const SITE_NEAR := 145.0
+const SITE_WATCH := 220.0
+const SITE_GOOD := 340.0
+const SITE_FAR := 480.0
+static func siteGrade(d) -> String:
+	if d == null:
+		return "none"
+	var v: float = d
+	if v < SITE_NEAR:
+		return "near"
+	if v < SITE_WATCH:
+		return "watch"
+	if v <= SITE_GOOD:
+		return "good"
+	if v <= SITE_FAR:
+		return "far"
+	return "none"
+
+static func siteGradeText(grade: String, has_road: bool) -> String:
+	match grade:
+		"near":
+			return "× 街に近すぎ：人間の警戒が毎月ふえ、討伐隊が来やすい"
+		"watch":
+			return "△ 少し近い：人間の警戒が毎月すこしふえる"
+		"good":
+			return "◎ ちょうどよい：お客が来て、人間に目をつけられにくい"
+		"far":
+			return "△ 遠い：お客が少なめ"
+	return "× 遠すぎ：お客がほとんど来ない" if has_road else "× 街から陸の道がない：お客が来ない"
+
+# 地図に色で出すための、道の網の点ごとの「いちばん近い街までの道のり」（ななめにも進む。cityAccess より少し粗い目安）。
+# 地図と街の数が同じあいだは作り直さない（保存しない）
+static var _site_field_map = null
+static var _site_field: Dictionary = {}
+static func siteField() -> Dictionary:
+	var grid := travelGrid()
+	if _site_field_map != null and is_same(_site_field_map, state.map) and _site_field.get("cityCount", -1) == state.map.cities.size():
+		return _site_field
+	var n: int = grid.points.size()
+	var w: int = grid.width
+	var dist := PackedFloat64Array()
+	dist.resize(n)
+	dist.fill(INF)
+	var heap: Array = []  # [道のり, 点] の小さい順の山
+	var push := func(item: Array) -> void:
+		heap.append(item)
+		var i := heap.size() - 1
+		while i > 0:
+			var up := (i - 1) / 2
+			if heap[up][0] < item[0] or (heap[up][0] == item[0] and heap[up][1] <= item[1]):
+				break
+			heap[i] = heap[up]
+			i = up
+		heap[i] = item
+	var pop := func() -> Array:
+		var top: Array = heap[0]
+		var last: Array = heap.pop_back()
+		if heap.size() > 0:
+			var i := 0
+			while true:
+				var l := i * 2 + 1
+				if l >= heap.size():
+					break
+				var c := l
+				if l + 1 < heap.size() and (heap[l + 1][0] < heap[l][0] or (heap[l + 1][0] == heap[l][0] and heap[l + 1][1] < heap[l][1])):
+					c = l + 1
+				if last[0] < heap[c][0] or (last[0] == heap[c][0] and last[1] <= heap[c][1]):
+					break
+				heap[i] = heap[c]
+				i = c
+			heap[i] = last
+		return top
+	for c in state.map.cities:
+		var start := attachToGrid(c, grid)
+		if start < 0:
+			continue
+		var d0: float = distance(c, grid.points[start])
+		if d0 < dist[start]:
+			dist[start] = d0
+			push.call([d0, start])
+	var diag := TRAVEL_STEP * sqrt(2.0)
+	while heap.size() > 0:
+		var top: Array = pop.call()
+		var here: int = top[1]
+		var dh: float = top[0]
+		if dh > dist[here]:
+			continue
+		var next: Array = []
+		for j in grid.edges[here]:
+			next.append([j, float(TRAVEL_STEP)])
+		# ななめ：となりの2つを通って行けるときだけ
+		for a in grid.edges[here]:
+			for b in grid.edges[a]:
+				if b != here and absi(b % w - here % w) == 1 and absi(b / w - here / w) == 1:
+					next.append([b, diag])
+		for e in next:
+			var to: int = e[0]
+			var nd: float = dh + float(e[1])
+			if nd < dist[to]:
+				dist[to] = nd
+				push.call([nd, to])
+	# 網の上の道のりは、cityAccess（まっすぐ行ける所は近道する）より 20 ほど長く出るので、その分を引く
+	for i in n:
+		if not is_inf(dist[i]):
+			dist[i] = maxf(0, dist[i] - 20)
+	_site_field_map = state.map
+	_site_field = {"width": w, "height": grid.height, "dist": dist, "cityCount": state.map.cities.size()}
+	return _site_field
+
 # ===== 魔物 =====
 static func monsterKey(monster: Dictionary, level := 1) -> String:
 	return "%s:lv%d" % [monster.id, level]
