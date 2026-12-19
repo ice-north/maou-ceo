@@ -289,6 +289,13 @@ func named_checks() -> void:
 	check(ts.townShop.lastSold == Core.TOWN_SHOP.cap and sm.heat > 0 and ts.dungeons[0].threat == 10.0 + sm.heat, "売れすぎると目立って警戒が上がる（+%s）" % sm.heat)
 	var st0: int = ts.townShop.stock
 	check(Core.shopToChest(ts, "d1").ok and ts.townShop.stock < st0 and ts.townShop.stock < Core.chestItems.coins.cost and int(ts.dungeons[0].chest.potion) > 0, "売れ残りは宝箱へ（はんぱは棚に残る）")
+	ts.townShop.stock = 60000
+	ts.dungeons[0].chest.potion = 9998
+	ts.dungeons[0].chest.coins = 9990
+	Core.shopToChest(ts, "d1")
+	check(int(ts.dungeons[0].chest.potion) <= 9999 and int(ts.dungeons[0].chest.coins) <= 9999 and ts.townShop.stock > 50000, "宝箱は9999個まで（入らない分は棚に残る）")
+	var full_d := {"dropPolicy": "chest", "chest": {"potion": 9999, "coins": 9999}}
+	check(Core.useDrops(full_d, 50.0).cash == 50.0 and full_d.chest.potion == 9999, "宝箱がいっぱいなら、落とし物は現金のまま")
 	var bs_shop := {"soulLots": [], "monsters": {}, "dungeons": [], "material": 0, "maka": 0, "debt": 0, "townShop": {"built": true, "stock": 7, "lastSold": 0}}
 	check(Core.balanceSheet(bs_shop, func(_k): return 0.0).chest == 7.0, "棚の回収品は、帳簿では商品")
 	# お忍び：月に1回・お金がいる・兆しと来月の見通しがわかる。見つかると公開中の店の警戒が上がる

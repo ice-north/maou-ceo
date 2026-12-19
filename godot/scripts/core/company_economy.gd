@@ -65,9 +65,10 @@ static func shopToChest(s: Dictionary, id) -> Dictionary:
 	if d == null or not s.townShop.built or s.townShop.stock <= 0:
 		return {"ok": false, "message": "棚に回収品がありません。"}
 	var left := int(s.townShop.stock)
-	var potions := int(floor(left / float(chestItems.potion.cost)))
+	# 宝箱は1種類9999個まで（入らない分は棚に残る）
+	var potions := mini(int(floor(left / float(chestItems.potion.cost))), 9999 - int(d.chest.get("potion", 0)))
 	left -= potions * int(chestItems.potion.cost)
-	var coins := int(floor(left / float(chestItems.coins.cost)))
+	var coins := mini(int(floor(left / float(chestItems.coins.cost))), 9999 - int(d.chest.get("coins", 0)))
 	left -= coins * int(chestItems.coins.cost)
 	if potions + coins == 0:
 		return {"ok": false, "message": "棚の回収品が少なすぎて、宝にできません。"}
@@ -105,9 +106,10 @@ static func useDrops(d: Dictionary, value: float, shop = null) -> Dictionary:
 		out.text = "街の店の棚へ %d魔貨ぶん" % whole
 	elif policy == "chest":
 		var left := value
-		var potions := int(floor(left / float(chestItems.potion.cost)))
+		# 宝箱は1種類9999個まで（入らない分は現金）
+		var potions := mini(int(floor(left / float(chestItems.potion.cost))), 9999 - int(d.chest.get("potion", 0)))
 		left -= potions * float(chestItems.potion.cost)
-		var coins := int(floor(left / float(chestItems.coins.cost)))
+		var coins := mini(int(floor(left / float(chestItems.coins.cost))), 9999 - int(d.chest.get("coins", 0)))
 		left -= coins * float(chestItems.coins.cost)
 		d.chest.potion = int(d.chest.get("potion", 0)) + potions
 		d.chest.coins = int(d.chest.get("coins", 0)) + coins
