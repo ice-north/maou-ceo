@@ -98,7 +98,7 @@ func world_at(s: Vector2) -> Vector2:
 # 裏のスレッドで作り、できたら user://map_cache に残して次からはすぐ読む。できるまでは陸を一色で描く。
 var map_ready := false
 var _thread: Thread = null
-const CACHE_VERSION := 5
+const CACHE_VERSION := 6
 
 func _cache_path() -> String:
 	return "user://map_cache/map-%d-%d-v%d.bin" % [int(G.state.map.get("seed", G.state.seed)), G.state.map.lands.size(), CACHE_VERSION]

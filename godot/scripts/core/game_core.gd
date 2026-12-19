@@ -193,7 +193,9 @@ static func generateMap(seed: int) -> Dictionary:
 			if not (spaced.call(220).call(p) and seaDistance(p.x, p.y, lands) > 90):
 				return false
 			return outer or (p.x > hx + 220 and p.x < hx + WG.HOME_W - 320)
-		for land in big.slice(0, capitals):
+		# 首都は大きい土地に1つずつ。土地が首都の数より少ない（最初の土地は陸つづき）ときは、いちばん大きい土地に はなして置く
+		for k in (capitals if not big.is_empty() else 0):
+			var land: Array = big[mini(k, big.size() - 1)]
 			var p = randomPointOn(land, rng, inland)
 			if p == null:
 				p = randomPointOn(land, rng, spaced.call(220))
@@ -203,6 +205,19 @@ static func generateMap(seed: int) -> Dictionary:
 			var p = randomPointOn(land, rng, spaced.call(220))
 			if p != null:
 				add_city.call(p, false, outer)
+		# 最初の土地は陸つづきなので、もとの大陸（world_gen の大陸の丸）ごとに、まん中あたりに街を1つは置く（首都のない所に）
+		if not outer and not big.is_empty():
+			for b in WG.plan(seed, WORLD_W, WORLD_H).blobs.filter(func(x): return x.get("home", false) and x.weight >= 1):
+				var near_b := func(q) -> bool: return M.js_hypot(q.x - b.x, q.y - b.y) < minf(b.rx, b.ry) * 0.7
+				if cities.any(func(c): return not c.get("outer", false) and near_b.call(c)):
+					continue
+				var land: Array = big[0]
+				for l in big:
+					if pointInPolygon({"x": b.x, "y": b.y}, l):
+						land = l
+				var p = randomPointOn(land, rng, func(q): return near_b.call(q) and spaced.call(220).call(q))
+				if p != null:
+					add_city.call(p, false, outer)
 		var weights: Array = big.map(func(l): return polygonArea(l))
 		var total := 0.0
 		for w in weights:
@@ -1145,7 +1160,7 @@ static func trapKindInput(d: Dictionary) -> Dictionary:
 	var kinds := Core.trapKindsOf(d)
 	for key in kinds:
 		var k: Dictionary = Core.TRAP_KINDS[kinds[key]]
-		out[key] = {"job": k.job, "hit": k.hit, "other": k.other, "noSpot": k.get("noSpot", false)}
+		out[key] = {"job": k.job, "hit": k.hit, "other": k.other, "noSpot": k.get("noSpot", false), "weaken": k.get("weaken", 1.0)}
 	return out
 
 # 職業ごとの苦手な魔物の割合を、シミュレーションの魔物の力に合わせる
@@ -2296,7 +2311,7 @@ static func resolveNamed() -> void:
 				break
 	var fx := Core.applyNamed(state, d, n.id, result)
 	var text := namedResultText(n, result, fx)
-	rep.reason = "%s / %s" % [text, rep.reason]
+	rep.reason = _cap_text("%s / %s" % [text, rep.reason])
 	d.last.reason = rep.reason
 	addLog("%sで、%s" % [d.name, text])
 

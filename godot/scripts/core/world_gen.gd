@@ -97,6 +97,8 @@ static func home_margin(x: float, y: float, W: int, H: int) -> float:
 const HOME_SIZES := [[560, 380], [460, 320], [340, 240]]
 const OUTER_SIZES := [[680, 440], [640, 420], [600, 400], [560, 380], [520, 360], [480, 330]]
 const HOME_ISLES := 5
+# 最初の土地の大陸どうしの近さ（きょり÷半径の和。1で ふちがふれる。小さいほど深く重なる）
+const HOME_TOUCH := 0.78
 const OUTER_ISLES := 14
 static var plans := {}
 static var _last_plan_key := ""
@@ -145,6 +147,12 @@ static func plan(seed: int, W: int, H: int) -> Dictionary:
 			var gap := INF
 			for b in blobs:
 				gap = minf(gap, js_hypot((b.x - cx) / (b.rx + rx), (b.y - cy) / (b.ry + ry)))
+			if not outer and not blobs.is_empty():
+				# 最初の土地の大陸は、前の大陸に重なるように置く（陸つづきにする。ユーザー指示）。HOME_TOUCH に近いほどよい
+				var score := -absf(gap - HOME_TOUCH)
+				if best == null or score > best.score:
+					best = {"x": cx, "y": cy, "gap": gap, "score": score}
+				continue
 			if best == null or gap > best.gap:
 				best = {"x": cx, "y": cy, "gap": gap}
 		if best == null:
@@ -155,7 +163,7 @@ static func plan(seed: int, W: int, H: int) -> Dictionary:
 			# 外の土地の大陸は、細い海の帯に沿って長くのびる向き（左右の帯ではたて、上下の帯ではよこ）
 			var side := absf(best.x - hr.get_center().x) / hr.size.x > absf(best.y - hr.get_center().y) / hr.size.y
 			angle = (PI / 2 if side else 0.0) + (angle - PI / 2) * 0.2
-		blobs.append({"x": best.x, "y": best.y, "rx": rx * k, "ry": ry * k, "angle": angle, "weight": 1.0})
+		blobs.append({"x": best.x, "y": best.y, "rx": rx * k, "ry": ry * k, "angle": angle, "weight": 1.0, "home": not outer})
 	for sz in HOME_SIZES:
 		place.call(sz, false)
 	for sz in OUTER_SIZES:
@@ -171,8 +179,14 @@ static func plan(seed: int, W: int, H: int) -> Dictionary:
 				if hr.has_point(Vector2(bx, by)) or home_margin(bx, by, W, H) < rx2 + 60:
 					continue
 			else:
-				bx = hx + 120 + r.next() * (HOME_W - 240)
-				by = hy + 110 + r.next() * (HOME_H - 220)
+				# 最初の土地の島は、大陸のふちにくっつけて岬にする（陸つづき）
+				var homes: Array = blobs.filter(func(b): return b.get("home", false))
+				var hb: Dictionary = homes[int(r.next() * homes.size()) % homes.size()]
+				var a := r.next() * TAU
+				bx = hb.x + M.js_cos(a) * hb.rx * 0.85
+				by = hb.y + M.js_sin(a) * hb.ry * 0.85
+				if not Rect2(hx + 120, hy + 110, HOME_W - 240, HOME_H - 220).has_point(Vector2(bx, by)):
+					continue
 			var ry2: float = rx2 * (0.6 + r.next() * 0.4)
 			blobs.append({"x": bx, "y": by, "rx": rx2, "ry": ry2, "angle": r.next() * PI, "weight": 0.75})
 			return
@@ -227,6 +241,8 @@ static func elevation(x: float, y: float, seed: int, W: int, H: int, exact := tr
 	var first := -1.0
 	var second := -1.0
 	var isle := -1.0
+	var first_home := false
+	var second_home := false
 	for b in p.blobs:
 		var dx: float = wx - b.x
 		var dy: float = wy - b.y
@@ -244,10 +260,14 @@ static func elevation(x: float, y: float, seed: int, W: int, H: int, exact := tr
 			isle = maxf(isle, m)
 		elif m > first:
 			second = first
+			second_home = first_home
 			first = m
+			first_home = b.get("home", false)
 		elif m > second:
 			second = m
-	var mask := maxf(first - maxf(0, second + 0.3) * 2.2, isle)
+			second_home = b.get("home", false)
+	# 大陸どうしのあいだは海の帯になる。最初の土地の大陸どうしは、帯を作らず陸つづき
+	var mask := maxf(first - (0.0 if first_home and second_home else maxf(0, second + 0.3) * 2.2), isle)
 	var detail := fbm(x / 150, y / 150, seed + 3, 5)
 	return (mask * 0.95 + detail * 0.32 + 0.04) * edge - (1 - edge) * 0.6
 

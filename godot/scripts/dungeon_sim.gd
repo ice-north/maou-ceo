@@ -100,7 +100,7 @@ const JOB_MAX := 0.85
 # 苦手な魔物（company_economy.gd の MONSTER_FOE）の力の上のせ。数は仮
 const FOE_POWER := 0.4
 # 毒矢のワナ（種類が書いてないマス）
-const TRAP_PLAIN := {"job": "", "hit": 1.0, "other": 1.0, "noSpot": false}
+const TRAP_PLAIN := {"job": "", "hit": 1.0, "other": 1.0, "noSpot": false, "weaken": 1.0}
 # 職業がつくとき、好みごとの なりやすさ（戦士・魔法使い・僧侶・シーフ）
 const JOB_WEIGHTS := {
 	"treasure": {"warrior": 1.0, "mage": 1.0, "priest": 1.0, "thief": 3.0},
@@ -411,6 +411,7 @@ class Walker:
 	var like: Dictionary
 	var job: Dictionary = JOBS.normal
 	var job_key := "normal"
+	var weakened := false  # 魔封じの床にかかった（強さが下がった）
 	var job_seed := 0
 	var prayed := false
 	var forge := {"trap": 0.0, "pit": 0.0, "secret": 0.0}
@@ -839,6 +840,10 @@ class Walker:
 					outcome = "defeated"
 					break
 				hp = js_round((hp - damage) * 10) / 10
+				var tk := trap_kind(cell)
+				if str(tk.job) == job_key and float(tk.get("weaken", 1.0)) < 1 and not weakened:
+					weakened = true
+					pressure = maxi(1, int(js_round(pressure * float(tk.weaken))))
 				step("trap", {"damage": damage})
 			elif first and part == "treasure":
 				saw_chest = true

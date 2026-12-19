@@ -549,10 +549,11 @@ static func setTrapRate(s: Dictionary, id, part: String, n: int) -> bool:
 # ----- ワナの種類（職業をねらうワナ。ユーザー指示。数は仮） -----
 # d.trapKinds＝{"マスの番号": 種類}。書いてないワナは毒矢（みんなに同じ）。ワナでないマスの記録は使わない。
 # job＝ねらう職業、hit＝その職業へのきず、other＝ほかの人へのきず、noSpot＝その職業の「見ぬく力」がきかない
+# weaken＝かかったその職業の強さ（pressure）に、そのあとずっと掛ける（1回だけ）。魔封じは、けがで逃げ帰らせず、戦いで倒れやすくする
 const TRAP_KINDS := {
 	"poison": {"name": "毒矢", "job": "", "hit": 1.0, "other": 1.0, "hint": "だれにでも同じように きく"},
 	"weight": {"name": "重りの床", "job": "warrior", "hit": 2.0, "other": 0.6, "hint": "重いよろいの戦士に よくきく"},
-	"seal": {"name": "魔封じの床", "job": "mage", "hit": 2.0, "other": 0.6, "hint": "魔法使いに よくきく"},
+	"seal": {"name": "魔封じの床", "job": "mage", "hit": 1.0, "other": 0.6, "weaken": 0.6, "hint": "魔法使いの呪文を封じ、そのあとの戦いで弱くする"},
 	"curse": {"name": "呪いの札", "job": "priest", "hit": 2.0, "other": 0.6, "hint": "僧侶に よくきく"},
 	"double": {"name": "二重のワナ", "job": "thief", "hit": 1.5, "other": 0.8, "noSpot": true, "hint": "シーフにも見ぬかれにくく、よくきく"},
 }

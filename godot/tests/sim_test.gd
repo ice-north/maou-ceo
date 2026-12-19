@@ -458,7 +458,7 @@ func job_checks() -> void:
 		var out := {}
 		var k: Dictionary = Core.TRAP_KINDS[kind]
 		for x in [2, 3, 4]:
-			out[str(9 * Core.GRID_W + x)] = {"job": k.job, "hit": k.hit, "other": k.other, "noSpot": k.get("noSpot", false)}
+			out[str(9 * Core.GRID_W + x)] = {"job": k.job, "hit": k.hit, "other": k.other, "noSpot": k.get("noSpot", false), "weaken": k.get("weaken", 1.0)}
 		return out
 	var w_plain: float = trap_damage(forced.call("warrior", {"visitors": 300}))
 	var w_weight: float = trap_damage(forced.call("warrior", {"visitors": 300, "trapKinds": kinds_of.call("weight")}))
@@ -466,6 +466,9 @@ func job_checks() -> void:
 	var n_plain: float = trap_damage(forced.call("normal", {"visitors": 300}))
 	check(w_weight > w_plain * 1.5, "重りの床は戦士に よくきく（きず %.0f → %.0f）" % [w_plain, w_weight])
 	check(n_weight < n_plain * 0.8, "重りの床は ほかの人には弱い（きず %.0f → %.0f）" % [n_plain, n_weight])
+	var m_plain: Dictionary = forced.call("mage", {"visitors": 300})
+	var m_seal: Dictionary = forced.call("mage", {"visitors": 300, "trapKinds": kinds_of.call("seal")})
+	check(int(m_seal.counts.defeated) > int(m_plain.counts.defeated), "魔封じの床にかかった魔法使いは、そのあとの戦いで倒れやすい（%d → %d）" % [m_plain.counts.defeated, m_seal.counts.defeated])
 	var t_double: Dictionary = forced.call("thief", {"visitors": 300, "trapKinds": kinds_of.call("double")})
 	var t_plain: Dictionary = forced.call("thief", {"visitors": 300})
 	check(job_count(t_double, "spot:trap") < job_count(t_plain, "spot:trap"), "二重のワナはシーフに見ぬかれにくい（%d → %d）" % [job_count(t_plain, "spot:trap"), job_count(t_double, "spot:trap")])
