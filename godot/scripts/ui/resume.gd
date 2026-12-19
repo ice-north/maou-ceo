@@ -12,7 +12,7 @@ const RACE_FACES := {"大スライム": "slime", "ゴブリン": "goblin", "鬼�
 	"インプ": "imp", "ハーピー": "harpy", "ドワーフ": "dwarf", "ウェアウルフ": "werewolf", "ダークエルフ": "darkelf", "ミノタウロス": "minotaur",
 	"魔女": "witch", "セイレーン": "siren", "ヴァンパイア": "vampire", "サキュバス": "succubus", "亡霊騎士": "ghostknight", "リッチ": "lich"}
 
-const PAPER := Color("#ece2c8")
+const PAPER := Color("#e9dcbc")  # 少し黄ばんだ古い紙の色
 const INK := Color("#2a1d14")
 const SUB := Color("#6b5440")
 const RULE := Color("#8a7254")
@@ -141,8 +141,40 @@ static func _top_stat(p: Dictionary) -> String:
 			top = k
 	return top
 
+# 古い紙の演出（ユーザー指示）：ふちの焼け・うすいしみ・小さな点。開いたときに1回だけ描く（毎コマは描き直さない）。
+# しみの場所は人ごとに決まる（mulberry32、種は名前と種族）。紙の枠（PanelContainer）の余白の外まで描くので、余白の大きさ pad を持つ
+class OldPaper extends Control:
+	var seed_key := 0
+	var pad := Vector4(22, 16, 22, 18)  # 左・上・右・下
+	func _draw() -> void:
+		var r := Rect2(-pad.x, -pad.y, size.x + pad.x + pad.z, size.y + pad.y + pad.w)
+		var rnd: Callable = G.mulberry32(seed_key)
+		var burn := Color(0.42, 0.27, 0.1)
+		# ふちの焼け：外ほど濃い線を重ねる
+		for i in 34:
+			var a := 0.11 * pow(1.0 - i / 34.0, 1.6)
+			draw_rect(r.grow(-i - 2.0), Color(burn, a), false, 1.0)
+		# 大きなうすいしみ（輪じみ＝こぼした跡のような輪も1つ）
+		for i in 4:
+			var c := r.position + Vector2(rnd.call() * r.size.x, rnd.call() * r.size.y)
+			var rad: float = 30.0 + rnd.call() * 70.0
+			draw_circle(c, rad, Color(burn, 0.045))
+			draw_circle(c, rad * 0.6, Color(burn, 0.035))
+		var rc := r.position + Vector2((0.2 + rnd.call() * 0.6) * r.size.x, (0.55 + rnd.call() * 0.35) * r.size.y)
+		draw_arc(rc, 26.0 + rnd.call() * 14.0, 0, TAU, 48, Color(burn, 0.13), 2.5)
+		# 小さな茶色い点（紙の古いしみ）
+		for i in 26:
+			var c := r.position + Vector2(rnd.call() * r.size.x, rnd.call() * r.size.y)
+			draw_circle(c, 0.8 + rnd.call() * 2.2, Color(burn, 0.06 + rnd.call() * 0.08))
+		# 四すみの少し濃い焼け
+		for cpos in [r.position, Vector2(r.end.x, r.position.y), Vector2(r.position.x, r.end.y), r.end]:
+			draw_circle(cpos, 46.0, Color(burn, 0.07))
+			draw_circle(cpos, 24.0, Color(burn, 0.08))
+
 # p：社員（state.people の1人）か採用候補（candidatePool の1つ）。candidate=true なら候補として書く。
-static func build(parent: Control, p: Dictionary, candidate: bool, width := 620.0) -> PanelContainer:
+# spread=true なら 本物の履歴書のような見開き（左のページ：氏名・写真・学歴と職歴、右のページ：資格・能力値・志望の動機）。
+# 見開きは 小窓の中にスクロールなしで収まる高さ height にする（左に名前の一覧、右に履歴書 の形で使う）
+static func build(parent: Control, p: Dictionary, candidate: bool, width := 620.0, spread := false, height := 0.0) -> PanelContainer:
 	var s: Dictionary = G.state
 	var paper := PanelContainer.new()
 	var sb := UI.box(PAPER, Color("#5a4630"), 2, 4)
@@ -151,30 +183,53 @@ static func build(parent: Control, p: Dictionary, candidate: bool, width := 620.
 	sb.content_margin_top = 16
 	sb.content_margin_bottom = 18
 	paper.add_theme_stylebox_override("panel", sb)
-	paper.custom_minimum_size = Vector2(width, roundf(width * 1.414))  # 本物の履歴書のように縦長（A判の縦横比）
+	paper.custom_minimum_size = Vector2(width, height if spread and height > 0 else roundf(width * 1.414))  # 1枚なら本物の履歴書のように縦長（A判の縦横比）
 	paper.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	parent.add_child(paper)
+	paper.clip_contents = true  # 焼けやしみを紙の外にはみ出させない
+	var aged := OldPaper.new()  # 字や罫線の下に描く（先に入れる）
+	aged.seed_key = Core.hashText("%s|%s|paper" % [p.name, p.race])
+	aged.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	paper.add_child(aged)
 	var body := _vbox(paper, 10)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var pa := body  # 左のページ（1枚なら全部ここ）
+	var pb := body  # 右のページ
+	var line_w := width - 70  # 折り返す文の幅
+	var photo_w := PHOTO_W
+	if spread:
+		body.remove_theme_constant_override("separation")
+		var row := _hbox(body, 12)
+		row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		pa = _vbox(row, 10)
+		pa.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var fold := ColorRect.new()  # 見開きの折り目
+		fold.color = Color(RULE, 0.5)
+		fold.custom_minimum_size = Vector2(1, 0)
+		row.add_child(fold)
+		pb = _vbox(row, 10)
+		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line_w = (width - 44 - 25) / 2.0 - 24
+		photo_w = 96.0
 	var key: String = "%s|%s" % [p.name, p.race]
 	# ----- 上：題と日付（1行）、その下に 氏名・種族の表（左）と写真（右）を1つの表としてならべる。
 	# 写真の欄は表と同じ高さ・同じ罫線なので、上下のふちがそろう
-	var head := _hbox(body, 0)
+	var head := _hbox(pa, 0)
 	var t := _label(head, "履　歴　書", 28)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_label(head, "魔界暦 %sか月目 現在" % Core.js_str(s.turn), 13, SUB)
-	var top := _hbox(body, 0)
+	var top := _hbox(pa, 0)
 	var left := _vbox(top, 0)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var furi := _cell(left)
 	_label(furi, "ふりがな　%s" % kana(str(p.name)), 13, SUB)
 	var nm := _cell(left, 0, 0, false)
-	nm.get_parent().custom_minimum_size.y = 70  # 表の高さを 写真の欄がおよそ縦横3:4 になるくらいに
+	nm.get_parent().custom_minimum_size.y = 70 if not spread else 100  # 表の高さを 写真の欄がおよそ縦横3:4 になるくらいに
 	nm.alignment = BoxContainer.ALIGNMENT_CENTER
 	var nr := _hbox(nm, 14)
 	_label(nr, "氏名", 13, SUB)
 	_label(nr, str(p.name), 28)
-	var info := _hbox(left, 0)
+	var info := _hbox(left if not spread else pa, 0)  # 見開きでは ページの幅いっぱいに（写真の下へ）
 	var c1 := _cell(info, 0, 0, false)
 	_label(c1, "種族", 13, SUB)
 	_label(c1, str(p.race), 16)
@@ -186,7 +241,7 @@ static func build(parent: Control, p: Dictionary, candidate: bool, width := 620.
 	_label(c3, ("%s魔貨" % Core.js_str(p.wage)) if not candidate else ("%s／%s魔貨" % [Core.js_str(p.cost), Core.js_str(p.wage)]), 16)
 	# 写真の欄（左の表と同じ高さ。左の罫線は表の右の罫線と重ねる）
 	var frame := Panel.new()
-	frame.custom_minimum_size = Vector2(PHOTO_W, 0)
+	frame.custom_minimum_size = Vector2(photo_w, 0)
 	frame.size_flags_vertical = Control.SIZE_FILL
 	var fsb := StyleBoxFlat.new()
 	fsb.bg_color = Color("#d8ccb0")
@@ -214,7 +269,7 @@ static func build(parent: Control, p: Dictionary, candidate: bool, width := 620.
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	# ----- 学歴・職歴
-	var hist := _vbox(body, 0)
+	var hist := _vbox(pa, 0)
 	var hh := _cell(hist)
 	_label(hh, "学歴・職歴", 14, SUB).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var lines: Array = [
@@ -229,9 +284,12 @@ static func build(parent: Control, p: Dictionary, candidate: bool, width := 620.
 	for ln in lines:
 		var hl := _label(_cell(hist, 0, 0, false), ln, 15)
 		hl.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-		hl.custom_minimum_size = Vector2(width - 70, 0)
+		hl.custom_minimum_size = Vector2(line_w, 0)
+	if spread:  # 左のページのあまりは 空いた罫線の欄でうめる
+		hist.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		_cell(hist, 0, 0, false).get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
 	# ----- 免許・資格（左） と 特技＝能力値（右）
-	var lic := _vbox(body, 0)
+	var lic := _vbox(pb, 0)
 	_label(_cell(lic), "免許・資格", 14, SUB).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var lic_names: Array = []
 	if candidate:
@@ -241,11 +299,11 @@ static func build(parent: Control, p: Dictionary, candidate: bool, width := 620.
 		for id in p.get("licenses", []):
 			lic_names.append(Core.LICENSES[id].name)
 	_label(_cell(lic, 0, 0, false), "、".join(lic_names) if lic_names.size() else "とくになし", 16, INK if lic_names.size() else SUB)
-	var st := _vbox(body, 0)
+	var st := _vbox(pb, 0)
 	_label(_cell(st), "特技（能力値）", 14, SUB).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var sc := _cell(st, 0, 0, false)
 	var srow := GridContainer.new()
-	srow.columns = 2
+	srow.columns = 2 if not spread else 1
 	srow.add_theme_constant_override("h_separation", 28)
 	srow.add_theme_constant_override("v_separation", 4)
 	sc.add_child(srow)
@@ -268,7 +326,7 @@ static func build(parent: Control, p: Dictionary, candidate: bool, width := 620.
 		cell.add_child(bar)
 		_label(cell, str(v), 16)
 	# ----- 志望の動機・本人希望
-	var mot := _vbox(body, 0)
+	var mot := _vbox(pb, 0)
 	mot.size_flags_vertical = Control.SIZE_EXPAND_FILL  # 紙のあまりはこの欄がうめる
 	_label(_cell(mot), "志望の動機・本人希望記入欄", 14, SUB).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var mc := _cell(mot, 0, 0, false)
@@ -281,10 +339,10 @@ static func build(parent: Control, p: Dictionary, candidate: bool, width := 620.
 		extra = "まだ未熟ですが、そのぶんお安くがんばります。"
 	var ml := _label(mc, "%s%s" % [MOTIVES.get(p.likes, ""), extra], 16)
 	ml.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-	ml.custom_minimum_size = Vector2(width - 70, 0)
+	ml.custom_minimum_size = Vector2(line_w, 0)
 	var hope := _label(mc, "希望の仕事：%s（この仕事につくと、働きがLv+1）" % Core.likeName(p.likes), 14, SUB)
 	hope.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-	hope.custom_minimum_size = Vector2(width - 70, 0)
+	hope.custom_minimum_size = Vector2(line_w, 0)
 	if not candidate and p.get("injury"):
 		_label(mc, "いま、けがをしています（あと%sか月）。" % Core.js_str(p.injury), 14, Color("#9a3020"))
 	return paper

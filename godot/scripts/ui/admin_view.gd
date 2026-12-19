@@ -14,6 +14,9 @@ var assign_pick := {}         # 社員id → えらんでいる任命先（"wait
 var exam_pick := {}           # 資格id → 受ける社員id
 var expand_pick := {}         # ダンジョンid → 広げる大きさ
 var resume_id = null          # 社員リストで履歴書を見ている社員のid
+const LIST_W := 314.0         # 左の名前の一覧の幅
+const RESUME_W := 760.0       # 右の見開きの履歴書の大きさ（小窓の中にスクロールなしで収まる）
+const RESUME_H := 488.0
 
 func before_build() -> void:
 	title = "社員と会社"
@@ -61,45 +64,29 @@ func photo_box(parent: Control, race_key: String, letter: String, s := 96) -> vo
 		l.size = Vector2(s, 40)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
-# ===== 社員リスト：名刺のような札 =====
+# ===== 社員リスト：左に名前の一覧、右にえらんだ社員の履歴書（見開き。スクロールしなくても全部見える） =====
 func _list(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
-	var shown = Core.person(s, resume_id) if resume_id != null else null
-	if shown != null:
-		var back := btn(box, "← 社員リストへもどる", func(): resume_id = null; _scroll.scroll_vertical = 0; rebuild(), 0, 38, 15)
-		back.set_meta("pad_default", true)
-		var center := CenterContainer.new()
-		center.custom_minimum_size = Vector2(BODY_W - 20, 0)
-		box.add_child(center)
-		Resume.build(center, shown, false)
+	if s.people.is_empty():
+		text(box, "社員はまだいません。「採用・任命」で募集を出しましょう。")
 		return
-	resume_id = null
+	if resume_id == null or Core.person(s, resume_id) == null:
+		resume_id = s.people[0].id
 	var wage := 0
 	for p in s.people:
 		if Core.assignment(s, p.id) != null:
 			wage += int(p.wage)
-	text(box, "社員 %d人（はたらいている人の月給 合計%d魔貨）。採用や任命は「採用・任命」、資格の試験は「資格」で。" % [s.people.size(), wage])
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 12)
-	box.add_child(grid)
+	text(box, "社員 %d人（はたらいている人の月給 合計%d魔貨）。名前を押すと、右に履歴書が出ます。" % [s.people.size(), wage])
+	var desk := hbox(box, 16)
+	var r := vbox(desk, LIST_W, 8)
 	for p in s.people:
-		var idle: bool = Core.assignment(s, p.id) == null
-		var c := card(grid, 550, idle)
-		var top := hbox(c, 14)
-		photo(top, p)
-		var info := vbox(top, 410, 3)
-		var name_row := hbox(info, 10)
-		small(name_row, p.name, 20, UI.GOLD)
-		small(name_row, "%s Lv%s" % [p.race, Core.js_str(p.level)], 15)
-		small(info, job_text(p), 15, UI.MUTED if idle else UI.GOOD)
-		small(info, "%s・月給%s魔貨・好き：%s" % ["けが・あと%sか月" % Core.js_str(p.injury) if p.injury else "元気", Core.js_str(p.wage), Core.likeName(p.likes)], 13, UI.MUTED)
-		stats_line(c, p)
-		var lic := license_names(p)
-		small(c, "資格：%s" % (lic if lic != "" else "まだない"), 14, UI.TEXT if lic != "" else UI.MUTED)
 		var pid = p.id
-		btn(c, "履歴書を見る", func(): resume_id = pid; rebuild(), 160, 34, 14)
+		var lines := "%s（%s Lv%s）\n%s%s" % [p.name, p.race, Core.js_str(p.level), job_text(p), "・けが" if p.injury else ""]
+		var b := choice(r, lines, resume_id == pid, func(): resume_id = pid; rebuild(), LIST_W, 56, 14)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		if resume_id == pid:
+			b.set_meta("pad_default", true)
+	Resume.build(desk, Core.person(s, resume_id), false, RESUME_W, true, RESUME_H)
 
 # ===== 採用・任命 =====
 func _people(box: VBoxContainer) -> void:
@@ -107,17 +94,17 @@ func _people(box: VBoxContainer) -> void:
 	var power = s.lord.power
 	var cap := Core.levelCap(power)
 	var nxt = Core.nextLevelCap(power)
-	text(box, "社員 %d人。交代した社員も待機名簿に残ります。配置中の社員に月給を払います。" % s.people.size())
-	hint(box, "強い魔族は、魔王（あなた）の魔力が大きくないと来てくれません。いまの魔力%s：社員はLv%dまで育ちます%s。" % [Core.js_str(power), cap, "（魔力%sでLv%sまで）" % [Core.js_str(nxt.power), Core.js_str(nxt.level)] if nxt != null else ""])
+	var next_text := _next_races_text()
 	_candidates(box)
 	heading(box, "社員名簿")
+	text(box, "社員 %d人。交代した社員も待機名簿に残ります。配置中の社員に月給を払います。" % s.people.size())
+	hint(box, "強い魔族は、魔王（あなた）の魔力が大きくないと来てくれません。いまの魔力%s：社員はLv%dまで育ちます%s。%s" % [Core.js_str(power), cap, "（魔力%sでLv%sまで）" % [Core.js_str(nxt.power), Core.js_str(nxt.level)] if nxt != null else "", next_text])
 	for p in s.people:
 		_person_row(box, p)
 
-func _candidates(box: VBoxContainer) -> void:
+# 次に来るようになる種族（いちばん近い魔力の段の種族をまとめて）
+func _next_races_text() -> String:
 	var s: Dictionary = G.state
-	var pool := Core.candidatePool(s)
-	# 次に来るようになる種族（いちばん近い魔力の段の種族をまとめて）
 	var next_power := -1.0
 	for c in Core.candidates:
 		if c.power > s.lord.power and (next_power < 0 or c.power < next_power):
@@ -126,11 +113,15 @@ func _candidates(box: VBoxContainer) -> void:
 	for c in Core.candidates:
 		if c.power == next_power:
 			next_races.append(c.race)
+	return "魔力%sで%sも来るようになります。" % [Core.js_str(next_power), "・".join(next_races)] if next_races.size() else ""
+
+# 応募者：左に候補のボタンと採用のボタン、右にえらんだ候補の履歴書（見開き）。開いてすぐ全部見えるように、募集の行のすぐ下に置く
+func _candidates(box: VBoxContainer) -> void:
+	var s: Dictionary = G.state
+	var pool := Core.candidatePool(s)
 	_recruit(box)
 	if not Core.recruitOpen(s):
 		return
-	heading(box, "今月の応募者")
-	hint(box, "応募者は今月だけ。来月もほしいときは、また募集を出そう。好きな仕事につくと、部の働きがLv+1（ボスなら少し強く）。資格は1人1つまで。%s" % ("魔力%sで%sも来るようになります。" % [Core.js_str(next_power), "・".join(next_races)] if next_races.size() else ""))
 	# はじめにえらんでおくのは、まだ雇っていない候補のうち、いまのお金で雇える最初の人
 	if hire_pick < 0 or hire_pick >= pool.size() or Core.hireTaken(s, hire_pick):
 		hire_pick = -1
@@ -143,32 +134,33 @@ func _candidates(box: VBoxContainer) -> void:
 				if not Core.hireTaken(s, i):
 					hire_pick = i
 					break
-	# 左：候補のボタン（たて）と採用のボタン、右：えらんだ候補の履歴書（縦長の紙）
 	var desk := hbox(box, 16)
-	var r := vbox(desk, 340, 10)
+	var r := vbox(desk, LIST_W, 8)
+	heading(r, "今月の応募者", 16)
 	for i in pool.size():
 		var c: Dictionary = pool[i]
 		var taken := Core.hireTaken(s, i)
-		var lines := "%s（%s Lv%s）\n%s%s\n採用%s魔貨・月給%s魔貨\n好き：%s%s" % [c.name, c.race, Core.js_str(c.level), CANDIDATE_TAGS[c.kind], "・入社ずみ" if taken else "", Core.js_str(c.cost), Core.js_str(c.wage), Core.likeName(c.likes), "　資格：%s" % Core.LICENSES[c.license].name if c.license != null else ""]
-		var b := choice(r, lines, hire_pick == i, func(): hire_pick = i; rebuild(), 340, 118, 14)
+		var lines := "%s（%s Lv%s）\n%s%s\n採用%s魔貨・月給%s魔貨\n好き：%s%s" % [c.name, c.race, Core.js_str(c.level), CANDIDATE_TAGS[c.kind], "・入社ずみ" if taken else "", Core.js_str(c.cost), Core.js_str(c.wage), Core.likeName(c.likes), "　資格あり" if c.license != null else ""]
+		var b := choice(r, lines, hire_pick == i, func(): hire_pick = i; rebuild(), LIST_W, 100, 14)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.disabled = taken
-	var hb := UI.primary(btn(r, "えらんだ人を採用して待機", func(): act(G.coreOp("hire", [hire_pick])), 340, 56, 16))
+	var hb := UI.primary(btn(r, "えらんだ人を採用して待機", func(): act(G.coreOp("hire", [hire_pick])), LIST_W, 50, 16))
 	hb.disabled = locked() or hire_pick < 0
-	hint(r, "候補のボタンを押すと、右の履歴書がその人に変わります。", 340)
+	hint(r, "応募者は今月だけ。好きな仕事につくと、働きがLv+1。", LIST_W)
 	if hire_pick >= 0:
-		Resume.build(desk, pool[hire_pick], true)
+		Resume.build(desk, pool[hire_pick], true, RESUME_W, true, RESUME_H)
 
 # 募集：出すと次の月に応募者が来る（今月の応募者がいても、来月の分を出せる）
 func _recruit(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
-	heading(box, "社員の募集")
 	var open := Core.recruitOpen(s)
 	var pending := Core.recruitPending(s)
-	var state_text := "募集を出しました。来月、応募者がやって来ます。" if pending else ("今月は応募者が来ています（下）。" if open else "いまは応募者がいません。募集を出すと、来月 応募者が3人やって来ます。")
-	text(box, state_text)
-	var b := btn(box, "募集を出す（%s魔貨）" % Core.js_str(Core.RECRUIT_FEE), func(): act(G.coreOp("postRecruit", [])), 340, 44, 15)
+	var state_text := "募集を出しました。来月、応募者がやって来ます。" if pending else ("今月は応募者が来ています。来月の分の募集も出せます。" if open else "いまは応募者がいません。募集を出すと、来月 応募者が3人やって来ます。")
+	var row := hbox(box, 16)
+	var b := btn(row, "募集を出す（%s魔貨）" % Core.js_str(Core.RECRUIT_FEE), func(): act(G.coreOp("postRecruit", [])), LIST_W, 40, 15)
 	b.disabled = locked() or pending or s.maka < Core.RECRUIT_FEE
+	var t := text(row, state_text, 15, BODY_W - LIST_W - 16)
+	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 func _destinations() -> Array:
 	var s: Dictionary = G.state
