@@ -890,7 +890,7 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 	_btn(qrow, "置けるだけ", func(): dr.mq = maxi(1, room); refresh(false), 110)
 	var mq: int = dr.mq
 	var usual := "（いつものねだんなら%d魔貨）" % (G.monsterCost(key) * mq) if G.monsterBuyPrice(key) != G.monsterCost(key) else ""
-	_text(box, "%d匹買うと %d魔貨%s / 手持ち %d匹 / 空き %d匹\n[color=#b9aacd]%s[/color]" % [mq, G.monsterBuyPrice(key) * mq, usual, stock, room, Core.monsterRoles[G.parseMonsterKey(key).monster.id]], 14)
+	_text(box, "%d匹買うと %d魔貨%s / 手持ち %d匹 / 空き %d匹\n[color=#b9aacd]%s[/color]" % [mq, G.monsterBuyPrice(key) * mq, usual, stock, room, _monster_role(G.parseMonsterKey(key).monster.id)], 14)
 	var arow := _row(box)
 	_btn(arow, "魔物を買う", func(): G.buyMonsters(key, mq); refresh(), 136).disabled = locked or G.monsterBuyPrice(key) * mq > s.maka
 	_btn(arow, "手持ちから置く", func(): G.deployMonsters(d, key, mq); refresh(), 136).disabled = locked or mq > stock or mq > room
@@ -1301,6 +1301,10 @@ func _soul_rate_board(box: VBoxContainer) -> void:
 	# 売れば現金、取り込めば成長（改善指示1-3）：取り込むと何が近づくかを見せる
 	var grow: Array = Core.growthPreview(G.state)
 	_text(box, "[color=#f3dca0][b]売る＝いまの現金[/b]　店を建てる・魔物を買う・給料を払う[/color]\n[color=#8fd3ff][b]取り込む＝ヴェルの成長[/b]　魔力%s：%s[/color]" % [Core.js_str(G.state.lord.power), "・".join(grow) if grow.size() else "もう いちばん上まで育った"], 14)
+
+func _monster_role(id: String) -> String:
+	var foe := Core.monsterFoeText(id)
+	return str(Core.monsterRoles[id]) + ("\n" + foe if foe != "" else "")
 
 func _monster_name(id: String) -> String:
 	for m in G.MONSTERS:

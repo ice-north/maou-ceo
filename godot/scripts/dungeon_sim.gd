@@ -97,6 +97,10 @@ const JOB_IDS := ["normal", "warrior", "mage", "priest", "thief"]
 # Lvが上がるほど職業がつく（Lv1はみんなノーマル。Lv2で22.5%・Lv3で45%…最大85%）
 const JOB_PER_LEVEL := 0.225
 const JOB_MAX := 0.85
+# 苦手な魔物（company_economy.gd の MONSTER_FOE）の力の上のせ。数は仮
+const FOE_POWER := 0.4
+# 毒矢のワナ（種類が書いてないマス）
+const TRAP_PLAIN := {"job": "", "hit": 1.0, "other": 1.0, "noSpot": false}
 # 職業がつくとき、好みごとの なりやすさ（戦士・魔法使い・僧侶・シーフ）
 const JOB_WEIGHTS := {
 	"treasure": {"warrior": 1.0, "mage": 1.0, "priest": 1.0, "thief": 3.0},
@@ -406,6 +410,7 @@ class Walker:
 	var shared: Dictionary
 	var like: Dictionary
 	var job: Dictionary = JOBS.normal
+	var job_key := "normal"
 	var job_seed := 0
 	var prayed := false
 	var forge := {"trap": 0.0, "pit": 0.0, "secret": 0.0}
@@ -534,9 +539,20 @@ class Walker:
 			return 0.0
 		return float(input.monsterPower) / posts * maxf(TIRE_MIN, 1 - TIRE * shared.tired.get(c, 0)) * (1 + minf(ALLY_MAX, ALLY_BOOST * map.allies.get(c, 0))) * job_ward()
 
+	# ワナの種類（input.trapKinds：マスの番号→{job, hit, other, noSpot}。書いてないマスは毒矢＝みんな1倍）
+	func trap_kind(c: int) -> Dictionary:
+		var tk = input.get("trapKinds")
+		return tk.get(str(c), TRAP_PLAIN) if tk is Dictionary else TRAP_PLAIN
+
+	func trap_hit(c: int) -> float:
+		var k := trap_kind(c)
+		return float(k.hit) if str(k.job) == job_key else float(k.other)
+
 	# 僧侶はゾンビ・スケルトン・ゴーストに、魔法使いはゴーストに強い（魔物の力のうち、その魔物の分を へらす）
+	# 苦手な魔物（input.foe：職業ごとの割合）の分は FOE_POWER だけ強くなる
 	func job_ward() -> float:
-		return 1 - float(job.undead) * float(input.get("undead", 0.0)) - float(job.ghost) * float(input.get("ghost", 0.0))
+		var foe: Dictionary = input.get("foe", {}) if input.get("foe") is Dictionary else {}
+		return 1 - float(job.undead) * float(input.get("undead", 0.0)) - float(job.ghost) * float(input.get("ghost", 0.0)) + FOE_POWER * float(foe.get(job_key, 0.0))
 
 	func post_fight(post: int, power: float, opponent: String) -> bool:
 		if power * (EASY_FIGHT if is_easy(cell) else 1.0) < pressure * HIDE_RATIO:
@@ -594,6 +610,7 @@ class Walker:
 		var level := int(maxf(1, js_round(float(input.level) + int(r() * 3) - 1)))
 		var job_id: String = str(input.job) if JOBS.has(str(input.get("job", ""))) else pick_job(type, level, job_seed, id, input.get("jobBias", {}))
 		job = JOBS[job_id]
+		job_key = job_id
 		trait_id = pick_trait(job_seed, id)
 		var tinfo: Dictionary = TRAITS[trait_id]
 		pinch_line = float(tinfo.pinch)
@@ -809,13 +826,13 @@ class Walker:
 				stress = maxf(0, stress - SPRING_REST)
 				joy += SPRING_JOY
 				step("heal")
-			elif first and part == "trap" and r() < ((like.spotTrap + float(job.spot)) * float(job.trapMul) + (EASY_SPOT if is_easy(cell) else 0.0)) * (1 - 0.3 * forge.trap):
+			elif first and part == "trap" and r() < ((like.spotTrap + (0.0 if trap_kind(cell).get("noSpot", false) and str(trap_kind(cell).job) == job_key else float(job.spot))) * float(job.trapMul) + (EASY_SPOT if is_easy(cell) else 0.0)) * (1 - 0.3 * forge.trap):
 				joy += SPOT_JOY
 				step("spot:trap")
 			elif first and part == "trap" and trap_rate.trap < 1 and r() >= trap_rate.trap:
 				step("walk")  # うごかなかった
 			elif first and part == "trap":
-				var damage: float = js_round(hit_base * TRAP_DAMAGE * (1 + 0.35 * forge.trap) * (0.5 + r()) * 10) / 10
+				var damage: float = js_round(hit_base * TRAP_DAMAGE * trap_hit(cell) * (1 + 0.35 * forge.trap) * (0.5 + r()) * 10) / 10
 				if damage >= hp:
 					hp = 0
 					step("fall", {"opponent": "trap", "damage": damage})

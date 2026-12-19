@@ -783,8 +783,20 @@ static func keeperRefill(s: Dictionary, d: Dictionary, taken: Dictionary, visito
 			out.rareValue += float(chestItems[item].cost)
 	return out
 
+# 職業ごとの苦手な魔物（その職業の相手のときだけ力が上がる。上がり方は DungeonSim.FOE_POWER。数は仮）
+const MONSTER_FOE := {"slime": "warrior", "bat": "mage", "spider": "priest", "gargoyle": "thief"}
+const FOE_WHY := {"slime": "剣がききにくい", "bat": "すばやく、呪文のじゃまをする", "spider": "糸で動けず、いのれない", "gargoyle": "石の体に短剣がきかない"}
+const JOB_NAMES := {"warrior": "戦士", "mage": "魔法使い", "priest": "僧侶", "thief": "シーフ"}
+
+# 魔物の説明に足す「○○に強い」（苦手な職業がなければ空）
+static func monsterFoeText(id: String) -> String:
+	if not MONSTER_FOE.has(id):
+		return ""
+	return "%sに強い：%s" % [JOB_NAMES[MONSTER_FOE[id]], FOE_WHY[id]]
+
 static func monsterEffects(d: Dictionary, level, _definitions, powerOf: Callable) -> Dictionary:
 	var power := 0.0
+	var foe := {}
 	var total := 0.0
 	var bats := 0.0
 	var zombies := 0.0
@@ -804,6 +816,8 @@ static func monsterEffects(d: Dictionary, level, _definitions, powerOf: Callable
 			undead += pw
 		if id == "ghost":
 			ghost += pw
+		if MONSTER_FOE.has(id):
+			foe[MONSTER_FOE[id]] = float(foe.get(MONSTER_FOE[id], 0.0)) + pw
 		total += n
 		if id == "bat": bats += n
 		if id == "zombie": zombies += n
@@ -811,4 +825,11 @@ static func monsterEffects(d: Dictionary, level, _definitions, powerOf: Callable
 			bats += n / 2
 			zombies += n / 2
 	# undead・ghost：魔物の力のうち、ゾンビ・スケルトン・ゴースト／ゴーストの割合（僧侶・魔法使いが強い相手。DungeonSim の job_ward）
-	return {"power": power, "lossFactor": 1 - 0.35 * zombies / maxf(1, total), "heatFactor": 1 - 0.35 * bats / maxf(1, total), "undead": undead / power if power > 0 else 0.0, "ghost": ghost / power if power > 0 else 0.0}
+	return {"power": power, "lossFactor": 1 - 0.35 * zombies / maxf(1, total), "heatFactor": 1 - 0.35 * bats / maxf(1, total), "undead": undead / power if power > 0 else 0.0, "ghost": ghost / power if power > 0 else 0.0, "foe": foeShares(foe, power)}
+
+# foe：職業ごとに、魔物の力のうち その職業の苦手な魔物の割合
+static func foeShares(foe: Dictionary, power: float) -> Dictionary:
+	var out := {}
+	for k in foe:
+		out[k] = float(foe[k]) / power if power > 0 else 0.0
+	return out

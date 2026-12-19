@@ -137,6 +137,33 @@ func _init() -> void:
 	game.overlay._set_cell(game.overlay.fit_cell)
 	await shot("08d_rooms_flow")
 	game.overlay._toggle_lens("flow")
+	# ワナの種類（重り・魔封じ・呪い・二重）を置いて、印と右の欄を見る。写したあと元にもどす
+	var keep_t := {"rooms": d.rooms.duplicate(), "kinds": d.trapKinds.duplicate(), "material": G.state.material, "unlocks": G.state.unlocks.duplicate(), "general": G.state.get("general", []).duplicate(), "lic": G.state.people[0].get("licenses", []).duplicate()}
+	G.state.unlocks["tricks"] = G.state.turn
+	G.state.general = [G.state.people[0].id]
+	G.state.people[0].licenses = ["trapper"]
+	G.state.material += 40
+	var floors: Array = []
+	for i in d.rooms.size():
+		if d.rooms[i] == "path":
+			floors.append(i)
+	for k in 4:
+		game.overlay._issue_clicked("tkind:" + ["weight", "seal", "curse", "double"][k])
+		game.overlay._paint(floors[floors.size() * (k + 1) / 5], false)
+	game.overlay._zoom(1)
+	game.overlay._zoom(1)
+	game.overlay._refresh()
+	var para: int = game.overlay.info.text.left(game.overlay.info.text.find("ワナの作動率")).count("\n")
+	game.overlay.info.scroll_to_paragraph(maxi(0, para - 1))
+	await shot("08f_rooms_trap_kinds")
+	game.overlay._set_cell(game.overlay.fit_cell)
+	d.rooms = keep_t.rooms
+	d.trapKinds = keep_t.kinds
+	G.state.material = keep_t.material
+	G.state.unlocks = keep_t.unlocks
+	G.state.general = keep_t.general
+	G.state.people[0].licenses = keep_t.lic
+	game.overlay._pick("path")
 	game.overlay.closed.emit()
 	G.state.selected = {"type": "dungeon", "id": d.id}
 	game.refresh()

@@ -23,6 +23,8 @@ var board: Control
 var fit_cell := 16
 const ZOOMS := [16, 24, 32, 48]
 var tool := "path"
+# 置くワナの種類（Core.TRAP_KINDS）
+var trap_kind := "poison"
 var grid: Control
 var left: Panel
 var info: RichTextLabel
@@ -213,14 +215,16 @@ func _pick(id: String) -> void:
 	_tools()
 	var part: Dictionary = Core.roomParts.get(id, {})
 	hint.text = "けす：岩にもどす（右クリックでも）" if id == "" else "%s：%s" % ["掘る" if id == "path" else part.name, part.hint]
+	if id == "trap":
+		hint.text = "ワナ（%s）：%s。種類は右の欄でえらぶ" % [Core.TRAP_KINDS[trap_kind].name, Core.TRAP_KINDS[trap_kind].hint]
 
 # ===== 方眼紙の操作 =====
 func _stroke_start() -> void:
-	stroke = {"rooms": Core.roomsOf(d()).duplicate(), "material": G.state.material, "maka": G.state.maka, "before": forecast.get("summary")}
+	stroke = {"rooms": Core.roomsOf(d()).duplicate(), "kinds": Core.trapKindsOf(d()), "material": G.state.material, "maka": G.state.maka, "before": forecast.get("summary")}
 
 func _paint(c: int, erase: bool) -> void:
 	var part := "" if erase else tool
-	var r: Dictionary = G.coreOp("placeRoom", [dungeon_id, c, part])
+	var r: Dictionary = G.coreOp("placeRoom", [dungeon_id, c, part, trap_kind if part == "trap" else "poison"])
 	if not r.ok:
 		hint.text = r.message
 		return
@@ -229,22 +233,24 @@ func _paint(c: int, erase: bool) -> void:
 			grid.pop_text(c, "-%d魔貨" % r.dig)
 		grid.changed = true
 		grid.rooms = d().rooms
+		grid.trap_kinds = Core.trapKindsOf(d())
 		grid.queue_redraw()
 
 func _stroke_end() -> void:
 	if stroke == null:
 		return
-	_remember(stroke.rooms, int(stroke.material - G.state.material), int(round(stroke.maka - G.state.maka)))
+	_remember(stroke.rooms, int(stroke.material - G.state.material), int(round(stroke.maka - G.state.maka)), stroke.kinds)
 	stroke = null
 	_after_change()
 
-func _remember(rooms: Array, spent: int, money := 0) -> void:
-	history.append({"rooms": rooms, "spent": maxi(0, spent), "money": maxi(0, money), "before": forecast.get("summary")})
+func _remember(rooms: Array, spent: int, money := 0, kinds: Dictionary = {}) -> void:
+	history.append({"rooms": rooms, "kinds": kinds, "spent": maxi(0, spent), "money": maxi(0, money), "before": forecast.get("summary")})
 	if history.size() > 40:
 		history.pop_front()
 
 func _command(id: String) -> void:
 	var prev: Array = Core.roomsOf(d()).duplicate()
+	var prev_kinds := Core.trapKindsOf(d())
 	var mat: int = G.state.material
 	var maka: float = G.state.maka
 	var r: Dictionary
@@ -256,7 +262,7 @@ func _command(id: String) -> void:
 	if not r.ok:
 		return
 	if id != "wide":
-		_remember(prev, mat - G.state.material, int(round(maka - G.state.maka)))
+		_remember(prev, mat - G.state.material, int(round(maka - G.state.maka)), prev_kinds)
 	else:
 		G.addLog(r.message)
 	_after_change()
@@ -265,7 +271,7 @@ func _undo() -> void:
 	if history.is_empty():
 		return
 	var h: Dictionary = history.pop_back()
-	var r: Dictionary = G.coreOp("undoRooms", [dungeon_id, h.rooms, h.spent, h.get("money", 0)])
+	var r: Dictionary = G.coreOp("undoRooms", [dungeon_id, h.rooms, h.spent, h.get("money", 0), h.get("kinds", {})])
 	hint.text = r.message
 	_after_change()
 
@@ -361,6 +367,7 @@ func _refresh() -> void:
 	var dn := d()
 	grid.stop_trial()
 	grid.rooms = dn.rooms
+	grid.trap_kinds = Core.trapKindsOf(dn)
 	var comfort := Core.roomComfort(dn)
 	grid.comfort = comfort
 	var area := Core.roomArea(dn)
@@ -449,9 +456,25 @@ func _trap_rate_text(dn: Dictionary) -> String:
 			var label := "毎回" if n == 1 else "1/%d" % n
 			opts.append("[color=#ffd98a][b]［%s］[/b][/color]" % label if n == now else "[url=rate:%s:%d][color=#b9aacd]%s[/color][/url]" % [part, n, label])
 		text += "%s（%d個）　%s\n" % [Core.roomParts[part].name, placed, "　".join(opts)]
+	if Core.partKnown(G.state, "trap") or st.traps > 0:
+		text += _trap_kind_text(dn)
 	if text != "":
 		text = "[color=#f3dca0][b]ワナの作動率[/b][/color]　[color=#c8b8a0]見ぬかれなかったとき、うごく割合（1/5＝5回に1回）。低いほど やさしい[/color]\n" + text
 	return text
+
+# 置くワナの種類（えらぶとワナを持つ。置いたワナの上に置くと種類だけ かわる）
+func _trap_kind_text(dn: Dictionary) -> String:
+	var count := {}
+	var kinds := Core.trapKindsOf(dn)
+	for i in dn.rooms.size():
+		if dn.rooms[i] == "trap":
+			var k: String = kinds.get(str(i), "poison")
+			count[k] = int(count.get(k, 0)) + 1
+	var opts: Array = []
+	for k in Core.TRAP_KIND_IDS:
+		var label := "%s%s" % [Core.TRAP_KINDS[k].name, "%d" % count[k] if count.has(k) else ""]
+		opts.append("[color=#ffd98a][b]［%s］[/b][/color]" % label if k == trap_kind else "[url=tkind:%s][color=#b9aacd]%s[/color][/url]" % [k, label])
+	return "ワナの種類　%s\n[color=#c8b8a0]%s。置いたワナの上に置くと種類だけ かわる（素材なし）[/color]\n" % ["　".join(opts), Core.TRAP_KINDS[trap_kind].hint]
 
 # ためしに営業で見つかった課題。押すとそのマスに印をつけ、直すのに向いたパーツを持つ
 func _issues_text() -> String:
@@ -470,6 +493,14 @@ func _issue_clicked(meta) -> void:
 		return
 	if str(meta) == "simple":
 		_command("simple")
+		return
+	if str(meta).begins_with("tkind:"):
+		var k := str(meta).substr(6)
+		if Core.TRAP_KINDS.has(k):
+			trap_kind = k
+			if Core.partUnlocked(G.state, "trap"):
+				_pick("trap")
+			_refresh()
 		return
 	if str(meta).begins_with("rate:"):
 		var bits := str(meta).split(":")
@@ -538,7 +569,7 @@ func _types_text(sim: Dictionary) -> String:
 	return text
 
 # 来る冒険者の職業（Lvが上がるほど職業の人がふえる）。来た人の割合と、満足して帰った割合
-const JOB_HINTS := {"warrior": "体力と力が高い", "mage": "暗い所も見え、ゴーストに強い", "priest": "ピンチで回復、ゾンビ・ゴーストに強い", "thief": "ワナ・ミミック・隠し扉を見ぬく、鍵の扉をあける"}
+const JOB_HINTS := {"warrior": "体力と力が高い。スライムが苦手", "mage": "暗い所も見え、ゴーストに強い。コウモリが苦手", "priest": "ピンチで回復、ゾンビ・ゴーストに強い。大グモが苦手", "thief": "ワナ・ミミック・隠し扉を見ぬく、鍵の扉をあける。ガーゴイルが苦手"}
 func _jobs_text(sim: Dictionary) -> String:
 	var by: Dictionary = sim.get("byJob", {})
 	var all := 0

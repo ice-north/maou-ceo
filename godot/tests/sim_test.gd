@@ -87,6 +87,7 @@ func _init() -> void:
 	named_checks()
 	review_checks()
 	trap_rate_checks()
+	trap_kind_checks()
 	dig_checks()
 	keeper_checks()
 	copycat_checks()
@@ -360,6 +361,50 @@ func job_count(sim: Dictionary, ev: String) -> int:
 				n += 1
 	return n
 
+# ワナで受けたきずの合計（倒れたときのきずもふくむ）
+func trap_damage(r: Dictionary) -> float:
+	var sum := 0.0
+	for a in r.adventurers:
+		for st in a.steps:
+			if st.event == "trap" or (st.event == "fall" and st.get("opponent") == "trap"):
+				sum += float(st.get("damage", 0.0))
+	return sum
+
+# ワナの種類を置く・かえる・うめる・もとにもどす
+func trap_kind_checks() -> void:
+	var W := Core.GRID_W
+	var dd := layout(2, false)
+	dd["id"] = "k1"
+	dd["rocks"] = []
+	dd["name"] = "テスト"
+	dd["trapKinds"] = {}
+	var co := {"dungeons": [dd], "material": 99, "maka": 99, "talksSeen": [], "remodeled": false, "unlocks": {"start": 1, "light": 1, "monsters": 1, "comfort": 1, "tricks": 1},
+		"people": [{"id": "p1", "licenses": ["trapper"]}], "general": ["p1"]}
+	var at := -1
+	for i in dd.rooms.size():
+		if dd.rooms[i] == "path":
+			at = i
+			break
+	var r1 := Core.placeRoom(co, "k1", at, "trap", "weight")
+	check(bool(r1.ok) and dd.rooms[at] == "trap" and dd.trapKinds == {str(at): "weight"} and co.material == 94, "ワナを種類つきで置ける（素材5）: %s" % r1.message)
+	var r2 := Core.placeRoom(co, "k1", at, "trap", "seal")
+	check(bool(r2.ok) and bool(r2.changed) and dd.trapKinds[str(at)] == "seal" and co.material == 94, "置いたワナの上に置くと種類だけ かわる（素材なし）")
+	var r3 := Core.placeRoom(co, "k1", at, "trap", "poison")
+	check(bool(r3.ok) and dd.trapKinds.is_empty() and dd.rooms[at] == "trap", "毒矢にすると記録は消える")
+	check(not bool(Core.placeRoom(co, "k1", at, "trap", "fire").ok), "ないワナの種類は置けない")
+	Core.placeRoom(co, "k1", at, "trap", "curse")
+	var before: Array = dd.rooms.duplicate()
+	var kinds: Dictionary = Core.trapKindsOf(dd)
+	Core.placeRoom(co, "k1", at, "path")
+	check(dd.rooms[at] == "path" and dd.trapKinds.is_empty(), "ワナを床にすると種類の記録も消える")
+	var u := Core.undoRooms(co, "k1", before, 0, 0, kinds)
+	check(bool(u.ok) and Core.trapKindAt(dd, at) == "curse", "元にもどすと ワナの種類ももどる")
+	check(not bool(Core.undoRooms(co, "k1", before, 0, 0, {"5": "fire"}).ok), "こわれたワナの記録では もどせない")
+	check(Core.trapKindAt(dd, at - 1 if at > 0 else at + 1) == "poison", "ワナでないマスは毒矢あつかい")
+	Core.resetRooms(co, "k1")
+	check(dd.trapKinds.is_empty(), "全部うめると ワナの種類も消える")
+	check(Core.monsterFoeText("slime").begins_with("戦士に強い") and Core.monsterFoeText("rat") == "", "魔物の説明の「○○に強い」")
+
 func job_checks() -> void:
 	var g := Core.simpleRooms()
 	for x in [2, 3, 4]:
@@ -404,6 +449,26 @@ func job_checks() -> void:
 	var priest_plain: Dictionary = forced.call("priest", {"undead": 0.0, "visitors": 400})
 	check(int(undead_p.counts.defeated) < int(priest_plain.counts.defeated), "僧侶はゾンビ・スケルトン・ゴーストに強い（%d → %d）" % [priest_plain.counts.defeated, undead_p.counts.defeated])
 	check(int(undead_n.counts.defeated) == int(normal.counts.defeated), "ノーマル冒険者には ゾンビなどの割合は関係ない")
+	# 苦手な魔物（input.foe）：その職業の相手のときだけ魔物が強い
+	var foe_p: Dictionary = forced.call("priest", {"foe": {"priest": 1.0}, "visitors": 400})
+	check(int(foe_p.counts.defeated) > int(priest_plain.counts.defeated), "僧侶は苦手な魔物（大グモ）が多いと倒れやすい（%d → %d）" % [priest_plain.counts.defeated, foe_p.counts.defeated])
+	check(int(forced.call("normal", {"foe": {"priest": 1.0}}).counts.defeated) == int(normal.counts.defeated), "ほかの職業の苦手な魔物は関係ない")
+	# ワナの種類（input.trapKinds）：ねらった職業に よくきき、ほかの人には弱い
+	var kinds_of := func(kind: String) -> Dictionary:
+		var out := {}
+		var k: Dictionary = Core.TRAP_KINDS[kind]
+		for x in [2, 3, 4]:
+			out[str(9 * Core.GRID_W + x)] = {"job": k.job, "hit": k.hit, "other": k.other, "noSpot": k.get("noSpot", false)}
+		return out
+	var w_plain: float = trap_damage(forced.call("warrior", {"visitors": 300}))
+	var w_weight: float = trap_damage(forced.call("warrior", {"visitors": 300, "trapKinds": kinds_of.call("weight")}))
+	var n_weight: float = trap_damage(forced.call("normal", {"visitors": 300, "trapKinds": kinds_of.call("weight")}))
+	var n_plain: float = trap_damage(forced.call("normal", {"visitors": 300}))
+	check(w_weight > w_plain * 1.5, "重りの床は戦士に よくきく（きず %.0f → %.0f）" % [w_plain, w_weight])
+	check(n_weight < n_plain * 0.8, "重りの床は ほかの人には弱い（きず %.0f → %.0f）" % [n_plain, n_weight])
+	var t_double: Dictionary = forced.call("thief", {"visitors": 300, "trapKinds": kinds_of.call("double")})
+	var t_plain: Dictionary = forced.call("thief", {"visitors": 300})
+	check(job_count(t_double, "spot:trap") < job_count(t_plain, "spot:trap"), "二重のワナはシーフに見ぬかれにくい（%d → %d）" % [job_count(t_plain, "spot:trap"), job_count(t_double, "spot:trap")])
 	# 鍵の扉：鍵がないと ふつうの人は通れないが、シーフはあけて通る
 	var gd := Core.simpleRooms()
 	var door_at: int = -1

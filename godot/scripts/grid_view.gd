@@ -20,6 +20,9 @@ var rocks: Array = []
 var cols := 20
 var rows := 20
 var rooms: Array = []
+# ワナの種類（マスの番号→種類。毒矢は書かない）。ワナのマスに小さな印をつける
+var trap_kinds: Dictionary = {}
+const TRAP_MARKS := {"weight": ["重", Color("#c8683c")], "seal": ["封", Color("#5a78e0")], "curse": ["呪", Color("#9a4cc8")], "double": ["二", Color("#3c9a5a")]}
 var comfort: Dictionary = {}
 var tool := "path"
 var painting := false
@@ -76,6 +79,18 @@ func cell_at(p: Vector2) -> int:
 		return -1
 	return y * GW + x
 
+# ワナの種類の印：右上に色つきの丸と1文字
+func _trap_mark(r: Rect2, mark: Array) -> void:
+	var rad := maxf(4.0, CELL * 0.22)
+	var c := r.position + Vector2(r.size.x - rad - 1, rad + 1)
+	draw_circle(c, rad, mark[1])
+	draw_arc(c, rad, 0, TAU, 16, Color(1, 1, 1, 0.85), 1.0)
+	if CELL >= 16:
+		var f: Font = UI.font if UI.font != null else get_theme_default_font()
+		var fs := int(rad * 1.4)
+		var w := f.get_string_size(mark[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		draw_string(f, c + Vector2(-w / 2, fs * 0.36), mark[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
+
 func _draw() -> void:
 	var floor_tex: Texture2D = tex.get("room_floor_" + kind, tex.room_floor_cave)
 	var wall_tex: Texture2D = tex.get("room_wall_" + kind, tex.room_wall_cave)
@@ -112,6 +127,8 @@ func _draw() -> void:
 					_bank(r, open, narrow, bank_tex)
 			if UI.PART_ART.has(v):
 				draw_texture_rect(tex[UI.PART_ART[v]], r.grow(-1), false)
+			if v == "trap" and trap_kinds.has(str(i)) and TRAP_MARKS.has(trap_kinds[str(i)]):
+				_trap_mark(r, TRAP_MARKS[trap_kinds[str(i)]])
 			if comfort.has("lit") and not comfort.lit[i]:
 				draw_rect(r, Color(0.02, 0.0, 0.06, 0.45))
 	# 入口の外から差しこむ光

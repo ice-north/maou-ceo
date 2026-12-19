@@ -164,6 +164,21 @@ func _init() -> void:
 	d.erase("trapRate")
 	check(not G.validCompany(G.state), "作動率の記録がないとだめ")
 	d.trapRate = Core.emptyTrapRate()
+	# ワナの種類：{"マスの番号": 種類}。毒矢は書かない
+	check(d.trapKinds == {} and G.validCompany(G.state), "新しいダンジョンのワナの種類は空（みんな毒矢）")
+	d.trapKinds = {"12": "weight", "40": "double"}
+	check(G.validCompany(G.state), "ワナの種類を決めた店は正しい")
+	d.trapKinds = {"12": "fire"}
+	check(not G.validCompany(G.state), "ないワナの種類はだめ")
+	d.trapKinds = {"12": "poison"}
+	check(not G.validCompany(G.state), "毒矢は書かない")
+	d.trapKinds = {"-1": "seal"}
+	check(not G.validCompany(G.state), "方眼紙の外のマスはだめ")
+	d.trapKinds = {"012": "seal"}
+	check(not G.validCompany(G.state), "マスの番号の書き方がちがうとだめ")
+	d.erase("trapKinds")
+	check(not G.validCompany(G.state), "ワナの種類の記録がないとだめ")
+	d.trapKinds = {}
 	# 宝箱補充係：店の役職。いない人や、ほかの役職と掛け持ちはだめ
 	check(d.has("keeperId") and d.keeperId == null and G.validCompany(G.state), "新しいダンジョンの宝箱補充係はいない")
 	d.keeperId = "person-999"

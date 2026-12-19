@@ -339,6 +339,37 @@ func _init() -> void:
 	ed._issue_clicked("points")
 	check(ed.show_points and ed.info.text.contains("点数のうちわけをとじる"), "「点数のうちわけを見る」で棒が開く")
 	ed._issue_clicked("points")
+	# ワナの種類：右の欄でえらぶとワナを持ち、置くとその種類になる。置いたワナの上に置くと種類だけ かわる
+	var keep_unlocks: Dictionary = G.state.unlocks.duplicate()
+	var keep_general: Array = G.state.get("general", []).duplicate()
+	var keep_lic: Array = G.state.people[0].get("licenses", []).duplicate()
+	G.state.unlocks["tricks"] = G.state.turn
+	G.state.general = [G.state.people[0].id]
+	G.state.people[0].licenses = ["trapper"]
+	ed._refresh()
+	check(ed.info.text.contains("ワナの種類") and ed.info.text.contains("[url=tkind:weight]"), "中を作る画面の右の欄に、ワナの種類が出る")
+	ed._issue_clicked("tkind:weight")
+	check(ed.tool == "trap" and ed.trap_kind == "weight" and ed.hint.text.contains("重りの床"), "ワナの種類をえらぶと、そのワナを持つ（%s）" % ed.hint.text)
+	var floor_at: int = d.rooms.find("path")
+	G.state.material += 20
+	ed._stroke_start()
+	ed._paint(floor_at, false)
+	ed._stroke_end()
+	check(d.rooms[floor_at] == "trap" and Core.trapKindAt(d, floor_at) == "weight" and ed.grid.trap_kinds.get(str(floor_at)) == "weight", "置いたワナは重りの床になり、方眼紙に印が出る")
+	ed._issue_clicked("tkind:double")
+	ed._stroke_start()
+	ed._paint(floor_at, false)
+	ed._stroke_end()
+	check(Core.trapKindAt(d, floor_at) == "double", "置いたワナの上に置くと、種類だけ かわる")
+	ed._undo()
+	check(Core.trapKindAt(d, floor_at) == "weight", "元にもどすと、ワナの種類ももどる")
+	ed._undo()
+	check(d.rooms[floor_at] == "path" and d.trapKinds.is_empty(), "もう一度もどすと、ワナを置く前にもどる")
+	G.state.unlocks = keep_unlocks
+	G.state.general = keep_general
+	G.state.people[0].licenses = keep_lic
+	ed._pick("path")
+	ed._refresh()
 	# ためしに営業のあいだは「斜めで見る」が出て、押すと斜めの巡回の画面で同じ人たちを見られる。とじると課題が出る
 	check(not ed.iso_btn.visible, "ためす前は「斜めで見る」は出ない")
 	ed._trial()  # この店はまだ魔物がいないのでボタンは押せないが、ためしの流れは同じ

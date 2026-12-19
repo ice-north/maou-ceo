@@ -546,6 +546,46 @@ static func setTrapRate(s: Dictionary, id, part: String, n: int) -> bool:
 	d.trapRate[part] = n
 	return true
 
+# ----- ワナの種類（職業をねらうワナ。ユーザー指示。数は仮） -----
+# d.trapKinds＝{"マスの番号": 種類}。書いてないワナは毒矢（みんなに同じ）。ワナでないマスの記録は使わない。
+# job＝ねらう職業、hit＝その職業へのきず、other＝ほかの人へのきず、noSpot＝その職業の「見ぬく力」がきかない
+const TRAP_KINDS := {
+	"poison": {"name": "毒矢", "job": "", "hit": 1.0, "other": 1.0, "hint": "だれにでも同じように きく"},
+	"weight": {"name": "重りの床", "job": "warrior", "hit": 2.0, "other": 0.6, "hint": "重いよろいの戦士に よくきく"},
+	"seal": {"name": "魔封じの床", "job": "mage", "hit": 2.0, "other": 0.6, "hint": "魔法使いに よくきく"},
+	"curse": {"name": "呪いの札", "job": "priest", "hit": 2.0, "other": 0.6, "hint": "僧侶に よくきく"},
+	"double": {"name": "二重のワナ", "job": "thief", "hit": 1.5, "other": 0.8, "noSpot": true, "hint": "シーフにも見ぬかれにくく、よくきく"},
+}
+const TRAP_KIND_IDS := ["poison", "weight", "seal", "curse", "double"]
+
+static func trapKindAt(d: Dictionary, index: int) -> String:
+	var k = d.get("trapKinds", {}).get(str(index)) if d.get("trapKinds") is Dictionary else null
+	return str(k) if TRAP_KINDS.has(k) and d.rooms[index] == "trap" else "poison"
+
+# シミュレーションへわたす形（ワナのマスで、毒矢でないものだけ）
+static func trapKindsOf(d: Dictionary) -> Dictionary:
+	var out := {}
+	var tk = d.get("trapKinds")
+	if not (tk is Dictionary):
+		return out
+	for key in tk:
+		var i := int(key)
+		if str(i) == str(key) and i >= 0 and i < GRID_CELLS and d.rooms[i] == "trap" and TRAP_KINDS.has(tk[key]) and tk[key] != "poison":
+			out[str(i)] = tk[key]
+	return out
+
+static func validTrapKinds(tk) -> bool:
+	if not (tk is Dictionary) or tk.size() > GRID_CELLS:
+		return false
+	for key in tk:
+		if not (key is String) or not key.is_valid_int() or str(int(key)) != key or int(key) < 0 or int(key) >= GRID_CELLS or not TRAP_KINDS.has(tk[key]) or tk[key] == "poison":
+			return false
+	return true
+
+# ワナの記録を、ワナのあるマスだけにする（置きかえ・うめる・おてほんのあと）
+static func pruneTrapKinds(d: Dictionary) -> void:
+	d.trapKinds = trapKindsOf(d)
+
 static func roomDanger(d: Dictionary) -> Dictionary:
 	var st := roomStats(d)
 	var f: Dictionary = roomComfort(d).factors
@@ -755,6 +795,7 @@ static func resetRooms(s: Dictionary, id) -> Dictionary:
 	if d.kind == "ruin":
 		return {"ok": false, "message": "廃墟の形は変えられません。"}
 	d.rooms = emptyRooms()
+	d.trapKinds = {}
 	return {"ok": true, "message": "%sの中を真っ黒な方眼紙にもどした。" % d.name}
 
 
@@ -777,6 +818,7 @@ static func templateRooms(s: Dictionary, id, which := "loop") -> Dictionary:
 	s.material -= cost
 	s.maka -= dig
 	d.rooms = g.map(func(v): return "path" if v != "" and not partUnlocked(s, v) else v)
+	d.trapKinds = {}
 	return {"ok": true, "dig": dig, "message": "%sを%sの形にした（掘るのに%d魔貨）。ここから自分なりに作りかえよう。" % [d.name, TEMPLATE_NAMES[which], dig]}
 
 # 新しく掘るマスの数（壁だった所に何かを置く数）
@@ -793,7 +835,8 @@ static func markRemodel(s: Dictionary) -> void:
 
 
 # 1マスにパーツを置く（""で岩にもどす）。ボスと入口は1つだけなので、置き直すと前の場所は床になる
-static func placeRoom(s: Dictionary, id, index, part: String) -> Dictionary:
+# kind：ワナを置くときの種類（TRAP_KINDS。同じマスのワナに置くと、種類だけ かわる・素材はいらない）
+static func placeRoom(s: Dictionary, id, index, part: String, kind := "poison") -> Dictionary:
 	var d = find_dungeon(s, id)
 	if locked(s) or d == null:
 		return {"ok": false, "message": "今はダンジョンの中を変えられません。"}
@@ -805,7 +848,13 @@ static func placeRoom(s: Dictionary, id, index, part: String) -> Dictionary:
 		return {"ok": false, "message": "そのパーツはありません。"}
 	if not partUnlocked(s, part):
 		return {"ok": false, "message": "%sは、まだ使えません。" % roomParts[part].name}
+	if not TRAP_KINDS.has(kind):
+		return {"ok": false, "message": "そのワナの種類はありません。"}
 	var g: Array = roomsOf(d).duplicate()
+	if g[index] == part and part == "trap" and trapKindAt(d, index) != kind:
+		_set_trap_kind(d, index, kind)
+		markRemodel(s)
+		return {"ok": true, "changed": true, "dig": 0, "message": "%sのワナを%sにした。" % [d.name, TRAP_KINDS[kind].name]}
 	if g[index] == part:
 		return {"ok": true, "changed": false, "message": ""}
 	if d.rocks.has(index) or d.rocks.has(float(index)):
@@ -830,15 +879,26 @@ static func placeRoom(s: Dictionary, id, index, part: String) -> Dictionary:
 	s.material -= cost
 	s.maka -= dig
 	d.rooms = g
+	pruneTrapKinds(d)
+	if part == "trap":
+		_set_trap_kind(d, index, kind)
 	markRemodel(s)
 	return {"ok": true, "changed": true, "dig": dig, "message": ("%sに%sを置いた。" % [d.name, roomParts[part].name]) if part != "" else ("%sのマスを岩にもどした。" % d.name)}
 
-# 「元にもどす」：ひとつ前の形にもどし、そのとき使った素材を返す
-static func undoRooms(s: Dictionary, id, rooms, refund, money = 0) -> Dictionary:
+static func _set_trap_kind(d: Dictionary, index: int, kind: String) -> void:
+	if not (d.get("trapKinds") is Dictionary):
+		d.trapKinds = {}
+	if kind == "poison":
+		d.trapKinds.erase(str(index))
+	else:
+		d.trapKinds[str(index)] = kind
+
+# 「元にもどす」：ひとつ前の形にもどし、そのとき使った素材を返す（kinds：そのときのワナの種類）
+static func undoRooms(s: Dictionary, id, rooms, refund, money = 0, kinds = null) -> Dictionary:
 	var d = find_dungeon(s, id)
 	if locked(s) or d == null:
 		return {"ok": false, "message": "今はダンジョンの中を変えられません。"}
-	if not validRooms(rooms) or not is_int(refund) or refund < 0 or refund > 9999 or not is_int(money) or money < 0 or money > digCount(rooms, d.rooms) * DIG_COST:
+	if (kinds != null and not validTrapKinds(kinds)) or not validRooms(rooms) or not is_int(refund) or refund < 0 or refund > 9999 or not is_int(money) or money < 0 or money > digCount(rooms, d.rooms) * DIG_COST:
 		return {"ok": false, "message": "もどせませんでした。"}
 	var trial: Dictionary = d.duplicate()
 	trial.rooms = rooms
@@ -849,6 +909,9 @@ static func undoRooms(s: Dictionary, id, rooms, refund, money = 0) -> Dictionary
 			if (rooms[i] != "") != (d.rooms[i] != ""):
 				return {"ok": false, "message": "もどせませんでした。"}
 	d.rooms = rooms.duplicate()
+	if kinds != null:
+		d.trapKinds = kinds.duplicate()
+	pruneTrapKinds(d)
 	s.material += int(refund)
 	s.maka += int(money)
 	var back: Array = []
