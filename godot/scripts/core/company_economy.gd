@@ -183,13 +183,16 @@ static func trendVisit(s: Dictionary, d: Dictionary, month = null) -> float:
 #   だれでも：噂・ブーム・終わり（魔導掲示板にたくさん出る）
 #   宣伝部の担当がいる：兆しの段階で気づく（ミルカが知らせる）
 #   調査部の担当がいる：来月どうなるかの見通し
+#   お忍びで街へ行った月：兆しも来月の見通しも（担当がいなくても）
 static func trendKnown(s: Dictionary) -> Dictionary:
 	var t := trend(s.get("seed"), s.get("turn"))
 	var watch_pr: bool = deptHead(s, "pr") != null
 	var watch_intel: bool = deptHead(s, "intel") != null
-	var known: Dictionary = {} if t.is_empty() or (t.phase == "sign" and not watch_pr) else t
-	var next := trend(s.get("seed"), int(s.get("turn")) + 1) if watch_intel else {}
-	return {"now": known, "next": next, "pr": watch_pr, "intel": watch_intel, "hidden": not t.is_empty() and known.is_empty()}
+	# お忍び（その月に魔王が自分で街へ行った）：兆しにも気づき、来月の見通しもわかる
+	var sneak: bool = s.get("incognitoMonth") == s.get("turn")
+	var known: Dictionary = {} if t.is_empty() or (t.phase == "sign" and not watch_pr and not sneak) else t
+	var next := trend(s.get("seed"), int(s.get("turn")) + 1) if watch_intel or sneak else {}
+	return {"now": known, "next": next, "pr": watch_pr, "intel": watch_intel, "sneak": sneak, "hidden": not t.is_empty() and known.is_empty()}
 
 const SNS_USERS := ["ゆうしゃ見習いのトム", "まほう使いミナ", "たびの剣士ロウ", "宝さがしのピコ", "ぼうけん好きのサラ", "かけだしのケン", "ベテランのガルド", "吟遊詩人ルル", "めがねの学者ノア", "うで自慢のバルク", "地図屋のエマ", "薬草つみのリリ"]
 const SNS_TREND_POSTS := {
@@ -243,6 +246,10 @@ const NAMED := [
 	{"id": "balk", "name": "うで自慢のバルク", "level": 7, "job": "warrior", "type": "fighter", "kind": "cave", "soul": "gold", "fans": 1.0, "personality": "負けずぎらい。強い魔物ほど燃える"},
 	{"id": "noa", "name": "めがねの学者ノア", "level": 8, "job": "mage", "type": "explorer", "kind": "ruin", "soul": "gold", "fans": 1.3, "personality": "しかけを見ると、しらべずにいられない"},
 	{"id": "gald", "name": "ベテランのガルド", "level": 10, "job": "warrior", "type": "fighter", "kind": "tower", "soul": "rainbow", "fans": 1.5, "personality": "若い冒険者のあこがれ。かれの話はみんなが聞く"},
+	# あとつぎ（heirOf）：親が倒れて伝説になったあとにだけ来る。親より1つ強く、仲間のかたきを取りに来る
+	{"id": "miko", "name": "ピコの妹分ミコ", "level": 5, "job": "thief", "type": "treasure", "kind": "cave", "soul": "silver", "fans": 1.2, "heirOf": "pico", "personality": "ピコの地図を受けついだ。宝さがしの腕はピコゆずり"},
+	{"id": "ganto", "name": "バルクの弟子ガント", "level": 8, "job": "warrior", "type": "fighter", "kind": "cave", "soul": "gold", "fans": 1.1, "heirOf": "balk", "personality": "師匠バルクをこえるのが夢。強い魔物を見ると止まらない"},
+	{"id": "sera", "name": "ガルドの娘セラ", "level": 10, "job": "priest", "type": "explorer", "kind": "tower", "soul": "rainbow", "fans": 1.6, "heirOf": "gald", "personality": "父ガルドの話を聞いて育った。みんなを守る僧侶"},
 ]
 const NAMED_FRIEND := ["はじめて", "顔なじみ", "常連", "大ファン"]
 # reviews：口コミの数（ネームドの口コミはファンが多いので、何人ぶんにもなる）と、そのときの★
@@ -256,6 +263,13 @@ static func emptyNamed() -> Dictionary:
 static func namedInfo(id):
 	for n in NAMED:
 		if n.id == id:
+			return n
+	return null
+
+# 倒れて伝説になった人の あとつぎ（いなければ null）
+static func namedHeir(id: String):
+	for n in NAMED:
+		if n.get("heirOf") == id:
 			return n
 	return null
 
@@ -275,7 +289,7 @@ static func planNamed(s: Dictionary) -> void:
 	var shops: Array = s.dungeons.filter(func(d): return d.opened)
 	if shops.is_empty():
 		return
-	var pool: Array = NAMED.filter(func(n): return not namedMet(s, n.id).gone and n.level <= 3 + month / 2)
+	var pool: Array = NAMED.filter(func(n): return not namedMet(s, n.id).gone and n.level <= 3 + month / 2 and (not n.has("heirOf") or namedMet(s, n.heirOf).gone))
 	if pool.is_empty():
 		return
 	var n: Dictionary = pool[int(floor(hash01(s.seed, month, 1501) * pool.size())) % pool.size()]

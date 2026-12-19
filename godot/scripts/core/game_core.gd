@@ -1511,16 +1511,28 @@ static func snsReport() -> Array:
 		var d = dungeonById(plan.dungeonId)
 		if n != null and d != null:
 			out.append("ネームド冒険者の%s（Lv%d・%s）が、今月 %sに来るようです。倒せば%sの魂。でも口コミが落ちます。満足させて帰せば、魔導掲示板で宣伝してくれます。" % [n.name, n.level, "%s・%s" % [Sim.JOBS[n.job].short, Sim.TYPES[n.type].name], d.name, Core.soulType(n.soul).quality])
-	if k.intel:
+	if k.intel or k.sneak:
 		var nx: Dictionary = k.next
-		out.append("調査部の見通し：来月は %s。" % ("大きなはやりはなさそう" if nx.is_empty() else "%sが「%s」" % [trendName(nx), nx.name]))
-	if not k.pr and not k.intel:
+		out.append("%s：来月は %s。" % ["調査部の見通し" if k.intel else "お忍びで聞いた話", "大きなはやりはなさそう" if nx.is_empty() else "%sが「%s」" % [trendName(nx), nx.name]])
+	if k.sneak:
+		out.append("お忍びで聞いた話：来月の魂のねだんは %s。" % soulOutlook())
+	elif not k.pr and not k.intel:
 		out.append("宣伝部に担当がいると小さな兆しに、調査部に担当がいると来月の見通しに気づけます。")
 	elif not k.pr:
 		out.append("宣伝部に担当がいると、小さな兆しにも気づけます。")
 	elif not k.intel:
 		out.append("調査部に担当がいると、来月の見通しもわかります。")
 	return out
+
+# 来月の魂のねだん（今月とくらべた平均）：上がりそう・下がりそう・あまり変わらない
+static func soulOutlook() -> String:
+	var now := Core.soulRates(state.seed, state.turn)
+	var nxt := Core.soulRates(state.seed, state.turn + 1)
+	var sum := 0.0
+	for id in now:
+		sum += float(nxt[id]) / maxf(0.01, float(now[id]))
+	var r := sum / maxf(1, now.size())
+	return "上がりそう（いま売らずに待つ手もある）" if r > 1.05 else "下がりそう（売るなら今月）" if r < 0.95 else "あまり変わらなさそう"
 
 static func marketReady() -> bool:
 	return state.talksSeen.has("merchant")
@@ -2471,7 +2483,7 @@ static func deptOpenAny() -> bool:
 	return Core.DEPT_IDS.any(deptOpen)
 
 # CompanyCore の、お金や持ち物が動く操作（JS では management.js が booked で包んでいる）
-const CORE_BOOKED := {"buyCopycat": "subsidiary", "hire": "hire", "train": "train", "spreadRumor": "ad", "surveyTown": "ad", "demolish": "disposal", "absorbSouls": "absorb", "fillChest": "chest", "relocate": "move", "forgePart": "research", "takeExam": "train"}
+const CORE_BOOKED := {"buyCopycat": "subsidiary", "hire": "hire", "train": "train", "spreadRumor": "ad", "surveyTown": "ad", "goIncognito": "ad", "demolish": "disposal", "absorbSouls": "absorb", "fillChest": "chest", "relocate": "move", "forgePart": "research", "takeExam": "train"}
 const CORE_ROOMS := ["placeRoom", "templateRooms", "undoRooms", "resetRooms", "widenEntrance", "expand"]
 static func coreOp(fn: String, args: Array) -> Variant:
 	var s: Script = Core

@@ -25,6 +25,7 @@ static func newCompany(s: Dictionary) -> Dictionary:
 	s.general = []
 	s.remodeled = false
 	s.surveyMonth = 0
+	s.incognitoMonth = 0
 	s.named = emptyNamed()
 	s.copycats = []
 	return s
@@ -314,7 +315,7 @@ static func valid(s: Dictionary) -> bool:
 	for x in t:
 		if not (x is String) or not re_test("^[A-Za-z]{1,24}$", x):
 			return false
-	if not (s.get("remodeled") is bool) or not is_int(s.get("surveyMonth")) or s.surveyMonth < 0 or s.surveyMonth > s.turn or not validUnlocks(s.get("unlocks")) or not validForge(s.get("forge")):
+	if not (s.get("remodeled") is bool) or not is_int(s.get("surveyMonth")) or s.surveyMonth < 0 or s.surveyMonth > s.turn or not is_int(s.get("incognitoMonth")) or s.incognitoMonth < 0 or s.incognitoMonth > s.turn or not validUnlocks(s.get("unlocks")) or not validForge(s.get("forge")):
 		return false
 	if not (s.get("dungeons") is Array) or not validNamed(s) or not validCopycats(s):
 		return false

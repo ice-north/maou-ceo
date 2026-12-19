@@ -405,6 +405,18 @@ func _init() -> void:
 	game.commands.sns.pressed.emit()
 	await process_frame
 	check(game.modal_key == "sns" and find_button(game.modal, "とじる") != null, "「魔導掲示板」を押すと小窓が開く")
+	# お忍びで街へ：押すとお金がへり、今月はもう行けない（ボタンが「今月は街へ行った」になる）
+	var sneak_b := find_button(game.modal, "お忍びで街へ")
+	check(sneak_b != null, "魔導掲示板に「お忍びで街へ」がある")
+	if sneak_b != null:
+		G.state.maka = maxf(G.state.maka, 50)
+		var maka_before: float = G.state.maka
+		sneak_b.pressed.emit()
+		await process_frame
+		check(G.state.incognitoMonth == G.state.turn and G.state.maka == maka_before - Core.INCOGNITO.cost, "お忍びで街へ行くと、変装のお金がへる")
+		var went_b := find_button(game.modal, "今月は街へ行った")
+		check(went_b != null and went_b.disabled, "同じ月にもう一度は行けない")
+		check(G.snsReport().any(func(l): return l.begins_with("お忍びで聞いた話")), "ミルカの報告に、お忍びで聞いた話が出る")
 	find_button(game.modal, "とじる").pressed.emit()
 	await process_frame
 	check(game.modal_key == "" and not game.sns_open, "とじると小窓が消える")

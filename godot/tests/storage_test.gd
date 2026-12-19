@@ -117,6 +117,19 @@ func _init() -> void:
 	G.state.named.plan = null
 	G.state.erase("named")
 	check(not G.validCompany(G.state), "ネームド冒険者の記録がないとだめ")
+	G.state = G.initialState(11)
+	G.prepareCompany()
+	# あとつぎ（version 37 でも形は同じ）：あとつぎの記録も正しい
+	G.state.named.met["miko"] = {"visits": 1, "friend": 0, "gone": false}
+	check(G.validCompany(G.state), "あとつぎの記録は正しい")
+	# お忍びで街へ行った月（version 37）：新しいゲームは 0。先の月・ないときはこわれたセーブ
+	check(G.state.incognitoMonth == 0, "新しいゲームのお忍びの月は 0")
+	G.state.incognitoMonth = G.state.turn + 1
+	check(not G.validCompany(G.state), "先の月のお忍びはだめ")
+	G.state.erase("incognitoMonth")
+	check(not G.validCompany(G.state), "お忍びの月がないとだめ")
+	G.state.incognitoMonth = G.state.turn
+	check(G.validCompany(G.state), "今月のお忍びは正しい")
 
 	# 評価の口コミ：直近50人の★（1〜5）で、評価はその平均
 	G.state = G.initialState(11)

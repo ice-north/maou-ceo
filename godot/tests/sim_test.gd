@@ -259,6 +259,43 @@ func named_checks() -> void:
 		Core.planNamed(s)
 		if s.named.plan != null:
 			check(not Core.namedMet(s, s.named.plan.id).gone, "倒したネームドはもう来ない")
+	# あとつぎ：親が倒れて伝説になったあとにだけ来る（ピコ・ガルドは倒した、バルクは元気）
+	var heirs := {}
+	for m in range(Core.NAMED_FROM, 200):
+		s.turn = m
+		Core.planNamed(s)
+		if s.named.plan != null and Core.namedInfo(s.named.plan.id).has("heirOf"):
+			heirs[s.named.plan.id] = true
+	check(heirs.has("miko") and heirs.has("sera") and not heirs.has("ganto"), "あとつぎは親が倒れたあとだけ来る（%s）" % str(heirs.keys()))
+	check(Core.namedHeir("pico").id == "miko" and Core.namedHeir("lulu") == null, "あとつぎを引ける")
+	for n in Core.NAMED:
+		if n.has("heirOf"):
+			check(Core.namedInfo(n.heirOf) != null and n.level >= Core.namedInfo(n.heirOf).level, "%sの親がいて、親より弱くない" % n.name)
+	# 黒字でも現金がない：来月の支払いのめやすは、公開中の店の先月の維持費・給料と部署の給料
+	var fc := {"dungeons": [{"opened": true, "last": {"upkeep": 12.0}}, {"opened": false, "last": {"upkeep": 99.0}}], "depts": Core.emptyDepts(), "people": [], "general": []}
+	check(Core.fixedCosts(fc) == 12.0, "来月の支払いのめやすは、公開中の店の維持費・給料（%s）" % Core.fixedCosts(fc))
+	# お忍び：月に1回・お金がいる・兆しと来月の見通しがわかる。見つかると公開中の店の警戒が上がる
+	var co := {"seed": 5, "turn": 3, "maka": 20.0, "incognitoMonth": 0, "settlement": null, "outcome": "", "talksSeen": [], "depts": Core.emptyDepts(), "people": [], "dungeons": [{"id": "d1", "opened": true, "threat": 10.0}, {"id": "d2", "opened": false, "threat": 10.0}]}
+	check(not Core.trendKnown(co).sneak, "出かけていない月は、お忍びの見通しはない")
+	var found_month := -1
+	var safe_month := -1
+	for t in range(1, 60):
+		if Core.incognitoFound(co, t):
+			found_month = t if found_month < 0 else found_month
+		elif safe_month < 0:
+			safe_month = t
+	check(found_month > 0 and safe_month > 0, "見つかる月も、見つからない月もある")
+	co.turn = safe_month
+	var r: Dictionary = Core.goIncognito(co, co.turn)
+	check(r.ok and co.maka == 20.0 - Core.INCOGNITO.cost and co.incognitoMonth == co.turn and co.dungeons[0].threat == 10.0, "見つからなければ警戒は そのまま")
+	check(Core.trendKnown(co).sneak, "お忍びの月は、兆しと来月の見通しがわかる")
+	check(not Core.goIncognito(co, co.turn).ok, "同じ月に2回は行けない")
+	co.turn = found_month
+	co.maka = 3.0
+	check(not Core.goIncognito(co, co.turn).ok and co.maka == 3.0, "お金が足りないと行けない")
+	co.maka = 20.0
+	r = Core.goIncognito(co, co.turn)
+	check(r.ok and co.dungeons[0].threat == 10.0 + Core.INCOGNITO.threat and co.dungeons[1].threat == 10.0, "見つかると公開中の店だけ警戒が上がる")
 
 # 掘るお金：壁を1マス掘ると DIG_COST 魔貨。床の上に置くのはただ。お金がないと掘れない。元にもどすと返る
 func dig_checks() -> void:
