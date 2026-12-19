@@ -166,6 +166,12 @@ func talks(s: Dictionary) -> void:
 		Story.finishTalk(s, t)
 
 func hire_boss(s: Dictionary, d: Dictionary) -> bool:
+	# 1か月目は応募者がいない（募集は次の月に来る）ので、はじめからいる社員（ポヨン）をボスにする
+	for p in s.people:
+		if Core.assignment(s, p.id) == null:
+			Core.assign(s, p.id, d.id, "boss")
+			if d.bossId != null:
+				return true
 	var pool := Core.candidatePool(s)
 	for i in pool.size():
 		var r = G.coreOp("hire", [i])

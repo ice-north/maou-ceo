@@ -393,6 +393,29 @@ static func assignment(s: Dictionary, id):
 		return {"dungeon": null, "role": "general"}
 	return null
 
+# ----- 募集（ユーザー指示：社員は募集してから応募が来る） -----
+# 「募集を出す」と RECRUIT_FEE 魔貨（採用費）。次の月に応募者（candidatePool の3人）が来て、その月のあいだだけ採用できる
+const RECRUIT_FEE := 3
+
+static func recruitOpen(s: Dictionary) -> bool:
+	var h = s.get("hired")
+	return h is Dictionary and int(h.get("posted", 0)) > 0 and s.turn == int(h.posted) + 1
+
+static func recruitPending(s: Dictionary) -> bool:
+	var h = s.get("hired")
+	return h is Dictionary and int(h.get("posted", 0)) == s.turn
+
+static func postRecruit(s: Dictionary) -> Dictionary:
+	if locked(s):
+		return {"ok": false, "message": "月末を終えてから募集を出そう。"}
+	if recruitPending(s):
+		return {"ok": false, "message": "今月はもう募集を出しました。来月、応募者が来ます。"}
+	if s.maka < RECRUIT_FEE:
+		return {"ok": false, "message": "募集を出すには%s魔貨いります。" % js_str(RECRUIT_FEE)}
+	s.maka -= RECRUIT_FEE
+	s.hired.posted = s.turn
+	return {"ok": true, "message": "社員の募集を出しました（%s魔貨）。来月、応募者がやって来ます。" % js_str(RECRUIT_FEE)}
+
 static func hireTaken(s: Dictionary, index) -> bool:
 	var h = s.get("hired")
 	return h is Dictionary and h.get("turn") == s.turn and has_val(h.taken, index)
@@ -400,6 +423,8 @@ static func hireTaken(s: Dictionary, index) -> bool:
 static func hire(s: Dictionary, index) -> Dictionary:
 	if locked(s):
 		return {"ok": false, "message": "月末を終えてから採用しよう。"}
+	if not recruitOpen(s):
+		return {"ok": false, "message": "応募者がいません。まず募集を出すと、次の月に応募者が来ます。"}
 	var pool := candidatePool(s)
 	var spec = pool[int(index)] if is_int(index) and index >= 0 and index < pool.size() else null
 	if spec == null:
@@ -421,7 +446,7 @@ static func hire(s: Dictionary, index) -> Dictionary:
 	s.maka -= spec.cost
 	s.people.append(p)
 	if s.hired.turn != s.turn:
-		s.hired = {"turn": s.turn, "taken": []}
+		s.hired = {"turn": s.turn, "taken": [], "posted": int(s.hired.get("posted", 0))}
 	s.hired.taken.append(index)
 	return {"ok": true, "person": p, "message": "%sが入社しました。まだ待機中です（好きな仕事：%s）。" % [p.name, likeName(p.likes)]}
 

@@ -97,6 +97,7 @@ func _init() -> void:
 	frontier_checks()
 	siting_checks()
 	city_kind_checks()
+	recruit_checks()
 	math_checks()
 	stand_in_checks()
 	rank_checks()
@@ -510,6 +511,30 @@ func city_name_checks() -> void:
 	for c in m.cities:
 		used[c.name] = true
 	check(used.size() == m.cities.size(), "地図の街の名前が重ならない")
+
+# 募集：出すと採用費。次の月に応募者が来て、その月だけ採用できる
+func recruit_checks() -> void:
+	var keep: Dictionary = G.state
+	G.state = G.initialState(13579)
+	var s: Dictionary = G.state
+	s.maka = 200
+	check(not Core.recruitOpen(s) and not Core.recruitPending(s), "はじめは応募者がいない")
+	check(not bool(Core.hire(s, 0).ok), "募集を出す前は採用できない")
+	var r := Core.postRecruit(s)
+	check(bool(r.ok) and s.maka == 200 - Core.RECRUIT_FEE and Core.recruitPending(s) and not Core.recruitOpen(s), "募集を出すと採用費をはらい、今月は まだ応募者がいない")
+	check(not bool(Core.postRecruit(s).ok) and s.maka == 200 - Core.RECRUIT_FEE, "同じ月に2回は出せない")
+	check(not bool(Core.hire(s, 0).ok), "募集を出した月は、まだ採用できない")
+	s.turn += 1
+	check(Core.recruitOpen(s) and not Core.recruitPending(s), "次の月に応募者が来る")
+	var h := Core.hire(s, 0)
+	check(bool(h.ok), "応募者を採用できる: %s" % h.get("message", ""))
+	check(bool(Core.postRecruit(s).ok) and Core.recruitPending(s), "応募者がいる月にも、来月の募集を出せる")
+	s.hired.posted = s.turn - 1
+	s.turn += 1
+	check(not Core.recruitOpen(s), "応募者は来た月だけ（次の月にはいない）")
+	s.maka = 0
+	check(not bool(Core.postRecruit(s).ok), "お金が足りないと募集を出せない")
+	G.state = keep
 
 func city_kind_checks() -> void:
 	# 職業のえらび方：倍率をつけるとその職業がふえ、chance を下げるとノーマルがふえる

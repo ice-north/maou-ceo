@@ -468,6 +468,20 @@ func _init() -> void:
 	if kshop != null:
 		G.state.maka += 300
 		G.state.cashOpening += 300  # 月のお金の報告が合うように
+		# 募集：はじめは応募者がいない。「募集を出す」で採用費をはらい、次の月に応募者が来る
+		game.open_view("admin", "people")
+		await process_frame
+		check(not Core.recruitOpen(G.state) and find_any(game.view, "いまは応募者がいません") and not find_any(game.view, "今月の応募者"), "募集を出す前は、応募者がいない")
+		check(not G.coreOp("hire", [0]).ok, "応募者がいないと採用できない")
+		var maka_r: float = G.state.maka
+		find_button(game.view, "募集を出す（%s魔貨）" % Core.js_str(Core.RECRUIT_FEE)).pressed.emit()
+		await process_frame
+		check(Core.recruitPending(G.state) and G.state.maka == maka_r - Core.RECRUIT_FEE and find_any(game.view, "来月、応募者がやって来ます"), "「募集を出す」を押すと、採用費をはらい、来月 応募者が来る")
+		check(find_button(game.view, "募集を出す（%s魔貨）" % Core.js_str(Core.RECRUIT_FEE)).disabled, "同じ月に2回は募集を出せない")
+		G.state.hired.posted = G.state.turn - 1  # 月が進んだことにする（応募者が来ている月）
+		game.view.rebuild()
+		await process_frame
+		check(Core.recruitOpen(G.state) and find_any(game.view, "今月の応募者"), "次の月には、応募者が出る")
 		var hired: Dictionary = {}
 		for i in Core.CANDIDATE_COUNT:
 			var hr: Dictionary = G.coreOp("hire", [i])

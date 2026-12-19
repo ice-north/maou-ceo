@@ -10,7 +10,7 @@ extends "res://scripts/core/company_growth.gd"
 static func newCompany(s: Dictionary) -> Dictionary:
 	s.people = []
 	s.people.append(makePerson(s, {"name": "ポヨン", "race": "大スライム", "likes": "boss"}))
-	s.hired = {"turn": 0, "taken": []}
+	s.hired = {"turn": 0, "taken": [], "posted": 0}
 	s.lord = {"power": 0, "rank": 0, "celebrated": 0}
 	s.scenarioId = "starter"
 	s.scenarioProfitStart = 0
@@ -322,7 +322,8 @@ static func valid(s: Dictionary) -> bool:
 	if not (c is Array) or c.size() > 8 or not _unique(c) or not c.all(func(id): return craftItem(id) != null) or not (s.get("saleDraft") is Dictionary):
 		return false
 	var h = s.get("hired")
-	if not (h is Dictionary) or h.size() != 2 or not is_int(h.get("turn")) or h.turn < 0 or h.turn > s.turn or not (h.get("taken") is Array) or h.taken.size() > CANDIDATE_COUNT or not _unique(h.taken) or not h.taken.all(func(i): return is_int(i) and i >= 0 and i < CANDIDATE_COUNT):
+	# posted：募集を出した月（0＝出していない）。応募者が来るのは その次の月
+	if not (h is Dictionary) or h.size() != 3 or not is_int(h.get("posted")) or h.posted < 0 or h.posted > s.turn or not is_int(h.get("turn")) or h.turn < 0 or h.turn > s.turn or not (h.get("taken") is Array) or h.taken.size() > CANDIDATE_COUNT or not _unique(h.taken) or not h.taken.all(func(i): return is_int(i) and i >= 0 and i < CANDIDATE_COUNT):
 		return false
 	if not (s.get("dungeons") is Array) or not (s.get("mines") is Array):
 		return false

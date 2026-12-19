@@ -226,6 +226,9 @@ func _init() -> void:
 	await shot("17_admin_list")
 	game.view.tab = "people"
 	game.view.rebuild()
+	await shot("18a_admin_recruit")
+	G.state.hired.posted = G.state.turn - 1  # 先月 募集を出したことにする
+	game.view.rebuild()
 	await shot("18_admin_people")
 	game.view._scroll.scroll_vertical = 140
 	await shot("18b_admin_resume_candidate")

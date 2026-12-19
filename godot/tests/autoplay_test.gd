@@ -138,6 +138,9 @@ func random_op() -> String:
 				G.deployMonsters(d, pick(d.garrison.keys()) if d.garrison.size() else "x", 1 + rng.randi() % 3, true)
 			return "魔物をもどす"
 		6:
+			if not Core.recruitOpen(s) and not Core.recruitPending(s):
+				var pr: Dictionary = G.coreOp("postRecruit", [])
+				return "募集" if pr.ok else "募集（できず）"
 			var r: Dictionary = G.coreOp("hire", [rng.randi() % Core.CANDIDATE_COUNT])
 			return "採用" if r.ok else "採用（できず）"
 		7:

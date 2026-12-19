@@ -126,8 +126,11 @@ func _candidates(box: VBoxContainer) -> void:
 	for c in Core.candidates:
 		if c.power == next_power:
 			next_races.append(c.race)
-	heading(box, "今月の採用候補")
-	hint(box, "毎月かわります。好きな仕事につくと、部の働きがLv+1（ボスなら少し強く）。資格は1人1つまで。%s" % ("魔力%sで%sも来るようになります。" % [Core.js_str(next_power), "・".join(next_races)] if next_races.size() else ""))
+	_recruit(box)
+	if not Core.recruitOpen(s):
+		return
+	heading(box, "今月の応募者")
+	hint(box, "応募者は今月だけ。来月もほしいときは、また募集を出そう。好きな仕事につくと、部の働きがLv+1（ボスなら少し強く）。資格は1人1つまで。%s" % ("魔力%sで%sも来るようになります。" % [Core.js_str(next_power), "・".join(next_races)] if next_races.size() else ""))
 	# はじめにえらんでおくのは、まだ雇っていない候補のうち、いまのお金で雇える最初の人
 	if hire_pick < 0 or hire_pick >= pool.size() or Core.hireTaken(s, hire_pick):
 		hire_pick = -1
@@ -155,6 +158,17 @@ func _candidates(box: VBoxContainer) -> void:
 	hint(r, "候補のボタンを押すと、右の履歴書がその人に変わります。", 340)
 	if hire_pick >= 0:
 		Resume.build(desk, pool[hire_pick], true)
+
+# 募集：出すと次の月に応募者が来る（今月の応募者がいても、来月の分を出せる）
+func _recruit(box: VBoxContainer) -> void:
+	var s: Dictionary = G.state
+	heading(box, "社員の募集")
+	var open := Core.recruitOpen(s)
+	var pending := Core.recruitPending(s)
+	var state_text := "募集を出しました。来月、応募者がやって来ます。" if pending else ("今月は応募者が来ています（下）。" if open else "いまは応募者がいません。募集を出すと、来月 応募者が3人やって来ます。")
+	text(box, state_text)
+	var b := btn(box, "募集を出す（%s魔貨）" % Core.js_str(Core.RECRUIT_FEE), func(): act(G.coreOp("postRecruit", [])), 340, 44, 15)
+	b.disabled = locked() or pending or s.maka < Core.RECRUIT_FEE
 
 func _destinations() -> Array:
 	var s: Dictionary = G.state

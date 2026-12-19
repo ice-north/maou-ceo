@@ -179,6 +179,17 @@ func _init() -> void:
 	d.erase("trapKinds")
 	check(not G.validCompany(G.state), "ワナの種類の記録がないとだめ")
 	d.trapKinds = {}
+	# 募集：hired.posted は募集を出した月（0＝出していない）
+	check(G.state.hired.get("posted") == 0 and G.validCompany(G.state), "新しいゲームは まだ募集を出していない")
+	G.state.hired.posted = G.state.turn
+	check(G.validCompany(G.state), "今月 募集を出したセーブは正しい")
+	G.state.hired.posted = G.state.turn + 1
+	check(not G.validCompany(G.state), "先の月の募集はだめ")
+	G.state.hired.posted = 1.5
+	check(not G.validCompany(G.state), "月が整数でない募集はだめ")
+	G.state.hired.erase("posted")
+	check(not G.validCompany(G.state), "募集の記録がないとだめ")
+	G.state.hired.posted = 0
 	# 宝箱補充係：店の役職。いない人や、ほかの役職と掛け持ちはだめ
 	check(d.has("keeperId") and d.keeperId == null and G.validCompany(G.state), "新しいダンジョンの宝箱補充係はいない")
 	d.keeperId = "person-999"
