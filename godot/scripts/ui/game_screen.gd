@@ -944,11 +944,23 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 	_text(box, "[color=#b9aacd]早めに逃げると魔物とボスの被害が減りますが、残った宝の半分と建物のじょうぶさ１を失います。最後まで戦うと宝と建物を守れますが、魔物の被害が増え、ボスのけがが長引きます（けがの間は代わりの魔族が店を開けます）。[/color]", 13)
 	_text(box, "逃げた冒険者の落とし物", 14)
 	var drow := _row(box)
-	for pid in ["sell", "chest", "return"]:
+	var shop: Dictionary = G.state.townShop
+	for pid in ["sell", "chest", "return", "shop"]:
+		if pid == "shop" and not shop.built:
+			continue
 		var db := _btn(drow, Core.DROP_POLICIES[pid].name, func(): d.dropPolicy = pid; refresh(), 150)
 		db.toggle_mode = true
 		db.button_pressed = d.dropPolicy == pid
 	_text(box, "[color=#b9aacd]%s[/color]" % Core.DROP_POLICIES[d.dropPolicy].hint, 13)
+	# 街の店（改善指示7）：魂を売れるようになってから
+	if G.marketReady():
+		var srow := _row(box)
+		if not shop.built:
+			_btn(srow, "人間の街に店を開く（%s魔貨）" % Core.js_str(Core.TOWN_SHOP.cost), func(): _shop_op("openTownShop", []), 280).disabled = locked or G.state.maka < Core.TOWN_SHOP.cost
+			_text(box, "[color=#b9aacd]街の店：落とし物（回収品）を棚にならべ、毎月すこしずつ ふつうの%s倍で売る店。売れすぎると目立って、ダンジョンの警戒が上がる。[/color]" % Core.js_str(Core.TOWN_SHOP.markup), 13)
+		else:
+			_btn(srow, "売れ残りをこの店の宝箱へ", func(): _shop_op("shopToChest", [d.id]), 250).disabled = locked or shop.stock < int(Core.chestItems.coins.cost)
+			_text(box, "[color=#b9aacd]街の店：棚に%s魔貨ぶん。先月は%s魔貨ぶん売れた（1か月に%s魔貨ぶんをこえて売れると目立つ）。[/color]" % [Core.js_str(shop.stock), Core.js_str(shop.lastSold), Core.js_str(Core.TOWN_SHOP.loud)], 13)
 	var grow := _row(box)
 	_btn(grow, "修復 素材20", func(): G.repairDungeon(d); refresh(), 120).disabled = locked
 	_btn(grow, "店舗一覧で移転・拡張・解体", func(): open_view("admin", "facilities"), 250)
@@ -1201,6 +1213,11 @@ func _sns(box: VBoxContainer) -> void:
 		var t := _text(card, "[color=%s][b]%s[/b][/color]%s\n%s　[color=#ef8fa8]同感 %d[/color]" % ["#f3dca0" if post.get("named", false) else "#c9b8e8", UI.esc(post.user), "　[color=#f3dca0]★ネームド[/color]" if post.get("named", false) and Core.isNamedName(post.user) else "", UI.esc(G.snsText(post)), int(post.likes)], 15)
 		t.custom_minimum_size.x = 740
 	_named_list(box)
+
+func _shop_op(fn: String, args: Array) -> void:
+	var r: Dictionary = G.coreOp(fn, args)
+	G.addLog(r.message)
+	refresh()
 
 func _incognito() -> void:
 	var r: Dictionary = G.coreOp("goIncognito", [G.state.turn])

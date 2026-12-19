@@ -549,6 +549,34 @@ func _init() -> void:
 			var dr := {"dropPolicy": "return", "awareness": 10.0, "threat": 20.0}
 			var use_r := Core.useDrops(dr, 20.0)
 			check(use_r.cash == 0.0 and dr.awareness > 10.0 and dr.threat < 20.0, "街に返すと現金は入らず、認知度が上がり警戒が下がる")
+			# 街の店：魂を売れるようになると「人間の街に店を開く」が出る。開くと「街の店で売る」がえらべ、売れ残りを宝箱へもどせる
+			if not G.state.talksSeen.has("merchant"):
+				G.state.talksSeen.append("merchant")
+			G.state.maka = maxf(G.state.maka, 100)
+			game.refresh(false)
+			var ob := find_button(game.detail, "人間の街に店を開く")
+			check(ob != null and find_button(game.detail, "街の店で売る") == null, "街の店を開く前は「人間の街に店を開く」だけが出る")
+			if ob != null:
+				ob.pressed.emit()
+				await process_frame
+				check(G.state.townShop.built, "「人間の街に店を開く」を押すと街の店が開く")
+				var sb := find_button(game.detail, "街の店で売る")
+				check(sb != null, "店を開くと「街の店で売る」がえらべる")
+				if sb != null:
+					sb.pressed.emit()
+					await process_frame
+					check(kshop.dropPolicy == "shop", "「街の店で売る」を押すと落とし物の扱いが変わる")
+				G.state.townShop.stock = 20
+				game.refresh(false)
+				var cb := find_button(game.detail, "売れ残りをこの店の宝箱へ")
+				var pot0: int = int(kshop.chest.get("potion", 0))
+				check(cb != null and not cb.disabled, "棚に品物があると「売れ残りをこの店の宝箱へ」が押せる")
+				if cb != null:
+					cb.pressed.emit()
+					await process_frame
+					check(int(kshop.chest.potion) > pot0 and G.state.townShop.stock < 20, "押すと売れ残りが宝箱の回復薬になる")
+				kshop.dropPolicy = "sell"
+				G.state.townShop = Core.emptyTownShop()
 			G.state.selected = null
 			# 持ち帰られた宝を素材でつめなおす（帳簿は「宝箱への詰めかえ」と同じで、純資産は変わらない）
 			var mat0: float = G.state.material

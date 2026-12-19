@@ -27,6 +27,7 @@ static func newCompany(s: Dictionary) -> Dictionary:
 	s.surveyMonth = 0
 	s.incognitoMonth = 0
 	s.named = emptyNamed()
+	s.townShop = emptyTownShop()
 	s.copycats = []
 	return s
 
@@ -50,6 +51,10 @@ static func balanceSheet(s: Dictionary, price: Callable) -> Dictionary:
 	for d in s.dungeons:
 		monsters += _garrison_value(d.get("garrison"), price)
 		chest += chestCost(d.get("chest"))
+	# 街の店の棚の回収品も商品
+	var shop = s.get("townShop")
+	if shop is Dictionary:
+		chest += float(shop.get("stock", 0))
 	var buildings := 0.0
 	var b = s.get("books")
 	if b is Dictionary and b.get("buildings") is Dictionary:
@@ -317,7 +322,7 @@ static func valid(s: Dictionary) -> bool:
 			return false
 	if not (s.get("remodeled") is bool) or not is_int(s.get("surveyMonth")) or s.surveyMonth < 0 or s.surveyMonth > s.turn or not is_int(s.get("incognitoMonth")) or s.incognitoMonth < 0 or s.incognitoMonth > s.turn or not validUnlocks(s.get("unlocks")) or not validForge(s.get("forge")):
 		return false
-	if not (s.get("dungeons") is Array) or not validNamed(s) or not validCopycats(s):
+	if not (s.get("dungeons") is Array) or not validNamed(s) or not validTownShop(s.get("townShop")) or not validCopycats(s):
 		return false
 	var c = s.get("crafted")
 	if not (c is Array) or c.size() > 8 or not _unique(c) or not c.all(func(id): return craftItem(id) != null) or not (s.get("saleDraft") is Dictionary):

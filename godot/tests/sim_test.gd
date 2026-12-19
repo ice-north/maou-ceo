@@ -275,6 +275,22 @@ func named_checks() -> void:
 	# 黒字でも現金がない：来月の支払いのめやすは、公開中の店の先月の維持費・給料と部署の給料
 	var fc := {"dungeons": [{"opened": true, "integrity": 3, "last": {"upkeep": 12.0}}, {"opened": false, "integrity": 3, "last": {"upkeep": 10.0}}, {"opened": true, "integrity": 0, "last": {"upkeep": 99.0}}], "depts": Core.emptyDepts(), "people": [], "general": []}
 	check(Core.fixedCosts(fc) == 22.0, "来月の支払いのめやすは、公開前もふくめた店の維持費・給料（こわれた店はのぞく）（%s）" % Core.fixedCosts(fc))
+	# 街の店：開くのにお金・落とし物は棚へ・毎月すこしずつ高く売れる・売れすぎると目立つ・売れ残りは宝箱へ
+	var ts := {"maka": 50.0, "settlement": null, "outcome": "", "townShop": Core.emptyTownShop(), "dungeons": [{"id": "d1", "name": "t", "opened": true, "threat": 10.0, "dropPolicy": "shop", "chest": Core.emptyChest()}]}
+	var du := Core.useDrops(ts.dungeons[0], 20.5, ts.townShop)
+	check(du.cash == 20.5 and ts.townShop.stock == 0, "街の店を開く前は、落とし物は現金のまま")
+	check(Core.openTownShop(ts).ok and ts.maka == 50.0 - Core.TOWN_SHOP.cost and ts.townShop.built and not Core.openTownShop(ts).ok, "街の店を開く（1回だけ）")
+	du = Core.useDrops(ts.dungeons[0], 20.5, ts.townShop)
+	check(du.cash == 0.5 and du.goods == 20 and ts.townShop.stock == 20 and Core.dropCash(ts.dungeons[0], 20.5) == 0.0, "落とし物は棚へ（はんぱは現金）")
+	var sm := Core.townShopMonth(ts)
+	check(ts.townShop.lastSold == 10 and ts.townShop.stock == 10 and sm.cash == Core.js_round(10 * Core.TOWN_SHOP.markup) and sm.gain == sm.cash - 10 and sm.heat == 0.0, "棚の半分が%s倍で売れる（%s魔貨）" % [Core.TOWN_SHOP.markup, sm.cash])
+	ts.townShop.stock = 200
+	sm = Core.townShopMonth(ts)
+	check(ts.townShop.lastSold == Core.TOWN_SHOP.cap and sm.heat > 0 and ts.dungeons[0].threat == 10.0 + sm.heat, "売れすぎると目立って警戒が上がる（+%s）" % sm.heat)
+	var st0: int = ts.townShop.stock
+	check(Core.shopToChest(ts, "d1").ok and ts.townShop.stock < st0 and ts.townShop.stock < Core.chestItems.coins.cost and int(ts.dungeons[0].chest.potion) > 0, "売れ残りは宝箱へ（はんぱは棚に残る）")
+	var bs_shop := {"soulLots": [], "monsters": {}, "dungeons": [], "material": 0, "maka": 0, "debt": 0, "townShop": {"built": true, "stock": 7, "lastSold": 0}}
+	check(Core.balanceSheet(bs_shop, func(_k): return 0.0).chest == 7.0, "棚の回収品は、帳簿では商品")
 	# お忍び：月に1回・お金がいる・兆しと来月の見通しがわかる。見つかると公開中の店の警戒が上がる
 	var co := {"seed": 5, "turn": 3, "maka": 20.0, "incognitoMonth": 0, "settlement": null, "outcome": "", "talksSeen": [], "depts": Core.emptyDepts(), "people": [], "dungeons": [{"id": "d1", "opened": true, "threat": 10.0}, {"id": "d2", "opened": false, "threat": 10.0}]}
 	check(not Core.trendKnown(co).sneak, "出かけていない月は、お忍びの見通しはない")

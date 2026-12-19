@@ -9,7 +9,72 @@ static func soulType(id):
 	return null
 
 # 落とし物の扱い（改善指示3、店ごと d.dropPolicy）
-const DROP_POLICIES := {"sell": {"name": "売る", "hint": "そのまま現金にする"}, "chest": {"name": "宝箱にもどす", "hint": "回復薬や銀貨にして宝箱へ。次の冒険者のえさになる（現金は入らない）"}, "return": {"name": "街に返す", "hint": "持ち主に返す。現金は入らないが、認知度が上がり、人間の警戒が下がる"}}
+const DROP_POLICIES := {"sell": {"name": "売る", "hint": "そのまま現金にする"}, "chest": {"name": "宝箱にもどす", "hint": "回復薬や銀貨にして宝箱へ。次の冒険者のえさになる（現金は入らない）"}, "return": {"name": "街に返す", "hint": "持ち主に返す。現金は入らないが、認知度が上がり、人間の警戒が下がる"}, "shop": {"name": "街の店で売る", "hint": "街の店の棚へ。毎月すこしずつ、ふつうより高く売れる（売れすぎると目立って警戒が上がる）"}}
+
+# 街の店（改善指示7）：人間の街に魔王軍とばれない小さな店を開き、落とし物（回収品）を売る。お金は魔貨のまま（ゴールドは まだない）。
+#   開店に cost 魔貨。落とし物の扱い「街の店で売る」にした店の落とし物は、棚（stock、魔貨ぶん）にならぶ（帳簿では商品）。
+#   毎月、棚の sell の割合（上限 cap）が markup 倍で売れて魔貨になる。1か月に loud をこえて売れると目立ち、
+#   こえた1魔貨ごとに公開中の店の警戒 +heat（上限 heatMax）。売れ残りは「宝箱にもどす」で店の宝箱へ（回復薬と銀貨）。
+const TOWN_SHOP := {"cost": 40, "sell": 0.5, "cap": 60, "markup": 1.3, "loud": 30, "heat": 0.3, "heatMax": 10.0}
+
+static func emptyTownShop() -> Dictionary:
+	return {"built": false, "stock": 0, "lastSold": 0}
+
+static func validTownShop(t) -> bool:
+	return t is Dictionary and t.size() == 3 and t.get("built") is bool and is_int(t.get("stock")) and t.stock >= 0 and t.stock <= 1000000 and is_int(t.get("lastSold")) and t.lastSold >= 0 and t.lastSold <= 1000000 and (t.built or (t.stock == 0 and t.lastSold == 0))
+
+static func openTownShop(s: Dictionary) -> Dictionary:
+	if locked(s):
+		return {"ok": false, "message": "今は店を開けません。"}
+	if s.townShop.built:
+		return {"ok": false, "message": "街の店は もう開いています。"}
+	if s.maka < TOWN_SHOP.cost:
+		return {"ok": false, "message": "街の店を開くには%s魔貨が必要です。" % js_str(TOWN_SHOP.cost)}
+	s.maka -= TOWN_SHOP.cost
+	s.townShop.built = true
+	return {"ok": true, "message": "人間の街に、小さな店を開いた。店の「逃げた冒険者の落とし物」で「街の店で売る」をえらぶと、棚にならびます。"}
+
+# 月の売り上げ（月の営業のあと）。答え：{"cash": 入った魔貨, "gain": もうけ分（売った額−棚のねうち）, "heat": 上がった警戒, "lines": ログ}
+static func townShopMonth(s: Dictionary) -> Dictionary:
+	var out := {"cash": 0.0, "gain": 0.0, "heat": 0.0, "lines": []}
+	var t: Dictionary = s.townShop
+	t.lastSold = 0
+	if not t.built or t.stock <= 0:
+		return out
+	var n := mini(int(t.stock), maxi(1, mini(int(TOWN_SHOP.cap), int(ceil(t.stock * TOWN_SHOP.sell)))))
+	t.stock -= n
+	t.lastSold = n
+	out.cash = js_round(n * TOWN_SHOP.markup)
+	out.gain = out.cash - n
+	if n > TOWN_SHOP.loud:
+		out.heat = minf(TOWN_SHOP.heatMax, js_round((n - TOWN_SHOP.loud) * TOWN_SHOP.heat))
+		for d in s.dungeons:
+			if truthy(d.get("opened")):
+				d.threat = clampf(float(d.threat) + out.heat, 0, 100)
+	out.lines.append("街の店で回収品が%s魔貨で売れた（棚のこり %s魔貨ぶん）。%s" % [js_str(out.cash), js_str(t.stock), "繁盛しすぎて目立ち、公開中の店の警戒が%s上がった。" % js_str(out.heat) if out.heat else ""])
+	return out
+
+# 売れ残りを店の宝箱へ（回復薬と銀貨にする。はんぱは棚に残る）
+static func shopToChest(s: Dictionary, id) -> Dictionary:
+	if locked(s):
+		return {"ok": false, "message": "今は動かせません。"}
+	var d = null
+	for e in s.dungeons:
+		if e.id == id:
+			d = e
+	if d == null or not s.townShop.built or s.townShop.stock <= 0:
+		return {"ok": false, "message": "棚に回収品がありません。"}
+	var left := int(s.townShop.stock)
+	var potions := int(floor(left / float(chestItems.potion.cost)))
+	left -= potions * int(chestItems.potion.cost)
+	var coins := int(floor(left / float(chestItems.coins.cost)))
+	left -= coins * int(chestItems.coins.cost)
+	if potions + coins == 0:
+		return {"ok": false, "message": "棚の回収品が少なすぎて、宝にできません。"}
+	d.chest.potion = int(d.chest.get("potion", 0)) + potions
+	d.chest.coins = int(d.chest.get("coins", 0)) + coins
+	s.townShop.stock = left
+	return {"ok": true, "message": "売れ残りを%sの宝箱にもどした（回復薬%d個・銀貨%d枚）。" % [d.name, potions, coins]}
 const DROP_RETURN_AWARE := 0.25  # 返した落とし物1魔貨ぶんにつき認知度（上限 DROP_RETURN_AWARE_MAX）
 const DROP_RETURN_AWARE_MAX := 8.0
 const DROP_RETURN_CALM := 0.15   # 1魔貨ぶんにつき警戒が下がる（上限 DROP_RETURN_CALM_MAX）
@@ -22,14 +87,23 @@ static func dropCash(d: Dictionary, value: float) -> float:
 			return 0.0
 		"chest":
 			return fmod(fmod(value, float(chestItems.potion.cost)), float(chestItems.coins.cost))
+		"shop":
+			return 0.0
 	return value
 
-static func useDrops(d: Dictionary, value: float) -> Dictionary:
+static func useDrops(d: Dictionary, value: float, shop = null) -> Dictionary:
 	var out := {"cash": 0.0, "goods": 0.0, "returned": 0.0, "aware": 0.0, "calm": 0.0, "text": ""}
 	var policy: String = d.get("dropPolicy", "sell")
 	if value <= 0:
 		return out
-	if policy == "chest":
+	if policy == "shop" and shop is Dictionary and shop.get("built", false):
+		# 街の店の棚へ（はんぱは現金）
+		var whole := int(floor(value))
+		shop.stock = int(shop.stock) + whole
+		out.goods = whole
+		out.cash = value - whole
+		out.text = "街の店の棚へ %d魔貨ぶん" % whole
+	elif policy == "chest":
 		var left := value
 		var potions := int(floor(left / float(chestItems.potion.cost)))
 		left -= potions * float(chestItems.potion.cost)

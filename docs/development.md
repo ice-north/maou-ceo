@@ -15,7 +15,7 @@ CLAUDE.md と README.md から移した、開発する人（AI）向けの文書
 | `godot/scripts/core/company_base.gd` → `company_rooms.gd` → `company_staff.gd` → `company_economy.gd` → `company_growth.gd` | `company_core.gd` の下の段（`extends` でつながる。2026-12-18 に分けた）。base＝表の名前と小さな道具、rooms＝大きさ・パーツ・方眼紙・形の評価、staff＝社員・部署・資格・配下と称号の計算、economy＝魂・相場・流行り・ネームド・口コミ・宝・製作、growth＝広げる・ライバル・満足度・噂・チャレンジ・M&A。下の段から上の段の関数は呼べないので、新しい関数は それを使う段か、それより上の段に置く |
 | `godot/scripts/core/core_data.gd` | 会社の表（大きさ・作り方・パーツ・資格・部署など） |
 | `godot/scripts/core/game_core.gd` | 地図・魔物・月の流れ・セーブの検証とセーブ枠 |
-| `godot/scripts/core/company_storage.gd` | セーブ（version 38、バックアップ） |
+| `godot/scripts/core/company_storage.gd` | セーブ（version 39、バックアップ） |
 | `godot/scripts/core/world_gen.gd` | 世界の形（種から大陸・地形・川・街） |
 | `godot/scripts/core/js_math.gd` | `sin`・`cos`・`exp`・`hypot`（HTML 版と同じ計算） |
 | `godot/scripts/dungeon_sim.gd` | 冒険者のシミュレーション（月の結果・予想・巡回観察の共通の元） |
