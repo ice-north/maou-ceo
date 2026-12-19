@@ -38,6 +38,7 @@ CLAUDE.md と README.md から移した、開発する人（AI）向けの文書
 | `godot/tools/autoplay.gd`・`autoplay.sh` | 自動プレイでバランスを点検する道具（下の「バランスの点検」） |
 | `tools/autoplay-report.md` | いまの自動プレイの結果（Godot 版） |
 | `godot/tools/layout_compare.gd`・`tools/layout-compare.md` | 配置くらべ（適当配置・入口固め・奥引き込み を同じ部品でくらべる。`godot --headless --path godot --script res://tools/layout_compare.gd`） |
+| `godot/tools/siting_report.gd`・`tools/siting-report.md` | 立地と客層の点検（同じ作りの店をいろいろな場所に建てて、客層・来る人・倒れた割合・売上・★・討伐隊をくらべる。ゲームの数字は変えない） |
 | `tools/autoplay-findings.md` | 自動プレイの結果を読んで分かったこと（気になる所・HTML 版とのくらべ） |
 | `tools/autoplay-report-html.md` | HTML 版のころの自動プレイの結果（くらべるために残してある） |
 
@@ -80,6 +81,7 @@ xvfb-run -a godot --path . --resolution 1280x720 --script res://tests/ui_shot.gd
 
 数字（値段・強さ・来る人数・目標など）を変えたら、変える前と後で回して、結果をくらべる。
 
+- `godot/tools/siting_report.gd`：同じ作りの店（洞くつ・小・一本道のおてほん・金貨3つ、魔物は倒れる人が1割前後になる数）を、街からの近さ・地形・首都かどうか・人の多さのちがう場所に1つずつ建て、9か月 営業させて `tools/siting-report.md` に書く（`godot/` で `godot --headless --path . --script res://tools/siting_report.gd -- --seeds 8 --sites 40 --out ../tools/siting-report.md`、10分ほど）。月ごとの職業の内訳は `game_core.gd` の `lastSims`（保存しない）から読む。
 - `godot/tools/autoplay.sh`：30の種 × 10の遊び方 × 24か月を、画面なしで自動で遊ばせ、`tools/autoplay-report.md` に書く（4つ同時に動かして20分ほど）。`--verbose` で1ゲームずつ「次の称号に足りない物」と魔王になった月も出す。
 - `--seeds 10`：種の数を変える（速く見たいとき）。`--only バランス型`：1つの遊び方だけ。
 - 1ゲームの月ごとのようすを見るとき（`godot/` で）：`godot --headless --path . --script res://tools/autoplay.gd -- --seeds 1 --only バランス型 --trace --json /tmp/a.bin`

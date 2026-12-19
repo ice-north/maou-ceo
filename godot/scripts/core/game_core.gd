@@ -1829,6 +1829,7 @@ static func threatInfo(d: Dictionary) -> Dictionary:
 	var kills := float(last.get("souls", 0))
 	return {"threat": float(d.get("threat", 0)), "near": clampf((220 - dist) / 150, 0, 1.5) * 15 * heat * intel, "kills": kills, "killHeat": kills * 0.65 * heat * intel,
 		"heat": heat, "intel": intel, "chance": raidChance(d), "coming": raidComing(d)}
+static var lastSims := {}
 static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var boss: Dictionary = d.bossState
 	var near = cityAccess(d.x, d.y)
@@ -1851,6 +1852,8 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var effects: Dictionary = powers.effects
 	var power: float = powers.total
 	var sim := Sim.run(simInput(d, visitors, maxi(1, level), int(floor(_rand(random) * 4294967296))))
+	# 点検の道具（tools/siting_report.gd）が見る、店ごとの今月の冒険者の内訳（保存しない。ゲームの動きは変えない）
+	lastSims[str(d.id)] = {"byJob": sim.byJob, "byType": sim.byType, "levels": sim.adventurers.map(func(a): return a.level), "visitors": sim.visitors}
 	var killed: int = sim.counts.defeated
 	var escaped := visitors - killed
 	var taken: Dictionary = sim.taken
