@@ -452,17 +452,20 @@ class Walker:
 		var pr := Rng.new(seed ^ Rng.imul(int(id / PARTY_SIZE) + 11, 0xC2B2AE35))
 		return pr.next() < PARTY_RATE
 
-	static func pick_job(type: String, level: int, seed: int, id: int) -> String:
+	# bias（立地の客層）：{"jobs": {職業: 倍率}, "chance": 職業がつく見こみの倍率}
+	static func pick_job(type: String, level: int, seed: int, id: int, bias: Dictionary = {}) -> String:
 		var jr := Rng.new(seed ^ Rng.imul(id + 1, 0x9E3779B1))
-		if jr.next() >= minf(JOB_MAX, (level - 1) * JOB_PER_LEVEL):
+		var chance := minf(JOB_MAX, (level - 1) * JOB_PER_LEVEL) * float(bias.get("chance", 1.0))
+		if jr.next() >= chance:
 			return "normal"
 		var w: Dictionary = JOB_WEIGHTS.get(type, JOB_WEIGHTS.explorer)
+		var mul: Dictionary = bias.get("jobs", {})
 		var total := 0.0
-		for k in w:
-			total += float(w[k])
+		for k in ["warrior", "mage", "priest", "thief"]:
+			total += float(w[k]) * float(mul.get(k, 1.0))
 		var x := jr.next() * total
 		for k in ["warrior", "mage", "priest", "thief"]:
-			x -= float(w[k])
+			x -= float(w[k]) * float(mul.get(k, 1.0))
 			if x < 0:
 				return k
 		return "thief"
@@ -589,7 +592,7 @@ class Walker:
 		var type := _pick_type()
 		like = TYPES[type]
 		var level := int(maxf(1, js_round(float(input.level) + int(r() * 3) - 1)))
-		var job_id: String = str(input.job) if JOBS.has(str(input.get("job", ""))) else pick_job(type, level, job_seed, id)
+		var job_id: String = str(input.job) if JOBS.has(str(input.get("job", ""))) else pick_job(type, level, job_seed, id, input.get("jobBias", {}))
 		job = JOBS[job_id]
 		trait_id = pick_trait(job_seed, id)
 		var tinfo: Dictionary = TRAITS[trait_id]

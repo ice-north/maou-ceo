@@ -22,6 +22,8 @@ func _init() -> void:
 			args[argv[i].substr(2)] = argv[i + 1] if i + 1 < argv.size() and not argv[i + 1].begins_with("--") else "1"
 	var seeds := int(args.get("seeds", "6"))
 	var per_seed := int(args.get("sites", "40"))
+	# --no-bias：街の種類による客層を切って測る（くらべる用）
+	G.cityBiasOff = args.has("no-bias")
 	var rows: Array = []
 	var t0 := Time.get_ticks_msec()
 	for seed in range(1, seeds + 1):
@@ -102,7 +104,7 @@ func run_site(base: Dictionary, p: Dictionary):
 		return null
 	var near = G.cityAccess(d.x, d.y)
 	var row := {"x": d.x, "y": d.y, "terrain": d.terrain, "dist": near.d if near != null else -1.0, "grade": G.siteGrade(near.d if near != null else null),
-		"capital": near != null and Core.truthy(near.city.get("capital")), "outer": not G.inHome(d), "pop": G.populationAt(d.x, d.y),
+		"capital": near != null and Core.truthy(near.city.get("capital")), "kind": G.cityKind(near.city) if near != null else "none", "outer": not G.inHome(d), "pop": G.populationAt(d.x, d.y),
 		"visitors": 0, "defeated": 0, "revenue": 0.0, "levels": [], "jobs": {}, "types": {}, "months": 0, "raids": 0, "rating": 0.0, "threat": 0.0}
 	row.jobDead = {}
 	for j in Sim.JOB_IDS:
@@ -255,12 +257,13 @@ func group_table(rows: Array, title: String, key: Callable, order: Array, names:
 	return t + "\n"
 
 func report(rows: Array, seeds: int) -> String:
-	var text := "# 立地と客層の点検（いまのゲーム）\n\n"
-	text += "`godot/tools/siting_report.gd` で作った（ゲームの数字は変えていない）。種 %d つ・店 %d 軒。どの店も同じ作り（洞くつ・小・一本道のおてほん・宝は金貨3つ）。魔物は種類の研究を4段にして買える中でいちばん強いもので、倒れる人の予想が6〜16%%になるよう毎月 数を合わせる（はじめは%d匹）。%dか月 営業し、%d〜%dか月目をくらべた。外の土地も開いている。\n\n" % [seeds, rows.size(), MONSTERS, MONTHS, MEASURE_FROM, MONTHS]
+	var text := "# 立地と客層の点検（%s）\n\n" % ("街の種類の客層なし・くらべる用" if G.cityBiasOff else "いまのゲーム")
+	text += "`godot/tools/siting_report.gd` で作った（ゲームの数字は変えていない）。近い街の種類（城下町・港町など）で職業の割合が変わる%s。種 %d つ・店 %d 軒。どの店も同じ作り（洞くつ・小・一本道のおてほん・宝は金貨3つ）。魔物は種類の研究を4段にして買える中でいちばん強いもので、倒れる人の予想が6〜16%%になるよう毎月 数を合わせる（はじめは%d匹）。%dか月 営業し、%d〜%dか月目をくらべた。外の土地も開いている。\n\n" % ["しくみを切って測った" if G.cityBiasOff else "しくみが入っている（倍率は game_core.gd の CITY_KINDS）", seeds, rows.size(), MONSTERS, MONTHS, MEASURE_FROM, MONTHS]
 	text += "「討伐隊」は1軒あたり、討伐隊に攻められた月の数（%dか月のうち）。★は最後の月の評価。\n\n" % MONTHS
 	text += group_table(rows, "街からの道のり", func(r): return r.grade, ["near", "watch", "good", "far", "none"], {"near": "145より近い", "watch": "145〜220", "good": "220〜340", "far": "340〜480", "none": "480より遠い"})
 	text += group_table(rows, "地形", func(r): return r.terrain, G.TERRAIN.keys(), G.TERRAIN.keys().reduce(func(acc, k): acc[k] = G.TERRAIN[k].name; return acc, {}))
 	text += group_table(rows, "近い街", func(r): return "capital" if r.capital else "town", ["capital", "town"], {"capital": "首都", "town": "ふつうの町"})
+	text += group_table(rows, "近い街の種類", func(r): return r.kind, G.CITY_KINDS.keys() + ["none"], G.CITY_KINDS.keys().reduce(func(acc, k): acc[k] = G.CITY_KINDS[k].name; return acc, {"none": "道なし"}))
 	text += group_table(rows, "人の多さ", func(r): return "high" if r.pop > 55 else "mid" if r.pop > 22 else "low", ["high", "mid", "low"], {"high": "多い", "mid": "ふつう", "low": "少ない"})
 	text += group_table(rows, "土地", func(r): return "outer" if r.outer else "home", ["home", "outer"], {"home": "最初の土地", "outer": "外の土地"})
 	# 職業ごとの倒れやすさ（どの店も同じ作りなので、職業の強さのちがいが出る）

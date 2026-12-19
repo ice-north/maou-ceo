@@ -237,6 +237,7 @@ func _init() -> void:
 	check(game.map._site_overlay_wanted() and game.map._site_texture() != null, "場所をえらぶあいだ、地図に立地の色が出る")
 	var c0: Dictionary = G.state.map.cities[0]
 	check(game._site_text(Vector2(c0.x, c0.y)).begins_with("× 街に近すぎ"), "街のすぐそばの札には「× 街に近すぎ」と出る")
+	check(game._site_text(Vector2(c0.x, c0.y)).contains("）　客層："), "場所の札に、つながる街の種類と客層が出る")
 	find_button(game, "建設をやめる").pressed.emit()
 	check(not G.state.build.armed and game.drawer_name == "build" and find_button(game, "場所をえらぶ") != null, "建設をやめると 建設の小窓にもどる")
 	game._arm_build()

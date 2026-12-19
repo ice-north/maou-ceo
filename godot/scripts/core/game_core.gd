@@ -707,6 +707,98 @@ static func siteField() -> Dictionary:
 	_site_field = {"width": w, "height": grid.height, "dist": dist, "cityCount": state.map.cities.size()}
 	return _site_field
 
+# ===== 街の種類と客層（数字は仮。tools/siting-report.md で測る） =====
+# 種類は地図から決まる（セーブしない）。首都＝城下町、海ぞい＝港町、山の近く＝鉱山の町。
+# 残りの街から、最初の土地と外の土地それぞれに 魔法の町・神殿の町を1つずつ。ほかは村。
+# jobs＝職業ごとのなりやすさの倍率、chance＝職業がつく見こみの倍率
+const CITY_KINDS := {
+	"castle": {"name": "城下町", "jobs": {"warrior": 3.0}, "chance": 1.0, "more": "戦士"},
+	"port": {"name": "港町", "jobs": {"thief": 3.0}, "chance": 1.0, "more": "シーフ"},
+	"magic": {"name": "魔法の町", "jobs": {"mage": 3.0}, "chance": 1.0, "more": "魔法使い"},
+	"temple": {"name": "神殿の町", "jobs": {"priest": 3.0}, "chance": 1.0, "more": "僧侶"},
+	"mine": {"name": "鉱山の町", "jobs": {"warrior": 2.0}, "chance": 0.75, "more": "戦士とノーマル"},
+	"village": {"name": "村", "jobs": {}, "chance": 0.5, "more": "ノーマル"},
+}
+const PORT_SEA := 50.0
+const MINE_RADIUS := 150.0
+const MINE_SHARE := 0.25
+static var _kind_map = null
+# 測る道具（tools/siting_report.gd --no-bias）でくらべるときだけ true
+static var cityBiasOff := false
+static var _kinds: Dictionary = {}
+
+# 街の id → 種類
+static func cityKinds() -> Dictionary:
+	if _kind_map != null and is_same(_kind_map, state.map) and _kinds.get("_count", -1) == state.map.cities.size():
+		return _kinds
+	var out := {"_count": state.map.cities.size()}
+	var lands = state.map.get("lands")
+	var free := {false: [], true: []}
+	var spare := {false: [], true: []}
+	for i in state.map.cities.size():
+		var c: Dictionary = state.map.cities[i]
+		var outer := bool(c.get("outer", false))
+		var kind := ""
+		if c.get("capital"):
+			kind = "castle"
+		elif seaDistance(c.x, c.y, lands) < PORT_SEA:
+			kind = "port"
+		else:
+			var hills := 0
+			for k in 16:
+				var a := k * TAU / 16
+				var t := terrainAt(c.x + M.js_cos(a) * MINE_RADIUS, c.y + M.js_sin(a) * MINE_RADIUS, lands)
+				if t == "mountain":
+					hills += 1
+			if hills >= int(ceil(16 * MINE_SHARE)):
+				kind = "mine"
+		out[str(c.id)] = kind if kind != "" else "village"
+		if kind == "":
+			free[outer].append(i)
+		elif kind != "castle":
+			spare[outer].append(i)
+	# 魔法の町と神殿の町：残りの街から種と順番で決める（足りなければ港町・鉱山の町から）
+	var rng := mulberry32(int(state.seed) ^ 0x5bd1e995)
+	for outer in [false, true]:
+		var pool: Array = []
+		for list in [free[outer], spare[outer]]:
+			var keyed: Array = list.map(func(i): return [_rand(rng), i])
+			keyed.sort_custom(func(a, b): return a[0] < b[0] if a[0] != b[0] else a[1] < b[1])
+			pool.append_array(keyed.map(func(e): return e[1]))
+		for k in mini(2, pool.size()):
+			out[str(state.map.cities[pool[k]].id)] = "magic" if k == 0 else "temple"
+	_kind_map = state.map
+	_kinds = out
+	return out
+
+static func cityKind(city) -> String:
+	if city == null:
+		return ""
+	return str(cityKinds().get(str(city.id), "village"))
+
+static func cityKindName(city) -> String:
+	var k := cityKind(city)
+	return str(CITY_KINDS[k].name) if CITY_KINDS.has(k) else ""
+
+# 「客層：○○が多い」（街がなければ空）
+static func crowdText(city) -> String:
+	var k := cityKind(city)
+	if not CITY_KINDS.has(k):
+		return ""
+	return "客層：%sが多い" % CITY_KINDS[k].more
+
+# シミュレーションへわたす、立地の客層
+static func jobBias(d: Dictionary) -> Dictionary:
+	if cityBiasOff:
+		return {}
+	var route = cityAccess(d.x, d.y)
+	if route == null:
+		return {}
+	var k := cityKind(route.city)
+	if not CITY_KINDS.has(k):
+		return {}
+	return {"jobs": CITY_KINDS[k].jobs, "chance": CITY_KINDS[k].chance, "kind": k}
+
 # ===== 魔物 =====
 static func monsterKey(monster: Dictionary, level := 1) -> String:
 	return "%s:lv%d" % [monster.id, level]
@@ -1043,7 +1135,7 @@ static func dungeonPowers(d: Dictionary, level) -> Dictionary:
 static func simInput(d: Dictionary, visitors, level, seed) -> Dictionary:
 	var area := Core.roomArea(d)
 	var p := dungeonPowers(d, level)
-	return {"rooms": Core.roomsOf(d), "cols": area.cols, "rows": area.rows, "comfort": Core.roomComfort(d), "visitors": visitors, "level": level, "monsterPower": p.monster, "bossPower": p.boss, "chest": d.chest, "items": Core.chestItemsFor(d.chest), "forge": state.forge, "trapRate": {"trap": Core.trapChance(d, "trap"), "pit": Core.trapChance(d, "pit")}, "seed": seed, "dark": Core.darkDungeon(state, d), "mix": Core.monthTheme(state).get("mix"),
+	return {"rooms": Core.roomsOf(d), "cols": area.cols, "rows": area.rows, "comfort": Core.roomComfort(d), "visitors": visitors, "level": level, "monsterPower": p.monster, "bossPower": p.boss, "chest": d.chest, "items": Core.chestItemsFor(d.chest), "forge": state.forge, "trapRate": {"trap": Core.trapChance(d, "trap"), "pit": Core.trapChance(d, "pit")}, "seed": seed, "dark": Core.darkDungeon(state, d), "mix": Core.monthTheme(state).get("mix"), "jobBias": jobBias(d),
 		"undead": float(p.effects.undead) * float(p.effects.power) / maxf(0.001, p.monster), "ghost": float(p.effects.ghost) * float(p.effects.power) / maxf(0.001, p.monster)}
 
 const FORECAST_VISITORS := 40

@@ -95,6 +95,7 @@ func _init() -> void:
 	job_checks()
 	frontier_checks()
 	siting_checks()
+	city_kind_checks()
 	math_checks()
 	stand_in_checks()
 	rank_checks()
@@ -441,6 +442,53 @@ func city_name_checks() -> void:
 	for c in m.cities:
 		used[c.name] = true
 	check(used.size() == m.cities.size(), "地図の街の名前が重ならない")
+
+func city_kind_checks() -> void:
+	# 職業のえらび方：倍率をつけるとその職業がふえ、chance を下げるとノーマルがふえる
+	var count := func(bias: Dictionary) -> Dictionary:
+		var c := {}
+		for id in 2000:
+			var j := Sim.Walker.pick_job("explorer", 5, 777, id, bias)
+			c[j] = int(c.get(j, 0)) + 1
+		return c
+	var plain: Dictionary = count.call({})
+	check(plain == count.call({}), "職業のえらび方は種で決まる")
+	var mage: Dictionary = count.call({"jobs": {"mage": 3.0}, "chance": 1.0})
+	check(int(mage.get("mage", 0)) > int(plain.get("mage", 0)) * 1.5, "魔法の町の近くは魔法使いがふえる（%s → %s）" % [plain.get("mage", 0), mage.get("mage", 0)])
+	var calm: Dictionary = count.call({"jobs": {}, "chance": 0.5})
+	check(int(calm.get("normal", 0)) > int(plain.get("normal", 0)) * 1.5, "村の近くはノーマルがふえる（%s → %s）" % [plain.get("normal", 0), calm.get("normal", 0)])
+	var keep: Dictionary = G.state
+	G.state = G.initialState(24680)
+	var home: Dictionary = G.cityKinds().duplicate()
+	var kinds_home := {}
+	for c in G.state.map.cities:
+		check(G.CITY_KINDS.has(G.cityKind(c)), "街の種類は決まった中から（%s）" % G.cityKind(c))
+		kinds_home[G.cityKind(c)] = true
+		check(G.cityKind(c) == "castle" if Core.truthy(c.get("capital")) else G.cityKind(c) != "castle", "首都は城下町、ほかは城下町にならない")
+	check(kinds_home.has("magic") and kinds_home.has("temple"), "最初の土地には魔法の町と神殿の町がある")
+	check(is_same(G.cityKinds(), G.cityKinds()), "街の種類は地図が同じあいだ作り直さない")
+	Core.openFrontier(G.state)
+	var changed := 0
+	var kinds_outer := {}
+	for c in G.state.map.cities:
+		if home.has(str(c.id)) and home[str(c.id)] != G.cityKind(c):
+			changed += 1
+		if Core.truthy(c.get("outer")):
+			kinds_outer[G.cityKind(c)] = true
+	check(changed == 0, "外の土地を開いても、最初の土地の街の種類は変わらない")
+	check(kinds_outer.has("magic") and kinds_outer.has("temple"), "外の土地にも魔法の町と神殿の町がある")
+	var again: Dictionary = G.initialState(24680)
+	Core.openFrontier(again)
+	var first: Dictionary = G.cityKinds().duplicate()
+	G.state = again
+	check(G.cityKinds() == first, "同じ種なら、街の種類も同じ")
+	var c0: Dictionary = G.state.map.cities[0]
+	check(G.crowdText(c0).begins_with("客層：") and G.crowdText(null) == "", "客層の文")
+	var d := {"x": c0.x + 200.0, "y": c0.y}
+	var bias := G.jobBias(d)
+	var route = G.cityAccess(d.x, d.y)
+	check(route == null or bias.get("kind") == G.cityKind(route.city), "店の客層は、冒険者が来る街の種類で決まる")
+	G.state = keep
 
 func siting_checks() -> void:
 	check(G.siteGrade(null) == "none" and G.siteGrade(0.0) == "near" and G.siteGrade(150.0) == "watch" and G.siteGrade(260.0) == "good" and G.siteGrade(400.0) == "far" and G.siteGrade(600.0) == "none", "立地のよさは街からの道のりで5つに分かれる")

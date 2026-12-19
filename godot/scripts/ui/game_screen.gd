@@ -529,7 +529,7 @@ func _site_text(w: Vector2) -> String:
 		risk = "中"
 	var verdict := G.siteGradeText(G.siteGrade(near.d if near != null else null), near != null)
 	return "%s\n%sの候補\n地形：%s　人口：%s　討伐される危険：%s\n%s\n来訪の目安：%s（安い宝を置いた場合）\n必要な素材：%d / 持っている素材：%s" % [verdict, Core.dungeonKinds[b.kind].name, G.TERRAIN[terrain].name, "高" if pop > 55 else "中" if pop > 22 else "低", risk,
-		"つながる街：%s" % near.city.name if near != null else "注意：街から陸の道がありません", "なし" if near == null else "多" if visitors > 20 else "中" if visitors > 9 else "少", cost, Core.js_str(G.state.material)]
+		"つながる街：%s（%s）　%s" % [near.city.name, G.cityKindName(near.city), G.crowdText(near.city)] if near != null else "注意：街から陸の道がありません", "なし" if near == null else "多" if visitors > 20 else "中" if visitors > 9 else "少", cost, Core.js_str(G.state.material)]
 
 # ===== 地図の上の小窓：建設・研究・記録 =====
 func _open_drawer(name: String, keep := false) -> void:
@@ -728,7 +728,7 @@ func _detail() -> void:
 	match sel.type:
 		"dungeon": _dungeon_detail(box, item)
 		"mine": _text(box, "月産の素材 [b]%s[/b]\n地形 %s\nこれまでに掘った素材 %s\n\n毎月、素材を生産します。ダンジョンの拡張と宝の設置の土台です。" % [Core.js_str(item.yield), G.TERRAIN[item.terrain].name, Core.js_str(item.total)])
-		"city": _text(box, "人口圧 [b]%s[/b]\n規模 %s\n警戒 %s\n\n街の近くは来訪者が多い反面、ダンジョンが駆逐されやすくなります。" % [Core.js_str(G.populationAt(item.x, item.y)), Core.js_str(item.size), "高" if Core.truthy(item.get("capital")) else "中"])
+		"city": _text(box, "[b]%s[/b]　%s\n人口圧 [b]%s[/b]\n規模 %s\n警戒 %s\n\n街の近くは来訪者が多い反面、ダンジョンが駆逐されやすくなります。近くに建てると、この街の客層の冒険者が来ます。" % [G.cityKindName(item), G.crowdText(item), Core.js_str(G.populationAt(item.x, item.y)), Core.js_str(item.size), "高" if Core.truthy(item.get("capital")) else "中"])
 
 # 冒険者の評価：星と直近50人の平均（小数第1位）、よい所（○）・わるい所（△）の短い理由
 func _star_review(box: VBoxContainer, d: Dictionary) -> void:
@@ -975,7 +975,7 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 	_threat(box, d)
 	_text(box, "評価 ★%.1f / 建物のじょうぶさ %s/3\n%s" % [d.rating, Core.js_str(d.integrity), UI.esc(last.get("reason", "")) if Core.truthy(last.get("reason")) else "まだ営業していません。１か月進めると結果が出ます。"], 14)
 	if route != null:
-		_text(box, "[color=#b9aacd]冒険者が来る街：%s / 道のり：%s[/color]" % [route.city.name, "近い" if route.d < 145 else "ほどよい" if route.d < 300 else "遠い"], 14)
+		_text(box, "[color=#b9aacd]冒険者が来る街：%s（%s） / 道のり：%s\n%s[/color]" % [route.city.name, G.cityKindName(route.city), "近い" if route.d < 145 else "ほどよい" if route.d < 300 else "遠い", G.crowdText(route.city)], 14)
 	else:
 		_text(box, "[color=#ef7a6a]街から陸の道がつながっていません。冒険者は来られません。[/color]", 14)
 	# 魔導掲示板（生還した冒険者の口コミ）
