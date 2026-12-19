@@ -507,18 +507,17 @@ func _init() -> void:
 			av.tab = "list"
 			av.rebuild()
 			await process_frame
-			var rb := find_button(av, "履歴書を見る")
-			check(rb != null, "社員リストに「履歴書を見る」がある")
-			if rb != null:
-				rb.pressed.emit()
-				await process_frame
-				check(find_any(av, "履　歴　書") and find_any(av, "学歴・職歴") and av.resume_id != null, "社員の履歴書が開く")
-				var back := find_button(av, "← 社員リストへもどる")
-				check(back != null, "履歴書から社員リストへもどれる")
-				if back != null:
-					back.pressed.emit()
+			# 社員リスト：左に名前、右にえらんだ社員の履歴書（見開き）。ページを切りかえずに見られる
+			check(find_any(av, "履　歴　書") and find_any(av, "学歴・職歴") and av.resume_id == G.state.people[0].id, "社員リストを開くと、右に最初の社員の履歴書が出る")
+			check(find_button(av, "履歴書を見る") == null and find_button(av, "← 社員リストへもどる") == null, "履歴書を見るのに ページを切りかえない")
+			if G.state.people.size() >= 2:
+				var p2: Dictionary = G.state.people[1]
+				var nb := find_button(av, "%s（" % p2.name)
+				check(nb != null, "社員リストの左に、2人目の名前のボタンがある")
+				if nb != null:
+					nb.pressed.emit()
 					await process_frame
-					check(av.resume_id == null and find_button(av, "履歴書を見る") != null, "社員リストにもどる")
+					check(av.resume_id == p2.id and find_any(av, "履　歴　書"), "名前を押すと、右の履歴書がその社員に変わる")
 			av.closed.emit()
 			await process_frame
 			G.state.selected = {"type": "dungeon", "id": kshop.id}
