@@ -380,7 +380,8 @@ func _init() -> void:
 		G.state.talksSeen.append("sns")
 	G.state.turn = Core.TREND_FROM + 2
 	G.state.named.plan = {"id": "balk", "dungeonId": G.state.dungeons[0].id, "month": G.state.turn}
-	G.state.named.met = {"pico": {"visits": 2, "friend": 2, "gone": false}, "lulu": {"visits": 1, "friend": 0, "gone": true}}
+	G.state.named.met = {"pico": {"visits": 2, "friend": 2, "gone": false}, "lulu": {"visits": 1, "friend": 0, "gone": true}, "gald": {"visits": 1, "friend": 1, "gone": true}}
+	G.state.incognitoMonth = G.state.turn
 	G.state.named.last = {"id": "pico", "dungeonId": G.state.dungeons[0].id, "month": G.state.turn - 1, "result": "satisfied"}
 	game.refresh(false)
 	game._on_command("sns")
