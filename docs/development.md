@@ -15,7 +15,7 @@ CLAUDE.md と README.md から移した、開発する人（AI）向けの文書
 | `godot/scripts/core/company_base.gd` → `company_rooms.gd` → `company_staff.gd` → `company_economy.gd` → `company_growth.gd` | `company_core.gd` の下の段（`extends` でつながる。2026-12-18 に分けた）。base＝表の名前と小さな道具、rooms＝大きさ・パーツ・方眼紙・形の評価、staff＝社員・部署・資格・配下と称号の計算、economy＝魂・相場・流行り・ネームド・口コミ・宝・製作、growth＝広げる・ライバル・満足度・噂・チャレンジ・M&A。下の段から上の段の関数は呼べないので、新しい関数は それを使う段か、それより上の段に置く |
 | `godot/scripts/core/core_data.gd` | 会社の表（大きさ・作り方・パーツ・資格・部署など） |
 | `godot/scripts/core/game_core.gd` | 地図・魔物・月の流れ・セーブの検証とセーブ枠 |
-| `godot/scripts/core/company_storage.gd` | セーブ（version 37、バックアップ） |
+| `godot/scripts/core/company_storage.gd` | セーブ（version 38、バックアップ） |
 | `godot/scripts/core/world_gen.gd` | 世界の形（種から大陸・地形・川・街） |
 | `godot/scripts/core/js_math.gd` | `sin`・`cos`・`exp`・`hypot`（HTML 版と同じ計算） |
 | `godot/scripts/dungeon_sim.gd` | 冒険者のシミュレーション（月の結果・予想・巡回観察の共通の元） |
@@ -40,6 +40,7 @@ CLAUDE.md と README.md から移した、開発する人（AI）向けの文書
 | `godot/tools/layout_compare.gd`・`tools/layout-compare.md` | 配置くらべ（適当配置・入口固め・奥引き込み を同じ部品でくらべる。`godot --headless --path godot --script res://tools/layout_compare.gd`） |
 | `godot/tools/siting_report.gd`・`tools/siting-report.md` | 立地と客層の点検（同じ作りの店をいろいろな場所に建てて、客層・来る人・倒れた割合・売上・★・討伐隊をくらべる。ゲームの数字は変えない） |
 | `tools/autoplay-findings.md` | 自動プレイの結果を読んで分かったこと（気になる所・HTML 版とのくらべ） |
+| `tools/balance-review-2026-12-19.md` | 改善指示書のあとのバランス総点検（HTML 版・改善前・PR 21 後・いまの4つをくらべる） |
 | `tools/autoplay-report-html.md` | HTML 版のころの自動プレイの結果（くらべるために残してある） |
 
 ## テストの回し方
@@ -82,7 +83,7 @@ xvfb-run -a godot --path . --resolution 1280x720 --script res://tests/ui_shot.gd
 数字（値段・強さ・来る人数・目標など）を変えたら、変える前と後で回して、結果をくらべる。
 
 - `godot/tools/siting_report.gd`：同じ作りの店（洞くつ・小・一本道のおてほん・金貨3つ、魔物は倒れる人が1割前後になる数）を、街からの近さ・地形・首都かどうか・人の多さのちがう場所に1つずつ建て、9か月 営業させて `tools/siting-report.md` に書く（`godot/` で `godot --headless --path . --script res://tools/siting_report.gd -- --seeds 8 --sites 40 --out ../tools/siting-report.md`、10分ほど）。月ごとの職業の内訳は `game_core.gd` の `lastSims`（保存しない）から読む。`--no-bias` をつけると街の種類による客層を切って測る（くらべる用。`G.cityBiasOff`）。
-- `godot/tools/autoplay.sh`：30の種 × 10の遊び方 × 24か月を、画面なしで自動で遊ばせ、`tools/autoplay-report.md` に書く（4つ同時に動かして20分ほど）。`--verbose` で1ゲームずつ「次の称号に足りない物」と魔王になった月も出す。
+- `godot/tools/autoplay.sh`：30の種 × 10の遊び方 × 24か月を、画面なしで自動で遊ばせ、`tools/autoplay-report.md` に書く（4つ同時に動かして20〜40分ほど。CPU 4つのクラウドで41分）。`--verbose` で1ゲームずつ「次の称号に足りない物」と魔王になった月も出す。
 - `--seeds 10`：種の数を変える（速く見たいとき）。`--only バランス型`：1つの遊び方だけ。
 - 1ゲームの月ごとのようすを見るとき（`godot/` で）：`godot --headless --path . --script res://tools/autoplay.gd -- --seeds 1 --only バランス型 --trace --json /tmp/a.bin`
 - 遊び方（`autoplay.gd` の `STRATEGIES`）：バランス型・倒しまくる型・やさしい店型・宝重視型・魔物重視型・宣伝重視型・魂を売る型・魂を取り込む型・奥引き込み型（宝箱を奥だけにし、倒れる人が1割前後になるよう毎月 魔物の数を合わせる）・放置に近い型。数字は「どうふるまうか」だけで、ゲームの数字は変えない。

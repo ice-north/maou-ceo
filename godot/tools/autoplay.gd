@@ -437,6 +437,11 @@ func deepen(d: Dictionary) -> void:
 # ボスがいないダンジョンに、待機中の社員か、雇える中でいちばんよい魔族を任命する
 func hire_one(max_cost: float):
 	var s := S()
+	# 応募者がいなければ募集を出す（来月、応募者が来る）
+	if not Core.recruitOpen(s):
+		if not Core.recruitPending(s):
+			G.coreOp("postRecruit", [])
+		return null
 	var pool := Core.candidatePool(s)
 	var order: Array = []
 	for i in pool.size():

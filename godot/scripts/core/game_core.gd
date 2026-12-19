@@ -2418,6 +2418,8 @@ static func advanceMonth() -> void:
 	Core.planNamed(state)
 	spawnCopycat()
 	state.settlement = {"month": completed}
+	if Core.recruitOpen(state):
+		addLog("社員の募集に、%d人の応募がありました。「社員」の画面で会えます（今月だけ）。" % Core.CANDIDATE_COUNT)
 	# テストで雲にもどした月のあとは、売上が届けば もう一度 会話 frontier から開く
 	if not Core.truthy(state.map.get("open")):
 		state.talksSeen.erase("frontier")
@@ -2483,7 +2485,7 @@ static func deptOpenAny() -> bool:
 	return Core.DEPT_IDS.any(deptOpen)
 
 # CompanyCore の、お金や持ち物が動く操作（JS では management.js が booked で包んでいる）
-const CORE_BOOKED := {"buyCopycat": "subsidiary", "hire": "hire", "train": "train", "spreadRumor": "ad", "surveyTown": "ad", "goIncognito": "ad", "demolish": "disposal", "absorbSouls": "absorb", "fillChest": "chest", "relocate": "move", "forgePart": "research", "takeExam": "train"}
+const CORE_BOOKED := {"buyCopycat": "subsidiary", "hire": "hire", "postRecruit": "hire", "train": "train", "spreadRumor": "ad", "surveyTown": "ad", "goIncognito": "ad", "demolish": "disposal", "absorbSouls": "absorb", "fillChest": "chest", "relocate": "move", "forgePart": "research", "takeExam": "train"}
 const CORE_ROOMS := ["placeRoom", "templateRooms", "undoRooms", "resetRooms", "widenEntrance", "expand"]
 static func coreOp(fn: String, args: Array) -> Variant:
 	var s: Script = Core

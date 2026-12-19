@@ -119,10 +119,10 @@ func _init() -> void:
 	check(not G.validCompany(G.state), "ネームド冒険者の記録がないとだめ")
 	G.state = G.initialState(11)
 	G.prepareCompany()
-	# あとつぎ（version 37 でも形は同じ）：あとつぎの記録も正しい
+	# あとつぎ（version 38 でも形は同じ）：あとつぎの記録も正しい
 	G.state.named.met["miko"] = {"visits": 1, "friend": 0, "gone": false}
 	check(G.validCompany(G.state), "あとつぎの記録は正しい")
-	# お忍びで街へ行った月（version 37）：新しいゲームは 0。先の月・ないときはこわれたセーブ
+	# お忍びで街へ行った月（version 38）：新しいゲームは 0。先の月・ないときはこわれたセーブ
 	check(G.state.incognitoMonth == 0, "新しいゲームのお忍びの月は 0")
 	G.state.incognitoMonth = G.state.turn + 1
 	check(not G.validCompany(G.state), "先の月のお忍びはだめ")
@@ -192,6 +192,17 @@ func _init() -> void:
 	d.erase("trapKinds")
 	check(not G.validCompany(G.state), "ワナの種類の記録がないとだめ")
 	d.trapKinds = {}
+	# 募集：hired.posted は募集を出した月（0＝出していない）
+	check(G.state.hired.get("posted") == 0 and G.validCompany(G.state), "新しいゲームは まだ募集を出していない")
+	G.state.hired.posted = G.state.turn
+	check(G.validCompany(G.state), "今月 募集を出したセーブは正しい")
+	G.state.hired.posted = G.state.turn + 1
+	check(not G.validCompany(G.state), "先の月の募集はだめ")
+	G.state.hired.posted = 1.5
+	check(not G.validCompany(G.state), "月が整数でない募集はだめ")
+	G.state.hired.erase("posted")
+	check(not G.validCompany(G.state), "募集の記録がないとだめ")
+	G.state.hired.posted = 0
 	# 宝箱補充係：店の役職。いない人や、ほかの役職と掛け持ちはだめ
 	check(d.has("keeperId") and d.keeperId == null and G.validCompany(G.state), "新しいダンジョンの宝箱補充係はいない")
 	d.keeperId = "person-999"

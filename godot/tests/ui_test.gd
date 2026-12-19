@@ -480,6 +480,20 @@ func _init() -> void:
 	if kshop != null:
 		G.state.maka += 300
 		G.state.cashOpening += 300  # 月のお金の報告が合うように
+		# 募集：はじめは応募者がいない。「募集を出す」で採用費をはらい、次の月に応募者が来る
+		game.open_view("admin", "people")
+		await process_frame
+		check(not Core.recruitOpen(G.state) and find_any(game.view, "いまは応募者がいません") and not find_any(game.view, "今月の応募者"), "募集を出す前は、応募者がいない")
+		check(not G.coreOp("hire", [0]).ok, "応募者がいないと採用できない")
+		var maka_r: float = G.state.maka
+		find_button(game.view, "募集を出す（%s魔貨）" % Core.js_str(Core.RECRUIT_FEE)).pressed.emit()
+		await process_frame
+		check(Core.recruitPending(G.state) and G.state.maka == maka_r - Core.RECRUIT_FEE and find_any(game.view, "来月、応募者がやって来ます"), "「募集を出す」を押すと、採用費をはらい、来月 応募者が来る")
+		check(find_button(game.view, "募集を出す（%s魔貨）" % Core.js_str(Core.RECRUIT_FEE)).disabled, "同じ月に2回は募集を出せない")
+		G.state.hired.posted = G.state.turn - 1  # 月が進んだことにする（応募者が来ている月）
+		game.view.rebuild()
+		await process_frame
+		check(Core.recruitOpen(G.state) and find_any(game.view, "今月の応募者"), "次の月には、応募者が出る")
 		var hired: Dictionary = {}
 		for i in Core.CANDIDATE_COUNT:
 			var hr: Dictionary = G.coreOp("hire", [i])
@@ -505,18 +519,17 @@ func _init() -> void:
 			av.tab = "list"
 			av.rebuild()
 			await process_frame
-			var rb := find_button(av, "履歴書を見る")
-			check(rb != null, "社員リストに「履歴書を見る」がある")
-			if rb != null:
-				rb.pressed.emit()
-				await process_frame
-				check(find_any(av, "履　歴　書") and find_any(av, "学歴・職歴") and av.resume_id != null, "社員の履歴書が開く")
-				var back := find_button(av, "← 社員リストへもどる")
-				check(back != null, "履歴書から社員リストへもどれる")
-				if back != null:
-					back.pressed.emit()
+			# 社員リスト：左に名前、右にえらんだ社員の履歴書（見開き）。ページを切りかえずに見られる
+			check(find_any(av, "履　歴　書") and find_any(av, "学歴・職歴") and av.resume_id == G.state.people[0].id, "社員リストを開くと、右に最初の社員の履歴書が出る")
+			check(find_button(av, "履歴書を見る") == null and find_button(av, "← 社員リストへもどる") == null, "履歴書を見るのに ページを切りかえない")
+			if G.state.people.size() >= 2:
+				var p2: Dictionary = G.state.people[1]
+				var nb := find_button(av, "%s（" % p2.name)
+				check(nb != null, "社員リストの左に、2人目の名前のボタンがある")
+				if nb != null:
+					nb.pressed.emit()
 					await process_frame
-					check(av.resume_id == null and find_button(av, "履歴書を見る") != null, "社員リストにもどる")
+					check(av.resume_id == p2.id and find_any(av, "履　歴　書"), "名前を押すと、右の履歴書がその社員に変わる")
 			av.closed.emit()
 			await process_frame
 			G.state.selected = {"type": "dungeon", "id": kshop.id}
