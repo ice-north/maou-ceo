@@ -276,14 +276,28 @@ func named_checks() -> void:
 	var fc := {"dungeons": [{"opened": true, "integrity": 3, "last": {"upkeep": 12.0}}, {"opened": false, "integrity": 3, "last": {"upkeep": 10.0}}, {"opened": true, "integrity": 0, "last": {"upkeep": 99.0}}], "depts": Core.emptyDepts(), "people": [], "general": []}
 	check(Core.fixedCosts(fc) == 22.0, "来月の支払いのめやすは、公開前もふくめた店の維持費・給料（こわれた店はのぞく）（%s）" % Core.fixedCosts(fc))
 	# 街の店：開くのにお金・落とし物は棚へ・毎月すこしずつ高く売れる・売れすぎると目立つ・売れ残りは宝箱へ
-	var ts := {"maka": 50.0, "settlement": null, "outcome": "", "townShop": Core.emptyTownShop(), "dungeons": [{"id": "d1", "name": "t", "opened": true, "threat": 10.0, "dropPolicy": "shop", "chest": Core.emptyChest()}]}
+	var ts := {"maka": 50.0, "settlement": null, "outcome": "", "townShop": Core.emptyTownShop(), "gold": 0, "dungeons": [{"id": "d1", "name": "t", "opened": true, "threat": 10.0, "dropPolicy": "shop", "chest": Core.emptyChest()}]}
 	var du := Core.useDrops(ts.dungeons[0], 20.5, ts.townShop)
 	check(du.cash == 20.5 and ts.townShop.stock == 0, "街の店を開く前は、落とし物は現金のまま")
 	check(Core.openTownShop(ts).ok and ts.maka == 50.0 - Core.TOWN_SHOP.cost and ts.townShop.built and not Core.openTownShop(ts).ok, "街の店を開く（1回だけ）")
 	du = Core.useDrops(ts.dungeons[0], 20.5, ts.townShop)
 	check(du.cash == 0.5 and du.goods == 20 and ts.townShop.stock == 20 and Core.dropCash(ts.dungeons[0], 20.5) == 0.0, "落とし物は棚へ（はんぱは現金）")
 	var sm := Core.townShopMonth(ts)
-	check(ts.townShop.lastSold == 10 and ts.townShop.stock == 10 and sm.cash == Core.js_round(10 * Core.TOWN_SHOP.markup) and sm.gain == sm.cash - 10 and sm.heat == 0.0, "棚の半分が%s倍で売れる（%s魔貨）" % [Core.TOWN_SHOP.markup, sm.cash])
+	check(ts.townShop.lastSold == 10 and ts.townShop.stock == 10 and sm.gold == int(Core.js_round(10 * Core.TOWN_SHOP.markup)) and ts.gold == sm.gold and ts.maka == 10.0 and sm.gain == sm.gold - 10 and sm.heat == 0.0, "棚の半分が%s倍で売れて、ゴールドで入る（%sゴールド）" % [Core.TOWN_SHOP.markup, sm.gold])
+	# ゴールドの両替：レートは波で動き、同じ月に行き来すると かならず減る（三角裁定で増えない）
+	var lo := 9.0
+	var hi := 0.0
+	var gain_any := false
+	for seed in 20:
+		for m in range(1, 40):
+			var r: float = Core.goldRate(seed, m)
+			lo = minf(lo, r)
+			hi = maxf(hi, r)
+			for amt in [1, 7, 50, 999]:
+				if Core.goldToMaka(seed, m, Core.makaToGold(seed, m, amt)) >= amt or Core.makaToGold(seed, m, Core.goldToMaka(seed, m, amt)) >= amt:
+					gain_any = true
+	check(lo >= 0.7 and hi <= 1.3 and hi - lo > 0.25, "ゴールドのレートは0.7〜1.3で上がり下がりする（%s〜%s）" % [lo, hi])
+	check(not gain_any, "魔貨→ゴールド→魔貨（またはその逆）と同じ月に回すと、かならず減る")
 	ts.townShop.stock = 1000
 	sm = Core.townShopMonth(ts)
 	check(ts.townShop.lastSold == Core.TOWN_SHOP.cap and sm.heat > 0 and ts.dungeons[0].threat == 10.0 + sm.heat, "売れすぎると目立って警戒が上がる（+%s）" % sm.heat)
@@ -296,8 +310,9 @@ func named_checks() -> void:
 	check(int(ts.dungeons[0].chest.potion) <= 9999 and int(ts.dungeons[0].chest.coins) <= 9999 and ts.townShop.stock > 50000, "宝箱は9999個まで（入らない分は棚に残る）")
 	var full_d := {"dropPolicy": "chest", "chest": {"potion": 9999, "coins": 9999}}
 	check(Core.useDrops(full_d, 50.0).cash == 50.0 and full_d.chest.potion == 9999, "宝箱がいっぱいなら、落とし物は現金のまま")
-	var bs_shop := {"soulLots": [], "monsters": {}, "dungeons": [], "material": 0, "maka": 0, "debt": 0, "townShop": {"built": true, "stock": 7, "lastSold": 0}}
-	check(Core.balanceSheet(bs_shop, func(_k): return 0.0).chest == 7.0, "棚の回収品は、帳簿では商品")
+	var bs_shop := {"soulLots": [], "monsters": {}, "dungeons": [], "material": 0, "maka": 0, "debt": 0, "gold": 12, "townShop": {"built": true, "stock": 7, "lastSold": 0}}
+	var bs := Core.balanceSheet(bs_shop, func(_k): return 0.0)
+	check(bs.chest == 7.0 and bs.gold == 12.0 and bs.assets == 19.0, "棚の回収品は商品、ゴールドは1ゴールド＝1魔貨の外貨")
 	# お忍び：月に1回・お金がいる・兆しと来月の見通しがわかる。見つかると公開中の店の警戒が上がる
 	var co := {"seed": 5, "turn": 3, "maka": 20.0, "incognitoMonth": 0, "settlement": null, "outcome": "", "talksSeen": [], "depts": Core.emptyDepts(), "people": [], "dungeons": [{"id": "d1", "opened": true, "threat": 10.0}, {"id": "d2", "opened": false, "threat": 10.0}]}
 	check(not Core.trendKnown(co).sneak, "出かけていない月は、お忍びの見通しはない")

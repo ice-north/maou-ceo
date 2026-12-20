@@ -1563,6 +1563,30 @@ static func _trade_soul(lot_id: String, count) -> bool:
 	addLog("魂を売って%s魔貨。あと払いを%s魔貨清算しました。" % [js_str(cash), js_str(payment)])
 	return true
 
+# ゴールドの両替（魂の両替所）。toMaka：ゴールド amount 枚を魔貨に／そうでなければ 魔貨 amount でゴールドを買う
+static func exchangeGold(to_maka: bool, amount: int) -> Dictionary:
+	return booked_call("goldFx", func(): return _exchange_gold(to_maka, amount))
+
+static func _exchange_gold(to_maka: bool, amount: int) -> Dictionary:
+	if Core.truthy(state.outcome) or amount < 1:
+		return {"ok": false, "message": "両替できません。"}
+	var month: int = state.turn
+	if to_maka:
+		if state.gold < amount:
+			return {"ok": false, "message": "ゴールドが足りません。"}
+		var got := Core.goldToMaka(state.seed, month, amount)
+		state.gold -= amount
+		receiveCash(got)
+		return {"ok": true, "message": "%sゴールドを%s魔貨にかえた（手数料%d%%）。" % [js_str(amount), js_str(got), int(Core.GOLD.fee * 100)]}
+	if state.maka < amount:
+		return {"ok": false, "message": "魔貨が足りません。"}
+	var gold := Core.makaToGold(state.seed, month, amount)
+	if gold < 1:
+		return {"ok": false, "message": "その額では1ゴールドも買えません。"}
+	state.maka -= amount
+	state.gold += gold
+	return {"ok": true, "message": "%s魔貨で%sゴールドを買った（手数料%d%%）。" % [js_str(amount), js_str(gold), int(Core.GOLD.fee * 100)]}
+
 static func tradeSoul(lot_id: String, count) -> bool:
 	return booked_call("fx", func(): return _trade_soul(lot_id, count))
 
@@ -2414,8 +2438,6 @@ static func advanceMonth() -> void:
 	state.cumulativeProfit += subs.income - subs.amort
 	# 街の店：棚の回収品が売れる（改善指示7）
 	var shop := Core.townShopMonth(state)
-	if shop.cash:
-		receiveCash(shop.cash)
 	for line in shop.lines:
 		addLog(line)
 	state.cumulativeProfit += shop.gain
@@ -2539,11 +2561,8 @@ static func bookMonth(before: Dictionary, souls_before: float, craft_pay := 0.0,
 	var dividend: float = lines.dividend
 	if dividend:
 		b.cf.dividend = b.cf.get("dividend", 0) + dividend
-	var shop_cash: float = float(shop.get("cash", 0.0))
-	if shop_cash:
-		b.cf.shopSales = b.cf.get("shopSales", 0) + shop_cash
-	if cash - debt - drops - dividend - shop_cash:
-		b.cf.upkeep = b.cf.get("upkeep", 0) + cash - debt - drops - dividend - shop_cash
+	if cash - debt - drops - dividend:
+		b.cf.upkeep = b.cf.get("upkeep", 0) + cash - debt - drops - dividend
 	if debt:
 		b.cf.borrow = b.cf.get("borrow", 0) + debt
 

@@ -575,6 +575,32 @@ func _init() -> void:
 					cb.pressed.emit()
 					await process_frame
 					check(int(kshop.chest.potion) > pot0 and G.state.townShop.stock < 20, "押すと売れ残りが宝箱の回復薬になる")
+				# ゴールドの両替：魂の両替所に出て、押すと魔貨にかわる（手数料つき）
+				G.state.gold = 30
+				G.state.marketOpen = true
+				game.refresh(false)
+				await process_frame
+				var gb: Button = find_button(game.modal, "全部を魔貨に") if game.modal != null else null
+				check(gb != null and not gb.disabled, "魂の両替所に「全部を魔貨に」が出る")
+				if gb != null:
+					var mk0: float = G.state.maka + G.state.debt
+					var expect: int = Core.goldToMaka(G.state.seed, G.state.turn, 30)
+					gb.pressed.emit()
+					await process_frame
+					check(G.state.gold == 0 and absf(G.state.maka + G.state.debt - mk0 - expect) < 0.001, "押すとゴールドが魔貨になる（%d魔貨）" % expect)
+					var bb := find_button(game.modal, "50魔貨でゴールドを買う")
+					G.state.maka = maxf(G.state.maka, 60)
+					game.refresh(false)
+					await process_frame
+					bb = find_button(game.modal, "50魔貨でゴールドを買う")
+					check(bb != null and not bb.disabled, "魔貨でゴールドを買うボタンがある")
+					if bb != null:
+						bb.pressed.emit()
+						await process_frame
+						check(G.state.gold > 0, "魔貨でゴールドを買える")
+				G.state.marketOpen = false
+				G.state.gold = 0
+				game.refresh(false)
 				kshop.dropPolicy = "sell"
 				G.state.townShop = Core.emptyTownShop()
 			G.state.selected = null

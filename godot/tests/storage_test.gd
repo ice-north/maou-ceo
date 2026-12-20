@@ -119,10 +119,10 @@ func _init() -> void:
 	check(not G.validCompany(G.state), "ネームド冒険者の記録がないとだめ")
 	G.state = G.initialState(11)
 	G.prepareCompany()
-	# あとつぎ（version 39 でも形は同じ）：あとつぎの記録も正しい
+	# あとつぎ（version 38から形は同じ）：あとつぎの記録も正しい
 	G.state.named.met["miko"] = {"visits": 1, "friend": 0, "gone": false}
 	check(G.validCompany(G.state), "あとつぎの記録は正しい")
-	# お忍びで街へ行った月（version 39）：新しいゲームは 0。先の月・ないときはこわれたセーブ
+	# お忍びで街へ行った月（version 38から）：新しいゲームは 0。先の月・ないときはこわれたセーブ
 	check(G.state.incognitoMonth == 0, "新しいゲームのお忍びの月は 0")
 	G.state.incognitoMonth = G.state.turn + 1
 	check(not G.validCompany(G.state), "先の月のお忍びはだめ")
@@ -138,7 +138,16 @@ func _init() -> void:
 	check(G.validCompany(G.state), "開いた店の棚は正しい")
 	G.state.townShop.stock = -1
 	check(not G.validCompany(G.state), "棚がマイナスはだめ")
+	# ゴールド（version 40）：新しいゲームは0。マイナス・小数・ないときはこわれたセーブ
 	G.state.townShop = {"built": false, "stock": 0, "lastSold": 0}
+	check(G.state.gold == 0 and G.validCompany(G.state), "新しいゲームのゴールドは0")
+	G.state.gold = -1
+	check(not G.validCompany(G.state), "ゴールドがマイナスはだめ")
+	G.state.gold = 1.5
+	check(not G.validCompany(G.state), "ゴールドが小数はだめ")
+	G.state.erase("gold")
+	check(not G.validCompany(G.state), "ゴールドがないとだめ")
+	G.state.gold = 0
 	G.state.erase("townShop")
 	check(not G.validCompany(G.state), "街の店の記録がないとだめ")
 	G.state.townShop = {"built": false, "stock": 0, "lastSold": 0}
