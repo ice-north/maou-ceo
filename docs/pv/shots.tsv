@@ -5,7 +5,7 @@
 	clip:01_title sec:5 clip_end	1		
 	title_leave sec:2.5 newgame:20261218 wait:4	1		
 	clip:02_prologue talk_line:0 sec:3.6 talk_line:1 sec:4.6 talk_line:3 sec:3.4 talk_line:5 sec:3.6 talk_line:16 sec:3.8 talk_line:18 sec:4.2 talk_line:21 sec:4.4 clip_end	1		
-	clip:03_card card:はぐれ魔族と秘書がはじめる、／ダンジョン経営。 sec:3.6 clip_end card_off	1		
+	clip:03_card card:冒険は、作られている。／はぐれ魔族と秘書がはじめる、ダンジョン経営。 sec:3.6 clip_end card_off	1		
 	talks wait:4 talks seen:build	1		
 	clip:04_map caption:自動でできる世界地図に、ダンジョンを建てよう cam: sec:1.2 pan:300,160,760,428:5 sec:5.4 caption: sec:0.4 clip_end	1		
 	cam: guide talks arm wait:10	1		
@@ -20,7 +20,7 @@
 	clip:10_open caption:準備ができたら、いざ公開！ sec:2 open_shop talks sec:2 caption: sec:0.3 clip_end	1		
 	clip:11_month caption:1か月すすめると、冒険者がやって来る sec:1.2 month cam:60,20,700,394 sec:4 caption: sec:0.3 clip_end cam:	1		
 	talks wait:4 talks settle talks refill event_pick talks	8		
-	clip:12_map caption:倒しすぎず、帰しすぎず。合言葉は「活かさず殺さず」 sec:4.5 caption: sec:0.3 clip_end	1		
+	clip:12_map caption:冒険者は客、ダンジョンは店。ただし、本気で仕留めにいく sec:4.5 caption: sec:0.3 clip_end	1		
 	patrol wait:10 patrol_mode wait:4	1		
 	clip:13_patrol caption:来月の予想を、巡回観察でたしかめる sec:4.5 caption: sec:5 clip_end close	1		
 	view:admin:list talks	8		

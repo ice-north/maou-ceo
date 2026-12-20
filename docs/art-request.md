@@ -81,7 +81,7 @@
 | | 名前 | 何の絵か |
 | --- | --- | --- |
 | ○ | grade_s.png ／ grade_a.png ／ grade_b.png ／ grade_c.png ／ grade_d.png | 魔王成績のランク（はんこ・メダルのような） |
-| ○ | score_balance.png | 活かさず殺さず（天びん など） |
+| ○ | score_balance.png | 客の帰し方（旧称：活かさず殺さず。天びん など） |
 | ○ | score_boss_safe.png | ボスの安全（盾 など） |
 
 （もうけ・営業した店舗・称号は 前回のアイコンを使います）

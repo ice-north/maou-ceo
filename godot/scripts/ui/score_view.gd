@@ -25,7 +25,7 @@ static func campaign_grade() -> Dictionary:
 	return {"score": g.score, "rank": g.rank, "toS": g.toS, "titles": titles, "advice": advice, "breakdown": breakdown}
 
 # 採点の項目（gradeBreakdown の label）→ アイコン
-const SCORE_ICONS := {"もうけ": "ui_profit", "営業した店舗": "ui_open_shops", "称号": "ui_title", "活かさず殺さず": "score_balance", "ボスの安全": "score_boss_safe"}
+const SCORE_ICONS := {"もうけ": "ui_profit", "営業した店舗": "ui_open_shops", "称号": "ui_title", "客の帰し方": "score_balance", "ボスの安全": "score_boss_safe"}
 
 func before_build() -> void:
 	title = "今回の成績表"
