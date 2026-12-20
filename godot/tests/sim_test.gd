@@ -284,20 +284,19 @@ func named_checks() -> void:
 	check(du.cash == 0.5 and du.goods == 20 and ts.townShop.stock == 20 and Core.dropCash(ts.dungeons[0], 20.5) == 0.0, "落とし物は棚へ（はんぱは現金）")
 	var sm := Core.townShopMonth(ts)
 	check(ts.townShop.lastSold == 10 and ts.townShop.stock == 10 and sm.gold == int(Core.js_round(10 * Core.TOWN_SHOP.markup)) and ts.gold == sm.gold and ts.maka == 10.0 and sm.gain == sm.gold - 10 and sm.heat == 0.0, "棚の半分が%s倍で売れて、ゴールドで入る（%sゴールド）" % [Core.TOWN_SHOP.markup, sm.gold])
-	# ゴールドの両替：レートは波で動き、同じ月に行き来すると かならず減る（三角裁定で増えない）
+	# ゴールドの両替：レートは波で動く。魔貨にかえるときは手数料がひかれる（ゴールドは買えないので、くり返して増やせない）
 	var lo := 9.0
 	var hi := 0.0
-	var gain_any := false
+	var over := false
 	for seed in 20:
 		for m in range(1, 40):
 			var r: float = Core.goldRate(seed, m)
 			lo = minf(lo, r)
 			hi = maxf(hi, r)
-			for amt in [1, 7, 50, 999]:
-				if Core.goldToMaka(seed, m, Core.makaToGold(seed, m, amt)) >= amt or Core.makaToGold(seed, m, Core.goldToMaka(seed, m, amt)) >= amt:
-					gain_any = true
+			if Core.goldToMaka(seed, m, 100) > int(floor(100 * r)) or (r < 1.05 and Core.goldToMaka(seed, m, 1) != 0):
+				over = true
 	check(lo >= 0.7 and hi <= 1.3 and hi - lo > 0.25, "ゴールドのレートは0.7〜1.3で上がり下がりする（%s〜%s）" % [lo, hi])
-	check(not gain_any, "魔貨→ゴールド→魔貨（またはその逆）と同じ月に回すと、かならず減る")
+	check(not over, "魔貨にかえると手数料がひかれ、切りすてられる（1ゴールドは0魔貨になることがある）")
 	ts.townShop.stock = 1000
 	sm = Core.townShopMonth(ts)
 	check(ts.townShop.lastSold == Core.TOWN_SHOP.cap and sm.heat > 0 and ts.dungeons[0].threat == 10.0 + sm.heat, "売れすぎると目立って警戒が上がる（+%s）" % sm.heat)

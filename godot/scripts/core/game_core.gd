@@ -1563,29 +1563,19 @@ static func _trade_soul(lot_id: String, count) -> bool:
 	addLog("魂を売って%s魔貨。あと払いを%s魔貨清算しました。" % [js_str(cash), js_str(payment)])
 	return true
 
-# ゴールドの両替（魂の両替所）。toMaka：ゴールド amount 枚を魔貨に／そうでなければ 魔貨 amount でゴールドを買う
-static func exchangeGold(to_maka: bool, amount: int) -> Dictionary:
-	return booked_call("goldFx", func(): return _exchange_gold(to_maka, amount))
+# ゴールドの両替（魂の両替所）：ゴールド amount 枚を魔貨に（ゴールドを買うことはできない。月をまたいだ売り買いで増やせないように）
+static func exchangeGold(amount: int) -> Dictionary:
+	return booked_call("goldFx", func(): return _exchange_gold(amount))
 
-static func _exchange_gold(to_maka: bool, amount: int) -> Dictionary:
-	if Core.truthy(state.outcome) or amount < 1:
+static func _exchange_gold(amount: int) -> Dictionary:
+	if Core.truthy(state.outcome) or amount < 1 or state.gold < amount:
 		return {"ok": false, "message": "両替できません。"}
-	var month: int = state.turn
-	if to_maka:
-		if state.gold < amount:
-			return {"ok": false, "message": "ゴールドが足りません。"}
-		var got := Core.goldToMaka(state.seed, month, amount)
-		state.gold -= amount
-		receiveCash(got)
-		return {"ok": true, "message": "%sゴールドを%s魔貨にかえた（手数料%d%%）。" % [js_str(amount), js_str(got), int(Core.GOLD.fee * 100)]}
-	if state.maka < amount:
-		return {"ok": false, "message": "魔貨が足りません。"}
-	var gold := Core.makaToGold(state.seed, month, amount)
-	if gold < 1:
-		return {"ok": false, "message": "その額では1ゴールドも買えません。"}
-	state.maka -= amount
-	state.gold += gold
-	return {"ok": true, "message": "%s魔貨で%sゴールドを買った（手数料%d%%）。" % [js_str(amount), js_str(gold), int(Core.GOLD.fee * 100)]}
+	var got := Core.goldToMaka(state.seed, state.turn, amount)
+	if got < 1:
+		return {"ok": false, "message": "その枚数では1魔貨にもなりません。"}
+	state.gold -= amount
+	receiveCash(got)
+	return {"ok": true, "message": "%sゴールドを%s魔貨にかえた（手数料%d%%）。" % [js_str(amount), js_str(got), int(Core.GOLD.fee * 100)]}
 
 static func tradeSoul(lot_id: String, count) -> bool:
 	return booked_call("fx", func(): return _trade_soul(lot_id, count))
@@ -1729,11 +1719,11 @@ static func _finish_settlement() -> void:
 	if state.settlement == null or Core.truthy(state.outcome):
 		return
 	var after_payment := maxf(0, state.debt - state.maka)
-	var soul_cash := unsoldSoulCash()
+	var soul_cash := unsoldSoulCash() + Core.goldToMaka(state.seed, state.turn, int(state.gold))
 	if soul_cash > 0 and marketReady() and after_payment > 0 and (after_payment >= 40 or state.settlement.month == Core.scenario(state).months):
 		state.marketOpen = true
 		state.reportOpen = false
-		addLog("まだ売れる魂があるよ。先に売って、あと払いを減らそう。")
+		addLog("まだ売れる魂（またはゴールド）があるよ。先に魔貨にかえて、あと払いを減らそう。")
 		render()
 		return
 	var payment := minf(state.maka, state.debt)
@@ -1786,6 +1776,9 @@ static func shortfallSalePlan() -> Dictionary:
 static func _auto_settle() -> bool:
 	if state.settlement == null or Core.truthy(state.outcome) or not marketReady():
 		return false
+	# 先にゴールドを魔貨にかえる（足りない分だけでなく全部。手数料は同じ割合）
+	if maxf(0, state.debt - state.maka) > 0 and state.gold > 0:
+		_exchange_gold(int(state.gold))
 	var result := shortfallSalePlan()
 	for s in result.plan:
 		tradeSoul(s.id, s.count)

@@ -588,16 +588,7 @@ func _init() -> void:
 					gb.pressed.emit()
 					await process_frame
 					check(G.state.gold == 0 and absf(G.state.maka + G.state.debt - mk0 - expect) < 0.001, "押すとゴールドが魔貨になる（%d魔貨）" % expect)
-					var bb := find_button(game.modal, "50魔貨でゴールドを買う")
-					G.state.maka = maxf(G.state.maka, 60)
-					game.refresh(false)
-					await process_frame
-					bb = find_button(game.modal, "50魔貨でゴールドを買う")
-					check(bb != null and not bb.disabled, "魔貨でゴールドを買うボタンがある")
-					if bb != null:
-						bb.pressed.emit()
-						await process_frame
-						check(G.state.gold > 0, "魔貨でゴールドを買える")
+					check(find_button(game.modal, "50魔貨でゴールドを買う") == null, "ゴールドは買えない（魔貨にかえるだけ）")
 				G.state.marketOpen = false
 				G.state.gold = 0
 				game.refresh(false)

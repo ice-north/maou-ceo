@@ -1214,8 +1214,8 @@ func _sns(box: VBoxContainer) -> void:
 		t.custom_minimum_size.x = 740
 	_named_list(box)
 
-func _gold_op(to_maka: bool, amount: int) -> void:
-	var r: Dictionary = G.exchangeGold(to_maka, amount)
+func _gold_op(amount: int) -> void:
+	var r: Dictionary = G.exchangeGold(amount)
 	G.addLog(r.message)
 	refresh()
 
@@ -1291,12 +1291,11 @@ func _market(box: VBoxContainer) -> void:
 	if s.gold > 0 or s.townShop.built:
 		var rate: float = Core.goldRate(s.seed, s.turn)
 		var nxt: float = Core.goldRate(s.seed, s.turn + 1)
-		_text(box, "[color=#f3dca0][b]ゴールドの両替[/b][/color]　手元 %sゴールド　今月のレート 1ゴールド＝%s魔貨（%s）　手数料%d%%\n[color=#b9aacd]ゴールドは人間のお金。街の店の売り上げで入ります。レートは月ごとに上がり下がりします。両替のたびに手数料がかかるので、行ったり来たりすると減ります。[/color]" % [Core.js_str(s.gold), Core.js_str(rate), _market_mark(rate), int(Core.GOLD.fee * 100)], 15)
+		_text(box, "[color=#f3dca0][b]ゴールドの両替[/b][/color]　手元 %sゴールド　今月のレート 1ゴールド＝%s魔貨（%s）　手数料%d%%\n[color=#b9aacd]ゴールドは人間のお金。街の店の売り上げで入ります。レートは月ごとに上がり下がりします。魔貨にかえるときに手数料がかかります（ゴールドを買うことはできません）。[/color]" % [Core.js_str(s.gold), Core.js_str(rate), _market_mark(rate), int(Core.GOLD.fee * 100)], 15)
 		var gr := _row(box)
 		var locked_g: bool = Core.truthy(s.outcome)
-		_btn(gr, "10ゴールドを魔貨に（%s魔貨）" % Core.js_str(Core.goldToMaka(s.seed, s.turn, 10)), func(): _gold_op(true, 10), 260).disabled = locked_g or s.gold < 10
-		_btn(gr, "全部を魔貨に（%s魔貨）" % Core.js_str(Core.goldToMaka(s.seed, s.turn, int(s.gold))), func(): _gold_op(true, int(G.state.gold)), 240).disabled = locked_g or s.gold < 1
-		_btn(gr, "50魔貨でゴールドを買う（%sゴールド）" % Core.js_str(Core.makaToGold(s.seed, s.turn, 50)), func(): _gold_op(false, 50), 300).disabled = locked_g or s.maka < 50
+		_btn(gr, "10ゴールドを魔貨に（%s魔貨）" % Core.js_str(Core.goldToMaka(s.seed, s.turn, 10)), func(): _gold_op(10), 260).disabled = locked_g or s.gold < 10
+		_btn(gr, "全部を魔貨に（%s魔貨）" % Core.js_str(Core.goldToMaka(s.seed, s.turn, int(s.gold))), func(): _gold_op(int(G.state.gold)), 240).disabled = locked_g or Core.goldToMaka(s.seed, s.turn, int(s.gold)) < 1
 		if G.deptOpen("finance") and Core.deptHead(s, "finance") != null:
 			_text(box, "[color=#b9aacd]経理部の見通し：来月のレートは 1ゴールド＝%s魔貨。[/color]" % Core.js_str(nxt), 13)
 	if s.settlement != null:

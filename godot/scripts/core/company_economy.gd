@@ -18,8 +18,8 @@ const DROP_POLICIES := {"sell": {"name": "売る", "hint": "そのまま現金�
 const TOWN_SHOP := {"cost": 40, "sell": 0.5, "cap": 200, "markup": 1.2, "loud": 80, "heat": 0.1, "heatMax": 5.0}
 
 # ゴールド（人間のお金。改善指示6・7）：街の店の売り上げはゴールドで入る。魂の両替所で魔貨とかえる。
-#   レート（1ゴールド＝何魔貨）は月ごとに波で動く（goldRate、0.8〜1.2くらい）。両替は どちら向きも手数料 fee。
-#   同じ月に 魔貨→ゴールド→魔貨 と回すと かならず減る（三角裁定で増えない）。魂はゴールドにはかえられない。
+#   レート（1ゴールド＝何魔貨）は月ごとに波で動く（goldRate、0.8〜1.2くらい）。両替は手数料 fee。
+#   ゴールドから魔貨への一方通行（魔貨や魂でゴールドは買えない）なので、両替をくり返して増やすことはできない。
 #   帳簿では、ゴールドは いつものねだん（1ゴールド＝1魔貨）で持ち物にかぞえ、両替でのとく・損は「為替差損益（ゴールドの両替）」
 const GOLD := {"fee": 0.05, "wave": 0.2, "noise": 0.1}
 
@@ -31,10 +31,6 @@ static func goldRate(seed, month) -> float:
 # ゴールド amount を魔貨にすると いくらになるか（手数料をひいて切りすて）
 static func goldToMaka(seed, month, amount: int) -> int:
 	return int(floor(amount * goldRate(seed, month) * (1.0 - GOLD.fee)))
-
-# 魔貨 amount でゴールドが何枚買えるか（手数料をひいて切りすて）
-static func makaToGold(seed, month, amount: int) -> int:
-	return int(floor(amount / goldRate(seed, month) * (1.0 - GOLD.fee)))
 
 static func emptyTownShop() -> Dictionary:
 	return {"built": false, "stock": 0, "lastSold": 0}
