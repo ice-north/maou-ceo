@@ -997,30 +997,51 @@ static func _original_build_at(point) -> void:
 			addLog("%s（%s）を建設。中を整えて、魔物と宝を置き「公開する」を押すと営業を始められます。" % [dungeon.name, Core.dungeonKinds[dungeon.kind].name])
 	state.build.armed = false
 
-# 最初のダンジョン建設時、地図で1か所だけ光らせる推奨地（最初の街の周辺で「ちょうどよい」かつ人口が最も高い点）
-static func recommendedBuildPoint():
+# 4.1 最初の建設で比較する立地3候補（街に近い・ちょうどよい・遠い）と近い街の客層
+static func recommendedBuildSites() -> Array:
 	if state == null or not (state.get("map") is Dictionary) or state.map.cities.is_empty():
-		return null
-	var best = null
-	var best_score := -1e9
-	for c in state.map.cities:
-		if not inOpenLand(c):
-			continue
-		for r in range(180, 340, 20):
-			for a in 16:
-				var p := {"x": float(c.x) + cos(a * TAU / 16.0) * r, "y": float(c.y) + sin(a * TAU / 16.0) * r}
-				if not isLand(p) or not inOpenLand(p):
-					continue
-				var acc = cityAccess(p.x, p.y)
-				if acc == null or siteGrade(acc.d) != "good":
-					continue
-				var score := populationAt(p.x, p.y) - absf(acc.d - 240.0) * 0.2
-				if score > best_score:
-					best_score = score
-					best = Vector2(p.x, p.y)
+		return []
+	var specs := [
+		{"id": "near", "label": "街に近い", "desc": "客は多い。警戒も上がりやすい", "grade": "near", "r0": 70, "r1": 160},
+		{"id": "good", "label": "ちょうどよい", "desc": "客と警戒の釣り合いがよい", "grade": "good", "r0": 180, "r1": 340},
+		{"id": "far", "label": "遠い", "desc": "客は少ない。強い冒険者が来やすい", "grade": "far", "r0": 350, "r1": 520},
+	]
+	var out: Array = []
+	for sp in specs:
+		var best = null
+		var best_score := -1e9
+		var best_city = null
+		for c in state.map.cities:
+			if not inOpenLand(c):
+				continue
+			for r in range(int(sp.r0), int(sp.r1), 25):
+				for a in 16:
+					var p := {"x": float(c.x) + cos(a * TAU / 16.0) * r, "y": float(c.y) + sin(a * TAU / 16.0) * r}
+					if not isLand(p) or not inOpenLand(p):
+						continue
+					var acc = cityAccess(p.x, p.y)
+					if acc == null or siteGrade(acc.d) != sp.grade:
+						continue
+					var score := populationAt(p.x, p.y)
+					if score > best_score:
+						best_score = score
+						best = Vector2(p.x, p.y)
+						best_city = acc.city
+			if best != null:
+				break
 		if best != null:
-			break
-	return best
+			var ck := str(best_city.get("kind", "village")) if best_city is Dictionary else "village"
+			var cname := str(best_city.get("name", "街")) if best_city is Dictionary else "街"
+			var job_hint: String = str({"castle": "戦士が多い", "port": "シーフが多い", "magic": "魔法使いが多い", "temple": "僧侶が多い", "village": "ノーマルが多い", "mine": "素材が安い"}.get(ck, "バランス型"))
+			out.append({"id": sp.id, "label": sp.label, "desc": sp.desc, "pos": best, "city": cname, "jobHint": job_hint})
+	return out
+
+static func recommendedBuildPoint():
+	for s in recommendedBuildSites():
+		if s.id == "good":
+			return s.pos
+	var all := recommendedBuildSites()
+	return all[0].pos if all.size() else null
 
 static func _build_at(p) -> void:
 	prepareCompany()
@@ -1271,19 +1292,19 @@ static func nextMove(d: Dictionary) -> Dictionary:
 	var early_share := float(f.sim.get("earlyFled", 0)) / float(vis)
 	var pinch_share := float(f.sim.counts.pinch) / float(vis)
 	if kind == "scary":
-		return {"title": "倒れすぎています。魔物を1つ減らしましょう", "why": "こわい店は口コミが広まらず、街の警戒も上がります。倒す割合は1割前後がちょうどいい。", "part": "lair"}
+		return {"title": "倒れすぎています。魔物を1つ減らすか、帰り道を広げましょう。", "why": "こわい店は口コミが下がり、街の警戒も上がります。倒す割合は8〜18%が目安です。", "part": "lair"}
 	if early_share >= 0.2:
-		return {"title": "入口で逃げています。強い魔物を奥へ移しましょう", "why": "入口付近がきついと奥まで進まず、魂も口コミも落ちます。奥へ引き込んで帰りに仕留めよう。", "part": "lair"}
+		return {"title": "入口で逃げています。強い魔物を奥へ移しましょう。", "why": "入口付近がきついと奥まで進まず、魂も口コミも落ちます。", "part": "lair"}
 	if int(f.sim.treasureTaken) == 0 and f.mood.score < 75:
-		return {"title": "宝まで届いていません。道に楽しさを足しましょう", "why": "変化のない道が長いと途中で帰ります。%s で奥へ引き込もう。" % ("部屋・かざり・たいまつ" if Core.partUnlocked(state, "decor") else "広い部屋・宝箱"), "part": "decor" if Core.partUnlocked(state, "decor") else "treasure"}
+		return {"title": "宝まで届いていません。道の途中に宝箱か部屋を足しましょう。", "why": "途中に目印がないと、宝に届く前に引き返します。", "part": "treasure"}
 	if f.mood.cause == "stressed" and f.mood.score < 70:
-		return {"title": "せまい・くらい道で疲れています。道を2マス幅に広げよう" if not Core.partUnlocked(state, "torch") else "せまい・くらい道で疲れています。道を広げるか、たいまつを置こう", "why": "ストレスで帰る人がへると、奥まで来てくれます。", "part": "torch"}
+		return {"title": "せまい・くらい道で疲れています。道を2マス幅に広げましょう。" if not Core.partUnlocked(state, "torch") else "せまい・くらい道で疲れています。道を広げるか、たいまつを置きましょう。", "why": "ストレスで帰る人が減ると、奥まで進んでくれます。", "part": "torch"}
 	if f.mood.cause == "bored" and f.mood.score < 70:
-		return {"title": "宝まで届いていません。道に楽しさを足しましょう", "why": "変化のない道が長いと、ものたりなくて帰ります。%s で引き込もう。" % ("部屋・かざり・小さな宝" if Core.partUnlocked(state, "decor") else "部屋・宝箱"), "part": "decor" if Core.partUnlocked(state, "decor") else "treasure"}
+		return {"title": "変化のない道が長いです。部屋か、かざりを足しましょう。" if Core.partUnlocked(state, "decor") else "変化のない道が長いです。道の途中に宝箱か部屋を足しましょう。", "why": "変化のない道が長いと、途中で帰って口コミが下がります。", "part": "decor" if Core.partUnlocked(state, "decor") else "treasure"}
 	if float(f.rate) > 0 and Core.partUnlocked(state, "converter") and not d.rooms.has("converter"):
-		return {"title": "魂変換器を置こう（倒れる場所の近くに）", "why": "ないと、倒れた冒険者を入口から外まで運ぶので、魂の質が落ち、運ぶところを見られて口コミも下がります。", "part": "converter"}
+		return {"title": "倒れる場所の近くに魂変換器を置きましょう。", "why": "運ぶ距離が短いほど魂の質が落ちず、口コミも下がりません。", "part": "converter"}
 	if kind == "dull" or (pinch_share < 0.08 and float(f.rate) < 0.08):
-		return {"title": "帰り道が安全すぎます。帰り道に仕掛けを置きましょう" if Core.partUnlocked(state, "trap") else "だれも倒れません。奥に魔物を足しましょう", "why": "帰りにピンチになると落とし物を落とし、1割前後倒れると「危ないけど手ごたえがある店」として口コミが広がります。", "part": "trap" if Core.partUnlocked(state, "trap") else "lair"}
+		return {"title": "帰り道が安全すぎます。帰り道にワナか魔物を置きましょう。" if Core.partUnlocked(state, "trap") else "帰り道が安全すぎます。奥の帰り道に魔物を足しましょう。", "why": "帰りにピンチになると落とし物を落とし、8〜18%倒れると口コミも伸びます。", "part": "trap" if Core.partUnlocked(state, "trap") else "lair"}
 	var r := Core.roomRating(d)
 	var gap = null
 	for part in r.parts:

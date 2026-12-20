@@ -772,7 +772,7 @@ const REVIEW_START := 3.0
 const REVIEW_SCORE := {"satisfied": 5.0, "pinch": 4.2, "bored": 2.6, "stressed": 1.0}
 const REVIEW_SCARY := 1.0
 const REVIEW_TREASURE := 0.5
-const REVIEW_KILL_LINE := 0.35
+const REVIEW_KILL_LINE := 0.22
 
 static func reviewAverage(list: Array) -> float:
 	if list.is_empty():

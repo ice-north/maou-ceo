@@ -44,15 +44,15 @@ const RACE_KEYS := {"大スライム": "slime", "ゴブリン": "goblin", "鬼�
 const ISO_TW := 48.0
 const ISO_TH := 24.0
 const ISO_WALL := 0.65
-const ISO_MIN_TILE := 36.0
-const ISO_NEAR_TILE := 64.0
+const ISO_MIN_TILE := 54.0
+const ISO_NEAR_TILE := 84.0
 const WALL_FACE_ISO := {"cave": {"top": Color("#6e5638"), "rim": Color(222 / 255.0, 190 / 255.0, 140 / 255.0, 0.55), "line": Color(20 / 255.0, 12 / 255.0, 6 / 255.0, 0.7)},
 	"ruin": {"top": Color("#6a6256"), "rim": Color(214 / 255.0, 206 / 255.0, 186 / 255.0, 0.5), "line": Color(18 / 255.0, 14 / 255.0, 10 / 255.0, 0.7)},
 	"tower": {"top": Color("#5a5268"), "rim": Color(200 / 255.0, 190 / 255.0, 224 / 255.0, 0.5), "line": Color(12 / 255.0, 8 / 255.0, 6 / 255.0, 0.7)}}
-static var last_mode := "flat"  # 前に見た向き（ゲームを終えるまで覚える）
+static var last_mode := "iso"  # 前に見た向き（初期は斜めで冒険者を大きく追う）
 var mode := ""  # "flat"＝真上・"iso"＝斜め。空なら last_mode
 var cam := {"x": 0.0, "y": 0.0, "zoom": 1.0}
-var follow := false
+var follow := true
 var walls: Array = []
 var wall_set := {}
 var view_btn: Button
@@ -70,9 +70,20 @@ func _ready() -> void:
 	var p := UI.panel(self, Rect2(40, 16, 1200, 688))
 	UI.label(p, title, Vector2(18, 12), 20, UI.GOLD)
 	UI.button(p, "とじる", Rect2(1090, 10, 96, 36), func(): closed.emit(), 16)
-	var tools := [["はじめから", func(): time = 0.0], ["一時停止", func(): paused = not paused], ["×1", func(): speed = 1.0], ["×2", func(): speed = 2.0], ["×4", func(): speed = 4.0]]
+	var tools := [
+		["一時停止", func(): paused = not paused, 92],
+		["遅い", func(): speed = 0.6; paused = false, 68],
+		["普通", func(): speed = 1.0; paused = false, 68],
+		["速い", func(): speed = 2.0; paused = false, 68],
+		["結果まで進める", func(): time = plan.duration; paused = false, 146],
+		["はじめから", func(): time = 0.0; paused = false; shown_log = -1, 96],
+	]
+	var tx := 490.0
 	for i in tools.size():
-		UI.button(p, tools[i][0], Rect2(560 + i * 104, 10, 98, 36), tools[i][1], 15)
+		var tb := UI.button(p, tools[i][0], Rect2(tx, 10, tools[i][2], 36), tools[i][1], 14)
+		if tools[i][0] == "結果まで進める":
+			UI.primary(tb)
+		tx += tools[i][2] + 6
 	board = Control.new()
 	board.position = Vector2(16, 56)
 	board.size = Vector2(1168, 520)
@@ -165,8 +176,15 @@ func _process(delta: float) -> void:
 			if e.get("kind") == k:
 				n += int(e.get("count", 1)) if e.get("count", 0) else 1
 		return n
-	status.text = "%.0f / %.0f 秒　倒れた冒険者 %d/%d　帰った %d/%d　宝の持ち帰り %d/%d　やられた魔物 %d/%d" % [time, plan.duration, count.call("defeated"), c.defeated, count.call("escaped"), c.escaped, count.call("loot"), c.looters, count.call("monster"), c.monstersFallen]
-	if done.size() != shown_log:
+	status.text = "%.0f / %.0f 秒　来た %d人　帰った %d/%d　倒れた %d/%d　宝 %d/%d" % [time, plan.duration, c.defeated + c.escaped, count.call("escaped"), c.escaped, count.call("defeated"), c.defeated, count.call("loot"), c.looters]
+	if time >= plan.duration and plan.duration > 0:
+		var rep: Dictionary = input.get("report", {})
+		var vis: int = int(rep.get("visitors", c.defeated + c.escaped))
+		var esc: int = int(rep.get("escaped", c.escaped))
+		var def: int = int(rep.get("souls", c.defeated))
+		var drops: int = int(rep.get("drops", 0))
+		log_label.text = "【結果】来た人：%d人 ／ 帰った人：%d人 ／ 倒れた人：%d人\n魂：%d個 ／ 落とし物：%d魔貨 ／ 宝の持ち帰り：%d個\n次の手を決めるため、「とじる」で戻れます。" % [vis, esc, def, def, drops, c.looters]
+	elif done.size() != shown_log:
 		shown_log = done.size()
 		var lines: Array = []
 		for k in range(done.size() - 1, maxi(-1, done.size() - 4), -1):
@@ -497,7 +515,7 @@ func _fit_iso(whole := false) -> void:
 	var H := board.size.y
 	var b := _iso_bounds()
 	var fit := minf((W - 20) / b.size.x, (H - 20) / b.size.y)
-	var near := not whole and fit * ISO_TW < ISO_MIN_TILE
+	var near := not whole
 	cam = {"zoom": clampf(ISO_NEAR_TILE / ISO_TW if near else fit, 0.2, 2.4), "x": 0.0, "y": 0.0}
 	follow = near
 	if not near:

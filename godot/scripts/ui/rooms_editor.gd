@@ -411,7 +411,13 @@ func _refresh() -> void:
 	var m: Dictionary = Sim.mood(f.sim.counts)
 	var rating := Core.roomRating(dn)
 	var danger := Core.roomDanger(dn)
-	forecast.summary = {"score": m.score, "stars": rating.score, "defeated": f.sim.counts.defeated, "stressed": f.sim.counts.stressed}
+	var vis: int = maxi(1, int(f.sim.visitors))
+	var kill_pct := int(Sim.js_round(float(f.sim.counts.defeated) * 100.0 / vis))
+	var guard_pr: float = Core.deptEffect(G.state, "pr").guard
+	var m_rev := Core.monthReviews(f.sim.counts, int(f.sim.treasureTaken), guard_pr, str(dn.id), int(G.state.turn), int(f.sim.get("earlyFled", 0)))
+	var after_star := Core.reviewPreview(dn, m_rev)
+	var est_vis := int(Sim.js_round(G.dungeonDemand(dn.x, dn.y, dn.terrain, Core.chestLure(dn), float(dn.rating), G.cityAccess(dn.x, dn.y)) * float(rating.visitorFactor) * float(danger.visitorFactor) * Core.awarenessFactor(dn)))
+	forecast.summary = {"score": m.score, "stars": rating.score, "defeated": f.sim.counts.defeated, "stressed": f.sim.counts.stressed, "star": after_star, "kill_pct": kill_pct}
 	var text := ""
 	# 最初の15分：ミルカの案内は1画面に1文だけ
 	var onboarding: bool = not dn.opened and int(dn.operatingMonths) == 0 and G.state.dungeons.size() == 1
@@ -420,52 +426,42 @@ func _refresh() -> void:
 			text += "[color=#ffe37a][b]ミルカ：宝を奥に置いてみよう[/b][/color]\n\n"
 		elif not tried:
 			text += "[color=#7fd38a][b]ミルカ：いいですね！「ためしに営業」を押してみよう[/b][/color]\n\n"
-	# いちばん効く次の一手（段階4）：1つだけ大きく出す
+	# 1. 次の一手（大きく1つだけ）
 	var move := G.nextMove(dn)
-	text += "[color=#ffd98a][font_size=18][b]次の一手：%s[/b][/font_size][/color]\n[color=#c8b8a0]%s[/color]\n\n" % [UI.esc(move.title), UI.esc(move.why)]
-	# 設営の因果（奥まで行くか・帰りにピンチか・倒れる割合・口コミの予想）
-	var vis: int = maxi(1, int(f.sim.visitors))
-	var early_pct := int(Sim.js_round(float(f.sim.get("earlyFled", 0)) * 100.0 / vis))
-	var pinch_pct := int(Sim.js_round(float(f.sim.counts.pinch) * 100.0 / vis))
-	var kill_pct := int(Sim.js_round(float(f.sim.counts.defeated) * 100.0 / vis))
-	var guard_pr: float = Core.deptEffect(G.state, "pr").guard
-	var m_rev := Core.monthReviews(f.sim.counts, int(f.sim.treasureTaken), guard_pr, str(dn.id), int(G.state.turn), int(f.sim.get("earlyFled", 0)))
-	var after_star := Core.reviewPreview(dn, m_rev)
-	var deep_str := "入口で逃げる人が多い（%d%%）" % early_pct if early_pct >= 25 else "奥まで進んでいます"
-	var pinch_str := "帰りにピンチ %d%%（落とし物が出やすい）" % pinch_pct if pinch_pct >= 10 else "帰り道が安全すぎます（ピンチ %d%%）" % pinch_pct
-	text += "[color=#f3dca0][b]今の配置の予想（%d人・Lv%s）[/b][/color]\n" % [f.sim.adventurers.size(), Core.js_str(f.level)]
-	text += "・奥まで行くか：%s\n・帰りのピンチ：%s\n・倒れる割合：[b]%d%%[/b]（%s）\n・口コミの予想：%s[b]%.1f[/b]\n" % [deep_str, pinch_str, kill_pct, m.label, UI.star_bb(), after_star]
+	text += "[color=#ffd98a][font_size=19][b]次の一手[/b][/font_size][/color]\n[font_size=15][b]%s[/b][/font_size]\n\n" % UI.esc(move.title)
+	# 2. 予想（倒す割合・口コミ★・来る人 の3つだけ。1項目1行）
+	text += "[color=#f3dca0][b]予想[/b][/color]\n"
+	text += "・倒す割合：[b]%d%%[/b]（%s）\n" % [kill_pct, m.label]
+	text += "・口コミ：%s[b]%.1f[/b]\n" % [UI.star_bb(), after_star]
+	text += "・来る人：約[b]%d人[/b]／月（Lv%s）\n" % [maxi(1, est_vis), Core.js_str(f.level)]
 	if f.warning != "":
 		text += "[color=#f3c070]%s[/color]\n" % UI.esc(f.warning)
-	if before != null:
-		text += "\n[color=#f3dca0][b]さっきの形とくらべると[/b][/color]\n"
-		text += _cmp("満足度", m.score - before.score, true) + _cmp("形の評価", rating.score - before.stars, true) + _cmp("倒れる人", f.sim.counts.defeated - before.defeated, false) + _cmp("ストレスで帰る人", f.sim.counts.stressed - before.stressed, false)
-	text += "\n[color=#f3dca0][b]形の評価[/b][/color]　%s（%s点・来る人×%.2f）　むずかしさ [b]%s[/b]（%s点）\n" % [UI.stars_bb(int(rating.stars), 18), Core.js_str(rating.score), float(rating.visitorFactor), danger.label, Core.js_str(danger.score)]
-	text += "[url=points][color=#b9aacd]%s[/color][/url]\n" % ("▲ 点数のうちわけをとじる" if show_points else "▼ 点数のうちわけを見る（形の評価・むずかしさの棒）")
+	# 3.2 ためしに営業が終わったら、結果を3行で出す
+	if tried and not issues_stale:
+		var escaped_n := int(f.sim.visitors) - int(f.sim.counts.defeated)
+		var est_drops := int(Sim.js_round(Core.escapeDrops(f.sim.counts, f.level)))
+		text += "\n[color=#7fd38a][b]ためしに営業の結果[/b][/color]\n"
+		text += "来た %d人 ／ 帰った %d人 ／ 倒れた %d人\n" % [int(f.sim.visitors), escaped_n, int(f.sim.counts.defeated)]
+		text += "魂 %d個 ／ 落とし物 約%d魔貨 ／ 口コミ %s%.1f\n" % [int(f.sim.counts.defeated), est_drops, UI.star_bb(), after_star]
+	# 5.3 改善の記録（直したら、予想がどう変わったか）
+	if before != null and before.has("star"):
+		text += "\n[color=#7fd38a][b]直した結果[/b][/color]\n口コミ %s%.1f → [b]%.1f[/b] ／ 倒す割合 %d%% → [b]%d%%[/b]\n" % [UI.star_bb(), float(before.star), after_star, int(before.kill_pct), kill_pct]
+	# 4. 詳しく見る（開いたときだけ、形の評価・住みごこち・客の好みを出す）
+	text += "\n[url=points][color=#b9aacd][b]%s[/b][/color][/url]\n" % ("▲ 詳しい情報・住みごこちをとじる" if show_points else "▼ 詳しく見る（形の評価・住みごこち・客の好み）")
+	text += _trap_rate_text(dn)
 	if show_points:
+		text += "\n[color=#f3dca0][b]形の評価[/b][/color]　%s（%s点・来る人×%.2f）　むずかしさ [b]%s[/b]（%s点）\n" % [UI.stars_bb(int(rating.stars), 18), Core.js_str(rating.score), float(rating.visitorFactor), danger.label, Core.js_str(danger.score)]
 		for part in rating.parts:
 			text += _meter(part.label, part.points, part.max)
-	var tips: Array = rating.tips.filter(func(t): return not _locked_words(t))
-	if show_points:
+		var tips: Array = rating.tips.filter(func(t): return not _locked_words(t))
 		text += ("[color=#c8b8a0]%s。[/color]\n" % UI.esc("。".join(tips.slice(0, 2)))) if tips.size() else "[color=#7fd38a]すばらしい形！[/color]\n"
-	# むずかしさ：やさしい＝人がたくさん来て満足しやすい。むずかしい＝強い冒険者が来て、いい魂がとれやすい
-	if show_points:
 		text += "\n[color=#f3dca0][b]むずかしさ[/b][/color]　[b]%s[/b]（%s点）\n" % [danger.label, Core.js_str(danger.score)]
 		for part in danger.parts:
 			text += _meter(part.label, part.points, part.max)
-	var next_step = null
-	for v in Core.DANGER_STEPS:
-		if v > danger.score:
-			next_step = v
-			break
-	var effect := "強い冒険者がLv+%sで来て、銀・金・虹の魂がとれやすい。こわがって来る人は×%.2f。" % [Core.js_str(danger.levelBonus), float(danger.visitorFactor)] if Core.truthy(danger.levelBonus) else ("%s点でむずかしくなり、強い冒険者（Lv+1）が来るようになる。" % Core.js_str(next_step - danger.score) if next_step != null else "")
-	if show_points:
-		text += "[color=#c8b8a0]%sやさしくするとお客さんが満足しやすく、むずかしくすると強い冒険者からいい魂を狙える。[/color]\n" % effect
-	text += _trap_rate_text(dn)
-	if ready:
-		text += _types_text(f.sim)
-	text += _comfort_text(dn, stats)
-	text += _lead_text(dn, stats)
+		if ready:
+			text += _types_text(f.sim)
+		text += _comfort_text(dn, stats)
+		text += _lead_text(dn, stats)
 	base_text = text
 	info.text = _issues_text() + base_text
 

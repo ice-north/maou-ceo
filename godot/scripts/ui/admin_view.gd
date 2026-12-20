@@ -141,16 +141,22 @@ func _candidates(box: VBoxContainer) -> void:
 	var desk := hbox(box, 16)
 	var r := vbox(desk, LIST_W, 8)
 	heading(r, "今月の応募者", 16)
+	var kind_notes := {
+		"ace": "強み：能力が高い／弱み：好きな仕事は別・月給高め",
+		"licensed": "強み：資格持ちで即戦力／弱み：採用費・月給が高め",
+		"plain": "強み：安く雇えて育てやすい／弱み：最初は控えめ",
+	}
 	for i in pool.size():
 		var c: Dictionary = pool[i]
 		var taken := Core.hireTaken(s, i)
-		var lines := "%s（%s Lv%s）\n%s%s\n採用%s魔貨・月給%s魔貨\n好き：%s%s" % [c.name, c.race, Core.js_str(c.level), CANDIDATE_TAGS[c.kind], "・入社ずみ" if taken else "", Core.js_str(c.cost), Core.js_str(c.wage), Core.likeName(c.likes), "　資格あり" if c.license != null else ""]
-		var b := choice(r, lines, hire_pick == i, func(): hire_pick = i; rebuild(), LIST_W, 100, 14)
+		var note: String = kind_notes.get(c.kind, CANDIDATE_TAGS[c.kind])
+		var lines := "%s（%s Lv%s）%s\n%s\n採用%s魔貨・月給%s魔貨　好き：%s" % [c.name, c.race, Core.js_str(c.level), "・入社ずみ" if taken else "", note, Core.js_str(c.cost), Core.js_str(c.wage), Core.likeName(c.likes)]
+		var b := choice(r, lines, hire_pick == i, func(): hire_pick = i; rebuild(), LIST_W, 106, 13)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.disabled = taken
 	var hb := UI.primary(btn(r, "えらんだ人を採用して待機", func(): act(G.coreOp("hire", [hire_pick])), LIST_W, 50, 16))
 	hb.disabled = locked() or hire_pick < 0
-	hint(r, "応募者は今月だけ。好きな仕事につくと、働きがLv+1。", LIST_W)
+	hint(r, "配置の目安：ボス＝店を強化（けがに注意）／経理＝魂の売値↑／宣伝＝認知↑・口コミ守り／製作＝宝とワナ強化", LIST_W)
 	if hire_pick >= 0:
 		Resume.build(desk, pool[hire_pick], true, RESUME_W, true, RESUME_H)
 
