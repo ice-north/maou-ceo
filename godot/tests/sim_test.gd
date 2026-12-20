@@ -949,6 +949,18 @@ func dull_checks() -> void:
 		# 魔物は弱く、ボスは強く（倒れるのは ほとんどボスの前＝入口から18歩）
 		var deep: Dictionary = Sim.run({"rooms": g5, "cols": 20, "rows": 20, "comfort": Core.roomComfort({"kind": "tower", "size": 1, "rooms": g5, "entranceWide": true}), "visitors": 120, "level": 2, "monsterPower": 3, "bossPower": 90, "chest": ch5, "items": Core.chestItemsFor(ch5), "forge": {}, "seed": "carry", "dark": false, "mix": null})
 		check(int(deep.carry.upgraded) > 0 and int(deep.carry.upgraded) + int(deep.carry.decayed) <= int(deep.carry.carried), "奥で倒れた魂が1段よくなる（%d/%d人）" % [int(deep.carry.upgraded), int(deep.carry.carried)])
+	# 勘定科目の札（試作）：札がなければ結果は同じ。従業員の札を魔物の近くに置くと、倒れる人がふえる
+	var cg: Array = g3.duplicate()
+	var cbase: Dictionary = run3.call(cg)
+	var lair_i: int = cg.find("lair")
+	var cin := {"rooms": cg, "cols": 20, "rows": 20, "comfort": Core.roomComfort({"kind": "tower", "size": 1, "rooms": cg, "entranceWide": true}), "visitors": 120, "level": 2, "monsterPower": 60, "bossPower": 30, "chest": {"coins": 40}, "items": Core.chestItemsFor({"coins": 40}), "forge": {}, "seed": "carry", "dark": false, "mix": null}
+	cin.cards = {}
+	check(Sim.run(cin).counts == cbase.counts, "札がなければ、歩いた結果は いつもと同じ")
+	cin.cards = {str(lair_i): "staff"}
+	var cstaff: Dictionary = Sim.run(cin)
+	check(cstaff.counts != cbase.counts, "従業員の札を巣に置くと、戦いの結果が変わる（倒れた %d → %d）" % [int(cbase.counts.defeated), int(cstaff.counts.defeated)])
+	cin.cards = {str(cg.find("entrance")): "debt"}
+	check(Sim.run(cin).counts == cbase.counts, "負債の札は歩き方には効かない")
 	# 性格とパーティ（改善指示4）：性格は種と人で決まり、臆病な人ほど早く逃げる
 	check(Sim.Walker.pick_trait(5, 3) == Sim.Walker.pick_trait(5, 3), "性格は種と人で決まる")
 	var tcount := {}
