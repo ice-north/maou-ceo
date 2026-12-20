@@ -504,6 +504,9 @@ func handle_souls() -> void:
 			G.coreOp("absorbSouls", [lot.id, keep])
 		if lot.count > 0 and G.marketReady():
 			G.tradeSoul(lot.id, int(lot.count))
+	# ゴールド（街の店の売り上げ）：毎月 全部を魔貨にかえる（レートを待つと、手元の魔貨が足りない月が出て損をした）
+	if s.gold > 0:
+		G.exchangeGold(int(s.gold))
 
 # 月のはじめの準備
 func month_start(m: int) -> void:

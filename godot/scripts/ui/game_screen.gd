@@ -957,10 +957,10 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 		var srow := _row(box)
 		if not shop.built:
 			_btn(srow, "人間の街に店を開く（%s魔貨）" % Core.js_str(Core.TOWN_SHOP.cost), func(): _shop_op("openTownShop", []), 280).disabled = locked or G.state.maka < Core.TOWN_SHOP.cost
-			_text(box, "[color=#b9aacd]街の店：落とし物（回収品）を棚にならべ、毎月すこしずつ ふつうの%s倍で売る店。売れすぎると目立って、ダンジョンの警戒が上がる。[/color]" % Core.js_str(Core.TOWN_SHOP.markup), 13)
+			_text(box, "[color=#b9aacd]街の店：落とし物（回収品）を棚にならべ、毎月すこしずつ ふつうの%s倍で人間に売る店。売り上げはゴールド（人間のお金）で入り、魂の両替所で魔貨にかえる。売れすぎると目立って、ダンジョンの警戒が上がる。[/color]" % Core.js_str(Core.TOWN_SHOP.markup), 13)
 		else:
 			_btn(srow, "売れ残りをこの店の宝箱へ", func(): _shop_op("shopToChest", [d.id]), 250).disabled = locked or shop.stock < int(Core.chestItems.coins.cost)
-			_text(box, "[color=#b9aacd]街の店：棚に%s魔貨ぶん。先月は%s魔貨ぶん売れた（1か月に%s魔貨ぶんをこえて売れると目立つ）。[/color]" % [Core.js_str(shop.stock), Core.js_str(shop.lastSold), Core.js_str(Core.TOWN_SHOP.loud)], 13)
+			_text(box, "[color=#b9aacd]街の店：棚に%s魔貨ぶん。先月は%s魔貨ぶん売れた（1か月に%s魔貨ぶんをこえて売れると目立つ）。手元のゴールド %s（魂の両替所で魔貨にかえる）。[/color]" % [Core.js_str(shop.stock), Core.js_str(shop.lastSold), Core.js_str(Core.TOWN_SHOP.loud), Core.js_str(G.state.gold)], 13)
 	var grow := _row(box)
 	_btn(grow, "修復 素材20", func(): G.repairDungeon(d); refresh(), 120).disabled = locked
 	_btn(grow, "店舗一覧で移転・拡張・解体", func(): open_view("admin", "facilities"), 250)
@@ -1214,6 +1214,11 @@ func _sns(box: VBoxContainer) -> void:
 		t.custom_minimum_size.x = 740
 	_named_list(box)
 
+func _gold_op(amount: int) -> void:
+	var r: Dictionary = G.exchangeGold(amount)
+	G.addLog(r.message)
+	refresh()
+
 func _shop_op(fn: String, args: Array) -> void:
 	var r: Dictionary = G.coreOp(fn, args)
 	G.addLog(r.message)
@@ -1282,6 +1287,17 @@ func _market(box: VBoxContainer) -> void:
 		_btn(r, "1個取り込む", func(): G.coreOp("absorbSouls", [lot.id, 1]); refresh(), 120).disabled = Core.truthy(s.outcome)
 	if not any:
 		_text(box, "魂はまだありません。")
+	# ゴールド（人間のお金）：街の店の売り上げ。月ごとのレートで魔貨とかえる（手数料つき）
+	if s.gold > 0 or s.townShop.built:
+		var rate: float = Core.goldRate(s.seed, s.turn)
+		var nxt: float = Core.goldRate(s.seed, s.turn + 1)
+		_text(box, "[color=#f3dca0][b]ゴールドの両替[/b][/color]　手元 %sゴールド　今月のレート 1ゴールド＝%s魔貨（%s）　手数料%d%%\n[color=#b9aacd]ゴールドは人間のお金。街の店の売り上げで入ります。レートは月ごとに上がり下がりします。魔貨にかえるときに手数料がかかります（ゴールドを買うことはできません）。[/color]" % [Core.js_str(s.gold), Core.js_str(rate), _market_mark(rate), int(Core.GOLD.fee * 100)], 15)
+		var gr := _row(box)
+		var locked_g: bool = Core.truthy(s.outcome)
+		_btn(gr, "10ゴールドを魔貨に（%s魔貨）" % Core.js_str(Core.goldToMaka(s.seed, s.turn, 10)), func(): _gold_op(10), 260).disabled = locked_g or s.gold < 10
+		_btn(gr, "全部を魔貨に（%s魔貨）" % Core.js_str(Core.goldToMaka(s.seed, s.turn, int(s.gold))), func(): _gold_op(int(G.state.gold)), 240).disabled = locked_g or Core.goldToMaka(s.seed, s.turn, int(s.gold)) < 1
+		if G.deptOpen("finance") and Core.deptHead(s, "finance") != null:
+			_text(box, "[color=#b9aacd]経理部の見通し：来月のレートは 1ゴールド＝%s魔貨。[/color]" % Core.js_str(nxt), 13)
 	if s.settlement != null:
 		_btn(box, "けっかにもどる", func(): G.state.marketOpen = false; G.state.reportOpen = true; refresh(false), 0, 44)
 

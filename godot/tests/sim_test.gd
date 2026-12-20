@@ -276,14 +276,27 @@ func named_checks() -> void:
 	var fc := {"dungeons": [{"opened": true, "integrity": 3, "last": {"upkeep": 12.0}}, {"opened": false, "integrity": 3, "last": {"upkeep": 10.0}}, {"opened": true, "integrity": 0, "last": {"upkeep": 99.0}}], "depts": Core.emptyDepts(), "people": [], "general": []}
 	check(Core.fixedCosts(fc) == 22.0, "来月の支払いのめやすは、公開前もふくめた店の維持費・給料（こわれた店はのぞく）（%s）" % Core.fixedCosts(fc))
 	# 街の店：開くのにお金・落とし物は棚へ・毎月すこしずつ高く売れる・売れすぎると目立つ・売れ残りは宝箱へ
-	var ts := {"maka": 50.0, "settlement": null, "outcome": "", "townShop": Core.emptyTownShop(), "dungeons": [{"id": "d1", "name": "t", "opened": true, "threat": 10.0, "dropPolicy": "shop", "chest": Core.emptyChest()}]}
+	var ts := {"maka": 50.0, "settlement": null, "outcome": "", "townShop": Core.emptyTownShop(), "gold": 0, "dungeons": [{"id": "d1", "name": "t", "opened": true, "threat": 10.0, "dropPolicy": "shop", "chest": Core.emptyChest()}]}
 	var du := Core.useDrops(ts.dungeons[0], 20.5, ts.townShop)
 	check(du.cash == 20.5 and ts.townShop.stock == 0, "街の店を開く前は、落とし物は現金のまま")
 	check(Core.openTownShop(ts).ok and ts.maka == 50.0 - Core.TOWN_SHOP.cost and ts.townShop.built and not Core.openTownShop(ts).ok, "街の店を開く（1回だけ）")
 	du = Core.useDrops(ts.dungeons[0], 20.5, ts.townShop)
 	check(du.cash == 0.5 and du.goods == 20 and ts.townShop.stock == 20 and Core.dropCash(ts.dungeons[0], 20.5) == 0.0, "落とし物は棚へ（はんぱは現金）")
 	var sm := Core.townShopMonth(ts)
-	check(ts.townShop.lastSold == 10 and ts.townShop.stock == 10 and sm.cash == Core.js_round(10 * Core.TOWN_SHOP.markup) and sm.gain == sm.cash - 10 and sm.heat == 0.0, "棚の半分が%s倍で売れる（%s魔貨）" % [Core.TOWN_SHOP.markup, sm.cash])
+	check(ts.townShop.lastSold == 10 and ts.townShop.stock == 10 and sm.gold == int(Core.js_round(10 * Core.TOWN_SHOP.markup)) and ts.gold == sm.gold and ts.maka == 10.0 and sm.gain == sm.gold - 10 and sm.heat == 0.0, "棚の半分が%s倍で売れて、ゴールドで入る（%sゴールド）" % [Core.TOWN_SHOP.markup, sm.gold])
+	# ゴールドの両替：レートは波で動く。魔貨にかえるときは手数料がひかれる（ゴールドは買えないので、くり返して増やせない）
+	var lo := 9.0
+	var hi := 0.0
+	var over := false
+	for seed in 20:
+		for m in range(1, 40):
+			var r: float = Core.goldRate(seed, m)
+			lo = minf(lo, r)
+			hi = maxf(hi, r)
+			if Core.goldToMaka(seed, m, 100) > int(floor(100 * r)) or (r < 1.05 and Core.goldToMaka(seed, m, 1) != 0):
+				over = true
+	check(lo >= 0.7 and hi <= 1.3 and hi - lo > 0.25, "ゴールドのレートは0.7〜1.3で上がり下がりする（%s〜%s）" % [lo, hi])
+	check(not over, "魔貨にかえると手数料がひかれ、切りすてられる（1ゴールドは0魔貨になることがある）")
 	ts.townShop.stock = 1000
 	sm = Core.townShopMonth(ts)
 	check(ts.townShop.lastSold == Core.TOWN_SHOP.cap and sm.heat > 0 and ts.dungeons[0].threat == 10.0 + sm.heat, "売れすぎると目立って警戒が上がる（+%s）" % sm.heat)
@@ -296,8 +309,9 @@ func named_checks() -> void:
 	check(int(ts.dungeons[0].chest.potion) <= 9999 and int(ts.dungeons[0].chest.coins) <= 9999 and ts.townShop.stock > 50000, "宝箱は9999個まで（入らない分は棚に残る）")
 	var full_d := {"dropPolicy": "chest", "chest": {"potion": 9999, "coins": 9999}}
 	check(Core.useDrops(full_d, 50.0).cash == 50.0 and full_d.chest.potion == 9999, "宝箱がいっぱいなら、落とし物は現金のまま")
-	var bs_shop := {"soulLots": [], "monsters": {}, "dungeons": [], "material": 0, "maka": 0, "debt": 0, "townShop": {"built": true, "stock": 7, "lastSold": 0}}
-	check(Core.balanceSheet(bs_shop, func(_k): return 0.0).chest == 7.0, "棚の回収品は、帳簿では商品")
+	var bs_shop := {"soulLots": [], "monsters": {}, "dungeons": [], "material": 0, "maka": 0, "debt": 0, "gold": 12, "townShop": {"built": true, "stock": 7, "lastSold": 0}}
+	var bs := Core.balanceSheet(bs_shop, func(_k): return 0.0)
+	check(bs.chest == 7.0 and bs.gold == 12.0 and bs.assets == 19.0, "棚の回収品は商品、ゴールドは1ゴールド＝1魔貨の外貨")
 	# お忍び：月に1回・お金がいる・兆しと来月の見通しがわかる。見つかると公開中の店の警戒が上がる
 	var co := {"seed": 5, "turn": 3, "maka": 20.0, "incognitoMonth": 0, "settlement": null, "outcome": "", "talksSeen": [], "depts": Core.emptyDepts(), "people": [], "dungeons": [{"id": "d1", "opened": true, "threat": 10.0}, {"id": "d2", "opened": false, "threat": 10.0}]}
 	check(not Core.trendKnown(co).sneak, "出かけていない月は、お忍びの見通しはない")
@@ -934,6 +948,18 @@ func dull_checks() -> void:
 		# 魔物は弱く、ボスは強く（倒れるのは ほとんどボスの前＝入口から18歩）
 		var deep: Dictionary = Sim.run({"rooms": g5, "cols": 20, "rows": 20, "comfort": Core.roomComfort({"kind": "tower", "size": 1, "rooms": g5, "entranceWide": true}), "visitors": 120, "level": 2, "monsterPower": 3, "bossPower": 90, "chest": ch5, "items": Core.chestItemsFor(ch5), "forge": {}, "seed": "carry", "dark": false, "mix": null})
 		check(int(deep.carry.upgraded) > 0 and int(deep.carry.upgraded) + int(deep.carry.decayed) <= int(deep.carry.carried), "奥で倒れた魂が1段よくなる（%d/%d人）" % [int(deep.carry.upgraded), int(deep.carry.carried)])
+	# 勘定科目の札（試作）：札がなければ結果は同じ。従業員の札を魔物の近くに置くと、倒れる人がふえる
+	var cg: Array = g3.duplicate()
+	var cbase: Dictionary = run3.call(cg)
+	var lair_i: int = cg.find("lair")
+	var cin := {"rooms": cg, "cols": 20, "rows": 20, "comfort": Core.roomComfort({"kind": "tower", "size": 1, "rooms": cg, "entranceWide": true}), "visitors": 120, "level": 2, "monsterPower": 60, "bossPower": 30, "chest": {"coins": 40}, "items": Core.chestItemsFor({"coins": 40}), "forge": {}, "seed": "carry", "dark": false, "mix": null}
+	cin.cards = {}
+	check(Sim.run(cin).counts == cbase.counts, "札がなければ、歩いた結果は いつもと同じ")
+	cin.cards = {str(lair_i): "staff"}
+	var cstaff: Dictionary = Sim.run(cin)
+	check(cstaff.counts != cbase.counts, "従業員の札を巣に置くと、戦いの結果が変わる（倒れた %d → %d）" % [int(cbase.counts.defeated), int(cstaff.counts.defeated)])
+	cin.cards = {str(cg.find("entrance")): "debt"}
+	check(Sim.run(cin).counts == cbase.counts, "負債の札は歩き方には効かない")
 	# 性格とパーティ（改善指示4）：性格は種と人で決まり、臆病な人ほど早く逃げる
 	check(Sim.Walker.pick_trait(5, 3) == Sim.Walker.pick_trait(5, 3), "性格は種と人で決まる")
 	var tcount := {}

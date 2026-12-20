@@ -1563,6 +1563,20 @@ static func _trade_soul(lot_id: String, count) -> bool:
 	addLog("魂を売って%s魔貨。あと払いを%s魔貨清算しました。" % [js_str(cash), js_str(payment)])
 	return true
 
+# ゴールドの両替（魂の両替所）：ゴールド amount 枚を魔貨に（ゴールドを買うことはできない。月をまたいだ売り買いで増やせないように）
+static func exchangeGold(amount: int) -> Dictionary:
+	return booked_call("goldFx", func(): return _exchange_gold(amount))
+
+static func _exchange_gold(amount: int) -> Dictionary:
+	if Core.truthy(state.outcome) or amount < 1 or state.gold < amount:
+		return {"ok": false, "message": "両替できません。"}
+	var got := Core.goldToMaka(state.seed, state.turn, amount)
+	if got < 1:
+		return {"ok": false, "message": "その枚数では1魔貨にもなりません。"}
+	state.gold -= amount
+	receiveCash(got)
+	return {"ok": true, "message": "%sゴールドを%s魔貨にかえた（手数料%d%%）。" % [js_str(amount), js_str(got), int(Core.GOLD.fee * 100)]}
+
 static func tradeSoul(lot_id: String, count) -> bool:
 	return booked_call("fx", func(): return _trade_soul(lot_id, count))
 
@@ -1705,11 +1719,11 @@ static func _finish_settlement() -> void:
 	if state.settlement == null or Core.truthy(state.outcome):
 		return
 	var after_payment := maxf(0, state.debt - state.maka)
-	var soul_cash := unsoldSoulCash()
+	var soul_cash := unsoldSoulCash() + Core.goldToMaka(state.seed, state.turn, int(state.gold))
 	if soul_cash > 0 and marketReady() and after_payment > 0 and (after_payment >= 40 or state.settlement.month == Core.scenario(state).months):
 		state.marketOpen = true
 		state.reportOpen = false
-		addLog("まだ売れる魂があるよ。先に売って、あと払いを減らそう。")
+		addLog("まだ売れる魂（またはゴールド）があるよ。先に魔貨にかえて、あと払いを減らそう。")
 		render()
 		return
 	var payment := minf(state.maka, state.debt)
@@ -1762,6 +1776,9 @@ static func shortfallSalePlan() -> Dictionary:
 static func _auto_settle() -> bool:
 	if state.settlement == null or Core.truthy(state.outcome) or not marketReady():
 		return false
+	# 先にゴールドを魔貨にかえる（足りない分だけでなく全部。手数料は同じ割合）
+	if maxf(0, state.debt - state.maka) > 0 and state.gold > 0:
+		_exchange_gold(int(state.gold))
 	var result := shortfallSalePlan()
 	for s in result.plan:
 		tradeSoul(s.id, s.count)
@@ -2414,8 +2431,6 @@ static func advanceMonth() -> void:
 	state.cumulativeProfit += subs.income - subs.amort
 	# 街の店：棚の回収品が売れる（改善指示7）
 	var shop := Core.townShopMonth(state)
-	if shop.cash:
-		receiveCash(shop.cash)
 	for line in shop.lines:
 		addLog(line)
 	state.cumulativeProfit += shop.gain
@@ -2539,11 +2554,8 @@ static func bookMonth(before: Dictionary, souls_before: float, craft_pay := 0.0,
 	var dividend: float = lines.dividend
 	if dividend:
 		b.cf.dividend = b.cf.get("dividend", 0) + dividend
-	var shop_cash: float = float(shop.get("cash", 0.0))
-	if shop_cash:
-		b.cf.shopSales = b.cf.get("shopSales", 0) + shop_cash
-	if cash - debt - drops - dividend - shop_cash:
-		b.cf.upkeep = b.cf.get("upkeep", 0) + cash - debt - drops - dividend - shop_cash
+	if cash - debt - drops - dividend:
+		b.cf.upkeep = b.cf.get("upkeep", 0) + cash - debt - drops - dividend
 	if debt:
 		b.cf.borrow = b.cf.get("borrow", 0) + debt
 

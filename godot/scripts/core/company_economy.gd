@@ -17,6 +17,21 @@ const DROP_POLICIES := {"sell": {"name": "売る", "hint": "そのまま現金�
 #   こえた1魔貨ごとに公開中の店の警戒 +heat（上限 heatMax）。売れ残りは「宝箱にもどす」で店の宝箱へ（回復薬と銀貨）。
 const TOWN_SHOP := {"cost": 40, "sell": 0.5, "cap": 200, "markup": 1.2, "loud": 80, "heat": 0.1, "heatMax": 5.0}
 
+# ゴールド（人間のお金。改善指示6・7）：街の店の売り上げはゴールドで入る。魂の両替所で魔貨とかえる。
+#   レート（1ゴールド＝何魔貨）は月ごとに波で動く（goldRate、0.8〜1.2くらい）。両替は手数料 fee。
+#   ゴールドから魔貨への一方通行（魔貨や魂でゴールドは買えない）なので、両替をくり返して増やすことはできない。
+#   帳簿では、ゴールドは いつものねだん（1ゴールド＝1魔貨）で持ち物にかぞえ、両替でのとく・損は「為替差損益（ゴールドの両替）」
+const GOLD := {"fee": 0.05, "wave": 0.2, "noise": 0.1}
+
+static func goldRate(seed, month) -> float:
+	var phase: float = hash01(seed, 0, 1700) * 6.283
+	var r: float = 1.0 + GOLD.wave * JsMath.js_sin(float(month) * 0.8 + phase) + (hash01(seed, month, 1701) - 0.5) * GOLD.noise
+	return js_round(r * 100) / 100.0
+
+# ゴールド amount を魔貨にすると いくらになるか（手数料をひいて切りすて）
+static func goldToMaka(seed, month, amount: int) -> int:
+	return int(floor(amount * goldRate(seed, month) * (1.0 - GOLD.fee)))
+
 static func emptyTownShop() -> Dictionary:
 	return {"built": false, "stock": 0, "lastSold": 0}
 
@@ -36,7 +51,7 @@ static func openTownShop(s: Dictionary) -> Dictionary:
 
 # 月の売り上げ（月の営業のあと）。答え：{"cash": 入った魔貨, "gain": もうけ分（売った額−棚のねうち）, "heat": 上がった警戒, "lines": ログ}
 static func townShopMonth(s: Dictionary) -> Dictionary:
-	var out := {"cash": 0.0, "gain": 0.0, "heat": 0.0, "lines": []}
+	var out := {"gold": 0, "gain": 0.0, "heat": 0.0, "lines": []}
 	var t: Dictionary = s.townShop
 	t.lastSold = 0
 	if not t.built or t.stock <= 0:
@@ -44,14 +59,16 @@ static func townShopMonth(s: Dictionary) -> Dictionary:
 	var n := mini(int(t.stock), maxi(1, mini(int(TOWN_SHOP.cap), int(ceil(t.stock * TOWN_SHOP.sell)))))
 	t.stock -= n
 	t.lastSold = n
-	out.cash = js_round(n * TOWN_SHOP.markup)
-	out.gain = out.cash - n
+	# 人間の客はゴールドではらう（帳簿は1ゴールド＝1魔貨でかぞえる）
+	out.gold = int(js_round(n * TOWN_SHOP.markup))
+	s.gold = int(s.gold) + out.gold
+	out.gain = float(out.gold - n)
 	if n > TOWN_SHOP.loud:
 		out.heat = minf(TOWN_SHOP.heatMax, js_round((n - TOWN_SHOP.loud) * TOWN_SHOP.heat))
 		for d in s.dungeons:
 			if truthy(d.get("opened")):
 				d.threat = clampf(float(d.threat) + out.heat, 0, 100)
-	out.lines.append("街の店で回収品が%s魔貨で売れた（棚のこり %s魔貨ぶん）。%s" % [js_str(out.cash), js_str(t.stock), "繁盛しすぎて目立ち、公開中の店の警戒が%s上がった。" % js_str(out.heat) if out.heat else ""])
+	out.lines.append("街の店で回収品が%sゴールドで売れた（棚のこり %s魔貨ぶん）。%s" % [js_str(out.gold), js_str(t.stock), "繁盛しすぎて目立ち、公開中の店の警戒が%s上がった。" % js_str(out.heat) if out.heat else ""])
 	return out
 
 # 売れ残りを店の宝箱へ（回復薬と銀貨にする。はんぱは棚に残る）
