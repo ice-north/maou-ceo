@@ -50,6 +50,7 @@ HTML 版は 2026-12-16 に Godot へ一本化して消した（git の履歴に�
 | できていることの一覧 | `docs/features.md` |
 | PV（宣伝の動画）の絵コンテ・字幕・録画のしかた（`godot/tools/pv.sh`） | `docs/pv/README.md` |
 | 機能がふえたときに気をつけること | `docs/future-notes.md` |
+| 絵（アイコン第2弾・ボス・シーフ）の手直しの一覧 | `docs/fix-list-art.md` |
 | Godot 移行の記録 | `godot/MIGRATION.md` |
 | 企画の原案（将来の構想。いまの仕様ではない） | `maou-ceo-kikakusho.md` |
 
