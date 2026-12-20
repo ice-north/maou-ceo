@@ -123,6 +123,18 @@ const CARRY_SEEN := 0.008
 const CARRY_SEEN_MAX := 0.3
 const CARRY_RESCUE := 0.3
 const CONVERTER_STRESS := 1.0
+# 勘定科目の札（試作。改善指示6）：input.cards＝{"マスの番号": 札の種類}。本体のゲームはまだ使わない（godot/tools/card_proto.gd だけ）。
+#   札から CARD_RADIUS 歩までのマスに効く。staff 従業員＝魔物が強い／supply 消耗品＝魔物が少し強い（補充が速い）／
+#   stock 在庫＝宝が見えて楽しい／guest 客＝立ち止まってひと休み／debt 負債＝歩き方には効かない（維持費と警戒は道具の側で）
+const CARD_RADIUS := 3
+const CARD_STAFF := 1.3
+const CARD_SUPPLY := 1.1
+const CARD_STOCK_JOY := 1.0
+const CARD_GUEST_REST := 1.5
+# 奥で倒れた人の魂（配置くらべの案3）：入口から DEEP_SOUL_STEPS 歩より奥で倒れ、質が下がらずに運べた魂は、
+#   DEEP_SOUL_UP の見こみで1段よくなる（宝を目ざして奥まで来た人は、思いの強い魂になる）
+const DEEP_SOUL_STEPS := 15
+const DEEP_SOUL_UP := 0.3
 # 性格（改善指示4）：逃げる体力の線と、ふるまいが変わる。種と人で決まり、乱数の順は変えない
 #   臆病＝早めに逃げる・ストレスに弱い／欲張り＝宝のためにねばる／勇敢＝ボスに挑み、ぎりぎりまで戦う
 const TRAITS := {"usual": {"name": "ふつう", "pinch": 0.3, "calm": 0, "goal": 0, "brave": false},
@@ -433,6 +445,8 @@ class Walker:
 	var pinch_line := PINCH
 	var trait_id := "usual"
 	var saw_converter := false
+	var card_zones := {}  # 札の種類 → {マス: true}（試作。ふだんは空）
+	var card_seen := {}
 	var paid_spring := false  # いまの戦いで入口から逃げ出した（勝ったことにしない）
 	var found := {}
 	var has_key := false
@@ -534,6 +548,12 @@ class Walker:
 				var p: Variant = map.path_to(cell, func(c): return set.has(c) and not visited.has(c), -1, barred)
 				return p if p != null and p.size() else null
 		return null
+
+	# 札（試作）：従業員・消耗品の近くの魔物は強い
+	func card_power(c: int) -> float:
+		if card_zones.is_empty():
+			return 1.0
+		return (CARD_STAFF if card_zones.get("staff", {}).has(c) else 1.0) * (CARD_SUPPLY if card_zones.get("supply", {}).has(c) else 1.0)
 
 	func post_power(c: int) -> float:
 		if not posts:
@@ -714,6 +734,15 @@ class Walker:
 			if not saw_converter and map.has_converter and (part == "converter" or Array(map.nb[cell]).any(func(n): return map.g[n] == "converter")):
 				saw_converter = true
 				stress += CONVERTER_STRESS
+			# 勘定科目の札（試作）：在庫＝宝が見えて楽しい、客＝立ち止まってひと休み（1人1回ずつ）
+			if not card_zones.is_empty():
+				if not card_seen.has("stock") and card_zones.get("stock", {}).has(cell):
+					card_seen["stock"] = true
+					joy += CARD_STOCK_JOY
+				if not card_seen.has("guest") and card_zones.get("guest", {}).has(cell):
+					card_seen["guest"] = true
+					stress = maxf(0, stress - CARD_GUEST_REST)
+					dull = 0
 			# ボスの部屋に入ると、ボスが立ちはだかる（となりのボスのマスへ）
 			if boss_alive and brave and not shared.bossDown and cell != map.boss and map.boss_zone.has(cell) and not visited.has(map.boss):
 				cell = map.boss
@@ -739,7 +768,7 @@ class Walker:
 				met_guards[post] = true
 				if part != "guard" and hp < hp_max * HUNT_HP:
 					step("hunt")
-				if not post_fight(post, post_power(post) * (SURPRISE if sneak else 1.0), "surprise" if sneak else "guard"):
+				if not post_fight(post, post_power(post) * card_power(cell) * (SURPRISE if sneak else 1.0), "surprise" if sneak else "guard"):
 					outcome = "defeated"
 					break
 			# 巣からうろついてきた魔物と出くわす
@@ -749,7 +778,7 @@ class Walker:
 				fought[post] = true
 				if part != "lair" and hp < hp_max * HUNT_HP:
 					step("hunt")
-				if not post_fight(post, post_power(post) * (SURPRISE if sneak else 1.0), "surprise" if sneak else "lair"):
+				if not post_fight(post, post_power(post) * card_power(cell) * (SURPRISE if sneak else 1.0), "surprise" if sneak else "lair"):
 					outcome = "defeated"
 					break
 			elif first and part == "key":
@@ -984,6 +1013,17 @@ static func run(input: Dictionary) -> Dictionary:
 			chest_left += int(c_in[k])
 	var shared := {"chest": chest, "chestLeft": chest_left, "wins": 0, "mimicsBeaten": 0, "bossReached": 0, "bossDown": false, "tired": {}, "earlyFled": 0, "springFees": 0.0, "photos": 0}
 	var adventurers: Array = []
+	# 勘定科目の札（試作）：札から CARD_RADIUS 歩までのマス
+	var zones := {}
+	var cards = input.get("cards")
+	if cards is Dictionary:
+		for k in cards:
+			var dist := map.dist_from(int(k))
+			if not zones.has(cards[k]):
+				zones[cards[k]] = {}
+			for i in dist.size():
+				if dist[i] >= 0 and dist[i] <= CARD_RADIUS:
+					zones[cards[k]][i] = true
 	var visitors := 0 if map.entrance < 0 else maxi(0, int(input.visitors))
 	for i in visitors:
 		var w := Walker.new()
@@ -992,6 +1032,7 @@ static func run(input: Dictionary) -> Dictionary:
 		w.rng = rng
 		w.job_seed = seed_i
 		w.shared = shared
+		w.card_zones = zones
 		adventurers.append(w.walk(i))
 	var counts := {}
 	for k in OUTCOMES:
@@ -1000,7 +1041,8 @@ static func run(input: Dictionary) -> Dictionary:
 		counts[a.outcome] += 1
 	# 倒れた人を担架で運ぶ（歩くのが終わってから。乱数の順はここまで同じ）
 	var cm := map.carry_map()
-	var carry := {"carried": 0, "decayed": 0, "seen": 0, "rescued": 0, "partySaved": 0, "steps": 0, "outside": cm.outside, "converters": cm.converters}
+	var carry := {"carried": 0, "decayed": 0, "upgraded": 0, "seen": 0, "rescued": 0, "partySaved": 0, "steps": 0, "outside": cm.outside, "converters": cm.converters}
+	var depth := map.dist_from(map.entrance)
 	var party_alive := {}
 	for i in adventurers.size():
 		if adventurers[i].outcome != "defeated" and Walker.in_party(seed_i, i):
@@ -1030,6 +1072,8 @@ static func run(input: Dictionary) -> Dictionary:
 		carry.carried += 1
 		if rng.next() < minf(CARRY_DECAY_MAX, CARRY_DECAY * maxi(0, n - CARRY_FREE)):
 			carry.decayed += 1
+		elif at >= 0 and depth[at] >= DEEP_SOUL_STEPS and rng.next() < DEEP_SOUL_UP:
+			carry.upgraded += 1
 	var taken := {}
 	for k in chest:
 		taken[k] = 0

@@ -26,6 +26,17 @@ static func deptHead(s: Dictionary, dept):
 	var id = depts.get(dept) if depts is Dictionary else null
 	return person(s, id) if truthy(id) else null
 
+# 来月も かならず出ていくお金（めやす）：店の維持費・給料（先月の分。公開前の店も）と、部署の担当の給料。
+# 黒字でも手元の魔貨がこれより少ないと、来月の支払いが足りなくなる（改善指示6「黒字でも現金がない」）
+static func fixedCosts(s: Dictionary) -> float:
+	var n := deptWage(s)
+	for d in s.get("dungeons", []):
+		var last = d.get("last")
+		# 維持費は公開前の店にもかかる（こわれた店 integrity 0 にはかからない）
+		if or0(d.get("integrity")) > 0 and last is Dictionary:
+			n += or0(last.get("upkeep"))
+	return n
+
 static func deptWage(s: Dictionary) -> float:
 	var n := 0.0
 	for k in DEPT_IDS:

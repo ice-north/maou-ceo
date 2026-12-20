@@ -159,7 +159,7 @@ func _bs(box: VBoxContainer, r: Dictionary) -> void:
 	_cell("", "head", false, 260)
 	_cell("期首", "head", true, 90)
 	_cell("期末", "head", true, 90)
-	for it in [["現金（魔貨）", "cash"], ["魂（棚卸資産）", "souls"], ["素材", "material"], ["魔物在庫（倉庫・配置）", "monsters"], ["商品（宝箱の中身）", "chest"], ["建物（ダンジョン・工場）", "buildings"], ["子会社株式（純資産＋のれん）", "subs"]]:
+	for it in [["現金（魔貨）", "cash"], ["外貨（ゴールド、1ゴールド＝1魔貨）", "gold"], ["魂（棚卸資産）", "souls"], ["素材", "material"], ["魔物在庫（倉庫・配置）", "monsters"], ["商品（宝箱の中身・街の店の棚）", "chest"], ["建物（ダンジョン・工場）", "buildings"], ["子会社株式（純資産＋のれん）", "subs"]]:
 		bs_row.call(it[0], it[1])
 	bs_row.call("資産　合計", "assets", "grand")
 	var right := vbox(two, 545, 4)
@@ -243,6 +243,17 @@ static func journal_entries(r: Dictionary) -> Array:
 		add.call("現金", "魂（棚卸資産）", c.fx - gain, "魂を売った（いつものねだんの分）")
 		if gain:
 			add.call("現金" if gain > 0 else "為替差損", "為替差益" if gain > 0 else "魂（棚卸資産）", gain, "レートがいつもとちがった分")
+	if l.get("shopSales"):
+		add.call("外貨（ゴールド）", "街の店の売上", l.shopSales, "街の店で回収品がふつうより高く売れた分（棚のねうちは商品から外貨へ）")
+	if c.get("goldFx") or l.get("goldFx"):
+		var g: float = l.get("goldFx", 0)
+		var at_par: float = float(c.get("goldFx", 0)) - g
+		if at_par > 0:
+			add.call("現金", "外貨（ゴールド）", at_par, "ゴールドを魔貨にかえた（1ゴールド＝1魔貨の分）")
+		elif at_par < 0:
+			add.call("外貨（ゴールド）", "現金", at_par, "魔貨でゴールドを買った（1ゴールド＝1魔貨の分）")
+		if g:
+			add.call("現金" if g > 0 else "為替差損", "為替差益" if g > 0 else "現金", g, "両替のレートと手数料の分")
 	var buys: Dictionary = r.get("buys", {})
 	var named := 0
 	for id in buys:

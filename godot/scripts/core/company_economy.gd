@@ -9,7 +9,90 @@ static func soulType(id):
 	return null
 
 # 落とし物の扱い（改善指示3、店ごと d.dropPolicy）
-const DROP_POLICIES := {"sell": {"name": "売る", "hint": "そのまま現金にする"}, "chest": {"name": "宝箱にもどす", "hint": "回復薬や銀貨にして宝箱へ。次の冒険者のえさになる（現金は入らない）"}, "return": {"name": "街に返す", "hint": "持ち主に返す。現金は入らないが、認知度が上がり、人間の警戒が下がる"}}
+const DROP_POLICIES := {"sell": {"name": "売る", "hint": "そのまま現金にする"}, "chest": {"name": "宝箱にもどす", "hint": "回復薬や銀貨にして宝箱へ。次の冒険者のえさになる（現金は入らない）"}, "return": {"name": "街に返す", "hint": "持ち主に返す。現金は入らないが、認知度が上がり、人間の警戒が下がる"}, "shop": {"name": "街の店で売る", "hint": "街の店の棚へ。毎月すこしずつ、ふつうより高く売れる（売れすぎると目立って警戒が上がる）"}}
+
+# 街の店（改善指示7）：人間の街に魔王軍とばれない小さな店を開き、落とし物（回収品）を売る。お金は魔貨のまま（ゴールドは まだない）。
+#   開店に cost 魔貨。落とし物の扱い「街の店で売る」にした店の落とし物は、棚（stock、魔貨ぶん）にならぶ（帳簿では商品）。
+#   毎月、棚の sell の割合（上限 cap）が markup 倍で売れて魔貨になる。1か月に loud をこえて売れると目立ち、
+#   こえた1魔貨ごとに公開中の店の警戒 +heat（上限 heatMax）。売れ残りは「宝箱にもどす」で店の宝箱へ（回復薬と銀貨）。
+const TOWN_SHOP := {"cost": 40, "sell": 0.5, "cap": 200, "markup": 1.2, "loud": 80, "heat": 0.1, "heatMax": 5.0}
+
+# ゴールド（人間のお金。改善指示6・7）：街の店の売り上げはゴールドで入る。魂の両替所で魔貨とかえる。
+#   レート（1ゴールド＝何魔貨）は月ごとに波で動く（goldRate、0.8〜1.2くらい）。両替は手数料 fee。
+#   ゴールドから魔貨への一方通行（魔貨や魂でゴールドは買えない）なので、両替をくり返して増やすことはできない。
+#   帳簿では、ゴールドは いつものねだん（1ゴールド＝1魔貨）で持ち物にかぞえ、両替でのとく・損は「為替差損益（ゴールドの両替）」
+const GOLD := {"fee": 0.05, "wave": 0.2, "noise": 0.1}
+
+static func goldRate(seed, month) -> float:
+	var phase: float = hash01(seed, 0, 1700) * 6.283
+	var r: float = 1.0 + GOLD.wave * JsMath.js_sin(float(month) * 0.8 + phase) + (hash01(seed, month, 1701) - 0.5) * GOLD.noise
+	return js_round(r * 100) / 100.0
+
+# ゴールド amount を魔貨にすると いくらになるか（手数料をひいて切りすて）
+static func goldToMaka(seed, month, amount: int) -> int:
+	return int(floor(amount * goldRate(seed, month) * (1.0 - GOLD.fee)))
+
+static func emptyTownShop() -> Dictionary:
+	return {"built": false, "stock": 0, "lastSold": 0}
+
+static func validTownShop(t) -> bool:
+	return t is Dictionary and t.size() == 3 and t.get("built") is bool and is_int(t.get("stock")) and t.stock >= 0 and t.stock <= 1000000 and is_int(t.get("lastSold")) and t.lastSold >= 0 and t.lastSold <= 1000000 and (t.built or (t.stock == 0 and t.lastSold == 0))
+
+static func openTownShop(s: Dictionary) -> Dictionary:
+	if locked(s):
+		return {"ok": false, "message": "今は店を開けません。"}
+	if s.townShop.built:
+		return {"ok": false, "message": "街の店は もう開いています。"}
+	if s.maka < TOWN_SHOP.cost:
+		return {"ok": false, "message": "街の店を開くには%s魔貨が必要です。" % js_str(TOWN_SHOP.cost)}
+	s.maka -= TOWN_SHOP.cost
+	s.townShop.built = true
+	return {"ok": true, "message": "人間の街に、小さな店を開いた。店の「逃げた冒険者の落とし物」で「街の店で売る」をえらぶと、棚にならびます。"}
+
+# 月の売り上げ（月の営業のあと）。答え：{"cash": 入った魔貨, "gain": もうけ分（売った額−棚のねうち）, "heat": 上がった警戒, "lines": ログ}
+static func townShopMonth(s: Dictionary) -> Dictionary:
+	var out := {"gold": 0, "gain": 0.0, "heat": 0.0, "lines": []}
+	var t: Dictionary = s.townShop
+	t.lastSold = 0
+	if not t.built or t.stock <= 0:
+		return out
+	var n := mini(int(t.stock), maxi(1, mini(int(TOWN_SHOP.cap), int(ceil(t.stock * TOWN_SHOP.sell)))))
+	t.stock -= n
+	t.lastSold = n
+	# 人間の客はゴールドではらう（帳簿は1ゴールド＝1魔貨でかぞえる）
+	out.gold = int(js_round(n * TOWN_SHOP.markup))
+	s.gold = int(s.gold) + out.gold
+	out.gain = float(out.gold - n)
+	if n > TOWN_SHOP.loud:
+		out.heat = minf(TOWN_SHOP.heatMax, js_round((n - TOWN_SHOP.loud) * TOWN_SHOP.heat))
+		for d in s.dungeons:
+			if truthy(d.get("opened")):
+				d.threat = clampf(float(d.threat) + out.heat, 0, 100)
+	out.lines.append("街の店で回収品が%sゴールドで売れた（棚のこり %s魔貨ぶん）。%s" % [js_str(out.gold), js_str(t.stock), "繁盛しすぎて目立ち、公開中の店の警戒が%s上がった。" % js_str(out.heat) if out.heat else ""])
+	return out
+
+# 売れ残りを店の宝箱へ（回復薬と銀貨にする。はんぱは棚に残る）
+static func shopToChest(s: Dictionary, id) -> Dictionary:
+	if locked(s):
+		return {"ok": false, "message": "今は動かせません。"}
+	var d = null
+	for e in s.dungeons:
+		if e.id == id:
+			d = e
+	if d == null or not s.townShop.built or s.townShop.stock <= 0:
+		return {"ok": false, "message": "棚に回収品がありません。"}
+	var left := int(s.townShop.stock)
+	# 宝箱は1種類9999個まで（入らない分は棚に残る）
+	var potions := mini(int(floor(left / float(chestItems.potion.cost))), 9999 - int(d.chest.get("potion", 0)))
+	left -= potions * int(chestItems.potion.cost)
+	var coins := mini(int(floor(left / float(chestItems.coins.cost))), 9999 - int(d.chest.get("coins", 0)))
+	left -= coins * int(chestItems.coins.cost)
+	if potions + coins == 0:
+		return {"ok": false, "message": "棚の回収品が少なすぎて、宝にできません。"}
+	d.chest.potion = int(d.chest.get("potion", 0)) + potions
+	d.chest.coins = int(d.chest.get("coins", 0)) + coins
+	s.townShop.stock = left
+	return {"ok": true, "message": "売れ残りを%sの宝箱にもどした（回復薬%d個・銀貨%d枚）。" % [d.name, potions, coins]}
 const DROP_RETURN_AWARE := 0.25  # 返した落とし物1魔貨ぶんにつき認知度（上限 DROP_RETURN_AWARE_MAX）
 const DROP_RETURN_AWARE_MAX := 8.0
 const DROP_RETURN_CALM := 0.15   # 1魔貨ぶんにつき警戒が下がる（上限 DROP_RETURN_CALM_MAX）
@@ -22,18 +105,28 @@ static func dropCash(d: Dictionary, value: float) -> float:
 			return 0.0
 		"chest":
 			return fmod(fmod(value, float(chestItems.potion.cost)), float(chestItems.coins.cost))
+		"shop":
+			return 0.0
 	return value
 
-static func useDrops(d: Dictionary, value: float) -> Dictionary:
+static func useDrops(d: Dictionary, value: float, shop = null) -> Dictionary:
 	var out := {"cash": 0.0, "goods": 0.0, "returned": 0.0, "aware": 0.0, "calm": 0.0, "text": ""}
 	var policy: String = d.get("dropPolicy", "sell")
 	if value <= 0:
 		return out
-	if policy == "chest":
+	if policy == "shop" and shop is Dictionary and shop.get("built", false):
+		# 街の店の棚へ（はんぱは現金）
+		var whole := int(floor(value))
+		shop.stock = int(shop.stock) + whole
+		out.goods = whole
+		out.cash = value - whole
+		out.text = "街の店の棚へ %d魔貨ぶん" % whole
+	elif policy == "chest":
 		var left := value
-		var potions := int(floor(left / float(chestItems.potion.cost)))
+		# 宝箱は1種類9999個まで（入らない分は現金）
+		var potions := mini(int(floor(left / float(chestItems.potion.cost))), 9999 - int(d.chest.get("potion", 0)))
 		left -= potions * float(chestItems.potion.cost)
-		var coins := int(floor(left / float(chestItems.coins.cost)))
+		var coins := mini(int(floor(left / float(chestItems.coins.cost))), 9999 - int(d.chest.get("coins", 0)))
 		left -= coins * float(chestItems.coins.cost)
 		d.chest.potion = int(d.chest.get("potion", 0)) + potions
 		d.chest.coins = int(d.chest.get("coins", 0)) + coins
@@ -49,6 +142,11 @@ static func useDrops(d: Dictionary, value: float) -> Dictionary:
 	else:
 		out.cash = value
 	return out
+
+# 魂の質を1段上げる（金までで、金と虹はそのまま。虹は奥で倒れても生まれない）
+static func soulUp(id: String) -> String:
+	var i := _soul_index(id)
+	return soulTypes[i + 1].id if i >= 0 and i + 1 < soulTypes.size() - 1 else id
 
 # 魂の質を1段下げる（普通はそのまま）
 static func soulDown(id: String) -> String:
@@ -178,13 +276,16 @@ static func trendVisit(s: Dictionary, d: Dictionary, month = null) -> float:
 #   だれでも：噂・ブーム・終わり（魔導掲示板にたくさん出る）
 #   宣伝部の担当がいる：兆しの段階で気づく（ミルカが知らせる）
 #   調査部の担当がいる：来月どうなるかの見通し
+#   お忍びで街へ行った月：兆しも来月の見通しも（担当がいなくても）
 static func trendKnown(s: Dictionary) -> Dictionary:
 	var t := trend(s.get("seed"), s.get("turn"))
 	var watch_pr: bool = deptHead(s, "pr") != null
 	var watch_intel: bool = deptHead(s, "intel") != null
-	var known: Dictionary = {} if t.is_empty() or (t.phase == "sign" and not watch_pr) else t
-	var next := trend(s.get("seed"), int(s.get("turn")) + 1) if watch_intel else {}
-	return {"now": known, "next": next, "pr": watch_pr, "intel": watch_intel, "hidden": not t.is_empty() and known.is_empty()}
+	# お忍び（その月に魔王が自分で街へ行った）：兆しにも気づき、来月の見通しもわかる
+	var sneak: bool = s.get("incognitoMonth") == s.get("turn")
+	var known: Dictionary = {} if t.is_empty() or (t.phase == "sign" and not watch_pr and not sneak) else t
+	var next := trend(s.get("seed"), int(s.get("turn")) + 1) if watch_intel or sneak else {}
+	return {"now": known, "next": next, "pr": watch_pr, "intel": watch_intel, "sneak": sneak, "hidden": not t.is_empty() and known.is_empty()}
 
 const SNS_USERS := ["ゆうしゃ見習いのトム", "まほう使いミナ", "たびの剣士ロウ", "宝さがしのピコ", "ぼうけん好きのサラ", "かけだしのケン", "ベテランのガルド", "吟遊詩人ルル", "めがねの学者ノア", "うで自慢のバルク", "地図屋のエマ", "薬草つみのリリ"]
 const SNS_TREND_POSTS := {
@@ -238,6 +339,10 @@ const NAMED := [
 	{"id": "balk", "name": "うで自慢のバルク", "level": 7, "job": "warrior", "type": "fighter", "kind": "cave", "soul": "gold", "fans": 1.0, "personality": "負けずぎらい。強い魔物ほど燃える"},
 	{"id": "noa", "name": "めがねの学者ノア", "level": 8, "job": "mage", "type": "explorer", "kind": "ruin", "soul": "gold", "fans": 1.3, "personality": "しかけを見ると、しらべずにいられない"},
 	{"id": "gald", "name": "ベテランのガルド", "level": 10, "job": "warrior", "type": "fighter", "kind": "tower", "soul": "rainbow", "fans": 1.5, "personality": "若い冒険者のあこがれ。かれの話はみんなが聞く"},
+	# あとつぎ（heirOf）：親が倒れて伝説になったあとにだけ来る。親より1つ強く、仲間のかたきを取りに来る
+	{"id": "miko", "name": "ピコの妹分ミコ", "level": 5, "job": "thief", "type": "treasure", "kind": "cave", "soul": "silver", "fans": 1.2, "heirOf": "pico", "personality": "ピコの地図を受けついだ。宝さがしの腕はピコゆずり"},
+	{"id": "ganto", "name": "バルクの弟子ガント", "level": 8, "job": "warrior", "type": "fighter", "kind": "cave", "soul": "gold", "fans": 1.1, "heirOf": "balk", "personality": "師匠バルクをこえるのが夢。強い魔物を見ると止まらない"},
+	{"id": "sera", "name": "ガルドの娘セラ", "level": 10, "job": "priest", "type": "explorer", "kind": "tower", "soul": "rainbow", "fans": 1.6, "heirOf": "gald", "personality": "父ガルドの話を聞いて育った。みんなを守る僧侶"},
 ]
 const NAMED_FRIEND := ["はじめて", "顔なじみ", "常連", "大ファン"]
 # reviews：口コミの数（ネームドの口コミはファンが多いので、何人ぶんにもなる）と、そのときの★
@@ -251,6 +356,13 @@ static func emptyNamed() -> Dictionary:
 static func namedInfo(id):
 	for n in NAMED:
 		if n.id == id:
+			return n
+	return null
+
+# 倒れて伝説になった人の あとつぎ（いなければ null）
+static func namedHeir(id: String):
+	for n in NAMED:
+		if n.get("heirOf") == id:
 			return n
 	return null
 
@@ -270,7 +382,7 @@ static func planNamed(s: Dictionary) -> void:
 	var shops: Array = s.dungeons.filter(func(d): return d.opened)
 	if shops.is_empty():
 		return
-	var pool: Array = NAMED.filter(func(n): return not namedMet(s, n.id).gone and n.level <= 3 + month / 2)
+	var pool: Array = NAMED.filter(func(n): return not namedMet(s, n.id).gone and n.level <= 3 + month / 2 and (not n.has("heirOf") or namedMet(s, n.heirOf).gone))
 	if pool.is_empty():
 		return
 	var n: Dictionary = pool[int(floor(hash01(s.seed, month, 1501) * pool.size())) % pool.size()]

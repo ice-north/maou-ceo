@@ -260,6 +260,80 @@ func named_checks() -> void:
 		Core.planNamed(s)
 		if s.named.plan != null:
 			check(not Core.namedMet(s, s.named.plan.id).gone, "倒したネームドはもう来ない")
+	# あとつぎ：親が倒れて伝説になったあとにだけ来る（ピコ・ガルドは倒した、バルクは元気）
+	var heirs := {}
+	for m in range(Core.NAMED_FROM, 200):
+		s.turn = m
+		Core.planNamed(s)
+		if s.named.plan != null and Core.namedInfo(s.named.plan.id).has("heirOf"):
+			heirs[s.named.plan.id] = true
+	check(heirs.has("miko") and heirs.has("sera") and not heirs.has("ganto"), "あとつぎは親が倒れたあとだけ来る（%s）" % str(heirs.keys()))
+	check(Core.namedHeir("pico").id == "miko" and Core.namedHeir("lulu") == null, "あとつぎを引ける")
+	for n in Core.NAMED:
+		if n.has("heirOf"):
+			check(Core.namedInfo(n.heirOf) != null and n.level >= Core.namedInfo(n.heirOf).level, "%sの親がいて、親より弱くない" % n.name)
+	# 黒字でも現金がない：来月の支払いのめやすは、公開中の店の先月の維持費・給料と部署の給料
+	var fc := {"dungeons": [{"opened": true, "integrity": 3, "last": {"upkeep": 12.0}}, {"opened": false, "integrity": 3, "last": {"upkeep": 10.0}}, {"opened": true, "integrity": 0, "last": {"upkeep": 99.0}}], "depts": Core.emptyDepts(), "people": [], "general": []}
+	check(Core.fixedCosts(fc) == 22.0, "来月の支払いのめやすは、公開前もふくめた店の維持費・給料（こわれた店はのぞく）（%s）" % Core.fixedCosts(fc))
+	# 街の店：開くのにお金・落とし物は棚へ・毎月すこしずつ高く売れる・売れすぎると目立つ・売れ残りは宝箱へ
+	var ts := {"maka": 50.0, "settlement": null, "outcome": "", "townShop": Core.emptyTownShop(), "gold": 0, "dungeons": [{"id": "d1", "name": "t", "opened": true, "threat": 10.0, "dropPolicy": "shop", "chest": Core.emptyChest()}]}
+	var du := Core.useDrops(ts.dungeons[0], 20.5, ts.townShop)
+	check(du.cash == 20.5 and ts.townShop.stock == 0, "街の店を開く前は、落とし物は現金のまま")
+	check(Core.openTownShop(ts).ok and ts.maka == 50.0 - Core.TOWN_SHOP.cost and ts.townShop.built and not Core.openTownShop(ts).ok, "街の店を開く（1回だけ）")
+	du = Core.useDrops(ts.dungeons[0], 20.5, ts.townShop)
+	check(du.cash == 0.5 and du.goods == 20 and ts.townShop.stock == 20 and Core.dropCash(ts.dungeons[0], 20.5) == 0.0, "落とし物は棚へ（はんぱは現金）")
+	var sm := Core.townShopMonth(ts)
+	check(ts.townShop.lastSold == 10 and ts.townShop.stock == 10 and sm.gold == int(Core.js_round(10 * Core.TOWN_SHOP.markup)) and ts.gold == sm.gold and ts.maka == 10.0 and sm.gain == sm.gold - 10 and sm.heat == 0.0, "棚の半分が%s倍で売れて、ゴールドで入る（%sゴールド）" % [Core.TOWN_SHOP.markup, sm.gold])
+	# ゴールドの両替：レートは波で動く。魔貨にかえるときは手数料がひかれる（ゴールドは買えないので、くり返して増やせない）
+	var lo := 9.0
+	var hi := 0.0
+	var over := false
+	for seed in 20:
+		for m in range(1, 40):
+			var r: float = Core.goldRate(seed, m)
+			lo = minf(lo, r)
+			hi = maxf(hi, r)
+			if Core.goldToMaka(seed, m, 100) > int(floor(100 * r)) or (r < 1.05 and Core.goldToMaka(seed, m, 1) != 0):
+				over = true
+	check(lo >= 0.7 and hi <= 1.3 and hi - lo > 0.25, "ゴールドのレートは0.7〜1.3で上がり下がりする（%s〜%s）" % [lo, hi])
+	check(not over, "魔貨にかえると手数料がひかれ、切りすてられる（1ゴールドは0魔貨になることがある）")
+	ts.townShop.stock = 1000
+	sm = Core.townShopMonth(ts)
+	check(ts.townShop.lastSold == Core.TOWN_SHOP.cap and sm.heat > 0 and ts.dungeons[0].threat == 10.0 + sm.heat, "売れすぎると目立って警戒が上がる（+%s）" % sm.heat)
+	var st0: int = ts.townShop.stock
+	check(Core.shopToChest(ts, "d1").ok and ts.townShop.stock < st0 and ts.townShop.stock < Core.chestItems.coins.cost and int(ts.dungeons[0].chest.potion) > 0, "売れ残りは宝箱へ（はんぱは棚に残る）")
+	ts.townShop.stock = 60000
+	ts.dungeons[0].chest.potion = 9998
+	ts.dungeons[0].chest.coins = 9990
+	Core.shopToChest(ts, "d1")
+	check(int(ts.dungeons[0].chest.potion) <= 9999 and int(ts.dungeons[0].chest.coins) <= 9999 and ts.townShop.stock > 50000, "宝箱は9999個まで（入らない分は棚に残る）")
+	var full_d := {"dropPolicy": "chest", "chest": {"potion": 9999, "coins": 9999}}
+	check(Core.useDrops(full_d, 50.0).cash == 50.0 and full_d.chest.potion == 9999, "宝箱がいっぱいなら、落とし物は現金のまま")
+	var bs_shop := {"soulLots": [], "monsters": {}, "dungeons": [], "material": 0, "maka": 0, "debt": 0, "gold": 12, "townShop": {"built": true, "stock": 7, "lastSold": 0}}
+	var bs := Core.balanceSheet(bs_shop, func(_k): return 0.0)
+	check(bs.chest == 7.0 and bs.gold == 12.0 and bs.assets == 19.0, "棚の回収品は商品、ゴールドは1ゴールド＝1魔貨の外貨")
+	# お忍び：月に1回・お金がいる・兆しと来月の見通しがわかる。見つかると公開中の店の警戒が上がる
+	var co := {"seed": 5, "turn": 3, "maka": 20.0, "incognitoMonth": 0, "settlement": null, "outcome": "", "talksSeen": [], "depts": Core.emptyDepts(), "people": [], "dungeons": [{"id": "d1", "opened": true, "threat": 10.0}, {"id": "d2", "opened": false, "threat": 10.0}]}
+	check(not Core.trendKnown(co).sneak, "出かけていない月は、お忍びの見通しはない")
+	var found_month := -1
+	var safe_month := -1
+	for t in range(1, 60):
+		if Core.incognitoFound(co, t):
+			found_month = t if found_month < 0 else found_month
+		elif safe_month < 0:
+			safe_month = t
+	check(found_month > 0 and safe_month > 0, "見つかる月も、見つからない月もある")
+	co.turn = safe_month
+	var r: Dictionary = Core.goIncognito(co, co.turn)
+	check(r.ok and co.maka == 20.0 - Core.INCOGNITO.cost and co.incognitoMonth == co.turn and co.dungeons[0].threat == 10.0, "見つからなければ警戒は そのまま")
+	check(Core.trendKnown(co).sneak, "お忍びの月は、兆しと来月の見通しがわかる")
+	check(not Core.goIncognito(co, co.turn).ok, "同じ月に2回は行けない")
+	co.turn = found_month
+	co.maka = 3.0
+	check(not Core.goIncognito(co, co.turn).ok and co.maka == 3.0, "お金が足りないと行けない")
+	co.maka = 20.0
+	r = Core.goIncognito(co, co.turn)
+	check(r.ok and co.dungeons[0].threat == 10.0 + Core.INCOGNITO.threat and co.dungeons[1].threat == 10.0, "見つかると公開中の店だけ警戒が上がる")
 
 # 掘るお金：壁を1マス掘ると DIG_COST 魔貨。床の上に置くのはただ。お金がないと掘れない。元にもどすと返る
 func dig_checks() -> void:
@@ -861,6 +935,31 @@ func dull_checks() -> void:
 		var conv: Dictionary = run3.call(g4)
 		var per := func(r: Dictionary) -> float: return float(r.carry.steps) / maxi(1, int(r.counts.defeated))
 		check(not conv.carry.outside and per.call(conv) < per.call(no_conv), "ボスのそばの変換器で運ぶ歩数がへる（%.1f → %.1f）" % [per.call(no_conv), per.call(conv)])
+		# 奥で倒れた魂（配置くらべの案3）：入口から DEEP_SOUL_STEPS 歩より奥で倒れ、質が下がらずに運べた魂は、ときどき1段よくなる。
+		# おてほんのボス（入口から14歩）では上がらず、ボスを奥（18歩）へ動かすと上がる
+		check(int(conv.carry.upgraded) == 0, "入口から近いボスで倒れても、魂は上がらない")
+		var g5: Array = g3.duplicate()
+		g5[boss_i] = "path"
+		for x in [15, 16, 17]:
+			g5[9 * Core.GRID_W + x] = "path"
+		g5[9 * Core.GRID_W + 18] = "boss"
+		g5[8 * Core.GRID_W + 18] = "converter"
+		var ch5 := {"coins": 40}
+		# 魔物は弱く、ボスは強く（倒れるのは ほとんどボスの前＝入口から18歩）
+		var deep: Dictionary = Sim.run({"rooms": g5, "cols": 20, "rows": 20, "comfort": Core.roomComfort({"kind": "tower", "size": 1, "rooms": g5, "entranceWide": true}), "visitors": 120, "level": 2, "monsterPower": 3, "bossPower": 90, "chest": ch5, "items": Core.chestItemsFor(ch5), "forge": {}, "seed": "carry", "dark": false, "mix": null})
+		check(int(deep.carry.upgraded) > 0 and int(deep.carry.upgraded) + int(deep.carry.decayed) <= int(deep.carry.carried), "奥で倒れた魂が1段よくなる（%d/%d人）" % [int(deep.carry.upgraded), int(deep.carry.carried)])
+	# 勘定科目の札（試作）：札がなければ結果は同じ。従業員の札を魔物の近くに置くと、倒れる人がふえる
+	var cg: Array = g3.duplicate()
+	var cbase: Dictionary = run3.call(cg)
+	var lair_i: int = cg.find("lair")
+	var cin := {"rooms": cg, "cols": 20, "rows": 20, "comfort": Core.roomComfort({"kind": "tower", "size": 1, "rooms": cg, "entranceWide": true}), "visitors": 120, "level": 2, "monsterPower": 60, "bossPower": 30, "chest": {"coins": 40}, "items": Core.chestItemsFor({"coins": 40}), "forge": {}, "seed": "carry", "dark": false, "mix": null}
+	cin.cards = {}
+	check(Sim.run(cin).counts == cbase.counts, "札がなければ、歩いた結果は いつもと同じ")
+	cin.cards = {str(lair_i): "staff"}
+	var cstaff: Dictionary = Sim.run(cin)
+	check(cstaff.counts != cbase.counts, "従業員の札を巣に置くと、戦いの結果が変わる（倒れた %d → %d）" % [int(cbase.counts.defeated), int(cstaff.counts.defeated)])
+	cin.cards = {str(cg.find("entrance")): "debt"}
+	check(Sim.run(cin).counts == cbase.counts, "負債の札は歩き方には効かない")
 	# 性格とパーティ（改善指示4）：性格は種と人で決まり、臆病な人ほど早く逃げる
 	check(Sim.Walker.pick_trait(5, 3) == Sim.Walker.pick_trait(5, 3), "性格は種と人で決まる")
 	var tcount := {}
@@ -908,6 +1007,7 @@ func dull_checks() -> void:
 	check(Core.dropCash({"dropPolicy": "sell"}, 15.0) == 15.0 and Core.dropCash({"dropPolicy": "return"}, 15.0) == 0.0 and Core.dropCash({"dropPolicy": "chest"}, 17.0) == 2.0, "予想の落とし物の現金も、店の扱いにあわせる")
 	check(String(Core.roomParts.photo.get("short", "")) == "写真" and String(Core.roomParts.paidspring.get("short", "")) == "有料泉", "長いパーツ名には3列用の短い名前がある")
 	check(Core.soulDown("gold") == "silver" and Core.soulDown("normal") == "normal", "魂の質は1段ずつ下がり、普通より下はない")
+	check(Core.soulUp("normal") == "silver" and Core.soulUp("silver") == "gold" and Core.soulUp("gold") == "gold" and Core.soulUp("rainbow") == "rainbow", "奥で倒れた魂は1段上がるが、金より上（虹）にはならない")
 	var seen_rv := Core.monthReviews({"satisfied": 4, "pinch": 0, "bored": 0, "stressed": 0, "defeated": 0}, 0, 0.0, "d1", 1, 0, 2)
 	check(seen_rv.count(Core.REVIEW_SEEN) == 2 and seen_rv.size() == 4, "運ばれる仲間を見た人の口コミは★2（人数はかわらない）")
 	var rv := Core.monthReviews({"satisfied": 0, "pinch": 3, "bored": 0, "stressed": 0, "defeated": 0}, 0, 0.0, "d1", 1, 2)
