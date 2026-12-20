@@ -1271,19 +1271,19 @@ static func nextMove(d: Dictionary) -> Dictionary:
 	var early_share := float(f.sim.get("earlyFled", 0)) / float(vis)
 	var pinch_share := float(f.sim.counts.pinch) / float(vis)
 	if kind == "scary":
-		return {"title": "倒れすぎています。魔物を1つ減らしましょう", "why": "こわい店は口コミが広まらず、街の警戒も上がります。倒す割合は1割前後がちょうどいい。", "part": "lair"}
+		return {"title": "倒れすぎています。魔物を1つ減らすか、帰り道を広げましょう。", "why": "こわい店は口コミが下がり、街の警戒も上がります。倒す割合は8〜18%が目安です。", "part": "lair"}
 	if early_share >= 0.2:
-		return {"title": "入口で逃げています。強い魔物を奥へ移しましょう", "why": "入口付近がきついと奥まで進まず、魂も口コミも落ちます。奥へ引き込んで帰りに仕留めよう。", "part": "lair"}
+		return {"title": "入口で逃げています。強い魔物を奥へ移しましょう。", "why": "入口付近がきついと奥まで進まず、魂も口コミも落ちます。", "part": "lair"}
 	if int(f.sim.treasureTaken) == 0 and f.mood.score < 75:
-		return {"title": "宝まで届いていません。道に楽しさを足しましょう", "why": "変化のない道が長いと途中で帰ります。%s で奥へ引き込もう。" % ("部屋・かざり・たいまつ" if Core.partUnlocked(state, "decor") else "広い部屋・宝箱"), "part": "decor" if Core.partUnlocked(state, "decor") else "treasure"}
+		return {"title": "宝まで届いていません。道の途中に宝箱か部屋を足しましょう。", "why": "途中に目印がないと、宝に届く前に引き返します。", "part": "treasure"}
 	if f.mood.cause == "stressed" and f.mood.score < 70:
-		return {"title": "せまい・くらい道で疲れています。道を2マス幅に広げよう" if not Core.partUnlocked(state, "torch") else "せまい・くらい道で疲れています。道を広げるか、たいまつを置こう", "why": "ストレスで帰る人がへると、奥まで来てくれます。", "part": "torch"}
+		return {"title": "せまい・くらい道で疲れています。道を2マス幅に広げましょう。" if not Core.partUnlocked(state, "torch") else "せまい・くらい道で疲れています。道を広げるか、たいまつを置きましょう。", "why": "ストレスで帰る人が減ると、奥まで進んでくれます。", "part": "torch"}
 	if f.mood.cause == "bored" and f.mood.score < 70:
-		return {"title": "宝まで届いていません。道に楽しさを足しましょう", "why": "変化のない道が長いと、ものたりなくて帰ります。%s で引き込もう。" % ("部屋・かざり・小さな宝" if Core.partUnlocked(state, "decor") else "部屋・宝箱"), "part": "decor" if Core.partUnlocked(state, "decor") else "treasure"}
+		return {"title": "変化のない道が長いです。部屋か、かざりを足しましょう。" if Core.partUnlocked(state, "decor") else "変化のない道が長いです。道の途中に宝箱か部屋を足しましょう。", "why": "変化のない道が長いと、途中で帰って口コミが下がります。", "part": "decor" if Core.partUnlocked(state, "decor") else "treasure"}
 	if float(f.rate) > 0 and Core.partUnlocked(state, "converter") and not d.rooms.has("converter"):
-		return {"title": "魂変換器を置こう（倒れる場所の近くに）", "why": "ないと、倒れた冒険者を入口から外まで運ぶので、魂の質が落ち、運ぶところを見られて口コミも下がります。", "part": "converter"}
+		return {"title": "倒れる場所の近くに魂変換器を置きましょう。", "why": "運ぶ距離が短いほど魂の質が落ちず、口コミも下がりません。", "part": "converter"}
 	if kind == "dull" or (pinch_share < 0.08 and float(f.rate) < 0.08):
-		return {"title": "帰り道が安全すぎます。帰り道に仕掛けを置きましょう" if Core.partUnlocked(state, "trap") else "だれも倒れません。奥に魔物を足しましょう", "why": "帰りにピンチになると落とし物を落とし、1割前後倒れると「危ないけど手ごたえがある店」として口コミが広がります。", "part": "trap" if Core.partUnlocked(state, "trap") else "lair"}
+		return {"title": "帰り道が安全すぎます。帰り道にワナか魔物を置きましょう。" if Core.partUnlocked(state, "trap") else "帰り道が安全すぎます。奥の帰り道に魔物を足しましょう。", "why": "帰りにピンチになると落とし物を落とし、8〜18%倒れると口コミも伸びます。", "part": "trap" if Core.partUnlocked(state, "trap") else "lair"}
 	var r := Core.roomRating(d)
 	var gap = null
 	for part in r.parts:

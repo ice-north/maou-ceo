@@ -141,16 +141,26 @@ func _draw() -> void:
 			if v == "trap" and trap_kinds.has(str(i)) and TRAP_MARKS.has(trap_kinds[str(i)]):
 				_trap_mark(r, TRAP_MARKS[trap_kinds[str(i)]], trap_kinds[str(i)])
 			if comfort.has("lit") and not comfort.lit[i]:
-				draw_rect(r, Color(0.02, 0.0, 0.06, 0.45))
+				draw_rect(r, Color(0.02, 0.0, 0.06, 0.26))
+			# 2.2 主要パーツ（入口・宝箱・ボス・魔物の巣・ワナ・見張り）を色枠と短い名前で一目で分かるようにする
+			if v in ["entrance", "treasure", "boss", "lair", "trap", "guard"]:
+				var badge_colors := {"entrance": Color("#55e08a"), "treasure": Color("#ffd859"), "boss": Color("#ff6b6b"), "lair": Color("#c87aff"), "trap": Color("#ff9f43"), "guard": Color("#70c8ff")}
+				var badge_names := {"entrance": "入口", "treasure": "宝箱", "boss": "ボス", "lair": "巣", "trap": "ワナ", "guard": "見張"}
+				draw_rect(r.grow(-1), badge_colors[v], false, 1.8)
+				if CELL >= 20:
+					var bf := get_theme_default_font()
+					var bfs := clampi(int(CELL * 0.34), 9, 13)
+					draw_string_outline(bf, Vector2(r.position.x, r.position.y + r.size.y - 2), badge_names[v], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, bfs, 3, Color(0, 0, 0, 0.9))
+					draw_string(bf, Vector2(r.position.x, r.position.y + r.size.y - 2), badge_names[v], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, bfs, badge_colors[v])
 	# 入口の外から差しこむ光
 	var ent := rooms.find("entrance")
 	if ent >= 0 and ent % GW < cols and ent / GW < rows:
 		Light.draw(self, rooms, ent, cols, rows, GW, Vector2.ZERO, CELL, maxf(trial_time, 0.0))
 	# うすい方眼
 	for x in cols + 1:
-		draw_line(Vector2(x * CELL, 0), Vector2(x * CELL, rows * CELL), Color(1, 1, 1, 0.05))
+		draw_line(Vector2(x * CELL, 0), Vector2(x * CELL, rows * CELL), Color(1, 1, 1, 0.06))
 	for y in rows + 1:
-		draw_line(Vector2(0, y * CELL), Vector2(cols * CELL, y * CELL), Color(1, 1, 1, 0.05))
+		draw_line(Vector2(0, y * CELL), Vector2(cols * CELL, y * CELL), Color(1, 1, 1, 0.06))
 	if overlays:
 		_draw_overlays()
 	if hover >= 0 and trial_time < 0:
@@ -482,10 +492,18 @@ func _hp_bar(x: float, y: float, w: float, hp: float, px: float) -> void:
 	draw_rect(Rect2(left, top, fill, h), Color("#4cc86e"))
 	draw_rect(Rect2(left, top, fill, maxf(1, px * 0.5)), Color(1, 1, 1, 0.35))
 
-func _shadow(x: float, y: float, size: float) -> void:
-	draw_set_transform(Vector2(x, y), 0, Vector2(1, 0.32))
-	draw_circle(Vector2.ZERO, size * 0.32, Color(0, 0, 0, 0.4))
+func _shadow(x: float, y: float, size: float, ring := Color(0, 0, 0, 0)) -> void:
+	draw_set_transform(Vector2(x, y), 0, Vector2(1, 0.36))
+	draw_circle(Vector2.ZERO, size * 0.34, Color(0, 0, 0, 0.42))
+	if ring.a > 0.01:
+		draw_arc(Vector2.ZERO, size * 0.36, 0, TAU, 18, ring, 2.0)
 	draw_set_transform(Vector2.ZERO)
+
+func _unit_tag(x: float, y: float, label: String, col: Color) -> void:
+	var f := get_theme_default_font()
+	var fs := clampi(int(CELL * 0.42), 11, 15)
+	draw_string_outline(f, Vector2(x - 40, y), label, HORIZONTAL_ALIGNMENT_CENTER, 80, fs, 4, Color(0, 0, 0, 0.92))
+	draw_string(f, Vector2(x - 40, y), label, HORIZONTAL_ALIGNMENT_CENTER, 80, fs, col)
 
 func _ps(id: String, dir: String, f: int, x: float, foot: float, size: float, alpha := 1.0, mod := Color(1, 1, 1)) -> void:
 	var t := PS.texture(id, dir, f)
@@ -514,12 +532,15 @@ func _soul(x: float, y: float, alpha: float, px: float) -> void:
 			if rows[j][i] == "#":
 				draw_rect(Rect2(x + (i - 2.5) * px * 1.5, y + (j - 2.5) * px * 1.5, px * 1.5, px * 1.5), Color(0.79, 0.63, 1, maxf(0, alpha)))
 
+var trial_speed := 1.0
+var trial_paused := false
+
 # drawRoomsUnits の書き写し
 func _draw_trial() -> void:
 	var plan := trial_plan
 	var time := trial_time
 	var z := float(CELL)
-	var size := maxf(14, z * 1.35)
+	var size := maxf(18, z * 1.65)
 	var px := maxf(1, roundf(size / 16))
 	var units: Array = []  # [y, Callable]
 	var fighting := {}
@@ -553,7 +574,7 @@ func _draw_trial() -> void:
 		var lift := -size * 0.25 if id == "bat" else 0.0
 		var fr := int(floor(time * (4 if moving else 1.5) + k)) % 2
 		units.append([y, func():
-			_shadow(x, y, size)
+			_shadow(x, y, size, Color(0.82, 0.45, 0.95, 0.72))
 			_ps(id, dir, fr, x, y + lift, size, 1.0, FM.modulate(mp) if f != null else Color(1, 1, 1))
 			_hp_bar(x, y + lift - size * 0.85, size * 0.6, hp, px)
 			if f != null:
@@ -563,14 +584,14 @@ func _draw_trial() -> void:
 		var r := _room_pos(plan.boss.room)
 		var f = fighting.get("boss")
 		var id: String = PS.BOSS.get(plan.boss.race, "boss_slime")
-		var big := size * 1.5
+		var big := size * 1.45
 		var bp: Dictionary = FM.pose(f.v, "foe", time) if f != null else {}
 		var x: float = r.x + (bp.dx * z + FM.shake(bp, time, px) if f != null else 0.0)
 		var y: float = r.y + z * 0.35
 		var hp := PatrolCore.unitHp(plan, "boss", time)
 		var fr := int(floor(time * 1.5)) % 2
 		units.append([y, func():
-			_shadow(x, y, big)
+			_shadow(x, y, big, Color(1.0, 0.82, 0.35, 0.85))
 			_ps(id, "left" if f != null else "down", fr, x, y, big, 1.0, FM.modulate(bp) if f != null else Color(1, 1, 1))
 			_hp_bar(x, y - big * 0.9, big * 0.6, hp, px)
 			if f != null:
@@ -584,7 +605,9 @@ func _draw_trial() -> void:
 			if a.fate == "defeated" and time > a.end and time < a.end + 1.8:
 				var r := _room_pos(a.visits[a.visits.size() - 1].room)
 				var q: float = (time - a.end) / 1.8
-				units.append([1e9, func(): _soul(r.x, r.y - q * z * 1.6, 1 - q, px)])
+				units.append([1e9, func():
+					_soul(r.x, r.y - q * z * 1.6, 1 - q, px)
+					_unit_tag(r.x, r.y - q * z * 1.6 - 10, "倒れた", Color("#ef7a6a"))])
 			continue
 		var x: float = pos.p.x
 		var y: float = pos.p.y + z * 0.3
@@ -620,19 +643,30 @@ func _draw_trial() -> void:
 		var home: bool = pos.moving and a.fate != "defeated" and a.visits.find(v) > look_k
 		var ev := str(v.event)
 		var emote := ""
+		var tag := ""
+		var tag_col := Color("#ffe37a")
+		if not pos.moving and ev == "fall":
+			tag = "倒れた"; tag_col = Color("#ef7a6a")
+		elif not pos.moving and ev == "loot":
+			emote = "note"; tag = "宝！"; tag_col = Color("#ffd859")
+		elif hp < 0.38:
+			tag = "ピンチ" if not home else "逃げる！"; tag_col = Color("#ffb060")
+		elif home:
+			tag = "帰還" if a.get("reason") == "satisfied" else "逃げる"; tag_col = Color("#7fd38a") if a.get("reason") == "satisfied" else Color("#d0b0ff")
 		if not pos.moving and ev in ["trap", "pit", "locked", "secret", "dark"]: emote = "surprise"
 		elif not pos.moving and ev == "win" and Core.truthy(v.get("surprise")): emote = "surprise"
 		elif not pos.moving and ev in ["heal", "rest", "pray"]: emote = "heart"
-		elif not pos.moving and ev == "loot": emote = "note"
 		elif float(v.get("stress", 0)) >= 0.8: emote = "angry"
 		elif home and a.get("reason") == "satisfied": emote = "note"
 		elif home and a.get("reason") == "bored": emote = "dots"
 		var hop := absf(sin(time * 10 + i)) * px if pos.moving else 0.0
 		var art: String = PS.ADVENTURER.get(a.get("job", "normal"), "adv_explorer")
 		units.append([y, func():
-			_shadow(x, y, size)
+			_shadow(x, y, size, Color(0.55, 0.92, 1.0, 0.85))
 			_ps(art, dir, fr, x, y - hop, size, 1.0, FM.modulate(ap) if not ap.is_empty() else Color(1, 1, 1))
 			_hp_bar(x, y - size - 4, size * 0.7, hp, px)
+			if tag != "":
+				_unit_tag(x, y - size - 10, tag, tag_col)
 			if not ap.is_empty():
 				FM.draw_slash(self, Vector2(x, y), size, 1, ap)
 				FM.draw_impact(self, Vector2(x, y - size * 0.5), size, ap)
@@ -658,7 +692,8 @@ func _process(delta: float) -> void:
 		queue_redraw()
 	if trial_time < 0:
 		return
-	trial_time = minf(trial_plan.duration, trial_time + minf(0.1, delta))
+	if not trial_paused:
+		trial_time = minf(trial_plan.duration, trial_time + minf(0.1, delta) * trial_speed)
 	queue_redraw()
 	if trial_time >= trial_plan.duration:
 		stop_trial(true)
