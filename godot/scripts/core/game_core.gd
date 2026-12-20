@@ -1511,16 +1511,28 @@ static func snsReport() -> Array:
 		var d = dungeonById(plan.dungeonId)
 		if n != null and d != null:
 			out.append("ネームド冒険者の%s（Lv%d・%s）が、今月 %sに来るようです。倒せば%sの魂。でも口コミが落ちます。満足させて帰せば、魔導掲示板で宣伝してくれます。" % [n.name, n.level, "%s・%s" % [Sim.JOBS[n.job].short, Sim.TYPES[n.type].name], d.name, Core.soulType(n.soul).quality])
-	if k.intel:
+	if k.intel or k.sneak:
 		var nx: Dictionary = k.next
-		out.append("調査部の見通し：来月は %s。" % ("大きなはやりはなさそう" if nx.is_empty() else "%sが「%s」" % [trendName(nx), nx.name]))
-	if not k.pr and not k.intel:
+		out.append("%s：来月は %s。" % ["調査部の見通し" if k.intel else "お忍びで聞いた話", "大きなはやりはなさそう" if nx.is_empty() else "%sが「%s」" % [trendName(nx), nx.name]])
+	if k.sneak:
+		out.append("お忍びで聞いた話：来月の魂のねだんは %s。" % soulOutlook())
+	elif not k.pr and not k.intel:
 		out.append("宣伝部に担当がいると小さな兆しに、調査部に担当がいると来月の見通しに気づけます。")
 	elif not k.pr:
 		out.append("宣伝部に担当がいると、小さな兆しにも気づけます。")
 	elif not k.intel:
 		out.append("調査部に担当がいると、来月の見通しもわかります。")
 	return out
+
+# 来月の魂のねだん（今月とくらべた平均）：上がりそう・下がりそう・あまり変わらない
+static func soulOutlook() -> String:
+	var now := Core.soulRates(state.seed, state.turn)
+	var nxt := Core.soulRates(state.seed, state.turn + 1)
+	var sum := 0.0
+	for id in now:
+		sum += float(nxt[id]) / maxf(0.01, float(now[id]))
+	var r := sum / maxf(1, now.size())
+	return "上がりそう（いま売らずに待つ手もある）" if r > 1.05 else "下がりそう（売るなら今月）" if r < 0.95 else "あまり変わらなさそう"
 
 static func marketReady() -> bool:
 	return state.talksSeen.has("merchant")
@@ -2100,11 +2112,14 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var carry: Dictionary = sim.get("carry", {})
 	var rescued := int(carry.get("rescued", 0))
 	var decayed := int(carry.get("decayed", 0))
+	var upgraded := int(carry.get("upgraded", 0))
 	var souls_got := maxi(0, killed - rescued)
 	for i in souls_got:
 		var id := Core.rollSoul(level, random)
 		if i < decayed:
 			id = Core.soulDown(id)
+		elif i < decayed + upgraded:
+			id = Core.soulUp(id)
 		for lot in state.soulLots:
 			if lot.id == id:
 				lot.count += 1
@@ -2112,7 +2127,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	revenue = js_round(revenue)
 	var dropped := js_round(Core.escapeDrops(sim.counts, level) * Core.deptEffect(state, "finance").drops) if open else 0.0
 	# 落とし物の扱い（改善指示3）：売る＝現金／宝箱にもどす＝次の冒険者のえさ／街に返す＝認知度が上がり警戒が下がる
-	var drop_use := Core.useDrops(d, dropped)
+	var drop_use := Core.useDrops(d, dropped, state.get("townShop"))
 	# 有料の回復泉の料金（改善指示5）も、その場の現金（帳簿は落とし物と同じ）
 	var fees: float = float(sim.get("springFees", 0.0)) if open else 0.0
 	var drops: float = drop_use.cash + fees
@@ -2122,7 +2137,9 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		reason.append("有料の回復泉で%s魔貨の料金が入った" % js_str(fees))
 	if open and int(sim.get("photos", 0)):
 		reason.append("出口の記念撮影で%d人が写真をとり、口コミが上がった" % int(sim.photos))
-	if drop_use.goods:
+	if drop_use.goods and d.dropPolicy == "shop":
+		reason.append("落とし物を%s" % drop_use.text)
+	elif drop_use.goods:
 		reason.append("落とし物を宝箱にもどした（%s）" % drop_use.text)
 	elif drop_use.returned:
 		reason.append("落とし物を街に返した（認知度＋%s・警戒−%s）" % [js_str(drop_use.aware), js_str(drop_use.calm)])
@@ -2208,7 +2225,8 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		reason.append("宝箱補充係が、冒険者の落とした「%s」を見つけて宝箱に入れた" % Core.chestItems[refill.rare].name)
 	var treasure_cost: float = Core.chestCost(taken) + stolen_cost + mimic_cost
 	var cost: float = consumed_cost + treasure_cost + upkeep
-	var income: float = revenue + drops
+	# 宝箱・街の棚にまわした落とし物も、その月のかせぎ（帳簿の「掘り出し物」と同じ）。棚が売れたときは もうけ分だけが足される
+	var income: float = revenue + drops + drop_use.goods
 	d.last = {"visitors": visitors, "escaped": escaped, "souls": killed, "rescued": rescued, "avgLevel": level, "revenue": revenue, "drops": drops, "cost": cost, "profit": income - cost,
 		"margin": js_round((income - cost) / income * 100) if income else 0.0, "upkeep": upkeep, "monsterCost": consumed_cost, "treasureCost": treasure_cost, "monsterLoss": garrison - totalGarrison(d),
 		"treasureLoss": loot, "treasureTaken": treasure_taken, "taken": taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "fame": fame, "raidLoss": 1 if raid else 0, "bossReached": sim.bossReached, "bossDown": 1 if boss_down else 0, "satisfaction": satisfied}
@@ -2394,7 +2412,14 @@ static func advanceMonth() -> void:
 	for line in subs.lines:
 		addLog(line)
 	state.cumulativeProfit += subs.income - subs.amort
-	bookMonth(books_before, souls_before, craft_pay, subs)
+	# 街の店：棚の回収品が売れる（改善指示7）
+	var shop := Core.townShopMonth(state)
+	if shop.cash:
+		receiveCash(shop.cash)
+	for line in shop.lines:
+		addLog(line)
+	state.cumulativeProfit += shop.gain
+	bookMonth(books_before, souls_before, craft_pay, subs, shop)
 	if not state.tutorial.operated:
 		state.tutorial.operated = state.monthReport.any(func(r): return r.visitors > 0)
 	syncSouls()
@@ -2418,7 +2443,9 @@ static func advanceMonth() -> void:
 		notes.append("部の担当の月給%s魔貨" % js_str(craft_pay))
 	if subs.income or subs.amort:
 		notes.append("子会社の配当%s魔貨・のれん償却%s魔貨" % [js_str(subs.income), js_str(subs.amort)])
-	addLog("%dか月目のけっか：もうけ%s。%s" % [completed, js_str(_sum_profit() - craft_pay + sub_net), "（%sをふくむ）" % "・".join(notes) if notes.size() else ""])
+	if shop.gain:
+		notes.append("街の店のもうけ%s魔貨" % js_str(shop.gain))
+	addLog("%dか月目のけっか：もうけ%s。%s" % [completed, js_str(_sum_profit() - craft_pay + sub_net + shop.gain), "（%sをふくむ）" % "・".join(notes) if notes.size() else ""])
 	render()
 
 # ===== 決算の記帳（management.js の booked・bookMonth、books-view.js の closeYear） =====
@@ -2470,7 +2497,7 @@ static func deptOpenAny() -> bool:
 	return Core.DEPT_IDS.any(deptOpen)
 
 # CompanyCore の、お金や持ち物が動く操作（JS では management.js が booked で包んでいる）
-const CORE_BOOKED := {"buyCopycat": "subsidiary", "hire": "hire", "postRecruit": "hire", "train": "train", "spreadRumor": "ad", "surveyTown": "ad", "demolish": "disposal", "absorbSouls": "absorb", "fillChest": "chest", "relocate": "move", "forgePart": "research", "takeExam": "train"}
+const CORE_BOOKED := {"buyCopycat": "subsidiary", "hire": "hire", "postRecruit": "hire", "train": "train", "spreadRumor": "ad", "surveyTown": "ad", "goIncognito": "ad", "openTownShop": "shopOpen", "shopToChest": "chest", "demolish": "disposal", "absorbSouls": "absorb", "fillChest": "chest", "relocate": "move", "forgePart": "research", "takeExam": "train"}
 const CORE_ROOMS := ["placeRoom", "templateRooms", "undoRooms", "resetRooms", "widenEntrance", "expand"]
 static func coreOp(fn: String, args: Array) -> Variant:
 	var s: Script = Core
@@ -2482,7 +2509,7 @@ static func coreOp(fn: String, args: Array) -> Variant:
 	return s.callv(fn, call_args)
 
 # 月の営業：魂の獲得・落とし物・素材の産出・魔物の消耗・宝の持ち出し・維持費・減価償却に分けて記帳
-static func bookMonth(before: Dictionary, souls_before: float, craft_pay := 0.0, subs := {}) -> void:
+static func bookMonth(before: Dictionary, souls_before: float, craft_pay := 0.0, subs := {}, shop := {}) -> void:
 	var b: Dictionary = state.books
 	var add := func(k: String, v: float) -> void:
 		if v:
@@ -2496,7 +2523,7 @@ static func bookMonth(before: Dictionary, souls_before: float, craft_pay := 0.0,
 	for m in state.mines:
 		mine += m.yield
 	var lines := {"soulGain": Core.balanceSheet(state, price_fn()).souls - souls_before, "drops": sum.call("drops"), "mine": mine,
-		"monsterUse": -sum.call("monsterCost"), "treasureUse": -sum.call("treasureCost"), "rareFind": sum.call("rareValue"), "dividend": float(subs.get("income", 0)), "goodwill": -float(subs.get("amort", 0.0)), "upkeep": -sum.call("upkeep") - craft_pay}
+		"monsterUse": -sum.call("monsterCost"), "treasureUse": -sum.call("treasureCost"), "rareFind": sum.call("rareValue"), "dividend": float(subs.get("income", 0)), "goodwill": -float(subs.get("amort", 0.0)), "upkeep": -sum.call("upkeep") - craft_pay, "shopSales": float(shop.get("gain", 0.0))}
 	var depreciation := Core.depreciate(state)
 	var after := Core.bookSnap(state, price_fn())
 	var known := 0.0
@@ -2512,8 +2539,11 @@ static func bookMonth(before: Dictionary, souls_before: float, craft_pay := 0.0,
 	var dividend: float = lines.dividend
 	if dividend:
 		b.cf.dividend = b.cf.get("dividend", 0) + dividend
-	if cash - debt - drops - dividend:
-		b.cf.upkeep = b.cf.get("upkeep", 0) + cash - debt - drops - dividend
+	var shop_cash: float = float(shop.get("cash", 0.0))
+	if shop_cash:
+		b.cf.shopSales = b.cf.get("shopSales", 0) + shop_cash
+	if cash - debt - drops - dividend - shop_cash:
+		b.cf.upkeep = b.cf.get("upkeep", 0) + cash - debt - drops - dividend - shop_cash
 	if debt:
 		b.cf.borrow = b.cf.get("borrow", 0) + debt
 
@@ -2638,7 +2668,7 @@ static func validCompany(s) -> bool:
 		var rv = d.get("scores")
 		if not (rv is Array) or rv.size() > Core.REVIEW_MAX or not rv.all(func(v): return _vnum(v, 1, 5)) or absf(float(d.rating) - Core.reviewAverage(rv)) > 0.001:
 			return false
-		return _vint(d.get("integrity"), 0, 3) and ["safe", "hold"].has(d.get("retreat")) and Core.DROP_POLICIES.has(d.get("dropPolicy")) and _vint(d.get("operatingMonths")) and Sim.valid_walk(d.get("lastWalk"))
+		return _vint(d.get("integrity"), 0, 3) and ["safe", "hold"].has(d.get("retreat")) and Core.DROP_POLICIES.has(d.get("dropPolicy")) and (d.get("dropPolicy") != "shop" or (s.get("townShop") is Dictionary and s.townShop.get("built") == true)) and _vint(d.get("operatingMonths")) and Sim.valid_walk(d.get("lastWalk"))
 	if not _vlist(s.get("dungeons"), dungeon_ok):
 		return false
 	if not _vlist(s.get("mines"), func(m): return facility.call(m) and _vint(m.get("yield")) and _vint(m.get("total"))):

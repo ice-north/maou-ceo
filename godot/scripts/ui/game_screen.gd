@@ -944,11 +944,23 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 	_text(box, "[color=#b9aacd]早めに逃げると魔物とボスの被害が減りますが、残った宝の半分と建物のじょうぶさ１を失います。最後まで戦うと宝と建物を守れますが、魔物の被害が増え、ボスのけがが長引きます（けがの間は代わりの魔族が店を開けます）。[/color]", 13)
 	_text(box, "逃げた冒険者の落とし物", 14)
 	var drow := _row(box)
-	for pid in ["sell", "chest", "return"]:
+	var shop: Dictionary = G.state.townShop
+	for pid in ["sell", "chest", "return", "shop"]:
+		if pid == "shop" and not shop.built:
+			continue
 		var db := _btn(drow, Core.DROP_POLICIES[pid].name, func(): d.dropPolicy = pid; refresh(), 150)
 		db.toggle_mode = true
 		db.button_pressed = d.dropPolicy == pid
 	_text(box, "[color=#b9aacd]%s[/color]" % Core.DROP_POLICIES[d.dropPolicy].hint, 13)
+	# 街の店（改善指示7）：魂を売れるようになってから
+	if G.marketReady():
+		var srow := _row(box)
+		if not shop.built:
+			_btn(srow, "人間の街に店を開く（%s魔貨）" % Core.js_str(Core.TOWN_SHOP.cost), func(): _shop_op("openTownShop", []), 280).disabled = locked or G.state.maka < Core.TOWN_SHOP.cost
+			_text(box, "[color=#b9aacd]街の店：落とし物（回収品）を棚にならべ、毎月すこしずつ ふつうの%s倍で売る店。売れすぎると目立って、ダンジョンの警戒が上がる。[/color]" % Core.js_str(Core.TOWN_SHOP.markup), 13)
+		else:
+			_btn(srow, "売れ残りをこの店の宝箱へ", func(): _shop_op("shopToChest", [d.id]), 250).disabled = locked or shop.stock < int(Core.chestItems.coins.cost)
+			_text(box, "[color=#b9aacd]街の店：棚に%s魔貨ぶん。先月は%s魔貨ぶん売れた（1か月に%s魔貨ぶんをこえて売れると目立つ）。[/color]" % [Core.js_str(shop.stock), Core.js_str(shop.lastSold), Core.js_str(Core.TOWN_SHOP.loud)], 13)
 	var grow := _row(box)
 	_btn(grow, "修復 素材20", func(): G.repairDungeon(d); refresh(), 120).disabled = locked
 	_btn(grow, "店舗一覧で移転・拡張・解体", func(): open_view("admin", "facilities"), 250)
@@ -1180,6 +1192,12 @@ func _sns(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
 	_text(box, "[color=#f3dca0][b]ミルカの報告[/b][/color]\n" + "\n".join(G.snsReport().map(func(l): return UI.esc(l))), 16)
 	_text(box, "[color=#b9aacd]はやり：人間の街で、ある魔物やダンジョンの作り方が急に人気になること。「兆し」→「噂」→「ブーム」→「終わり」と進みます。先に気づいて準備した人が得をし、ブームのあとに買いすぎていると損をします。[/color]", 13)
+	# お忍び：魔王が自分で街へ（月に1回）。兆し・来月の見通し・魂のねだんがわかるが、見つかると警戒が上がる
+	var went: bool = s.incognitoMonth == s.turn
+	var locked: bool = s.settlement != null or Core.truthy(s.outcome)
+	var r := _row(box)
+	_btn(r, "今月は街へ行った" if went else "お忍びで街へ（%s魔貨）" % Core.js_str(Core.INCOGNITO.cost), func(): _incognito(), 260, 44).disabled = went or locked or s.maka < Core.INCOGNITO.cost
+	_text(r, "[color=#b9aacd]変装して人間の街へ。はやりの兆し・来月の見通し・魂のねだんの動きを聞けます。でも%d%%くらいで見つかって、公開中の店の警戒が%d上がります。[/color]" % [int(Core.INCOGNITO.found * 100), int(Core.INCOGNITO.threat)], 13).custom_minimum_size.x = 500
 	_heading(box, "今月の書きこみ")
 	# 倒したネームド冒険者は、もう書きこまない
 	var gone: Array = Core.NAMED.filter(func(n): return Core.namedMet(s, n.id).gone).map(func(n): return n.name)
@@ -1196,6 +1214,16 @@ func _sns(box: VBoxContainer) -> void:
 		t.custom_minimum_size.x = 740
 	_named_list(box)
 
+func _shop_op(fn: String, args: Array) -> void:
+	var r: Dictionary = G.coreOp(fn, args)
+	G.addLog(r.message)
+	refresh()
+
+func _incognito() -> void:
+	var r: Dictionary = G.coreOp("goIncognito", [G.state.turn])
+	G.addLog(r.message)
+	refresh()
+
 # 会ったことのあるネームド冒険者（性格・好み・なかよし度）
 func _named_list(box: VBoxContainer) -> void:
 	var met: Dictionary = G.state.named.met
@@ -1206,8 +1234,13 @@ func _named_list(box: VBoxContainer) -> void:
 		if not met.has(n.id):
 			continue
 		var m: Dictionary = met[n.id]
-		var rel := "[color=#ef7a6a]もう来ない（倒した）[/color]" if m.gone else "なかよし度：[b]%s[/b]（来た回数 %d）" % [Core.NAMED_FRIEND[m.friend], m.visits]
-		_text(box, "[color=#f3dca0][b]%s[/b][/color]　Lv%d・%s・%sのダンジョンが好き　%s\n[color=#b9aacd]%s[/color]" % [n.name, n.level, "%s・%s" % [Sim.JOBS[n.job].short, Sim.TYPES[n.type].name], Core.dungeonKinds[n.kind].name, rel, n.personality], 14)
+		var rel := "[color=#ef7a6a]倒れて伝説になった（もう来ない）[/color]" if m.gone else "なかよし度：[b]%s[/b]（来た回数 %d）" % [Core.NAMED_FRIEND[m.friend], m.visits]
+		var more := ""
+		if m.gone:
+			# 伝説：墓標と、あとつぎ（いれば）
+			var heir = Core.namedHeir(n.id)
+			more = "\n[color=#c9b8e8]街の外れに%sの墓標が立ち、冒険者たちが花をそなえている。%s[/color]" % [n.name, "あとをついで %s（Lv%d）が冒険をはじめたらしい。" % [heir.name, heir.level] if heir != null else ""]
+		_text(box, "[color=#f3dca0][b]%s[/b][/color]　Lv%d・%s・%sのダンジョンが好き　%s\n[color=#b9aacd]%s[/color]%s" % [n.name, n.level, "%s・%s" % [Sim.JOBS[n.job].short, Sim.TYPES[n.type].name], Core.dungeonKinds[n.kind].name, rel, n.personality, more], 14)
 
 func _resources(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
@@ -1456,6 +1489,10 @@ func _report_advice(s: Dictionary, profit: float, change: float, souls: int) -> 
 		if why == "":
 			why = "冒険者がまだ来ていない店があり、維持費と給料だけがかかりました。次は魔物と宝をそろえて公開しよう"
 		return "[color=#ffb08a][b]今月は赤字です。[/b]%s：%s[/color]" % [worst.name, why]
+	# 黒字でも現金がない：利益は出ているのに、手元の魔貨が来月の支払いのめやすより少ない
+	var fixed: float = Core.fixedCosts(s)
+	if fixed > 0 and float(s.maka) < fixed:
+		return "[color=#ffb08a][b]黒字ですが、現金が足りません。[/b]手元は%s魔貨、来月の維持費・給料は約%s魔貨。%s[/color]" % [Core.js_str(s.maka), Core.js_str(G.js_round(fixed)), "魂を売れば約%s魔貨になります（売らずに相場が上がるのを待つと、給料が払えないかも）。" % Core.js_str(G.unsoldSoulCash()) if souls > 0 else "魂の在庫もないので、使うお金をへらそう。払えない分は あと払い（借り）になります。"]
 	if change < 0 and souls > 0:
 		return "[color=#b9aacd]利益は出ていますが、魂を売っていないので現金はへりました。お金が要るときは魂を売ろう（取り込むとヴェルが育ちます）。[/color]"
 	return "[color=#7fd38a]黒字です。[/color][color=#b9aacd]現金・利益・魂の在庫の3つを見て、次の月の手を決めよう。[/color]"

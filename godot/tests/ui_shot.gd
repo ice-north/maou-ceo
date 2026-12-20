@@ -376,7 +376,8 @@ func _init() -> void:
 		G.state.talksSeen.append("sns")
 	G.state.turn = Core.TREND_FROM + 2
 	G.state.named.plan = {"id": "balk", "dungeonId": G.state.dungeons[0].id, "month": G.state.turn}
-	G.state.named.met = {"pico": {"visits": 2, "friend": 2, "gone": false}, "lulu": {"visits": 1, "friend": 0, "gone": true}}
+	G.state.named.met = {"pico": {"visits": 2, "friend": 2, "gone": false}, "lulu": {"visits": 1, "friend": 0, "gone": true}, "gald": {"visits": 1, "friend": 1, "gone": true}}
+	G.state.incognitoMonth = G.state.turn
 	G.state.named.last = {"id": "pico", "dungeonId": G.state.dungeons[0].id, "month": G.state.turn - 1, "result": "satisfied"}
 	game.refresh(false)
 	game._on_command("sns")
@@ -395,6 +396,20 @@ func _init() -> void:
 		if c is ScrollContainer:
 			c.scroll_vertical = 170
 	await shot("32d_named_detail")
+	# 街の店（店の詳細の落とし物の下）
+	if not G.state.talksSeen.has("merchant"):
+		G.state.talksSeen.append("merchant")
+	G.state.townShop = {"built": true, "stock": 23, "lastSold": 12}
+	star_shop.dropPolicy = "shop"
+	game.refresh(false)
+	await process_frame
+	await process_frame
+	for b in game.detail.find_children("*", "Button", true, false):
+		if (b as Button).text.begins_with("売れ残りを"):
+			game.detail_scroll.scroll_vertical = int(game.detail_scroll.scroll_vertical + b.global_position.y - game.detail_scroll.global_position.y - 260)
+	await shot("32f_town_shop")
+	star_shop.dropPolicy = "sell"
+	G.state.townShop = Core.emptyTownShop()
 	star_shop.opened = opened0
 	G.state.selected = null
 	G.state.named = Core.emptyNamed()

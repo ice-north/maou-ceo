@@ -117,6 +117,31 @@ func _init() -> void:
 	G.state.named.plan = null
 	G.state.erase("named")
 	check(not G.validCompany(G.state), "ネームド冒険者の記録がないとだめ")
+	G.state = G.initialState(11)
+	G.prepareCompany()
+	# あとつぎ（version 39 でも形は同じ）：あとつぎの記録も正しい
+	G.state.named.met["miko"] = {"visits": 1, "friend": 0, "gone": false}
+	check(G.validCompany(G.state), "あとつぎの記録は正しい")
+	# お忍びで街へ行った月（version 39）：新しいゲームは 0。先の月・ないときはこわれたセーブ
+	check(G.state.incognitoMonth == 0, "新しいゲームのお忍びの月は 0")
+	G.state.incognitoMonth = G.state.turn + 1
+	check(not G.validCompany(G.state), "先の月のお忍びはだめ")
+	G.state.erase("incognitoMonth")
+	check(not G.validCompany(G.state), "お忍びの月がないとだめ")
+	G.state.incognitoMonth = G.state.turn
+	check(G.validCompany(G.state), "今月のお忍びは正しい")
+	# 街の店（version 39）：新しいゲームは開いていない。開く前の棚・ないとき・開いていないのに「街の店で売る」はこわれたセーブ
+	check(G.state.townShop == {"built": false, "stock": 0, "lastSold": 0}, "新しいゲームの街の店は開いていない")
+	G.state.townShop.stock = 5
+	check(not G.validCompany(G.state), "開く前の棚に品物があるのはだめ")
+	G.state.townShop.built = true
+	check(G.validCompany(G.state), "開いた店の棚は正しい")
+	G.state.townShop.stock = -1
+	check(not G.validCompany(G.state), "棚がマイナスはだめ")
+	G.state.townShop = {"built": false, "stock": 0, "lastSold": 0}
+	G.state.erase("townShop")
+	check(not G.validCompany(G.state), "街の店の記録がないとだめ")
+	G.state.townShop = {"built": false, "stock": 0, "lastSold": 0}
 
 	# 評価の口コミ：直近50人の★（1〜5）で、評価はその平均
 	G.state = G.initialState(11)
@@ -135,6 +160,11 @@ func _init() -> void:
 	check(not G.validCompany(G.state), "落とし物の扱いがないとだめ")
 	d.dropPolicy = "return"
 	check(G.validCompany(G.state), "街に返す は正しい")
+	d.dropPolicy = "shop"
+	check(not G.validCompany(G.state), "街の店を開いていないのに「街の店で売る」はだめ")
+	G.state.townShop.built = true
+	check(G.validCompany(G.state), "街の店を開いていれば「街の店で売る」は正しい")
+	G.state.townShop.built = false
 	d.dropPolicy = "sell"
 	Core.addReviews(d, [5.0, 4.2, 1.0])
 	check(G.validCompany(G.state) and d.rating == 3.4, "口コミの平均が評価（%s）" % d.rating)

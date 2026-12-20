@@ -29,7 +29,7 @@ CLAUDE.md から移した仕様です（2026-12-17）。決まりを変えたら
 
 ## セーブ
 
-セーブは `scripts/core/company_storage.gd`（中身は JSON の文字でなく `var_to_bytes` のバイト列。Godot の JSON は小数の最後の桁がずれるため）で、`user://saves/<キー>.sav` に置く。キーは `SAVE_KEY`＝`demon-ceo-management-v1`（不用意に変えない）、枠2・3は `-slot2`・`-slot3`、手動はその `-manual`、それぞれ `-backup`。保存形式はversion 37だけを受け付け（33で地図に外の土地 `map.open`・`map.outer` を足し、34で世界を広げ、35で店ごとの落とし物の扱い `d.dropPolicy` を足し、36でワナの種類 `d.trapKinds` を足し、37で社員の募集 `hired.posted` を足した）、状態検証（`game_core.gd` の `validCompany`）のあとだけ読み込む。旧形式は読み替えず `old` と判定して「新しく始めてください」と伝え、上書き前に一度だけ `<キー>-old` に残す。全項目は作成時にそろえる：新しいゲームは `initialState`（経営ロジック側の社員・主人公・魂・チャレンジは `newCompany`）、ダンジョンは `newDungeon`。検証は全項目必須。保存するのは正本だけで、`d.bossState`（社員への参照）・`soulValue`・称号は `derive`／`prepareCompany` が読み込み後と描画前に作り直す。
+セーブは `scripts/core/company_storage.gd`（中身は JSON の文字でなく `var_to_bytes` のバイト列。Godot の JSON は小数の最後の桁がずれるため）で、`user://saves/<キー>.sav` に置く。キーは `SAVE_KEY`＝`demon-ceo-management-v1`（不用意に変えない）、枠2・3は `-slot2`・`-slot3`、手動はその `-manual`、それぞれ `-backup`。保存形式はversion 39だけを受け付け（33で地図に外の土地 `map.open`・`map.outer` を足し、34で世界を広げ、35で店ごとの落とし物の扱い `d.dropPolicy` を足し、36でワナの種類 `d.trapKinds` を足し、37で社員の募集 `hired.posted` を足し、38でお忍びの月 `s.incognitoMonth` を足し、39で街の店 `s.townShop` を足した）、状態検証（`game_core.gd` の `validCompany`）のあとだけ読み込む。旧形式は読み替えず `old` と判定して「新しく始めてください」と伝え、上書き前に一度だけ `<キー>-old` に残す。全項目は作成時にそろえる：新しいゲームは `initialState`（経営ロジック側の社員・主人公・魂・チャレンジは `newCompany`）、ダンジョンは `newDungeon`。検証は全項目必須。保存するのは正本だけで、`d.bossState`（社員への参照）・`soulValue`・称号は `derive`／`prepareCompany` が読み込み後と描画前に作り直す。
 
 開発中（コンテスト応募まで）は旧セーブとの互換性を保たなくてよい（ユーザー指示）。データ構造は最適な形を優先し、形式を変えたら保存形式のversionを上げ、読めない旧セーブは状態を置き換えずに「新しく始めてください」と伝える。新しいフィールドは作成時の値（`initialState`／`newDungeon`／`newCompany`）・検証・テスト（`tests/storage_test.gd`）までセットで追加する（読み込み時に既定値を補わない）。破損セーブの読み込みで実行中の状態を置き換えない。自動／手動保存と、それぞれのバックアップを維持する。セーブは3枠（`SAVE_SLOTS`）。起動時に読み込まず、タイトル→「はじめる」→セーブえらびで枠をえらぶまで保存しない（`saveReady`）。セーブえらびの「けす」と☰の「はじめから」は確かめの小窓（`ui.gd` の `UI.confirm`）を出す。個人のセーブをコミットしない。
 
@@ -39,5 +39,5 @@ CLAUDE.md から移した仕様です（2026-12-17）。決まりを変えたら
 - 称号1つごとに来る人が＋5%（`RANK_VISIT`・`rankVisitFactor`、予想と月次の両方）。魂を「取り込む」と育つので、相場の画面に「売る＝いまの現金／取り込む＝ヴェルの成長」と、取り込むと次の称号まで何が足りるか（`growthPreview`）を出す。
 - 冒険者の落とし物（`escapeDrops`）は、生きて帰った人の `escapeDrop` に、ピンチで逃げた人1人につき `PINCH_DROP`×(1+Lv/3) を足す。倒れる割合で口コミの広がりが変わる（`THRILL`・`thrillKind`：3%未満＝たいくつ×0.6、20%以下＝スリル×1.5、35%以下＝ふつう、こえるとこわい×0.5）。
 - 宝箱補充係は、ピンチで逃げた人の落とし物の `KEEPER_PICKUP`（25%）をひろって宝箱にもどす（回復薬、3割は鉄の剣。`keeperRefill` の `dropped`）。
-- 月の結果（`game_screen.gd`）は、現金・今月の利益・魂の在庫の3つの札と、赤字ならそのわけと次の一手を先に出し、くわしい内訳は「くわしい内訳を見る」で開く（`report_detail`、保存しない）。
+- 月の結果（`game_screen.gd`）は、現金・今月の利益・魂の在庫の3つの札と、赤字ならそのわけと次の一手を先に出し、くわしい内訳は「くわしい内訳を見る」で開く（`report_detail`、保存しない）。黒字でも手元の魔貨が来月の支払いのめやす（`CompanyCore.fixedCosts`：店（公開前もふくむ、こわれた店はのぞく）の先月の維持費・給料＋部署の給料）より少ないときは「黒字ですが、現金が足りません」と出し、魂を売るといくらになるか（売らずに相場を待つと給料が払えないかも）を示す（改善指示6）。
 - ボスのけがでは店を休まない（改善指示1-1）。くわしくは `spec-dungeon.md` の「ボスの交代・討伐隊の予告」。

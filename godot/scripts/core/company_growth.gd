@@ -225,6 +225,30 @@ static func surveyTown(s: Dictionary, turn) -> Dictionary:
 			d.awareness = minf(100, d.awareness + survey.gain)
 	return {"ok": true, "message": "街の人に話を聞いた。ダンジョンの名前も少し広まった。"}
 
+# お忍び：魔王が人間の街へこっそり出かけ、噂・はやり・魂のねだんを自分の耳で聞く（月に1回）。
+# その月は はやりの兆しと来月の見通しがわかる（trendKnown）。ただ、見つかることがある（種と月で決まる）。
+# 見つかると「魔王が街に来た！」と さわぎになり、公開中の店の警戒が上がる
+const INCOGNITO := {"cost": 8, "found": 0.25, "threat": 8}
+
+static func incognitoFound(s: Dictionary, turn) -> bool:
+	return hash01(s.seed, turn, 1600) < INCOGNITO.found
+
+static func goIncognito(s: Dictionary, turn) -> Dictionary:
+	if locked(s):
+		return {"ok": false, "message": "今は出かけられません。"}
+	if s.incognitoMonth == turn:
+		return {"ok": false, "message": "今月はもう街へ行きました。"}
+	if s.maka < INCOGNITO.cost:
+		return {"ok": false, "message": "変装の用意に%s魔貨が必要です。" % js_str(INCOGNITO.cost)}
+	s.maka -= INCOGNITO.cost
+	s.incognitoMonth = turn
+	if not incognitoFound(s, turn):
+		return {"ok": true, "message": "だれにも気づかれずに、街の噂を聞いてきた。魔導掲示板に、はやりの兆しと来月の見通しが出ています。"}
+	for d in s.dungeons:
+		if truthy(d.get("opened")):
+			d.threat = clampf(float(d.threat) + INCOGNITO.threat, 0, 100)
+	return {"ok": true, "message": "噂は聞けたが、帰りぎわに見つかってしまった！　「魔王が街に来た」と さわぎになり、公開中の店の警戒が%s上がった。" % js_str(INCOGNITO.threat)}
+
 static func roleSynergy(s: Dictionary) -> Array:
 	var open: Array = s.dungeons.filter(func(d): return truthy(d.get("opened")) and or0(d.get("integrity")) > 0)
 	var easy := false
