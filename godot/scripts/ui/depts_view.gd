@@ -63,7 +63,7 @@ func _overview(box: VBoxContainer) -> void:
 			open = G.deptOpen(k)
 			var head = Core.deptHead(s, k)
 			label = "%s\n%s" % [Core.DEPTS[k].name, "まだない" if not open else head.name if head != null else "担当なし"]
-		var b := choice(nav, label, sel == k, func(): sel = k; rebuild(), 220, 62, 15)
+		var b := UI.set_icon(choice(nav, label, sel == k, func(): sel = k; rebuild(), 220, 62, 15), UI.ICON_DEPTS.get(k, ""), 36)
 		b.disabled = not open
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	var pane := vbox(layout, 870, 8)
@@ -77,7 +77,7 @@ func _overview(box: VBoxContainer) -> void:
 func _general_card(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
 	var members := Core.generalMembers(s)
-	heading(box, "総務部", 20)
+	_dept_heading(box, "general", "総務部")
 	text(box, "資格を持つ魔族を置くと、会社でできることがふえる", 15, 860)
 	var seats := hbox(box, 10)
 	for i in Core.GENERAL_SEATS:
@@ -186,8 +186,14 @@ static func pct(x: float) -> String:
 static func raid_chance(d: Dictionary) -> float:
 	return G.raidChance(d)
 
+# 部の見出し（アイコンつき）
+func _dept_heading(box: VBoxContainer, k: String, name: String) -> void:
+	var h := hbox(box, 8)
+	UI.icon_rect(h, UI.ICON_DEPTS.get(k, ""), 32)
+	heading(h, name, 20)
+
 func _dept_card(box: VBoxContainer, k: String) -> void:
-	heading(box, Core.DEPTS[k].name, 20)
+	_dept_heading(box, k, Core.DEPTS[k].name)
 	if not G.deptOpen(k):
 		hint(box, "まだ ありません。会社が育つと、ミルカが作ってくれます。")
 		return

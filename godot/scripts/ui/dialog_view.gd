@@ -238,6 +238,7 @@ func stats_line(parent: Control, p: Dictionary) -> void:
 	for k in Core.STAT_IDS:
 		var cell := hbox(r, 3)
 		cell.tooltip_text = Core.STATS[k].hint
+		UI.icon_rect(cell, UI.ICON_STATS.get(k, ""), 16)
 		small(cell, Core.STATS[k].name, 12, UI.MUTED)
 		var v: int = Core.statOf(p, k)
 		bar(cell, v, 10, 24)

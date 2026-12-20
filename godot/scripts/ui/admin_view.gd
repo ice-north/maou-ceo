@@ -84,6 +84,10 @@ func _list(box: VBoxContainer) -> void:
 		var lines := "%s（%s Lv%s）\n%s%s" % [p.name, p.race, Core.js_str(p.level), job_text(p), "・けが" if p.injury else ""]
 		var b := choice(r, lines, resume_id == pid, func(): resume_id = pid; rebuild(), LIST_W, 56, 14)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var status := "status_injured" if p.injury else ("status_waiting" if Core.assignment(s, pid) == null else "")
+		if status != "":  # けが・待機中は 右はしにアイコン
+			UI.set_icon(b, status, 28)
+			b.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		if resume_id == pid:
 			b.set_meta("pad_default", true)
 	Resume.build(desk, Core.person(s, resume_id), false, RESUME_W, true, RESUME_H)
@@ -251,7 +255,9 @@ func _licenses(box: VBoxContainer) -> void:
 	photo_box(mrow, "mirka", "ミ", 72)
 	var minfo := vbox(mrow, 900, 3)
 	small(minfo, "秘書　%s" % Core.SECRETARY.name, 18, UI.GOLD)
-	small(minfo, "資格：%s" % Core.LICENSES[Core.SECRETARY.license].name, 15)
+	var mlic := hbox(minfo, 4)
+	UI.icon_rect(mlic, UI.ICON_LICENSES.get(Core.SECRETARY.license, ""), 20)
+	small(mlic, "資格：%s" % Core.LICENSES[Core.SECRETARY.license].name, 15)
 	small(minfo, "秘書なので部署には入りません。", 13, UI.MUTED)
 	for id in Core.LICENSE_IDS:
 		var L: Dictionary = Core.LICENSES[id]
@@ -268,6 +274,7 @@ func _licenses(box: VBoxContainer) -> void:
 				holders.append(p.name + where)
 		var c := card(box)
 		var head := hbox(c, 12)
+		UI.icon_rect(head, UI.ICON_LICENSES.get(id, ""), 30)
 		small(head, L.name, 18, UI.GOLD)
 		small(head, "%sがものをいう・受験料%s魔貨%s" % [Core.STATS[L.stat].name, Core.js_str(L.fee), "・%sのあと" % Core.LICENSES[L.needs].name if L.get("needs") else ""], 14, UI.MUTED)
 		hint(c, "%sにいると：%s" % [place, L.hint], 1060)

@@ -407,13 +407,13 @@ func _refresh() -> void:
 	var text := "[color=#ffd98a][font_size=19][b]次の一手：%s[/b][/font_size][/color]\n[color=#c8b8a0]%s[/color]\n\n" % [UI.esc(move.title), UI.esc(move.why)]
 	text += "[color=#f3dca0][b]予想（%d人・Lv%s）[/b][/color]\n満足度 [b]%s[/b]（%s）\n" % [f.sim.adventurers.size(), Core.js_str(f.level), Core.js_str(m.score), m.label]
 	for k in Sim.OUTCOMES:
-		text += "[color=#%s]■[/color] %s　%s人\n" % [UI.OUT_COLORS[k].to_html(false), Sim.LABELS[k], Core.js_str(f.sim.counts[k])]
+		text += "%s %s　%s人\n" % [UI.icon_bb(UI.ICON_OUTCOMES[k], 20), Sim.LABELS[k], Core.js_str(f.sim.counts[k])]
 	if f.warning != "":
 		text += "[color=#f3c070]%s[/color]\n" % UI.esc(f.warning)
 	if before != null:
 		text += "\n[color=#f3dca0][b]さっきの形とくらべると[/b][/color]\n"
 		text += _cmp("満足度", m.score - before.score, true) + _cmp("形の評価", rating.score - before.stars, true) + _cmp("倒れる人", f.sim.counts.defeated - before.defeated, false) + _cmp("ストレスで帰る人", f.sim.counts.stressed - before.stressed, false)
-	text += "\n[color=#f3dca0][b]形の評価[/b][/color]　%s（%s点・来る人×%.2f）　むずかしさ [b]%s[/b]（%s点）\n" % ["★".repeat(rating.stars) + "☆".repeat(5 - rating.stars), Core.js_str(rating.score), float(rating.visitorFactor), danger.label, Core.js_str(danger.score)]
+	text += "\n[color=#f3dca0][b]形の評価[/b][/color]　%s（%s点・来る人×%.2f）　むずかしさ [b]%s[/b]（%s点）\n" % [UI.stars_bb(int(rating.stars), 18), Core.js_str(rating.score), float(rating.visitorFactor), danger.label, Core.js_str(danger.score)]
 	text += "[url=points][color=#b9aacd]%s[/color][/url]\n" % ("▲ 点数のうちわけをとじる" if show_points else "▼ 点数のうちわけを見る（形の評価・むずかしさの棒）")
 	if show_points:
 		for part in rating.parts:
@@ -472,7 +472,7 @@ func _trap_kind_text(dn: Dictionary) -> String:
 			count[k] = int(count.get(k, 0)) + 1
 	var opts: Array = []
 	for k in Core.TRAP_KIND_IDS:
-		var label := "%s%s" % [Core.TRAP_KINDS[k].name, "%d" % count[k] if count.has(k) else ""]
+		var label := "%s%s%s" % [UI.icon_bb(UI.ICON_TRAPS[k], 22), Core.TRAP_KINDS[k].name, "%d" % count[k] if count.has(k) else ""]
 		opts.append("[color=#ffd98a][b]［%s］[/b][/color]" % label if k == trap_kind else "[url=tkind:%s][color=#b9aacd]%s[/color][/url]" % [k, label])
 	return "ワナの種類　%s\n[color=#c8b8a0]%s。置いたワナの上に置くと種類だけ かわる（素材なし）[/color]\n" % ["　".join(opts), Core.TRAP_KINDS[trap_kind].hint]
 
@@ -563,7 +563,7 @@ func _types_text(sim: Dictionary) -> String:
 			total += int(c[k])
 		var pct := int(Sim.js_round(float(c.satisfied) / total * 100)) if total else 0
 		var n := int(round(pct / 10.0))
-		text += "%s%s　[color=#7fd38a]%s[/color][color=#4a3a52]%s[/color]　%s\n" % ["★" if theme.id == t else "", Sim.TYPES[t].name, "■".repeat(n), "■".repeat(10 - n), "%d%%" % pct if total else "―"]
+		text += "%s%s　[color=#7fd38a]%s[/color][color=#4a3a52]%s[/color]　%s\n" % ["★" if theme.id == t else "", UI.icon_bb(UI.ICON_TYPES.get(t, ""), 18) + Sim.TYPES[t].name, "■".repeat(n), "■".repeat(10 - n), "%d%%" % pct if total else "―"]
 	text += "[color=#c8b8a0]%s[/color]\n" % ("今月のお題「%s」：%s。" % [theme.name, theme.hint] if Core.truthy(theme.get("mix")) else "宝さがし＝宝箱と中身、腕だめし＝魔物の巣、探検ずき＝広い道とバイパス（行き止まりが大きらい）が好き。")
 	text += _jobs_text(sim)
 	return text

@@ -164,6 +164,67 @@ static func tex(name: String) -> Texture2D:
 		return load(path)
 	return null
 
+# ===== アイコン（art/icons/*.png、64×64・背景は透明。ユーザーが用意した絵） =====
+# ゲームのid → アイコンの名前。表にない物は アイコンなし（文字だけ）
+const ICON_JOBS := {"warrior": "class_warrior", "mage": "class_mage", "priest": "class_priest", "thief": "class_thief"}
+const ICON_TYPES := {"treasure": "type_treasure", "fighter": "type_battle", "explorer": "type_explorer"}
+const ICON_TRAPS := {"poison": "trap_poison_arrow", "weight": "trap_weight", "seal": "trap_magic_seal", "curse": "trap_curse", "double": "trap_double"}
+const ICON_OUTCOMES := {"satisfied": "return_satisfied", "pinch": "return_escaped", "stressed": "return_stressed", "bored": "return_bored", "defeated": "return_defeated"}
+const ICON_CHEST := {"coins": "treasure_silver_coin", "potion": "treasure_potion", "sword": "treasure_iron_sword", "blade": "treasure_magic_sword", "relic": "treasure_secret_orb", "mimic": "treasure_mimic"}
+const ICON_STATS := {"str": "stat_strength", "wis": "stat_intelligence", "cha": "stat_charm", "dex": "stat_dexterity", "agi": "stat_speed"}
+const ICON_DEPTS := {"craft": "dept_production", "pr": "dept_publicity", "finance": "dept_accounting", "intel": "dept_research", "monster": "dept_monster_mgmt", "general": "dept_general"}
+const ICON_LICENSES := {"trapper": "qual_trap", "architect": "qual_architect", "beastkeeper": "qual_monster_keeper", "poisonB": "qual_poison", "poisonA": "qual_poison", "boki3": "qual_bookkeeping", "boki2": "qual_bookkeeping", "boki1": "qual_bookkeeping"}
+const ICON_CITIES := {"castle": "town_castle", "port": "town_port", "magic": "town_magic", "temple": "town_temple", "mine": "town_mine", "village": "town_village"}
+const ICON_KINDS := {"cave": "dungeon_cave", "tower": "dungeon_tower", "ruin": "dungeon_ruins"}
+const ICON_COMMANDS := {"build": "btn_build", "market": "btn_soul_exchange", "sns": "btn_board", "resources": "btn_material_shop", "people": "btn_employees", "facilities": "btn_stores", "goals": "btn_goals", "log": "btn_records"}
+
+static func icon(name: String) -> Texture2D:
+	return tex("icons/" + name) if name != "" else null
+
+# 文（RichTextLabel の bbcode）の中に入れるアイコン。name が空なら空の文字
+static func icon_bb(name: String, size := 20) -> String:
+	if name == "" or icon(name) == null:
+		return ""
+	return "[img=%dx%d]res://art/icons/%s.png[/img]" % [size, size, name]
+
+# 星の数（★5つのうち n個。のこりはうすい星）。文の中に入れる
+static func stars_bb(n: int, size := 18, small := false) -> String:
+	var path := "res://art/icons/%s.png" % ("ui_star_small" if small else "ui_star")
+	var out := ""
+	for i in 5:
+		out += ("[img=%dx%d]%s[/img]" % [size, size, path]) if i < n else ("[img=%dx%d color=#ffffff40]%s[/img]" % [size, size, path])
+	return out
+
+# 評価の★（数字の前につける星1つ）
+static func star_bb(size := 16) -> String:
+	return icon_bb("ui_star_small", size)
+
+# アイコンの絵（大きさ固定の TextureRect）
+static func icon_rect(parent: Node, name: String, size := 24.0, pos := Vector2.ZERO) -> TextureRect:
+	var r := TextureRect.new()
+	r.texture = icon(name)
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	r.custom_minimum_size = Vector2(size, size)
+	r.size = Vector2(size, size)
+	r.position = pos
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(r)
+	return r
+
+# ボタンにアイコンをつける（top=true なら字の上）
+static func set_icon(b: Button, name: String, size := 24, top := false) -> Button:
+	var t := icon(name)
+	if t == null:
+		return b
+	b.icon = t
+	b.expand_icon = false
+	b.add_theme_constant_override("icon_max_width", size)
+	if top:
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	return b
+
 # 帰り方の帯（満足・ピンチ・ストレス・ものたりない・倒れた）
 static func outcome_bar(parent: Node, r: Rect2, counts: Dictionary) -> void:
 	var total := 0.0

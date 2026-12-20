@@ -291,14 +291,16 @@ static func build(parent: Control, p: Dictionary, candidate: bool, width := 620.
 	# ----- 免許・資格（左） と 特技＝能力値（右）
 	var lic := _vbox(pb, 0)
 	_label(_cell(lic), "免許・資格", 14, SUB).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var lic_names: Array = []
+	var lic_ids: Array = []
 	if candidate:
 		if p.get("license") != null:
-			lic_names.append(Core.LICENSES[p.license].name)
+			lic_ids.append(p.license)
 	else:
-		for id in p.get("licenses", []):
-			lic_names.append(Core.LICENSES[id].name)
-	_label(_cell(lic, 0, 0, false), "、".join(lic_names) if lic_names.size() else "とくになし", 16, INK if lic_names.size() else SUB)
+		lic_ids += p.get("licenses", [])
+	var lrow := _hbox(_cell(lic, 0, 0, false), 6)
+	for id in lic_ids:
+		UI.icon_rect(lrow, UI.ICON_LICENSES.get(id, ""), 22)
+	_label(lrow, "、".join(lic_ids.map(func(id): return Core.LICENSES[id].name)) if lic_ids.size() else "とくになし", 16, INK if lic_ids.size() else SUB)
 	var st := _vbox(pb, 0)
 	_label(_cell(st), "特技（能力値）", 14, SUB).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var sc := _cell(st, 0, 0, false)
@@ -311,6 +313,7 @@ static func build(parent: Control, p: Dictionary, candidate: bool, width := 620.
 		var v: int = int(Core.statOf(p, k))
 		var cell := _hbox(srow, 6)
 		cell.tooltip_text = Core.STATS[k].hint
+		UI.icon_rect(cell, UI.ICON_STATS.get(k, ""), 20)
 		_label(cell, Core.STATS[k].name, 14, SUB).custom_minimum_size = Vector2(64, 0)
 		var bar := Control.new()
 		bar.custom_minimum_size = Vector2(150, 12)

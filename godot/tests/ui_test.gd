@@ -5,6 +5,7 @@ const G = preload("res://scripts/core/game_core.gd")
 const Core = preload("res://scripts/core/company_core.gd")
 const Storage = preload("res://scripts/core/company_storage.gd")
 const Story = preload("res://scripts/story/story.gd")
+const UI = preload("res://scripts/ui/ui.gd")
 
 var failures := 0
 var passed := 0
@@ -504,6 +505,18 @@ func _init() -> void:
 				if preload("res://scripts/ui/resume.gd").photo_tex(c.race) == null:
 					no_photo.append(c.race)
 			check(no_photo.is_empty(), "どの種族にも履歴書の写真がある（ない：%s）" % ",".join(no_photo))
+			# アイコン：表にのせた絵が全部ある。上の帯・下のボタンにアイコンが出ている
+			var no_icon: Array = []
+			for table in [UI.ICON_JOBS, UI.ICON_TYPES, UI.ICON_TRAPS, UI.ICON_OUTCOMES, UI.ICON_CHEST, UI.ICON_STATS, UI.ICON_DEPTS, UI.ICON_LICENSES, UI.ICON_CITIES, UI.ICON_KINDS, UI.ICON_COMMANDS]:
+				for k in table:
+					if UI.icon(table[k]) == null:
+						no_icon.append(table[k])
+			for nm in ["ui_month", "ui_money", "ui_materials", "ui_monsters", "ui_title", "ui_magic", "ui_soul_rate", "ui_goal", "ui_open_shops", "ui_profit", "ui_rival", "ui_pay_later", "ui_deadline", "ui_star", "ui_star_small", "status_injured", "status_waiting"]:
+				if UI.icon(nm) == null:
+					no_icon.append(nm)
+			check(no_icon.is_empty(), "アイコンの絵が全部ある（ない：%s）" % ",".join(no_icon))
+			check(game.commands.build.icon != null and game.commands.people.icon != null, "下のボタンにアイコンがある")
+			check(game.status_box.find_children("*", "TextureRect", true, false).size() >= 6, "上の帯の箱にアイコンがある")
 			av.tab = "list"
 			av.rebuild()
 			await process_frame

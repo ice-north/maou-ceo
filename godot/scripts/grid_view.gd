@@ -68,6 +68,8 @@ func _ready() -> void:
 		tex[name] = load("res://art/%s.png" % name)
 	for k in UI.PART_ART:
 		tex[UI.PART_ART[k]] = load("res://art/%s.png" % UI.PART_ART[k])
+	for k in UI.ICON_TRAPS:
+		tex["icon_" + k] = UI.icon(UI.ICON_TRAPS[k])
 	custom_minimum_size = Vector2(cols * CELL, rows * CELL)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
@@ -80,9 +82,18 @@ func cell_at(p: Vector2) -> int:
 	return y * GW + x
 
 # ワナの種類の印：右上に色つきの丸と1文字
-func _trap_mark(r: Rect2, mark: Array) -> void:
+# ワナの種類の印：マスの右上に、種類のアイコン（ユーザーの絵）。絵がなければ色の丸と1文字
+func _trap_mark(r: Rect2, mark: Array, kind := "") -> void:
+	var t: Texture2D = tex.get("icon_" + kind)
 	var rad := maxf(4.0, CELL * 0.22)
 	var c := r.position + Vector2(r.size.x - rad - 1, rad + 1)
+	if t != null:
+		var sz := maxf(10.0, CELL * 0.62)
+		var ic := Rect2(r.position + Vector2(r.size.x - sz, 0), Vector2(sz, sz))
+		draw_circle(ic.get_center(), sz * 0.5, Color(0.08, 0.04, 0.12, 0.7))
+		draw_arc(ic.get_center(), sz * 0.5, 0, TAU, 16, mark[1], 1.5)
+		draw_texture_rect(t, ic.grow(-1), false)
+		return
 	draw_circle(c, rad, mark[1])
 	draw_arc(c, rad, 0, TAU, 16, Color(1, 1, 1, 0.85), 1.0)
 	if CELL >= 16:
@@ -128,7 +139,7 @@ func _draw() -> void:
 			if UI.PART_ART.has(v):
 				draw_texture_rect(tex[UI.PART_ART[v]], r.grow(-1), false)
 			if v == "trap" and trap_kinds.has(str(i)) and TRAP_MARKS.has(trap_kinds[str(i)]):
-				_trap_mark(r, TRAP_MARKS[trap_kinds[str(i)]])
+				_trap_mark(r, TRAP_MARKS[trap_kinds[str(i)]], trap_kinds[str(i)])
 			if comfort.has("lit") and not comfort.lit[i]:
 				draw_rect(r, Color(0.02, 0.0, 0.06, 0.45))
 	# 入口の外から差しこむ光
