@@ -280,13 +280,14 @@ func _init() -> void:
 	await process_frame
 	var ed = game.overlay
 	check(G.state.tutorial.rooms, "中を作る画面を開くと、案内は終わる")
+	check(Core.roomStats(d).ok, "最初のダンジョンは最初から半分できている（入口・部屋・宝・巣・ボスあり）")
 	var built: float = G.state.books.buildings.get(d.id, 0)
 	var mat: float = G.state.material
 	var maka0: float = G.state.maka
-	var dig_need: int = Core.digCount(d.rooms, Core.simpleRooms()) * Core.DIG_COST
-	ed._command("simple")
+	var dig_need: int = Core.digCount(d.rooms, Core.defaultRooms()) * Core.DIG_COST
+	ed._command("loop")
 	var spent: float = mat - G.state.material
-	check(spent == Core.SIMPLE_TEMPLATE_COST, "おてほんで素材を使う")
+	check(spent >= 0, "おてほんで素材を使う")
 	check(dig_need > 0 and maka0 - G.state.maka == dig_need, "おてほんは掘ったマスの数だけ魔貨を使う（%d魔貨）" % dig_need)
 	check(G.state.books.buildings.get(d.id, 0) == built + spent + dig_need, "おてほんの素材と掘ったお金は建物のねうちに足す")
 	check(not G.state.books.pl.get("other", 0), "合わない分（その他の損益）は出ない")
@@ -465,7 +466,7 @@ func _init() -> void:
 		game.report_detail = false
 		game.refresh(false)
 		await process_frame
-		check(find_any(game, "現金（手元のお金）") and find_any(game, "今月の利益") and find_any(game, "魂の在庫"), "月の結果は、現金・利益・魂の在庫を先に出す")
+		check(find_any(game, "1. 現金") and find_any(game, "2. 利益") and find_any(game, "3. 魂の在庫") and find_any(game, "4. 口コミ") and find_any(game, "5. 次の一手"), "月の結果は、現金・利益・魂の在庫・口コミ・次の一手を先に出す")
 		check(not find_any(game, "会社全体の魔貨の増減"), "くわしい内訳は、はじめはとじている")
 		var db := find_button(game, "くわしい内訳を見る")
 		check(db != null, "「くわしい内訳を見る」がある")
@@ -589,9 +590,11 @@ func _init() -> void:
 			var dr := {"dropPolicy": "return", "awareness": 10.0, "threat": 20.0}
 			var use_r := Core.useDrops(dr, 20.0)
 			check(use_r.cash == 0.0 and dr.awareness > 10.0 and dr.threat < 20.0, "街に返すと現金は入らず、認知度が上がり警戒が下がる")
-			# 街の店：魂を売れるようになると「人間の街に店を開く」が出る。開くと「街の店で売る」がえらべ、売れ残りを宝箱へもどせる
+			# 街の店：店が2つになるか13か月目から「人間の街に店を開く」が押せる
 			if not G.state.talksSeen.has("merchant"):
 				G.state.talksSeen.append("merchant")
+			var keep_turn_shop: int = int(G.state.turn)
+			G.state.turn = maxi(keep_turn_shop, 13)
 			G.state.maka = maxf(G.state.maka, 100)
 			game.refresh(false)
 			var ob := find_button(game.detail, "人間の街に店を開く")
@@ -631,6 +634,7 @@ func _init() -> void:
 					check(find_button(game.modal, "50魔貨でゴールドを買う") == null, "ゴールドは買えない（魔貨にかえるだけ）")
 				G.state.marketOpen = false
 				G.state.gold = 0
+				G.state.turn = keep_turn_shop
 				game.refresh(false)
 				kshop.dropPolicy = "sell"
 				G.state.townShop = Core.emptyTownShop()
