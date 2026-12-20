@@ -336,10 +336,10 @@ func _init() -> void:
 	check(not G.state.books.pl.get("other", 0), "中を作っても、合わない分は出ない")
 	# いちばん効く次の一手を1つ大きく出し、点数の棒は「点数のうちわけを見る」で開く
 	ed._refresh()
-	check(ed.info.text.contains("次の一手："), "中を作る画面に「次の一手」が出る")
+	check(ed.info.text.contains("次の一手"), "中を作る画面に「次の一手」が出る")
 	check(not ed.info.text.contains("細い道と広い所"), "点数の棒は、はじめはとじている")
 	ed._issue_clicked("points")
-	check(ed.show_points and ed.info.text.contains("点数のうちわけをとじる"), "「点数のうちわけを見る」で棒が開く")
+	check(ed.show_points and ed.info.text.contains("詳しい情報・住みごこちをとじる"), "「詳しく見る」で詳細が開く")
 	ed._issue_clicked("points")
 	# ワナの種類：右の欄でえらぶとワナを持ち、置くとその種類になる。置いたワナの上に置くと種類だけ かわる
 	var keep_unlocks: Dictionary = G.state.unlocks.duplicate()

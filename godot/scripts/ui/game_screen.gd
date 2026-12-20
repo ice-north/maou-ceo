@@ -638,10 +638,15 @@ func _build_drawer() -> void:
 		if first:
 			s.build.kind = Core.FIRST_BUILD.kind
 			s.build.size = Core.FIRST_BUILD.size
-			UI.label(drawer, "最初のダンジョンは「洞くつ・小（20×20）」で建てます。", Vector2(16, y), 15, UI.TEXT, 388)
-			y += 54
-			UI.label(drawer, "地図で金色に光る「おすすめ」の場所をえらぶと始めやすいです。", Vector2(16, y), 14, UI.GOLD, 388)
-			y += 58
+			UI.label(drawer, "最初の店は「洞くつ・小（20×20）」で建てます。", Vector2(16, y), 14, UI.TEXT, 388)
+			y += 28
+			for site in G.recommendedBuildSites():
+				var sc := Color("#ff8a65") if site.id == "near" else (Color("#ffe37a") if site.id == "good" else Color("#70c8ff"))
+				UI.label(drawer, "● %s（%s・%s）" % [site.label, site.city, site.jobHint], Vector2(16, y), 13, sc, 388)
+				y += 20
+				UI.label(drawer, "　%s" % site.desc, Vector2(16, y), 12, UI.MUTED, 388)
+				y += 24
+			y += 6
 		else:
 			for i in kinds.size():
 				var id: String = kinds[i]
@@ -1571,9 +1576,13 @@ func _report(box: VBoxContainer) -> void:
 		card.custom_minimum_size = Vector2(186, 0)
 		tiles.add_child(card)
 		_text(card, "[color=#b9aacd]%s[/color]\n[font_size=21][b][color=%s]%s[/color][/b][/font_size]\n[color=#b9aacd]%s[/color]" % [t[0], "#ef7a6a" if t[3] else "#f3dca0", t[1], t[2]], 13).custom_minimum_size.x = 172
-	# 5. 次の一手（1つだけ）
+	# 5. 立地・設計・人事の結果を1行ずつ（4.2 / 5.3 / 6.2）
+	var review_lines := _monthly_cause_lines(s)
+	if review_lines.size():
+		_text(box, "\n".join(review_lines), 14)
+	# 6. 次の一手（1つだけ）
 	_text(box, "[color=#f3dca0][b]5. 次の一手[/b][/color]　" + _report_advice(s, profit, change, soul_count), 15)
-	# 月に1回の判断（月末精算中に2〜3択を提示し、選ぶと翌月の数字が変わる）
+	# 7. 今月の判断（現金・称号・翌月の客が目に見えて変わる大きさ）
 	if s.settlement != null:
 		_monthly_choice(box, s, soul_count)
 	var memo := Story.monthMemoText(s)
@@ -1627,7 +1636,63 @@ func _report(box: VBoxContainer) -> void:
 		if shortage and G.marketReady() and G.unsoldSoulCash() > 0:
 			_btn(r, "おまかせ：足りない分だけ魂を売って月末を終える", func(): G.autoSettle(); refresh(), 0, 48)
 
-# 段階5.2：月末にミルカが判断を1つ出す（2〜3択、選んだ結果が翌月の数字に返る）
+# 4.2・6.2・7.2・8：月末報告で立地・設計・人事の結果と冒険者の声を1行ずつ出す
+func _monthly_cause_lines(s: Dictionary) -> Array:
+	var out: Array = []
+	if s.dungeons.is_empty() or s.monthReport.is_empty():
+		return out
+	var d0: Dictionary = s.dungeons[0]
+	var r0: Dictionary = s.monthReport[0]
+	# 立地1行
+	var acc = G.cityAccess(d0.x, d0.y)
+	if acc != null and acc.get("city") is Dictionary:
+		var ck := str(acc.city.get("kind", "village"))
+		var grade := G.siteGrade(acc.d)
+		var loc_msg := ""
+		if ck == "port":
+			loc_msg = "港町の近くなのでシーフが多く、ワナを見ぬかれやすい立地でした。"
+		elif ck == "castle":
+			loc_msg = "城下町の近くなので戦士が多く、粘り強い戦いが続きました。"
+		elif ck == "magic":
+			loc_msg = "魔法の町の近くなので魔法使いが多く、暗い道でも奥まで進まれました。"
+		elif ck == "temple":
+			loc_msg = "神殿の町の近くなので僧侶が多く、ピンチでも回復して粘られました。"
+		elif grade == "near":
+			loc_msg = "街に近いので客は多いですが、警戒が上がっています（警戒%d）。" % int(d0.threat)
+		elif grade == "far":
+			loc_msg = "街から遠いので客は少なめですが、強い冒険者からいい魂を狙えます。"
+		else:
+			loc_msg = "%sの近くで、客数と警戒の釣り合いよく営業できました。" % str(acc.city.get("name", "街"))
+		out.append("[color=#70c8ff][b]立地：[/b][/color]%s" % UI.esc(loc_msg))
+	# 設計・口コミの声1行（成功と失敗の実感）
+	var vis := int(r0.get("visitors", 0))
+	var kills := int(r0.get("souls", 0))
+	if vis > 0:
+		var rate := float(kills) / float(vis)
+		var design_msg := ""
+		if rate > Core.REVIEW_KILL_LINE:
+			design_msg = "倒す割合が%d%%と高すぎ、冒険者から「こわすぎる店だ…」と不評がつきました。" % int(round(rate * 100))
+		elif rate < 0.05:
+			design_msg = "倒す割合が%d%%と低く、冒険者から「ものたりない店だった」と口コミが伸び悩みました。" % int(round(rate * 100))
+		else:
+			design_msg = "倒す割合%d%%で奥まで引き込め、冒険者から「手ごたえ十分、また挑みたい！」と好評でした。" % int(round(rate * 100))
+		out.append("[color=#ffe37a][b]設計：[/b][/color]%s" % UI.esc(design_msg))
+	# 人事1行
+	var staff_msg := ""
+	var fin_p = Core.deptHead(s, "finance")
+	var pr_p = Core.deptHead(s, "pr")
+	var boss_p = d0.bossState if Core.truthy(d0.bossId) else null
+	if fin_p != null:
+		staff_msg = "経理の%sのおかげで、魂の売値と資金管理が安定しました。" % str(fin_p.name)
+	elif pr_p != null:
+		staff_msg = "宣伝の%sのおかげで、認知度が広がり口コミの低下も抑えました。" % str(pr_p.name)
+	elif boss_p != null:
+		staff_msg = "ボスの%s（Lv%s）が奥を守り、店の戦力を支えました。" % [str(boss_p.name), Core.js_str(boss_p.level)]
+	if staff_msg != "":
+		out.append("[color=#7fd38a][b]人事：[/b][/color]%s" % UI.esc(staff_msg))
+	return out
+
+# 7.1：月末にミルカが大きな判断を1つ出す（現金・称号・翌月の客が目に見えて変わる大きさ＋結果の予想つき）
 func _monthly_choice(box: VBoxContainer, s: Dictionary, soul_count: int) -> void:
 	var m := int(s.settlement.month)
 	var card := PanelContainer.new()
@@ -1640,75 +1705,85 @@ func _monthly_choice(box: VBoxContainer, s: Dictionary, soul_count: int) -> void
 		_text(v, "[color=#7fd38a][b]今月の判断（決定済み）[/b][/color]　%s" % UI.esc(monthly_choice_msg), 14).custom_minimum_size.x = 760
 		return
 	var row := _row(v)
-	if soul_count > 0 and G.marketReady() and m % 3 == 1:
-		_text(v, "[color=#f3dca0][b]ミルカの今月の判断[/b][/color]　手元の魂（%d個）をどう使いますか？" % soul_count, 14).custom_minimum_size.x = 760
+	if soul_count >= 2 and G.marketReady() and m % 3 == 1:
+		var est_cash := int(G.unsoldSoulCash())
+		var est_pow := 0
+		for lot in s.soulLots:
+			est_pow += int(lot.count) * int(Core.soulPower.get(lot.id, 1))
+		_text(v, "[color=#f3dca0][b]ミルカの今月の判断[/b][/color]　在庫の魂（%d個）をどう動かしますか？" % soul_count, 14).custom_minimum_size.x = 760
 		v.move_child(row, -1)
-		_btn(row, "1個売って現金を増やす", func():
+		_btn(row, "全部売る（現金+%d・称号は進まない）" % est_cash, func():
+			var sold := 0
 			for lot in G.state.soulLots:
-				if int(lot.count) > 0:
-					if G.tradeSoul(lot.id, 1):
-						monthly_choice_turn = m
-						monthly_choice_msg = "%sの魂を1個売って現金を増やした。" % lot.quality
-					break
-			refresh(), 230, 38)
-		_btn(row, "1個取り込んで称号へ近づく", func():
-			for lot in G.state.soulLots:
-				if int(lot.count) > 0:
-					var res: Dictionary = G.coreOp("absorbSouls", [lot.id, 1])
-					monthly_choice_turn = m
-					monthly_choice_msg = res.get("message", "魂を1個取り込んで魔力を上げた。")
-					break
-			refresh(), 250, 38)
-		_btn(row, "今月は売らずに待つ", func():
+				var c := int(lot.count)
+				if c > 0 and G.tradeSoul(lot.id, c):
+					sold += c
 			monthly_choice_turn = m
-			monthly_choice_msg = "魂は温存し、来月のレートを待つことにした。"
-			refresh(false), 200, 38)
+			monthly_choice_msg = "魂を%d個すべて売り、現金を大きく増やした。" % sold
+			refresh(), 280, 40)
+		_btn(row, "全部取り込む（魔力+%d・現金は増えない）" % est_pow, func():
+			var got := 0
+			for lot in G.state.soulLots:
+				var c := int(lot.count)
+				if c > 0:
+					G.coreOp("absorbSouls", [lot.id, c])
+					got += c
+			monthly_choice_turn = m
+			monthly_choice_msg = "魂を%d個すべて取り込み、魔力+%dで称号へ大きく近づいた。" % [got, est_pow]
+			refresh(), 290, 40)
+		_btn(row, "見送る（相場を待つ）", func():
+			monthly_choice_turn = m
+			monthly_choice_msg = "魂は温存し、来月のレート変動を待つことにした。"
+			refresh(false), 170, 40)
 	elif s.dungeons.size() > 0 and m % 3 == 2:
 		var d0: Dictionary = s.dungeons[0]
-		_text(v, "[color=#f3dca0][b]ミルカの今月の判断[/b][/color]　来月に向けて、宝と現金のどちらを優先しますか？", 14).custom_minimum_size.x = 760
+		_text(v, "[color=#f3dca0][b]ミルカの今月の判断[/b][/color]　来月に向けて、集客投資と現金温存のどちらを選びますか？", 14).custom_minimum_size.x = 760
 		v.move_child(row, -1)
-		var b1 := _btn(row, "宝を足して客を呼ぶ（素材-6・認知+4）", func():
-			if G.state.material >= 6:
-				G.placeTreasure(d0, "coins", 2)
-				d0.awareness = minf(100.0, float(d0.awareness) + 4.0)
-				monthly_choice_turn = m
-				monthly_choice_msg = "%sに銀貨を足し、認知度が上がった（来月の客が増えやすい）。" % d0.name
-			refresh(), 320, 38)
-		b1.disabled = s.material < 6
-		if b1.disabled:
-			b1.tooltip_text = "素材が6足りません"
-		_btn(row, "現金と素材を残して次の店に備える", func():
-			monthly_choice_turn = m
-			monthly_choice_msg = "手元を残して次の投資に備えることにした。"
-			refresh(false), 300, 38)
-	else:
-		_text(v, "[color=#f3dca0][b]ミルカの今月の判断[/b][/color]　来月の守りについて、どう手を打ちますか？", 14).custom_minimum_size.x = 760
-		v.move_child(row, -1)
-		var b_buy := _btn(row, "スライムを2匹補充する（魔貨-4）", func():
-			if G.state.maka >= 4:
-				G.buyMonsters("slime:lv1", 2)
-				monthly_choice_turn = m
-				monthly_choice_msg = "スライムを2匹仕入れ、手持ちの魔物を増やした。"
-			refresh(), 280, 38)
-		b_buy.disabled = s.maka < 4
-		if b_buy.disabled:
-			b_buy.tooltip_text = "現金が4魔貨足りません"
-		var b_tr := _btn(row, "評判を広める（魔貨-5・全店の認知+3）", func():
-			if G.state.maka >= 5:
-				G.state.maka -= 5
+		var b1 := _btn(row, "宝を増やして客を呼ぶ（素材-12・認知+10）", func():
+			if G.state.material >= 12:
+				G.placeTreasure(d0, "coins", 4)
 				for dd in G.state.dungeons:
 					if dd.opened:
-						dd.awareness = minf(100.0, float(dd.awareness) + 3.0)
+						dd.awareness = minf(100.0, float(dd.awareness) + 10.0)
 				monthly_choice_turn = m
-				monthly_choice_msg = "街に噂を流し、公開中の店の認知度を+3上げた。"
-			refresh(), 300, 38)
-		b_tr.disabled = s.maka < 5 or not s.dungeons.any(func(dd): return dd.opened)
-		if b_tr.disabled:
-			b_tr.tooltip_text = "現金5魔貨と公開中の店が必要です"
-		_btn(row, "今月は様子を見る", func():
+				monthly_choice_msg = "宝を大きく補充し、全店の認知度+10（来月の客が増える）。"
+			refresh(), 360, 40)
+		b1.disabled = s.material < 12
+		if b1.disabled:
+			b1.tooltip_text = "素材が12足りません"
+		_btn(row, "現金と素材を残す（次の店・採用に備える）", func():
 			monthly_choice_turn = m
-			monthly_choice_msg = "無理をせず今月はそのまま進めることにした。"
-			refresh(false), 180, 38)
+			monthly_choice_msg = "手元を残し、次の店や社員採用に備えることにした。"
+			refresh(false), 360, 40)
+	else:
+		_text(v, "[color=#f3dca0][b]ミルカの今月の判断[/b][/color]　来月の店づくりで、魂と口コミのどちらを優先しますか？", 14).custom_minimum_size.x = 760
+		v.move_child(row, -1)
+		var b_buy := _btn(row, "魔物を大きく補充（現金-12・スライム6匹）", func():
+			if G.state.maka >= 12:
+				G.buyMonsters("slime:lv1", 6)
+				monthly_choice_turn = m
+				monthly_choice_msg = "スライムを6匹仕入れ、来月の魂獲得に備えた。"
+			refresh(), 310, 40)
+		b_buy.disabled = s.maka < 12
+		if b_buy.disabled:
+			b_buy.tooltip_text = "現金が12魔貨足りません"
+		var b_tr := _btn(row, "広報で口コミを守る（現金-10・認知+8・警戒-5）", func():
+			if G.state.maka >= 10:
+				G.state.maka -= 10
+				for dd in G.state.dungeons:
+					if dd.opened:
+						dd.awareness = minf(100.0, float(dd.awareness) + 8.0)
+						dd.threat = maxf(0.0, float(dd.threat) - 5.0)
+				monthly_choice_turn = m
+				monthly_choice_msg = "街へ大きく広報し、公開中の店の認知+8・警戒-5にした。"
+			refresh(), 320, 40)
+		b_tr.disabled = s.maka < 10 or not s.dungeons.any(func(dd): return dd.opened)
+		if b_tr.disabled:
+			b_tr.tooltip_text = "現金10魔貨と公開中の店が必要です"
+		_btn(row, "見送る（現金温存）", func():
+			monthly_choice_turn = m
+			monthly_choice_msg = "今月は無理に動かず、手元の現金を温存した。"
+			refresh(false), 150, 40)
 
 # 月の結果のひとこと：赤字ならなぜか・次に何をするか。黒字でお金がへったときは、魂を売っていないから
 func _report_advice(s: Dictionary, profit: float, change: float, souls: int) -> String:

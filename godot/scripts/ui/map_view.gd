@@ -674,16 +674,18 @@ func _draw() -> void:
 				_sprite({"cave": "map_cave", "tower": "map_tower", "ruin": "map_ruin_dungeon"}[it.kind], x, g + 5, 84 if it.kind == "tower" else 72)
 	_draw_clouds()
 	_draw_labels()
-	# 最初のダンジョン建設中は、推奨地を1か所だけ金色に光らせる
+	# 4.1 最初のダンジョン建設中は、立地3候補（街に近い・ちょうどよい・遠い）を光らせる
 	if G.state.build.armed and G.state.build.type == "dungeon" and G.state.dungeons.is_empty():
-		var rec = G.recommendedBuildPoint()
-		if rec != null:
-			var pulse := 0.55 + 0.35 * sin(Time.get_ticks_msec() * 0.005)
-			var rp := Vector2(rec.x, screen_y(rec.y))
-			_ground_ellipse(rp, 36.0 + 6.0 * pulse, Color(1.0, 0.85, 0.25, 0.22 * pulse))
-			_ground_ellipse(rp, 22.0, Color(1.0, 0.9, 0.35, 0.65 * pulse))
-			var rf := UI.theme().default_font
-			draw_string(rf, Vector2(rp.x - 36, rp.y - 26), "おすすめ", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("#ffe37a"))
+		var pulse := 0.55 + 0.35 * sin(Time.get_ticks_msec() * 0.005)
+		var rf := UI.theme().default_font
+		var cols_map := {"near": Color("#ff8a65"), "good": Color("#ffe37a"), "far": Color("#70c8ff")}
+		for site in G.recommendedBuildSites():
+			var c: Color = cols_map.get(site.id, Color("#ffe37a"))
+			var rp := Vector2(site.pos.x, screen_y(site.pos.y))
+			_ground_ellipse(rp, 34.0 + 5.0 * pulse, Color(c.r, c.g, c.b, 0.22 * pulse))
+			_ground_ellipse(rp, 20.0, Color(c.r, c.g, c.b, 0.68 * pulse))
+			draw_string_outline(rf, Vector2(rp.x - 48, rp.y - 24), site.label, HORIZONTAL_ALIGNMENT_CENTER, 96, 16, 4, Color(0, 0, 0, 0.9))
+			draw_string(rf, Vector2(rp.x - 48, rp.y - 24), site.label, HORIZONTAL_ALIGNMENT_CENTER, 96, 16, c)
 	# 建設中は、カーソルの所に置く場所の印
 	if G.state.build.armed and hover_world != null:
 		var hw: Vector2 = hover_world

@@ -997,30 +997,51 @@ static func _original_build_at(point) -> void:
 			addLog("%s（%s）を建設。中を整えて、魔物と宝を置き「公開する」を押すと営業を始められます。" % [dungeon.name, Core.dungeonKinds[dungeon.kind].name])
 	state.build.armed = false
 
-# 最初のダンジョン建設時、地図で1か所だけ光らせる推奨地（最初の街の周辺で「ちょうどよい」かつ人口が最も高い点）
-static func recommendedBuildPoint():
+# 4.1 最初の建設で比較する立地3候補（街に近い・ちょうどよい・遠い）と近い街の客層
+static func recommendedBuildSites() -> Array:
 	if state == null or not (state.get("map") is Dictionary) or state.map.cities.is_empty():
-		return null
-	var best = null
-	var best_score := -1e9
-	for c in state.map.cities:
-		if not inOpenLand(c):
-			continue
-		for r in range(180, 340, 20):
-			for a in 16:
-				var p := {"x": float(c.x) + cos(a * TAU / 16.0) * r, "y": float(c.y) + sin(a * TAU / 16.0) * r}
-				if not isLand(p) or not inOpenLand(p):
-					continue
-				var acc = cityAccess(p.x, p.y)
-				if acc == null or siteGrade(acc.d) != "good":
-					continue
-				var score := populationAt(p.x, p.y) - absf(acc.d - 240.0) * 0.2
-				if score > best_score:
-					best_score = score
-					best = Vector2(p.x, p.y)
+		return []
+	var specs := [
+		{"id": "near", "label": "街に近い", "desc": "客は多い。警戒も上がりやすい", "grade": "near", "r0": 70, "r1": 160},
+		{"id": "good", "label": "ちょうどよい", "desc": "客と警戒の釣り合いがよい", "grade": "good", "r0": 180, "r1": 340},
+		{"id": "far", "label": "遠い", "desc": "客は少ない。強い冒険者が来やすい", "grade": "far", "r0": 350, "r1": 520},
+	]
+	var out: Array = []
+	for sp in specs:
+		var best = null
+		var best_score := -1e9
+		var best_city = null
+		for c in state.map.cities:
+			if not inOpenLand(c):
+				continue
+			for r in range(int(sp.r0), int(sp.r1), 25):
+				for a in 16:
+					var p := {"x": float(c.x) + cos(a * TAU / 16.0) * r, "y": float(c.y) + sin(a * TAU / 16.0) * r}
+					if not isLand(p) or not inOpenLand(p):
+						continue
+					var acc = cityAccess(p.x, p.y)
+					if acc == null or siteGrade(acc.d) != sp.grade:
+						continue
+					var score := populationAt(p.x, p.y)
+					if score > best_score:
+						best_score = score
+						best = Vector2(p.x, p.y)
+						best_city = acc.city
+			if best != null:
+				break
 		if best != null:
-			break
-	return best
+			var ck := str(best_city.get("kind", "village")) if best_city is Dictionary else "village"
+			var cname := str(best_city.get("name", "街")) if best_city is Dictionary else "街"
+			var job_hint: String = str({"castle": "戦士が多い", "port": "シーフが多い", "magic": "魔法使いが多い", "temple": "僧侶が多い", "village": "ノーマルが多い", "mine": "素材が安い"}.get(ck, "バランス型"))
+			out.append({"id": sp.id, "label": sp.label, "desc": sp.desc, "pos": best, "city": cname, "jobHint": job_hint})
+	return out
+
+static func recommendedBuildPoint():
+	for s in recommendedBuildSites():
+		if s.id == "good":
+			return s.pos
+	var all := recommendedBuildSites()
+	return all[0].pos if all.size() else null
 
 static func _build_at(p) -> void:
 	prepareCompany()

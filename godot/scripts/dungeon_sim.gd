@@ -68,7 +68,7 @@ const DULL_STRESS := 0.5
 const LOAD_CHASE := 0.5
 # 入口のすぐ近く（歩いたマスが EARLY_CELLS 以下）で倒されそうになった冒険者は、出口が近いので逃げ出す（改善指示2）。
 # 魂はとれないが、あわてて落とし物をし、「いきなり襲われた」と口コミは悪い
-const EARLY_CELLS := 8
+const EARLY_CELLS := 6
 const VIEW_DARK := 2
 
 # 冒険者のタイプ（お客さんの好み）
@@ -595,11 +595,11 @@ class Walker:
 		var depth_mul := 1.0 + minf(0.5, maxf(0.0, float(visited.size() - EARLY_CELLS)) * 0.04)
 		var fatigue_mul := 1.0 + minf(0.3, maxf(0.0, stress) / float(STRESS_BASE) * 0.3)
 		var damage: float = js_round(hit_base * power / maxi(1, pressure) * DAMAGE * depth_mul * fatigue_mul * -log(1 - r() * 0.999) * 10) / 10
-		if damage >= hp * 0.4 and opponent != "boss" and visited.size() <= EARLY_CELLS and not early_fled:
+		if damage >= hp * 0.75 and opponent != "boss" and visited.size() <= EARLY_CELLS and not early_fled:
 			early_fled = true
 			fled_now = true
 			shared.earlyFled += 1
-			hp = minf(hp, maxf(1.0, hp - damage * 0.5))
+			hp = minf(hp, maxf(1.0, hp_max * pinch_line - 1.0))
 			step("win", {"opponent": opponent, "damage": damage})
 			return true
 		if damage >= hp:
