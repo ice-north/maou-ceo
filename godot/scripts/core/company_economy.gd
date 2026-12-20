@@ -15,7 +15,7 @@ const DROP_POLICIES := {"sell": {"name": "売る", "hint": "そのまま現金�
 #   開店に cost 魔貨。落とし物の扱い「街の店で売る」にした店の落とし物は、棚（stock、魔貨ぶん）にならぶ（帳簿では商品）。
 #   毎月、棚の sell の割合（上限 cap）が markup 倍で売れて魔貨になる。1か月に loud をこえて売れると目立ち、
 #   こえた1魔貨ごとに公開中の店の警戒 +heat（上限 heatMax）。売れ残りは「宝箱にもどす」で店の宝箱へ（回復薬と銀貨）。
-const TOWN_SHOP := {"cost": 40, "sell": 0.5, "cap": 60, "markup": 1.3, "loud": 30, "heat": 0.3, "heatMax": 10.0}
+const TOWN_SHOP := {"cost": 40, "sell": 0.5, "cap": 200, "markup": 1.2, "loud": 80, "heat": 0.1, "heatMax": 5.0}
 
 static func emptyTownShop() -> Dictionary:
 	return {"built": false, "stock": 0, "lastSold": 0}

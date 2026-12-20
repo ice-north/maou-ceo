@@ -284,7 +284,7 @@ func named_checks() -> void:
 	check(du.cash == 0.5 and du.goods == 20 and ts.townShop.stock == 20 and Core.dropCash(ts.dungeons[0], 20.5) == 0.0, "落とし物は棚へ（はんぱは現金）")
 	var sm := Core.townShopMonth(ts)
 	check(ts.townShop.lastSold == 10 and ts.townShop.stock == 10 and sm.cash == Core.js_round(10 * Core.TOWN_SHOP.markup) and sm.gain == sm.cash - 10 and sm.heat == 0.0, "棚の半分が%s倍で売れる（%s魔貨）" % [Core.TOWN_SHOP.markup, sm.cash])
-	ts.townShop.stock = 200
+	ts.townShop.stock = 1000
 	sm = Core.townShopMonth(ts)
 	check(ts.townShop.lastSold == Core.TOWN_SHOP.cap and sm.heat > 0 and ts.dungeons[0].threat == 10.0 + sm.heat, "売れすぎると目立って警戒が上がる（+%s）" % sm.heat)
 	var st0: int = ts.townShop.stock

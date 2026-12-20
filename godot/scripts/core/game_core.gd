@@ -2225,7 +2225,8 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		reason.append("宝箱補充係が、冒険者の落とした「%s」を見つけて宝箱に入れた" % Core.chestItems[refill.rare].name)
 	var treasure_cost: float = Core.chestCost(taken) + stolen_cost + mimic_cost
 	var cost: float = consumed_cost + treasure_cost + upkeep
-	var income: float = revenue + drops
+	# 宝箱・街の棚にまわした落とし物も、その月のかせぎ（帳簿の「掘り出し物」と同じ）。棚が売れたときは もうけ分だけが足される
+	var income: float = revenue + drops + drop_use.goods
 	d.last = {"visitors": visitors, "escaped": escaped, "souls": killed, "rescued": rescued, "avgLevel": level, "revenue": revenue, "drops": drops, "cost": cost, "profit": income - cost,
 		"margin": js_round((income - cost) / income * 100) if income else 0.0, "upkeep": upkeep, "monsterCost": consumed_cost, "treasureCost": treasure_cost, "monsterLoss": garrison - totalGarrison(d),
 		"treasureLoss": loot, "treasureTaken": treasure_taken, "taken": taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "fame": fame, "raidLoss": 1 if raid else 0, "bossReached": sim.bossReached, "bossDown": 1 if boss_down else 0, "satisfaction": satisfied}
