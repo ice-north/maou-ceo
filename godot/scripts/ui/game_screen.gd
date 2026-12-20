@@ -1055,10 +1055,10 @@ func _outcome(box: Control, counts: Dictionary, w: float) -> void:
 		parts.append("%s%s %d%%" % [UI.icon_bb(UI.ICON_OUTCOMES[k], 18), G.OUTCOME_SHORT[k], int(G.js_round(float(counts.get(k, 0)) / total * 100))])
 	_text(box, "　".join(parts), 13)
 
-# 活かさず殺さずメーター（experience.js の battleComparisonHTML）
+# 倒す割合（experience.js の battleComparisonHTML）
 func _balance(box: VBoxContainer, d: Dictionary) -> void:
 	var f := G.forecastBattle(d)
-	_heading(box, "活かさず殺さずメーター（予想：%s）" % f.mood.label)
+	_heading(box, "倒す割合（予想：%s）" % f.mood.label)
 	var lines := ["[b]次に来る冒険者の予想：Lv%s[/b]" % Core.js_str(f.level)]
 	var effect = G.state.get("monthEffect")
 	if effect is Dictionary:

@@ -145,7 +145,7 @@ static func absorbSouls(s: Dictionary, id, count) -> Dictionary:
 	return {"ok": true, "power": soulPower[id] * count, "rankUp": s.lord.rank > before, "message": "%sの魂を%s個取り込み、魔力が%s上がった。" % [lot.quality, js_str(count), js_str(soulPower[id] * count)]}
 
 # ----- 満足度・認知度・噂 -----
-# 活かさず殺さずの点（改善指示1-2：死亡率1割前後が満点。安全すぎても、倒しすぎても下がる）
+# 客の帰し方の点（改善指示1-2：死亡率1割前後が満点。安全すぎても、倒しすぎても下がる）
 const curve := [[0, 30], [0.05, 80], [0.08, 100], [0.18, 100], [0.3, 70], [0.5, 25], [0.8, 0]]
 static func escapeDrop(escaped, level) -> float:
 	return maxf(0, floor(or0(escaped))) * (1 + floor(maxf(0, or0(level)) / 6))
@@ -299,7 +299,7 @@ static func gradeBreakdown(s: Dictionary) -> Array:
 	return [{"label": "もうけ", "points": clamp_(js_round(30 * profit / full), 0, 30), "max": 30, "detail": "今回のもうけ %s（%sで満点）" % [js_str(profit), js_str(full)]},
 		{"label": "営業した店舗", "points": clamp_(js_round(20.0 * stores / config.stores), 0, 20), "max": 20, "detail": "営業した店舗 %d / 目標%s" % [stores, js_str(config.stores)]},
 		{"label": "称号", "points": clamp_(js_round(20.0 * rank / maxf(1, config.rank)), 0, 20), "max": 20, "detail": "いまの称号「%s」／目標「%s」" % [ranks[rank].name, ranks[int(config.rank)].name]},
-		{"label": "活かさず殺さず", "points": balance, "max": 20, "detail": "%s人中%s人を倒し、%s人が生きて帰った（倒す割合8〜18%%で満点）" % [js_str(stats.visitors), js_str(stats.visitors - stats.escaped), js_str(stats.escaped)]},
+		{"label": "客の帰し方", "points": balance, "max": 20, "detail": "%s人中%s人を倒し、%s人が生きて帰った（倒す割合8〜18%%で満点）" % [js_str(stats.visitors), js_str(stats.visitors - stats.escaped), js_str(stats.escaped)]},
 		{"label": "ボスの安全", "points": maxf(0, 10 - 2 * stats.injuries) if stats.visitors > 0 else 0.0, "max": 10, "detail": "ボスのけが %s回（1回ごとに−2点）" % js_str(stats.injuries)}]
 
 static func gradeRank(breakdown: Array) -> Dictionary:
@@ -307,12 +307,12 @@ static func gradeRank(breakdown: Array) -> Dictionary:
 	var balance := 0.0
 	for r in breakdown:
 		score += r.points
-		if r.label == "活かさず殺さず":
+		if r.label == "客の帰し方":
 			balance = r.points
 	var rank := "S" if score >= GRADE_S.score and balance >= GRADE_S.balance else "A" if score >= 65 else "B" if score >= 45 else "C"
 	var to_s := ""
 	if rank != "S":
-		to_s = ("Sランクまであと%s点" % js_str(GRADE_S.score - score)) if score < GRADE_S.score else ("Sランクには「活かさず殺さず」%s点以上がいる" % js_str(GRADE_S.balance))
+		to_s = ("Sランクまであと%s点" % js_str(GRADE_S.score - score)) if score < GRADE_S.score else ("Sランクには「客の帰し方」%s点以上がいる" % js_str(GRADE_S.balance))
 	return {"score": score, "rank": rank, "toS": to_s}
 
 # ===================================================================
