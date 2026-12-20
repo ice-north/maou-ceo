@@ -55,8 +55,9 @@ func build(box: VBoxContainer) -> void:
 		choice(top, "第%s期" % Core.js_str(reports[i].year), str(period) == str(i), func(): period = i; rebuild(), 0, 34)
 	choice(top, "今期（途中）", str(period) == "now", func(): period = "now"; rebuild(), 0, 34)
 	var sum := hbox(box, 12)
-	for it in [["当期純利益", r.pl.net], ["売上高", r.pl.sales], ["純資産", r.close.equity], ["現金", r.cf.close]]:
-		var c := card(sum, 200)
+	var cash_diff: float = float(r.cf.close) - float(r.cf.open) - float(r.pl.net)
+	for it in [["現金（いま）", r.cf.close], ["今期の利益", r.pl.net], ["現金の増減 − 利益", cash_diff], ["純資産", r.close.equity]]:
+		var c := card(sum, 220)
 		small(c, it[0], 13, UI.MUTED)
 		small(c, num(it[1]), 22, UI.BAD if it[1] < 0 else UI.GOLD)
 	hint(box, "%s　（単位：魔貨）" % LEADS[tab])

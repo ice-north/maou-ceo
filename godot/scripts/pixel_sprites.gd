@@ -532,7 +532,7 @@ static func to_image(px: PackedStringArray, flip := false) -> Image:
 
 static func texture(id: String, dir := "down", f := 0) -> Texture2D:
 	if ART.has(id):
-		return _art_texture(id, dir == "left")
+		return _art_texture(id, dir, f & 1)
 	if not IDS.has(id):
 		return null
 	var flip := dir == "left"
@@ -541,8 +541,26 @@ static func texture(id: String, dir := "down", f := 0) -> Texture2D:
 		textures[key] = ImageTexture.create_from_image(to_image(frame(id, dir, f), flip))
 	return textures[key]
 
-# ユーザーの絵（ART）。left は横に反転した絵を1回だけ作っておく
-static func _art_texture(id: String, flip: bool) -> Texture2D:
+# ユーザーの絵（ART）。歩くシート sheet_<id>.png（1コマ32x32・横2コマ×縦3段：下・上・右、左は右の反転）があればそちらを使い、なければ1枚絵にフォールバック
+static func _art_texture(id: String, dir: String, f: int) -> Texture2D:
+	var sheet_name: String = ART[id].replace("unit_", "sheet_")
+	var sheet_path := "res://art/%s.png" % sheet_name
+	var flip := dir == "left"
+	if ResourceLoader.exists(sheet_path):
+		var row := 0 if dir == "down" else 1 if dir == "up" else 2
+		var skey := "sheet|%s|%d|%d|%s" % [id, row, f, flip]
+		if not textures.has(skey):
+			var st: Texture2D = load(sheet_path)
+			var src := st.get_image()
+			var fw := mini(S, src.get_width() / 2)
+			var fh := mini(S, src.get_height() / 3)
+			var cell := Image.create(fw, fh, false, Image.FORMAT_RGBA8)
+			cell.blit_rect(src, Rect2i(f * fw, row * fh, fw, fh), Vector2i.ZERO)
+			if flip:
+				cell.flip_x()
+			cell.resize(S * 4, S * 4, Image.INTERPOLATE_NEAREST)
+			textures[skey] = ImageTexture.create_from_image(cell)
+		return textures[skey]
 	var key := "art|%s|%s" % [id, flip]
 	if not textures.has(key):
 		var path := "res://art/%s.png" % ART[id]

@@ -674,6 +674,16 @@ func _draw() -> void:
 				_sprite({"cave": "map_cave", "tower": "map_tower", "ruin": "map_ruin_dungeon"}[it.kind], x, g + 5, 84 if it.kind == "tower" else 72)
 	_draw_clouds()
 	_draw_labels()
+	# 最初のダンジョン建設中は、推奨地を1か所だけ金色に光らせる
+	if G.state.build.armed and G.state.build.type == "dungeon" and G.state.dungeons.is_empty():
+		var rec = G.recommendedBuildPoint()
+		if rec != null:
+			var pulse := 0.55 + 0.35 * sin(Time.get_ticks_msec() * 0.005)
+			var rp := Vector2(rec.x, screen_y(rec.y))
+			_ground_ellipse(rp, 36.0 + 6.0 * pulse, Color(1.0, 0.85, 0.25, 0.22 * pulse))
+			_ground_ellipse(rp, 22.0, Color(1.0, 0.9, 0.35, 0.65 * pulse))
+			var rf := UI.theme().default_font
+			draw_string(rf, Vector2(rp.x - 36, rp.y - 26), "おすすめ", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("#ffe37a"))
 	# 建設中は、カーソルの所に置く場所の印
 	if G.state.build.armed and hover_world != null:
 		var hw: Vector2 = hover_world

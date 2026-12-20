@@ -118,6 +118,8 @@ static func label(parent: Node, text: String, pos: Vector2, size := 16, color :=
 	l.position = pos
 	return l
 
+const AudioMgr = preload("res://scripts/audio_mgr.gd")
+
 static func button(parent: Node, text: String, r: Rect2, on_press: Callable, size := 16) -> Button:
 	var b := Button.new()
 	b.text = text
@@ -125,6 +127,7 @@ static func button(parent: Node, text: String, r: Rect2, on_press: Callable, siz
 	b.size = r.size
 	b.add_theme_font_size_override("font_size", size)
 	b.clip_text = true
+	b.pressed.connect(func(): AudioMgr.play_se(b, "button"))
 	b.pressed.connect(on_press)
 	parent.add_child(b)
 	return b

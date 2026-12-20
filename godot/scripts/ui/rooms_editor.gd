@@ -51,6 +51,7 @@ var show_points := false  # 形の評価・むずかしさの棒を開いてい�
 var flow_btn: Button
 var comfort_btn: Button
 var legend: RichTextLabel
+var treasure_moved := false  # 最初の15分：宝を動かしたら「ためしに営業」を光らせる
 
 func d() -> Dictionary:
 	return Core.find_dungeon(G.state, dungeon_id)
@@ -235,6 +236,8 @@ func _paint(c: int, erase: bool) -> void:
 		hint.text = r.message
 		return
 	if r.get("changed", false):
+		if part == "treasure" or (stroke != null and stroke.rooms[c] == "treasure"):
+			treasure_moved = true
 		if r.get("dig", 0):
 			grid.pop_text(c, "-%d魔貨" % r.dig)
 		grid.changed = true
@@ -387,7 +390,8 @@ func _refresh() -> void:
 	title.text = "%sの中を作る（%s・%s）" % [dn.name, Core.dungeonKinds[dn.kind].name, Core.dungeonSizes[Core.js_str(dn.size)].name]
 	undo_btn.disabled = history.is_empty()
 	var stats := Core.roomStats(dn)
-	trial_btn.disabled = not stats.ok or G.totalGarrison(dn) <= 0 or grid.trial_time >= 0
+	trial_btn.disabled = not stats.ok or grid.trial_time >= 0
+	trial_btn.tooltip_text = stats.problem if not stats.ok else "冒険者%d人を歩かせて動きをたしかめる" % TRIAL_WALKERS
 	_sync_pdca()
 	if not stats.ok:
 		base_text = "[color=#f3dca0][b]まだ営業できません[/b][/color]\n%s\n" % stats.problem
@@ -408,12 +412,29 @@ func _refresh() -> void:
 	var rating := Core.roomRating(dn)
 	var danger := Core.roomDanger(dn)
 	forecast.summary = {"score": m.score, "stars": rating.score, "defeated": f.sim.counts.defeated, "stressed": f.sim.counts.stressed}
-	# いちばん効く次の一手（改善指示1-5）：1つだけ大きく出す。点数の棒は開いたら見える
+	var text := ""
+	# 最初の15分：ミルカの案内は1画面に1文だけ
+	var onboarding: bool = not dn.opened and int(dn.operatingMonths) == 0 and G.state.dungeons.size() == 1
+	if onboarding:
+		if not treasure_moved and not tried:
+			text += "[color=#ffe37a][b]ミルカ：宝を奥に置いてみよう[/b][/color]\n\n"
+		elif not tried:
+			text += "[color=#7fd38a][b]ミルカ：いいですね！「ためしに営業」を押してみよう[/b][/color]\n\n"
+	# いちばん効く次の一手（段階4）：1つだけ大きく出す
 	var move := G.nextMove(dn)
-	var text := "[color=#ffd98a][font_size=19][b]次の一手：%s[/b][/font_size][/color]\n[color=#c8b8a0]%s[/color]\n\n" % [UI.esc(move.title), UI.esc(move.why)]
-	text += "[color=#f3dca0][b]予想（%d人・Lv%s）[/b][/color]\n満足度 [b]%s[/b]（%s）\n" % [f.sim.adventurers.size(), Core.js_str(f.level), Core.js_str(m.score), m.label]
-	for k in Sim.OUTCOMES:
-		text += "%s %s　%s人\n" % [UI.icon_bb(UI.ICON_OUTCOMES[k], 20), Sim.LABELS[k], Core.js_str(f.sim.counts[k])]
+	text += "[color=#ffd98a][font_size=18][b]次の一手：%s[/b][/font_size][/color]\n[color=#c8b8a0]%s[/color]\n\n" % [UI.esc(move.title), UI.esc(move.why)]
+	# 設営の因果（奥まで行くか・帰りにピンチか・倒れる割合・口コミの予想）
+	var vis: int = maxi(1, int(f.sim.visitors))
+	var early_pct := int(Sim.js_round(float(f.sim.get("earlyFled", 0)) * 100.0 / vis))
+	var pinch_pct := int(Sim.js_round(float(f.sim.counts.pinch) * 100.0 / vis))
+	var kill_pct := int(Sim.js_round(float(f.sim.counts.defeated) * 100.0 / vis))
+	var guard_pr: float = Core.deptEffect(G.state, "pr").guard
+	var m_rev := Core.monthReviews(f.sim.counts, int(f.sim.treasureTaken), guard_pr, str(dn.id), int(G.state.turn), int(f.sim.get("earlyFled", 0)))
+	var after_star := Core.reviewPreview(dn, m_rev)
+	var deep_str := "入口で逃げる人が多い（%d%%）" % early_pct if early_pct >= 25 else "奥まで進んでいます"
+	var pinch_str := "帰りにピンチ %d%%（落とし物が出やすい）" % pinch_pct if pinch_pct >= 10 else "帰り道が安全すぎます（ピンチ %d%%）" % pinch_pct
+	text += "[color=#f3dca0][b]今の配置の予想（%d人・Lv%s）[/b][/color]\n" % [f.sim.adventurers.size(), Core.js_str(f.level)]
+	text += "・奥まで行くか：%s\n・帰りのピンチ：%s\n・倒れる割合：[b]%d%%[/b]（%s）\n・口コミの予想：%s[b]%.1f[/b]\n" % [deep_str, pinch_str, kill_pct, m.label, UI.star_bb(), after_star]
 	if f.warning != "":
 		text += "[color=#f3c070]%s[/color]\n" % UI.esc(f.warning)
 	if before != null:
@@ -439,7 +460,7 @@ func _refresh() -> void:
 			break
 	var effect := "強い冒険者がLv+%sで来て、銀・金・虹の魂がとれやすい。こわがって来る人は×%.2f。" % [Core.js_str(danger.levelBonus), float(danger.visitorFactor)] if Core.truthy(danger.levelBonus) else ("%s点でむずかしくなり、強い冒険者（Lv+1）が来るようになる。" % Core.js_str(next_step - danger.score) if next_step != null else "")
 	if show_points:
-		text += "[color=#c8b8a0]%sやさしくするとお客さんが満足しやすく、むずかしくすると強い冒険者を狩れる。[/color]\n" % effect
+		text += "[color=#c8b8a0]%sやさしくするとお客さんが満足しやすく、むずかしくすると強い冒険者からいい魂を狙える。[/color]\n" % effect
 	text += _trap_rate_text(dn)
 	if ready:
 		text += _types_text(f.sim)
@@ -642,7 +663,8 @@ func _sync_pdca() -> void:
 		trial_btn.text = "結果を見る"
 		trial_btn.disabled = false
 	else:
-		trial_btn.text = "もう一度ためす" if tried else "ためしに営業（%d人）" % TRIAL_WALKERS
+		trial_btn.text = "もう一度ためす" if tried else ("★ ためしに営業（%d人）" % TRIAL_WALKERS if treasure_moved else "ためしに営業（%d人）" % TRIAL_WALKERS)
+		trial_btn.modulate = Color(1.18, 1.12, 0.85) if (treasure_moved and not tried) else Color.WHITE
 
 func _trial() -> void:
 	if not forecast.has("result") or forecast.result.adventurers.is_empty():

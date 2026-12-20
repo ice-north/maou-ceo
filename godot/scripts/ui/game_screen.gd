@@ -46,6 +46,8 @@ var modal_scroll: ScrollContainer = null
 var modal_key := ""
 var sns_open := false  # 魔導掲示板の小窓（保存しない）
 var report_detail := false  # 月の結果の「くわしい内訳」を開いているか（保存しない）
+var monthly_choice_turn := -1  # 今月の「ミルカの判断」を選んだ月（保存しない）
+var monthly_choice_msg := ""
 var menu: Panel = null
 var test_panel: Panel = null  # テスト用の操作（☰メニューの「テスト用」から。開発中の確かめ用）
 var toast: Label
@@ -136,6 +138,7 @@ func _ready() -> void:
 	toast.visible = false
 	add_child(toast)
 	last_log = G.state.log[0] if G.state.log.size() else ""
+	UI.AudioMgr.play_bgm(self, "map")
 	refresh()
 
 func _process(delta: float) -> void:
@@ -157,12 +160,18 @@ func refresh(save := true) -> void:
 	guide_btn.disabled = ["done", "placing"].has(task.action)
 	month_btn.disabled = Core.truthy(G.state.outcome)
 	month_btn.text = "月末の確認" if G.state.settlement != null else "１か月進める"
+	var has_shop: bool = G.state.dungeons.size() > 0
+	var opened_any: bool = G.state.dungeons.any(func(d): return d.opened)
+	var month2: bool = int(G.state.turn) >= 2 or G.state.tutorial.operated
+	commands.resources.visible = has_shop and (month2 or G.state.material < 32)
 	commands.market.visible = G.marketReady()
 	commands.sns.visible = G.snsReady()
-	commands.research.visible = G.state.tutorial.traded
-	commands.people.visible = G.state.dungeons.size() > 0
-	commands.facilities.visible = G.state.dungeons.any(func(d): return d.opened)
-	commands.depts.visible = DeptsView.any_open()
+	commands.research.visible = G.state.tutorial.traded and month2
+	commands.people.visible = has_shop and month2
+	commands.facilities.visible = opened_any and month2
+	commands.depts.visible = DeptsView.any_open() and month2
+	commands.goals.visible = has_shop
+	commands.log.visible = has_shop
 	commands.score.visible = Core.truthy(G.state.outcome)
 	if G.state.build.armed and drawer_name != "build":
 		_open_drawer("build")
@@ -196,27 +205,47 @@ func refresh(save := true) -> void:
 	if save:
 		G.persistCompany()
 
+func _next_goal_short(s: Dictionary) -> String:
+	var goal := Core.goals(s)
+	if goal.won:
+		return "目標達成！"
+	if goal.stores < goal.config.stores:
+		return "店あと%d" % int(goal.config.stores - goal.stores)
+	if goal.profit < goal.config.profit:
+		return "利益あと%s" % Core.js_str(ceil(goal.config.profit - goal.profit))
+	if not goal.rank:
+		return "称号 %s" % Core.ranks[int(goal.config.rank)].name
+	if s.debt > 0:
+		return "あと払い0へ"
+	return "もう少し！"
+
 func _status() -> void:
 	UI.clear(status_box)
 	var s: Dictionary = G.state
+	var soul_count := 0
+	for lot in s.soulLots:
+		soul_count += int(lot.count)
 	var items := [
 		["いま・月末の確認" if s.settlement != null else "いま", "終わり" if Core.truthy(s.outcome) else "%sか月目" % Core.js_str(s.settlement.month if s.settlement != null else s.turn), "ui_month"],
-		["お金（魔貨）", Core.js_str(s.maka), "ui_money"],
-		["素材", Core.js_str(s.material), "ui_materials"],
-		["手持ちの魔物", "%d匹" % G.totalMonsterStock(), "ui_monsters"],
+		["現金", "%s魔貨" % Core.js_str(s.maka), "ui_money"],
+		["魂の在庫", "%d個" % soul_count, "ui_soul_rate"],
 		["称号", Core.ranks[s.lord.rank].name, UI.rank_icon(s.lord.rank)],
-		["魂のねうち", Core.js_str(s.soulValue), "ui_soul_rate"],
+		["次の目標まで", _next_goal_short(s), "ui_goal"],
 	]
 	for i in items.size():
-		var p := UI.panel(status_box, Rect2(i * 172, 0, 164, 52), UI.box(Color("#1a1226"), Color("#4a3a5e"), 1, 4))
+		var w := 200
+		var p := UI.panel(status_box, Rect2(i * 206, 0, w, 52), UI.box(Color("#1a1226"), Color("#4a3a5e"), 1, 4))
 		UI.icon_rect(p, items[i][2], 38, Vector2(6, 7))
 		UI.label(p, items[i][0], Vector2(48, 4), 12, UI.MUTED)
 		var v := UI.label(p, items[i][1], Vector2(48, 20), 20, UI.TEXT)
 		v.clip_text = true
-		v.size = Vector2(112, 28)
-		if i == 4:  # 魔力は 称号の箱の右上に小さく
-			UI.icon_rect(p, "ui_magic", 16, Vector2(110, 4))
-			var pw := UI.label(p, Core.js_str(s.lord.power), Vector2(128, 3), 12, UI.MUTED)
+		v.size = Vector2(w - 54, 28)
+		if i == 2 and s.soulValue > 0:
+			var sv := UI.label(p, "約%s魔貨" % Core.js_str(s.soulValue), Vector2(120, 4), 12, UI.MUTED)
+			sv.tooltip_text = "売ると約%s魔貨" % Core.js_str(s.soulValue)
+		if i == 3:  # 魔力は 称号の箱の右上に小さく
+			UI.icon_rect(p, "ui_magic", 16, Vector2(138, 4))
+			var pw := UI.label(p, Core.js_str(s.lord.power), Vector2(156, 3), 12, UI.MUTED)
 			pw.tooltip_text = "魔力"
 			pw.mouse_filter = Control.MOUSE_FILTER_PASS
 
@@ -276,6 +305,8 @@ func nextCompanyTask() -> Dictionary:
 		var rooms := Core.roomStats(d)
 		if not rooms.ok:
 			return {"text": "%sの中：%s" % [d.name, rooms.problem], "label": "中を作る", "action": "rooms", "id": d.id}
+		if not s.tutorial.rooms and not d.opened and d.operatingMonths == 0:
+			return {"text": "%sの中を見て、宝の位置を変えてみよう" % d.name, "label": "中を作る", "action": "rooms", "id": d.id}
 		if not d.integrity:
 			return {"text": "%sがこわれているよ" % d.name, "label": "素材のお店" if s.material < 20 else "修理する", "action": "resources" if s.material < 20 else "dungeon", "id": d.id}
 		if not G.totalGarrison(d):
@@ -404,7 +435,16 @@ func _on_month() -> void:
 		G.state.reportOpen = true
 		refresh()
 		return
+	var rank_before: int = int(G.state.lord.rank)
 	G.advanceMonth()
+	if int(G.state.lord.rank) > rank_before:
+		UI.AudioMgr.play_se(self, "rankup")
+	elif G.state.monthReport.any(func(r): return int(r.get("souls", 0)) > 0):
+		UI.AudioMgr.play_se(self, "soul")
+	elif G.state.monthReport.any(func(r): return int(r.get("visitors", 0)) > 0):
+		UI.AudioMgr.play_se(self, "review")
+	else:
+		UI.AudioMgr.play_se(self, "month")
 	refresh()
 
 func _map_tool(i: int) -> void:
@@ -420,10 +460,18 @@ func _toggle_menu() -> void:
 		menu.queue_free()
 		menu = null
 		return
-	menu = UI.panel(self, Rect2(1090, 64, 180, 342))
-	var items := [["セーブ", _save], ["ロード", _load], ["はじめから", _restart], ["タイトルへ", func(): to_title.emit()], ["テスト用", _open_test_panel]]
+	menu = UI.panel(self, Rect2(1074, 64, 196, 444))
+	var items := [
+		["セーブ", _save],
+		["ロード", _load],
+		["BGM：%s" % UI.AudioMgr.label_vol(UI.AudioMgr.bgm_vol), func(): UI.AudioMgr.cycle_bgm(self); _toggle_menu(); _toggle_menu()],
+		["効果音：%s" % UI.AudioMgr.label_vol(UI.AudioMgr.se_vol), func(): UI.AudioMgr.cycle_se(self); _toggle_menu(); _toggle_menu()],
+		["はじめから", _restart],
+		["タイトルへ", func(): to_title.emit()],
+		["テスト用", _open_test_panel],
+	]
 	for i in items.size():
-		UI.button(menu, items[i][0], Rect2(14, 14 + i * 64, 152, 52), items[i][1], 17)
+		UI.button(menu, items[i][0], Rect2(14, 14 + i * 60, 168, 50), items[i][1], 16)
 
 # ===== テスト用の操作パネル（開発中の確かめ用。外の土地の雲を晴らす・もどす） =====
 func _open_test_panel() -> void:
@@ -587,36 +635,44 @@ func _build_drawer() -> void:
 		y += 24
 		var free_ruins: int = s.map.ruins.filter(func(r): return not s.dungeons.any(func(d): return d.get("ruinId") == r.id)).size()
 		var kinds := ["cave", "ruin", "tower"]
-		for i in kinds.size():
-			var id: String = kinds[i]
-			var k: Dictionary = Core.dungeonKinds[id]
-			var b := UI.button(drawer, k.name, Rect2(16 + i * 130, y, 122, 60), _set_kind.bind(id), 15)
-			b.add_theme_constant_override("icon_max_width", 44)
-			b.tooltip_text = "%s：%s" % [k.verb, k.hint]
-			b.toggle_mode = true
-			b.button_pressed = s.build.kind == id
-			b.disabled = (first and id != Core.FIRST_BUILD.kind) or (id == "ruin" and not free_ruins)
-			b.icon = UI.icon(UI.ICON_KINDS[id])
-			b.texture_filter = UI.SMOOTH
-			b.expand_icon = true
-			b.add_theme_constant_override("icon_max_width", 40)
-		y += 72
-		UI.label(drawer, "2 大きさをえらぶ", Vector2(16, y), 14, UI.GOLD)
-		y += 24
-		if s.build.kind == "ruin":
-			UI.label(drawer, "%s。大きさは廃墟ごとに決まっています。" % Core.dungeonKinds.ruin.hint, Vector2(16, y), 14, UI.MUTED, 388)
-			y += 56
+		if first:
+			s.build.kind = Core.FIRST_BUILD.kind
+			s.build.size = Core.FIRST_BUILD.size
+			UI.label(drawer, "最初のダンジョンは「洞くつ・小（20×20）」で建てます。", Vector2(16, y), 15, UI.TEXT, 388)
+			y += 54
+			UI.label(drawer, "地図で金色に光る「おすすめ」の場所をえらぶと始めやすいです。", Vector2(16, y), 14, UI.GOLD, 388)
+			y += 58
 		else:
-			for size in [1, 2, 3]:
-				var info: Dictionary = Core.dungeonSizes[str(size)]
-				var note := ("2つ目から" if first else "研究で解放") if size > max_scale else "素材 %s" % _cost_range(size, s.build.kind)
-				var b := UI.button(drawer, "%s %s×%s\n%s" % [info.name, Core.js_str(info.cells), Core.js_str(info.cells), note], Rect2(16 + (size - 1) * 130, y, 122, 56), _pick_size.bind(size), 13)
+			for i in kinds.size():
+				var id: String = kinds[i]
+				var k: Dictionary = Core.dungeonKinds[id]
+				var b := UI.button(drawer, k.name, Rect2(16 + i * 130, y, 122, 60), _set_kind.bind(id), 15)
+				b.add_theme_constant_override("icon_max_width", 44)
+				b.tooltip_text = "%s：%s" % [k.verb, k.hint]
 				b.toggle_mode = true
-				b.button_pressed = s.build.size == size
-				b.disabled = size > max_scale
-			y += 68
-		UI.label(drawer, "3 地図で場所をえらぶ（建てたあと：中を作る → 魔物と宝 → 公開）", Vector2(16, y), 14, UI.GOLD, 388)
-		y += 50
+				b.button_pressed = s.build.kind == id
+				b.disabled = id == "ruin" and not free_ruins
+				b.icon = UI.icon(UI.ICON_KINDS[id])
+				b.texture_filter = UI.SMOOTH
+				b.expand_icon = true
+				b.add_theme_constant_override("icon_max_width", 40)
+			y += 72
+			UI.label(drawer, "2 大きさをえらぶ", Vector2(16, y), 14, UI.GOLD)
+			y += 24
+			if s.build.kind == "ruin":
+				UI.label(drawer, "%s。大きさは廃墟ごとに決まっています。" % Core.dungeonKinds.ruin.hint, Vector2(16, y), 14, UI.MUTED, 388)
+				y += 56
+			else:
+				for size in [1, 2, 3]:
+					var info: Dictionary = Core.dungeonSizes[str(size)]
+					var note := "研究で解放" if size > max_scale else "素材 %s" % _cost_range(size, s.build.kind)
+					var b := UI.button(drawer, "%s %s×%s\n%s" % [info.name, Core.js_str(info.cells), Core.js_str(info.cells), note], Rect2(16 + (size - 1) * 130, y, 122, 56), _pick_size.bind(size), 13)
+					b.toggle_mode = true
+					b.button_pressed = s.build.size == size
+					b.disabled = size > max_scale
+				y += 68
+			UI.label(drawer, "3 地図で場所をえらぶ（建てたあと：中を作る → 魔物と宝 → 公開）", Vector2(16, y), 14, UI.GOLD, 388)
+			y += 50
 	var sample := Core.js_str(G.buildCostAt(G.WORLD_W / 2.0, G.WORLD_H / 2.0)) if s.build.type == "mine" else _cost_range(1 if s.build.kind == "ruin" else s.build.size, s.build.kind)
 	var hint := ("地図の廃墟（灰色の建物）をえらぼう。" if s.build.kind == "ruin" and s.build.type == "dungeon" else "地図で場所をえらぼう。海には作れません。") if s.build.armed else "必要な素材の目安：%s。場所によって変わります。" % sample
 	UI.label(drawer, hint, Vector2(16, y), 14, UI.MUTED, 388)
@@ -996,7 +1052,12 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 	if G.marketReady():
 		var srow := _row(box)
 		if not shop.built:
-			_btn(srow, "人間の街に店を開く（%s魔貨）" % Core.js_str(Core.TOWN_SHOP.cost), func(): _shop_op("openTownShop", []), 280).disabled = locked or G.state.maka < Core.TOWN_SHOP.cost
+			var shop_ready: bool = int(G.state.turn) >= 13 or G.state.dungeons.size() >= 2
+			var sb := _btn(srow, "人間の街に店を開く（%s魔貨）" % Core.js_str(Core.TOWN_SHOP.cost), func(): _shop_op("openTownShop", []), 280)
+			sb.disabled = locked or not shop_ready or G.state.maka < Core.TOWN_SHOP.cost
+			if not shop_ready:
+				sb.tooltip_text = "店が2つになるか、13か月目から開きます"
+				_text(box, "[color=#b9aacd]街の店：店が2つになるか、13か月目から開きます[/color]", 13)
 			_text(box, "[color=#b9aacd]街の店：落とし物（回収品）を棚にならべ、毎月すこしずつ ふつうの%s倍で人間に売る店。売り上げはゴールド（人間のお金）で入り、魂の両替所で魔貨にかえる。売れすぎると目立って、ダンジョンの警戒が上がる。[/color]" % Core.js_str(Core.TOWN_SHOP.markup), 13)
 		else:
 			_btn(srow, "売れ残りをこの店の宝箱へ", func(): _shop_op("shopToChest", [d.id]), 250).disabled = locked or shop.stock < int(Core.chestItems.coins.cost)
@@ -1481,35 +1542,50 @@ func _market_mark(rate: float) -> String:
 
 func _report(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
+	var cash: Dictionary = G.companyCashReport() if s.settlement != null or not (s.get("lastCashReport") is Dictionary) else s.lastCashReport
+	var change: float = cash.get("change", 0)
+	var profit := -Core.deptWage(s)
+	var souls_gained := 0
+	for r in s.monthReport:
+		profit += float(r.get("profit", 0))
+		souls_gained += int(r.get("souls", 0))
+	var soul_count := 0
+	for lot in s.soulLots:
+		soul_count += int(lot.count)
+	# 4. 口コミ（公開中の店の平均★）
+	var avg_star := 0.0
+	var star_n := 0
+	for d in s.dungeons:
+		if d.opened:
+			avg_star += float(d.rating)
+			star_n += 1
+	var star_val := avg_star / star_n if star_n > 0 else float(Core.REVIEW_START)
+	# 1. 現金 → 2. 利益 → 3. 魂の在庫 → 4. 口コミ の順で最初に出す
+	var tiles := _row(box)
+	for t in [["1. 現金", "%s魔貨" % Core.js_str(cash.get("closing", s.maka)), "先月比 %s魔貨" % _signed(change), change < 0],
+			["2. 利益", "%s魔貨" % _signed(profit), "黒字" if profit >= 0 else "赤字", profit < 0],
+			["3. 魂の在庫", "%d個" % soul_count, "今月+%d個 / 約%s魔貨" % [souls_gained, Core.js_str(G.unsoldSoulCash())], false],
+			["4. 口コミ", "%s%.1f" % [UI.star_bb(), star_val], "公開中の店 %d軒" % star_n if star_n > 0 else "まだ公開前", star_n > 0 and star_val < 2.5]]:
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", UI.box(Color("#1d1329"), UI.DIM_LINE, 1, 6))
+		card.custom_minimum_size = Vector2(186, 0)
+		tiles.add_child(card)
+		_text(card, "[color=#b9aacd]%s[/color]\n[font_size=21][b][color=%s]%s[/color][/b][/font_size]\n[color=#b9aacd]%s[/color]" % [t[0], "#ef7a6a" if t[3] else "#f3dca0", t[1], t[2]], 13).custom_minimum_size.x = 172
+	# 5. 次の一手（1つだけ）
+	_text(box, "[color=#f3dca0][b]5. 次の一手[/b][/color]　" + _report_advice(s, profit, change, soul_count), 15)
+	# 月に1回の判断（月末精算中に2〜3択を提示し、選ぶと翌月の数字が変わる）
+	if s.settlement != null:
+		_monthly_choice(box, s, soul_count)
 	var memo := Story.monthMemoText(s)
-	if memo != "":
-		_text(box, "[color=#f3dca0][b]ミルカの簿記メモ[/b][/color]　%s" % UI.esc(Story.plain(memo)), 15)
-	if G.marketReady():
+	if memo != "" and report_detail:
+		_text(box, "[color=#f3dca0][b]ミルカの簿記メモ[/b][/color]　%s" % UI.esc(Story.plain(memo)), 14)
+	if G.marketReady() and report_detail:
 		_soul_news(box)
-	if G.snsReady():
+	if G.snsReady() and report_detail:
 		var r0 := _row(box)
 		var lines := G.snsReport()
 		_text(r0, "[color=#f3dca0][b]魔導掲示板[/b][/color]　%s" % UI.esc(lines[0]), 14).custom_minimum_size.x = 600
 		_btn(r0, "魔導掲示板を見る", func(): sns_open = true; G.state.reportOpen = false; refresh(false), 160, 38)
-	var cash: Dictionary = G.companyCashReport() if s.settlement != null or not (s.get("lastCashReport") is Dictionary) else s.lastCashReport
-	var change: float = cash.get("change", 0)
-	# まず見る3つ（改善指示1-4）：現金・利益・魂の在庫。くわしい内訳は開いたら見える
-	var profit := -Core.deptWage(s)
-	for r in s.monthReport:
-		profit += float(r.get("profit", 0))
-	var soul_count := 0
-	for lot in s.soulLots:
-		soul_count += int(lot.count)
-	var tiles := _row(box)
-	for t in [["現金（手元のお金）", "%s魔貨" % Core.js_str(cash.get("closing", s.maka)), "%s魔貨" % _signed(change), change < 0],
-			["今月の利益", "%s魔貨" % _signed(profit), "魂のねうち＋落とし物−費用", profit < 0],
-			["魂の在庫", "%d個" % soul_count, "売ると約%s魔貨" % Core.js_str(G.unsoldSoulCash()) + _soul_stock_bb(s), false]]:
-		var card := PanelContainer.new()
-		card.add_theme_stylebox_override("panel", UI.box(Color("#1d1329"), UI.DIM_LINE, 1, 6))
-		card.custom_minimum_size = Vector2(250, 0)
-		tiles.add_child(card)
-		_text(card, "[color=#b9aacd]%s[/color]\n[font_size=24][b][color=%s]%s[/color][/b][/font_size]\n[color=#b9aacd]%s[/color]" % [t[0], "#ef7a6a" if t[3] else "#f3dca0", t[1], t[2]], 14).custom_minimum_size.x = 236
-	_text(box, _report_advice(s, profit, change, soul_count), 15)
 	_btn(box, "くわしい内訳をとじる" if report_detail else "くわしい内訳を見る（お金の出入り・店ごとの数字）", func(): report_detail = not report_detail; refresh(false), 0, 38)
 	if report_detail:
 		_text(box, "[b]会社全体の魔貨の増減[/b]　手元のお金の増減 [b][color=%s]%s魔貨[/color][/b]\n月はじめ %s魔貨　魂を売ったお金・落とし物 ＋%s魔貨　買い物・運営・支払い −%s魔貨　%s %s魔貨\n[color=#b9aacd]売っていない魂：今のねだんで%s魔貨分。営業が黒字でも、魂を売るまではお金が増えません。[/color]" % ["#ef7a6a" if change < 0 else "#7fd38a", _signed(change), Core.js_str(cash.get("opening", 0)), Core.js_str(cash.get("income", 0)), Core.js_str(cash.get("spent", 0)), "いま" if s.settlement != null else "月おわり", Core.js_str(cash.get("closing", s.maka)), Core.js_str(G.unsoldSoulCash())], 15)
@@ -1524,9 +1600,9 @@ func _report(box: VBoxContainer) -> void:
 		_heading(sec, r.name)
 		_text(sec, "来た人 [b]%s人[/b]　倒した人 [b]%s人[/b]　帰った人 [b]%s人[/b]　利益 [b][color=%s]%s[/color][/b]" % [Core.js_str(r.visitors), Core.js_str(r.souls), Core.js_str(r.escaped), "#ef7a6a" if r.profit < 0 else "#7fd38a", _signed(r.profit)])
 		var regular := G.regularText(d, r)
-		if regular != "":
+		if regular != "" and report_detail:
 			_text(sec, "[color=#f3dca0]%s[/color]" % UI.esc(regular), 14)
-		if r.visitors:
+		if r.visitors and report_detail:
 			_text(sec, "満足度 [b]%s[/b]（%s） ／ 認知度 %s" % [Core.js_str(r.get("satisfaction", "―")), Sim.mood(_last_counts(r)).label, Core.js_str(r.get("awareness", "―"))])
 			_outcome(sec, _last_counts(r), 780)
 		var drops := "帰った人の落とし物で [b]+%s魔貨[/b]。" % Core.js_str(r.drops) if r.get("drops", 0) else ""
@@ -1536,8 +1612,8 @@ func _report(box: VBoxContainer) -> void:
 		var advice := G.lossAdvice(r)
 		if advice != "":
 			_text(sec, "[color=#ffb08a]%s[/color]" % advice, 14)
-		_text(sec, UI.esc(r.reason), 14)
 		if report_detail:
+			_text(sec, UI.esc(r.reason), 14)
 			_text(sec, "[color=#b9aacd]くわしい数字：魂のねうち %s ＋ 落とし物 %s − かかった費用 %s = もうけ %s（売上のうち、もうけの割合 %s%%）\n費用のうちわけ：魔物の買い直し %s ／ 持ち帰られた宝 %s ／ 維持費・給料 %s　冒険者の平均 Lv%s[/color]" % [Core.js_str(r.get("revenue", 0)), Core.js_str(r.get("drops", 0)), Core.js_str(r.get("cost", 0)), Core.js_str(r.profit), Core.js_str(r.get("margin", 0)), Core.js_str(r.get("monsterCost", "―")), Core.js_str(r.get("treasureCost", "―")), Core.js_str(r.get("upkeep", "―")), Core.js_str(r.get("avgLevel", "―"))], 14)
 		if d != null and r.visitors and d.lastWalk.size():
 			_btn(sec, "この月の巡回を見る（冒険者と魔物の戦い）", func(): open_patrol(d, r, "%sの巡回：%sか月目" % [d.name, Core.js_str(s.turn - 1)], d.lastWalk), 0, 40)
@@ -1550,6 +1626,89 @@ func _report(box: VBoxContainer) -> void:
 		UI.primary(_btn(r, "支払いを確認して月末を終える" if shortage else "月末を終える", func(): G.finishSettlement(); refresh(), 280, 48))
 		if shortage and G.marketReady() and G.unsoldSoulCash() > 0:
 			_btn(r, "おまかせ：足りない分だけ魂を売って月末を終える", func(): G.autoSettle(); refresh(), 0, 48)
+
+# 段階5.2：月末にミルカが判断を1つ出す（2〜3択、選んだ結果が翌月の数字に返る）
+func _monthly_choice(box: VBoxContainer, s: Dictionary, soul_count: int) -> void:
+	var m := int(s.settlement.month)
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", UI.box(Color("#231833"), UI.GOLD, 1, 6))
+	box.add_child(card)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	card.add_child(v)
+	if monthly_choice_turn == m:
+		_text(v, "[color=#7fd38a][b]今月の判断（決定済み）[/b][/color]　%s" % UI.esc(monthly_choice_msg), 14).custom_minimum_size.x = 760
+		return
+	var row := _row(v)
+	if soul_count > 0 and G.marketReady() and m % 3 == 1:
+		_text(v, "[color=#f3dca0][b]ミルカの今月の判断[/b][/color]　手元の魂（%d個）をどう使いますか？" % soul_count, 14).custom_minimum_size.x = 760
+		v.move_child(row, -1)
+		_btn(row, "1個売って現金を増やす", func():
+			for lot in G.state.soulLots:
+				if int(lot.count) > 0:
+					if G.tradeSoul(lot.id, 1):
+						monthly_choice_turn = m
+						monthly_choice_msg = "%sの魂を1個売って現金を増やした。" % lot.quality
+					break
+			refresh(), 230, 38)
+		_btn(row, "1個取り込んで称号へ近づく", func():
+			for lot in G.state.soulLots:
+				if int(lot.count) > 0:
+					var res: Dictionary = G.coreOp("absorbSouls", [lot.id, 1])
+					monthly_choice_turn = m
+					monthly_choice_msg = res.get("message", "魂を1個取り込んで魔力を上げた。")
+					break
+			refresh(), 250, 38)
+		_btn(row, "今月は売らずに待つ", func():
+			monthly_choice_turn = m
+			monthly_choice_msg = "魂は温存し、来月のレートを待つことにした。"
+			refresh(false), 200, 38)
+	elif s.dungeons.size() > 0 and m % 3 == 2:
+		var d0: Dictionary = s.dungeons[0]
+		_text(v, "[color=#f3dca0][b]ミルカの今月の判断[/b][/color]　来月に向けて、宝と現金のどちらを優先しますか？", 14).custom_minimum_size.x = 760
+		v.move_child(row, -1)
+		var b1 := _btn(row, "宝を足して客を呼ぶ（素材-6・認知+4）", func():
+			if G.state.material >= 6:
+				G.placeTreasure(d0, "coins", 2)
+				d0.awareness = minf(100.0, float(d0.awareness) + 4.0)
+				monthly_choice_turn = m
+				monthly_choice_msg = "%sに銀貨を足し、認知度が上がった（来月の客が増えやすい）。" % d0.name
+			refresh(), 320, 38)
+		b1.disabled = s.material < 6
+		if b1.disabled:
+			b1.tooltip_text = "素材が6足りません"
+		_btn(row, "現金と素材を残して次の店に備える", func():
+			monthly_choice_turn = m
+			monthly_choice_msg = "手元を残して次の投資に備えることにした。"
+			refresh(false), 300, 38)
+	else:
+		_text(v, "[color=#f3dca0][b]ミルカの今月の判断[/b][/color]　来月の守りについて、どう手を打ちますか？", 14).custom_minimum_size.x = 760
+		v.move_child(row, -1)
+		var b_buy := _btn(row, "スライムを2匹補充する（魔貨-4）", func():
+			if G.state.maka >= 4:
+				G.buyMonsters("slime:lv1", 2)
+				monthly_choice_turn = m
+				monthly_choice_msg = "スライムを2匹仕入れ、手持ちの魔物を増やした。"
+			refresh(), 280, 38)
+		b_buy.disabled = s.maka < 4
+		if b_buy.disabled:
+			b_buy.tooltip_text = "現金が4魔貨足りません"
+		var b_tr := _btn(row, "評判を広める（魔貨-5・全店の認知+3）", func():
+			if G.state.maka >= 5:
+				G.state.maka -= 5
+				for dd in G.state.dungeons:
+					if dd.opened:
+						dd.awareness = minf(100.0, float(dd.awareness) + 3.0)
+				monthly_choice_turn = m
+				monthly_choice_msg = "街に噂を流し、公開中の店の認知度を+3上げた。"
+			refresh(), 300, 38)
+		b_tr.disabled = s.maka < 5 or not s.dungeons.any(func(dd): return dd.opened)
+		if b_tr.disabled:
+			b_tr.tooltip_text = "現金5魔貨と公開中の店が必要です"
+		_btn(row, "今月は様子を見る", func():
+			monthly_choice_turn = m
+			monthly_choice_msg = "無理をせず今月はそのまま進めることにした。"
+			refresh(false), 180, 38)
 
 # 月の結果のひとこと：赤字ならなぜか・次に何をするか。黒字でお金がへったときは、魂を売っていないから
 func _report_advice(s: Dictionary, profit: float, change: float, souls: int) -> String:
@@ -1625,21 +1784,23 @@ func open_rooms(d) -> void:
 	if d == null:
 		return
 	_close_overlay()
+	UI.AudioMgr.play_bgm(self, "dungeon")
 	var r := Rooms.new()
 	r.dungeon_id = d.id
 	r.size = size
-	r.closed.connect(func(): _close_overlay(); refresh())
+	r.closed.connect(func(): _close_overlay(); UI.AudioMgr.play_bgm(self, "map"); refresh())
 	r.changed.connect(func(): refresh())
 	overlay = r
 	add_child(r)
 
 func open_patrol(d: Dictionary, report: Dictionary, title: String, walk = null) -> void:
 	_close_overlay()
+	UI.AudioMgr.play_bgm(self, "dungeon")
 	var p := Patrol.new()
 	p.input = G.patrolInput(d, report, walk)
 	p.title = title
 	p.size = size
-	p.closed.connect(func(): _close_overlay(); refresh(false))
+	p.closed.connect(func(): _close_overlay(); UI.AudioMgr.play_bgm(self, "map"); refresh(false))
 	overlay = p
 	add_child(p)
 

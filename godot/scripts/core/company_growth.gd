@@ -147,8 +147,9 @@ static func absorbSouls(s: Dictionary, id, count) -> Dictionary:
 # ----- 満足度・認知度・噂 -----
 # 客の帰し方の点（改善指示1-2：死亡率1割前後が満点。安全すぎても、倒しすぎても下がる）
 const curve := [[0, 30], [0.05, 80], [0.08, 100], [0.18, 100], [0.3, 70], [0.5, 25], [0.8, 0]]
+const DROP_BASE_RATE := 0.60  # 段階6バランス調整：現金余りを抑えつつ、24か月目の魔王到達とピンチ帰還の落とし物を両立
 static func escapeDrop(escaped, level) -> float:
-	return maxf(0, floor(or0(escaped))) * (1 + floor(maxf(0, or0(level)) / 6))
+	return maxf(0, floor(or0(escaped))) * (1 + floor(maxf(0, or0(level)) / 6)) * DROP_BASE_RATE
 
 # 逃げた冒険者の落とし物（改善指示1-2）：だれでも少し落とし、本気で襲われてピンチで逃げた人は、
 # あわてて剣や防具・お金まで落としていく（PINCH_DROP＋Lv/3）。倒せば魂、逃がしても落とし物、のちがい
@@ -322,7 +323,7 @@ static func gradeRank(breakdown: Array) -> Dictionary:
 # 買っていない まねっこは、まねした店の冒険者を取る（COPY_STEAL）。買うと子会社になり、毎月もうけ（配当）を送ってくる。
 # 買う値段 ＝ 純資産（建物などのねうち）＋ のれん（かせぐ力のねだん ＝ 月のもうけ × GOODWILL_MONTHS）。
 # のれんは GOODWILL_AMORT か月で少しずつ費用にする（のれん償却）。
-const COPY_FROM := 9
+const COPY_FROM := 13
 const COPY_EVERY := 5
 const COPY_MAX := 3
 const COPY_STEAL := 0.88
