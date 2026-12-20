@@ -74,8 +74,11 @@ func _ready() -> void:
 	goal_box = Control.new()
 	goal_box.position = Vector2(10, 66)
 	top.add_child(goal_box)
-	month_btn = UI.primary(UI.button(top, "１か月進める", Rect2(1050, 12, 152, 48), _on_month, 18))
-	UI.button(top, "☰", Rect2(1210, 12, 44, 48), _toggle_menu, 22)
+	month_btn = UI.set_icon(UI.primary(UI.button(top, "１か月進める", Rect2(1050, 12, 152, 48), _on_month, 18)), "btn_next_month", 28)
+	var menu_btn := UI.set_icon(UI.button(top, "", Rect2(1210, 12, 44, 48), _toggle_menu, 22), "btn_menu", 34)
+	menu_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	menu_btn.tooltip_text = "メニュー"
+	menu_btn.set_meta("pad_text", "☰")  # ゲームパッドのスタートボタン・B で押す所（pad.gd）
 	# 地図
 	map = MapView.new()
 	map.position = Vector2(8, 118)
@@ -91,7 +94,8 @@ func _ready() -> void:
 	frame.add_theme_stylebox_override("panel", UI.box(Color(0, 0, 0, 0), UI.LINE, 2, 6))
 	add_child(frame)
 	for i in 3:
-		var b := UI.button(self, ["＋", "－", "□"][i], Rect2(22, 132 + i * 50, 40, 40), _map_tool.bind(i), 20)
+		var b := UI.set_icon(UI.button(self, "", Rect2(22, 132 + i * 50, 40, 40), _map_tool.bind(i), 20), ["btn_zoom_in", "btn_zoom_out", "btn_fit"][i], 30)
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.tooltip_text = ["地図を拡大", "地図を縮小", "全体を見る"][i]
 	tip = Label.new()
 	tip.visible = false
@@ -205,7 +209,7 @@ func _status() -> void:
 		["お金（魔貨）", Core.js_str(s.maka), "ui_money"],
 		["素材", Core.js_str(s.material), "ui_materials"],
 		["手持ちの魔物", "%d匹" % G.totalMonsterStock(), "ui_monsters"],
-		["称号", Core.ranks[s.lord.rank].name, "ui_title"],
+		["称号", Core.ranks[s.lord.rank].name, UI.rank_icon(s.lord.rank)],
 		["魂のねうち", Core.js_str(s.soulValue), "ui_soul_rate"],
 	]
 	for i in items.size():
@@ -215,7 +219,7 @@ func _status() -> void:
 		var v := UI.label(p, items[i][1], Vector2(48, 20), 20, UI.TEXT)
 		v.clip_text = true
 		v.size = Vector2(112, 28)
-		if items[i][2] == "ui_title":  # 魔力は 称号の箱の右上に小さく
+		if i == 4:  # 魔力は 称号の箱の右上に小さく
 			UI.icon_rect(p, "ui_magic", 16, Vector2(110, 4))
 			var pw := UI.label(p, Core.js_str(s.lord.power), Vector2(128, 3), 12, UI.MUTED)
 			pw.tooltip_text = "魔力"
@@ -227,7 +231,7 @@ func _goals() -> void:
 	var chips := [["もくひょう" if not Core.truthy(G.state.outcome) else "チャレンジ終了", goal.config.name, false, "ui_goal"],
 		["営業した店", "%s/%s" % [Core.js_str(goal.stores), Core.js_str(goal.config.stores)], goal.stores >= goal.config.stores, "ui_open_shops"],
 		["もうけ", "%s/%s" % [Core.js_str(goal.profit), Core.js_str(goal.config.profit)], goal.profit >= goal.config.profit, "ui_profit"],
-		["称号", Core.ranks[goal.config.rank].name, goal.rank, "ui_title"]]
+		["称号", Core.ranks[goal.config.rank].name, goal.rank, UI.rank_icon(goal.config.rank)]]
 	if G.state.talksSeen.has("rivalAppear"):
 		var rv := Core.rival(G.state)
 		chips.append(["ライバル", "%s・%s" % [rv.name, rv.rankName], G.state.lord.rank > rv.rank, "ui_rival"])
@@ -673,7 +677,7 @@ func _research_drawer() -> void:
 		rows.append(["dept", "部署の研修", "完了" if done else "魔貨%s" % Core.js_str(Core.deptResearchCost(s)), done or s.maka < Core.deptResearchCost(s)])
 	for i in rows.size():
 		var r: Array = rows[i]
-		var b := UI.button(drawer, "%s　%s" % [r[1], r[2]], Rect2(16, 56 + i * 56, 388, 46), _research.bind(r[0]), 15)
+		var b := UI.set_icon(UI.button(drawer, "%s　%s" % [r[1], r[2]], Rect2(16, 56 + i * 56, 388, 46), _research.bind(r[0]), 15), UI.ICON_RESEARCH.get(r[0], "dept_general" if r[0] == "dept" else ""), 34)
 		b.disabled = locked or r[3]
 	var info := "魔物 %s/%d ・ 建てられる大きさ %sまで" % [Core.js_str(s.research.monsterTypes), G.MONSTERS.size(), Core.dungeonSizes[str(G.maxDungeonScale())].name]
 	if G.deptOpenAny():
@@ -786,7 +790,7 @@ func _text(box: Control, bb: String, size := 15) -> RichTextLabel:
 func _threat(box: Control, d: Dictionary) -> void:
 	var t: Dictionary = G.threatInfo(d)
 	if t.coming:
-		_text(box, "[color=#ef7a6a][b]討伐隊の予告：次の月、人間の討伐隊が来そう！[/b][/color]\n[color=#ffb08a]備え：魔物を足して守りを厚くする・「強い敵が来たら」を えらぶ（早めに逃げると けがは軽いが宝と建物が減る）[/color]", 14)
+		_text(box, UI.icon_bb("ui_raid", 22) + "[color=#ef7a6a][b]討伐隊の予告：次の月、人間の討伐隊が来そう！[/b][/color]\n[color=#ffb08a]備え：魔物を足して守りを厚くする・「強い敵が来たら」を えらぶ（早めに逃げると けがは軽いが宝と建物が減る）[/color]", 14)
 	var why: Array = []
 	if t.near >= 0.5:
 		why.append("街に近い（毎月 +%s）" % Core.js_str(G.js_round(t.near)))
@@ -848,17 +852,17 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 		_text(box, list.strip_edges())
 		var ob := UI.primary(_btn(box, "公開する", func(): G.openDungeon(d); refresh(), 0, 44))
 		ob.disabled = not all_ok or locked
-	_text(box, "魔物 [b]%d / %d匹[/b]　宝箱 [b]%s個[/b]\n評価 %s%.1f ・ 認知度 %s　先月の満足度 %s" % [garrison, G.dungeonCapacity(d), Core.js_str(Core.chestCount(d)), UI.star_bb(), d.rating, Core.js_str(G.js_round(d.awareness)), Core.js_str(d.last.get("satisfaction", "―")) if d.last.get("visitors", 0) else "―"])
+	_text(box, "魔物 [b]%d / %d匹[/b]　宝箱 [b]%s個[/b]\n評価 %s%.1f ・ %s認知度 %s　%s先月の満足度 %s" % [garrison, G.dungeonCapacity(d), Core.js_str(Core.chestCount(d)), UI.star_bb(), d.rating, UI.icon_bb("ui_awareness", 18), Core.js_str(G.js_round(d.awareness)), UI.icon_bb("ui_satisfaction", 18), Core.js_str(d.last.get("satisfaction", "―")) if d.last.get("visitors", 0) else "―"])
 	_text(box, "[color=#b9aacd]満足度が高い → 口コミで[b]評価★[/b]と[b]認知度[/b]が上がる → 来る冒険者が増える[/color]", 13)
 	var role := Core.storeRole(d)
-	_text(box, "[color=#f3dca0][b]店の役割：%s[/b][/color]　%s。%s" % [role.name, role.hint, "狩り場の店があると、ここで育った冒険者がそちらへ向かう" if role.id == "easy" else "満足度の高いやさしい店があると、毎月 認知度が上がる" if role.id == "hunt" else "中を作る画面のむずかしさで変わる"], 14)
+	_text(box, "%s[color=#f3dca0][b]店の役割：%s[/b][/color]　%s。%s" % [UI.icon_bb(UI.ICON_ROLES.get(role.id, ""), 22), role.name, role.hint, "狩り場の店があると、ここで育った冒険者がそちらへ向かう" if role.id == "easy" else "満足度の高いやさしい店があると、毎月 認知度が上がる" if role.id == "hunt" else "中を作る画面のむずかしさで変わる"], 14)
 	_rival_note(box, d)
 	_copy_note(box, d)
 	_named_note(box, d)
 	_trend_note(box, d)
 	var theme := Core.monthTheme(s)
 	if theme.get("mix") != null:
-		_text(box, "[color=#f3dca0][b]今月のお題「%s」[/b][/color]　%s" % [theme.name, theme.hint], 14)
+		_text(box, "%s[color=#f3dca0][b]今月のお題「%s」[/b][/color]　%s" % [UI.icon_bb("ui_theme", 22), theme.name, theme.hint], 14)
 	var r1 := _row(box)
 	var rb := _btn(r1, "ダンジョンの中を作る", func(): open_rooms(d), 210, 44)
 	if not rooms.ok:
@@ -886,7 +890,7 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 	var marked: bool = s.turn >= Core.MONSTER_MARKET_FROM
 	for key in keys:
 		var mk := _market_mark(G.monsterMarket(key)) if marked else ""
-		var b := _btn(mrow, "%s\n１匹%d魔貨%s" % [G.monsterLabel(key), G.monsterBuyPrice(key), " " + mk if mk != "" else ""], func(): dr.monster = key; refresh(false), 136, 48)
+		var b := UI.set_icon(_btn(mrow, "%s\n１匹%d魔貨%s" % [G.monsterLabel(key), G.monsterBuyPrice(key), " " + mk if mk != "" else ""], func(): dr.monster = key; refresh(false), 136, 48), UI.ICON_MONSTERS.get(G.parseMonsterKey(key).monster.id, ""), 32)
 		b.toggle_mode = true
 		b.button_pressed = dr.monster == key
 		if mk == "▲高い":
@@ -1075,7 +1079,7 @@ func _copy_note(box: Control, d: Dictionary) -> void:
 	if t == "":
 		return
 	var owned := t.begins_with("子会社")
-	_text(box, "[color=%s]%s[/color]" % ["#7fd38a" if owned else "#ef7a6a", t], 14)
+	_text(box, "%s[color=%s]%s[/color]" % [UI.icon_bb("ui_subsidiary" if owned else "ui_copycat", 22), "#7fd38a" if owned else "#ef7a6a", t], 14)
 	if not owned:
 		_btn(box, "店舗一覧で買う", func(): open_view("admin", "facilities"), 0, 34)
 
@@ -1101,11 +1105,11 @@ func _trend_note(box: Control, d: Dictionary) -> void:
 	var name := G.trendName(t)
 	var why := "%sの店だから" % name if t.kind == "dungeon" else "%sを置いているから" % name
 	if t.phase == "sign":
-		_text(box, "[color=#f3dca0][b]はやりの兆し：%s[/b][/color]　まだ来る人は変わらない。いまのうちに準備すると得をするかも" % name, 14)
+		_text(box, "%s[color=#f3dca0][b]はやりの兆し：%s[/b][/color]　まだ来る人は変わらない。いまのうちに準備すると得をするかも" % [UI.icon_bb("trend_sign", 22), name], 14)
 	elif f != 1.0:
-		_text(box, "[color=%s][b]はやり：%s「%s」[/b][/color]　%s、来る人 ×%s" % ["#7fd38a" if f > 1 else "#ef7a6a", name, t.name, why, Core.js_str(f)], 14)
+		_text(box, "%s[color=%s][b]はやり：%s「%s」[/b][/color]　%s、来る人 ×%s" % [UI.icon_bb(UI.ICON_TRENDS.get(t.phase, ""), 22), "#7fd38a" if f > 1 else "#ef7a6a", name, t.name, why, Core.js_str(f)], 14)
 	else:
-		_text(box, "[color=#b9aacd][b]はやり：%s「%s」[/b]　%s[/color]" % [name, t.name, "この店には効いていない（%s）" % ("作り方がちがう" if t.kind == "dungeon" else "%sを置くと来る人が ×%s" % [name, Core.js_str(t.visit)])], 14)
+		_text(box, "%s[color=#b9aacd][b]はやり：%s「%s」[/b]　%s[/color]" % [UI.icon_bb(UI.ICON_TRENDS.get(t.phase, ""), 22), name, t.name, "この店には効いていない（%s）" % ("作り方がちがう" if t.kind == "dungeon" else "%sを置くと来る人が ×%s" % [name, Core.js_str(t.visit)])], 14)
 
 static func _signed(n) -> String:
 	return ("+" if n > 0 else "") + Core.js_str(n)
@@ -1206,7 +1210,7 @@ func _sns(box: VBoxContainer) -> void:
 		cs.content_margin_bottom = 4
 		card.add_theme_stylebox_override("panel", cs)
 		box.add_child(card)
-		var t := _text(card, "[color=%s][b]%s[/b][/color]%s\n%s　[color=#ef8fa8]同感 %d[/color]" % ["#f3dca0" if post.get("named", false) else "#c9b8e8", UI.esc(post.user), "　[color=#f3dca0]★ネームド[/color]" if post.get("named", false) and Core.isNamedName(post.user) else "", UI.esc(G.snsText(post)), int(post.likes)], 15)
+		var t := _text(card, "[color=%s][b]%s[/b][/color]%s\n%s　%s[color=#ef8fa8]同感 %d[/color]" % ["#f3dca0" if post.get("named", false) else "#c9b8e8", UI.esc(post.user), "　%s[color=#f3dca0]ネームド[/color]" % UI.icon_bb("ui_named", 20) if post.get("named", false) and Core.isNamedName(post.user) else "", UI.esc(G.snsText(post)), UI.icon_bb("ui_agree", 18), int(post.likes)], 15)
 		t.custom_minimum_size.x = 740
 	_named_list(box)
 
@@ -1253,9 +1257,10 @@ func _market(box: VBoxContainer) -> void:
 			continue
 		any = true
 		var r := _row(box)
+		UI.icon_rect(r, UI.ICON_SOULS.get(lot.id, ""), 32)
 		var l := Label.new()
 		l.text = "%sの魂 ×%s　1個 %s魔貨" % [lot.quality, Core.js_str(lot.count), Core.js_str(G.lotCash(lot, 1))]
-		l.custom_minimum_size = Vector2(330, 40)
+		l.custom_minimum_size = Vector2(294, 40)
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		r.add_child(l)
 		_btn(r, "1個売る", func(): G.tradeSoul(lot.id, 1); refresh(), 100).disabled = Core.truthy(s.outcome)
@@ -1306,7 +1311,7 @@ func _soul_rate_board(box: VBoxContainer) -> void:
 		for mo in RateChart.months_until(month):
 			vals.append(G.soulPrice(lot, mo))
 		var base: float = Core.soulType(lot.id).base
-		var t := _text(v, "%sの魂\n[b][color=#f3dca0]1魂＝%.1f魔貨[/color][/b] %s" % [lot.quality, now, trend], 14)
+		var t := _text(v, "%s%sの魂\n[b][color=#f3dca0]1魂＝%.1f魔貨[/color][/b] %s" % [UI.icon_bb(UI.ICON_SOULS.get(lot.id, ""), 22), lot.quality, now, trend], 14)
 		t.custom_minimum_size.x = 178
 		v.add_child(RateChart.make(vals, base, null, 178, 56))
 		var t2 := _text(v, "%s\n[color=#b9aacd]手持ち %s個 ／ 取り込むと魔力＋%s[/color]" % [RateChart.level_bb(vals, base), Core.js_str(lot.count), Core.js_str(Core.soulPower[lot.id])], 12)
@@ -1393,7 +1398,7 @@ func _monster_market(box: VBoxContainer) -> void:
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 1)
 		card.add_child(v)
-		var t := _text(v, "%s [b][color=#f3dca0]×%.2f[/color][/b]\n[color=#b9aacd]Lv1 いつも%s → いま%d魔貨[/color]" % [_monster_name(id), rate.call(s.turn), Core.js_str(cost), G.monsterBuyPrice("%s:lv1" % id)], 12)
+		var t := _text(v, "%s%s [b][color=#f3dca0]×%.2f[/color][/b]\n[color=#b9aacd]Lv1 いつも%s → いま%d魔貨[/color]" % [UI.icon_bb(UI.ICON_MONSTERS.get(id, ""), 20), _monster_name(id), rate.call(s.turn), Core.js_str(cost), G.monsterBuyPrice("%s:lv1" % id)], 12)
 		t.custom_minimum_size.x = 200
 		v.add_child(RateChart.make(vals, cost, rate.call(s.turn + 1) * cost if head != null else null, 200, 44))
 		var t2 := _text(v, RateChart.level_bb(vals, cost, true), 12)

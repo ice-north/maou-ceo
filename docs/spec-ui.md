@@ -10,9 +10,9 @@ Nintendo Switch 2・Steam 向けに、画面は1920×1080（16:9）の固定（�
 
 ## アイコン
 
-- 絵はユーザーが用意した `godot/art/icons/*.png`（64×64・背景は透明。どれが何かは同じ所の `README.md`）。ゲームのid → 絵の名前の表は `ui.gd` の `ICON_JOBS`・`ICON_TYPES`・`ICON_TRAPS`・`ICON_OUTCOMES`・`ICON_CHEST`・`ICON_STATS`・`ICON_DEPTS`・`ICON_LICENSES`・`ICON_CITIES`・`ICON_KINDS`・`ICON_COMMANDS`。表にない物は文字だけ（部署・研究・成績表のボタンなど）。
-- 使い方：文（bbcode）の中は `UI.icon_bb`（星は `stars_bb`・`star_bb`）、決まった場所は `UI.icon_rect`、ボタンは `UI.set_icon`。
-- 出している所：上の帯の6つの箱と小さな札（称号の箱の右上に魔力）、下のボタン（字の上）、帰り方の5つ（予想・営業の結果）、ワナの種類（えらぶ文と、方眼のワナのマスの右上）、客層の職業・冒険者のタイプ（街・店の詳細・ネームド・好み）、魔物の「〜に強い」、宝のボタン、能力値（履歴書・社員名簿）、部署、資格（資格のページ・履歴書）、社員リストのけが・待機中、街の種類、建設のダンジョンの種類、評価の★。`tests/ui_test.gd` が 表の絵が全部あるかを確かめる。
+- 絵はユーザーが用意した `godot/art/icons/*.png`（64×64・背景は透明。どれが何かは同じ所の `README.md`）。ゲームのid → 絵の名前の表は `ui.gd` の `ICON_JOBS`・`ICON_TYPES`・`ICON_TRAPS`・`ICON_OUTCOMES`・`ICON_CHEST`・`ICON_STATS`・`ICON_DEPTS`・`ICON_LICENSES`・`ICON_CITIES`・`ICON_KINDS`・`ICON_COMMANDS`・`ICON_SOULS`・`ICON_MONSTERS`・`ICON_RESEARCH`・`ICON_ROLES`・`ICON_TRENDS`・`ICON_GRADES`・`ICON_PDCA`、称号は `UI.rank_icon(rank)`（`rank_1`〜`rank_6`）。予備の星 `ui_star_spare` は使っていない。
+- 使い方：文（bbcode）の中は `UI.icon_bb`（星は `stars_bb`・`star_bb`）、決まった場所は `UI.icon_rect`、ボタンは `UI.set_icon`（小さなボタンは `UI.tight` で左右の余白をつめる）。アイコンだけのボタン（☰・拡大縮小・全体）は説明を ふきだし（tooltip）に出し、パッドが字でさがせるよう `pad_text` を付ける。
+- 出している所：上の帯の6つの箱と小さな札（称号の箱の右上に魔力）、下のボタン（字の上）、帰り方の5つ（予想・営業の結果）、ワナの種類（えらぶ文と、方眼のワナのマスの右上）、客層の職業・冒険者のタイプ（街・店の詳細・ネームド・好み）、魔物の「〜に強い」、宝のボタン、能力値（履歴書・社員名簿）、部署、資格（資格のページ・履歴書）、社員リストのけが・待機中、街の種類、建設のダンジョンの種類、評価の★。第2弾：下のボタンの部署・研究・成績表、1か月進める・☰・地図の拡大縮小と全体、称号（ランク別）、魂の4種類（両替所・製作部・カード）、魔物（買うボタン・相場）、研究の3つ、店の役割、お題・はやりの段階・子会社・まねっこ・討伐隊・認知度・満足度、ネームド・同感、成績のメダル（S〜D）と項目、中を作る画面の上のボタン（拡大縮小・全体・人の流れ・いごこち）・けす・PDCAの4つ・住みごこちの○△、製作部のしかけ（毒矢・落とし穴）。`tests/ui_test.gd` が 表の絵が全部あるかを確かめる。
 
 ## 世界地図
 

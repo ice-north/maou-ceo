@@ -8,7 +8,7 @@ const Depts = preload("res://scripts/ui/depts_view.gd")
 const PS = preload("res://scripts/pixel_sprites.gd")
 const QTYS := [1, 3, 5]
 const SOUL_GLOW := {"none": Color(0, 0, 0, 0), "normal": Color("#9fb8d8"), "silver": Color("#e0e6f0"), "gold": Color("#f3c84a"), "rainbow": Color("#d78cff")}
-const FORGE_ART := {"trap": "room_trap", "pit": "room_pit", "secret": "room_secret"}
+const FORGE_ART := {"trap": "icons/trap_poison_arrow", "pit": "icons/forge_pit", "secret": "room_secret"}
 
 var shape := "ring"
 var soul := "none"
@@ -184,7 +184,7 @@ func _treasure(box: VBoxContainer) -> void:
 		var need: int = int(Core.CRAFT_SOUL_LEVELS[id])
 		var ok: bool = head.level >= need
 		var note := "担当Lv%dから" % need if not ok else "魂を使わない" if id == "none" else "×%s　手持ち%d" % [Core.js_str(p.power), soul_count(id)]
-		var b := choice(r, "%s\n%s" % [p.name, note], soul == id, func(): soul = id; rebuild(), 112, 56, 13)
+		var b := UI.set_icon(choice(r, "%s\n%s" % [p.name, note], soul == id, func(): soul = id; rebuild(), 112, 56, 13), UI.ICON_SOULS.get(id, ""), 20)
 		if not ok:
 			b.modulate = Color(1, 1, 1, 0.55)
 	small(left, "３ 色　見た目と名前だけ", 14, UI.GOLD)

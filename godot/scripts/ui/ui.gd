@@ -17,7 +17,7 @@ const OUT_COLORS := {"satisfied": Color("#6fc27a"), "pinch": Color("#e0b040"), "
 const PART_ART := {"entrance": "room_entrance", "treasure": "room_chest", "boss": "room_boss", "lair": "room_lair", "torch": "room_torch", "guard": "room_guard", "trap": "room_trap", "spring": "room_spring",
 	"bench": "room_bench", "decor": "room_decor", "sign": "room_sign", "pit": "room_pit", "secret": "room_secret", "key": "room_key", "door": "room_door", "tunnel": "room_tunnel", "stairs": "room_stairs", "converter": "room_converter", "paidspring": "room_paidspring", "photo": "room_photo"}
 # 巡回観察の冒険者の絵（職業ごと。unit_ をとった名前が PixelSprites の絵）
-const ADV_ART := {"normal": "unit_adv_explorer", "warrior": "unit_adv_warrior", "mage": "unit_adv_mage", "priest": "unit_adv_priest", "thief": "unit_adv_treasure"}
+const ADV_ART := {"normal": "unit_adv_explorer", "warrior": "unit_adv_warrior", "mage": "unit_adv_mage", "priest": "unit_adv_priest", "thief": "unit_adv_thief"}
 const BUBBLES := {"win": "えいっ", "fall": "うわぁ…", "loot": "宝だ！", "trap": "いたっ", "pit": "わあっ", "deadEnd": "行き止まり…", "hide": "？", "empty": "からっぽ…", "heal": "ふぅ", "dark": "暗くて何も見えないや……", "mimic": "ミミック！", "surprise": "うしろから！"}
 
 static var _theme: Theme = null
@@ -176,7 +176,18 @@ const ICON_DEPTS := {"craft": "dept_production", "pr": "dept_publicity", "financ
 const ICON_LICENSES := {"trapper": "qual_trap", "architect": "qual_architect", "beastkeeper": "qual_monster_keeper", "poisonB": "qual_poison", "poisonA": "qual_poison", "boki3": "qual_bookkeeping", "boki2": "qual_bookkeeping", "boki1": "qual_bookkeeping"}
 const ICON_CITIES := {"castle": "town_castle", "port": "town_port", "magic": "town_magic", "temple": "town_temple", "mine": "town_mine", "village": "town_village"}
 const ICON_KINDS := {"cave": "dungeon_cave", "tower": "dungeon_tower", "ruin": "dungeon_ruins"}
-const ICON_COMMANDS := {"build": "btn_build", "market": "btn_soul_exchange", "sns": "btn_board", "resources": "btn_material_shop", "people": "btn_employees", "facilities": "btn_stores", "goals": "btn_goals", "log": "btn_records"}
+const ICON_COMMANDS := {"build": "btn_build", "market": "btn_soul_exchange", "sns": "btn_board", "resources": "btn_material_shop", "people": "btn_employees", "facilities": "btn_stores", "goals": "btn_goals", "log": "btn_records", "depts": "btn_depts", "research": "btn_research", "score": "btn_score"}
+const ICON_SOULS := {"normal": "soul_normal", "silver": "soul_silver", "gold": "soul_gold", "rainbow": "soul_rainbow"}
+const ICON_MONSTERS := {"slime": "mon_slime", "rat": "mon_rat", "bat": "mon_bat", "snake": "mon_snake", "spider": "mon_spider", "zombie": "mon_zombie", "skeleton": "mon_skeleton", "ghost": "mon_ghost", "gargoyle": "mon_gargoyle"}
+const ICON_RESEARCH := {"type": "research_kinds", "level": "research_level", "demon": "research_build"}
+const ICON_ROLES := {"easy": "role_easy", "usual": "role_usual", "hunt": "role_hunt"}
+const ICON_TRENDS := {"sign": "trend_sign", "rumor": "trend_rumor", "boom": "trend_boom", "end": "trend_end"}
+const ICON_GRADES := {"S": "grade_s", "A": "grade_a", "B": "grade_b", "C": "grade_c", "D": "grade_d"}
+const ICON_PDCA := ["step_make", "step_try", "step_find", "step_fix"]  # つくる・ためす・みつける・なおす
+
+# 称号（0〜5段目）のアイコン
+static func rank_icon(rank: int) -> String:
+	return "rank_%d" % (clampi(rank, 0, 5) + 1)
 
 static func icon(name: String) -> Texture2D:
 	return tex("icons/" + name) if name != "" else null
@@ -223,6 +234,18 @@ static func set_icon(b: Button, name: String, size := 24, top := false) -> Butto
 	if top:
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	return b
+
+# ボタンの左右の余白をつめる（小さなアイコンのボタン用）
+static func tight(b: Button, m := 3) -> Button:
+	for st in ["normal", "hover", "pressed", "disabled", "focus", "hover_pressed"]:
+		var sb: StyleBox = b.get_theme_stylebox(st)
+		if sb == null:
+			continue
+		var c: StyleBox = sb.duplicate()
+		c.content_margin_left = m
+		c.content_margin_right = m
+		b.add_theme_stylebox_override(st, c)
 	return b
 
 # 帰り方の帯（満足・ピンチ・ストレス・ものたりない・倒れた）

@@ -261,6 +261,8 @@ func targets() -> Array:
 	return out
 
 static func _text_of(n: Control) -> String:
+	if n.has_meta("pad_text"):  # 字のないアイコンだけのボタン（メニューなど）
+		return str(n.get_meta("pad_text"))
 	return str(n.get("text")) if "text" in n else ""
 
 static func _is_cancel(n: Control) -> bool:

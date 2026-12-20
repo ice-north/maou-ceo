@@ -14,11 +14,16 @@ const IDS := ["adv_warrior", "adv_treasure", "adv_explorer", "adv_mage", "adv_pr
 	"slime", "bat", "snake", "rat", "spider", "ghost", "gargoyle", "boss_slime", "boss_undead", "boss_dragon"]
 const DIRECTIONAL := ["adv_warrior", "adv_treasure", "adv_explorer", "adv_mage", "adv_priest", "zombie", "skeleton", "boss_goblin", "boss_oni"]
 # 冒険者の絵は職業で決める（ノーマル＝旅人・戦士・魔法使い・僧侶・シーフ＝バンダナと袋）
-const ADVENTURER := {"normal": "adv_explorer", "warrior": "adv_warrior", "mage": "adv_mage", "priest": "adv_priest", "thief": "adv_treasure"}
+const ADVENTURER := {"normal": "adv_explorer", "warrior": "adv_warrior", "mage": "adv_mage", "priest": "adv_priest", "thief": "adv_thief"}
 const BOSS := {"大スライム": "boss_slime", "ゴブリン": "boss_goblin", "鬼族": "boss_oni", "死霊族": "boss_undead", "竜族": "boss_dragon",
-	# あとから足した種族は、にた形のドット絵を使う（専用の絵はまだない）
-	"インプ": "boss_goblin", "ハーピー": "boss_goblin", "ダークエルフ": "boss_goblin", "ドワーフ": "boss_oni", "ウェアウルフ": "boss_oni", "ミノタウロス": "boss_oni",
-	"魔女": "boss_undead", "セイレーン": "boss_undead", "ヴァンパイア": "boss_undead", "サキュバス": "boss_undead", "亡霊騎士": "boss_undead", "リッチ": "boss_undead"}
+	# あとから足した種族は、ユーザーが描いた絵（ART）
+	"インプ": "boss_imp", "ハーピー": "boss_harpy", "ダークエルフ": "boss_darkelf", "ドワーフ": "boss_dwarf", "ウェアウルフ": "boss_werewolf", "ミノタウロス": "boss_minotaur",
+	"魔女": "boss_witch", "セイレーン": "boss_siren", "ヴァンパイア": "boss_vampire", "サキュバス": "boss_succubus", "亡霊騎士": "boss_ghostknight", "リッチ": "boss_lich"}
+# ユーザーが描いたドット絵（art/unit_<id>.png、128×128）。コードで描く絵の代わりに使う。歩くコマはなく、left は横の反転
+const ART := {"boss_imp": "unit_boss_imp", "boss_harpy": "unit_boss_harpy", "boss_darkelf": "unit_boss_darkelf", "boss_dwarf": "unit_boss_dwarf",
+	"boss_werewolf": "unit_boss_werewolf", "boss_minotaur": "unit_boss_minotaur", "boss_witch": "unit_boss_witch", "boss_siren": "unit_boss_siren",
+	"boss_vampire": "unit_boss_vampire", "boss_succubus": "unit_boss_succubus", "boss_ghostknight": "unit_boss_ghostknight", "boss_lich": "unit_boss_lich",
+	"adv_thief": "unit_adv_thief"}
 const GEMS := {"none": "#7d7686", "normal": "#8fb0c8", "silver": "#dfe3ee", "gold": "#e2b64a", "rainbow": "#c27ad6"}
 
 static var memo := {}
@@ -526,12 +531,29 @@ static func to_image(px: PackedStringArray, flip := false) -> Image:
 	return img
 
 static func texture(id: String, dir := "down", f := 0) -> Texture2D:
+	if ART.has(id):
+		return _art_texture(id, dir == "left")
 	if not IDS.has(id):
 		return null
 	var flip := dir == "left"
 	var key := "%s|%s|%d|%s" % [id, view_of(id, dir), f & 1, flip]
 	if not textures.has(key):
 		textures[key] = ImageTexture.create_from_image(to_image(frame(id, dir, f), flip))
+	return textures[key]
+
+# ユーザーの絵（ART）。left は横に反転した絵を1回だけ作っておく
+static func _art_texture(id: String, flip: bool) -> Texture2D:
+	var key := "art|%s|%s" % [id, flip]
+	if not textures.has(key):
+		var path := "res://art/%s.png" % ART[id]
+		if not ResourceLoader.exists(path):
+			return null
+		var t: Texture2D = load(path)
+		if flip:
+			var img := t.get_image()
+			img.flip_x()
+			t = ImageTexture.create_from_image(img)
+		textures[key] = t
 	return textures[key]
 
 # 自作の宝（製作部）：形（ring・sword・staff・crown）、本体の色、こめた魂の宝石の色

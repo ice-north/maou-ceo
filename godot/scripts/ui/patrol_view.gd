@@ -26,16 +26,18 @@ var cell := 24.0
 var origin := Vector2.ZERO
 var bbox := Rect2i()
 
-const BOSS_ART := {"slime": "unit_boss_slime", "goblin": "unit_boss_goblin", "oni": "unit_boss_oni", "shiryo": "unit_boss_undead", "dragon": "unit_boss_dragon"}
+const BOSS_ART := {"slime": "unit_boss_slime", "goblin": "unit_boss_goblin", "oni": "unit_boss_oni", "shiryo": "unit_boss_undead", "dragon": "unit_boss_dragon",
+	"imp": "unit_boss_imp", "harpy": "unit_boss_harpy", "darkelf": "unit_boss_darkelf", "dwarf": "unit_boss_dwarf", "werewolf": "unit_boss_werewolf", "minotaur": "unit_boss_minotaur",
+	"witch": "unit_boss_witch", "siren": "unit_boss_siren", "vampire": "unit_boss_vampire", "succubus": "unit_boss_succubus", "ghostknight": "unit_boss_ghostknight", "lich": "unit_boss_lich"}
 const MONSTER_ART := {"slime": "unit_slime", "bat": "unit_bat", "snake": "unit_snake", "zombie": "unit_zombie", "skeleton": "unit_skeleton"}
 const PS = preload("res://scripts/pixel_sprites.gd")
 const Light = preload("res://scripts/entrance_light.gd")
 const GridView = preload("res://scripts/grid_view.gd")
 const FM = preload("res://scripts/fight_motion.gd")
 const RACE_KEYS := {"大スライム": "slime", "ゴブリン": "goblin", "鬼族": "oni", "死霊族": "shiryo", "竜族": "dragon",
-	# あとから足した種族は、にた形のボスの絵を使う（専用の絵はまだない）
-	"インプ": "goblin", "ハーピー": "goblin", "ダークエルフ": "goblin", "ドワーフ": "oni", "ウェアウルフ": "oni", "ミノタウロス": "oni",
-	"魔女": "shiryo", "セイレーン": "shiryo", "ヴァンパイア": "shiryo", "サキュバス": "shiryo", "亡霊騎士": "shiryo", "リッチ": "shiryo"}
+	# あとから足した種族は、ユーザーが描いた絵
+	"インプ": "imp", "ハーピー": "harpy", "ダークエルフ": "darkelf", "ドワーフ": "dwarf", "ウェアウルフ": "werewolf", "ミノタウロス": "minotaur",
+	"魔女": "witch", "セイレーン": "siren", "ヴァンパイア": "vampire", "サキュバス": "succubus", "亡霊騎士": "ghostknight", "リッチ": "lich"}
 
 # ===== 斜め（等角投影）=====（patrol-view.js の drawPatrolIso の書き写し）
 # データ・足取り・魔物の道すじは方眼のまま、表示だけ斜めにする。セーブには書かない
@@ -400,7 +402,7 @@ func _sprite(name: String, pos: Vector2, w: float, flip: bool, alpha: float, dir
 	var rect := Rect2(pos + Vector2(-w / 2, -w * 0.8), Vector2(w, w))
 	# ドット絵（PixelSprites）。足もとにかげ、歩く2コマ、向き（left は横の反転）
 	var id := name.trim_prefix("unit_")
-	if PS.IDS.has(id):
+	if PS.IDS.has(id) or PS.ART.has(id):
 		var d := dir if dir != "" else ("left" if flip else "down")
 		var f := int(floor(time * 4 + pos.x)) % 2
 		board.draw_set_transform(pos + Vector2(0, w * 0.17), 0, Vector2(1, 0.32))

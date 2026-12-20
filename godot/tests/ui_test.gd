@@ -147,7 +147,7 @@ func pad_checks(app) -> void:
 	await process_frame
 	check(pad.selected == game.guide_btn, "パッド：経営の画面では「つぎにやること」のボタンをえらぶ（%s）" % pad_text(app))
 	# 押せる物は、どれも手前にあって かくれていない
-	var names: Array = pad.targets().map(func(t): return str(t.n.get("text")))
+	var names: Array = pad.targets().map(func(t): return pad._text_of(t.n))
 	check(names.has("☰") and names.has("１か月進める") and names.has("建設"), "パッド：上の帯と下のコマンドにとどく")
 	# 小窓：開くと小窓の中だけをえらべる。B でとじる
 	game.open_view("score")
@@ -507,14 +507,26 @@ func _init() -> void:
 			check(no_photo.is_empty(), "どの種族にも履歴書の写真がある（ない：%s）" % ",".join(no_photo))
 			# アイコン：表にのせた絵が全部ある。上の帯・下のボタンにアイコンが出ている
 			var no_icon: Array = []
-			for table in [UI.ICON_JOBS, UI.ICON_TYPES, UI.ICON_TRAPS, UI.ICON_OUTCOMES, UI.ICON_CHEST, UI.ICON_STATS, UI.ICON_DEPTS, UI.ICON_LICENSES, UI.ICON_CITIES, UI.ICON_KINDS, UI.ICON_COMMANDS]:
+			for table in [UI.ICON_JOBS, UI.ICON_TYPES, UI.ICON_TRAPS, UI.ICON_OUTCOMES, UI.ICON_CHEST, UI.ICON_STATS, UI.ICON_DEPTS, UI.ICON_LICENSES, UI.ICON_CITIES, UI.ICON_KINDS, UI.ICON_COMMANDS, UI.ICON_SOULS, UI.ICON_MONSTERS, UI.ICON_RESEARCH, UI.ICON_ROLES, UI.ICON_TRENDS, UI.ICON_GRADES]:
 				for k in table:
 					if UI.icon(table[k]) == null:
 						no_icon.append(table[k])
-			for nm in ["ui_month", "ui_money", "ui_materials", "ui_monsters", "ui_title", "ui_magic", "ui_soul_rate", "ui_goal", "ui_open_shops", "ui_profit", "ui_rival", "ui_pay_later", "ui_deadline", "ui_star", "ui_star_small", "status_injured", "status_waiting"]:
+			for nm in ["ui_month", "ui_money", "ui_materials", "ui_monsters", "ui_title", "ui_magic", "ui_soul_rate", "ui_goal", "ui_open_shops", "ui_profit", "ui_rival", "ui_pay_later", "ui_deadline", "ui_star", "ui_star_small", "status_injured", "status_waiting",
+				"rank_1", "rank_2", "rank_3", "rank_4", "rank_5", "rank_6", "ui_theme", "ui_raid", "ui_copycat", "ui_subsidiary", "ui_awareness", "ui_satisfaction",
+				"ui_named", "ui_agree", "score_balance", "score_boss_safe", "tool_erase", "view_all", "view_flow", "view_comfort", "check_ok", "check_warn", "forge_pit",
+				"btn_next_month", "btn_menu", "btn_zoom_in", "btn_zoom_out", "btn_fit"] + UI.ICON_PDCA:
 				if UI.icon(nm) == null:
 					no_icon.append(nm)
 			check(no_icon.is_empty(), "アイコンの絵が全部ある（ない：%s）" % ",".join(no_icon))
+			# ボスの絵：どの種族にも、コードで描く絵かユーザーの絵がある。シーフも自分の絵
+			var PSX = preload("res://scripts/pixel_sprites.gd")
+			var no_boss: Array = []
+			for c in Core.candidates:
+				var bid: String = PSX.BOSS.get(c.race, "")
+				if PSX.texture(bid, "down", 0) == null or PSX.texture(bid, "left", 0) == null:
+					no_boss.append(c.race)
+			check(no_boss.is_empty(), "どの種族にもボスのドット絵がある（ない：%s）" % ",".join(no_boss))
+			check(PSX.ADVENTURER.thief == "adv_thief" and PSX.texture("adv_thief") != null, "シーフの冒険者は自分の絵")
 			check(game.commands.build.icon != null and game.commands.people.icon != null, "下のボタンにアイコンがある")
 			check(game.status_box.find_children("*", "TextureRect", true, false).size() >= 6, "上の帯の箱にアイコンがある")
 			av.tab = "list"

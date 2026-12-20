@@ -102,19 +102,23 @@ func _ready() -> void:
 	legend.scroll_active = false
 	legend.visible = false
 	# 色分け：人の流れ・いごこち（どちらか1つ）
-	UI.button(mid, "+", Rect2(354, 6, 34, 30), func(): _zoom(1), 16).tooltip_text = "大きく（ホイールでも）"
-	UI.button(mid, "−", Rect2(392, 6, 34, 30), func(): _zoom(-1), 16).tooltip_text = "小さく"
-	UI.button(mid, "全体", Rect2(430, 6, 52, 30), func(): _set_cell(fit_cell), 14).tooltip_text = "全体を見る（まん中ボタンのドラッグでうごかす）"
-	flow_btn = UI.button(mid, "人の流れ", Rect2(488, 6, 82, 30), _toggle_lens.bind("flow"), 14)
-	comfort_btn = UI.button(mid, "いごこち", Rect2(574, 6, 76, 30), _toggle_lens.bind("comfort"), 14)
+	# 拡大・縮小・全体はアイコンだけ（説明は ふきだし）、人の流れ・いごこちはアイコンと字
+	var tools := [["btn_zoom_in", func(): _zoom(1), "大きく（ホイールでも）"], ["btn_zoom_out", func(): _zoom(-1), "小さく"], ["view_all", func(): _set_cell(fit_cell), "全体を見る（まん中ボタンのドラッグでうごかす）"]]
+	for i in tools.size():
+		var tb := UI.tight(UI.set_icon(UI.button(mid, "", Rect2(356 + i * 34, 6, 32, 30), tools[i][1], 16), tools[i][0], 22))
+		tb.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tb.tooltip_text = tools[i][2]
+	flow_btn = UI.tight(UI.set_icon(UI.button(mid, "人の流れ", Rect2(462, 6, 96, 30), _toggle_lens.bind("flow"), 13), "view_flow", 20))
+	comfort_btn = UI.tight(UI.set_icon(UI.button(mid, "いごこち", Rect2(560, 6, 96, 30), _toggle_lens.bind("comfort"), 13), "view_comfort", 20))
 	flow_btn.toggle_mode = true
 	comfort_btn.toggle_mode = true
 	var right := UI.panel(self, Rect2(924, 8, 348, 704))
 	UI.button(right, "とじる", Rect2(240, 10, 94, 36), func(): closed.emit(), 16)
 	# すすめ方：つくる→ためす→みつける→なおす
 	for i in PDCA.size():
-		var l := UI.label(right, PDCA[i], Vector2(10 + i * 56, 18), 13, UI.MUTED)
-		l.size = Vector2(56, 24)
+		UI.icon_rect(right, UI.ICON_PDCA[i], 24, Vector2(26 + i * 56, 4))  # 絵を上に、字を下に
+		var l := UI.label(right, PDCA[i], Vector2(10 + i * 56, 28), 11, UI.MUTED)
+		l.size = Vector2(56, 20)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		pdca_labels.append(l)
 	trial_btn = UI.primary(UI.button(right, "ためしに営業（%d人）" % TRIAL_WALKERS, Rect2(14, 56, 320, 46), _trial_button, 17))
@@ -189,7 +193,7 @@ func _tools() -> void:
 			b.button_pressed = tool == id
 			b.disabled = not ok
 			b.tooltip_text = "けす：岩にもどす（右クリックでも）" if id == "" else part.hint
-			var art = UI.PART_ART.get(id, "room_floor_" + dn.kind if id == "path" else "")
+			var art = UI.PART_ART.get(id, "room_floor_" + dn.kind if id == "path" else "icons/tool_erase" if id == "" else "")
 			if art != "":
 				b.icon = UI.tex(art)
 				b.expand_icon = true
@@ -604,8 +608,8 @@ func _comfort_text(dn: Dictionary, stats: Dictionary) -> String:
 	]
 	var text := "\n[color=#f3dca0][b]住みごこちチェック[/b][/color]\n"
 	for r in rows:
-		text += "%s %s　%s\n" % ["[color=#7fd38a]○[/color]" if r[0] else "[color=#f0a060]△[/color]", r[1], r[2]]
-	return text + "[color=#c8b8a0]△の所を直すと、ストレスで帰る人がへります。「いごこち」で方眼紙の色を見よう。[/color]\n"
+		text += "%s %s　%s\n" % [UI.icon_bb("check_ok" if r[0] else "check_warn", 18), r[1], r[2]]
+	return text + "[color=#c8b8a0]%sの所を直すと、ストレスで帰る人がへります。「いごこち」で方眼紙の色を見よう。[/color]\n" % UI.icon_bb("check_warn", 16)
 
 static func _cmp(name: String, diff, up_good: bool) -> String:
 	if diff == 0:

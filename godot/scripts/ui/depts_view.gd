@@ -263,7 +263,7 @@ func _effects(box: VBoxContainer, dept: String) -> void:
 					continue
 				var c := raid_chance(d)
 				var shown := "%d%%" % G.js_round(c * 100) if e.forecast == "exact" else "低い" if c < 0.1 else "ふつう" if c < 0.3 else "高い"
-				lines.append("%s：次の月 %s・警戒からの来やすさ [color=%s][b]%s[/b][/color]・来る冒険者 Lv%d" % [d.name, "[color=#ef7a6a][b]討伐隊が来る（予告）[/b][/color]" if G.raidComing(d) else "討伐隊は来ない", "#ef7a6a" if c >= 0.3 else "#efe4ff", shown, G.adventurerLevel(d)])
+				lines.append("%s：次の月 %s・警戒からの来やすさ [color=%s][b]%s[/b][/color]・来る冒険者 Lv%d" % [d.name, UI.icon_bb("ui_raid", 18) + "[color=#ef7a6a][b]討伐隊が来る（予告）[/b][/color]" if G.raidComing(d) else "討伐隊は来ない", "#ef7a6a" if c >= 0.3 else "#efe4ff", shown, G.adventurerLevel(d)])
 			text(box, "\n".join(lines) if lines.size() else "公開中のダンジョンがありません", 15, 860)
 			_li(box, ["人間の警戒 毎月 %s" % pct(e.threat), _news_preview(e)])
 		"monster":
