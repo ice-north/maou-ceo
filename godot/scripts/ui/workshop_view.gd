@@ -184,7 +184,7 @@ func _treasure(box: VBoxContainer) -> void:
 		var need: int = int(Core.CRAFT_SOUL_LEVELS[id])
 		var ok: bool = head.level >= need
 		var note := "担当Lv%dから" % need if not ok else "魂を使わない" if id == "none" else "×%s　手持ち%d" % [Core.js_str(p.power), soul_count(id)]
-		var b := UI.set_icon(choice(r, "%s\n%s" % [p.name, note], soul == id, func(): soul = id; rebuild(), 112, 56, 13), UI.ICON_SOULS.get(id, ""), 20)
+		var b := UI.set_icon(choice(r, "%s\n%s" % [p.name, note], soul == id, func(): soul = id; rebuild(), 140, 56, 13), UI.ICON_SOULS.get(id, ""), 28)
 		if not ok:
 			b.modulate = Color(1, 1, 1, 0.55)
 	small(left, "３ 色　見た目と名前だけ", 14, UI.GOLD)
@@ -260,6 +260,8 @@ func _forge(box: VBoxContainer) -> void:
 		if art != null:
 			var tr := TextureRect.new()
 			tr.texture = art
+			if str(FORGE_ART.get(id, "")).begins_with("icons/"):
+				tr.texture_filter = UI.SMOOTH
 			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			tr.custom_minimum_size = Vector2(48, 48)
 			head.add_child(tr)

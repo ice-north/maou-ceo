@@ -116,7 +116,8 @@ func _ready() -> void:
 	guide_btn = UI.primary(UI.button(guide, "", Rect2(414, 20, 136, 48), _on_guide, 15))
 	guide_btn.set_meta("pad_default", true)  # ゲームパッドで最初にえらぶ所（pad.gd）
 	for c in COMMANDS:
-		commands[c[0]] = UI.set_icon(UI.button(bottom, c[1], Rect2(578, 8, 64, 92), _on_command.bind(c[0]), 13), UI.ICON_COMMANDS.get(c[0], ""), 24, true)
+		# アイコン36（目安32〜40）。字が2行でも入るよう、上下の余白をつめる
+		commands[c[0]] = UI.tight(UI.set_icon(UI.button(bottom, c[1], Rect2(578, 6, 64, 96), _on_command.bind(c[0]), 13), UI.ICON_COMMANDS.get(c[0], ""), 36, true), -1, 2)
 		commands[c[0]].add_theme_constant_override("h_separation", 0)  # アイコンと字のあいだ（字が2行でも枠からはみ出さない）
 	# お知らせ（いちばん新しい記録）
 	toast = Label.new()
@@ -167,13 +168,7 @@ func refresh(save := true) -> void:
 		_open_drawer("build")
 	elif drawer != null:
 		_open_drawer(drawer_name, true)
-	var x := 578.0
-	var shown := commands.values().filter(func(b): return b.visible).size()
-	var step := minf(68.0, (1256.0 - 578.0 - 64.0) / maxf(1, shown - 1))
-	for id in commands:
-		if commands[id].visible:
-			commands[id].position.x = x
-			x += step
+	_layout_commands()
 	_detail()
 	_modal()
 	_check_books()
@@ -602,6 +597,7 @@ func _build_drawer() -> void:
 			b.button_pressed = s.build.kind == id
 			b.disabled = (first and id != Core.FIRST_BUILD.kind) or (id == "ruin" and not free_ruins)
 			b.icon = UI.icon(UI.ICON_KINDS[id])
+			b.texture_filter = UI.SMOOTH
 			b.expand_icon = true
 			b.add_theme_constant_override("icon_max_width", 40)
 		y += 72
@@ -769,6 +765,27 @@ func _star_review(box: VBoxContainer, d: Dictionary) -> void:
 	box.add_child(card)
 	_text(card, "\n".join(lines), 14).custom_minimum_size.x = 400
 
+# 下のボタンをならべる。11こ全部のときも重ならないよう、はばを少しせまくする（すき間4）
+func _layout_commands() -> void:
+	var x := 578.0
+	var shown := commands.values().filter(func(b): return b.visible).size()
+	var step := minf(68.0, (1256.0 - 578.0) / maxf(1, shown))
+	for id in commands:
+		if commands[id].visible:
+			commands[id].position.x = x
+			commands[id].size.x = minf(64.0, step - 4.0)
+			x += step
+
+# 魂の在庫を種類ごとに（アイコン＋字＋数。普通と銀は絵がにているので、字を必ずつける）
+func _soul_stock_bb(s: Dictionary) -> String:
+	var parts := []
+	for lot in s.soulLots:
+		parts.append("%s%s %d" % [UI.icon_bb(UI.ICON_SOULS.get(lot.id, ""), 28), str(lot.quality), int(lot.count)])
+	var out := ""
+	for i in parts.size():
+		out += ("\n" if i % 2 == 0 else "　") + parts[i]
+	return out
+
 # えらんでいる施設（描き直しても同じ施設なら、詳細のスクロールの位置を保つ）
 func _selected_key() -> String:
 	var sel = G.state.get("selected")
@@ -777,6 +794,8 @@ func _selected_key() -> String:
 func _text(box: Control, bb: String, size := 15) -> RichTextLabel:
 	var t := RichTextLabel.new()
 	t.bbcode_enabled = true
+	t.texture_filter = UI.SMOOTH  # アイコンをなめらかに
+	UI.hook_tips(t)  # アイコンにマウスを乗せると説明
 	t.fit_content = true
 	t.scroll_active = false
 	t.custom_minimum_size = Vector2(box.custom_minimum_size.x if box.custom_minimum_size.x > 0 else 400, 0)
@@ -890,7 +909,10 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 	var marked: bool = s.turn >= Core.MONSTER_MARKET_FROM
 	for key in keys:
 		var mk := _market_mark(G.monsterMarket(key)) if marked else ""
-		var b := UI.set_icon(_btn(mrow, "%s\n１匹%d魔貨%s" % [G.monsterLabel(key), G.monsterBuyPrice(key), " " + mk if mk != "" else ""], func(): dr.monster = key; refresh(false), 136, 48), UI.ICON_MONSTERS.get(G.parseMonsterKey(key).monster.id, ""), 32)
+		var b := UI.set_icon(_btn(mrow, "%s\n１匹%d魔貨%s" % [G.monsterLabel(key), G.monsterBuyPrice(key), " " + mk if mk != "" else ""], func(): dr.monster = key; refresh(false), 136, 48), UI.ICON_MONSTERS.get(G.parseMonsterKey(key).monster.id, ""), 36)
+		var mid: String = G.parseMonsterKey(key).monster.id
+		var foe := Core.monsterFoeText(mid)
+		b.tooltip_text = "%s\n買って店に置く魔物（消耗品）%s" % [G.monsterLabel(key), "\n" + foe if foe != "" else ""]
 		b.toggle_mode = true
 		b.button_pressed = dr.monster == key
 		if mk == "▲高い":
@@ -1311,7 +1333,7 @@ func _soul_rate_board(box: VBoxContainer) -> void:
 		for mo in RateChart.months_until(month):
 			vals.append(G.soulPrice(lot, mo))
 		var base: float = Core.soulType(lot.id).base
-		var t := _text(v, "%s%sの魂\n[b][color=#f3dca0]1魂＝%.1f魔貨[/color][/b] %s" % [UI.icon_bb(UI.ICON_SOULS.get(lot.id, ""), 22), lot.quality, now, trend], 14)
+		var t := _text(v, "%s%sの魂\n[b][color=#f3dca0]1魂＝%.1f魔貨[/color][/b] %s" % [UI.icon_bb(UI.ICON_SOULS.get(lot.id, ""), 28), lot.quality, now, trend], 14)
 		t.custom_minimum_size.x = 178
 		v.add_child(RateChart.make(vals, base, null, 178, 56))
 		var t2 := _text(v, "%s\n[color=#b9aacd]手持ち %s個 ／ 取り込むと魔力＋%s[/color]" % [RateChart.level_bb(vals, base), Core.js_str(lot.count), Core.js_str(Core.soulPower[lot.id])], 12)
@@ -1432,7 +1454,7 @@ func _report(box: VBoxContainer) -> void:
 	var tiles := _row(box)
 	for t in [["現金（手元のお金）", "%s魔貨" % Core.js_str(cash.get("closing", s.maka)), "%s魔貨" % _signed(change), change < 0],
 			["今月の利益", "%s魔貨" % _signed(profit), "魂のねうち＋落とし物−費用", profit < 0],
-			["魂の在庫", "%d個" % soul_count, "売ると約%s魔貨" % Core.js_str(G.unsoldSoulCash()), false]]:
+			["魂の在庫", "%d個" % soul_count, "売ると約%s魔貨" % Core.js_str(G.unsoldSoulCash()) + _soul_stock_bb(s), false]]:
 		var card := PanelContainer.new()
 		card.add_theme_stylebox_override("panel", UI.box(Color("#1d1329"), UI.DIM_LINE, 1, 6))
 		card.custom_minimum_size = Vector2(250, 0)

@@ -200,6 +200,8 @@ func _init() -> void:
 	game.refresh(false)
 	await process_frame
 	var sc: ScrollContainer = game.detail.get_child(game.detail.get_child_count() - 1)
+	sc.scroll_vertical = 640  # 魔物を買うボタン（アイコン）
+	await shot("12a_detail_monsters", 3)
 	for k in 4:
 		sc.scroll_vertical = 1000 + k * 520
 		await shot("12b_detail_%d" % k, 3)
@@ -212,6 +214,16 @@ func _init() -> void:
 	await shot("14_patrol_mid", 4)
 	game.overlay._toggle_mode()
 	await shot("14b_patrol_iso", 4)
+	# ボスの絵（あとから足した12種族はユーザーの絵）。全種族、巡回の実際の大きさで
+	var boss_race = game.overlay.input.get("bossRace", "")
+	for race in ["インプ", "ハーピー", "ダークエルフ", "ドワーフ", "ウェアウルフ", "ミノタウロス", "魔女", "セイレーン", "ヴァンパイア", "サキュバス", "亡霊騎士", "リッチ"]:
+		game.overlay.input["bossRace"] = race
+		await shot("14c_boss_%s" % race, 2)
+	game.overlay._toggle_mode()
+	game.overlay.input["bossRace"] = "インプ"
+	await shot("14d_boss_imp_top", 2)
+	game.overlay._toggle_mode()
+	game.overlay.input["bossRace"] = boss_race
 	game.overlay._toggle_mode()
 	game.overlay.closed.emit()
 	game._on_command("research")

@@ -528,6 +528,21 @@ func _init() -> void:
 			check(no_boss.is_empty(), "どの種族にもボスのドット絵がある（ない：%s）" % ",".join(no_boss))
 			check(PSX.ADVENTURER.thief == "adv_thief" and PSX.texture("adv_thief") != null, "シーフの冒険者は自分の絵")
 			check(game.commands.build.icon != null and game.commands.people.icon != null, "下のボタンにアイコンがある")
+			var was_visible := {}
+			for id in game.commands:
+				was_visible[id] = game.commands[id].visible
+				game.commands[id].visible = true
+			game._layout_commands()
+			var overlap := false
+			var prev_end := 0.0
+			for id in game.commands:
+				var cb: Button = game.commands[id]
+				overlap = overlap or cb.position.x < prev_end or cb.position.x + cb.size.x > 1256.0
+				prev_end = cb.position.x + cb.size.x
+			check(not overlap, "下のボタンが11こ全部でも重ならず、帯からはみ出さない")
+			for id in game.commands:
+				game.commands[id].visible = was_visible[id]
+			game._layout_commands()
 			check(game.status_box.find_children("*", "TextureRect", true, false).size() >= 6, "上の帯の箱にアイコンがある")
 			av.tab = "list"
 			av.rebuild()

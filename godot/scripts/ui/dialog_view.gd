@@ -130,6 +130,8 @@ func _close_confirm() -> void:
 func text(box: Control, bb: String, size := 15, width := 0.0) -> RichTextLabel:
 	var t := RichTextLabel.new()
 	t.bbcode_enabled = true
+	t.texture_filter = UI.SMOOTH  # アイコンをなめらかに
+	UI.hook_tips(t)  # アイコンにマウスを乗せると説明
 	t.fit_content = true
 	t.scroll_active = false
 	t.custom_minimum_size = Vector2(width if width > 0 else BODY_W, 0)

@@ -2,6 +2,9 @@ extends RefCounted
 # 画面の共通の部品：色・テーマ・枠・ボタン・文字。HTML 版の theme.css（くすんだ金のふちどり・暗い紫の板）に合わせる。
 
 const GOLD := Color("#f3dca0")
+const TIPS = preload("res://scripts/ui/icon_tips.gd")
+# アイコンはドット絵ではないので、なめらかに縮める（ミップマップつき）。ドット絵は今まで通りぼかさない
+const SMOOTH := CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 const LINE := Color("#d6b26a")
 const DIM_LINE := Color("#7a6340")
 const PANEL := Color("#21162f")
@@ -150,6 +153,8 @@ static func rich(parent: Node, r: Rect2, size := 15) -> RichTextLabel:
 	t.scroll_active = true
 	t.add_theme_font_size_override("normal_font_size", size)
 	t.add_theme_font_size_override("bold_font_size", size)
+	t.texture_filter = SMOOTH
+	hook_tips(t)
 	parent.add_child(t)
 	return t
 
@@ -193,10 +198,26 @@ static func icon(name: String) -> Texture2D:
 	return tex("icons/" + name) if name != "" else null
 
 # 文（RichTextLabel の bbcode）の中に入れるアイコン。name が空なら空の文字
-static func icon_bb(name: String, size := 20) -> String:
+# tip=false はリンク（[url]）の中に入れるとき（押したときにリンクのほうが動くように）
+static func icon_bb(name: String, size := 20, tip := true) -> String:
 	if name == "" or icon(name) == null:
 		return ""
-	return "[img=%dx%d]res://art/icons/%s.png[/img]" % [size, size, name]
+	var img := "[img=%dx%d]res://art/icons/%s.png[/img]" % [size, size, name]
+	# マウスを乗せると説明（[hint] は点線の下線が出るので、下線なしのリンク tip:名前 にして hook_tips で出す）
+	return "[url=tip:%s]%s[/url]" % [name, img] if tip and icon_tip(name) != "" else img
+
+# 文の中のアイコンにマウスを乗せたら説明を出す（リンクの下線は出さない）
+static func hook_tips(t: RichTextLabel) -> void:
+	t.meta_underlined = false
+	t.meta_hover_started.connect(func(meta):
+		var m := str(meta)
+		if m.begins_with("tip:"):
+			t.tooltip_text = icon_tip(m.trim_prefix("tip:")))
+	t.meta_hover_ended.connect(func(_meta): t.tooltip_text = "")
+
+# マウスを乗せたときの説明（正式な名前と、短い説明）
+static func icon_tip(name: String) -> String:
+	return str(TIPS.TIPS.get(name, ""))
 
 # 星の数（★5つのうち n個。のこりはうすい星）。文の中に入れる
 static func stars_bb(n: int, size := 18, small := false) -> String:
@@ -219,7 +240,12 @@ static func icon_rect(parent: Node, name: String, size := 24.0, pos := Vector2.Z
 	r.custom_minimum_size = Vector2(size, size)
 	r.size = Vector2(size, size)
 	r.position = pos
+	r.texture_filter = SMOOTH
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# ボタンの上でなければ、マウスを乗せると説明が出る
+	if icon_tip(name) != "" and not (parent is BaseButton):
+		r.tooltip_text = icon_tip(name)
+		r.mouse_filter = Control.MOUSE_FILTER_PASS
 	parent.add_child(r)
 	return r
 
@@ -229,6 +255,9 @@ static func set_icon(b: Button, name: String, size := 24, top := false) -> Butto
 	if t == null:
 		return b
 	b.icon = t
+	b.texture_filter = SMOOTH
+	if b.tooltip_text == "":
+		b.tooltip_text = icon_tip(name)
 	b.expand_icon = false
 	b.add_theme_constant_override("icon_max_width", size)
 	if top:
@@ -237,14 +266,18 @@ static func set_icon(b: Button, name: String, size := 24, top := false) -> Butto
 	return b
 
 # ボタンの左右の余白をつめる（小さなアイコンのボタン用）
-static func tight(b: Button, m := 3) -> Button:
+static func tight(b: Button, m := 3, v := -1) -> Button:
 	for st in ["normal", "hover", "pressed", "disabled", "focus", "hover_pressed"]:
 		var sb: StyleBox = b.get_theme_stylebox(st)
 		if sb == null:
 			continue
 		var c: StyleBox = sb.duplicate()
-		c.content_margin_left = m
-		c.content_margin_right = m
+		if m >= 0:
+			c.content_margin_left = m
+			c.content_margin_right = m
+		if v >= 0:
+			c.content_margin_top = v
+			c.content_margin_bottom = v
 		b.add_theme_stylebox_override(st, c)
 	return b
 

@@ -196,6 +196,8 @@ func _tools() -> void:
 			var art = UI.PART_ART.get(id, "room_floor_" + dn.kind if id == "path" else "icons/tool_erase" if id == "" else "")
 			if art != "":
 				b.icon = UI.tex(art)
+				if str(art).begins_with("icons/"):
+					b.texture_filter = UI.SMOOTH
 				b.expand_icon = true
 				b.add_theme_constant_override("icon_max_width", 28 if cols == 2 else 18)
 		y += ((shown.size() + cols - 1) / cols) * (bh + 4) + 6
@@ -476,7 +478,7 @@ func _trap_kind_text(dn: Dictionary) -> String:
 			count[k] = int(count.get(k, 0)) + 1
 	var opts: Array = []
 	for k in Core.TRAP_KIND_IDS:
-		var label := "%s%s%s" % [UI.icon_bb(UI.ICON_TRAPS[k], 22), Core.TRAP_KINDS[k].name, "%d" % count[k] if count.has(k) else ""]
+		var label := "%s%s%s" % [UI.icon_bb(UI.ICON_TRAPS[k], 22, false), Core.TRAP_KINDS[k].name, "%d" % count[k] if count.has(k) else ""]
 		opts.append("[color=#ffd98a][b]［%s］[/b][/color]" % label if k == trap_kind else "[url=tkind:%s][color=#b9aacd]%s[/color][/url]" % [k, label])
 	return "ワナの種類　%s\n[color=#c8b8a0]%s。置いたワナの上に置くと種類だけ かわる（素材なし）[/color]\n" % ["　".join(opts), Core.TRAP_KINDS[trap_kind].hint]
 
@@ -491,6 +493,8 @@ func _issues_text() -> String:
 	return text + "\n"
 
 func _issue_clicked(meta) -> void:
+	if str(meta).begins_with("tip:"):  # アイコンの説明（押しても何もしない）
+		return
 	if str(meta) == "points":
 		show_points = not show_points
 		_refresh()
