@@ -509,14 +509,8 @@ func _sea_life(shore: Dictionary) -> Dictionary:
 	var compass = cands[0] if cands.size() else null
 	if compass != null:
 		taken.append(compass)
-	# うずしおは2番目に深い所（はなれた所）
+	# 11: うずしおは置かない
 	var whirl = null
-	for p in deep:
-		if free.call(p, 380) and p.d > 90:
-			whirl = p
-			break
-	if whirl != null:
-		taken.append(whirl)
 	# 船は、海辺の街の沖に（3そうまで）
 	var ships: Array = []
 	for city in G.state.map.cities:
@@ -610,7 +604,7 @@ func _draw() -> void:
 	_draw_population()
 	_draw_routes()
 	if life.serpent != null:
-		_sprite("map_serpent", life.serpent.x - 20, screen_y(life.serpent.y) + 6, 270, 135)
+		_sprite("map_serpent", life.serpent.x - 20, screen_y(life.serpent.y) + 6, 136, 68)
 	# 立っているもの（奥から手前の順）
 	var items: Array = []
 	for m in G.state.map.terrainMarks:
@@ -674,18 +668,26 @@ func _draw() -> void:
 				_sprite({"cave": "map_cave", "tower": "map_tower", "ruin": "map_ruin_dungeon"}[it.kind], x, g + 5, 84 if it.kind == "tower" else 72)
 	_draw_clouds()
 	_draw_labels()
-	# 4.1 最初のダンジョン建設中は、立地3候補（街に近い・ちょうどよい・遠い）を光らせる
+	# 4.1 & 7 最初のダンジョン建設中は、立地3候補（◎ちょうどよい・△少し近い・○遠い）を見失わない大きさで光らせる
 	if G.state.build.armed and G.state.build.type == "dungeon" and G.state.dungeons.is_empty():
 		var pulse := 0.55 + 0.35 * sin(Time.get_ticks_msec() * 0.005)
 		var rf := UI.theme().default_font
 		var cols_map := {"near": Color("#ff8a65"), "good": Color("#ffe37a"), "far": Color("#70c8ff")}
+		var tags_map := {"near": "△少し近い", "good": "◎ちょうどよい", "far": "○遠い"}
+		var inv := 1.0 / maxf(0.45, float(G.state.view.get("scale", 1.0)))
 		for site in G.recommendedBuildSites():
 			var c: Color = cols_map.get(site.id, Color("#ffe37a"))
+			var tag: String = tags_map.get(site.id, site.label)
 			var rp := Vector2(site.pos.x, screen_y(site.pos.y))
-			_ground_ellipse(rp, 34.0 + 5.0 * pulse, Color(c.r, c.g, c.b, 0.22 * pulse))
-			_ground_ellipse(rp, 20.0, Color(c.r, c.g, c.b, 0.68 * pulse))
-			draw_string_outline(rf, Vector2(rp.x - 48, rp.y - 24), site.label, HORIZONTAL_ALIGNMENT_CENTER, 96, 16, 4, Color(0, 0, 0, 0.9))
-			draw_string(rf, Vector2(rp.x - 48, rp.y - 24), site.label, HORIZONTAL_ALIGNMENT_CENTER, 96, 16, c)
+			_ground_ellipse(rp, (46.0 + 10.0 * pulse) * inv, Color(c.r, c.g, c.b, 0.28 * pulse))
+			_ground_ellipse(rp, 28.0 * inv, Color(c.r, c.g, c.b, 0.72 * pulse))
+			var fs := int(round(16.0 * inv))
+			var bw := 132.0 * inv
+			var bh := 26.0 * inv
+			var br := Rect2(rp.x - bw * 0.5, rp.y - 38.0 * inv - bh, bw, bh)
+			draw_rect(br, Color(0.1, 0.06, 0.16, 0.9), true)
+			draw_rect(br, c, false, maxf(1.5, 2.0 * inv))
+			draw_string(rf, Vector2(br.position.x, br.position.y + bh * 0.74), tag, HORIZONTAL_ALIGNMENT_CENTER, bw, fs, c)
 	# 建設中は、カーソルの所に置く場所の印
 	if G.state.build.armed and hover_world != null:
 		var hw: Vector2 = hover_world
@@ -883,25 +885,25 @@ func _draw_compass() -> void:
 	var c = life.get("compass")
 	if c == null:
 		return
-	var R := 74.0
+	var R := 54.0
 	var center := Vector2(c.x, screen_y(c.y))
-	for k in 16:
-		var a := k / 16.0 * TAU
-		var from := Vector2(c.x + cos(a) * R, screen_y(c.y + sin(a) * R))
-		var to := Vector2(c.x + cos(a) * 3000, screen_y(c.y + sin(a) * 3000))
-		var clipped := Geometry2D.clip_polyline_with_polygon(PackedVector2Array([from, to]), PackedVector2Array([Vector2(0, 0), Vector2(G.WORLD_W, 0), Vector2(G.WORLD_W, G.WORLD_H * TILT), Vector2(0, G.WORLD_H * TILT)]))
-		for seg in clipped:
-			draw_polyline(seg, Color(0.85, 0.75, 0.5, 0.16 if k % 2 else 0.26), 1.0)
 	draw_set_transform_matrix(_view_matrix() * Transform2D(0, Vector2(1, TILT), 0, center))
-	var t: Texture2D = art.get("map_compass")
-	if t != null:
-		draw_texture_rect(t, Rect2(-R, -R, R * 2, R * 2), false, Color(1, 1, 1, 0.85))
-	draw_arc(Vector2.ZERO, R, 0, TAU, 48, Color(0.85, 0.72, 0.45, 0.6), 1.0)
+	draw_circle(Vector2.ZERO, R, Color(0.08, 0.14, 0.22, 0.42))
+	draw_arc(Vector2.ZERO, R, 0, TAU, 48, Color(0.92, 0.80, 0.52, 0.85), 2.0, true)
+	draw_arc(Vector2.ZERO, R * 0.78, 0, TAU, 48, Color(0.85, 0.72, 0.45, 0.35), 1.0, true)
+	# 東西南北のシンプルな線と針
+	draw_line(Vector2(-R * 0.88, 0), Vector2(R * 0.88, 0), Color(0.9, 0.8, 0.55, 0.75), 1.5, true)
+	draw_line(Vector2(0, -R * 0.88), Vector2(0, R * 0.88), Color(0.9, 0.8, 0.55, 0.75), 1.5, true)
+	# 北を指す赤い針・南を指す淡い針
+	draw_colored_polygon(PackedVector2Array([Vector2(0, -R * 0.85), Vector2(7, 0), Vector2(-7, 0)]), Color("#d65c4a"))
+	draw_colored_polygon(PackedVector2Array([Vector2(0, R * 0.85), Vector2(7, 0), Vector2(-7, 0)]), Color("#d8c89c"))
+	draw_circle(Vector2.ZERO, 4.0, Color("#f3dca0"))
 	draw_set_transform_matrix(_view_matrix())
 	var f: Font = UI.font if UI.font != null else get_theme_default_font()
-	for e in [["北", 0, -1, Color("#b0584a")], ["東", 1, 0, Color("#c8b27a")], ["南", 0, 1, Color("#c8b27a")], ["西", -1, 0, Color("#c8b27a")]]:
-		var p := Vector2(c.x + e[1] * (R + 16), screen_y(c.y + e[2] * (R + 16)) + 6)
-		draw_string(f, p - Vector2(10, 0), e[0], HORIZONTAL_ALIGNMENT_CENTER, 20, 16, e[3])
+	for e in [["N", 0, -1, Color("#ff8a75")], ["E", 1, 0, Color("#f3dca0")], ["S", 0, 1, Color("#f3dca0")], ["W", -1, 0, Color("#f3dca0")]]:
+		var p := Vector2(c.x + e[1] * (R + 18), screen_y(c.y + e[2] * (R + 18)) + 6)
+		draw_string_outline(f, p - Vector2(12, 0), e[0], HORIZONTAL_ALIGNMENT_CENTER, 24, 17, 3, Color(0, 0, 0, 0.85))
+		draw_string(f, p - Vector2(12, 0), e[0], HORIZONTAL_ALIGNMENT_CENTER, 24, 17, e[3])
 
 # うずしお（ゆっくり回る）と、海辺の街の沖の船（ゆれる）。game.js の renderSeaLife
 func _draw_sea_fx() -> void:

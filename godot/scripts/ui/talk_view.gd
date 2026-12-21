@@ -29,11 +29,13 @@ var _back: Button
 var _next: Button
 var _bust: Control
 var _bust_art: TextureRect
+var _coin_badge: Control = null
 var _hold := {}  # 読みこんだ絵（パス→絵。会話のあいだ持っておく）
 var _warmed := -1  # 次の行の用意をすませた行の番号
 
 func _ready() -> void:
 	size = Vector2(1280, 720)
+	z_index = 50 if scene else 15
 	mouse_filter = Control.MOUSE_FILTER_STOP if scene else Control.MOUSE_FILTER_IGNORE
 	if scene:
 		_build_scene()
@@ -163,7 +165,7 @@ func _build_scene() -> void:
 		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
 		t.size = Vector2(480, 720)
 		t.position = Vector2(90 if side == "left" else 1280 - 90 - 480, 30)
-		t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		t.texture_filter = UI.SMOOTH
 		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		if side == "right":
 			t.flip_h = false
@@ -181,16 +183,40 @@ func _build_scene() -> void:
 	_box.mouse_filter = Control.MOUSE_FILTER_STOP
 	_box.gui_input.connect(_on_box_input)
 	add_child(_box)
-	frame(_box, Rect2(Vector2.ZERO, _box.size), 0.1)
+	frame(_box, Rect2(Vector2.ZERO, _box.size), 0.72)
 	_name_tag = _name_label(_box, Vector2(44, -17))
+	_coin_badge = _make_coin_badge(_box, Vector2(854, -46))
 	_text = TextView.new()
 	_text.position = Vector2(38, 22)
 	_text.size = Vector2(884, 140)  # 3行まで（台本のせりふは3行におさめる。story_test が確かめる）
 	_text.font_size = 25
 	_box.add_child(_text)
 	_count = UI.label(_box, "", Vector2(40, 170), 14, UI.MUTED)
-	_back = UI.button(_box, "もどる", Rect2(620, 162, 120, 38), _go_back, 16)
-	_next = UI.primary(UI.button(_box, "つぎへ", Rect2(750, 162, 180, 38), _go_next, 16))
+	_back = UI.button(_box, "◁", Rect2(784, 160, 66, 38), _go_back, 20)
+	_back.tooltip_text = "もどる"
+	_next = UI.primary(UI.button(_box, "▷", Rect2(860, 160, 72, 38), _go_next, 20))
+	_next.tooltip_text = "つぎへ"
+
+func _make_coin_badge(parent: Control, pos: Vector2) -> Control:
+	var wrap := Panel.new()
+	wrap.position = pos
+	wrap.size = Vector2(96, 60)
+	wrap.add_theme_stylebox_override("panel", UI.box(Color(0.12, 0.08, 0.18, 0.88), UI.GOLD, 1, 6))
+	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wrap.visible = false
+	var ic := TextureRect.new()
+	ic.texture = UI.icon("treasure_silver_coin")
+	ic.position = Vector2(6, 8)
+	ic.size = Vector2(40, 40)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.texture_filter = UI.SMOOTH
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wrap.add_child(ic)
+	var lbl := UI.label(wrap, "古びた\nコイン", Vector2(48, 10), 14, UI.GOLD)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(wrap)
+	return wrap
 
 func _set_bg(name) -> void:
 	if _bg_name != null and _bg_name == name:
@@ -205,7 +231,7 @@ func _set_bg(name) -> void:
 		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		t.size = size
-		t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		t.texture_filter = UI.SMOOTH
 		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_bg.add_child(t)
 	else:
@@ -235,41 +261,47 @@ class NightSky extends Control:
 		hills.append(Vector2(size.x, size.y))
 		draw_colored_polygon(hills, Color("#0a0814"))
 
-# ===== 地図の下の案内 =====
+# ===== 地図の下の案内（3: ウインドウ位置固定・半透明・◁/▷アイコン） =====
 func _build_bust() -> void:
 	var panel := Control.new()
 	panel.position = Vector2(104, 516)
 	panel.size = Vector2(1072, 204)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(panel)
-	# 胸から上が見えるように、枠より上まで出す（HTML 版の .talkBust：300×342、下に12はみ出す）
+	# 胸から上が見えるように、枠の横に置く（文字に重ねない）
 	_bust = Control.new()
-	_bust.size = Vector2(300, 342)
-	_bust.position.y = 204 + 12 - 342
+	_bust.size = Vector2(260, 320)
+	_bust.position.y = 204 + 12 - 320
 	_bust.clip_contents = true
 	_bust.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(_bust)
 	_bust_art = TextureRect.new()
 	_bust_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_bust_art.stretch_mode = TextureRect.STRETCH_SCALE
-	_bust_art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_bust_art.texture_filter = UI.SMOOTH
 	_bust_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bust.add_child(_bust_art)
+	# 会話ウインドウの位置と大きさは固定（話し手が左右どちらでも動かさない）
 	_box = Control.new()
-	_box.position = Vector2(206, 20)
-	_box.size = Vector2(660, 178)
+	_box.position = Vector2(216, 20)
+	_box.size = Vector2(640, 178)
 	_box.mouse_filter = Control.MOUSE_FILTER_STOP
 	_box.gui_input.connect(_on_box_input)
 	panel.add_child(_box)
-	frame(_box, Rect2(Vector2.ZERO, _box.size))
-	_name_tag = _name_label(_box, Vector2(44, -17))
+	frame(_box, Rect2(Vector2.ZERO, _box.size), 0.74)
+	_name_tag = _name_label(_box, Vector2(40, -17))
+	_coin_badge = _make_coin_badge(_box, Vector2(534, -44))
 	_text = TextView.new()
 	_text.position = Vector2(26, 18)
-	_text.size = Vector2(608, 108)
+	_text.size = Vector2(588, 108)
 	_text.font_size = 19
 	_box.add_child(_text)
-	_back = UI.button(_box, "とじる", Rect2(388, 132, 110, 34), func(): closed.emit(), 15)
-	_next = UI.primary(UI.button(_box, "つぎへ", Rect2(506, 132, 134, 34), _go_next, 15))
+	var close_b := UI.button(_box, "とじる", Rect2(26, 132, 92, 34), func(): closed.emit(), 14)
+	close_b.tooltip_text = "会話をとじる"
+	_back = UI.button(_box, "◁", Rect2(486, 132, 62, 34), _go_back, 18)
+	_back.tooltip_text = "もどる"
+	_next = UI.primary(UI.button(_box, "▷", Rect2(556, 132, 66, 34), _go_next, 18))
+	_next.tooltip_text = "つぎへ"
 
 # ===== いまの行を出す =====
 func _show() -> void:
@@ -284,12 +316,16 @@ func _show() -> void:
 	if speaker != null:
 		_name_tag.text = Story.speakerName(who, state)
 		_name_tag.reset_size()
-		_name_tag.position.x = 44 if speaker.side == "left" or not scene else _box.size.x - 44 - _name_tag.size.x
+		_name_tag.position.x = 40 if speaker.side == "left" or not scene else _box.size.x - 44 - _name_tag.size.x
+	if _coin_badge != null:
+		var t_raw := str(line.text)
+		_coin_badge.visible = t_raw.contains("コイン") or t_raw.contains("硬貨") or t_raw.contains("胸のあたり")
+	_back.visible = index > 0
 	if scene:
 		_set_bg(line.get("bg", ""))
 		_count.text = "%d / %d" % [index + 1, lines.size()]
-		_back.visible = index > 0
-		_next.text = done_label if end else "つぎへ"
+		_next.text = "▷"
+		_next.tooltip_text = done_label if end else "つぎへ"
 		# 左と右に、それぞれ いちばん最後に話した人（正体をかくした声は姿を出さず、その側の人も消える）
 		for side in ["left", "right"]:
 			var t: TextureRect = _actors[side]
@@ -305,19 +341,21 @@ func _show() -> void:
 			t.texture = portrait(last.who, last.get("face", "normal"))
 			t.modulate = Color.WHITE if last.who == who else Color(0.55, 0.55, 0.62)
 	else:
-		_next.text = "わかった" if end else "つぎへ"
+		_next.text = "▷"
+		_next.tooltip_text = "わかった" if end else "つぎへ"
 		var art: Texture2D = null
 		if speaker != null and not speaker.get("hidden", false):
 			art = portrait(who, line.get("face", "normal"))
 		_bust_art.texture = art
 		if art != null:
 			var bust: Array = speaker.get("bust", [0.5, 0.05])
-			var w := 480.0
+			var w := 420.0
 			var h := w * art.get_height() / art.get_width()
 			_bust_art.size = Vector2(w, h)
-			_bust_art.position = Vector2(150 - w * bust[0], 10 - h * bust[1])
-		_bust.position.x = 0 if speaker == null or speaker.side == "left" else 772
-		_box.position.x = 206 if speaker != null and speaker.side == "left" else 106 if speaker != null else 206
+			_bust_art.position = Vector2(130 - w * bust[0], 10 - h * bust[1])
+		# 人物はウインドウの左右に置き、ウインドウ自体は絶対に動かさない
+		_bust.position.x = -24 if speaker == null or speaker.side == "left" else 836
+		_box.position.x = 216
 
 # 全画面の場面では、枠の外（背景や人物）を押しても 全文を出す・次へ進む
 func _gui_input(event: InputEvent) -> void:
@@ -344,8 +382,22 @@ func _go_back() -> void:
 		index -= 1
 		_show()
 
-func _unhandled_key_input(event: InputEvent) -> void:
-	var k := event as InputEventKey
-	if k != null and k.pressed and not k.echo and (k.keycode == KEY_ENTER or k.keycode == KEY_SPACE or k.keycode == KEY_KP_ENTER):
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_right"):
 		get_viewport().set_input_as_handled()
 		_go_next()
+	elif event.is_action_pressed("ui_left"):
+		get_viewport().set_input_as_handled()
+		_go_back()
+	elif event.is_action_pressed("ui_cancel") and not scene:
+		get_viewport().set_input_as_handled()
+		closed.emit()
+	else:
+		var k := event as InputEventKey
+		if k != null and k.pressed and not k.echo:
+			if k.keycode == KEY_ENTER or k.keycode == KEY_SPACE or k.keycode == KEY_KP_ENTER or k.keycode == KEY_RIGHT:
+				get_viewport().set_input_as_handled()
+				_go_next()
+			elif k.keycode == KEY_LEFT:
+				get_viewport().set_input_as_handled()
+				_go_back()

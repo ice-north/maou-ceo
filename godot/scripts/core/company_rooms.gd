@@ -835,6 +835,17 @@ static func markRemodel(s: Dictionary) -> void:
 		s.remodeled = true
 
 
+static func torchLimit(d: Dictionary) -> int:
+	var sz := int(d.get("size", 1))
+	return 8 if sz <= 1 else (14 if sz == 2 else 20)
+
+static func torchCount(d: Dictionary) -> int:
+	var n := 0
+	for v in roomsOf(d):
+		if v == "torch":
+			n += 1
+	return n
+
 # 1マスにパーツを置く（""で岩にもどす）。ボスと入口は1つだけなので、置き直すと前の場所は床になる
 # kind：ワナを置くときの種類（TRAP_KINDS。同じマスのワナに置くと、種類だけ かわる・素材はいらない）
 static func placeRoom(s: Dictionary, id, index, part: String, kind := "poison") -> Dictionary:
@@ -858,6 +869,8 @@ static func placeRoom(s: Dictionary, id, index, part: String, kind := "poison") 
 		return {"ok": true, "changed": true, "dig": 0, "message": "%sのワナを%sにした。" % [d.name, TRAP_KINDS[kind].name]}
 	if g[index] == part:
 		return {"ok": true, "changed": false, "message": ""}
+	if part == "torch" and torchCount(d) >= torchLimit(d):
+		return {"ok": false, "message": "たいまつは最大%d本までです（油代がかさみ、魔物やワナも避けられやすくなります）。" % torchLimit(d)}
 	if d.rocks.has(index) or d.rocks.has(float(index)):
 		return {"ok": false, "message": "かたい岩があって掘れません。よけて掘ろう。"}
 	if d.kind == "ruin" and (g[index] == "" or part == ""):

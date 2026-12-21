@@ -88,6 +88,7 @@ func _ready() -> void:
 	board.position = Vector2(16, 56)
 	board.size = Vector2(1168, 520)
 	board.clip_contents = true
+	board.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	board.draw.connect(_draw_board)
 	p.add_child(board)
 	status = UI.label(p, "", Vector2(18, 646), 14, UI.MUTED, 660)
