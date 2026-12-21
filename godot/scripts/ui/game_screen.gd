@@ -977,26 +977,26 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 	var garrison := G.totalGarrison(d)
 	var line: String = "こわれています。修理しましょう" if not d.integrity else "街から陸の道がなく、冒険者が来られません" if route == null else "社員名簿からボスを任命しよう" if not Core.truthy(d.bossId) else "ダンジョンの中：%s" % rooms.problem if not rooms.ok else "魔物を置くと、準備が進みます" if not garrison else "あと少し！ 宝箱に宝を入れましょう" if not Core.chestGoods(d) else "準備OK！ 「公開する」を押すと冒険者が来ます" if not d.opened else "営業の準備OK！ １か月進めましょう"
 	var ready: bool = d.integrity and route != null and Core.truthy(d.bossId) and rooms.ok and garrison and Core.chestGoods(d)
-	# 7: 内部の図と予想収支を並べて大きく見せる
+	# 7: 内部の図と予想収支を並べて見せる（右枠幅におさまるサイズ）
 	var top_h := HBoxContainer.new()
-	top_h.add_theme_constant_override("separation", 14)
+	top_h.add_theme_constant_override("separation", 10)
 	box.add_child(top_h)
 	var mini := MiniDungeonMap.new()
 	mini.rooms = d.get("rooms", [])
 	mini.cells = int(Core.dungeonSizes[Core.js_str(d.size)].cells)
-	mini.custom_minimum_size = Vector2(150, 150)
+	mini.custom_minimum_size = Vector2(104, 104)
 	top_h.add_child(mini)
 	var right_v := VBoxContainer.new()
 	right_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_v.add_theme_constant_override("separation", 4)
+	right_v.add_theme_constant_override("separation", 3)
 	top_h.add_child(right_v)
-	_star_review(right_v, d)
 	var fc := G.forecastMonth(d)
 	var fc_rev := int(round(float(fc.get("revenue", 0))))
 	var fc_exp := int(round(float(fc.get("expense", 0))))
 	var fc_net := fc_rev - fc_exp
-	_text(right_v, "予想収支：収入 %d魔貨（魂%d個） − 支出 %d魔貨 ＝ [color=%s][b]%+d魔貨[/b][/color]" % [fc_rev, int(fc.get("souls", 0)), fc_exp, "#7fd38a" if fc_net >= 0 else "#ef7a6a", fc_net], 14)
-	_text(right_v, "[color=%s][b]%s[/b][/color]" % ["#7fd38a" if ready else "#f3c070", line], 15)
+	_text(right_v, "評価 %s%.1f　ボス：%s\n予想：収入%d（魂%d）−支出%d\n＝ [color=%s][b]%+d魔貨[/b][/color]" % [UI.star_bb(), float(d.rating), boss.name if boss is Dictionary and boss.has("name") else "なし", fc_rev, int(fc.get("souls", 0)), fc_exp, "#7fd38a" if fc_net >= 0 else "#ef7a6a", fc_net], 14)
+	_star_review(box, d)
+	_text(box, "[color=%s][b]%s[/b][/color]" % ["#7fd38a" if ready else "#f3c070", line], 15)
 	if not d.opened:
 		_heading(box, "公開する")
 		var list := ""

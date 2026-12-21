@@ -205,7 +205,7 @@ func _make_coin_badge(parent: Control, pos: Vector2) -> Control:
 	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wrap.visible = false
 	var ic := TextureRect.new()
-	ic.texture = UI.icon("coin")
+	ic.texture = UI.icon("treasure_silver_coin")
 	ic.position = Vector2(6, 8)
 	ic.size = Vector2(40, 40)
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
