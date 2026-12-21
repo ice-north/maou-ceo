@@ -2172,7 +2172,8 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	if visitors > 0:
 		d.operatingMonths = months_open + 1
 	var logistics := ceilf(maxf(0, distance_to_city - 220) / 100)
-	var base_upkeep: float = 2 + d.size * 2 + logistics
+	var torch_oil := maxf(0.0, float(Core.torchCount(d) - 2)) * 0.5
+	var base_upkeep: float = 2 + d.size * 2 + logistics + torch_oil
 	var upkeep := 0.0
 	if d.integrity > 0:
 		upkeep = ceil(base_upkeep * Core.managerUpkeep(state, d) * Core.deptEffect(state, "finance").upkeep) + Core.salary(state, d)
