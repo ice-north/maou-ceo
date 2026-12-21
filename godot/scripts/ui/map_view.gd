@@ -43,7 +43,7 @@ var hover_world = null
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
-	texture_filter = UI.SMOOTH
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	sea_fx = SeaFx.new()
 	sea_fx.map = self
 	sea_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
