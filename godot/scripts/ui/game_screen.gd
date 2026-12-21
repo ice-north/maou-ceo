@@ -62,6 +62,10 @@ var reports_seen := -1
 var last_log := ""
 # ダンジョンの詳細でえらんでいる物（ダンジョンごと）
 var draft := {}
+# 5: クリック安全（素材店・市場の確認と直前取消）
+var shop_pick := 20
+var last_material_buy := 0
+var market_pending = null
 
 func _ready() -> void:
 	var bg := ColorRect.new()
@@ -563,15 +567,30 @@ func _on_build_point(p: Vector2) -> void:
 	refresh()
 
 func _on_hover(p, screen: Vector2) -> void:
-	if p == null or not G.state.build.armed:
+	if p == null:
 		tip.visible = false
 		return
 	var w: Vector2 = p
-	var lines := _site_text(w)
+	var lines := ""
+	if G.state.build.armed:
+		lines = _site_text(w)
+	else:
+		# 7: 設置した店（ダンジョン）にマウスを乗せると、大きさ・予想収支・ボス・口コミ★を出す
+		for d in G.state.dungeons:
+			if G.distance(d, {"x": w.x, "y": w.y}) < 46.0:
+				var info: Dictionary = Core.dungeonSizes[Core.js_str(d.size)]
+				var boss_name: String = d.bossState.name if d.bossState is Dictionary and d.bossState.has("name") else "なし"
+				var fc := G.forecastMonth(d)
+				var rev := int(round(float(fc.get("revenue", 0))))
+				var exp_c := int(round(float(fc.get("expense", 0))))
+				var net := rev - exp_c
+				lines = "%s（%s・%s）\nボス：%s　口コミ：★%.1f\n予想収支：%d − %d ＝ %+d魔貨（魂%d個）" % [d.name, Core.dungeonKinds[d.kind].name, info.name, boss_name, float(d.get("rating", 3.0)), rev, exp_c, net, int(fc.get("souls", 0))]
+				break
 	tip.text = lines
 	tip.visible = lines != ""
-	tip.reset_size()
-	tip.position = Vector2(clampf(map.position.x + screen.x + 16, 8, 1272 - tip.size.x), clampf(map.position.y + screen.y + 16, 8, 600 - tip.size.y))
+	if tip.visible:
+		tip.reset_size()
+		tip.position = Vector2(clampf(map.position.x + screen.x + 16, 8, 1272 - tip.size.x), clampf(map.position.y + screen.y + 16, 8, 600 - tip.size.y))
 
 func _site_text(w: Vector2) -> String:
 	var pt := {"x": w.x, "y": w.y}
@@ -927,6 +946,25 @@ func _btn(parent: Control, text: String, on_press: Callable, w := 0, h := 38) ->
 	parent.add_child(b)
 	return b
 
+class MiniDungeonMap extends Control:
+	var rooms: Array = []
+	var cells := 20
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), Color("#130c1c"), true)
+		if rooms.is_empty():
+			return
+		var cs := minf(size.x / float(cells), size.y / float(cells))
+		var ox := (size.x - cs * cells) * 0.5
+		var oy := (size.y - cs * cells) * 0.5
+		var cols := {"path": Color("#6e5a44"), "entrance": Color("#7fd38a"), "treasure": Color("#ffe37a"), "boss": Color("#ef7a6a"), "lair": Color("#b48cff"), "trap": Color("#ff9855"), "torch": Color("#ffd27f"), "guard": Color("#70c8ff"), "bench": Color("#88b89a"), "spring": Color("#64d2ff"), "decor": Color("#d896ff")}
+		for y in cells:
+			for x in cells:
+				var k: String = str(rooms[y * 50 + x]) if y * 50 + x < rooms.size() else ""
+				if k == "":
+					continue
+				draw_rect(Rect2(ox + x * cs, oy + y * cs, maxf(1.0, cs - 0.5), maxf(1.0, cs - 0.5)), cols.get(k, Color("#887766")), true)
+		draw_rect(Rect2(Vector2.ZERO, size), UI.LINE, false, 1.5)
+
 func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 	var s: Dictionary = G.state
 	var locked: bool = Core.truthy(s.outcome) or s.settlement != null
@@ -936,8 +974,26 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 	var garrison := G.totalGarrison(d)
 	var line: String = "こわれています。修理しましょう" if not d.integrity else "街から陸の道がなく、冒険者が来られません" if route == null else "社員名簿からボスを任命しよう" if not Core.truthy(d.bossId) else "ダンジョンの中：%s" % rooms.problem if not rooms.ok else "魔物を置くと、準備が進みます" if not garrison else "あと少し！ 宝箱に宝を入れましょう" if not Core.chestGoods(d) else "準備OK！ 「公開する」を押すと冒険者が来ます" if not d.opened else "営業の準備OK！ １か月進めましょう"
 	var ready: bool = d.integrity and route != null and Core.truthy(d.bossId) and rooms.ok and garrison and Core.chestGoods(d)
-	_star_review(box, d)
-	_text(box, "[color=%s][b]%s[/b][/color]" % ["#7fd38a" if ready else "#f3c070", line], 16)
+	# 7: 内部の図と予想収支を並べて大きく見せる
+	var top_h := HBoxContainer.new()
+	top_h.add_theme_constant_override("separation", 14)
+	box.add_child(top_h)
+	var mini := MiniDungeonMap.new()
+	mini.rooms = d.get("rooms", [])
+	mini.cells = int(Core.dungeonSizes[Core.js_str(d.size)].cells)
+	mini.custom_minimum_size = Vector2(150, 150)
+	top_h.add_child(mini)
+	var right_v := VBoxContainer.new()
+	right_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_v.add_theme_constant_override("separation", 4)
+	top_h.add_child(right_v)
+	_star_review(right_v, d)
+	var fc := G.forecastMonth(d)
+	var fc_rev := int(round(float(fc.get("revenue", 0))))
+	var fc_exp := int(round(float(fc.get("expense", 0))))
+	var fc_net := fc_rev - fc_exp
+	_text(right_v, "予想収支：収入 %d魔貨（魂%d個） − 支出 %d魔貨 ＝ [color=%s][b]%+d魔貨[/b][/color]" % [fc_rev, int(fc.get("souls", 0)), fc_exp, "#7fd38a" if fc_net >= 0 else "#ef7a6a", fc_net], 14)
+	_text(right_v, "[color=%s][b]%s[/b][/color]" % ["#7fd38a" if ready else "#f3c070", line], 15)
 	if not d.opened:
 		_heading(box, "公開する")
 		var list := ""
@@ -1369,30 +1425,87 @@ func _named_list(box: VBoxContainer) -> void:
 			more = "\n[color=#c9b8e8]街の外れに%sの墓標が立ち、冒険者たちが花をそなえている。%s[/color]" % [n.name, "あとをついで %s（Lv%d）が冒険をはじめたらしい。" % [heir.name, heir.level] if heir != null else ""]
 		_text(box, "[color=#f3dca0][b]%s[/b][/color]　Lv%d・%s・%sのダンジョンが好き　%s\n[color=#b9aacd]%s[/color]%s" % [n.name, n.level, _adv_bb(n.job, n.type), Core.dungeonKinds[n.kind].name, rel, n.personality, more], 14)
 
+func _undo_last_material_buy() -> void:
+	if last_material_buy <= 0:
+		return
+	var n := last_material_buy
+	if G.state.material < n:
+		_toast("すでに取り消せません（素材を使用済み）")
+		last_material_buy = 0
+		refresh(false)
+		return
+	G.state.material -= n
+	G.state.maka += n
+	last_material_buy = 0
+	G.addLog("素材%d個の購入を取り消しました（+%d魔貨）。" % [n, n])
+	refresh(false)
+
 func _resources(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
 	var locked: bool = s.settlement != null or Core.truthy(s.outcome)
-	_text(box, "素材１個＝１魔貨 / お金 %s魔貨 / 素材 %s個" % [Core.js_str(s.maka), Core.js_str(s.material)], 17)
+	_text(box, "素材１個＝１魔貨　／　現金 [b]%s魔貨[/b]　／　素材 [b]%s個[/b]" % [Core.js_str(s.maka), Core.js_str(s.material)], 17)
+	_text(box, "[color=#b9aacd]1. 個数をえらぶ（クリックだけでは購入されません）[/color]", 14)
 	var r := _row(box)
 	for n in [10, 20, 50, 100]:
-		_btn(r, "素材を%d個買う" % n, func(): G.buyMaterials(n); refresh(), 180, 48).disabled = locked or s.maka < n
+		var b := _btn(r, "素材 %d個（%d魔貨）" % [n, n], func(): shop_pick = n; refresh(false), 184, 44)
+		b.toggle_mode = true
+		b.button_pressed = shop_pick == n
+	# 確認枠（払う額・残る現金・取り消し可否）
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", UI.semi_panel_style(0.92))
+	box.add_child(card)
+	var cv := VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 6)
+	card.add_child(cv)
+	var can_buy := (not locked) and s.maka >= shop_pick
+	var remain := int(s.maka) - shop_pick
+	_text(cv, "[color=#f3dca0][b]2. 購入内容の確認[/b][/color]　素材 [b]%d個[/b]　／　払う額：[b]%d魔貨[/b]　／　残る現金：[b]%d魔貨[/b]\n[color=#b9aacd]※購入直後は下の「取り消す」ボタンで戻せます。[/color]" % [shop_pick, shop_pick, remain], 15)
+	var act_row := _row(cv)
+	var buy_lbl := "購入する（%d魔貨）" % shop_pick if can_buy else ("精算中は購入できません" if locked else "現金が足りません（あと%d魔貨）" % (shop_pick - int(s.maka)))
+	var buy_btn := UI.primary(_btn(act_row, buy_lbl, func():
+		G.buyMaterials(shop_pick)
+		last_material_buy = shop_pick
+		refresh(), 280, 46))
+	buy_btn.disabled = not can_buy
+	if last_material_buy > 0 and not locked:
+		_btn(act_row, "直前の購入を取り消す（素材-%d・現金+%d）" % [last_material_buy, last_material_buy], _undo_last_material_buy, 320, 46)
 	_text(box, "素材が32個未満で、工場がまだないときは、１回だけお助け便を頼めます。")
-	_btn(box, "お助け便：素材50個・スライム５匹", func(): G.requestRescue(); refresh(), 0, 48).disabled = s.rescueUsed or s.mines.size() or s.material >= 32 or locked
+	var rescue_disabled := s.rescueUsed or s.mines.size() > 0 or s.material >= 32 or locked
+	var rescue_lbl := "お助け便：素材50個・スライム５匹" if not rescue_disabled else ("お助け便（使用済み）" if s.rescueUsed else "お助け便（素材32個未満で解放）")
+	_btn(box, rescue_lbl, func(): G.requestRescue(); refresh(), 0, 44).disabled = rescue_disabled
 
 func _market(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
 	var shortage := maxi(0, int(s.debt - s.maka))
 	_soul_rate_board(box)
 	_text(box, "手元 %s魔貨 / あと払い %s魔貨 / 支払いの不足 %d魔貨" % [Core.js_str(s.maka), Core.js_str(s.debt), shortage], 17)
+	# 5: 魂売買の確認枠（クリック1回で即確定させない）
+	if market_pending != null:
+		var mp: Dictionary = market_pending
+		var mc := PanelContainer.new()
+		mc.add_theme_stylebox_override("panel", UI.box(Color("#2a1d3d"), UI.GOLD, 2, 6))
+		box.add_child(mc)
+		var mv := VBoxContainer.new()
+		mv.add_theme_constant_override("separation", 6)
+		mc.add_child(mv)
+		_text(mv, "[color=#ffe37a][b]取引の確認[/b][/color]　%s\n[color=#b9aacd]※確定後は取り消せません。[/color]" % UI.esc(mp.desc), 15)
+		var mr := _row(mv)
+		UI.primary(_btn(mr, "この内容で確定する", func():
+			var fn: Callable = mp.run
+			market_pending = null
+			fn.call()
+			refresh(), 220, 42))
+		_btn(mr, "やめる", func(): market_pending = null; refresh(false), 120, 42)
 	if shortage and s.soulValue and not Core.truthy(s.outcome):
 		var plan: Dictionary = G.shortfallSalePlan()
 		var names := []
 		for it in plan.plan:
 			names.append("%sの魂%s個" % [Core.soulType(it.id).quality, Core.js_str(it.count)])
 		_btn(box, "不足分だけ売る（%s）" % "・".join(names), func():
-			for it in G.shortfallSalePlan().plan:
-				G.tradeSoul(it.id, it.count)
-			refresh(), 0, 42)
+			market_pending = {"desc": "不足分を売却（%s）" % "・".join(names), "run": func():
+				for it in G.shortfallSalePlan().plan:
+					G.tradeSoul(it.id, it.count)}
+			refresh(false), 0, 42)
 	var any := false
 	for lot in s.soulLots:
 		if lot.count <= 0:
@@ -1400,14 +1513,23 @@ func _market(box: VBoxContainer) -> void:
 		any = true
 		var r := _row(box)
 		UI.icon_rect(r, UI.ICON_SOULS.get(lot.id, ""), 32)
+		var unit_cash := int(G.lotCash(lot, 1))
+		var all_cash := int(G.lotCash(lot, int(lot.count)))
 		var l := Label.new()
-		l.text = "%sの魂 ×%s　1個 %s魔貨" % [lot.quality, Core.js_str(lot.count), Core.js_str(G.lotCash(lot, 1))]
+		l.text = "%sの魂 ×%s　1個 %d魔貨" % [lot.quality, Core.js_str(lot.count), unit_cash]
 		l.custom_minimum_size = Vector2(294, 40)
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		r.add_child(l)
-		_btn(r, "1個売る", func(): G.tradeSoul(lot.id, 1); refresh(), 100).disabled = Core.truthy(s.outcome)
-		_btn(r, "全部売る", func(): G.tradeSoul(lot.id, int(lot.count)); refresh(), 100).disabled = Core.truthy(s.outcome)
-		_btn(r, "1個取り込む", func(): G.coreOp("absorbSouls", [lot.id, 1]); refresh(), 120).disabled = Core.truthy(s.outcome)
+		_btn(r, "1個売る", func():
+			market_pending = {"desc": "%sの魂を1個売る（現金+%d魔貨 → 残高%d魔貨）" % [lot.quality, unit_cash, int(s.maka) + unit_cash], "run": func(): G.tradeSoul(lot.id, 1)}
+			refresh(false), 100).disabled = Core.truthy(s.outcome)
+		_btn(r, "全部売る", func():
+			market_pending = {"desc": "%sの魂を%s個すべて売る（現金+%d魔貨 → 残高%d魔貨）" % [lot.quality, Core.js_str(lot.count), all_cash, int(s.maka) + all_cash], "run": func(): G.tradeSoul(lot.id, int(lot.count))}
+			refresh(false), 100).disabled = Core.truthy(s.outcome)
+		_btn(r, "1個取り込む", func():
+			var pw := int(Core.soulPower.get(lot.id, 0))
+			market_pending = {"desc": "%sの魂を1個取り込む（魔力+%d・現金は変わりません）" % [lot.quality, pw], "run": func(): G.coreOp("absorbSouls", [lot.id, 1])}
+			refresh(false), 120).disabled = Core.truthy(s.outcome)
 	if not any:
 		_text(box, "魂はまだありません。")
 	# ゴールド（人間のお金）：街の店の売り上げ。月ごとのレートで魔貨とかえる（手数料つき）
