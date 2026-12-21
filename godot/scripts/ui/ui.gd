@@ -60,7 +60,13 @@ static func theme() -> Theme:
 	th.set_color("font_hover_pressed_color", "Button", GOLD)
 	th.set_color("font_disabled_color", "Button", Color("#6d6080"))
 	th.set_color("default_color", "RichTextLabel", TEXT)
+	th.set_color("font_shadow_color", "RichTextLabel", Color(0, 0, 0, 0.72))
+	th.set_constant("shadow_offset_x", "RichTextLabel", 1)
+	th.set_constant("shadow_offset_y", "RichTextLabel", 1)
 	th.set_color("font_color", "Label", TEXT)
+	th.set_color("font_shadow_color", "Label", Color(0, 0, 0, 0.72))
+	th.set_constant("shadow_offset_x", "Label", 1)
+	th.set_constant("shadow_offset_y", "Label", 1)
 	th.set_constant("line_separation", "RichTextLabel", 3)
 	th.set_stylebox("panel", "PanelContainer", box(PANEL, LINE, 2, 4))
 	# 細いスクロールバー（HTML 版では隠しているが、Godot ではマウスで動かせるよう細く出す）
@@ -95,6 +101,11 @@ static func panel_style(shadow := true) -> StyleBoxFlat:
 	sb.content_margin_bottom = 12
 	return sb
 
+static func semi_panel_style(alpha := 0.88) -> StyleBoxFlat:
+	var sb := panel_style(true)
+	sb.bg_color = Color(PANEL.r, PANEL.g, PANEL.b, alpha)
+	return sb
+
 static func panel(parent: Node, r: Rect2, style: StyleBox = null) -> Panel:
 	var p := Panel.new()
 	p.position = r.position
@@ -106,7 +117,7 @@ static func panel(parent: Node, r: Rect2, style: StyleBox = null) -> Panel:
 static func label(parent: Node, text: String, pos: Vector2, size := 16, color := TEXT, width := 0.0) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_font_size_override("font_size", maxi(14, size))
 	l.add_theme_color_override("font_color", color)
 	if width > 0:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -125,7 +136,7 @@ static func button(parent: Node, text: String, r: Rect2, on_press: Callable, siz
 	b.text = text
 	b.position = r.position
 	b.size = r.size
-	b.add_theme_font_size_override("font_size", size)
+	b.add_theme_font_size_override("font_size", maxi(14, size))
 	b.clip_text = true
 	b.pressed.connect(func(): AudioMgr.play_se(b, "button"))
 	b.pressed.connect(on_press)
@@ -154,8 +165,9 @@ static func rich(parent: Node, r: Rect2, size := 15) -> RichTextLabel:
 	t.size = r.size
 	t.fit_content = false
 	t.scroll_active = true
-	t.add_theme_font_size_override("normal_font_size", size)
-	t.add_theme_font_size_override("bold_font_size", size)
+	var fs := maxi(14, size)
+	t.add_theme_font_size_override("normal_font_size", fs)
+	t.add_theme_font_size_override("bold_font_size", fs)
 	t.texture_filter = SMOOTH
 	hook_tips(t)
 	parent.add_child(t)

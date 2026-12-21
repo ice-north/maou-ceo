@@ -109,6 +109,7 @@ func _ready() -> void:
 	tsb.content_margin_bottom = 4
 	tip.add_theme_stylebox_override("normal", tsb)
 	tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tip.z_index = 40
 	add_child(tip)
 	# 下の帯：次にやること＋コマンド
 	var bottom := UI.panel(self, Rect2(8, 604, 1264, 108), UI.panel_style(false))
@@ -455,15 +456,27 @@ func _map_tool(i: int) -> void:
 	else:
 		map.reset_view()
 
+func _cycle_text_speed() -> void:
+	const StoryText = preload("res://scripts/ui/story_text_view.gd")
+	const ORDER := ["normal", "fast", "instant", "slow"]
+	var i := ORDER.find(StoryText.speed_mode)
+	StoryText.speed_mode = ORDER[(i + 1) % ORDER.size()]
+
+func _text_speed_label() -> String:
+	const StoryText = preload("res://scripts/ui/story_text_view.gd")
+	return {"normal": "普通", "fast": "速い", "instant": "一括", "slow": "遅い"}.get(StoryText.speed_mode, "普通")
+
 func _toggle_menu() -> void:
 	if menu != null:
 		menu.queue_free()
 		menu = null
 		return
-	menu = UI.panel(self, Rect2(1074, 64, 196, 444))
+	menu = UI.panel(self, Rect2(1074, 64, 196, 488))
+	menu.z_index = 40
 	var items := [
 		["セーブ", _save],
 		["ロード", _load],
+		["文字速度：%s" % _text_speed_label(), func(): _cycle_text_speed(); _toggle_menu(); _toggle_menu()],
 		["BGM：%s" % UI.AudioMgr.label_vol(UI.AudioMgr.bgm_vol), func(): UI.AudioMgr.cycle_bgm(self); _toggle_menu(); _toggle_menu()],
 		["効果音：%s" % UI.AudioMgr.label_vol(UI.AudioMgr.se_vol), func(): UI.AudioMgr.cycle_se(self); _toggle_menu(); _toggle_menu()],
 		["はじめから", _restart],
@@ -471,7 +484,7 @@ func _toggle_menu() -> void:
 		["テスト用", _open_test_panel],
 	]
 	for i in items.size():
-		UI.button(menu, items[i][0], Rect2(14, 14 + i * 60, 168, 50), items[i][1], 16)
+		UI.button(menu, items[i][0], Rect2(14, 14 + i * 58, 168, 48), items[i][1], 15)
 
 # ===== テスト用の操作パネル（開発中の確かめ用。外の土地の雲を晴らす・もどす） =====
 func _open_test_panel() -> void:
@@ -605,7 +618,8 @@ func _open_drawer(name: String, keep := false) -> void:
 	if name == "build" and G.state.build.armed:
 		_build_armed_bar()
 		return
-	drawer = UI.panel(self, Rect2(72, 128, 420, 456))
+	drawer = UI.panel(self, Rect2(72, 112, 420, 424 if name == "build" and Core.firstBuild(G.state) else 456), UI.semi_panel_style(0.90))
+	drawer.z_index = 25
 	var title: String = {"build": "建設", "research": "研究・パワーアップ", "log": "できごとの記録"}[name]
 	UI.label(drawer, title, Vector2(16, 12), 20, UI.GOLD)
 	UI.button(drawer, "とじる", Rect2(330, 10, 78, 32), func(): _open_drawer(""); refresh(false), 18)
@@ -681,15 +695,17 @@ func _build_drawer() -> void:
 	var sample := Core.js_str(G.buildCostAt(G.WORLD_W / 2.0, G.WORLD_H / 2.0)) if s.build.type == "mine" else _cost_range(1 if s.build.kind == "ruin" else s.build.size, s.build.kind)
 	var hint := ("地図の廃墟（灰色の建物）をえらぼう。" if s.build.kind == "ruin" and s.build.type == "dungeon" else "地図で場所をえらぼう。海には作れません。") if s.build.armed else "必要な素材の目安：%s。場所によって変わります。" % sample
 	UI.label(drawer, hint, Vector2(16, y), 14, UI.MUTED, 388)
+	var by := drawer.size.y - 56
 	if s.build.armed:
-		UI.button(drawer, "建設をやめる", Rect2(16, 396, 388, 44), func(): G.state.build.armed = false; refresh(false))
+		UI.button(drawer, "建設をやめる", Rect2(16, by, 388, 44), func(): G.state.build.armed = false; refresh(false))
 	else:
-		var go := UI.primary(UI.button(drawer, "場所をえらぶ", Rect2(16, 396, 388, 44), _arm_build, 18))
+		var go := UI.primary(UI.button(drawer, "場所をえらぶ", Rect2(16, by, 388, 44), _arm_build, 18))
 		go.disabled = Core.truthy(s.outcome) or s.settlement != null
 
 func _build_armed_bar() -> void:
 	var s: Dictionary = G.state
-	drawer = UI.panel(self, Rect2(72, 128, 420, 108))
+	drawer = UI.panel(self, Rect2(72, 122, 420, 108), UI.semi_panel_style(0.90))
+	drawer.z_index = 25
 	var what := "素材を掘る工場" if s.build.type == "mine" else "%s・%s" % [Core.dungeonKinds[s.build.kind].name, "廃墟の大きさ" if s.build.kind == "ruin" else Core.size_info(s.build.size).get("name", "")]
 	UI.label(drawer, "建設：" + what, Vector2(16, 10), 18, UI.GOLD, 388)
 	var hint := "地図の廃墟（灰色の建物）をえらぼう。" if s.build.kind == "ruin" and s.build.type == "dungeon" else "地図で場所をえらぼう。海には作れません。"

@@ -5,9 +5,15 @@ extends Control
 const Story = preload("res://scripts/story/story.gd")
 const UI = preload("res://scripts/ui/ui.gd")
 
-# 1文字ずつの間と、1文字が出きるまでの時間（実機で重く感じたので速くした → 軽くなったので少しゆっくりにもどした）
-const FADE_STEP := 0.025
-const FADE_TIME := 0.2
+# 1文字ずつの間と、1文字が出きるまでの時間（設定で変更可能：instant/fast/normal/slow）
+const SPEED_PRESETS := {"instant": [0.0, 0.001], "fast": [0.01, 0.08], "normal": [0.022, 0.16], "slow": [0.042, 0.24]}
+static var speed_mode := "normal"
+
+static func step_sec() -> float:
+	return float(SPEED_PRESETS.get(speed_mode, [0.022, 0.16])[0])
+
+static func fade_sec() -> float:
+	return float(SPEED_PRESETS.get(speed_mode, [0.022, 0.16])[1])
 
 var font_size := 22
 var color := UI.TEXT
@@ -18,7 +24,7 @@ var _time := 0.0
 var text := "":
 	set(v):
 		text = v
-		_time = 0.0
+		_time = 1e6 if speed_mode == "instant" else 0.0
 		_layout()
 		queue_redraw()
 
@@ -27,7 +33,7 @@ func _ready() -> void:
 	resized.connect(_layout)
 
 func done() -> bool:
-	return _time >= _count * FADE_STEP + FADE_TIME
+	return _time >= _count * step_sec() + fade_sec()
 
 # 出している途中なら全部を出す（押したときに先へ進まない）。出しきっていれば false
 func finish() -> bool:
@@ -97,8 +103,10 @@ func line_count() -> int:
 func _draw() -> void:
 	var font: Font = UI.theme().default_font
 	var ruby_size := int(font_size * 0.5)
+	var st := step_sec()
+	var ft := fade_sec()
 	for c in _chars:
-		var a := clampf((_time - c.i * FADE_STEP) / FADE_TIME, 0, 1)
+		var a := 1.0 if st <= 0.0 else clampf((_time - c.i * st) / ft, 0, 1)
 		if a <= 0:
 			continue
 		var base_y: float = c.pos.y + font_size

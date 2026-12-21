@@ -72,6 +72,7 @@ func _ready() -> void:
 		tex["icon_" + k] = UI.icon(UI.ICON_TRAPS[k])
 	custom_minimum_size = Vector2(cols * CELL, rows * CELL)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
 func cell_at(p: Vector2) -> int:
