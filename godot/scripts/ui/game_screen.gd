@@ -1781,23 +1781,23 @@ func _open_m1_reflection(s: Dictionary) -> void:
 	var d0 = s.dungeons[0] if s.dungeons.size() else null
 	var star := float(d0.rating) if d0 != null else 3.0
 	var rate := float(souls) / float(maxi(1, vis))
-	var good_line := "1か月目の営業、おつかれさまでした！／冒険者が%d人来てくれて、口コミは★%.1fです。" % [vis, star] if vis > 0 else "1か月目が終わりましたね。まずは準備を整えていきましょう！"
+	var good_line := "1か月目の営業、おつかれさまでした！冒険者が%d人来てくれて、口コミは★%.1fです。" % [vis, star] if vis > 0 else "1か月目が終わりましたね。まずは準備を整えていきましょう！"
 	var fix_line := ""
 	if vis == 0:
-		fix_line = "改善ポイント：まだお客が来ていません。／宝箱に宝を入れて店を公開しましょう。"
+		fix_line = "改善ポイント：まだお客が来ていません。宝箱に宝を入れて店を公開しましょう。"
 	elif rate > Core.REVIEW_KILL_LINE:
-		fix_line = "改善ポイント：倒す割合が%d%%と少し高めです。／魔物を少し奥へ移すと口コミが伸びますよ。" % int(round(rate * 100))
+		fix_line = "改善ポイント：倒す割合が%d%%と少し高めです。魔物を少し奥へ移すと口コミが伸びますよ。" % int(round(rate * 100))
 	elif rate < 0.05:
-		fix_line = "改善ポイント：倒す割合が低く、ものたりない印象でした。／奥に魔物を足して、帰りにピンチを作りましょう。"
+		fix_line = "改善ポイント：倒す割合が低く、ものたりない印象でした。奥に魔物を足して、帰りにピンチを作りましょう。"
 	elif profit < 0:
-		fix_line = "改善ポイント：今月は%d魔貨の赤字でした。／奥引き込みで魂と落とし物を増やすと黒字になりますよ。" % int(round(profit))
+		fix_line = "改善ポイント：今月は%d魔貨の赤字でした。奥引き込みで魂と落とし物を増やすと黒字になりますよ。" % int(round(profit))
 	else:
-		fix_line = "改善ポイント：黒字で好発進です！／さらに宝を奥へ置くと、魂と口コミがもっと伸びますよ。"
+		fix_line = "改善ポイント：黒字で好発進です！さらに宝を奥へ置くと、魂と口コミがもっと伸びますよ。"
 	var next_mv: String = str(G.nextMove(d0).title) if d0 != null else "次の店づくりを進めましょう。"
 	var lines := [
-		{"who": "miruka", "face": "smile", "text": good_line},
-		{"who": "miruka", "face": "explain", "text": fix_line},
-		{"who": "miruka", "face": "happy", "text": "次の一手：%s／2か月目も一緒にがんばりましょう！" % next_mv},
+		{"who": "secretary", "face": "smile", "text": good_line},
+		{"who": "secretary", "face": "explain", "text": fix_line},
+		{"who": "secretary", "face": "proud", "text": "次の一手：%s　2か月目も一緒にがんばりましょう！" % next_mv},
 	]
 	if talk_view != null:
 		talk_view.queue_free()
