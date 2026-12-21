@@ -66,6 +66,9 @@ var draft := {}
 var shop_pick := 20
 var last_material_buy := 0
 var market_pending = null
+# 10: 月末カウントアップ演出と1か月目ミルカ振り返り
+var report_anim_month := -1
+var m1_reflected := false
 
 func _ready() -> void:
 	var bg := ColorRect.new()
@@ -1430,7 +1433,7 @@ func _undo_last_material_buy() -> void:
 		return
 	var n := last_material_buy
 	if G.state.material < n:
-		_toast("すでに取り消せません（素材を使用済み）")
+		G.addLog("すでに取り消せません（素材を使用済み）")
 		last_material_buy = 0
 		refresh(false)
 		return
@@ -1457,7 +1460,7 @@ func _resources(box: VBoxContainer) -> void:
 	var cv := VBoxContainer.new()
 	cv.add_theme_constant_override("separation", 6)
 	card.add_child(cv)
-	var can_buy := (not locked) and s.maka >= shop_pick
+	var can_buy: bool = (not locked) and float(s.maka) >= shop_pick
 	var remain := int(s.maka) - shop_pick
 	_text(cv, "[color=#f3dca0][b]2. 購入内容の確認[/b][/color]　素材 [b]%d個[/b]　／　払う額：[b]%d魔貨[/b]　／　残る現金：[b]%d魔貨[/b]\n[color=#b9aacd]※購入直後は下の「取り消す」ボタンで戻せます。[/color]" % [shop_pick, shop_pick, remain], 15)
 	var act_row := _row(cv)
@@ -1470,8 +1473,8 @@ func _resources(box: VBoxContainer) -> void:
 	if last_material_buy > 0 and not locked:
 		_btn(act_row, "直前の購入を取り消す（素材-%d・現金+%d）" % [last_material_buy, last_material_buy], _undo_last_material_buy, 320, 46)
 	_text(box, "素材が32個未満で、工場がまだないときは、１回だけお助け便を頼めます。")
-	var rescue_disabled := s.rescueUsed or s.mines.size() > 0 or s.material >= 32 or locked
-	var rescue_lbl := "お助け便：素材50個・スライム５匹" if not rescue_disabled else ("お助け便（使用済み）" if s.rescueUsed else "お助け便（素材32個未満で解放）")
+	var rescue_disabled: bool = Core.truthy(s.rescueUsed) or s.mines.size() > 0 or float(s.material) >= 32.0 or locked
+	var rescue_lbl := "お助け便：素材50個・スライム５匹" if not rescue_disabled else ("お助け便（使用済み）" if Core.truthy(s.rescueUsed) else "お助け便（素材32個未満で解放）")
 	_btn(box, rescue_lbl, func(): G.requestRescue(); refresh(), 0, 44).disabled = rescue_disabled
 
 func _market(box: VBoxContainer) -> void:
@@ -1683,15 +1686,147 @@ func _monster_market(box: VBoxContainer) -> void:
 func _market_mark(rate: float) -> String:
 	return "▲高い" if rate >= 1.1 else "▼安い" if rate <= 0.9 else "ふつう"
 
+class ReportTicker extends PanelContainer:
+	var items: Array = []  # [{label, target, prefix, suffix, is_float, se, color}]
+	var step_idx := 0
+	var step_t := 0.0
+	var speed_mul := 1.0
+	var finished := false
+	var _lbls: Array = []
+	var _skip_btn: Button = null
+	const STEP_DUR := 0.55
+
+	func _ready() -> void:
+		add_theme_stylebox_override("panel", UI.box(Color("#1a1026"), UI.GOLD, 1, 6))
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 4)
+		add_child(v)
+		var hdr := HBoxContainer.new()
+		v.add_child(hdr)
+		var title := Label.new()
+		title.text = "今月の集計（クリックでスキップ）"
+		title.add_theme_font_size_override("font_size", 14)
+		title.add_theme_color_override("font_color", UI.GOLD)
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hdr.add_child(title)
+		_skip_btn = Button.new()
+		_skip_btn.text = "スキップ"
+		_skip_btn.add_theme_font_size_override("font_size", 14)
+		_skip_btn.pressed.connect(skip)
+		hdr.add_child(_skip_btn)
+		var row := HFlowContainer.new()
+		row.add_theme_constant_override("h_separation", 10)
+		row.add_theme_constant_override("v_separation", 4)
+		v.add_child(row)
+		for it in items:
+			var l := Label.new()
+			l.add_theme_font_size_override("font_size", 15)
+			l.add_theme_color_override("font_color", it.get("color", UI.TEXT))
+			l.custom_minimum_size = Vector2(142, 24)
+			row.add_child(l)
+			_lbls.append(l)
+		if finished:
+			skip()
+		else:
+			_render()
+
+	func _gui_input(event: InputEvent) -> void:
+		var mb := event as InputEventMouseButton
+		if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and not finished:
+			accept_event()
+			skip()
+
+	func skip() -> void:
+		finished = true
+		step_idx = items.size()
+		if _skip_btn != null:
+			_skip_btn.visible = false
+		_render()
+
+	func _process(delta: float) -> void:
+		if finished or step_idx >= items.size():
+			return
+		step_t += delta * speed_mul
+		if step_t >= STEP_DUR:
+			var se_name: String = str(items[step_idx].get("se", "month"))
+			UI.AudioMgr.play_se(self, se_name)
+			step_idx += 1
+			step_t = 0.0
+			if step_idx >= items.size():
+				finished = true
+				if _skip_btn != null:
+					_skip_btn.visible = false
+		_render()
+
+	func _render() -> void:
+		for i in items.size():
+			var it: Dictionary = items[i]
+			var l: Label = _lbls[i]
+			if i > step_idx:
+				l.text = "%s：…" % it.label
+			else:
+				var ratio := 1.0 if i < step_idx or finished else clampf(step_t / STEP_DUR, 0.0, 1.0)
+				var val: float = float(it.target) * ratio
+				var num_str := ("%.1f" % val) if it.get("is_float", false) else ("%d" % int(round(val)))
+				l.text = "%s：%s%s%s" % [it.label, it.get("prefix", ""), num_str, it.get("suffix", "")]
+
+func _open_m1_reflection(s: Dictionary) -> void:
+	var vis := 0
+	var souls := 0
+	var profit := -Core.deptWage(s)
+	for r in s.monthReport:
+		vis += int(r.get("visitors", 0))
+		souls += int(r.get("souls", 0))
+		profit += float(r.get("profit", 0))
+	var d0 = s.dungeons[0] if s.dungeons.size() else null
+	var star := float(d0.rating) if d0 != null else 3.0
+	var rate := float(souls) / float(maxi(1, vis))
+	var good_line := "1か月目の営業、おつかれさまでした！／冒険者が%d人来てくれて、口コミは★%.1fです。" % [vis, star] if vis > 0 else "1か月目が終わりましたね。まずは準備を整えていきましょう！"
+	var fix_line := ""
+	if vis == 0:
+		fix_line = "改善ポイント：まだお客が来ていません。／宝箱に宝を入れて店を公開しましょう。"
+	elif rate > Core.REVIEW_KILL_LINE:
+		fix_line = "改善ポイント：倒す割合が%d%%と少し高めです。／魔物を少し奥へ移すと口コミが伸びますよ。" % int(round(rate * 100))
+	elif rate < 0.05:
+		fix_line = "改善ポイント：倒す割合が低く、ものたりない印象でした。／奥に魔物を足して、帰りにピンチを作りましょう。"
+	elif profit < 0:
+		fix_line = "改善ポイント：今月は%d魔貨の赤字でした。／奥引き込みで魂と落とし物を増やすと黒字になりますよ。" % int(round(profit))
+	else:
+		fix_line = "改善ポイント：黒字で好発進です！／さらに宝を奥へ置くと、魂と口コミがもっと伸びますよ。"
+	var next_mv: String = str(G.nextMove(d0).title) if d0 != null else "次の店づくりを進めましょう。"
+	var lines := [
+		{"who": "miruka", "face": "smile", "text": good_line},
+		{"who": "miruka", "face": "explain", "text": fix_line},
+		{"who": "miruka", "face": "happy", "text": "次の一手：%s／2か月目も一緒にがんばりましょう！" % next_mv},
+	]
+	if talk_view != null:
+		talk_view.queue_free()
+		talk_view = null
+	var tv := TalkView.new()
+	tv.lines = lines
+	tv.scene = false
+	tv.state = G.state
+	tv.closed.connect(func():
+		if talk_view == tv:
+			talk_view.queue_free()
+			talk_view = null
+		refresh(false))
+	talk_view = tv
+	add_child(tv)
+
 func _report(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
 	var cash: Dictionary = G.companyCashReport() if s.settlement != null or not (s.get("lastCashReport") is Dictionary) else s.lastCashReport
 	var change: float = cash.get("change", 0)
 	var profit := -Core.deptWage(s)
 	var souls_gained := 0
+	var rev_cash := 0.0
+	var exp_cash := float(Core.deptWage(s))
 	for r in s.monthReport:
 		profit += float(r.get("profit", 0))
 		souls_gained += int(r.get("souls", 0))
+		rev_cash += float(r.get("revenue", 0)) + float(r.get("drops", 0))
+		exp_cash += float(r.get("cost", 0))
 	var soul_count := 0
 	for lot in s.soulLots:
 		soul_count += int(lot.count)
@@ -1703,6 +1838,20 @@ func _report(box: VBoxContainer) -> void:
 			avg_star += float(d.rating)
 			star_n += 1
 	var star_val := avg_star / star_n if star_n > 0 else float(Core.REVIEW_START)
+	# 10: 収入（魂）→収入（お金）→支出（経費）→合計→口コミ のカウントアップ演出
+	var cur_m := int(s.settlement.month) if s.settlement != null else int(s.turn - 1)
+	var ticker := ReportTicker.new()
+	ticker.items = [
+		{"label": "収入（魂）", "target": souls_gained, "prefix": "+", "suffix": "個", "se": "soul", "color": Color("#8fd3ff")},
+		{"label": "収入（お金）", "target": rev_cash, "prefix": "+", "suffix": "魔貨", "se": "month", "color": UI.GOOD},
+		{"label": "支出（経費）", "target": exp_cash, "prefix": "-", "suffix": "魔貨", "se": "month", "color": UI.BAD},
+		{"label": "合計（利益）", "target": profit, "prefix": "+" if profit >= 0 else "", "suffix": "魔貨", "se": "month", "color": UI.GOOD if profit >= 0 else UI.BAD},
+		{"label": "口コミ", "target": star_val, "prefix": "★", "suffix": "", "is_float": true, "se": "review", "color": UI.GOLD},
+	]
+	ticker.speed_mul = 1.0 if cur_m <= 1 else 2.5
+	ticker.finished = (report_anim_month == cur_m)
+	report_anim_month = cur_m
+	box.add_child(ticker)
 	# 1. 現金 → 2. 利益 → 3. 魂の在庫 → 4. 口コミ の順で最初に出す
 	var tiles := _row(box)
 	for t in [["1. 現金", "%s魔貨" % Core.js_str(cash.get("closing", s.maka)), "先月比 %s魔貨" % _signed(change), change < 0],
@@ -1770,9 +1919,20 @@ func _report(box: VBoxContainer) -> void:
 		var r := _row(box)
 		if G.marketReady():
 			_btn(r, "魂を売る", func(): G.state.marketOpen = true; refresh(false), 160, 48)
-		UI.primary(_btn(r, "支払いを確認して月末を終える" if shortage else "月末を終える", func(): G.finishSettlement(); refresh(), 280, 48))
+		var done_m := int(s.settlement.month)
+		UI.primary(_btn(r, "支払いを確認して月末を終える" if shortage else "月末を終える", func():
+			G.finishSettlement()
+			refresh()
+			if done_m == 1 and not m1_reflected:
+				m1_reflected = true
+				_open_m1_reflection(G.state), 280, 48))
 		if shortage and G.marketReady() and G.unsoldSoulCash() > 0:
-			_btn(r, "おまかせ：足りない分だけ魂を売って月末を終える", func(): G.autoSettle(); refresh(), 0, 48)
+			_btn(r, "おまかせ：足りない分だけ魂を売って月末を終える", func():
+				G.autoSettle()
+				refresh()
+				if done_m == 1 and not m1_reflected:
+					m1_reflected = true
+					_open_m1_reflection(G.state), 0, 48)
 
 # 4.2・6.2・7.2・8：月末報告で立地・設計・人事の結果と冒険者の声を1行ずつ出す
 func _monthly_cause_lines(s: Dictionary) -> Array:
