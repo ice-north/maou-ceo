@@ -326,6 +326,19 @@ func _init() -> void:
 	ed._stroke_end()
 	check(wall >= 0 and d.rooms[wall] == "path" and maka1 - G.state.maka == Core.DIG_COST, "壁を1マス掘ると%d魔貨" % Core.DIG_COST)
 	check(ed.grid.pops.size() > 0 and String(ed.grid.pops[-1].text) == "-%d魔貨" % Core.DIG_COST, "方眼紙に「-%d魔貨」が出る" % Core.DIG_COST)
+	check(ed.grid.fx.any(func(e): return e.cell == wall and e.kind == "dig"), "掘ったマスに、土が飛びちる")
+	ed._paint(int(d.rocks[0]), false)
+	check(ed.grid.fx[-1].kind == "rock" and d.rooms[int(d.rocks[0])] == "", "かたい岩に当たると、火花だけ出て掘れない")
+	await create_timer(0.8).timeout
+	check(ed.grid.fx.is_empty(), "掘る手ごたえは、すぐ消える")
+	var money0: float = G.state.maka
+	var row: Array = range(d.rooms.size()).filter(func(i): return Core.placeProblem(G.state, d.id, i, "path") == "" and d.rooms[i] == "").slice(0, 3)
+	ed._stroke_start()
+	for c in row:
+		ed._paint(c, false)
+	ed._stroke_end()
+	check(ed.grid.pops.size() == 1 and ed.grid.pops[0].text == "-%d魔貨" % int(money0 - G.state.maka) and money0 - G.state.maka == 3 * Core.DIG_COST, "続けて掘ると、使ったお金がまとめて1つ出る")
+	ed._undo()
 	check(G.state.books.buildings.get(d.id, 0) == built + Core.DIG_COST, "掘ったお金は建物のねうちに足す")
 	ed._undo()
 	check(d.rooms[wall] == "" and G.state.maka == maka1, "元にもどすと掘ったお金ももどる")

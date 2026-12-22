@@ -61,6 +61,27 @@ func _go() -> void:
 	d.chest.coins = 20
 	game.open_rooms(d)
 	var ed = game.overlay
+	# 掘る手ごたえ：ドラッグで4マス掘ったところ（いま掘ったマス〜少し前のマス）・置いた光・岩の火花
+	ed._stroke_start()
+	for x in [11, 12, 13, 14]:
+		ed._paint(5 * Core.GRID_W + x, false)
+	ed._pick("treasure")
+	ed._paint(4 * Core.GRID_W + 17, false)
+	ed._pick("path")
+	ed._stroke_end()
+	ed.grid.set_process(false)
+	var frames := [0.02, 0.07, 0.13, 0.2, 0.3, 0.42]
+	for n in frames.size():
+		var t: float = frames[n]
+		ed.grid.fx = [{"cell": 9 * Core.GRID_W + 10 - Core.GRID_W, "kind": "rock", "t": t * 0.8}, {"cell": 4 * Core.GRID_W + 17, "kind": "put", "t": t}]
+		for k in 4:
+			ed.grid.fx.append({"cell": 5 * Core.GRID_W + 11 + k, "kind": "dig", "t": t + (3 - k) * 0.08})
+		ed.grid.fx = ed.grid.fx.filter(func(e): return e.t < ed.grid.FX_TIME[e.kind])
+		ed.grid.fx_layer.queue_redraw()
+		await shot("f_%d" % n)
+	ed.grid.fx = []
+	ed.grid.set_process(true)
+	ed._undo()
 	# 図面：そのまま・掘れる所・置けない所・巣をえらんだとき・色分け
 	await shot("d_plan")
 	for h in [["path", 13, 4, "dig"], ["treasure", 10, 9, "put"], ["torch", 10, 11, "bad"], ["lair", 11, 9, "lair"], ["trap", 11, 9, "trap"]]:

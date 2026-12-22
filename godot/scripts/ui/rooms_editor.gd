@@ -328,12 +328,20 @@ func _paint(c: int, erase: bool) -> void:
 	var r: Dictionary = G.coreOp("placeRoom", [dungeon_id, c, part, trap_kind if part == "trap" else "poison"])
 	if not r.ok:
 		hint.text = r.message
+		if part == "path" and (d().rocks.has(c) or d().rocks.has(float(c))):
+			grid.add_fx(c, "rock")
 		return
 	if r.get("changed", false):
+		grid.add_fx(c, "dig" if r.get("dig", 0) else "fill" if part == "" else "put")
 		if part == "treasure" or (stroke != null and stroke.rooms[c] == "treasure"):
 			treasure_moved = true
 		if r.get("dig", 0):
-			grid.pop_text(c, "-%d魔貨" % r.dig)
+			# 1回のドラッグで掘ったぶんを、まとめて出す
+			var total := int(r.dig)
+			if stroke != null:
+				stroke["dug"] = int(stroke.get("dug", 0)) + total
+				total = stroke.dug
+			grid.pop_text(c, "-%d魔貨" % total)
 		grid.changed = true
 		grid.rooms = d().rooms
 		grid.trap_kinds = Core.trapKindsOf(d())

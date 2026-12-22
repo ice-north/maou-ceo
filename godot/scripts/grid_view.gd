@@ -78,6 +78,9 @@ func _ready() -> void:
 		tex["icon_" + k] = UI.icon(UI.ICON_TRAPS[k])
 	custom_minimum_size = Vector2(cols * CELL, rows * CELL)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(fx_layer)
+	fx_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fx_layer.draw.connect(_draw_fx)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
@@ -191,20 +194,98 @@ func _draw() -> void:
 		_draw_ghost(_cell_rect(hover))
 	if trial_time >= 0:
 		_draw_trial()
-	_draw_pops()
 
 # 掘ったマスの上に出る「-1魔貨」の小さな文字（上へうかんで消える）
 const POP_TIME := 0.9
 var pops: Array = []  # {cell, text, t}
 
 func pop_text(c: int, text: String) -> void:
-	pops.append({"cell": c, "text": text, "t": 0.0})
-	if pops.size() > 24:
-		pops.pop_front()
+	pops = [{"cell": c, "text": text, "t": 0.0}]  # 出すのは1つだけ（となりの字と重ならないように）
 	set_process(true)
-	queue_redraw()
+	fx_layer.queue_redraw()
 
-func _draw_pops() -> void:
+# 掘る手ごたえ（ユーザー指示 2026-12-22）：dig＝つるはしと飛びちる土・土けむり、fill＝土がもどる、put＝置いた光、rock＝かたい岩に当たった火花。
+# 見せるだけ。上に重ねた fx_layer にだけ描くので、方眼紙ぜんぶは描き直さない
+const FX_TIME := {"dig": 0.55, "fill": 0.4, "put": 0.45, "rock": 0.35}
+const FX_MAX := 24
+var fx: Array = []  # {cell, kind, t}
+var fx_layer := Control.new()
+
+func add_fx(c: int, kind: String) -> void:
+	fx = fx.filter(func(e): return e.cell != c)
+	fx.append({"cell": c, "kind": kind, "t": 0.0})
+	if fx.size() > FX_MAX:
+		fx.pop_front()
+	set_process(true)
+	fx_layer.queue_redraw()
+
+# かけらの向き・速さのばらつき（0〜1）。マスと番号で決まる
+static func _fx_rnd(c: int, k: int) -> float:
+	return fposmod(sin(c * 12.9898 + k * 78.233) * 43758.5453, 1.0)
+
+func _draw_fx() -> void:
+	var z := float(CELL)
+	for e in fx:
+		var p: float = e.t / FX_TIME[e.kind]
+		var c := center(e.cell)
+		var r := _cell_rect(e.cell)
+		match e.kind:
+			"dig":
+				# 土のふたが4つに割れて、外へとびながら消える
+				if p < 0.6:
+					var q := p / 0.6
+					for k in 4:
+						var dir := Vector2(-1 if k % 2 == 0 else 1, -1 if k < 2 else 1)
+						var half := z * 0.5 * (1.0 - q * 0.6)
+						var at := c + dir * z * (0.25 + 0.4 * q) + Vector2(0, z * 0.5 * q * q)
+						fx_layer.draw_rect(Rect2(at - Vector2(half, half) / 2, Vector2(half, half)), Color(0.36, 0.25, 0.2, 1.0 - q))
+				_fx_bits(fx_layer, e.cell, c, z, p, 9, [Color("#8a6040"), Color("#6a4630"), Color("#c89a68")], 1.0)
+				_fx_dust(fx_layer, e.cell, c + Vector2(0, z * 0.2), z, p, Color(0.85, 0.72, 0.55))
+			"fill":
+				_fx_dust(fx_layer, e.cell, c, z, p, Color(0.55, 0.42, 0.34))
+				_fx_bits(fx_layer, e.cell, c, z, p, 5, [Color("#6a4630"), Color("#8a6040")], 0.6)
+			"put":
+				fx_layer.draw_rect(r.grow(z * 0.3 * p), Color(1, 0.92, 0.6, 1.0 - p), false, maxf(2, z * 0.1 * (1.0 - p)))
+				for k in 6:
+					var a := TAU * k / 6.0 + 0.5
+					var s := maxf(2, z * 0.13) * (1.0 - p)
+					var at := c + Vector2(cos(a), sin(a)) * z * (0.5 + 0.5 * p)
+					fx_layer.draw_rect(Rect2(at - Vector2(s, s * 0.3), Vector2(s * 2, s * 0.6)), Color(1, 0.95, 0.7))
+					fx_layer.draw_rect(Rect2(at - Vector2(s * 0.3, s), Vector2(s * 0.6, s * 2)), Color(1, 0.95, 0.7))
+			"rock":
+				_fx_bits(fx_layer, e.cell, c, z, p, 7, [Color("#fff0a0"), Color("#ffb040"), Color("#c8d0dc")], 1.3)
+	# つるはしは、いちばん新しい1つだけ（ドラッグで掘っているあいだ、手もとについてくる）
+	for k in range(fx.size() - 1, -1, -1):
+		var e: Dictionary = fx[k]
+		if e.kind in ["dig", "rock"]:
+			var q := clampf(e.t / 0.12, 0, 1)
+			var a := 1.0 - clampf((e.t - 0.22) / 0.13, 0, 1)
+			var turn := lerpf(0.5, -0.45, q * q) if e.kind == "dig" else lerpf(0.5, -0.2, q * q) + 0.35 * clampf((e.t - 0.12) / 0.1, 0, 1)
+			var sz := maxf(26.0, z * 1.15)
+			if a > 0:
+				fx_layer.draw_set_transform(center(e.cell) + Vector2(sz * 0.55, sz * 0.2), -turn, Vector2(-1, 1))
+				fx_layer.draw_texture_rect(tex.part_path, Rect2(-sz * 0.2, -sz * 0.9, sz, sz), false, Color(1, 1, 1, a))
+				fx_layer.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+			break
+	_draw_pops(fx_layer)
+
+# 飛びちるかけら：上へはねて、落ちる
+static func _fx_bits(on: CanvasItem, cell: int, c: Vector2, z: float, p: float, n: int, colors: Array, power: float) -> void:
+	for k in n:
+		var a := -PI * (0.08 + 0.84 * _fx_rnd(cell, k))
+		var v := z * (0.9 + 0.9 * _fx_rnd(cell, k + 20)) * power
+		var at := c + Vector2(cos(a), sin(a)) * v * p + Vector2(0, z * 1.5 * p * p)
+		var s := maxf(2, z * (0.09 + 0.1 * _fx_rnd(cell, k + 40)))
+		var col: Color = colors[k % colors.size()]
+		col.a = clampf(2.0 - p * 2.0, 0, 1)
+		on.draw_rect(Rect2((at - Vector2(s, s) / 2).round(), Vector2(s, s)), col)
+
+static func _fx_dust(on: CanvasItem, cell: int, c: Vector2, z: float, p: float, col: Color) -> void:
+	for k in 5:
+		var a := TAU * (k + _fx_rnd(cell, k + 60)) / 5.0
+		on.draw_circle(c + Vector2(cos(a), sin(a) * 0.6) * z * (0.2 + 0.5 * p), z * (0.14 + 0.16 * p), Color(col.r, col.g, col.b, 0.5 * (1.0 - p)))
+
+func _draw_pops(on: CanvasItem) -> void:
 	if pops.is_empty():
 		return
 	var font := get_theme_default_font()
@@ -214,8 +295,8 @@ func _draw_pops() -> void:
 		var a := clampf(1.4 - k * 1.4, 0, 1)
 		var w := float(CELL) * 3
 		var pos := Vector2((p.cell % GW) * CELL + CELL / 2.0 - w / 2, (p.cell / GW) * CELL - k * CELL * 0.9 + CELL * 0.3)
-		draw_string_outline(font, pos, p.text, HORIZONTAL_ALIGNMENT_CENTER, w, fs, 4, Color(0, 0, 0, 0.8 * a))
-		draw_string(font, pos, p.text, HORIZONTAL_ALIGNMENT_CENTER, w, fs, Color(1.0, 0.82, 0.45, a))
+		on.draw_string_outline(font, pos, p.text, HORIZONTAL_ALIGNMENT_CENTER, w, fs, 4, Color(0, 0, 0, 0.8 * a))
+		on.draw_string(font, pos, p.text, HORIZONTAL_ALIGNMENT_CENTER, w, fs, Color(1.0, 0.82, 0.45, a))
 
 # まわり8マスが歩けるか（隠し扉は壁に見えるので壁あつかい）。roomsOpenAround
 static func open_around(rooms: Array, cols: int, rows: int, i: int) -> Dictionary:
@@ -746,7 +827,12 @@ func _process(delta: float) -> void:
 		for p in pops:
 			p.t += delta
 		pops = pops.filter(func(p): return p.t < POP_TIME)
-		queue_redraw()
+		fx_layer.queue_redraw()
+	if not fx.is_empty():
+		for e in fx:
+			e.t += delta
+		fx = fx.filter(func(e): return e.t < FX_TIME[e.kind])
+		fx_layer.queue_redraw()
 	if trial_time < 0:
 		return
 	if not trial_paused:
