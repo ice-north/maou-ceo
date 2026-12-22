@@ -6,6 +6,8 @@
 - **コード実装・テスト・仕様整理・文章推敲**: Claude / Gemini（AI コーディングエージェント）
 - **画像素材**: 制作者（人間）のディレクションによるドット絵・立ち絵・アイコン素材（一部 AI 画像生成を補助利用した箇所は制作者が選定・加工）
   - 立ち絵の魔女（`witch_normal.png`）・サキュバス（`succubus_normal.png`）・ハーピー（`harpy_normal.png`）は、目線（顔の向き）の手直しに Gemini を使いました。
+- **冒険者5職・魔物9種の動くドット絵（`godot/art/sheet_*.png`）と、社員の技のマスの絵（`room_sticky`・`room_plaza`・`room_wind_*`・`room_stage`・`room_mirage`・`room_warp`）**: Claude が書いた Python のプログラム（`godot/tools/units/`）が、丸や線を組み合わせて描いたもの。画像生成 AI は使っていません。シーフは制作者の絵（`unit_adv_thief.png`）の色と持ち物に合わせました。
+- **社員3人の物語・月末のひとことの文章**: Claude が下書き
 - **音声素材（効果音・BGM）**: Python スクリプトによるプロシージャル波形合成（`godot/audio/*.wav`、AI が合成スクリプトを作成。第三者の著作物は一切使用していません）
 
 ## 2. 人間が判断・決定した箇所

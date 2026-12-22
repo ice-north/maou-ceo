@@ -27,3 +27,4 @@ patrol.png	patrol wait:10 patrol_time:12	6		1
 admin.png	view:admin:list talks	8		0.75
 admin_people.png	tab:people	8		0.75
 books.png	view_close view:books	8		0.75
+path_choice.png	path_choice:slime	8		0.75

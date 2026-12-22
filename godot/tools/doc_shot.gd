@@ -141,6 +141,9 @@ func run_token(tok: String) -> void:
 			game()._arm_build()
 		"build":  # 最初の街の近くに建てる
 			build_near_city()
+		"path_choice":  # 道えらびの小窓（arg は slime・harpy・witch）
+			game()._close_view()
+			game().open_path_choice(arg)
 		"rooms":  # 中を作る画面をひらく
 			game().open_rooms(d0())
 		"part":  # パーツを持つ
