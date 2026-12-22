@@ -17,6 +17,8 @@ const M_REST := 0.35
 const ROAM_RANGE := 6
 const GUARD_RANGE := 3
 const BOSS_BEAT := 0.6
+# できごとから分かる気持ち（あとは DungeonSim の mood:〜）
+const EVENT_MOODS := {"loot": "treasure", "heal": "rest", "rest": "rest", "plaza": "rest", "deadEnd": "deadend"}
 const EVENTS := ["win", "fall", "trap", "loot", "empty", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot", "call", "hunt", "hide", "chase", "dark", "pray", "pick", "sticky", "plaza", "scared", "song", "mirage", "warp"]
 
 static func _round(x: float) -> int:
@@ -194,6 +196,7 @@ static func plan(input: Dictionary) -> Dictionary:
 		# 同じマスでの「歩く」と「戦う」などは1つの滞在にまとめる
 		var visits: Array = []
 		var t: float = i * GAP
+		var moods: Array = []  # 気持ちの吹き出し [{t, id}]
 		for st in w.steps:
 			var cell := int(st[0])
 			var parts: PackedStringArray = String(st[1]).split(":")
@@ -207,6 +210,12 @@ static func plan(input: Dictionary) -> Dictionary:
 				if last != null and last.cell == cell and who != null:
 					last["chains"] = last.get("chains", []) + [who]
 				continue
+			if parts[0] == "mood":
+				if last != null and who != null:
+					moods.append({"t": last.arrive, "id": who})
+				continue
+			if parts[0] == "deadEnd" and last != null:
+				moods.append({"t": last.arrive, "id": "deadend"})
 			if last != null and last.cell == cell and ev == "look":
 				continue
 			# 魔物の作戦（仲間を呼ぶ・弱った人をねらう・追いかける）は、つづく戦いのしるしとして残す
@@ -221,6 +230,8 @@ static func plan(input: Dictionary) -> Dictionary:
 				last.stress = stress
 				last.leave = last.arrive + FIGHT
 				t = last.leave
+				if EVENT_MOODS.has(ev):
+					moods.append({"t": last.leave, "id": EVENT_MOODS[ev]})
 				continue
 			if visits.size():
 				t += MOVE
@@ -228,6 +239,7 @@ static func plan(input: Dictionary) -> Dictionary:
 			var jump: bool = last != null and absi(int(last.cell) % 50 - cell % 50) + absi(int(last.cell) / 50 - cell / 50) > 1  # 落とし穴・転移の魔法陣：歩かずにとぶ
 			visits.append({"cell": cell, "room": room.call(cell), "jump": jump, "arrive": t, "leave": t + stay, "event": ev, "opponent": who, "hpBefore": last.hpAfter if last != null else hp, "hpAfter": hp, "stress": stress})
 			t += stay
+		moods = _stable_sort(moods, func(m): return m.t)
 		var deathVisit: int = visits.size() - 1 if w.outcome == "defeated" else -1
 		if w.outcome != "defeated":
 			# ピンチで逃げる人は、あわてて速く走る（改善指示3：汗をかき、ふらふら。絵は patrol_view）
@@ -242,7 +254,7 @@ static func plan(input: Dictionary) -> Dictionary:
 					bv.flee = true
 				visits.append(bv)
 				t += lk
-		adventurers.append({"id": "a%d" % i, "type": w.type, "job": w.get("job", "normal"), "level": w.level, "fate": "defeated" if w.outcome == "defeated" else "escaped", "reason": w.outcome, "trait": w.get("trait", "usual"), "loot": w.loot, "visits": visits, "deathVisit": deathVisit, "end": t})
+		adventurers.append({"id": "a%d" % i, "moods": moods, "type": w.type, "job": w.get("job", "normal"), "level": w.level, "fate": "defeated" if w.outcome == "defeated" else "escaped", "reason": w.outcome, "trait": w.get("trait", "usual"), "loot": w.loot, "visits": visits, "deathVisit": deathVisit, "end": t})
 	# 魔物との戦い：その部屋の魔物を相手にする。月にやられた魔物の割合ぶん、冒険者が勝った戦いで魔物がたおれる
 	var encounters: Array = []
 	for a in adventurers:
@@ -342,6 +354,17 @@ static func plan(input: Dictionary) -> Dictionary:
 	return {"map": map, "kind": input.kind if Core.truthy(input.get("kind")) else "cave", "monsters": monsters, "posts": posts_out, "boss": boss, "adventurers": adventurers, "duration": duration, "fights": fights,
 		"counts": {"adventurers": adventurers.size(), "defeated": defeated, "escaped": adventurers.size() - defeated, "looters": adventurers.filter(func(a): return Core.truthy(a.loot)).size(), "monsters": repM, "monstersFallen": monsters.filter(func(m): return m.fallAt != null).size(), "satisfied": count.call("satisfied"), "pinch": count.call("pinch"), "stressed": count.call("stressed"), "bored": count.call("bored")},
 		"actual": actual if Core.truthy(actual) else {"visitors": 0, "souls": 0, "escaped": 0, "treasureTaken": 0, "monsterLoss": 0}}
+
+# その気持ちになった人の数 {id: 人数}（time まで。1人は1回と数える）
+static func moodCounts(p: Dictionary, time := INF) -> Dictionary:
+	var out := {}
+	for a in p.adventurers:
+		var seen := {}
+		for m in a.moods:
+			if m.t <= time and not seen.has(m.id):
+				seen[m.id] = true
+				out[m.id] = out.get(m.id, 0) + 1
+	return out
 
 # 魔物が入口から行ける（抜け道も通る）魔物の巣と見張りのマス（マスの順）
 static func monsterPosts(grid: Array, cols: int, rows: int, N: int) -> Array:

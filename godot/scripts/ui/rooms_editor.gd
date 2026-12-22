@@ -36,6 +36,7 @@ var trial_btn: Button
 var undo_btn: Button
 var iso_btn: Button  # ためしに営業のあいだだけ：斜めで見る（巡回観察の斜めの画面で同じ10人を見る）
 var trial_input := {}
+var moods := {}  # ためしに営業で見えた気持ち {id: 人数}
 var iso_view: Control
 var history: Array = []  # {rooms, spent, before}
 var stroke = null  # ドラッグ中：{rooms, material}
@@ -544,6 +545,20 @@ func _issues_text() -> String:
 	for i in issues.size():
 		var info2 := _issue_info(issues[i])
 		text += "[url=%d][color=#%s]%d.[/color] %s[/url]\n[color=#c8b8a0]　%s[/color]\n" % [i, GridView.ISSUE_COLORS.get(issues[i].kind, Color.WHITE).to_html(false), i + 1, UI.esc(info2.title), UI.esc(info2.hint)]
+	return text + "\n" + _mood_text()
+
+# 冒険者の気持ち：ためしに営業の吹き出しが、10人中何人に出たか（うれしい・いや を1行ずつ）
+func _mood_text() -> String:
+	if moods.is_empty() or issues_stale:
+		return ""
+	var text := "[color=#f3dca0][b]冒険者の気持ち[/b][/color]　[color=#c8b8a0]%d人中の人数[/color]\n" % TRIAL_WALKERS
+	for good in [true, false]:
+		var parts: Array = []
+		for id in Core.MOODS:
+			if Core.MOODS[id].good == good and moods.has(id):
+				parts.append("[img=26x26]res://art/mood_%s.png[/img]%s[b]%d[/b]" % [id, Core.MOODS[id].name, moods[id]])
+		if parts.size():
+			text += "　".join(parts) + "\n"
 	return text + "\n"
 
 func _issue_clicked(meta) -> void:
@@ -716,6 +731,7 @@ func _trial() -> void:
 	grid.issues = []
 	grid.focus = -1
 	info.text = base_text
+	moods = PatrolCore.moodCounts(plan)
 	grid.start_trial(plan, PatrolView.patrol_events(plan))
 	legend.visible = false
 	hint.visible = true
@@ -748,7 +764,7 @@ func _trial_done() -> void:
 	issues_stale = false
 	grid.issues = issues
 	grid.issues_stale = false
-	info.text = (_issues_text() if issues.size() else "[color=#f3dca0][b]ためしに営業で見つかった課題[/b][/color]\n[color=#7fd38a]大きな課題はありません！[/color]\n\n") + base_text
+	info.text = (_issues_text() if issues.size() else "[color=#f3dca0][b]ためしに営業で見つかった課題[/b][/color]\n[color=#7fd38a]大きな課題はありません！[/color]\n\n" + _mood_text()) + base_text
 	info.scroll_to_line(0)
 	_sync_lens()
 	_sync_pdca()

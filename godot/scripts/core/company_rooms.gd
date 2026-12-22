@@ -111,6 +111,12 @@ const CHAIN_INFO := {
 # ----- 社員の道（試作：ポヨン・ハーピー・魔女の3人）-----
 # 望みと悩みの会話のあと、Lvが PATHS の level になると、2つの道から1つをえらぶ（やり直しなし）。
 # えらんだ道で、ダンジョンに置ける道具（part）が1つふえる。道具は その社員のLvが上がるほど よくきく（simInput の toolLv）
+# 冒険者の気持ちの吹き出し（mood_bubble.gd）。good＝うれしい、false＝いや
+const MOODS := {
+	"room": {"name": "新しい部屋", "good": true}, "treasure": {"name": "宝", "good": true}, "rest": {"name": "ひと休み", "good": true},
+	"dark": {"name": "暗い", "good": false}, "long": {"name": "長い細道", "good": false}, "deadend": {"name": "行き止まり", "good": false},
+}
+
 const PATHS := {
 	"slime": {"race": "大スライム", "level": 3, "wish": "店のみんなの役に立ちたい", "worry": "お客に、少しもこわがってもらえない", "paths": {
 		"guard": {"name": "守りのボス", "become": "お客を逃がさない、たのもしいボスをめざす", "parts": ["sticky"], "how": "ふんだ冒険者の足がくっつき、近くの魔物とかならず戦う", "play": "魔物とかならず戦わせる道が作れる"},

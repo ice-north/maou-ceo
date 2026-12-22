@@ -387,6 +387,7 @@ func _init() -> void:
 	find_button(ed.iso_view, "とじる").pressed.emit()
 	await process_frame
 	check(ed.iso_view == null and ed.tried and not ed.iso_btn.visible and ed.undo_btn.visible, "斜めの画面をとじると、ためしに営業の結果が出る")
+	check(not ed.moods.is_empty() and ed.info.text.contains("冒険者の気持ち"), "ためしに営業のあと、冒険者の気持ちの人数が出る")
 	ed.closed.emit()
 	await process_frame
 

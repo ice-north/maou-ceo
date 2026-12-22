@@ -13,6 +13,7 @@ const Core = preload("res://scripts/core/company_core.gd")
 const Sim = preload("res://scripts/dungeon_sim.gd")
 const G = preload("res://scripts/core/game_core.gd")
 const Story = preload("res://scripts/story/story.gd")
+const PatrolCore = preload("res://scripts/patrol_core.gd")
 const W := 50
 
 var ok := 0
@@ -1047,6 +1048,37 @@ func tool_run(put: Array, seed := "tool", boss := 5.0) -> Dictionary:
 	return Sim.run({"rooms": g, "cols": 20, "rows": 20, "comfort": Core.roomComfort({"kind": "cave", "size": 3, "rooms": g, "entranceWide": false}), "visitors": 120, "level": 4, "monsterPower": 30.0, "bossPower": boss, "chest": chest,
 		"items": Core.chestItemsFor(chest), "forge": {}, "seed": seed, "dark": false, "mix": null, "toolLv": {"sticky": 4, "plaza": 4, "wind_r": 4, "wind_l": 4, "stage": 4, "mirage": 4, "warp": 4}})
 
+# 気持ちの吹き出し：形を変えると、出る気持ちが変わる
+func mood_plan(put: Array, kind := "cave") -> Dictionary:
+	var g: Array = Core.emptyRooms()
+	for e in put:
+		for y in range(e[1], e[1] + e[3]):
+			for x in range(e[0], e[0] + e[2]):
+				g[y * W + x] = e[4]
+	var chest := {"coins": 40}
+	var res := Sim.run({"rooms": g, "cols": 20, "rows": 20, "comfort": Core.roomComfort({"kind": kind, "size": 3, "rooms": g, "entranceWide": false}), "visitors": 60, "level": 4, "monsterPower": 0.0, "bossPower": 0.0, "chest": chest,
+		"items": Core.chestItemsFor(chest), "forge": {}, "seed": "mood", "dark": false, "mix": null, "toolLv": {}})
+	var walk := Sim.sample(res, 8)
+	check(Sim.valid_walk(walk), "気持ちの入った足取りも、セーブの形の検査を通る")
+	return PatrolCore.plan({"rooms": g, "roomCols": 20, "roomRows": 20, "roomWidth": W, "walk": walk})
+
+func mood_checks() -> void:
+	# 入口から まっすぐ16マスの細い道、その先に宝
+	var long_way := [[1, 10, 1, 1, "entrance"], [2, 10, 16, 1, "path"], [18, 10, 1, 1, "treasure"]]
+	var a := PatrolCore.moodCounts(mood_plan(long_way))
+	check(a.get("long", 0) > 0 and a.get("dark", 0) > 0 and not a.has("room"), "暗くて長い細道だけなら「長い細道」「暗い」が出て「新しい部屋」は出ない（%s）" % str(a))
+	check(a.get("treasure", 0) > 0, "宝を手に入れた人は「宝」（%s）" % str(a))
+	var bright := PatrolCore.moodCounts(mood_plan(long_way, "tower"))
+	check(not bright.has("dark"), "明るいダンジョンなら「暗い」は出ない（%s）" % str(bright))
+	var roomy := PatrolCore.moodCounts(mood_plan(long_way + [[5, 9, 3, 3, "path"], [12, 9, 3, 3, "path"]], "tower"))
+	check(roomy.get("room", 0) > 0 and roomy.get("long", 0) < bright.get("long", 0), "とちゅうに部屋があると「新しい部屋」が出て「長い細道」がへる（%s → %s）" % [str(bright), str(roomy)])
+	var fork := PatrolCore.moodCounts(mood_plan(long_way + [[8, 5, 1, 5, "path"], [12, 11, 1, 5, "path"]], "tower"))
+	check(fork.get("deadend", 0) > 0, "行き止まりがあると「行き止まり」が出る（%s）" % str(fork))
+	var p := mood_plan(long_way)
+	for ad in p.adventurers:
+		for i in ad.moods.size():
+			check(Core.MOODS.has(ad.moods[i].id) and (i == 0 or ad.moods[i].t >= ad.moods[i - 1].t), "気持ちは決まった種類で、時刻の順")
+
 func path_checks() -> void:
 	var plain := tool_run([])
 	check(int(plain.chains.stagger) == 0 and int(plain.chains.relax) == 0 and int(plain.againstWind) == 0, "ワナも休む所もなければ、追いうち・ゆだんは決まらない")
@@ -1071,6 +1103,7 @@ func path_checks() -> void:
 	check(int(tool_run([[8, 5, "wind_r"], [8, 13, "wind_l"]]).againstWind) == 0, "ぐるっと回れる風の道なら、逆らって帰る人はいない")
 	var shut := tool_run([[8, 5, "wind_r"], [8, 13, "wind_r"]])
 	check(int(shut.againstWind) > 0 and int(shut.counts.stressed) > int(plain.counts.stressed), "帰り道のない風の道は、つかれて帰る人がふえる")
+	mood_checks()
 	# 道えらび
 	G.state = G.initialState(5)
 	var s: Dictionary = G.state

@@ -58,6 +58,7 @@ const PS = preload("res://scripts/pixel_sprites.gd")
 const PatrolCore = preload("res://scripts/patrol_core.gd")
 const Sim = preload("res://scripts/dungeon_sim.gd")
 const FM = preload("res://scripts/fight_motion.gd")
+const Mood = preload("res://scripts/mood_bubble.gd")
 const Light = preload("res://scripts/entrance_light.gd")
 const Core = preload("res://scripts/core/company_core.gd")
 const ROAM_RANGE := 6
@@ -688,6 +689,7 @@ func _draw_trial() -> void:
 		if not pos.moving and v.has("chains"):  # 連携が決まった：名前を大きく見せる
 			tag = Core.CHAIN_INFO[v.chains[0]].name + "！"; tag_col = Color("#8fe8ff")
 		var hop := absf(sin(time * 10 + i)) * px if pos.moving else 0.0
+		var mood := Mood.at(a, time)
 		var art: String = PS.ADVENTURER.get(a.get("job", "normal"), "adv_explorer")
 		units.append([y, func():
 			_shadow(x, y, size, Color(0.55, 0.92, 1.0, 0.85))
@@ -700,7 +702,9 @@ func _draw_trial() -> void:
 			if not ap.is_empty():
 				FM.draw_attack(self, Vector2(x, y), size, 1, ap, str(a.get("job", "")))
 				FM.draw_impact(self, Vector2(x, y - size * 0.5), size, ap)
-			if emote != "":
+			if not mood.is_empty():  # 札（ピンチなど）が出ているときは、その上に出す
+				Mood.draw(self, Vector2(x, y - size - (6 if tag == "" else 26)), size * 0.95, mood)
+			elif emote != "":
 				_emote(emote, x + size * 0.35, y - size - 7 - px * 2, maxf(1, roundf(px * 0.8)))])
 	units.sort_custom(func(p1, p2): return p1[0] < p2[0])
 	for u in units:

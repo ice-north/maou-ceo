@@ -70,6 +70,10 @@ const LOAD_CHASE := 0.5
 # ヴィータはとれないが、あわてて落とし物をし、「いきなり襲われた」と口コミは悪い
 const EARLY_CELLS := 6
 const VIEW_DARK := 2
+# 気持ちの吹き出し（見せるだけで、計算は変えない）：細い道から新しい部屋に出た／暗い所が続いた／楽しいことがない道が続いた
+#   MOOD_ROOM_GAP 歩以上 部屋の外を歩いてから部屋に入ると room。MOOD_DARK_RUN 歩 暗い所が続くと dark。DULL_LIMIT をこえると long
+const MOOD_ROOM_GAP := 3
+const MOOD_DARK_RUN := 3
 
 # 冒険者のタイプ（お客さんの好み）
 const TYPES := {
@@ -793,6 +797,9 @@ class Walker:
 		var carried := ""
 		var dull := 0
 		var dull_joy := 0.0
+		var moods: Array = []  # [steps の番号, 気持ち]
+		var since_room := MOOD_ROOM_GAP
+		var dark_run := 0
 		var saw_chest := false
 		visited = {cell: true}
 		var fought := {}
@@ -885,6 +892,15 @@ class Walker:
 				stress = maxf(0, stress - WIND_REST - 0.03 * tool_lv("wind_r"))
 			look()
 			step("walk")
+			if is_easy(cell):
+				if first and since_room >= MOOD_ROOM_GAP:
+					moods.append([steps.size() - 1, "room"])
+				since_room = 0
+			elif map.g[cell] in ["path", "sticky", "wind_r", "wind_l", "wind_u", "wind_d"]:
+				since_room += 1
+			dark_run = dark_run + 1 if lit.size() and not lit[cell] else 0
+			if dark_run == MOOD_DARK_RUN:
+				moods.append([steps.size() - 1, "dark"])
 			# ヴィータ変換器を見てしまうと、こわくなる（1人1回）
 			if not saw_converter and map.has_converter and (part == "converter" or Array(map.nb[cell]).any(func(n): return map.g[n] == "converter")):
 				saw_converter = true
@@ -1126,6 +1142,8 @@ class Walker:
 				dull = 0
 			else:
 				dull += 1
+				if dull == DULL_LIMIT + 1:
+					moods.append([steps.size() - 1, "long"])
 				if dull > DULL_LIMIT:
 					stress += DULL_STRESS
 			dull_joy = joy
@@ -1199,7 +1217,7 @@ class Walker:
 			if float(st.hp) < low:
 				low = float(st.hp)
 				low_at = walked.size()
-		return {"id": "a%d" % id, "type": type, "job": job_id, "level": level, "hpMax": hp_max, "cells": visited.size(), "stepCount": steps.size(), "low": low, "lowAt": low_at, "stressLimit": stress_limit, "goal": goal, "steps": steps, "outcome": outcome, "chains": chained.keys(), "againstWind": against_wind, "loot": carried, "back": back, "earlyFled": early_fled, "at": cell, "trait": trait_id}
+		return {"id": "a%d" % id, "type": type, "job": job_id, "level": level, "hpMax": hp_max, "cells": visited.size(), "stepCount": steps.size(), "moods": moods, "low": low, "lowAt": low_at, "stressLimit": stress_limit, "goal": goal, "steps": steps, "outcome": outcome, "chains": chained.keys(), "againstWind": against_wind, "loot": carried, "back": back, "earlyFled": early_fled, "at": cell, "trait": trait_id}
 
 	# からくり舞台が聞こえたら、そこへ行く道（聞こえても行かない人もいる。舞台ごとに1回きめる）
 	func hear_song() -> Variant:
@@ -1382,7 +1400,7 @@ static func mood(counts: Dictionary) -> Dictionary:
 	return {"score": int(score), "label": label, "cause": cause if loss[cause] > 0 else null}
 
 # ===== 巡回観察・ためしに営業の下ごしらえ（JS の sample・flow・issues・validWalk） =====
-const EVENTS := ["enter", "walk", "sticky", "plaza", "scared", "song", "mirage", "spot:mirage", "warp", "chain:stagger", "chain:relax", "chain:spoils", "chain:relief", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot:pit", "spot:trap", "spot:mimic", "win:guard", "fall:guard", "win:surprise", "fall:surprise", "call", "hunt", "hide", "chase", "fall:pit", "win:lair", "win:boss", "win:ambush", "win:mimic", "fall:lair", "fall:boss", "fall:ambush", "fall:mimic", "fall:trap", "trap", "empty", "deadEnd", "dark", "pray", "pick"]
+const EVENTS := ["enter", "walk", "sticky", "plaza", "scared", "song", "mirage", "spot:mirage", "warp", "chain:stagger", "chain:relax", "chain:spoils", "chain:relief", "mood:room", "mood:dark", "mood:long", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot:pit", "spot:trap", "spot:mimic", "win:guard", "fall:guard", "win:surprise", "fall:surprise", "call", "hunt", "hide", "chase", "fall:pit", "win:lair", "win:boss", "win:ambush", "win:mimic", "fall:lair", "fall:boss", "fall:ambush", "fall:mimic", "fall:trap", "trap", "empty", "deadEnd", "dark", "pray", "pick"]
 static var _loot_re: RegEx
 static func valid_event(e) -> bool:
 	if not (e is String):
@@ -1446,11 +1464,18 @@ static func sample(result: Dictionary, n := 8) -> Array:
 	var out: Array = []
 	for a in picked:
 		var steps: Array = []
-		for st in a.steps:
+		var mk := 0
+		for si in a.steps.size():
+			var st: Dictionary = a.steps[si]
 			var ev: String = st.event
 			if st.has("opponent") and st.opponent:
 				ev = "%s:%s" % [st.event, st.opponent]
 			steps.append([st.cell, ev, int(js_round(st.hp / a.hpMax * 100)), mini(200, int(js_round(st.stress / a.stressLimit * 100)))])
+			# 気持ちは、その歩のすぐあとに mood:〜 のできごととして残す（形は ほかのできごとと同じ）
+			while mk < a.moods.size() and a.moods[mk][0] == si:
+				var last: Array = steps[steps.size() - 1]
+				steps.append([last[0], "mood:" + a.moods[mk][1], last[2], last[3]])
+				mk += 1
 		out.append({"type": a.type, "job": a.job, "trait": a.get("trait", "usual"), "level": a.level, "outcome": a.outcome, "loot": a.loot, "steps": steps, "back": a.back})
 	return out
 

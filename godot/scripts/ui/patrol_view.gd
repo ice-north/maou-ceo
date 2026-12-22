@@ -5,6 +5,7 @@ extends Control
 signal closed
 
 const UI = preload("res://scripts/ui/ui.gd")
+const Mood = preload("res://scripts/mood_bubble.gd")
 const Core = preload("res://scripts/core/company_core.gd")
 const G = preload("res://scripts/core/game_core.gd")
 const Sim = preload("res://scripts/dungeon_sim.gd")
@@ -389,6 +390,8 @@ func _draw_board() -> void:
 			bubble = chain
 		if bubble != "" and v.staying:
 			board.draw_string(font, pos + Vector2(-60, -24 * s - 6), bubble, HORIZONTAL_ALIGNMENT_CENTER, 120, int(maxf(11, 13 * s)), Color("#fff4cf") if chain == "" else Color("#8fe8ff"))
+		elif not gone:
+			Mood.draw(board, pos + Vector2(0, -26 * s), maxf(32, 28 * s), Mood.at(a, time))
 
 # 連携が決まった場所にいるあいだの、ふきだし（「追いうち！」など）
 func _chain_bubble(v: Dictionary) -> String:
@@ -709,6 +712,7 @@ func _draw_iso() -> void:
 			bubble = chain
 		var hp: float = v.hp
 		var moving: bool = not v.staying
+		var mood := Mood.at(a, time)
 		var stress: float = float(v.visit.get("stress", 0)) if v.has("visit") else 0.0
 		items.append([g.x + g.y, false, func():
 			var q := iso_point(g.x, g.y)
@@ -723,6 +727,8 @@ func _draw_iso() -> void:
 			if carrying:
 				board.draw_circle(pos + Vector2(-size * 0.8, -size * 0.6), size * 0.32, Color("#e4b33d"))
 			_hp_bar(pos.x, pos.y - size * 3.3, size * 2.2, hp, maxf(3, size * 0.3))
+			if bubble == "":
+				Mood.draw(board, pos + Vector2(0, -size * 3.7), size * 3.0, mood)
 			if stress > 0.6:
 				board.draw_string_outline(font, pos + Vector2(size * 0.7, -size * 2.6), "！", HORIZONTAL_ALIGNMENT_LEFT, -1, int(maxf(10, size * 0.9)), 3, Color("#140c1c"))
 				board.draw_string(font, pos + Vector2(size * 0.7, -size * 2.6), "！", HORIZONTAL_ALIGNMENT_LEFT, -1, int(maxf(10, size * 0.9)), Color("#ff6a5a"))
