@@ -53,8 +53,10 @@ var posts := {}  # Core.postMonsters
 var issues: Array = []  # Sim.issues（番号の札）
 var issues_stale := false
 var focus := -1
+var tool_lv := 1  # 歌の舞台の届く広さ（ハーピーのLv）
 const PS = preload("res://scripts/pixel_sprites.gd")
 const PatrolCore = preload("res://scripts/patrol_core.gd")
+const Sim = preload("res://scripts/dungeon_sim.gd")
 const FM = preload("res://scripts/fight_motion.gd")
 const Light = preload("res://scripts/entrance_light.gd")
 const Core = preload("res://scripts/core/company_core.gd")
@@ -373,6 +375,23 @@ func _draw_overlays() -> void:
 	# 魔物のチーム：助け合う巣・見張りを点線で
 	for l in links:
 		draw_dashed_line(center(int(l[0])), center(int(l[1])), Color(0.63, 0.86, 0.55, 0.85), maxf(1.5, z / 8), maxf(3, z / 4))
+	# 転移の魔法陣：2つを紫の点線で。1つだけなら動かないので「あと1つ」
+	var pads: Array = []
+	for i in rooms.size():
+		if _inside(i) and rooms[i] == "warp" and reach[i]:
+			pads.append(i)
+	if pads.size() == 2:
+		draw_dashed_line(center(pads[0]), center(pads[1]), Color(0.78, 0.5, 1.0, 0.9), maxf(1.5, z / 10), maxf(4, z / 3))
+	elif pads.size() == 1:
+		_unit_tag(center(pads[0]).x, center(pads[0]).y - z * 0.6, "あと1つ", Color("#d0a0ff"))
+	# えらんでいるパーツの届く所：歌の舞台は聞こえる所、ふれあい広場は魔物がいてほしくない所
+	if hover >= 0 and _inside(hover) and rooms[hover] != "" and tool in ["stage", "plaza"]:
+		var far := 4 if tool == "plaza" else Sim.STAGE_RANGE + int(tool_lv / 2)
+		var near := _zone([hover], far, func(n: int) -> bool: return rooms[n] != "" and rooms[n] != "tunnel")
+		var bad: bool = tool == "plaza" and (lairs + guards).any(func(p): return near[p] >= 0)
+		for i in rooms.size():
+			if near[i] >= 0:
+				draw_rect(_cell_rect(i), Color(1, 0.35, 0.3, 0.28) if bad else Color(0.5, 0.95, 0.75, 0.24))
 	# 人の流れ：よく通る所ほど赤く、帰った所に印
 	if lens == "flow" and flow.has("pass") and int(flow.max) > 0:
 		for i in rooms.size():
@@ -456,6 +475,8 @@ func _trial_pos(a: Dictionary, t: float) -> Dictionary:
 			return {"room": v[k].room, "visit": v[k], "moving": false, "p": _room_pos(v[k].room)}
 		if k + 1 < v.size() and t < v[k + 1].arrive:
 			var f: float = (t - v[k].leave) / (v[k + 1].arrive - v[k].leave)
+			if v[k + 1].get("jump", false):
+				f = 0.0 if f < 0.5 else 1.0
 			return {"moving": true, "p": _room_pos(v[k].room).lerp(_room_pos(v[k + 1].room), f)}
 	return {}
 
@@ -656,10 +677,14 @@ func _draw_trial() -> void:
 			tag = "帰還" if a.get("reason") == "satisfied" else "逃げる"; tag_col = Color("#7fd38a") if a.get("reason") == "satisfied" else Color("#d0b0ff")
 		if not pos.moving and ev in ["trap", "pit", "locked", "secret", "dark"]: emote = "surprise"
 		elif not pos.moving and ev == "win" and Core.truthy(v.get("surprise")): emote = "surprise"
-		elif not pos.moving and ev in ["heal", "rest", "pray"]: emote = "heart"
+		elif not pos.moving and ev in ["sticky", "mirage", "warp", "scared"]: emote = "surprise"
+		elif not pos.moving and ev in ["heal", "rest", "pray", "plaza"]: emote = "heart"
+		elif not pos.moving and ev == "song": emote = "note"
 		elif float(v.get("stress", 0)) >= 0.8: emote = "angry"
 		elif home and a.get("reason") == "satisfied": emote = "note"
 		elif home and a.get("reason") == "bored": emote = "dots"
+		if not pos.moving and v.has("chains"):  # 連携が決まった：名前を大きく見せる
+			tag = Core.CHAIN_INFO[v.chains[0]].name + "！"; tag_col = Color("#8fe8ff")
 		var hop := absf(sin(time * 10 + i)) * px if pos.moving else 0.0
 		var art: String = PS.ADVENTURER.get(a.get("job", "normal"), "adv_explorer")
 		units.append([y, func():

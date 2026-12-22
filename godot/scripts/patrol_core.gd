@@ -17,7 +17,7 @@ const M_REST := 0.35
 const ROAM_RANGE := 6
 const GUARD_RANGE := 3
 const BOSS_BEAT := 0.6
-const EVENTS := ["win", "fall", "trap", "loot", "empty", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot", "call", "hunt", "hide", "chase", "dark", "pray", "pick"]
+const EVENTS := ["win", "fall", "trap", "loot", "empty", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot", "call", "hunt", "hide", "chase", "dark", "pray", "pick", "sticky", "plaza", "scared", "song", "mirage", "warp"]
 
 static func _round(x: float) -> int:
 	return int(floor(x + 0.5))
@@ -202,6 +202,11 @@ static func plan(input: Dictionary) -> Dictionary:
 			var hp: float = st[2] / 100.0
 			var stress: float = st[3] / 100.0
 			var last = visits[visits.size() - 1] if visits.size() else null
+			# 連携が決まったしるし（chain:追いうち など）は、その場所の滞在に残す
+			if parts[0] == "chain":
+				if last != null and last.cell == cell and who != null:
+					last["chains"] = last.get("chains", []) + [who]
+				continue
 			if last != null and last.cell == cell and ev == "look":
 				continue
 			# 魔物の作戦（仲間を呼ぶ・弱った人をねらう・追いかける）は、つづく戦いのしるしとして残す
@@ -220,7 +225,8 @@ static func plan(input: Dictionary) -> Dictionary:
 			if visits.size():
 				t += MOVE
 			var stay := LOOK if ev == "look" else FIGHT
-			visits.append({"cell": cell, "room": room.call(cell), "arrive": t, "leave": t + stay, "event": ev, "opponent": who, "hpBefore": last.hpAfter if last != null else hp, "hpAfter": hp, "stress": stress})
+			var jump: bool = last != null and absi(int(last.cell) % 50 - cell % 50) + absi(int(last.cell) / 50 - cell / 50) > 1  # 落とし穴・転移の魔法陣：歩かずにとぶ
+			visits.append({"cell": cell, "room": room.call(cell), "jump": jump, "arrive": t, "leave": t + stay, "event": ev, "opponent": who, "hpBefore": last.hpAfter if last != null else hp, "hpAfter": hp, "stress": stress})
 			t += stay
 		var deathVisit: int = visits.size() - 1 if w.outcome == "defeated" else -1
 		if w.outcome != "defeated":

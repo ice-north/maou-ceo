@@ -234,6 +234,12 @@ static func candidatePool(s: Dictionary) -> Array:
 			likes = fit[h.call("like%d" % i) % fit.size()] if fit.size() else "boss"
 			cost = js_round(base.cost * 0.8)
 		out.append({"name": names[h.call("name%d" % i) % names.size()], "race": base.race, "level": base.level, "cost": cost, "wage": wage, "power": base.power, "stats": stats, "likes": likes, "license": license, "kind": kind})
+	# その月に雇った人が「もう入社した」と出るよう、雇った枠はふだんの候補のままにする
+	var guests := ["harpy", "witch"]
+	for i in guests.size():
+		var g = storyApplicant(s, guests[i])
+		if g != null and not hireTaken(s, i):
+			out[i] = g
 	return out
 
 static func statOf(p, k) -> float:
@@ -388,7 +394,7 @@ static func makePerson(s: Dictionary, spec: Dictionary) -> Dictionary:
 	var level = spec.get("level")
 	var wage = spec.get("wage")
 	return {"id": id, "name": spec.name, "race": spec.get("race") if truthy(spec.get("race")) else "魔族", "level": level if truthy(level) else 1, "xp": or0(spec.get("xp")), "injury": or0(spec.get("injury")), "absence": or0(spec.get("absence")), "wage": wage if truthy(wage) else 1,
-		"stats": spec.stats if truthy(spec.get("stats")) else rollStats(spec.get("race"), null), "licenses": [spec.license] if truthy(spec.get("license")) else [], "examTurn": 0, "likes": spec.likes if LIKE_IDS.has(spec.get("likes")) else "boss"}
+		"stats": spec.stats if truthy(spec.get("stats")) else rollStats(spec.get("race"), null), "licenses": [spec.license] if truthy(spec.get("license")) else [], "examTurn": 0, "likes": spec.likes if LIKE_IDS.has(spec.get("likes")) else "boss", "path": "", "storyTurn": int(or0(s.get("turn")))}
 
 const ROLES := ["boss", "subBoss", "manager", "keeper"]
 static func assignment(s: Dictionary, id):
@@ -402,6 +408,35 @@ static func assignment(s: Dictionary, id):
 				return {"dungeon": null, "role": k}
 	if truthy(id) and s.get("general") is Array and s.general.has(id):
 		return {"dungeon": null, "role": "general"}
+	return null
+
+# ----- 社員の道（PATHS は company_rooms.gd） -----
+# 道をえらべるか：悩みの会話（<who>Worry）を見て、Lvがとどいていて、まだえらんでいない
+static func pathReady(s: Dictionary, p) -> bool:
+	var who := pathWho(s, p)
+	return who != "" and p.path == "" and int(p.level) >= int(PATHS[who].level) and s.talksSeen.has(who + "Worry")
+
+static func choosePath(s: Dictionary, id, path) -> Dictionary:
+	var p = person(s, id)
+	if locked(s):
+		return {"ok": false, "message": "月末を終えてから えらぼう。"}
+	if not pathReady(s, p):
+		return {"ok": false, "message": "まだ道をえらべません。"}
+	var info = PATHS[pathWho(s, p)].paths.get(path)
+	if info == null:
+		return {"ok": false, "message": "その道はありません。"}
+	p.path = str(path)
+	p.storyTurn = s.turn
+	var part: Dictionary = roomParts[info.parts[0]]
+	return {"ok": true, "part": info.parts[0], "message": "%sは「%s」の道を歩きはじめた。ダンジョンに「%s」を置けるようになった！" % [p.name, info.name, String(part.name).trim_suffix(" →")]}
+
+# 紹介の応募（ハーピー・魔女）：会話 <who>Meet のあと、その種族の社員がいなければ、募集の応募者に かならず来る（魔力の条件なし）
+static func storyApplicant(s: Dictionary, who: String):
+	if not s.talksSeen.has(who + "Meet") or storyPerson(s, who) != null:
+		return null
+	for c in candidates:
+		if c.race == PATHS[who].race:
+			return {"name": c.name, "race": c.race, "level": c.level, "cost": c.cost, "wage": c.wage, "power": 0, "stats": rollStats(c.race, "story|%s|%s" % [js_str(s.get("seed")), who]), "likes": {"harpy": "pr", "witch": "craft"}[who], "license": null, "kind": "story"}
 	return null
 
 # ----- 募集（ユーザー指示：社員は募集してから応募が来る） -----

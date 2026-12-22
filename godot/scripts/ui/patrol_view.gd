@@ -226,6 +226,8 @@ static func patrol_events(p: Dictionary) -> Array:
 				if note == "chase": events.append({"t": v.arrive, "text": "宝を持って帰る%sを、見張りの魔物が追いかけてきた！" % label})
 				if note == "hunt": events.append({"t": v.arrive, "text": "弱った%sを、見張りの魔物がねらってきた！" % label})
 				if note == "call": events.append({"t": v.arrive, "text": "魔物たちが抜け道を通って、ボスを守りに来た！" if opp == "boss" else "魔物が仲間を呼んだ！ 近くの魔物が助けに来た"})
+			for c in v.get("chains", []):
+				events.append({"t": v.arrive, "text": "連携「%s」が決まった！（%s）" % [Core.CHAIN_INFO[c].name, Core.CHAIN_INFO[c].how]})
 			var kills = v.get("kills")
 			var nk: int = kills.size() if kills is Array else 0
 			match ev:
@@ -237,7 +239,13 @@ static func patrol_events(p: Dictionary) -> Array:
 				"key": events.append({"t": v.leave, "text": "%sが鍵を手に入れた" % label})
 				"door": events.append({"t": v.leave, "text": "%sが鍵で扉を開けた" % label})
 				"pit": events.append({"t": v.leave, "text": "%sが落とし穴に落ちて、入口まで もどされた！" % label})
-				"spot": events.append({"t": v.leave, "text": "%sが%sを見ぬいた" % [label, "ミミック" if opp == "mimic" else "落とし穴" if opp == "pit" else "ワナ"]})
+				"spot": events.append({"t": v.leave, "text": "%sが%sを見ぬいた" % [label, "ミミック" if opp == "mimic" else "まぼろし" if opp == "mirage" else "落とし穴" if opp == "pit" else "ワナ"]})
+				"sticky": events.append({"t": v.leave, "text": "%sの足が、ねばねば床にくっついた！" % label})
+				"plaza": events.append({"t": v.leave, "text": "%sが、ふれあい広場で笑っている" % label})
+				"scared": events.append({"t": v.leave, "text": "%sは魔物の気配がこわくて、広場で楽しめなかった" % label})
+				"song": events.append({"t": v.leave, "text": "%sが、歌の舞台で足を止めた" % label})
+				"mirage": events.append({"t": v.leave, "text": "宝箱が、けむりになって消えた！ %sがぽかんとしている" % label})
+				"warp": events.append({"t": v.leave, "text": "魔法陣が光って、%sが遠くへとばされた！" % label})
 				"rest": events.append({"t": v.leave, "text": "%sが休けい所でひと息ついた" % label})
 				"pray": events.append({"t": v.leave, "text": "%sが いのって、体力をとりもどした" % label})
 				"pick": events.append({"t": v.leave, "text": "%sが鍵なしで扉をこじあけた！" % label})
@@ -411,6 +419,8 @@ func _visit_at(a: Dictionary, t: float, to_pos := Callable()) -> Dictionary:
 				return {"pos": at.call(int(v.cell)), "hp": hp, "event": v.event, "flip": false, "staying": true, "dead": a.deathVisit == i and t >= v.leave, "visit": v, "index": i}
 			var prev: Dictionary = vs[i - 1]
 			var q: float = clampf((t - prev.leave) / maxf(0.01, v.arrive - prev.leave), 0, 1)
+			if v.get("jump", false):
+				q = 0.0 if q < 0.5 else 1.0
 			var from: Vector2 = at.call(int(prev.cell))
 			var to: Vector2 = at.call(int(v.cell))
 			return {"pos": from.lerp(to, q), "hp": prev.hpAfter, "event": "", "flip": to.x < from.x, "staying": false, "dead": false, "from": from, "to": to, "visit": prev}

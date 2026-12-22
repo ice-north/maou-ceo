@@ -15,7 +15,8 @@ const PatrolView = preload("res://scripts/ui/patrol_view.gd")
 
 const TRIAL_WALKERS := 10
 const TOOL_GROUPS := [["掘る", ["path", "entrance", ""]], ["置く", ["treasure", "boss", "torch", "stairs"]], ["魔物", ["lair", "guard", "tunnel", "converter"]],
-	["いごこち", ["spring", "bench", "decor", "sign", "paidspring", "photo"]], ["しかけ", ["trap", "pit", "secret", "key", "door"]]]
+	["いごこち", ["spring", "bench", "decor", "sign", "paidspring", "photo"]], ["しかけ", ["trap", "pit", "secret", "key", "door"]],
+	["社員の技", ["sticky", "plaza", "wind_r", "stage", "mirage", "warp"]]]
 const GRID_BOX := Vector2(632, 632)
 
 var dungeon_id := ""
@@ -23,6 +24,7 @@ var board: Control
 var fit_cell := 16
 const ZOOMS := [16, 24, 32, 48]
 var tool := "path"
+var wind := "wind_r"  # 風の道の、いまの向き
 # 置くワナの種類（Core.TRAP_KINDS）
 var trap_kind := "poison"
 var grid: Control
@@ -169,7 +171,7 @@ func _tools() -> void:
 	var bh := 46 if cols == 2 else 50
 	var y := 40
 	for g in groups:
-		var shown: Array = g[1]
+		var shown: Array = g[1].map(func(id): return wind if id == "wind_r" else id)  # 風の道は1つのボタンで、いまの向きを出す
 		UI.label(left, g[0], Vector2(14, y), 13, UI.MUTED)
 		y += 20
 		for i in shown.size():
@@ -225,8 +227,14 @@ func _tools() -> void:
 		UI.button(left, c[1], Rect2(14, y, 208, 34 if cols == 2 else 30), _command.bind(c[0]), 12)
 		y += 38 if cols == 2 else 34
 
+const WIND_TURN := {"wind_r": "wind_d", "wind_d": "wind_l", "wind_l": "wind_u", "wind_u": "wind_r"}
 func _pick(id: String) -> void:
+	if WIND_TURN.has(id):  # えらんだまま もう一度押すと、向きが右→下→左→上とまわる
+		if tool == id:
+			id = WIND_TURN[id]
+		wind = id
 	tool = id
+	grid.tool_lv = int(Core.toolLevels(G.state).get("stage", 1))
 	grid.tool = id
 	for b in left.get_children():
 		if b is Button and b.toggle_mode:
@@ -446,6 +454,7 @@ func _refresh() -> void:
 	text += "・倒す割合：[b]%d%%[/b]（%s）\n" % [kill_pct, m.label]
 	text += "・口コミ：%s[b]%.1f[/b]\n" % [UI.star_bb(), after_star]
 	text += "・来る人：約[b]%d人[/b]／月（Lv%s）\n" % [maxi(1, est_vis), Core.js_str(f.level)]
+	text += _chain_text(f.sim)
 	if f.warning != "":
 		text += "[color=#f3c070]%s[/color]\n" % UI.esc(f.warning)
 	# 3.2 ためしに営業が終わったら、結果を3行で出す
@@ -477,6 +486,21 @@ func _refresh() -> void:
 		text += _lead_text(dn, stats)
 	base_text = text
 	info.text = _issues_text() + base_text
+
+# 連携：いまの置き方で、予想の客のうち何人に決まるか。0人のものは作り方だけ うすく出す
+func _chain_text(sim: Dictionary) -> String:
+	var n := maxi(1, int(sim.visitors))
+	var text := "\n[color=#f3dca0][b]連携[/b][/color]　[color=#c8b8a0]6歩いないに つづけて会わせると決まる[/color]\n"
+	for k in Sim.CHAIN_IDS:
+		var pct := int(Sim.js_round(float(sim.chains[k]) * 100.0 / n))
+		var c: Dictionary = Core.CHAIN_INFO[k]
+		if pct > 0:
+			text += "・[b]%s[/b] [color=#7fd38a][b]%d%%[/b][/color]　%s。%s\n" % [c.name, pct, c.how, c.effect]
+		elif k != "stagger" or Core.partKnown(G.state, "trap"):
+			text += "[color=#8a7d9a]・%s　%s[/color]\n" % [c.name, c.how]
+	if int(sim.againstWind) > 0:
+		text += "[color=#ef7a6a][b]帰り道がない！[/b] %d%%の人が風にさからって帰り、口コミが下がる。ぐるっと回れる道にしよう[/color]\n" % int(Sim.js_round(float(sim.againstWind) * 100.0 / n))
+	return text
 
 # ワナ・落とし穴の作動率（見ぬかれなかったとき、n回に1回うごく）。知っているパーツか、置いてあるときだけ出す
 func _trap_rate_text(dn: Dictionary) -> String:

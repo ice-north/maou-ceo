@@ -15,7 +15,9 @@ const MapView = preload("res://scripts/ui/map_view.gd")
 const Rooms = preload("res://scripts/ui/rooms_editor.gd")
 const Patrol = preload("res://scripts/ui/patrol_view.gd")
 const Story = preload("res://scripts/story/story.gd")
+const PathChoice = preload("res://scripts/ui/path_choice.gd")
 const TalkView = preload("res://scripts/ui/talk_view.gd")
+const Resume = preload("res://scripts/ui/resume.gd")
 const AdminView = preload("res://scripts/ui/admin_view.gd")
 const DeptsView = preload("res://scripts/ui/depts_view.gd")
 const WorkshopView = preload("res://scripts/ui/workshop_view.gd")
@@ -1842,6 +1844,7 @@ func _report(box: VBoxContainer) -> void:
 	ticker.speed_mul = 1.0 if cur_m <= 1 else 2.5
 	ticker.finished = (report_anim_month == cur_m)
 	report_anim_month = cur_m
+	_voice(box)
 	box.add_child(ticker)
 	# 1. 現金 → 2. もうけ → 3. ヴィータ → 4. 口コミ の順で最初に出す
 	var tiles := _row(box)
@@ -1924,6 +1927,25 @@ func _report(box: VBoxContainer) -> void:
 				if done_m == 1 and not m1_reflected:
 					m1_reflected = true
 					_open_m1_reflection(G.state), 0, 48)
+
+# 月末のひとこと：数字の前に、社員の声（顔・名前・ふきだし）。物語の3人がいて、言うことがある月だけ
+func _voice(box: VBoxContainer) -> void:
+	var v = Story.monthVoice(G.state)
+	if v == null:
+		return
+	var row := _row(box)
+	var face := TextureRect.new()
+	face.texture = Resume.photo_tex(str(Core.PATHS[v.who].race))
+	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	face.custom_minimum_size = Vector2(76, 76)
+	face.texture_filter = UI.SMOOTH
+	row.add_child(face)
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", UI.box(Color("#2a2040"), UI.LINE, 1, 8))
+	card.custom_minimum_size = Vector2(680, 76)
+	row.add_child(card)
+	_text(card, "[color=#f3dca0][b]%s[/b][/color]\n%s" % [UI.esc(v.name), UI.esc(v.text)], 16).custom_minimum_size.x = 650
 
 # 4.2・6.2・7.2・8：月末報告で立地・設計・人事の結果と冒険者の声を1行ずつ出す
 func _monthly_cause_lines(s: Dictionary) -> Array:
@@ -2132,8 +2154,22 @@ func _on_talk_closed(t: Dictionary) -> void:
 	if t.id == "prologue":
 		G.state.introSeen = true
 	elif Story.finishTalk(G.state, t):
-		G.addLog("ミルカの案内で、使えるパーツがふえました。")
+		if not t.has("who"):
+			G.addLog("ミルカの案内で、使えるパーツがふえました。")
+	if t.get("choose", false):
+		open_path_choice(t.who)
+		return
 	refresh()
+
+# 道えらび（会話のあと）。えらぶか「あとで決める」と、もとの地図へもどる
+func open_path_choice(who: String) -> void:
+	_close_overlay()
+	var v := PathChoice.new()
+	v.who = who
+	v.closed.connect(func(): _close_overlay(); refresh())
+	v.chosen.connect(func(_m): _close_overlay(); refresh())
+	overlay = v
+	add_child(v)
 
 # ===== 全画面：中を作る・巡回観察 =====
 func open_rooms(d) -> void:

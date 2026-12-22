@@ -110,7 +110,7 @@ const JOB_WEIGHTS := {
 
 const OUTCOMES := ["satisfied", "pinch", "stressed", "bored", "defeated"]
 const LABELS := {"satisfied": "満足して帰った", "pinch": "ピンチで逃げ帰った", "stressed": "ストレスで帰った", "bored": "ものたりなくて帰った", "defeated": "倒れた（魂になった）"}
-const NO_FIGHT := ["boss", "treasure", "trap", "pit", "key", "door", "bench", "decor", "sign", "stairs", "converter", "paidspring", "photo"]
+const NO_FIGHT := ["boss", "treasure", "trap", "pit", "key", "door", "bench", "decor", "sign", "stairs", "converter", "paidspring", "photo", "plaza", "stage", "mirage", "warp"]
 # 倒れた人の運搬（改善指示3）：倒れた冒険者は、魔物が担架でヴィータ変換器まで運ぶ（変換器がなければ入口から外へ）。
 #   CARRY_FREE 歩をこえた1歩ごとに、倒したぶんの上乗せが半分になる見こみ +CARRY_DECAY（上限 CARRY_DECAY_MAX）
 #   冒険者の歩く床を通る1歩ごとに、ほかの冒険者に見つかる見こみ +CARRY_SEEN（上限 CARRY_SEEN_MAX。魔物の抜け道は見つからない）
@@ -135,6 +135,39 @@ const CARD_GUEST_REST := 1.5
 #   DEEP_SOUL_UP の見こみで上乗せが1.5倍（宝を目ざして奥まで来た人は、ヴィータが濃い）
 const DEEP_SOUL_STEPS := 15
 const DEEP_SOUL_UP := 0.3
+# 連携（置く順番の工夫）：冒険者が「何のあとに何に会うか」で、ききめが変わる。1人につき、同じ連携は1回ずつ。
+#   CHAIN_STEPS 歩いないに つづけて起きたときだけ
+#   stagger 追いうち＝ワナ・落とし穴のあとの戦い（魔物が強い）／relax ゆだん＝休んだあとの戦い（魔物が強い）／
+#   spoils 勝ちとった宝＝戦いに勝ったあとの宝（楽しい）／relief 命びろい＝体力が減ってから着いた休む所（楽しい・ほっとする）
+const CHAIN_STEPS := 6
+const CHAIN_IDS := ["stagger", "relax", "spoils", "relief"]
+const CHAIN_STAGGER := 1.25
+const CHAIN_RELAX := 1.2
+const CHAIN_SPOILS_JOY := 2.0
+const CHAIN_RELIEF_HP := 0.65
+const CHAIN_RELIEF_JOY := 1.5
+const CHAIN_RELIEF_REST := 2.0
+# 社員の道でふえる道具（CompanyStaff.PATHS）。input.toolLv＝{道具: その社員のLv}（なければ1）。育てるほど よくきく
+#   sticky ねばねば床：ふんでから STICKY 歩は足がくっつき、持ち場の近くなら かならず魔物に会い、かくれてもらえない
+#   plaza ふれあい広場：楽しくてほっとする。PLAZA_QUIET 歩いないに巣・見張りがあると、こわくて楽しめない
+#   wind_* 風の道：風の向きにだけ進める（逆からは入れない）。帰り道がなくなると、風にさからって帰り、ストレスで帰ったことになる
+#   stage 歌の舞台：聞こえる所まで来た人は、まず舞台へ向かう
+#   mirage まぼろしの宝箱：宝に見えて人をよぶ。着くと消えてがっかり（シーフなどは見ぬく）
+#   warp 転移の魔法陣：2つで1組。はじめてふむと もう1つへとぶ（1人1回）。帰りは歩く
+const STICKY_STEPS := 4
+const STICKY_STRESS := 1.0
+const PLAZA_JOY := 2.0
+const PLAZA_REST := 2.0
+const PLAZA_QUIET := 4
+const PLAZA_SCARE := 3.0
+const STAGE_RANGE := 6
+const STAGE_PULL := 0.85
+const STAGE_JOY := 1.5
+const MIRAGE_STRESS := 2.0
+const WARP_STRESS := 1.5
+const WIND_REST := 0.2
+const WINDS := {"wind_r": 1, "wind_l": -1, "wind_d": W, "wind_u": -W}
+const TOOL_PARTS := ["sticky", "plaza", "wind_r", "wind_l", "wind_u", "wind_d", "stage", "mirage", "warp"]
 # 性格（改善指示4）：逃げる体力の線と、ふるまいが変わる。種と人で決まり、乱数の順は変えない
 #   臆病＝早めに逃げる・ストレスに弱い／欲張り＝宝のためにねばる／勇敢＝ボスに挑み、ぎりぎりまで戦う
 const TRAITS := {"usual": {"name": "ふつう", "pinch": 0.3, "calm": 0, "goal": 0, "brave": false},
@@ -194,6 +227,12 @@ class Grid:
 	var open_cell: PackedByteArray
 	var monster_open: PackedByteArray
 	var nb: Array = []
+	var floor_nb: Array = []  # 風の向きを考えない となり（風の道がなければ nb と同じ）
+	var has_wind := false
+	var stages := {}  # 歌の舞台のマス → そこまでの歩数（マスごと）
+	var mirages: Array = []
+	var warp := {}  # 転移の魔法陣：マス → とぶ先
+	var quiet := {}  # ふれあい広場のマス → 近くに巣・見張りがないか
 	var mnb: Array = []
 	var entrance := -1
 	var boss := -1
@@ -223,6 +262,17 @@ class Grid:
 		for i in CELLS:
 			nb.append(_around(i, open_cell) if open_cell[i] else PackedInt32Array())
 			mnb.append(_around(i, monster_open) if monster_open[i] else PackedInt32Array())
+		floor_nb = nb
+		for w in WINDS:
+			has_wind = has_wind or g.has(w)
+		if has_wind:
+			nb = []
+			for i in CELLS:
+				var ways := PackedInt32Array()
+				for n in floor_nb[i]:
+					if WINDS.get(g[i], 0) != i - n and WINDS.get(g[n], 0) != i - n:
+						ways.append(n)
+				nb.append(ways)
 		entrance = g.find("entrance")
 		has_converter = g.has("converter")
 		var from_entrance := dist_from(entrance)
@@ -253,6 +303,31 @@ class Grid:
 				elif g[i] == "guard":
 					guards.append(i)
 		var fighters: Array = lairs + guards
+		var pads: Array = []
+		for i in reach:
+			match g[i]:
+				"stage": stages[i] = dist_to(i)
+				"mirage": mirages.append(i)
+				"warp": pads.append(i)
+				"plaza":
+					var near := {i: 0}
+					var pq: Array = [i]
+					var pk := 0
+					var calm := true
+					while pk < pq.size():
+						var c: int = pq[pk]
+						pk += 1
+						if fighters.has(c):
+							calm = false
+							break
+						if near[c] < PLAZA_QUIET:
+							for n in mnb[c]:
+								if not near.has(n):
+									near[n] = near[c] + 1
+									pq.append(n)
+					quiet[i] = calm
+		if pads.size() == 2:
+			warp = {pads[0]: pads[1], pads[1]: pads[0]}
 		roam_zone = _zone(lairs, ROAM_RANGE)
 		guard_zone = _zone(guards, GUARD_RANGE)
 		for f in fighters:
@@ -365,6 +440,38 @@ class Grid:
 			k += 1
 		return {"steps": steps, "seen": seen, "outside": outside, "converters": targets.size() if not outside else 0}
 
+	# どのマスからでも、to まで歩く歩数（風の向きも考える。とどかないマスは -1）
+	func dist_to(to: int) -> PackedInt32Array:
+		if not has_wind:
+			return dist_from(to)
+		var back: Array = []
+		for i in CELLS:
+			back.append([])
+		for i in CELLS:
+			for n in nb[i]:
+				back[n].append(i)
+		var dist := PackedInt32Array()
+		dist.resize(CELLS)
+		dist.fill(-1)
+		dist[to] = 0
+		var q: Array = [to]
+		var k := 0
+		while k < q.size():
+			for n in back[q[k]]:
+				if dist[n] < 0:
+					dist[n] = dist[q[k]] + 1
+					q.append(n)
+			k += 1
+		return dist
+
+	# 風にさからって、床をまっすぐ帰る道（帰り道がないとき）
+	func push_back(from: int, to: int) -> Array:
+		var keep := nb
+		nb = floor_nb
+		var r := route(from, to)
+		nb = keep
+		return r
+
 	func dist_from(from: int) -> PackedInt32Array:
 		var dist := PackedInt32Array()
 		dist.resize(CELLS)
@@ -451,6 +558,13 @@ class Walker:
 	var found := {}
 	var has_key := false
 	var brave := false
+	var walked_n := 0  # 歩いた回数（連携は歩数でかぞえる）
+	var chain_at := {}  # きっかけ（hurt・rest・won）→ そのときの walked_n
+	var chained := {}
+	var sticky_left := 0
+	var stage_will := {}
+	var warped := false
+	var against_wind := false
 	var known_chests := {}
 	var known_posts := {}
 	var posts := 0
@@ -498,6 +612,28 @@ class Walker:
 		s.merge(extra)
 		steps.append(s)
 
+	# 道具のききめ：その道の社員のLv（1〜10）
+	func tool_lv(id: String) -> int:
+		var t = input.get("toolLv")
+		return clampi(int(t.get(id, 1)), 1, 10) if t is Dictionary else 1
+
+	# きっかけ from から CHAIN_STEPS 歩いないなら、連携 id が決まる（1人1回）
+	func chain(id: String, from: String) -> bool:
+		if chained.has(id) or not chain_at.has(from) or walked_n - int(chain_at[from]) > CHAIN_STEPS:
+			return false
+		chained[id] = true
+		step("chain:" + id)
+		return true
+
+	# 体力が減ってから、休む所に着いた（回復の前に よぶ）
+	func relief() -> void:
+		if hp < hp_max * CHAIN_RELIEF_HP and not chained.has("relief"):
+			chained["relief"] = true
+			joy += CHAIN_RELIEF_JOY
+			stress = maxf(0, stress - CHAIN_RELIEF_REST)
+			step("chain:relief")
+		chain_at["rest"] = walked_n
+
 	func is_easy(i: int) -> bool:
 		return bool(easy[i]) if easy.size() > i and easy[i] != null else false
 
@@ -535,7 +671,7 @@ class Walker:
 				# ななめは、かどの両がわが壁なら見えない
 				if dx and dy and not map.is_open(py * W + x) and not map.is_open(y * W + px):
 					break
-				if map.g[i] == "treasure":
+				if map.g[i] == "treasure" or map.g[i] == "mirage":
 					known_chests[i] = true
 				elif map.g[i] == "lair" or map.g[i] == "guard":
 					known_posts[i] = true
@@ -576,7 +712,7 @@ class Walker:
 		return 1 - float(job.undead) * float(input.get("undead", 0.0)) - float(job.ghost) * float(input.get("ghost", 0.0)) + FOE_POWER * float(foe.get(job_key, 0.0))
 
 	func post_fight(post: int, power: float, opponent: String) -> bool:
-		if power * (EASY_FIGHT if is_easy(cell) else 1.0) < pressure * HIDE_RATIO:
+		if sticky_left <= 0 and power * (EASY_FIGHT if is_easy(cell) else 1.0) < pressure * HIDE_RATIO:
 			step("hide")
 			return true
 		if map.allies.get(post, 0):
@@ -592,6 +728,11 @@ class Walker:
 		if is_easy(cell):
 			power *= EASY_FIGHT
 		fled_now = false
+		if opponent != "boss" and opponent != "mimic":
+			if chain("stagger", "hurt"):
+				power *= CHAIN_STAGGER
+			elif chain("relax", "rest"):
+				power *= CHAIN_RELAX
 		var depth_mul := 1.0 + minf(0.5, maxf(0.0, float(visited.size() - EARLY_CELLS)) * 0.04)
 		var fatigue_mul := 1.0 + minf(0.3, maxf(0.0, stress) / float(STRESS_BASE) * 0.3)
 		var damage: float = js_round(hit_base * power / maxi(1, pressure) * DAMAGE * depth_mul * fatigue_mul * -log(1 - r() * 0.999) * 10) / 10
@@ -610,6 +751,7 @@ class Walker:
 		joy += maxf(0.5, minf(JOY_WIN_MAX, damage / hit_base * 25)) * like.winJoy
 		shared.wins += 1
 		step("win", {"opponent": opponent, "damage": damage})
+		chain_at["won"] = walked_n
 		return true
 
 	func walk(id: int) -> Dictionary:
@@ -698,16 +840,22 @@ class Walker:
 			if fresh.size():
 				plan = []
 				var pick := r()
-				var to_chest: Variant = seek(known_chests) if shared.chestLeft > 0 and pick < like.lure else null
+				var song: Variant = hear_song()
+				var to_chest: Variant = null if song != null else seek(known_chests) if (shared.chestLeft > 0 or map.mirages.size()) and pick < like.lure else null
 				var to_post: Variant = seek(known_posts) if to_chest == null and pick >= like.lure and pick < like.lure + like.seekLair else null
-				if to_chest != null:
+				if song != null:
+					next = song[0]
+				elif to_chest != null:
 					next = to_chest[0]
 				elif to_post != null:
 					next = to_post[0]
 				else:
 					next = fresh[int(floor(r() * fresh.size()))]
 			else:
-				if plan.is_empty() and shared.chestLeft > 0 and r() < like.lure:
+				if plan.is_empty():
+					var song: Variant = hear_song()
+					plan = song if song != null else []
+				if plan.is_empty() and (shared.chestLeft > 0 or map.mirages.size()) and r() < like.lure:
 					var s: Variant = seek(known_chests)
 					plan = s if s != null else []
 				if plan.is_empty():
@@ -717,19 +865,23 @@ class Walker:
 					outcome = "satisfied" if joy >= goal else "bored"
 					break
 				# 行き止まり（細い通路のつきあたり）はがっかりする
-				if map.g[cell] == "path" and map.nb[cell].size() <= 1 and not dead_ends.has(cell):
+				if map.g[cell] == "path" and map.floor_nb[cell].size() <= 1 and not dead_ends.has(cell):
 					dead_ends[cell] = true
 					stress += DEAD_END_STRESS * like.deadEnd * (SIGN_CALM if saw_sign else 1.0)
 					step("deadEnd")
 				next = plan.pop_front()
 			cell = next
+			walked_n += 1
+			sticky_left = maxi(0, sticky_left - 1)
 			var first := not visited.has(cell)
 			visited[cell] = true
 			var st = stress_map[cell]
 			stress = maxf(0, stress + (float(st) if st != null else 0.0))
 			if first:
-				joy += (JOY_NEW_ROOM if map.g[cell] != "path" or is_easy(cell) else JOY_NEW_PATH) * joy_factor * like.newJoy
+				joy += (JOY_NEW_ROOM if not (map.g[cell] in ["path", "sticky", "wind_r", "wind_l", "wind_u", "wind_d"]) or is_easy(cell) else JOY_NEW_PATH) * joy_factor * like.newJoy
 			var part: String = map.g[cell]
+			if WINDS.has(part):
+				stress = maxf(0, stress - WIND_REST - 0.03 * tool_lv("wind_r"))
 			look()
 			step("walk")
 			# ヴィータ変換器を見てしまうと、こわくなる（1人1回）
@@ -764,7 +916,7 @@ class Walker:
 			var hunted := hp < hp_max * HUNT_HP
 			if dark and part != "treasure":
 				pass
-			elif map.guard_zone[cell] >= 0 and not met_guards.has(map.guard_zone[cell]) and not NO_FIGHT.has(part) and (part == "guard" or r() < GUARD_MEET * (EASY_MEET if is_easy(cell) else 1.0) * (HUNT_MEET if hunted else 1)):
+			elif map.guard_zone[cell] >= 0 and not met_guards.has(map.guard_zone[cell]) and not NO_FIGHT.has(part) and (part == "guard" or sticky_left > 0 or r() < GUARD_MEET * (EASY_MEET if is_easy(cell) else 1.0) * (HUNT_MEET if hunted else 1)):
 				var post := map.guard_zone[cell]
 				var sneak := bool(blind[cell])
 				met_guards[post] = true
@@ -774,7 +926,7 @@ class Walker:
 					outcome = "defeated"
 					break
 			# 巣からうろついてきた魔物と出くわす
-			elif map.roam_zone[cell] >= 0 and not fought.has(map.roam_zone[cell]) and not NO_FIGHT.has(part) and r() < (LAIR_MEET if part == "lair" else ROAM_MEET * (EASY_MEET if is_easy(cell) else 1.0)) * (HUNT_MEET if hunted else 1):
+			elif map.roam_zone[cell] >= 0 and not fought.has(map.roam_zone[cell]) and not NO_FIGHT.has(part) and (sticky_left > 0 or r() < (LAIR_MEET if part == "lair" else ROAM_MEET * (EASY_MEET if is_easy(cell) else 1.0)) * (HUNT_MEET if hunted else 1)):
 				var post := map.roam_zone[cell]
 				var sneak: bool = part != "lair" and bool(blind[cell])
 				fought[post] = true
@@ -809,6 +961,7 @@ class Walker:
 					hp = js_round((hp - damage) * 10) / 10
 					stress += PIT_STRESS + 2 * forge.pit
 					step("pit", {"damage": damage})
+					chain_at["hurt"] = walked_n
 					cell = map.entrance
 					plan = []
 					step("walk")
@@ -833,7 +986,42 @@ class Walker:
 				if not fight(monster_power / 3 * job_ward(), "ambush"):
 					outcome = "defeated"
 					break
+			elif first and part == "sticky":
+				sticky_left = STICKY_STEPS + int(tool_lv("sticky") / 3)
+				stress += STICKY_STRESS
+				step("sticky")
+			elif first and part == "plaza":
+				if map.quiet.get(cell, false):
+					relief()
+					joy += PLAZA_JOY + 0.15 * tool_lv("plaza")
+					stress = maxf(0, stress - PLAZA_REST)
+					dull = 0
+					step("plaza")
+				else:
+					stress += PLAZA_SCARE
+					step("scared")
+			elif first and part == "stage":
+				joy += STAGE_JOY
+				dull = 0
+				step("song")
+			elif first and part == "mirage":
+				if r() < (like.spotMimic + float(job.mimic)) * (1 - 0.07 * tool_lv("mirage")):
+					joy += SPOT_JOY
+					step("spot:mirage")
+				else:
+					stress += MIRAGE_STRESS
+					step("mirage")
+			elif part == "warp" and not warped and map.warp.has(cell):
+				warped = true
+				step("warp")
+				stress += maxf(0.0, WARP_STRESS - 0.15 * tool_lv("warp"))
+				cell = map.warp[cell]
+				visited[cell] = true
+				plan = []
+				look()
+				step("walk")
 			elif first and part == "bench":
+				relief()
 				hp = js_round(minf(hp_max, hp + hp_max * BENCH_HEAL) * 10) / 10
 				stress = maxf(0, stress - BENCH_REST)
 				dull = 0
@@ -850,10 +1038,12 @@ class Walker:
 				step("sign")
 			elif part == "paidspring" and not paid_spring and hp < hp_max * PAID_SPRING_HP:
 				paid_spring = true
+				relief()
 				shared.springFees += PAID_SPRING_FEE
 				hp = js_round(minf(hp_max, hp + hp_max * PAID_SPRING_HEAL) * 10) / 10
 				step("heal")
 			elif first and part == "spring":
+				relief()
 				hp = js_round(minf(hp_max, hp + hp_max * SPRING_HEAL) * 10) / 10
 				stress = maxf(0, stress - SPRING_REST)
 				joy += SPRING_JOY
@@ -876,6 +1066,7 @@ class Walker:
 					weakened = true
 					pressure = maxi(1, int(js_round(pressure * float(tk.weaken))))
 				step("trap", {"damage": damage})
+				chain_at["hurt"] = walked_n
 			elif first and part == "treasure":
 				saw_chest = true
 				# 持ち帰れる宝は1人1つ。もう持っている人は、のぞくだけ
@@ -915,6 +1106,8 @@ class Walker:
 						shared.chestLeft -= 1
 						carried = id_
 						joy += float(item.joy) * like.lootJoy
+						if chain("spoils", "won"):
+							joy += CHAIN_SPOILS_JOY
 						if item.get("heal", 0):
 							hp = js_round(minf(hp_max, hp + hp_max * float(item.heal)) * 10) / 10
 						step("loot", {"opponent": id_})
@@ -949,6 +1142,12 @@ class Walker:
 			back = map.route(cell, map.entrance, barred_c)
 			if back.is_empty():
 				back = map.route(cell, map.entrance, Callable(self, "blocked"))
+			# 風の道のせいで帰り道がない：風にさからって帰り、つかれて「ストレスで帰った」になる
+			if back.is_empty() and map.has_wind:
+				against_wind = true
+				back = map.push_back(cell, map.entrance)
+				if outcome == "satisfied" or outcome == "bored":
+					outcome = "stressed"
 			back = back.slice(1)
 		if carried != "" and outcome != "defeated" and map.guards.size() and not dark:
 			var chased := {}
@@ -998,7 +1197,23 @@ class Walker:
 			if float(st.hp) < low:
 				low = float(st.hp)
 				low_at = walked.size()
-		return {"id": "a%d" % id, "type": type, "job": job_id, "level": level, "hpMax": hp_max, "cells": visited.size(), "stepCount": steps.size(), "low": low, "lowAt": low_at, "stressLimit": stress_limit, "goal": goal, "steps": steps, "outcome": outcome, "loot": carried, "back": back, "earlyFled": early_fled, "at": cell, "trait": trait_id}
+		return {"id": "a%d" % id, "type": type, "job": job_id, "level": level, "hpMax": hp_max, "cells": visited.size(), "stepCount": steps.size(), "low": low, "lowAt": low_at, "stressLimit": stress_limit, "goal": goal, "steps": steps, "outcome": outcome, "chains": chained.keys(), "againstWind": against_wind, "loot": carried, "back": back, "earlyFled": early_fled, "at": cell, "trait": trait_id}
+
+	# 歌の舞台が聞こえたら、そこへ行く道（聞こえても行かない人もいる。舞台ごとに1回きめる）
+	func hear_song() -> Variant:
+		for i in map.stages:
+			if visited.has(i) or shunned(i):
+				continue
+			var far: int = map.stages[i][cell]
+			if far < 0 or far > STAGE_RANGE + int(tool_lv("stage") / 2):
+				continue
+			if not stage_will.has(i):
+				stage_will[i] = r() < STAGE_PULL
+			if stage_will[i]:
+				var p: Variant = map.path_to(cell, func(c): return c == i, -1, barred)
+				if p != null and p.size():
+					return p
+		return null
 
 	func _pick_type() -> String:
 		var x := r()
@@ -1094,6 +1309,27 @@ static func run(input: Dictionary) -> Dictionary:
 		if a.loot != "":
 			taken[a.loot] += 1
 			treasure_taken += 1
+	# 連携が決まった人数・社員の道の道具につかまった人数・帰り道がなかった人数
+	var chains := {}
+	for k in CHAIN_IDS:
+		chains[k] = 0
+	var tools := {"sticky": 0, "plaza": 0, "wind": 0, "stage": 0, "mirage": 0, "warp": 0}
+	var against := 0
+	for a in adventurers:
+		for k in a.chains:
+			chains[k] += 1
+		if a.againstWind:
+			against += 1
+		var used := {}
+		for st in a.steps:
+			match st.event:
+				"sticky", "plaza", "mirage", "warp": used[st.event] = true
+				"song": used["stage"] = true
+				"walk":
+					if WINDS.has(map.g[st.cell]):
+						used["wind"] = true
+		for k in used:
+			tools[k] += 1
 	var stress_sum := 0.0
 	for a in adventurers:
 		stress_sum += a.steps[a.steps.size() - 1].stress / a.stressLimit
@@ -1112,7 +1348,7 @@ static func run(input: Dictionary) -> Dictionary:
 			by_job[j][k] = 0
 	for a in adventurers:
 		by_job[a.job][a.outcome] += 1
-	return {"adventurers": adventurers, "counts": counts, "byType": by_type, "byJob": by_job, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "earlyFled": shared.earlyFled, "carry": carry, "springFees": shared.springFees, "photos": shared.photos, "links": map.links, "lairs": map.lairs, "guards": map.guards}
+	return {"adventurers": adventurers, "chains": chains, "tools": tools, "againstWind": against, "counts": counts, "byType": by_type, "byJob": by_job, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "earlyFled": shared.earlyFled, "carry": carry, "springFees": shared.springFees, "photos": shared.photos, "links": map.links, "lairs": map.lairs, "guards": map.guards}
 
 # 満足度（0〜100）：生きて帰った人の気分の平均から、倒しすぎをひく
 const MOOD := {"satisfied": 100, "pinch": 80, "bored": 40, "stressed": 0}
@@ -1144,7 +1380,7 @@ static func mood(counts: Dictionary) -> Dictionary:
 	return {"score": int(score), "label": label, "cause": cause if loss[cause] > 0 else null}
 
 # ===== 巡回観察・ためしに営業の下ごしらえ（JS の sample・flow・issues・validWalk） =====
-const EVENTS := ["enter", "walk", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot:pit", "spot:trap", "spot:mimic", "win:guard", "fall:guard", "win:surprise", "fall:surprise", "call", "hunt", "hide", "chase", "fall:pit", "win:lair", "win:boss", "win:ambush", "win:mimic", "fall:lair", "fall:boss", "fall:ambush", "fall:mimic", "fall:trap", "trap", "empty", "deadEnd", "dark", "pray", "pick"]
+const EVENTS := ["enter", "walk", "sticky", "plaza", "scared", "song", "mirage", "spot:mirage", "warp", "chain:stagger", "chain:relax", "chain:spoils", "chain:relief", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot:pit", "spot:trap", "spot:mimic", "win:guard", "fall:guard", "win:surprise", "fall:surprise", "call", "hunt", "hide", "chase", "fall:pit", "win:lair", "win:boss", "win:ambush", "win:mimic", "fall:lair", "fall:boss", "fall:ambush", "fall:mimic", "fall:trap", "trap", "empty", "deadEnd", "dark", "pray", "pick"]
 static var _loot_re: RegEx
 static func valid_event(e) -> bool:
 	if not (e is String):

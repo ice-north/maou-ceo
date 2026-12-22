@@ -42,7 +42,12 @@ static var _re := {}
 static func lordName(s: Dictionary) -> String:
 	return LORD_FULL_NAME if int(s.get("lord", {}).get("rank", 0)) >= LORD_FULL_RANK else LORD_NAME
 
+# 物語の3人（ポヨン・ハーピー・魔女）は、入社していれば その社員の名前で出す
 static func speakerName(who: String, s: Dictionary) -> String:
+	if Core.PATHS.has(who) and s.get("people") is Array:
+		var p = Core.storyPerson(s, who)
+		if p != null:
+			return str(p.name)
 	return lordName(s) if who == "lord" else CAST[who].name
 
 # ===== 台本を読む =====
@@ -327,6 +332,18 @@ static func talks() -> Array:
 	out.append(_t("sns", func(s): return seen.call(s, "firstGuests") and s.turn >= Core.TREND_FROM and opened.call(s), {"scene": true}))
 	out.append(_t("copycat", func(s): return s.get("copycats", []).size() > 0, {"scene": true}))
 	out.append(_t("frontier", func(s): return seen.call(s, "firstGuests") and Core.frontierReady(s), {"scene": true, "settlement": true}))
+	# 社員3人の物語（試作）：紹介 → 望み → 悩み → 道えらび → 道具が はじめて役に立った月
+	#   同じ人の場面は月をあける（storyTurn）。道えらびの場面をとじると、2つの道から1つをえらぶ（choose）
+	for m in [["harpy", 4, ""], ["witch", 7, "harpyMeet"]]:
+		out.append(_t(m[0] + "Meet", func(s): return seen.call(s, "candle") and opened.call(s) and s.turn >= m[1] and (m[2] == "" or seen.call(s, m[2]) or Core.storyPerson(s, "harpy") != null) and Core.storyPerson(s, m[0]) == null))
+	for who in Core.PATH_IDS:
+		out.append(_t(who + "Wish", func(s): return seen.call(s, "candle") and s.turn >= 3 and _story_gap(s, who), {"who": who}))
+		out.append(_t(who + "Worry", func(s): return seen.call(s, who + "Wish") and _story_gap(s, who) and Core.assignment(s, Core.storyPerson(s, who).id) != null, {"who": who, "scene": true}))
+		out.append(_t(who + "Path", func(s): return _story_gap(s, who) and Core.pathReady(s, Core.storyPerson(s, who)), {"who": who, "scene": true, "choose": true}))
+		for path in Core.PATHS[who].paths:
+			out.append(_t(who + String(path).capitalize(), func(s):
+				var p = Core.storyPerson(s, who)
+				return p != null and p.path == path and _story_gap(s, who) and toolGuests(s, p) > 0, {"who": who, "scene": true}))
 	var boki := [
 		["bokiMonster", func(s): return s.dungeons.any(func(d): return d.get("garrison", {}).values().any(func(n): return n > 0))],
 		["bokiBuilding", func(s): return opened.call(s) and seen.call(s, "bokiMonster")],
@@ -354,6 +371,55 @@ static func talks() -> Array:
 	_talks = out
 	return out
 
+# その人の前の場面から、月があいているか（入社した月も あける）
+static func _story_gap(s: Dictionary, who: String) -> bool:
+	var p = Core.storyPerson(s, who)
+	return p != null and s.turn > int(p.storyTurn)
+
+# その人の道の道具を、先月 通ったお客の数
+static func toolGuests(s: Dictionary, p) -> int:
+	var parts: Array = Core.pathInfo(p).get("parts", [])
+	if parts.is_empty():
+		return 0
+	var key: String = "tool_" + String(parts[0]).split("_")[0]
+	var n := 0
+	for d in s.dungeons:
+		n += int(Core.or0(d.last.get(key)))
+	return n
+
+# ===== 月末のひとこと：数字の前に、社員1人が今月のことを話す（台本の voice〜。1行＝1つの言い方で、月ごとに順番）=====
+#   3人のうち、けがをした人 → 道の道具が役に立った人 → 店や部ではたらいている人。同じ組の中では月ごとに交代
+static func monthVoice(s: Dictionary):
+	if not s.talksSeen.has("firstGuests") or not s.get("monthReport") is Array or s.monthReport.is_empty():
+		return null
+	load_story()
+	var groups := [[], [], []]
+	for who in Core.PATH_IDS:
+		var p = Core.storyPerson(s, who)
+		if p == null:
+			continue
+		var job = Core.assignment(s, p.id)
+		if Core.truthy(p.injury):
+			groups[0].append([who, p, "Hurt"])
+		elif toolGuests(s, p) > 0:
+			groups[1].append([who, p, String(p.path).capitalize()])
+		elif job != null:
+			var profit := 0.0
+			for i in s.monthReport.size():
+				if job.dungeon == null or (i < s.dungeons.size() and s.dungeons[i].id == job.dungeon.id):
+					profit += float(Core.or0(s.monthReport[i].get("profit")))
+			groups[2].append([who, p, "Good" if profit > 0 else "Bad"])
+	var turn := int(Core.or0(s.get("turn")))
+	for g in groups:
+		if g.size():
+			var e: Array = g[turn % g.size()]
+			var scene = STORY.get("voice" + String(e[0]).capitalize() + e[2])
+			if scene == null or not scene.lines.size():
+				return null
+			var line: Dictionary = scene.lines[int(turn / g.size()) % scene.lines.size()]
+			return {"who": e[0], "face": line.get("face", "normal"), "name": e[1].name, "text": fillTokens(plain(line.text), {"人数": str(toolGuests(s, e[1]))}).replace("\n", "")}
+	return null
+
 static func talkLines(talk: Dictionary, s: Dictionary) -> Array:
 	var lines: Array = storyLines(talk.id).duplicate(true)
 	var vals := talkValues(s)
@@ -379,6 +445,9 @@ static func talkValues(s: Dictionary) -> Dictionary:
 	var mv := monthVita(s)
 	var vals := {"ヴィータ": Core.js_str(mv.total), "ダメージ": Core.js_str(mv.hurt), "上乗せ": Core.js_str(mv.kill), "すぐ帰った": Core.js_str(mv.quick), "在庫": Core.js_str(s.get("vita", 0)),
 		"店": "お店", "★": "3.0", "町": "近くの村", "客": "いろいろな職業の冒険者"}
+	for who in Core.PATH_IDS:
+		var p = Core.storyPerson(s, who) if s.get("people") is Array else null
+		vals[CAST[who].name + "名"] = str(p.name) if p != null else CAST[who].name
 	var ds: Array = s.get("dungeons", [])
 	if ds.size():
 		var d0: Dictionary = ds[0]
@@ -441,6 +510,10 @@ static func finishTalk(s: Dictionary, talk: Dictionary) -> bool:
 	if s.talksSeen.has(talk.id):
 		return false
 	s.talksSeen.append(talk.id)
+	if talk.has("who"):
+		var p = Core.storyPerson(s, talk.who)
+		if p != null:
+			p.storyTurn = s.turn
 	var opened := false
 	if talk.has("unlock"):
 		opened = Core.unlockStep(s, talk.unlock)

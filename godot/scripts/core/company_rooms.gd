@@ -100,13 +100,75 @@ static func partLicense(part: String):
 			return id
 	return null
 
+# 連携（置く順番の工夫）の名前と作り方。ききめは dungeon_sim.gd の CHAIN_*
+const CHAIN_INFO := {
+	"stagger": {"name": "追いうち", "how": "ワナ・落とし穴 → 魔物", "effect": "魔物が強くなる"},
+	"relax": {"name": "ゆだん", "how": "休む所 → 魔物", "effect": "魔物が少し強くなる"},
+	"spoils": {"name": "勝ちとった宝", "how": "魔物 → 宝箱", "effect": "とても楽しい"},
+	"relief": {"name": "命びろい", "how": "けが → 休む所", "effect": "楽しくて、ほっとする"},
+}
+
+# ----- 社員の道（試作：ポヨン・ハーピー・魔女の3人）-----
+# 望みと悩みの会話のあと、Lvが PATHS の level になると、2つの道から1つをえらぶ（やり直しなし）。
+# えらんだ道で、ダンジョンに置ける道具（part）が1つふえる。道具は その社員のLvが上がるほど よくきく（simInput の toolLv）
+const PATHS := {
+	"slime": {"race": "大スライム", "level": 3, "wish": "店のみんなの役に立ちたい", "worry": "お客に、少しもこわがってもらえない", "paths": {
+		"guard": {"name": "守りのボス", "become": "お客を逃がさない、たのもしいボスをめざす", "parts": ["sticky"], "play": "魔物とかならず戦わせる道が作れる"},
+		"host": {"name": "店の看板役", "become": "お客に会いに来てもらえる、店の顔をめざす", "parts": ["plaza"], "play": "魔物のいない所で、お客をほっとさせられる"}}},
+	"harpy": {"race": "ハーピー", "level": 3, "wish": "だれかに歌をきいてもらいたい", "worry": "飛ぶのは速いが、歌うと音がはずれる", "paths": {
+		"wind": {"name": "風の案内人", "become": "はねで風を起こし、お客を正しい道へみちびく", "parts": ["wind_r", "wind_l", "wind_u", "wind_d"], "play": "一方通行の道で、行きと帰りを分けられる"},
+		"song": {"name": "舞台の歌い手", "become": "音がはずれても、自分の歌で人を集める", "parts": ["stage"], "play": "お客を、通ってほしい方へ呼びよせられる"}}},
+	"witch": {"race": "魔女", "level": 4, "wish": "一人前の魔女だとみとめられたい", "worry": "正しい魔法より、いたずらの魔法のほうが得意", "paths": {
+		"trick": {"name": "まぼろしの魔女", "become": "得意ないたずらを、店のしかけにする", "parts": ["mirage"], "play": "にせの宝箱で、お客を奥へさそえる"},
+		"gate": {"name": "転移の魔女", "become": "むずかしい転移の魔法を、しあげる", "parts": ["warp"], "play": "お客を遠くへとばし、帰り道を長くできる"}}},
+}
+const PATH_IDS := ["slime", "harpy", "witch"]
+
+# その人が3人のうちのだれか（同じ種族が2人いたら、先に入社した人だけ）
+static func pathWho(s: Dictionary, p) -> String:
+	if p == null:
+		return ""
+	for who in PATH_IDS:
+		if PATHS[who].race == p.race and storyPerson(s, who) == p:
+			return who
+	return ""
+
+static func storyPerson(s: Dictionary, who: String):
+	for p in s.people:
+		if p.race == PATHS[who].race:
+			return p
+	return null
+
+static func pathInfo(p) -> Dictionary:
+	if p == null or not truthy(p.get("path")):
+		return {}
+	for who in PATH_IDS:
+		if PATHS[who].race == p.race:
+			return PATHS[who].paths.get(p.path, {})
+	return {}
+
+# パーツ part を使えるようにしている社員（いなければ null）
+static func pathPerson(s: Dictionary, part: String):
+	for p in s.get("people", []):
+		if pathInfo(p).get("parts", []).has(part):
+			return p
+	return null
+
+# 道具ごとの、その社員のLv
+static func toolLevels(s: Dictionary) -> Dictionary:
+	var out := {}
+	for p in s.people:
+		for part in pathInfo(p).get("parts", []):
+			out[part] = maxi(int(out.get(part, 1)), int(p.level))
+	return out
+
 static func partKnown(s: Dictionary, part: String) -> bool:
 	if part == "":
 		return true
 	for step in PART_STEPS:
 		if step.parts.has(part):
 			return truthy(s.unlocks.get(step.id))
-	return false
+	return pathPerson(s, part) != null
 
 static func partUnlocked(s: Dictionary, part: String) -> bool:
 	if not partKnown(s, part):
@@ -871,6 +933,8 @@ static func placeRoom(s: Dictionary, id, index, part: String, kind := "poison") 
 		return {"ok": true, "changed": false, "message": ""}
 	if part == "torch" and torchCount(d) >= torchLimit(d):
 		return {"ok": false, "message": "たいまつは最大%d本までです（油代がかさみ、魔物やワナも避けられやすくなります）。" % torchLimit(d)}
+	if part != "" and roomParts[part].has("limit") and g.count(part) >= int(roomParts[part].limit):
+		return {"ok": false, "message": "%sは、1つの店に%dつまでです。" % [roomParts[part].name, int(roomParts[part].limit)]}
 	if d.rocks.has(index) or d.rocks.has(float(index)):
 		return {"ok": false, "message": "かたい岩があって掘れません。よけて掘ろう。"}
 	if d.kind == "ruin" and (g[index] == "" or part == ""):

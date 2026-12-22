@@ -77,10 +77,16 @@ func company() -> void:
 	# 資格は1人1つなので、総務部の資格を全部そろえる係を（資格ごとに）置く
 	s.general = []
 	for lic in Core.generalLicenseTops():
-		var clerk := {"id": "person-%d" % int(s.nextId), "name": "係", "race": "ゴブリン", "level": 1, "xp": 0, "injury": 0, "absence": 0, "wage": 0, "stats": {"str": 5, "wis": 5, "cha": 5, "dex": 5, "agi": 5}, "licenses": [lic], "examTurn": 0, "likes": "boss"}
+		var clerk := {"id": "person-%d" % int(s.nextId), "name": "係", "race": "ゴブリン", "level": 1, "xp": 0, "injury": 0, "absence": 0, "wage": 0, "stats": {"str": 5, "wis": 5, "cha": 5, "dex": 5, "agi": 5}, "licenses": [lic], "examTurn": 0, "likes": "boss", "path": "", "storyTurn": 0}
 		s.nextId = int(s.nextId) + 1
 		s.people.append(clerk)
 		s.general.append(clerk.id)
+	# 社員の道の道具も全部ためせるように、道をえらんだ係を（道ごとに）置く
+	for who in Core.PATH_IDS:
+		for path in Core.PATHS[who].paths:
+			var p := Core.makePerson(s, {"name": "係", "race": Core.PATHS[who].race, "level": 5, "wage": 0})
+			p.path = path
+			s.people.append(p)
 	s.maka = 99999
 	s.material = 99999
 	for k in s.tutorial:

@@ -1198,7 +1198,7 @@ static func dungeonPowers(d: Dictionary, level) -> Dictionary:
 static func simInput(d: Dictionary, visitors, level, seed) -> Dictionary:
 	var area := Core.roomArea(d)
 	var p := dungeonPowers(d, level)
-	return {"rooms": Core.roomsOf(d), "cols": area.cols, "rows": area.rows, "comfort": Core.roomComfort(d), "visitors": visitors, "level": level, "monsterPower": p.monster, "bossPower": p.boss, "chest": d.chest, "items": Core.chestItemsFor(d.chest), "forge": state.forge, "trapRate": {"trap": Core.trapChance(d, "trap"), "pit": Core.trapChance(d, "pit")}, "trapKinds": trapKindInput(d), "seed": seed, "dark": Core.darkDungeon(state, d), "mix": Core.monthTheme(state).get("mix"), "jobBias": jobBias(d),
+	return {"rooms": Core.roomsOf(d), "cols": area.cols, "rows": area.rows, "comfort": Core.roomComfort(d), "visitors": visitors, "level": level, "monsterPower": p.monster, "bossPower": p.boss, "chest": d.chest, "items": Core.chestItemsFor(d.chest), "forge": state.forge, "trapRate": {"trap": Core.trapChance(d, "trap"), "pit": Core.trapChance(d, "pit")}, "trapKinds": trapKindInput(d), "toolLv": Core.toolLevels(state), "seed": seed, "dark": Core.darkDungeon(state, d), "mix": Core.monthTheme(state).get("mix"), "jobBias": jobBias(d),
 		"undead": float(p.effects.undead) * float(p.effects.power) / maxf(0.001, p.monster), "ghost": float(p.effects.ghost) * float(p.effects.power) / maxf(0.001, p.monster),
 		"foe": foeInput(p)}
 
@@ -2271,6 +2271,15 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 			reason.append("ピンチで逃げた%d人が、あわてて装備やお金を落としていった" % int(sim.counts.pinch))
 	if not rooms.ok:
 		reason.append("ダンジョンの中の道がつながっていないので、お休み（%s）" % rooms.problem)
+	if visitors:
+		var chain_txt: Array = []
+		for k in Sim.CHAIN_IDS:
+			if int(sim.chains[k]) > 0:
+				chain_txt.append("%s%d人" % [Core.CHAIN_INFO[k].name, int(sim.chains[k])])
+		if chain_txt.size():
+			reason.append("連携が決まった：" + "・".join(chain_txt))
+		if int(sim.againstWind) > 0:
+			reason.append("風の道のせいで帰り道がなく、%d人が風にさからって つかれて帰った（ぐるっと回れる道にしよう）" % int(sim.againstWind))
 	if visitors and float(sim.counts.stressed) / maxi(1, escaped) > 0.3:
 		reason.append("せまい・くらい道でストレスがたまり、とちゅうで帰る人が多かった")
 	if visitors and float(sim.counts.bored) / maxi(1, escaped) > 0.35:
@@ -2323,6 +2332,11 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		"margin": js_round((income - cost) / income * 100) if income else 0.0, "upkeep": upkeep, "monsterCost": consumed_cost, "treasureCost": treasure_cost, "monsterLoss": garrison - totalGarrison(d),
 		"treasureLoss": loot, "treasureTaken": treasure_taken, "taken": taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "fame": fame, "raidLoss": 1 if raid else 0, "bossReached": sim.bossReached, "bossDown": 1 if boss_down else 0, "satisfaction": satisfied}
 	d.last.merge(outcomeCounts(sim.counts))
+	# 連携が決まった人数と、社員の道の道具を通った人数（月の報告・社員のひとこと）
+	for k in sim.chains:
+		d.last["chain_" + k] = int(sim.chains[k])
+	for k in sim.tools:
+		d.last["tool_" + k] = int(sim.tools[k])
 	d.last.merge({"awareness": d.awareness, "refilled": refilled, "chestRefill": refill.count, "rareValue": refill.rareValue + drop_use.goods, "reason": _cap_text(" / ".join(reason)) if reason.size() else "冒険者と魔物の強さがちょうどいい"})
 	d.lastWalk = Sim.sample(sim)
 	var report := {"name": d.name}

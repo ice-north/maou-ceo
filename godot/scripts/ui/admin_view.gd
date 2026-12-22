@@ -4,8 +4,9 @@ extends "res://scripts/ui/dialog_view.gd"
 
 signal relocate(id: String)
 
+const PathChoice = preload("res://scripts/ui/path_choice.gd")
 const ROLES := {"boss": "ボス", "subBoss": "サブボス", "manager": "管理官", "keeper": "宝箱補充係"}
-const CANDIDATE_TAGS := {"ace": "とがった才能", "licensed": "資格もち", "plain": "お手ごろ"}
+const CANDIDATE_TAGS := {"story": "強み：物語のある社員／育つと、進む道をえらべる", "ace": "とがった才能", "licensed": "資格もち", "plain": "お手ごろ"}
 const Resume = preload("res://scripts/ui/resume.gd")
 const RACE_FACES := Resume.RACE_FACES
 
@@ -214,6 +215,7 @@ func _person_row(box: VBoxContainer, p: Dictionary) -> void:
 	small(info, "好きな仕事：%s%s" % [Core.likeName(p.likes), "　資格：%s" % (lic if lic != "" else "まだない") if Core.licenseReady(s) or lic != "" else ""], 13, UI.MUTED)
 	var skills: Array = Core.DEPT_IDS.filter(G.deptOpen).map(func(k): return "%s「%s」" % [Core.DEPTS[k].name, Core.deptSkill(k, p.race).name])
 	small(info, "部の得意：%s" % ("・".join(skills) if skills.size() else "部ができると、ここに出ます"), 13, UI.MUTED)
+	_path_line(info, p)
 	var cur := _current_dest(p)
 	var pick: String = assign_pick.get(p.id, cur)
 	var r := row(c, 5)
@@ -225,6 +227,31 @@ func _person_row(box: VBoxContainer, p: Dictionary) -> void:
 	var cap := Core.levelCap(s.lord.power)
 	var tb := btn(ar, "魔力が足りない" if p.level >= cap and p.level < 10 else "育成 %d魔貨" % cost, func(): act(G.coreOp("train", [p.id])), 170)
 	tb.disabled = locked() or p.level >= cap or s.maka < cost
+
+# 物語の3人：望み・悩みと、えらんだ道（道えらびの会話を「あとで決める」でとじた人は、ここからえらべる）
+func _path_line(info: VBoxContainer, p: Dictionary) -> void:
+	var s: Dictionary = G.state
+	var who := Core.pathWho(s, p)
+	if who == "" or not s.talksSeen.has(who + "Wish"):
+		return
+	var data: Dictionary = Core.PATHS[who]
+	var path := Core.pathInfo(p)
+	var worry: bool = s.talksSeen.has(who + "Worry")
+	small(info, "望み：%s%s" % [data.wish, "　悩み：%s" % data.worry if worry else ""], 13, UI.MUTED)
+	if path.size():
+		small(info, "道：%s（%sの道具「%s」が使える。Lvが上がるほど よくきく）" % [path.name, p.name, String(Core.roomParts[path.parts[0]].name).trim_suffix(" →")], 13, Color("#8fe8ff"))
+	elif Core.pathReady(s, p) and s.talksSeen.has(who + "Path"):
+		var b := btn(info, "進む道をえらぶ", _open_path.bind(who), 200)
+		b.disabled = locked()
+	elif worry and int(p.level) < int(data.level):
+		small(info, "Lv%dになると、進む道をえらべる" % int(data.level), 13, UI.GOLD)
+
+func _open_path(who: String) -> void:
+	var v := PathChoice.new()
+	v.who = who
+	v.closed.connect(v.queue_free)
+	v.chosen.connect(func(m): v.queue_free(); act({"ok": true, "message": m}))
+	add_child(v)
 
 func _assign(id) -> void:
 	var s: Dictionary = G.state
