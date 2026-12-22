@@ -1,6 +1,6 @@
 extends SceneTree
 # 気持ちの吹き出しの写真（確認用）。吹き出しが いちばん多く出ている時刻と、種類ごとの時刻で止めて撮る。セーブは MemoryStorage。
-#   xvfb-run godot --path godot --script res://tests/mood_shot.gd -- <出力フォルダ>
+#   xvfb-run godot --path godot --script res://tests/mood_shot.gd -- <出力フォルダ> [plan：図面だけ]
 const G = preload("res://scripts/core/game_core.gd")
 const Core = preload("res://scripts/core/company_core.gd")
 const Storage = preload("res://scripts/core/company_storage.gd")
@@ -61,6 +61,53 @@ func _go() -> void:
 	d.chest.coins = 20
 	game.open_rooms(d)
 	var ed = game.overlay
+	# 図面：そのまま・掘れる所・置けない所・巣をえらんだとき・色分け
+	await shot("d_plan")
+	for h in [["path", 13, 4, "dig"], ["treasure", 10, 9, "put"], ["torch", 10, 11, "bad"], ["lair", 11, 9, "lair"], ["trap", 11, 9, "trap"]]:
+		ed._pick(h[0])
+		var c: int = h[2] * Core.GRID_W + h[1]
+		if h[3] == "bad":
+			c = int(d.rocks[0]) if d.rocks.size() else c
+		ed.grid.hover = c
+		ed._hover(c)
+		ed.grid.queue_redraw()
+		await shot("d_" + h[3])
+	ed.grid.hover = -1
+	ed._pick("path")
+	ed._toggle_lens("comfort")
+	await shot("d_comfort")
+	ed._toggle_lens("comfort")
+	for kd in ["tower", "ruin"]:
+		d.kind = kd
+		ed.grid.kind = kd
+		ed._refresh()
+		await shot("d_" + kd)
+	d.kind = "cave"
+	ed.grid.kind = "cave"
+	ed._refresh()
+	# 使えるパーツがそろって、いろいろ置いた形（左の欄は3列）
+	var keep: Array = d.rooms.duplicate()
+	for who in [["ゴブリン", "ズック", "goblin", "show"], ["魔女", "メイア", "witch", "trick"]]:
+		s.people.append(Core.makePerson(s, {"name": who[1], "race": who[0], "level": 4, "wage": 5}))
+		G.coreOp("choosePath", [Core.storyPerson(s, who[2]).id, who[3]])
+	for st in Core.PART_STEPS:
+		s.unlocks[st.id] = 1
+	var nth := 0
+	var spots: Array = range(d.rooms.size()).filter(func(i): return d.rooms[i] == "path" and i % 2 == 0)
+	for part in Core.roomParts:
+		if not part in ["path", "entrance", "boss", "treasure", "lair", "torch"] and nth * 3 < spots.size():
+			d.rooms[spots[nth * 3]] = part
+			nth += 1
+	ed._pick("stage")
+	await shot("d_all")
+	ed._set_tab("いごこち")
+	await shot("d_tab_comfort")
+	ed._set_tab("おてほん")
+	await shot("d_tab_cmds")
+	d.rooms = keep
+	if OS.get_cmdline_user_args().has("plan"):  # 図面だけ
+		quit()
+		return
 	ed._trial()
 	var plan: Dictionary = ed.grid.trial_plan
 	if plan.is_empty():

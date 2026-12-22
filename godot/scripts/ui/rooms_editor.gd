@@ -30,6 +30,8 @@ var trap_kind := "poison"
 var grid: Control
 var left: Panel
 var info: RichTextLabel
+var card_icon: TextureRect
+var card_text: RichTextLabel
 var hint: Label
 var title: Label
 var trial_btn: Button
@@ -129,7 +131,17 @@ func _ready() -> void:
 	undo_btn = UI.button(right, "元にもどす（Ctrl+Z）", Rect2(14, 108, 320, 36), _undo, 15)
 	iso_btn = UI.button(right, "斜めで見る", Rect2(14, 108, 320, 36), _open_iso, 15)
 	iso_btn.visible = false
-	info = UI.rich(right, Rect2(14, 152, 320, 540), 14)
+	# いまえらんでいるパーツ：絵・名前・ねだん・みじかい説明（くわしい説明は ふきだし）
+	var card := UI.panel(right, Rect2(14, 152, 320, 92), UI.box(Color("#2d1f42"), UI.DIM_LINE, 1, 4))
+	card_icon = TextureRect.new()
+	card_icon.position = Vector2(8, 10)
+	card_icon.size = Vector2(44, 44)
+	card_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	card_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	card.add_child(card_icon)
+	card_text = UI.rich(card, Rect2(60, 6, 254, 82), 14)
+	card_text.scroll_active = false
+	info = UI.rich(right, Rect2(14, 252, 320, 442), 14)
 	info.meta_clicked.connect(_issue_clicked)
 	info.meta_underlined = false
 	_tools()
@@ -166,58 +178,86 @@ func _tools() -> void:
 		if not shown.is_empty():
 			groups.append([g[0], shown])
 			rows2 += (shown.size() + 1) / 2
-	# パーツがふえて欄に入りきらないときは、3列の小さいボタンにする
-	var cols := 2 if 40 + groups.size() * 26 + rows2 * 50 + 4 * 38 <= 696 else 3
-	var bw := 100 if cols == 2 else 68
-	var bh := 46 if cols == 2 else 50
+	# パーツがふえて欄に入りきらないときは、「掘る」だけいつも出し、のこりは種類のタブで切りかえる（ボタンは小さくしない）
+	tabbed = 40 + groups.size() * 26 + rows2 * 50 + 4 * 38 > 696
 	var y := 40
-	for g in groups:
-		var shown: Array = g[1].map(func(id): return wind if id == "wind_r" else id)  # 風の道は1つのボタンで、いまの向きを出す
-		UI.label(left, g[0], Vector2(14, y), 13, UI.MUTED)
-		y += 20
-		for i in shown.size():
-			var id: String = shown[i]
-			var part: Dictionary = Core.roomParts.get(id, {})
-			var name: String = "けす" if id == "" else ("掘る" if id == "path" else part.name)
-			if name.length() > 5 or (name.length() == 5 and part.has("short")):
-				name = String(part.get("short", name.right(3)))  # 長い名前は短く（魔物の抜け道→抜け道、記念撮影スポット→写真）
-			var ok: bool = id == "" or Core.partUnlocked(s, id)
-			var cost: int = part.get("cost", 0)
-			# 2列のときは名前だけを1行に、素材の数と「資格」は右上の小さな札に（「たいまつ」が「たいま／つ」と切れて、ボタンが下の行にかぶらないように）
-			var badge := ("資格" if not ok else "素材%d" % cost if cost else "") if cols == 2 else ""
-			var label := name if cols == 2 else name + ("" if ok else "\n資格") + ("\n%d" % cost if ok and cost else "")
-			var b := UI.button(left, label, Rect2(14 + (i % cols) * (bw + 4), y + (i / cols) * (bh + 4), bw, bh), _pick.bind(id), 12 if cols == 2 else 11)
-			if badge != "":
-				var tag := Label.new()  # UI.label は14より小さくしないので、ここだけ自分で作る
-				tag.text = badge
-				tag.add_theme_font_size_override("font_size", 11)
-				tag.add_theme_color_override("font_color", UI.GOLD if ok else UI.MUTED)
-				tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-				tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				b.add_child(tag)
-				tag.position = Vector2(0, 0)
-				tag.size = Vector2(bw - 5, 14)
-			b.clip_text = false
-			if cols == 2:
-				b.autowrap_mode = TextServer.AUTOWRAP_OFF
-			else:  # 3列：絵を上に、名前を下に（文字で大きさが変わらないように）
-				b.add_theme_font_size_override("font_size", 10)
-				b.clip_text = true
-				b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-				b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-			b.toggle_mode = true
-			b.button_pressed = tool == id
-			b.disabled = not ok
-			b.tooltip_text = "けす：岩にもどす（右クリックでも）" if id == "" else part.hint
-			var art = UI.PART_ART.get(id, "room_floor_" + dn.kind if id == "path" else "icons/tool_erase" if id == "" else "")
-			if art != "":
-				b.icon = UI.tex(art)
-				if str(art).begins_with("icons/"):
-					b.texture_filter = UI.SMOOTH
-				b.expand_icon = true
-				b.add_theme_constant_override("icon_max_width", 28 if cols == 2 else 18)
-		y += ((shown.size() + cols - 1) / cols) * (bh + 4) + 6
-	y += 4
+	if tabbed:
+		var names: Array = groups.slice(1).map(func(g): return g[0]) + [TAB_CMDS]
+		if not names.has(tab):
+			tab = names[0]
+		y = _tool_group(groups[0], y)
+		for i in names.size():
+			var tb := UI.tight(UI.button(left, names[i], Rect2(14 + (i % 3) * 70, y + (i / 3) * 36, 68, 32), _set_tab.bind(names[i]), 13))
+			tb.size = Vector2(68, 32)  # 余白をつめたあとの大きさにもどす
+			tb.add_theme_color_override("font_color", UI.GOLD if names[i] == tab else UI.MUTED)
+			if names[i] == tab:
+				tb.add_theme_stylebox_override("normal", tb.get_theme_stylebox("pressed"))
+		y += ((names.size() + 2) / 3) * 36 + 10
+		for g in groups.slice(1):
+			if g[0] == tab:
+				y = _tool_group(g, y)
+		if tab == TAB_CMDS:
+			_cmd_buttons(y)
+	else:
+		for g in groups:
+			y = _tool_group(g, y)
+		_cmd_buttons(y + 4)
+
+const TAB_CMDS := "おてほん"
+var tab := ""  # パーツの欄で開いているタブ（タブに分かれているときだけ）
+var tabbed := false
+
+func _set_tab(name: String) -> void:
+	tab = name
+	_tools()
+
+# 見出しと、2列のボタン。次に置く高さを返す
+func _tool_group(g: Array, y: int) -> int:
+	var s: Dictionary = G.state
+	var bw := 100
+	var bh := 46
+	var shown: Array = g[1].map(func(id): return wind if id == "wind_r" else id)  # 風の道は1つのボタンで、いまの向きを出す
+	UI.label(left, g[0], Vector2(14, y), 13, UI.MUTED)
+	y += 20
+	for i in shown.size():
+		var id: String = shown[i]
+		var part: Dictionary = Core.roomParts.get(id, {})
+		var name: String = "けす" if id == "" else ("掘る" if id == "path" else part.name)
+		if name.length() > 5 or (name.length() == 5 and part.has("short")):
+			name = String(part.get("short", name.right(3)))  # 長い名前は短く（魔物の抜け道→抜け道、記念撮影スポット→写真）
+		var ok: bool = id == "" or Core.partUnlocked(s, id)
+		var cost: int = part.get("cost", 0)
+		# 名前だけを1行に、素材の数と「資格」は右上の小さな札に（「たいまつ」が「たいま／つ」と切れて、ボタンが下の行にかぶらないように）
+		var badge := "資格" if not ok else "素材%d" % cost if cost else ""
+		var b := UI.button(left, name, Rect2(14 + (i % 2) * (bw + 4), y + (i / 2) * (bh + 4), bw, bh), _pick.bind(id), 12)
+		if badge != "":
+			var tag := Label.new()  # UI.label は14より小さくしないので、ここだけ自分で作る
+			tag.text = badge
+			tag.add_theme_font_size_override("font_size", 11)
+			tag.add_theme_color_override("font_color", UI.GOLD if ok else UI.MUTED)
+			tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(tag)
+			tag.position = Vector2(0, 0)
+			tag.size = Vector2(bw - 5, 14)
+		b.clip_text = false
+		b.autowrap_mode = TextServer.AUTOWRAP_OFF
+		b.toggle_mode = true
+		b.button_pressed = tool == id
+		b.disabled = not ok
+		b.tooltip_text = "けす：土にもどす（右クリックでも）" if id == "" else part.hint
+		var art := "icons/tool_erase" if id == "" else UI.plan_art(id)
+		if art != "":
+			b.icon = UI.tex(art)
+			if art.begins_with("icons/"):
+				b.texture_filter = UI.SMOOTH
+			b.expand_icon = true
+			b.add_theme_constant_override("icon_max_width", 28)
+	return y + ((shown.size() + 1) / 2) * (bh + 4) + 6
+
+# おてほん・全部うめる・入口を広げる
+func _cmd_buttons(y: int) -> void:
+	var dn := d()
 	var ruin: bool = dn.kind == "ruin"
 	var cmds := [["simple", "おてほん一本道（%d魔貨）" % [Core.digCount(Core.roomsOf(dn), Core.simpleRooms()) * Core.DIG_COST]], ["loop", "おてほん回り道（%d魔貨）" % [Core.digCount(Core.roomsOf(dn), Core.defaultRooms()) * Core.DIG_COST]], ["reset", "全部うめる"], ["wide", "入口を広げる（素材%d）" % Core.ENTRANCE_COST]]
 	for c in cmds:
@@ -225,8 +265,8 @@ func _tools() -> void:
 			continue
 		if c[0] == "wide" and Core.truthy(dn.entranceWide):
 			continue
-		UI.button(left, c[1], Rect2(14, y, 208, 34 if cols == 2 else 30), _command.bind(c[0]), 12)
-		y += 38 if cols == 2 else 34
+		UI.button(left, c[1], Rect2(14, y, 208, 34), _command.bind(c[0]), 12)
+		y += 38
 
 const WIND_TURN := {"wind_r": "wind_d", "wind_d": "wind_l", "wind_l": "wind_u", "wind_u": "wind_r"}
 func _pick(id: String) -> void:
@@ -235,6 +275,9 @@ func _pick(id: String) -> void:
 			id = WIND_TURN[id]
 		wind = id
 	tool = id
+	for g in TOOL_GROUPS.slice(1):  # 課題からパーツを持ったときも、そのタブを開く
+		if g[1].has("wind_r" if WIND_TURN.has(id) else id):
+			tab = g[0]
 	grid.tool_lv = int(Core.toolLevels(G.state).get("stage", 1))
 	grid.tool = id
 	for b in left.get_children():
@@ -242,9 +285,39 @@ func _pick(id: String) -> void:
 			b.button_pressed = false
 	_tools()
 	var part: Dictionary = Core.roomParts.get(id, {})
-	hint.text = "けす：岩にもどす（右クリックでも）" if id == "" else "%s：%s" % ["掘る" if id == "path" else part.name, part.hint]
+	hint.text = MAP_KEY if d().kind != "ruin" else RUIN_KEY
+	_show_card()
+	if trap_text_on != _trap_text_wanted() and grid.trial_time < 0:
+		_refresh()
 	if id == "trap":
 		hint.text = "ワナ（%s）：%s。種類は右の欄でえらぶ" % [Core.TRAP_KINDS[trap_kind].name, Core.TRAP_KINDS[trap_kind].hint]
+
+const RUIN_KEY := "明るい所＝床（パーツを置ける）　こげ茶・灰色の×＝壁（廃墟はこわせない）"
+const MAP_KEY := "明るい所＝掘った床　こげ茶＝土（掘れる）　灰色の×＝かたい岩（掘れない）"
+const CARD_SHORT := {"path": "ドラッグで掘れる。1マス幅は細い道、2マス幅より広いと部屋になる", "": "掘った所を土にもどす。どのパーツのときも、右クリックでけせる",
+	"lair": "魔物のすみか。まわり6歩をうろついて戦う（赤い所）", "guard": "魔物がまわり3マスを見回る（青い所）。宝を持って帰る人を追う", "treasure": "いくつでも置ける。冒険者は宝箱を目ざして歩く",
+	"entrance": "冒険者が入ってくる所。いちばん外側のマスに1つだけ", "boss": "ボスが待つ所。1つだけ。入口から遠い奥がおすすめ",
+	"torch": "まわり3マスを明るくして、ストレスをへらす", "spring": "通った人の体力が半分もどる。ボスの部屋の手前がおすすめ", "secret": "見つけるまで壁に見える道。奥に宝をかくそう",
+	"pit": "ふむと落ちて、入口まで もどされる。ストレスがたまる", "key": "鍵の扉をあける鍵。扉より入口側に置こう", "door": "鍵を持つ人だけ通れる。冒険者は鍵をさがして歩く",
+	"bench": "ひと休みしてストレスがへる。長い道のとちゅうに", "decor": "見るとわくわくし、まわり2マスは落ちつく", "sign": "宝箱の場所が分かり、行き止まりでも おこりにくい",
+	"tunnel": "魔物だけの道。巣や見張りとボスの部屋をつなごう", "paidspring": "弱った人が2魔貨はらって、大きく回復する泉", "photo": "帰る人が記念写真をとる。入口の近くに置こう",
+	"converter": "倒れた人からヴィータを取り出す。倒れやすい所の近くに", "stairs": "下の階への階段。いまはまだ床と同じ",
+	"sticky": "足がくっつき、近くの魔物とかならず戦う。巣の手前に", "plaza": "楽しくてほっとする広場（2つまで）。巣から4歩はなそう",
+	"stage": "音楽がきこえた人が集まってくる。見せたい所に置こう", "mirage": "にせの宝箱。追いかけた人が、がっかりする", "warp": "2つ置くと、片方からもう片方へとばされる"}
+func _show_card() -> void:
+	var part: Dictionary = Core.roomParts.get(tool, {})
+	var full: String = part.get("hint", "")
+	var short: String = CARD_SHORT.get(tool, "")
+	if short == "":  # 書いていないパーツは、説明のはじめの1文
+		short = full.get_slice("。", 0)
+	if WIND_TURN.has(tool):
+		short = "この向きにだけ進める道。もう一度ボタンを押すと、向きがかわる"
+	if tool == "trap":
+		short = "%s：%s" % [Core.TRAP_KINDS[trap_kind].name, Core.TRAP_KINDS[trap_kind].hint]
+	var price := "1マス%d魔貨" % Core.DIG_COST if tool == "path" else "素材%d" % part.cost if int(part.get("cost", 0)) else "ただ"
+	card_icon.texture = UI.icon("tool_erase") if tool == "" else UI.tex(UI.plan_art(tool))
+	card_text.text = "[color=#f3dca0][b]%s[/b][/color]　[color=#c8b8a0]%s[/color]\n%s" % ["けす" if tool == "" else "掘る" if tool == "path" else part.name, price, UI.esc(short)]
+	card_text.tooltip_text = full
 
 # ===== 方眼紙の操作 =====
 func _stroke_start() -> void:
@@ -386,13 +459,29 @@ func _after_change() -> void:
 	changed.emit()
 
 func _hover(c: int) -> void:
-	if c < 0 or not forecast.has("comfort"):
+	grid.bad = false
+	if grid.trial_time >= 0:
 		return
-	var v: String = d().rooms[c]
+	if c < 0 or not forecast.has("comfort"):
+		hint.text = MAP_KEY if d().kind != "ruin" else RUIN_KEY
+		return
+	var dn := d()
+	var v: String = dn.rooms[c]
+	var problem := Core.placeProblem(G.state, dungeon_id, c, tool, trap_kind if tool == "trap" else "poison")
+	grid.bad = problem != ""
+	var what := "かたい岩" if dn.rocks.has(c) or dn.rocks.has(float(c)) else ("土" if dn.kind != "ruin" else "壁") if v == "" else String(Core.roomParts[v].name)
 	var st = forecast.comfort.stress[c]
-	hint.text = "（%d, %d）%s%s" % [c % Core.GRID_W, c / Core.GRID_W, Core.roomParts[v].name if v != "" else "岩", "　1歩のストレス %.2f" % st if st != null else ""]
+	if v != "" and st != null and v != "entrance":
+		what += "（%s・%s）" % ["明るい" if forecast.comfort.lit[c] else "暗い", "落ちつく" if st < 0.2 else "ふつう" if st < 0.5 else "ストレス大"]
+	var act := "けす" if tool == "" else "掘る（%d魔貨）" % Core.DIG_COST if tool == "path" and v == "" else "%sを置く" % Core.roomParts[tool].name if tool != "path" else "床にもどす"
+	hint.text = what + ("" if v == tool and tool != "trap" else "　→　押すと、" + act if problem == "" else "　→　" + problem)
 
 # ===== 予想 =====
+var trap_text_on := false
+# ワナの割合と種類は、ワナを持っているか、置いてあるときだけ出す
+func _trap_text_wanted() -> bool:
+	return tool in ["trap", "pit"] or show_points or d().rooms.any(func(v): return v in ["trap", "pit"])
+
 func _refresh() -> void:
 	var dn := d()
 	grid.stop_trial()
@@ -455,7 +544,7 @@ func _refresh() -> void:
 	text += "・倒す割合：[b]%d%%[/b]（%s）\n" % [kill_pct, m.label]
 	text += "・口コミ：%s[b]%.1f[/b]\n" % [UI.star_bb(), after_star]
 	text += "・来る人：約[b]%d人[/b]／月（Lv%s）\n" % [maxi(1, est_vis), Core.js_str(f.level)]
-	text += _chain_text(f.sim)
+	text += _chain_text(f.sim, false)
 	if f.warning != "":
 		text += "[color=#f3c070]%s[/color]\n" % UI.esc(f.warning)
 	# 3.2 ためしに営業が終わったら、結果を3行で出す
@@ -471,8 +560,11 @@ func _refresh() -> void:
 		text += "\n[color=#7fd38a][b]直した結果[/b][/color]\n口コミ %s%.1f → [b]%.1f[/b] ／ 倒す割合 %d%% → [b]%d%%[/b]\n" % [UI.star_bb(), float(before.star), after_star, int(before.kill_pct), kill_pct]
 	# 4. 詳しく見る（開いたときだけ、形の評価・住みごこち・客の好みを出す）
 	text += "\n[url=points][color=#b9aacd][b]%s[/b][/color][/url]\n" % ("▲ 詳しい情報・住みごこちをとじる" if show_points else "▼ 詳しく見る（形の評価・住みごこち・客の好み）")
-	text += _trap_rate_text(dn)
+	trap_text_on = _trap_text_wanted()
+	if trap_text_on:
+		text += _trap_rate_text(dn)
 	if show_points:
+		text += _chain_text(f.sim, true)
 		text += "\n[color=#f3dca0][b]形の評価[/b][/color]　%s（%s点・来る人×%.2f）　むずかしさ [b]%s[/b]（%s点）\n" % [UI.stars_bb(int(rating.stars), 18), Core.js_str(rating.score), float(rating.visitorFactor), danger.label, Core.js_str(danger.score)]
 		for part in rating.parts:
 			text += _meter(part.label, part.points, part.max)
@@ -488,18 +580,27 @@ func _refresh() -> void:
 	base_text = text
 	info.text = _issues_text() + base_text
 
-# 連携：いまの置き方で、予想の客のうち何人に決まるか。0人のものは作り方だけ うすく出す
-func _chain_text(sim: Dictionary) -> String:
+# 連携：いまの置き方で、予想の客のうち何人に決まるか。決まっていないものの作り方は「詳しく見る」の中（todo）だけ
+func _chain_text(sim: Dictionary, todo: bool) -> String:
 	var n := maxi(1, int(sim.visitors))
 	var text := "\n[color=#f3dca0][b]連携[/b][/color]　[color=#c8b8a0]6歩いないに つづけて会わせると決まる[/color]\n"
+	if todo:
+		text = "\n[color=#f3dca0][b]まだ決まっていない連携[/b][/color]\n"
+	var some := false
 	for k in Sim.CHAIN_IDS:
 		var pct := int(Sim.js_round(float(sim.chains[k]) * 100.0 / n))
 		var c: Dictionary = Core.CHAIN_INFO[k]
 		if pct > 0:
+			if todo:
+				continue
+			some = true
 			text += "・[b]%s[/b] [color=#7fd38a][b]%d%%[/b][/color]　%s。%s\n" % [c.name, pct, c.how, c.effect]
-		elif k != "stagger" or Core.partKnown(G.state, "trap"):
+		elif todo and (k != "stagger" or Core.partKnown(G.state, "trap")):
+			some = true
 			text += "[color=#8a7d9a]・%s　%s[/color]\n" % [c.name, c.how]
-	if int(sim.againstWind) > 0:
+	if not some:
+		text = ""
+	if not todo and int(sim.againstWind) > 0:
 		text += "[color=#ef7a6a][b]帰り道がない！[/b] %d%%の人が風にさからって帰り、口コミが下がる。ぐるっと回れる道にしよう[/color]\n" % int(Sim.js_round(float(sim.againstWind) * 100.0 / n))
 	return text
 

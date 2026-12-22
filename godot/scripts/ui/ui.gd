@@ -20,6 +20,13 @@ const OUT_COLORS := {"satisfied": Color("#6fc27a"), "pinch": Color("#e0b040"), "
 const PART_ART := {"entrance": "room_entrance", "treasure": "room_chest", "boss": "room_boss", "lair": "room_lair", "torch": "room_torch", "guard": "room_guard", "trap": "room_trap", "spring": "room_spring",
 	"bench": "room_bench", "decor": "room_decor", "sign": "room_sign", "pit": "room_pit", "secret": "room_secret", "key": "room_key", "door": "room_door", "tunnel": "room_tunnel", "stairs": "room_stairs", "converter": "room_converter", "paidspring": "room_paidspring", "photo": "room_photo",
 	"sticky": "room_sticky", "plaza": "room_plaza", "wind_r": "room_wind_r", "wind_l": "room_wind_l", "wind_u": "room_wind_u", "wind_d": "room_wind_d", "stage": "room_stage", "mirage": "room_mirage", "warp": "room_warp"}
+# 中を作る画面（図面）のしるし：小さくても分かる明るい絵。ここにないパーツは PART_ART のまま
+const PLAN_IDS := ["entrance", "treasure", "boss", "lair", "guard", "trap", "pit", "secret", "door", "torch", "bench", "sign", "decor", "stairs"]
+static func plan_art(id: String) -> String:
+	if id == "path":
+		return "plan_dig"
+	return "plan_" + id if PLAN_IDS.has(id) else str(PART_ART.get(id, ""))
+
 # 巡回観察の冒険者の絵（職業ごと。unit_ をとった名前が PixelSprites の絵）
 const ADV_ART := {"normal": "unit_adv_explorer", "warrior": "unit_adv_warrior", "mage": "unit_adv_mage", "priest": "unit_adv_priest", "thief": "unit_adv_thief"}
 const BUBBLES := {"win": "えいっ", "fall": "うわぁ…", "loot": "宝だ！", "trap": "いたっ", "pit": "わあっ", "deadEnd": "行き止まり…", "hide": "？", "empty": "からっぽ…", "heal": "ふぅ", "dark": "暗くて何も見えないや……", "mimic": "ミミック！", "surprise": "うしろから！",

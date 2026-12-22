@@ -916,20 +916,49 @@ static func torchCount(d: Dictionary) -> int:
 
 # 1マスにパーツを置く（""で岩にもどす）。ボスと入口は1つだけなので、置き直すと前の場所は床になる
 # kind：ワナを置くときの種類（TRAP_KINDS。同じマスのワナに置くと、種類だけ かわる・素材はいらない）
-static func placeRoom(s: Dictionary, id, index, part: String, kind := "poison") -> Dictionary:
+# そこに置けないわけ（置けるなら空の文）。形は変えない。中を作る画面は、押す前にこれで見せる
+static func placeProblem(s: Dictionary, id, index, part: String, kind := "poison") -> String:
 	var d = find_dungeon(s, id)
 	if locked(s) or d == null:
-		return {"ok": false, "message": "今はダンジョンの中を変えられません。"}
+		return "今はダンジョンの中を変えられません。"
 	var a := roomArea(d)
 	if not is_int(index) or index < 0 or index >= GRID_CELLS or int(index) % GRID_W >= a.cols or int(index) / GRID_W >= a.rows:
-		return {"ok": false, "message": "そこはまだ掘れません。ダンジョンを大きくすると使えます。"}
+		return "そこはまだ掘れません。ダンジョンを大きくすると使えます。"
 	index = int(index)
 	if part != "" and not roomParts.has(part):
-		return {"ok": false, "message": "そのパーツはありません。"}
+		return "そのパーツはありません。"
 	if not partUnlocked(s, part):
-		return {"ok": false, "message": "%sは、まだ使えません。" % roomParts[part].name}
+		return "%sは、まだ使えません。" % roomParts[part].name
 	if not TRAP_KINDS.has(kind):
-		return {"ok": false, "message": "そのワナの種類はありません。"}
+		return "そのワナの種類はありません。"
+	var g: Array = roomsOf(d)
+	if g[index] == part:
+		return ""
+	if part == "torch" and torchCount(d) >= torchLimit(d):
+		return "たいまつは最大%d本までです（油代がかさみ、魔物やワナも避けられやすくなります）。" % torchLimit(d)
+	if part != "" and roomParts[part].has("limit") and g.count(part) >= int(roomParts[part].limit):
+		return "%sは、1つの店に%dつまでです。" % [roomParts[part].name, int(roomParts[part].limit)]
+	if d.rocks.has(index) or d.rocks.has(float(index)):
+		return "かたい岩があって掘れません。よけて掘ろう。"
+	if d.kind == "ruin" and (g[index] == "" or part == ""):
+		return "廃墟の壁はこわせず、新しく掘ることもできません。床の上の内装だけ変えられます。"
+	if g[index] == "entrance":
+		return "入口は消せません。別のふちに入口を置くと、そこへ動きます。"
+	if part == "entrance" and not onEdge(index, a.cols, a.rows):
+		return "入口は、使える広さのいちばん外側のマスに置こう。"
+	var cost: int = roomParts[part].cost if part != "" else 0
+	if s.material < cost:
+		return "%sには素材%dが必要です。" % [roomParts[part].name, cost]
+	if g[index] == "" and part != "" and s.maka < DIG_COST:
+		return "掘るには、1マス%d魔貨いります。お金が足りません。" % DIG_COST
+	return ""
+
+static func placeRoom(s: Dictionary, id, index, part: String, kind := "poison") -> Dictionary:
+	var problem := placeProblem(s, id, index, part, kind)
+	if problem != "":
+		return {"ok": false, "message": problem}
+	var d: Dictionary = find_dungeon(s, id)
+	index = int(index)
 	var g: Array = roomsOf(d).duplicate()
 	if g[index] == part and part == "trap" and trapKindAt(d, index) != kind:
 		_set_trap_kind(d, index, kind)
@@ -937,24 +966,8 @@ static func placeRoom(s: Dictionary, id, index, part: String, kind := "poison") 
 		return {"ok": true, "changed": true, "dig": 0, "message": "%sのワナを%sにした。" % [d.name, TRAP_KINDS[kind].name]}
 	if g[index] == part:
 		return {"ok": true, "changed": false, "message": ""}
-	if part == "torch" and torchCount(d) >= torchLimit(d):
-		return {"ok": false, "message": "たいまつは最大%d本までです（油代がかさみ、魔物やワナも避けられやすくなります）。" % torchLimit(d)}
-	if part != "" and roomParts[part].has("limit") and g.count(part) >= int(roomParts[part].limit):
-		return {"ok": false, "message": "%sは、1つの店に%dつまでです。" % [roomParts[part].name, int(roomParts[part].limit)]}
-	if d.rocks.has(index) or d.rocks.has(float(index)):
-		return {"ok": false, "message": "かたい岩があって掘れません。よけて掘ろう。"}
-	if d.kind == "ruin" and (g[index] == "" or part == ""):
-		return {"ok": false, "message": "廃墟の壁はこわせず、新しく掘ることもできません。床の上の内装だけ変えられます。"}
-	if g[index] == "entrance":
-		return {"ok": false, "message": "入口は消せません。別のふちに入口を置くと、そこへ動きます。"}
-	if part == "entrance" and not onEdge(index, a.cols, a.rows):
-		return {"ok": false, "message": "入口は、使える広さのいちばん外側のマスに置こう。"}
 	var cost: int = roomParts[part].cost if part != "" else 0
-	if s.material < cost:
-		return {"ok": false, "message": "%sには素材%dが必要です。" % [roomParts[part].name, cost]}
 	var dig: int = DIG_COST if g[index] == "" and part != "" else 0
-	if s.maka < dig:
-		return {"ok": false, "message": "掘るには、1マス%d魔貨いります。お金が足りません。" % DIG_COST}
 	if part != "" and roomParts[part].get("only", false):
 		for i in g.size():
 			if g[i] == part:

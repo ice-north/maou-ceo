@@ -53,6 +53,7 @@ var posts := {}  # Core.postMonsters
 var issues: Array = []  # Sim.issues（番号の札）
 var issues_stale := false
 var focus := -1
+var bad := false  # いま指しているマスに、えらんだパーツを置けない（中を作る画面が決める）
 var tool_lv := 1  # からくり舞台の届く広さ（ゴブリンのLv）
 const PS = preload("res://scripts/pixel_sprites.gd")
 const PatrolCore = preload("res://scripts/patrol_core.gd")
@@ -67,10 +68,12 @@ const FLOW_COLORS := {"satisfied": Color("#38b071"), "pinch": Color("#e09a2e"), 
 const ISSUE_COLORS := {"defeated": Color("#e8503c"), "stressed": Color("#b070f0"), "bored": Color("#a8b2c4"), "deadEnd": Color("#e09a2e"), "trap": Color("#d0a050"), "bossDown": Color("#f0c75e"), "guarded": Color("#f0c75e"), "lonelyChest": Color("#6aa8d8"), "unseen": Color("#6aa8d8")}
 
 func _ready() -> void:
-	for name in ["room_bank_cave", "room_bank_ruin", "room_bank_tower", "room_floor_cave", "room_floor_ruin", "room_floor_tower", "room_wall_cave", "room_wall_ruin", "room_wall_tower", "room_rock_cave", "room_chest_open", "unit_adv_explorer", "unit_adv_treasure", "unit_adv_warrior", "unit_slime", "unit_boss_slime"]:
+	for name in ["room_floor_cave", "room_floor_ruin", "room_floor_tower", "room_rock_cave", "room_chest_open", "unit_adv_explorer", "unit_adv_treasure", "unit_adv_warrior", "unit_slime", "unit_boss_slime"]:
 		tex[name] = load("res://art/%s.png" % name)
 	for k in UI.PART_ART:
-		tex[UI.PART_ART[k]] = load("res://art/%s.png" % UI.PART_ART[k])
+		tex["part_" + k] = load("res://art/%s.png" % UI.plan_art(k))
+	tex.part_path = load("res://art/plan_dig.png")
+	tex.part_ = UI.icon("tool_erase")
 	for k in UI.ICON_TRAPS:
 		tex["icon_" + k] = UI.icon(UI.ICON_TRAPS[k])
 	custom_minimum_size = Vector2(cols * CELL, rows * CELL)
@@ -106,71 +109,86 @@ func _trap_mark(r: Rect2, mark: Array, kind := "") -> void:
 		var w := f.get_string_size(mark[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		draw_string(f, c + Vector2(-w / 2, fs * 0.36), mark[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
 
+const EARTH := Color("#33241f")
+const ROCK_MARK := Color(0.05, 0.04, 0.08, 0.55)
+const EDGE := Color("#f0dcae")
+const FLOOR_LIGHT := {"cave": Color(1.15, 1.12, 1.08), "ruin": Color(1.15, 1.15, 1.1), "tower": Color(1.6, 1.55, 1.75)}
+const MAIN_COLORS := {"entrance": Color("#55e08a"), "treasure": Color("#ffd859"), "boss": Color("#ff6b6b"), "lair": Color("#c87aff"), "trap": Color("#ff9f43"), "guard": Color("#70c8ff")}
+const MAIN_NAMES := {"entrance": "入口", "treasure": "宝箱", "boss": "ボス"}
+
+# 押す前の見本：えらんでいるパーツを うすく重ねる。置けない所は赤い枠とばつ
+func _draw_ghost(r: Rect2) -> void:
+	if not external or tool != "path":
+		var t: Texture2D = tex.get("part_" + tool)
+		if t != null and not bad:
+			draw_texture_rect(t, r.grow(-CELL * 0.07), false, Color(1, 1, 1, 0.7))
+	elif not bad and rooms[hover] == "":
+		draw_rect(r, Color(1.0, 0.9, 0.65, 0.35))
+	draw_rect(r, Color("#ff5a4a") if bad else Color("#fff0b0"), false, 3.0)
+	if bad:
+		draw_line(r.position, r.end, Color("#ff5a4a"), 2.5)
+		draw_line(Vector2(r.end.x, r.position.y), Vector2(r.position.x, r.end.y), Color("#ff5a4a"), 2.5)
+
 func _draw() -> void:
+	# 図面の見せ方（ユーザー指示 2026-12-22：もっとわかりやすく、壁の正面は出さない）：
+	#   こげ茶＝土（掘れる）、灰色にななめ線＝かたい岩（掘れない）、明るい所＝掘った床。床と土の境目に明るい線
 	var floor_tex: Texture2D = tex.get("room_floor_" + kind, tex.room_floor_cave)
-	var wall_tex: Texture2D = tex.get("room_wall_" + kind, tex.room_wall_cave)
-	var bank_tex: Texture2D = tex.get("room_bank_" + kind)
+	draw_rect(Rect2(0, 0, cols * CELL, rows * CELL), EARTH)
 	for y in rows:
 		for x in cols:
 			var i := y * GW + x
 			var r := Rect2(x * CELL, y * CELL, CELL, CELL)
 			var v: String = rooms[i]
 			if v == "":
-				# 掘っていない岩。となりが掘ってあれば壁の正面
-				var below_open: bool = y + 1 < rows and rooms[i + GW] != ""
 				if rocks.has(i) or rocks.has(float(i)):
-					draw_texture_rect(tex.room_rock_cave, r, false)
-				elif below_open:
-					draw_texture_rect_region(wall_tex, r, Rect2((x % 2) * 64, 64, 64, 64))
-					# 壁の正面：上のふちは明るく、床ぎわはかげ。明かりのない所は暗く
-					draw_rect(Rect2(r.position, Vector2(CELL, maxf(1, CELL / 16.0))), Color(1, 0.9, 0.75, 0.35))
-					draw_rect(Rect2(r.position + Vector2(0, CELL * 0.6), Vector2(CELL, CELL * 0.4)), Color(0, 0, 0, 0.35))
-					if comfort.has("lit") and not comfort.lit[i + GW] and rooms[i + GW] != "entrance":
-						draw_rect(r, Color(0.02, 0.0, 0.06, 0.42))
-				else:
-					draw_rect(r, Color("#140d1c"))
+					draw_texture_rect(tex.room_rock_cave, r, false, Color(0.82, 0.84, 0.95))
+					draw_line(r.position + Vector2(CELL * 0.25, CELL * 0.25), r.end - Vector2(CELL * 0.25, CELL * 0.25), ROCK_MARK, maxf(1.0, CELL / 14.0))
+					draw_line(r.position + Vector2(CELL * 0.75, CELL * 0.25), r.position + Vector2(CELL * 0.25, CELL * 0.75), ROCK_MARK, maxf(1.0, CELL / 14.0))
 				continue
 			# 床は2マスで絵1枚
-			draw_texture_rect_region(floor_tex, r, Rect2((x % 2) * 64, (y % 2) * 64, 64, 64))
-			if v != "secret" and v != "tunnel":
-				var open := _open_around(i)
-				# 1マス幅の床（2×2に広がっていない）は細い通路。となりに床がない側を壁でふさぐ
-				var narrow: bool = (v == "path" or v == "sign") and comfort.has("easy") and not comfort.easy[i]
-				if narrow:
-					_narrow_walls(r, open)
-				if CELL >= 10:
-					_bank(r, open, narrow, bank_tex)
-			if UI.PART_ART.has(v):
-				draw_texture_rect(tex[UI.PART_ART[v]], r.grow(-1), false)
+			draw_texture_rect_region(floor_tex, r, Rect2((x % 2) * 64, (y % 2) * 64, 64, 64), FLOOR_LIGHT.get(kind, Color.WHITE))
+			if comfort.has("lit") and not comfort.lit[i]:
+				draw_rect(r, Color(0.05, 0.02, 0.16, 0.5))
+	# うすい方眼
+	for x in cols + 1:
+		draw_line(Vector2(x * CELL, 0), Vector2(x * CELL, rows * CELL), Color(1, 1, 1, 0.09))
+	for y in rows + 1:
+		draw_line(Vector2(0, y * CELL), Vector2(cols * CELL, y * CELL), Color(1, 1, 1, 0.09))
+	# 床と土の境目
+	var ew := maxf(2.0, CELL / 12.0)
+	for y in rows:
+		for x in cols:
+			var i := y * GW + x
+			if rooms[i] == "":
+				continue
+			var p := Vector2(x, y) * CELL
+			for e in [[-GW, y > 0, Rect2(p, Vector2(CELL, ew))], [GW, y + 1 < rows, Rect2(p + Vector2(0, CELL - ew), Vector2(CELL, ew))], [-1, x > 0, Rect2(p, Vector2(ew, CELL))], [1, x + 1 < cols, Rect2(p + Vector2(CELL - ew, 0), Vector2(ew, CELL))]]:
+				if not e[1] or rooms[i + e[0]] == "":
+					draw_rect(e[2], EDGE)
+	# 置いた物。大事な物は、色のついた下じきと枠
+	for y in rows:
+		for x in cols:
+			var i := y * GW + x
+			var v: String = rooms[i]
+			if v == "" or v == "path":
+				continue
+			var r := Rect2(x * CELL, y * CELL, CELL, CELL)
+			if MAIN_COLORS.has(v):
+				var mc: Color = MAIN_COLORS[v]
+				draw_rect(r.grow(-1), Color(mc.r * 0.35, mc.g * 0.35, mc.b * 0.35, 0.85))
+				draw_rect(r.grow(-1), mc, false, 2.0)
+			if tex.has("part_" + v):
+				draw_texture_rect(tex["part_" + v], r.grow(-CELL * 0.07), false)
 			if v == "trap" and trap_kinds.has(str(i)) and TRAP_MARKS.has(trap_kinds[str(i)]):
 				_trap_mark(r, TRAP_MARKS[trap_kinds[str(i)]], trap_kinds[str(i)])
-			if comfort.has("lit") and not comfort.lit[i]:
-				draw_rect(r, Color(0.02, 0.0, 0.06, 0.26))
-			# 2.2 主要パーツ（入口・宝箱・ボス・魔物の巣・ワナ・見張り）を色枠と短い名前で一目で分かるようにする
-			if v in ["entrance", "treasure", "boss", "lair", "trap", "guard"]:
-				var badge_colors := {"entrance": Color("#55e08a"), "treasure": Color("#ffd859"), "boss": Color("#ff6b6b"), "lair": Color("#c87aff"), "trap": Color("#ff9f43"), "guard": Color("#70c8ff")}
-				var badge_names := {"entrance": "入口", "treasure": "宝箱", "boss": "ボス", "lair": "巣", "trap": "ワナ", "guard": "見張"}
-				draw_rect(r.grow(-1), badge_colors[v], false, 1.8)
-				if CELL >= 20:
-					var bf := get_theme_default_font()
-					var bfs := clampi(int(CELL * 0.34), 9, 13)
-					draw_string_outline(bf, Vector2(r.position.x, r.position.y + r.size.y - 2), badge_names[v], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, bfs, 3, Color(0, 0, 0, 0.9))
-					draw_string(bf, Vector2(r.position.x, r.position.y + r.size.y - 2), badge_names[v], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, bfs, badge_colors[v])
 	# 入口の外から差しこむ光
 	var ent := rooms.find("entrance")
 	if ent >= 0 and ent % GW < cols and ent / GW < rows:
 		Light.draw(self, rooms, ent, cols, rows, GW, Vector2.ZERO, CELL, maxf(trial_time, 0.0))
-	# うすい方眼
-	for x in cols + 1:
-		draw_line(Vector2(x * CELL, 0), Vector2(x * CELL, rows * CELL), Color(1, 1, 1, 0.06))
-	for y in rows + 1:
-		draw_line(Vector2(0, y * CELL), Vector2(cols * CELL, y * CELL), Color(1, 1, 1, 0.06))
 	if overlays:
 		_draw_overlays()
 	if hover >= 0 and trial_time < 0:
-		var hx := hover % GW
-		var hy := hover / GW
-		draw_rect(Rect2(hx * CELL, hy * CELL, CELL, CELL), Color("#f3dca0"), false, 2.0)
+		_draw_ghost(_cell_rect(hover))
 	if trial_time >= 0:
 		_draw_trial()
 	_draw_pops()
@@ -200,9 +218,6 @@ func _draw_pops() -> void:
 		draw_string(font, pos, p.text, HORIZONTAL_ALIGNMENT_CENTER, w, fs, Color(1.0, 0.82, 0.45, a))
 
 # まわり8マスが歩けるか（隠し扉は壁に見えるので壁あつかい）。roomsOpenAround
-func _open_around(i: int) -> Dictionary:
-	return open_around(rooms, cols, rows, i)
-
 static func open_around(rooms: Array, cols: int, rows: int, i: int) -> Dictionary:
 	var col := i % GW
 	var row := i / GW
@@ -214,9 +229,6 @@ static func open_around(rooms: Array, cols: int, rows: int, i: int) -> Dictionar
 		var p: String = rooms[r * GW + c]
 		return Core.walkable(p) and p != "secret"
 	return {"up": ok.call(0, -1), "down": ok.call(0, 1), "left": ok.call(-1, 0), "right": ok.call(1, 0), "ul": ok.call(-1, -1), "ur": ok.call(1, -1), "dl": ok.call(-1, 1), "dr": ok.call(1, 1)}
-
-func _narrow_walls(r: Rect2, open: Dictionary) -> void:
-	narrow_walls(self, r, open)
 
 static func narrow_walls(ci: CanvasItem, r: Rect2, open: Dictionary) -> void:
 	var z := r.size.x
@@ -232,9 +244,6 @@ static func narrow_walls(ci: CanvasItem, r: Rect2, open: Dictionary) -> void:
 		ci.draw_rect(Rect2(p, Vector2(pad, pad)), c)
 
 # 盛り土（9スライスの絵 art/room_bank_<作り方>.png、縦4段×横3列）。1マスを4つに分け、たて・よこ・ななめで4分の1ずつえらぶ（drawBankSlices）
-func _bank(r: Rect2, open: Dictionary, narrow: bool, img: Texture2D) -> void:
-	draw_bank(self, r, open, narrow, img)
-
 static func draw_bank(ci: CanvasItem, r: Rect2, open: Dictionary, narrow: bool, img: Texture2D) -> void:
 	if img == null:
 		return
@@ -347,16 +356,18 @@ func _draw_overlays() -> void:
 			lairs.append(i)
 		elif _inside(i) and rooms[i] == "guard" and reach[i]:
 			guards.append(i)
-	if lairs.size():
+	# （持ち場のパーツをえらんだとき・持ち場を指しているときだけ。いつも出すと床の色がにごる）
+	var beat: bool = tool in ["lair", "guard", "tunnel"] or (hover >= 0 and rooms[hover] in ["lair", "guard"])
+	if lairs.size() and beat:
 		var dist := _zone(lairs, ROAM_RANGE, func(n: int) -> bool: return rooms[n] != "")
 		for i in rooms.size():
 			if dist[i] > 0 and reach[i]:
-				draw_rect(_cell_rect(i), Color(1, 0.51, 0.35, 0.10))
-	if guards.size():
+				draw_rect(_cell_rect(i), Color(1, 0.3, 0.2, 0.28))
+	if guards.size() and beat:
 		var dist := _zone(guards, GUARD_RANGE, func(n: int) -> bool: return rooms[n] != "" and (reach[n] or rooms[n] == "tunnel"))
 		for i in rooms.size():
 			if dist[i] > 0 and reach[i]:
-				draw_rect(_cell_rect(i), Color(0.43, 0.67, 1, 0.16))
+				draw_rect(_cell_rect(i), Color(0.3, 0.6, 1, 0.3))
 	# いごこち：1歩のストレスが少ない所は緑、多い所は赤。広い通路に白い点、死角に黄色い▲
 	if lens == "comfort" and comfort.has("stress"):
 		for i in rooms.size():
@@ -435,6 +446,18 @@ func _draw_overlays() -> void:
 			box.set_corner_radius_all(int(h / 2))
 			draw_style_box(box, rr)
 			draw_string(font, Vector2(rr.position.x, cy + fs * 0.36), label, HORIZONTAL_ALIGNMENT_CENTER, w, fs, Color("#fff3d8") if n else Color("#ffd0c0"))
+	# 入口・宝箱・ボスの名前（マスの下。ためしに営業のあいだは人が見えるように消す）
+	if CELL >= 20 and trial_time < 0:
+		var ns := clampi(int(z * 0.4), 11, 16)
+		for i in rooms.size():
+			if not _inside(i) or not MAIN_NAMES.has(rooms[i]):
+				continue
+			var nm: String = MAIN_NAMES[rooms[i]]
+			var nw := ns * nm.length() + 6.0
+			var last_row: bool = i / GW == rows - 1
+			var np := Vector2(clampf(center(i).x - nw / 2, 0, cols * z - nw), _cell_rect(i).position.y - ns - 3 if last_row else _cell_rect(i).end.y)
+			draw_rect(Rect2(np, Vector2(nw, ns + 3)), Color(0.07, 0.04, 0.1, 0.85))
+			draw_string(font, np + Vector2(0, ns), nm, HORIZONTAL_ALIGNMENT_CENTER, nw, ns, MAIN_COLORS[rooms[i]])
 	# 見つかった課題の番号の札（形を変えたら うすく＝前の結果）
 	if trial_time < 0:
 		var r := maxf(7, z * 0.42)

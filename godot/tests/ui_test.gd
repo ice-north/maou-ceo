@@ -352,7 +352,7 @@ func _init() -> void:
 	G.state.unlocks["tricks"] = G.state.turn
 	G.state.general = [G.state.people[0].id]
 	G.state.people[0].licenses = ["trapper"]
-	ed._refresh()
+	ed._pick("trap")
 	check(ed.info.text.contains("ワナの種類") and ed.info.text.contains("[url=tkind:weight]"), "中を作る画面の右の欄に、ワナの種類が出る")
 	ed._issue_clicked("tkind:weight")
 	check(ed.tool == "trap" and ed.trap_kind == "weight" and ed.hint.text.contains("重りの床"), "ワナの種類をえらぶと、そのワナを持つ（%s）" % ed.hint.text)
@@ -376,6 +376,45 @@ func _init() -> void:
 	G.state.people[0].licenses = keep_lic
 	ed._pick("path")
 	ed._refresh()
+	# 図面：指したマスに置けるかどうかを、押す前に見せる。えらんだパーツの説明がカードに出る
+	ed._pick("path")
+	check(ed.card_text.text.contains("掘る") and ed.card_text.text.contains("魔貨"), "えらんだパーツの名前とねだんがカードに出る")
+	var rock := int(d.rocks[0])
+	var shape: Array = d.rooms.duplicate()
+	ed._hover(rock)
+	check(ed.grid.bad and ed.hint.text.contains("岩"), "かたい岩を指すと、置けないと分かる（%s）" % ed.hint.text)
+	ed._hover(wall)
+	check(not ed.grid.bad and ed.hint.text.contains("掘る"), "土を指すと、掘れると分かる（%s）" % ed.hint.text)
+	ed._pick("entrance")
+	ed._hover(wall)
+	check(ed.grid.bad and ed.hint.text.contains("外側"), "入口は外側にしか置けないと分かる（%s）" % ed.hint.text)
+	check(d.rooms == shape, "指しただけでは形はかわらない")
+	ed._hover(-1)
+	check(not ed.grid.bad and ed.hint.text.contains("土（掘れる）"), "方眼紙の外では、色の見方が出る")
+	for id in Core.roomParts:
+		if id != "path":
+			check(ed.grid.tex.get("part_" + id) != null, "図面のしるしの絵がある：" + id)
+	ed._pick("path")
+	# パーツが全部そろっても、左の欄からはみ出さず、どのタブのボタンも押せる
+	var keep_all: Dictionary = G.state.unlocks.duplicate()
+	for st in Core.PART_STEPS:
+		G.state.unlocks[st.id] = G.state.turn
+	ed._tools()
+	check(ed.tabbed, "パーツが多いと、種類のタブに分かれる")
+	for name in ["置く", "魔物", "いごこち", "しかけ", "おてほん"]:
+		var tab_btn := find_button(ed.left, name)
+		check(tab_btn != null, "タブがある：" + name)
+		if tab_btn != null:
+			tab_btn.pressed.emit()
+			await process_frame
+			check(ed.tab == name and find_button(ed.left, "掘る") != null, "タブ「%s」が開き、「掘る」はいつもある" % name)
+			for b in ed.left.get_children():
+				if b is Button and (b.position.y + b.size.y > ed.left.size.y or b.position.x + b.size.x > ed.left.size.x):
+					check(false, "左の欄からはみ出すボタン：" + b.text)
+	ed._pick("bench")
+	check(ed.tab == "いごこち" or not Core.partUnlocked(G.state, "bench"), "パーツを持つと、そのタブが開く")
+	G.state.unlocks = keep_all
+	ed._pick("path")
 	# ためしに営業のあいだは「斜めで見る」が出て、押すと斜めの巡回の画面で同じ人たちを見られる。とじると課題が出る
 	check(not ed.iso_btn.visible, "ためす前は「斜めで見る」は出ない")
 	ed._trial()  # この店はまだ魔物がいないのでボタンは押せないが、ためしの流れは同じ
