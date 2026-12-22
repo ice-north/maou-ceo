@@ -2477,7 +2477,7 @@ static func advanceMonth() -> void:
 		for d in state.dungeons:
 			if hunts.has(d.id):
 				d.awareness = minf(100, _awareness(d) + Core.ROLE_SYNERGY)
-		addLog("やさしい店で腕を上げた冒険者が、狩り場をめざしている（狩り場の認知度＋%s）。" % js_str(Core.ROLE_SYNERGY))
+		addLog("やさしい店で腕を上げた冒険者が、本気の店をめざしている（本気の店の認知度＋%s）。" % js_str(Core.ROLE_SYNERGY))
 	if craft_pay:
 		var paid := minf(state.maka, craft_pay)
 		state.maka -= paid

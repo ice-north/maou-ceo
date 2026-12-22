@@ -176,15 +176,17 @@ func _tools() -> void:
 			var id: String = shown[i]
 			var part: Dictionary = Core.roomParts.get(id, {})
 			var name: String = "けす" if id == "" else ("掘る" if id == "path" else part.name)
-			if cols == 3 and name.length() > 5:
-				name = String(part.get("short", name.right(3)))  # 3列のときは短く（魔物の抜け道→抜け道、記念撮影スポット→写真）
+			if name.length() > 5:
+				name = String(part.get("short", name.right(3)))  # 長い名前は短く（魔物の抜け道→抜け道、記念撮影スポット→写真）
 			var ok: bool = id == "" or Core.partUnlocked(s, id)
 			var cost: int = part.get("cost", 0)
-			var label := name + ("" if ok else "\n資格") + ("\n%d" % cost if ok and cost else "")
+			# 2列のときは1行に（「たいまつ」が「たいま／つ」と切れて、ボタンが下の行にかぶらないように）
+			var sep := " " if cols == 2 else "\n"
+			var label := name + ("" if ok else sep + "資格") + (sep + "%d" % cost if ok and cost else "")
 			var b := UI.button(left, label, Rect2(14 + (i % cols) * (bw + 4), y + (i / cols) * (bh + 4), bw, bh), _pick.bind(id), 12 if cols == 2 else 11)
 			b.clip_text = false
 			if cols == 2:
-				b.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+				b.autowrap_mode = TextServer.AUTOWRAP_OFF
 			else:  # 3列：絵を上に、名前を下に（文字で大きさが変わらないように）
 				b.add_theme_font_size_override("font_size", 10)
 				b.clip_text = true

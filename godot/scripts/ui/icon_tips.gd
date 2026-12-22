@@ -67,7 +67,7 @@ const TIPS := {
 	"return_satisfied": "満足して帰った",
 	"return_stressed": "ストレスで帰った",
 	"role_easy": "店の役割：やさしい店",
-	"role_hunt": "店の役割：狩り場",
+	"role_hunt": "店の役割：本気の店",
 	"role_usual": "店の役割：ふつうの店",
 	"score_balance": "客の帰し方",
 	"score_boss_safe": "ボスの安全",

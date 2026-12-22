@@ -997,7 +997,7 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 	_text(box, "魔物 [b]%d / %d匹[/b]　宝箱 [b]%s個[/b]\n評価 %s%.1f ・ %s認知度 %s　%s先月の満足度 %s" % [garrison, G.dungeonCapacity(d), Core.js_str(Core.chestCount(d)), UI.star_bb(), d.rating, UI.icon_bb("ui_awareness", 18), Core.js_str(G.js_round(d.awareness)), UI.icon_bb("ui_satisfaction", 18), Core.js_str(d.last.get("satisfaction", "―")) if d.last.get("visitors", 0) else "―"])
 	_text(box, "[color=#b9aacd]満足度が高い → 口コミで[b]評価★[/b]と[b]認知度[/b]が上がる → 来る冒険者が増える[/color]", 13)
 	var role := Core.storeRole(d)
-	_text(box, "%s[color=#f3dca0][b]店の役割：%s[/b][/color]　%s。%s" % [UI.icon_bb(UI.ICON_ROLES.get(role.id, ""), 22), role.name, role.hint, "狩り場の店があると、ここで育った冒険者がそちらへ向かう" if role.id == "easy" else "満足度の高いやさしい店があると、毎月 認知度が上がる" if role.id == "hunt" else "中を作る画面のむずかしさで変わる"], 14)
+	_text(box, "%s[color=#f3dca0][b]店の役割：%s[/b][/color]　%s。%s" % [UI.icon_bb(UI.ICON_ROLES.get(role.id, ""), 22), role.name, role.hint, "本気の店があると、ここで腕を上げた冒険者がそちらへ向かう" if role.id == "easy" else "満足度の高いやさしい店があると、毎月 認知度が上がる" if role.id == "hunt" else "中を作る画面のむずかしさで変わる"], 14)
 	_rival_note(box, d)
 	_copy_note(box, d)
 	_named_note(box, d)
