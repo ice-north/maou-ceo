@@ -166,8 +166,12 @@ func _init() -> void:
 	G.state.selected = {"type": "dungeon", "id": d.id}
 	game.refresh()
 	await shot("09_detail")
-	G.buyMonsters("slime:lv1", 5)
-	G.deployMonsters(d, "slime:lv1", 5)
+	game.open_view("stock")
+	await shot("09a_stock_monster")
+	G.stockMonsters(d, "slime:lv1", 5)
+	game.view._on_tab("chest")
+	await shot("09b_stock_chest")
+	game.view.closed.emit()
 	G.placeTreasure(d, "coins", 2)
 	game.refresh()
 	await close_talks(game, "c")
@@ -198,8 +202,6 @@ func _init() -> void:
 	game.refresh(false)
 	await process_frame
 	var sc: ScrollContainer = game.detail.get_child(game.detail.get_child_count() - 1)
-	sc.scroll_vertical = 640  # 魔物を買うボタン（アイコン）
-	await shot("12a_detail_monsters", 3)
 	for k in 4:
 		sc.scroll_vertical = 1000 + k * 520
 		await shot("12b_detail_%d" % k, 3)
@@ -376,10 +378,11 @@ func _init() -> void:
 	await close_talks(game, "mk")
 	game.refresh(false)
 	await process_frame
-	for c in game.detail.get_children():
-		if c is ScrollContainer:
-			c.scroll_vertical = 240
+	game.open_view("stock")
+	game.view.charts = true
+	game.view.rebuild()
 	await shot("32_monster_market")
+	game._close_view()
 	# 魔導掲示板（ブームの月）
 	if not G.state.talksSeen.has("sns"):
 		G.state.talksSeen.append("sns")

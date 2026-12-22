@@ -1980,6 +1980,18 @@ static func _deploy_monsters(d, key: String, quantity, withdraw := false) -> boo
 static func deployMonsters(d, key: String, quantity, withdraw := false) -> bool:
 	return booked_call("deploy", func(): return _deploy_monsters(d, key, quantity, withdraw))
 
+# 仕入れ（買うと置くを1回で）：手持ちを先に使い、足りないぶんだけ買って、その店に置く
+static func stockCost(key: String, quantity: int) -> int:
+	return maxi(0, quantity - int(state.monsters.get(key, 0))) * monsterBuyPrice(key)
+
+static func stockMonsters(d, key: String, quantity: int) -> bool:
+	if d == null or not monsterRanks().has(key) or quantity < 1 or totalGarrison(d) + quantity > dungeonCapacity(d) or state.maka < stockCost(key, quantity):
+		return false
+	var need := quantity - int(state.monsters.get(key, 0))
+	if need > 0 and not buyMonsters(key, need):
+		return false
+	return deployMonsters(d, key, quantity)
+
 static func placeTreasure(d, id: String, quantity) -> bool:
 	if d == null:
 		return false

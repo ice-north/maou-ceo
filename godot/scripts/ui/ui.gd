@@ -205,7 +205,7 @@ const ICON_DEPTS := {"craft": "dept_production", "pr": "dept_publicity", "financ
 const ICON_LICENSES := {"trapper": "qual_trap", "architect": "qual_architect", "beastkeeper": "qual_monster_keeper", "poisonB": "qual_poison", "poisonA": "qual_poison", "boki3": "qual_bookkeeping", "boki2": "qual_bookkeeping", "boki1": "qual_bookkeeping"}
 const ICON_CITIES := {"castle": "town_castle", "port": "town_port", "magic": "town_magic", "temple": "town_temple", "mine": "town_mine", "village": "town_village"}
 const ICON_KINDS := {"cave": "dungeon_cave", "tower": "dungeon_tower", "ruin": "dungeon_ruins"}
-const ICON_COMMANDS := {"build": "btn_build", "market": "btn_soul_exchange", "sns": "btn_board", "resources": "btn_material_shop", "people": "btn_employees", "facilities": "btn_stores", "goals": "btn_goals", "log": "btn_records", "depts": "btn_depts", "research": "btn_research", "score": "btn_score"}
+const ICON_COMMANDS := {"build": "btn_build", "stock": "ui_monsters", "market": "btn_soul_exchange", "sns": "btn_board", "resources": "btn_material_shop", "people": "btn_employees", "facilities": "btn_stores", "goals": "btn_goals", "log": "btn_records", "depts": "btn_depts", "research": "btn_research", "score": "btn_score"}
 # ヴィータ（人間の生命力）のアイコン（1つだけ。区分ごとのアイコンは使わない）
 const ICON_VITA := "soul_normal"
 const ICON_MONSTERS := {"slime": "mon_slime", "rat": "mon_rat", "bat": "mon_bat", "snake": "mon_snake", "spider": "mon_spider", "zombie": "mon_zombie", "skeleton": "mon_skeleton", "ghost": "mon_ghost", "gargoyle": "mon_gargoyle"}

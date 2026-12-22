@@ -21,7 +21,9 @@ issues.png	trial_stop deadend trial wait:4 trial_stop issue:0	8		1
 flow.png	lens:flow	8	260,40,660,680	1
 comfort.png	lens:flow lens:comfort	8	260,40,660,680	1
 detail.png	lens:comfort close select talks talks	8		1
-ready.png	stock talks talks open_shop talks	8		1
+stock_monster.png	view:stock	8		1
+stock_chest.png	tab:chest	8		1
+ready.png	view_close stock talks talks open_shop talks	8		1
 report.png	month wait:4 talks wait:4 talks	8		1
 after.png	settle talks refill event_pick talks	8		0.75
 patrol.png	patrol wait:10 patrol_time:12	6		1

@@ -274,6 +274,53 @@ func _init() -> void:
 	game._open_drawer("")
 	game.refresh(false)
 
+	# 仕入れ：1回押すだけで、買って店に置く。宝も入れて、そのまま公開できる
+	var stock_keep := {}
+	for k in ["maka", "material", "monsters", "books", "tutorial"]:
+		stock_keep[k] = G.state[k].duplicate(true) if G.state[k] is Dictionary else G.state[k]
+	var stock_keep_d := {"garrison": d.garrison.duplicate(), "chest": d.chest.duplicate()}
+	G.state.maka = 100
+	G.state.material = 100
+	G.state.selected = {"type": "dungeon", "id": d.id}
+	game.refresh(false)
+	await process_frame
+	check(game.commands.stock.visible, "下に「仕入れ」のコマンドがある")
+	check(game.detail_scroll.get_child(0).size.x <= 430, "店の詳細が右へはみ出さない（はば%d）" % game.detail_scroll.get_child(0).size.x)
+	find_button(game.detail, "魔物を買って置く").pressed.emit()
+	await process_frame
+	var stock_v = game.view
+	check(stock_v != null and stock_v.tab == "monster" and find_any(stock_v, "１ 魔物をえらぶ"), "詳細の「魔物を買って置く」で仕入れが開く")
+	G.state.monsters[stock_v.monster] = 2
+	find_button(stock_v, "5匹").pressed.emit()
+	await process_frame
+	var stock_price: int = G.monsterBuyPrice(stock_v.monster)
+	var stock_kind: String = stock_v.monster
+	stock_v.buy_btn.pressed.emit()
+	await process_frame
+	check(int(d.garrison.get(stock_kind, 0)) == 5 and int(G.state.monsters[stock_kind]) == 0 and G.state.maka == 100 - 3 * stock_price, "1回で5匹置ける（手持ち2匹を先に使い、3匹だけ買う）")
+	G.state.maka = 0
+	stock_v.rebuild()
+	await process_frame
+	check(stock_v.buy_btn.disabled and stock_v.buy_btn.text.contains("魔貨が足りません"), "お金がないと押せず、わけがボタンに出る")
+	find_button(stock_v, "つぎ：宝箱に宝を入れる").pressed.emit()
+	await process_frame
+	check(stock_v.tab == "chest", "「つぎ」で宝箱へ進む")
+	stock_v.buy_btn.pressed.emit()
+	await process_frame
+	check(int(d.chest.coins) == int(Core.or0(stock_keep_d.chest.get("coins"))) + 3 and G.state.material < 100, "素材で宝を作って宝箱に入れる")
+	check(find_button(stock_v, "準備ができた") != null or find_any(stock_v, "あとは："), "そろうと公開へ進める")
+	check(not G.state.books.pl.get("other", 0), "仕入れても、合わない分は出ない")
+	find_button(stock_v, "とじる").pressed.emit()
+	await process_frame
+	check(game.view == null, "仕入れをとじられる")
+	for k in stock_keep:
+		G.state[k] = stock_keep[k]
+	d.garrison = stock_keep_d.garrison
+	d.chest = stock_keep_d.chest
+	G.state.selected = null
+	game.refresh(false)
+	await process_frame
+
 	# 中を作る：開いたら案内は終わり。掘る・おてほん・元にもどすは建物への投資として記帳する
 	check(not G.state.tutorial.rooms, "開く前は、中を作る案内がまだ")
 	game.open_rooms(d)
@@ -665,7 +712,7 @@ func _init() -> void:
 				var cb: Button = game.commands[id]
 				overlap = overlap or cb.position.x < prev_end or cb.position.x + cb.size.x > 1256.0
 				prev_end = cb.position.x + cb.size.x
-			check(not overlap, "下のボタンが11こ全部でも重ならず、帯からはみ出さない")
+			check(not overlap, "下のボタンが全部出ても重ならず、帯からはみ出さない")
 			for id in game.commands:
 				game.commands[id].visible = was_visible[id]
 			game._layout_commands()

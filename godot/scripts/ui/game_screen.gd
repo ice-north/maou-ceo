@@ -21,12 +21,13 @@ const Resume = preload("res://scripts/ui/resume.gd")
 const AdminView = preload("res://scripts/ui/admin_view.gd")
 const DeptsView = preload("res://scripts/ui/depts_view.gd")
 const WorkshopView = preload("res://scripts/ui/workshop_view.gd")
+const StockView = preload("res://scripts/ui/stock_view.gd")
 const BooksView = preload("res://scripts/ui/books_view.gd")
 const ScoreView = preload("res://scripts/ui/score_view.gd")
 const RateChart = preload("res://scripts/ui/rate_chart.gd")
 
 # 下のコマンド（HTML 版の commandBar と同じ順）
-const COMMANDS := [["build", "建設"], ["market", "両替所"], ["sns", "魔導\n掲示板"], ["resources", "素材の\nお店"], ["people", "社員"], ["facilities", "店舗"], ["goals", "目標"], ["depts", "部署"], ["research", "研究"], ["log", "記録"], ["score", "成績表"]]
+const COMMANDS := [["build", "建設"], ["stock", "仕入れ"], ["market", "両替所"], ["sns", "魔導\n掲示板"], ["resources", "素材の\nお店"], ["people", "社員"], ["facilities", "店舗"], ["goals", "目標"], ["depts", "部署"], ["research", "研究"], ["log", "記録"], ["score", "成績表"]]
 const STORE_MATERIAL_GUIDE := 106  # Math.round((48 + 26 + 18) * 1.15)
 const MINE_MATERIAL_GUIDE := 46    # Math.round(42 * 1.1)
 
@@ -63,7 +64,6 @@ var view: Control = null  # 社員と会社・部署・製作部・決算書・�
 var reports_seen := -1
 var last_log := ""
 # ダンジョンの詳細でえらんでいる物（ダンジョンごと）
-var draft := {}
 # 5: クリック安全（素材店・市場の確認と直前取消）
 var shop_pick := 20
 var last_material_buy := 0
@@ -173,6 +173,7 @@ func refresh(save := true) -> void:
 	var has_shop: bool = G.state.dungeons.size() > 0
 	var opened_any: bool = G.state.dungeons.any(func(d): return d.opened)
 	var month2: bool = int(G.state.turn) >= 2 or G.state.tutorial.operated
+	commands.stock.visible = has_shop
 	commands.resources.visible = has_shop and (month2 or G.state.material < 32)
 	commands.market.visible = G.marketReady()
 	commands.sns.visible = G.snsReady()
@@ -319,11 +320,11 @@ func nextCompanyTask() -> Dictionary:
 		if not G.totalGarrison(d):
 			if not G.totalMonsterStock() and s.maka < 2 and int(s.vita) > 0 and G.marketReady():
 				return {"text": "ヴィータを売って魔物を買うお金を作ろう", "label": "ヴィータを売る", "action": "market"}
-			return {"text": "%sに魔物を置こう" % d.name, "label": "魔物を置く", "action": "dungeon", "id": d.id}
+			return {"text": "%sに魔物を置こう" % d.name, "label": "魔物を置く", "action": "stock", "page": "monster", "id": d.id}
 		if Core.chestGoods(d) and not d.opened:
 			return {"text": "%sの準備ができた！ 公開すると冒険者が来るよ" % d.name, "label": "公開する", "action": "open", "id": d.id}
 		if not Core.chestGoods(d):
-			return {"text": "%sの宝箱がからっぽだよ" % d.name, "label": "素材のお店" if s.material < 4 else "宝を入れる", "action": "resources" if s.material < 4 else "dungeon", "id": d.id}
+			return {"text": "%sの宝箱がからっぽだよ" % d.name, "label": "素材のお店" if s.material < 4 else "宝を入れる", "action": "resources" if s.material < 4 else "stock", "page": "chest", "id": d.id}
 	if int(s.vita) > 0 and G.marketReady() and (not s.tutorial.traded or s.debt):
 		return {"text": "ヴィータを売ってお金にしよう（取りこむとヴェルの魔力）", "label": "ヴィータを売る", "action": "market"}
 	var first = null
@@ -356,7 +357,7 @@ func nextCompanyTask() -> Dictionary:
 		if idle:
 			return {"text": gap_text, "label": "社員名簿へ", "action": "people"}
 		if roomy != null:
-			return {"text": gap_text, "label": "魔物を置く", "action": "dungeon", "id": roomy.id}
+			return {"text": gap_text, "label": "魔物を置く", "action": "stock", "page": "monster", "id": roomy.id}
 	if next_rank != null and s.lord.rank < goal_rank and s.lord.power >= next_rank.power and follower_gap <= 0:
 		var miss: Array = Core.rankNeeds(s, int(s.lord.rank) + 1).filter(func(x): return not x.ok and x.id != "power" and x.id != "followers")
 		if miss.size():
@@ -398,6 +399,9 @@ func _on_guide() -> void:
 			return
 		"dungeon":
 			G.state.selected = {"type": "dungeon", "id": task.id}
+		"stock":
+			open_view("stock", [task.id, task.get("page", "")])
+			return
 		"open":
 			G.state.selected = {"type": "dungeon", "id": task.id}
 			G.openDungeon(Core.find_dungeon(G.state, task.id))
@@ -428,6 +432,9 @@ func _on_command(id: String) -> void:
 			return
 		"depts":
 			open_view("depts")
+			return
+		"stock":
+			open_view("stock", [G.state.selected.id if G.state.get("selected") is Dictionary and G.state.selected.type == "dungeon" else null, ""])
 			return
 		"score":
 			open_view("score")
@@ -794,7 +801,7 @@ func _log_drawer() -> void:
 
 # ===== 右の詳細 =====
 func _detail() -> void:
-	var sig := hash([G.state, _selected_key(), draft, G.testerLevel, Core.testerTheme])
+	var sig := hash([G.state, _selected_key(), G.testerLevel, Core.testerTheme])
 	if detail != null and is_instance_valid(detail) and sig == detail_sig:
 		return
 	detail_sig = sig
@@ -976,6 +983,7 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 	mini.custom_minimum_size = Vector2(104, 104)
 	top_h.add_child(mini)
 	var right_v := VBoxContainer.new()
+	right_v.custom_minimum_size.x = 314  # 図104＋すき間10＋314＝欄のはば428（広がると右がはみ出す）
 	right_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_v.add_theme_constant_override("separation", 3)
 	top_h.add_child(right_v)
@@ -986,6 +994,14 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 	_text(right_v, "評価 %s%.1f　ボス：%s\n予想：収入%d（ヴィータ%d）−支出%d\n＝ [color=%s][b]%+d魔貨[/b][/color]" % [UI.star_bb(), float(d.rating), boss.name if boss is Dictionary and boss.has("name") else "なし", fc_rev, int(fc.get("vita", 0)), fc_exp, "#7fd38a" if fc_net >= 0 else "#ef7a6a", fc_net], 14)
 	_star_review(box, d)
 	_text(box, "[color=%s][b]%s[/b][/color]" % ["#7fd38a" if ready else "#f3c070", line], 15)
+	# 仕入れ：いちばん上に大きく（足りない方を目立たせる）
+	var srow0 := _row(box)
+	var sm := UI.set_icon(_btn(srow0, "魔物を買って置く\n%d / %d匹" % [garrison, G.dungeonCapacity(d)], func(): open_view("stock", [d.id, "monster"]), 211, 56), "ui_monsters", 32)
+	var st := UI.set_icon(_btn(srow0, "宝箱に宝を入れる\n%s個" % Core.js_str(Core.chestCount(d)), func(): open_view("stock", [d.id, "chest"]), 211, 56), "treasure_silver_coin", 32)
+	if not garrison:
+		UI.primary(sm)
+	elif not Core.chestGoods(d):
+		UI.primary(st)
 	if not d.opened:
 		_heading(box, "公開する")
 		var list := ""
@@ -1016,75 +1032,8 @@ func _dungeon_detail(box: VBoxContainer, d: Dictionary) -> void:
 		_btn(r1, "先月の様子を見る", func(): open_patrol(d, d.last, "%sの巡回：先月の記録" % d.name, d.lastWalk), 210, 44)
 	if rooms.ok:
 		_text(box, "[color=#b9aacd]1マスのストレス %.1f・くらいマス%s・入口%s[/color]" % [rooms.stressPerStep, Core.js_str(rooms.dark), "広い" if rooms.entranceWide else "せまい"], 14)
-	# 魔物
-	var dr: Dictionary = draft.get(d.id, {})
-	draft[d.id] = dr
-	var keys := G.monsterRanks()
-	if not keys.has(dr.get("monster", "")):
-		dr.monster = keys[0]
-	if not dr.has("mq"):
-		dr.mq = 5
-	if not dr.has("item") or not Core.CHEST_IDS.has(dr.item):
-		dr.item = "coins"
-	if not dr.has("tq"):
-		dr.tq = 3
-	_monster_market(box)
-	_heading(box, "１ 魔物をえらぶ")
-	var mrow := _row(box)
-	var marked: bool = s.turn >= Core.MONSTER_MARKET_FROM
-	for key in keys:
-		var mk := _market_mark(G.monsterMarket(key)) if marked else ""
-		var b := UI.set_icon(_btn(mrow, "%s\n１匹%d魔貨%s" % [G.monsterLabel(key), G.monsterBuyPrice(key), " " + mk if mk != "" else ""], func(): dr.monster = key; refresh(false), 136, 48), UI.ICON_MONSTERS.get(G.parseMonsterKey(key).monster.id, ""), 36)
-		var mid: String = G.parseMonsterKey(key).monster.id
-		var foe := Core.monsterFoeText(mid)
-		b.tooltip_text = "%s\n買って店に置く魔物（消耗品）%s" % [G.monsterLabel(key), "\n" + foe if foe != "" else ""]
-		b.toggle_mode = true
-		b.button_pressed = dr.monster == key
-		if mk == "▲高い":
-			b.add_theme_color_override("font_color", Color(RateChart.MK_UP))
-		elif mk == "▼安い":
-			b.add_theme_color_override("font_color", Color(RateChart.MK_DOWN))
-	var key: String = dr.monster
-	var room := G.dungeonCapacity(d) - garrison
-	var stock := int(s.monsters.get(key, 0))
-	var qrow := _row(box)
-	for n in [1, 5, 10]:
-		var b := _btn(qrow, "%d匹" % n, func(): dr.mq = n; refresh(false), 70)
-		b.toggle_mode = true
-		b.button_pressed = dr.mq == n
-	_btn(qrow, "置けるだけ", func(): dr.mq = maxi(1, room); refresh(false), 110)
-	var mq: int = dr.mq
-	var usual := "（いつものねだんなら%d魔貨）" % (G.monsterCost(key) * mq) if G.monsterBuyPrice(key) != G.monsterCost(key) else ""
-	_text(box, "%d匹買うと %d魔貨%s / 手持ち %d匹 / 空き %d匹\n[color=#b9aacd]%s[/color]" % [mq, G.monsterBuyPrice(key) * mq, usual, stock, room, _monster_role(G.parseMonsterKey(key).monster.id)], 14)
-	var arow := _row(box)
-	_btn(arow, "魔物を買う", func(): G.buyMonsters(key, mq); refresh(), 136).disabled = locked or G.monsterBuyPrice(key) * mq > s.maka
-	_btn(arow, "手持ちから置く", func(): G.deployMonsters(d, key, mq); refresh(), 136).disabled = locked or mq > stock or mq > room
-	_btn(arow, "手持ちにもどす", func(): G.deployMonsters(d, key, mq, true); refresh(), 136).disabled = locked or mq > int(d.garrison.get(key, 0))
-	var locked_m: Array = G.MONSTERS.slice(s.research.monsterTypes)
-	if locked_m.size():
-		_text(box, "[color=#b9aacd]研究でふえる魔物：%s[/color]" % "・".join(locked_m.map(func(m): return m.name)), 13)
-	# 宝
-	_heading(box, "２ 宝箱に入れる")
-	_text(box, "いまの中身：[b]%s[/b]" % Core.chestText(d.chest), 14)
-	var trow := _row(box)
-	for id in Core.CHEST_IDS:
-		var t: Dictionary = Core.chestItems[id]
-		var b := UI.set_icon(_btn(trow, "%s\n素材%s" % [t.name, Core.js_str(t.cost)], func(): dr.item = id; refresh(false), 136, 48), UI.ICON_CHEST.get(id, ""), 32)
-		b.toggle_mode = true
-		b.button_pressed = dr.item == id
-	var item: Dictionary = Core.chestItems[dr.item]
-	var tq_row := _row(box)
-	for n in [1, 3, 5]:
-		var b := _btn(tq_row, "%d個" % n, func(): dr.tq = n; refresh(false), 70)
-		b.toggle_mode = true
-		b.button_pressed = dr.tq == n
-	_btn(tq_row, "作れるだけ", func(): dr.tq = maxi(1, int(s.material / maxf(1, item.cost))); refresh(false), 110)
-	var tq: int = dr.tq
-	_text(box, "【%s】%s\n必要な素材 %s / 持っている素材 %s" % [item.kind, item.hint, Core.js_str(item.cost * tq), Core.js_str(s.material)], 14)
-	_btn(box, "作って宝箱に入れる", func(): G.placeTreasure(d, dr.item, tq); refresh(), 0, 40).disabled = locked or item.cost * tq > s.material
-	_text(box, "[color=#b9aacd]いい宝ほど強い冒険者が来て、持ち帰られると口コミで評判が上がります。中身が地味だと、ものたりなく感じます。[/color]", 13)
 	# 宣伝
-	_heading(box, "３ 宣伝（認知度 %s）" % Core.js_str(G.js_round(d.awareness)))
+	_heading(box, "宣伝（認知度 %s）" % Core.js_str(G.js_round(d.awareness)))
 	_text(box, "[color=#b9aacd]認知度が高いほど冒険者が来ます。満足した冒険者の口コミでも上がり、営業しないと下がります。%s[/color]" % ("噂を流す・街の人の調査は宣伝部でできます。" if G.deptOpen("pr") else "宣伝は、会社が育つと ミルカが宣伝部を作ってくれます。"), 13)
 	if G.deptOpen("pr"):
 		_btn(box, "宣伝部へ", func(): open_view("depts", "pr"), 0, 38)
@@ -1594,10 +1543,6 @@ func _vita_rate_board(box: VBoxContainer) -> void:
 	var grow: Array = Core.growthPreview(G.state)
 	_text(box, "[color=#f3dca0][b]売る＝いまの現金[/b]　店を建てる・魔物を買う・給料を払う[/color]\n[color=#8fd3ff][b]取り込む＝ヴェルの成長[/b]　魔力%s：%s[/color]" % [Core.js_str(G.state.lord.power), "・".join(grow) if grow.size() else "もう いちばん上まで育った"], 14)
 
-func _monster_role(id: String) -> String:
-	var foe := Core.monsterFoeText(id)
-	return str(Core.monsterRoles[id]) + ("\n" + UI.icon_bb(UI.ICON_JOBS.get(Core.MONSTER_FOE.get(id, ""), ""), 18) + foe if foe != "" else "")
-
 # 街の種類のアイコン（文の中）
 func _city_bb(city) -> String:
 	return UI.icon_bb(UI.ICON_CITIES.get(G.cityKind(city), ""), 20)
@@ -1615,67 +1560,6 @@ func _crowd_bb(city) -> String:
 # 冒険者の職業とタイプ（アイコンつき）
 func _adv_bb(job: String, type: String) -> String:
 	return "%s%s・%s%s" % [UI.icon_bb(UI.ICON_JOBS.get(job, ""), 18), Sim.JOBS[job].short, UI.icon_bb(UI.ICON_TYPES.get(type, ""), 18), Sim.TYPES[type].name]
-
-func _monster_name(id: String) -> String:
-	for m in G.MONSTERS:
-		if m.id == id:
-			return m.name
-	return "魔物"
-
-# 魔物のニュース：今月・先月のなごり・魔物管理部の見通し（monsterNewsHTML）。仕入れは上がる＝赤・下がる＝緑
-func _monster_news(box: VBoxContainer) -> void:
-	var s: Dictionary = G.state
-	var k := G.marketKinds()
-	var now = Core.monsterNews(s.seed, s.turn, k)
-	var prev = Core.monsterNews(s.seed, s.turn - 1, k)
-	var next = Core.monsterNews(s.seed, s.turn + 1, k) if Core.deptHead(s, "monster") != null else null
-	var text := func(n): return String(n.text).replace("{m}", _monster_name(n.id))
-	var lines := []
-	if now != null:
-		lines.append("[b]魔物のニュース[/b]「%s」[color=%s]%s %s[/color]" % [text.call(now), RateChart.MK_UP if now.up else RateChart.MK_DOWN, _monster_name(now.id), _news_pct(now, false)])
-	if prev != null:
-		lines.append("[color=#9d90b4]先月のニュースのなごり：「%s」%s %s（来月には消える）[/color]" % [text.call(prev), _monster_name(prev.id), _news_pct(prev, true)])
-	if next != null:
-		lines.append("[color=#e8e2d0]魔物管理部の見通し：来月「%s」%s %s[/color]" % [text.call(next), _monster_name(next.id), _news_pct(next, false)])
-	if lines.size():
-		_text(box, "\n".join(lines), 14)
-
-# 今月の魔物の相場：種類ごとに この8か月の相場のグラフ（monsterMarketHTML）
-func _monster_market(box: VBoxContainer) -> void:
-	var s: Dictionary = G.state
-	if s.turn < Core.MONSTER_MARKET_FROM:
-		_text(box, "[color=#b9aacd]魔物の仕入れ値は、%sか月目から月ごとに上がり下がりします（相場）。[/color]" % Core.js_str(Core.MONSTER_MARKET_FROM), 13)
-		return
-	_monster_news(box)
-	var head = Core.deptHead(s, "monster")
-	_text(box, "[b]今月の魔物の相場[/b]　[color=#b9aacd]点線はいつものねだん。%s[/color]" % ("白い丸は来月の見通し（魔物管理部）" if head != null else "魔物管理部の担当がいると、来月の見通しも出ます"), 14)
-	var kinds := []
-	for key in G.monsterRanks():
-		var id: String = G.parseMonsterKey(key).monster.id
-		if not kinds.has(id):
-			kinds.append(id)
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 6)
-	grid.add_theme_constant_override("v_separation", 6)
-	box.add_child(grid)
-	for id in kinds:
-		var rate := func(mo: int) -> float: return Core.monsterMarket(s.seed, mo, id, G.marketKinds())
-		var cost: float = G.monsterCost("%s:lv1" % id)
-		var vals := []
-		for mo in RateChart.months_until(s.turn):
-			vals.append(rate.call(mo) * cost)
-		var card := PanelContainer.new()
-		card.add_theme_stylebox_override("panel", UI.box(Color("#1d1329"), UI.DIM_LINE, 1, 6))
-		grid.add_child(card)
-		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 1)
-		card.add_child(v)
-		var t := _text(v, "%s%s [b][color=#f3dca0]×%.2f[/color][/b]\n[color=#b9aacd]Lv1 いつも%s → いま%d魔貨[/color]" % [UI.icon_bb(UI.ICON_MONSTERS.get(id, ""), 20), _monster_name(id), rate.call(s.turn), Core.js_str(cost), G.monsterBuyPrice("%s:lv1" % id)], 12)
-		t.custom_minimum_size.x = 200
-		v.add_child(RateChart.make(vals, cost, rate.call(s.turn + 1) * cost if head != null else null, 200, 44))
-		var t2 := _text(v, RateChart.level_bb(vals, cost, true), 12)
-		t2.custom_minimum_size.x = 200
 
 # 相場のしるし：高い・安い・ふつう（marketMark）
 func _market_mark(rate: float) -> String:
@@ -2232,6 +2116,16 @@ func open_view(kind: String, page = null) -> void:
 			v = WorkshopView.new()
 			v.setup(page if page != null else (G.state.selected.id if G.state.get("selected") is Dictionary and G.state.selected.type == "dungeon" else null))
 			v.open_admin.connect(func(p): open_view("admin", p))
+		"stock":
+			if not G.state.dungeons.size():
+				return
+			v = StockView.new()
+			v.setup(page[0] if page is Array else null, page[1] if page is Array else "")
+			v.go.connect(func(where):
+				_close_view()
+				if where == "resources":
+					_open_modal("resources")
+				refresh())
 		"books":
 			v = BooksView.new()
 			v.setup()

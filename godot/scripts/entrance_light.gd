@@ -85,3 +85,54 @@ static func draw(ci: CanvasItem, rooms: Array, ent: int, cols: int, rows: int, g
 	var q := inward * 0.18 * unit
 	var bright := Color(1, 0.98, 0.88, 0.85)
 	ci.draw_polygon(PackedVector2Array([p0, p1, p1 + q, p0 + q]), PackedColorArray([bright, bright, Color(WARM, 0.0), Color(WARM, 0.0)]))
+
+# ===== 光の扉（3Dの入口。ユーザー指示 2026-12-23：中から外を見たように、光の扉があるように） =====
+# 入口の外がわの辺に立つ石のアーチと、その向こうのまぶしい外の光。at は方眼の座標→画面の座標、tall は高さ（ピクセル）
+const GATE_STONE := Color("#8d7a5c")
+const GATE_DARK := Color("#3a2f24")
+
+# アーチの形：u は辺にそって 0〜1、v は高さ 0〜1。w は半分のはば、h は高さ
+static func _arch(w: float, h: float) -> Array:
+	var pts: Array = [Vector2(0.5 - w, 0.0), Vector2(0.5 - w, h * 0.55)]
+	for k in range(1, 12):
+		var a := PI - PI * k / 12.0
+		pts.append(Vector2(0.5 + cos(a) * w, h * 0.55 + sin(a) * h * 0.45))
+	pts.append_array([Vector2(0.5 + w, h * 0.55), Vector2(0.5 + w, 0.0)])
+	return pts
+
+static func draw_gate(ci: CanvasItem, at: Callable, ent: int, out: Vector2, gw: int, tall: float, t: float) -> void:
+	var mid := Vector2(ent % gw + 0.5, ent / gw + 0.5) + out * 0.5
+	var side := Vector2(absf(out.y), absf(out.x))
+	var pt := func(p: Vector2, inward := 0.0) -> Vector2:
+		var g: Vector2 = mid + side * (p.x - 0.5) - out * inward
+		return at.call(g.x, g.y) - Vector2(0, p.y * tall)
+	var shape := func(w: float, h: float) -> PackedVector2Array:
+		var o := PackedVector2Array()
+		for p in _arch(w, h):
+			o.append(pt.call(p))
+		return o
+	var front := out.x + out.y > 0  # 手前のふちの入口は、うしろがわから見える（中の人がすけて見えるように うすく）
+	var pulse := 0.92 + 0.08 * sin(t * 1.3)
+	# まわりに にじむ光
+	for k in 12:
+		ci.draw_colored_polygon(shape.call(0.54 + k * 0.03, 1.10 + k * 0.035), Color(WARM, 0.035 * pulse))
+	# 石のわく（あつみ・明るいふち）
+	ci.draw_colored_polygon(shape.call(0.53, 1.09), GATE_DARK)
+	ci.draw_colored_polygon(shape.call(0.49, 1.04), GATE_STONE)
+	ci.draw_colored_polygon(shape.call(0.39, 0.91), GATE_DARK)
+	# 向こうの光：まん中は白く、ふちは あたたかい色
+	var hole: PackedVector2Array = shape.call(0.36, 0.88)
+	var core: Vector2 = pt.call(Vector2(0.5, 0.36))
+	var n := hole.size()
+	var a := 0.75 if front else 1.0
+	for i in n:
+		var edge := Color(1.0, 0.86, 0.5, a)
+		ci.draw_polygon(PackedVector2Array([core, hole[i], hole[(i + 1) % n]]), PackedColorArray([Color(1, 1, 0.97, a), edge, edge]))
+	# 扉から床へ差しこむ光の幕
+	if not front:
+		for k in 3:
+			var u0 := 0.18 + k * 0.23
+			var u1 := u0 + 0.18
+			var lit := 0.34 * (0.8 + 0.2 * sin(t * 0.9 + k * 1.7))
+			ci.draw_polygon(PackedVector2Array([pt.call(Vector2(u0, 0.7)), pt.call(Vector2(u1, 0.7)), pt.call(Vector2(u1 + (k - 1) * 0.25, 0.0), 2.1), pt.call(Vector2(u0 + (k - 1) * 0.25, 0.0), 2.1)]),
+				PackedColorArray([Color(1, 0.97, 0.82, lit), Color(1, 0.97, 0.82, lit), Color(WARM, 0.0), Color(WARM, 0.0)]))

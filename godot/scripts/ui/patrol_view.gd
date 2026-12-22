@@ -527,6 +527,9 @@ func _iso_bounds() -> Rect2:
 			c = minf(c, sy)
 			d = maxf(d, sy)
 	c -= ISO_TH * ISO_WALL * 2
+	for r in plan.map.rooms:  # 光の扉と「入口」の字の上まで入れる
+		if r.kind == "entrance":
+			c = minf(c, (r.x + r.y) * ISO_TH / 2 - ISO_TW * 1.55)
 	return Rect2(a, c, b - a, d - c)
 
 # 全体が入る拡大。大きなダンジョンで人物が小さくなりすぎるときは、入口から始めて冒険者を追う（whole なら全体）
@@ -817,9 +820,20 @@ func _draw_iso() -> void:
 			var t: Texture2D = tex.get("room_chest_open" if open else "room_chest")
 			if t != null:
 				board.draw_texture_rect(t, Rect2(q.x - w / 2, q.y - w * 0.85, w, w), false)])
+	# 入口の光の扉（外がわの辺に立つ）。扉の所の手前の壁は描かない
+	var ent: int = (input.rooms as Array).find("entrance")
+	var out := Light.outward(ent, int(input.roomCols), int(input.roomRows), Core.GRID_W)
+	var gate_wall := Vector2i(-99, -99)
+	if out != Vector2.ZERO:
+		var front := out.x + out.y > 0
+		if front:
+			gate_wall = Vector2i(ent % Core.GRID_W + int(out.x), ent / Core.GRID_W + int(out.y))
+		items.append([ent % Core.GRID_W + ent / Core.GRID_W + (1.6 if front else 0.2), true, func(): Light.draw_gate(board, iso_point, ent, out, Core.GRID_W, _gate_tall(), time)])
 	# 壁のブロック：作り方の壁の絵を、上の面（菱形）と左右の面にゆがめて貼る。となりも壁の面は描かない。
 	# 冒険者やボスのななめ前の近くにある壁は うすくする
 	for w in walls:
+		if w == gate_wall:
+			continue
 		if _offscreen(iso_point(w.x + 0.5, w.y + 0.5), m, H):
 			continue
 		var see := 1.0
@@ -840,6 +854,8 @@ func _draw_iso() -> void:
 			continue
 		var label := "入口" if r.kind == "entrance" else "ボスの場所"
 		var q := iso_point(r.x + 0.5, r.y + 0.5)
+		if r.kind == "entrance" and out != Vector2.ZERO:  # 光の扉の上に
+			q = iso_point(r.x + 0.5 + out.x * 0.5, r.y + 0.5 + out.y * 0.5) - Vector2(0, _gate_tall() * 1.2 + size * 0.7)
 		var fs := int(maxf(10, size * 0.8))
 		board.draw_string_outline(font, q + Vector2(-60, size * 0.5), label, HORIZONTAL_ALIGNMENT_CENTER, 120, fs, 5, Color("#140c1c"))
 		board.draw_string(font, q + Vector2(-60, size * 0.5), label, HORIZONTAL_ALIGNMENT_CENTER, 120, fs, Color("#fff3d8"))
@@ -858,6 +874,10 @@ func _draw_iso() -> void:
 		box.set_corner_radius_all(int(th / 2))
 		board.draw_style_box(box, Rect2(c.x - tw / 2, c.y - th / 2, tw, th))
 		board.draw_string(font, Vector2(c.x - tw / 2, c.y + fs * 0.36), label, HORIZONTAL_ALIGNMENT_CENTER, tw, fs, Color("#fff3d8"))
+
+# 光の扉の高さ（人が通れる大きさ）
+func _gate_tall() -> float:
+	return ISO_TW * cam.zoom * 0.95
 
 func _iso_wall(w: Vector2i, see: float, H: float, C: Dictionary, wall_t: Texture2D) -> void:
 	var z: float = cam.zoom

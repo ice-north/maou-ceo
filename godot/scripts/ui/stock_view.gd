@@ -1,0 +1,263 @@
+extends "res://scripts/ui/dialog_view.gd"
+# 仕入れ（ユーザー指示 2026-12-23：魔物を買う・宝を買うのコマンドがわかりにくい）。
+# 左で種類をえらび、右で数を決めて、大きなボタンを1回押すだけ。魔物は「買う」と「置く」を分けず、
+# 手持ちを先に使い、足りないぶんだけ買って店に置く（G.stockMonsters）。宝は素材で作って宝箱に入れる（G.placeTreasure）。
+
+signal go(where: String)  # "resources"＝素材のお店、"opened"＝公開した
+
+const RateChart = preload("res://scripts/ui/rate_chart.gd")
+const LEFT_W := 690.0
+const SIDE := Rect2(732, 108, 408, 546)
+
+var dungeon_id := ""
+var monster := ""
+var mq := 0  # 0＝まだ決めていない（はじめの数を入れる）
+var item := "coins"
+var tq := 0
+var charts := false
+var buy_btn: Button
+
+func d() -> Dictionary:
+	var x = Core.find_dungeon(G.state, dungeon_id)
+	return x if x is Dictionary else G.state.dungeons[0]
+
+func setup(id = null, page := "") -> void:
+	if id != null and Core.find_dungeon(G.state, id) != null:
+		dungeon_id = id
+	else:
+		dungeon_id = G.state.dungeons[0].id
+		for x in G.state.dungeons:  # 足りない物がある店から
+			if not G.totalGarrison(x) or not Core.chestGoods(x):
+				dungeon_id = x.id
+				break
+	tab = page if page != "" else ("chest" if G.totalGarrison(d()) and not Core.chestGoods(d()) else "monster")
+
+func before_build() -> void:
+	title = "仕入れ：%s" % d().name
+	tabs = [["monster", "魔物　%d / %d匹" % [G.totalGarrison(d()), G.dungeonCapacity(d())]], ["chest", "宝箱　%s個" % Core.js_str(Core.chestCount(d()))]]
+
+func build(box: VBoxContainer) -> void:
+	_scroll.size.x = LEFT_W + 12
+	box.custom_minimum_size.x = LEFT_W
+	if G.state.dungeons.size() > 1:
+		var i: int = G.state.dungeons.find(d())
+		var n: int = G.state.dungeons.size()
+		for k in [["◀ 前の店", -1, 872], ["次の店 ▶", 1, 1008]]:
+			UI.button(_content, k[0], Rect2(k[2], 58, 130, 38), func(): dungeon_id = G.state.dungeons[posmod(i + k[1], n)].id; mq = 0; tq = 0; rebuild(), 15)
+	var side := UI.panel(_content, SIDE, UI.box(Color("#1d1329"), UI.LINE, 1, 6))
+	if tab == "chest":
+		_chest(box, side)
+	else:
+		_monsters(box, side)
+	_next_step(side)
+
+# ===== 魔物 =====
+func _monsters(box: VBoxContainer, side: Control) -> void:
+	var s: Dictionary = G.state
+	var keys := G.monsterRanks()
+	if not keys.has(monster):
+		monster = keys[0]
+	text(box, "[color=#f3dca0][b]１ 魔物をえらぶ[/b][/color]　[color=#b9aacd]店で冒険者と戦う。倒されると減るので、買いたす[/color]", 15, LEFT_W)
+	var marked: bool = s.turn >= Core.MONSTER_MARKET_FROM
+	var grid := _grid(box)
+	for key in keys:
+		var id: String = G.parseMonsterKey(key).monster.id
+		var mark := _mark(G.monsterMarket(key)) if marked else ""
+		var here := int(d().garrison.get(key, 0))
+		var b := _pick(grid, UI.ICON_MONSTERS.get(id, ""), G.monsterLabel(key), "1匹 %d魔貨%s" % [G.monsterBuyPrice(key), "　" + mark if mark != "" else ""], "この店に%d匹" % here if here else "", monster == key, func(): monster = key; mq = 0; rebuild())
+		b.tooltip_text = str(Core.monsterRoles[id])
+	var more: Array = G.MONSTERS.slice(s.research.monsterTypes)
+	if more.size():
+		hint(box, "研究でふえる魔物：%s" % "・".join(more.map(func(m): return m.name)), LEFT_W)
+	if marked:
+		_news(box)
+		btn(box, "ねだんのグラフをとじる" if charts else "ねだんのグラフを見る", func(): charts = not charts; rebuild(), 220)
+		if charts:
+			_charts(box)
+	else:
+		hint(box, "魔物のねだんは、%sか月目から月ごとに上がり下がりします（相場）。" % Core.js_str(Core.MONSTER_MARKET_FROM), LEFT_W)
+	# 右：数と、買って置くボタン
+	var info: Dictionary = G.parseMonsterKey(monster).monster
+	var price := G.monsterBuyPrice(monster)
+	var stock := int(s.monsters.get(monster, 0))
+	var room := G.dungeonCapacity(d()) - G.totalGarrison(d())
+	var most := mini(room, stock + int(s.maka / maxi(1, price)))
+	if mq == 0:
+		mq = clampi(5, 1, maxi(1, most))
+	_side_head(side, UI.ICON_MONSTERS.get(info.id, ""), G.monsterLabel(monster), str(Core.monsterRoles[info.id]) + ("\n" + Core.monsterFoeText(info.id) if Core.monsterFoeText(info.id) != "" else ""))
+	_amount(side, "匹", mq, [1, 5, 10], "置けるだけ", most, func(n): mq = n; rebuild())
+	var buy := maxi(0, mq - stock)
+	var cost := G.stockCost(monster, mq)
+	var bb := "この店の空き [b]%d匹[/b]　手持ち [b]%d匹[/b]\n" % [room, stock]
+	bb += "手持ちの%d匹を置く（お金はいらない）" % mq if buy == 0 else ("手持ちの%d匹を使い、%d匹を買う" % [stock, buy] if stock else "%d匹を買う" % buy)
+	bb += "\n魔貨 [b]%s[/b] → [b][color=%s]%s[/color][/b]" % [Core.js_str(s.maka), "#ef7a6a" if cost > s.maka else "#7fd38a", Core.js_str(s.maka - cost)]
+	UI.rich(side, Rect2(20, 268, 368, 84), 15).text = bb
+	var why := "いまは仕入れできません" if locked() else "この店はもう満員です" if room <= 0 else "空きが足りません（あと%d匹まで）" % room if mq > room else "魔貨が足りません（あと%s）" % Core.js_str(cost - s.maka) if cost > s.maka else ""
+	_go_button(side, "買って置く（%d匹・%d魔貨）" % [mq, cost] if buy else "手持ちから置く（%d匹）" % mq, why, func():
+		G.stockMonsters(d(), monster, mq)
+		mq = 0
+		act(null))
+	var here := int(d().garrison.get(monster, 0))
+	if here:
+		var back := mini(mq, here)
+		UI.button(side, "%d匹を 手持ちにもどす" % back, Rect2(20, 428, 368, 34), func(): G.deployMonsters(d(), monster, back, true); mq = 0; act(null), 14).disabled = locked()
+
+# ===== 宝 =====
+func _chest(box: VBoxContainer, side: Control) -> void:
+	var s: Dictionary = G.state
+	text(box, "[color=#f3dca0][b]１ 宝をえらぶ[/b][/color]　[color=#b9aacd]素材で作って、宝箱に入れる。冒険者は宝を目あてに来る[/color]", 15, LEFT_W)
+	var grid := _grid(box)
+	for id in Core.CHEST_IDS:
+		var t: Dictionary = Core.chestItems[id]
+		var n := int(Core.or0(d().chest.get(id)))
+		_pick(grid, UI.ICON_CHEST.get(id, ""), t.name, "1個 素材%s" % Core.js_str(t.cost), "宝箱に%d個" % n if n else "", item == id, func(): item = id; tq = 0; rebuild()).tooltip_text = t.hint
+	text(box, "いまの中身：[b]%s[/b]" % Core.chestText(d().chest), 15, LEFT_W)
+	hint(box, "いい宝ほど強い冒険者が来て、持ち帰られると口コミで評判が上がります。中身が地味だと、ものたりなく感じます。", LEFT_W)
+	var it: Dictionary = Core.chestItems[item]
+	var most := int(s.material / maxf(1, it.cost))
+	if tq == 0:
+		tq = clampi(3, 1, maxi(1, most))
+	_side_head(side, UI.ICON_CHEST.get(item, ""), it.name, "【%s】%s" % [it.kind, it.hint])
+	_amount(side, "個", tq, [1, 3, 5], "作れるだけ", mini(most, 999), func(n): tq = n; rebuild())
+	var cost: float = it.cost * tq
+	UI.rich(side, Rect2(20, 268, 368, 84), 15).text = "宝は お金ではなく、素材で作ります\n素材 [b]%s[/b] → [b][color=%s]%s[/color][/b]" % [Core.js_str(s.material), "#ef7a6a" if cost > s.material else "#7fd38a", Core.js_str(s.material - cost)]
+	var short: bool = cost > s.material
+	_go_button(side, "作って宝箱に入れる（%d個・素材%s）" % [tq, Core.js_str(cost)], "いまは仕入れできません" if locked() else "素材が足りません（あと%s）" % Core.js_str(cost - s.material) if short else "", func():
+		G.placeTreasure(d(), item, tq)
+		tq = 0
+		act(null))
+	if short and not locked():
+		UI.button(side, "素材のお店へ", Rect2(20, 428, 368, 34), func(): go.emit("resources"), 14)
+
+# ===== 右の下：つぎにやること =====
+func _next_step(side: Control) -> void:
+	var line := ColorRect.new()
+	line.color = UI.DIM_LINE
+	line.position = Vector2(20, 472)
+	line.size = Vector2(368, 1)
+	side.add_child(line)
+	var x := d()
+	if not G.totalGarrison(x):
+		if tab == "chest":
+			UI.button(side, "つぎ：魔物を置く", Rect2(20, 488, 368, 42), func(): _on_tab("monster"), 16)
+			return
+		UI.label(side, "この店には、まだ魔物がいません", Vector2(20, 498), 15, UI.MUTED, 368)
+	elif not Core.chestGoods(x):
+		if tab == "monster":
+			UI.primary(UI.button(side, "つぎ：宝箱に宝を入れる", Rect2(20, 488, 368, 42), func(): _on_tab("chest"), 16))
+			return
+		UI.label(side, "宝箱に、まだ宝がありません", Vector2(20, 498), 15, UI.MUTED, 368)
+	elif not x.opened and G.openChecklist(x).all(func(c): return c.ok):
+		UI.primary(UI.button(side, "準備ができた！ 店を公開する", Rect2(20, 488, 368, 42), func(): if G.openDungeon(x): go.emit("opened"), 16)).disabled = locked()
+	elif not x.opened:
+		UI.label(side, "あとは：" + "・".join(G.openChecklist(x).filter(func(c): return not c.ok).map(func(c): return c.label)), Vector2(20, 484), 14, UI.MUTED, 368)
+	else:
+		UI.label(side, "営業中です。減ったぶんを買いたしましょう", Vector2(20, 498), 15, UI.MUTED, 368)
+
+# ===== 部品 =====
+func _grid(box: Control) -> GridContainer:
+	var g := GridContainer.new()
+	g.columns = 3
+	g.add_theme_constant_override("h_separation", 8)
+	g.add_theme_constant_override("v_separation", 8)
+	box.add_child(g)
+	return g
+
+# えらぶ札：絵・名前・ねだん・いまの数。大きさは いつも同じ
+func _pick(grid: Control, icon: String, name: String, price: String, now: String, on: bool, on_press: Callable) -> Button:
+	var b := choice(grid, "", on, on_press, 224, 84)
+	b.set_meta("pad_text", name)
+	UI.icon_rect(b, icon, 48, Vector2(10, 18))
+	UI.label(b, name, Vector2(68, 8), 16, UI.TEXT)
+	UI.label(b, price, Vector2(68, 33), 14, UI.GOLD)
+	UI.label(b, now, Vector2(68, 56), 13, UI.GOOD)
+	for c in b.get_children():
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return b
+
+func _side_head(side: Control, icon: String, name: String, about: String) -> void:
+	UI.icon_rect(side, icon, 64, Vector2(20, 16))
+	UI.label(side, name, Vector2(98, 34), 20, UI.GOLD)
+	UI.label(side, about, Vector2(20, 88), 14, UI.MUTED, 368)
+
+func _amount(side: Control, unit: String, now: int, steps: Array, all_name: String, most: int, on_set: Callable) -> void:
+	UI.label(side, "２ 数を決める", Vector2(20, 160), 15, UI.GOLD)
+	UI.button(side, "−", Rect2(20, 184, 52, 38), func(): on_set.call(maxi(1, now - 1)), 20)
+	var l := UI.label(side, "%d%s" % [now, unit], Vector2(76, 188), 20, UI.TEXT)
+	l.size = Vector2(100, 30)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UI.button(side, "＋", Rect2(180, 184, 52, 38), func(): on_set.call(mini(999, now + 1)), 20)
+	UI.button(side, all_name, Rect2(240, 184, 148, 38), func(): on_set.call(maxi(1, most)), 15)
+	for i in steps.size():
+		var b := UI.button(side, "%d%s" % [steps[i], unit], Rect2(20 + i * 125, 228, 118, 32), func(): on_set.call(steps[i]), 14)
+		b.toggle_mode = true
+		b.button_pressed = now == steps[i]
+
+# 大きな決定ボタン。押せないときは、わけをボタンに書く
+func _go_button(side: Control, label: String, why: String, on_press: Callable) -> void:
+	buy_btn = UI.primary(UI.button(side, label if why == "" else why, Rect2(20, 366, 368, 54), on_press, 17))
+	buy_btn.disabled = why != ""
+	buy_btn.set_meta("pad_default", true)
+
+func _mark(rate: float) -> String:
+	return "▲高い" if rate >= 1.1 else "▼安い" if rate <= 0.9 else "ふつう"
+
+func _monster_name(id: String) -> String:
+	for m in G.MONSTERS:
+		if m.id == id:
+			return m.name
+	return "魔物"
+
+func _pct(n: Dictionary, half: bool) -> String:
+	return "%s%d%%" % ["+" if n.up else "−", int(G.js_round(n.size * (50 if half else 100)))]
+
+# 魔物のニュース：今月・先月のなごり・魔物管理部の見通し（monsterNewsHTML）。仕入れは上がる＝赤・下がる＝緑
+func _news(box: VBoxContainer) -> void:
+	var s: Dictionary = G.state
+	var k := G.marketKinds()
+	var now = Core.monsterNews(s.seed, s.turn, k)
+	var prev = Core.monsterNews(s.seed, s.turn - 1, k)
+	var next = Core.monsterNews(s.seed, s.turn + 1, k) if Core.deptHead(s, "monster") != null else null
+	var say := func(n): return String(n.text).replace("{m}", _monster_name(n.id))
+	var lines := []
+	if now != null:
+		lines.append("[b]魔物のニュース[/b]「%s」[color=%s]%s %s[/color]" % [say.call(now), RateChart.MK_UP if now.up else RateChart.MK_DOWN, _monster_name(now.id), _pct(now, false)])
+	if prev != null:
+		lines.append("[color=#9d90b4]先月のニュースのなごり：「%s」%s %s（来月には消える）[/color]" % [say.call(prev), _monster_name(prev.id), _pct(prev, true)])
+	if next != null:
+		lines.append("[color=#e8e2d0]魔物管理部の見通し：来月「%s」%s %s[/color]" % [say.call(next), _monster_name(next.id), _pct(next, false)])
+	if lines.size():
+		text(box, "\n".join(lines), 14, LEFT_W)
+
+# 今月の魔物の相場：種類ごとに この8か月の相場のグラフ（monsterMarketHTML）
+func _charts(box: VBoxContainer) -> void:
+	var s: Dictionary = G.state
+	var head = Core.deptHead(s, "monster")
+	text(box, "[b]今月の魔物の相場[/b]　[color=#b9aacd]点線はいつものねだん。%s[/color]" % ("白い丸は来月の見通し（魔物管理部）" if head != null else "魔物管理部の担当がいると、来月の見通しも出ます"), 14, LEFT_W)
+	var kinds := []
+	for key in G.monsterRanks():
+		var id: String = G.parseMonsterKey(key).monster.id
+		if not kinds.has(id):
+			kinds.append(id)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	box.add_child(grid)
+	for id in kinds:
+		var rate := func(mo: int) -> float: return Core.monsterMarket(s.seed, mo, id, G.marketKinds())
+		var cost: float = G.monsterCost("%s:lv1" % id)
+		var vals := []
+		for mo in RateChart.months_until(s.turn):
+			vals.append(rate.call(mo) * cost)
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", UI.box(Color("#1d1329"), UI.DIM_LINE, 1, 6))
+		grid.add_child(card)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 1)
+		card.add_child(v)
+		var t := text(v, "%s%s [b][color=#f3dca0]×%.2f[/color][/b]\n[color=#b9aacd]Lv1 いつも%s → いま%d魔貨[/color]" % [UI.icon_bb(UI.ICON_MONSTERS.get(id, ""), 20), _monster_name(id), rate.call(s.turn), Core.js_str(cost), G.monsterBuyPrice("%s:lv1" % id)], 12)
+		t.custom_minimum_size.x = 200
+		v.add_child(RateChart.make(vals, cost, rate.call(s.turn + 1) * cost if head != null else null, 200, 44))
+		var t2 := text(v, RateChart.level_bb(vals, cost, true), 12)
+		t2.custom_minimum_size.x = 200

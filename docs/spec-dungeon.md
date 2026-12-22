@@ -51,7 +51,7 @@ CLAUDE.md から移した仕様です（2026-12-17）。決まりを変えたら
 ## 宝と魔物
 
 - 宝は `d.chest`（中身ごとの数、`CompanyCore.chestItems`：銀貨・回復薬・鉄の剣・魔剣・秘宝・ミミック）。入れる操作は `fillChest`（混ぜてよい）。冒険者のLvと来訪は本物の宝の lure 平均（`chestLure`、ミミックは数えない）。冒険者は宝部屋を見るまで満足して帰らず、宝箱を開けると中身の joy で楽しさが増える（回復薬は体力回復、ミミックは戦いとストレス）。倒れた人の宝は宝箱にもどる。生きて持ち帰った宝の fame（`chestFame`）が人気と認知度を上げる。本物の宝が0なら営業できない。
-- 魔物購入では倉庫在庫が増えるだけ。配置はダンジョン詳細から明示操作する。雑魚の魔物は `game.js` の `MONSTERS` の9種（スライム・大ネズミ・コウモリ・ヘビ・大グモ・ゾンビ・スケルトン・ゴースト・ガーゴイル。強いほど1匹が高く、力あたりも少し高い）で、研究の「種類研究」（`state.research.monsterTypes`）で上から順にふえる。まだ買えない魔物は店の詳細に「研究でふえる魔物」として出す（`game_screen.gd`）。それぞれの特ちょうは `CompanyCore.monsterRoles` と `monsterEffects`、絵は `PixelSprites`（`rat`・`spider`・`ghost`・`gargoyle` など）。
+- 魔物は「仕入れ」（`stock_view.gd`）で、買うと置くを1回で行う（`G.stockMonsters`：手持ちを先に使い、足りないぶんだけ `buyMonsters` → `deployMonsters`）。雑魚の魔物は `game.js` の `MONSTERS` の9種（スライム・大ネズミ・コウモリ・ヘビ・大グモ・ゾンビ・スケルトン・ゴースト・ガーゴイル。強いほど1匹が高く、力あたりも少し高い）で、研究の「種類研究」（`state.research.monsterTypes`）で上から順にふえる。まだ買えない魔物は「仕入れ」に「研究でふえる魔物」として出す（`stock_view.gd`）。それぞれの特ちょうは `CompanyCore.monsterRoles` と `monsterEffects`、絵は `PixelSprites`（`rat`・`spider`・`ghost`・`gargoyle` など）。
 
 ## 配置の効果（改善指示2、2026-12-18）
 
