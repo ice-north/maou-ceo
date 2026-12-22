@@ -27,7 +27,7 @@
 | 開き方（Godot での起動） | [リポジトリの README](../../README.md) |
 | できていることの一覧 | [features.md](../features.md) |
 | ダンジョン・冒険者・魔物・宝の決まり | [spec-dungeon.md](../spec-dungeon.md) |
-| お金と魂・社員・部署・決算 | [spec-company.md](../spec-company.md) |
+| お金とヴィータ・社員・部署・決算 | [spec-company.md](../spec-company.md) |
 | 評価（★）・お題・流行り・相場 | [spec-market.md](../spec-market.md) |
 | 画面のつくり・パッド操作・テスター | [spec-ui.md](../spec-ui.md) |
 | 物語と会話 | [spec-story.md](../spec-story.md)・[scenario.md](../../scenario.md) |

@@ -180,10 +180,20 @@ func _tools() -> void:
 				name = String(part.get("short", name.right(3)))  # 長い名前は短く（魔物の抜け道→抜け道、記念撮影スポット→写真）
 			var ok: bool = id == "" or Core.partUnlocked(s, id)
 			var cost: int = part.get("cost", 0)
-			# 2列のときは1行に（「たいまつ」が「たいま／つ」と切れて、ボタンが下の行にかぶらないように）
-			var sep := " " if cols == 2 else "\n"
-			var label := name + ("" if ok else sep + "資格") + (sep + "%d" % cost if ok and cost else "")
+			# 2列のときは名前だけを1行に、素材の数と「資格」は右上の小さな札に（「たいまつ」が「たいま／つ」と切れて、ボタンが下の行にかぶらないように）
+			var badge := ("資格" if not ok else "素材%d" % cost if cost else "") if cols == 2 else ""
+			var label := name if cols == 2 else name + ("" if ok else "\n資格") + ("\n%d" % cost if ok and cost else "")
 			var b := UI.button(left, label, Rect2(14 + (i % cols) * (bw + 4), y + (i / cols) * (bh + 4), bw, bh), _pick.bind(id), 12 if cols == 2 else 11)
+			if badge != "":
+				var tag := Label.new()  # UI.label は14より小さくしないので、ここだけ自分で作る
+				tag.text = badge
+				tag.add_theme_font_size_override("font_size", 11)
+				tag.add_theme_color_override("font_color", UI.GOLD if ok else UI.MUTED)
+				tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+				tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				b.add_child(tag)
+				tag.position = Vector2(0, 0)
+				tag.size = Vector2(bw - 5, 14)
 			b.clip_text = false
 			if cols == 2:
 				b.autowrap_mode = TextServer.AUTOWRAP_OFF
