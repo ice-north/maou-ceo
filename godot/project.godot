@@ -1,12 +1,19 @@
-; 魔王CEOのダンジョンカンパニー Godot版（移行中）
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
 config_version=5
 
 [application]
 
-run/low_processor_mode=true
 config/name="魔王CEOのダンジョンカンパニー（Godot版）"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.4")
+run/low_processor_mode=true
 
 [display]
 
@@ -15,10 +22,8 @@ window/size/viewport_height=720
 window/size/window_width_override=1920
 window/size/window_height_override=1080
 window/stretch/mode="canvas_items"
-window/stretch/aspect="keep"
 
 [rendering]
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-textures/canvas_textures/default_texture_filter=1
