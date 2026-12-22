@@ -659,9 +659,11 @@ static func fillChest(s: Dictionary, id, item, quantity) -> Dictionary:
 		s.crafted.push_front(item)
 		s.crafted.resize(mini(s.crafted.size(), 8))
 	var head = craftHead(s) if crafted else null
+	var wage_before: float = or0(head.wage) if head != null else 0.0
 	var up: bool = crafted and craftGrow(s, quantity)
+	var raised := "月給は%s魔貨に上がります。" % js_str(head.wage) if up and head.wage > wage_before else ""
 	# JS では宝を作らないとき levelUp がない（undefined）
-	return {"ok": true, "levelUp": up if crafted else null, "message": "%sの宝箱に%sを%s個入れた。%s" % [d.name, ("自作の宝「%s」" % t.name) if crafted else t.name, js_str(quantity), ("%sの腕が上がった（Lv%s）！" % [head.name, js_str(head.level)]) if up else ""]}
+	return {"ok": true, "levelUp": up if crafted else null, "message": "%sの宝箱に%sを%s個入れた。%s" % [d.name, ("自作の宝「%s」" % t.name) if crafted else t.name, js_str(quantity), ("%sの腕が上がった（Lv%s）！%s" % [head.name, js_str(head.level), raised]) if up else ""]}
 
 static func takeFromChest(d: Dictionary, n) -> Dictionary:
 	var taken := emptyChest()
@@ -722,6 +724,7 @@ static func craftGrow(s: Dictionary, n) -> bool:
 	while p.xp >= p.level * 12 and p.level < cap:
 		p.xp -= p.level * 12
 		p.level += 1
+		raiseForLevel(p)
 		up = true
 	return up
 

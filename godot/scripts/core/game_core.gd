@@ -2183,17 +2183,21 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	else:
 		d.bosslessMonths = 0
 	# ボスは倒した冒険者の数で育つ。ただし主人公の魔力で決まるLvの上限までで止まる
+	var boss_up := false
 	if open and not injured and boss.level < Core.levelCap(state.lord.power):
 		boss.xp += killed
 		if boss.xp >= boss.level * 12:
 			boss.xp -= boss.level * 12
 			boss.level += 1
+			boss_up = true
 	if visitors > 0:
 		d.operatingMonths = months_open + 1
 	var upkeep := monthUpkeep(d, distance_to_city)
 	var paid := minf(state.maka, upkeep)
 	state.maka -= paid
 	state.debt += upkeep - paid
+	# 月給が上がるのは、今月の給料を払ったあと（来月の分から）
+	var boss_raise: float = boss.wage if boss_up and Core.raiseForLevel(boss) != "" else 0.0
 	var revenue := 0.0
 	# ヴィータ（持ち主の決定 2026-12-21）：ダメージを受けて帰った人・ピンチで逃げた人からも、奥まで進んだ人ほど多くとれる。
 	# 倒れた人は担架でヴィータ変換器へ（改善指示3）。運べた人だけ、倒したぶんが上乗せ。仲間に助けられた人は上乗せなし、
@@ -2341,7 +2345,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		d.last["chain_" + k] = int(sim.chains[k])
 	for k in sim.tools:
 		d.last["tool_" + k] = int(sim.tools[k])
-	d.last.merge({"awareness": d.awareness, "refilled": refilled, "chestRefill": refill.count, "rareValue": refill.rareValue + drop_use.goods, "reason": _cap_text(" / ".join(reason)) if reason.size() else "冒険者と魔物の強さがちょうどいい"})
+	d.last.merge({"awareness": d.awareness, "bossRaise": boss_raise, "refilled": refilled, "chestRefill": refill.count, "rareValue": refill.rareValue + drop_use.goods, "reason": _cap_text(" / ".join(reason)) if reason.size() else "冒険者と魔物の強さがちょうどいい"})
 	d.lastWalk = Sim.sample(sim)
 	var report := {"name": d.name}
 	report.merge(d.last)

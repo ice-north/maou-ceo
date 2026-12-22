@@ -380,11 +380,12 @@ static func takeExam(s: Dictionary, pid, id) -> Dictionary:
 	p.examTurn = s.turn
 	var roll := hashText("exam|%s|%s|%s|%s" % [js_str(s.seed), js_str(s.turn), p.id, id]) % 100
 	if roll < chance:
+		var raised := addWage(p, 1) if p.licenses.is_empty() else ""
 		p.licenses = [id]
 		var hint: String = L.hint
 		if hint.ends_with("。"):
 			hint = hint.left(hint.length() - 1)
-		return {"ok": true, "passed": true, "message": "%sが%sに合格しました！ %sにいると、%s。" % [p.name, L.name, licensePlace(id), hint]}
+		return {"ok": true, "passed": true, "message": "%sが%sに合格しました！ %sにいると、%s。%s" % [p.name, L.name, licensePlace(id), hint, raised]}
 	return {"ok": true, "passed": false, "message": "%sは%sに落ちてしまった……（合格の見こみ%s%%）。来月また受けられます。" % [p.name, L.name, js_str(chance)]}
 
 # ----- 社員 -----
@@ -426,9 +427,10 @@ static func choosePath(s: Dictionary, id, path) -> Dictionary:
 	if info == null:
 		return {"ok": false, "message": "その道はありません。"}
 	p.path = str(path)
+	var raised := addWage(p, PATH_WAGE)
 	p.storyTurn = s.turn
 	var part: Dictionary = roomParts[info.parts[0]]
-	return {"ok": true, "part": info.parts[0], "message": "%sは「%s」の道を歩きはじめた。ダンジョンに「%s」を置けるようになった！" % [p.name, info.name, String(part.name).trim_suffix(" →")]}
+	return {"ok": true, "part": info.parts[0], "message": "%sは「%s」の道を歩きはじめた。ダンジョンに「%s」を置けるようになった！%s" % [p.name, info.name, String(part.name).trim_suffix(" →"), raised]}
 
 # 紹介の応募（ゴブリン・魔女。男女1名ずつ＝ユーザー指示）：会話 <who>Meet のあと、その種族の社員がいなければ、募集の応募者に かならず来る（魔力の条件なし）
 const STORY_COST := 0.5  # 紹介なので、採用費は半分（ユーザー指示。早い時期の重さをへらす）
@@ -534,6 +536,27 @@ static func assign(s: Dictionary, id, dungeonId, role) -> Dictionary:
 	else: msg = "%sは待機になりました。" % nm
 	return {"ok": true, "message": msg}
 
+# ----- 月給が上がる決まり（ユーザー指示 2026-12-22）：育つほど人件費も上がる -----
+# Lv3・5・7・9で+1（採用候補の月給と同じ上がり方）、はじめての資格で+1（級が上がっても ふえない）、道をえらぶと+1
+const PATH_WAGE := 1
+
+static func levelWage(level) -> int:
+	return int((int(level) + 1) / 2.0)
+
+# つぎのLvで上がる月給（上がらないなら 0）
+static func nextRaise(p: Dictionary) -> int:
+	return levelWage(int(p.level) + 1) - levelWage(p.level) if p.level < 10 else 0
+
+static func addWage(p: Dictionary, n: int) -> String:
+	if n <= 0:
+		return ""
+	p.wage += n
+	return "月給は%s魔貨に上がります。" % js_str(p.wage)
+
+# Lvを1つ上げたあとに よぶ
+static func raiseForLevel(p: Dictionary) -> String:
+	return addWage(p, levelWage(p.level) - levelWage(int(p.level) - 1))
+
 static func train(s: Dictionary, id) -> Dictionary:
 	var p = person(s, id)
 	var cost: float = 8 + p.level * 4 if p != null else 0.0
@@ -546,7 +569,7 @@ static func train(s: Dictionary, id) -> Dictionary:
 	s.maka -= cost
 	p.level += 1
 	p.xp = 0
-	return {"ok": true, "message": "%sがLv%sになりました。" % [p.name, js_str(p.level)]}
+	return {"ok": true, "message": "%sがLv%sになりました。%s" % [p.name, js_str(p.level), raiseForLevel(p)]}
 
 static func salary(s: Dictionary, d: Dictionary) -> float:
 	var n := 0.0

@@ -26,7 +26,7 @@ func _ready() -> void:
 	var panel := UI.panel(self, Rect2(140, 60, 1000, 600))
 	UI.label(panel, "%sの進む道" % p.name, Vector2(28, 20), 26, UI.GOLD)
 	var top := UI.rich(panel, Rect2(200, 64, 772, 96), 17)
-	top.text = "[color=#b9aacd]望み[/color]　%s\n[color=#b9aacd]悩み[/color]　%s\n[color=#ffcf8a]えらべるのは1つだけ。あとから変えられません。[/color]" % [data.wish, data.worry]
+	top.text = "[color=#b9aacd]望み[/color]　%s\n[color=#b9aacd]悩み[/color]　%s\n[color=#ffcf8a]えらべるのは1つだけ。あとから変えられません。月給は%s→%s魔貨に上がります。[/color]" % [data.wish, data.worry, Core.js_str(p.wage), Core.js_str(p.wage + Core.PATH_WAGE)]
 	var face := TextureRect.new()
 	face.texture = Resume.photo_tex(str(Core.PATHS[who].race))
 	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE

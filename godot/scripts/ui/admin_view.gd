@@ -227,6 +227,8 @@ func _person_row(box: VBoxContainer, p: Dictionary) -> void:
 	var cap := Core.levelCap(s.lord.power)
 	var tb := btn(ar, "魔力が足りない" if p.level >= cap and p.level < 10 else "育成 %d魔貨" % cost, func(): act(G.coreOp("train", [p.id])), 170)
 	tb.disabled = locked() or p.level >= cap or s.maka < cost
+	if Core.nextRaise(p) > 0:
+		small(ar, "Lv%dになると、月給が%s→%s魔貨に上がる" % [int(p.level) + 1, Core.js_str(p.wage), Core.js_str(p.wage + Core.nextRaise(p))], 13, UI.MUTED)
 
 # 物語の3人：望み・悩みと、えらんだ道（道えらびの会話を「あとで決める」でとじた人は、ここからえらべる）
 func _path_line(info: VBoxContainer, p: Dictionary) -> void:
@@ -333,6 +335,9 @@ func _licenses(box: VBoxContainer) -> void:
 				b.disabled = p.examTurn == s.turn or Core.truthy(p.injury)
 			var eb := btn(c, "試験を受ける", func(): act(G.coreOp("takeExam", [pick, id])), 160)
 			eb.disabled = locked() or pick == null or s.maka < L.fee
+			var taker = Core.person(s, pick)
+			if taker != null and taker.licenses.is_empty():
+				small(c, "合格すると、%sの月給が%s→%s魔貨に上がる" % [taker.name, Core.js_str(taker.wage), Core.js_str(taker.wage + 1)], 13, UI.MUTED)
 		elif L.get("needs") and not s.people.any(func(p): return Core.hasLicense(p, L.needs)):
 			hint(c, "まず%sに受かろう。" % Core.LICENSES[L.needs].name)
 

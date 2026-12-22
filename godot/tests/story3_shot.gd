@@ -62,6 +62,8 @@ func _go() -> void:
 	await shot("p_admin")
 	game.view._scroll.scroll_vertical = 700
 	await shot("p_admin2")
+	game.open_view("admin", "licenses")
+	await shot("p_license")
 	game._close_view() if game.has_method("_close_view") else game.view.closed.emit()
 	for w in [["slime", "guard"], ["goblin", "wind"], ["witch", "trick"]]:
 		G.coreOp("choosePath", [Core.storyPerson(s, w[0]).id, w[1]])
@@ -105,7 +107,9 @@ func _go() -> void:
 	if ed.iso_view != null:
 		ed.iso_view.closed.emit()
 	ed.closed.emit()
-	# 月末のひとこと
+	# 月末のひとこと（ボスが育って、月給が上がる月）
+	s.lord.power = 5000
+	Core.person(s, d.bossId).xp = 47
 	d.opened = true
 	s.turn = 9
 	game.refresh()

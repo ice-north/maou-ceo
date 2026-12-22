@@ -2001,6 +2001,12 @@ func _monthly_cause_lines(s: Dictionary) -> Array:
 		staff_msg = "ボスの%s（Lv%s）が奥を守り、店の戦力を支えました。" % [str(boss_p.name), Core.js_str(boss_p.level)]
 	if staff_msg != "":
 		out.append("[color=#7fd38a][b]人事：[/b][/color]%s" % UI.esc(staff_msg))
+	# 育って月給が上がったボス（来月の分から）
+	for d in s.dungeons:
+		if Core.truthy(d.get("last")) and Core.or0(d.last.get("bossRaise")) > 0 and Core.truthy(d.bossId):
+			var up_p = Core.person(s, d.bossId)
+			if up_p != null:
+				out.append("[color=#7fd38a][b]昇給：[/b][/color]%s" % UI.esc("%sがLv%sに育ち、来月から月給が%s魔貨になります。" % [up_p.name, Core.js_str(up_p.level), Core.js_str(up_p.wage)]))
 	return out
 
 # 7.1：月末にミルカが大きな判断を1つ出す（現金・称号・翌月の客が目に見えて変わる大きさ＋結果の予想つき）

@@ -1081,8 +1081,43 @@ func path_checks() -> void:
 	check(not Core.choosePath(s, po.id, "guard").ok, "悩みの会話を見る前は、道をえらべない")
 	s.talksSeen.append("slimeWorry")
 	check(not Core.choosePath(s, po.id, "wind").ok, "ほかの人の道はえらべない")
+	var wage0: float = po.wage
 	check(Core.choosePath(s, po.id, "guard").ok and Core.partKnown(s, "sticky") and not Core.partKnown(s, "plaza"), "えらんだ道の道具だけが置ける")
+	check(po.wage == wage0 + 1, "道をえらぶと、月給が1上がる")
 	check(not Core.choosePath(s, po.id, "host").ok, "道はえらびなおせない")
+	# 月給：Lvが上がるときの上がり方は、採用候補の月給とそろう
+	for c in Core.candidates:
+		check(Core.levelWage(c.level) == int(c.wage), "Lv%dの月給の目やすが、採用候補とそろう（%s）" % [int(c.level), c.race])
+	var gr := {"level": 1, "wage": 1}
+	for l in range(2, 11):
+		gr.level = l
+		Core.raiseForLevel(gr)
+	check(gr.wage == 5 and Core.nextRaise(gr) == 0, "Lv10まで育てると、月給は1から5になる")
+	var tr := Core.makePerson(s, {"name": "テスト", "race": "ゴブリン", "level": 2, "wage": 1})
+	s.people.append(tr)
+	s.maka = 500.0
+	s.lord.power = 5000
+	check(Core.nextRaise(tr) == 1 and Core.train(s, tr.id).ok and tr.wage == 2, "育成でLv3になると、月給が2になる")
+	check(Core.nextRaise(tr) == 0 and Core.train(s, tr.id).ok and tr.wage == 2, "Lv4では、月給は変わらない")
+	# 試験：はじめての資格だけ、月給が上がる
+	var got := 0
+	var turn0 = s.turn
+	s.talksSeen.append("tricks")
+	for t in range(1, 40):
+		s.turn = 100 + t
+		var lic := "" if tr.licenses.is_empty() else str(tr.licenses[0])
+		var want: String = Core.LICENSE_IDS[0] if lic == "" else str(Core.LICENSE_IDS.filter(func(i): return Core.LICENSES[i].get("needs") == lic).front())
+		if want == "<null>" or got == 2:
+			break
+		s.maka = 500.0
+		if not Core.takeExam(s, tr.id, want).get("passed", false):
+			continue
+		got += 1
+		check(tr.wage == 3, "はじめての資格で月給が3に、級が上がっても3のまま（%d回目の合格）" % got)
+	check(got == 2, "試験に2回 合格できた")
+	s.turn = turn0
+	s.talksSeen.erase("tricks")
+	s.people.erase(tr)
 	check(int(Core.toolLevels(s).sticky) == 3, "道具のききめは、その社員のLv")
 	# 紹介の応募者：会話のあと、同じ種族がいなければ かならず来る
 	var has := func(race): return Core.candidatePool(s).any(func(c): return c.race == race and c.kind == "story")
