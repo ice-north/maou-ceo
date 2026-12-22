@@ -243,7 +243,7 @@ static func patrol_events(p: Dictionary) -> Array:
 				"sticky": events.append({"t": v.leave, "text": "%sの足が、ねばねば床にくっついた！" % label})
 				"plaza": events.append({"t": v.leave, "text": "%sが、ふれあい広場で笑っている" % label})
 				"scared": events.append({"t": v.leave, "text": "%sは魔物の気配がこわくて、広場で楽しめなかった" % label})
-				"song": events.append({"t": v.leave, "text": "%sが、歌の舞台で足を止めた" % label})
+				"song": events.append({"t": v.leave, "text": "%sが、からくり舞台で足を止めた" % label})
 				"mirage": events.append({"t": v.leave, "text": "宝箱が、けむりになって消えた！ %sがぽかんとしている" % label})
 				"warp": events.append({"t": v.leave, "text": "魔法陣が光って、%sが遠くへとばされた！" % label})
 				"rest": events.append({"t": v.leave, "text": "%sが休けい所でひと息ついた" % label})

@@ -53,7 +53,7 @@ var posts := {}  # Core.postMonsters
 var issues: Array = []  # Sim.issues（番号の札）
 var issues_stale := false
 var focus := -1
-var tool_lv := 1  # 歌の舞台の届く広さ（ハーピーのLv）
+var tool_lv := 1  # からくり舞台の届く広さ（ゴブリンのLv）
 const PS = preload("res://scripts/pixel_sprites.gd")
 const PatrolCore = preload("res://scripts/patrol_core.gd")
 const Sim = preload("res://scripts/dungeon_sim.gd")
@@ -384,7 +384,7 @@ func _draw_overlays() -> void:
 		draw_dashed_line(center(pads[0]), center(pads[1]), Color(0.78, 0.5, 1.0, 0.9), maxf(1.5, z / 10), maxf(4, z / 3))
 	elif pads.size() == 1:
 		_unit_tag(center(pads[0]).x, center(pads[0]).y - z * 0.6, "あと1つ", Color("#d0a0ff"))
-	# えらんでいるパーツの届く所：歌の舞台は聞こえる所、ふれあい広場は魔物がいてほしくない所
+	# えらんでいるパーツの届く所：からくり舞台は聞こえる所、ふれあい広場は魔物がいてほしくない所
 	if hover >= 0 and _inside(hover) and rooms[hover] != "" and tool in ["stage", "plaza"]:
 		var far := 4 if tool == "plaza" else Sim.STAGE_RANGE + int(tool_lv / 2)
 		var near := _zone([hover], far, func(n: int) -> bool: return rooms[n] != "" and rooms[n] != "tunnel")

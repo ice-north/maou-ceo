@@ -235,7 +235,7 @@ static func candidatePool(s: Dictionary) -> Array:
 			cost = js_round(base.cost * 0.8)
 		out.append({"name": names[h.call("name%d" % i) % names.size()], "race": base.race, "level": base.level, "cost": cost, "wage": wage, "power": base.power, "stats": stats, "likes": likes, "license": license, "kind": kind})
 	# その月に雇った人が「もう入社した」と出るよう、雇った枠はふだんの候補のままにする
-	var guests := ["harpy", "witch"]
+	var guests := ["goblin", "witch"]
 	for i in guests.size():
 		var g = storyApplicant(s, guests[i])
 		if g != null and not hireTaken(s, i):
@@ -430,13 +430,13 @@ static func choosePath(s: Dictionary, id, path) -> Dictionary:
 	var part: Dictionary = roomParts[info.parts[0]]
 	return {"ok": true, "part": info.parts[0], "message": "%sは「%s」の道を歩きはじめた。ダンジョンに「%s」を置けるようになった！" % [p.name, info.name, String(part.name).trim_suffix(" →")]}
 
-# 紹介の応募（ハーピー・魔女）：会話 <who>Meet のあと、その種族の社員がいなければ、募集の応募者に かならず来る（魔力の条件なし）
+# 紹介の応募（ゴブリン・魔女。男女1名ずつ＝ユーザー指示）：会話 <who>Meet のあと、その種族の社員がいなければ、募集の応募者に かならず来る（魔力の条件なし）
 static func storyApplicant(s: Dictionary, who: String):
 	if not s.talksSeen.has(who + "Meet") or storyPerson(s, who) != null:
 		return null
 	for c in candidates:
 		if c.race == PATHS[who].race:
-			return {"name": c.name, "race": c.race, "level": c.level, "cost": c.cost, "wage": c.wage, "power": 0, "stats": rollStats(c.race, "story|%s|%s" % [js_str(s.get("seed")), who]), "likes": {"harpy": "pr", "witch": "craft"}[who], "license": null, "kind": "story"}
+			return {"name": c.name, "race": c.race, "level": c.level, "cost": c.cost, "wage": c.wage, "power": 0, "stats": rollStats(c.race, "story|%s|%s" % [js_str(s.get("seed")), who]), "likes": {"goblin": "monster", "witch": "craft"}[who], "license": null, "kind": "story"}
 	return null
 
 # ----- 募集（ユーザー指示：社員は募集してから応募が来る） -----

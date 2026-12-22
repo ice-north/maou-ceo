@@ -50,9 +50,9 @@ func _go() -> void:
 				game._arm_build()
 				game._on_build_point(p)
 	var d: Dictionary = s.dungeons[0]
-	# 道えらび（ポヨン・ハーピー・魔女）
-	for race in ["ハーピー", "魔女"]:
-		s.people.append(Core.makePerson(s, {"name": {"ハーピー": "ピピ", "魔女": "メイア"}[race], "race": race, "level": 4, "wage": 5}))
+	# 道えらび（ポヨン・ゴブリン・魔女）
+	for race in ["ゴブリン", "魔女"]:
+		s.people.append(Core.makePerson(s, {"name": {"ゴブリン": "ズック", "魔女": "メイア"}[race], "race": race, "level": 4, "wage": 5}))
 	for who in Core.PATH_IDS:
 		Core.storyPerson(s, who).level = 4
 		game.open_path_choice(who)
@@ -63,8 +63,21 @@ func _go() -> void:
 	game.view._scroll.scroll_vertical = 700
 	await shot("p_admin2")
 	game._close_view() if game.has_method("_close_view") else game.view.closed.emit()
-	for w in [["slime", "guard"], ["harpy", "wind"], ["witch", "trick"]]:
+	for w in [["slime", "guard"], ["goblin", "wind"], ["witch", "trick"]]:
 		G.coreOp("choosePath", [Core.storyPerson(s, w[0]).id, w[1]])
+	# ゴブリンと魔女の会話（1行おき）
+	for tid in ["goblinMeet", "goblinWish", "goblinWorry", "goblinPath", "goblinWind", "goblinShow", "witchMeet"]:
+		var tv = load("res://scripts/ui/talk_view.gd").new()
+		tv.state = s
+		tv.scene = not (tid.ends_with("Meet") or tid.ends_with("Wish"))
+		tv.lines = load("res://scripts/story/story.gd").talkLines({"id": tid, "scene": tv.scene}, s)
+		game.add_child(tv)
+		for ix in range(1, tv.lines.size(), 2):
+			tv.index = ix
+			tv._show()
+			tv._text.finish()
+			await shot("t_%s_%d" % [tid, ix], 3)
+		tv.queue_free()
 	# 道具をならべたダンジョン
 	d.rooms = Core.defaultRooms()
 	d.bossId = Core.storyPerson(s, "slime").id

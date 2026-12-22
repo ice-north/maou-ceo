@@ -151,7 +151,7 @@ const CHAIN_RELIEF_REST := 2.0
 #   sticky ねばねば床：ふんでから STICKY 歩は足がくっつき、持ち場の近くなら かならず魔物に会い、かくれてもらえない
 #   plaza ふれあい広場：楽しくてほっとする。おみやげも売れる。PLAZA_QUIET 歩いないに巣・見張りがあると、こわくて楽しめない
 #   wind_* 風の道：風の向きにだけ進める（逆からは入れない）。帰り道がなくなると、風にさからって帰り、ストレスで帰ったことになる
-#   stage 歌の舞台：聞こえる所まで来た人は、まず舞台へ向かう
+#   stage からくり舞台：聞こえる所まで来た人は、まず舞台へ向かう
 #   mirage まぼろしの宝箱：宝に見えて人をよぶ。着くと消えてがっかり（シーフなどは見ぬく）
 #   warp 転移の魔法陣：2つで1組。はじめてふむと もう1つへとぶ（1人1回）。帰りは歩く
 const STICKY_STEPS := 4
@@ -230,7 +230,7 @@ class Grid:
 	var nb: Array = []
 	var floor_nb: Array = []  # 風の向きを考えない となり（風の道がなければ nb と同じ）
 	var has_wind := false
-	var stages := {}  # 歌の舞台のマス → そこまでの歩数（マスごと）
+	var stages := {}  # からくり舞台のマス → そこまでの歩数（マスごと）
 	var mirages: Array = []
 	var warp := {}  # 転移の魔法陣：マス → とぶ先
 	var quiet := {}  # ふれあい広場のマス → 近くに巣・見張りがないか
@@ -1201,7 +1201,7 @@ class Walker:
 				low_at = walked.size()
 		return {"id": "a%d" % id, "type": type, "job": job_id, "level": level, "hpMax": hp_max, "cells": visited.size(), "stepCount": steps.size(), "low": low, "lowAt": low_at, "stressLimit": stress_limit, "goal": goal, "steps": steps, "outcome": outcome, "chains": chained.keys(), "againstWind": against_wind, "loot": carried, "back": back, "earlyFled": early_fled, "at": cell, "trait": trait_id}
 
-	# 歌の舞台が聞こえたら、そこへ行く道（聞こえても行かない人もいる。舞台ごとに1回きめる）
+	# からくり舞台が聞こえたら、そこへ行く道（聞こえても行かない人もいる。舞台ごとに1回きめる）
 	func hear_song() -> Variant:
 		for i in map.stages:
 			if visited.has(i) or shunned(i):

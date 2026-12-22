@@ -24,6 +24,7 @@ const CAST = {
   zolga: { name: "ゾルガ", side: "left", faces: ["normal", "laugh", "angry", "surprised", "troubled"], bust: [0.5, 0.04] },
   succubus: { name: "サキュバス", side: "left", faces: ["normal"], bust: [0.5, 0.05] },
   harpy: { name: "ハーピー", side: "left", faces: ["normal"], bust: [0.5, 0.05] },
+  goblin: { name: "ゴブリン", side: "left", faces: ["normal"], bust: [0.5, 0.13] },
   witch: { name: "魔女", side: "right", faces: ["normal"], bust: [0.45, 0.05] },
 };
 // art フォルダにある立ち絵（ここにある名前は最初に読む。ない名前は候補を順にためす）。絵を足したら、ここにも足す

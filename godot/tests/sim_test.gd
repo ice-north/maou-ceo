@@ -1086,11 +1086,11 @@ func path_checks() -> void:
 	check(int(Core.toolLevels(s).sticky) == 3, "道具のききめは、その社員のLv")
 	# 紹介の応募者：会話のあと、同じ種族がいなければ かならず来る
 	var has := func(race): return Core.candidatePool(s).any(func(c): return c.race == race and c.kind == "story")
-	check(not has.call("ハーピー"), "紹介の会話の前は、紹介の応募者はいない")
-	s.talksSeen.append("harpyMeet")
-	check(has.call("ハーピー"), "紹介の会話のあと、ハーピーが応募してくる")
-	s.people.append(Core.makePerson(s, {"name": "ピピ", "race": "ハーピー", "level": 2, "wage": 4}))
-	check(not has.call("ハーピー"), "入社したら、もう紹介では来ない")
+	check(not has.call("ゴブリン"), "紹介の会話の前は、紹介の応募者はいない")
+	s.talksSeen.append("goblinMeet")
+	check(has.call("ゴブリン"), "紹介の会話のあと、ゴブリンが応募してくる")
+	s.people.append(Core.makePerson(s, {"name": "ズック", "race": "ゴブリン", "level": 2, "wage": 4}))
+	check(not has.call("ゴブリン"), "入社したら、もう紹介では来ない")
 	# 月末のひとこと
 	s.talksSeen.append("firstGuests")
 	s.monthReport = [{"name": "t", "profit": -5}]

@@ -27,6 +27,7 @@ const CAST := {
 	"zolga": {"name": "ゾルガ", "side": "left", "faces": ["normal", "laugh", "angry", "surprised", "troubled"], "bust": [0.5, 0.04]},
 	"succubus": {"name": "サキュバス", "side": "left", "faces": ["normal"], "bust": [0.5, 0.05]},
 	"harpy": {"name": "ハーピー", "side": "left", "faces": ["normal"], "bust": [0.5, 0.05]},
+	"goblin": {"name": "ゴブリン", "side": "left", "faces": ["normal"], "bust": [0.5, 0.13]},
 	"witch": {"name": "魔女", "side": "right", "faces": ["normal"], "bust": [0.45, 0.05]},
 }
 const BACKGROUNDS := {"森": "forest", "洞くつ": "cave", "廃墟": "ruins", "街": "town", "事務所": "office", "夜": ""}
@@ -42,7 +43,7 @@ static var _re := {}
 static func lordName(s: Dictionary) -> String:
 	return LORD_FULL_NAME if int(s.get("lord", {}).get("rank", 0)) >= LORD_FULL_RANK else LORD_NAME
 
-# 物語の3人（ポヨン・ハーピー・魔女）は、入社していれば その社員の名前で出す
+# 物語の3人（ポヨン・ゴブリン・魔女）は、入社していれば その社員の名前で出す
 static func speakerName(who: String, s: Dictionary) -> String:
 	if Core.PATHS.has(who) and s.get("people") is Array:
 		var p = Core.storyPerson(s, who)
@@ -334,8 +335,8 @@ static func talks() -> Array:
 	out.append(_t("frontier", func(s): return seen.call(s, "firstGuests") and Core.frontierReady(s), {"scene": true, "settlement": true}))
 	# 社員3人の物語（試作）：紹介 → 望み → 悩み → 道えらび → 道具が はじめて役に立った月
 	#   同じ人の場面は月をあける（storyTurn）。道えらびの場面をとじると、2つの道から1つをえらぶ（choose）
-	for m in [["harpy", 4, ""], ["witch", 7, "harpyMeet"]]:
-		out.append(_t(m[0] + "Meet", func(s): return seen.call(s, "candle") and opened.call(s) and s.turn >= m[1] and (m[2] == "" or seen.call(s, m[2]) or Core.storyPerson(s, "harpy") != null) and Core.storyPerson(s, m[0]) == null))
+	for m in [["goblin", 4, ""], ["witch", 7, "goblinMeet"]]:
+		out.append(_t(m[0] + "Meet", func(s): return seen.call(s, "candle") and opened.call(s) and s.turn >= m[1] and (m[2] == "" or seen.call(s, m[2]) or Core.storyPerson(s, "goblin") != null) and Core.storyPerson(s, m[0]) == null))
 	for who in Core.PATH_IDS:
 		out.append(_t(who + "Wish", func(s): return seen.call(s, "candle") and s.turn >= 3 and _story_gap(s, who), {"who": who}))
 		out.append(_t(who + "Worry", func(s): return seen.call(s, who + "Wish") and _story_gap(s, who) and Core.assignment(s, Core.storyPerson(s, who).id) != null, {"who": who, "scene": true}))
