@@ -17,7 +17,7 @@ const SLIME_NAME := "ポヨン"
 const CAST := {
 	"lord": {"name": LORD_NAME, "side": "left", "faces": ["normal", "happy", "determined", "surprised", "troubled"], "bust": [0.54, 0.03]},
 	"secretary": {"name": SECRETARY_NAME, "side": "right", "faces": ["normal", "smile", "explain", "worried", "surprised", "proud"], "bust": [0.40, 0.055]},
-	"slime": {"name": SLIME_NAME, "side": "right", "faces": ["normal", "happy", "surprised"]},
+	"slime": {"name": SLIME_NAME, "side": "right", "faces": ["normal", "happy", "surprised"], "whole": [0.51, 0.79, 0.735]},  # 背が低いので全身を見せる：絵の中の体の まん中（横）・下のはし・はば
 	"soul_merchant": {"name": "両替商", "side": "right", "faces": ["normal"], "bust": [0.49, 0.2]},
 	"bank_officer": {"name": "リブラ", "side": "right", "faces": ["normal"], "bust": [0.45, 0.075]},
 	"hero_captain": {"name": "討伐隊長", "side": "right", "faces": ["normal"], "bust": [0.43, 0.06]},

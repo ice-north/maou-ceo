@@ -205,10 +205,10 @@ func _make_coin_badge(parent: Control, pos: Vector2) -> Control:
 	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wrap.visible = false
 	var ic := TextureRect.new()
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE  # 大きさより先に決める（あとだと絵の元の大きさのまま広がる）
 	ic.texture = UI.icon("treasure_silver_coin")
 	ic.position = Vector2(6, 8)
 	ic.size = Vector2(40, 40)
-	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	ic.texture_filter = UI.SMOOTH
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -319,7 +319,7 @@ func _show() -> void:
 		_name_tag.position.x = 40 if speaker.side == "left" or not scene else _box.size.x - 44 - _name_tag.size.x
 	if _coin_badge != null:
 		var t_raw := str(line.text)
-		_coin_badge.visible = t_raw.contains("コイン") or t_raw.contains("硬貨") or t_raw.contains("胸のあたり")
+		_coin_badge.visible = t_raw.contains("コイン") or t_raw.contains("硬貨")
 	_back.visible = index > 0
 	if scene:
 		_set_bg(line.get("bg", ""))
@@ -339,6 +339,11 @@ func _show() -> void:
 				t.texture = null
 				continue
 			t.texture = portrait(last.who, last.get("face", "normal"))
+			# 背の低い人物は、枠にかくれないように 足もとを枠の上のふちまで上げる
+			t.position.y = 30.0
+			var body = Story.CAST[last.who].get("whole")
+			if body != null and t.texture != null:
+				t.position.y = _box.position.y + 6 - t.size.x * t.texture.get_height() / t.texture.get_width() * body[1]
 			t.modulate = Color.WHITE if last.who == who else Color(0.55, 0.55, 0.62)
 	else:
 		_next.text = "▷"
@@ -353,6 +358,12 @@ func _show() -> void:
 			var h := w * art.get_height() / art.get_width()
 			_bust_art.size = Vector2(w, h)
 			_bust_art.position = Vector2(130 - w * bust[0], 10 - h * bust[1])
+			var body = speaker.get("whole")
+			if body != null:  # 全身が入る大きさにして、足もとを枠の下のふちにそろえる
+				w = 244.0 / body[2]
+				h = w * art.get_height() / art.get_width()
+				_bust_art.size = Vector2(w, h)
+				_bust_art.position = Vector2(130 - w * body[0], _bust.size.y - 18 - h * body[1])
 		# 人物はウインドウの左右に置き、ウインドウ自体は絶対に動かさない
 		_bust.position.x = -24 if speaker == null or speaker.side == "left" else 836
 		_box.position.x = 216
