@@ -17,7 +17,7 @@ const Sim = preload("res://scripts/dungeon_sim.gd")
 #   fill      … 定員のうち魔物でうめる割合（fixed なら匹数）
 #   strong    … 買える中でいちばん強い魔物（false ならいちばん安い）
 #   treasure  … 宝箱に入れる宝と、箱に置いておきたい数
-#   absorb    … 手に入れた魂のうち、売らずに取り込む割合
+#   absorb    … 手に入れたヴィータのうち、売らずに取り込む割合（前の魂の版では銀・金・虹をほぼ全部取り込んでいたので、ねうちで同じくらいの6割）
 #   stores    … 建てるダンジョンの数の上限
 #   kinds     … 2つ目から建てる作り方
 #   mines     … 鉱山の数
@@ -30,17 +30,17 @@ const Sim = preload("res://scripts/dungeon_sim.gd")
 #   aim       … 倒れる人の割合（予想）をこの はばに入れるよう、毎月 魔物の数を合わせる（null なら fill のまま）
 #   deep      … おてほんの入口近くの宝箱をなくし、宝は奥の箱だけにする（奥へ引き込む）
 # ---------------------------------------------------------------------------
-const BASE := {"fill": 0.5, "fixed": 0, "strong": false, "treasure": ["coins", 3], "absorb": 0.35, "stores": 4, "kinds": ["cave"], "mines": 1,
+const BASE := {"fill": 0.5, "fixed": 0, "strong": false, "treasure": ["coins", 3], "absorb": 0.6, "stores": 4, "kinds": ["cave"], "mines": 1,
 	"reserve": 25, "rumor": false, "trap": 1, "keeper": false, "copy": false, "idle": false, "prHire": false, "aim": null, "deep": false}
 const STRATEGIES := [
-	{"id": "バランス型", "note": "ほどほどに魔物と宝を置き、魂は売って少し取り込む。ふえたら2つ目・3つ目を建てる。噂も流す", "rumor": true, "copy": true},
+	{"id": "バランス型", "note": "ほどほどに魔物と宝を置き、ヴィータは売って少し取り込む。ふえたら2つ目・3つ目を建てる。噂も流す", "rumor": true, "copy": true},
 	{"id": "倒しまくる型", "note": "定員いっぱいまで いちばん強い魔物を置き、ワナは毎回うごく", "fill": 1.0, "strong": true, "reserve": 10, "rumor": true},
 	{"id": "やさしい店型", "note": "魔物は3匹だけ、宝は回復薬、ワナは5回に1回。倒さず満足させる", "fixed": 3, "treasure": ["potion", 3], "trap": 5, "rumor": true},
 	{"id": "宝重視型", "note": "いい宝（鉄の剣）を多めに入れ、宝箱補充係を置く。2つ目から廃墟か塔", "treasure": ["sword", 3], "kinds": ["ruin", "tower"], "keeper": true, "rumor": true},
 	{"id": "魔物重視型", "note": "安い魔物を定員いっぱいまで置く", "fill": 1.0, "rumor": true},
 	{"id": "宣伝重視型", "note": "宣伝部に担当を置き、毎月どの店にも噂を流し、街の調査もする", "rumor": true, "prHire": true, "reserve": 15},
-	{"id": "魂を売る型", "note": "魂は全部売る。取り込まない", "absorb": 0.0, "rumor": true},
-	{"id": "魂を取り込む型", "note": "魂はほとんど売らず、取り込んで魔力（称号）を上げる", "absorb": 0.9, "rumor": true},
+	{"id": "ヴィータを売る型", "note": "ヴィータは全部売る。取り込まない", "absorb": 0.0, "rumor": true},
+	{"id": "ヴィータを取り込む型", "note": "ヴィータはほとんど売らず、取り込んで魔力（称号）を上げる", "absorb": 0.9, "rumor": true},
 	{"id": "奥引き込み型", "note": "宝箱は奥だけにして奥へ引き込み、倒れる人が1割前後（予想6〜16%）になるよう毎月 魔物の数を合わせる", "aim": [0.06, 0.16], "deep": true, "rumor": true, "copy": true},
 	{"id": "放置に近い型", "note": "最初のダンジョンを開けたら、あとは月を進めて精算するだけ", "idle": true},
 ]
@@ -197,7 +197,7 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 				reasons.append(String(r.get("reason", "")))
 		var ratings: Array = opened.map(func(d): return float(d.rating))
 		if args.has("trace"):
-			print("%dか月目 魔貨%d 来た%d 魂%d %s" % [m, int(s.maka), visitors, souls, " | ".join(rep.map(func(r): return String(r.get("reason", "")).left(160)))])
+			print("%dか月目 魔貨%d 来た%d 倒れた%d %s" % [m, int(s.maka), visitors, souls, " | ".join(rep.map(func(r): return String(r.get("reason", "")).left(160)))])
 		months.append({"m": m, "maka": float(s.maka), "debt": float(s.debt), "visitors": visitors, "souls": souls, "profit": profit, "stores": opened.size(),
 			"rank": int(s.lord.rank), "power": float(s.lord.power), "zero": zero, "reasons": reasons, "raids": raids, "covered": covered, "worth": float(Core.balanceSheet(s, G.price_fn()).get("equity", 0)), "ratings": ratings,
 			"sales": Core.monthSales(s)})
@@ -393,7 +393,7 @@ func relayout(d: Dictionary) -> void:
 		layout_step[d.id] = key
 		deepen(d)
 
-# 魂変換器が置けるようになったら、ボスのそばの床に1つ置く（倒れる人はボスの近くが多い）。st.noConverter なら置かない
+# ヴィータ変換器が置けるようになったら、ボスのそばの床に1つ置く（倒れる人はボスの近くが多い）。st.noConverter なら置かない
 func place_converter(d: Dictionary) -> void:
 	var s := S()
 	if st.get("noConverter", false) or d.kind == "ruin" or not Core.partUnlocked(s, "converter") or d.rooms.has("converter") or s.material < 12:
@@ -492,18 +492,16 @@ func set_traps(d: Dictionary) -> void:
 			if d.trapRate.get(part) != int(st.trap):
 				Core.setTrapRate(S(), d.id, part, int(st.trap))
 
-# 魂：取り込む割合ぶんは取り込み、残りは売る（両替所が開いてから）
+# ヴィータ：取り込む割合ぶんは取り込み、残りは売る（両替所が開いてから）
 func handle_souls() -> void:
 	var s := S()
-	for lot in s.soulLots:
-		if lot.count <= 0:
-			continue
-		var keep := 0 if st.idle else int(floor(lot.count * float(st.absorb) + (0.99 if lot.id != "normal" and float(st.absorb) >= 0.3 else 0.0)))
-		keep = mini(keep, int(lot.count))
+	var have := int(s.vita)
+	if have > 0:
+		var keep := 0 if st.idle else mini(have, int(floor(have * float(st.absorb))))
 		if keep > 0:
-			G.coreOp("absorbSouls", [lot.id, keep])
-		if lot.count > 0 and G.marketReady():
-			G.tradeSoul(lot.id, int(lot.count))
+			G.coreOp("absorbVita", [keep])
+		if int(s.vita) > 0 and G.marketReady():
+			G.sellVita(int(s.vita))
 	# ゴールド（街の店の売り上げ）：毎月 全部を魔貨にかえる（レートを待つと、手元の魔貨が足りない月が出て損をした）
 	if s.gold > 0:
 		G.exchangeGold(int(s.gold))
@@ -511,7 +509,7 @@ func handle_souls() -> void:
 # 月のはじめの準備
 func month_start(m: int) -> void:
 	var s := S()
-	# --drop shop：魂を売れるようになり、お金に余裕ができたら街の店を開く
+	# --drop shop：ヴィータを売れるようになり、お金に余裕ができたら街の店を開く
 	if drop_policy == "shop" and not s.townShop.built and G.marketReady() and s.maka >= Core.TOWN_SHOP.cost + 60:
 		G.coreOp("openTownShop", [])
 	for d in s.dungeons:
@@ -666,7 +664,7 @@ func report(all: Array, seeds: int) -> String:
 			rating_text, num(best_profit), pct(injured, store_months), pct(covered, store_months), pct(raids, store_months)])
 	md.append("")
 	md.append("- 破産：あと払いが40魔貨に達して「経営破綻」で終わったゲームの割合。詰み：店を開けているのに、3か月つづけて どの店にもだれも来なかったゲームの割合。")
-	md.append("- 倒す割合：来た冒険者のうち、倒れて魂になった人の割合（冒険者の死亡率）。評価★：24か月目に公開しているすべての店の評価（直近50人の口コミの平均）。ボスのけがでお休み：公開中の店×月のうち、ボスのけがで店を閉めた割合。ボスが休んで代わりが入った：ボスはけがで休み、ほかの魔族が代わりに店を開けた割合。討伐隊が来た：討伐隊がせめてきた割合（どれも公開中の店×月のうち）。")
+	md.append("- 倒す割合：来た冒険者のうち、倒れた人の割合（冒険者の死亡率）。評価★：24か月目に公開しているすべての店の評価（直近50人の口コミの平均）。ボスのけがでお休み：公開中の店×月のうち、ボスのけがで店を閉めた割合。ボスが休んで代わりが入った：ボスはけがで休み、ほかの魔族が代わりに店を開けた割合。討伐隊が来た：討伐隊がせめてきた割合（どれも公開中の店×月のうち）。")
 	md.append("")
 	# 称号
 	md.append("## 称号とチャレンジの目標")
@@ -707,7 +705,7 @@ func report(all: Array, seeds: int) -> String:
 			return "-" if v.is_empty() else num(med(v))
 		md.append("| %s | %s | %s | %s | %s | %s |" % [s0.id, pct(opened_at.size(), rs.size()), rng(opened_at), sales_at.call(6), sales_at.call(12), sales_at.call(24)])
 	md.append("")
-	md.append("- 月の売上：その月の店の魂の獲得高の合計（中央）。外の土地が開くと、新しい街・資源・廃墟が地図に出る。")
+	md.append("- 月の売上：その月の店のヴィータの獲得高（ふつうの月のねだんで魔貨に直したもの）の合計（中央）。外の土地が開くと、新しい街・資源・廃墟が地図に出る。")
 	md.append("")
 	# 届かなかった理由
 	md.append("## 目標に届かなかった理由（ゲームの数、重なりあり）")
@@ -758,7 +756,7 @@ func report(all: Array, seeds: int) -> String:
 			row.append(num(sum / by[s0.id].size()))
 		md.append("| %s | %s |" % [acc[k].name, " | ".join(row)])
 	md.append("")
-	md.append("- 帳簿（決算書）の勘定ごとの24か月の合計。＋がもうけ、−が損。魂の獲得高は魂をいつものねだんで数えたもの、為替差損益は売ったときのねだんとの差。")
+	md.append("- 帳簿（決算書）の勘定ごとの24か月の合計。＋がもうけ、−が損。ヴィータの獲得高はヴィータをふつうの月のねだんで数えたもの、為替差損益は売ったときのねだんとの差。")
 	md.append("")
 	# だれも来なかった店の理由
 	md.append("## だれも来なかった店の理由（店×月の数、全部の遊び方）")
@@ -784,7 +782,7 @@ func report(all: Array, seeds: int) -> String:
 		var rs: Array = by[sid]
 		md.append("## 「%s」の月ごとの平均" % sid)
 		md.append("")
-		md.append("| 月 | 魔貨 | あと払い | 純資産 | 来た人 | 魂 | もうけ | 店 | 称号 |")
+		md.append("| 月 | 魔貨 | あと払い | 純資産 | 来た人 | 倒れた人 | もうけ | 店 | 称号 |")
 		md.append("|---|---|---|---|---|---|---|---|---|")
 		for m in range(1, months_max + 1):
 			var ms: Array = rs.map(func(r): return r.months[m - 1] if r.months.size() >= m else null).filter(func(x): return x != null)

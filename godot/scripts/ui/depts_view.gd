@@ -9,8 +9,8 @@ const Sim = preload("res://scripts/dungeon_sim.gd")
 const DEPT_LEADS := {
 	"craft": "宝を自作し、しかけをきたえる。担当の種族で作れる物が決まる",
 	"pr": "街の人を調査し、噂を流して、ダンジョンの認知度を高める。担当がいると毎月も広めてくれる",
-	"finance": "お金と魂の係。来月の魂のねだんがわかり、担当の種族で節約や高値売りができる",
-	"intel": "討伐隊のうごきをさぐる。討伐隊の予報と魂のニュースを先に知らせ、人間の警戒を下げる",
+	"finance": "お金とヴィータの係。来月のヴィータのねだんがわかり、担当の種族で節約や高値売りができる",
+	"intel": "討伐隊のうごきをさぐる。討伐隊の予報とヴィータのニュースを先に知らせ、人間の警戒を下げる",
 	"monster": "魔物の世話係。やられた魔物を手持ちからうめ、仕入れ値を安くする。担当の能力値で得意がかわる",
 }
 const JOBS := {"boss": "ボス", "subBoss": "サブボス", "manager": "管理官", "keeper": "宝箱補充係"}
@@ -148,7 +148,7 @@ static func dept_head(v, box: Control, dept: String) -> void:
 # 担当えらび：社員ごとに、その部での得意を出す
 static func dept_pick(v, box: Control, dept: String) -> void:
 	var s: Dictionary = G.state
-	var lead := "担当の魔族の種族で、作れる形と きたえられるしかけが決まります。レベルが上がると、いい魂をこめられます（Lv3で銀・Lv5で金・Lv7で虹）。宝を作るほど、担当の腕が上がります。" if dept == "craft" else "担当の魔族の種族で、得意なことがちがいます。レベルと能力値が高いほど、よく効きます。"
+	var lead := "担当の魔族の種族で、作れる形と きたえられるしかけが決まります。レベルが上がると、たくさんのヴィータをこめられます（Lv1で10・Lv3で30・Lv5で120・Lv7で1000）。宝を作るほど、担当の腕が上がります。" if dept == "craft" else "担当の魔族の種族で、得意なことがちがいます。レベルと能力値が高いほど、よく効きます。"
 	v.text(box, lead + "ほかの役職から移すと、その役職は空きます。担当には毎月 月給を払います。")
 	for p in s.people:
 		var job = Core.assignment(s, p.id)
@@ -213,7 +213,7 @@ func _effects(box: VBoxContainer, dept: String) -> void:
 	var s: Dictionary = G.state
 	var e: Dictionary = Core.deptEffect(s, dept)
 	var head = Core.deptHead(s, dept)
-	var milka := "相談役：秘書の%s（%s）。経理部に魔商簿記を持つ魔族を置くと、魂が高く売れる" % [Core.SECRETARY.name, Core.LICENSES[Core.SECRETARY.license].name] if dept == "finance" else ""
+	var milka := "相談役：秘書の%s（%s）。経理部に魔商簿記を持つ魔族を置くと、ヴィータが高く売れる" % [Core.SECRETARY.name, Core.LICENSES[Core.SECRETARY.license].name] if dept == "finance" else ""
 	if head == null:
 		hint(box, "担当がいなくても、噂を流す・街の人の調査はできます。担当がいると、毎月 噂を広め、倒しすぎたときは広報で評判を守ってくれます。" if dept == "pr" else "担当がいないので、まだ はたらいていません。", 860)
 		if milka != "":
@@ -229,30 +229,29 @@ func _effects(box: VBoxContainer, dept: String) -> void:
 			if e.visitors != 1:
 				items.append("来る冒険者 %s" % pct(e.visitors))
 			if e.level:
-				items.append("来る冒険者のLv +%s（いい魂が出やすい）" % Core.js_str(e.level))
+				items.append("来る冒険者のLv +%s（ヴィータが多い）" % Core.js_str(e.level))
 			if e.rumor != 1:
 				items.append("「噂を流す」の効き目 ×%s" % Core.js_str(e.rumor))
 			items.append("広報：倒しすぎて「こわい店」の口コミがつくとき、その数 −%d%%（%d%%まで）" % [G.js_round(e.guard * 100), G.js_round(Core.GUARD_MAX * 100)])
 			_li(box, items)
 		"finance":
-			var month := G.soulMonth()
-			small(box, "来月の魂のねだん%s" % ("" if e.foresight == "exact" else "（担当Lv3か魔商簿記で数字がわかる）"), 14, UI.GOLD)
+			var month := G.vitaMonth()
+			small(box, "来月のヴィータのねだん%s" % ("" if e.foresight == "exact" else "（担当Lv3か魔商簿記で数字がわかる）"), 14, UI.GOLD)
 			var r := row(box, 18)
-			for lot in s.soulLots:
-				var now := G.soulPrice(lot, month)
-				var nxt := G.soulPrice(lot, month + 1)
-				var shown := "%.1f" % nxt if e.foresight == "exact" else "上がりそう" if nxt > now else "下がりそう" if nxt < now else "かわらない"
-				var col := "#7fd38a" if nxt > now else "#ef7a6a" if nxt < now else "#efe4ff"
-				text(r, "%s [b]%.1f[/b] → [color=%s][b]%s[/b][/color]" % [lot.quality, now, col, shown], 15, 200)
+			var now := G.vitaPrice(month) * 10
+			var nxt := G.vitaPrice(month + 1) * 10
+			var shown := "%.1f" % nxt if e.foresight == "exact" else "上がりそう" if nxt > now else "下がりそう" if nxt < now else "かわらない"
+			var col := "#7fd38a" if nxt > now else "#ef7a6a" if nxt < now else "#efe4ff"
+			text(r, "10ヴィータ [b]%.1f魔貨[/b] → [color=%s][b]%s[/b][/color]" % [now, col, shown], 15, 400)
 			var items := []
 			if e.upkeep != 1:
 				items.append("ダンジョンの維持費 %s" % pct(e.upkeep))
 			if e.drops != 1:
 				items.append("落とし物 %s" % pct(e.drops))
 			if e.soul != 1:
-				items.append("魂を売るねだん %s" % pct(e.soul))
+				items.append("ヴィータを売るねだん %s" % pct(e.soul))
 			if e.get("books"):
-				items.append("%sのおかげで、魂が%d%%高く売れる%s" % [Core.LICENSES[["", "boki3", "boki2", "boki1"][e.books]].name, G.js_round(Core.BOOKS_SALE[e.books] * 100), "・維持費−5%" if e.books >= 3 else ""])
+				items.append("%sのおかげで、ヴィータが%d%%高く売れる%s" % [Core.LICENSES[["", "boki3", "boki2", "boki1"][e.books]].name, G.js_round(Core.BOOKS_SALE[e.books] * 100), "・維持費−5%" if e.books >= 3 else ""])
 			_li(box, items)
 			hint(box, milka, 860)
 		"intel":
@@ -280,12 +279,12 @@ func _effects(box: VBoxContainer, dept: String) -> void:
 			hint(box, "うめるには、倉庫に同じ魔物の手持ちが要ります。")
 
 func _news_preview(e: Dictionary) -> String:
-	var nxt = Core.soulNews(G.state.seed, G.soulMonth() + 1)
+	var nxt = Core.vitaNews(G.state.seed, G.vitaMonth() + 1)
 	if nxt == null:
-		return "来月の魂のニュース：まだ動きはなさそう"
+		return "来月のヴィータのニュース：まだ動きはなさそう"
 	if e.forecast == "exact":
-		return "来月の魂のニュース：「%s」（%s%d%%）" % [nxt.text, "+" if nxt.up else "−", G.js_round(nxt.size * 100)]
-	return "来月の魂のニュース：%sの魂に動きがありそう" % nxt.quality
+		return "来月のヴィータのニュース：「%s」（%s%d%%）" % [nxt.text, "+" if nxt.up else "−", G.js_round(nxt.size * 100)]
+	return "来月のヴィータのニュース：ねだんに動きがありそう（%s）" % ("上がる" if nxt.up else "下がる")
 
 # ===== 宣伝部：噂を流す・街の人の調査 =====
 func _pr_page(box: VBoxContainer) -> void:

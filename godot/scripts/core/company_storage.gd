@@ -3,9 +3,9 @@ extends RefCounted
 # ちがいは中身の書き方だけ：JS は JSON の文字、Godot は var_to_bytes の バイト列（Godot の JSON は小数の最後の桁がずれるので、
 # 読みなおしても同じ数にもどるバイト列にする。整数と小数の区別も残る）。置き場所は storage（get_item・set_item・remove_item を持つもの）。
 
-const VERSION := 40
+const VERSION := 41
 # 画面の開閉や操作中の値、正本から作り直せる値は保存しない
-const TRANSIENT := ["adminOpen", "marketOpen", "resourcesOpen", "eventOpen", "scoreOpen", "reportOpen", "soulValue"]
+const TRANSIENT := ["adminOpen", "marketOpen", "resourcesOpen", "eventOpen", "scoreOpen", "reportOpen", "vitaValue"]
 
 # 中身を読む。読めなければ null（エラーの表示はしない）
 static func _parse(raw):
@@ -14,8 +14,31 @@ static func _parse(raw):
 	var saved = bytes_to_var(raw)
 	return saved
 
+# 版41（持ち主の決定 2026-12-21）：魂の区分けをやめてヴィータに。版40のセーブは読むときに置きかえる（持ち主の指示）。
+#   魂1つ → 普通10・銀30・金120・虹1000ヴィータ。魔力は10倍（1ヴィータ＝魔力1。称号の魔力も10倍にした）
+const SOUL_TO_VITA := {"normal": 10, "silver": 30, "gold": 120, "rainbow": 1000}
+static func migrate(saved):
+	if not (saved is Dictionary) or not (saved.get("version") is int) or saved.version != 40 or not (saved.get("state") is Dictionary):
+		return saved
+	var s: Dictionary = saved.state.duplicate(true)
+	var lots = s.get("soulLots")
+	if not (lots is Array):
+		return saved
+	var vita := 0
+	for lot in lots:
+		if not (lot is Dictionary) or not SOUL_TO_VITA.has(lot.get("id")) or not (lot.get("count") is int):
+			return saved
+		vita += int(SOUL_TO_VITA[lot.id]) * int(lot.count)
+	s.erase("soulLots")
+	s.vita = vita
+	s.saleDraft = {}
+	var lord = s.get("lord")
+	if lord is Dictionary and typeof(lord.get("power")) in [TYPE_INT, TYPE_FLOAT]:
+		lord.power = lord.power * 10
+	return {"version": VERSION, "state": s}
+
 static func decode(raw, validate: Callable):
-	var saved = _parse(raw)
+	var saved = migrate(_parse(raw))
 	if saved is Dictionary and saved.get("version") is int and saved.version == VERSION and saved.get("state") is Dictionary and validate.call(saved.state):
 		return saved
 	return null
@@ -27,7 +50,7 @@ static func inspect(raw, validate: Callable) -> String:
 	var saved = _parse(raw)
 	if not (saved is Dictionary):
 		return "broken"
-	if saved.get("version") is int and saved.version < VERSION:
+	if saved.get("version") is int and saved.version < VERSION and decode(raw, validate) == null:
 		return "old"
 	return "ok" if decode(raw, validate) != null else "broken"
 
@@ -58,7 +81,8 @@ static func save(storage, key: String, state: Dictionary, validate: Callable, ma
 	if previous is PackedByteArray and previous == raw:
 		return false
 	# 古い形式のセーブは一度だけ別の場所に残す（上書きで消さない）
-	if inspect(previous, validate) == "old" and storage.get_item(key + "-old") == null:
+	var prev_parsed = _parse(previous) if previous != null else null
+	if prev_parsed is Dictionary and prev_parsed.get("version") is int and prev_parsed.version < VERSION and storage.get_item(key + "-old") == null:
 		storage.set_item(key + "-old", previous)
 	var valid = decode(previous, validate)
 	if valid != null and (manual or valid.state.turn != state.turn):

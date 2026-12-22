@@ -1,5 +1,5 @@
 extends "res://scripts/ui/dialog_view.gd"
-# 製作部の小窓（workshop-view.js の書き写し）。担当の魔族をえらび、宝を自作する（形・こめる魂・色）と、しかけをきたえる。
+# 製作部の小窓（workshop-view.js の書き写し）。担当の魔族をえらび、宝を自作する（形・こめるヴィータ・色）と、しかけをきたえる。
 # 作れる物は担当の種族とレベルで決まる（Core.craftSkill・canCraft・canForge）。性能と作る処理は Core（craftItem・fillChest・forgePart）。
 
 signal open_admin(page: String)
@@ -65,7 +65,7 @@ class TreasureIcon extends Control:
 func icon(parent: Control, shp: String, sl: String, col: String, s := 64) -> Control:
 	var tex: Texture2D = PS.treasure_texture(shp, Core.craftColors[col].hex, sl)
 	if tex:
-		# ドット絵（PixelSprites.treasure）。こめた魂の光を後ろに出す
+		# ドット絵（PixelSprites.treasure）。こめたヴィータの光を後ろに出す
 		var holder := Glow.new()
 		holder.glow = SOUL_GLOW.get(sl, Color(0, 0, 0, 0))
 		holder.custom_minimum_size = Vector2(s, s)
@@ -114,8 +114,7 @@ func build(box: VBoxContainer) -> void:
 		Depts.dept_pick(self, box, "craft")
 		return
 	var s: Dictionary = G.state
-	var stock := " ".join(s.soulLots.map(func(l): return "%s[b]%s[/b]" % [l.quality, Core.js_str(l.count)]))
-	text(box, "素材 [b]%s[/b]　魂 %s" % [Core.js_str(s.material), stock])
+	text(box, "素材 [b]%s[/b]　%sヴィータ [b]%s[/b]" % [Core.js_str(s.material), UI.icon_bb(UI.ICON_VITA, 22), Core.js_str(s.vita)])
 	if tab == "forge":
 		_forge(box)
 	else:
@@ -130,14 +129,9 @@ func _assign_dept(id, dept: String) -> void:
 			shape = k.shapes[0]
 	act(r)
 
-func soul_count(id: String) -> int:
-	for l in G.state.soulLots:
-		if l.id == id:
-			return int(l.count)
-	return 0
-
 func _limit(item: Dictionary) -> int:
-	var by_soul := 999 if item.soul == "none" else soul_count(item.soul)
+	var per := Core.craftVita(item)
+	var by_soul := 999 if per <= 0 else int(floor(float(G.state.vita) / per))
 	return mini(mini(999, int(floor(G.state.material / item.material))), by_soul)
 
 func _stat(box: Control, label: String, value: float, max_v: float, base: float) -> void:
@@ -177,14 +171,16 @@ func _treasure(box: VBoxContainer) -> void:
 		b.text = "\n\n" + b.text
 		if not ok:
 			b.modulate = Color(1, 1, 1, 0.55)
-	small(left, "２ こめる魂　いい魂ほど強い宝になる（魂は1個につき1つ使う）", 14, UI.GOLD)
+	small(left, "２ こめるヴィータ　たくさんこめるほど強い宝になる（宝1個ごとに使う）", 14, UI.GOLD)
 	r = row(left, 6)
 	for id in Core.craftSouls:
 		var p: Dictionary = Core.craftSouls[id]
 		var need: int = int(Core.CRAFT_SOUL_LEVELS[id])
 		var ok: bool = head.level >= need
-		var note := "担当Lv%dから" % need if not ok else "魂を使わない" if id == "none" else "×%s　手持ち%d" % [Core.js_str(p.power), soul_count(id)]
-		var b := UI.set_icon(choice(r, "%s\n%s" % [p.name, note], soul == id, func(): soul = id; rebuild(), 140, 56, 13), UI.ICON_SOULS.get(id, ""), 28)
+		var note := "担当Lv%dから" % need if not ok else "こめない" if id == "none" else "力×%s" % Core.js_str(p.power)
+		var b := choice(r, "%s\n%s" % [p.name, note], soul == id, func(): soul = id; rebuild(), 140, 56, 13)
+		if id != "none":
+			UI.set_icon(b, UI.ICON_VITA, 28)
 		if not ok:
 			b.modulate = Color(1, 1, 1, 0.55)
 	small(left, "３ 色　見た目と名前だけ", 14, UI.GOLD)
@@ -225,7 +221,7 @@ func _treasure(box: VBoxContainer) -> void:
 	for n in QTYS:
 		choice(qr, "%d個" % n, qty == n, func(): qty = n; rebuild(), 70, 34)
 	var limit := _limit(item)
-	text(right, "素材 %s（手持ち%s）%s" % [Core.js_str(item.material * qty), Core.js_str(s.material), "" if item.soul == "none" else "・%s %d個（手持ち%d）" % [Core.craftSouls[item.soul].name, qty, soul_count(item.soul)]], 14, 470)
+	text(right, "素材 %s（手持ち%s）%s" % [Core.js_str(item.material * qty), Core.js_str(s.material), "" if item.soul == "none" else "・ヴィータ %s（手持ち%s）" % [Core.js_str(Core.craftVita(item) * qty), Core.js_str(s.vita)]], 14, 470)
 	var why := ""
 	if locked():
 		why = "月末を終えてから作ろう"
@@ -234,7 +230,7 @@ func _treasure(box: VBoxContainer) -> void:
 	elif d == null:
 		why = "入れるダンジョンをえらぼう"
 	elif limit < qty:
-		why = "%sが足りない" % Core.craftSouls[item.soul].name if item.soul != "none" and soul_count(item.soul) < qty else "素材が足りない"
+		why = "ヴィータが足りない" if Core.craftVita(item) * qty > int(G.state.vita) else "素材が足りない"
 	var make := UI.primary(btn(right, why if why != "" else "作って%sの宝箱に入れる" % (d.name if d != null else ""), _make, 470, 46, 16))
 	make.disabled = why != ""
 
@@ -286,6 +282,6 @@ func _forge(box: VBoxContainer) -> void:
 		elif cap_need != null:
 			text(c, "[color=#ef7a6a]%d段目には、総務部に「%s」を持つ魔族が必要[/color]" % [lv + 1, Core.LICENSES[cap_need].name], 14, 320)
 		else:
-			var enough: bool = s.material >= cost.material and soul_count(cost.soul) >= cost.souls
-			text(c, "素材 %s・%s %s個" % [Core.js_str(cost.material), Core.craftSouls[cost.soul].name, Core.js_str(cost.souls)], 14, 320)
-			UI.primary(btn(c, "月末を終えてから" if locked() else "段階%dにきたえる" % (lv + 1) if enough else "素材か魂が足りない", func(): act(G.coreOp("forgePart", [id])), 0, 42)).disabled = locked() or not enough
+			var enough: bool = s.material >= cost.material and int(s.vita) >= int(cost.vita)
+			text(c, "素材 %s・ヴィータ %s" % [Core.js_str(cost.material), Core.js_str(cost.vita)], 14, 320)
+			UI.primary(btn(c, "月末を終えてから" if locked() else "段階%dにきたえる" % (lv + 1) if enough else "素材かヴィータが足りない", func(): act(G.coreOp("forgePart", [id])), 0, 42)).disabled = locked() or not enough

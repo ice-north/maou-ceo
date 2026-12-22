@@ -3,7 +3,7 @@ extends "res://scripts/core/company_growth.gd"
 # 状態は JS と同じ形の Dictionary（セーブの JSON をそのまま読める形）。
 # 大きくなったので6つのファイルに分けた（2026-12-18）。いちばん上の段がこのファイルで、ほかのファイルは Core = preload("…/company_core.gd") だけを使う。
 #   company_base.gd（表の名前・小さな道具）→ company_rooms.gd（大きさ・パーツ・方眼紙・形の評価）
-#   → company_staff.gd（社員・部署・資格）→ company_economy.gd（魂・相場・流行り・ネームド・口コミ・宝・製作）
+#   → company_staff.gd（社員・部署・資格）→ company_economy.gd（ヴィータ・相場・流行り・ネームド・口コミ・宝・製作）
 #   → company_growth.gd（広げる・称号・ライバル・満足度・噂・チャレンジ・M&A）→ company_core.gd（新しい会社・帳簿・セーブの検証）
 # 上の段の関数を下の段から呼ぶとエラーになるので、新しい関数は それを使う段か、それより上の段に置く。
 
@@ -14,7 +14,7 @@ static func newCompany(s: Dictionary) -> Dictionary:
 	s.lord = {"power": 0, "rank": 0, "celebrated": 0}
 	s.scenarioId = "starter"
 	s.scenarioProfitStart = 0
-	s.soulLots = emptySouls()
+	s.vita = 0
 	s.saleDraft = {}
 	s.introSeen = false
 	s.talksSeen = []
@@ -44,9 +44,8 @@ static func _garrison_value(m, price: Callable) -> float:
 
 # 持ち物のねうち。price(key)：魔物1匹の仕入れのねだん（monsterCost）
 static func balanceSheet(s: Dictionary, price: Callable) -> Dictionary:
-	var souls := 0.0
-	for l in (s.get("soulLots") if s.get("soulLots") is Array else []):
-		souls += soulType(l.id).base * l.count
+	# ヴィータの在庫は、ふつうの月のねだん（VITA.base）でかぞえる（月の相場とのちがいは、売った月の為替差損益）
+	var souls: float = float(s.get("vita", 0)) * VITA.base
 	var monsters := _garrison_value(s.get("monsters"), price)
 	var chest := 0.0
 	for d in s.dungeons:
@@ -310,7 +309,7 @@ static func _valid_dungeon(d) -> bool:
 	return _n(d.get("investedMaterials"))
 
 static func valid(s: Dictionary) -> bool:
-	if not scenarios.has(s.get("scenarioId")) or not _finite(s.get("scenarioProfitStart")) or not validSouls(s.get("soulLots")) or not _n(s.get("nextId")):
+	if not scenarios.has(s.get("scenarioId")) or not _finite(s.get("scenarioProfitStart")) or not validVita(s.get("vita")) or not _n(s.get("nextId")):
 		return false
 	var l = s.get("lord")
 	if not (l is Dictionary and _n(l.get("power")) and is_int(l.get("rank")) and l.rank >= 0 and l.rank < ranks.size() and is_int(l.get("celebrated")) and l.celebrated >= 0 and l.celebrated <= l.rank):

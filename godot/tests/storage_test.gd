@@ -34,7 +34,7 @@ func _init() -> void:
 	G.state.selected = "dungeon-1"
 	G.state.build.armed = true
 	var snap := Storage.snapshot(G.state)
-	check(not snap.has("reportOpen") and not snap.has("soulValue") and snap.selected == null and snap.build.armed == false, "画面の開閉や作り直せる値は保存しない")
+	check(not snap.has("reportOpen") and not snap.has("vitaValue") and snap.selected == null and snap.build.armed == false, "画面の開閉や作り直せる値は保存しない")
 	check(G.state.build.armed == true, "snapshot は元の状態を変えない")
 	G.state.build.armed = false
 
@@ -80,7 +80,7 @@ func _init() -> void:
 	G.persistCompany(true)
 	check(G.storage.items.has(G.SAVE_KEY + "-slot2-manual") and G.state.log[0] == "手動セーブしました。", "手動セーブ")
 	G.state.maka = 1
-	check(G.loadCompany(true) and G.state.maka == 777 and G.state.reportOpen == false and G.state.has("soulValue"), "手動セーブを読み込むと画面の値を作り直す")
+	check(G.loadCompany(true) and G.state.maka == 777 and G.state.reportOpen == false and G.state.has("vitaValue"), "手動セーブを読み込むと画面の値を作り直す")
 	var sum := G.slotSummary(2)
 	check(sum.status == "ok" and sum.turn == 1 and sum.stores == 0 and sum.rank == "はぐれ魔族", "枠の見出し")
 	check(G.chooseSlot(2) == "loaded" and G.state.seed == 4242, "セーブのある枠は読み込む")
@@ -151,6 +151,28 @@ func _init() -> void:
 	G.state.erase("townShop")
 	check(not G.validCompany(G.state), "街の店の記録がないとだめ")
 	G.state.townShop = {"built": false, "stock": 0, "lastSold": 0}
+	# ヴィータ（version 41）：新しいゲームは0。マイナス・小数・ないときはこわれたセーブ。魂の在庫（soulLots）はもうない
+	check(G.state.vita == 0 and not G.state.has("soulLots") and G.validCompany(G.state), "新しいゲームのヴィータは0")
+	G.state.vita = -1
+	check(not G.validCompany(G.state), "ヴィータがマイナスはだめ")
+	G.state.vita = 2.5
+	check(not G.validCompany(G.state), "ヴィータが小数はだめ")
+	G.state.erase("vita")
+	check(not G.validCompany(G.state), "ヴィータがないとだめ")
+	G.state.vita = 0
+	# version 40 → 41 の読みかえ：魂を決まった量のヴィータに（ふつう10・銀30・金120・虹1000）、魔力は10倍
+	var old_s: Dictionary = Storage.snapshot(G.state)
+	old_s.erase("vita")
+	old_s.soulLots = [{"id": "normal", "quality": "普通", "count": 3}, {"id": "silver", "quality": "銀", "count": 2}, {"id": "gold", "quality": "金", "count": 1}, {"id": "rainbow", "quality": "虹", "count": 1}]
+	old_s.lord.power = 25
+	var old_bytes := var_to_bytes({"version": 40, "state": old_s})
+	check(Storage.inspect(old_bytes, v) == "ok", "version 40 のセーブは読みかえて読める")
+	var moved = Storage.decode(old_bytes, v)
+	check(moved != null and moved.state.vita == 3 * 10 + 2 * 30 + 120 + 1000 and moved.state.lord.power == 250 and not moved.state.has("soulLots"), "魂はヴィータに、魔力は10倍に読みかえる")
+	var broken_s: Dictionary = old_s.duplicate(true)
+	broken_s.soulLots = [{"id": "purple", "count": 1}]
+	check(Storage.inspect(var_to_bytes({"version": 40, "state": broken_s}), v) == "old", "知らない魂のある version 40 は読みかえない（古い形式）")
+	check(old_s.has("soulLots") and old_s.lord.power == 25, "読みかえは元のセーブを変えない")
 
 	# 評価の口コミ：直近50人の★（1〜5）で、評価はその平均
 	G.state = G.initialState(11)

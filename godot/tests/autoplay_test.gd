@@ -1,10 +1,10 @@
 extends SceneTree
 # 自動で遊ばせて、こわれないかを確かめる（画面は出さない）。
-#   いくつかの種で、チャレンジの最後の月まで、でたらめな操作（建てる・掘る・魔物・宝・採用・任命・研究・魂の売り買い・噂など）を
+#   いくつかの種で、チャレンジの最後の月まで、でたらめな操作（建てる・掘る・魔物・宝・採用・任命・研究・ヴィータの売り買い・噂など）を
 #   毎月いくつもして、月を進め、月末を終える。操作のたびに次をたしかめる：
 #   ・セーブの検証（validCompany）を通る（通らないと保存できなくなる）
 #   ・帳簿の「その他の損益」（合わない分）が0のまま
-#   ・魔貨・素材・魔物・魂・あと払いがマイナスにならない
+#   ・魔貨・素材・魔物・ヴィータ・あと払いがマイナスにならない
 #   ・同じ種なら、何度やっても同じ結果になる（最後の状態のハッシュがそろう）
 # godot --headless --path godot --script res://tests/autoplay_test.gd
 const Core = preload("res://scripts/core/company_core.gd")
@@ -47,8 +47,7 @@ func invariants(where: String) -> void:
 			check(d.garrison[k] >= 0, "%s：配置の魔物がマイナス（%s）" % [where, k])
 		for k in d.chest:
 			check(d.chest[k] >= 0, "%s：宝箱の中身がマイナス（%s）" % [where, k])
-	for lot in s.soulLots:
-		check(lot.count >= 0, "%s：魂がマイナス（%s）" % [where, lot.id])
+	check(int(s.vita) >= 0, "%s：ヴィータがマイナス" % where)
 
 # 見られる会話を順に見終える（画面の「とじる」と同じ）
 func close_talks() -> void:
@@ -161,13 +160,16 @@ func random_op() -> String:
 			G.researchMonsters(pick(["type", "level", "demon", "dept"]))
 			return "研究"
 		10, 11:
-			var lot = pick(s.soulLots.filter(func(l): return l.count > 0))
-			if lot != null:
-				if rng.randf() < 0.5:
-					G.tradeSoul(lot.id, 1 + rng.randi() % lot.count)
+			var have := int(s.vita)
+			var vroll := rng.randf()
+			if vroll < 0.15:
+				G.buyVita(1 + rng.randi() % 30)
+			elif have > 0:
+				if vroll < 0.6:
+					G.sellVita(1 + rng.randi() % have)
 				else:
-					G.coreOp("absorbSouls", [lot.id, 1 + rng.randi() % lot.count])
-			return "魂"
+					G.coreOp("absorbVita", [1 + rng.randi() % have])
+			return "ヴィータ"
 		12:
 			if d != null:
 				G.coreOp("spreadRumor", [d.id, s.turn])
@@ -243,12 +245,11 @@ func play(seed: int, scenario: String) -> int:
 			build()
 			invariants("はじめて建てる")
 		for i in OPS_PER_MONTH:
-			# お金がないときは、まず魂を売る（ふつうの遊び方に近づける）
+			# お金がないときは、まずヴィータを売る（ふつうの遊び方に近づける）
 			var name := ""
-			if G.state.maka < 20 and G.marketReady() and G.unsoldSoulCash() > 0:
-				var lot = pick(G.state.soulLots.filter(func(l): return l.count > 0))
-				G.tradeSoul(lot.id, lot.count)
-				name = "魂を売る"
+			if G.state.maka < 20 and G.marketReady() and G.unsoldVitaCash() > 0:
+				G.sellVita(int(G.state.vita))
+				name = "ヴィータを売る"
 			elif G.state.dungeons.size() and rng.randf() < 0.3:
 				ready_dungeon(pick(G.state.dungeons))
 				name = "店の用意"
@@ -262,12 +263,12 @@ func play(seed: int, scenario: String) -> int:
 		invariants("%d月の営業" % (G.state.turn - 1))
 		close_talks()
 		if not G.autoSettle():
-			# 売れる魂がない・両替所がまだ：そのまま月末を終える
+			# 売れるヴィータがない・両替所がまだ：そのまま月末を終える
 			G.finishSettlement()
 		if G.state.settlement != null:
 			G.finishSettlement()
 		if G.state.settlement != null and OS.get_environment("AUTOPLAY_DEBUG") != "":
-			print("月末が終わらない：turn=%s maka=%s debt=%s souls=%s market=%s plan=%s" % [G.state.turn, G.state.maka, G.state.debt, G.unsoldSoulCash(), G.marketReady(), G.shortfallSalePlan()])
+			print("月末が終わらない：turn=%s maka=%s debt=%s souls=%s market=%s plan=%s" % [G.state.turn, G.state.maka, G.state.debt, G.unsoldVitaCash(), G.marketReady(), G.shortfallSalePlan()])
 		invariants("%d月の月末" % (G.state.turn - 1))
 		# セーブして読みなおすと、同じ中身にもどる
 		var mem := Storage.MemoryStorage.new()

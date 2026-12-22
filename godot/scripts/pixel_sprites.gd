@@ -574,7 +574,7 @@ static func _art_texture(id: String, dir: String, f: int) -> Texture2D:
 		textures[key] = t
 	return textures[key]
 
-# 自作の宝（製作部）：形（ring・sword・staff・crown）、本体の色、こめた魂の宝石の色
+# 自作の宝（製作部）：形（ring・sword・staff・crown）、本体の色、こめたヴィータの宝石の色
 static func treasure(shape: String, metal: String, soul: String) -> PackedStringArray:
 	var key := "treasure|%s|%s|%s" % [shape, metal, soul]
 	if memo.has(key):

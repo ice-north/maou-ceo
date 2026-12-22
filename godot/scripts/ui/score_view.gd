@@ -21,7 +21,7 @@ static func campaign_grade() -> Dictionary:
 	if operated >= 2:
 		titles.append("２店舗のオーナー")
 	titles.push_front("称号「%s」" % Core.ranks[s.lord.rank].name)
-	var advice := "次は魔物と宝をそろえ、街から道がつながる場所で営業しよう。" if not st.visitors else "魂を売って、月末の支払いを先に確かめよう。" if s.debt else "強い宝を置く前に、冒険者の予想Lvと守りを比べてみよう。" if st.injuries > 2 else "１店舗目が安定したら、工場で素材を増やして２店舗目へ！" if operated < 2 else "宝や魔物の消費を見て、使う量を少しずつ調整しよう。" if s.cumulativeProfit <= 0 else "次は違う立地や宝で、新しい経営に挑戦してみよう。"
+	var advice := "次は魔物と宝をそろえ、街から道がつながる場所で営業しよう。" if not st.visitors else "ヴィータを売って、月末の支払いを先に確かめよう。" if s.debt else "強い宝を置く前に、冒険者の予想Lvと守りを比べてみよう。" if st.injuries > 2 else "１店舗目が安定したら、工場で素材を増やして２店舗目へ！" if operated < 2 else "宝や魔物の消費を見て、使う量を少しずつ調整しよう。" if s.cumulativeProfit <= 0 else "次は違う立地や宝で、新しい経営に挑戦してみよう。"
 	return {"score": g.score, "rank": g.rank, "toS": g.toS, "titles": titles, "advice": advice, "breakdown": breakdown}
 
 # 採点の項目（gradeBreakdown の label）→ アイコン

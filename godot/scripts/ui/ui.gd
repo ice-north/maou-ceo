@@ -197,7 +197,8 @@ const ICON_LICENSES := {"trapper": "qual_trap", "architect": "qual_architect", "
 const ICON_CITIES := {"castle": "town_castle", "port": "town_port", "magic": "town_magic", "temple": "town_temple", "mine": "town_mine", "village": "town_village"}
 const ICON_KINDS := {"cave": "dungeon_cave", "tower": "dungeon_tower", "ruin": "dungeon_ruins"}
 const ICON_COMMANDS := {"build": "btn_build", "market": "btn_soul_exchange", "sns": "btn_board", "resources": "btn_material_shop", "people": "btn_employees", "facilities": "btn_stores", "goals": "btn_goals", "log": "btn_records", "depts": "btn_depts", "research": "btn_research", "score": "btn_score"}
-const ICON_SOULS := {"normal": "soul_normal", "silver": "soul_silver", "gold": "soul_gold", "rainbow": "soul_rainbow"}
+# ヴィータ（人間の生命力）のアイコン（1つだけ。区分ごとのアイコンは使わない）
+const ICON_VITA := "soul_normal"
 const ICON_MONSTERS := {"slime": "mon_slime", "rat": "mon_rat", "bat": "mon_bat", "snake": "mon_snake", "spider": "mon_spider", "zombie": "mon_zombie", "skeleton": "mon_skeleton", "ghost": "mon_ghost", "gargoyle": "mon_gargoyle"}
 const ICON_RESEARCH := {"type": "research_kinds", "level": "research_level", "demon": "research_build"}
 const ICON_ROLES := {"easy": "role_easy", "usual": "role_usual", "hunt": "role_hunt"}

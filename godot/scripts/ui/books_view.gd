@@ -144,7 +144,7 @@ func _pl(box: VBoxContainer, r: Dictionary) -> void:
 	_rows(l, PL_ORDER.other)
 	_row2("営業外・特別の損益　合計", p.other, "sum")
 	_row2("当期純利益", p.net, "grand")
-	hint(box, "魂の取り込み（魔王への上納）%s魔貨は、もうけから出したもの（費用ではない）なので、利益のたくわえから引きます。" % num(r.absorb))
+	hint(box, "ヴィータの取り込み（ヴェルの魔力に）%s魔貨は、もうけから出したもの（費用ではない）なので、利益のたくわえから引きます。" % num(r.absorb))
 
 func _bs(box: VBoxContainer, r: Dictionary) -> void:
 	var o: Dictionary = r.open
@@ -160,7 +160,7 @@ func _bs(box: VBoxContainer, r: Dictionary) -> void:
 	_cell("", "head", false, 260)
 	_cell("期首", "head", true, 90)
 	_cell("期末", "head", true, 90)
-	for it in [["現金（魔貨）", "cash"], ["外貨（ゴールド、1ゴールド＝1魔貨）", "gold"], ["魂（棚卸資産）", "souls"], ["素材", "material"], ["魔物在庫（倉庫・配置）", "monsters"], ["商品（宝箱の中身・街の店の棚）", "chest"], ["建物（ダンジョン・工場）", "buildings"], ["子会社株式（純資産＋のれん）", "subs"]]:
+	for it in [["現金（魔貨）", "cash"], ["外貨（ゴールド、1ゴールド＝1魔貨）", "gold"], ["ヴィータ（棚卸資産）", "souls"], ["素材", "material"], ["魔物在庫（倉庫・配置）", "monsters"], ["商品（宝箱の中身・街の店の棚）", "chest"], ["建物（ダンジョン・工場）", "buildings"], ["子会社株式（純資産＋のれん）", "subs"]]:
 		bs_row.call(it[0], it[1])
 	bs_row.call("資産　合計", "assets", "grand")
 	var right := vbox(two, 545, 4)
@@ -175,12 +175,13 @@ func _bs(box: VBoxContainer, r: Dictionary) -> void:
 	bs_row.call("利益のたくわえ（利益剰余金）", "retained")
 	bs_row.call("純資産　合計", "equity", "sum")
 	bs_row.call("負債・純資産　合計", [o.debt + o.equity, c.debt + c.equity], "grand")
+	hint(box, "ヴィータは在庫（資産）ですが、人間に返す約束の借り（負債）でもあります。ヴェルが魔王になったら、集めたヴィータは人間に返ります。期末の在庫ぶん %s魔貨は、いつか返すもの。いまは約束なので、表の合計には入れていません（簿外の負債）。" % num(c.souls))
 	hint(box, "左（資産）と右（負債＋純資産）の合計は、いつも同じになります（貸借一致）。「棚卸資産」「在庫」「商品」は、売ったり使ったりするために持っている物のこと。長く働く魔物は、動物園の動物と同じく「備品」に振り替える考え方もあります。")
 
 func _cf(box: VBoxContainer, r: Dictionary) -> void:
 	var l: Dictionary = r.cf.lines
 	var name_of := func(k: String) -> String:
-		return "そのほかの入出金" if k == "settle" else "維持費・給料の支払い" if k == "upkeep" else "魂を売った収入" if k == "fx" else acc_name(k)
+		return "そのほかの入出金" if k == "settle" else "維持費・給料の支払い" if k == "upkeep" else "ヴィータを売った収入" if k == "fx" else acc_name(k)
 	var rows := func(sec: String):
 		for k in l:
 			if Core.bookAccounts.has(k) and Core.bookAccounts[k].cf == sec:
@@ -199,7 +200,7 @@ func _cf(box: VBoxContainer, r: Dictionary) -> void:
 	_row2("現金の増減", r.cf.change, "total")
 	_row2("期首の現金", r.cf.open)
 	_row2("期末の現金", r.cf.close, "grand")
-	hint(box, "もうけ（当期純利益 %s）と、お金のふえ方（%s）はちがいます。魂や魔物を持っているあいだは、もうけでもお金にはなっていません。" % [num(r.pl.net), num(r.cf.change)])
+	hint(box, "もうけ（当期純利益 %s）と、お金のふえ方（%s）はちがいます。ヴィータや魔物を持っているあいだは、もうけでもお金にはなっていません。" % [num(r.pl.net), num(r.cf.change)])
 
 static func monster_name(id: String) -> String:
 	for m in G.MONSTERS:
@@ -217,7 +218,7 @@ static func journal_entries(r: Dictionary) -> Array:
 		if n:
 			out.append({"debit": debit, "credit": credit, "n": n, "note": note})
 	if l.get("soulGain"):
-		add.call("魂（棚卸資産）", "魂の獲得高", l.soulGain, "倒れた冒険者の魂を、いつものねだんで記帳")
+		add.call("ヴィータ（棚卸資産）", "ヴィータの獲得高", l.soulGain, "冒険者から集めたヴィータを、いつものねだんで記帳")
 	if l.get("drops"):
 		add.call("現金", "雑収入", l.drops, "生きて帰った冒険者の落とし物（本業以外のもうけ）")
 	if l.get("mine"):
@@ -241,9 +242,9 @@ static func journal_entries(r: Dictionary) -> Array:
 		add.call("減価償却費", "建物", l.depreciation, "建物のねうちを毎月少しずつ減らす")
 	if c.get("fx"):
 		var gain: float = l.get("fx", 0)
-		add.call("現金", "魂（棚卸資産）", c.fx - gain, "魂を売った（いつものねだんの分）")
+		add.call("現金", "ヴィータ（棚卸資産）", c.fx - gain, "ヴィータを売り買いした（いつものねだんの分）")
 		if gain:
-			add.call("現金" if gain > 0 else "為替差損", "為替差益" if gain > 0 else "魂（棚卸資産）", gain, "レートがいつもとちがった分")
+			add.call("現金" if gain > 0 else "為替差損", "為替差益" if gain > 0 else "ヴィータ（棚卸資産）", gain, "レートがいつもとちがった分")
 	if l.get("shopSales"):
 		add.call("外貨（ゴールド）", "街の店の売上", l.shopSales, "街の店で回収品がふつうより高く売れた分（棚のねうちは商品から外貨へ）")
 	if c.get("goldFx") or l.get("goldFx"):
@@ -277,7 +278,7 @@ static func journal_entries(r: Dictionary) -> Array:
 	if l.get("disposal"):
 		add.call("現金・素材" if l.disposal > 0 else "建物の除却損", "建物", l.disposal, "建物をこわした")
 	if r.get("absorb"):
-		add.call("利益のたくわえ", "魂（棚卸資産）", r.absorb, "魂を取り込んで魔力にした（魔王への上納）")
+		add.call("利益のたくわえ", "ヴィータ（棚卸資産）", r.absorb, "ヴィータを取り込んで、ヴェルの魔力にした")
 	if r.cf.fin > 0:
 		add.call("現金", "借入金", r.cf.fin, "払いきれない分を魔界銀行に借りた（あと払い）")
 	if r.cf.fin < 0:
@@ -333,7 +334,7 @@ static func advice(r: Dictionary) -> Array:
 		tips.append("赤字です。費用（とくに%s）を見直そう。" % acc_name(worst))
 	tips.append("持ち物のうち、自分のもの（純資産）は%d%%。%s" % [own, "借りが少なく、じょうぶな会社です。" if own >= 70 else "あと払いが多めです。早めに返そう。"])
 	if r.cf.change < p.net:
-		tips.append("もうけほどお金はふえていません。魂を売るとお金になります。")
+		tips.append("もうけほどお金はふえていません。ヴィータを売るとお金になります。")
 	# 簿記のひとこと（台本の bokiTips から、月ごとに1つ）
 	var memo: Array = Story.storyLines("bokiTips")
 	if memo.size():

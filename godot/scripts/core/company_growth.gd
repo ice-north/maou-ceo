@@ -101,7 +101,7 @@ static func rival(s: Dictionary) -> Dictionary:
 	var turn = s.get("turn")
 	var t := maxf(0, (or0(turn) if truthy(turn) else 1.0) - 1)
 	var k := 3.4 + (hashText("rival|%s" % js_str(s.get("seed"))) % 1000) / 1000.0 * 0.5
-	var power := js_round(k * JsMath.js_pow_pos(t, 1.45))
+	var power := js_round(k * JsMath.js_pow_pos(t, 1.45) * 10.0)  # ヴィータ1つ＝魔力1（v41で魔力の目盛りを10倍にした）
 	var rank := 0
 	for i in ranks.size():
 		if power >= ranks[i].power:
@@ -133,16 +133,16 @@ static func rankPowerFactor(s: Dictionary) -> float:
 	var l = s.get("lord")
 	return 1 + 0.06 * (or0(l.get("rank")) if l is Dictionary else 0.0)
 
-static func absorbSouls(s: Dictionary, id, count) -> Dictionary:
-	var lot = _lot(s, id)
-	if truthy(s.get("outcome")) or lot == null or not is_int(count) or count < 1 or count > lot.count:
-		return {"ok": false, "message": "取り込む数をたしかめよう。"}
-	lot.count -= count
-	_sale_zero(s, id)
-	s.lord.power += soulPower[id] * count
+# ヴィータを取り込む：1ヴィータで魔力が1上がる（称号は、取り込んだヴィータの合計＝魔力で上がる）
+static func absorbVita(s: Dictionary, count) -> Dictionary:
+	if truthy(s.get("outcome")) or not is_int(count) or count < 1 or count > int(s.get("vita", 0)):
+		return {"ok": false, "message": "取り込む量をたしかめよう。"}
+	s.vita -= count
+	_sale_zero(s)
+	s.lord.power += count
 	var before = s.lord.rank
 	updateRank(s)
-	return {"ok": true, "power": soulPower[id] * count, "rankUp": s.lord.rank > before, "message": "%sの魂を%s個取り込み、魔力が%s上がった。" % [lot.quality, js_str(count), js_str(soulPower[id] * count)]}
+	return {"ok": true, "power": count, "rankUp": s.lord.rank > before, "message": "ヴィータを%s取り込み、魔力が%s上がった。" % [js_str(count), js_str(count)]}
 
 # ----- 満足度・認知度・噂 -----
 # 客の帰し方の点（改善指示1-2：死亡率1割前後が満点。安全すぎても、倒しすぎても下がる）
@@ -152,7 +152,7 @@ static func escapeDrop(escaped, level) -> float:
 	return maxf(0, floor(or0(escaped))) * (1 + floor(maxf(0, or0(level)) / 6)) * DROP_BASE_RATE
 
 # 逃げた冒険者の落とし物（改善指示1-2）：だれでも少し落とし、本気で襲われてピンチで逃げた人は、
-# あわてて剣や防具・お金まで落としていく（PINCH_DROP＋Lv/3）。倒せば魂、逃がしても落とし物、のちがい
+# あわてて剣や防具・お金まで落としていく（PINCH_DROP＋Lv/3）。倒せばヴィータが多い、逃がしても落とし物、のちがい
 const PINCH_DROP := 1
 static func escapeDrops(counts: Dictionary, level) -> float:
 	var escaped := 0
@@ -226,7 +226,7 @@ static func surveyTown(s: Dictionary, turn) -> Dictionary:
 			d.awareness = minf(100, d.awareness + survey.gain)
 	return {"ok": true, "message": "街の人に話を聞いた。ダンジョンの名前も少し広まった。"}
 
-# お忍び：魔王が人間の街へこっそり出かけ、噂・はやり・魂のねだんを自分の耳で聞く（月に1回）。
+# お忍び：魔王が人間の街へこっそり出かけ、噂・はやり・ヴィータのねだんを自分の耳で聞く（月に1回）。
 # その月は はやりの兆しと来月の見通しがわかる（trendKnown）。ただ、見つかることがある（種と月で決まる）。
 # 見つかると「魔王が街に来た！」と さわぎになり、公開中の店の警戒が上がる
 const INCOGNITO := {"cost": 8, "found": 0.25, "threat": 8}

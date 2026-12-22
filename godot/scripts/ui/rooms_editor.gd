@@ -442,7 +442,8 @@ func _refresh() -> void:
 		var est_drops := int(Sim.js_round(Core.escapeDrops(f.sim.counts, f.level)))
 		text += "\n[color=#7fd38a][b]ためしに営業の結果[/b][/color]\n"
 		text += "来た %d人 ／ 帰った %d人 ／ 倒れた %d人\n" % [int(f.sim.visitors), escaped_n, int(f.sim.counts.defeated)]
-		text += "魂 %d個 ／ 落とし物 約%d魔貨 ／ 口コミ %s%.1f\n" % [int(f.sim.counts.defeated), est_drops, UI.star_bb(), after_star]
+		var tvm := Core.vitaFromSim(f.sim)
+		text += "ヴィータ %d ／ 落とし物 約%d魔貨 ／ 口コミ %s%.1f\n" % [int(Sim.js_round(float(tvm.hurt) + float(tvm.kill))), est_drops, UI.star_bb(), after_star]
 	# 5.3 改善の記録（直したら、予想がどう変わったか）
 	if before != null and before.has("star"):
 		text += "\n[color=#7fd38a][b]直した結果[/b][/color]\n口コミ %s%.1f → [b]%.1f[/b] ／ 倒す割合 %d%% → [b]%d%%[/b]\n" % [UI.star_bb(), float(before.star), after_star, int(before.kill_pct), kill_pct]

@@ -67,7 +67,7 @@ const DULL_STRESS := 0.5
 # 帰り道（改善指示2）：重い宝（値の高い宝）を持つほど足がおそく、帰り道の見張りに追いつかれやすい
 const LOAD_CHASE := 0.5
 # 入口のすぐ近く（歩いたマスが EARLY_CELLS 以下）で倒されそうになった冒険者は、出口が近いので逃げ出す（改善指示2）。
-# 魂はとれないが、あわてて落とし物をし、「いきなり襲われた」と口コミは悪い
+# ヴィータはとれないが、あわてて落とし物をし、「いきなり襲われた」と口コミは悪い
 const EARLY_CELLS := 6
 const VIEW_DARK := 2
 
@@ -111,10 +111,10 @@ const JOB_WEIGHTS := {
 const OUTCOMES := ["satisfied", "pinch", "stressed", "bored", "defeated"]
 const LABELS := {"satisfied": "満足して帰った", "pinch": "ピンチで逃げ帰った", "stressed": "ストレスで帰った", "bored": "ものたりなくて帰った", "defeated": "倒れた（魂になった）"}
 const NO_FIGHT := ["boss", "treasure", "trap", "pit", "key", "door", "bench", "decor", "sign", "stairs", "converter", "paidspring", "photo"]
-# 魂の運搬（改善指示3）：倒れた冒険者は、魔物が担架で魂変換器まで運ぶ（変換器がなければ入口から外へ）。
-#   CARRY_FREE 歩をこえた1歩ごとに、魂の質が1段下がる見こみ +CARRY_DECAY（上限 CARRY_DECAY_MAX）
+# 倒れた人の運搬（改善指示3）：倒れた冒険者は、魔物が担架でヴィータ変換器まで運ぶ（変換器がなければ入口から外へ）。
+#   CARRY_FREE 歩をこえた1歩ごとに、倒したぶんの上乗せが半分になる見こみ +CARRY_DECAY（上限 CARRY_DECAY_MAX）
 #   冒険者の歩く床を通る1歩ごとに、ほかの冒険者に見つかる見こみ +CARRY_SEEN（上限 CARRY_SEEN_MAX。魔物の抜け道は見つからない）
-#   見つかると、そのうち CARRY_RESCUE の割合で仲間が助けて連れ帰る（魂にならない）。変換器を見た冒険者はストレス +CONVERTER_STRESS
+#   見つかると、そのうち CARRY_RESCUE の割合で仲間が助けて連れ帰る（上乗せなし）。変換器を見た冒険者はストレス +CONVERTER_STRESS
 const CARRY_FREE := 6
 const CARRY_OUTSIDE := 8
 const CARRY_DECAY := 0.02
@@ -131,8 +131,8 @@ const CARD_STAFF := 1.3
 const CARD_SUPPLY := 1.1
 const CARD_STOCK_JOY := 1.0
 const CARD_GUEST_REST := 1.5
-# 奥で倒れた人の魂（配置くらべの案3）：入口から DEEP_SOUL_STEPS 歩より奥で倒れ、質が下がらずに運べた魂は、
-#   DEEP_SOUL_UP の見こみで1段よくなる（宝を目ざして奥まで来た人は、思いの強い魂になる）
+# 奥で倒れた人のヴィータ（配置くらべの案3）：入口から DEEP_SOUL_STEPS 歩より奥で倒れ、遠すぎずに運べた人は、
+#   DEEP_SOUL_UP の見こみで上乗せが1.5倍（宝を目ざして奥まで来た人は、ヴィータが濃い）
 const DEEP_SOUL_STEPS := 15
 const DEEP_SOUL_UP := 0.3
 # 性格（改善指示4）：逃げる体力の線と、ふるまいが変わる。種と人で決まり、乱数の順は変えない
@@ -335,7 +335,7 @@ class Grid:
 			k += 1
 		return d
 
-	# 担架の運び先（魂変換器。なければ入口）までの歩数と、そのうち冒険者の床を通る歩数（全マス分）
+	# 担架の運び先（ヴィータ変換器。なければ入口）までの歩数と、そのうち冒険者の床を通る歩数（全マス分）
 	func carry_map() -> Dictionary:
 		var targets: Array = []
 		for i in CELLS:
@@ -732,7 +732,7 @@ class Walker:
 			var part: String = map.g[cell]
 			look()
 			step("walk")
-			# 魂変換器を見てしまうと、こわくなる（1人1回）
+			# ヴィータ変換器を見てしまうと、こわくなる（1人1回）
 			if not saw_converter and map.has_converter and (part == "converter" or Array(map.nb[cell]).any(func(n): return map.g[n] == "converter")):
 				saw_converter = true
 				stress += CONVERTER_STRESS
@@ -988,7 +988,17 @@ class Walker:
 			shared.chest[carried] += 1
 			shared.chestLeft += 1
 			carried = ""
-		return {"id": "a%d" % id, "type": type, "job": job_id, "level": level, "hpMax": hp_max, "stressLimit": stress_limit, "goal": goal, "steps": steps, "outcome": outcome, "loot": carried, "back": back, "earlyFled": early_fled, "at": cell, "trait": trait_id}
+		# ヴィータ（持ち主の決定 2026-12-21）のために：歩いたマスの数・歩いた回数・いちばん減った体力
+		#   low_at：いちばん体力が減ったとき、それまでに歩いたマスの数（どれだけ奥でこわい思いをしたか）
+		var low := float(hp_max)
+		var low_at := 0
+		var walked := {}
+		for st in steps:
+			walked[st.cell] = true
+			if float(st.hp) < low:
+				low = float(st.hp)
+				low_at = walked.size()
+		return {"id": "a%d" % id, "type": type, "job": job_id, "level": level, "hpMax": hp_max, "cells": visited.size(), "stepCount": steps.size(), "low": low, "lowAt": low_at, "stressLimit": stress_limit, "goal": goal, "steps": steps, "outcome": outcome, "loot": carried, "back": back, "earlyFled": early_fled, "at": cell, "trait": trait_id}
 
 	func _pick_type() -> String:
 		var x := r()

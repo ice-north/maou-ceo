@@ -443,7 +443,7 @@ static func hire(s: Dictionary, index) -> Dictionary:
 	if hireTaken(s, index):
 		return {"ok": false, "message": "%sはもう入社しました。来月また新しい候補が来ます。" % spec.name}
 	if _lord_power(s) < spec.power:
-		return {"ok": false, "message": "%sは、魔力が%sになると来てくれます（いま魔力%s）。魂を取り込んで魔力を上げよう。" % [spec.race, js_str(spec.power), js_str(_lord_power(s))]}
+		return {"ok": false, "message": "%sは、魔力が%sになると来てくれます（いま魔力%s）。ヴィータを取り込んで魔力を上げよう。" % [spec.race, js_str(spec.power), js_str(_lord_power(s))]}
 	if s.maka < spec.cost:
 		return {"ok": false, "message": "採用するお金が足りません。"}
 	var name: String = spec.name
@@ -633,7 +633,7 @@ static func rankVisitFactor(s: Dictionary) -> float:
 	var l = s.get("lord")
 	return 1 + RANK_VISIT * (or0(l.get("rank")) if l is Dictionary else 0.0)
 
-# 魂を取り込むと何が近づくか（両替所で見せる）：次に雇える種族・ボスのLvの上限・次の称号
+# ヴィータを取り込むと何が近づくか（両替所で見せる）：次に雇える種族・ボスのLvの上限・次の称号
 static func growthPreview(s: Dictionary) -> Array:
 	var power := _lord_power(s)
 	var out: Array = []

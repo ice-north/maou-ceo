@@ -164,7 +164,7 @@ func _candidates(box: VBoxContainer) -> void:
 		var remain := int(s.maka) - cost_i
 		ask("%s（%s Lv%s）を採用します。\n払う額：%d魔貨（月給%s魔貨）／残る現金：%d魔貨\n※採用は取り消せません。よろしいですか？" % [sel_c.name, sel_c.race, Core.js_str(sel_c.level), cost_i, Core.js_str(sel_c.wage), remain], func(): act(G.coreOp("hire", [hire_pick]))), LIST_W, 50, 15))
 	hb.disabled = locked() or hire_pick < 0 or not can_afford
-	hint(r, "配置の目安：ボス＝店を強化（けがに注意）／経理＝魂の売値↑／宣伝＝認知↑・口コミ守り／製作＝宝とワナ強化", LIST_W)
+	hint(r, "配置の目安：ボス＝店を強化（けがに注意）／経理＝ヴィータの売値↑／宣伝＝認知↑・口コミ守り／製作＝宝とワナ強化", LIST_W)
 	if hire_pick >= 0:
 		Resume.build(desk, pool[hire_pick], true, RESUME_W, true, RESUME_H)
 
@@ -319,13 +319,13 @@ func _facilities(box: VBoxContainer) -> void:
 		var info: Dictionary = Core.dungeonSizes[Core.js_str(d.size)]
 		var boss_name: String = d.bossState.name if d.bossState is Dictionary and d.bossState.has("name") else "なし"
 		var fc := G.forecastMonth(d)
-		var fc_souls := int(fc.get("souls", 0))
+		var fc_souls := int(fc.get("vita", 0))
 		var fc_rev := int(round(float(fc.get("revenue", 0))))
 		var fc_cost := int(round(float(fc.get("expense", 0))))
 		var fc_net := fc_rev - fc_cost
 		var net_col := "#7fd38a" if fc_net >= 0 else "#ef7a6a"
 		small(c, "%s（%s・%s %s×%s）　ボス：%s　口コミ：★%.1f　警戒：%d%%" % [d.name, Core.dungeonKinds[d.kind].name, info.name, Core.js_str(info.cells), Core.js_str(info.cells), boss_name, float(d.get("rating", 3.0)), int(round(float(d.get("threat", 0))))], 16, UI.GOLD)
-		text(c, "予想収支：収入 %d魔貨（魂 %d個） − 支出 %d魔貨 ＝ [color=%s][b]%+d魔貨[/b][/color]　／　魔物 %d/%d匹・宝 %s個" % [fc_rev, fc_souls, fc_cost, net_col, fc_net, G.totalGarrison(d), G.dungeonCapacity(d), Core.js_str(Core.chestCount(d))], 14)
+		text(c, "予想収支：収入 %d魔貨（ヴィータ %d） − 支出 %d魔貨 ＝ [color=%s][b]%+d魔貨[/b][/color]　／　魔物 %d/%d匹・宝 %s個" % [fc_rev, fc_souls, fc_cost, net_col, fc_net, G.totalGarrison(d), G.dungeonCapacity(d), Core.js_str(Core.chestCount(d))], 14)
 		var size: int = int(d.size)
 		if size < Core.MAX_SIZE:
 			var pick: int = expand_pick.get(d.id, size + 1)

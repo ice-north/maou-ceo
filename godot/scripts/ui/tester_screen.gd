@@ -243,6 +243,8 @@ func run() -> void:
 	var sim := Sim.run(G.simInput(d, vis, lv, "tester|%d|%d" % [run_n, Time.get_ticks_msec()]))
 	var souls: int = sim.counts.defeated
 	var report := {"forecast": true, "visitors": vis, "souls": souls, "escaped": vis - souls, "bossReached": sim.bossReached, "bossDown": 1 if Core.truthy(sim.bossDown) else 0, "satisfied": sim.counts.satisfied, "pinch": sim.counts.pinch, "stressed": sim.counts.stressed, "bored": sim.counts.bored, "avgLevel": lv, "treasureTaken": sim.treasureTaken, "taken": sim.taken, "monsterLoss": 0, "walk": Sim.sample(sim)}
+	var vm := Core.vitaFromSim(sim)
+	report.vita = int(G.js_round(float(vm.hurt) + float(vm.kill)))
 	result = {"sim": sim, "report": report, "level": lv, "mood": Sim.mood(sim.counts), "issues": Sim.issues(sim, d.rooms), "visitors": vis}
 	render()
 	_open_patrol("テストの巡回：%d回目（冒険者Lv%d・%d人）" % [run_n, lv, vis], d, report)
@@ -573,7 +575,7 @@ func _result_section(box: VBoxContainer) -> void:
 		_text(box, "[color=#ff9c8a]営業できません：%s[/color]" % result.why, 14, w)
 		return
 	var r: Dictionary = result.report
-	_text(box, "来た人 [b]%d人[/b]（Lv%d）・満足度 [b]%s[/b]（%s）・倒れた（魂） [b]%s[/b]・宝の持ち帰り [b]%s[/b]・ボスまで [b]%s人[/b]%s" % [result.visitors, result.level, Core.js_str(result.mood.score), result.mood.label, Core.js_str(r.souls), Core.js_str(r.treasureTaken), Core.js_str(r.bossReached), "・[color=#ff9c8a][b]ボスがたおされた[/b][/color]" if r.bossDown else ""], 14, w)
+	_text(box, "来た人 [b]%d人[/b]（Lv%d）・満足度 [b]%s[/b]（%s）・倒れた [b]%s[/b]・ヴィータ [b]%s[/b]・宝の持ち帰り [b]%s[/b]・ボスまで [b]%s人[/b]%s" % [result.visitors, result.level, Core.js_str(result.mood.score), result.mood.label, Core.js_str(r.souls), Core.js_str(r.get("vita", 0)), Core.js_str(r.treasureTaken), Core.js_str(r.bossReached), "・[color=#ff9c8a][b]ボスがたおされた[/b][/color]" if r.bossDown else ""], 14, w)
 	var bar := Control.new()
 	bar.custom_minimum_size = Vector2(w, 14)
 	box.add_child(bar)

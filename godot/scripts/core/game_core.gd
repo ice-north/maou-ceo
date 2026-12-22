@@ -943,7 +943,7 @@ static func render() -> void:
 
 static func prepareCompany() -> void:
 	Core.derive(state)
-	syncSouls()
+	syncVita()
 
 # ===== 建てる =====
 static func _original_build_at(point) -> void:
@@ -1257,7 +1257,7 @@ static func _forecastBattle(d: Dictionary) -> Dictionary:
 	elif not Core.chestGoods(d):
 		warning = "宝箱に宝を入れると冒険者が来ます"
 	elif d.chest.mimic > Core.chestGoods(d):
-		warning = "ミミックが多すぎ！ だまされた冒険者のストレスがたまり、魂より評判が下がりそう"
+		warning = "ミミックが多すぎ！ だまされた冒険者のストレスがたまり、ヴィータより評判が下がりそう"
 	elif mood.cause == "defeated":
 		warning = "倒しすぎ注意！ 生きて帰る人が減ると、満足度と評価が下がります"
 	elif level * 3 > p.total:
@@ -1294,7 +1294,7 @@ static func nextMove(d: Dictionary) -> Dictionary:
 	if kind == "scary":
 		return {"title": "倒れすぎています。魔物を1つ減らすか、帰り道を広げましょう。", "why": "こわい店は口コミが下がり、街の警戒も上がります。倒す割合は8〜18%が目安です。", "part": "lair"}
 	if early_share >= 0.2:
-		return {"title": "入口で逃げています。強い魔物を奥へ移しましょう。", "why": "入口付近がきついと奥まで進まず、魂も口コミも落ちます。", "part": "lair"}
+		return {"title": "入口で逃げています。強い魔物を奥へ移しましょう。", "why": "入口付近がきついと奥まで進まず、ヴィータも口コミも落ちます。", "part": "lair"}
 	if int(f.sim.treasureTaken) == 0 and f.mood.score < 75:
 		return {"title": "宝まで届いていません。道の途中に宝箱か部屋を足しましょう。", "why": "途中に目印がないと、宝に届く前に引き返します。", "part": "treasure"}
 	if f.mood.cause == "stressed" and f.mood.score < 70:
@@ -1302,7 +1302,7 @@ static func nextMove(d: Dictionary) -> Dictionary:
 	if f.mood.cause == "bored" and f.mood.score < 70:
 		return {"title": "変化のない道が長いです。部屋か、かざりを足しましょう。" if Core.partUnlocked(state, "decor") else "変化のない道が長いです。道の途中に宝箱か部屋を足しましょう。", "why": "変化のない道が長いと、途中で帰って口コミが下がります。", "part": "decor" if Core.partUnlocked(state, "decor") else "treasure"}
 	if float(f.rate) > 0 and Core.partUnlocked(state, "converter") and not d.rooms.has("converter"):
-		return {"title": "倒れる場所の近くに魂変換器を置きましょう。", "why": "運ぶ距離が短いほど魂の質が落ちず、口コミも下がりません。", "part": "converter"}
+		return {"title": "倒れる場所の近くにヴィータ変換器を置きましょう。", "why": "運ぶ距離が短いほどヴィータが減らず、口コミも下がりません。", "part": "converter"}
 	if kind == "dull" or (pinch_share < 0.08 and float(f.rate) < 0.08):
 		return {"title": "帰り道が安全すぎます。帰り道にワナか魔物を置きましょう。" if Core.partUnlocked(state, "trap") else "帰り道が安全すぎます。奥の帰り道に魔物を足しましょう。", "why": "帰りにピンチになると落とし物を落とし、8〜18%倒れると口コミも伸びます。", "part": "trap" if Core.partUnlocked(state, "trap") else "lair"}
 	var r := Core.roomRating(d)
@@ -1318,7 +1318,7 @@ static func nextMove(d: Dictionary) -> Dictionary:
 static func recordExperience(d: Dictionary, report: Dictionary) -> void:
 	var stats: Dictionary = state.stats
 	stats.visitors += report.visitors
-	# 会社の「魂になった人」は、仲間に連れ帰られた人をのぞく（倒れた人の数 report.souls は、倒す割合に使う）
+	# 会社の「倒れた人」は、仲間に連れ帰られた人をのぞく（倒れた人の数 report.souls は、倒す割合に使う）
 	stats.souls += report.souls - int(report.get("rescued", 0))
 	stats.escaped += report.escaped
 	var taken = report.get("treasureTaken")
@@ -1469,24 +1469,26 @@ static func _resolve_story_event(index: int) -> bool:
 static func resolveStoryEvent(index: int) -> bool:
 	return booked_call("event", func(): return _resolve_story_event(index))
 
-# ===== お金・魂（management.js） =====
-static func soulMonth() -> int:
+# ===== お金・ヴィータ（management.js） =====
+static func vitaMonth() -> int:
 	return state.settlement.month if state.settlement != null else state.turn
 
-static func soulPrice(lot: Dictionary, month = null) -> float:
-	return Core.soulRate(state.seed, soulMonth() if month == null else month, lot.id)
+# 1ヴィータの売りねだん（財務部の目利きをふくむ）
+static func vitaPrice(month = null) -> float:
+	return Core.vitaRate(state.seed, vitaMonth() if month == null else month)
 
-static func lotCash(lot: Dictionary, count) -> int:
-	return Core.saleCash(count, soulPrice(lot) * Core.deptEffect(state, "finance").soul)
+static func vitaCash(count) -> int:
+	return Core.saleCash(count, vitaPrice() * Core.deptEffect(state, "finance").soul)
 
-static func unsoldSoulCash() -> float:
-	var n := 0.0
-	for lot in state.soulLots:
-		n += lotCash(lot, lot.count)
-	return n
+static func unsoldVitaCash() -> float:
+	return vitaCash(int(state.vita))
 
-static func syncSouls() -> void:
-	state.soulValue = Core.soulValue(state.soulLots)
+# 買うときの代金（手数料こみ）
+static func vitaCost(count) -> int:
+	return int(ceil(count * Core.vitaBuyPrice() - 1e-9))
+
+static func syncVita() -> void:
+	state.vitaValue = int(js_round(float(state.vita) * Core.VITA.base))
 
 # 魔導掲示板が見られるか（ミルカの全画面の会話 sns を見たあと）
 static func dungeonById(id):
@@ -1565,12 +1567,12 @@ static func snsReport() -> Array:
 		var n = Core.namedInfo(plan.id)
 		var d = dungeonById(plan.dungeonId)
 		if n != null and d != null:
-			out.append("ネームド冒険者の%s（Lv%d・%s）が、今月 %sに来るようです。倒せば%sの魂。でも口コミが落ちます。満足させて帰せば、魔導掲示板で宣伝してくれます。" % [n.name, n.level, "%s・%s" % [Sim.JOBS[n.job].short, Sim.TYPES[n.type].name], d.name, Core.soulType(n.soul).quality])
+			out.append("ネームド冒険者の%s（Lv%d・%s）が、今月 %sに来るようです。倒せばヴィータ%s。でも口コミが落ちます。満足させて帰せば、魔導掲示板で宣伝してくれます。" % [n.name, n.level, "%s・%s" % [Sim.JOBS[n.job].short, Sim.TYPES[n.type].name], d.name, js_str(n.vita)])
 	if k.intel or k.sneak:
 		var nx: Dictionary = k.next
 		out.append("%s：来月は %s。" % ["調査部の見通し" if k.intel else "お忍びで聞いた話", "大きなはやりはなさそう" if nx.is_empty() else "%sが「%s」" % [trendName(nx), nx.name]])
 	if k.sneak:
-		out.append("お忍びで聞いた話：来月の魂のねだんは %s。" % soulOutlook())
+		out.append("お忍びで聞いた話：来月のヴィータのねだんは %s。" % vitaOutlook())
 	elif not k.pr and not k.intel:
 		out.append("宣伝部に担当がいると小さな兆しに、調査部に担当がいると来月の見通しに気づけます。")
 	elif not k.pr:
@@ -1579,14 +1581,9 @@ static func snsReport() -> Array:
 		out.append("調査部に担当がいると、来月の見通しもわかります。")
 	return out
 
-# 来月の魂のねだん（今月とくらべた平均）：上がりそう・下がりそう・あまり変わらない
-static func soulOutlook() -> String:
-	var now := Core.soulRates(state.seed, state.turn)
-	var nxt := Core.soulRates(state.seed, state.turn + 1)
-	var sum := 0.0
-	for id in now:
-		sum += float(nxt[id]) / maxf(0.01, float(now[id]))
-	var r := sum / maxf(1, now.size())
+# 来月のヴィータのねだん（今月とくらべて）：上がりそう・下がりそう・あまり変わらない
+static func vitaOutlook() -> String:
+	var r := Core.vitaRate(state.seed, state.turn + 1) / maxf(0.001, Core.vitaRate(state.seed, state.turn))
 	return "上がりそう（いま売らずに待つ手もある）" if r > 1.05 else "下がりそう（売るなら今月）" if r < 0.95 else "あまり変わらなさそう"
 
 static func marketReady() -> bool:
@@ -1600,25 +1597,33 @@ static func receiveCash(cash: float) -> float:
 	state.cashSales += cash
 	return payment
 
-static func _trade_soul(lot_id: String, count) -> bool:
-	if Core.truthy(state.outcome) or not Core.is_int(count) or count < 1:
+static func _sell_vita(count) -> bool:
+	if Core.truthy(state.outcome) or not Core.is_int(count) or count < 1 or count > int(state.vita):
 		return false
-	var lot = null
-	for l in state.soulLots:
-		if l.id == lot_id:
-			lot = l
-	if lot == null or count > lot.count:
-		return false
-	var cash := lotCash(lot, count)
-	lot.count -= count
-	state.saleDraft[lot_id] = 0
+	var cash := vitaCash(count)
+	state.vita -= count
+	state.saleDraft["vita"] = 0
 	var payment := receiveCash(cash)
 	state.tutorial.traded = true
-	syncSouls()
-	addLog("魂を売って%s魔貨。あと払いを%s魔貨清算しました。" % [js_str(cash), js_str(payment)])
+	syncVita()
+	addLog("ヴィータを%s売って%s魔貨。あと払いを%s魔貨清算しました。" % [js_str(count), js_str(cash), js_str(payment)])
 	return true
 
-# ゴールドの両替（魂の両替所）：ゴールド amount 枚を魔貨に（ゴールドを買うことはできない。月をまたいだ売り買いで増やせないように）
+# お金でヴィータを買う（手数料こみ。いつも同じねだんで、どの月に売るよりも高い）
+static func _buy_vita(count) -> bool:
+	if Core.truthy(state.outcome) or not Core.is_int(count) or count < 1 or count > 1000000:
+		return false
+	var cost := vitaCost(count)
+	if cost > state.maka:
+		addLog("ヴィータを買うお金が足りません。")
+		return false
+	state.maka -= cost
+	state.vita += count
+	syncVita()
+	addLog("ヴィータを%s買いました（%s魔貨・手数料こみ）。" % [js_str(count), js_str(cost)])
+	return true
+
+# ゴールドの両替（両替所）：ゴールド amount 枚を魔貨に（ゴールドを買うことはできない。月をまたいだ売り買いで増やせないように）
 static func exchangeGold(amount: int) -> Dictionary:
 	return booked_call("goldFx", func(): return _exchange_gold(amount))
 
@@ -1632,8 +1637,11 @@ static func _exchange_gold(amount: int) -> Dictionary:
 	receiveCash(got)
 	return {"ok": true, "message": "%sゴールドを%s魔貨にかえた（手数料%d%%）。" % [js_str(amount), js_str(got), int(Core.GOLD.fee * 100)]}
 
-static func tradeSoul(lot_id: String, count) -> bool:
-	return booked_call("fx", func(): return _trade_soul(lot_id, count))
+static func sellVita(count) -> bool:
+	return booked_call("fx", func(): return _sell_vita(count))
+
+static func buyVita(count) -> bool:
+	return booked_call("fx", func(): return _buy_vita(count))
 
 # 月の報告の「常連の冒険者」：d.lastWalk でいちばんLvの高い人の帰り方（management.js の regularHTML）
 const REGULAR_FATE := {"satisfied": "満足して帰った。「また来るよ」", "pinch": "ぎりぎりで逃げ帰った。「スリル満点だったな」", "stressed": "へとへとで帰った。「次はもっと明るくしてくれ」", "bored": "ものたりなそうに帰った。「もう少し見どころがほしいな」", "defeated": "……今月は、帰ってこなかった"}
@@ -1661,7 +1669,7 @@ static func lossAdvice(r) -> String:
 	order.sort_custom(func(a, b): return items[a].value > items[b].value if items[a].value != items[b].value else a < b)
 	var top: Dictionary = items[order[0]]
 	var few: bool = float(r.souls) / r.visitors < Core.sweetZone.low
-	return "赤字のわけ：いちばん大きい費用は「%s」（%s魔貨）。%s" % [top.name, js_str(top.value), "倒した人が少なく、魂のねうちが足りません。魔物を奥に足して、倒れる人を1割くらいに近づけよう" if few else top.tip]
+	return "赤字のわけ：いちばん大きい費用は「%s」（%s魔貨）。%s" % [top.name, js_str(top.value), "奥まで進む人が少なく、ヴィータが足りません。宝箱を奥に置いて引きこみ、こわい思いをさせて帰そう" if few else top.tip]
 
 # ダンジョンの二つ名（experience.js の dungeonIdentity）
 static func dungeonIdentity(d: Dictionary) -> String:
@@ -1774,11 +1782,11 @@ static func _finish_settlement() -> void:
 	if state.settlement == null or Core.truthy(state.outcome):
 		return
 	var after_payment := maxf(0, state.debt - state.maka)
-	var soul_cash := unsoldSoulCash() + Core.goldToMaka(state.seed, state.turn, int(state.gold))
+	var soul_cash := unsoldVitaCash() + Core.goldToMaka(state.seed, state.turn, int(state.gold))
 	if soul_cash > 0 and marketReady() and after_payment > 0 and (after_payment >= 40 or state.settlement.month == Core.scenario(state).months):
 		state.marketOpen = true
 		state.reportOpen = false
-		addLog("まだ売れる魂（またはゴールド）があるよ。先に魔貨にかえて、あと払いを減らそう。")
+		addLog("まだ売れるヴィータ（またはゴールド）があるよ。先に魔貨にかえて、あと払いを減らそう。")
 		render()
 		return
 	var payment := minf(state.maka, state.debt)
@@ -1811,21 +1819,13 @@ static func finishSettlement() -> void:
 static func shortfallSalePlan() -> Dictionary:
 	var remaining := maxf(0, state.debt - state.maka)
 	var plan: Array = []
-	var lots: Array = state.soulLots.filter(func(l): return l.count > 0)
-	var order: Array = range(lots.size())
-	order.sort_custom(func(a, b):
-		var pa := soulPrice(lots[a])
-		var pb := soulPrice(lots[b])
-		return pa < pb if pa != pb else a < b)
-	for k in order:
-		var lot: Dictionary = lots[k]
-		if not remaining:
-			break
-		var count := mini(lot.count, int(ceil(remaining / soulPrice(lot))))
-		while count < lot.count and lotCash(lot, count) < remaining:
+	var have := int(state.vita)
+	if remaining > 0 and have > 0 and vitaPrice() > 0:
+		var count := mini(have, int(ceil(remaining / vitaPrice())))
+		while count < have and vitaCash(count) < remaining:
 			count += 1
-		plan.append({"id": lot.id, "count": count})
-		remaining = maxf(0, remaining - lotCash(lot, count))
+		plan.append({"id": "vita", "count": count})
+		remaining = maxf(0, remaining - vitaCash(count))
 	return {"plan": plan, "remaining": remaining}
 
 static func _auto_settle() -> bool:
@@ -1836,9 +1836,9 @@ static func _auto_settle() -> bool:
 		_exchange_gold(int(state.gold))
 	var result := shortfallSalePlan()
 	for s in result.plan:
-		tradeSoul(s.id, s.count)
+		sellVita(s.count)
 	state.marketOpen = false
-	if maxf(0, state.debt - state.maka) > 0 and unsoldSoulCash() > 0:
+	if maxf(0, state.debt - state.maka) > 0 and unsoldVitaCash() > 0:
 		return false
 	finishSettlement()
 	return state.settlement == null
@@ -2003,7 +2003,26 @@ static func _forecastMonth(d: Dictionary) -> Dictionary:
 	if visitors:
 		loss = maxi(1, int(js_round(escaped * level / (12 + p.total / 8) * p.effects.lossFactor * Core.deptEffect(state, "monster").loss)))
 	r.merge({"drops": js_round(Core.dropCash(d, Core.escapeDrops(sim.counts, level) * Core.deptEffect(state, "finance").drops) + float(sim.get("springFees", 0.0))), "avgLevel": level, "treasureTaken": sim.treasureTaken, "taken": sim.taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "monsterLoss": minf(garrison, loss), "walk": Sim.sample(sim)})
+	# 予想のヴィータと収支（ヴィータはふつうの月のねだんで数える。費用は維持費・給料・やられる魔物・持ち出される宝）
+	var vm := Core.vitaFromSim(sim) if open else {"hurt": 0.0, "kill": 0.0}
+	var vita := int(js_round(float(vm.hurt) + float(vm.kill)))
+	var monster_cost := 0.0
+	if garrison > 0:
+		for key in d.garrison:
+			monster_cost += float(d.garrison[key]) / garrison * monsterCost(key)
+	r.vita = vita
+	r.revenue = vita * Core.VITA.base + float(r.drops)
+	r.expense = monthUpkeep(d, near.d if near != null else 800.0) + float(r.monsterLoss) * monster_cost + Core.chestCost(sim.taken)
 	return r
+
+# 店の1か月の維持費・運搬費と給料（建物がこわれていれば0）
+static func monthUpkeep(d: Dictionary, distance_to_city: float) -> float:
+	if d.integrity <= 0:
+		return 0.0
+	var logistics := ceilf(maxf(0, distance_to_city - 220) / 100)
+	var torch_oil := maxf(0.0, float(Core.torchCount(d) - 2)) * 0.5
+	var base_upkeep: float = 2 + d.size * 2 + logistics + torch_oil
+	return ceil(base_upkeep * Core.managerUpkeep(state, d) * Core.deptEffect(state, "finance").upkeep) + Core.salary(state, d)
 
 static func _effect_visitors() -> float:
 	var e = state.get("monthEffect")
@@ -2171,32 +2190,26 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 			boss.level += 1
 	if visitors > 0:
 		d.operatingMonths = months_open + 1
-	var logistics := ceilf(maxf(0, distance_to_city - 220) / 100)
-	var torch_oil := maxf(0.0, float(Core.torchCount(d) - 2)) * 0.5
-	var base_upkeep: float = 2 + d.size * 2 + logistics + torch_oil
-	var upkeep := 0.0
-	if d.integrity > 0:
-		upkeep = ceil(base_upkeep * Core.managerUpkeep(state, d) * Core.deptEffect(state, "finance").upkeep) + Core.salary(state, d)
+	var upkeep := monthUpkeep(d, distance_to_city)
 	var paid := minf(state.maka, upkeep)
 	state.maka -= paid
 	state.debt += upkeep - paid
 	var revenue := 0.0
-	# 倒れた人は担架で魂変換器へ（改善指示3）。仲間に助けられた人は魂にならず、遠いと魂の質が1段下がる
+	# ヴィータ（持ち主の決定 2026-12-21）：ダメージを受けて帰った人・ピンチで逃げた人からも、奥まで進んだ人ほど多くとれる。
+	# 倒れた人は担架でヴィータ変換器へ（改善指示3）。運べた人だけ、倒したぶんが上乗せ。仲間に助けられた人は上乗せなし、
+	# 遠くまで運ぶと上乗せが半分に、奥のそばで倒れた人は1.5倍。入口ですぐ帰った人からは とれない
 	var carry: Dictionary = sim.get("carry", {})
 	var rescued := int(carry.get("rescued", 0))
 	var decayed := int(carry.get("decayed", 0))
 	var upgraded := int(carry.get("upgraded", 0))
-	var souls_got := maxi(0, killed - rescued)
-	for i in souls_got:
-		var id := Core.rollSoul(level, random)
-		if i < decayed:
-			id = Core.soulDown(id)
-		elif i < decayed + upgraded:
-			id = Core.soulUp(id)
-		for lot in state.soulLots:
-			if lot.id == id:
-				lot.count += 1
-				revenue += Core.soulType(lot.id).base
+	var vm := Core.vitaFromSim(sim)
+	var vita_kill: float = vm.kill
+	var quick_left: int = vm.quick
+	var vita_hurt: float = vm.hurt
+	var vita_got := int(js_round((vita_hurt + vita_kill) * 1.0)) if open else 0
+	var vita_kill_i := mini(vita_got, int(js_round(vita_kill))) if open else 0
+	state.vita += vita_got
+	revenue = vita_got * Core.VITA.base
 	revenue = js_round(revenue)
 	var dropped := js_round(Core.escapeDrops(sim.counts, level) * Core.deptEffect(state, "finance").drops) if open else 0.0
 	# 落とし物の扱い（改善指示3）：売る＝現金／宝箱にもどす＝次の冒険者のえさ／街に返す＝認知度が上がり警戒が下がる
@@ -2237,16 +2250,22 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 			"dull": reason.append("だれも倒れない安全すぎる店で、「つまらない」と口コミが広まりにくい")
 			"thrill": reason.append("倒れる人が少しいる「危ないけど面白い店」として、口コミがよく広まった")
 			"scary": reason.append("倒れる人が多く「こわい店」として、口コミが広まりにくい")
+		if vita_got > 0:
+			reason.append("ヴィータ%s（ダメージを受けて帰った人から%s・倒した人の上乗せ%s）" % [js_str(vita_got), js_str(vita_got - vita_kill_i), js_str(vita_kill_i)])
+		if float(vm.warn) < 1.0:
+			reason.append("倒しすぎて人間が警戒し、お守りでヴィータを守った（とれる量が%d%%へった）" % int(js_round((1.0 - float(vm.warn)) * 100)))
+		if quick_left * 3 >= visitors and visitors >= 3:
+			reason.append("%d人はダメージを受けずに帰り、ヴィータはとれなかった（奥でこわい思いをさせると集まる）" % quick_left)
 		if int(sim.get("earlyFled", 0)) > 0:
-			reason.append("入口の近くで いきなり襲われた%d人が逃げ出した（魂はとれず、口コミが悪い。強い魔物は奥に置こう）" % int(sim.earlyFled))
+			reason.append("入口の近くで いきなり襲われた%d人が逃げ出した（ヴィータはとれず、口コミが悪い。強い魔物は奥に置こう）" % int(sim.earlyFled))
 		if killed > 0:
-			var carry_txt := "担架で%sへ%d人（平均%d歩）" % ["外" if carry.get("outside", true) else "魂変換器", int(carry.get("carried", killed)), int(js_round(float(carry.get("steps", 0)) / killed))]
+			var carry_txt := "担架で%sへ%d人（平均%d歩）" % ["外" if carry.get("outside", true) else "ヴィータ変換器", int(carry.get("carried", killed)), int(js_round(float(carry.get("steps", 0)) / killed))]
 			if int(carry.get("seen", 0)):
 				carry_txt += "・見られた%d回" % int(carry.seen)
 			if rescued:
 				carry_txt += "・%d人は仲間が先に連れ帰った（変換器が近いほど取られにくい）" % rescued
 			if decayed:
-				carry_txt += "・質が下がった魂%d個" % decayed
+				carry_txt += "・遠くて上乗せが減った%d人" % decayed
 			reason.append(carry_txt)
 		if int(sim.counts.pinch) > 0 and drops > 0:
 			reason.append("ピンチで逃げた%d人が、あわてて装備やお金を落としていった" % int(sim.counts.pinch))
@@ -2259,7 +2278,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	if fame:
 		reason.append("%sを持ち帰った冒険者が自慢して、評判が上がった" % Core.chestText(taken))
 	if sim.mimicsBeaten + sim.mimicFalls:
-		reason.append("ミミックが%d回おそいかかった%s" % [sim.mimicsBeaten + sim.mimicFalls, "（%d人が魂に）" % sim.mimicFalls if sim.mimicFalls else ""])
+		reason.append("ミミックが%d回おそいかかった%s" % [sim.mimicsBeaten + sim.mimicFalls, "（%d人が倒れた）" % sim.mimicFalls if sim.mimicFalls else ""])
 	if not d.opened:
 		reason.append("まだ公開していないので、冒険者は来ません。準備ができたら「公開する」を押そう")
 	if not garrison:
@@ -2300,7 +2319,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var cost: float = consumed_cost + treasure_cost + upkeep
 	# 宝箱・街の棚にまわした落とし物も、その月のかせぎ（帳簿の「掘り出し物」と同じ）。棚が売れたときは もうけ分だけが足される
 	var income: float = revenue + drops + drop_use.goods
-	d.last = {"visitors": visitors, "escaped": escaped, "souls": killed, "rescued": rescued, "avgLevel": level, "revenue": revenue, "drops": drops, "cost": cost, "profit": income - cost,
+	d.last = {"visitors": visitors, "escaped": escaped, "souls": killed, "rescued": rescued, "avgLevel": level, "revenue": revenue, "vita": vita_got, "vitaKill": vita_kill_i, "vitaHurt": vita_got - vita_kill_i, "quickLeft": quick_left, "drops": drops, "cost": cost, "profit": income - cost,
 		"margin": js_round((income - cost) / income * 100) if income else 0.0, "upkeep": upkeep, "monsterCost": consumed_cost, "treasureCost": treasure_cost, "monsterLoss": garrison - totalGarrison(d),
 		"treasureLoss": loot, "treasureTaken": treasure_taken, "taken": taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "fame": fame, "raidLoss": 1 if raid else 0, "bossReached": sim.bossReached, "bossDown": 1 if boss_down else 0, "satisfaction": satisfied}
 	d.last.merge(outcomeCounts(sim.counts))
@@ -2374,7 +2393,7 @@ static func starText(n: int) -> String:
 	return "★".repeat(n) + "☆".repeat(5 - n)
 
 # ネームド冒険者：その月に来る予定の人が、店の中を1人で歩いた結果で決まる（月の営業のあと）
-const NAMED_RESULT_TEXT := {"defeated": "倒れて魂になった", "satisfied": "満足して帰った", "pinch": "ピンチを切りぬけて、楽しそうに帰った", "bored": "ものたりなくて帰った", "stressed": "つかれて とちゅうで帰った", "closed": "店がお休みで、入れずに帰った"}
+const NAMED_RESULT_TEXT := {"defeated": "倒れて、ヴィータになった", "satisfied": "満足して帰った", "pinch": "ピンチを切りぬけて、楽しそうに帰った", "bored": "ものたりなくて帰った", "stressed": "つかれて とちゅうで帰った", "closed": "店がお休みで、入れずに帰った"}
 static func resolveNamed() -> void:
 	var plan = state.named.plan
 	state.named.plan = null
@@ -2409,7 +2428,7 @@ static func resolveNamed() -> void:
 static func namedResultText(n: Dictionary, result: String, fx: Dictionary) -> String:
 	var t := "ネームド冒険者の%s（Lv%d）が%s" % [n.name, n.level, NAMED_RESULT_TEXT[result]]
 	if result == "defeated":
-		return t + "。%sの魂が手に入ったが、うわさが広まって 評価%s・認知度%s" % [Core.soulType(n.soul).quality, js_str(fx.rating), js_str(fx.awareness)]
+		return t + "。ヴィータが%s手に入ったが、うわさが広まって 評価%s・認知度%s" % [js_str(n.vita), js_str(fx.rating), js_str(fx.awareness)]
 	if result in ["satisfied", "pinch"]:
 		return t + "。魔導掲示板で宣伝してくれた（評価+%s・認知度+%s）" % [js_str(fx.rating), js_str(fx.awareness)]
 	if result == "closed":
@@ -2493,7 +2512,7 @@ static func advanceMonth() -> void:
 	bookMonth(books_before, souls_before, craft_pay, subs, shop)
 	if not state.tutorial.operated:
 		state.tutorial.operated = state.monthReport.any(func(r): return r.visitors > 0)
-	syncSouls()
+	syncVita()
 	var completed: int = state.turn
 	state.turn += 1
 	Core.planNamed(state)
@@ -2568,7 +2587,7 @@ static func deptOpenAny() -> bool:
 	return Core.DEPT_IDS.any(deptOpen)
 
 # CompanyCore の、お金や持ち物が動く操作（JS では management.js が booked で包んでいる）
-const CORE_BOOKED := {"buyCopycat": "subsidiary", "hire": "hire", "postRecruit": "hire", "train": "train", "spreadRumor": "ad", "surveyTown": "ad", "goIncognito": "ad", "openTownShop": "shopOpen", "shopToChest": "chest", "demolish": "disposal", "absorbSouls": "absorb", "fillChest": "chest", "relocate": "move", "forgePart": "research", "takeExam": "train"}
+const CORE_BOOKED := {"buyCopycat": "subsidiary", "hire": "hire", "postRecruit": "hire", "train": "train", "spreadRumor": "ad", "surveyTown": "ad", "goIncognito": "ad", "openTownShop": "shopOpen", "shopToChest": "chest", "demolish": "disposal", "absorbVita": "absorb", "fillChest": "chest", "relocate": "move", "forgePart": "research", "takeExam": "train"}
 const CORE_ROOMS := ["placeRoom", "templateRooms", "undoRooms", "resetRooms", "widenEntrance", "expand"]
 static func coreOp(fn: String, args: Array) -> Variant:
 	var s: Script = Core
@@ -2579,7 +2598,7 @@ static func coreOp(fn: String, args: Array) -> Variant:
 		return booked_call("capex", func(): return s.callv(fn, call_args), args[0])
 	return s.callv(fn, call_args)
 
-# 月の営業：魂の獲得・落とし物・素材の産出・魔物の消耗・宝の持ち出し・維持費・減価償却に分けて記帳
+# 月の営業：ヴィータの獲得・落とし物・素材の産出・魔物の消耗・宝の持ち出し・維持費・減価償却に分けて記帳
 static func bookMonth(before: Dictionary, souls_before: float, craft_pay := 0.0, subs := {}, shop := {}) -> void:
 	var b: Dictionary = state.books
 	var add := func(k: String, v: float) -> void:
@@ -2882,7 +2901,7 @@ static func loadCompany(manual := false, backup := false) -> bool:
 	candidate.reportOpen = Core.truthy(candidate.settlement)
 	state = candidate
 	prepareCompany()
-	syncSouls()
+	syncVita()
 	return true
 
 # ===== 巡回観察の入力（patrol-view.js の patrolInput）。report は d.last か forecastMonth(d) の答え =====

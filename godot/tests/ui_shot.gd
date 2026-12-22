@@ -244,7 +244,7 @@ func _init() -> void:
 	await shot("18_admin_people")
 	# あとから足した種族の候補（魔力を上げて、その種族の候補をえらぶ）
 	var keep_power = G.state.lord.power
-	G.state.lord.power = 300
+	G.state.lord.power = 3000
 	var cpool: Array = Core.candidatePool(G.state)
 	for i in cpool.size():
 		if not ["大スライム", "ゴブリン", "鬼族", "死霊族", "竜族"].has(cpool[i].race):
@@ -362,13 +362,12 @@ func _init() -> void:
 	game.refresh(false)
 	game._on_command("score")
 	await shot("30_score")
-	# 相場のグラフ：魂の両替所と、魔物の相場（写真のため月をすすめる）
+	# 相場のグラフ：ヴィータの両替所と、魔物の相場（写真のため月をすすめる）
 	if game.view != null:
 		game.view.closed.emit()
 	G.state.outcome = ""
 	G.state.turn = 9
-	for lot in G.state.soulLots:
-		lot.count = 3
+	G.state.vita = 240
 	if not G.state.talksSeen.has("merchant"):
 		G.state.talksSeen.append("merchant")
 	game._on_command("market")

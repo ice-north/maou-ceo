@@ -49,6 +49,45 @@ func layouts(seed: int) -> Dictionary:
 	out["適当配置"] = rnd
 	return out
 
+# 1つの置き方・魔物の強さで SEEDS 回歩かせた合計
+func measure(n: String, monster_power: float) -> Dictionary:
+	var s := {"visitors": 0, "defeated": 0, "back": 0, "souls": 0.0, "vitaHurt": 0.0, "vitaKill": 0.0, "quick": 0, "drops": 0.0, "treasure": 0.0, "reviews": 0.0, "nrev": 0, "pinch": 0, "satisfied": 0, "stressed": 0, "bored": 0, "early": 0, "rescued": 0, "thrill": 0.0}
+	for k in SEEDS:
+		var ls := layouts(1000 + k * 7919)
+		var d := {"kind": "cave", "size": 3, "rooms": ls[n], "entranceWide": false}
+		var chest := {"coins": 6, "potion": 3, "sword": 2}
+		var sim := Sim.run({"rooms": ls[n], "cols": 20, "rows": 20, "comfort": Core.roomComfort(d), "visitors": VISITORS, "level": LEVEL, "monsterPower": monster_power, "bossPower": BOSS_POWER,
+			"chest": chest, "items": Core.chestItemsFor(chest), "forge": {}, "seed": "layout|%d" % k, "dark": false, "mix": null})
+		var c: Dictionary = sim.counts
+		s.visitors += VISITORS
+		s.defeated += int(c.defeated)
+		s.back += VISITORS - int(c.defeated)
+		for o in ["pinch", "satisfied", "stressed", "bored"]:
+			s[o] += int(c[o])
+		var cr: Dictionary = sim.carry
+		var vm := Core.vitaFromSim(sim)
+		s.vitaHurt += float(vm.hurt)
+		s.vitaKill += float(vm.kill)
+		s.quick += int(vm.quick)
+		s.souls += (float(vm.hurt) + float(vm.kill)) * Core.VITA.base
+		s.rescued += int(cr.rescued)
+		s.drops += Core.escapeDrops(c, LEVEL)
+		s.early += int(sim.earlyFled)
+		s.treasure += Core.chestCost(sim.taken)
+		var rev: Array = Core.monthReviews(c, int(sim.treasureTaken), 0.0, n, k, int(sim.earlyFled), int(cr.seen), int(sim.photos))
+		s.thrill += Core.THRILL[Core.thrillKind(float(c.defeated) / VISITORS)]
+		for v in rev:
+			s.reviews += float(v)
+		s.nrev += rev.size()
+	return s
+
+# 月収（ヴィータ＋落とし物−持ち出された宝）と、評判ぶん（★÷3）を入れた月収
+func incomes(s: Dictionary) -> Array:
+	var m := float(SEEDS)
+	var star: float = s.reviews / maxf(1, s.nrev)
+	var raw: float = (s.souls + s.drops - s.treasure) / m
+	return [raw, star, raw * star / 3.0]
+
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	var out_path := "user://layout-compare.md"
@@ -58,60 +97,42 @@ func _init() -> void:
 	var names := ["適当配置", "入口固め", "奥引き込み"]
 	var sum := {}
 	for n in names:
-		sum[n] = {"visitors": 0, "defeated": 0, "back": 0, "souls": 0.0, "drops": 0.0, "treasure": 0.0, "reviews": 0.0, "nrev": 0, "pinch": 0, "satisfied": 0, "stressed": 0, "bored": 0, "early": 0, "rescued": 0, "thrill": 0.0}
-	var soul_avg := 0.0
-	var ch := Core.soulChances(LEVEL)
-	var soul_down := 0.0  # 運ぶのに時間がかかって1段下がった魂のねうち
-	var soul_up := 0.0  # 奥で倒れて1段よくなった魂のねうち
-	for t in Core.soulTypes:
-		soul_avg += float(ch[t.id]) * float(t.base)
-		soul_down += float(ch[t.id]) * float(Core.soulType(Core.soulDown(t.id)).base)
-		soul_up += float(ch[t.id]) * float(Core.soulType(Core.soulUp(t.id)).base)
-	for k in SEEDS:
-		var ls := layouts(1000 + k * 7919)
-		for n in names:
-			var d := {"kind": "cave", "size": 3, "rooms": ls[n], "entranceWide": false}
-			var chest := {"coins": 6, "potion": 3, "sword": 2}
-			var sim := Sim.run({"rooms": ls[n], "cols": 20, "rows": 20, "comfort": Core.roomComfort(d), "visitors": VISITORS, "level": LEVEL, "monsterPower": MONSTER_POWER, "bossPower": BOSS_POWER,
-				"chest": chest, "items": Core.chestItemsFor(chest), "forge": {}, "seed": "layout|%d" % k, "dark": false, "mix": null})
-			var c: Dictionary = sim.counts
-			var s: Dictionary = sum[n]
-			s.visitors += VISITORS
-			s.defeated += int(c.defeated)
-			s.back += VISITORS - int(c.defeated)
-			for o in ["pinch", "satisfied", "stressed", "bored"]:
-				s[o] += int(c[o])
-			var cr: Dictionary = sim.carry
-			s.souls += (int(cr.carried) - int(cr.decayed) - int(cr.get("upgraded", 0))) * soul_avg + int(cr.decayed) * soul_down + int(cr.get("upgraded", 0)) * soul_up
-			s.rescued += int(cr.rescued)
-			s.drops += Core.escapeDrops(c, LEVEL)
-			s.early += int(sim.earlyFled)
-			s.treasure += Core.chestCost(sim.taken)
-			var rev: Array = Core.monthReviews(c, int(sim.treasureTaken), 0.0, n, k, int(sim.earlyFled), int(cr.seen), int(sim.photos))
-			s.thrill += Core.THRILL[Core.thrillKind(float(c.defeated) / VISITORS)]
-			for v in rev:
-				s.reviews += float(v)
-			s.nrev += rev.size()
+		sum[n] = measure(n, MONSTER_POWER)
 	var md := PackedStringArray()
 	md.append("# 配置くらべ（同じ広さ・同じ魔物・同じ宝で、置き方だけ変える）")
 	md.append("")
-	md.append("`godot/tools/layout_compare.gd` で作った報告。おてほん回り道（中くらい）に、宝箱2つ・魔物の巣2つを置き方だけ変えて、冒険者Lv%d を%d人ずつ %d回歩かせた平均（1回＝1か月ぶん）。魔物の強さ%d・ボス%d。宝は銀貨6・回復薬3・鉄の剣2。" % [LEVEL, VISITORS, SEEDS, int(MONSTER_POWER), int(BOSS_POWER)])
+	md.append("`godot/tools/layout_compare.gd` で作った報告。おてほん回り道（中くらい）に、宝箱2つ・魔物の巣2つを置き方だけ変えて、冒険者Lv%d を%d人ずつ %d回歩かせた平均（1回＝1か月ぶん）。魔物の強さ%d・ボス%d。宝は銀貨6・回復薬3・鉄の剣2。ヴィータは ふつうの月のねだん（1ヴィータ＝%s魔貨）で数えた。" % [LEVEL, VISITORS, SEEDS, int(MONSTER_POWER), int(BOSS_POWER), Core.js_str(Core.VITA.base)])
 	md.append("")
-	md.append("- 適当配置：歩ける床のどこかに置く（魂変換器も。種で決まる）")
-	md.append("- 入口固め：入口すぐの部屋に 巣2つと宝箱2つ（魂変換器も入口のそば）")
-	md.append("- 奥引き込み：入口の部屋は かざり、長い道に休けい所、宝箱と巣は奥（ボスと奥の部屋のそば）。魂変換器はボスのそば")
+	md.append("- 適当配置：歩ける床のどこかに置く（ヴィータ変換器も。種で決まる）")
+	md.append("- 入口固め：入口すぐの部屋に 巣2つと宝箱2つ（ヴィータ変換器も入口のそば）")
+	md.append("- 奥引き込み：入口の部屋は かざり、長い道に休けい所、宝箱と巣は奥（ボスと奥の部屋のそば）。ヴィータ変換器はボスのそば")
 	md.append("")
-	md.append("| 置き方 | 月収（魂＋落とし物−持ち出された宝） | 魂のねうち | 落とし物 | 持ち出された宝 | 死亡率 | 帰還率 | ピンチで逃げた | 入口でいきなり逃げた | 仲間が連れ帰った | 口コミ★ | 口コミの広がり | 評判で来る人の倍率（★÷3） | 評判ぶんを入れた月収 |")
-	md.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+	md.append("| 置き方 | 月収（ヴィータ＋落とし物−持ち出された宝） | ヴィータ（ダメージで） | ヴィータ（倒して上乗せ） | すぐ帰ってヴィータ0 | 落とし物 | 持ち出された宝 | 死亡率 | 帰還率 | ピンチで逃げた | 入口でいきなり逃げた | 仲間が連れ帰った | 口コミ★ | 口コミの広がり | 評判で来る人の倍率（★÷3） | 評判ぶんを入れた月収 |")
+	md.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+	var m := float(SEEDS)
 	for n in names:
 		var s: Dictionary = sum[n]
-		var m := float(SEEDS)
-		var star: float = s.reviews / maxf(1, s.nrev)
-		md.append("| %s | %d | %d | %d | %d | %d%% | %d%% | %d%% | %d%% | %d%% | %.2f | ×%.2f | ×%.2f | %d |" % [n, roundi((s.souls + s.drops - s.treasure) / m), roundi(s.souls / m), roundi(s.drops / m), roundi(s.treasure / m),
-			roundi(100.0 * s.defeated / s.visitors), roundi(100.0 * s.back / s.visitors), roundi(100.0 * s.pinch / s.visitors), roundi(100.0 * s.early / s.visitors), roundi(100.0 * s.rescued / s.visitors), star, s.thrill / m, star / 3.0, roundi((s.souls + s.drops - s.treasure) / m * star / 3.0)])
+		var inc := incomes(s)
+		md.append("| %s | %d | %d | %d | %d%% | %d | %d | %d%% | %d%% | %d%% | %d%% | %d%% | %.2f | ×%.2f | ×%.2f | %d |" % [n, roundi(inc[0]), roundi(s.vitaHurt / m), roundi(s.vitaKill / m), roundi(100.0 * s.quick / s.visitors), roundi(s.drops / m), roundi(s.treasure / m),
+			roundi(100.0 * s.defeated / s.visitors), roundi(100.0 * s.back / s.visitors), roundi(100.0 * s.pinch / s.visitors), roundi(100.0 * s.early / s.visitors), roundi(100.0 * s.rescued / s.visitors), inc[1], s.thrill / m, inc[1] / 3.0, roundi(inc[2])])
+	var r_inc: float = incomes(sum["適当配置"])[2]
+	var d_inc: float = incomes(sum["奥引き込み"])[2]
 	md.append("")
+	md.append("- 奥引き込みは適当配置より、評判ぶんを入れた月収が %+d%%。" % roundi((d_inc / maxf(1, r_inc) - 1) * 100))
 	md.append("- ゲームでは、店の評価（口コミの★の平均）÷3 の割合で来る人がふえる・へる（`dungeonDemand`）。評判ぶんを入れた月収は、その倍率をかけたもの。")
-	md.append("- 入口でいきなり逃げた：入口のすぐ近く（歩いたマスが5以下）で倒されそうになり、出口へ逃げた人。魂はとれず、あわてて落とし物をし、口コミは★2。")
+	md.append("- 入口でいきなり逃げた：入口のすぐ近く（歩いたマスが5以下）で倒されそうになり、出口へ逃げた人。ヴィータはとれず、あわてて落とし物をし、口コミは★2。")
+	md.append("- すぐ帰ってヴィータ0：入口のそば（%dマス以内）で帰った人。入口で帰すダンジョンは稼げない。" % int(Core.VITA_RULE.early))
+	md.append("")
+	md.append("## 魔物の強さを変えると（奥引き込み）")
+	md.append("")
+	md.append("同じ奥引き込みの置き方で、魔物の強さだけを変えた。どの死亡率がいちばん得かを見る。")
+	md.append("")
+	md.append("| 魔物の強さ | 死亡率 | ヴィータ（ダメージで） | ヴィータ（倒して上乗せ） | 月収 | 口コミ★ | 評判ぶんを入れた月収 |")
+	md.append("|---|---|---|---|---|---|---|")
+	for p in [10, 20, 30, 40, 55, 70, 90]:
+		var s := measure("奥引き込み", float(p))
+		var inc := incomes(s)
+		md.append("| %d | %d%% | %d | %d | %d | %.2f | %d |" % [p, roundi(100.0 * s.defeated / s.visitors), roundi(s.vitaHurt / m), roundi(s.vitaKill / m), roundi(inc[0]), inc[1], roundi(inc[2])])
 	md.append("")
 	var f := FileAccess.open(out_path, FileAccess.WRITE)
 	f.store_string("\n".join(md) + "\n")

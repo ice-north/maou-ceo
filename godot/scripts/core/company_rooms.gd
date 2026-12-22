@@ -117,7 +117,7 @@ static func partUnlocked(s: Dictionary, part: String) -> bool:
 # ===== 外の土地（最初は雲の下。1か月の売上が FRONTIER_SALES に届くと、会話 frontier のあとで開く）=====
 const FRONTIER_SALES := 120
 
-# 先月の売上（店ごとの魂の獲得高 d.last.revenue の合計。帳簿の「魂の獲得高」と同じもの）
+# 先月の売上（店ごとのヴィータの獲得高 d.last.revenue の合計。帳簿の「ヴィータの獲得高」と同じもの）
 static func monthSales(s: Dictionary) -> float:
 	var n := 0.0
 	for d in s.get("dungeons", []):

@@ -1,12 +1,7 @@
 extends "res://scripts/core/company_staff.gd"
-# 経営の判断（4段目）：魂・相場・流行り・ネームド冒険者・評価と口コミ・宝箱・宝箱補充係・製作部・しかけ・魔物の力。
+# 経営の判断（4段目）：ヴィータ・相場・流行り・ネームド冒険者・評価と口コミ・宝箱・宝箱補充係・製作部・しかけ・魔物の力。
 
 
-static func soulType(id):
-	for t in soulTypes:
-		if t.id == id:
-			return t
-	return null
 
 # 落とし物の扱い（改善指示3、店ごと d.dropPolicy）
 const DROP_POLICIES := {"sell": {"name": "売る", "hint": "そのまま現金にする"}, "chest": {"name": "宝箱にもどす", "hint": "回復薬や銀貨にして宝箱へ。次の冒険者のえさになる（現金は入らない）"}, "return": {"name": "街に返す", "hint": "持ち主に返す。現金は入らないが、認知度が上がり、人間の警戒が下がる"}, "shop": {"name": "街の店で売る", "hint": "街の店の棚へ。毎月すこしずつ、ふつうより高く売れる（売れすぎると目立って警戒が上がる）"}}
@@ -17,9 +12,9 @@ const DROP_POLICIES := {"sell": {"name": "売る", "hint": "そのまま現金�
 #   こえた1魔貨ごとに公開中の店の警戒 +heat（上限 heatMax）。売れ残りは「宝箱にもどす」で店の宝箱へ（回復薬と銀貨）。
 const TOWN_SHOP := {"cost": 40, "sell": 0.5, "cap": 200, "markup": 1.2, "loud": 80, "heat": 0.1, "heatMax": 5.0}
 
-# ゴールド（人間のお金。改善指示6・7）：街の店の売り上げはゴールドで入る。魂の両替所で魔貨とかえる。
+# ゴールド（人間のお金。改善指示6・7）：街の店の売り上げはゴールドで入る。両替所で魔貨とかえる。
 #   レート（1ゴールド＝何魔貨）は月ごとに波で動く（goldRate、0.8〜1.2くらい）。両替は手数料 fee。
-#   ゴールドから魔貨への一方通行（魔貨や魂でゴールドは買えない）なので、両替をくり返して増やすことはできない。
+#   ゴールドから魔貨への一方通行（魔貨やヴィータでゴールドは買えない）なので、両替をくり返して増やすことはできない。
 #   帳簿では、ゴールドは いつものねだん（1ゴールド＝1魔貨）で持ち物にかぞえ、両替でのとく・損は「為替差損益（ゴールドの両替）」
 const GOLD := {"fee": 0.05, "wave": 0.2, "noise": 0.1}
 
@@ -143,51 +138,107 @@ static func useDrops(d: Dictionary, value: float, shop = null) -> Dictionary:
 		out.cash = value
 	return out
 
-# 魂の質を1段上げる（金までで、金と虹はそのまま。虹は奥で倒れても生まれない）
-static func soulUp(id: String) -> String:
-	var i := _soul_index(id)
-	return soulTypes[i + 1].id if i >= 0 and i + 1 < soulTypes.size() - 1 else id
+# ===== ヴィータ（人間の生命力。持ち主の決定 2026-12-21） =====
+# 1つの数で持つ（区分はない）。強い人・奥まで進んだ人・こわい思いをした人ほど多く落とし、倒すとさらに多い。
+# 入口のそばですぐ帰った人からは とれない。
 
-# 魂の質を1段下げる（普通はそのまま）
-static func soulDown(id: String) -> String:
-	var i := _soul_index(id)
-	return soulTypes[i - 1].id if i > 0 else id
+# ひと月のヴィータの相場（1ヴィータが何魔貨か）。月ごとのゆれと、ニュースで上がり下がりする
+static func vitaRate(seed, month) -> float:
+	var wave := 0.55 * JsMath.js_sin(float(month) * 0.9 + (int(seed) % 997) * 0.013 + 1.9) + 0.45 * (hash01(seed, month, 1) * 2 - 1)
+	return js_round(VITA.base * (1 + VITA.swing * wave) * vitaNewsFactor(seed, month) * 1000) / 1000.0
 
-static func _soul_index(id) -> int:
-	for i in soulTypes.size():
-		if soulTypes[i].id == id:
-			return i
-	return -1
+# 買うねだん（手数料こみ）。いつも同じで、どの月の売りねだんよりも高い（売り買いをくり返しても ふえない）
+static func vitaBuyPrice() -> float:
+	return VITA.buy
 
-static func soulRate(seed, month, id) -> float:
-	var index := _soul_index(id)
-	if index < 0:
-		return 0
-	var t: Dictionary = soulTypes[index]
-	var wave := 0.55 * JsMath.js_sin(float(month) * (0.9 + index * 0.37) + (int(seed) % 997) * 0.013 + index * 1.9) + 0.45 * (hash01(seed, month, index + 1) * 2 - 1)
-	return js_round(t.base * (1 + t.swing * wave) * soulNewsFactor(seed, month, id) * 10) / 10.0
+const vitaNewsTexts := {"up": ["勇者の噂で、ヴィータが高騰", "魔界の祭りで、ヴィータがよく売れる", "錬金術師が買い集めて、ヴィータが上がった", "魔王城の注文で、ヴィータが品うす"], "down": ["討伐隊の動きで、ヴィータが下落", "商人がいっせいに売って、ヴィータがだぶついた", "聖なる祭りで、ヴィータを買う魔族がへった", "うわさがはずれて、ヴィータが値下がり"]}
 
-const soulNewsTexts := {"up": ["勇者の噂で、{q}の魂が高騰", "魔界の祭りで、{q}の魂がよく売れる", "錬金術師が買い集めて、{q}の魂が上がった", "魔王城の注文で、{q}の魂が品うす"], "down": ["討伐隊の動きで、{q}の魂が下落", "商人がいっせいに売って、{q}の魂がだぶついた", "聖なる祭りで、{q}の魂を買う人がへった", "うわさがはずれて、{q}の魂が値下がり"]}
-
-static func soulNews(seed, month):
+# ニュースは2か月に1回くらい
+static func vitaNews(seed, month):
 	if not is_int(month) or month < SOUL_NEWS_FROM:
 		return null
 	var h := func(k): return hash01(seed, month, 100 + k)
-	var t: Dictionary = soulTypes[mini(soulTypes.size() - 1, int(floor(h.call(1) * soulTypes.size())))]
+	if h.call(1) >= 0.5:
+		return null
 	var up: bool = h.call(2) < 0.5
 	var size := js_round((0.1 + h.call(3) * 0.1) * 100) / 100.0
-	var texts: Array = soulNewsTexts["up" if up else "down"]
-	return {"month": month, "id": t.id, "quality": t.quality, "up": up, "size": size, "text": String(texts[mini(texts.size() - 1, int(floor(h.call(4) * texts.size())))]).replace("{q}", t.quality)}
+	var texts: Array = vitaNewsTexts["up" if up else "down"]
+	return {"month": month, "up": up, "size": size, "text": String(texts[mini(texts.size() - 1, int(floor(h.call(4) * texts.size())))])}
 
-static func soulNewsFactor(seed, month, id) -> float:
+static func vitaNewsFactor(seed, month) -> float:
 	var f := 1.0
-	var now = soulNews(seed, month)
-	var prev = soulNews(seed, month - 1)
-	if now != null and now.id == id:
+	var now = vitaNews(seed, month)
+	var prev = vitaNews(seed, month - 1)
+	if now != null:
 		f *= 1 + (1 if now.up else -1) * now.size
-	if prev != null and prev.id == id:
+	if prev != null:
 		f *= 1 + (1 if prev.up else -1) * prev.size / 2
 	return f
+
+# 1人の冒険者が落とすヴィータ（小数。店ごとに合計してから まるめる）
+#   a：シミュレーションの1人ぶん（level・outcome・hpMax・low（いちばん減った体力）・lowAt（そのとき歩いていたマスの数）・cells・stepCount・earlyFled）
+#   入口のそば（early マス以内）で帰った人は0。奥で（lowAt が深いほど）、長くいて（stepCount）、体力が減った人ほど多い（濃い）。
+#   ダメージを受けなかった人からは とれない。倒れた人は「体力が0まで減った」ぶんに、倒したぶん（kill）が上乗せ
+#   （上乗せはヴィータ変換器へ運べたときだけ。vitaFromSim を見る）
+#   配置くらべ（tools/layout-compare.md）で、奥引き込みが適当配置より2割以上高く、死亡率15%前後がいちばん得になるように決めた
+const VITA_RULE := {"early": 6, "deep": 30, "stay": 80, "staySpan": 0.3, "survive": 1.15, "hurtBase": 0.6, "kill": 1.15, "warnFrom": 0.18, "warnSlope": 2.0, "warnFloor": 0.4}
+static func vitaRich(a: Dictionary) -> float:
+	if bool(a.get("earlyFled", false)) or int(a.get("cells", 0)) <= VITA_RULE.early:
+		return 0.0
+	var deep := clampf(float(int(a.get("lowAt", 0)) - VITA_RULE.early) / VITA_RULE.deep, 0, 1)
+	var stay := clampf(float(a.get("stepCount", 0)) / VITA_RULE.stay, 0, 1)
+	return deep * (1 - VITA_RULE.staySpan + VITA_RULE.staySpan * stay)
+
+static func vitaFear(a: Dictionary) -> float:
+	var rich := vitaRich(a)
+	if rich <= 0:
+		return 0.0
+	var hurt := 1.0 if a.get("outcome") == "defeated" else clampf(1.0 - float(a.get("low", 1)) / maxf(1, float(a.get("hpMax", 1))), 0, 1)
+	if hurt <= 0:
+		return 0.0
+	return maxf(1, float(a.get("level", 1))) * VITA_RULE.survive * rich * (VITA_RULE.hurtBase + hurt)
+
+static func vitaKill(a: Dictionary) -> float:
+	return maxf(1, float(a.get("level", 1))) * VITA_RULE.kill * vitaRich(a)
+
+# 倒しすぎの警戒：その月に倒れた人の割合が warnFrom（18%）をこえると、人間が警戒してお守りでヴィータを守る（とれる量が減る）
+static func vitaWarn(kill_rate: float) -> float:
+	if kill_rate <= VITA_RULE.warnFrom:
+		return 1.0
+	return maxf(VITA_RULE.warnFloor, 1.0 - (kill_rate - VITA_RULE.warnFrom) * VITA_RULE.warnSlope)
+
+# ひと月の店のヴィータ（シミュレーションの答えから）：hurt＝ダメージで集まったぶん・kill＝倒して上乗せしたぶん・quick＝ダメージなし／すぐ帰って0だった人・warn＝警戒の倍率
+#   倒れた人は担架でヴィータ変換器へ。仲間に助けられた人（rescued）は上乗せなし、遠くまで運んだ人（decayed）は半分、奥のそばで倒れた人（upgraded）は1.5倍
+static func vitaFromSim(sim: Dictionary) -> Dictionary:
+	var carry: Dictionary = sim.get("carry", {})
+	var killed := int(sim.counts.defeated)
+	var rescued := int(carry.get("rescued", 0))
+	var decayed := int(carry.get("decayed", 0))
+	var upgraded := int(carry.get("upgraded", 0))
+	var hurt := 0.0
+	var kill_sum := 0.0
+	var quick := 0
+	var n := 0
+	for a in sim.adventurers:
+		n += 1
+		var fear := vitaFear(a)
+		hurt += fear
+		if a.outcome == "defeated":
+			kill_sum += vitaKill(a)
+		elif fear <= 0:
+			quick += 1
+	var kill := 0.0
+	if killed > 0:
+		var carried_n := maxi(0, killed - rescued)
+		kill = kill_sum / killed * maxf(0.0, carried_n + 0.5 * mini(upgraded, carried_n) - 0.5 * mini(decayed, carried_n))
+	var warn := vitaWarn(float(killed) / n) if n > 0 else 1.0
+	return {"hurt": hurt * warn, "kill": kill * warn, "quick": quick, "warn": warn}
+
+static func emptyVita() -> int:
+	return 0
+
+static func validVita(v) -> bool:
+	return is_int(v) and v >= 0 and v <= 1000000000
 
 const monsterNewsTexts := {"up": ["人間の街で{m}狩りの大会。{m}が品うすに", "長雨で{m}の巣が水びたし。数がへった", "魔界の貴族が{m}を買い集めている", "{m}のえさが不作で、育つ数が少ない"], "down": ["{m}が大量発生！　あちこちの洞くつにあふれている", "{m}の新しい巣がいくつも見つかった", "豊作で{m}のえさがたっぷり。よく育った", "となりの国の魔王が{m}を売りに出した"]}
 
@@ -328,21 +379,21 @@ static func snsPosts(seed, month) -> Array:
 
 # ----- ネームド冒険者（名前のある冒険者） -----
 # たまに1人、どこかの店に来る（その月のはじめに決まり、魔導掲示板と店の詳細で分かる）。中の形を歩いた結果で決まる：
-#   倒す → いい魂が1つ。でも口コミが落ちる（評価と認知度が下がる）。その人はもう来ない
+#   倒す → たくさんのヴィータ。でも口コミが落ちる（評価と認知度が下がる）。その人はもう来ない
 #   満足して帰る → 魔導掲示板で宣伝してくれる（認知度・評価が上がる）。なかよしの度合いが上がる
 #   ものたりない・ストレスで帰る → 少しわるい口コミ
 const NAMED_FROM := 6
 const NAMED := [
-	{"id": "pico", "name": "宝さがしのピコ", "level": 4, "job": "thief", "type": "treasure", "kind": "cave", "soul": "silver", "fans": 1.0, "personality": "ちゃっかり者。宝の話になると目がかがやく"},
-	{"id": "lulu", "name": "吟遊詩人ルル", "level": 5, "job": "priest", "type": "explorer", "kind": "tower", "soul": "silver", "fans": 1.6, "personality": "歌でうわさを広める人気者。きれいな所が好き"},
-	{"id": "emma", "name": "地図屋のエマ", "level": 6, "job": "normal", "type": "explorer", "kind": "ruin", "soul": "gold", "fans": 1.2, "personality": "まだだれも描いていない道をさがしている"},
-	{"id": "balk", "name": "うで自慢のバルク", "level": 7, "job": "warrior", "type": "fighter", "kind": "cave", "soul": "gold", "fans": 1.0, "personality": "負けずぎらい。強い魔物ほど燃える"},
-	{"id": "noa", "name": "めがねの学者ノア", "level": 8, "job": "mage", "type": "explorer", "kind": "ruin", "soul": "gold", "fans": 1.3, "personality": "しかけを見ると、しらべずにいられない"},
-	{"id": "gald", "name": "ベテランのガルド", "level": 10, "job": "warrior", "type": "fighter", "kind": "tower", "soul": "rainbow", "fans": 1.5, "personality": "若い冒険者のあこがれ。かれの話はみんなが聞く"},
+	{"id": "pico", "name": "宝さがしのピコ", "level": 4, "job": "thief", "type": "treasure", "kind": "cave", "vita": 30, "fans": 1.0, "personality": "ちゃっかり者。宝の話になると目がかがやく"},
+	{"id": "lulu", "name": "吟遊詩人ルル", "level": 5, "job": "priest", "type": "explorer", "kind": "tower", "vita": 30, "fans": 1.6, "personality": "歌でうわさを広める人気者。きれいな所が好き"},
+	{"id": "emma", "name": "地図屋のエマ", "level": 6, "job": "normal", "type": "explorer", "kind": "ruin", "vita": 120, "fans": 1.2, "personality": "まだだれも描いていない道をさがしている"},
+	{"id": "balk", "name": "うで自慢のバルク", "level": 7, "job": "warrior", "type": "fighter", "kind": "cave", "vita": 120, "fans": 1.0, "personality": "負けずぎらい。強い魔物ほど燃える"},
+	{"id": "noa", "name": "めがねの学者ノア", "level": 8, "job": "mage", "type": "explorer", "kind": "ruin", "vita": 120, "fans": 1.3, "personality": "しかけを見ると、しらべずにいられない"},
+	{"id": "gald", "name": "ベテランのガルド", "level": 10, "job": "warrior", "type": "fighter", "kind": "tower", "vita": 1000, "fans": 1.5, "personality": "若い冒険者のあこがれ。かれの話はみんなが聞く"},
 	# あとつぎ（heirOf）：親が倒れて伝説になったあとにだけ来る。親より1つ強く、仲間のかたきを取りに来る
-	{"id": "miko", "name": "ピコの妹分ミコ", "level": 5, "job": "thief", "type": "treasure", "kind": "cave", "soul": "silver", "fans": 1.2, "heirOf": "pico", "personality": "ピコの地図を受けついだ。宝さがしの腕はピコゆずり"},
-	{"id": "ganto", "name": "バルクの弟子ガント", "level": 8, "job": "warrior", "type": "fighter", "kind": "cave", "soul": "gold", "fans": 1.1, "heirOf": "balk", "personality": "師匠バルクをこえるのが夢。強い魔物を見ると止まらない"},
-	{"id": "sera", "name": "ガルドの娘セラ", "level": 10, "job": "priest", "type": "explorer", "kind": "tower", "soul": "rainbow", "fans": 1.6, "heirOf": "gald", "personality": "父ガルドの話を聞いて育った。みんなを守る僧侶"},
+	{"id": "miko", "name": "ピコの妹分ミコ", "level": 5, "job": "thief", "type": "treasure", "kind": "cave", "vita": 30, "fans": 1.2, "heirOf": "pico", "personality": "ピコの地図を受けついだ。宝さがしの腕はピコゆずり"},
+	{"id": "ganto", "name": "バルクの弟子ガント", "level": 8, "job": "warrior", "type": "fighter", "kind": "cave", "vita": 120, "fans": 1.1, "heirOf": "balk", "personality": "師匠バルクをこえるのが夢。強い魔物を見ると止まらない"},
+	{"id": "sera", "name": "ガルドの娘セラ", "level": 10, "job": "priest", "type": "explorer", "kind": "tower", "vita": 1000, "fans": 1.6, "heirOf": "gald", "personality": "父ガルドの話を聞いて育った。みんなを守る僧侶"},
 ]
 const NAMED_FRIEND := ["はじめて", "顔なじみ", "常連", "大ファン"]
 # reviews：口コミの数（ネームドの口コミはファンが多いので、何人ぶんにもなる）と、そのときの★
@@ -404,9 +455,7 @@ static func applyNamed(s: Dictionary, d: Dictionary, id: String, result: String)
 		add = NAMED_LOSS.reviews
 		score = NAMED_LOSS.score
 		m.gone = true
-		var lot = _lot(s, n.soul)
-		if lot != null:
-			lot.count += 1
+		s.vita = int(s.get("vita", 0)) + int(n.vita)
 	elif result in ["satisfied", "pinch"]:
 		var boost: float = n.fans * (1.0 + 0.25 * m.friend)
 		fx = {"awareness": js_round(NAMED_GAIN.awareness * boost)}
@@ -457,48 +506,8 @@ static func monsterMarket(seed, month, id, count = 9) -> float:
 	# 相場・ニュース・はやりが重なっても、いつもの0.45〜2倍の中におさめる
 	return js_round(clampf((1 + 0.3 * wave) * monsterNewsFactor(seed, month, id, count) * trendPrice(seed, month, id), 0.45, 2.0) * 100) / 100.0
 
-static func soulRates(seed, month) -> Dictionary:
-	var out := {}
-	for t in soulTypes:
-		out[t.id] = soulRate(seed, month, t.id)
-	return out
-
-static func soulChances(level) -> Dictionary:
-	var n := maxf(0, level - 2)
-	var rainbow := minf(0.1, 0.003 * n)
-	var gold := minf(0.3, 0.015 * n)
-	var silver := minf(0.45, 0.04 * n)
-	return {"rainbow": rainbow, "gold": gold, "silver": silver, "normal": 1 - rainbow - gold - silver}
-
-static func rollSoul(level, random: Callable) -> String:
-	var c := soulChances(level)
-	var x: float = random.call()
-	if x < c.rainbow: return "rainbow"
-	if x < c.rainbow + c.gold: return "gold"
-	if x < c.rainbow + c.gold + c.silver: return "silver"
-	return "normal"
-
 static func saleCash(count, rate) -> int:
 	return int(floor(count * rate + 1e-9))
-
-static func soulValue(lots) -> int:
-	var sum := 0.0
-	for lot in (lots if lots is Array else []):
-		var t = soulType(lot.id)
-		sum += lot.count * (t.base if t != null else 0)
-	return int(js_round(sum))
-
-static func emptySouls() -> Array:
-	return soulTypes.map(func(t): return {"id": t.id, "quality": t.quality, "count": 0})
-
-static func validSouls(lots) -> bool:
-	if not (lots is Array) or lots.size() != soulTypes.size():
-		return false
-	for i in lots.size():
-		var lot = lots[i]
-		if not (lot is Dictionary) or lot.size() != 3 or lot.get("id") != soulTypes[i].id or lot.get("quality") != soulTypes[i].quality or not is_int(lot.get("count")) or lot.count < 0 or lot.count > 1e9:
-			return false
-	return true
 
 # ===== 宝箱の中身 =====
 const CRAFT_SHAPES := ["ring", "sword", "staff", "crown"]
@@ -523,10 +532,10 @@ static func craftItem(id):
 	var color := m[3]
 	var f: Dictionary = craftShapes[shape]
 	var p: Dictionary = craftSouls[soul]
-	var t = soulType(soul)
+	var tier: int = int(VITA_TIER.get(soul, 0))
 	var item := {"name": "%s%s%s" % [craftColors[color].name, p.word, f.name], "kind": "自作の宝", "crafted": true, "shape": shape, "soul": soul, "color": color,
-		"material": f.cost, "cost": f.cost + (t.base if t != null else 0), "lure": js_round(f.lure * p.power), "joy": js_round(f.joy * p.power), "fame": js_round(f.fame * p.power), "heal": f.get("heal", 0),
-		"hint": "%s%s" % [f.hint, ("。%sをこめて、ふつうの%sの%s倍の力" % [p.name, f.name, js_str(p.power)]) if t != null else ""]}
+		"material": f.cost, "cost": f.cost + tier * VITA.base, "lure": js_round(f.lure * p.power), "joy": js_round(f.joy * p.power), "fame": js_round(f.fame * p.power), "heal": f.get("heal", 0),
+		"hint": "%s%s" % [f.hint, ("。%sをこめて、ふつうの%sの%s倍の力" % [p.name, f.name, js_str(p.power)]) if tier else ""]}
 	item.make_read_only()
 	craftMemo[id] = item
 	return item
@@ -608,15 +617,13 @@ static func chestText(c, empty := "からっぽ") -> String:
 			parts.append("%s%s" % [itemInfo(k).name, js_str(c[k])])
 	return "・".join(parts) if parts.size() else empty
 
-static func _sale_zero(s: Dictionary, id) -> void:
+static func _sale_zero(s: Dictionary) -> void:
 	if truthy(s.get("saleDraft")):
-		s.saleDraft[id] = 0
+		s.saleDraft["vita"] = 0
 
-static func _lot(s: Dictionary, id):
-	for l in s.get("soulLots", []):
-		if l.id == id:
-			return l
-	return null
+# 宝1つにこめるヴィータ
+static func craftVita(t) -> int:
+	return int(VITA_TIER.get(t.get("soul", "none"), 0)) if t is Dictionary and t.get("crafted", false) else 0
 
 static func fillChest(s: Dictionary, id, item, quantity) -> Dictionary:
 	var d = find_dungeon(s, id)
@@ -631,11 +638,11 @@ static func fillChest(s: Dictionary, id, item, quantity) -> Dictionary:
 		if not can.ok:
 			return can
 	var material: float = t.material if crafted else t.cost
-	var lot = _lot(s, t.soul) if crafted and t.soul != "none" else null
+	var need_vita: int = craftVita(t) * quantity
 	if s.material < material * quantity:
 		return {"ok": false, "message": "宝の製作素材が足りません。"}
-	if lot != null and lot.count < quantity:
-		return {"ok": false, "message": "%sが足りません（あと%s個）。" % [craftSouls[t.soul].name, js_str(quantity - lot.count)]}
+	if need_vita > int(s.get("vita", 0)):
+		return {"ok": false, "message": "ヴィータが足りません（あと%s）。" % js_str(need_vita - int(s.get("vita", 0)))}
 	for k in d.chest.keys():
 		if k != item and not truthy(d.chest[k]) and not chestItems.has(k):
 			d.chest.erase(k)
@@ -644,9 +651,9 @@ static func fillChest(s: Dictionary, id, item, quantity) -> Dictionary:
 	if or0(d.chest.get(item)) + quantity > 9999:
 		return {"ok": false, "message": "宝箱がいっぱいです。"}
 	s.material -= material * quantity
-	if lot != null:
-		lot.count -= quantity
-		_sale_zero(s, lot.id)
+	if need_vita:
+		s.vita -= need_vita
+		_sale_zero(s)
 	d.chest[item] = or0(d.chest.get(item)) + quantity
 	if crafted and not s.crafted.has(item):
 		s.crafted.push_front(item)
@@ -753,12 +760,11 @@ static func forgePart(s: Dictionary, part) -> Dictionary:
 		return {"ok": false, "message": "%sを%s段目にきたえるには、総務部に「%s」を持つ魔族が必要です。" % [info.name, js_str(s.forge[part] + 1), LICENSES[need].name]}
 	if cost == null:
 		return {"ok": false, "message": "%sはもう いちばん強いです。" % info.name}
-	var lot = _lot(s, cost.soul)
-	if s.material < cost.material or lot == null or lot.count < cost.souls:
-		return {"ok": false, "message": "素材%sと%s%s個が必要です。" % [js_str(cost.material), craftSouls[cost.soul].name, js_str(cost.souls)]}
+	if s.material < cost.material or int(s.get("vita", 0)) < cost.vita:
+		return {"ok": false, "message": "素材%sとヴィータ%sが必要です。" % [js_str(cost.material), js_str(cost.vita)]}
 	s.material -= cost.material
-	lot.count -= cost.souls
-	_sale_zero(s, lot.id)
+	s.vita -= int(cost.vita)
+	_sale_zero(s)
 	s.forge[part] += 1
 	return {"ok": true, "message": "%sをきたえた（段階%s）：%s。" % [info.name, js_str(s.forge[part]), info.steps[int(s.forge[part]) - 1]]}
 

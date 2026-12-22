@@ -457,7 +457,7 @@ func _init() -> void:
 	else:
 		check(false, "できごとが出る月まで進められなかった")
 
-	# 月の結果：まず 現金・利益・魂の在庫 の3つ。くわしい内訳は「くわしい内訳を見る」で開く
+	# 月の結果：まず 現金・もうけ・ヴィータ の3つ。くわしい内訳は「くわしい内訳を見る」で開く
 	if G.state.settlement == null and not Core.truthy(G.state.outcome):
 		game._on_month()
 	if G.state.settlement != null:
@@ -466,7 +466,7 @@ func _init() -> void:
 		game.report_detail = false
 		game.refresh(false)
 		await process_frame
-		check(find_any(game, "1. 現金") and find_any(game, "2. 利益") and find_any(game, "3. 魂の在庫") and find_any(game, "4. 口コミ") and find_any(game, "5. 次の一手"), "月の結果は、現金・利益・魂の在庫・口コミ・次の一手を先に出す")
+		check(find_any(game, "1. 現金") and find_any(game, "2. もうけ") and find_any(game, "3. ヴィータ") and find_any(game, "4. 口コミ") and find_any(game, "5. 次の一手"), "月の結果は、現金・利益・魂の在庫・口コミ・次の一手を先に出す")
 		check(not find_any(game, "会社全体の魔貨の増減"), "くわしい内訳は、はじめはとじている")
 		var db := find_button(game, "くわしい内訳を見る")
 		check(db != null, "「くわしい内訳を見る」がある")
@@ -520,7 +520,7 @@ func _init() -> void:
 			check(no_photo.is_empty(), "どの種族にも履歴書の写真がある（ない：%s）" % ",".join(no_photo))
 			# アイコン：表にのせた絵が全部ある。上の帯・下のボタンにアイコンが出ている
 			var no_icon: Array = []
-			for table in [UI.ICON_JOBS, UI.ICON_TYPES, UI.ICON_TRAPS, UI.ICON_OUTCOMES, UI.ICON_CHEST, UI.ICON_STATS, UI.ICON_DEPTS, UI.ICON_LICENSES, UI.ICON_CITIES, UI.ICON_KINDS, UI.ICON_COMMANDS, UI.ICON_SOULS, UI.ICON_MONSTERS, UI.ICON_RESEARCH, UI.ICON_ROLES, UI.ICON_TRENDS, UI.ICON_GRADES]:
+			for table in [UI.ICON_JOBS, UI.ICON_TYPES, UI.ICON_TRAPS, UI.ICON_OUTCOMES, UI.ICON_CHEST, UI.ICON_STATS, UI.ICON_DEPTS, UI.ICON_LICENSES, UI.ICON_CITIES, UI.ICON_KINDS, UI.ICON_COMMANDS, {"vita": UI.ICON_VITA}, UI.ICON_MONSTERS, UI.ICON_RESEARCH, UI.ICON_ROLES, UI.ICON_TRENDS, UI.ICON_GRADES]:
 				for k in table:
 					if UI.icon(table[k]) == null:
 						no_icon.append(table[k])
@@ -618,13 +618,54 @@ func _init() -> void:
 					cb.pressed.emit()
 					await process_frame
 					check(int(kshop.chest.potion) > pot0 and G.state.townShop.stock < 20, "押すと売れ残りが宝箱の回復薬になる")
-				# ゴールドの両替：魂の両替所に出て、押すと魔貨にかわる（手数料つき）
+				# ヴィータの両替所：10売る → 確認 → 確定で現金、10取り込む → 魔力、10買う → 手数料こみで現金がへる
+				G.state.vita = 40
+				G.state.marketOpen = true
+				game.refresh(false)
+				await process_frame
+				var vs: Button = find_button(game.modal, "10売る") if game.modal != null else null
+				check(vs != null and not vs.disabled, "両替所に「10売る」が出る")
+				if vs != null:
+					var cash0: float = G.state.maka + G.state.debt
+					var expect_v: int = G.vitaCash(10)
+					vs.pressed.emit()
+					await process_frame
+					check(G.state.vita == 40, "押しただけでは売らない（確認が出る）")
+					var ok_b: Button = find_button(game.modal, "この内容で確定する")
+					if ok_b != null:
+						ok_b.pressed.emit()
+						await process_frame
+					check(G.state.vita == 30 and absf(G.state.maka + G.state.debt - cash0 - expect_v) < 0.001, "確定するとヴィータ10が現金%d魔貨になる" % expect_v)
+				var va: Button = find_button(game.modal, "10取り込む") if game.modal != null else null
+				if va != null:
+					var pw0: float = G.state.lord.power
+					va.pressed.emit()
+					await process_frame
+					var ok_a: Button = find_button(game.modal, "この内容で確定する")
+					if ok_a != null:
+						ok_a.pressed.emit()
+						await process_frame
+					check(G.state.vita == 20 and G.state.lord.power == pw0 + 10, "取り込むとヴェルの魔力が10ふえる")
+				var vb: Button = find_button(game.modal, "10買う") if game.modal != null else null
+				check(vb != null, "両替所に「10買う」が出る")
+				if vb != null and not vb.disabled:
+					var mk1: float = G.state.maka
+					vb.pressed.emit()
+					await process_frame
+					var ok_c: Button = find_button(game.modal, "この内容で確定する")
+					if ok_c != null:
+						ok_c.pressed.emit()
+						await process_frame
+					check(G.state.vita == 30 and absf(mk1 - G.state.maka - G.vitaCost(10)) < 0.001 and G.vitaCost(10) > G.vitaCash(10), "買うと手数料こみで現金がへる（売るより高い）")
+				G.state.marketOpen = false
+				G.state.vita = 0
+				# ゴールドの両替：両替所に出て、押すと魔貨にかわる（手数料つき）
 				G.state.gold = 30
 				G.state.marketOpen = true
 				game.refresh(false)
 				await process_frame
 				var gb: Button = find_button(game.modal, "全部を魔貨に") if game.modal != null else null
-				check(gb != null and not gb.disabled, "魂の両替所に「全部を魔貨に」が出る")
+				check(gb != null and not gb.disabled, "両替所に「全部を魔貨に」が出る")
 				if gb != null:
 					var mk0: float = G.state.maka + G.state.debt
 					var expect: int = Core.goldToMaka(G.state.seed, G.state.turn, 30)

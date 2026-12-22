@@ -244,16 +244,11 @@ static func readyToOpen(d: Dictionary) -> bool:
 	return not d.opened and G.openChecklist(d).all(func(c): return c.ok)
 
 static func soulStockCount(s: Dictionary) -> int:
-	var n := 0
-	for l in s.soulLots:
-		n += int(l.count)
-	return n
+	return int(s.get("vita", 0))
 
+# 売っていないヴィータのねうち（ふつうの月のねだん）
 static func soulStockValue(s: Dictionary) -> float:
-	var n := 0.0
-	for l in s.soulLots:
-		n += Core.soulType(l.id).base * l.count
-	return n
+	return float(s.get("vita", 0)) * Core.VITA.base
 
 static func _garrison(d: Dictionary) -> int:
 	var n := 0
@@ -270,7 +265,7 @@ static func _monster_index(id: String) -> int:
 static func rankNoteLines(s: Dictionary, n: int) -> Array:
 	var rank: Dictionary = Core.ranks[n]
 	if n + 1 >= Core.ranks.size():
-		return [{"text": "来た冒険者%s人のうち、%s人が生きて帰り、%s人の魂があなたの力になった。" % [Core.js_str(s.stats.visitors), Core.js_str(s.stats.escaped), Core.js_str(s.stats.souls)]},
+		return [{"text": "来た冒険者%s人のうち、%s人が生きて帰り、%s人が倒れて、ヴィータがあなたの力になった。" % [Core.js_str(s.stats.visitors), Core.js_str(s.stats.escaped), Core.js_str(s.stats.souls)]},
 			{"text": "魔力%s・配下%s。経営はこのまま続けられます。" % [Core.js_str(s.lord.power), Core.js_str(Core.followers(s))]}]
 	var next: Dictionary = Core.ranks[n + 1]
 	return [{"text": "称号「%s」になった。%s。" % [rank.name, rank.bonus]},
@@ -298,7 +293,7 @@ static func talks() -> Array:
 	out.append(_t("open", func(s): return s.dungeons.any(func(d): return readyToOpen(d))))
 	out.append(_t("firstGuests", func(s): return s.turn > 1 and s.dungeons.any(func(d): return d.opened and Core.or0(d.last.get("visitors")) > 0), {"scene": true}))
 	out.append(_t("candle", func(s): return seen.call(s, "firstGuests"), {"scene": true, "unlock": "light"}))
-	out.append(_t("merchant", func(s): return seen.call(s, "candle") and s.soulLots.any(func(l): return l.count > 0), {"scene": true, "settlement": true}))
+	out.append(_t("merchant", func(s): return seen.call(s, "candle") and monthVita(s).total > 0, {"scene": true, "settlement": true}))
 	out.append(_t("raid", func(s): return s.dungeons.any(func(d): return Core.or0(d.last.get("raidLoss")) > 0)))
 	out.append(_t("bank", func(s): return s.debt > 0))
 	out.append(_t("books", func(s): return s.books.reports.size() > 0))
@@ -348,10 +343,56 @@ static func talks() -> Array:
 	return out
 
 static func talkLines(talk: Dictionary, s: Dictionary) -> Array:
-	var lines: Array = storyLines(talk.id).duplicate()
+	var lines: Array = storyLines(talk.id).duplicate(true)
+	var vals := talkValues(s)
+	for l in lines:
+		l.text = fillTokens(str(l.text), vals)
 	if talk.has("rank"):
 		lines.append_array(rankNoteLines(s, talk.rank))
 	return lines
+
+# 今月（月末の確認中なら その月）の店のヴィータ：total・hurt（ダメージで）・kill（倒して上乗せ）・quick（ダメージなし・すぐ帰って0の人）
+static func monthVita(s: Dictionary) -> Dictionary:
+	var out := {"total": 0, "hurt": 0, "kill": 0, "quick": 0}
+	for r in s.get("monthReport", []):
+		out.total += int(Core.or0(r.get("vita")))
+		out.hurt += int(Core.or0(r.get("vitaHurt")))
+		out.kill += int(Core.or0(r.get("vitaKill")))
+		out.quick += int(Core.or0(r.get("quickLeft")))
+	return out
+
+# 台本の ｛名前｝ を、いまの数字や店の名前にかえる（せりふはコードに書かない。数字だけ入れる）
+const CITY_GUESTS := {"port": ["港町", "シーフ"], "castle": ["城下町", "戦士"], "magic": ["魔法の町", "魔法使い"], "temple": ["神殿の町", "僧侶"]}
+static func talkValues(s: Dictionary) -> Dictionary:
+	var mv := monthVita(s)
+	var vals := {"ヴィータ": Core.js_str(mv.total), "ダメージ": Core.js_str(mv.hurt), "上乗せ": Core.js_str(mv.kill), "すぐ帰った": Core.js_str(mv.quick), "在庫": Core.js_str(s.get("vita", 0)),
+		"店": "お店", "★": "3.0", "町": "近くの村", "客": "いろいろな職業の冒険者"}
+	var ds: Array = s.get("dungeons", [])
+	if ds.size():
+		var d0: Dictionary = ds[0]
+		vals["店"] = str(d0.get("name", "お店"))
+		vals["★"] = "%.1f" % float(d0.get("rating", Core.REVIEW_START))
+		var m = s.get("map")
+		if m is Dictionary and m.get("cities") is Array and d0.has("x"):
+			var best = null
+			var bd := INF
+			for c in m.cities:
+				var dd := Vector2(float(c.x) - float(d0.x), float(c.y) - float(d0.y)).length()
+				if dd < bd:
+					bd = dd
+					best = c
+			if best != null:
+				var kind := str(best.get("kind", "village"))
+				vals["町"] = "%s（%s）" % [str(best.get("name", "街")), CITY_GUESTS[kind][0] if CITY_GUESTS.has(kind) else "村"]
+				vals["客"] = CITY_GUESTS[kind][1] if CITY_GUESTS.has(kind) else "いろいろな職業の冒険者"
+	return vals
+
+static func fillTokens(text: String, vals: Dictionary) -> String:
+	if not text.contains("｛"):
+		return text
+	for k in vals:
+		text = text.replace("｛%s｝" % k, str(vals[k]))
+	return text
 
 # 条件がそろって まだ見ていない会話（チャレンジが終わったあとは称号の場面だけ）
 static func readyTalks(s: Dictionary) -> Array:

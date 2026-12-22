@@ -184,7 +184,7 @@ func _process(delta: float) -> void:
 		var esc: int = int(rep.get("escaped", c.escaped))
 		var def: int = int(rep.get("souls", c.defeated))
 		var drops: int = int(rep.get("drops", 0))
-		log_label.text = "【結果】来た人：%d人 ／ 帰った人：%d人 ／ 倒れた人：%d人\n魂：%d個 ／ 落とし物：%d魔貨 ／ 宝の持ち帰り：%d個\n次の手を決めるため、「とじる」で戻れます。" % [vis, esc, def, def, drops, c.looters]
+		log_label.text = "【結果】来た人：%d人 ／ 帰った人：%d人 ／ 倒れた人：%d人\nヴィータ：%d ／ 落とし物：%d魔貨 ／ 宝の持ち帰り：%d個\n次の手を決めるため、「とじる」で戻れます。" % [vis, esc, def, int(rep.get("vita", 0)), drops, c.looters]
 	elif done.size() != shown_log:
 		shown_log = done.size()
 		var lines: Array = []
@@ -231,7 +231,7 @@ static func patrol_events(p: Dictionary) -> Array:
 			match ev:
 				"hide": events.append({"t": v.leave, "text": "%sが強すぎて、魔物はかくれてやりすごした" % label})
 				"win": events.append({"t": v.leave, "text": ("%sが%sをたおした" if nk else "%sが%sと戦って先へ進んだ") % [label, name.call(opp)], "kind": "monster" if nk else null, "count": nk})
-				"fall": events.append({"t": v.leave, "text": "%sが%sにやられ、魂になった！" % [label, name.call(opp)], "kind": "defeated"})
+				"fall": events.append({"t": v.leave, "text": "%sが%sにやられて倒れた！ヴィータになる" % [label, name.call(opp)], "kind": "defeated"})
 				"secret": events.append({"t": v.leave, "text": "%sが隠し扉を見つけた！" % label})
 				"locked": events.append({"t": v.leave, "text": "%sは鍵のかかった扉を見つけた。鍵をさがそう" % label})
 				"key": events.append({"t": v.leave, "text": "%sが鍵を手に入れた" % label})
@@ -658,7 +658,7 @@ func _draw_iso() -> void:
 		if v.is_empty():
 			continue
 		var g: Vector2 = v.pos
-		if v.dead:  # 倒れた冒険者は魂になってのぼる
+		if v.dead:  # 倒れた冒険者はヴィータの光になってのぼる
 			var p := clampf((time - a.end) / 2.0, 0, 1)
 			items.append([g.x + g.y, false, func():
 				var q := iso_point(g.x, g.y)
