@@ -49,8 +49,9 @@ func _ready() -> void:
 		icon.position = Vector2(20, 128)
 		icon.size = Vector2(96, 96)
 		card.add_child(icon)
-		var d := UI.rich(card, Rect2(130, 126, 316, 150), 16)
-		d.text = "[color=#b9aacd]置けるようになる道具[/color]\n[b]%s[/b]\n%s\n[color=#8fe8ff]%s[/color]" % [String(part.name).trim_suffix(" →"), part.hint, info.play]
+		var d := UI.rich(card, Rect2(130, 122, 316, 160), 16)
+		d.scroll_active = false
+		d.text = "[color=#b9aacd]置けるようになる道具[/color]\n[b]%s[/b]\n%s\n[color=#8fe8ff]%s[/color]" % [String(part.name).trim_suffix(" →"), info.how, info.play]
 		buttons.append(UI.primary(UI.button(card, "この道を進む", Rect2(112, 290, 240, 46), _choose.bind(p.id, id), 18)))
 		i += 1
 	later = UI.button(panel, "あとで決める", Rect2(400, 542, 200, 40), func(): closed.emit(), 16)

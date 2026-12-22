@@ -594,13 +594,15 @@ func _draw_trial() -> void:
 		trial_mface[m.id] = dir
 		var hp := PatrolCore.unitHp(plan, m.id, time)
 		var lift := -size * 0.25 if id == "bat" else 0.0
-		var fr := int(floor(time * (4 if moving else 1.5) + k)) % 2
+		var fr := int(mp.get("frame", 0))
+		if fr == 0:
+			fr = int(floor(time * (7 if moving else 3) + k)) % 4
 		units.append([y, func():
 			_shadow(x, y, size, Color(0.82, 0.45, 0.95, 0.72))
 			_ps(id, dir, fr, x, y + lift, size, 1.0, FM.modulate(mp) if f != null else Color(1, 1, 1))
 			_hp_bar(x, y + lift - size * 0.85, size * 0.6, hp, px)
 			if f != null:
-				FM.draw_slash(self, Vector2(x, y + lift), size, -1, mp)
+				FM.draw_attack(self, Vector2(x, y + lift), size, -1, mp, FM.FOE_STYLE.get(id, ""))
 				FM.draw_impact(self, Vector2(x, y + lift - size * 0.5), size, mp)])
 	if plan.boss != null and int(plan.boss.room) >= 0:
 		var r := _room_pos(plan.boss.room)
@@ -647,7 +649,7 @@ func _draw_trial() -> void:
 		trial_prev[a.id] = Vector2(x, y)
 		var dir := "right" if in_fight else (PS.facing(x - prev.x, y - prev.y, str(trial_face.get(a.id, "down"))) if prev != null else "down")
 		trial_face[a.id] = dir
-		var fr := int(floor(time * 5 + i)) % 2 if pos.moving else int(floor(time * 1.2 + i)) % 2
+		var fr := int(floor(time * 9 + i)) % 4 if pos.moving else int(ap.get("frame", 0))
 		var v = pos.get("visit")
 		if v == null:
 			for q in a.visits:
@@ -690,11 +692,13 @@ func _draw_trial() -> void:
 		units.append([y, func():
 			_shadow(x, y, size, Color(0.55, 0.92, 1.0, 0.85))
 			_ps(art, dir, fr, x, y - hop, size, 1.0, FM.modulate(ap) if not ap.is_empty() else Color(1, 1, 1))
+			if not pos.moving and FM.RISE.has(ev):
+				FM.draw_rise(self, Vector2(x, y), size, time, FM.RISE[ev])
 			_hp_bar(x, y - size - 4, size * 0.7, hp, px)
 			if tag != "":
 				_unit_tag(x, y - size - 10, tag, tag_col)
 			if not ap.is_empty():
-				FM.draw_slash(self, Vector2(x, y), size, 1, ap)
+				FM.draw_attack(self, Vector2(x, y), size, 1, ap, str(a.get("job", "")))
 				FM.draw_impact(self, Vector2(x, y - size * 0.5), size, ap)
 			if emote != "":
 				_emote(emote, x + size * 0.35, y - size - 7 - px * 2, maxf(1, roundf(px * 0.8)))])

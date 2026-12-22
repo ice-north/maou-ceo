@@ -530,7 +530,12 @@ static func to_image(px: PackedStringArray, flip := false) -> Image:
 	img.resize(S * 4, S * 4, Image.INTERPOLATE_NEAREST)
 	return img
 
+# f：0〜3＝歩く、4＝ふりかぶる、5＝うつ、6＝いたい（動くシートのある絵だけ。ほかは2コマか1枚絵）
+const SHEET := 64
 static func texture(id: String, dir := "down", f := 0) -> Texture2D:
+	var sheet := _sheet_texture(id, dir, f)
+	if sheet != null:
+		return sheet
 	if ART.has(id):
 		return _art_texture(id, dir, f & 1)
 	if not IDS.has(id):
@@ -539,6 +544,30 @@ static func texture(id: String, dir := "down", f := 0) -> Texture2D:
 	var key := "%s|%s|%d|%s" % [id, view_of(id, dir), f & 1, flip]
 	if not textures.has(key):
 		textures[key] = ImageTexture.create_from_image(to_image(frame(id, dir, f), flip))
+	return textures[key]
+
+# 動くシート art/sheet_<id>.png（1コマ64×64・横7コマ×縦3段：下・上・右、左は右の反転。tools/units/make_units.py が作る）
+static func has_sheet(id: String) -> bool:
+	var key := "has|" + id
+	if not memo.has(key):
+		var path := "res://art/sheet_%s.png" % id
+		memo[key] = ResourceLoader.exists(path) and (load(path) as Texture2D).get_width() == SHEET * 7
+	return memo[key]
+
+static func _sheet_texture(id: String, dir: String, f: int) -> Texture2D:
+	if not has_sheet(id):
+		return null
+	var row := 0 if dir == "down" else 1 if dir == "up" else 2
+	var key := "sheet7|%s|%d|%d|%s" % [id, row, f, dir == "left"]
+	if not textures.has(key):
+		var src := (load("res://art/sheet_%s.png" % id) as Texture2D).get_image()
+		if src.is_compressed():
+			src.decompress()
+		src.convert(Image.FORMAT_RGBA8)
+		var cell := src.get_region(Rect2i(clampi(f, 0, 6) * SHEET, row * SHEET, SHEET, SHEET))
+		if dir == "left":
+			cell.flip_x()
+		textures[key] = ImageTexture.create_from_image(cell)
 	return textures[key]
 
 # ユーザーの絵（ART）。歩くシート sheet_<id>.png（1コマ32x32・横2コマ×縦3段：下・上・右、左は右の反転）があればそちらを使い、なければ1枚絵にフォールバック

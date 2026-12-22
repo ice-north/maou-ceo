@@ -149,7 +149,7 @@ const CHAIN_RELIEF_JOY := 1.5
 const CHAIN_RELIEF_REST := 2.0
 # 社員の道でふえる道具（CompanyStaff.PATHS）。input.toolLv＝{道具: その社員のLv}（なければ1）。育てるほど よくきく
 #   sticky ねばねば床：ふんでから STICKY 歩は足がくっつき、持ち場の近くなら かならず魔物に会い、かくれてもらえない
-#   plaza ふれあい広場：楽しくてほっとする。PLAZA_QUIET 歩いないに巣・見張りがあると、こわくて楽しめない
+#   plaza ふれあい広場：楽しくてほっとする。おみやげも売れる。PLAZA_QUIET 歩いないに巣・見張りがあると、こわくて楽しめない
 #   wind_* 風の道：風の向きにだけ進める（逆からは入れない）。帰り道がなくなると、風にさからって帰り、ストレスで帰ったことになる
 #   stage 歌の舞台：聞こえる所まで来た人は、まず舞台へ向かう
 #   mirage まぼろしの宝箱：宝に見えて人をよぶ。着くと消えてがっかり（シーフなどは見ぬく）
@@ -158,6 +158,7 @@ const STICKY_STEPS := 4
 const STICKY_STRESS := 1.0
 const PLAZA_JOY := 2.0
 const PLAZA_REST := 2.0
+const PLAZA_TIP := 0.2  # 楽しめた1人が買う、おみやげの代金（魔貨）
 const PLAZA_QUIET := 4
 const PLAZA_SCARE := 3.0
 const STAGE_RANGE := 6
@@ -996,6 +997,7 @@ class Walker:
 					joy += PLAZA_JOY + 0.15 * tool_lv("plaza")
 					stress = maxf(0, stress - PLAZA_REST)
 					dull = 0
+					shared.springFees += PLAZA_TIP
 					step("plaza")
 				else:
 					stress += PLAZA_SCARE

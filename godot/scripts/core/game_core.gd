@@ -2002,7 +2002,7 @@ static func _forecastMonth(d: Dictionary) -> Dictionary:
 	var loss := 0
 	if visitors:
 		loss = maxi(1, int(js_round(escaped * level / (12 + p.total / 8) * p.effects.lossFactor * Core.deptEffect(state, "monster").loss)))
-	r.merge({"drops": js_round(Core.dropCash(d, Core.escapeDrops(sim.counts, level) * Core.deptEffect(state, "finance").drops) + float(sim.get("springFees", 0.0))), "avgLevel": level, "treasureTaken": sim.treasureTaken, "taken": sim.taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "monsterLoss": minf(garrison, loss), "walk": Sim.sample(sim)})
+	r.merge({"drops": js_round(Core.dropCash(d, Core.escapeDrops(sim.counts, level) * Core.deptEffect(state, "finance").drops) + js_round(float(sim.get("springFees", 0.0)))), "avgLevel": level, "treasureTaken": sim.treasureTaken, "taken": sim.taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "monsterLoss": minf(garrison, loss), "walk": Sim.sample(sim)})
 	# 予想のヴィータと収支（ヴィータはふつうの月のねだんで数える。費用は維持費・給料・やられる魔物・持ち出される宝）
 	var vm := Core.vitaFromSim(sim) if open else {"hurt": 0.0, "kill": 0.0}
 	var vita := int(js_round(float(vm.hurt) + float(vm.kill)))
@@ -2215,12 +2215,16 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	# 落とし物の扱い（改善指示3）：売る＝現金／宝箱にもどす＝次の冒険者のえさ／街に返す＝認知度が上がり警戒が下がる
 	var drop_use := Core.useDrops(d, dropped, state.get("townShop"))
 	# 有料の回復泉の料金（改善指示5）も、その場の現金（帳簿は落とし物と同じ）
-	var fees: float = float(sim.get("springFees", 0.0)) if open else 0.0
+	var fees: float = js_round(float(sim.get("springFees", 0.0))) if open else 0.0
+	# そのうち、ふれあい広場のおみやげの代金（社員の道の道具）
+	var tips: float = minf(fees, js_round(int(sim.tools.plaza) * Sim.PLAZA_TIP)) if open else 0.0
 	var drops: float = drop_use.cash + fees
 	if drops:
 		receiveCash(drops)
-	if fees:
-		reason.append("有料の回復泉で%s魔貨の料金が入った" % js_str(fees))
+	if fees - tips > 0:
+		reason.append("有料の回復泉で%s魔貨の料金が入った" % js_str(fees - tips))
+	if tips > 0:
+		reason.append("ふれあい広場のおみやげが%s魔貨売れた" % js_str(tips))
 	if open and int(sim.get("photos", 0)):
 		reason.append("出口の記念撮影で%d人が写真をとり、口コミが上がった" % int(sim.photos))
 	if drop_use.goods and d.dropPolicy == "shop":

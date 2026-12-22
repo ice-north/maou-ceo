@@ -103,6 +103,7 @@ func _init() -> void:
 	rank_checks()
 	dull_checks()
 	vita_checks()
+	path_checks()
 	print("シミュレーションのたしかめ：%d 通った、%d だめ" % [ok, bad])
 	quit(1 if bad > 0 else 0)
 
@@ -1033,3 +1034,76 @@ func vita_checks() -> void:
 	check(Core.vitaBuyPrice() > hi, "買うねだんは、売るねだんより高い（手数料で行き来してももうからない）")
 	check(Core.craftVita(Core.craftItem(Core.craftId("ring", "gold", "red"))) == int(Core.VITA_TIER.gold) and Core.craftVita(Core.craftItem(Core.craftId("ring", "none", "red"))) == 0, "自作の宝は、こめたヴィータの量を使う")
 	check(Core.validVita(0) and Core.validVita(1200) and not Core.validVita(-1) and not Core.validVita("x"), "ヴィータの数のたしかめ")
+
+# 連携（追いうち・ゆだん・勝ちとった宝・命びろい）と、社員の道・道具
+func tool_run(put: Array, seed := "tool", boss := 5.0) -> Dictionary:
+	var g: Array = Core.defaultRooms()
+	for i in g.size():
+		if g[i] == "treasure" or g[i] == "lair":
+			g[i] = "path"
+	for e in [[11, 17, "treasure"], [13, 12, "treasure"], [10, 16, "lair"], [12, 10, "lair"]] + put:
+		g[e[1] * W + e[0]] = e[2]
+	var chest := {"coins": 12, "potion": 6}
+	return Sim.run({"rooms": g, "cols": 20, "rows": 20, "comfort": Core.roomComfort({"kind": "cave", "size": 3, "rooms": g, "entranceWide": false}), "visitors": 120, "level": 4, "monsterPower": 30.0, "bossPower": boss, "chest": chest,
+		"items": Core.chestItemsFor(chest), "forge": {}, "seed": seed, "dark": false, "mix": null, "toolLv": {"sticky": 4, "plaza": 4, "wind_r": 4, "wind_l": 4, "stage": 4, "mirage": 4, "warp": 4}})
+
+func path_checks() -> void:
+	var plain := tool_run([])
+	check(int(plain.chains.stagger) == 0 and int(plain.chains.relax) == 0 and int(plain.againstWind) == 0, "ワナも休む所もなければ、追いうち・ゆだんは決まらない")
+	check(plain.tools.values().all(func(n): return int(n) == 0), "道具がなければ、道具の人数は0")
+	check(int(tool_run([[10, 14, "trap"], [13, 7, "trap"]]).chains.stagger) > 0, "魔物の手前のワナで「追いうち」が決まる")
+	var spring := tool_run([[9, 13, "bench"], [13, 11, "spring"]])
+	check(int(spring.chains.relax) > 0 and int(spring.chains.relief) > 0, "休む所で「ゆだん」と「命びろい」が決まる（%s）" % str(spring.chains))
+	check(int(plain.chains.spoils) > 0, "魔物のあとの宝で「勝ちとった宝」が決まる")
+	for a in spring.adventurers:
+		for id in a.chains:
+			if a.steps.filter(func(st): return st.event == "chain:" + id).size() != 1:
+				check(false, "連携は1人に1回だけ")
+	for e in [["sticky", [[10, 14, "sticky"]]], ["plaza", [[4, 11, "plaza"]]], ["stage", [[7, 8, "stage"]]], ["mirage", [[12, 9, "mirage"]]], ["warp", [[7, 9, "warp"], [9, 17, "warp"]]], ["wind", [[8, 5, "wind_r"], [8, 13, "wind_l"]]]]:
+		var r := tool_run(e[1])
+		check(int(r.tools[e[0]]) > 0, "%s：客が道具を通る" % e[0])
+		check(str(r.counts) == str(tool_run(e[1]).counts), "%s：同じ種なら同じ結果" % e[0])
+	var far := tool_run([[4, 11, "plaza"]])
+	var near := tool_run([[9, 15, "plaza"]])
+	var scared := func(r): return r.adventurers.any(func(a): return a.steps.any(func(st): return st.event == "scared"))
+	check(not scared.call(far) and scared.call(near), "ふれあい広場は、巣の近くだとこわい")
+	check(int(tool_run([[7, 9, "warp"]]).tools.warp) == 0, "魔法陣が1つだけなら、とばない")
+	check(int(tool_run([[8, 5, "wind_r"], [8, 13, "wind_l"]]).againstWind) == 0, "ぐるっと回れる風の道なら、逆らって帰る人はいない")
+	var shut := tool_run([[8, 5, "wind_r"], [8, 13, "wind_r"]])
+	check(int(shut.againstWind) > 0 and int(shut.counts.stressed) > int(plain.counts.stressed), "帰り道のない風の道は、つかれて帰る人がふえる")
+	# 道えらび
+	G.state = G.initialState(5)
+	var s: Dictionary = G.state
+	var po = Core.storyPerson(s, "slime")
+	check(po != null and Core.pathWho(s, po) == "slime" and po.path == "", "ポヨンは はじめ道をえらんでいない")
+	check(not Core.partKnown(s, "sticky"), "道をえらぶ前は、ねばねば床を置けない")
+	po.level = 3
+	check(not Core.choosePath(s, po.id, "guard").ok, "悩みの会話を見る前は、道をえらべない")
+	s.talksSeen.append("slimeWorry")
+	check(not Core.choosePath(s, po.id, "wind").ok, "ほかの人の道はえらべない")
+	check(Core.choosePath(s, po.id, "guard").ok and Core.partKnown(s, "sticky") and not Core.partKnown(s, "plaza"), "えらんだ道の道具だけが置ける")
+	check(not Core.choosePath(s, po.id, "host").ok, "道はえらびなおせない")
+	check(int(Core.toolLevels(s).sticky) == 3, "道具のききめは、その社員のLv")
+	# 紹介の応募者：会話のあと、同じ種族がいなければ かならず来る
+	var has := func(race): return Core.candidatePool(s).any(func(c): return c.race == race and c.kind == "story")
+	check(not has.call("ハーピー"), "紹介の会話の前は、紹介の応募者はいない")
+	s.talksSeen.append("harpyMeet")
+	check(has.call("ハーピー"), "紹介の会話のあと、ハーピーが応募してくる")
+	s.people.append(Core.makePerson(s, {"name": "ピピ", "race": "ハーピー", "level": 2, "wage": 4}))
+	check(not has.call("ハーピー"), "入社したら、もう紹介では来ない")
+	# 月末のひとこと
+	s.talksSeen.append("firstGuests")
+	s.monthReport = [{"name": "t", "profit": -5}]
+	Story.load_story()
+	var voice = null
+	for p in s.people:
+		p.injury = 0
+	po.injury = 2
+	voice = Story.monthVoice(s)
+	check(voice is Dictionary and voice.name == po.name and not str(voice.text).contains("｛"), "けがをした社員が、月末にひとこと話す（%s）" % str(voice))
+	for who in Core.PATH_IDS:
+		var kinds := ["Good", "Bad", "Hurt"]
+		for path in Core.PATHS[who].paths:
+			kinds.append(String(path).capitalize())
+		for k in kinds:
+			check(Story.STORY.has("voice" + String(who).capitalize() + k), "ひとことの台本がある：%s %s" % [who, k])

@@ -178,7 +178,7 @@ func _tools() -> void:
 			var id: String = shown[i]
 			var part: Dictionary = Core.roomParts.get(id, {})
 			var name: String = "けす" if id == "" else ("掘る" if id == "path" else part.name)
-			if name.length() > 5:
+			if name.length() > 5 or (name.length() == 5 and part.has("short")):
 				name = String(part.get("short", name.right(3)))  # 長い名前は短く（魔物の抜け道→抜け道、記念撮影スポット→写真）
 			var ok: bool = id == "" or Core.partUnlocked(s, id)
 			var cost: int = part.get("cost", 0)

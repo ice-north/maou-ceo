@@ -174,6 +174,23 @@ func _init() -> void:
 	check(Storage.inspect(var_to_bytes({"version": 40, "state": broken_s}), v) == "old", "知らない魂のある version 40 は読みかえない（古い形式）")
 	check(old_s.has("soulLots") and old_s.lord.power == 25, "読みかえは元のセーブを変えない")
 
+	# version 41 → 42：社員に「えらんだ道」と「物語を見た月」がふえる
+	var s41: Dictionary = G.initialState(11)
+	for p in s41.people:
+		p.erase("path")
+		p.erase("storyTurn")
+	check(Storage.inspect(var_to_bytes({"version": 41, "state": s41}), v) == "ok" and Storage.decode(var_to_bytes({"version": 41, "state": s41}), v).state.people[0].path == "", "version 41 のセーブは、まだ道をえらんでいない社員として読める")
+	check(not v.call(s41), "道の項目がない社員は、今の形式ではだめ")
+	var s42: Dictionary = G.initialState(11)
+	check(v.call(s42), "新しいゲームの社員は正しい")
+	s42.people[0].path = "guard"
+	check(v.call(s42), "ポヨンの「守りのボス」は正しい")
+	s42.people[0].path = "wind"
+	check(not v.call(s42), "その種族にない道はだめ")
+	s42.people[0].path = ""
+	s42.people[0].storyTurn = -1
+	check(not v.call(s42), "物語を見た月がマイナスはだめ")
+
 	# 評価の口コミ：直近50人の★（1〜5）で、評価はその平均
 	G.state = G.initialState(11)
 	var chest := Core.emptyChest()

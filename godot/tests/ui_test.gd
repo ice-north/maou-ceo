@@ -300,6 +300,10 @@ func _init() -> void:
 			break
 	built = G.state.books.buildings.get(d.id, 0)
 	mat = G.state.material
+	ed._pick("wind_r")
+	var w0: String = ed.tool
+	ed._pick(ed.tool)
+	check(w0 == "wind_r" and ed.tool == "wind_d" and ed.grid.tool == "wind_d", "風の道は、もう一度押すと向きがかわる")
 	ed._pick("treasure")
 	ed._stroke_start()
 	ed._paint(cell, false)
@@ -539,6 +543,46 @@ func _init() -> void:
 				if PSX.texture(bid, "down", 0) == null or PSX.texture(bid, "left", 0) == null:
 					no_boss.append(c.race)
 			check(no_boss.is_empty(), "どの種族にもボスのドット絵がある（ない：%s）" % ",".join(no_boss))
+			# 動くシート：冒険者と魔物は、歩く4・攻撃2・いたい1 のコマがそれぞれちがう絵
+			var flat_ids: Array = []
+			for sid in PSX.ADVENTURER.values() + ["slime", "rat", "bat", "snake", "spider", "zombie", "skeleton", "ghost", "gargoyle"]:
+				if not PSX.has_sheet(sid) or PSX.texture(sid, "right", 5).get_image().get_data() == PSX.texture(sid, "right", 0).get_image().get_data() or PSX.texture(sid, "right", 6).get_image().get_data() == PSX.texture(sid, "right", 5).get_image().get_data():
+					flat_ids.append(sid)
+			check(flat_ids.is_empty(), "冒険者と魔物に、動くシートがある（ない：%s）" % ",".join(flat_ids))
+			var no_part: Array = Core.roomParts.keys().filter(func(id): return UI.PART_ART.has(id) and UI.tex(UI.PART_ART[id]) == null)
+			check(no_part.is_empty(), "置けるパーツの絵が全部ある（ない：%s）" % ",".join(no_part))
+			# 道えらび：ボタンを押すと道が決まり、道具が置けるようになる
+			var po2 = Core.storyPerson(G.state, "slime")
+			var keep_p: Dictionary = po2.duplicate()
+			po2.level = 3
+			po2.path = ""
+			var added: Array = ["slimeWish", "slimeWorry", "slimePath"].filter(func(id): return not G.state.talksSeen.has(id))
+			G.state.talksSeen.append_array(added)
+			av.rebuild()
+			await process_frame
+			var open_b = find_button(av, "進む道をえらぶ")
+			check(open_b != null, "社員名簿に「進む道をえらぶ」が出る")
+			if open_b != null:
+				open_b.pressed.emit()
+				await process_frame
+				var pc = av.get_children().filter(func(n): return n.get_script() == load("res://scripts/ui/path_choice.gd"))
+				check(pc.size() == 1 and pc[0].buttons.size() == 2, "道が2つならぶ")
+				pc[0].later.pressed.emit()
+				await process_frame
+				check(po2.path == "", "「あとで決める」なら、まだ決まらない")
+				av._open_path("slime")
+				await process_frame
+				pc = av.get_children().filter(func(n): return n.get_script() == load("res://scripts/ui/path_choice.gd"))
+				pc[0].buttons[1].pressed.emit()
+				await process_frame
+				check(po2.path == "host" and Core.partKnown(G.state, "plaza") and find_any(av, "店の看板役"), "えらんだ道が決まり、名簿に出る")
+			po2.path = keep_p.path
+			po2.level = keep_p.level
+			po2.storyTurn = keep_p.storyTurn
+			for id in added:
+				G.state.talksSeen.erase(id)
+			av.rebuild()
+			await process_frame
 			check(PSX.ADVENTURER.thief == "adv_thief" and PSX.texture("adv_thief") != null, "シーフの冒険者は自分の絵")
 			check(game.commands.build.icon != null and game.commands.people.icon != null, "下のボタンにアイコンがある")
 			var was_visible := {}
