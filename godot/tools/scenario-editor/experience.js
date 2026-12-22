@@ -57,7 +57,7 @@ function forecastBattle(d) {
   for(const k of DungeonSim.OUTCOMES)shares[k]=sim.counts[k]/FORECAST_VISITORS;
   const pressure=level*10,rate=shares.defeated;
   const warning=!rooms.ok?`ダンジョンの中：${rooms.problem}`:!totalGarrison(d)?"魔物を置くと営業できます":!CompanyCore.chestGoods(d)?"宝箱に宝を入れると冒険者が来ます"
-    :d.chest.mimic>CompanyCore.chestGoods(d)?"ミミックが多すぎ！ だまされた冒険者のストレスがたまり、魂より評判が下がりそう"
+    :d.chest.mimic>CompanyCore.chestGoods(d)?"ミミックが多すぎ！ だまされた冒険者のストレスがたまり、ヴィータより評判が下がりそう"
     :mood.cause==="defeated"?"倒しすぎ注意！ 生きて帰る人が減ると、満足度と人気が下がります"
     :level*3>p.total?"冒険者が強すぎてボスがけがをしそう。魔物を増やそう"
     :mood.cause==="stressed"&&mood.score<70?`せまい・くらい道でストレスがたまっています。細い道を2マス幅に広げる・${CompanyCore.partUnlocked(state,"torch")?"たいまつ・":""}入口を広げよう`
@@ -190,7 +190,7 @@ function campaignGrade() {
   if(operated>=2)titles.push("２店舗のオーナー");
   if(state.lord)titles.unshift(`称号「${CompanyCore.ranks[state.lord.rank].name}」`);
   if(!titles.length)titles.push("挑戦する魔物");
-  const advice=!s.visitors?"次は魔物と宝をそろえ、街から道がつながる場所で営業しよう。":state.debt?"魂を売って、月末の支払いを先に確かめよう。":s.injuries>2?"強い宝を置く前に、冒険者の予想Lvと守りを比べてみよう。":operated<2?"１店舗目が安定したら、工場で素材を増やして２店舗目へ！":state.cumulativeProfit<=0?"宝や魔物の消費を見て、使う量を少しずつ調整しよう。":"次は違う立地や宝で、新しい経営に挑戦してみよう。";
+  const advice=!s.visitors?"次は魔物と宝をそろえ、街から道がつながる場所で営業しよう。":state.debt?"ヴィータを売って、月末の支払いを先に確かめよう。":s.injuries>2?"強い宝を置く前に、冒険者の予想Lvと守りを比べてみよう。":operated<2?"１店舗目が安定したら、工場で素材を増やして２店舗目へ！":state.cumulativeProfit<=0?"宝や魔物の消費を見て、使う量を少しずつ調整しよう。":"次は違う立地や宝で、新しい経営に挑戦してみよう。";
   return {score,rank,toS,titles,advice,breakdown};
 }
 
@@ -204,7 +204,7 @@ const HERO_SVG='<svg class="heroArt" viewBox="0 0 120 110" aria-hidden="true"><p
 let titleOpen=typeof document!=="undefined";
 // タイトルの中の画面：title（ロゴとはじめる）／ slots（セーブえらび）
 let titleView="title";
-// タイトル画面の背景：夜の山にあるダンジョン。入口が光り、冒険者が歩いて向かい、魂がのぼっていく（絵はすべてこのファイルで描いたもの）
+// タイトル画面の背景：夜の山にあるダンジョン。入口が光り、冒険者が歩いて向かい、ヴィータの光がのぼっていく（絵はすべてこのファイルで描いたもの）
 function titleSceneSVG() {
   let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
   const stars=Array.from({length:110},()=>{const x=Math.round(rnd()*1600),y=Math.round(rnd()*520),r=(rnd()*1.6+0.5).toFixed(1),d=(rnd()*4).toFixed(2);return `<circle class="tStar" cx="${x}" cy="${y}" r="${r}" style="animation-delay:-${d}s"/>`;}).join("");
@@ -254,7 +254,7 @@ function titleSceneSVG() {
   </svg>`;
 }
 const TITLE_CROWN='<svg class="logoCrown" viewBox="0 0 64 40" aria-hidden="true"><path d="M4 34 L8 10 L20 22 L32 4 L44 22 L56 10 L60 34 Z" fill="#ffd25a" stroke="#5a2a08" stroke-width="3" stroke-linejoin="round"/><circle cx="32" cy="24" r="4" fill="#c0306a"/><circle cx="16" cy="28" r="2.6" fill="#4fb0ff"/><circle cx="48" cy="28" r="2.6" fill="#4fb0ff"/></svg>';
-// タイトル画面の背景：洞くつの絵（art/bg_cave.png）に、青い魂の火がゆらゆらのぼる。絵がなければ夜の風景（titleSceneSVG）
+// タイトル画面の背景：洞くつの絵（art/bg_cave.png）に、青いヴィータの火がゆらゆらのぼる。絵がなければ夜の風景（titleSceneSVG）
 function titleBackdropHTML() {
   const wisps=Array.from({length:14},(_,i)=>`<i class="tWisp" style="left:${(i*73+17)%100}%;animation-delay:-${(i*1.37%9).toFixed(2)}s;animation-duration:${(8+i%5*1.4).toFixed(1)}s;--s:${(0.6+(i*7%5)/6).toFixed(2)}"></i>`).join("");
   return `<div class="titleBackdrop"><img class="titleBgArt" src="art/bg_cave.png" alt="" draggable="false" onerror="this.replaceWith(document.createRange().createContextualFragment(titleSceneSVG()))"><div class="titleVeil"></div><div class="titleWisps">${wisps}</div></div>`;

@@ -425,6 +425,32 @@ func _init() -> void:
 	G.state.selected = null
 	G.state.named = Core.emptyNamed()
 	game.refresh(false)
+	# 新しい会話の場面：ゾルガ（左・5つの顔）、面接の候補（ハーピー・サキュバスは左、魔女は右）、ヴィータの数字が入る会話
+	var TalkV = load("res://scripts/ui/talk_view.gd")
+	var StoryS = load("res://scripts/story/story.gd")
+	G.state.monthReport = [{"vita": 52, "vitaHurt": 40, "vitaKill": 12, "quickLeft": 3}]
+	for pick in [["rivalAppear", [1, 6]], ["rivalPass", [1, 2]], ["rankMaou", [1, 2]], ["hiring", [2, 3, 4]], ["merchant", [3, 4]], ["goal", [2]], ["sitingResult", [0]], ["review", [2]]]:
+		var tid: String = pick[0]
+		var talk: Dictionary = {}
+		for tt in StoryS.talks():
+			if tt.id == tid:
+				talk = tt
+		if tid == "rankMaou":
+			talk = {"id": "rankMaou", "scene": true}
+		var tv = TalkV.new()
+		tv.state = G.state
+		tv.scene = bool(talk.get("scene", false))
+		tv.lines = StoryS.talkLines(talk, G.state) if talk.size() else StoryS.storyLines(tid)
+		tv.chapter = StoryS.sceneTitle(tid) if tv.scene else ""
+		game.add_child(tv)
+		for ix in pick[1]:
+			tv.index = mini(int(ix), tv.lines.size() - 1)
+			tv._show()
+			tv._text.finish()
+			await shot("talk_z_%s_%d" % [tid, ix], 4)
+		tv.queue_free()
+		await process_frame
+	G.state.monthReport = []
 	# メニューの「はじめから」：たしかめの小窓を出して、はじめからにする
 	game._toggle_menu()
 	await shot("33_menu", 2)

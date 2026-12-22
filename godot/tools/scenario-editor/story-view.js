@@ -20,6 +20,11 @@ const CAST = {
   // 正体をかくした声（台本の「？？？：」）。名前の札は「？？？」で、立ち絵は出さない（その側に立っていた人も消える）。
   //   「誰だ！？」のあとで本当の名前（ミルカ：）にすると、そこで姿が現れる
   unknown: { name: "？？？", side: "right", faces: ["normal"], hidden: true },
+  // ゾルガ・サキュバス・ハーピーは顔が右向きなので左、魔女は左向きなので右に置く
+  zolga: { name: "ゾルガ", side: "left", faces: ["normal", "laugh", "angry", "surprised", "troubled"], bust: [0.5, 0.04] },
+  succubus: { name: "サキュバス", side: "left", faces: ["normal"], bust: [0.5, 0.05] },
+  harpy: { name: "ハーピー", side: "left", faces: ["normal"], bust: [0.5, 0.05] },
+  witch: { name: "魔女", side: "right", faces: ["normal"], bust: [0.45, 0.05] },
 };
 // art フォルダにある立ち絵（ここにある名前は最初に読む。ない名前は候補を順にためす）。絵を足したら、ここにも足す
 const ART_FILES = new Set([
@@ -27,6 +32,8 @@ const ART_FILES = new Set([
   "secretary_normal", "secretary_smile", "secretary_explain", "secretary_worried", "secretary_surprised", "secretary_proud",
   "soul_merchant_normal", "bank_officer_normal", "hero_captain_normal", "regular_adventurer",
   "bg_forest", "bg_cave", "bg_ruins", "bg_town", "bg_office",
+  "zolga_normal", "zolga_laugh", "zolga_angry", "zolga_surprised", "zolga_troubled",
+  "succubus_normal", "harpy_normal", "witch_normal",
   "slime_normal", "goblin_normal", "oni_normal", "shiryo_normal", "dragon_normal",
   "face_slime", "face_goblin", "face_oni", "face_shiryo", "face_dragon",
 ].map((name) => `art/${name}.png`));
@@ -68,7 +75,7 @@ function portraitHTML(who, face, klass) {
 }
 
 // 台本（story-text.js の STORY_TEXT）を読む。まちがった行は飛ばして STORY_ERRORS に残す（ゲームは止めない）
-const FACE_WORDS = { "ふつう": ["normal"], "えがお": ["happy", "smile"], "けつい": ["determined"], "おどろき": ["surprised"], "こまり": ["troubled"], "せつめい": ["explain"], "しんぱい": ["worried"], "とくい": ["proud"] };
+const FACE_WORDS = { "ふつう": ["normal"], "えがお": ["happy", "smile"], "けつい": ["determined"], "おどろき": ["surprised"], "こまり": ["troubled"], "せつめい": ["explain"], "しんぱい": ["worried"], "とくい": ["proud"], "わらい": ["laugh"], "いかり": ["angry"] };
 const STORY_ERRORS = [];
 function storyRuby(text) {
   return text.replace(/｜([^｜《》]+)《([^》]+)》/g, "<ruby>$1<rt>$2</rt></ruby>").replace(/([一-龠々〆ヵヶ]+)《([^》]+)》/g, "<ruby>$1<rt>$2</rt></ruby>");
@@ -240,10 +247,10 @@ function readyToOpen(d) { return !d.opened && typeof openChecklist === "function
 const RANK_TALKS = ["rankLord", "rankBoss", "rankGeneral", "rankHeir", "rankMaou"];
 function rankNoteLines(n) {
   const rank = CompanyCore.ranks[n], next = CompanyCore.ranks[n + 1];
-  if (!next) return [{ text: `来た冒険者${state.stats.visitors}人のうち、${state.stats.escaped}人が生きて帰り、${state.stats.souls}人の魂があなたの力になった。` }, { text: `魔力${state.lord.power}・配下${CompanyCore.followers(state)}。経営はこのまま続けられます。` }];
+  if (!next) return [{ text: `来た冒険者${state.stats.visitors}人のうち、${state.stats.escaped}人が生きて帰り、${state.stats.souls}人が倒れて、ヴィータがあなたの力になった。` }, { text: `魔力${state.lord.power}・配下${CompanyCore.followers(state)}。経営はこのまま続けられます。` }];
   return [{ text: `称号「${rank.name}」になった。${rank.bonus}。` }, { text: `つぎの称号「${next.name}」：魔力${next.power}・配下${next.followers}（いま 魔力${state.lord.power}・配下${CompanyCore.followers(state)}）` }];
 }
-// 売っていない魂の数と、いつものねだんでのねうち（簿記の会話の条件）
+// 売っていないヴィータの数と、いつものねだんでのねうち（簿記の会話の条件）
 function soulStockCount(s) { return s.soulLots.reduce((n, l) => n + l.count, 0); }
 function soulStockValue(s) { return s.soulLots.reduce((n, l) => n + CompanyCore.soulType(l.id).base * l.count, 0); }
 // ミルカの月のひとこと：その月にあったことから1行（台本の memo* の場面）。月末の結果のいちばん上に出す
@@ -278,7 +285,7 @@ const TALKS = [
   { id: "firstGuests", scene: true, when: (s) => s.turn > 1 && s.dungeons.some((d) => d.opened && d.last.visitors > 0), get lines() { return storyLines("firstGuests"); } },
   // 第1話のすぐあと：洞くつが暗くて人間がこわがっている。ミルカがロウソクをくれて「たいまつ」が使えるようになる（全画面）
   { id: "candle", scene: true, unlock: "light", when: (s) => s.talksSeen.includes("firstGuests"), get lines() { return storyLines("candle"); } },
-  // 明かりのあと、はじめて魂を手に入れた月末に、両替商があらわれる（全画面・月末の結果の上に出す）。見たら両替所とレートのグラフが使える
+  // 明かりのあと、はじめてヴィータが集まった月末に、両替商があらわれる（全画面・月末の結果の上に出す）。見たら両替所とねだんのグラフが使える
   { id: "merchant", scene: true, settlement: true, when: (s) => s.talksSeen.includes("candle") && s.soulLots.some((lot) => lot.count > 0), after: (s) => { if (s.settlement) { s.marketOpen = true; s.reportOpen = false; } }, get lines() { return storyLines("merchant"); } },
   // 討伐隊がせめてきたとき
   { id: "raid", when: (s) => s.dungeons.some((d) => d.last.raidLoss > 0), get lines() { return storyLines("raid"); } },

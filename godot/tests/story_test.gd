@@ -70,10 +70,20 @@ func _init() -> void:
 		tv.font_size = 25 if full else 19
 		var lines: Array = Story.storyLines(pair[0])
 		for i in lines.size():
-			tv.text = str(lines[i].text)
+			# ｛店｝などは、いちばん長くなりそうな値を入れてはかる
+			tv.text = Story.fillTokens(str(lines[i].text), {"ヴィータ": "12345", "ダメージ": "12345", "上乗せ": "12345", "すぐ帰った": "999", "在庫": "123456", "店": "ヴェルのダンジョン10", "★": "4.5", "町": "アルトリアの港（魔法の町）", "客": "いろいろな職業の冒険者"})
 			if tv.line_count() > 3:
 				long.append("%s の %d 行目（%d行）" % [pair[0], i + 1, tv.line_count()])
 	tv.free()
 	check("せりふが会話の枠に3行までで おさまる", long.is_empty(), str(long))
+	# ｛名前｝は、すべて数字や名前にかわる（知らない名前を書いていない）
+	var left_tok: Array = []
+	var vals := Story.talkValues({"monthReport": [{"vita": 40, "vitaHurt": 30, "vitaKill": 10, "quickLeft": 2}], "vita": 40, "dungeons": []})
+	for pair in scenes:
+		for l in Story.storyLines(pair[0]):
+			if Story.fillTokens(str(l.text), vals).contains("｛"):
+				left_tok.append(pair[0])
+	check("台本の｛名前｝がすべて入れかわる", left_tok.is_empty(), str(left_tok))
+	check("今月のヴィータの数字が入る", Story.fillTokens("｛ヴィータ｝・｛ダメージ｝・｛上乗せ｝", vals) == "40・30・10")
 	print("台本のたしかめ：%d 通った、%d だめ（場面 %d・ゲームが使う場面 %d）" % [ok, bad, Story.STORY.size(), used.size()])
 	quit(1 if bad > 0 else 0)

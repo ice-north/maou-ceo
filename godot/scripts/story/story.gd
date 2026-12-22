@@ -23,9 +23,14 @@ const CAST := {
 	"hero_captain": {"name": "討伐隊長", "side": "right", "faces": ["normal"], "bust": [0.43, 0.06]},
 	"regular_adventurer": {"name": "常連の冒険者", "side": "right", "faces": ["normal"], "bust": [0.45, 0.06]},
 	"unknown": {"name": "？？？", "side": "right", "faces": ["normal"], "hidden": true},
+	# ゾルガ・サキュバス・ハーピーは顔が右向きなので左、魔女は左向きなので右に置く
+	"zolga": {"name": "ゾルガ", "side": "left", "faces": ["normal", "laugh", "angry", "surprised", "troubled"], "bust": [0.5, 0.04]},
+	"succubus": {"name": "サキュバス", "side": "left", "faces": ["normal"], "bust": [0.5, 0.05]},
+	"harpy": {"name": "ハーピー", "side": "left", "faces": ["normal"], "bust": [0.5, 0.05]},
+	"witch": {"name": "魔女", "side": "right", "faces": ["normal"], "bust": [0.45, 0.05]},
 }
 const BACKGROUNDS := {"森": "forest", "洞くつ": "cave", "廃墟": "ruins", "街": "town", "事務所": "office", "夜": ""}
-const FACE_WORDS := {"ふつう": ["normal"], "えがお": ["happy", "smile"], "けつい": ["determined"], "おどろき": ["surprised"], "こまり": ["troubled"], "せつめい": ["explain"], "しんぱい": ["worried"], "とくい": ["proud"]}
+const FACE_WORDS := {"ふつう": ["normal"], "えがお": ["happy", "smile"], "けつい": ["determined"], "おどろき": ["surprised"], "こまり": ["troubled"], "せつめい": ["explain"], "しんぱい": ["worried"], "とくい": ["proud"], "わらい": ["laugh"], "いかり": ["angry"]}
 const RANK_TALKS := ["rankLord", "rankBoss", "rankGeneral", "rankHeir", "rankMaou"]
 
 static var STORY := {}
@@ -291,9 +296,16 @@ static func talks() -> Array:
 	out.append(_t("built", func(s): return s.dungeons.size() > 0))
 	out.append(_t("rooms", func(s): return s.dungeons.any(func(d): return Core.roomStats(d).ok)))
 	out.append(_t("open", func(s): return s.dungeons.any(func(d): return readyToOpen(d))))
+	# 序盤の案内（1場面で1つだけ教え、そのあと1回操作する。場面どうしが続かないよう、月をずらす）
+	out.append(_t("goal", func(s): return seen.call(s, "open") and opened.call(s) and s.turn <= 3))
 	out.append(_t("firstGuests", func(s): return s.turn > 1 and s.dungeons.any(func(d): return d.opened and Core.or0(d.last.get("visitors")) > 0), {"scene": true}))
 	out.append(_t("candle", func(s): return seen.call(s, "firstGuests"), {"scene": true, "unlock": "light"}))
 	out.append(_t("merchant", func(s): return seen.call(s, "candle") and monthVita(s).total > 0, {"scene": true, "settlement": true}))
+	out.append(_t("sitingResult", func(s): return seen.call(s, "candle") and s.turn >= 3 and opened.call(s)))
+	out.append(_t("review", func(s): return seen.call(s, "sitingResult") and s.turn >= 4 and s.dungeons.any(func(d): return d.opened and d.get("scores", []).size() > 0)))
+	out.append(_t("improve", func(s): return seen.call(s, "review") and s.turn >= 5 and opened.call(s)))
+	out.append(_t("hiring", func(s): return seen.call(s, "improve") and s.turn >= 6 and s.people.size() <= 2, {"scene": true}))
+	out.append(_t("secondStore", func(s): return seen.call(s, "sitingResult") and ((seen.call(s, "hiring") and s.turn >= 7) or s.dungeons.size() >= 2)))
 	out.append(_t("raid", func(s): return s.dungeons.any(func(d): return Core.or0(d.last.get("raidLoss")) > 0)))
 	out.append(_t("bank", func(s): return s.debt > 0))
 	out.append(_t("books", func(s): return s.books.reports.size() > 0))

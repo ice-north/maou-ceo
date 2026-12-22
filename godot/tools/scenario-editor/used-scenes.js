@@ -3,6 +3,12 @@
 // story.gd に会話を足したら、ここにも足す（tests/story_test.gd が同じかを確かめる）。
 const ED_USED_IDS = [
   "prologue",
+  "goal",
+  "sitingResult",
+  "review",
+  "improve",
+  "hiring",
+  "secondStore",
   "sns",
   "copycat",
   "frontier",
