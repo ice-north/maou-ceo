@@ -1399,7 +1399,7 @@ static func mood(counts: Dictionary) -> Dictionary:
 	var label := "ちょうどいい" if score >= 70 else "まあまあ" if score >= 45 else "こわすぎる" if cause == "defeated" else "ストレスが多い" if cause == "stressed" else "ものたりない"
 	return {"score": int(score), "label": label, "cause": cause if loss[cause] > 0 else null}
 
-# ===== 巡回観察・ためしに営業の下ごしらえ（JS の sample・flow・issues・validWalk） =====
+# ===== 巡回観察・シミュレーションの下ごしらえ（JS の sample・flow・issues・validWalk） =====
 const EVENTS := ["enter", "walk", "sticky", "plaza", "scared", "song", "mirage", "spot:mirage", "warp", "chain:stagger", "chain:relax", "chain:spoils", "chain:relief", "mood:room", "mood:dark", "mood:long", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot:pit", "spot:trap", "spot:mimic", "win:guard", "fall:guard", "win:surprise", "fall:surprise", "call", "hunt", "hide", "chase", "fall:pit", "win:lair", "win:boss", "win:ambush", "win:mimic", "fall:lair", "fall:boss", "fall:ambush", "fall:mimic", "fall:trap", "trap", "empty", "deadEnd", "dark", "pray", "pick"]
 static var _loot_re: RegEx
 static func valid_event(e) -> bool:
@@ -1566,7 +1566,22 @@ static func _bfs_avoid(rooms: Array, start: int, zone: Dictionary) -> PackedInt3
 				q.append(m)
 	return dist
 
-# ためしに営業したあとの「見つかった課題」
+# ボスの部屋（ボスととなりのマス）を通らないと行けない宝箱のマス
+static func guardedChests(rooms: Array) -> Array:
+	var start := rooms.find("entrance")
+	var boss_c := rooms.find("boss")
+	if start < 0 or boss_c < 0:
+		return []
+	var zone := {boss_c: true}
+	for i in [boss_c - 1, boss_c + 1, boss_c - W, boss_c + W]:
+		if i >= 0 and i < CELLS and abs(i % W - boss_c % W) <= 1:
+			zone[i] = true
+	zone.erase(start)
+	var dist := _bfs_near(rooms, start, -1)
+	var around := _bfs_avoid(rooms, start, zone)
+	return range(CELLS).filter(func(i): return rooms[i] == "treasure" and dist[i] > 0 and around[i] < 0)
+
+# 歩いた結果から「気づいた所・課題」を出す
 static func issues(result: Dictionary, rooms: Array, max_n := 4) -> Array:
 	var list: Array = result.adventurers
 	var n := list.size()
@@ -1621,18 +1636,10 @@ static func issues(result: Dictionary, rooms: Array, max_n := 4) -> Array:
 					far = b
 			found.append({"kind": "unseen", "cell": far, "count": unseen.size(), "by": {}})
 		# だれも開けに来なかった宝箱（ボスの部屋の中や向こうは「ボスが守る宝箱」）
-		var boss_c := rooms.find("boss")
-		var zone := {}
-		if boss_c >= 0:
-			zone[boss_c] = true
-			for i in [boss_c - 1, boss_c + 1, boss_c - W, boss_c + W]:
-				if i >= 0 and i < CELLS and abs(i % W - boss_c % W) <= 1:
-					zone[i] = true
-		zone.erase(start)
-		var around := _bfs_avoid(rooms, start, zone)
+		var guarded := guardedChests(rooms)
 		for i in CELLS:
 			if rooms[i] == "treasure" and dist[i] > 0 and not passed[i]:
-				found.append({"kind": "guarded" if around[i] < 0 else "lonelyChest", "cell": i, "count": n, "by": {}})
+				found.append({"kind": "guarded" if guarded.has(i) else "lonelyChest", "cell": i, "count": n, "by": {}})
 	var weight := {"bossDown": 6, "guarded": 5, "lonelyChest": 1.5, "defeated": 1.3, "stressed": 1.3, "bored": 1, "deadEnd": 0.7, "trap": 0.5, "unseen": 0.15}
 	var idx: Array = range(found.size())
 	idx.sort_custom(func(a, b):

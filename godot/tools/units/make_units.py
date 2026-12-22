@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""冒険者5人と魔物9種の、動くドット絵のシートを作る（art/sheet_<id>.png）。
+"""冒険者5人・村人の男女・魔物9種の、動くドット絵のシートを作る（art/sheet_<id>.png）。
 
 1コマ64×64、横7コマ＝歩く4・攻撃2（ふりかぶる・うつ）・いたい1、縦3段＝下（正面）・上（うしろ）・右。左は右の反転。
 丸・手足・板に光（左上）を当て、色を5段にわけてドット絵にする。乱数は使わないので、何度作っても同じ絵になる。
@@ -551,7 +551,55 @@ def sk_weapon(c):
     cv.blob("#7a4a28", *ray(c, 3), 2.6, 2.6)
 
 
+# --- 村人（中を作る画面のシミュレーションで歩く、ふつうの人）：武器は持たない。男は短い茶色の髪とチョッキ、女はおだんごの髪とエプロン
+def vm_hat(c):
+    cv, hx, hy = c["cv"], c["hx"], c["hy"]
+    hair = "#7a4c2c"
+    if c["d"] == "up":
+        cv.blob(hair, hx, hy - 2, 12.6, 11.4)
+    elif c["side"]:
+        cv.blob(hair, hx - 5, hy - 1, 7.6, 9, clip=lambda x, y: x < hx - 1)
+        cv.blob(hair, hx, hy - 7, 12.2, 6.6)
+    else:
+        cv.blob(hair, hx - 10.6, hy - 1, 2.6, 5); cv.blob(hair, hx + 10.6, hy - 1, 2.6, 5)
+        cv.blob(hair, hx, hy - 8, 12.2, 6.2)
+        cv.poly(hair, [(hx - 10, hy - 6), (hx + 10, hy - 6), (hx + 7, hy - 1), (hx + 2, hy - 3.5), (hx - 4, hy - 1.5)], line=False)
+
+
+def vm_torso(c):
+    cv, cx, by = c["cv"], c["cx"], c["by"]
+    if c["d"] == "down":
+        cv.poly("#f0e6cc", [(cx - 2.6, 36 + by), (cx + 2.6, 36 + by), (cx + 1.8, 47 + by), (cx - 1.8, 47 + by)], line=False)
+    cv.poly("#6a4020", [(cx - 9, 47 + by), (cx + 9, 47 + by), (cx + 9, 49.4 + by), (cx - 9, 49.4 + by)])
+
+
+def vf_hat(c):
+    cv, hx, hy = c["cv"], c["hx"], c["hy"]
+    hair = "#c8783c"
+    cv.blob(hair, hx - (6 if c["side"] else 0), hy - 14.5, 5.2, 4.8)
+    if c["d"] == "up":
+        cv.blob(hair, hx, hy - 1, 12.8, 12)
+        cv.limb("#e8607c", hx - 4, hy - 11.5, hx + 4, hy - 11.5, 1.5)
+    elif c["side"]:
+        cv.blob(hair, hx - 5, hy + 1, 7.8, 10.5, clip=lambda x, y: x < hx - 1)
+        cv.blob(hair, hx, hy - 7, 12.2, 6.4)
+    else:
+        cv.blob(hair, hx - 10.8, hy + 2, 2.9, 7.6); cv.blob(hair, hx + 10.8, hy + 2, 2.9, 7.6)
+        cv.blob(hair, hx, hy - 8, 12.2, 6)
+        cv.poly(hair, [(hx - 10, hy - 6), (hx + 10, hy - 6), (hx + 8, hy - 1), (hx, hy - 5), (hx - 8, hy - 1)], line=False)
+
+
+def vf_torso(c):
+    cv, cx, by = c["cv"], c["cx"], c["by"]
+    if c["d"] != "up":
+        x = cx + (3 if c["side"] else 0)
+        cv.poly("#f4eee0", [(x - 4, 42 + by), (x + 4, 42 + by), (x + 5.6, 55 + by), (x - 5.6, 55 + by)])
+    cv.limb("#f4eee0", cx - 8, 43 + by, cx + 8, 43 + by, 1.2)
+
+
 HUMANS = {
+    "villager_m": dict(tunic="#5c9450", sleeve="#f0e6cc", legs="#7a6248", boots="#5a3820", hat=vm_hat, torso=vm_torso),
+    "villager_f": dict(tunic="#d8688c", sleeve="#f4dccc", legs="#c8a890", boots="#8a4a34", hat=vf_hat, torso=vf_torso, hem=57, flare=2.4),
     "adv_explorer": dict(tunic="#38a0a8", sleeve="#f0e6cc", legs="#a88a58", boots="#5a3820", hat=ex_hat, back=ex_back, torso=ex_torso, weapon=ex_weapon),
     "adv_warrior": dict(tunic="#c83c3c", sleeve="#c83c3c", legs="#5c4a44", boots="#8c96ac", glove="#aab4c8", hat=wa_hat, torso=wa_torso, weapon=wa_weapon, offhand=wa_shield, w=9.6),
     "adv_mage": dict(tunic="#6a44b8", sleeve="#6a44b8", legs="#3c2470", boots="#2e1c50", hat=ma_hat, torso=ma_torso, weapon=ma_weapon, hem=57.5, flare=2.6),

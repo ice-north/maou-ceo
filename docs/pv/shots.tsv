@@ -1,5 +1,5 @@
 # PV（宣伝の動画）の表。godot/tools/pv.sh が上から順に流す。
-# 段階9.2：黒い画面に白文字「冒険は、作られている。」から入り、設営→ためしに営業→斜め→公開→月末報告→最後にタイトル。
+# 段階9.2：黒い画面に白文字「冒険は、作られている。」から入り、設営→シミュレーション→公開→月末報告→斜めの巡回→最後にタイトル。
 ファイル名	操作	待つコマ	切り抜き	倍率
 	clip:01_opening card:冒険は、作られている。 sec:3.8 clip_end card_off	1		
 	title_leave sec:2.5 newgame:20261218 wait:4	1		
@@ -8,8 +8,10 @@
 	rooms wait:10	1		
 	clip:02_build_inside cam:225,170,800,450 caption:方眼紙に通路と宝と魔物を置く sample:loop stock sec:3.5 caption: sec:0.3 clip_end	1		
 	clip:03_trial cam:225,170,800,450 caption:冒険者は客、ダンジョンは店。 trial sec:6.5 caption:宝を見て奥へ進む sec:4.5 caption: sec:0.3 clip_end	1		
-	clip:04_iso cam:225,170,800,450 pan:40,40,1200,675:0.8 sec:0.8 iso caption:ただし、本気で仕留めにいく。 sec:4.5 caption:帰りにピンチ、落とし物を落として逃げる sec:4.5 caption: sec:0.3 clip_end iso_close	1		
 	trial_stop	4		
 	cam: close select talks talks open_shop talks	8		
 	clip:05_month caption:口コミ★と、魂と、現金が返る。 sec:1.2 month cam:60,20,760,428 sec:4.5 caption:ミルカの次の一手で、次の月へ sec:3.5 caption: sec:0.3 clip_end cam:	1		
+	cam: settle talks refill event_pick talks patrol wait:10 patrol_mode patrol_time:6 wait:6	1		
+	clip:04_iso cam:225,170,800,450 pan:40,40,1200,675:0.8 sec:0.8 caption:ただし、本気で仕留めにいく。 sec:4.5 caption:帰りにピンチ、落とし物を落として逃げる sec:4.5 caption: sec:0.3 clip_end	1		
+	cam: close	4		
 	clip:06_title card:魔王CEOの／ダンジョンカンパニー sec:3.5 clip_end	1		

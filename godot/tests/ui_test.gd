@@ -428,18 +428,29 @@ func _init() -> void:
 	check(ed.tab == "いごこち" or not Core.partUnlocked(G.state, "bench"), "パーツを持つと、そのタブが開く")
 	G.state.unlocks = keep_all
 	ed._pick("path")
-	# ためしに営業のあいだは「斜めで見る」が出て、押すと斜めの巡回の画面で同じ人たちを見られる。とじると課題が出る
-	check(not ed.iso_btn.visible, "ためす前は「斜めで見る」は出ない")
-	ed._trial()  # この店はまだ魔物がいないのでボタンは押せないが、ためしの流れは同じ
+	# シミュレーション：魔物なしで、半透明の一般人の動きを見る。ボスのいない掘りかけの形でも見られる
+	var full: Array = d.rooms.duplicate()
+	d.rooms = d.rooms.map(func(v): return "path" if v == "boss" else v)
+	ed._refresh()
+	check(not Core.roomStats(d).ok and not ed.trial_btn.disabled, "掘りかけでも、シミュレーションのボタンが押せる")
+	ed.trial_btn.pressed.emit()
 	await process_frame
-	check(ed.iso_btn.visible and ed.grid.trial_time >= 0, "ためしに営業のあいだは「斜めで見る」が出る")
-	ed.iso_btn.pressed.emit()
+	check(ed.grid.trial_time >= 0 and ed.trial_btn.text == "おわる" and ed.undo_btn.disabled, "シミュレーションが始まる")
+	ed.trial_btn.pressed.emit()
 	await process_frame
-	check(ed.iso_view != null and ed.iso_view.mode == "iso" and ed.grid.trial_time < 0, "「斜めで見る」を押すと、斜めの画面で見られる")
-	find_button(ed.iso_view, "とじる").pressed.emit()
+	check(ed.grid.trial_time < 0 and ed.tried, "「おわる」で終わる")
+	d.rooms = full
+	ed._refresh()
+	ed.trial_btn.pressed.emit()
 	await process_frame
-	check(ed.iso_view == null and ed.tried and not ed.iso_btn.visible and ed.undo_btn.visible, "斜めの画面をとじると、ためしに営業の結果が出る")
-	check(not ed.moods.is_empty() and ed.info.text.contains("冒険者の気持ち"), "ためしに営業のあと、冒険者の気持ちの人数が出る")
+	var tp: Dictionary = ed.grid.trial_plan
+	check(tp.adventurers.size() == ed.TRIAL_WALKERS and tp.monsters.is_empty() and tp.boss == null, "10人が歩き、魔物もボスも出ない")
+	for id in ed.grid.VILLAGERS:
+		check(ed.grid.PS.texture(id, "down", 0) != null, "村人の絵がある：" + id)
+	ed.trial_btn.pressed.emit()
+	await process_frame
+	check(not ed.moods.is_empty() and ed.info.text.contains("歩いた人の気持ち") and ed.info.text.contains("気づいた所"), "シミュレーションのあと、気づいた所と、歩いた人の気持ちが出る")
+	check(ed.trial_btn.text == "もう一度シミュレーション" and not ed.trial_btn.disabled, "もう一度見られる")
 	ed.closed.emit()
 	await process_frame
 

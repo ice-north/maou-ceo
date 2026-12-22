@@ -1219,6 +1219,29 @@ static func foeInput(p: Dictionary) -> Dictionary:
 		out[k] = float(foe[k]) * float(p.effects.power) / maxf(0.001, p.monster)
 	return out
 
+# 中を作る画面の「シミュレーション」（ユーザー指示 2026-12-22：魔物なしで、半透明の一般人の動きを見るだけ）。
+# 魔物・ボス・ワナ・落とし穴のマスは ただの床、宝箱には銀貨が入っているものとして、ふつうの人 n 人を歩かせる。だれも倒れない。
+# 道がボスまでつながっていなくても、入口から1マスでも掘ってあれば歩ける。round を変えると、ちがう人が来る。状態は変えない
+const GHOST_EMPTY := ["lair", "guard", "boss", "trap", "pit", "converter"]
+
+static func canGhostWalk(d: Dictionary) -> bool:
+	return Core.roomStats(d).cells > 1
+
+static func ghostWalk(d: Dictionary, n: int, round := 0) -> Dictionary:
+	var bare: Dictionary = d.duplicate()
+	bare.rooms = Core.roomsOf(d).map(func(v): return "path" if GHOST_EMPTY.has(v) else v)
+	var area := Core.roomArea(bare)
+	var chest := {"coins": n * maxi(1, bare.rooms.count("treasure"))}
+	return Sim.run({"rooms": bare.rooms, "cols": area.cols, "rows": area.rows, "comfort": Core.roomComfort(bare), "visitors": n, "level": adventurerLevel(d), "monsterPower": 0, "bossPower": 0,
+		"chest": chest, "items": Core.chestItemsFor(chest), "toolLv": Core.toolLevels(state), "seed": "ghost|%s|%s|%d" % [d.id, js_str(state.turn), round], "dark": Core.darkDungeon(state, d), "mix": Core.monthTheme(state).get("mix"), "job": "normal"})
+
+# シミュレーションで気づいた所：動線のことだけ（つかれて帰った・行き止まり・だれも来ない所と宝箱）と、ボスに勝たないと取れない宝箱
+static func ghostIssues(sim: Dictionary, d: Dictionary) -> Array:
+	var rooms := Core.roomsOf(d)
+	var out: Array = Sim.guardedChests(rooms).map(func(c): return {"kind": "guarded", "cell": c, "count": 0, "visitors": sim.visitors, "by": null})
+	out += Sim.issues(sim, rooms, 99).filter(func(it): return it.kind in ["stressed", "deadEnd", "unseen", "lonelyChest"])
+	return out.slice(0, 4)
+
 const FORECAST_VISITORS := 40
 # 予想は重い（冒険者を何十人も歩かせる）ので、同じ状態なら前の答えを使う。
 # かぎは 状態ぜんぶ・その店・テスターの差しかえ の hash（どれかが少しでも変われば計算しなおす）。答えは写しをわたす
@@ -1313,7 +1336,7 @@ static func nextMove(d: Dictionary) -> Dictionary:
 	var tips: Array = r.tips.filter(func(t): return not Core.roomParts.keys().any(func(id): return not Core.partUnlocked(state, id) and String(t).contains(Core.roomParts[id].name)))
 	if gap != null and float(gap.max) - float(gap.points) >= 5 and tips.size():
 		return {"title": String(tips[0]), "why": "「%s」の点が いちばん のびしろがあります（%s/%s）。" % [gap.label, js_str(gap.points), js_str(gap.max)], "part": ""}
-	return {"title": "いい形です！ ためしに営業して、人の流れを見よう", "why": "大きな直しは要りません。", "part": ""}
+	return {"title": "いい形です！ シミュレーションで、人の流れを見よう", "why": "大きな直しは要りません。", "part": ""}
 
 static func recordExperience(d: Dictionary, report: Dictionary) -> void:
 	var stats: Dictionary = state.stats

@@ -16,7 +16,7 @@ const GOOD := Color("#7fd38a")
 const BAD := Color("#ef7a6a")
 const OUT_COLORS := {"satisfied": Color("#6fc27a"), "pinch": Color("#e0b040"), "stressed": Color("#d07040"), "bored": Color("#8a86a8"), "defeated": Color("#c8463c")}
 
-# 中のパーツ・冒険者の絵と、できごとの吹き出し（中を作る・ためしに営業・巡回観察で同じものを使う）
+# 中のパーツ・冒険者の絵と、できごとの吹き出し（中を作る・シミュレーション・巡回観察で同じものを使う）
 const PART_ART := {"entrance": "room_entrance", "treasure": "room_chest", "boss": "room_boss", "lair": "room_lair", "torch": "room_torch", "guard": "room_guard", "trap": "room_trap", "spring": "room_spring",
 	"bench": "room_bench", "decor": "room_decor", "sign": "room_sign", "pit": "room_pit", "secret": "room_secret", "key": "room_key", "door": "room_door", "tunnel": "room_tunnel", "stairs": "room_stairs", "converter": "room_converter", "paidspring": "room_paidspring", "photo": "room_photo",
 	"sticky": "room_sticky", "plaza": "room_plaza", "wind_r": "room_wind_r", "wind_l": "room_wind_l", "wind_u": "room_wind_u", "wind_d": "room_wind_d", "stage": "room_stage", "mirage": "room_mirage", "warp": "room_warp"}

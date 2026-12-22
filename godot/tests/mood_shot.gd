@@ -129,10 +129,11 @@ func _go() -> void:
 	if OS.get_cmdline_user_args().has("plan"):  # 図面だけ
 		quit()
 		return
+	ed._refresh()
 	ed._trial()
 	var plan: Dictionary = ed.grid.trial_plan
 	if plan.is_empty():
-		print("だめ：ためしに営業が始まらない")
+		print("だめ：シミュレーションが始まらない")
 		quit(1)
 		return
 	print("moods ", ed.moods, " duration ", plan.duration)
@@ -153,18 +154,8 @@ func _go() -> void:
 	for id in times:
 		ed.grid.trial_time = times[id]
 		await shot("m_%s" % id)
-	ed._open_iso()
-	var v = ed.iso_view
-	v.set_process(false)
-	for m in ["iso", "top"]:
-		v.mode = m
-		v._fit() if v.has_method("_fit") else null
-		for id in ["many", "treasure", "dark"]:
-			if times.has(id):
-				v.time = times[id]
-				v.board.queue_redraw()
-				await shot("m_%s_%s" % [m, id])
-	v.closed.emit()
+	ed.grid.trial_paused = false
+	ed.grid.stop_trial(true)
 	ed.info.scroll_to_line(0)
 	await shot("m_result")
 	quit()

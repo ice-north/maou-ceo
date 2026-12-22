@@ -14,8 +14,9 @@ rooms_dig.png	dig:3	2	266,280,280,120	2
 rooms_simple.png	sample:simple	8		1
 trial.png	trial	60	260,40,660,680	1
 	trial_stop	4		
-	rec:trial.gif:266,250,640,190:0.9 sec:0.5 press:ためしに営業 trial sec:8 rec_stop	2		
-issues.png	trial_stop issue:0	8		1
+	rec:trial.gif:266,250,640,190:0.9 sec:0.5 press:シミュレーション trial sec:8 rec_stop	2		
+issues.png	trial_stop deadend trial wait:4 trial_stop issue:0	8		1
+	undo	4		
 flow.png	lens:flow	8	260,40,660,680	1
 comfort.png	lens:flow lens:comfort	8	260,40,660,680	1
 detail.png	lens:comfort close select talks talks	8		1

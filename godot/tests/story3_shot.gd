@@ -101,11 +101,6 @@ func _go() -> void:
 	ed._trial()
 	for i in 6:
 		await shot("e_trial%d" % i, 70)
-	ed._open_iso()
-	for i in 3:
-		await shot("e_iso%d" % i, 80)
-	if ed.iso_view != null:
-		ed.iso_view.closed.emit()
 	ed.closed.emit()
 	# 月末のひとこと（ボスが育って、月給が上がる月）
 	s.lord.power = 5000

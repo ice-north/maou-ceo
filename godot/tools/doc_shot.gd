@@ -158,22 +158,24 @@ func run_token(tok: String) -> void:
 				ed._paint(9 * Core.GRID_W + x, false)
 				await frames(2)
 			ed._stroke_end()
+		"deadend":  # 入口の先から下へ、行き止まりの細い道を4マス掘る（気づいた所の札を見せるため）
+			var ed2 = game().overlay
+			ed2._pick("path")
+			ed2._stroke_start()
+			for y in range(10, 14):
+				ed2._paint(y * Core.GRID_W + 2, false)
+			ed2._stroke_end()
 		"undo":
 			game().overlay._undo()
 		"sample":  # おてほん（simple・bypass）
 			game().overlay._command(arg)
-		"trial":  # ためしに営業（もう一度で止める）
+		"trial":  # シミュレーション
 			game().overlay._trial()
-		"trial_stop":  # ためしに営業を終わらせて、課題の札を出す
+		"trial_stop":  # シミュレーションを終わらせて、気づいた所の札を出す
 			game().overlay.grid.stop_trial(true)
 		"issue":  # 右の課題の札を押す
 			if game().overlay.issues.size() > int(arg):
 				game().overlay._issue_clicked(int(arg))
-		"iso":  # ためしに営業を斜めで見る
-			game().overlay._open_iso()
-		"iso_close":
-			if game().overlay.iso_view != null:
-				game().overlay.iso_view.closed.emit()
 		"lens":  # 色分け（comfort・flow）
 			game().overlay._toggle_lens(arg)
 		"close":  # 中を作る・巡回観察をとじる

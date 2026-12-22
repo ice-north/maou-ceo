@@ -2,7 +2,7 @@ extends SceneTree
 # 冒険者のシミュレーションのたしかめ：
 #   ・ボスの横をすり抜けて、ボスのうしろの宝箱だけ取って帰れない（ボスに勝った人のあとは取れる）
 #   ・ボスの手前の宝箱はふつうに取れる
-#   ・ボスのうしろの宝箱は、ためしに営業の課題「ボスが守っている宝箱」になる
+#   ・ボスのうしろの宝箱は、シミュレーションの課題「ボスが守っている宝箱」になる
 #   ・階段は1つだけで、いまは床と同じに歩ける
 #   ・ネームド冒険者：倒すとヴィータ・口コミが落ちてもう来ない、満足させると宣伝・なかよし度が上がる
 #   ・はやり（兆し→噂→ブーム→終わり）：種と月で決まり、ねだんと来る人の倍率に上限・下限がある
@@ -105,6 +105,7 @@ func _init() -> void:
 	dull_checks()
 	vita_checks()
 	path_checks()
+	ghost_checks()
 	print("シミュレーションのたしかめ：%d 通った、%d だめ" % [ok, bad])
 	quit(1 if bad > 0 else 0)
 
@@ -1176,3 +1177,27 @@ func path_checks() -> void:
 			kinds.append(String(path).capitalize())
 		for k in kinds:
 			check(Story.STORY.has("voice" + String(who).capitalize() + k), "ひとことの台本がある：%s %s" % [who, k])
+
+# シミュレーション（魔物なしで一般人の動きを見る）：だれも倒れず、状態を変えず、掘りかけでも歩ける
+func ghost_checks() -> void:
+	var keep: Dictionary = G.state
+	G.state = G.initialState(12345)
+	var city: Dictionary = G.state.map.cities[0]
+	var d := layout(2, true)
+	d.merge({"id": "ghost", "x": city.x + 40, "y": city.y, "operatingMonths": 0, "opened": false, "rating": 3.0, "chest": {}, "garrison": {}})
+	d.rooms[d.rooms.find("path")] = "trap"
+	d.rooms[d.rooms.find("path")] = "lair"
+	var before := [G.state.hash(), d.hash()]
+	var r := G.ghostWalk(d, 10)
+	check([G.state.hash(), d.hash()] == before, "シミュレーションは状態を変えない")
+	check(r.visitors == 10 and int(r.counts.defeated) == 0 and int(r.counts.pinch) == 0 and int(r.wins) == 0, "だれも倒れず、戦わない（%s）" % str(r.counts))
+	check(r.adventurers.all(func(a): return a.job == "normal" and a.steps.size() > 5), "みんな ふつうの人で、中を歩く")
+	check(str(G.ghostWalk(d, 10).adventurers) == str(r.adventurers) and str(G.ghostWalk(d, 10, 1).adventurers) != str(r.adventurers), "同じ回は同じ動き、次の回は ちがう人が来る")
+	check(G.ghostIssues(r, d).any(func(it): return it.kind == "guarded" and it.cell == d.rooms.find("treasure")), "ボスに勝たないと取れない宝箱を教える")
+	d.rooms[d.rooms.find("boss")] = ""
+	check(not Core.roomStats(d).ok and G.canGhostWalk(d) and G.ghostWalk(d, 10).adventurers.size() == 10, "ボスのいない掘りかけの形でも歩ける")
+	for i in d.rooms.size():
+		if d.rooms[i] != "entrance":
+			d.rooms[i] = ""
+	check(not G.canGhostWalk(d), "入口だけでは歩けない")
+	G.state = keep

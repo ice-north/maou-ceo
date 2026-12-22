@@ -1,6 +1,6 @@
 extends Control
 # 中を作る画面（rooms-view.js の書き写し）。本物のダンジョンの方眼紙を Core.placeRoom で書きかえる。
-# 左にパーツ、まん中に方眼紙、右に予想（40人）と「ためしに営業」。ひと操作ごとに前の形を覚え、「元にもどす」で素材も返す。
+# 左にパーツ、まん中に方眼紙、右に予想（40人）と「シミュレーション」。ひと操作ごとに前の形を覚え、「元にもどす」で素材も返す。
 
 signal closed
 signal changed
@@ -11,9 +11,9 @@ const Core = preload("res://scripts/core/company_core.gd")
 const Sim = preload("res://scripts/dungeon_sim.gd")
 const GridView = preload("res://scripts/grid_view.gd")
 const PatrolCore = preload("res://scripts/patrol_core.gd")
-const PatrolView = preload("res://scripts/ui/patrol_view.gd")
 
 const TRIAL_WALKERS := 10
+const TRIAL_NAME := "シミュレーション（%d人）" % TRIAL_WALKERS
 const TOOL_GROUPS := [["掘る", ["path", "entrance", ""]], ["置く", ["treasure", "boss", "torch", "stairs"]], ["魔物", ["lair", "guard", "tunnel", "converter"]],
 	["いごこち", ["spring", "bench", "decor", "sign", "paidspring", "photo"]], ["しかけ", ["trap", "pit", "secret", "key", "door"]],
 	["社員の技", ["sticky", "plaza", "wind_r", "stage", "mirage", "warp"]]]
@@ -36,10 +36,8 @@ var hint: Label
 var title: Label
 var trial_btn: Button
 var undo_btn: Button
-var iso_btn: Button  # ためしに営業のあいだだけ：斜めで見る（巡回観察の斜めの画面で同じ10人を見る）
-var trial_input := {}
-var moods := {}  # ためしに営業で見えた気持ち {id: 人数}
-var iso_view: Control
+var trial_round := 0  # 何回目か（押すたびに、ちがう人が来る）
+var moods := {}  # シミュレーションで見えた気持ち {id: 人数}
 var history: Array = []  # {rooms, spent, before}
 var stroke = null  # ドラッグ中：{rooms, material}
 var forecast := {}
@@ -47,7 +45,7 @@ var before = null  # ひとつ前の形の予想（くらべる用）
 var issues: Array = []
 var issues_stale := false
 var pending_issues: Array = []
-var tried := false  # ためしに営業を最後まで見た（課題の札がある）
+var tried := false  # シミュレーションを見た（気づいた所の札がある）
 var pdca_labels: Array = []
 const PDCA := ["つくる", "ためす", "みつける", "なおす"]
 var base_text := ""
@@ -56,7 +54,7 @@ var show_points := false  # 形の評価・むずかしさの棒を開いてい�
 var flow_btn: Button
 var comfort_btn: Button
 var legend: RichTextLabel
-var treasure_moved := false  # 最初の15分：宝を動かしたら「ためしに営業」を光らせる
+var treasure_moved := false  # 最初の15分：宝を動かしたら「シミュレーション」を光らせる
 
 func d() -> Dictionary:
 	return Core.find_dungeon(G.state, dungeon_id)
@@ -99,7 +97,6 @@ func _ready() -> void:
 	grid.painted.connect(_stroke_end)
 	grid.hovered.connect(_hover)
 	grid.trial_done.connect(_trial_done)
-	grid.trial_log.connect(func(t: String): hint.text = t + "　（方眼紙を押すと終わります）")
 	hint = UI.label(mid, "", Vector2(16, 678), 14, UI.MUTED)
 	hint.size = Vector2(632, 22)
 	hint.clip_text = true
@@ -127,10 +124,8 @@ func _ready() -> void:
 		l.size = Vector2(56, 20)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		pdca_labels.append(l)
-	trial_btn = UI.primary(UI.button(right, "ためしに営業（%d人）" % TRIAL_WALKERS, Rect2(14, 56, 320, 46), _trial_button, 17))
+	trial_btn = UI.primary(UI.button(right, TRIAL_NAME, Rect2(14, 56, 320, 46), _trial_button, 17))
 	undo_btn = UI.button(right, "元にもどす（Ctrl+Z）", Rect2(14, 108, 320, 36), _undo, 15)
-	iso_btn = UI.button(right, "斜めで見る", Rect2(14, 108, 320, 36), _open_iso, 15)
-	iso_btn.visible = false
 	# いまえらんでいるパーツ：絵・名前・ねだん・みじかい説明（くわしい説明は ふきだし）
 	var card := UI.panel(right, Rect2(14, 152, 320, 92), UI.box(Color("#2d1f42"), UI.DIM_LINE, 1, 4))
 	card_icon = TextureRect.new()
@@ -446,11 +441,6 @@ func _key_cursor(k: InputEventKey) -> bool:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
-	if iso_view != null:  # 斜めの画面が上にあるあいだは、方眼紙のキーを使わない（Esc は斜めの画面をとじる）
-		if k != null and k.pressed and k.keycode == KEY_ESCAPE:
-			get_viewport().set_input_as_handled()
-			iso_view.closed.emit()
-		return
 	if k != null and k.pressed and _key_cursor(k):
 		get_viewport().set_input_as_handled()
 	elif k != null and k.pressed and k.keycode == KEY_Z and k.ctrl_pressed:
@@ -508,8 +498,9 @@ func _refresh() -> void:
 	title.text = "%sの中を作る（%s・%s）" % [dn.name, Core.dungeonKinds[dn.kind].name, Core.dungeonSizes[Core.js_str(dn.size)].name]
 	undo_btn.disabled = history.is_empty()
 	var stats := Core.roomStats(dn)
-	trial_btn.disabled = not stats.ok or grid.trial_time >= 0
-	trial_btn.tooltip_text = stats.problem if not stats.ok else "冒険者%d人を歩かせて動きをたしかめる" % TRIAL_WALKERS
+	var can_walk := G.canGhostWalk(dn)
+	trial_btn.disabled = not can_walk
+	trial_btn.tooltip_text = "魔物のいないダンジョンを、ふつうの人が%d人歩きます。どこを通るか見てみよう" % TRIAL_WALKERS if can_walk else "入口を置いて、道を掘ると見られます"
 	_sync_pdca()
 	if not stats.ok:
 		base_text = "[color=#f3dca0][b]まだ営業できません[/b][/color]\n%s\n" % stats.problem
@@ -543,7 +534,7 @@ func _refresh() -> void:
 		if not treasure_moved and not tried:
 			text += "[color=#ffe37a][b]ミルカ：宝を奥に置いてみよう[/b][/color]\n\n"
 		elif not tried:
-			text += "[color=#7fd38a][b]ミルカ：いいですね！「ためしに営業」を押してみよう[/b][/color]\n\n"
+			text += "[color=#7fd38a][b]ミルカ：いいですね！「シミュレーション」で人の動きを見よう[/b][/color]\n\n"
 	# 1. 次の一手（大きく1つだけ）
 	var move := G.nextMove(dn)
 	text += "[color=#ffd98a][font_size=19][b]次の一手[/b][/font_size][/color]\n[font_size=15][b]%s[/b][/font_size]\n\n" % UI.esc(move.title)
@@ -555,14 +546,6 @@ func _refresh() -> void:
 	text += _chain_text(f.sim, false)
 	if f.warning != "":
 		text += "[color=#f3c070]%s[/color]\n" % UI.esc(f.warning)
-	# 3.2 ためしに営業が終わったら、結果を3行で出す
-	if tried and not issues_stale:
-		var escaped_n := int(f.sim.visitors) - int(f.sim.counts.defeated)
-		var est_drops := int(Sim.js_round(Core.escapeDrops(f.sim.counts, f.level)))
-		text += "\n[color=#7fd38a][b]ためしに営業の結果[/b][/color]\n"
-		text += "来た %d人 ／ 帰った %d人 ／ 倒れた %d人\n" % [int(f.sim.visitors), escaped_n, int(f.sim.counts.defeated)]
-		var tvm := Core.vitaFromSim(f.sim)
-		text += "ヴィータ %d ／ 落とし物 約%d魔貨 ／ 口コミ %s%.1f\n" % [int(Sim.js_round(float(tvm.hurt) + float(tvm.kill))), est_drops, UI.star_bb(), after_star]
 	# 5.3 改善の記録（直したら、予想がどう変わったか）
 	if before != null and before.has("star"):
 		text += "\n[color=#7fd38a][b]直した結果[/b][/color]\n口コミ %s%.1f → [b]%.1f[/b] ／ 倒す割合 %d%% → [b]%d%%[/b]\n" % [UI.star_bb(), float(before.star), after_star, int(before.kill_pct), kill_pct]
@@ -646,21 +629,21 @@ func _trap_kind_text(dn: Dictionary) -> String:
 		opts.append("[color=#ffd98a][b]［%s］[/b][/color]" % label if k == trap_kind else "[url=tkind:%s][color=#b9aacd]%s[/color][/url]" % [k, label])
 	return "ワナの種類　%s\n[color=#c8b8a0]%s。置いたワナの上に置くと種類だけ かわる（素材なし）[/color]\n" % ["　".join(opts), Core.TRAP_KINDS[trap_kind].hint]
 
-# ためしに営業で見つかった課題。押すとそのマスに印をつけ、直すのに向いたパーツを持つ
+# シミュレーションで気づいた所。押すとそのマスに印をつけ、直すのに向いたパーツを持つ
 func _issues_text() -> String:
 	if issues.is_empty():
 		return ""
-	var text := "[color=#f3dca0][b]見つかった課題[/b][/color]%s\n" % ("（形を変えたので、前の結果です）" if issues_stale else "（押すとその場所へ）")
+	var text := "[color=#f3dca0][b]気づいた所[/b][/color]%s\n" % ("（形を変えたので、前の結果です）" if issues_stale else "（押すとその場所へ）")
 	for i in issues.size():
 		var info2 := _issue_info(issues[i])
 		text += "[url=%d][color=#%s]%d.[/color] %s[/url]\n[color=#c8b8a0]　%s[/color]\n" % [i, GridView.ISSUE_COLORS.get(issues[i].kind, Color.WHITE).to_html(false), i + 1, UI.esc(info2.title), UI.esc(info2.hint)]
 	return text + "\n" + _mood_text()
 
-# 冒険者の気持ち：ためしに営業の吹き出しが、10人中何人に出たか（うれしい・いや を1行ずつ）
+# 歩いた人の気持ち：シミュレーションの吹き出しが、10人中何人に出たか（うれしい・いや を1行ずつ）
 func _mood_text() -> String:
 	if moods.is_empty() or issues_stale:
 		return ""
-	var text := "[color=#f3dca0][b]冒険者の気持ち[/b][/color]　[color=#c8b8a0]%d人中の人数[/color]\n" % TRIAL_WALKERS
+	var text := "[color=#f3dca0][b]歩いた人の気持ち[/b][/color]　[color=#c8b8a0]%d人中の人数[/color]\n" % TRIAL_WALKERS
 	for good in [true, false]:
 		var parts: Array = []
 		for id in Core.MOODS:
@@ -814,57 +797,37 @@ func _sync_pdca() -> void:
 		l.add_theme_color_override("font_outline_color", Color("#6a4a10"))
 		l.add_theme_constant_override("outline_size", 4 if i == stage else 0)
 	var running: bool = grid.trial_time >= 0
-	iso_btn.visible = running
-	undo_btn.visible = not running
+	undo_btn.disabled = running or history.is_empty()
 	if running:
-		trial_btn.text = "結果を見る"
+		trial_btn.text = "おわる"
 		trial_btn.disabled = false
 	else:
-		trial_btn.text = "もう一度ためす" if tried else ("★ ためしに営業（%d人）" % TRIAL_WALKERS if treasure_moved else "ためしに営業（%d人）" % TRIAL_WALKERS)
+		trial_btn.text = "もう一度シミュレーション" if tried else ("★ " if treasure_moved else "") + TRIAL_NAME
 		trial_btn.modulate = Color(1.18, 1.12, 0.85) if (treasure_moved and not tried) else Color.WHITE
 
+# 魔物なしで、ふつうの人の動きだけを見る（G.ghostWalk）。掘りかけの形でも見られる
 func _trial() -> void:
-	if not forecast.has("result") or forecast.result.adventurers.is_empty():
-		return
-	# 予想の40人から、帰り方の割合を保った10人を、巡回観察と同じ再生（PatrolCore.plan）で歩かせる
 	var dn := d()
-	var sim: Dictionary = forecast.result
-	var walk := Sim.sample(sim, TRIAL_WALKERS)
-	var counts: Dictionary = sim.counts
-	var report := {"visitors": sim.visitors, "souls": counts.defeated, "escaped": sim.visitors - counts.defeated, "monsterLoss": mini(int(G.totalGarrison(dn)), int(Sim.js_round(sim.wins * 0.25)))}
-	report.merge(G.outcomeCounts(counts))
-	trial_input = G.patrolInput(dn, report, walk)
-	var plan := PatrolCore.plan(trial_input)
-	pending_issues = Sim.issues(sim, dn.rooms)
+	if not G.canGhostWalk(dn):
+		return
+	var sim := G.ghostWalk(dn, TRIAL_WALKERS, trial_round)
+	trial_round += 1
+	var input := G.patrolInput(dn, {}, Sim.sample(sim, TRIAL_WALKERS))
+	input.garrison = {}
+	input.bossName = null
+	var plan := PatrolCore.plan(input)
+	pending_issues = G.ghostIssues(sim, dn)
 	issues = []
 	grid.issues = []
 	grid.focus = -1
 	info.text = base_text
 	moods = PatrolCore.moodCounts(plan)
-	grid.start_trial(plan, PatrolView.patrol_events(plan))
+	grid.start_trial(plan)
 	legend.visible = false
 	hint.visible = true
+	hint.text = "魔物がいないときの、ふつうの人の動きです（方眼紙を押すと終わります）"
 	_sync_pdca()
 	G.state.tutorial.rooms = true
-
-# ためしに営業の10人を、巡回観察の斜めの画面で見る（同じ足取りなので同じ動き）。とじたら結果を出す
-func _open_iso() -> void:
-	if grid.trial_time < 0 or trial_input.is_empty() or iso_view != null:
-		return
-	grid.stop_trial()
-	var p := PatrolView.new()
-	p.input = trial_input
-	p.title = "ためしに営業（%d人）" % TRIAL_WALKERS
-	p.mode = "iso"
-	p.size = size
-	p.closed.connect(func():
-		iso_view.queue_free()
-		iso_view = null
-		add_to_group("pad_own_keys")
-		_trial_done())
-	iso_view = p
-	remove_from_group("pad_own_keys")
-	add_child(p)
 
 # 最後まで見た（または方眼紙を押した）ら、課題の札を立てる
 func _trial_done() -> void:
@@ -873,11 +836,11 @@ func _trial_done() -> void:
 	issues_stale = false
 	grid.issues = issues
 	grid.issues_stale = false
-	info.text = (_issues_text() if issues.size() else "[color=#f3dca0][b]ためしに営業で見つかった課題[/b][/color]\n[color=#7fd38a]大きな課題はありません！[/color]\n\n" + _mood_text()) + base_text
+	info.text = (_issues_text() if issues.size() else "[color=#f3dca0][b]気づいた所[/b][/color]\n[color=#7fd38a]動きに、こまった所はありません！[/color]\n\n" + _mood_text()) + base_text
 	info.scroll_to_line(0)
 	_sync_lens()
 	_sync_pdca()
-	hint.text = "見つかった課題に番号の札を立てました。右の課題を押すと、その場所へ飛びます。" if issues.size() else "大きな課題はありません。"
+	hint.text = "気づいた所に番号の札を立てました。右の文を押すと、その場所へ飛びます。" if issues.size() else "動きに、こまった所はありません。"
 	grid.queue_redraw()
 
 # rooms-view.js の issueText：まだ使えないパーツはすすめない（使えるものの中から、いちばん向いたものを持つ）
@@ -924,7 +887,7 @@ func _issue_info(it: Dictionary) -> Dictionary:
 		"trap":
 			return {"title": "%sが、ワナにかかった" % of, "hint": "ワナはドキドキするけど、多いとストレス。ちょうどよい数に。", "tool": null}
 		"guarded":
-			return {"title": "ボスが守っている宝箱（だれも取れなかった）", "hint": "ボスの部屋の中や向こうの宝箱は、ボスに勝つ人しか取れません。宝箱をボスの手前に移すか、べつの道から行けるようにしよう。", "tool": "treasure"}
+			return {"title": "ボスが守っている宝箱（ボスに勝つ人だけのもの）", "hint": "ボスの部屋の中や向こうの宝箱は、ボスに勝つ人しか取れません。宝箱をボスの手前に移すか、べつの道から行けるようにしよう。", "tool": "treasure"}
 		"lonelyChest":
 			var pc := _pick_opt([["sign", "この宝箱まで、だれも来なかった。道しるべで場所を教えるか、通り道の近くに移そう。"], ["treasure", "この宝箱まで、だれも来なかった。通り道の近くに移そう。"]])
 			return {"title": "この宝箱には、だれも来なかった", "hint": pc[1], "tool": pc[0]}

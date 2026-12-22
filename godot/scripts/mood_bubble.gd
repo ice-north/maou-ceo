@@ -1,6 +1,6 @@
 extends RefCounted
 # 冒険者の気持ちの吹き出し（ユーザーの案 2026-12-22）：いま何がうれしくて、何がいやだったかを、頭の上の絵で見せる。
-# どの気持ちが いつ出るかは PatrolCore.plan の a.moods（[{t, id}]）。ここは絵を描くだけで、「ためしに営業」と巡回観察（真上・斜め）が同じ物を使う。
+# どの気持ちが いつ出るかは PatrolCore.plan の a.moods（[{t, id}]）。ここは絵を描くだけで、「シミュレーション」と巡回観察（真上・斜め）が同じ物を使う。
 
 const Core = preload("res://scripts/core/company_core.gd")
 const SHOW := 1.5  # 出ている時間（秒）
