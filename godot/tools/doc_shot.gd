@@ -171,8 +171,12 @@ func run_token(tok: String) -> void:
 			game().overlay._command(arg)
 		"trial":  # シミュレーション
 			game().overlay._trial()
+		"trial_mode":  # シミュレーションの 3D ⇔ 2D
+			game().overlay.sim_view._toggle_mode()
+		"trial_time":
+			game().overlay.sim_view.time = float(arg)
 		"trial_stop":  # シミュレーションを終わらせて、気づいた所の札を出す
-			game().overlay.grid.stop_trial(true)
+			game().overlay.sim_view.closed.emit()
 		"issue":  # 右の課題の札を押す
 			if game().overlay.issues.size() > int(arg):
 				game().overlay._issue_clicked(int(arg))
@@ -214,7 +218,7 @@ func run_token(tok: String) -> void:
 			game().open_patrol(d0(), G.forecastMonth(d0()), "予想")
 		"patrol_time":
 			game().overlay.time = float(arg)
-		"patrol_mode":  # 真上 ⇔ 斜め
+		"patrol_mode":  # 3D ⇔ 2D
 			game().overlay._toggle_mode()
 		"cmd":  # 下のコマンド（research・log・market・sns・score …）
 			game()._on_command(arg)

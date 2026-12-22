@@ -1,5 +1,5 @@
 extends Control
-# 方眼紙（中を作る画面のまん中）。マスを描き、ドラッグで塗り、「シミュレーション」の人を歩かせる
+# 方眼紙（中を作る画面のまん中）。マスを描き、ドラッグで塗る。作るときは2D、見るときは3D（patrol_view.gd）
 
 signal painted  # 形が変わった（ドラッグを離したとき）
 signal hovered(cell: int)
@@ -29,16 +29,6 @@ var painting := false
 var erase := false
 var changed := false
 var hover := -1
-
-# シミュレーション（ユーザー指示 2026-12-22）：半透明の一般人が歩くだけ。PatrolCore.plan の再生で、魔物・戦い・体力のバーは出さない
-signal trial_done
-const VILLAGERS := ["villager_m", "villager_f"]
-const GHOST_TINT := Color(1.15, 1.18, 1.25)
-const GHOST_ALPHA := 0.72
-var trial_plan := {}
-var trial_time := -1.0
-var trial_face := {}
-var trial_prev := {}
 
 var tex := {}
 
@@ -184,13 +174,11 @@ func _draw() -> void:
 	# 入口の外から差しこむ光
 	var ent := rooms.find("entrance")
 	if ent >= 0 and ent % GW < cols and ent / GW < rows:
-		Light.draw(self, rooms, ent, cols, rows, GW, Vector2.ZERO, CELL, maxf(trial_time, 0.0))
+		Light.draw(self, rooms, ent, cols, rows, GW, Vector2.ZERO, CELL, 0.0)
 	if overlays:
 		_draw_overlays()
-	if hover >= 0 and trial_time < 0:
+	if hover >= 0:
 		_draw_ghost(_cell_rect(hover))
-	if trial_time >= 0:
-		_draw_trial()
 
 # 掘ったマスの上に出る「-1魔貨」の小さな文字（上へうかんで消える）
 const POP_TIME := 0.9
@@ -294,71 +282,6 @@ func _draw_pops(on: CanvasItem) -> void:
 		var pos := Vector2((p.cell % GW) * CELL + CELL / 2.0 - w / 2, (p.cell / GW) * CELL - k * CELL * 0.9 + CELL * 0.3)
 		on.draw_string_outline(font, pos, p.text, HORIZONTAL_ALIGNMENT_CENTER, w, fs, 4, Color(0, 0, 0, 0.8 * a))
 		on.draw_string(font, pos, p.text, HORIZONTAL_ALIGNMENT_CENTER, w, fs, Color(1.0, 0.82, 0.45, a))
-
-# まわり8マスが歩けるか（隠し扉は壁に見えるので壁あつかい）。roomsOpenAround
-static func open_around(rooms: Array, cols: int, rows: int, i: int) -> Dictionary:
-	var col := i % GW
-	var row := i / GW
-	var ok := func(dx: int, dy: int) -> bool:
-		var c := col + dx
-		var r := row + dy
-		if c < 0 or c >= cols or r < 0 or r >= rows:
-			return false
-		var p: String = rooms[r * GW + c]
-		return Core.walkable(p) and p != "secret"
-	return {"up": ok.call(0, -1), "down": ok.call(0, 1), "left": ok.call(-1, 0), "right": ok.call(1, 0), "ul": ok.call(-1, -1), "ur": ok.call(1, -1), "dl": ok.call(-1, 1), "dr": ok.call(1, 1)}
-
-static func narrow_walls(ci: CanvasItem, r: Rect2, open: Dictionary) -> void:
-	var z := r.size.x
-	var pad := maxf(1, z * 0.22)
-	var c := Color("#140d1c")
-	var x := r.position.x
-	var y := r.position.y
-	if not open.up: ci.draw_rect(Rect2(x, y, z, pad), c)
-	if not open.down: ci.draw_rect(Rect2(x, y + z - pad, z, pad), c)
-	if not open.left: ci.draw_rect(Rect2(x, y, pad, z), c)
-	if not open.right: ci.draw_rect(Rect2(x + z - pad, y, pad, z), c)
-	for p in [Vector2(x, y), Vector2(x + z - pad, y), Vector2(x, y + z - pad), Vector2(x + z - pad, y + z - pad)]:
-		ci.draw_rect(Rect2(p, Vector2(pad, pad)), c)
-
-# 盛り土（9スライスの絵 art/room_bank_<作り方>.png、縦4段×横3列）。1マスを4つに分け、たて・よこ・ななめで4分の1ずつえらぶ（drawBankSlices）
-static func draw_bank(ci: CanvasItem, r: Rect2, open: Dictionary, narrow: bool, img: Texture2D) -> void:
-	if img == null:
-		return
-	var pw := img.get_width() / 3.0
-	var ph := img.get_height() / 4.0
-	var z := r.size.x
-	var pad := maxf(1, z * 0.22) if narrow else 0.0
-	var x := r.position.x
-	var y := r.position.y
-	var cx := x + z / 2
-	var cy := y + z / 2
-	for q in [[-1, -1, "up", "left", "ul"], [1, -1, "up", "right", "ur"], [-1, 1, "down", "left", "dl"], [1, 1, "down", "right", "dr"]]:
-		var sx: int = q[0]
-		var sy: int = q[1]
-		var V: bool = not open[q[2]]
-		var H: bool = not open[q[3]]
-		var col := 0
-		var row := 0
-		if V and H:
-			col = 0 if sx < 0 else 2
-			row = 0 if sy < 0 else 2
-		elif V:
-			col = 1
-			row = 0 if sy < 0 else 2
-		elif H:
-			col = 0 if sx < 0 else 2
-			row = 1
-		elif narrow or not open[q[4]]:
-			col = 0
-			row = 3
-		else:
-			continue
-		var x0: float = (x + (pad if H else 0.0)) if sx < 0 else cx
-		var x1: float = cx if sx < 0 else x + z - (pad if H else 0.0)
-		var y0: float = (y + (pad if V else 0.0)) if sy < 0 else cy
-		var y1: float = cy if sy < 0 else y + z - (pad if V else 0.0)
-		ci.draw_texture_rect_region(img, Rect2(x0, y0, x1 - x0, y1 - y0), Rect2(col * pw + (0.0 if sx < 0 else pw / 2), row * ph + (0.0 if sy < 0 else ph / 2), pw / 2, ph / 2))
 
 func _cell_rect(i: int) -> Rect2:
 	return Rect2((i % GW) * CELL, (i / GW) * CELL, CELL, CELL)
@@ -524,8 +447,8 @@ func _draw_overlays() -> void:
 			box.set_corner_radius_all(int(h / 2))
 			draw_style_box(box, rr)
 			draw_string(font, Vector2(rr.position.x, cy + fs * 0.36), label, HORIZONTAL_ALIGNMENT_CENTER, w, fs, Color("#fff3d8") if n else Color("#ffd0c0"))
-	# 入口・宝箱・ボスの名前（マスの下。シミュレーションのあいだは人が見えるように消す）
-	if CELL >= 20 and trial_time < 0:
+	# 入口・宝箱・ボスの名前（マスの下）
+	if CELL >= 20:
 		var ns := clampi(int(z * 0.4), 11, 16)
 		for i in rooms.size():
 			if not _inside(i) or not MAIN_NAMES.has(rooms[i]):
@@ -537,19 +460,18 @@ func _draw_overlays() -> void:
 			draw_rect(Rect2(np, Vector2(nw, ns + 3)), Color(0.07, 0.04, 0.1, 0.85))
 			draw_string(font, np + Vector2(0, ns), nm, HORIZONTAL_ALIGNMENT_CENTER, nw, ns, MAIN_COLORS[rooms[i]])
 	# 見つかった課題の番号の札（形を変えたら うすく＝前の結果）
-	if trial_time < 0:
-		var r := maxf(7, z * 0.42)
-		var a := 0.45 if issues_stale else 1.0
-		for k in issues.size():
-			var it: Dictionary = issues[k]
-			var c := center(int(it.cell)) + Vector2(0, -r * 0.6)
-			draw_rect(Rect2(c.x - 1, c.y, 2, r * 1.4), Color(0.1, 0.07, 0.125, a))
-			var col: Color = ISSUE_COLORS.get(it.kind, Color("#d0a050"))
-			col.a = a
-			draw_circle(c, r, col)
-			draw_arc(c, r, 0, TAU, 24, Color(0.1, 0.07, 0.125, a), 2.0)
-			var fs2 := roundi(r * 1.2)
-			draw_string(font, Vector2(c.x - r, c.y + fs2 * 0.36), str(k + 1), HORIZONTAL_ALIGNMENT_CENTER, r * 2, fs2, Color(1, 0.97, 0.91, a))
+	var r := maxf(7, z * 0.42)
+	var a := 0.45 if issues_stale else 1.0
+	for k in issues.size():
+		var it: Dictionary = issues[k]
+		var c := center(int(it.cell)) + Vector2(0, -r * 0.6)
+		draw_rect(Rect2(c.x - 1, c.y, 2, r * 1.4), Color(0.1, 0.07, 0.125, a))
+		var col: Color = ISSUE_COLORS.get(it.kind, Color("#d0a050"))
+		col.a = a
+		draw_circle(c, r, col)
+		draw_arc(c, r, 0, TAU, 24, Color(0.1, 0.07, 0.125, a), 2.0)
+		var fs2 := roundi(r * 1.2)
+		draw_string(font, Vector2(c.x - r, c.y + fs2 * 0.36), str(k + 1), HORIZONTAL_ALIGNMENT_CENTER, r * 2, fs2, Color(1, 0.97, 0.91, a))
 	if focus >= 0:
 		draw_dashed_line_rect(_cell_rect(focus).grow(3))
 	if cursor >= 0:
@@ -564,81 +486,11 @@ func draw_dashed_line_rect(r: Rect2) -> void:
 func center(c: int) -> Vector2:
 	return Vector2((c % GW) * CELL + CELL / 2.0, (c / GW) * CELL + CELL / 2.0)
 
-func _room_pos(room) -> Vector2:
-	return center(int(trial_plan.map.rooms[int(room)].cell))
-
-# patrolPosition：とまっている（visit）か、つぎのマスへ歩いている（moving）か
-func _trial_pos(a: Dictionary, t: float) -> Dictionary:
-	var v: Array = a.visits
-	if v.is_empty() or t < v[0].arrive:
-		return {}
-	for k in v.size():
-		if t <= v[k].leave:
-			return {"room": v[k].room, "visit": v[k], "moving": false, "p": _room_pos(v[k].room)}
-		if k + 1 < v.size() and t < v[k + 1].arrive:
-			var f: float = (t - v[k].leave) / (v[k + 1].arrive - v[k].leave)
-			if v[k + 1].get("jump", false):
-				f = 0.0 if f < 0.5 else 1.0
-			return {"moving": true, "p": _room_pos(v[k].room).lerp(_room_pos(v[k + 1].room), f)}
-	return {}
-
-func _shadow(x: float, y: float, size: float, ring := Color(0, 0, 0, 0)) -> void:
-	draw_set_transform(Vector2(x, y), 0, Vector2(1, 0.36))
-	draw_circle(Vector2.ZERO, size * 0.34, Color(0, 0, 0, 0.42))
-	if ring.a > 0.01:
-		draw_arc(Vector2.ZERO, size * 0.36, 0, TAU, 18, ring, 2.0)
-	draw_set_transform(Vector2.ZERO)
-
 func _unit_tag(x: float, y: float, label: String, col: Color) -> void:
 	var f := get_theme_default_font()
 	var fs := clampi(int(CELL * 0.42), 11, 15)
 	draw_string_outline(f, Vector2(x - 40, y), label, HORIZONTAL_ALIGNMENT_CENTER, 80, fs, 4, Color(0, 0, 0, 0.92))
 	draw_string(f, Vector2(x - 40, y), label, HORIZONTAL_ALIGNMENT_CENTER, 80, fs, col)
-
-func _ps(id: String, dir: String, f: int, x: float, foot: float, size: float, alpha := 1.0, mod := Color(1, 1, 1)) -> void:
-	var t := PS.texture(id, dir, f)
-	if t != null:
-		draw_texture_rect(t, Rect2(roundf(x) - size / 2, roundf(foot) - size * 31 / 32, size, size), false, Color(mod.r, mod.g, mod.b, alpha))
-
-var trial_speed := 1.0
-var trial_paused := false
-
-func _draw_trial() -> void:
-	var plan := trial_plan
-	var time := trial_time
-	var z := float(CELL)
-	var size := maxf(18, z * 1.65)
-	var px := maxf(1, roundf(size / 16))
-	var units: Array = []  # [y, Callable]
-	var n_adv: int = plan.adventurers.size()
-	for i in n_adv:
-		var a: Dictionary = plan.adventurers[i]
-		var pos := _trial_pos(a, time)
-		if pos.is_empty():
-			continue
-		var x: float = pos.p.x
-		var y: float = pos.p.y + z * 0.3
-		if not pos.moving:  # 立ち止まる人は、マスの中で少しずつずれて立つ
-			var an := float(i) / maxf(1, n_adv) * PI * 2 + 0.6
-			var rr := z * 0.22 if n_adv > 1 else 0.0
-			x += cos(an) * rr
-			y += sin(an) * rr * 0.8
-		var prev = trial_prev.get(a.id)
-		trial_prev[a.id] = Vector2(x, y)
-		var dir: String = PS.facing(x - prev.x, y - prev.y, str(trial_face.get(a.id, "down"))) if prev != null else "down"
-		trial_face[a.id] = dir
-		var fr := int(floor(time * 9 + i)) % 4 if pos.moving else 0
-		var hop := absf(sin(time * 10 + i)) * px if pos.moving else 0.0
-		var mood := Mood.at(a, time)
-		var art: String = VILLAGERS[i % VILLAGERS.size()]
-		units.append([y, func():
-			_shadow(x, y, size, Color(0.55, 0.92, 1.0, 0.6))
-			_ps(art, dir, fr, x, y - hop, size, GHOST_ALPHA, GHOST_TINT)
-			if not mood.is_empty():
-				Mood.draw(self, Vector2(x, y - size - 2), size * 0.95, mood)])
-	units.sort_custom(func(p1, p2): return p1[0] < p2[0])
-	for u in units:
-		u[1].call()
 
 func _process(delta: float) -> void:
 	if not pops.is_empty():
@@ -651,37 +503,10 @@ func _process(delta: float) -> void:
 			e.t += delta
 		fx = fx.filter(func(e): return e.t < FX_TIME[e.kind])
 		fx_layer.queue_redraw()
-	if trial_time < 0:
-		return
-	if not trial_paused:
-		trial_time = minf(trial_plan.duration, trial_time + minf(0.1, delta) * trial_speed)
-	queue_redraw()
-	if trial_time >= trial_plan.duration:
-		stop_trial(true)
-
-func start_trial(plan: Dictionary) -> void:
-	trial_plan = plan
-	trial_face = {}
-	trial_prev = {}
-	trial_time = 0.0
-	set_process(true)
-
-# show：最後まで見た（または途中で押した）ら trial_done
-func stop_trial(show := false) -> void:
-	var was := trial_time >= 0
-	trial_time = -1.0
-	trial_plan = {}
-	queue_redraw()
-	if was and show:
-		trial_done.emit()
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
-		if mb.pressed and trial_time >= 0:
-			stop_trial(true)
-			accept_event()
-			return
 		# ホイールで拡大・縮小、まん中ボタンのドラッグでうごかす
 		if mb.pressed and mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			zoom_request.emit(1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1, mb.position)

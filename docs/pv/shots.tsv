@@ -11,7 +11,7 @@
 	trial_stop	4		
 	cam: close select talks talks open_shop talks	8		
 	clip:05_month caption:口コミ★と、魂と、現金が返る。 sec:1.2 month cam:60,20,760,428 sec:4.5 caption:ミルカの次の一手で、次の月へ sec:3.5 caption: sec:0.3 clip_end cam:	1		
-	cam: settle talks refill event_pick talks patrol wait:10 patrol_mode patrol_time:6 wait:6	1		
+	cam: settle talks refill event_pick talks patrol wait:10 patrol_time:6 wait:6	1		
 	clip:04_iso cam:225,170,800,450 pan:40,40,1200,675:0.8 sec:0.8 caption:ただし、本気で仕留めにいく。 sec:4.5 caption:帰りにピンチ、落とし物を落として逃げる sec:4.5 caption: sec:0.3 clip_end	1		
 	cam: close	4		
 	clip:06_title card:魔王CEOの／ダンジョンカンパニー sec:3.5 clip_end	1		

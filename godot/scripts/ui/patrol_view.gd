@@ -1,5 +1,5 @@
 extends Control
-# 巡回観察（patrol-view.js の真上から見る形の書き写し）。patrol_core.gd の plan で、記録された足取りと魔物の道すじを再生する。
+# 巡回観察（もとは patrol-view.js）。3D（斜め）で始まり、2D（真上）にも切りかえられる。patrol_core.gd の plan で、記録された足取りと魔物の道すじを再生する。
 # 冒険者・魔物・ボスの頭の上に緑の体力のバー、できごとの吹き出し。速さ×1・×2、一時停止、はじめから。
 
 signal closed
@@ -18,6 +18,7 @@ var time := 0.0
 var speed := 1.0
 var paused := false
 var board: Control
+var sheet: GridView  # 2Dの下じき：中を作る画面と同じ図面
 var status: Label
 var log_label: Label
 var events: Array = []
@@ -50,8 +51,13 @@ const ISO_NEAR_TILE := 84.0
 const WALL_FACE_ISO := {"cave": {"top": Color("#6e5638"), "rim": Color(222 / 255.0, 190 / 255.0, 140 / 255.0, 0.55), "line": Color(20 / 255.0, 12 / 255.0, 6 / 255.0, 0.7)},
 	"ruin": {"top": Color("#6a6256"), "rim": Color(214 / 255.0, 206 / 255.0, 186 / 255.0, 0.5), "line": Color(18 / 255.0, 14 / 255.0, 10 / 255.0, 0.7)},
 	"tower": {"top": Color("#5a5268"), "rim": Color(200 / 255.0, 190 / 255.0, 224 / 255.0, 0.5), "line": Color(12 / 255.0, 8 / 255.0, 6 / 255.0, 0.7)}}
-static var last_mode := "iso"  # 前に見た向き（初期は斜めで冒険者を大きく追う）
-var mode := ""  # "flat"＝真上・"iso"＝斜め。空なら last_mode
+# 作るときは2D、見るときは3Dが基本（ユーザー指示 2026-12-22）。開くたびに3Dで始まり、ボタンで2Dにも切りかえられる
+var mode := "iso"  # "iso"＝3D（斜め）・"flat"＝2D（真上）
+# 中を作る画面のシミュレーション：魔物なしで、半透明の村人が歩くだけ（体力のバー・戦い・できごとの文は出さない）
+var ghost := false
+const VILLAGERS := ["villager_m", "villager_f"]
+const GHOST_TINT := Color(1.15, 1.18, 1.25)
+const GHOST_ALPHA := 0.75
 var cam := {"x": 0.0, "y": 0.0, "zoom": 1.0}
 var follow := true
 var walls: Array = []
@@ -76,15 +82,33 @@ func _ready() -> void:
 		["遅い", func(): speed = 0.6; paused = false, 68],
 		["普通", func(): speed = 1.0; paused = false, 68],
 		["速い", func(): speed = 2.0; paused = false, 68],
-		["結果まで進める", func(): time = plan.duration; paused = false, 146],
+		["気づいた所を見る", func(): closed.emit(), 146] if ghost else ["結果まで進める", func(): time = plan.duration; paused = false, 146],
 		["はじめから", func(): time = 0.0; paused = false; shown_log = -1, 96],
 	]
 	var tx := 490.0
 	for i in tools.size():
 		var tb := UI.button(p, tools[i][0], Rect2(tx, 10, tools[i][2], 36), tools[i][1], 14)
-		if tools[i][0] == "結果まで進める":
+		if i == 4:
 			UI.primary(tb)
 		tx += tools[i][2] + 6
+	# 2Dは、作る画面と同じ図面の上を人が歩く（壁の正面は出さない）
+	var under := Control.new()
+	under.position = Vector2(16, 56)
+	under.size = Vector2(1168, 520)
+	under.clip_contents = true
+	under.mouse_filter = MOUSE_FILTER_IGNORE
+	p.add_child(under)
+	sheet = GridView.new()
+	sheet.external = true
+	sheet.kind = _kind()
+	sheet.cols = int(input.roomCols)
+	sheet.rows = int(input.roomRows)
+	sheet.rooms = input.rooms
+	sheet.rocks = input.get("rocks", [])
+	sheet.trap_kinds = input.get("trapKinds", {})
+	sheet.comfort = {"lit": input.lit} if input.get("lit") is Array else {}
+	under.add_child(sheet)
+	sheet.mouse_filter = MOUSE_FILTER_IGNORE
 	board = Control.new()
 	board.position = Vector2(16, 56)
 	board.size = Vector2(1168, 520)
@@ -105,33 +129,29 @@ func _ready() -> void:
 	board.gui_input.connect(_board_input)
 	for k in UI.PART_ART:
 		tex[UI.PART_ART[k]] = UI.tex(UI.PART_ART[k])
-	for n in ["room_chest_open", "room_floor_" + _kind(), "room_wall_" + _kind(), "room_bank_" + _kind(), "unit_slime"]:
+	for n in ["room_chest_open", "room_floor_" + _kind(), "room_wall_" + _kind(), "unit_slime"]:
 		tex[n] = UI.tex(n)
 	for dict in [UI.ADV_ART, BOSS_ART, MONSTER_ART]:
 		for k in dict:
 			tex[dict[k]] = UI.tex(dict[k])
 	_fit()
-	if mode == "":
-		mode = last_mode
 	walls = _iso_walls()
 	for w in walls:
 		wall_set[w] = true
-	_fit_iso()
+	_fit_iso(ghost)  # シミュレーションは、人の流れが分かるように全体から
 	_sync_buttons()
 
 func _toggle_mode() -> void:
 	mode = "flat" if mode == "iso" else "iso"
-	last_mode = mode
-	if mode == "iso":
-		_fit_iso()
 	_sync_buttons()
 
 func _sync_buttons() -> void:
 	var iso := mode == "iso"
-	view_btn.text = "真上で見る" if iso else "斜めで見る"
+	sheet.visible = not iso
+	view_btn.text = "2Dで見る" if iso else "3Dで見る"
 	for b in cam_btns:
 		b.visible = iso
-	follow_btn.text = "追うのをやめる" if follow else "冒険者を追う"
+	follow_btn.text = "追うのをやめる" if follow else ("人を追う" if ghost else "冒険者を追う")
 
 func _kind() -> String:
 	return str(input.get("kind", "cave"))
@@ -153,7 +173,11 @@ func _fit() -> void:
 	hi += Vector2i.ONE
 	bbox = Rect2i(lo, hi - lo + Vector2i.ONE)
 	cell = minf(minf(board.size.x / bbox.size.x, board.size.y / bbox.size.y), 56.0)
-	origin = (board.size - Vector2(bbox.size) * cell) / 2.0 - Vector2(lo) * cell
+	cell = floorf(cell)
+	origin = ((board.size - Vector2(bbox.size) * cell) / 2.0 - Vector2(lo) * cell).round()
+	sheet.CELL = int(cell)
+	sheet.position = origin
+	sheet.size = Vector2(sheet.cols, sheet.rows) * cell
 
 func center(c: int) -> Vector2:
 	return origin + Vector2((c % Core.GRID_W) + 0.5, (c / Core.GRID_W) + 0.5) * cell
@@ -169,6 +193,10 @@ func _process(delta: float) -> void:
 	if mode == "iso" and follow:
 		_iso_follow(delta)
 	board.queue_redraw()
+	if ghost:
+		status.text = "%.0f / %.0f 秒　%d人" % [time, plan.duration, plan.adventurers.size()]
+		log_label.text = "みんな見終わりました。「気づいた所を見る」で、直すとよい所に札が立ちます。" if time >= plan.duration else "魔物がいないときの、ふつうの人の動きです。吹き出しは、その人の気持ちです。"
+		return
 	var c: Dictionary = plan.counts
 	# いままでのできごと：数と、新しい3つ
 	var done: Array = events.filter(func(e): return e.t <= time)
@@ -277,51 +305,11 @@ func _draw_board() -> void:
 	if mode == "iso":
 		_draw_iso()
 		return
-	var rooms: Array = input.rooms
-	var lit = input.get("lit")
-	var floor_t: Texture2D = tex.get("room_floor_" + _kind())
-	var wall_t: Texture2D = tex.get("room_wall_" + _kind())
-	var taken := _taken_chests()
-	var bank_t: Texture2D = tex.get("room_bank_" + _kind())
-	var wide := {}  # 2×2に広がった床（部屋）のマス
-	for rm in plan.map.rooms:
-		if rm.wide:
-			wide[int(rm.cell)] = true
-	for y in range(bbox.position.y, bbox.end.y):
-		for x in range(bbox.position.x, bbox.end.x):
-			if x < 0 or y < 0 or x >= int(input.roomCols) or y >= int(input.roomRows):
-				continue
-			var i := y * Core.GRID_W + x
-			var r := Rect2(origin + Vector2(x, y) * cell, Vector2(cell, cell))
-			var v: String = rooms[i]
-			if v == "" or v == "tunnel":
-				var below: bool = y + 1 < int(input.roomRows) and rooms[i + Core.GRID_W] != ""
-				if below and wall_t != null:
-					board.draw_texture_rect_region(wall_t, r, Rect2((x % 2) * 64, 64, 64, 64))
-				else:
-					board.draw_rect(r, Color("#140d1c"))
-				if v == "tunnel" and tex.get("room_tunnel"):
-					board.draw_texture_rect(tex.room_tunnel, r, false, Color(1, 1, 1, 0.5))
-				continue
-			if floor_t != null:
-				board.draw_texture_rect_region(floor_t, r, Rect2((x % 2) * 64, (y % 2) * 64, 64, 64))
-			if v != "secret":
-				var open := GridView.open_around(rooms, int(input.roomCols), int(input.roomRows), i)
-				var narrow: bool = (v == "path" or v == "sign") and not wide.has(i)
-				if narrow:
-					GridView.narrow_walls(board, r, open)
-				GridView.draw_bank(board, r, open, narrow, bank_t)
-			var art = UI.PART_ART.get(v)
-			if v == "treasure" and taken.has(i):
-				art = "room_chest_open"
-			if art != null and v != "boss" and tex.get(art) != null:
-				board.draw_texture_rect(tex[art], r.grow(-1), false)
-			if lit is Array and not lit[i]:
-				board.draw_rect(r, Color(0.02, 0.0, 0.06, 0.45))
-	# 入口の外から差しこむ光
-	var ent := rooms.find("entrance")
-	if ent >= 0:
-		Light.draw(board, rooms, ent, int(input.roomCols), int(input.roomRows), Core.GRID_W, origin, cell, time)
+	# 下じきの図面（sheet）の上に、開いた宝箱と人物だけを描く
+	for i in _taken_chests():
+		var r := Rect2(origin + Vector2(i % Core.GRID_W, i / Core.GRID_W) * cell, Vector2(cell, cell)).grow(-cell * 0.07)
+		board.draw_rect(r, GridView.EARTH)
+		board.draw_texture_rect(tex.room_chest_open, r, false)
 	var font := UI.theme().default_font
 	var s := cell / 32.0
 	var fighting := _fighting()
@@ -363,6 +351,10 @@ func _draw_board() -> void:
 		if v.is_empty():
 			continue
 		var pos: Vector2 = v.pos
+		if ghost:
+			_sprite(_villager(a), pos, 44 * s, v.flip, GHOST_ALPHA, PS.facing(v.to.x - v.from.x, v.to.y - v.from.y) if v.has("from") else "down", GHOST_TINT)
+			Mood.draw(board, pos + Vector2(0, -36 * s), maxf(32, 32 * s), Mood.at(a, time))
+			continue
 		var gone: bool = v.dead
 		var dir := PS.facing(v.to.x - v.from.x, v.to.y - v.from.y) if v.has("from") else "down"
 		var ap: Dictionary = FM.adv_pose(v.visit, time) if v.staying and not gone else {}
@@ -392,6 +384,9 @@ func _draw_board() -> void:
 			board.draw_string(font, pos + Vector2(-60, -24 * s - 6), bubble, HORIZONTAL_ALIGNMENT_CENTER, 120, int(maxf(11, 13 * s)), Color("#fff4cf") if chain == "" else Color("#8fe8ff"))
 		elif not gone:
 			Mood.draw(board, pos + Vector2(0, -26 * s), maxf(32, 28 * s), Mood.at(a, time))
+
+func _villager(a: Dictionary) -> String:
+	return VILLAGERS[int(str(a.id).substr(1)) % VILLAGERS.size()]
 
 # 連携が決まった場所にいるあいだの、ふきだし（「追いうち！」など）
 func _chain_bubble(v: Dictionary) -> String:
@@ -445,7 +440,7 @@ func _sprite(name: String, pos: Vector2, w: float, flip: bool, alpha: float, dir
 	var rect := Rect2(pos + Vector2(-w / 2, -w * 0.8), Vector2(w, w))
 	# ドット絵（PixelSprites）。足もとにかげ、歩く2コマ、向き（left は横の反転）
 	var id := name.trim_prefix("unit_")
-	if PS.IDS.has(id) or PS.ART.has(id):
+	if PS.IDS.has(id) or PS.ART.has(id) or PS.has_sheet(id):
 		var d := dir if dir != "" else ("left" if flip else "down")
 		var f := act if act > 0 else int(floor(time * (7 if PS.has_sheet(id) else 4) + fmod(pos.length() * 0.01, 4))) % (4 if PS.has_sheet(id) else 2)
 		board.draw_set_transform(pos + Vector2(0, w * 0.17), 0, Vector2(1, 0.32))
@@ -663,7 +658,7 @@ func _draw_iso() -> void:
 	board.draw_set_transform(Vector2.ZERO)
 	# 人物・宝箱・壁を、奥（x + y が小さい）から手前の順に描く
 	var H := ISO_TH * ISO_WALL * z
-	var size := clampf(ISO_TW * z * 0.2, 6, 34)
+	var size := clampf(ISO_TW * z * (0.27 if ghost else 0.2), 6, 34)
 	var items: Array = []
 	var units: Array = []
 	var fighting := {}
@@ -714,6 +709,12 @@ func _draw_iso() -> void:
 		var moving: bool = not v.staying
 		var mood := Mood.at(a, time)
 		var stress: float = float(v.visit.get("stress", 0)) if v.has("visit") else 0.0
+		if ghost:
+			items.append([g.x + g.y, false, func():
+				var pos := iso_point(g.x, g.y) + Vector2(0, -absf(sin(time * 12 + i)) * 3 * z if moving else 0.0)
+				_sprite(_villager(a), pos, size * 3.6, flip, GHOST_ALPHA, dir, GHOST_TINT)
+				Mood.draw(board, pos + Vector2(0, -size * 3.1), size * 3.0, mood)])
+			continue
 		items.append([g.x + g.y, false, func():
 			var q := iso_point(g.x, g.y)
 			var hop := -absf(sin(time * 12 + i)) * 3 * z if moving else 0.0
@@ -835,13 +836,14 @@ func _draw_iso() -> void:
 		it[2].call()
 	# 文字（入口・持ち場の魔物の数）はいちばん上に
 	for r in plan.map.rooms:
-		if r.kind != "entrance":
+		if r.kind != "entrance" and not (ghost and r.kind == "boss"):
 			continue
+		var label := "入口" if r.kind == "entrance" else "ボスの場所"
 		var q := iso_point(r.x + 0.5, r.y + 0.5)
 		var fs := int(maxf(10, size * 0.8))
-		board.draw_string_outline(font, q + Vector2(-40, size * 0.5), "入口", HORIZONTAL_ALIGNMENT_CENTER, 80, fs, 5, Color("#140c1c"))
-		board.draw_string(font, q + Vector2(-40, size * 0.5), "入口", HORIZONTAL_ALIGNMENT_CENTER, 80, fs, Color("#fff3d8"))
-	for post in plan.get("posts", []):
+		board.draw_string_outline(font, q + Vector2(-60, size * 0.5), label, HORIZONTAL_ALIGNMENT_CENTER, 120, fs, 5, Color("#140c1c"))
+		board.draw_string(font, q + Vector2(-60, size * 0.5), label, HORIZONTAL_ALIGNMENT_CENTER, 120, fs, Color("#fff3d8"))
+	for post in ([] if ghost else plan.get("posts", [])):
 		var g := _groom(post.room)
 		var q := iso_point(g.x, g.y)
 		var label := "×%s" % Core.js_str(post.count)

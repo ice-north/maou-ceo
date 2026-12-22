@@ -131,31 +131,41 @@ func _go() -> void:
 		return
 	ed._refresh()
 	ed._trial()
-	var plan: Dictionary = ed.grid.trial_plan
-	if plan.is_empty():
+	var v = ed.sim_view
+	if v == null:
 		print("だめ：シミュレーションが始まらない")
 		quit(1)
 		return
-	print("moods ", ed.moods, " duration ", plan.duration)
-	ed.grid.trial_paused = true
-	var times := {}
+	v.set_process(false)
 	var best := 0
-	for k in int(plan.duration * 4):
-		var t := k / 4.0
-		var n := 0
-		for a in plan.adventurers:
-			var m := Mood.at(a, t)
-			if not m.is_empty() and m[1] >= 1.0:
-				n += 1
-				times[m[0]] = t
+	var many := 0.0
+	for k in int(v.plan.duration * 4):
+		var n: int = v.plan.adventurers.filter(func(a): return not Mood.at(a, k / 4.0).is_empty()).size()
 		if n > best:
 			best = n
-			times["many"] = t
-	for id in times:
-		ed.grid.trial_time = times[id]
-		await shot("m_%s" % id)
-	ed.grid.trial_paused = false
-	ed.grid.stop_trial(true)
+			many = k / 4.0
+	for m in ["iso", "flat"]:
+		if v.mode != m:
+			v._toggle_mode()
+		for t in [["early", 5.0], ["many", many]]:
+			v.time = t[1]
+			v._process(0.0)
+			await shot("s_%s_%s" % [m, t[0]])
+	v.closed.emit()
+	# 巡回観察（魔物あり）も、3Dと2D
+	var pv = load("res://scripts/ui/patrol_view.gd").new()
+	pv.input = G.patrolInput(d, G.forecastMonth(d))
+	pv.title = "巡回"
+	pv.size = ed.size
+	ed.add_child(pv)
+	pv.set_process(false)
+	for m in ["iso", "flat"]:
+		if pv.mode != m:
+			pv._toggle_mode()
+		pv.time = 14.0
+		pv._process(0.0)
+		await shot("p_" + m)
+	pv.queue_free()
 	ed.info.scroll_to_line(0)
 	await shot("m_result")
 	quit()

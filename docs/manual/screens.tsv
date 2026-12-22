@@ -12,9 +12,10 @@ rooms_empty.png	rooms	10		1
 rooms_dig.png	dig:3	2	266,280,280,120	2
 	undo undo	2		
 rooms_simple.png	sample:simple	8		1
-trial.png	trial	60	260,40,660,680	1
+trial.png	trial trial_time:8	60		1
+trial2d.png	trial_mode	10		1
 	trial_stop	4		
-	rec:trial.gif:266,250,640,190:0.9 sec:0.5 press:シミュレーション trial sec:8 rec_stop	2		
+	rec:trial.gif:240,72,800,520:0.75 sec:0.5 press:シミュレーション trial sec:8 rec_stop	2		
 issues.png	trial_stop deadend trial wait:4 trial_stop issue:0	8		1
 	undo	4		
 flow.png	lens:flow	8	260,40,660,680	1

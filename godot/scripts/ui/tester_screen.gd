@@ -260,7 +260,6 @@ func _open_patrol(title: String, d: Dictionary, report: Dictionary) -> void:
 	var p := Patrol.new()
 	p.input = G.patrolInput(d, report, report.walk)
 	p.title = title
-	p.mode = "iso"  # テスターの巡回は、はじめから斜め（「真上で見る」でいつでも切りかえられる）
 	p.size = size
 	p.closed.connect(_close_overlay)
 	overlay = p

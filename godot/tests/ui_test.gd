@@ -435,19 +435,24 @@ func _init() -> void:
 	check(not Core.roomStats(d).ok and not ed.trial_btn.disabled, "掘りかけでも、シミュレーションのボタンが押せる")
 	ed.trial_btn.pressed.emit()
 	await process_frame
-	check(ed.grid.trial_time >= 0 and ed.trial_btn.text == "おわる" and ed.undo_btn.disabled, "シミュレーションが始まる")
-	ed.trial_btn.pressed.emit()
+	check(ed.sim_view != null and ed.sim_view.mode == "iso", "シミュレーションは3Dで開く")
+	find_button(ed.sim_view, "2Dで見る").pressed.emit()
 	await process_frame
-	check(ed.grid.trial_time < 0 and ed.tried, "「おわる」で終わる")
+	check(ed.sim_view.mode == "flat" and find_button(ed.sim_view, "3Dで見る") != null, "2Dに切りかえられる")
+	find_button(ed.sim_view, "3Dで見る").pressed.emit()
+	check(ed.sim_view.mode == "iso", "3Dにもどせる")
+	find_button(ed.sim_view, "とじる").pressed.emit()
+	await process_frame
+	check(ed.sim_view == null and ed.tried, "「とじる」で作る画面にもどる")
 	d.rooms = full
 	ed._refresh()
 	ed.trial_btn.pressed.emit()
 	await process_frame
-	var tp: Dictionary = ed.grid.trial_plan
+	var tp: Dictionary = ed.sim_view.plan
 	check(tp.adventurers.size() == ed.TRIAL_WALKERS and tp.monsters.is_empty() and tp.boss == null, "10人が歩き、魔物もボスも出ない")
-	for id in ed.grid.VILLAGERS:
-		check(ed.grid.PS.texture(id, "down", 0) != null, "村人の絵がある：" + id)
-	ed.trial_btn.pressed.emit()
+	for id in ed.sim_view.VILLAGERS:
+		check(ed.sim_view.PS.texture(id, "down", 0) != null, "村人の絵がある：" + id)
+	find_button(ed.sim_view, "気づいた所を見る").pressed.emit()
 	await process_frame
 	check(not ed.moods.is_empty() and ed.info.text.contains("歩いた人の気持ち") and ed.info.text.contains("気づいた所"), "シミュレーションのあと、気づいた所と、歩いた人の気持ちが出る")
 	check(ed.trial_btn.text == "もう一度シミュレーション" and not ed.trial_btn.disabled, "もう一度見られる")

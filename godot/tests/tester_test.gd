@@ -84,11 +84,11 @@ func _run() -> void:
 	t.run()
 	check(t.result != null and not t.result.get("closed", false) and t.result.visitors == 20, "1か月うごかせる")
 	check(t.overlay != null, "巡回観察が開く")
-	check(t.overlay.mode == "iso", "テスターの巡回は斜め")
+	check(t.overlay.mode == "iso", "テスターの巡回は3Dで開く")
 	t.overlay.time = 14.0
 	await shot(dir, "t3_tester_patrol")
 	t.overlay._toggle_mode()
-	check(t.overlay.mode == "flat", "真上に切りかえられる")
+	check(t.overlay.mode == "flat", "2Dに切りかえられる")
 	await shot(dir, "t3b_tester_patrol_flat")
 	t.overlay._toggle_mode()
 	t.overlay._fit_iso(true)

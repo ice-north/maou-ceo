@@ -101,6 +101,7 @@ func _go() -> void:
 	ed._trial()
 	for i in 6:
 		await shot("e_trial%d" % i, 70)
+	ed.sim_view.closed.emit()
 	ed.closed.emit()
 	# 月末のひとこと（ボスが育って、月給が上がる月）
 	s.lord.power = 5000

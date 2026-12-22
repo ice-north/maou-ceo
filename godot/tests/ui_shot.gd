@@ -119,8 +119,10 @@ func _init() -> void:
 	await shot("07_rooms_simple")
 	game.overlay._trial()
 	await shot("08_rooms_trial", 60)
+	game.overlay.sim_view._toggle_mode()
+	await shot("08a_rooms_trial_2d", 60)
 	# 色分け：課題の札・いごこち・人の流れ
-	game.overlay.grid.stop_trial(true)
+	game.overlay.sim_view.closed.emit()
 	if game.overlay.issues.size():
 		game.overlay._issue_clicked(0)
 	await shot("08b_rooms_issues")

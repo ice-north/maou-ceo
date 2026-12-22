@@ -11,6 +11,7 @@ const Core = preload("res://scripts/core/company_core.gd")
 const Sim = preload("res://scripts/dungeon_sim.gd")
 const GridView = preload("res://scripts/grid_view.gd")
 const PatrolCore = preload("res://scripts/patrol_core.gd")
+const PatrolView = preload("res://scripts/ui/patrol_view.gd")
 
 const TRIAL_WALKERS := 10
 const TRIAL_NAME := "シミュレーション（%d人）" % TRIAL_WALKERS
@@ -36,6 +37,7 @@ var hint: Label
 var title: Label
 var trial_btn: Button
 var undo_btn: Button
+var sim_view: Control  # シミュレーションを見ているあいだの画面（3D。2Dにも切りかえられる）
 var trial_round := 0  # 何回目か（押すたびに、ちがう人が来る）
 var moods := {}  # シミュレーションで見えた気持ち {id: 人数}
 var history: Array = []  # {rooms, spent, before}
@@ -96,7 +98,6 @@ func _ready() -> void:
 	grid.paint_cell.connect(_paint)
 	grid.painted.connect(_stroke_end)
 	grid.hovered.connect(_hover)
-	grid.trial_done.connect(_trial_done)
 	hint = UI.label(mid, "", Vector2(16, 678), 14, UI.MUTED)
 	hint.size = Vector2(632, 22)
 	hint.clip_text = true
@@ -124,7 +125,7 @@ func _ready() -> void:
 		l.size = Vector2(56, 20)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		pdca_labels.append(l)
-	trial_btn = UI.primary(UI.button(right, TRIAL_NAME, Rect2(14, 56, 320, 46), _trial_button, 17))
+	trial_btn = UI.primary(UI.button(right, TRIAL_NAME, Rect2(14, 56, 320, 46), _trial, 17))
 	undo_btn = UI.button(right, "元にもどす（Ctrl+Z）", Rect2(14, 108, 320, 36), _undo, 15)
 	# いまえらんでいるパーツ：絵・名前・ねだん・みじかい説明（くわしい説明は ふきだし）
 	var card := UI.panel(right, Rect2(14, 152, 320, 92), UI.box(Color("#2d1f42"), UI.DIM_LINE, 1, 4))
@@ -282,7 +283,7 @@ func _pick(id: String) -> void:
 	var part: Dictionary = Core.roomParts.get(id, {})
 	hint.text = MAP_KEY if d().kind != "ruin" else RUIN_KEY
 	_show_card()
-	if trap_text_on != _trap_text_wanted() and grid.trial_time < 0:
+	if trap_text_on != _trap_text_wanted():
 		_refresh()
 	if id == "trap":
 		hint.text = "ワナ（%s）：%s。種類は右の欄でえらぶ" % [Core.TRAP_KINDS[trap_kind].name, Core.TRAP_KINDS[trap_kind].hint]
@@ -441,6 +442,11 @@ func _key_cursor(k: InputEventKey) -> bool:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
+	if sim_view != null:  # 見る画面が上にあるあいだは、方眼紙のキーを使わない
+		if k != null and k.pressed and k.keycode == KEY_ESCAPE:
+			get_viewport().set_input_as_handled()
+			sim_view.closed.emit()
+		return
 	if k != null and k.pressed and _key_cursor(k):
 		get_viewport().set_input_as_handled()
 	elif k != null and k.pressed and k.keycode == KEY_Z and k.ctrl_pressed:
@@ -458,8 +464,6 @@ func _after_change() -> void:
 
 func _hover(c: int) -> void:
 	grid.bad = false
-	if grid.trial_time >= 0:
-		return
 	if c < 0 or not forecast.has("comfort"):
 		hint.text = MAP_KEY if d().kind != "ruin" else RUIN_KEY
 		return
@@ -482,7 +486,6 @@ func _trap_text_wanted() -> bool:
 
 func _refresh() -> void:
 	var dn := d()
-	grid.stop_trial()
 	grid.rooms = dn.rooms
 	grid.trap_kinds = Core.trapKindsOf(dn)
 	var comfort := Core.roomComfort(dn)
@@ -782,54 +785,50 @@ static func _cmp(name: String, diff, up_good: bool) -> String:
 	var good: bool = (diff > 0) == up_good
 	return "%s　[color=%s]%s%s[/color]\n" % [name, "#7fd38a" if good else "#ef7a6a", "▲" if diff > 0 else "▼", Core.js_str(absf(diff))]
 
-func _trial_button() -> void:
-	if grid.trial_time >= 0:
-		grid.stop_trial(true)
-	else:
-		_trial()
-
 func _sync_pdca() -> void:
-	var stage := 1 if grid.trial_time >= 0 else (3 if issues_stale else 2) if tried else 0
+	var stage := 1 if sim_view != null else (3 if issues_stale else 2) if tried else 0
 	for i in pdca_labels.size():
 		var l: Label = pdca_labels[i]
 		l.add_theme_color_override("font_color", UI.GOLD if i == stage else Color("#8fbf8a") if i < stage else UI.MUTED)
 		l.text = PDCA[i]
 		l.add_theme_color_override("font_outline_color", Color("#6a4a10"))
 		l.add_theme_constant_override("outline_size", 4 if i == stage else 0)
-	var running: bool = grid.trial_time >= 0
-	undo_btn.disabled = running or history.is_empty()
-	if running:
-		trial_btn.text = "おわる"
-		trial_btn.disabled = false
-	else:
-		trial_btn.text = "もう一度シミュレーション" if tried else ("★ " if treasure_moved else "") + TRIAL_NAME
-		trial_btn.modulate = Color(1.18, 1.12, 0.85) if (treasure_moved and not tried) else Color.WHITE
+	trial_btn.text = "もう一度シミュレーション" if tried else ("★ " if treasure_moved else "") + TRIAL_NAME
+	trial_btn.modulate = Color(1.18, 1.12, 0.85) if (treasure_moved and not tried) else Color.WHITE
 
-# 魔物なしで、ふつうの人の動きだけを見る（G.ghostWalk）。掘りかけの形でも見られる
+# 魔物なしで、ふつうの人の動きだけを見る（G.ghostWalk）。掘りかけの形でも見られる。見るのは巡回観察と同じ画面で、3Dから始まる
 func _trial() -> void:
 	var dn := d()
-	if not G.canGhostWalk(dn):
+	if sim_view != null or not G.canGhostWalk(dn):
 		return
 	var sim := G.ghostWalk(dn, TRIAL_WALKERS, trial_round)
 	trial_round += 1
 	var input := G.patrolInput(dn, {}, Sim.sample(sim, TRIAL_WALKERS))
 	input.garrison = {}
 	input.bossName = null
-	var plan := PatrolCore.plan(input)
 	pending_issues = G.ghostIssues(sim, dn)
 	issues = []
 	grid.issues = []
 	grid.focus = -1
 	info.text = base_text
-	moods = PatrolCore.moodCounts(plan)
-	grid.start_trial(plan)
-	legend.visible = false
-	hint.visible = true
-	hint.text = "魔物がいないときの、ふつうの人の動きです（方眼紙を押すと終わります）"
-	_sync_pdca()
 	G.state.tutorial.rooms = true
+	var p := PatrolView.new()
+	p.input = input
+	p.ghost = true
+	p.title = TRIAL_NAME
+	p.size = size
+	p.closed.connect(func():
+		sim_view.queue_free()
+		sim_view = null
+		add_to_group("pad_own_keys")
+		_trial_done())
+	sim_view = p
+	remove_from_group("pad_own_keys")
+	_sync_pdca()
+	add_child(p)
+	moods = PatrolCore.moodCounts(p.plan)
 
-# 最後まで見た（または方眼紙を押した）ら、課題の札を立てる
+# 見る画面をとじたら、課題の札を立てる
 func _trial_done() -> void:
 	tried = true
 	issues = pending_issues
