@@ -431,12 +431,13 @@ static func choosePath(s: Dictionary, id, path) -> Dictionary:
 	return {"ok": true, "part": info.parts[0], "message": "%sは「%s」の道を歩きはじめた。ダンジョンに「%s」を置けるようになった！" % [p.name, info.name, String(part.name).trim_suffix(" →")]}
 
 # 紹介の応募（ゴブリン・魔女。男女1名ずつ＝ユーザー指示）：会話 <who>Meet のあと、その種族の社員がいなければ、募集の応募者に かならず来る（魔力の条件なし）
+const STORY_COST := 0.5  # 紹介なので、採用費は半分（ユーザー指示。早い時期の重さをへらす）
 static func storyApplicant(s: Dictionary, who: String):
 	if not s.talksSeen.has(who + "Meet") or storyPerson(s, who) != null:
 		return null
 	for c in candidates:
 		if c.race == PATHS[who].race:
-			return {"name": c.name, "race": c.race, "level": c.level, "cost": c.cost, "wage": c.wage, "power": 0, "stats": rollStats(c.race, "story|%s|%s" % [js_str(s.get("seed")), who]), "likes": {"goblin": "monster", "witch": "craft"}[who], "license": null, "kind": "story"}
+			return {"name": c.name, "race": c.race, "level": c.level, "cost": js_round(c.cost * STORY_COST), "wage": c.wage, "power": 0, "stats": rollStats(c.race, "story|%s|%s" % [js_str(s.get("seed")), who]), "likes": {"goblin": "monster", "witch": "craft"}[who], "license": null, "kind": "story"}
 	return null
 
 # ----- 募集（ユーザー指示：社員は募集してから応募が来る） -----

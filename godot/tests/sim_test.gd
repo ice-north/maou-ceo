@@ -1089,6 +1089,7 @@ func path_checks() -> void:
 	check(not has.call("ゴブリン"), "紹介の会話の前は、紹介の応募者はいない")
 	s.talksSeen.append("goblinMeet")
 	check(has.call("ゴブリン"), "紹介の会話のあと、ゴブリンが応募してくる")
+	check(Core.candidatePool(s).filter(func(c): return c.race == "ゴブリン" and c.kind == "story")[0].cost == 15, "紹介の応募者の採用費は半分")
 	s.people.append(Core.makePerson(s, {"name": "ズック", "race": "ゴブリン", "level": 2, "wage": 4}))
 	check(not has.call("ゴブリン"), "入社したら、もう紹介では来ない")
 	# 月末のひとこと
