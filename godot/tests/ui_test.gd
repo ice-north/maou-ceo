@@ -43,6 +43,14 @@ func check_detail_fits(game, when: String) -> void:
 	game._set_detail_tab(keep)
 
 # RichTextLabel と Label の両方から文字をさがす
+# 数や名前を入れそこねた文（%s・%d など）が画面に残っていないか
+func broken_text(node: Node) -> String:
+	for n in node.find_children("*", "", true, false):
+		var t := str(n.text) if (n is Button or n is Label or n is RichTextLabel) else ""
+		if t.contains("%s") or t.contains("%d") or t.contains("%."):
+			return t
+	return ""
+
 func find_any(node: Node, text: String) -> bool:
 	if find_text(node, text):
 		return true
@@ -1013,6 +1021,9 @@ func _init() -> void:
 			G.state.maka += price
 			G.state.cashOpening += price
 			game.open_view("admin", "facilities")
+			await process_frame
+			check(broken_text(game.view) == "", "店舗一覧に、こわれた文がない（%s）" % broken_text(game.view).c_escape())
+			check(find_button(game.view, "中 30×30マス・来たい人＋35%") != null, "広げると来たい人がふえることを、ボタンに出す")
 			await process_frame
 			var fv = game.view
 			check(find_any(fv, "のれん") and find_any(fv, "買う値段 %d魔貨" % price), "店舗一覧に、純資産・のれん・買う値段が出る")
