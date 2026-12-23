@@ -102,5 +102,36 @@ func _go() -> void:
 		game.detail_tab = "last"
 		game.refresh(false)
 		await fits(game, "名前を変える")
+	# 下のボタン（12こ全部）が、枠の高さ96におさまるか
+	s.selected = null
+	for id in game.commands:
+		var h: float = game.commands[id].get_combined_minimum_size().y
+		if h > 96.0:
+			bad += 1
+			print("はみ出し 下のボタン %s %.1f" % [id, h])
+	# 月のけっか：ひとこと・わけ2枚・今月の判断が出ても、スクロールなしでおさまるか
+	d.name = "はじまりの洞くつ"
+	d.integrity = 100
+	d.garrison = {"slime:lv1": 8}
+	s.monthReport = []
+	for k in 4:
+		game._on_month()
+		if G.pendingStoryEvent() != null:
+			G.resolveStoryEvent(0)
+			continue
+		if s.settlement != null:
+			s.reportOpen = true
+			game.report_anim_month = int(s.settlement.month)
+			game.refresh(false)
+			for i in 6:
+				await process_frame
+			var rc: Control = game.modal_scroll.get_child(0)
+			var fit: bool = rc.size.y <= game.modal_scroll.size.y
+			print("%s 月のけっか %dか月目：高さ%d／%d" % ["ok" if fit else "はみ出し", int(s.settlement.month), rc.size.y, game.modal_scroll.size.y])
+			bad += 0 if fit else 1
+			if out != "":
+				root.get_texture().get_image().save_png("%s/fit_report_%d.png" % [out, k])
+			G.finishSettlement()
+			game.refresh(false)
 	print("詳細の高さ：%s" % ("すべて1画面におさまる" if bad == 0 else "%dこ はみ出す" % bad))
 	quit(1 if bad else 0)

@@ -7,6 +7,7 @@ signal changed
 signal closed
 
 const UI = preload("res://scripts/ui/ui.gd")
+const DragScroll = preload("res://scripts/ui/drag_scroll.gd")
 const G = preload("res://scripts/core/game_core.gd")
 const Core = preload("res://scripts/core/company_core.gd")
 
@@ -76,10 +77,9 @@ func rebuild() -> void:
 			b.disabled = t.size() > 2 and not t[2]
 			x += w + 6
 		top += 50
-	_scroll = ScrollContainer.new()
+	_scroll = DragScroll.new()
 	_scroll.position = Vector2(20, top)
 	_scroll.size = Vector2(PANEL_RECT.size.x - 32, PANEL_RECT.size.y - top - 14)
-	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_content.add_child(_scroll)
 	var box := VBoxContainer.new()
 	box.custom_minimum_size = Vector2(BODY_W, 0)

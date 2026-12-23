@@ -20,10 +20,11 @@ rooms_empty.png	6	934	60	328	96
 rooms_empty.png	7	934	258	328	444
 rooms_empty.png	8	934	158	328	96
 rooms_empty.png	9	260	682	650	28
-report.png	1	230	92	808	74
-report.png	2	230	182	808	306
-report.png	3	232	540	792	40
-report.png	4	230	606	560	60
+report.png	1	232	92	792	98
+report.png	2	232	196	792	176
+report.png	3	232	378	792	126
+report.png	4	856	48	192	42
+report.png	5	820	606	224	62
 detail.png	1	688	168	568	40
 detail.png	2	688	210	568	120
 detail.png	3	688	362	568	124

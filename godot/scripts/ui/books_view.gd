@@ -109,6 +109,7 @@ func _cell(s: String, kind := "", right := false, w := 0.0) -> Label:
 		col = Color("#7a6548")
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))  # 明るい紙の上の濃い字：影をつけると二重に見える
 	if right:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	if w > 0:

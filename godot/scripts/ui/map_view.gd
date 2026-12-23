@@ -1028,6 +1028,10 @@ func _draw_labels() -> void:
 		var stars: int = G.starCount(d)
 		items.append({"text": d.name + ("　★%.1f" % d.rating if stars else ""), "x": d.x, "y": screen_y(d.y), "size": 22, "color": Color("#ffd98a"), "rank": 3, "gap": 30, "top": 52})
 	items.sort_custom(func(a, b): return a.rank < b.rank)
+	# 地図を引いて見ても読めるよう、画面での字の大きさに下限をつける
+	var zoom := fit() * float(G.state.view.scale)
+	for item in items:
+		item.size = maxf(item.size, [19.0, 17.0, 14.0, 16.0][item.rank] / zoom)
 	var f: Font = UI.font if UI.font != null else get_theme_default_font()
 	for item in items:
 		var h: float = item.size
@@ -1051,9 +1055,13 @@ func _draw_labels() -> void:
 			if best == null or cost < best.cost:
 				best = {"cost": cost, "x0": x0, "y": s[2], "b": b}
 		placed.append(best.b)
-		var pos := Vector2(best.x0, best.y)
-		draw_string_outline(f, pos, item.text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h), int(h * 0.2) + 2, Color(0.07, 0.06, 0.05, 0.88))
-		draw_string(f, pos, item.text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h), item.color)
+		item.pos = Vector2(best.x0, best.y)
+		# 山や道の上でも読めるように、うすい板をしく（板は先に全部。となりの名前をかくさない）
+		draw_rect(Rect2(best.x0 - h * 0.2, best.y - h * 0.86, w + h * 0.4, h * 1.12), Color(0.07, 0.05, 0.1, 0.55))
+	for item in items:
+		var h: float = item.size
+		draw_string_outline(f, item.pos, item.text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h), int(h * 0.2) + 2, Color(0.07, 0.06, 0.05, 0.88))
+		draw_string(f, item.pos, item.text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h), item.color)
 
 static func _overlap(a: Rect2, b: Rect2) -> float:
 	var r := a.intersection(b)

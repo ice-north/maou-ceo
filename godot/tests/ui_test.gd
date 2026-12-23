@@ -654,6 +654,47 @@ func _init() -> void:
 			await process_frame
 			check(find_any(game, "会社全体の魔貨の増減"), "押すと、お金の出入りのくわしい内訳が出る")
 		game.report_detail = false
+		game.refresh(false)
+		await process_frame
+		var fin := find_button(game.modal, "月末を終える")
+		check(fin != null and not game.modal_scroll.is_ancestor_of(fin), "「月末を終える」は、スクロールしなくても見える所にある")
+		check(find_any(game.modal, "来た人") and not find_any(game.modal, "人事："), "店ごとの けっかと わけが出る（決まり文句は出さない）")
+	# 店の詳細が開いているあいだの案内は、詳細のボタンをかくさない
+	var tv = load("res://scripts/ui/talk_view.gd").new()
+	tv.scene = false
+	tv.state = G.state
+	tv.lines = [{"who": "secretary", "face": "normal", "text": "てすと"}]
+	game.add_child(tv)
+	tv.set_aside(true)
+	var free_right: float = 1262.0 - game.DETAIL_W - 36.0
+	check(tv._box.get_global_rect().end.x <= free_right and tv._bust.get_global_rect().end.x <= free_right, "案内の枠と人物が、店の詳細に重ならない")
+	tv.free()
+	# 長い画面：棒は出さず、ドラッグで動く。下に続きがあるときだけ「つづき」が出る
+	game.open_view("admin", "licenses")
+	for i in 4:
+		await process_frame
+	var ds = game.view._scroll
+	check(ds.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_SHOW_NEVER and ds.has_more() and ds._mark.visible, "長い画面は、棒のかわりに「つづき」が出る")
+	var at: Vector2 = ds.get_global_rect().position + Vector2(ds.size.x - 30, 300)
+	for step in [[0, true], [-40, null], [-120, null], [-120, false]]:
+		var iv: InputEventMouse
+		if step[1] == null:
+			iv = InputEventMouseMotion.new()
+			iv.button_mask = MOUSE_BUTTON_MASK_LEFT
+		else:
+			var hover := InputEventMouseMotion.new()
+			hover.position = at + Vector2(0, step[0])
+			hover.global_position = hover.position
+			root.push_input(hover, true)
+			iv = InputEventMouseButton.new()
+			iv.button_index = MOUSE_BUTTON_LEFT
+			iv.pressed = step[1]
+		iv.position = at + Vector2(0, step[0])
+		iv.global_position = iv.position
+		root.push_input(iv, true)
+	var bar: VScrollBar = ds.get_v_scroll_bar()
+	check(ds.scroll_vertical > 0 and ds.scroll_vertical == mini(120, int(bar.max_value - bar.page)), "長い画面は、ドラッグで動く（%d）" % ds.scroll_vertical)
+	game._close_view()
 	# 宝箱補充係：社員名簿で店の役職に任命すると、店の詳細に出る。月の営業で持ち帰られた宝をつめなおし、帳簿は合う
 	if G.state.settlement != null:
 		G.finishSettlement()

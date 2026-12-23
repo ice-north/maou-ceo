@@ -29,6 +29,8 @@ var _back: Button
 var _next: Button
 var _bust: Control
 var _bust_art: TextureRect
+var _panel: Control
+var _aside := false  # 店の詳細が開いているとき：地図の左がわに寄せる
 var _coin_badge: Control = null
 var _hold := {}  # 読みこんだ絵（パス→絵。会話のあいだ持っておく）
 var _warmed := -1  # 次の行の用意をすませた行の番号
@@ -264,6 +266,7 @@ class NightSky extends Control:
 # ===== 地図の下の案内（3: ウインドウ位置固定・半透明・◁/▷アイコン） =====
 func _build_bust() -> void:
 	var panel := Control.new()
+	_panel = panel
 	panel.position = Vector2(104, 516)
 	panel.size = Vector2(1072, 204)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -288,7 +291,7 @@ func _build_bust() -> void:
 	_box.mouse_filter = Control.MOUSE_FILTER_STOP
 	_box.gui_input.connect(_on_box_input)
 	panel.add_child(_box)
-	frame(_box, Rect2(Vector2.ZERO, _box.size), 0.74)
+	frame(_box, Rect2(Vector2.ZERO, _box.size), 0.95)  # うしろの文字がすけて重ならないように
 	_name_tag = _name_label(_box, Vector2(40, -17))
 	_coin_badge = _make_coin_badge(_box, Vector2(534, -44))
 	_text = TextView.new()
@@ -364,9 +367,26 @@ func _show() -> void:
 				h = w * art.get_height() / art.get_width()
 				_bust_art.size = Vector2(w, h)
 				_bust_art.position = Vector2(130 - w * body[0], _bust.size.y - 18 - h * body[1])
-		# 人物はウインドウの左右に置き、ウインドウ自体は絶対に動かさない
-		_bust.position.x = -24 if speaker == null or speaker.side == "left" else 836
-		_box.position.x = 216
+		_place(speaker)
+
+# 案内の枠と人物の置き場所。話し手が代わっても枠は動かさない。
+# 店の詳細が右に開いているときは、詳細のボタンをかくさないよう、地図の左がわへ（人物は枠の上）
+func set_aside(on: bool) -> void:
+	if scene or on == _aside:
+		return
+	_aside = on
+	var who: String = lines[index].get("who", "")
+	_place(Story.CAST.get(who) if who != "" else null)
+
+func _place(speaker) -> void:
+	_panel.position = Vector2(8, 396) if _aside else Vector2(104, 516)
+	_box.position.x = 0 if _aside else 216
+	_bust.size.y = 204 if _aside else 320  # 寄せたときは肩まで（上のお知らせに重ねない）
+	var left: bool = speaker == null or speaker.side == "left"
+	if _aside:
+		_bust.position = Vector2(20 if left else 370, 20 - _bust.size.y)
+	else:
+		_bust.position = Vector2(-24 if left else 836, 204 + 12 - _bust.size.y)
 
 # 全画面の場面では、枠の外（背景や人物）を押しても 全文を出す・次へ進む
 func _gui_input(event: InputEvent) -> void:
