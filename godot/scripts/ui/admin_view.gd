@@ -366,7 +366,7 @@ func _facilities(box: VBoxContainer) -> void:
 				if n <= size:
 					continue
 				var ni: Dictionary = Core.dungeonSizes[str(n)]
-				var b := choice(r, "%s %s×%sマス%s" % [ni.name, Core.js_str(ni.cells), Core.js_str(ni.cells), "（研究で解放）" if n > max_scale else ""], pick == n, func(): expand_pick[d.id] = n; rebuild(), 0, 34)
+				var b := choice(r, "%s %s×%sマス・来たい人%.2g倍%s" % [ni.name, Core.js_str(ni.cells), Core.js_str(ni.cells), float(ni.pull) / float(info.pull), "（研究で解放）" if n > max_scale else ""], pick == n, func(): expand_pick[d.id] = n; rebuild(), 0, 34)
 				b.disabled = n > max_scale
 			size = pick
 		var quote = Core.expansionQuote(d, size, max_scale)

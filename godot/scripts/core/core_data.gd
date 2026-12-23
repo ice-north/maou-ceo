@@ -1,7 +1,7 @@
 extends RefCounted
 # 会社の表（もとは HTML 版の company-core.js から書き出したもの）。いまはこのファイルが正本なので、直接直す
 
-const dungeonSizes = {"1":{"name":"小","cells":20,"base":92,"capacity":32},"2":{"name":"中","cells":30,"base":150,"capacity":64},"3":{"name":"大","cells":40,"base":220,"capacity":96}}
+const dungeonSizes = {"1":{"name":"小","cells":20,"base":92,"capacity":32,"pull":1.0},"2":{"name":"中","cells":30,"base":150,"capacity":64,"pull":1.35},"3":{"name":"大","cells":40,"base":220,"capacity":96,"pull":1.7}}
 const FIRST_BUILD = {"kind":"cave","size":1}
 const MAX_SIZE = 3
 const dungeonKinds = {"cave":{"name":"洞くつ","verb":"穴を掘る","factors":{"plains":1,"forest":0.8,"mountain":0.62,"swamp":0.95,"coast":0.9},"rocks":true,"hint":"安い・暗い・岩あり"},"tower":{"name":"塔","verb":"建物を建てる","factors":{"plains":1.5,"forest":1.7,"mountain":2.1,"swamp":1.9,"coast":1.7},"lit":true,"luxury":true,"hint":"高い・自由・豪華"},"ruin":{"name":"廃墟","verb":"廃墟を使う","factors":{"plains":1.1,"forest":1.1,"mountain":1.1,"swamp":1.1,"coast":1.1},"fixed":true,"hint":"形は決まっていて内装だけ変えられる"}}

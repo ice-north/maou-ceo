@@ -2221,7 +2221,7 @@ static func _forecastMonth(d: Dictionary) -> Dictionary:
 	var open: bool = near != null and has_boss and d.integrity > 0 and garrison > 0 and Core.chestGoods(d) > 0 and rooms.ok
 	var visitors := 0
 	if open:
-		visitors = mini(dungeonCapacity(d) * 2, int(js_round(dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.copyFactor(state, d) * Core.trendVisit(state, d) * Core.rankVisitFactor(state) * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor)))
+		visitors = mini(Core.visitorCap(d), int(js_round(dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * Core.sizePull(d) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.copyFactor(state, d) * Core.trendVisit(state, d) * Core.rankVisitFactor(state) * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor)))
 	var level := adventurerLevel(d)
 	var p := dungeonPowers(d, level)
 	var sim := Sim.run(simInput(d, visitors, level, "preview|%s|%s" % [d.id, js_str(state.turn)]))
@@ -2301,10 +2301,10 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var has_boss := Core.person(state, d.bossId) != null
 	var rooms := Core.roomStats(d)
 	var open: bool = d.opened and near != null and has_boss and d.integrity > 0 and garrison > 0 and Core.chestGoods(d) > 0 and rooms.ok
-	var demand: float = dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.copyFactor(state, d) * Core.trendVisit(state, d) * Core.rankVisitFactor(state)
+	var demand: float = dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * Core.sizePull(d) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.copyFactor(state, d) * Core.trendVisit(state, d) * Core.rankVisitFactor(state)
 	var visitors := 0
 	if open:
-		visitors = mini(dungeonCapacity(d) * 2, int(js_round(demand * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor * (0.9 + _rand(random) * 0.2))))
+		visitors = mini(Core.visitorCap(d), int(js_round(demand * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor * (0.9 + _rand(random) * 0.2))))
 	var level := adventurerLevel(d) if visitors else 0
 	var powers := dungeonPowers(d, maxi(1, level))
 	var effects: Dictionary = powers.effects

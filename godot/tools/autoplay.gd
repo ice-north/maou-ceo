@@ -31,7 +31,7 @@ const Sim = preload("res://scripts/dungeon_sim.gd")
 #   deep      … おてほんの入口近くの宝箱をなくし、宝は奥の箱だけにする（奥へ引き込む）
 # ---------------------------------------------------------------------------
 const BASE := {"fill": 0.5, "fixed": 0, "strong": false, "treasure": ["coins", 3], "absorb": 0.6, "stores": 4, "kinds": ["cave"], "mines": 1,
-	"reserve": 25, "rumor": false, "trap": 1, "keeper": false, "copy": false, "idle": false, "prHire": false, "aim": null, "deep": false}
+	"reserve": 25, "rumor": false, "trap": 1, "keeper": false, "copy": false, "idle": false, "prHire": false, "aim": null, "deep": false, "grow": false}
 const STRATEGIES := [
 	{"id": "バランス型", "note": "ほどほどに魔物と宝を置き、ヴィータは売って少し取り込む。ふえたら2つ目・3つ目を建てる。噂も流す", "rumor": true, "copy": true},
 	{"id": "倒しまくる型", "note": "定員いっぱいまで いちばん強い魔物を置き、ワナは毎回うごく", "fill": 1.0, "strong": true, "reserve": 10, "rumor": true},
@@ -42,6 +42,7 @@ const STRATEGIES := [
 	{"id": "ヴィータを売る型", "note": "ヴィータは全部売る。取り込まない", "absorb": 0.0, "rumor": true},
 	{"id": "ヴィータを取り込む型", "note": "ヴィータはほとんど売らず、取り込んで魔力（称号）を上げる", "absorb": 0.9, "rumor": true},
 	{"id": "奥引き込み型", "note": "宝箱は奥だけにして奥へ引き込み、倒れる人が1割前後（予想6〜16%）になるよう毎月 魔物の数を合わせる", "aim": [0.06, 0.16], "deep": true, "rumor": true, "copy": true},
+	{"id": "広げる型", "note": "奥引き込み型と同じ作りで、2つ目の店より先に、最初の店を中・大へ広げる", "aim": [0.06, 0.16], "deep": true, "rumor": true, "grow": true},
 	{"id": "放置に近い型", "note": "最初のダンジョンを開けたら、あとは月を進めて精算するだけ", "idle": true},
 ]
 const RANK_NAMES := ["はぐれ魔族", "ダンジョンの主", "魔物の親分", "魔将", "魔王候補", "魔王"]
@@ -153,7 +154,7 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 		var cf_before: Dictionary = cf_last
 		var want := {}
 		for d in S().dungeons:
-			want[d.id] = [wanted(d), G.dungeonCapacity(d) * 2]
+			want[d.id] = [wanted(d), Core.visitorCap(d)]
 		var year_before: int = S().books.year
 		G.advanceMonth()
 		if S().get("eventOpen") or G.pendingStoryEvent() != null:
@@ -275,7 +276,7 @@ func wanted(d: Dictionary) -> int:
 	var near = G.cityAccess(d.x, d.y)
 	if near == null:
 		return 0
-	return int(G.dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * G._effect_visitors() * Core.deptEffect(G.state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(G.state, d) * Core.copyFactor(G.state, d) * Core.trendVisit(G.state, d) * Core.rankVisitFactor(G.state) * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor)
+	return int(G.dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * Core.sizePull(d) * G._effect_visitors() * Core.deptEffect(G.state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(G.state, d) * Core.copyFactor(G.state, d) * Core.trendVisit(G.state, d) * Core.rankVisitFactor(G.state) * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor)
 
 # 会話（物語の案内）を見終える：パーツの段階が開き、部署ができる
 func talks() -> void:
@@ -575,6 +576,14 @@ func month_start(m: int) -> void:
 		G.researchMonsters("type")
 	if s.maka >= G.demonTrainingCost() + st.reserve + 40 and m >= 6 and G.demonSkillLevel() < 1:
 		G.researchMonsters("demon")
+	# 広げる：お金と素材に余裕ができたら、建設の研究をして店を大きくする
+	if st.grow:
+		if m >= 4 and G.demonSkillLevel() < Core.MAX_SIZE - 1 and s.maka >= G.demonTrainingCost() + st.reserve + 35:
+			G.researchMonsters("demon")
+		for d in s.dungeons:
+			var quote = Core.expansionQuote(d, d.size + 1, G.maxDungeonScale())
+			if d.opened and quote != null and s.material >= quote + 40:
+				G.coreOp("expand", [d.id, d.size + 1, G.maxDungeonScale()])
 	# 部の担当：宣伝部・経理部・魔物管理部ができていたら、安い魔族を雇って任命する（宣伝重視は宣伝部を先に・余裕がなくても）
 	for dept in ["pr", "finance", "monster"]:
 		if not G.deptOpen(dept) or s.depts.get(dept) != null:
@@ -599,7 +608,7 @@ func month_start(m: int) -> void:
 			print("  %dか月目：鉱山（月に素材%s）" % [m, mine.yield])
 	# 2つ目から：魔貨と素材に余裕があれば建てる
 	var goal := mini(int(st.stores), int(Core.scenario(s).stores))
-	var want_more: bool = s.dungeons.size() < goal and s.dungeons.all(func(d): return d.opened and d.last.visitors > 0) and m >= 4
+	var want_more: bool = s.dungeons.size() < goal and (not st.grow or s.dungeons[0].size > 1) and s.dungeons.all(func(d): return d.opened and d.last.visitors > 0) and m >= 4
 	if want_more and s.maka >= 40 + st.reserve:
 		var kinds: Array = st.kinds
 		var kind: String = kinds[s.dungeons.size() % kinds.size()]
@@ -807,7 +816,7 @@ func report(all: Array, seeds: int) -> String:
 			return "%.1f" % (t / rows.size())
 		md.append("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |" % [s0.id, mean.call("want"), mean.call("cap"), mean.call("vis"), pct(rows.filter(func(x): return x.vis >= x.cap * 0.97).size(), rows.size()), mean.call("rate"), mean.call("vita"), mean.call("drops"), mean.call("cost"), mean.call("profit")])
 	md.append("")
-	md.append("- 来たがった人：月のはじめの状態で計算した、上限をかける前の人数（月ごとの運はのぞく）。上限＝魔物の定員×2（小で64人）。")
+	md.append("- 来たがった人：月のはじめの状態で計算した、上限をかける前の人数（月ごとの運はのぞく）。上限＝魔物の定員×3（小で96人）。")
 	md.append("")
 	# だれも来なかった店の理由
 	md.append("## だれも来なかった店の理由（店×月の数、全部の遊び方）")

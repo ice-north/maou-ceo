@@ -547,7 +547,7 @@ func _refresh() -> void:
 	var guard_pr: float = Core.deptEffect(G.state, "pr").guard
 	var m_rev := Core.monthReviews(f.sim.counts, int(f.sim.treasureTaken), guard_pr, str(dn.id), int(G.state.turn), int(f.sim.get("earlyFled", 0)) + int(f.sim.get("sour", 0)))
 	var after_star := Core.reviewPreview(dn, m_rev)
-	var est_vis := int(Sim.js_round(G.dungeonDemand(dn.x, dn.y, dn.terrain, Core.chestLure(dn), float(dn.rating), G.cityAccess(dn.x, dn.y)) * float(rating.visitorFactor) * float(danger.visitorFactor) * Core.awarenessFactor(dn)))
+	var est_vis := mini(Core.visitorCap(dn), int(Sim.js_round(G.dungeonDemand(dn.x, dn.y, dn.terrain, Core.chestLure(dn), float(dn.rating), G.cityAccess(dn.x, dn.y)) * float(rating.visitorFactor) * float(danger.visitorFactor) * Core.sizePull(dn) * Core.awarenessFactor(dn))))
 	forecast.summary = {"score": m.score, "stars": rating.score, "defeated": f.sim.counts.defeated, "stressed": f.sim.counts.stressed, "star": after_star, "kill_pct": kill_pct, "curve": Sim.hpCurve(f.sim)}
 	hp_line.show_curve(forecast.summary.curve, before.curve if before != null and before.has("curve") else {}, _hp_note(forecast.summary.curve, f.sim))
 	var text := ""

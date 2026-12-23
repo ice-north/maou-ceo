@@ -11,6 +11,15 @@ static func firstBuild(s: Dictionary) -> bool:
 static func capacity(d: Dictionary) -> int:
 	return int(floor(size_info(d.size).capacity * (0.8 if d.get("terrain") == "mountain" else 1.0)))
 
+# 1か月に入れるお客の上限（魔物の定員×VISIT_PER_CAP。小96・中192・大288人）
+const VISIT_PER_CAP := 3
+static func visitorCap(d: Dictionary) -> int:
+	return capacity(d) * VISIT_PER_CAP
+
+# 大きいダンジョンほど遠くまで名が知れて、来たい人がふえる（小1・中1.35・大1.7倍）
+static func sizePull(d: Dictionary) -> float:
+	return float(size_info(d.size).pull)
+
 static func constructionCost(terrain: String, size, kind := "cave") -> int:
 	var factors: Dictionary = dungeonKinds.get(kind, dungeonKinds.cave).factors
 	return int(js_round(size_info(size).base * float(factors.get(terrain, 1))))
