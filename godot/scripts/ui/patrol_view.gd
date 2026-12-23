@@ -341,7 +341,7 @@ func _draw_board() -> void:
 	# 魔物
 	for k in plan.monsters.size():
 		var m: Dictionary = plan.monsters[k]
-		if m.fallAt != null and time > m.fallAt + 0.6:
+		if time < m.bornAt or (m.fallAt != null and time > m.fallAt + 0.6):
 			continue
 		var at := PatrolCore.monsterAt(m, time)
 		var pos := _room_center(at.a).lerp(_room_center(at.b), at.p)
@@ -478,7 +478,7 @@ func _visit_at(a: Dictionary, t: float, to_pos := Callable()) -> Dictionary:
 func _idle_monsters(fighting: Dictionary) -> Array:
 	var out: Array = []
 	for m in plan.monsters:
-		if fighting.has(m.id) or (m.fallAt != null and time >= m.fallAt):
+		if fighting.has(m.id) or not PatrolCore.monsterOut(m, time):
 			continue
 		var at := PatrolCore.monsterAt(m, time)
 		out.append(_groom(at.a).lerp(_groom(at.b), at.p))
@@ -818,6 +818,16 @@ func _draw_iso() -> void:
 	# 魔物
 	for k in plan.monsters.size():
 		var mo: Dictionary = plan.monsters[k]
+		if time < mo.bornAt:
+			continue
+		if mo.bornAt > 0 and time < mo.bornAt + 0.6:  # 巣から次の魔物が出てくる：むらさきの けむり
+			var nest: Vector2 = _groom(mo.home)
+			var pp: float = (time - mo.bornAt) / 0.6
+			items.append([nest.x + nest.y + 0.01, false, func():
+				var q := iso_point(nest.x, nest.y)
+				for j in 7:
+					var an := j / 7.0 * PI * 2
+					board.draw_circle(q + Vector2(cos(an) * (6 + pp * 18) * z, -size * 0.6 + sin(an) * (3 + pp * 9) * z), (1 - pp) * 7 * z, Color(0.72, 0.5, 0.95, 0.8 * (1 - pp)))])
 		if mo.fallAt != null and time >= mo.fallAt:
 			if time < mo.fallAt + 0.8:  # やられた魔物は白い粒になって消える
 				var r: Vector2 = _groom(PatrolCore.monsterAt(mo, mo.fallAt).a)

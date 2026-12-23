@@ -14,6 +14,8 @@ const CLASH_NEAR := 2    # 持ち場から何歩までの通り道で打ち合�
 const CLASH_STEP := 0.2  # 打ち合いに出てくる魔物が、1マスにかけられる時間（これで間に合う魔物だけ）
 const GAP := 1.4
 const MAX_MONSTERS := 10
+const POST_OUT := 2     # 1つの持ち場から同時に出ている魔物の数（ユーザー指示：いっぺんに全部は出さない）
+const POP_WAIT := 1.0   # やられてから、次の魔物が巣から出てくるまでの時間
 # 魔物が1マス歩く時間・立ち止まる割合。うろつく広さは DungeonSim と同じ（巣6歩・見張り3歩）
 const M_STEP := 0.6
 const M_REST := 0.35
@@ -162,7 +164,7 @@ static func plan(input: Dictionary) -> Dictionary:
 	var monsters: Array = []
 	for i in mini(kinds.size(), repM):
 		var h: int = homes[i % homes.size()]
-		monsters.append({"id": "m%d" % i, "key": kinds[i], "home": h, "room": h, "fallAt": null, "route": []})
+		monsters.append({"id": "m%d" % i, "key": kinds[i], "home": h, "room": h, "fallAt": null, "bornAt": 0.0, "route": []})
 	# 持ち場ごとの魔物の数（本当の数。抜け道の先にかくれた持ち場も数に入れる。CompanyCore.postMonsters と同じ分け方）
 	var allPosts := monsterPosts(input.rooms, int(input.roomCols), int(input.roomRows), int(input.roomWidth) if Core.truthy(input.get("roomWidth")) else 50)
 	var split := splitCount(allPosts, stocked)
@@ -274,8 +276,7 @@ static func plan(input: Dictionary) -> Dictionary:
 		adventurers = []
 		for i in bases.size():
 			adventurers.append(_with_clashes(bases[i], spots[i]))
-		for m in monsters:
-			m.fallAt = null
+		_reset_out(monsters, posts.size() > 0)
 		var got := _assign(adventurers, monsters, homes, homeDist, map, adj, fallBudget)
 		encounters = got.encounters
 		clashes = got.clashes
@@ -333,6 +334,25 @@ static func plan(input: Dictionary) -> Dictionary:
 		"counts": {"adventurers": adventurers.size(), "defeated": defeated, "escaped": adventurers.size() - defeated, "looters": adventurers.filter(func(a): return Core.truthy(a.loot)).size(), "monsters": repM, "monstersFallen": monsters.filter(func(m): return m.fallAt != null).size(), "satisfied": count.call("satisfied"), "pinch": count.call("pinch"), "stressed": count.call("stressed"), "bored": count.call("bored")},
 		"actual": actual if Core.truthy(actual) else {"visitors": 0, "souls": 0, "escaped": 0, "treasureTaken": 0, "monsterLoss": 0}}
 
+# はじめに出ている魔物は、持ち場ごとに POST_OUT 匹まで。のこりは巣の中で待つ（bornAt＝INF）。巣も見張りもないときは みんな出ている
+static func _reset_out(monsters: Array, nests: bool) -> void:
+	var out := {}
+	for m in monsters:
+		m.fallAt = null
+		out[m.home] = out.get(m.home, 0) + 1
+		m.bornAt = 0.0 if not nests or out[m.home] <= POST_OUT else INF
+
+# もう巣から出ていて、やられていない魔物か（時刻 time）
+static func monsterOut(m: Dictionary, time: float) -> bool:
+	return time >= m.bornAt and (m.fallAt == null or time < m.fallAt)
+
+# 1匹やられたら、同じ持ち場で待っている次の魔物が出てくる
+static func _pop_next(monsters: Array, home: int, at: float) -> void:
+	for m in monsters:
+		if m.home == home and m.bornAt == INF:
+			m.bornAt = at
+			return
+
 # 魔物との戦い：その部屋の魔物を相手にする。月にやられた魔物の割合ぶん、冒険者が勝った戦いで魔物がたおれる
 static func _assign(adventurers: Array, monsters: Array, homes: Array, homeDist: Dictionary, map: Dictionary, adj: Array, fallBudget: int) -> Dictionary:
 	var encounters: Array = []
@@ -365,9 +385,9 @@ static func _assign(adventurers: Array, monsters: Array, homes: Array, homeDist:
 				if span[0] < v.leave and v.arrive < span[1]:
 					return false
 			return true
-		var alive: Array = monsters.filter(func(m): return m.home == home and (m.fallAt == null or m.fallAt > v.arrive))
+		var alive: Array = monsters.filter(func(m): return m.home == home and m.bornAt <= v.arrive and (m.fallAt == null or m.fallAt > v.arrive))
 		# その持ち場の魔物がみんな戦っていたら、近いほかの持ち場の手のあいた魔物が来る
-		var others: Array = _stable_sort(monsters.filter(func(m): return m.home != home and m.fallAt == null and free.call(m)), func(m): return near.call(m.home))
+		var others: Array = _stable_sort(monsters.filter(func(m): return m.home != home and m.bornAt <= v.arrive and m.fallAt == null and free.call(m)), func(m): return near.call(m.home))
 		var standing = null
 		for m in alive:
 			if m.fallAt == null and free.call(m):
@@ -384,9 +404,10 @@ static func _assign(adventurers: Array, monsters: Array, homes: Array, homeDist:
 		if target == null and alive.size():
 			target = alive[0]
 		if target == null:
-			for m in monsters:
+			for m in _stable_sort(monsters, func(x): return x.bornAt if x.bornAt != INF else 1e9):
 				if m.fallAt == null:
 					target = m
+					m.bornAt = minf(m.bornAt, maxf(0.0, v.arrive - POP_WAIT))  # だれも出ていなければ、待っている魔物が急いで出る
 					break
 		if target != null:
 			if not busy.has(target.id):
@@ -399,6 +420,7 @@ static func _assign(adventurers: Array, monsters: Array, homes: Array, homeDist:
 			standing.fallAt = v.leave
 			v.kills = [standing.id]
 			fallBudget -= 1
+			_pop_next(monsters, standing.home, v.leave + POP_WAIT)
 	# すれちがいの打ち合い：手のあいた魔物のうち、時間までに歩いて来られるもの。いなければ failed（その打ち合いは なしにする）
 	var failed: Array = []
 	for e in _stable_sort(clashes, func(c): return c.v.arrive):
@@ -406,6 +428,8 @@ static func _assign(adventurers: Array, monsters: Array, homes: Array, homeDist:
 		var dist := _bfs(adj, v.room)
 		var can := func(m) -> bool:
 			if m.fallAt != null and m.fallAt < v.leave + 0.1:
+				return false
+			if m.bornAt > v.arrive - dist[m.home] * CLASH_STEP:
 				return false
 			if dist[m.home] < 0 or dist[m.home] * CLASH_STEP > v.arrive:
 				return false
@@ -574,7 +598,10 @@ static func wander(m: Dictionary, fights: Array, end: float, adj: Array, zone: P
 	w.range_ = range_
 	w.crowd = crowd
 	w.room = m.home
-	w.key = [{"t": 0, "room": m.home}]
+	if m.bornAt == INF:
+		return []  # さいごまで巣の中
+	w.t = m.bornAt
+	w.key = [{"t": w.t, "room": m.home}]
 	for f in fights:
 		if f.arrive >= end:
 			break

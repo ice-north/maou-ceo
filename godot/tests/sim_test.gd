@@ -1186,6 +1186,10 @@ func motion_checks() -> void:
 		for y in range(e[1], e[1] + e[3]):
 			for x in range(e[0], e[0] + e[2]):
 				g[y * W + x] = e[4]
+	var out_now := {}
+	var most_out := 0
+	var pops := 0
+	var too_soon := 0
 	var passed_by := 0
 	var met := 0
 	var clashes := 0
@@ -1196,7 +1200,7 @@ func motion_checks() -> void:
 		var res := Sim.run({"rooms": g, "cols": 20, "rows": 20, "comfort": Core.roomComfort({"kind": "cave", "size": 3, "rooms": g, "entranceWide": false}), "visitors": 40, "level": 3, "monsterPower": 20.0, "bossPower": 30.0, "chest": chest,
 			"items": Core.chestItemsFor(chest), "forge": {}, "seed": "motion%d" % n, "dark": false, "mix": null, "toolLv": {}})
 		var walk := Sim.sample(res, 8)
-		var p := PatrolCore.plan({"rooms": g, "roomCols": 20, "roomRows": 20, "roomWidth": W, "walk": walk, "garrison": {"slime:lv1": 8}, "monsterTotal": 8, "monsterLoss": 2, "bossName": "ポヨン", "actual": {"visitors": 40}})
+		var p := PatrolCore.plan({"rooms": g, "roomCols": 20, "roomRows": 20, "roomWidth": W, "walk": walk, "garrison": {"slime:lv1": 8}, "monsterTotal": 8, "monsterLoss": 6, "bossName": "ポヨン", "actual": {"visitors": 40}})
 		for i in walk.size():
 			var a: Dictionary = p.adventurers[i]
 			clashes += a.visits.filter(func(v): return v.event == "clash").size()
@@ -1206,6 +1210,10 @@ func motion_checks() -> void:
 			for v in a.visits:
 				if v.event == "clash" and (v.hpBefore != v.hpAfter or not str(v.opponent).begins_with("m")):
 					stops += 1000
+		for m in p.monsters:
+			pops += 1 if m.bornAt > 0 and m.bornAt < INF else 0
+			for f in p.fights.get(m.id, []):
+				too_soon += 1 if f.arrive < m.bornAt or m.bornAt == INF else 0
 		var at_cell := func(c: int) -> Vector2: return Vector2(c % W, c / W)
 		var near := {}
 		var last := {}
@@ -1215,6 +1223,7 @@ func motion_checks() -> void:
 				var w := PatrolCore.adventurerAt(a, t)
 				if w.is_empty():
 					continue
+				out_now = {}  # 1人ずつ数え直す
 				var pos: Vector2 = at_cell.call(w.a).lerp(at_cell.call(w.b), w.p)
 				var v: Dictionary = a.visits[w.index]
 				if not w.staying and last.has(a.id) and not v.get("jump", false):
@@ -1225,8 +1234,10 @@ func motion_checks() -> void:
 						stops += 1
 				last[a.id] = [pos, w.staying]
 				for m in p.monsters:
-					if m.fallAt != null and t >= m.fallAt:
+					if not PatrolCore.monsterOut(m, t):
 						continue
+					out_now[m.home] = out_now.get(m.home, 0) + 1
+					most_out = maxi(most_out, out_now[m.home])
 					var s := PatrolCore.monsterAt(m, t)
 					var mp: Vector2 = Vector2(p.map.rooms[s.a].x, p.map.rooms[s.a].y).lerp(Vector2(p.map.rooms[s.b].x, p.map.rooms[s.b].y), s.p)
 					var key := "%s%s" % [a.id, m.id]
@@ -1243,6 +1254,8 @@ func motion_checks() -> void:
 				passed_by += 1
 	print("巡回の動き：出会い %d、うち何もせず同じマスを通った %d、すれちがいの打ち合い %d" % [met, passed_by, clashes])
 	check(stops == 0 and jumps == 0, "歩くあいだは止まらず、とばない。打ち合いは体力も結果も変えない（%d・%d）" % [stops, jumps])
+	check(most_out == PatrolCore.POST_OUT, "1つの持ち場から同時に出ている魔物は2匹まで（%d）" % most_out)
+	check(pops > 0 and too_soon == 0, "やられると次の魔物が出てくる（%d匹）。出てくる前には戦わない（%d）" % [pops, too_soon])
 	check(clashes > 0 and passed_by * 4 <= met, "魔物を素通りすることが少ない（%d / %d）" % [passed_by, met])
 
 # シミュレーション（魔物なしで一般人の動きを見る）：だれも倒れず、状態を変えず、掘りかけでも歩ける
