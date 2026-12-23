@@ -2527,6 +2527,9 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		var miss := wishMissed(sim)
 		if miss != "":
 			reason.append(WISH_ADVICE[miss][0] + WISH_ADVICE[miss][1])
+		var ways := Core.wayText(sim.wayWhy)
+		if ways != "":
+			reason.append("分かれ道で、%sをえらんだ" % ways)
 		if int(sim.knew) > 0:
 			reason.append("うわさで場所を知っていて、しかけを%d回よけられた（場所を変えると、また きくよ）" % int(sim.knew))
 		if int(sim.duped) > 0:

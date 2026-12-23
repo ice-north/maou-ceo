@@ -216,6 +216,22 @@ const TRAITS := {"usual": {"name": "ふつう", "pinch": 0.3, "calm": 0, "goal":
 	"greedy": {"name": "欲張り", "pinch": 0.2, "calm": 0, "goal": 2, "brave": false},
 	"brave": {"name": "勇敢", "pinch": 0.22, "calm": 1, "goal": 0, "brave": true}}
 const TRAIT_WEIGHTS := [["usual", 0.5], ["coward", 0.2], ["greedy", 0.15], ["brave", 0.15]]
+# 分かれ道（ユーザー指示 2026-12-24）：1マス幅の道が2つ以上のびる部屋・十字路では、入口からのぞいて見える物で道をえらぶ。
+#   見えるのは道の口から WAY_LOOK 歩まで。点の高い道ほど えらばれやすい（いつも同じ道ではない）
+const WAY_LOOK := 7
+const WAY_LONG := 4  # これより長い1マス幅の道は「細い道」
+const WAY_SHARP := 1.3
+const WAY_TELL := 0.35  # えらんだ道のよい所が、これだけ目立つと口に出す
+const WAY_JOY := 2.0  # 「宝がありそう」「戦えそう」「休めそう」とえらんだ道で、そのとおりになったときの楽しさ
+const WAY_THINGS := ["loot", "fight", "light", "rest", "narrow", "rumor"]
+const WAY_LIKES := {"treasure": {"loot": 2.0, "fight": -0.6, "light": 0.8, "rest": 0.4, "narrow": -0.6, "rumor": -1.5},
+	"fighter": {"loot": 0.4, "fight": 1.8, "light": 0.6, "rest": 0.2, "narrow": -0.6, "rumor": -1.0},
+	"explorer": {"loot": 0.6, "fight": -0.4, "light": 0.4, "rest": 0.4, "narrow": 0.9, "rumor": -1.5}}
+const WAY_TRAIT := {"coward": {"fight": -1.6, "light": 0.8, "rest": 0.4}, "greedy": {"loot": 1.2}, "brave": {"fight": 1.2, "light": -0.4}}
+const WAY_JOB := {"warrior": {"fight": 0.5}, "mage": {"light": -0.7}, "priest": {"light": 0.4, "rest": 0.5}, "thief": {"light": -0.7, "narrow": 0.8}}
+const WAY_HURT := {"fight": -2.0, "rest": 2.0}  # 弱っているとき
+const WAY_REST := ["spring", "paidspring", "bench", "decor", "plaza"]
+
 # パーティ（改善指示4）：3人ずつの組のうち PARTY_RATE がパーティ。倒れた仲間を、生きている仲間が運び出そうとする。
 #   こちらの担架が遠いほど（運ぶ歩数1歩ごとに PARTY_RACE）、仲間が先に連れ帰る（上限 PARTY_SAVE_MAX）
 const PARTY_SIZE := 3
@@ -316,6 +332,62 @@ class Grid:
 	# 挑む人は入るとボスが立ちはだかる（ボスの横をすり抜けて、うしろの宝箱だけ取れないように）
 	var boss_zone := {}
 	var has_converter := false
+	# 分かれ道：マス→部屋（十字路）の番号（1マス幅の道は -1）、番号→{道の口のマス: のぞいて見えるマス（近い順）}
+	var node_of := PackedInt32Array()
+	var ways: Array = []
+
+	# easy＝ひらけたマス（CompanyCore.roomComfort）。1マス幅の道でつながった部屋どうしを見つける
+	func find_ways(easy: Array) -> void:
+		node_of.resize(CELLS)
+		node_of.fill(-1)
+		var hall := PackedByteArray()
+		hall.resize(CELLS)
+		for i in CELLS:
+			var wide: bool = easy.size() > i and easy[i] != null and easy[i]
+			hall[i] = 1 if open_cell[i] and not wide and i != entrance and i != boss and floor_nb[i].size() <= 2 else 0
+		for i in CELLS:
+			if not open_cell[i] or hall[i] or node_of[i] >= 0:
+				continue
+			var id := ways.size()
+			var q: Array = [i]
+			node_of[i] = id
+			var k := 0
+			while k < q.size():
+				for n in floor_nb[q[k]]:
+					if not hall[n] and node_of[n] < 0:
+						node_of[n] = id
+						q.append(n)
+				k += 1
+			ways.append({})
+		for i in CELLS:
+			if node_of[i] < 0:
+				continue
+			for m in nb[i]:
+				if hall[m] and not ways[node_of[i]].has(m):
+					var sight := _peek(m, node_of[i])
+					# 1マスのくぼみは道ではない
+					if sight.cells.size() > 1 or g[m] != "path":
+						sight["from"] = i
+						ways[node_of[i]][m] = sight
+
+	# 道の口からのぞいて見えるマス（もとの部屋・隠し扉・鍵の扉・ボスの先は見えない）と、部屋に出るまでの長さ
+	func _peek(mouth: int, home: int) -> Dictionary:
+		var far := {mouth: 1}
+		var q: Array = [mouth]
+		var k := 0
+		var long := 0
+		while k < q.size():
+			var c: int = q[k]
+			k += 1
+			if node_of[c] < 0:
+				long = maxi(long, far[c])
+			if far[c] >= WAY_LOOK or g[c] in ["secret", "door", "boss"]:
+				continue
+			for n in nb[c]:
+				if not far.has(n) and node_of[n] != home:
+					far[n] = far[c] + 1
+					q.append(n)
+		return {"cells": q, "long": long}
 
 	func _init(input: Dictionary) -> void:
 		g = input.rooms
@@ -657,6 +729,11 @@ class Walker:
 	var got_loot := false
 	var win_n := 0
 	var wish_cells := WISH_CELLS
+	var way_pick := {}  # 部屋の番号 → えらんだ道の口
+	var way_nodes := {}
+	var way_why := ""
+	var way_hope := ""  # えらんだ道で楽しみにしている物（loot・fight・rest）
+	var way_rng: Rng = null
 
 	# 目当てがかなったか
 	func wish_done() -> bool:
@@ -724,6 +801,10 @@ class Walker:
 		var s := {"cell": cell, "event": event, "hp": hp, "stress": stress, "joy": joy}
 		s.merge(extra)
 		steps.append(s)
+		if way_hope != "" and ((way_hope == "loot" and event == "loot") or (way_hope == "fight" and event == "win") or (way_hope == "rest" and event in ["heal", "rest", "decor", "plaza"])):
+			way_hope = ""
+			joy += WAY_JOY
+			step("waygood")
 
 	# 道具のききめ：その道の社員のLv（1〜10）
 	func tool_lv(id: String) -> int:
@@ -1043,6 +1124,79 @@ class Walker:
 			if outcome != "defeated":
 				step("duped")
 
+	# 分かれ道で、どの道へ行くか（部屋ごとに きめておき、入ったら次をえらぶ）。えらぶ道が2つなければ -1
+	func choose_way() -> int:
+		var node: int = map.node_of[cell] if map.node_of.size() else -1
+		if node < 0 or map.ways[node].size() < 2:
+			return -1
+		var open: Array = map.ways[node].keys().filter(func(m): return not visited.has(m) and not barred(m))
+		if open.size() < 2:
+			return -1
+		if way_pick.has(node) and open.has(way_pick[node]):
+			return way_pick[node]
+		if way_rng == null:
+			way_rng = Rng.new(job_seed ^ Rng.imul(number + 9, 0x2545F491))
+		var see: Array = open.map(func(m): return way_sight(map.ways[node][m]))
+		var top := -INF
+		var score: Array = see.map(func(v):
+			var sum := 0.0
+			for t in WAY_THINGS:
+				sum += float(v[t]) * way_like(t)
+			return sum)
+		for x in score:
+			top = maxf(top, x)
+		var w: Array = score.map(func(x): return JsMath.js_exp((x - top) * WAY_SHARP))
+		var x := way_rng.next() * float(w.reduce(func(a, b): return a + b, 0.0))
+		var at := 0
+		for k in w.size():
+			at = k
+			x -= float(w[k])
+			if x < 0:
+				break
+		way_pick[node] = open[at]
+		# いちばんの理由：ほかの道とくらべて、いちばん点の差になったもの
+		way_why = ""
+		var most := WAY_TELL
+		for t in WAY_THINGS:
+			var avg := 0.0
+			for k in see.size():
+				avg += float(see[k][t]) / see.size()
+			var gain := (float(see[at][t]) - avg) * way_like(t)
+			if gain > most:
+				most = gain
+				way_why = "safe" if t == "fight" and way_like(t) < 0 else "dim" if t == "light" and way_like(t) < 0 else t
+		# だれがどの道をえらんだか（画面の割合に使う。その部屋で はじめにえらんだ道だけ数える）
+		var first := not way_nodes.has(node)
+		way_nodes[node] = true
+		for k in (open.size() if first else 0):
+			var key := "%d-%d" % [int(map.ways[node][open[k]].from), int(open[k])]
+			if not shared.forks.has(key):
+				shared.forks[key] = {}
+			for m in (mates if mates.size() else [self]):
+				var e: Array = shared.forks[key].get(m.type, [0, 0])
+				shared.forks[key][m.type] = [e[0] + (1 if k == at else 0), e[1] + 1]
+		return open[at]
+
+	func way_like(t: String) -> float:
+		var v := float(WAY_LIKES[type][t]) + float(WAY_TRAIT.get(trait_id, {}).get(t, 0.0)) + float(WAY_JOB.get(job_key, {}).get(t, 0.0))
+		return v + (float(WAY_HURT.get(t, 0.0)) if weak(REST_HP) else 0.0)
+
+	func way_sight(way: Dictionary) -> Dictionary:
+		var out := {"loot": 0.0, "fight": 0.0, "light": 0.0, "rest": 0.0, "narrow": 1.0 if int(way.long) >= WAY_LONG else 0.0, "rumor": 0.0}
+		for c in way.cells:
+			var part: String = map.g[c]
+			if lit.size() > c and lit[c]:
+				out.light += 1.0 / way.cells.size()
+			if (part == "treasure" or part == "mirage") and not visited.has(c):
+				out.loot = 1.0
+			elif (part == "lair" or part == "guard") and not met_posts.has(c):
+				out.fight = 1.0
+			elif part in WAY_REST:
+				out.rest = 1.0
+			if RUMOR_BAD.has(part) and knows(c):
+				out.rumor = 1.0
+		return out
+
 	func lost_friend() -> Walker:
 		for m in friends:
 			if m.outcome == "":
@@ -1203,6 +1357,15 @@ class Walker:
 			var calm := fresh.filter(func(i): return not scary.has(map.roam_zone[i]) and not scary.has(map.guard_zone[i]))
 			if calm.size():
 				fresh = calm
+		var way := choose_way() if lead == null else -1
+		if way >= 0:  # えらばなかった道の口には、入らない
+			var node: int = map.node_of[cell]
+			fresh = fresh.filter(func(i): return i == way or not map.ways[node].has(i))
+			# 見る所がなくなったとき・行き止まりから もどってきたときも、えらんだ道へ
+			if (fresh.is_empty() and plan.is_empty()) or (plan.size() and plan[plan.size() - 1] != way and map.ways[node].has(plan[plan.size() - 1])):
+				var p: Variant = map.path_to(cell, func(i): return i == way, -1, barred_c)
+				if p != null:
+					plan = p
 		# はぐれた人は、仲間のいる方へ歩く
 		var friend := lost_friend() if parted else null
 		var search: Variant = map.path_to(cell, func(i): return i == friend.cell, -1, barred_c) if friend != null and friend.cell != cell else null
@@ -1270,6 +1433,11 @@ class Walker:
 		if lead == null:
 			look()
 		step("walk")
+		if cell == way and way_why != "":
+			step("way" + way_why)
+			shared.wayWhy[way_why] = shared.wayWhy.get(way_why, 0) + maxi(1, mates.size())
+			for m in (mates if mates.size() else [self]):
+				m.way_hope = way_why if way_why in ["loot", "fight", "rest"] and m.way_like(way_why) > 0 else ""
 		if is_easy(cell):
 			if first and since_room >= MOOD_ROOM_GAP:
 				moods.append([steps.size() - 1, "room"])
@@ -1877,6 +2045,8 @@ class Walker:
 #         undead・ghost（魔物の力のうち ゾンビ・スケルトン・ゴースト／ゴーストの割合。なければ0）, job（ネームド冒険者など職業をきめるとき）}
 static func run(input: Dictionary) -> Dictionary:
 	var map := Grid.new(input)
+	if not input.get("dark", false) and not input.get("noWays", false):  # noWays：分かれ道をえらばない（くらべる用）
+		map.find_ways(input.comfort.get("easy", []))
 	var seed_v = input.get("seed")
 	var seed_i: int = int(seed_v) if typeof(seed_v) in [TYPE_INT, TYPE_FLOAT] else hash_text(str(seed_v) if seed_v else "dungeon")
 	var rng := Rng.new(seed_i)
@@ -1887,7 +2057,7 @@ static func run(input: Dictionary) -> Dictionary:
 		for k in c_in:
 			chest[k] = int(c_in[k])
 			chest_left += int(c_in[k])
-	var shared := {"chest": chest, "chestLeft": chest_left, "wins": 0, "mimicsBeaten": 0, "bossReached": 0, "bossDown": false, "left": {}, "emptied": 0, "homeTraps": 0, "homeFights": 0, "homeFalls": 0, "earlyFled": 0, "springFees": 0.0, "photos": 0, "knew": 0, "duped": 0, "covers": 0, "healed": 0, "parted": 0}
+	var shared := {"chest": chest, "chestLeft": chest_left, "wins": 0, "mimicsBeaten": 0, "bossReached": 0, "bossDown": false, "left": {}, "emptied": 0, "homeTraps": 0, "homeFights": 0, "homeFalls": 0, "earlyFled": 0, "springFees": 0.0, "photos": 0, "knew": 0, "duped": 0, "covers": 0, "healed": 0, "parted": 0, "forks": {}, "wayWhy": {}}
 	var adventurers: Array = []
 	# 勘定科目の札（試作）：札から CARD_RADIUS 歩までのマス
 	var zones := {}
@@ -2036,7 +2206,7 @@ static func run(input: Dictionary) -> Dictionary:
 		if a.outcome != "defeated":
 			for c in a.told:
 				told[c] = told.get(c, 0) + 1
-	return {"told": told, "knew": shared.knew, "duped": shared.duped, "regulars": adventurers.filter(func(a): return a.regular).size(), "parties": parties, "covers": shared.covers, "healed": shared.healed, "parted": shared.parted, "wishes": wishes, "wary": mind.wary, "calm": mind.calm, "sour": mind.sour, "tempted": mind.tempted, "adventurers": adventurers, "chains": chains, "tools": tools, "againstWind": against, "counts": counts, "byType": by_type, "byJob": by_job, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "earlyFled": shared.earlyFled, "carry": carry, "springFees": shared.springFees, "photos": shared.photos, "emptied": shared.emptied, "homeTraps": shared.homeTraps, "homeFights": shared.homeFights, "homeFalls": shared.homeFalls, "links": map.links, "lairs": map.lairs, "guards": map.guards, "lurks": map.lurks}
+	return {"forks": shared.forks, "wayWhy": shared.wayWhy, "told": told, "knew": shared.knew, "duped": shared.duped, "regulars": adventurers.filter(func(a): return a.regular).size(), "parties": parties, "covers": shared.covers, "healed": shared.healed, "parted": shared.parted, "wishes": wishes, "wary": mind.wary, "calm": mind.calm, "sour": mind.sour, "tempted": mind.tempted, "adventurers": adventurers, "chains": chains, "tools": tools, "againstWind": against, "counts": counts, "byType": by_type, "byJob": by_job, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "earlyFled": shared.earlyFled, "carry": carry, "springFees": shared.springFees, "photos": shared.photos, "emptied": shared.emptied, "homeTraps": shared.homeTraps, "homeFights": shared.homeFights, "homeFalls": shared.homeFalls, "links": map.links, "lairs": map.lairs, "guards": map.guards, "lurks": map.lurks}
 
 # ひと月ぶん うわさを進める。rumors＝{"マス": [パーツ, 広まり1〜100]}、told＝run の結果。新しい記録を返す
 static func spreadRumor(rumors: Dictionary, rooms: Array, told: Dictionary) -> Dictionary:
@@ -2132,7 +2302,7 @@ static func hpCurve(result: Dictionary) -> Dictionary:
 		out.hi.append(v[mini(v.size() - 1, int(v.size() * 0.8))] if v.size() else 0.0)
 	return out
 
-const EVENTS := ["duped", "knew:trap", "knew:pit", "knew:hometrap", "knew:lurk", "knew:warp", "knew:mirage", "cover", "healed", "alone", "rejoin", "mourn", "leadhome", "wary", "tempt", "seekrest", "enter", "walk", "sticky", "plaza", "scared", "song", "mirage", "spot:mirage", "warp", "chain:stagger", "chain:relax", "chain:spoils", "chain:relief", "mood:room", "mood:dark", "mood:long", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot:pit", "spot:trap", "spot:mimic", "win:guard", "fall:guard", "win:surprise", "fall:surprise", "call", "hunt", "hide", "chase", "fall:pit", "win:lair", "win:boss", "win:ambush", "win:mimic", "fall:lair", "fall:boss", "fall:ambush", "fall:mimic", "fall:trap", "trap", "lurk", "win:lurk", "fall:lurk", "hometrap", "empty", "deadEnd", "dark", "pray", "pick"]
+const EVENTS := ["wayloot", "wayfight", "waysafe", "waylight", "waydim", "wayrest", "waynarrow", "wayrumor", "waygood", "duped", "knew:trap", "knew:pit", "knew:hometrap", "knew:lurk", "knew:warp", "knew:mirage", "cover", "healed", "alone", "rejoin", "mourn", "leadhome", "wary", "tempt", "seekrest", "enter", "walk", "sticky", "plaza", "scared", "song", "mirage", "spot:mirage", "warp", "chain:stagger", "chain:relax", "chain:spoils", "chain:relief", "mood:room", "mood:dark", "mood:long", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot:pit", "spot:trap", "spot:mimic", "win:guard", "fall:guard", "win:surprise", "fall:surprise", "call", "hunt", "hide", "chase", "fall:pit", "win:lair", "win:boss", "win:ambush", "win:mimic", "fall:lair", "fall:boss", "fall:ambush", "fall:mimic", "fall:trap", "trap", "lurk", "win:lurk", "fall:lurk", "hometrap", "empty", "deadEnd", "dark", "pray", "pick"]
 static var _loot_re: RegEx
 static func valid_event(e) -> bool:
 	if not (e is String):

@@ -37,6 +37,7 @@ var tex := {}
 var overlays := false
 var lens := ""  # "" / "comfort"（いごこち）/ "flow"（人の流れ）
 var flow := {}  # Sim.flow の結果（人の流れ）
+var forks := {}  # 分かれ道でえらばれた数（DungeonSim の forks）。人の流れのとき、道の口に矢印と割合を出す
 var flow_n := 0  # 予想の人数
 var links: Array = []  # Sim.teamLinks
 var posts := {}  # Core.postMonsters
@@ -126,6 +127,36 @@ func _rumor_mark(c: int, e: Array) -> void:
 	draw_circle(o, s * 1.25, Color(0.06, 0.04, 0.1, 0.85))
 	draw_colored_polygon(top, col)
 	draw_circle(o, s * 0.42, Color("#1a1026"))
+
+# 分かれ道：道の口へ向かう矢印と、その道をえらんだ割合
+func _fork_mark(key: String, e: Dictionary) -> void:
+	var z := float(CELL)
+	var font := get_theme_default_font()
+	var from := center(int(key.get_slice("-", 0)))
+	var to := center(int(key.get_slice("-", 1)))
+	var share := forkShare(e)
+	var dir := (to - from).normalized()
+	var side := Vector2(-dir.y, dir.x)
+	var s := z * (0.3 + 0.25 * share)
+	var o := from.lerp(to, 0.5)
+	var col := Color("#8fe0ff").lerp(Color("#fff3a0"), share)
+	var tip := PackedVector2Array([o + dir * s, o + side * s * 0.75 - dir * s * 0.5, o - side * s * 0.75 - dir * s * 0.5])
+	draw_colored_polygon(tip, Color("#140f18"))
+	draw_colored_polygon(PackedVector2Array(Array(tip).map(func(p): return o + (p - o) * 0.78)), col)
+	var fs := maxi(10, roundi(z * 0.5))
+	var label := "%d%%" % roundi(share * 100)
+	var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var at := to + dir * (z * 0.15 + absf(dir.x) * w / 2 + absf(dir.y) * fs / 2) + Vector2(-w / 2, fs * 0.36)
+	draw_string_outline(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color("#140f18"))
+	draw_string(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+
+static func forkShare(e: Dictionary) -> float:
+	var n := 0
+	var all := 0
+	for t in e:
+		n += int(e[t][0])
+		all += int(e[t][1])
+	return float(n) / maxi(1, all)
 
 func _draw_ghost(r: Rect2) -> void:
 	if not external or tool != "path":
@@ -458,6 +489,9 @@ func _draw_overlays() -> void:
 			var rad := maxf(2, z * (0.18 + 0.3 * minf(1, count / (maxf(1, flow_n) * 0.15))))
 			draw_circle(center(cell), rad, FLOW_COLORS.get(best, Color.WHITE))
 			draw_arc(center(cell), rad, 0, TAU, 20, Color("#140f18"), 1.0)
+	if lens == "flow":
+		for key in forks:
+			_fork_mark(key, forks[key])
 	# 魔物の数の札（×N。0匹は赤）
 	if CELL >= 10:
 		var fs := maxi(9, roundi(z * 0.42))

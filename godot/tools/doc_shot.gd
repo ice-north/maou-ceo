@@ -165,6 +165,21 @@ func run_token(tok: String) -> void:
 			for y in range(10, 14):
 				ed2._paint(y * Core.GRID_W + 2, false)
 			ed2._stroke_end()
+		"fork":  # 分かれ道の見本の形にする（左に宝、右に魔物の巣、上にボス）。いちばん最後の写真だけに使う
+			var g: Array = Core.emptyRooms()
+			for corner in [[2, 10], [9, 10], [16, 10], [9, 2]]:
+				for k in 9:
+					g[(corner[1] + k / 3) * Core.GRID_W + corner[0] + k % 3] = "path"
+			for x in [5, 6, 7, 8, 12, 13, 14, 15]:
+				g[11 * Core.GRID_W + x] = "path"
+			for y in range(5, 10):
+				g[y * Core.GRID_W + 10] = "path"
+			var put := {[10, 13]: "entrance", [3, 11]: "treasure", [17, 11]: "lair", [10, 3]: "boss", [9, 3]: "torch"}
+			for at in put:
+				g[at[1] * Core.GRID_W + at[0]] = put[at]
+			d0().rooms = g
+			d0().rocks = []
+			game().overlay._refresh()
 		"undo":
 			game().overlay._undo()
 		"sample":  # おてほん（simple・bypass）

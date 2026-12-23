@@ -159,7 +159,7 @@ func _toggle_lens(id: String) -> void:
 	_refresh()
 
 const COMFORT_LEGEND := "[color=#3cc850]■落ちつく[/color] [color=#d0a050]■ふつう[/color] [color=#fa3c50]■ストレス大[/color]　白い点＝広い通路（見通しがよい）　[color=#ffd35a]▲[/color]＝死角（不意打ち）"
-const FLOW_LEGEND := "赤いほど人がよく通る道。印は帰った所：[color=#38b071]●満足[/color] [color=#e09a2e]●ピンチ[/color] [color=#b070f0]●ストレス[/color] [color=#a8b2c4]●ものたりない[/color] [color=#e8503c]●倒れた[/color]"
+const FLOW_LEGEND := "赤＝人が多い　矢印＝分かれ道　丸：[color=#38b071]●満足[/color] [color=#e09a2e]●ピンチ[/color] [color=#b070f0]●ストレス[/color] [color=#a8b2c4]●ものたりない[/color] [color=#e8503c]●倒れた[/color]"
 
 func _sync_lens() -> void:
 	flow_btn.set_pressed_no_signal(lens == "flow")
@@ -471,6 +471,9 @@ func _after_change() -> void:
 	changed.emit()
 
 func _hover(c: int) -> void:
+	if lens == "flow":
+		var way := _fork_text(c)
+		legend.text = FLOW_LEGEND if way == "" else "[b]%s[/b]" % way.strip_edges()
 	grid.bad = false
 	if c < 0 or not forecast.has("comfort"):
 		hint.text = MAP_KEY if d().kind != "ruin" else RUIN_KEY
@@ -486,6 +489,7 @@ func _hover(c: int) -> void:
 	var talk = dn.rumors.get(str(c))
 	if talk != null and Sim.RUMOR_BAD.has(talk[0]):
 		what += "　うわさ：%s" % ("%d%%の広まり" % int(talk[1]) if talk[0] == v else "まだ%sがあると思われている" % Core.roomParts[talk[0]].name)
+	what += _fork_text(c)
 	var act := "けす" if tool == "" else "掘る（%d魔貨）" % Core.DIG_COST if tool == "path" and v == "" else "%sを置く" % Core.roomParts[tool].name if tool != "path" else "床にもどす"
 	hint.text = what + ("" if v == tool and tool != "trap" else "　→　押すと、" + act if problem == "" else "　→　" + problem)
 
@@ -506,6 +510,7 @@ func _refresh() -> void:
 	grid.links = Sim.teamLinks({"rooms": dn.rooms, "cols": area.cols, "rows": area.rows})
 	grid.posts = Core.postMonsters(dn)
 	grid.flow = {}
+	grid.forks = {}
 	grid.issues = issues
 	grid.issues_stale = issues_stale
 	grid.queue_redraw()
@@ -533,6 +538,7 @@ func _refresh() -> void:
 	if lens == "flow" and f.sim.adventurers.size():
 		grid.flow = Sim.flow(f.sim)
 		grid.flow_n = f.sim.adventurers.size()
+		grid.forks = f.sim.forks
 	var m: Dictionary = Sim.mood(f.sim.counts)
 	var rating := Core.roomRating(dn)
 	var danger := Core.roomDanger(dn)
@@ -562,6 +568,9 @@ func _refresh() -> void:
 	text += "・来る人：約[b]%d人[/b]／月（Lv%s）\n" % [maxi(1, est_vis), Core.js_str(f.level)]
 	text += _wish_text(f.sim)
 	text += _rumor_text(dn)
+	var ways := Core.wayText(f.sim.wayWhy)
+	if ways != "":
+		text += "・分かれ道：%s\n" % ways
 	text += _chain_text(f.sim, false)
 	if f.warning != "":
 		text += "[color=#f3c070]%s[/color]\n" % UI.esc(f.warning)
@@ -601,6 +610,15 @@ static func _wish_text(sim: Dictionary) -> String:
 	return "・目当てがかなう人\n　" + "　".join(parts) + "\n" if parts.size() else ""
 
 # 街に場所を知られた しかけ（1つもなければ出さない）
+# 分かれ道の口を指したとき：その道をえらんだ人の割合（好みごと）
+func _fork_text(c: int) -> String:
+	var sim: Dictionary = forecast.get("result", {})
+	for key in sim.get("forks", {}):
+		if int(String(key).get_slice("-", 1)) == c:
+			var e: Dictionary = sim.forks[key]
+			return "　この道へ：" + "・".join(Sim.TYPE_IDS.filter(func(t): return e.has(t)).map(func(t): return "%s%d%%" % [Sim.TYPES[t].name, roundi(float(e[t][0]) * 100 / e[t][1])]))
+	return ""
+
 static func _rumor_text(dn: Dictionary) -> String:
 	var r := G.rumorState(dn)
 	var out := ""

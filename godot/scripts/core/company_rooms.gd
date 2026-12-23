@@ -480,6 +480,14 @@ static func roomStats(d: Dictionary) -> Dictionary:
 		"lairs": count.call("lair"), "traps": count.call("trap"), "backtraps": count.call("backtrap"), "ambushes": count.call("ambush"), "guards": count.call("guard"), "secrets": count.call("secret"), "pits": count.call("pit"), "tunnels": tunnels, "benches": count.call("bench"), "decors": count.call("decor"), "signs": count.call("sign"),
 		"doors": doors, "keys": keys, "branches": branches, "rooms": rooms_count, "cells": reach.size(), "dark": dark, "narrow": narrow, "stressPerStep": stress_per_step, "entranceWide": truthy(d.get("entranceWide", false))}
 
+# 分かれ道でえらばれた理由（DungeonSim の wayWhy）を、多い順に2つまで「宝が見える道を20人・明るい道を8人」と書く
+const WAY_NAMES := {"loot": "宝が見える道", "fight": "魔物のいる道", "safe": "魔物のいない道", "light": "明るい道", "dim": "暗い道", "rest": "休める道", "narrow": "細い道", "rumor": "ワナのうわさがない道"}
+static func wayText(why: Dictionary) -> String:
+	var ids: Array = WAY_NAMES.keys().filter(func(k): return int(why.get(k, 0)) > 0)
+	var order: Array = WAY_NAMES.keys()
+	ids.sort_custom(func(a, b): return why[a] > why[b] if why[a] != why[b] else order.find(a) < order.find(b))
+	return "・".join(ids.slice(0, 2).map(func(k): return "%sを%d人" % [WAY_NAMES[k], why[k]]))
+
 # マスごとのストレスと明るさ。入口とたいまつのまわり3マスが明るい
 static func roomComfort(d: Dictionary) -> Dictionary:
 	var g := roomsOf(d)

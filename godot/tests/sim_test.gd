@@ -111,6 +111,7 @@ func _init() -> void:
 	wish_checks()
 	party_checks()
 	rumor_checks()
+	way_checks()
 	print("シミュレーションのたしかめ：%d 通った、%d だめ" % [ok, bad])
 	quit(1 if bad > 0 else 0)
 
@@ -534,13 +535,21 @@ func job_checks() -> void:
 	var priest: Dictionary = forced.call("priest")
 	check(job_count(priest, "pray") > 0 and job_count(normal, "pray") == 0, "僧侶だけが ピンチでいのって回復する")
 	var undead_n: Dictionary = forced.call("normal", {"undead": 1.0})
-	var undead_p: Dictionary = forced.call("priest", {"undead": 1.0, "visitors": 400})
-	var priest_plain: Dictionary = forced.call("priest", {"undead": 0.0, "visitors": 400})
-	check(int(undead_p.counts.defeated) < int(priest_plain.counts.defeated), "僧侶はゾンビ・スケルトン・ゴーストに強い（%d → %d）" % [priest_plain.counts.defeated, undead_p.counts.defeated])
+	var falls := func(extra: Dictionary) -> int:  # 種を4つ変えた合計（1つの種だけだと、たまたまで ひっくり返る）
+		var n := 0
+		for sd in 4:
+			var ask: Dictionary = {"visitors": 150, "seed": "q%d" % sd}
+			ask.merge(extra)
+			n += int(forced.call("priest", ask).counts.defeated)
+		return n
+	var priest_plain: int = falls.call({"undead": 0.0})
+	var undead_p: int = falls.call({"undead": 1.0})
+	check(undead_p < priest_plain, "僧侶はゾンビ・スケルトン・ゴーストに強い（%d → %d）" % [priest_plain, undead_p])
 	check(int(undead_n.counts.defeated) == int(normal.counts.defeated), "ノーマル冒険者には ゾンビなどの割合は関係ない")
 	# 苦手な魔物（input.foe）：その職業の相手のときだけ魔物が強い
+	var priest_same: Dictionary = forced.call("priest", {"undead": 0.0, "visitors": 400})
 	var foe_p: Dictionary = forced.call("priest", {"foe": {"priest": 1.0}, "visitors": 400})
-	check(fight_pain(foe_p) > fight_pain(priest_plain) * 1.05, "僧侶は苦手な魔物（大グモ）が多いと、戦いが痛い（%.2f → %.2f）" % [fight_pain(priest_plain), fight_pain(foe_p)])
+	check(fight_pain(foe_p) > fight_pain(priest_same) * 1.05, "僧侶は苦手な魔物（大グモ）が多いと、戦いが痛い（%.2f → %.2f）" % [fight_pain(priest_same), fight_pain(foe_p)])
 	check(int(forced.call("normal", {"foe": {"priest": 1.0}}).counts.defeated) == int(normal.counts.defeated), "ほかの職業の苦手な魔物は関係ない")
 	# ワナの種類（input.trapKinds）：ねらった職業に よくきき、ほかの人には弱い
 	var kinds_of := func(kind: String) -> Dictionary:
@@ -1615,3 +1624,55 @@ func rumor_checks() -> void:
 	var rs := G.rumorState(d)
 	check(rs.all == 2 and rs.known == [int(b)] and rs.old == 1, "知られたしかけと、古いうわさを数える")
 	check(is_equal_approx(G.regularShare(d), 0.25) and G.regularShare({"last": {"visitors": 0}}) == 0.0, "常連は、先月 満足した人の割合の半分")
+
+# 分かれ道：入口の部屋から左右に1マス幅の道。左の部屋と右の部屋に置く物で、だれがどちらへ行くか
+func way_checks() -> void:
+	var base: Array = Core.emptyRooms()
+	base[13 * W + 10] = "entrance"
+	for x0 in [2, 9, 16]:
+		for k in 9:
+			base[(10 + k / 3) * W + x0 + k % 3] = "path"
+	for x in [5, 6, 7, 8, 12, 13, 14, 15]:
+		base[11 * W + x] = "path"
+	var left := "%d-%d" % [11 * W + 9, 11 * W + 8]
+	var right := "%d-%d" % [11 * W + 11, 11 * W + 12]
+	var go := func(put: Dictionary, more := {}) -> Dictionary:
+		var g: Array = base.duplicate()
+		for c in put:
+			g[c] = put[c]
+		var chest := {"coins": 40}
+		var inp := {"rooms": g, "cols": 20, "rows": 20, "comfort": Core.roomComfort({"kind": "cave", "size": 3, "rooms": g, "entranceWide": false}), "visitors": 240, "level": 3, "monsterPower": 12.0, "monsterCount": 6, "bossPower": 0.0, "chest": chest, "items": Core.chestItemsFor(chest), "forge": {}, "seed": "way", "dark": false, "mix": null}
+		inp.merge(more, true)
+		return Sim.run(inp)
+	var share := func(r: Dictionary, key: String, type := "") -> float:
+		var n := 0.0
+		var all := 0.0
+		for t in r.forks.get(key, {}):
+			if type == "" or t == type:
+				n += r.forks[key][t][0]
+				all += r.forks[key][t][1]
+		return n / maxf(1, all)
+	var L := 11 * W + 3
+	var R := 11 * W + 17
+	var same: Dictionary = go.call({L: "treasure", R: "treasure"})
+	check(same.forks.has(left) and same.forks.has(right) and absf(share.call(same, left) - 0.5) < 0.1 and same.wayWhy.is_empty(), "同じ見た目の2本の道は、半分ずつ（左%d%%）" % roundi(share.call(same, left) * 100))
+	var split: Dictionary = go.call({L: "treasure", R: "lair"})
+	check(share.call(split, left, "treasure") > 0.8 and share.call(split, right, "fighter") > 0.6, "宝さがしは宝が見える道へ（%d%%）、腕だめしは魔物の道へ（%d%%）" % [roundi(share.call(split, left, "treasure") * 100), roundi(share.call(split, right, "fighter") * 100)])
+	check(int(split.wayWhy.get("loot", 0)) > 0 and int(split.wayWhy.get("fight", 0)) > 0 and int(split.wayWhy.get("safe", 0)) > 0, "えらんだわけが分かる（%s）" % [split.wayWhy])
+	check(split.adventurers.any(func(a): return a.steps.any(func(st): return st.event == "waygood")), "見こみどおりの物が見つかると喜ぶ")
+	check(Sim.valid_walk(Sim.sample(split)), "分かれ道のできごとも、残す足取りの検証を通る")
+	var light: Dictionary = go.call({L: "treasure", R: "treasure", 11 * W + 6: "torch"})
+	check(share.call(light, left) > 0.55, "明るい道がえらばれやすい（%d%%）" % roundi(share.call(light, left) * 100))
+	var trap: Dictionary = {L: "treasure", R: "treasure", 11 * W + 6: "trap"}
+	var told: Dictionary = go.call(trap, {"rumors": {str(11 * W + 6): ["trap", 100]}, "regulars": 1.0})
+	check(absf(share.call(go.call(trap), left) - 0.5) < 0.1 and share.call(told, left) < 0.35, "知らないワナは道えらびに出ない。うわさで知っていると さける（%d%%）" % roundi(share.call(told, left) * 100))
+	var hidden: Dictionary = go.call({L: "treasure", R: "treasure", 11 * W + 3 + W: "ambush"})
+	check(absf(share.call(hidden, left) - 0.5) < 0.1, "伏兵の巣は見えないので、道えらびに出ない")
+	check(go.call({L: "treasure", R: "lair"}, {"dark": true}).forks.is_empty() and go.call({L: "treasure", R: "lair"}, {"noWays": true}).forks.is_empty(), "まっ暗なときは、のぞいてえらべない")
+	var one: Array = base.duplicate()
+	for x in [12, 13, 14, 15]:
+		one[11 * W + x] = ""
+	one[L] = "treasure"
+	var single: Dictionary = go.call({}, {"rooms": one, "comfort": Core.roomComfort({"kind": "cave", "size": 3, "rooms": one, "entranceWide": false})})
+	check(single.forks.is_empty(), "道が1本なら、分かれ道にならない")
+	check(Core.wayText({"loot": 3, "fight": 9, "light": 5}) == "魔物のいる道を9人・明るい道を5人" and Core.wayText({}) == "", "えらばれた道を多い順に書く")

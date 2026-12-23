@@ -460,6 +460,19 @@ func _init() -> void:
 	ed._undo()
 	ed._undo()
 	check(d.rooms[floor_at] == "path", "元にもどすと床にもどる")
+	# 人の流れ：分かれ道に矢印と割合が出て、道の口を指すと、だれがえらんだか分かる
+	var fork_rooms: Array = d.rooms.duplicate()
+	ed.forecast = {"result": {"forks": {"10-11": {"treasure": [8, 10], "fighter": [1, 4]}}}}
+	ed.lens = "flow"
+	ed._hover(11)
+	check(ed.legend.text.contains("宝さがし80%") and ed.legend.text.contains("腕だめし25%"), "分かれ道の口を指すと、好みごとの割合が出る（%s）" % ed.legend.text)
+	ed._hover(12)
+	check(ed.legend.text == ed.FLOW_LEGEND, "ほかの所では、いつもの説明にもどる")
+	check(is_equal_approx(ed.grid.forkShare({"treasure": [8, 10], "fighter": [1, 4]}), 9.0 / 14), "矢印の割合は、みんなの合計")
+	ed.lens = ""
+	ed._sync_lens()
+	ed._refresh()
+	check(d.rooms == fork_rooms, "見ただけでは形はかわらない")
 	G.state.unlocks = keep_unlocks
 	G.state.general = keep_general
 	G.state.people[0].licenses = keep_lic

@@ -277,6 +277,15 @@ static func patrol_events(p: Dictionary) -> Array:
 				if note == "hunt": events.append({"t": v.arrive, "text": "弱った%sを、見張りの魔物がねらってきた！" % label})
 				if note == "call": events.append({"t": v.arrive, "text": "魔物たちが抜け道を通って、ボスを守りに来た！" if opp == "boss" else "魔物が仲間を呼んだ！ 近くの魔物が助けに来た"})
 			match str(v.get("think", "")) if not v.get("echo", false) else "":
+				"wayloot": events.append({"t": v.leave, "text": "分かれ道で、%sは宝が見える方の道をえらんだ" % label})
+				"wayfight": events.append({"t": v.leave, "text": "分かれ道で、%sは戦える相手がいる道をえらんだ" % label})
+				"waysafe": events.append({"t": v.leave, "text": "分かれ道で、%sは魔物のいない道をえらんだ" % label})
+				"waylight": events.append({"t": v.leave, "text": "分かれ道で、%sは明るい方の道をえらんだ" % label})
+				"waydim": events.append({"t": v.leave, "text": "分かれ道で、%sは暗い方の道をえらんだ" % label})
+				"wayrest": events.append({"t": v.leave, "text": "分かれ道で、%sは休めそうな道をえらんだ" % label})
+				"waynarrow": events.append({"t": v.leave, "text": "分かれ道で、%sは細い道の先が気になって、そちらをえらんだ" % label})
+				"wayrumor": events.append({"t": v.leave, "text": "分かれ道で、%sはうわさのワナをさけて、別の道をえらんだ" % label})
+				"waygood": events.append({"t": v.leave, "text": "%s「この道で正解！」　さがしていた物が見つかった" % label})
 				"wary": events.append({"t": v.leave, "text": "%s「これ以上はあぶない。帰ろう」" % label})
 				"tempt": events.append({"t": v.leave, "text": "%sは、あぶないと思いながらも宝につられて進んだ" % label})
 				"seekrest": events.append({"t": v.leave, "text": "%sは、見えている休む所へ寄ることにした" % label})
@@ -443,9 +452,16 @@ func _draw_board() -> void:
 		if chain != "":
 			bubble = chain
 		if bubble != "" and v.staying:
-			board.draw_string(font, pos + Vector2(-60, -24 * s - 6), bubble, HORIZONTAL_ALIGNMENT_CENTER, 120, int(maxf(11, 13 * s)), Color("#fff4cf") if chain == "" else Color("#8fe8ff"))
+			_say(pos + Vector2(0, -24 * s - 6), bubble, int(maxf(11, 13 * s)), chain != "")
 		elif not gone:
 			Mood.draw(board, pos + Vector2(0, -26 * s), maxf(32, 28 * s), Mood.at(a, time))
+
+# 頭の上のひとこと（まん中ぞろえ。長くても切れない）
+func _say(at: Vector2, text: String, fs: int, chain: bool) -> void:
+	var font := UI.theme().default_font
+	var from := at - Vector2(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x / 2, 0)
+	board.draw_string_outline(font, from, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color("#140c1c"))
+	board.draw_string(font, from, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#8fe8ff") if chain else Color("#fff4cf"))
 
 func _villager(a: Dictionary) -> String:
 	return VILLAGERS[int(str(a.id).substr(1)) % VILLAGERS.size()]
@@ -849,8 +865,7 @@ func _draw_iso() -> void:
 				board.draw_string_outline(font, pos + Vector2(size * 0.7, -size * 2.6), "！", HORIZONTAL_ALIGNMENT_LEFT, -1, int(maxf(10, size * 0.9)), 3, Color("#140c1c"))
 				board.draw_string(font, pos + Vector2(size * 0.7, -size * 2.6), "！", HORIZONTAL_ALIGNMENT_LEFT, -1, int(maxf(10, size * 0.9)), Color("#ff6a5a"))
 			if bubble != "":
-				board.draw_string_outline(font, pos + Vector2(-70, -size * 3.6 - 4), bubble, HORIZONTAL_ALIGNMENT_CENTER, 140, int(maxf(11, size * 0.75)), 4, Color("#140c1c"))
-				board.draw_string(font, pos + Vector2(-70, -size * 3.6 - 4), bubble, HORIZONTAL_ALIGNMENT_CENTER, 140, int(maxf(11, size * 0.75)), Color("#fff4cf") if chain == "" else Color("#8fe8ff"))])
+				_say(pos + Vector2(0, -size * 3.6 - 4), bubble, int(maxf(11, size * 0.75)), chain != "")])
 	# 魔物
 	for k in plan.monsters.size():
 		var mo: Dictionary = plan.monsters[k]
