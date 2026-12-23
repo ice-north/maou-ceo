@@ -85,6 +85,9 @@ func _run() -> void:
 	check(t.result != null and not t.result.get("closed", false) and t.result.visitors == 20, "1か月うごかせる")
 	check(t.overlay != null, "巡回観察が開く")
 	check(t.overlay.mode == "iso", "テスターの巡回は3Dで開く")
+	check(t.overlay.tex.get("room_chest_open") != null, "2Dの開いた宝箱の絵がある")
+	check(t.overlay.PROPS.values().all(func(e): return t.overlay.tex.get(e[0]) != null) and t.overlay.STANDS.values().all(func(n): return t.overlay.tex.get(n) != null), "3Dの置き物の絵がそろっている")
+	check(t.overlay.Ground.DECALS.values().all(func(n): return ResourceLoader.exists("res://art/%s.png" % n)), "3Dの床にはる絵がそろっている")
 	t.overlay.time = 14.0
 	await shot(dir, "t3_tester_patrol")
 	t.overlay._toggle_mode()

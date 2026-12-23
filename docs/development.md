@@ -22,6 +22,7 @@ CLAUDE.md と README.md から移した、開発する人（AI）向けの文書
 | `godot/scripts/patrol_core.gd` | 巡回観察の再生計画 |
 | `godot/scripts/pixel_sprites.gd` | ドット絵（動くシートの切り出しと、コードで描くキャラ） |
 | `godot/tools/units/make_units.py`・`make_tiles.py`・`make_moods.py`・`make_plan.py` | 冒険者・村人・魔物の動くシートと、社員の技のマスの絵と、気持ちの吹き出しの絵と、図面のしるしの絵を作る道具（Python・numpy・Pillow。直したら `pngquant` をかける） |
+| `godot/tools/iso_art.py` | 3D（斜め）のダンジョンの絵 `art/iso_*.png`（床・壁・立体の置き物・火）を作る。見せるのは `scripts/ui/iso_ground.gd` と `patrol_view.gd` |
 | `godot/tests/mood_shot.gd` | 気持ちの吹き出しと、中を作る画面の図面の写真（確認用。`plan` をつけると図面だけ） |
 | `godot/tests/story3_shot.gd` | 社員3人の道・道具・月末のひとことの画面の写真（確認用） |
 | `godot/scripts/story/story.gd` | 台本の読み方と会話の出る条件 |

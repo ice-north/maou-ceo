@@ -45,12 +45,16 @@ const RACE_KEYS := {"大スライム": "slime", "ゴブリン": "goblin", "鬼�
 # データ・足取り・魔物の道すじは方眼のまま、表示だけ斜めにする。セーブには書かない
 const ISO_TW := 48.0
 const ISO_TH := 24.0
-const ISO_WALL := 0.65
 const ISO_MIN_TILE := 54.0
 const ISO_NEAR_TILE := 84.0
-const WALL_FACE_ISO := {"cave": {"top": Color("#6e5638"), "rim": Color(222 / 255.0, 190 / 255.0, 140 / 255.0, 0.55), "line": Color(20 / 255.0, 12 / 255.0, 6 / 255.0, 0.7)},
-	"ruin": {"top": Color("#6a6256"), "rim": Color(214 / 255.0, 206 / 255.0, 186 / 255.0, 0.5), "line": Color(18 / 255.0, 14 / 255.0, 10 / 255.0, 0.7)},
-	"tower": {"top": Color("#5a5268"), "rim": Color(200 / 255.0, 190 / 255.0, 224 / 255.0, 0.5), "line": Color(12 / 255.0, 8 / 255.0, 6 / 255.0, 0.7)}}
+# 床に立てる置き物：絵・奥へのずらし（マス。人物が手前を通れるように）・描く順のずれ。絵は tools/iso_art.py が作る
+const Ground = preload("res://scripts/ui/iso_ground.gd")
+const PROPS := {"torch": ["iso_torch", 0.3, -0.35], "spring": ["iso_spring", 0.12, -0.4], "paidspring": ["iso_paidspring", 0.12, -0.4], "bench": ["iso_bench", 0.24, -0.4], "decor": ["iso_decor", 0.24, -0.35],
+	"sign": ["iso_sign", 0.28, -0.4], "lair": ["iso_lair", 0.0, -0.8], "guard": ["iso_guard", 0.0, -0.8], "ambush": ["iso_ambush", 0.2, -0.6], "trap": ["iso_trap", 0.0, -0.8], "backtrap": ["iso_backtrap", 0.0, -0.8],
+	"key": ["iso_key", 0.2, -0.4], "door": ["iso_door_x", 0.0, 0.0], "boss": ["iso_throne", 0.34, -0.7]}
+# まっすぐ前から見た絵のまま立てる物
+const STANDS := {"converter": "room_converter", "photo": "room_photo", "stage": "room_stage", "mirage": "iso_chest"}
+const DUST := 14  # 入口の光にうかぶ ほこりの数
 # 作るときは2D、見るときは3Dが基本（ユーザー指示 2026-12-22）。開くたびに3Dで始まり、ボタンで2Dにも切りかえられる
 var mode := "iso"  # "iso"＝3D（斜め）・"flat"＝2D（真上）
 # 中を作る画面のシミュレーション：魔物なしで、半透明の村人が歩くだけ（体力のバー・戦い・できごとの文は出さない）
@@ -63,7 +67,11 @@ var step_phase := 0.0  # 歩くコマのずれ（人ごと）
 var cam := {"x": 0.0, "y": 0.0, "zoom": 1.0}
 var follow := true
 var walls: Array = []
-var wall_set := {}
+var ground: Node2D  # 床・壁・明かり（動かない所。iso_ground.gd）
+var backdrop: ColorRect
+var glow: Control  # 火や入口の、足し算の光
+var glow_tex: Texture2D
+var gate_gap: Array = []  # 光の扉の向こう（壁を作らないマス）
 var view_btn: Button
 var cam_btns: Array = []
 var follow_btn: Button
@@ -111,6 +119,32 @@ func _ready() -> void:
 	sheet.comfort = {"lit": input.lit} if input.get("lit") is Array else {}
 	under.add_child(sheet)
 	sheet.mouse_filter = MOUSE_FILTER_IGNORE
+	backdrop = ColorRect.new()
+	backdrop.color = Ground.VOID
+	backdrop.size = under.size
+	backdrop.mouse_filter = MOUSE_FILTER_IGNORE
+	under.add_child(backdrop)
+	ground = Ground.new()
+	under.add_child(ground)
+	glow = Control.new()
+	glow.size = under.size
+	glow.mouse_filter = MOUSE_FILTER_IGNORE
+	var add := CanvasItemMaterial.new()
+	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	glow.material = add
+	glow.draw.connect(_draw_glow)
+	under.add_child(glow)
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+	ramp.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.38), Color(1, 1, 1, 0)])
+	var soft := GradientTexture2D.new()
+	soft.gradient = ramp
+	soft.fill = GradientTexture2D.FILL_RADIAL
+	soft.fill_from = Vector2(0.5, 0.5)
+	soft.fill_to = Vector2(1.0, 0.5)
+	soft.width = 128
+	soft.height = 128
+	glow_tex = soft
 	board = Control.new()
 	board.position = Vector2(16, 56)
 	board.size = Vector2(1168, 520)
@@ -131,16 +165,19 @@ func _ready() -> void:
 	board.gui_input.connect(_board_input)
 	for k in UI.PART_ART:
 		tex[UI.PART_ART[k]] = UI.tex(UI.PART_ART[k])
-	for n in ["room_chest_open", "room_floor_" + _kind(), "room_wall_" + _kind(), "unit_slime"]:
+	for n in ["room_chest_open", "iso_chest", "iso_chest_open", "iso_door_y", "iso_flame", "unit_slime"]:
 		tex[n] = UI.tex(n)
 	for dict in [UI.ADV_ART, BOSS_ART, MONSTER_ART]:
 		for k in dict:
 			tex[dict[k]] = UI.tex(dict[k])
+	for k in PROPS:
+		tex[PROPS[k][0]] = UI.tex(PROPS[k][0])
 	_fit()
 	walls = _iso_walls()
 	_open_gate()
-	for w in walls:
-		wall_set[w] = true
+	ground.setup(_kind(), plan.map.rooms, gate_gap)
+	for d in ground.deco:
+		tex[d[1]] = UI.tex(d[1])
 	_fit_iso(ghost)  # シミュレーションは、人の流れが分かるように全体から
 	_sync_buttons()
 
@@ -158,6 +195,8 @@ func _open_gate() -> void:
 		var side: Vector2i = Vector2i(absi(out.y), absi(out.x)) * int(k)
 		if k == 0 or not floors.has(e + side):
 			walls.erase(e + out + side)
+			for far in range(1, Ground.FADE + 2):
+				gate_gap.append(e + out * far + side)
 
 func _toggle_mode() -> void:
 	mode = "flat" if mode == "iso" else "iso"
@@ -166,6 +205,8 @@ func _toggle_mode() -> void:
 func _sync_buttons() -> void:
 	var iso := mode == "iso"
 	sheet.visible = not iso
+	for n in [backdrop, ground, glow]:
+		n.visible = iso
 	view_btn.text = "2Dで見る" if iso else "3Dで見る"
 	for b in cam_btns:
 		b.visible = iso
@@ -211,6 +252,10 @@ func _process(delta: float) -> void:
 	if mode == "iso" and follow:
 		_iso_follow(delta)
 	board.queue_redraw()
+	if mode == "iso":
+		ground.position = Vector2(cam.x, cam.y)
+		ground.scale = Vector2(cam.zoom, cam.zoom)
+		glow.queue_redraw()
 	if ghost:
 		status.text = "%.0f / %.0f 秒　%d人" % [time, plan.duration, plan.adventurers.size()]
 		log_label.text = "みんな見終わりました。「気づいた所を見る」で、直すとよい所に札が立ちます。" if time >= plan.duration else "魔物がいないときの、ふつうの人の動きです。吹き出しは、その人の気持ちです。"
@@ -606,17 +651,13 @@ func iso_point(gx: float, gy: float) -> Vector2:
 func _iso_walls() -> Array:
 	var dug := {}
 	for r in plan.map.rooms:
-		if r.kind != "secret":
-			dug[Vector2i(r.x, r.y)] = true
+		dug[Vector2i(r.x, r.y)] = true
 	var out := {}
-	for r in plan.map.rooms:
-		if r.kind == "secret":
-			continue
+	for c in dug:
 		for dy in range(-1, 2):
 			for dx in range(-1, 2):
-				var k := Vector2i(r.x + dx, r.y + dy)
-				if not dug.has(k):
-					out[k] = true
+				if not dug.has(c + Vector2i(dx, dy)):
+					out[c + Vector2i(dx, dy)] = true
 	return out.keys()
 
 func _iso_bounds() -> Rect2:
@@ -636,7 +677,7 @@ func _iso_bounds() -> Rect2:
 			b = maxf(b, sx)
 			c = minf(c, sy)
 			d = maxf(d, sy)
-	c -= ISO_TH * ISO_WALL * 2
+	c -= Ground.TALL
 	for r in plan.map.rooms:  # 光の扉と「入口」の字の上まで入れる
 		if r.kind == "entrance":
 			c = minf(c, (r.x + r.y) * ISO_TH / 2 - ISO_TW * 1.55)
@@ -725,52 +766,13 @@ func _offscreen(q: Vector2, m: float, extra := 0.0) -> bool:
 
 func _draw_iso() -> void:
 	var z: float = cam.zoom
-	var C: Dictionary = WALL_FACE_ISO.get(_kind(), WALL_FACE_ISO.cave)
-	var floor_t: Texture2D = tex.get("room_floor_" + _kind())
-	var wall_t: Texture2D = tex.get("room_wall_" + _kind())
-	board.draw_rect(Rect2(Vector2.ZERO, board.size), Color("#0d0a12"))
+	var unit := ISO_TW * z / 64.0
 	var m := ISO_TW * z * 1.5
-	var shown: Array = plan.map.rooms.filter(func(r): return not _offscreen(iso_point(r.x + 0.5, r.y + 0.5), m))
-	# 床：作り方の床の絵を、菱形にゆがめて しきつめる
 	_iso_tile_matrix()
-	for r in shown:
-		var rect := Rect2(r.x, r.y, 1.002, 1.002)
-		if r.kind == "secret":
-			board.draw_rect(rect, C.top)
-		elif floor_t != null:
-			board.draw_texture_rect_region(floor_t, rect, Rect2(posmod(r.x, 2) * 64, posmod(r.y, 2) * 64, 64, 64))
-		else:
-			board.draw_rect(rect, Color("#8a7658") if r.wide else Color("#5e5040"))
-		var art = UI.PART_ART.get(r.kind)
-		if art != null and r.kind != "treasure" and r.kind != "boss" and tex.get(art) != null:
-			board.draw_texture_rect(tex[art], Rect2(r.x, r.y, 1, 1), false)
-		if r.dark:
-			board.draw_rect(rect, Color(8 / 255.0, 10 / 255.0, 20 / 255.0, 0.5))
-	for r in shown:
-		board.draw_rect(Rect2(r.x, r.y, 1, 1), Color(0, 0, 0, 0.18), false, 0.03)
-	# 壁ぎわの床に落ちる影（壁に面した辺から、うすく3段）
-	for r in shown:
-		if r.kind == "secret":
-			continue
-		for o in [Vector2i(-1, 0), Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1)]:
-			if not wall_set.has(Vector2i(r.x + o.x, r.y + o.y)):
-				continue
-			for k in 3:
-				var t0 := k * 0.09
-				var col := Color(6 / 255.0, 4 / 255.0, 10 / 255.0, [0.32, 0.18, 0.08][k])
-				if o.x == -1:
-					board.draw_rect(Rect2(r.x + t0, r.y, 0.09, 1), col)
-				elif o.x == 1:
-					board.draw_rect(Rect2(r.x + 1 - t0 - 0.09, r.y, 0.09, 1), col)
-				elif o.y == -1:
-					board.draw_rect(Rect2(r.x, r.y + t0, 1, 0.09), col)
-				else:
-					board.draw_rect(Rect2(r.x, r.y + 1 - t0 - 0.09, 1, 0.09), col)
 	# 入口の外から差しこむ光（床の上。壁はあとで上に重なる）
 	Light.draw(board, input.rooms, (input.rooms as Array).find("entrance"), int(input.roomCols), int(input.roomRows), Core.GRID_W, Vector2.ZERO, 1.0, time)
 	board.draw_set_transform(Vector2.ZERO)
 	# 人物・宝箱・壁を、奥（x + y が小さい）から手前の順に描く
-	var H := ISO_TH * ISO_WALL * z
 	var size := clampf(ISO_TW * z * (0.27 if ghost else 0.2), 6, 34)
 	var items: Array = []
 	var units: Array = []
@@ -938,8 +940,8 @@ func _draw_iso() -> void:
 			_hp_bar(pos.x, pos.y - size * 4.2, size * 2.8, hp, maxf(3, size * 0.32))
 			var label := "ボス Lv%s" % Core.js_str(plan.boss.level)
 			var fs := int(maxf(10, size * 0.8))
-			board.draw_string_outline(font, pos + Vector2(-60, size * 0.9), label, HORIZONTAL_ALIGNMENT_CENTER, 120, fs, 4, Color("#140c1c"))
-			board.draw_string(font, pos + Vector2(-60, size * 0.9), label, HORIZONTAL_ALIGNMENT_CENTER, 120, fs, Color("#fff3d8"))
+			board.draw_string_outline(font, pos + Vector2(-60, size * 1.7), label, HORIZONTAL_ALIGNMENT_CENTER, 120, fs, 4, Color("#140c1c"))
+			board.draw_string(font, pos + Vector2(-60, size * 1.7), label, HORIZONTAL_ALIGNMENT_CENTER, 120, fs, Color("#fff3d8"))
 			pass])
 	# 宝箱（立てて置く）とミミック
 	for room in plan.map.get("treasures", []):
@@ -956,8 +958,8 @@ func _draw_iso() -> void:
 		var open := looted > 0 and looted >= total
 		var mimic = fighting.get("mimic")
 		var is_mimic: bool = mimic != null and mimic.visit.room == room
-		items.append([g.x + g.y - 0.02, false, func():
-			var q := iso_point(g.x + 0.15, g.y - 0.15)
+		items.append([g.x + g.y - 0.4, false, func():
+			var q := iso_point(g.x - 0.12, g.y - 0.12)
 			var w := ISO_TW * z * 0.62
 			if is_mimic:
 				var sh := sin(time * 35) * 2
@@ -966,36 +968,59 @@ func _draw_iso() -> void:
 				board.draw_circle(Vector2(q.x + w * 0.18 + sh, q.y - w * 0.45), w * 0.07, Color("#e33"))
 				_spark(Vector2(q.x, q.y - w * 0.7))
 				return
-			var t: Texture2D = tex.get("room_chest_open" if open else "room_chest")
-			if t != null:
-				board.draw_texture_rect(t, Rect2(q.x - w / 2, q.y - w * 0.85, w, w), false)])
+			_prop({"x": g.x - 0.5, "y": g.y - 0.5, "kind": "treasure"}, "iso_chest_open" if open else "iso_chest", 0.12, unit)])
 	# 入口の光の扉（外がわの辺に立つ）。扉の向こうの壁は _open_gate で はずしてある
 	var ent: int = (input.rooms as Array).find("entrance")
 	var out := Light.outward(ent, int(input.roomCols), int(input.roomRows), Core.GRID_W)
 	if out != Vector2.ZERO:
 		var front := out.x + out.y > 0
 		items.append([ent % Core.GRID_W + ent / Core.GRID_W + (1.6 if front else 0.2), true, func(): Light.draw_gate(board, iso_point, ent, out, Core.GRID_W, _gate_tall(), time)])
-	# 壁のブロック：作り方の壁の絵を、上の面（菱形）と左右の面にゆがめて貼る。となりも壁の面は描かない。
-	# 冒険者やボスのななめ前の近くにある壁は うすくする
-	for w in walls:
-		if _offscreen(iso_point(w.x + 0.5, w.y + 0.5), m, H):
+	# 置き物と、壁の上のかざり
+	for r in plan.map.rooms:
+		var q := iso_point(r.x + 0.5, r.y + 0.5)
+		if _offscreen(q, m * 1.5):
 			continue
-		var see := 1.0
-		for u in units:
-			var ahead: float = w.x + 0.5 + w.y + 0.5 - (u.x + u.y)
-			var side: float = absf((w.x + 0.5 - w.y - 0.5) - (u.x - u.y))
-			if ahead > 0 and ahead <= 3.2 and side <= 1.6:
-				see = 0.3
-				break
-		var wl: Vector2i = w
-		items.append([w.x + w.y + 1, true, func(): _iso_wall(wl, see, H, C, wall_t)])
+		if PROPS.has(r.kind):
+			var pr: Array = PROPS[r.kind]
+			var pic: String = pr[0]
+			if r.kind == "door" and ground.floors.has(Vector2i(r.x, r.y - 1)) and ground.floors.has(Vector2i(r.x, r.y + 1)):
+				pic = "iso_door_y"
+			var room: Dictionary = r
+			items.append([r.x + r.y + 1 + pr[2], false, func(): _prop(room, pic, float(pr[1]), unit)])
+		elif STANDS.has(r.kind):
+			var pic: String = STANDS[r.kind]
+			var room: Dictionary = r
+			items.append([r.x + r.y + 0.6, false, func():
+				if pic.begins_with("iso_"):
+					_prop(room, pic, 0.1, unit)
+				else:
+					var at := iso_point(room.x + 0.3, room.y + 0.3)
+					var w := ISO_TW * z * 0.62
+					var t: Texture2D = tex.get(pic)
+					if t != null:
+						board.draw_texture_rect(t, Rect2(at.x - w / 2, at.y - w * 0.8, w, w), false, ground.tint(room.x + 0.5, room.y + 0.5))])
+	for d in ground.deco:
+		var c: Vector2i = d[0]
+		var q := iso_point(c.x + 0.5, c.y + 0.5) - Vector2(0, Ground.TALL * z)
+		if _offscreen(q, m):
+			continue
+		var pic: String = d[1]
+		items.append([-1000.0 + c.x + c.y, true, func():  # いちばん奥（人物より先に描く）
+			var t: Texture2D = tex.get(pic)
+			if t != null:
+				board.draw_texture_rect(t, Rect2(q.x - 32 * unit, q.y - (t.get_height() - 16) * unit, 64 * unit, t.get_height() * unit), false, ground._vtop(c.x, c.y) * 1.5)])
 	items.sort_custom(func(a, b): return a[0] < b[0] or (a[0] == b[0] and a[1] and not b[1]))
 	for it in items:
 		it[2].call()
 	# 文字（入口・持ち場の魔物の数）はいちばん上に
+	var named := false
 	for r in plan.map.rooms:
 		if r.kind != "entrance" and not (ghost and r.kind == "boss"):
 			continue
+		if r.kind == "entrance":  # 広い入口（2マス）でも、名前は1つ
+			if named:
+				continue
+			named = true
 		var label := "入口" if r.kind == "entrance" else "ボスの場所"
 		var q := iso_point(r.x + 0.5, r.y + 0.5)
 		if r.kind == "entrance" and out != Vector2.ZERO:  # 光の扉の上に
@@ -1023,48 +1048,46 @@ func _draw_iso() -> void:
 func _gate_tall() -> float:
 	return ISO_TW * cam.zoom * 0.95
 
-func _iso_wall(w: Vector2i, see: float, H: float, C: Dictionary, wall_t: Texture2D) -> void:
+# 置き物を1つ立てる（いちばん下の菱形のまん中が、マスのまん中から back だけ奥）。たいまつは火も
+func _prop(r: Dictionary, pic: String, back: float, unit: float) -> void:
+	var t: Texture2D = tex.get(pic)
+	if t == null:
+		return
+	var q := iso_point(r.x + 0.5 - back, r.y + 0.5 - back)
+	board.draw_texture_rect(t, Rect2(q.x - 32 * unit, q.y - (t.get_height() - 16) * unit, 64 * unit, t.get_height() * unit), false, ground.tint(r.x + 0.5, r.y + 0.5))
+	if r.kind == "torch":
+		var f := int(time * 9 + r.x * 1.7 + r.y) % 4
+		var fire: Texture2D = tex.get("iso_flame")
+		if fire != null:
+			board.draw_texture_rect_region(fire, Rect2(q.x - 12 * unit, q.y - 64 * unit, 24 * unit, 32 * unit), Rect2(f * 24, 0, 24, 32))
+
+# 足し算の光：たいまつの火のまわり（ゆらぐ）・泉・巣・入口。床の上、人物の下
+func _draw_glow() -> void:
+	if mode != "iso":
+		return
 	var z: float = cam.zoom
-	var open_l := not wall_set.has(Vector2i(w.x, w.y + 1))
-	var open_r := not wall_set.has(Vector2i(w.x + 1, w.y))
-	var mod := Color(1, 1, 1, see)
-	# 左右の面：左は方眼の x の向き（原点は P(0, y+1)）、右は方眼の −y の向き（原点は P(x+1, 0)）
-	var face := func(o: Vector2, axis: Vector2, u0: int, shade: float):
-		board.draw_set_transform_matrix(Transform2D(axis, Vector2(0, H), o - Vector2(0, H)))
-		var rect := Rect2(u0, 0, 1.002, 1.002)
-		if wall_t != null:
-			board.draw_texture_rect_region(wall_t, rect, Rect2(posmod(u0, 2) * 64, 64, 64, 64), mod)
-		else:
-			board.draw_rect(rect, Color(C.top, see))
-		board.draw_rect(rect, Color(10 / 255.0, 6 / 255.0, 14 / 255.0, shade * see))
-		board.draw_rect(Rect2(u0, 0.78, 1.002, 0.22), Color(10 / 255.0, 6 / 255.0, 14 / 255.0, 0.35 * see))  # 足もとは暗く
-		board.draw_rect(Rect2(u0, 0, 1.002, 0.22), Color(1, 236 / 255.0, 200 / 255.0, 0.07 * see))  # 上のほうは少し明るく
-	if open_l:
-		face.call(iso_point(0, w.y + 1), Vector2(ISO_TW / 2 * z, ISO_TH / 2 * z), w.x, 0.44)
-	if open_r:
-		face.call(iso_point(w.x + 1, 0), Vector2(ISO_TW / 2 * z, -ISO_TH / 2 * z), -(w.y + 1), 0.64)
-	# 上の面：床と同じゆがめ方で、H だけ持ち上げる
-	_iso_tile_matrix(H)
-	var top := Rect2(w.x, w.y, 1.002, 1.002)
-	if wall_t != null:
-		board.draw_texture_rect_region(wall_t, top, Rect2(posmod(w.x, 2) * 64, posmod(w.y, 2) * 64, 64, 64), mod)
-	else:
-		board.draw_rect(top, Color(C.top, see))
-	board.draw_rect(top, Color(1, 236 / 255.0, 200 / 255.0, 0.08 * see))
-	# ふち：床に面した辺だけ。手前の辺は明るく、奥の辺は暗く
-	var rim: Color = C.rim
-	var line: Color = C.line
-	rim.a *= see
-	line.a *= see
-	if open_l:
-		board.draw_line(Vector2(w.x, w.y + 1), Vector2(w.x + 1, w.y + 1), rim, 0.05)
-	if open_r:
-		board.draw_line(Vector2(w.x + 1, w.y), Vector2(w.x + 1, w.y + 1), rim, 0.05)
-	if not wall_set.has(Vector2i(w.x - 1, w.y)):
-		board.draw_line(Vector2(w.x, w.y), Vector2(w.x, w.y + 1), line, 0.05)
-	if not wall_set.has(Vector2i(w.x, w.y - 1)):
-		board.draw_line(Vector2(w.x, w.y), Vector2(w.x + 1, w.y), line, 0.05)
-	board.draw_set_transform(Vector2.ZERO)
+	for r in plan.map.rooms:
+		var look: Array = {"torch": [Color(1.0, 0.52, 0.16), 0.34, 2.6, 30.0], "spring": [Color(0.25, 0.75, 1.0), 0.20, 1.5, 6.0], "paidspring": [Color(0.25, 0.75, 1.0), 0.20, 1.5, 6.0],
+			"lair": [Color(0.55, 0.2, 1.0), 0.20, 1.3, 2.0], "entrance": [Color(1.0, 0.86, 0.5), 0.26, 3.0, 16.0], "boss": [Color(1.0, 0.2, 0.45), 0.13, 2.4, 10.0]}.get(r.kind, [])
+		if look.is_empty():
+			continue
+		var q := iso_point(r.x + 0.5, r.y + 0.5) - Vector2(0, look[3] * z)
+		var w: float = look[2] * ISO_TW * z
+		if _offscreen(q, w):
+			continue
+		var beat := 0.88 + 0.12 * sin(time * (9.0 if r.kind == "torch" else 1.6) + r.x * 2.1 + r.y)
+		glow.draw_texture_rect(glow_tex, Rect2(q.x - w / 2, q.y - w * 0.36, w, w * 0.72), false, Color(look[0], look[1] * beat))
+		if r.kind == "torch":  # 火の粉
+			for k in 3:
+				var ph := fmod(time * 0.55 + k * 0.33 + r.x * 0.17, 1.0)
+				var at := iso_point(r.x + 0.2, r.y + 0.2) - Vector2(sin(ph * 7 + k * 2) * 5, 40 + ph * 34) * z
+				glow.draw_rect(Rect2(at, Vector2.ONE * maxf(1.5, 1.6 * z)), Color(1.0, 0.6, 0.2, 0.9 * (1 - ph)))
+		elif r.kind == "entrance":  # 光にうかぶ ほこり
+			for k in DUST:
+				var ph := fmod(time * 0.06 + k * 0.618, 1.0)
+				var side := fmod(k * 0.37, 1.0) * 1.6 - 0.8
+				var at := q + Vector2(side * 26 + sin(time * 0.5 + k) * 6, 24 - ph * 50) * z
+				glow.draw_rect(Rect2(at, Vector2.ONE * maxf(1.0, 1.2 * z)), Color(1.0, 0.92, 0.7, 0.55 * sin(ph * PI)))
 
 func _hp_bar(cx: float, top: float, w: float, rate: float, h: float) -> void:
 	board.draw_rect(Rect2(cx - w / 2, top, w, h), Color(0, 0, 0, 0.7))
