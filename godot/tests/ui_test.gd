@@ -445,6 +445,21 @@ func _init() -> void:
 	check(Core.trapKindAt(d, floor_at) == "weight", "元にもどすと、ワナの種類ももどる")
 	ed._undo()
 	check(d.rooms[floor_at] == "path" and d.trapKinds.is_empty(), "もう一度もどすと、ワナを置く前にもどる")
+	# 帰りのワナ・伏兵の巣：しかけ・魔物の欄のボタンでえらんで置ける。体力の線は、直す前の線とくらべられる
+	G.state.unlocks["monsters"] = G.state.turn
+	for part in ["backtrap", "ambush"]:
+		ed._pick(part)
+		check(ed.tool == part and ed.left.get_children().any(func(b): return b is Button and b.toggle_mode and b.button_pressed and b.text in [Core.roomParts[part].short, Core.roomParts[part].name]), "%sのボタンが えらばれている" % part)
+		ed._stroke_start()
+		ed._paint(floor_at, false)
+		ed._stroke_end()
+		check(d.rooms[floor_at] == part, "%sを置ける" % part)
+		if G.totalGarrison(d) > 0 and Core.roomStats(d).ok:
+			check(ed.hp_line.visible and ed.hp_line.curve.avg.size() == 32 and ed.hp_line.old.has("avg") and ed.info.position.y > ed.hp_line.position.y + ed.hp_line.size.y, "体力の線が、直す前の線といっしょに出る")
+	check(Core.postMonsters(d).has(floor_at), "伏兵の巣にも魔物が分かれて入る")
+	ed._undo()
+	ed._undo()
+	check(d.rooms[floor_at] == "path", "元にもどすと床にもどる")
 	G.state.unlocks = keep_unlocks
 	G.state.general = keep_general
 	G.state.people[0].licenses = keep_lic

@@ -10,13 +10,14 @@ const G = preload("res://scripts/core/game_core.gd")
 const Core = preload("res://scripts/core/company_core.gd")
 const Sim = preload("res://scripts/dungeon_sim.gd")
 const GridView = preload("res://scripts/grid_view.gd")
+const HpLine = preload("res://scripts/ui/hp_line.gd")
 const PatrolCore = preload("res://scripts/patrol_core.gd")
 const PatrolView = preload("res://scripts/ui/patrol_view.gd")
 
 const TRIAL_WALKERS := 10
 const TRIAL_NAME := "シミュレーション（%d人）" % TRIAL_WALKERS
-const TOOL_GROUPS := [["掘る", ["path", "entrance", ""]], ["置く", ["treasure", "boss", "torch", "stairs"]], ["魔物", ["lair", "guard", "tunnel", "converter"]],
-	["いごこち", ["spring", "bench", "decor", "sign", "paidspring", "photo"]], ["しかけ", ["trap", "pit", "secret", "key", "door"]],
+const TOOL_GROUPS := [["掘る", ["path", "entrance", ""]], ["置く", ["treasure", "boss", "torch", "stairs"]], ["魔物", ["lair", "guard", "ambush", "tunnel", "converter"]],
+	["いごこち", ["spring", "bench", "decor", "sign", "paidspring", "photo"]], ["しかけ", ["trap", "backtrap", "pit", "secret", "key", "door"]],
 	["社員の技", ["sticky", "plaza", "wind_r", "stage", "mirage", "warp"]]]
 const GRID_BOX := Vector2(632, 632)
 
@@ -31,6 +32,7 @@ var trap_kind := "poison"
 var grid: Control
 var left: Panel
 var info: RichTextLabel
+var hp_line: Control  # 体力の線（営業できる形になったら出る）
 var card_icon: TextureRect
 var card_text: RichTextLabel
 var hint: Label
@@ -137,6 +139,11 @@ func _ready() -> void:
 	card.add_child(card_icon)
 	card_text = UI.rich(card, Rect2(60, 6, 254, 82), 14)
 	card_text.scroll_active = false
+	hp_line = HpLine.new()
+	hp_line.position = Vector2(14, 252)
+	hp_line.size = Vector2(320, 132)
+	hp_line.tooltip_text = "予想の冒険者の体力。左半分が行き、右半分が帰り。奥まで元気に歩かせ、奥と帰り道で赤い所の近くまでへらすと、ヴィータがたくさん集まる。灰色の線は直す前"
+	right.add_child(hp_line)
 	info = UI.rich(right, Rect2(14, 252, 320, 442), 14)
 	info.meta_clicked.connect(_issue_clicked)
 	info.meta_underlined = false
@@ -291,7 +298,8 @@ func _pick(id: String) -> void:
 const RUIN_KEY := "明るい所＝床（パーツを置ける）　こげ茶・灰色の×＝壁（廃墟はこわせない）"
 const MAP_KEY := "明るい所＝掘った床　こげ茶＝土（掘れる）　灰色の×＝かたい岩（掘れない）"
 const CARD_SHORT := {"path": "ドラッグで掘れる。1マス幅は細い道、2マス幅より広いと部屋になる", "": "掘った所を土にもどす。どのパーツのときも、右クリックでけせる",
-	"lair": "魔物のすみか。まわり6歩をうろついて戦う（赤い所）", "guard": "魔物がまわり3マスを見回る（青い所）。宝を持って帰る人を追う", "treasure": "いくつでも置ける。冒険者は宝箱を目ざして歩く",
+	"lair": "まわり6歩をうろついて戦う（赤い所）。出るのは2匹まで、のこりは控え", "guard": "魔物がまわり3マスを見回る（青い所）。宝を持って帰る人を追う", "treasure": "いくつでも置ける。冒険者は宝箱を目ざして歩く",
+	"backtrap": "帰る人にだけ動く。奥で弱った人に、もう一押し", "ambush": "行きは見えない巣。帰る人が3歩いないを通るとおそう（緑の所）",
 	"entrance": "冒険者が入ってくる所。いちばん外側のマスに1つだけ", "boss": "ボスが待つ所。1つだけ。入口から遠い奥がおすすめ",
 	"torch": "まわり3マスを明るくして、ストレスをへらす", "spring": "通った人の体力が半分もどる。ボスの部屋の手前がおすすめ", "secret": "見つけるまで壁に見える道。奥に宝をかくそう",
 	"pit": "ふむと落ちて、入口まで もどされる。ストレスがたまる", "key": "鍵の扉をあける鍵。扉より入口側に置こう", "door": "鍵を持つ人だけ通れる。冒険者は鍵をさがして歩く",
@@ -482,7 +490,7 @@ func _hover(c: int) -> void:
 var trap_text_on := false
 # ワナの割合と種類は、ワナを持っているか、置いてあるときだけ出す
 func _trap_text_wanted() -> bool:
-	return tool in ["trap", "pit"] or show_points or d().rooms.any(func(v): return v in ["trap", "pit"])
+	return tool in ["trap", "pit", "backtrap"] or show_points or d().rooms.any(func(v): return v in ["trap", "pit", "backtrap"])
 
 func _refresh() -> void:
 	var dn := d()
@@ -505,6 +513,7 @@ func _refresh() -> void:
 	trial_btn.disabled = not can_walk
 	trial_btn.tooltip_text = "魔物のいないダンジョンを、ふつうの人が%d人歩きます。どこを通るか見てみよう" % TRIAL_WALKERS if can_walk else "入口を置いて、道を掘ると見られます"
 	_sync_pdca()
+	_place_info(stats.ok and G.totalGarrison(dn) > 0)
 	if not stats.ok:
 		base_text = "[color=#f3dca0][b]まだ営業できません[/b][/color]\n%s\n" % stats.problem
 		# まだ何も掘っていないときは、一本道のおてほんをすぐ置ける（rooms-view.js の roomsStart）
@@ -529,7 +538,8 @@ func _refresh() -> void:
 	var m_rev := Core.monthReviews(f.sim.counts, int(f.sim.treasureTaken), guard_pr, str(dn.id), int(G.state.turn), int(f.sim.get("earlyFled", 0)))
 	var after_star := Core.reviewPreview(dn, m_rev)
 	var est_vis := int(Sim.js_round(G.dungeonDemand(dn.x, dn.y, dn.terrain, Core.chestLure(dn), float(dn.rating), G.cityAccess(dn.x, dn.y)) * float(rating.visitorFactor) * float(danger.visitorFactor) * Core.awarenessFactor(dn)))
-	forecast.summary = {"score": m.score, "stars": rating.score, "defeated": f.sim.counts.defeated, "stressed": f.sim.counts.stressed, "star": after_star, "kill_pct": kill_pct}
+	forecast.summary = {"score": m.score, "stars": rating.score, "defeated": f.sim.counts.defeated, "stressed": f.sim.counts.stressed, "star": after_star, "kill_pct": kill_pct, "curve": Sim.hpCurve(f.sim)}
+	hp_line.show_curve(forecast.summary.curve, before.curve if before != null and before.has("curve") else {}, _hp_note(forecast.summary.curve, f.sim))
 	var text := ""
 	# 最初の15分：ミルカの案内は1画面に1文だけ
 	var onboarding: bool = not dn.opened and int(dn.operatingMonths) == 0 and G.state.dungeons.size() == 1
@@ -574,6 +584,18 @@ func _refresh() -> void:
 	base_text = text
 	info.text = _issues_text() + base_text
 
+func _place_info(line: bool) -> void:
+	hp_line.visible = line
+	info.position.y = 392 if line else 252
+	info.size.y = 694 - info.position.y
+
+# 体力の線の右上の一言：帰りついたときの体力と、行き・帰りで倒れる人
+static func _hp_note(c: Dictionary, sim: Dictionary) -> String:
+	var n := maxi(1, int(c.n))
+	var alive := maxi(1, n - int(c.fallsIn) - int(c.fallsHome))
+	var left := float(c.avg[c.avg.size() - 1]) * n / alive  # 生きて帰った人の平均
+	return "帰るとき%d%%　倒れる 行き%d%%・帰り%d%%" % [roundi(left * 100), roundi(c.fallsIn * 100.0 / n), roundi(c.fallsHome * 100.0 / n)]
+
 # 連携：いまの置き方で、予想の客のうち何人に決まるか。決まっていないものの作り方は「詳しく見る」の中（todo）だけ
 func _chain_text(sim: Dictionary, todo: bool) -> String:
 	var n := maxi(1, int(sim.visitors))
@@ -603,7 +625,7 @@ func _trap_rate_text(dn: Dictionary) -> String:
 	var st := Core.roomStats(dn)
 	var text := ""
 	for part in Core.TRAP_RATE_PARTS:
-		var placed: int = st.traps if part == "trap" else st.pits
+		var placed: int = st.traps + st.backtraps if part == "trap" else st.pits
 		if not Core.partKnown(G.state, part) and placed == 0:
 			continue
 		var now := int(dn.trapRate[part])

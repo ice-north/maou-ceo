@@ -1004,7 +1004,7 @@ class MiniDungeonMap extends Control:
 		var cs := minf(size.x / float(cells), size.y / float(cells))
 		var ox := (size.x - cs * cells) * 0.5
 		var oy := (size.y - cs * cells) * 0.5
-		var cols := {"path": Color("#6e5a44"), "entrance": Color("#7fd38a"), "treasure": Color("#ffe37a"), "boss": Color("#ef7a6a"), "lair": Color("#b48cff"), "trap": Color("#ff9855"), "torch": Color("#ffd27f"), "guard": Color("#70c8ff"), "bench": Color("#88b89a"), "spring": Color("#64d2ff"), "decor": Color("#d896ff")}
+		var cols := {"path": Color("#6e5a44"), "entrance": Color("#7fd38a"), "treasure": Color("#ffe37a"), "boss": Color("#ef7a6a"), "lair": Color("#b48cff"), "trap": Color("#ff9855"), "backtrap": Color("#6fa8ff"), "ambush": Color("#6fd08a"), "torch": Color("#ffd27f"), "guard": Color("#70c8ff"), "bench": Color("#88b89a"), "spring": Color("#64d2ff"), "decor": Color("#d896ff")}
 		for y in cells:
 			for x in cells:
 				var k: String = str(rooms[y * 50 + x]) if y * 50 + x < rooms.size() else ""

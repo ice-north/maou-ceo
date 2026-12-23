@@ -39,8 +39,22 @@ const GUARD_MEET := 0.3
 const ROAM_RANGE := 6
 const ROAM_MEET := 0.14
 const LAIR_MEET := 0.6
-const TIRE := 0.015
-const TIRE_MIN := 0.75
+# 持ち場の魔物（ユーザー指示 2026-12-23）：1つの持ち場からいちどに戦うのは POST_OUT 匹まで。のこりは控えで、やられたら次が出る。
+#   戦いの力 ＝ 1匹の力 × 出ている数 × POST_FORCE。控えもいなくなった持ち場は、もう戦えない
+#   戦うたびに見こみで POST_LOSS 匹へる（POST_LOSS_BASE 人より多く来る月は、そのぶん うすめる）
+#   巣の魔物とは、新しいマスを REMEET 歩くと また出くわす
+const POST_OUT := 2
+const POST_FORCE := 2.6
+const POST_LOSS := 0.12
+const POST_LOSS_BASE := 20.0
+const REMEET := 5
+# 帰り道のしかけ（ユーザーの案 2026-12-23）：帰りのワナは帰る人にだけ動く。伏兵の巣は行きはかくれ、帰る人が LURK_RANGE 歩いないを通るとおそう
+#   帰りのワナは のこりの体力の割合でけずるので、それだけで倒れることはない。2回目からは用心されて、ききめが HOME_TRAP_WARY 倍ずつ弱まる
+const HOME_TRAP_BITE := 0.4
+const HOME_TRAP_WARY := 0.6
+const LURK_RANGE := 3
+const LURK_MEET := 0.3
+const LURK_POWER := 0.6  # 伏兵は おどかして にげる（弱った人を みんな倒してしまわないように）
 const SPOT_JOY := 0.3
 const BENCH_REST := 3
 const BENCH_HEAL := 0.1
@@ -244,6 +258,9 @@ class Grid:
 	var treasures: Array = []
 	var lairs: Array = []
 	var guards: Array = []
+	var lurks: Array = []  # 伏兵の巣
+	var lurk_zone := PackedInt32Array()
+	var stock := {}  # 持ち場 → はじめの魔物の数（input.monsterCount があるとき。CompanyCore.postMonsters と同じ分け方）
 	var guard_zone := PackedInt32Array()
 	var roam_zone := PackedInt32Array()
 	var allies := {}
@@ -307,7 +324,15 @@ class Grid:
 					lairs.append(i)
 				elif g[i] == "guard":
 					guards.append(i)
-		var fighters: Array = lairs + guards
+				elif g[i] == "ambush":
+					lurks.append(i)
+		var fighters: Array = lairs + guards + lurks
+		if input.get("monsterCount") != null and fighters.size():
+			var order: Array = fighters.duplicate()
+			order.sort()
+			var total := int(input.monsterCount)
+			for k in order.size():
+				stock[order[k]] = int(total / order.size()) + (1 if k < total % order.size() else 0)
 		var pads: Array = []
 		for i in reach:
 			match g[i]:
@@ -335,6 +360,7 @@ class Grid:
 			warp = {pads[0]: pads[1], pads[1]: pads[0]}
 		roam_zone = _zone(lairs, ROAM_RANGE)
 		guard_zone = _zone(guards, GUARD_RANGE)
+		lurk_zone = _zone(lurks, LURK_RANGE)
 		for f in fighters:
 			var n := 0
 			for c in _team_dist(f).keys():
@@ -696,10 +722,22 @@ class Walker:
 			return 1.0
 		return (CARD_STAFF if card_zones.get("staff", {}).has(c) else 1.0) * (CARD_SUPPLY if card_zones.get("supply", {}).has(c) else 1.0)
 
+	# 魔物1匹の力（サブボスの力はのぞく）。monsterCount がなければ、どの持ち場も ちょうど昔の強さ（全部の力÷持ち場の数）になる数とみなす
+	func one_power() -> float:
+		return maxf(0.0, float(input.monsterPower) - float(input.get("subPower", 0.0))) / maxf(1.0, float(input.get("monsterCount", POST_OUT * POST_FORCE * maxi(1, posts))))
+
+	func post_left(c: int) -> float:
+		return float(shared.left.get(c, map.stock.get(c, POST_OUT * POST_FORCE)))
+
+	# 控えもふくめて、もう戦える魔物がいない
+	func post_empty(c: int) -> bool:
+		return post_left(c) < 0.5 and float(input.get("subPower", 0.0)) <= 0
+
 	func post_power(c: int) -> float:
 		if not posts:
 			return 0.0
-		return float(input.monsterPower) / posts * maxf(TIRE_MIN, 1 - TIRE * shared.tired.get(c, 0)) * (1 + minf(ALLY_MAX, ALLY_BOOST * map.allies.get(c, 0))) * job_ward()
+		var team := one_power() * minf(POST_OUT, post_left(c)) * POST_FORCE + float(input.get("subPower", 0.0)) / posts
+		return team * (1 + minf(ALLY_MAX, ALLY_BOOST * map.allies.get(c, 0))) * job_ward()
 
 	# ワナの種類（input.trapKinds：マスの番号→{job, hit, other, noSpot}。書いてないマスは毒矢＝みんな1倍）
 	func trap_kind(c: int) -> Dictionary:
@@ -726,7 +764,10 @@ class Walker:
 			return false
 		if fled_now:
 			return true
-		shared.tired[post] = shared.tired.get(post, 0) + 1
+		var before := post_left(post)
+		shared.left[post] = maxf(0.0, before - POST_LOSS * minf(1.0, POST_LOSS_BASE / maxf(1.0, float(input.visitors))))
+		if before >= 0.5 and post_left(post) < 0.5:
+			shared.emptied += 1
 		return true
 
 	func fight(power: float, opponent: String) -> bool:
@@ -815,7 +856,7 @@ class Walker:
 		var saw_sign := false
 		var dark_room := false
 		brave = not dark and (r() < like.brave or bool(tinfo.brave))
-		posts = map.lairs.size() + map.guards.size()
+		posts = map.lairs.size() + map.guards.size() + map.lurks.size()
 		var monster_power := float(input.monsterPower)
 		var boss_power := float(input.bossPower)
 		var barred_c := Callable(self, "barred")
@@ -933,7 +974,7 @@ class Walker:
 			var hunted := hp < hp_max * HUNT_HP
 			if dark and part != "treasure":
 				pass
-			elif map.guard_zone[cell] >= 0 and not met_guards.has(map.guard_zone[cell]) and not NO_FIGHT.has(part) and (part == "guard" or sticky_left > 0 or r() < GUARD_MEET * (EASY_MEET if is_easy(cell) else 1.0) * (HUNT_MEET if hunted else 1)):
+			elif map.guard_zone[cell] >= 0 and not post_empty(map.guard_zone[cell]) and not met_guards.has(map.guard_zone[cell]) and not NO_FIGHT.has(part) and (part == "guard" or sticky_left > 0 or r() < GUARD_MEET * (EASY_MEET if is_easy(cell) else 1.0) * (HUNT_MEET if hunted else 1)):
 				var post := map.guard_zone[cell]
 				var sneak := bool(blind[cell])
 				met_guards[post] = true
@@ -943,10 +984,10 @@ class Walker:
 					outcome = "defeated"
 					break
 			# 巣からうろついてきた魔物と出くわす
-			elif map.roam_zone[cell] >= 0 and not fought.has(map.roam_zone[cell]) and not NO_FIGHT.has(part) and (sticky_left > 0 or r() < (LAIR_MEET if part == "lair" else ROAM_MEET * (EASY_MEET if is_easy(cell) else 1.0)) * (HUNT_MEET if hunted else 1)):
+			elif map.roam_zone[cell] >= 0 and not post_empty(map.roam_zone[cell]) and visited.size() - int(fought.get(map.roam_zone[cell], -REMEET)) >= REMEET and not NO_FIGHT.has(part) and (sticky_left > 0 or r() < (LAIR_MEET if part == "lair" else ROAM_MEET * (EASY_MEET if is_easy(cell) else 1.0)) * (HUNT_MEET if hunted else 1)):
 				var post := map.roam_zone[cell]
 				var sneak: bool = part != "lair" and bool(blind[cell])
-				fought[post] = true
+				fought[post] = visited.size()
 				if part != "lair" and hp < hp_max * HUNT_HP:
 					step("hunt")
 				if not post_fight(post, post_power(post) * card_power(cell) * (SURPRISE if sneak else 1.0), "surprise" if sneak else "lair"):
@@ -996,11 +1037,11 @@ class Walker:
 					outcome = "pinch"
 					break
 			elif first and not dark and monster_power > 0 and bool(blind[cell]) and r() < BLIND_CHANCE:
-				if not fight(monster_power / (posts * 2 if posts else 3) * SURPRISE * job_ward(), "surprise"):
+				if not fight(minf(monster_power / (posts * 2 if posts else 3), one_power() * POST_OUT * POST_FORCE / 2) * SURPRISE * job_ward(), "surprise"):
 					outcome = "defeated"
 					break
 			elif first and not posts and monster_power > 0 and (part == "path" or part == "torch") and r() < AMBUSH_CHANCE * (EASY_AMBUSH if is_easy(cell) else 1.0):
-				if not fight(monster_power / 3 * job_ward(), "ambush"):
+				if not fight(minf(monster_power / 3, one_power() * POST_OUT * POST_FORCE) * job_ward(), "ambush"):
 					outcome = "defeated"
 					break
 			elif first and part == "sticky":
@@ -1156,6 +1197,7 @@ class Walker:
 				outcome = "satisfied"
 		if outcome == "":
 			outcome = "satisfied" if joy >= goal else "bored"
+		var turn := steps.size() - 1  # ここまでが行き。このあとは帰り道
 		# 宝を持って帰る人を、帰り道の見張りが追いかける（1つの見張りにつき1回）
 		var back: Array = []
 		if outcome != "defeated":
@@ -1169,30 +1211,12 @@ class Walker:
 				if outcome == "satisfied" or outcome == "bored":
 					outcome = "stressed"
 			back = back.slice(1)
-		if carried != "" and outcome != "defeated" and map.guards.size() and not dark:
-			var chased := {}
-			var k := 0
-			while k < back.size():
-				var c: int = back[k]
-				var post := map.guard_zone[c]
-				if post < 0 or chased.has(post):
-					k += 1
-					continue
-				chased[post] = true
-				var load := LOAD_CHASE * clampf(float(input.items[carried].get("cost", 0)) / 40.0, 0, 1) if input.items.has(carried) else 0.0
-				if r() >= CHASE_CHANCE * float(job.escape) * (1 + load):
-					k += 1
-					continue
-				for w in back.slice(0, k + 1):
-					cell = w
-					step("walk")
-				step("chase")
-				if not post_fight(post, post_power(post), "guard"):
-					outcome = "defeated"
-					back = []
-					break
-				back = back.slice(k + 1)
-				k = 0
+		if outcome != "defeated" and not dark:
+			back = _way_home(back, carried)
+			if hp <= 0:
+				outcome = "defeated"
+			elif hp < hp_max * pinch_line and (outcome == "satisfied" or outcome == "bored"):
+				outcome = "pinch"  # 楽しく帰るはずが、帰り道でふらふらに
 		# 記念撮影：生きて帰る人が、帰り道（と帰りはじめの場所）で記念撮影スポットのとなりを通る
 		var photo := false
 		if outcome != "defeated" and map.g.has("photo"):
@@ -1217,7 +1241,54 @@ class Walker:
 			if float(st.hp) < low:
 				low = float(st.hp)
 				low_at = walked.size()
-		return {"id": "a%d" % id, "type": type, "job": job_id, "level": level, "hpMax": hp_max, "cells": visited.size(), "stepCount": steps.size(), "moods": moods, "low": low, "lowAt": low_at, "stressLimit": stress_limit, "goal": goal, "steps": steps, "outcome": outcome, "chains": chained.keys(), "againstWind": against_wind, "loot": carried, "back": back, "earlyFled": early_fled, "at": cell, "trait": trait_id}
+		return {"id": "a%d" % id, "type": type, "job": job_id, "level": level, "hpMax": hp_max, "cells": visited.size(), "stepCount": steps.size(), "moods": moods, "low": low, "lowAt": low_at, "stressLimit": stress_limit, "goal": goal, "steps": steps, "outcome": outcome, "chains": chained.keys(), "againstWind": against_wind, "loot": carried, "back": back, "turn": turn, "earlyFled": early_fled, "at": cell, "trait": trait_id}
+
+	# 帰り道：宝を持つ人は見張りに追われ、だれもが 帰りのワナ・伏兵の巣にあう（1か所につき1人1回）。のこりの道を返す（倒れたら空）
+	func _way_home(back: Array, carried: String) -> Array:
+		if not (map.guards.size() and carried != "") and not map.lurks.size() and not map.g.has("backtrap"):
+			return back
+		var done := {}
+		var bitten := 0
+		var k := 0
+		while k < back.size():
+			var c: int = back[k]
+			var hits: Array = []
+			var post: int = map.guard_zone[c]
+			if carried != "" and post >= 0 and not done.has(post) and not post_empty(post):
+				done[post] = true
+				var load := LOAD_CHASE * clampf(float(input.items[carried].get("cost", 0)) / 40.0, 0, 1) if input.items.has(carried) else 0.0
+				if r() < CHASE_CHANCE * float(job.escape) * (1 + load):
+					hits.append(["chase", post])
+			var lurk: int = map.lurk_zone[c]
+			if lurk >= 0 and float(input.monsterPower) > 0 and not done.has(lurk) and not post_empty(lurk) and r() < LURK_MEET:
+				done[lurk] = true
+				hits.append(["lurk", lurk])
+			if map.g[c] == "backtrap" and r() >= (like.spotTrap + float(job.spot)) * float(job.trapMul) * (1 - 0.3 * forge.trap) and (trap_rate.trap >= 1 or r() < trap_rate.trap):
+				hits.append(["hometrap", c])
+			if hits.is_empty():
+				k += 1
+				continue
+			for w in back.slice(0, k + 1):
+				cell = w
+				step("walk")
+			for h in hits:
+				if h[0] == "hometrap":
+					shared.homeTraps += 1
+					var damage: float = js_round(hp * minf(0.8, HOME_TRAP_BITE * (1 + 0.2 * forge.trap) * (0.7 + 0.6 * r())) * pow(HOME_TRAP_WARY, bitten) * 10) / 10
+					hp = maxf(1.0, js_round((hp - damage) * 10) / 10)
+					bitten += 1
+					step("hometrap", {"damage": damage})
+				else:
+					step(h[0])
+					if h[0] == "lurk":
+						shared.homeFights += 1
+					post_fight(h[1], post_power(h[1]) * (LURK_POWER if h[0] == "lurk" else 1.0), "guard" if h[0] == "chase" else "lurk")
+				if hp <= 0:
+					shared.homeFalls += 1
+					return []
+			back = back.slice(k + 1)
+			k = 0
+		return back
 
 	# からくり舞台が聞こえたら、そこへ行く道（聞こえても行かない人もいる。舞台ごとに1回きめる）
 	func hear_song() -> Variant:
@@ -1258,7 +1329,7 @@ static func run(input: Dictionary) -> Dictionary:
 		for k in c_in:
 			chest[k] = int(c_in[k])
 			chest_left += int(c_in[k])
-	var shared := {"chest": chest, "chestLeft": chest_left, "wins": 0, "mimicsBeaten": 0, "bossReached": 0, "bossDown": false, "tired": {}, "earlyFled": 0, "springFees": 0.0, "photos": 0}
+	var shared := {"chest": chest, "chestLeft": chest_left, "wins": 0, "mimicsBeaten": 0, "bossReached": 0, "bossDown": false, "left": {}, "emptied": 0, "homeTraps": 0, "homeFights": 0, "homeFalls": 0, "earlyFled": 0, "springFees": 0.0, "photos": 0}
 	var adventurers: Array = []
 	# 勘定科目の札（試作）：札から CARD_RADIUS 歩までのマス
 	var zones := {}
@@ -1368,7 +1439,7 @@ static func run(input: Dictionary) -> Dictionary:
 			by_job[j][k] = 0
 	for a in adventurers:
 		by_job[a.job][a.outcome] += 1
-	return {"adventurers": adventurers, "chains": chains, "tools": tools, "againstWind": against, "counts": counts, "byType": by_type, "byJob": by_job, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "earlyFled": shared.earlyFled, "carry": carry, "springFees": shared.springFees, "photos": shared.photos, "links": map.links, "lairs": map.lairs, "guards": map.guards}
+	return {"adventurers": adventurers, "chains": chains, "tools": tools, "againstWind": against, "counts": counts, "byType": by_type, "byJob": by_job, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "earlyFled": shared.earlyFled, "carry": carry, "springFees": shared.springFees, "photos": shared.photos, "emptied": shared.emptied, "homeTraps": shared.homeTraps, "homeFights": shared.homeFights, "homeFalls": shared.homeFalls, "links": map.links, "lairs": map.lairs, "guards": map.guards, "lurks": map.lurks}
 
 # 満足度（0〜100）：生きて帰った人の気分の平均から、倒しすぎをひく
 const MOOD := {"satisfied": 100, "pinch": 80, "bored": 40, "stressed": 0}
@@ -1400,7 +1471,40 @@ static func mood(counts: Dictionary) -> Dictionary:
 	return {"score": int(score), "label": label, "cause": cause if loss[cause] > 0 else null}
 
 # ===== 巡回観察・シミュレーションの下ごしらえ（JS の sample・flow・issues・validWalk） =====
-const EVENTS := ["enter", "walk", "sticky", "plaza", "scared", "song", "mirage", "spot:mirage", "warp", "chain:stagger", "chain:relax", "chain:spoils", "chain:relief", "mood:room", "mood:dark", "mood:long", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot:pit", "spot:trap", "spot:mimic", "win:guard", "fall:guard", "win:surprise", "fall:surprise", "call", "hunt", "hide", "chase", "fall:pit", "win:lair", "win:boss", "win:ambush", "win:mimic", "fall:lair", "fall:boss", "fall:ambush", "fall:mimic", "fall:trap", "trap", "empty", "deadEnd", "dark", "pray", "pick"]
+# 体力の線：行き（入口→引き返した所）と帰り（引き返した所→入口）を、それぞれ HP_POINTS に分けて、冒険者の体力の割合（0〜1）を見る。
+#   avg 平均・lo／hi 下から2割と8割の人・fallsIn／fallsHome 行き・帰りで倒れた人数。はじめの HP_POINTS が行き、のこりが帰り
+const HP_POINTS := 16
+static func hpCurve(result: Dictionary) -> Dictionary:
+	var out := {"avg": [], "lo": [], "hi": [], "n": result.adventurers.size(), "fallsIn": 0, "fallsHome": 0}
+	var at: Array = []
+	for i in HP_POINTS * 2:
+		at.append([])
+	for a in result.adventurers:
+		var turn: int = a.turn
+		var fell: bool = a.outcome == "defeated"
+		var home: int = a.steps.size() - 1 - turn + a.back.size()
+		for i in HP_POINTS * 2:
+			var hp := 0.0
+			if i < HP_POINTS:
+				hp = a.steps[int(js_round(float(turn) * i / (HP_POINTS - 1)))].hp
+			else:
+				hp = a.steps[mini(a.steps.size() - 1, turn + int(js_round(float(home) * (i - HP_POINTS + 1) / HP_POINTS)))].hp
+			at[i].append(clampf(hp / a.hpMax, 0, 1))
+		if fell:
+			var gone_home: bool = a.steps.size() - 1 > turn
+			out["fallsHome" if gone_home else "fallsIn"] += 1
+	for i in HP_POINTS * 2:
+		var v: Array = at[i]
+		v.sort()
+		var sum := 0.0
+		for x in v:
+			sum += x
+		out.avg.append(sum / v.size() if v.size() else 0.0)
+		out.lo.append(v[int(v.size() * 0.2)] if v.size() else 0.0)
+		out.hi.append(v[mini(v.size() - 1, int(v.size() * 0.8))] if v.size() else 0.0)
+	return out
+
+const EVENTS := ["enter", "walk", "sticky", "plaza", "scared", "song", "mirage", "spot:mirage", "warp", "chain:stagger", "chain:relax", "chain:spoils", "chain:relief", "mood:room", "mood:dark", "mood:long", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot:pit", "spot:trap", "spot:mimic", "win:guard", "fall:guard", "win:surprise", "fall:surprise", "call", "hunt", "hide", "chase", "fall:pit", "win:lair", "win:boss", "win:ambush", "win:mimic", "fall:lair", "fall:boss", "fall:ambush", "fall:mimic", "fall:trap", "trap", "lurk", "win:lurk", "fall:lurk", "hometrap", "empty", "deadEnd", "dark", "pray", "pick"]
 static var _loot_re: RegEx
 static func valid_event(e) -> bool:
 	if not (e is String):
@@ -1609,7 +1713,7 @@ static func issues(result: Dictionary, rooms: Array, max_n := 4) -> Array:
 		var once := {}
 		for st in a.steps:
 			var opp = st.get("opponent")
-			var key = "deadEnd" if st.event == "deadEnd" else "trap" if (st.event == "trap" or st.event == "pit" or (st.event == "fall" and (opp == "trap" or opp == "pit"))) else "bossDown" if (st.event == "win" and opp == "boss" and result.bossDown) else null
+			var key = "deadEnd" if st.event == "deadEnd" else "trap" if (st.event == "trap" or st.event == "hometrap" or st.event == "pit" or (st.event == "fall" and (opp == "trap" or opp == "pit"))) else "bossDown" if (st.event == "win" and opp == "boss" and result.bossDown) else null
 			if key and not once.has(key + str(st.cell)):
 				once[key + str(st.cell)] = true
 				add.call(key, st.cell, null)

@@ -249,6 +249,7 @@ static func patrol_events(p: Dictionary) -> Array:
 		if sid == "boss": return "ボス%s" % p.boss.name if p.boss != null else "ボス"
 		if sid == "trap": return "わな"
 		if sid == "pit": return "落とし穴"
+		if sid == "hometrap": return "帰りのワナ"
 		if sid == "guard": return "見張りの魔物"
 		if sid == "mimic": return "ミミック"
 		for m in p.monsters:
@@ -271,6 +272,7 @@ static func patrol_events(p: Dictionary) -> Array:
 			var notes = v.get("notes")
 			for note in (notes if notes is Array else []):
 				if note == "chase": events.append({"t": v.arrive, "text": "宝を持って帰る%sを、見張りの魔物が追いかけてきた！" % label})
+				if note == "lurk": events.append({"t": v.arrive, "text": "帰り道の%sに、かくれていた伏兵がとび出した！" % label})
 				if note == "hunt": events.append({"t": v.arrive, "text": "弱った%sを、見張りの魔物がねらってきた！" % label})
 				if note == "call": events.append({"t": v.arrive, "text": "魔物たちが抜け道を通って、ボスを守りに来た！" if opp == "boss" else "魔物が仲間を呼んだ！ 近くの魔物が助けに来た"})
 			for c in v.get("chains", []):
@@ -302,6 +304,7 @@ static func patrol_events(p: Dictionary) -> Array:
 				"dark": events.append({"t": v.leave, "text": "%s「暗くて何も見えないや……」" % label})
 				"heal": events.append({"t": v.leave, "text": "%sが回復の泉でひと休みした" % label})
 				"trap": events.append({"t": v.leave, "text": "%sがワナにかかった！" % label})
+				"hometrap": events.append({"t": v.leave, "text": "帰り道で、%sが帰りのワナにかかった！" % label})
 				"loot":
 					var info = Core.itemInfo(opp)
 					events.append({"t": v.leave, "text": "%sが宝箱から%sを見つけた！" % [label, info.name if info is Dictionary else "宝"], "kind": "loot" if Core.truthy(a.get("loot")) else null})
@@ -341,7 +344,7 @@ func _draw_board() -> void:
 	# 魔物
 	for k in plan.monsters.size():
 		var m: Dictionary = plan.monsters[k]
-		if time < m.bornAt or (m.fallAt != null and time > m.fallAt + 0.6):
+		if time < m.bornAt or (m.lurk and not PatrolCore.monsterOut(m, time) and m.fallAt == null) or (m.fallAt != null and time > m.fallAt + 0.6):
 			continue
 		var at := PatrolCore.monsterAt(m, time)
 		var pos := _room_center(at.a).lerp(_room_center(at.b), at.p)
@@ -818,7 +821,7 @@ func _draw_iso() -> void:
 	# 魔物
 	for k in plan.monsters.size():
 		var mo: Dictionary = plan.monsters[k]
-		if time < mo.bornAt:
+		if time < mo.bornAt or (mo.lurk and mo.fallAt == null and not PatrolCore.monsterOut(mo, time)):
 			continue
 		if mo.bornAt > 0 and time < mo.bornAt + 0.6:  # 巣から次の魔物が出てくる：むらさきの けむり
 			var nest: Vector2 = _groom(mo.home)

@@ -40,6 +40,7 @@ CLAUDE.md と README.md から移した、開発する人（AI）向けの文書
 | `docs/future-notes.md` | 機能がふえたときに気をつけること（AI 向けの「こうなったら → こうする」） |
 | `godot/tools/autoplay.gd`・`autoplay.sh` | 自動プレイでバランスを点検する道具（下の「バランスの点検」） |
 | `tools/autoplay-report.md` | いまの自動プレイの結果（Godot 版） |
+| `godot/tools/home_compare.gd` | 巣とワナの置き方くらべ（一本道 snake・分かれ道 fork。`godot --headless --path godot --script res://tools/home_compare.gd -- fork 16`） |
 | `godot/tools/layout_compare.gd`・`tools/layout-compare.md` | 配置くらべ（適当配置・入口固め・奥引き込み を同じ部品でくらべる。`godot --headless --path godot --script res://tools/layout_compare.gd`） |
 | `godot/tools/card_proto.gd`・`tools/card-proto.md`・`tools/card-proto.png` | 勘定科目の札の試作（ゲーム本体には入っていない）。札の置き場所くらべ。`godot --headless --path godot --script res://tools/card_proto.gd -- --out ../tools/card-proto.md --board /tmp/cards.json`、絵は `python3 godot/tools/card_proto_pic.py /tmp/cards.json tools/card-proto.png` |
 | `godot/tools/siting_report.gd`・`tools/siting-report.md` | 立地と客層の点検（同じ作りの店をいろいろな場所に建てて、客層・来る人・倒れた割合・売上・★・討伐隊をくらべる。ゲームの数字は変えない） |

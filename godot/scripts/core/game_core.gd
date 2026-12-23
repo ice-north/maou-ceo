@@ -1192,13 +1192,13 @@ static func dungeonPowers(d: Dictionary, level) -> Dictionary:
 		if cover.sub:
 			sub = 0.0
 	var monster: float = effects.power * Core.rankPowerFactor(state) * Core.deptEffect(state, "monster").power + sub
-	return {"monster": monster, "boss": boss, "total": monster + boss * 2, "effects": effects}
+	return {"monster": monster, "sub": sub, "boss": boss, "total": monster + boss * 2, "effects": effects}
 
 # DungeonSim に渡す入力
 static func simInput(d: Dictionary, visitors, level, seed) -> Dictionary:
 	var area := Core.roomArea(d)
 	var p := dungeonPowers(d, level)
-	return {"rooms": Core.roomsOf(d), "cols": area.cols, "rows": area.rows, "comfort": Core.roomComfort(d), "visitors": visitors, "level": level, "monsterPower": p.monster, "bossPower": p.boss, "chest": d.chest, "items": Core.chestItemsFor(d.chest), "forge": state.forge, "trapRate": {"trap": Core.trapChance(d, "trap"), "pit": Core.trapChance(d, "pit")}, "trapKinds": trapKindInput(d), "toolLv": Core.toolLevels(state), "seed": seed, "dark": Core.darkDungeon(state, d), "mix": Core.monthTheme(state).get("mix"), "jobBias": jobBias(d),
+	return {"rooms": Core.roomsOf(d), "cols": area.cols, "rows": area.rows, "comfort": Core.roomComfort(d), "visitors": visitors, "level": level, "monsterPower": p.monster, "subPower": p.sub, "monsterCount": totalGarrison(d), "bossPower": p.boss, "chest": d.chest, "items": Core.chestItemsFor(d.chest), "forge": state.forge, "trapRate": {"trap": Core.trapChance(d, "trap"), "pit": Core.trapChance(d, "pit")}, "trapKinds": trapKindInput(d), "toolLv": Core.toolLevels(state), "seed": seed, "dark": Core.darkDungeon(state, d), "mix": Core.monthTheme(state).get("mix"), "jobBias": jobBias(d),
 		"undead": float(p.effects.undead) * float(p.effects.power) / maxf(0.001, p.monster), "ghost": float(p.effects.ghost) * float(p.effects.power) / maxf(0.001, p.monster),
 		"foe": foeInput(p)}
 
@@ -1222,7 +1222,7 @@ static func foeInput(p: Dictionary) -> Dictionary:
 # 中を作る画面の「シミュレーション」（ユーザー指示 2026-12-22：魔物なしで、半透明の一般人の動きを見るだけ）。
 # 魔物・ボス・ワナ・落とし穴のマスは ただの床、宝箱には銀貨が入っているものとして、ふつうの人 n 人を歩かせる。だれも倒れない。
 # 道がボスまでつながっていなくても、入口から1マスでも掘ってあれば歩ける。round を変えると、ちがう人が来る。状態は変えない
-const GHOST_EMPTY := ["lair", "guard", "boss", "trap", "pit", "converter"]
+const GHOST_EMPTY := ["lair", "guard", "ambush", "boss", "trap", "backtrap", "pit", "converter"]
 
 static func canGhostWalk(d: Dictionary) -> bool:
 	return Core.roomStats(d).cells > 1
@@ -1299,6 +1299,7 @@ static func _forecastBattle(d: Dictionary) -> Dictionary:
 
 # 中を作る画面の「いちばん効く次の一手」（改善指示1-5）：いまの形と予想から、直すとよく効くものを1つだけえらぶ。
 # {"title": 大きく出す一文, "why": なぜ効くか, "part": 向いたパーツ（なければ ""）}
+const NEST_FULL := 6  # 1つの持ち場に これより多くいたら、控えがあまっている
 static func nextMove(d: Dictionary) -> Dictionary:
 	var st := Core.roomStats(d)
 	if not st.ok:
@@ -1327,7 +1328,12 @@ static func nextMove(d: Dictionary) -> Dictionary:
 	if float(f.rate) > 0 and Core.partUnlocked(state, "converter") and not d.rooms.has("converter"):
 		return {"title": "倒れる場所の近くにヴィータ変換器を置きましょう。", "why": "運ぶ距離が短いほどヴィータが減らず、口コミも下がりません。", "part": "converter"}
 	if kind == "dull" or (pinch_share < 0.08 and float(f.rate) < 0.08):
-		return {"title": "帰り道が安全すぎます。帰り道にワナか魔物を置きましょう。" if Core.partUnlocked(state, "trap") else "帰り道が安全すぎます。奥の帰り道に魔物を足しましょう。", "why": "帰りにピンチになると落とし物を落とし、8〜18%倒れると口コミも伸びます。", "part": "trap" if Core.partUnlocked(state, "trap") else "lair"}
+		return {"title": "元気なまま帰しています。帰りのワナで、もう一押ししましょう。" if Core.partUnlocked(state, "backtrap") else "帰り道が安全すぎます。伏兵の巣で、もう一押ししましょう。" if Core.partUnlocked(state, "ambush") else "帰り道が安全すぎます。奥の帰り道に魔物を足しましょう。", "why": "帰りにピンチになると落とし物を落とし、8〜18%倒れると口コミも伸びます。", "part": "backtrap" if Core.partUnlocked(state, "backtrap") else "ambush" if Core.partUnlocked(state, "ambush") else "lair"}
+	var posts: int = st.lairs + st.guards + st.ambushes
+	if int(f.sim.emptied) > 0:
+		return {"title": "とちゅうで魔物がいなくなる巣があります。魔物をふやしましょう。", "why": "1つの巣から出るのは2匹まで。のこりは控えで、やられると次が出ます。", "part": ""}
+	if posts > 0 and totalGarrison(d) / posts > NEST_FULL and float(f.rate) < 0.12:
+		return {"title": "控えの魔物があまっています。奥に巣をふやしましょう。", "why": "1つの巣から出るのは2匹まで。巣をふやすと、いちどに戦う魔物がふえます。", "part": "lair"}
 	var r := Core.roomRating(d)
 	var gap = null
 	for part in r.parts:
@@ -2445,6 +2451,10 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 				chain_txt.append("%s%d人" % [Core.CHAIN_INFO[k].name, int(sim.chains[k])])
 		if chain_txt.size():
 			reason.append("連携が決まった：" + "・".join(chain_txt))
+		if int(sim.homeTraps) + int(sim.homeFights) > 0:
+			reason.append("帰り道のしかけが%d回きまった%s" % [int(sim.homeTraps) + int(sim.homeFights), "（%d人が倒れた）" % int(sim.homeFalls) if int(sim.homeFalls) else ""])
+		if int(sim.emptied) > 0:
+			reason.append("魔物がいなくなった巣が%dか所あった（控えの魔物をふやそう）" % int(sim.emptied))
 		if int(sim.againstWind) > 0:
 			reason.append("風の道のせいで帰り道がなく、%d人が風にさからって つかれて帰った（ぐるっと回れる道にしよう）" % int(sim.againstWind))
 	if visitors and float(sim.counts.stressed) / maxi(1, escaped) > 0.3:

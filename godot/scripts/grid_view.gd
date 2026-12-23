@@ -103,7 +103,7 @@ const EARTH := Color("#33241f")
 const ROCK_MARK := Color(0.05, 0.04, 0.08, 0.55)
 const EDGE := Color("#f0dcae")
 const FLOOR_LIGHT := {"cave": Color(1.15, 1.12, 1.08), "ruin": Color(1.15, 1.15, 1.1), "tower": Color(1.6, 1.55, 1.75)}
-const MAIN_COLORS := {"entrance": Color("#55e08a"), "treasure": Color("#ffd859"), "boss": Color("#ff6b6b"), "lair": Color("#c87aff"), "trap": Color("#ff9f43"), "guard": Color("#70c8ff")}
+const MAIN_COLORS := {"entrance": Color("#55e08a"), "treasure": Color("#ffd859"), "boss": Color("#ff6b6b"), "lair": Color("#c87aff"), "trap": Color("#ff9f43"), "backtrap": Color("#6fa8ff"), "ambush": Color("#5fd08a"), "guard": Color("#70c8ff")}
 const MAIN_NAMES := {"entrance": "入口", "treasure": "宝箱", "boss": "ボス"}
 
 # 押す前の見本：えらんでいるパーツを うすく重ねる。置けない所は赤い枠とばつ
@@ -345,20 +345,23 @@ func _draw_overlays() -> void:
 	for i in rooms.size():
 		if not _inside(i) or rooms[i] == "" or rooms[i] == "tunnel":
 			continue
-		if not reach[i] and not (mreach[i] and (rooms[i] == "lair" or rooms[i] == "guard")):
+		if not reach[i] and not (mreach[i] and Core.POST_PARTS.has(rooms[i])):
 			draw_rect(_cell_rect(i), Color(1, 0.35, 0.27, 0.35))
 	if painting:
 		return
 	# 巣の魔物がうろつく所（巣から6歩以内）を赤く、見張りが見回る所（3歩以内）を青くうすく
 	var lairs: Array = []
 	var guards: Array = []
+	var lurks: Array = []
 	for i in rooms.size():
+		if _inside(i) and rooms[i] == "ambush" and mreach[i]:
+			lurks.append(i)
 		if _inside(i) and rooms[i] == "lair" and mreach[i]:
 			lairs.append(i)
 		elif _inside(i) and rooms[i] == "guard" and reach[i]:
 			guards.append(i)
 	# （持ち場のパーツをえらんだとき・持ち場を指しているときだけ。いつも出すと床の色がにごる）
-	var beat: bool = tool in ["lair", "guard", "tunnel"] or (hover >= 0 and rooms[hover] in ["lair", "guard"])
+	var beat: bool = tool in ["lair", "guard", "tunnel", "ambush"] or (hover >= 0 and Core.POST_PARTS.has(rooms[hover]))
 	if lairs.size() and beat:
 		var dist := _zone(lairs, ROAM_RANGE, func(n: int) -> bool: return rooms[n] != "")
 		for i in rooms.size():
@@ -369,6 +372,11 @@ func _draw_overlays() -> void:
 		for i in rooms.size():
 			if dist[i] > 0 and reach[i]:
 				draw_rect(_cell_rect(i), Color(0.3, 0.6, 1, 0.3))
+	if lurks.size() and beat:  # 伏兵がとび出す所（3歩以内）は緑
+		var dist := _zone(lurks, Sim.LURK_RANGE, func(n: int) -> bool: return rooms[n] != "")
+		for i in rooms.size():
+			if dist[i] > 0 and reach[i]:
+				draw_rect(_cell_rect(i), Color(0.3, 0.95, 0.5, 0.26))
 	# いごこち：1歩のストレスが少ない所は緑、多い所は赤。広い通路に白い点、死角に黄色い▲
 	if lens == "comfort" and comfort.has("stress"):
 		for i in rooms.size():
@@ -401,7 +409,7 @@ func _draw_overlays() -> void:
 	if hover >= 0 and _inside(hover) and rooms[hover] != "" and tool in ["stage", "plaza"]:
 		var far := 4 if tool == "plaza" else Sim.STAGE_RANGE + int(tool_lv / 2)
 		var near := _zone([hover], far, func(n: int) -> bool: return rooms[n] != "" and rooms[n] != "tunnel")
-		var bad: bool = tool == "plaza" and (lairs + guards).any(func(p): return near[p] >= 0)
+		var bad: bool = tool == "plaza" and (lairs + guards + lurks).any(func(p): return near[p] >= 0)
 		for i in rooms.size():
 			if near[i] >= 0:
 				draw_rect(_cell_rect(i), Color(1, 0.35, 0.3, 0.28) if bad else Color(0.5, 0.95, 0.75, 0.24))

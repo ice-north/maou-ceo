@@ -17,7 +17,7 @@ const LUNGE_OUT := 0.18            # もどる時間（秒）
 const HIT_AT := 0.09               # ふみこみはじめから当たるまで（秒）
 const WIND_UP := 0.16              # ふりかぶる時間（秒）
 const HIT_TIME := 0.3              # のけぞり・光る時間（秒）
-const HURT := ["trap", "pit", "mimic"]
+const HURT := ["trap", "hometrap", "pit", "mimic"]
 
 static func is_fight(v) -> bool:
 	return v is Dictionary and (v.get("event") == "win" or v.get("event") == "fall" or v.get("event") == "clash")
@@ -188,6 +188,6 @@ static func adv_pose(v, t: float) -> Dictionary:
 		return {}
 	if is_fight(v):
 		return pose(v, "adv", t)
-	if v.get("event") == "trap" or v.get("event") == "pit":
+	if v.get("event") == "trap" or v.get("event") == "hometrap" or v.get("event") == "pit":
 		return pose({"arrive": v.arrive, "leave": v.leave, "event": "win", "opponent": "trap"}, "adv", t)
 	return {}

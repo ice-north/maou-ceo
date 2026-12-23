@@ -106,6 +106,7 @@ func _init() -> void:
 	vita_checks()
 	path_checks()
 	ghost_checks()
+	home_checks()
 	print("シミュレーションのたしかめ：%d 通った、%d だめ" % [ok, bad])
 	quit(1 if bad > 0 else 0)
 
@@ -1281,3 +1282,95 @@ func ghost_checks() -> void:
 			d.rooms[i] = ""
 	check(not G.canGhostWalk(d), "入口だけでは歩けない")
 	G.state = keep
+
+# 持ち場から出るのは2匹まで・帰り道のしかけ（ユーザー指示 2026-12-23）
+func home_checks() -> void:
+	var g: Array = Core.emptyRooms()
+	for e in [[0, 9, 1, 1, "entrance"], [1, 9, 8, 1, "path"], [9, 7, 5, 5, "path"], [12, 9, 1, 1, "treasure"], [13, 11, 1, 1, "boss"]]:
+		for y in range(e[1], e[1] + e[3]):
+			for x in range(e[0], e[0] + e[2]):
+				g[y * W + x] = e[4]
+	var d := {"kind": "tower", "size": 1, "rooms": g, "entranceWide": true, "garrison": {"slime:lv1": 5}}
+	var go := func(rooms: Array, x: Dictionary) -> Dictionary:
+		var dd: Dictionary = d.duplicate()
+		dd.rooms = rooms
+		var chest := {"coins": 60}
+		var inp := {"rooms": rooms, "cols": 20, "rows": 20, "comfort": Core.roomComfort(dd), "visitors": 120, "level": 3, "monsterPower": 40.0, "monsterCount": 8, "bossPower": 0, "chest": chest, "items": Core.chestItemsFor(chest), "forge": {}, "seed": "home", "dark": false, "mix": null}
+		inp.merge(x, true)
+		return Sim.run(inp)
+	var put := func(cells: Dictionary) -> Array:
+		var r := g.duplicate()
+		for c in cells:
+			r[c] = cells[c]
+		return r
+	var hurt := func(r: Dictionary) -> float:
+		var n := 0.0
+		for a in r.adventurers:
+			n += 1.0 - float(a.low) / a.hpMax
+		return n / r.adventurers.size()
+	# 出るのは2匹まで：同じ強さの魔物を8匹から40匹にしても、1つの巣の戦いは強くならない
+	var nest: Array = put.call({8 * W + 10: "lair"})
+	var few: Dictionary = go.call(nest, {"monsterPower": 40.0, "monsterCount": 8})
+	var many: Dictionary = go.call(nest, {"monsterPower": 200.0, "monsterCount": 40})
+	check(absf(hurt.call(few) - hurt.call(many)) < 0.02 and int(few.wins) > 0, "魔物を5倍にしても、1つの巣の強さは同じ（%.2f・%.2f）" % [hurt.call(few), hurt.call(many)])
+	var two: Dictionary = go.call(put.call({8 * W + 10: "lair", 11 * W + 10: "lair"}), {"monsterPower": 80.0, "monsterCount": 16})
+	check(hurt.call(two) > hurt.call(few) + 0.05, "巣を2つにすると強くなる（%.2f → %.2f）" % [hurt.call(few), hurt.call(two)])
+	var one: Dictionary = go.call(nest, {"monsterPower": 5.0, "monsterCount": 1})
+	check(int(one.emptied) == 1 and int(many.emptied) == 0, "控えがいない巣は とちゅうで空になる")
+	check(int(go.call(nest, {"monsterPower": 5.0, "monsterCount": 1, "subPower": 5.0}).wins) > 0, "魔物がやられても、サブボスの力はのこる")
+	# 帰りのワナ：行きには動かず、帰りに動く。それだけでは だれも倒れない
+	var plain: Dictionary = go.call(g, {"monsterPower": 0.0, "monsterCount": 0})
+	var bt: Dictionary = go.call(put.call({9 * W + 5: "backtrap", 9 * W + 6: "backtrap", 9 * W + 7: "backtrap"}), {"monsterPower": 0.0, "monsterCount": 0})
+	check(int(plain.homeTraps) == 0 and int(bt.homeTraps) > 60 and int(bt.counts.defeated) == 0, "帰りのワナが動き、だれも倒れない（%d回）" % int(bt.homeTraps))
+	check(hurt.call(bt) > hurt.call(plain) + 0.3, "帰りのワナで、元気に帰るはずの人が こわい思いをする（%.2f → %.2f）" % [hurt.call(plain), hurt.call(bt)])
+	var early := 0
+	for a in bt.adventurers:
+		for i in a.steps.size():
+			if a.steps[i].event == "hometrap" and i <= int(a.turn):
+				early += 1
+	check(early == 0, "行きの人には動かない")
+	check(Core.vitaFromSim(bt).hurt > Core.vitaFromSim(plain).hurt * 1.3, "帰りのワナでヴィータがふえる")
+	check(int(go.call(put.call({9 * W + 5: "backtrap"}), {"monsterPower": 0.0, "monsterCount": 0, "trapRate": {"trap": 0.0, "pit": 1.0}}).homeTraps) == 0, "作動率が0なら、帰りのワナも動かない")
+	# 伏兵の巣：行きは戦わず、見えもしない。帰りにおそう
+	var am: Dictionary = go.call(put.call({10 * W + 10: "ambush"}), {})
+	check(int(am.homeFights) > 0 and int(am.lurks.size()) == 1, "伏兵が帰る人をおそう（%d回）" % int(am.homeFights))
+	early = 0
+	for a in am.adventurers:
+		for i in a.steps.size():
+			if str(a.steps[i].get("opponent", "")) in ["lair", "lurk"] and i <= int(a.turn):
+				early += 1
+	check(early == 0, "伏兵は、行きの人をおそわない")
+	# 宝の数・人数のつじつま、足取りの保存の形、体力の線
+	for r in [bt, am, two]:
+		var sum := 0
+		for k in r.counts:
+			sum += int(r.counts[k])
+		var fell: int = r.adventurers.filter(func(a): return a.steps[a.steps.size() - 1].hp <= 0).size()
+		check(sum == 120 and fell == int(r.counts.defeated) and int(r.chestLeft.coins) + int(r.treasureTaken) == 60, "人数・倒れた人・宝のつじつまが合う")
+		check(Sim.valid_walk(JSON.parse_string(JSON.stringify(Sim.sample(r)))), "足取りは保存できる形")
+		var c := Sim.hpCurve(r)
+		check(c.avg.size() == Sim.HP_POINTS * 2 and is_equal_approx(c.avg[0], 1.0) and c.fallsIn + c.fallsHome == int(r.counts.defeated), "体力の線：入口では満タン、倒れた人の数も合う")
+		check(range(c.avg.size()).all(func(i): return c.lo[i] <= c.hi[i] and c.avg[i] >= 0 and c.avg[i] <= 1), "体力の線は0〜1の中")
+	var cb := Sim.hpCurve(bt)
+	check(cb.avg[cb.avg.size() - 1] < cb.avg[Sim.HP_POINTS - 1] - 0.2, "帰りのワナで、線の右半分が下がる")
+	# 持ち場の数え方は、経営・巡回・シミュレーションで同じ
+	var three: Array = put.call({8 * W + 10: "lair", 10 * W + 10: "ambush", 7 * W + 13: "guard"})
+	var dd := d.duplicate()
+	dd.rooms = three
+	var posts := Core.postMonsters(dd)
+	var stock := Sim.Grid.new({"rooms": three, "cols": 10, "rows": 10, "monsterCount": 5}).stock
+	var area := Core.roomArea(dd)
+	stock = Sim.Grid.new({"rooms": three, "cols": area.cols, "rows": area.rows, "monsterCount": 5}).stock
+	check(posts == stock and PatrolCore.monsterPosts(three, area.cols, area.rows, W).size() == posts.size(), "持ち場ごとの魔物の数が同じ（%s・%s）" % [str(posts), str(stock)])
+	# 巡回：伏兵は戦うときだけ すがたを見せる
+	var fight_n := 0
+	var hidden := 0
+	for k in 4:
+		var res: Dictionary = go.call(put.call({10 * W + 10: "ambush", 9 * W + 6: "backtrap"}), {"seed": "lurk%d" % k})
+		var p := PatrolCore.plan({"rooms": put.call({10 * W + 10: "ambush", 9 * W + 6: "backtrap"}), "roomCols": 20, "roomRows": 20, "roomWidth": W, "walk": Sim.sample(res, 8), "garrison": {"slime:lv1": 5}, "monsterTotal": 5, "monsterLoss": 2, "actual": {"visitors": 120}})
+		for m in p.monsters:
+			hidden += 0 if PatrolCore.monsterOut(m, 0.1) else 1
+			for f in p.fights.get(m.id, []):
+				fight_n += 1
+				check(PatrolCore.monsterOut(m, (f.arrive + f.leave) / 2.0), "戦っている伏兵は見える")
+	check(hidden == 20 and fight_n > 0, "はじめ、伏兵はみんな かくれている（%d・戦い%d）" % [hidden, fight_n])

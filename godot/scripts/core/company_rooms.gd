@@ -343,6 +343,9 @@ static func gridNear(i: int, open: Callable) -> Array:
 	return list.filter(open)
 
 # 持ち場（魔物の巣・見張り）ごとの魔物の数 {マス:数}
+# 魔物が分かれて入る持ち場
+const POST_PARTS := ["lair", "guard", "ambush"]
+
 static func postMonsters(d: Dictionary) -> Dictionary:
 	var g := roomsOf(d)
 	var a := roomArea(d)
@@ -364,7 +367,7 @@ static func postMonsters(d: Dictionary) -> Dictionary:
 		k += 1
 	var posts: Array = []
 	for i in GRID_CELLS:
-		if seen[i] and (g[i] == "lair" or g[i] == "guard"):
+		if seen[i] and POST_PARTS.has(g[i]):
 			posts.append(i)
 	var total := 0
 	for v in d.get("garrison", {}).values():
@@ -474,7 +477,7 @@ static func roomStats(d: Dictionary) -> Dictionary:
 		if v == "tunnel":
 			tunnels += 1
 	return {"ok": problem == "", "problem": problem, "cols": cols, "rows": rows, "entrance": entrance, "boss": boss, "treasure": treasure, "chests": chest_cells.size(), "bossDist": boss_dist, "treasureDist": treasure_dist,
-		"lairs": count.call("lair"), "traps": count.call("trap"), "guards": count.call("guard"), "secrets": count.call("secret"), "pits": count.call("pit"), "tunnels": tunnels, "benches": count.call("bench"), "decors": count.call("decor"), "signs": count.call("sign"),
+		"lairs": count.call("lair"), "traps": count.call("trap"), "backtraps": count.call("backtrap"), "ambushes": count.call("ambush"), "guards": count.call("guard"), "secrets": count.call("secret"), "pits": count.call("pit"), "tunnels": tunnels, "benches": count.call("bench"), "decors": count.call("decor"), "signs": count.call("sign"),
 		"doors": doors, "keys": keys, "branches": branches, "rooms": rooms_count, "cells": reach.size(), "dark": dark, "narrow": narrow, "stressPerStep": stress_per_step, "entranceWide": truthy(d.get("entranceWide", false))}
 
 # マスごとのストレスと明るさ。入口とたいまつのまわり3マスが明るい
@@ -662,8 +665,8 @@ static func roomDanger(d: Dictionary) -> Dictionary:
 		{"id": "narrow", "label": "せまい道", "max": 25, "points": int(js_round(minf(1, float(st.narrow) / (st.cells - 1) / NARROW_FULL) * 25)) if st.cells > 1 else 0},
 		{"id": "blind", "label": "死角（まがり角）", "max": 20, "points": mini(20, f.corners * 2)},
 		{"id": "dark", "label": "暗さ", "max": 20, "points": int(js_round(float(st.dark) / st.cells * 20)) if st.cells else 0},
-		{"id": "traps", "label": "ワナ・落とし穴", "max": 20, "points": mini(20, int(js_round((st.traps * trapChance(d, "trap") + st.pits * trapChance(d, "pit")) * 4)))},
-		{"id": "monsters", "label": "魔物の巣・見張り", "max": 15, "points": mini(15, (st.lairs + st.guards) * 3)},
+		{"id": "traps", "label": "ワナ・落とし穴", "max": 20, "points": mini(20, int(js_round(((st.traps + st.backtraps) * trapChance(d, "trap") + st.pits * trapChance(d, "pit")) * 4)))},
+		{"id": "monsters", "label": "魔物の巣・見張り", "max": 15, "points": mini(15, (st.lairs + st.guards + st.ambushes) * 3)},
 	]
 	var score := 0
 	for p in parts:

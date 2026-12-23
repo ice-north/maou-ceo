@@ -9,6 +9,7 @@ const MOVE := 0.22
 const FLEE_SPEED := 0.6  # ピンチで逃げる人の歩く時間（ふつうの何倍か）
 const FIGHT := 1.8
 const LOOK := 0.08
+const LURK_SHOW := 0.8    # 伏兵がすがたを見せている時間（戦いの前とあと）
 const CLASH := 1.0       # すれちがいの打ち合いの長さ
 const CLASH_NEAR := 2    # 持ち場から何歩までの通り道で打ち合うか
 const CLASH_STEP := 0.2  # 打ち合いに出てくる魔物が、1マスにかけられる時間（これで間に合う魔物だけ）
@@ -24,7 +25,7 @@ const GUARD_RANGE := 3
 const BOSS_BEAT := 0.6
 # できごとから分かる気持ち（あとは DungeonSim の mood:〜）
 const EVENT_MOODS := {"loot": "treasure", "heal": "rest", "rest": "rest", "plaza": "rest", "deadEnd": "deadend"}
-const EVENTS := ["win", "fall", "trap", "loot", "empty", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot", "call", "hunt", "hide", "chase", "dark", "pray", "pick", "sticky", "plaza", "scared", "song", "mirage", "warp"]
+const EVENTS := ["win", "fall", "trap", "hometrap", "lurk", "loot", "empty", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot", "call", "hunt", "hide", "chase", "dark", "pray", "pick", "sticky", "plaza", "scared", "song", "mirage", "warp"]
 
 static func _round(x: float) -> int:
 	return int(floor(x + 0.5))
@@ -150,7 +151,7 @@ static func plan(input: Dictionary) -> Dictionary:
 	var posts: Array = []
 	var halls: Array = []
 	for r in map.rooms:
-		if r.kind == "lair" or r.kind == "guard":
+		if Core.POST_PARTS.has(r.kind):
 			posts.append(r.id)
 		if r.kind == "path" or r.kind == "torch":
 			halls.append(r.id)
@@ -164,7 +165,7 @@ static func plan(input: Dictionary) -> Dictionary:
 	var monsters: Array = []
 	for i in mini(kinds.size(), repM):
 		var h: int = homes[i % homes.size()]
-		monsters.append({"id": "m%d" % i, "key": kinds[i], "home": h, "room": h, "fallAt": null, "bornAt": 0.0, "route": []})
+		monsters.append({"id": "m%d" % i, "key": kinds[i], "home": h, "room": h, "fallAt": null, "bornAt": 0.0, "lurk": map.rooms[h].kind == "ambush", "shows": [], "route": []})
 	# 持ち場ごとの魔物の数（本当の数。抜け道の先にかくれた持ち場も数に入れる。CompanyCore.postMonsters と同じ分け方）
 	var allPosts := monsterPosts(input.rooms, int(input.roomCols), int(input.roomRows), int(input.roomWidth) if Core.truthy(input.get("roomWidth")) else 50)
 	var split := splitCount(allPosts, stocked)
@@ -184,6 +185,8 @@ static func plan(input: Dictionary) -> Dictionary:
 	var range_of := func(h: int) -> int:
 		if not posts.size():
 			return 99
+		if map.rooms[h].kind == "ambush":
+			return 0
 		return ROAM_RANGE if map.rooms[h].kind == "lair" else GUARD_RANGE
 	var boss = null
 	if Core.truthy(input.get("bossName")) and map.boss >= 0:
@@ -224,7 +227,7 @@ static func plan(input: Dictionary) -> Dictionary:
 			if last != null and last.cell == cell and ev == "look":
 				continue
 			# 魔物の作戦（仲間を呼ぶ・弱った人をねらう・追いかける）は、つづく戦いのしるしとして残す
-			if last != null and last.cell == cell and ["call", "hunt", "chase"].has(last.event):
+			if last != null and last.cell == cell and ["call", "hunt", "chase", "lurk"].has(last.event):
 				if not last.has("notes"):
 					last.notes = []
 				last.notes.append(last.event)
@@ -289,7 +292,7 @@ static func plan(input: Dictionary) -> Dictionary:
 	for e in encounters:
 		var v: Dictionary = e.v
 		var id = "boss" if v.opponent == "boss" else v.opponent
-		if not Core.truthy(id) or ["trap", "pit", "mimic"].has(id):
+		if not Core.truthy(id) or ["trap", "hometrap", "pit", "mimic"].has(id):
 			continue
 		var kill: bool = (v.has("kills") and v.kills.has(id)) or (id == "boss" and v.event == "win" and e.a.fate != "defeated" and v.hpAfter >= BOSS_BEAT)
 		if not fights.has(id):
@@ -323,6 +326,8 @@ static func plan(input: Dictionary) -> Dictionary:
 				crowd[n].append([v.arrive - MOVE, v.leave + MOVE])
 	for m in monsters:
 		var list: Array = _stable_sort(fightAt.get(m.id, []), func(v): return v.arrive)
+		if m.lurk:
+			m.shows = list.map(func(v): return [v.arrive - LURK_SHOW, v.leave + LURK_SHOW])
 		m.route = wander(m, list, m.fallAt if m.fallAt != null else duration, adj, homeDist[m.home], range_of.call(m.home), crowd)
 	var count := func(k: String) -> int:
 		return adventurers.filter(func(a): return a.reason == k).size()
@@ -344,6 +349,8 @@ static func _reset_out(monsters: Array, nests: bool) -> void:
 
 # もう巣から出ていて、やられていない魔物か（時刻 time）
 static func monsterOut(m: Dictionary, time: float) -> bool:
+	if m.lurk and not m.shows.any(func(s): return time >= s[0] and time <= s[1]):
+		return false  # 伏兵は、戦うときだけ すがたを見せる
 	return time >= m.bornAt and (m.fallAt == null or time < m.fallAt)
 
 # 1匹やられたら、同じ持ち場で待っている次の魔物が出てくる
@@ -367,10 +374,10 @@ static func _assign(adventurers: Array, monsters: Array, homes: Array, homeDist:
 	var busy := {}
 	for e in encounters:
 		var v: Dictionary = e.v
-		if ["boss", "trap", "mimic", "pit"].has(v.opponent):
+		if ["boss", "trap", "hometrap", "mimic", "pit"].has(v.opponent):
 			continue
 		# 戦うのは、その場所にいちばん近い持ち場（巣と戦ったなら巣、見張りなら見張り）の魔物。いま別の戦いをしていない魔物から
-		var want = "lair" if v.opponent == "lair" else "guard" if v.opponent == "guard" else null
+		var want = "lair" if v.opponent == "lair" else "guard" if v.opponent == "guard" else "ambush" if v.opponent == "lurk" else null
 		var near := func(h) -> float:
 			var dd: int = homeDist[h][v.room]
 			return 1e9 if dd < 0 else float(dd)
@@ -387,7 +394,7 @@ static func _assign(adventurers: Array, monsters: Array, homes: Array, homeDist:
 			return true
 		var alive: Array = monsters.filter(func(m): return m.home == home and m.bornAt <= v.arrive and (m.fallAt == null or m.fallAt > v.arrive))
 		# その持ち場の魔物がみんな戦っていたら、近いほかの持ち場の手のあいた魔物が来る
-		var others: Array = _stable_sort(monsters.filter(func(m): return m.home != home and m.bornAt <= v.arrive and m.fallAt == null and free.call(m)), func(m): return near.call(m.home))
+		var others: Array = _stable_sort(monsters.filter(func(m): return m.home != home and not m.lurk and m.bornAt <= v.arrive and m.fallAt == null and free.call(m)), func(m): return near.call(m.home))
 		var standing = null
 		for m in alive:
 			if m.fallAt == null and free.call(m):
@@ -427,6 +434,8 @@ static func _assign(adventurers: Array, monsters: Array, homes: Array, homeDist:
 		var v: Dictionary = e.v
 		var dist := _bfs(adj, v.room)
 		var can := func(m) -> bool:
+			if m.lurk:
+				return false
 			if m.fallAt != null and m.fallAt < v.leave + 0.1:
 				return false
 			if m.bornAt > v.arrive - dist[m.home] * CLASH_STEP:
@@ -480,7 +489,7 @@ static func _clash_spots(a: Dictionary, homes: Array, homeDist: Dictionary, map:
 			var dd: int = homeDist[h][v.room]
 			if dd < 0 or dd > CLASH_NEAR + 1:
 				continue
-			if ["win", "fall", "hide"].has(v.event) and not ["trap", "pit", "mimic"].has(v.get("opponent")):
+			if ["win", "fall", "hide"].has(v.event) and not ["trap", "hometrap", "pit", "mimic"].has(v.get("opponent")):
 				met = true
 				break
 			if dd <= CLASH_NEAR and i > 0 and i < a.visits.size() - 1 and v.event == "look" and not v.get("flee", false) and not v.get("jump", false) and map.rooms[v.room].kind != "entrance" and not used.has(i):
@@ -524,7 +533,7 @@ static func monsterPosts(grid: Array, cols: int, rows: int, N: int) -> Array:
 		k += 1
 	var list: Array = []
 	for i in grid.size():
-		if seen[i] and (grid[i] == "lair" or grid[i] == "guard"):
+		if seen[i] and Core.POST_PARTS.has(grid[i]):
 			list.append(i)
 	return list
 
