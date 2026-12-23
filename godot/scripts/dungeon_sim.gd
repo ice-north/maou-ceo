@@ -54,16 +54,24 @@ const REMEET := 5
 # 冒険者の損得かんじょう（ユーザー指示 2026-12-23「独自の判断で、リスクとリターンを考えながら行動する」）
 #   あぶなさ＝次の戦いで倒れる見こみ（いままでに受けたダメージの平均と、見えている魔物の強さから見つもる。見えている巣が多いほど高い）
 #   がまん＝(RISK_BASE＋まだ楽しみたい分 RISK_JOY＋見えている宝 RISK_CHEST − 持っている宝 RISK_STAKE)×度胸。あぶなさが がまんをこえたら帰る
-const RISK_BASE := 0.05
-const RISK_JOY := 0.08
+const RISK_BASE := 0.02
+const RISK_JOY := 0.04
 const RISK_CHEST := 0.15
 const RISK_STAKE := 0.03
+const RISK_WISH := 0.03  # 目当てがまだ かなっていない
+const RISK_RUMOR := 0.03  # 「宝があるらしい」とうわさで知っている（宝好きほど。まだ見えていなくても奥へ進む）
+# 目当て（好みごと）：宝さがし＝宝を手に入れる・腕だめし＝魔物に勝つ・探検ずき＝中を広く見て回る。かなうまで満足して帰らない
+const WISH_WINS := 2
+const WISH_CELLS := 40
+const WISH_SHARE := 0.55  # 小さなダンジョンでは、床の この割合を見れば よい
+const WISH_PLENTY := 2.5  # 目当てがなくても、満足の線の この倍も楽しければ満足
 const RISK_SIGHT := 2.0  # まだ けがをしていない人は、見ただけでは なかなか帰らない（がまんが この倍）
 const RISK_POSTS := 3  # この先で会うと見つもる魔物の数の上限
 const RISK_CAREFUL := 0.5  # あぶなさが がまんの この割合をこえたら、見えている巣をよけ、休む所へ寄る
 const RISK_SOUR := 0.5  # 満足の線の この割合も楽しめないうちに引き返した人は、口コミが悪い
+const REST_HP := 0.8  # 体力がこれより多い人は、休む所へ寄らない
 const RISK_REST := 10  # 休む所へ寄り道する歩数
-const NERVE := {"usual": 1.0, "coward": 0.6, "greedy": 1.0, "brave": 1.7}
+const NERVE := {"usual": 1.0, "coward": 0.4, "greedy": 1.0, "brave": 2.5}
 const HOME_TRAP_BITE := 0.4
 const HOME_TRAP_WARY := 0.6
 const LURK_RANGE := 3
@@ -105,9 +113,9 @@ const MOOD_DARK_RUN := 3
 
 # 冒険者のタイプ（お客さんの好み）
 const TYPES := {
-	"treasure": {"name": "宝さがし", "share": 0.4, "lure": 0.7, "seekLair": 0.0, "newJoy": 1.0, "winJoy": 0.8, "lootJoy": 3.0, "brave": 0.05, "deadEnd": 1.0, "find": 0.2, "spotTrap": 0.1, "spotMimic": 0.35},
-	"fighter": {"name": "腕だめし", "share": 0.25, "lure": 0.3, "seekLair": 0.6, "newJoy": 0.7, "winJoy": 1.6, "lootJoy": 0.8, "brave": 0.25, "deadEnd": 1.0, "find": 0.1, "spotTrap": 0.05, "spotMimic": 0.1},
-	"explorer": {"name": "探検ずき", "share": 0.35, "lure": 0.3, "seekLair": 0.0, "newJoy": 1.8, "winJoy": 0.8, "lootJoy": 1.0, "brave": 0.08, "deadEnd": 2.5, "find": 0.45, "spotTrap": 0.4, "spotMimic": 0.1},
+	"treasure": {"name": "宝さがし", "wish": "loot", "share": 0.4, "lure": 0.7, "seekLair": 0.0, "newJoy": 1.0, "winJoy": 0.8, "lootJoy": 3.0, "brave": 0.05, "deadEnd": 1.0, "find": 0.2, "spotTrap": 0.1, "spotMimic": 0.35},
+	"fighter": {"name": "腕だめし", "wish": "win", "share": 0.25, "lure": 0.3, "seekLair": 0.6, "newJoy": 0.7, "winJoy": 1.6, "lootJoy": 0.8, "brave": 0.25, "deadEnd": 1.0, "find": 0.1, "spotTrap": 0.05, "spotMimic": 0.1},
+	"explorer": {"name": "探検ずき", "wish": "see", "share": 0.35, "lure": 0.3, "seekLair": 0.0, "newJoy": 1.8, "winJoy": 0.8, "lootJoy": 1.0, "brave": 0.08, "deadEnd": 2.5, "find": 0.45, "spotTrap": 0.4, "spotMimic": 0.1},
 }
 const TYPE_IDS := ["treasure", "fighter", "explorer"]
 
@@ -260,6 +268,7 @@ class Grid:
 	var open_cell: PackedByteArray
 	var monster_open: PackedByteArray
 	var nb: Array = []
+	var floor_n := 0  # 入口から行けるマスの数
 	var floor_nb: Array = []  # 風の向きを考えない となり（風の道がなければ nb と同じ）
 	var has_wind := false
 	var stages := {}  # からくり舞台のマス → そこまでの歩数（マスごと）
@@ -316,6 +325,7 @@ class Grid:
 		for i in CELLS:
 			if from_entrance[i] >= 0:
 				reach.append(i)
+		floor_n = reach.size()
 		for i in reach:
 			if g[i] == "treasure":
 				treasures.append(i)
@@ -621,6 +631,28 @@ class Walker:
 	var nerve := 1.0
 	var tempted := false
 	var rest_goal := -1
+	var got_loot := false
+	var win_n := 0
+	var wish_cells := WISH_CELLS
+
+	# 目当てがかなったか
+	func wish_done() -> bool:
+		if input.get("citizen", false):  # シミュレーションの市民は、目当てもなく、こわがらない（動線を見るため）
+			return true
+		if like.wish == "loot":
+			return got_loot
+		if like.wish == "win":
+			return win_n >= (1 if level_n <= 2 else WISH_WINS)
+		return visited.size() >= wish_cells
+
+	func content(goal: float) -> bool:
+		return joy >= goal and (wish_done() or joy >= goal * WISH_PLENTY)
+
+	# もう見る所がなくなって帰るとき：宝さがしは、手に入らなくても 宝箱を見つけていれば まずまず満足
+	func content_end(goal: float) -> bool:
+		return content(goal) or (joy >= goal and like.wish == "loot" and known_chests.size() > 0)
+
+	var level_n := 1
 	var posts := 0
 
 	func r() -> float:
@@ -775,8 +807,12 @@ class Walker:
 	# がまんできる あぶなさ
 	func patience(goal: float, carried: String, chest: bool) -> float:
 		var t := RISK_BASE + RISK_JOY * clampf(1 - joy / maxf(1.0, goal), 0, 1)
+		if not wish_done():
+			t += RISK_WISH
 		if chest:
-			t += RISK_CHEST * (0.5 + like.lure) * (1.6 if trait_id == "greedy" else 1.0)
+			t += RISK_CHEST * (0.5 + like.lure) * (2.5 if trait_id == "greedy" else 1.0)
+		elif carried == "" and shared.chestLeft > 0:
+			t += RISK_RUMOR * (0.5 + like.lure) * (2.0 if trait_id == "greedy" else 1.0)
 		if carried != "":
 			t -= RISK_STAKE
 		return t * nerve * (RISK_SIGHT if hp >= hp_max else 1.0)
@@ -787,6 +823,8 @@ class Walker:
 
 	# 帰るかどうか。true＝あぶないので帰る
 	func give_up(goal: float, carried: String) -> bool:
+		if input.get("citizen", false):
+			return false
 		var danger := risk()
 		if danger <= patience(goal, carried, false):
 			return false
@@ -890,6 +928,7 @@ class Walker:
 		hp = js_round((hp - damage) * 10) / 10
 		joy += maxf(0.5, minf(JOY_WIN_MAX, damage / hit_base * 25)) * like.winJoy
 		shared.wins += 1
+		win_n += 1
 		step("win", {"opponent": opponent, "damage": damage})
 		chain_at["won"] = walked_n
 		return true
@@ -920,6 +959,8 @@ class Walker:
 		var tinfo: Dictionary = TRAITS[trait_id]
 		pinch_line = float(tinfo.pinch)
 		nerve = pick_nerve(job_seed, id, trait_id)
+		level_n = level
+		wish_cells = mini(WISH_CELLS, int(ceil(map.floor_n * WISH_SHARE)))
 		hit_base = HP_BASE + level * HP_PER_LEVEL
 		hp_max = int(js_round(hit_base * float(job.hp)))
 		# 初心者（Lv1〜3）は小さなダンジョンでも楽しめる
@@ -950,6 +991,9 @@ class Walker:
 		var saw_door := false
 		var saw_sign := false
 		var dark_room := false
+		# 欲張りな人は宝へ まっしぐら、勇敢な人は魔物をさがす
+		var lure: float = 0.95 if trait_id == "greedy" else float(like.lure)
+		var seek_lair: float = maxf(float(like.seekLair), 0.5) if trait_id == "brave" else float(like.seekLair)
 		var wary := false
 		brave = not dark and (r() < like.brave or bool(tinfo.brave))
 		posts = map.lairs.size() + map.guards.size() + map.lurks.size()
@@ -983,8 +1027,9 @@ class Walker:
 						fresh.append(i)
 			var next: int
 			# 弱って用心しているとき：見えている休む所へ寄る。なければ、見えている巣のまわりをよける
-			var careful := hp < hp_max and not dark and risk() > RISK_CAREFUL * patience(goal, carried, false)
-			var rest: Variant = rest_way() if careful else null
+			#   臆病な人は、けがをする前から巣をよける
+			var careful := (hp < hp_max or trait_id == "coward") and not dark and risk() > RISK_CAREFUL * patience(goal, carried, false)
+			var rest: Variant = rest_way() if careful and hp < hp_max * REST_HP else null
 			if careful and rest == null and fresh.size() > 1:
 				var scary := threats()
 				var calm := fresh.filter(func(i): return not scary.has(map.roam_zone[i]) and not scary.has(map.guard_zone[i]))
@@ -1000,8 +1045,8 @@ class Walker:
 				plan = []
 				var pick := r()
 				var song: Variant = hear_song()
-				var to_chest: Variant = null if song != null else seek(known_chests) if (shared.chestLeft > 0 or map.mirages.size()) and pick < like.lure else null
-				var to_post: Variant = seek(known_posts) if to_chest == null and pick >= like.lure and pick < like.lure + like.seekLair else null
+				var to_chest: Variant = null if song != null else seek(known_chests) if (shared.chestLeft > 0 or map.mirages.size()) and pick < lure else null
+				var to_post: Variant = seek(known_posts) if to_chest == null and pick >= lure and pick < lure + seek_lair and not careful else null
 				if song != null:
 					next = song[0]
 				elif to_chest != null:
@@ -1014,14 +1059,14 @@ class Walker:
 				if plan.is_empty():
 					var song: Variant = hear_song()
 					plan = song if song != null else []
-				if plan.is_empty() and (shared.chestLeft > 0 or map.mirages.size()) and r() < like.lure:
+				if plan.is_empty() and (shared.chestLeft > 0 or map.mirages.size()) and r() < lure:
 					var s: Variant = seek(known_chests)
 					plan = s if s != null else []
 				if plan.is_empty():
 					var p: Variant = map.path_to(cell, func(i): return not visited.has(i) and not barred(i), -1, barred_c)
 					plan = p if p != null else []
 				if plan.is_empty():
-					outcome = "satisfied" if joy >= goal else "bored"
+					outcome = "satisfied" if content_end(goal) else "bored"
 					break
 				# 行き止まり（細い通路のつきあたり）はがっかりする
 				if map.g[cell] == "path" and map.floor_nb[cell].size() <= 1 and not dead_ends.has(cell):
@@ -1275,6 +1320,7 @@ class Walker:
 						chest[id_] -= 1
 						shared.chestLeft -= 1
 						carried = id_
+						got_loot = true
 						joy += float(item.joy) * like.lootJoy
 						if chain("spoils", "won"):
 							joy += CHAIN_SPOILS_JOY
@@ -1304,13 +1350,13 @@ class Walker:
 			elif stress >= stress_limit:
 				outcome = "stressed"
 			# 宝箱を見るまでは、楽しくても帰らない
-			elif joy >= goal and (map.treasures.is_empty() or saw_chest):
+			elif content(goal) and (map.treasures.is_empty() or saw_chest or like.wish == "win"):
 				outcome = "satisfied"
 			elif not dark and give_up(goal, carried):
 				wary = true
 				outcome = "pinch"
 		if outcome == "":
-			outcome = "satisfied" if joy >= goal else "bored"
+			outcome = "satisfied" if content_end(goal) else "bored"
 		var turn := steps.size() - 1  # ここまでが行き。このあとは帰り道
 		# 宝を持って帰る人を、帰り道の見張りが追いかける（1つの見張りにつき1回）
 		var back: Array = []
@@ -1355,7 +1401,7 @@ class Walker:
 			if float(st.hp) < low:
 				low = float(st.hp)
 				low_at = walked.size()
-		return {"id": "a%d" % id, "type": type, "job": job_id, "level": level, "hpMax": hp_max, "cells": visited.size(), "stepCount": steps.size(), "moods": moods, "low": low, "lowAt": low_at, "stressLimit": stress_limit, "goal": goal, "steps": steps, "outcome": outcome, "chains": chained.keys(), "againstWind": against_wind, "loot": carried, "back": back, "turn": turn, "earlyFled": early_fled, "at": cell, "trait": trait_id, "wary": wary, "tempted": tempted,
+		return {"id": "a%d" % id, "type": type, "job": job_id, "level": level, "hpMax": hp_max, "cells": visited.size(), "stepCount": steps.size(), "moods": moods, "low": low, "lowAt": low_at, "stressLimit": stress_limit, "goal": goal, "steps": steps, "outcome": outcome, "chains": chained.keys(), "againstWind": against_wind, "loot": carried, "back": back, "turn": turn, "earlyFled": early_fled, "at": cell, "trait": trait_id, "wary": wary, "tempted": tempted, "wish": wish_done(),
 			"calm": wary and outcome == "pinch" and hp >= hp_max * pinch_line, "sour": wary and outcome == "pinch" and (low >= hp_max or joy < goal * RISK_SOUR)}
 
 	# 帰り道：宝を持つ人は見張りに追われ、だれもが 帰りのワナ・伏兵の巣にあう（1か所につき1人1回）。のこりの道を返す（倒れたら空）
@@ -1555,10 +1601,14 @@ static func run(input: Dictionary) -> Dictionary:
 	for a in adventurers:
 		by_job[a.job][a.outcome] += 1
 	# 自分で引き返した人（wary）・そのうち落ち着いて帰った人（calm：あわてた落とし物なし）・楽しむ前に帰った人（sour：口コミが悪い）・宝につられて進んだ人
+	var wishes := {}  # 好みごとの [来た人, 目当てがかなった人]
+	for t in TYPE_IDS:
+		var group := adventurers.filter(func(a): return a.type == t)
+		wishes[t] = [group.size(), group.filter(func(a): return a.wish).size()]
 	var mind := {}
 	for k in ["wary", "calm", "sour", "tempted"]:
 		mind[k] = adventurers.filter(func(a): return a[k]).size()
-	return {"wary": mind.wary, "calm": mind.calm, "sour": mind.sour, "tempted": mind.tempted, "adventurers": adventurers, "chains": chains, "tools": tools, "againstWind": against, "counts": counts, "byType": by_type, "byJob": by_job, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "earlyFled": shared.earlyFled, "carry": carry, "springFees": shared.springFees, "photos": shared.photos, "emptied": shared.emptied, "homeTraps": shared.homeTraps, "homeFights": shared.homeFights, "homeFalls": shared.homeFalls, "links": map.links, "lairs": map.lairs, "guards": map.guards, "lurks": map.lurks}
+	return {"wishes": wishes, "wary": mind.wary, "calm": mind.calm, "sour": mind.sour, "tempted": mind.tempted, "adventurers": adventurers, "chains": chains, "tools": tools, "againstWind": against, "counts": counts, "byType": by_type, "byJob": by_job, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "earlyFled": shared.earlyFled, "carry": carry, "springFees": shared.springFees, "photos": shared.photos, "emptied": shared.emptied, "homeTraps": shared.homeTraps, "homeFights": shared.homeFights, "homeFalls": shared.homeFalls, "links": map.links, "lairs": map.lairs, "guards": map.guards, "lurks": map.lurks}
 
 # 満足度（0〜100）：生きて帰った人の気分の平均から、倒しすぎをひく
 const MOOD := {"satisfied": 100, "pinch": 80, "bored": 40, "stressed": 0}

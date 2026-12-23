@@ -556,6 +556,7 @@ func _refresh() -> void:
 	text += "・倒す割合：[b]%d%%[/b]（%s）\n" % [kill_pct, m.label]
 	text += "・口コミ：%s[b]%.1f[/b]\n" % [UI.star_bb(), after_star]
 	text += "・来る人：約[b]%d人[/b]／月（Lv%s）\n" % [maxi(1, est_vis), Core.js_str(f.level)]
+	text += _wish_text(f.sim)
 	text += _chain_text(f.sim, false)
 	if f.warning != "":
 		text += "[color=#f3c070]%s[/color]\n" % UI.esc(f.warning)
@@ -583,6 +584,16 @@ func _refresh() -> void:
 		text += _lead_text(dn, stats)
 	base_text = text
 	info.text = _issues_text() + base_text
+
+# 目当てがかなう見こみ（好みごと。来ない好みは出さない）
+static func _wish_text(sim: Dictionary) -> String:
+	var parts: Array = []
+	for t in sim.wishes:
+		var w: Array = sim.wishes[t]
+		if int(w[0]) > 0:
+			var pct := roundi(float(w[1]) * 100 / w[0])
+			parts.append("%s[color=%s][b]%d%%[/b][/color]" % [{"treasure": "宝さがし", "fighter": "腕だめし", "explorer": "探検"}[t], "#7fd38a" if pct >= 60 else "#ffd35a" if pct >= G.WISH_LOW * 100 else "#ef7a6a", pct])
+	return "・目当てがかなう人\n　" + "　".join(parts) + "\n" if parts.size() else ""
 
 func _place_info(line: bool) -> void:
 	hp_line.visible = line

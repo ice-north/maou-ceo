@@ -108,6 +108,7 @@ func _init() -> void:
 	ghost_checks()
 	home_checks()
 	risk_checks()
+	wish_checks()
 	print("シミュレーションのたしかめ：%d 通った、%d だめ" % [ok, bad])
 	quit(1 if bad > 0 else 0)
 
@@ -1453,3 +1454,31 @@ func risk_checks() -> void:
 		check(int(r.calm) <= int(r.counts.pinch) and int(r.sour) <= int(r.wary), "引き返した人の数のつじつま")
 		check(Sim.valid_walk(JSON.parse_string(JSON.stringify(Sim.sample(r)))), "足取りは保存できる形（引き返す人）")
 	check(Core.escapeDrops({"pinch": 4}, 6, 4) < Core.escapeDrops({"pinch": 4}, 6), "落ち着いて帰る人は、あわてた落とし物をしない")
+
+# 目当て：好みごとに ほしい物がちがい、かなわないと満足しない。性格で動きがちがう
+func wish_checks() -> void:
+	const HC := preload("res://tools/home_compare.gd")
+	var base := HC.build("fork", HC.PLANS["奥に巣2つ"])
+	var run := func(g: Array, power: float) -> Array:
+		var out: Array = []
+		for k in 5:
+			var chest := {"coins": 40}
+			out.append_array(Sim.run({"rooms": g, "cols": 20, "rows": 20, "comfort": Core.roomComfort({"kind": "cave", "size": 3, "rooms": g, "entranceWide": false}), "visitors": 60, "level": 4, "monsterPower": power, "monsterCount": 16, "bossPower": 5.0, "chest": chest, "items": Core.chestItemsFor(chest), "forge": {}, "seed": "wish%d" % k, "dark": false, "mix": null}).adventurers)
+		return out
+	var happy := func(list: Array, type: String) -> float:
+		var l := list.filter(func(a): return a.type == type)
+		return float(l.filter(func(a): return a.outcome == "satisfied").size()) / l.size()
+	var usual: Array = run.call(base, 30.0)
+	var no_chest: Array = run.call(base.map(func(p): return "path" if p == "treasure" else p), 30.0)
+	var no_monster: Array = run.call(base, 0.0)
+	check(happy.call(no_chest, "treasure") < happy.call(usual, "treasure") * 0.7, "宝がないと、宝さがしは満足しない（%.2f → %.2f）" % [happy.call(usual, "treasure"), happy.call(no_chest, "treasure")])
+	check(happy.call(no_monster, "fighter") < 0.2 and happy.call(usual, "fighter") > 0.4, "魔物がいないと、腕だめしは満足しない（%.2f → %.2f）" % [happy.call(usual, "fighter"), happy.call(no_monster, "fighter")])
+	check(happy.call(no_monster, "explorer") > 0.7, "魔物がいなくても、探検ずきは見て回れば満足")
+	var part := func(tr: String, f: Callable) -> float:
+		var l := usual.filter(func(a): return a.trait == tr)
+		return float(l.filter(f).size()) / l.size()
+	var pinch := func(a): return a.outcome == "pinch"
+	var boss := func(a): return a.steps.any(func(s): return s.get("opponent", "") == "boss")
+	check(part.call("coward", pinch) > part.call("brave", pinch) + 0.1, "臆病な人は、勇敢な人より早く帰る（%.2f・%.2f）" % [part.call("coward", pinch), part.call("brave", pinch)])
+	check(part.call("brave", boss) > part.call("usual", boss) + 0.05, "勇敢な人は、ボスにいどむ（%.2f・%.2f）" % [part.call("brave", boss), part.call("usual", boss)])
+	check(G.wishMissed({"wishes": {"treasure": [10, 2], "fighter": [10, 1], "explorer": [2, 0]}}) == "fighter" and G.wishMissed({"wishes": {"treasure": [10, 8]}}) == "", "いちばん かなっていない目当てを知らせる")

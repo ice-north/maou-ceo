@@ -1233,7 +1233,7 @@ static func ghostWalk(d: Dictionary, n: int, round := 0) -> Dictionary:
 	var area := Core.roomArea(bare)
 	var chest := {"coins": n * maxi(1, bare.rooms.count("treasure"))}
 	return Sim.run({"rooms": bare.rooms, "cols": area.cols, "rows": area.rows, "comfort": Core.roomComfort(bare), "visitors": n, "level": adventurerLevel(d), "monsterPower": 0, "bossPower": 0,
-		"chest": chest, "items": Core.chestItemsFor(chest), "toolLv": Core.toolLevels(state), "seed": "ghost|%s|%s|%d" % [d.id, js_str(state.turn), round], "dark": Core.darkDungeon(state, d), "mix": Core.monthTheme(state).get("mix"), "job": "normal"})
+		"chest": chest, "items": Core.chestItemsFor(chest), "toolLv": Core.toolLevels(state), "seed": "ghost|%s|%s|%d" % [d.id, js_str(state.turn), round], "dark": Core.darkDungeon(state, d), "mix": Core.monthTheme(state).get("mix"), "job": "normal", "citizen": true})
 
 # シミュレーションで気づいた所：動線のことだけ（つかれて帰った・行き止まり・だれも来ない所と宝箱）と、ボスに勝たないと取れない宝箱
 static func ghostIssues(sim: Dictionary, d: Dictionary) -> Array:
@@ -1299,6 +1299,23 @@ static func _forecastBattle(d: Dictionary) -> Dictionary:
 
 # 中を作る画面の「いちばん効く次の一手」（改善指示1-5）：いまの形と予想から、直すとよく効くものを1つだけえらぶ。
 # {"title": 大きく出す一文, "why": なぜ効くか, "part": 向いたパーツ（なければ ""）}
+# 目当てがかなわない人が多い好み（来た人が WISH_MIN 人以上で、かなった人が WISH_LOW 未満のうち、いちばん低いもの）。なければ ""
+const WISH_MIN := 4
+const WISH_LOW := 0.35
+const WISH_ADVICE := {
+	"treasure": ["宝さがしの人が、宝を手に入れられずに帰っています。", "宝箱が見える所を通るようにするか、宝の数をふやしましょう。", "treasure"],
+	"fighter": ["腕だめしの人が、魔物と戦えずに帰っています。", "道の途中に、弱めの魔物の巣を足しましょう。", "lair"],
+	"explorer": ["探検ずきの人が、見て回れずに帰っています。", "手前の魔物をへらすか、休む所を足して、奥まで歩けるようにしましょう。", "path"]}
+static func wishMissed(sim: Dictionary) -> String:
+	var worst := ""
+	var low := WISH_LOW
+	for t in sim.wishes:
+		var w: Array = sim.wishes[t]
+		if int(w[0]) >= WISH_MIN and float(w[1]) / w[0] < low:
+			low = float(w[1]) / w[0]
+			worst = t
+	return worst
+
 const NEST_FULL := 6  # 1つの持ち場に これより多くいたら、控えがあまっている
 static func nextMove(d: Dictionary) -> Dictionary:
 	var st := Core.roomStats(d)
@@ -1321,6 +1338,9 @@ static func nextMove(d: Dictionary) -> Dictionary:
 		return {"title": "入口で逃げています。強い魔物を奥へ移しましょう。", "why": "入口付近がきついと奥まで進まず、ヴィータも口コミも落ちます。", "part": "lair"}
 	if int(f.sim.treasureTaken) == 0 and f.mood.score < 75:
 		return {"title": "宝まで届いていません。道の途中に宝箱か部屋を足しましょう。", "why": "途中に目印がないと、宝に届く前に引き返します。", "part": "treasure"}
+	var miss := wishMissed(f.sim)
+	if miss != "":
+		return {"title": WISH_ADVICE[miss][0], "why": WISH_ADVICE[miss][1], "part": WISH_ADVICE[miss][2]}
 	if f.mood.cause == "stressed" and f.mood.score < 70:
 		return {"title": "せまい・くらい道で疲れています。道を2マス幅に広げましょう。" if not Core.partUnlocked(state, "torch") else "せまい・くらい道で疲れています。道を広げるか、たいまつを置きましょう。", "why": "ストレスで帰る人が減ると、奥まで進んでくれます。", "part": "torch"}
 	if f.mood.cause == "bored" and f.mood.score < 70:
@@ -2453,6 +2473,9 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 			reason.append("連携が決まった：" + "・".join(chain_txt))
 		if int(sim.wary) > 0:
 			reason.append("%d人が「これ以上はあぶない」と考えて引き返した%s" % [int(sim.wary), "（うち%d人は楽しむ前だったので口コミが悪い。入口の近くの魔物をへらそう）" % int(sim.sour) if int(sim.sour) else ""])
+		var miss := wishMissed(sim)
+		if miss != "":
+			reason.append(WISH_ADVICE[miss][0] + WISH_ADVICE[miss][1])
 		if int(sim.tempted) > 0:
 			reason.append("%d人は、あぶないと思っても宝につられて進んだ" % int(sim.tempted))
 		if int(sim.homeTraps) + int(sim.homeFights) > 0:
