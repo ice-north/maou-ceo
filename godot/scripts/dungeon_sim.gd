@@ -223,6 +223,17 @@ const PARTY_RATE := 0.5
 const PARTY_RACE := 0.025
 const PARTY_SAVE_MAX := 0.6
 # パーティの動き（ユーザー指示 2026-12-23「仲間で行動するパーティ」）：Lvのいちばん高い人がリーダー。みんなで同じ道を歩き、同じ魔物と戦い、いっしょに帰る
+# うわさと常連（ユーザー指示 2026-12-24）：生きて帰った人が、見たしかけ・宝の場所を街で話す。聞いた人はしかけをよけ、宝へまっすぐ向かう。
+#   しかけを動かすと、古いうわさを信じた人は油断して、動かした先のワナにかかりやすい。倒れた人からは広まらない
+const RUMOR_PARTS := ["trap", "pit", "backtrap", "ambush", "warp", "mirage", "treasure", "secret"]
+const RUMOR_BAD := ["trap", "pit", "backtrap", "ambush", "warp", "mirage"]  # 知られると こまる しかけ
+const RUMOR_PER := 2  # 話す人1人につき、ひと月に広まる％
+const RUMOR_STEP := 25  # ひと月に広まる上限
+const RUMOR_FADE := 10  # だれも見なかった月に うすれる％
+const RUMOR_OLD := 25  # しかけがなくなった場所のうわさが、ひと月に うすれる％
+const RUMOR_NEWCOMER := 0.4  # はじめての人が聞いている見こみ（常連はうわさの％のまま）
+const DUPED_SPOT := 0.2  # 古いうわさを信じて油断した人の、ワナを見ぬく力の倍率
+const TELL := ["trap", "spot:trap", "knew:trap", "pit", "spot:pit", "knew:pit", "hometrap", "knew:hometrap", "lurk", "knew:lurk", "warp", "knew:warp", "mirage", "spot:mirage", "knew:mirage", "loot", "empty"]
 const TEAM_HELP := 0.15  # 仲間1人につき、これだけ戦いに強くなる（広い所）
 const TEAM_NARROW := 0.3  # せまい道では、力を合わせにくい（TEAM_HELP の この倍）
 const TEAM_COVER := 0.4  # 戦士がかばうと、ダメージの この割合を引き受ける（戦士の体力が COVER_HP より多いとき）
@@ -706,6 +717,10 @@ class Walker:
 		return floor(x + 0.5)
 
 	func step(event: String, extra := {}) -> void:
+		if TELL.has(event) or map.g[cell] == "secret":
+			told[int(extra.get("post", cell))] = true
+		if event.begins_with("knew:"):
+			shared.knew += 1
 		var s := {"cell": cell, "event": event, "hp": hp, "stress": stress, "joy": joy}
 		s.merge(extra)
 		steps.append(s)
@@ -987,6 +1002,47 @@ class Walker:
 		var k := trap_kind(cell)
 		return (like.spotTrap + (0.0 if k.get("noSpot", false) and str(k.job) == job_key else float(job.spot))) * float(job.trapMul)
 
+	var regular := false  # 常連（前にも来て、満足した人）
+	var heard := {}  # うわさで場所を知っている しかけ
+	var duped := false  # 古いうわさを信じている
+	var told := {}  # 生きて帰ったら街で話す場所
+
+	# 街のうわさを聞いてくる（この人だけの乱数。月の乱数の順は変えない）
+	func hear_rumor(id: int) -> void:
+		var rumors: Dictionary = input.get("rumors", {})
+		if input.get("citizen", false):
+			return
+		var hr := Rng.new(job_seed ^ Rng.imul(id + 5, 0x165667B1))
+		regular = hr.next() < float(input.get("regulars", 0.0))
+		for key in rumors:
+			var c := int(key)
+			var part: String = rumors[key][0]
+			if hr.next() >= float(rumors[key][1]) / 100.0 * (1.0 if regular else RUMOR_NEWCOMER):
+				continue
+			if map.g[c] != part or not map.is_open(c):
+				duped = duped or RUMOR_BAD.has(part)
+			elif part == "treasure":
+				known_chests[c] = true
+			elif part == "secret":
+				found[c] = true
+			else:
+				heard[c] = true
+
+	# うわさで知っているか（仲間のだれかが知っていればよい）
+	func knows(c: int) -> bool:
+		return heard.has(c) or mates.any(func(m): return m.heard.has(c))
+
+	func off_guard() -> float:
+		return DUPED_SPOT if duped else 1.0
+
+	# うわさとちがう所のワナにかかった：ここからは気をつける
+	func betrayed() -> void:
+		if duped:
+			duped = false
+			shared.duped += 1
+			if outcome != "defeated":
+				step("duped")
+
 	func lost_friend() -> Walker:
 		for m in friends:
 			if m.outcome == "":
@@ -1114,6 +1170,7 @@ class Walker:
 		barred_c = Callable(self, "barred")
 		boss_alive = boss_power > 0 and map.boss >= 0
 		look()
+		hear_rumor(id)
 
 	func turn() -> void:
 		# となりの隠し扉は1つにつき1回さがす。鍵の扉は、鍵がなければ覚えておく（組では先頭の人がする）
@@ -1283,11 +1340,14 @@ class Walker:
 			step("door" if has_key else "pick")
 		elif first and part == "secret":
 			step("walk")
+		elif part == "pit" and not known_pits.has(cell) and knows(cell):
+			known_pits[cell] = true
+			step("knew:pit")
 		elif part == "pit" and not known_pits.has(cell):
 			known_pits[cell] = true
 			for m in mates:
 				m.known_pits[cell] = true  # うしろの人は、先頭を見て よける
-			if r() < (best(func(m): return (m.like.spotTrap + float(m.job.spot)) * float(m.job.trapMul)) + (EASY_SPOT if is_easy(cell) else 0.0)) * (1 - 0.3 * forge.pit):
+			if r() < (best(func(m): return (m.like.spotTrap + float(m.job.spot)) * float(m.job.trapMul)) + (EASY_SPOT if is_easy(cell) else 0.0)) * (1 - 0.3 * forge.pit) * off_guard():
 				joy += SPOT_JOY
 				step("spot:pit")
 			elif trap_rate.pit < 1 and r() >= trap_rate.pit:
@@ -1298,10 +1358,12 @@ class Walker:
 					hp = 0
 					step("fall", {"opponent": "pit", "damage": damage})
 					outcome = "defeated"
+					betrayed()
 					return
 				hp = js_round((hp - damage) * 10) / 10
 				stress += PIT_STRESS + 2 * forge.pit
 				step("pit", {"damage": damage})
+				betrayed()
 				chain_at["hurt"] = walked_n
 				cell = map.entrance
 				plan = []
@@ -1347,6 +1409,8 @@ class Walker:
 			joy += STAGE_JOY
 			dull = 0
 			step("song")
+		elif first and part == "mirage" and knows(cell):
+			step("knew:mirage")
 		elif first and part == "mirage":
 			if r() < (like.spotMimic + float(job.mimic)) * (1 - 0.07 * tool_lv("mirage")):
 				joy += SPOT_JOY
@@ -1354,7 +1418,9 @@ class Walker:
 			else:
 				stress += MIRAGE_STRESS
 				step("mirage")
-		elif part == "warp" and not warped and map.warp.has(cell):
+		elif first and part == "warp" and not warped and map.warp.has(cell) and knows(cell):
+			step("knew:warp")
+		elif part == "warp" and not warped and map.warp.has(cell) and not knows(cell):
 			warped = true
 			for m in mates:
 				m.warped = true  # とばされるのは先頭の1人だけ
@@ -1393,9 +1459,12 @@ class Walker:
 			stress = maxf(0, stress - SPRING_REST)
 			joy += SPRING_JOY
 			step("heal")
+		elif first and part == "trap" and knows(cell):
+			trap_seen = cell
+			step("knew:trap")
 		elif first and part == "trap" and lead != null and (lead.trap_seen == cell or r() >= TEAM_TRAP):
 			step("walk")  # 先頭の人が見つけたか、かかったのを見て よけた
-		elif first and part == "trap" and r() < (best(func(m): return m.spot_here()) + (EASY_SPOT if is_easy(cell) else 0.0)) * (1 - 0.3 * forge.trap):
+		elif first and part == "trap" and r() < (best(func(m): return m.spot_here()) + (EASY_SPOT if is_easy(cell) else 0.0)) * (1 - 0.3 * forge.trap) * off_guard():
 			trap_seen = cell
 			joy += SPOT_JOY
 			step("spot:trap")
@@ -1407,6 +1476,7 @@ class Walker:
 				hp = 0
 				step("fall", {"opponent": "trap", "damage": damage})
 				outcome = "defeated"
+				betrayed()
 				return
 			hp = js_round((hp - damage) * 10) / 10
 			var tk := trap_kind(cell)
@@ -1415,6 +1485,7 @@ class Walker:
 				pressure = maxi(1, int(js_round(pressure * float(tk.weaken))))
 			note_hit(damage)
 			step("trap", {"damage": damage})
+			betrayed()
 			chain_at["hurt"] = walked_n
 		elif first and part == "treasure":
 			saw_chest = true
@@ -1722,7 +1793,7 @@ class Walker:
 			if float(st.hp) < low:
 				low = float(st.hp)
 				low_at = walked.size()
-		return {"id": "a%d" % id, "type": type, "job": job_id, "level": level, "hpMax": hp_max, "cells": visited.size(), "stepCount": steps.size(), "moods": moods, "low": low, "lowAt": low_at, "stressLimit": stress_limit, "goal": goal, "steps": steps, "outcome": outcome, "chains": chained.keys(), "againstWind": against_wind, "loot": carried, "back": back, "turn": turn, "earlyFled": early_fled, "at": cell, "trait": trait_id, "wary": wary, "tempted": tempted, "wish": wish_done(), "party": party, "parted": was_parted,
+		return {"id": "a%d" % id, "type": type, "job": job_id, "level": level, "hpMax": hp_max, "cells": visited.size(), "stepCount": steps.size(), "moods": moods, "low": low, "lowAt": low_at, "stressLimit": stress_limit, "goal": goal, "steps": steps, "outcome": outcome, "chains": chained.keys(), "againstWind": against_wind, "loot": carried, "back": back, "turn": turn, "earlyFled": early_fled, "at": cell, "trait": trait_id, "wary": wary, "tempted": tempted, "wish": wish_done(), "party": party, "parted": was_parted, "regular": regular, "told": told.keys(),
 			"calm": wary and outcome == "pinch" and hp >= hp_max * pinch_line, "sour": wary and outcome == "pinch" and (low >= hp_max or joy < goal * RISK_SOUR)}
 
 	# 帰り道：宝を持つ人は見張りに追われ、だれもが 帰りのワナ・伏兵の巣にあう（1か所につき1人1回）。のこりの道を返す（倒れたら空）
@@ -1744,8 +1815,10 @@ class Walker:
 			var lurk: int = map.lurk_zone[c]
 			if lurk >= 0 and float(input.monsterPower) > 0 and not done.has(lurk) and not post_empty(lurk) and r() < LURK_MEET:
 				done[lurk] = true
-				hits.append(["lurk", lurk])
-			if map.g[c] == "backtrap" and r() >= (like.spotTrap + float(job.spot)) * float(job.trapMul) * (1 - 0.3 * forge.trap) and (trap_rate.trap >= 1 or r() < trap_rate.trap):
+				hits.append(["knew:lurk" if knows(lurk) else "lurk", lurk])
+			if map.g[c] == "backtrap" and knows(c):
+				hits.append(["knew:hometrap", c])
+			elif map.g[c] == "backtrap" and r() >= (like.spotTrap + float(job.spot)) * float(job.trapMul) * (1 - 0.3 * forge.trap) * off_guard() and (trap_rate.trap >= 1 or r() < trap_rate.trap):
 				hits.append(["hometrap", c])
 			if hits.is_empty():
 				k += 1
@@ -1754,14 +1827,17 @@ class Walker:
 				cell = w
 				step("walk")
 			for h in hits:
-				if h[0] == "hometrap":
+				if str(h[0]).begins_with("knew:"):
+					step(h[0], {"post": h[1]})
+				elif h[0] == "hometrap":
 					shared.homeTraps += 1
 					var damage: float = js_round(hp * minf(0.8, HOME_TRAP_BITE * (1 + 0.2 * forge.trap) * (0.7 + 0.6 * r())) * pow(HOME_TRAP_WARY, bitten) * 10) / 10
 					hp = maxf(1.0, js_round((hp - damage) * 10) / 10)
 					bitten += 1
 					step("hometrap", {"damage": damage})
+					betrayed()
 				else:
-					step(h[0])
+					step(h[0], {"post": h[1]})
 					if h[0] == "lurk":
 						shared.homeFights += 1
 					post_fight(h[1], post_power(h[1]) * (LURK_POWER if h[0] == "lurk" else 1.0), "guard" if h[0] == "chase" else "lurk")
@@ -1811,7 +1887,7 @@ static func run(input: Dictionary) -> Dictionary:
 		for k in c_in:
 			chest[k] = int(c_in[k])
 			chest_left += int(c_in[k])
-	var shared := {"chest": chest, "chestLeft": chest_left, "wins": 0, "mimicsBeaten": 0, "bossReached": 0, "bossDown": false, "left": {}, "emptied": 0, "homeTraps": 0, "homeFights": 0, "homeFalls": 0, "earlyFled": 0, "springFees": 0.0, "photos": 0, "covers": 0, "healed": 0, "parted": 0}
+	var shared := {"chest": chest, "chestLeft": chest_left, "wins": 0, "mimicsBeaten": 0, "bossReached": 0, "bossDown": false, "left": {}, "emptied": 0, "homeTraps": 0, "homeFights": 0, "homeFalls": 0, "earlyFled": 0, "springFees": 0.0, "photos": 0, "knew": 0, "duped": 0, "covers": 0, "healed": 0, "parted": 0}
 	var adventurers: Array = []
 	# 勘定科目の札（試作）：札から CARD_RADIUS 歩までのマス
 	var zones := {}
@@ -1954,7 +2030,44 @@ static func run(input: Dictionary) -> Dictionary:
 	var mind := {}
 	for k in ["wary", "calm", "sour", "tempted"]:
 		mind[k] = adventurers.filter(func(a): return a[k]).size()
-	return {"parties": parties, "covers": shared.covers, "healed": shared.healed, "parted": shared.parted, "wishes": wishes, "wary": mind.wary, "calm": mind.calm, "sour": mind.sour, "tempted": mind.tempted, "adventurers": adventurers, "chains": chains, "tools": tools, "againstWind": against, "counts": counts, "byType": by_type, "byJob": by_job, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "earlyFled": shared.earlyFled, "carry": carry, "springFees": shared.springFees, "photos": shared.photos, "emptied": shared.emptied, "homeTraps": shared.homeTraps, "homeFights": shared.homeFights, "homeFalls": shared.homeFalls, "links": map.links, "lairs": map.lairs, "guards": map.guards, "lurks": map.lurks}
+	# 生きて帰った人が見た場所（マス→話す人の数）
+	var told := {}
+	for a in adventurers:
+		if a.outcome != "defeated":
+			for c in a.told:
+				told[c] = told.get(c, 0) + 1
+	return {"told": told, "knew": shared.knew, "duped": shared.duped, "regulars": adventurers.filter(func(a): return a.regular).size(), "parties": parties, "covers": shared.covers, "healed": shared.healed, "parted": shared.parted, "wishes": wishes, "wary": mind.wary, "calm": mind.calm, "sour": mind.sour, "tempted": mind.tempted, "adventurers": adventurers, "chains": chains, "tools": tools, "againstWind": against, "counts": counts, "byType": by_type, "byJob": by_job, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "earlyFled": shared.earlyFled, "carry": carry, "springFees": shared.springFees, "photos": shared.photos, "emptied": shared.emptied, "homeTraps": shared.homeTraps, "homeFights": shared.homeFights, "homeFalls": shared.homeFalls, "links": map.links, "lairs": map.lairs, "guards": map.guards, "lurks": map.lurks}
+
+# ひと月ぶん うわさを進める。rumors＝{"マス": [パーツ, 広まり1〜100]}、told＝run の結果。新しい記録を返す
+static func spreadRumor(rumors: Dictionary, rooms: Array, told: Dictionary) -> Dictionary:
+	var out := {}
+	for key in rumors:
+		var part: String = rumors[key][0]
+		var c := int(key)
+		var v := int(rumors[key][1])
+		if rooms[c] != part:
+			v -= RUMOR_OLD
+		elif told.has(c):
+			v = mini(100, v + mini(RUMOR_STEP, int(told[c]) * RUMOR_PER))
+		else:
+			v -= RUMOR_FADE
+		if v > 0:
+			out[key] = [part, v]
+	for c in told:
+		if RUMOR_PARTS.has(rooms[c]) and not out.has(str(c)):
+			out[str(c)] = [rooms[c], mini(RUMOR_STEP, int(told[c]) * RUMOR_PER)]
+	return out
+
+static func validRumors(x) -> bool:
+	if not (x is Dictionary) or x.size() > CELLS:
+		return false
+	for key in x:
+		if not (key is String) or not key.is_valid_int() or str(int(key)) != key or int(key) < 0 or int(key) >= CELLS:
+			return false
+		var e = x[key]
+		if not (e is Array) or e.size() != 2 or not RUMOR_PARTS.has(e[0]) or typeof(e[1]) != TYPE_INT or e[1] < 1 or e[1] > 100:
+			return false
+	return true
 
 # 満足度（0〜100）：生きて帰った人の気分の平均から、倒しすぎをひく
 const MOOD := {"satisfied": 100, "pinch": 80, "bored": 40, "stressed": 0}
@@ -2019,7 +2132,7 @@ static func hpCurve(result: Dictionary) -> Dictionary:
 		out.hi.append(v[mini(v.size() - 1, int(v.size() * 0.8))] if v.size() else 0.0)
 	return out
 
-const EVENTS := ["cover", "healed", "alone", "rejoin", "mourn", "leadhome", "wary", "tempt", "seekrest", "enter", "walk", "sticky", "plaza", "scared", "song", "mirage", "spot:mirage", "warp", "chain:stagger", "chain:relax", "chain:spoils", "chain:relief", "mood:room", "mood:dark", "mood:long", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot:pit", "spot:trap", "spot:mimic", "win:guard", "fall:guard", "win:surprise", "fall:surprise", "call", "hunt", "hide", "chase", "fall:pit", "win:lair", "win:boss", "win:ambush", "win:mimic", "fall:lair", "fall:boss", "fall:ambush", "fall:mimic", "fall:trap", "trap", "lurk", "win:lurk", "fall:lurk", "hometrap", "empty", "deadEnd", "dark", "pray", "pick"]
+const EVENTS := ["duped", "knew:trap", "knew:pit", "knew:hometrap", "knew:lurk", "knew:warp", "knew:mirage", "cover", "healed", "alone", "rejoin", "mourn", "leadhome", "wary", "tempt", "seekrest", "enter", "walk", "sticky", "plaza", "scared", "song", "mirage", "spot:mirage", "warp", "chain:stagger", "chain:relax", "chain:spoils", "chain:relief", "mood:room", "mood:dark", "mood:long", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot:pit", "spot:trap", "spot:mimic", "win:guard", "fall:guard", "win:surprise", "fall:surprise", "call", "hunt", "hide", "chase", "fall:pit", "win:lair", "win:boss", "win:ambush", "win:mimic", "fall:lair", "fall:boss", "fall:ambush", "fall:mimic", "fall:trap", "trap", "lurk", "win:lurk", "fall:lurk", "hometrap", "empty", "deadEnd", "dark", "pray", "pick"]
 static var _loot_re: RegEx
 static func valid_event(e) -> bool:
 	if not (e is String):
@@ -2114,6 +2227,8 @@ static func sample(result: Dictionary, n := 8) -> Array:
 		var w := {"type": a.type, "job": a.job, "trait": a.get("trait", "usual"), "level": a.level, "outcome": a.outcome, "loot": a.loot, "steps": steps, "back": a.back}
 		if team >= 0 and a.party == team:
 			w["party"] = 0  # いっしょに来た組の番号（1人で来た人には付けない）
+		if a.regular:
+			w["regular"] = true
 		out.append(w)
 	return out
 
@@ -2125,6 +2240,8 @@ static func valid_walk(list) -> bool:
 	var lre := RegEx.create_from_string("^([a-z][a-z0-9-]{0,39})?$")
 	for a in list:
 		if not (a is Dictionary) or not TYPE_IDS.has(a.get("type")) or not JOB_IDS.has(a.get("job")) or not TRAITS.has(a.get("trait")) or not is_int.call(a.get("level"), 99) or a.level < 1 or not OUTCOMES.has(a.get("outcome")):
+			return false
+		if a.has("regular") and typeof(a.regular) != TYPE_BOOL:
 			return false
 		if a.has("party") and not is_int.call(a.party, 7):
 			return false

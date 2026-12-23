@@ -23,6 +23,7 @@ var rooms: Array = []
 # ワナの種類（マスの番号→種類。毒矢は書かない）。ワナのマスに小さな印をつける
 var trap_kinds: Dictionary = {}
 const TRAP_MARKS := {"weight": ["重", Color("#c8683c")], "seal": ["封", Color("#5a78e0")], "curse": ["呪", Color("#9a4cc8")], "double": ["二", Color("#3c9a5a")]}
+var rumors: Dictionary = {}  # 街のうわさ（d.rumors）。中を作る画面で、しかけのマスに目の印をつける
 var comfort: Dictionary = {}
 var tool := "path"
 var painting := false
@@ -107,6 +108,25 @@ const MAIN_COLORS := {"entrance": Color("#55e08a"), "treasure": Color("#ffd859")
 const MAIN_NAMES := {"entrance": "入口", "treasure": "宝箱", "boss": "ボス"}
 
 # 押す前の見本：えらんでいるパーツを うすく重ねる。置けない所は赤い枠とばつ
+# うわさの目：場所を知られている しかけ（赤いほど広まっている）。動かしたあとの古いうわさは、灰色の目
+const RUMOR_BAD := ["trap", "pit", "backtrap", "ambush", "warp", "mirage"]
+func _rumor_mark(c: int, e: Array) -> void:
+	if not RUMOR_BAD.has(e[0]) or not _inside(c) or rooms.size() <= c:
+		return
+	var r := _cell_rect(c)
+	var old: bool = rooms[c] != e[0]
+	var col := Color("#9aa0b4") if old else Color("#ffd35a").lerp(Color("#ff5a4a"), clampf((float(e[1]) - 20) / 60, 0, 1))
+	var s := CELL * 0.2
+	var o := r.position + Vector2(CELL * 0.27, CELL * 0.2)
+	var top := PackedVector2Array()
+	for k in 9:
+		top.append(o + Vector2(lerpf(-s, s, k / 8.0), -sin(PI * k / 8.0) * s * 0.75))
+	for k in 9:
+		top.append(o + Vector2(lerpf(s, -s, k / 8.0), sin(PI * k / 8.0) * s * 0.75))
+	draw_circle(o, s * 1.25, Color(0.06, 0.04, 0.1, 0.85))
+	draw_colored_polygon(top, col)
+	draw_circle(o, s * 0.42, Color("#1a1026"))
+
 func _draw_ghost(r: Rect2) -> void:
 	if not external or tool != "path":
 		var t: Texture2D = tex.get("part_" + tool)
@@ -177,6 +197,8 @@ func _draw() -> void:
 		Light.draw(self, rooms, ent, cols, rows, GW, Vector2.ZERO, CELL, 0.0)
 	if overlays:
 		_draw_overlays()
+		for key in rumors:
+			_rumor_mark(int(key), rumors[key])
 	if hover >= 0:
 		_draw_ghost(_cell_rect(hover))
 

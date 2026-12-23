@@ -1471,7 +1471,7 @@ func _sns(box: VBoxContainer) -> void:
 	_heading(box, "今月の書きこみ")
 	# 倒したネームド冒険者は、もう書きこまない
 	var gone: Array = Core.NAMED.filter(func(n): return Core.namedMet(s, n.id).gone).map(func(n): return n.name)
-	for post in G.namedPosts() + Core.snsPosts(s.seed, s.turn).filter(func(p): return not gone.has(p.user)):
+	for post in G.namedPosts() + G.rumorPosts() + Core.snsPosts(s.seed, s.turn).filter(func(p): return not gone.has(p.user)):
 		var card := PanelContainer.new()
 		var cs := UI.box(Color("#1d1329"), UI.DIM_LINE, 1, 6)
 		cs.content_margin_left = 10

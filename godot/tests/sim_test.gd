@@ -110,6 +110,7 @@ func _init() -> void:
 	risk_checks()
 	wish_checks()
 	party_checks()
+	rumor_checks()
 	print("シミュレーションのたしかめ：%d 通った、%d だめ" % [ok, bad])
 	quit(1 if bad > 0 else 0)
 
@@ -1562,3 +1563,55 @@ func party_checks() -> void:
 	for x in ws:
 		x.mates = []
 		x.lead = null
+
+# うわさと常連（ユーザー指示 2026-12-24）
+func rumor_checks() -> void:
+	var g: Array = Core.emptyRooms()
+	g[5 * W + 0] = "entrance"
+	for x in range(1, 14):
+		g[5 * W + x] = "path"
+	g[5 * W + 4] = "trap"
+	g[5 * W + 9] = "backtrap"
+	g[5 * W + 13] = "treasure"
+	var go := func(rooms: Array, more: Dictionary) -> Dictionary:
+		var chest := {"coins": 20}
+		var inp := {"rooms": rooms, "cols": 20, "rows": 20, "comfort": Core.roomComfort({"kind": "cave", "size": 3, "rooms": rooms, "entranceWide": false}), "visitors": 90, "level": 3, "monsterPower": 0.0, "monsterCount": 0, "bossPower": 0.0, "chest": chest, "items": Core.chestItemsFor(chest), "forge": {}, "seed": "rumor", "dark": false, "mix": null}
+		inp.merge(more, true)
+		return Sim.run(inp)
+	var hits := func(r: Dictionary, ev: String) -> int:
+		return r.adventurers.filter(func(a): return a.steps.any(func(st): return st.event == ev)).size()
+	var t := str(5 * W + 4)
+	var b := str(5 * W + 9)
+	var fresh: Dictionary = go.call(g, {})
+	check(int(fresh.knew) == 0 and int(fresh.duped) == 0 and int(fresh.regulars) == 0, "うわさがなければ、だれも知らない")
+	check(int(fresh.told.get(int(t), 0)) > 0 and int(fresh.told.get(int(b), 0)) > 0 and int(fresh.told.get(5 * W + 13, 0)) > 0, "生きて帰った人が、ワナと宝の場所を話す")
+	var all := {t: ["trap", 100], b: ["backtrap", 100]}
+	var known: Dictionary = go.call(g, {"rumors": all, "regulars": 1.0})
+	check(int(known.regulars) == 90 and hits.call(known, "trap") == 0 and hits.call(known, "hometrap") == 0 and hits.call(known, "knew:trap") > 60, "うわさを知りつくした常連は、ワナにかからない")
+	var some: Dictionary = go.call(g, {"rumors": all, "regulars": 0.0})
+	check(hits.call(some, "trap") > 0 and hits.call(some, "trap") < hits.call(fresh, "trap"), "はじめての人は、一部だけが知っている（%d → %d）" % [hits.call(fresh, "trap"), hits.call(some, "trap")])
+	var moved: Array = g.duplicate()
+	moved[5 * W + 4] = "path"
+	moved[5 * W + 6] = "trap"
+	var plain: Dictionary = go.call(moved, {})
+	var fooled: Dictionary = go.call(moved, {"rumors": all, "regulars": 1.0})
+	check(int(fooled.duped) > 0 and hits.call(fooled, "spot:trap") < hits.call(plain, "spot:trap"), "ワナを動かすと、うわさを信じた人は見ぬきにくい（見ぬいた人 %d → %d）" % [hits.call(plain, "spot:trap"), hits.call(fooled, "spot:trap")])
+	check(int(go.call(g, {"rumors": all, "regulars": 1.0, "citizen": true}).knew) == 0, "シミュレーションの市民は、うわさを知らない")
+	# うわさの広まりと、うすれ方
+	var r1 := Sim.spreadRumor({}, g, fresh.told)
+	check(r1.has(t) and r1[t][0] == "trap" and int(r1[t][1]) <= Sim.RUMOR_STEP and Sim.validRumors(r1), "ひと月に広まるのは上限まで")
+	var r2 := Sim.spreadRumor(r1, g, fresh.told)
+	check(int(r2[t][1]) > int(r1[t][1]), "同じ場所のままだと、もっと広まる")
+	check(int(Sim.spreadRumor(r2, moved, {})[t][1]) == int(r2[t][1]) - Sim.RUMOR_OLD, "動かすと、古いうわさは うすれていく")
+	check(int(Sim.spreadRumor(r2, g, {})[t][1]) == int(r2[t][1]) - Sim.RUMOR_FADE, "だれも見なければ、少しずつ忘れられる")
+	check(not Sim.validRumors({"5": ["trap", 0]}) and not Sim.validRumors({"x": ["trap", 5]}) and not Sim.validRumors({"5": ["path", 5]}) and not Sim.validRumors({"5": ["trap", 101]}) and not Sim.validRumors(null), "おかしな うわさは、検証で落とす")
+	var walk: Array = Sim.sample(known)
+	check(walk.all(func(a): return a.get("regular", false)) and Sim.valid_walk(JSON.parse_string(JSON.stringify(walk))), "見本に常連の印が入り、保存できる形")
+	var bad: Array = walk.duplicate(true)
+	bad[0].regular = 1
+	check(not Sim.valid_walk(bad), "おかしな常連の印は落とす")
+	# 経営の側：知られた しかけの数と、次の一手
+	var d := {"rooms": moved, "rumors": all, "last": {"visitors": 10, "satisfied": 5}}
+	var rs := G.rumorState(d)
+	check(rs.all == 2 and rs.known == [int(b)] and rs.old == 1, "知られたしかけと、古いうわさを数える")
+	check(is_equal_approx(G.regularShare(d), 0.25) and G.regularShare({"last": {"visitors": 0}}) == 0.0, "常連は、先月 満足した人の割合の半分")

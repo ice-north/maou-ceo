@@ -214,6 +214,18 @@ func _init() -> void:
 	check(G.validCompany(G.state), "街の店を開いていれば「街の店で売る」は正しい")
 	G.state.townShop.built = false
 	d.dropPolicy = "sell"
+	# 版43：店ごとに、うわさ（rumors）がふえる
+	check(d.rumors == {} and G.validCompany(G.state), "新しい店は、うわさがない")
+	d.rumors = {"60": ["trap", 40]}
+	check(G.validCompany(G.state), "うわさのある店も正しい")
+	check(Storage.decode(var_to_bytes({"version": 43, "state": G.state}), G.validCompany).state.dungeons[0].rumors == {"60": ["trap", 40]}, "うわさは、保存して読んでも同じ")
+	d.rumors = {"60": ["trap", 400]}
+	check(not G.validCompany(G.state), "おかしな うわさの店はだめ")
+	d.erase("rumors")
+	check(not G.validCompany(G.state), "うわさの項目がない店は、今の形式ではだめ")
+	var moved43 = Storage.decode(var_to_bytes({"version": 42, "state": G.state}), G.validCompany)
+	check(moved43 != null and moved43.state.dungeons[0].rumors == {} and not d.has("rumors"), "version 42 のセーブは、うわさのない店として読める")
+	d.rumors = {}
 	Core.addReviews(d, [5.0, 4.2, 1.0])
 	check(G.validCompany(G.state) and d.rating == 3.4, "口コミの平均が評価（%s）" % d.rating)
 	d.rating = 4.0

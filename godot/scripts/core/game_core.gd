@@ -898,7 +898,7 @@ static func newDungeon(fields: Dictionary) -> Dictionary:
 	var d := {
 		"garrison": {}, "bossId": null, "subBossId": null, "managerId": null, "keeperId": null,
 		"chest": Core.emptyChest(), "retreat": "safe", "dropPolicy": "sell", "integrity": 3, "operatingMonths": 0,
-		"rating": Core.REVIEW_START, "scores": [], "threat": 0, "awareness": 45, "kind": "cave", "ruinId": null, "rooms": Core.emptyRooms(), "rocks": [], "entranceWide": false, "trapRate": Core.emptyTrapRate(), "trapKinds": {}, "opened": false, "lastWalk": [],
+		"rating": Core.REVIEW_START, "scores": [], "threat": 0, "awareness": 45, "kind": "cave", "ruinId": null, "rooms": Core.emptyRooms(), "rocks": [], "entranceWide": false, "trapRate": Core.emptyTrapRate(), "trapKinds": {}, "opened": false, "lastWalk": [], "rumors": {},
 		"reviews": [], "story": {"visitors": 0, "souls": 0, "escaped": 0, "loot": 0, "months": 0},
 		"last": {"visitors": 0, "souls": 0, "avgLevel": 0, "revenue": 0, "cost": 0, "profit": 0, "margin": 0, "raidLoss": 0, "bossReached": 0, "bossDown": 0, "upkeep": 0, "taken": Core.emptyChest()},
 	}
@@ -1200,7 +1200,32 @@ static func simInput(d: Dictionary, visitors, level, seed) -> Dictionary:
 	var p := dungeonPowers(d, level)
 	return {"rooms": Core.roomsOf(d), "cols": area.cols, "rows": area.rows, "comfort": Core.roomComfort(d), "visitors": visitors, "level": level, "monsterPower": p.monster, "subPower": p.sub, "monsterCount": totalGarrison(d), "bossPower": p.boss, "chest": d.chest, "items": Core.chestItemsFor(d.chest), "forge": state.forge, "trapRate": {"trap": Core.trapChance(d, "trap"), "pit": Core.trapChance(d, "pit")}, "trapKinds": trapKindInput(d), "toolLv": Core.toolLevels(state), "seed": seed, "dark": Core.darkDungeon(state, d), "mix": Core.monthTheme(state).get("mix"), "jobBias": jobBias(d),
 		"undead": float(p.effects.undead) * float(p.effects.power) / maxf(0.001, p.monster), "ghost": float(p.effects.ghost) * float(p.effects.power) / maxf(0.001, p.monster),
-		"foe": foeInput(p)}
+		"foe": foeInput(p), "rumors": d.get("rumors", {}), "regulars": regularShare(d)}
+
+# 常連の割合：先月 満足して帰った人の割合の半分まで
+const REGULAR_RATE := 0.5
+const REGULAR_MAX := 0.4
+static func regularShare(d: Dictionary) -> float:
+	var last: Dictionary = d.get("last", {})
+	var n := int(last.get("visitors", 0))
+	return minf(REGULAR_MAX, REGULAR_RATE * float(last.get("satisfied", 0)) / n) if n > 0 else 0.0
+
+# いまある しかけのうち、街に場所を知られているもの：{all: しかけの数, known: [マス…]（広まり RUMOR_LOUD 以上）, old: 動かしたのに まだ信じられている所の数}
+const RUMOR_LOUD := 50
+static func rumorState(d: Dictionary) -> Dictionary:
+	var rumors: Dictionary = d.get("rumors", {})
+	var out := {"all": 0, "known": [], "old": 0}
+	for i in d.rooms.size():
+		if Sim.RUMOR_BAD.has(d.rooms[i]):
+			out.all += 1
+	for key in rumors:
+		if not Sim.RUMOR_BAD.has(rumors[key][0]):
+			continue
+		if d.rooms[int(key)] != rumors[key][0]:
+			out.old += 1
+		elif int(rumors[key][1]) >= RUMOR_LOUD:
+			out.known.append(int(key))
+	return out
 
 # ワナの種類を、マスごとの ききめにしてわたす（毒矢のマスは書かない）
 static func trapKindInput(d: Dictionary) -> Dictionary:
@@ -1341,6 +1366,9 @@ static func nextMove(d: Dictionary) -> Dictionary:
 	var miss := wishMissed(f.sim)
 	if miss != "":
 		return {"title": WISH_ADVICE[miss][0], "why": WISH_ADVICE[miss][1], "part": WISH_ADVICE[miss][2]}
+	var talk := rumorState(d)
+	if talk.known.size() and talk.known.size() * 2 >= talk.all:
+		return {"title": "しかけの場所を、街で知られています。動かしましょう。", "why": "生きて帰った人が話しています。動かすと、うわさを信じた人が油断してかかります。", "part": String(d.rooms[talk.known[0]])}
 	if f.mood.cause == "stressed" and f.mood.score < 70:
 		return {"title": "せまい・くらい道で疲れています。道を2マス幅に広げましょう。" if not Core.partUnlocked(state, "torch") else "せまい・くらい道で疲れています。道を広げるか、たいまつを置きましょう。", "why": "ストレスで帰る人が減ると、奥まで進んでくれます。", "part": "torch"}
 	if f.mood.cause == "bored" and f.mood.score < 70:
@@ -1577,6 +1605,19 @@ static func namedPosts() -> Array:
 		out.append({"user": user, "text": text, "likes": 60 if last.result in ["defeated", "satisfied", "pinch"] else 15, "named": true})
 	return out
 
+# しかけの場所のうわさ（いちばん広まっている店を1つ）
+static func rumorPosts() -> Array:
+	var best = null
+	var top := RUMOR_LOUD - 1
+	for d in state.dungeons:
+		for c in rumorState(d).known:
+			if int(d.rumors[str(c)][1]) > top:
+				top = int(d.rumors[str(c)][1])
+				best = [d, c]
+	if best == null:
+		return []
+	return [{"user": Core.SNS_USERS[1], "text": "%sの%s、もう場所おぼえちゃった。つぎは ひっかからないよ" % [best[0].name, Core.roomParts[best[0].rooms[best[1]]].name], "likes": top}]
+
 static func snsReady() -> bool:
 	return state.talksSeen.has("sns")
 
@@ -1698,11 +1739,15 @@ const OUTCOME_SHORT := {"satisfied": "満足", "pinch": "ピンチ", "stressed":
 static func regularText(d, report: Dictionary) -> String:
 	if d == null or not report.get("visitors", 0) or not (d.get("lastWalk") is Array) or not d.lastWalk.size():
 		return ""
-	var r: Dictionary = d.lastWalk[0]
-	for w in d.lastWalk:
+	var pool: Array = d.lastWalk.filter(func(w): return w.get("regular", false))
+	var name := "常連の冒険者" if pool.size() else "いちばん強い冒険者"
+	if pool.is_empty():
+		pool = d.lastWalk
+	var r: Dictionary = pool[0]
+	for w in pool:
 		if w.level > r.level:
 			r = w
-	return "常連の冒険者（%s・Lv%s）は、%s" % [Sim.TYPES[r.type].name, js_str(r.level), REGULAR_FATE.get(r.outcome, "帰っていった")]
+	return name + "（%s・Lv%s）は、%s" % [Sim.TYPES[r.type].name, js_str(r.level), REGULAR_FATE.get(r.outcome, "帰っていった")]
 
 # 赤字のわけ（management.js の lossAdvice）
 static func lossAdvice(r) -> String:
@@ -2482,6 +2527,10 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		var miss := wishMissed(sim)
 		if miss != "":
 			reason.append(WISH_ADVICE[miss][0] + WISH_ADVICE[miss][1])
+		if int(sim.knew) > 0:
+			reason.append("うわさで場所を知っていて、しかけを%d回よけられた（場所を変えると、また きくよ）" % int(sim.knew))
+		if int(sim.duped) > 0:
+			reason.append("古いうわさを信じた%d人が油断して、ワナにかかった" % int(sim.duped))
 		if int(sim.tempted) > 0:
 			reason.append("%d人は、あぶないと思っても宝につられて進んだ" % int(sim.tempted))
 		if int(sim.homeTraps) + int(sim.homeFights) > 0:
@@ -2549,6 +2598,8 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		d.last["tool_" + k] = int(sim.tools[k])
 	d.last.merge({"awareness": d.awareness, "bossRaise": boss_raise, "refilled": refilled, "chestRefill": refill.count, "rareValue": refill.rareValue + drop_use.goods, "reason": _cap_text(" / ".join(reason)) if reason.size() else "冒険者と魔物の強さがちょうどいい"})
 	d.lastWalk = Sim.sample(sim)
+	if visitors:
+		d.rumors = Sim.spreadRumor(d.rumors, Core.roomsOf(d), sim.told)
 	var report := {"name": d.name}
 	report.merge(d.last)
 	recordExperience(d, report)
@@ -2979,7 +3030,7 @@ static func validCompany(s) -> bool:
 		var rv = d.get("scores")
 		if not (rv is Array) or rv.size() > Core.REVIEW_MAX or not rv.all(func(v): return _vnum(v, 1, 5)) or absf(float(d.rating) - Core.reviewAverage(rv)) > 0.001:
 			return false
-		return _vint(d.get("integrity"), 0, 3) and ["safe", "hold"].has(d.get("retreat")) and Core.DROP_POLICIES.has(d.get("dropPolicy")) and (d.get("dropPolicy") != "shop" or (s.get("townShop") is Dictionary and s.townShop.get("built") == true)) and _vint(d.get("operatingMonths")) and Sim.valid_walk(d.get("lastWalk"))
+		return _vint(d.get("integrity"), 0, 3) and ["safe", "hold"].has(d.get("retreat")) and Core.DROP_POLICIES.has(d.get("dropPolicy")) and (d.get("dropPolicy") != "shop" or (s.get("townShop") is Dictionary and s.townShop.get("built") == true)) and _vint(d.get("operatingMonths")) and Sim.valid_walk(d.get("lastWalk")) and Sim.validRumors(d.get("rumors"))
 	if not _vlist(s.get("dungeons"), dungeon_ok):
 		return false
 	if not _vlist(s.get("mines"), func(m): return facility.call(m) and _vint(m.get("yield")) and _vint(m.get("total"))):

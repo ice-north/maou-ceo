@@ -260,7 +260,7 @@ static func patrol_events(p: Dictionary) -> Array:
 		# 職業のある人は職業、ノーマルの人は好み（宝さがし など）で呼ぶ
 		var job := str(a.get("job", "normal"))
 		var tr := str(a.get("trait", "usual"))
-		var label := "%s%sLv%s" % ["" if tr == "usual" or not Sim.TRAITS.has(tr) else Sim.TRAITS[tr].name + "な", Sim.JOBS[job].short if job != "normal" and Sim.JOBS.has(job) else Sim.TYPES[a.type].name if Sim.TYPES.has(a.type) else "冒険者", Core.js_str(a.level)]
+		var label := ("常連の" if a.get("regular", false) else "") + "%s%sLv%s" % ["" if tr == "usual" or not Sim.TRAITS.has(tr) else Sim.TRAITS[tr].name + "な", Sim.JOBS[job].short if job != "normal" and Sim.JOBS.has(job) else Sim.TYPES[a.type].name if Sim.TYPES.has(a.type) else "冒険者", Core.js_str(a.level)]
 		var vs: Array = a.visits
 		for k in vs.size():
 			var v: Dictionary = vs[k]
@@ -280,6 +280,7 @@ static func patrol_events(p: Dictionary) -> Array:
 				"wary": events.append({"t": v.leave, "text": "%s「これ以上はあぶない。帰ろう」" % label})
 				"tempt": events.append({"t": v.leave, "text": "%sは、あぶないと思いながらも宝につられて進んだ" % label})
 				"seekrest": events.append({"t": v.leave, "text": "%sは、見えている休む所へ寄ることにした" % label})
+				"duped": events.append({"t": v.leave, "text": "%s「うわさと ちがう！」　油断して、うわさにないワナに かかった" % label})
 				"cover": events.append({"t": v.leave, "text": "%sが、仲間をかばった！" % label})
 				"healed": events.append({"t": v.leave, "text": "%sが、仲間の僧侶に回復してもらった" % label})
 				"alone": events.append({"t": v.leave, "text": "%sが仲間とはぐれて、心細そうだ" % label})
@@ -301,6 +302,7 @@ static func patrol_events(p: Dictionary) -> Array:
 				"door": events.append({"t": v.leave, "text": "%sが鍵で扉を開けた" % label})
 				"pit": events.append({"t": v.leave, "text": "%sが落とし穴に落ちて、入口まで もどされた！" % label})
 				"spot": events.append({"t": v.leave, "text": "%sが%sを見ぬいた" % [label, "ミミック" if opp == "mimic" else "まぼろし" if opp == "mirage" else "落とし穴" if opp == "pit" else "ワナ"]})
+				"knew": events.append({"t": v.leave, "text": "%sは うわさで知っていて、%sをよけた" % [label, {"trap": "ワナ", "pit": "落とし穴", "hometrap": "帰りのワナ", "lurk": "伏兵", "warp": "魔法陣", "mirage": "まぼろし"}.get(opp, "しかけ")]})
 				"sticky": events.append({"t": v.leave, "text": "%sの足が、ねばねば床にくっついた！" % label})
 				"plaza": events.append({"t": v.leave, "text": "%sが、ふれあい広場で笑っている" % label})
 				"scared": events.append({"t": v.leave, "text": "%sは魔物の気配がこわくて、広場で楽しめなかった" % label})

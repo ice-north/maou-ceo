@@ -483,6 +483,9 @@ func _hover(c: int) -> void:
 	var st = forecast.comfort.stress[c]
 	if v != "" and st != null and v != "entrance":
 		what += "（%s・%s）" % ["明るい" if forecast.comfort.lit[c] else "暗い", "落ちつく" if st < 0.2 else "ふつう" if st < 0.5 else "ストレス大"]
+	var talk = dn.rumors.get(str(c))
+	if talk != null and Sim.RUMOR_BAD.has(talk[0]):
+		what += "　うわさ：%s" % ("%d%%の広まり" % int(talk[1]) if talk[0] == v else "まだ%sがあると思われている" % Core.roomParts[talk[0]].name)
 	var act := "けす" if tool == "" else "掘る（%d魔貨）" % Core.DIG_COST if tool == "path" and v == "" else "%sを置く" % Core.roomParts[tool].name if tool != "path" else "床にもどす"
 	hint.text = what + ("" if v == tool and tool != "trap" else "　→　押すと、" + act if problem == "" else "　→　" + problem)
 
@@ -496,6 +499,7 @@ func _refresh() -> void:
 	var dn := d()
 	grid.rooms = dn.rooms
 	grid.trap_kinds = Core.trapKindsOf(dn)
+	grid.rumors = dn.rumors
 	var comfort := Core.roomComfort(dn)
 	grid.comfort = comfort
 	var area := Core.roomArea(dn)
@@ -557,6 +561,7 @@ func _refresh() -> void:
 	text += "・口コミ：%s[b]%.1f[/b]\n" % [UI.star_bb(), after_star]
 	text += "・来る人：約[b]%d人[/b]／月（Lv%s）\n" % [maxi(1, est_vis), Core.js_str(f.level)]
 	text += _wish_text(f.sim)
+	text += _rumor_text(dn)
 	text += _chain_text(f.sim, false)
 	if f.warning != "":
 		text += "[color=#f3c070]%s[/color]\n" % UI.esc(f.warning)
@@ -594,6 +599,16 @@ static func _wish_text(sim: Dictionary) -> String:
 			var pct := roundi(float(w[1]) * 100 / w[0])
 			parts.append("%s[color=%s][b]%d%%[/b][/color]" % [{"treasure": "宝さがし", "fighter": "腕だめし", "explorer": "探検"}[t], "#7fd38a" if pct >= 60 else "#ffd35a" if pct >= G.WISH_LOW * 100 else "#ef7a6a", pct])
 	return "・目当てがかなう人\n　" + "　".join(parts) + "\n" if parts.size() else ""
+
+# 街に場所を知られた しかけ（1つもなければ出さない）
+static func _rumor_text(dn: Dictionary) -> String:
+	var r := G.rumorState(dn)
+	var out := ""
+	if r.known.size():
+		out += "・知られたしかけ：[color=#ff8a7a][b]%dこ中%dこ[/b][/color]（目の印）\n" % [r.all, r.known.size()]
+	if r.old:
+		out += "・古いうわさ：[color=#7fd38a][b]%dか所[/b][/color]（信じた人が油断）\n" % r.old
+	return out
 
 func _place_info(line: bool) -> void:
 	hp_line.visible = line
