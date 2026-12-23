@@ -47,6 +47,7 @@ const STRATEGIES := [
 const RANK_NAMES := ["はぐれ魔族", "ダンジョンの主", "魔物の親分", "魔将", "魔王候補", "魔王"]
 
 var args := {}
+var cf_last := {}
 var months_max := 24
 var verbose := false
 var drop_policy := ""  # --drop chest など：すべての店の落とし物の扱いをそろえる（くらべる用）
@@ -121,6 +122,7 @@ func S() -> Dictionary:
 func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 	st = strategy
 	layout_step = {}
+	cf_last = {}
 	aim_target = {}
 	G.state = base.duplicate(true)
 	G.saveReady = false
@@ -130,6 +132,8 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 	var milestones := {}
 	var forced := false
 	var bankrupt := 0
+	var cf := {}
+	var rows: Array = []
 	var pl := {}  # 24か月ぶんの損益の勘定ごとの合計
 	var maou := 0
 	var frontier := 0  # 外の土地が開いた月
@@ -146,6 +150,10 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 		note.call(0, "最初のダンジョンを公開できなかった")
 	for m in range(1, months_max + 1):
 		var pl_before: Dictionary = S().books.pl.duplicate()
+		var cf_before: Dictionary = cf_last
+		var want := {}
+		for d in S().dungeons:
+			want[d.id] = [wanted(d), G.dungeonCapacity(d) * 2]
 		var year_before: int = S().books.year
 		G.advanceMonth()
 		if S().get("eventOpen") or G.pendingStoryEvent() != null:
@@ -165,6 +173,22 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 		if S().settlement != null:
 			G.finishSettlement()
 		var s := S()
+		var cf_now: Dictionary = s.books.cf.duplicate()
+		var mcf := {}
+		if int(s.books.year) != year_before and s.books.reports.size():
+			var cl: Dictionary = s.books.reports[s.books.reports.size() - 1].cf.lines
+			for k in cl:
+				mcf[k] = float(cl[k]) - float(cf_before.get(k, 0))
+			for k in cf_now:
+				mcf[k] = mcf.get(k, 0.0) + float(cf_now[k])
+		else:
+			for k in cf_now:
+				mcf[k] = float(cf_now[k]) - float(cf_before.get(k, 0))
+		cf_last = cf_now
+		for d in s.dungeons:
+			if d.opened and int(d.last.visitors) > 0:
+				# 1つの店の1か月の記録（報告の「1つの店の1か月」）
+				rows.append({"m": m, "id": d.id, "size": d.size, "want": want.get(d.id, [0, 0])[0], "cap": want.get(d.id, [0, 0])[1], "vis": int(d.last.visitors), "lv": d.last.avgLevel, "rate": d.rating, "vita": d.last.get("vita", 0), "hurt": d.last.get("vitaHurt", 0), "drops": d.last.get("drops", 0), "cost": d.last.cost, "profit": d.last.profit, "upkeep": d.last.upkeep})
 		# 損益の勘定（決算で 0 にもどったら、閉じた期の分を足す）
 		var pl_now: Dictionary = s.books.pl
 		if int(s.books.year) != year_before and s.books.reports.size():
@@ -198,7 +222,7 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 		var ratings: Array = opened.map(func(d): return float(d.rating))
 		if args.has("trace"):
 			print("%dか月目 魔貨%d 来た%d 倒れた%d %s" % [m, int(s.maka), visitors, souls, " | ".join(rep.map(func(r): return String(r.get("reason", "")).left(160)))])
-		months.append({"m": m, "maka": float(s.maka), "debt": float(s.debt), "visitors": visitors, "souls": souls, "profit": profit, "stores": opened.size(),
+		months.append({"cf": mcf, "material": float(s.material), "m": m, "maka": float(s.maka), "debt": float(s.debt), "visitors": visitors, "souls": souls, "profit": profit, "stores": opened.size(),
 			"rank": int(s.lord.rank), "power": float(s.lord.power), "zero": zero, "reasons": reasons, "raids": raids, "covered": covered, "worth": float(Core.balanceSheet(s, G.price_fn()).get("equity", 0)), "ratings": ratings,
 			"sales": Core.monthSales(s)})
 		if Core.truthy(s.map.open) and not frontier:
@@ -240,11 +264,18 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 	var s := S()
 	var opened2: Array = s.dungeons.filter(func(d): return d.opened)
 	var r := {"seed": seed, "strategy": st.id, "months": months, "events": events, "milestones": milestones, "bankrupt": bankrupt, "stuck": stuck, "maou": maou, "frontier": frontier, "pl": pl,
-		"ratings": opened2.map(func(d): return float(d.rating)),
+		"rows": rows, "ratings": opened2.map(func(d): return float(d.rating)),
 		"final": {"maka": float(s.maka), "debt": float(s.debt), "stores": opened2.size(), "rank": int(s.lord.rank), "power": float(s.lord.power), "people": s.people.size(),
 			"worth": float(Core.balanceSheet(s, G.price_fn()).get("equity", 0)), "copycats": s.copycats.size(), "subs": s.copycats.filter(func(c): return c.get("owned", false)).size(),
 			"named": s.named.met.size(), "visitors": float(s.stats.visitors), "escaped": float(s.stats.escaped)}}
 	return r
+
+# 上限（定員×2）をかける前に、来たがっている人の数（game_core.gd の operatingMonth と同じ式。月ごとの運はのぞく）
+func wanted(d: Dictionary) -> int:
+	var near = G.cityAccess(d.x, d.y)
+	if near == null:
+		return 0
+	return int(G.dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * G._effect_visitors() * Core.deptEffect(G.state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(G.state, d) * Core.copyFactor(G.state, d) * Core.trendVisit(G.state, d) * Core.rankVisitFactor(G.state) * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor)
 
 # 会話（物語の案内）を見終える：パーツの段階が開き、部署ができる
 func talks() -> void:
@@ -757,6 +788,26 @@ func report(all: Array, seeds: int) -> String:
 		md.append("| %s | %s |" % [acc[k].name, " | ".join(row)])
 	md.append("")
 	md.append("- 帳簿（決算書）の勘定ごとの24か月の合計。＋がもうけ、−が損。ヴィータの獲得高はヴィータをふつうの月のねだんで数えたもの、為替差損益は売ったときのねだんとの差。")
+	md.append("")
+	# 1つの店の1か月（4か月目から）：客の上限に当たっているか、客1人がいくらになるか
+	md.append("## 1つの店の1か月（4か月目から、お客が来た月の平均）")
+	md.append("")
+	md.append("| 遊び方 | 来たがった人 | 上限の人数 | 来た人 | 上限に当たった月 | ★ | ヴィータ | 落とし物 | 費用 | もうけ |")
+	md.append("|---|---|---|---|---|---|---|---|---|---|")
+	for s0 in STRATEGIES:
+		var rows: Array = []
+		for r in by.get(s0.id, []):
+			rows.append_array(r.get("rows", []).filter(func(x): return int(x.m) >= 4))
+		if rows.is_empty():
+			continue
+		var mean := func(k: String) -> String:
+			var t := 0.0
+			for x in rows:
+				t += float(x[k])
+			return "%.1f" % (t / rows.size())
+		md.append("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |" % [s0.id, mean.call("want"), mean.call("cap"), mean.call("vis"), pct(rows.filter(func(x): return x.vis >= x.cap * 0.97).size(), rows.size()), mean.call("rate"), mean.call("vita"), mean.call("drops"), mean.call("cost"), mean.call("profit")])
+	md.append("")
+	md.append("- 来たがった人：月のはじめの状態で計算した、上限をかける前の人数（月ごとの運はのぞく）。上限＝魔物の定員×2（小で64人）。")
 	md.append("")
 	# だれも来なかった店の理由
 	md.append("## だれも来なかった店の理由（店×月の数、全部の遊び方）")

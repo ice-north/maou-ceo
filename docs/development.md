@@ -47,6 +47,7 @@ CLAUDE.md と README.md から移した、開発する人（AI）向けの文書
 | `godot/tools/card_proto.gd`・`tools/card-proto.md`・`tools/card-proto.png` | 勘定科目の札の試作（ゲーム本体には入っていない）。札の置き場所くらべ。`godot --headless --path godot --script res://tools/card_proto.gd -- --out ../tools/card-proto.md --board /tmp/cards.json`、絵は `python3 godot/tools/card_proto_pic.py /tmp/cards.json tools/card-proto.png` |
 | `godot/tools/siting_report.gd`・`tools/siting-report.md` | 立地と客層の点検（同じ作りの店をいろいろな場所に建てて、客層・来る人・倒れた割合・売上・★・討伐隊をくらべる。ゲームの数字は変えない） |
 | `tools/autoplay-findings.md` | 自動プレイの結果を読んで分かったこと（気になる所・HTML 版とのくらべ） |
+| `tools/income-review-2026-12-23.md` | 収入の調整の前の数字（お客の上限・1店の1か月・遊び方ごとのもうけ・直し方の案） |
 | `tools/balance-review-2026-12-19.md` | 改善指示書のあとのバランス総点検（HTML 版・改善前・PR 21 後・いまの4つをくらべる） |
 | `tools/autoplay-report-html.md` | HTML 版のころの自動プレイの結果（くらべるために残してある） |
 
@@ -95,7 +96,7 @@ xvfb-run -a godot --path . --resolution 1280x720 --script res://tests/ui_shot.gd
 - 1ゲームの月ごとのようすを見るとき（`godot/` で）：`godot --headless --path . --script res://tools/autoplay.gd -- --seeds 1 --only バランス型 --trace --json /tmp/a.bin`
 - 遊び方（`autoplay.gd` の `STRATEGIES`）：バランス型・倒しまくる型・やさしい店型・宝重視型・魔物重視型・宣伝重視型・ヴィータを売る型・ヴィータを取り込む型・奥引き込み型（宝箱を奥だけにし、倒れる人が1割前後になるよう毎月 魔物の数を合わせる）・放置に近い型。数字は「どうふるまうか」だけで、ゲームの数字は変えない。
 - ゲームと同じスクリプト（`scripts/core/`・`dungeon_sim.gd`）を使い、乱数も種と月で決まるので、同じ版なら何度回しても同じ結果になる。
-- 報告：破産・詰み（3か月だれも来ない）の割合、24か月目の魔貨と純資産、店の数、赤字の月、倒す割合、店の評価★、称号とチャレンジの目標、魔王に届いた月、もうけの内訳（帳簿の勘定ごと）、だれも来なかった店の理由、「バランス型」の月ごとの平均。
+- 報告：破産・詰み（3か月だれも来ない）の割合、24か月目の魔貨と純資産、店の数、赤字の月、倒す割合、店の評価★、称号とチャレンジの目標、魔王に届いた月、もうけの内訳（帳簿の勘定ごと）、1つの店の1か月（客の上限に当たった割合）、だれも来なかった店の理由、「バランス型」の月ごとの平均。
 - 遊び方の動き（建てる場所・魔物の数・宝・ヴィータの売り方）を変えたら、それも報告の頭に書く。
 
 ## 次の作業候補と既知の制約
