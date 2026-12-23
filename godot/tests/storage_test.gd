@@ -226,6 +226,21 @@ func _init() -> void:
 	var moved43 = Storage.decode(var_to_bytes({"version": 42, "state": G.state}), G.validCompany)
 	check(moved43 != null and moved43.state.dungeons[0].rumors == {} and not d.has("rumors"), "version 42 のセーブは、うわさのない店として読める")
 	d.rumors = {}
+	# 版44：店ごとに、売店の店番（clerkId）と薬草のねだん（stallPrice）がふえる
+	check(d.clerkId == null and d.stallPrice == "normal" and G.validCompany(G.state), "新しい店は、店番がいない")
+	d.stallPrice = "free"
+	check(not G.validCompany(G.state), "知らない薬草のねだんはだめ")
+	d.erase("stallPrice")
+	d.erase("clerkId")
+	check(not G.validCompany(G.state), "売店の項目がない店は、今の形式ではだめ")
+	var moved44 = Storage.decode(var_to_bytes({"version": 43, "state": G.state}), G.validCompany)
+	check(moved44 != null and moved44.state.dungeons[0].clerkId == null and moved44.state.dungeons[0].stallPrice == "normal", "version 43 のセーブは、店番のいない店として読める")
+	d.clerkId = d.bossId
+	d.stallPrice = "rip"
+	check(d.bossId == null or not G.validCompany(G.state), "ボスと店番の掛け持ちはだめ")
+	d.clerkId = null
+	check(G.validCompany(G.state), "ボッタクリのねだんも正しい")
+	d.stallPrice = "normal"
 	Core.addReviews(d, [5.0, 4.2, 1.0])
 	check(G.validCompany(G.state) and d.rating == 3.4, "口コミの平均が評価（%s）" % d.rating)
 	d.rating = 4.0

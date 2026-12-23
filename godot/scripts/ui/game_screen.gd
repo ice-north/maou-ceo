@@ -1178,6 +1178,20 @@ func _detail_shop(box: VBoxContainer, d: Dictionary) -> void:
 	_btn(grow, "移転・拡張・解体", func(): open_view("admin", "facilities"), 240)
 	if G.deptOpen("craft"):
 		_btn(grow, "製作部で宝を作る", func(): open_view("workshop", d.id), 168)
+	if Core.hasStall(d):
+		var clerk = Core.person(G.state, d.clerkId)
+		var stall := Core.stallInput(G.state, d)
+		_text(box, "[color=#f3dca0][b]売店の薬草[/b][/color]　店番：%s" % (("%s（%s）" % [UI.esc(clerk.name), "けがでお休み" if stall.is_empty() else "月に%d個まで" % stall.stock]) if clerk != null else "[color=#ef7a6a]いない[/color]"), 15)
+		var hrow := _row(box)
+		for id in Core.STALL_PRICES:
+			var info: Dictionary = Core.STALL_PRICES[id]
+			var hb := _btn(hrow, "%s %s魔貨" % [info.name, Core.js_str(info.price)], func(): d.stallPrice = id; refresh(), 138)
+			hb.toggle_mode = true
+			hb.button_pressed = d.stallPrice == id
+			hb.tooltip_text = info.hint
+		if clerk == null:
+			_btn(hrow, "店番を選ぶ", func(): open_view("admin", "people"), 104)
+		_text(box, "[color=#b9aacd]%s[/color]" % Core.STALL_PRICES[d.stallPrice].hint, 13)
 	# 街の店（改善指示7）：ヴィータを売れるようになってから
 	if not G.marketReady():
 		return
@@ -1250,9 +1264,13 @@ func _why_go(d: Dictionary, c: Dictionary) -> void:
 		"pr": open_view("depts", "pr")
 		_: _set_detail_tab(c.go)
 
+# もうけの式に足す、売店の売上（売れた月だけ）
+func _stall_part(r: Dictionary) -> String:
+	return " ＋ 売店 %s" % Core.js_str(r.stallSales) if r.get("stallSales") else ""
+
 # くわしい数字：お金の計算と、先月のできごと
 func _last_detail(box: Control, last: Dictionary) -> void:
-	_text(box, "もうけ [b][color=%s]%s[/color][/b] ＝ ヴィータのねうち %s ＋ 落とし物 %s − 費用 %s\n[color=#b9aacd]費用：魔物 %s・宝 %s・維持費と給料 %s[/color]\n%sヴィータ：ダメージで %s ＋ 倒して %s　魔物の消費 %s匹" % ["#ef7a6a" if last.profit < 0 else "#7fd38a", _signed(last.profit), Core.js_str(last.get("revenue", 0)), Core.js_str(last.get("drops", 0)), Core.js_str(last.get("cost", 0)), Core.js_str(last.get("monsterCost", "―")), Core.js_str(last.get("treasureCost", "―")), Core.js_str(last.get("upkeep", 0)), UI.icon_bb(UI.ICON_VITA, 20), Core.js_str(last.get("vitaHurt", 0)), Core.js_str(last.get("vitaKill", 0)), Core.js_str(last.get("monsterLoss", 0))], 14)
+	_text(box, "もうけ [b][color=%s]%s[/color][/b] ＝ ヴィータのねうち %s ＋ 落とし物 %s%s − 費用 %s\n[color=#b9aacd]費用：魔物 %s・宝 %s・維持費と給料 %s[/color]\n%sヴィータ：ダメージで %s ＋ 倒して %s　魔物の消費 %s匹" % ["#ef7a6a" if last.profit < 0 else "#7fd38a", _signed(last.profit), Core.js_str(last.get("revenue", 0)), Core.js_str(last.get("drops", 0)), _stall_part(last), Core.js_str(last.get("cost", 0)), Core.js_str(last.get("monsterCost", "―")), Core.js_str(last.get("treasureCost", "―")), Core.js_str(last.get("upkeep", 0)), UI.icon_bb(UI.ICON_VITA, 20), Core.js_str(last.get("vitaHurt", 0)), Core.js_str(last.get("vitaKill", 0)), Core.js_str(last.get("monsterLoss", 0))], 14)
 	# 上の数字と同じことは省き、長いときは とちゅうまで（全部は ふきだしに）
 	var why := " / ".join(Array(String(last.reason).split(" / ")).filter(func(t): return not (t.begins_with("満足度") or t.begins_with("ヴィータ") or t.begins_with("評価"))))
 	_text(box, "[color=#b9aacd]%s[/color]" % UI.esc(why if why.length() <= REASON_SHOWN else why.left(REASON_SHOWN) + "…"), 13).tooltip_text = String(last.reason).replace(" / ", "\n")
@@ -1911,7 +1929,7 @@ func _report(box: VBoxContainer) -> void:
 		if advice != "":
 			_text(sec, "[color=#ffb08a]%s[/color]" % advice, 14)
 		_text(sec, UI.esc(r.reason), 14)
-		_text(sec, "[color=#b9aacd]くわしい数字：ヴィータのねうち %s ＋ 落とし物 %s − かかった費用 %s = もうけ %s（売上のうち、もうけの割合 %s%%）\n費用のうちわけ：魔物の買い直し %s ／ 持ち帰られた宝 %s ／ 維持費・給料 %s　冒険者の平均 Lv%s[/color]" % [Core.js_str(r.get("revenue", 0)), Core.js_str(r.get("drops", 0)), Core.js_str(r.get("cost", 0)), Core.js_str(r.profit), Core.js_str(r.get("margin", 0)), Core.js_str(r.get("monsterCost", "―")), Core.js_str(r.get("treasureCost", "―")), Core.js_str(r.get("upkeep", "―")), Core.js_str(r.get("avgLevel", "―"))], 14)
+		_text(sec, "[color=#b9aacd]くわしい数字：ヴィータのねうち %s ＋ 落とし物 %s%s − かかった費用 %s = もうけ %s（売上のうち、もうけの割合 %s%%）\n費用のうちわけ：魔物の買い直し %s ／ 持ち帰られた宝 %s ／ 維持費・給料 %s　冒険者の平均 Lv%s[/color]" % [Core.js_str(r.get("revenue", 0)), Core.js_str(r.get("drops", 0)), _stall_part(r), Core.js_str(r.get("cost", 0)), Core.js_str(r.profit), Core.js_str(r.get("margin", 0)), Core.js_str(r.get("monsterCost", "―")), Core.js_str(r.get("treasureCost", "―")), Core.js_str(r.get("upkeep", "―")), Core.js_str(r.get("avgLevel", "―"))], 14)
 
 # 店1つの けっか：来た人の数と、わけのカード（おもい順に n 枚。直しに行くのは月末を終えてから、店の「先月」で）
 func _report_shop(box: Control, r: Dictionary, d, n: int) -> void:

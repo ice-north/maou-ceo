@@ -150,7 +150,7 @@ const JOB_WEIGHTS := {
 
 const OUTCOMES := ["satisfied", "pinch", "stressed", "bored", "defeated"]
 const LABELS := {"satisfied": "満足して帰った", "pinch": "ピンチで逃げ帰った", "stressed": "ストレスで帰った", "bored": "ものたりなくて帰った", "defeated": "倒れた（魂になった）"}
-const NO_FIGHT := ["boss", "treasure", "trap", "pit", "key", "door", "bench", "decor", "sign", "stairs", "converter", "paidspring", "photo", "plaza", "stage", "mirage", "warp"]
+const NO_FIGHT := ["boss", "treasure", "trap", "pit", "key", "door", "bench", "decor", "sign", "stairs", "converter", "paidspring", "photo", "stall", "plaza", "stage", "mirage", "warp"]
 # 倒れた人の運搬（改善指示3）：倒れた冒険者は、魔物が担架でヴィータ変換器まで運ぶ（変換器がなければ入口から外へ）。
 #   CARRY_FREE 歩をこえた1歩ごとに、倒したぶんの上乗せが半分になる見こみ +CARRY_DECAY（上限 CARRY_DECAY_MAX）
 #   冒険者の歩く床を通る1歩ごとに、ほかの冒険者に見つかる見こみ +CARRY_SEEN（上限 CARRY_SEEN_MAX。魔物の抜け道は見つからない）
@@ -230,7 +230,7 @@ const WAY_LIKES := {"treasure": {"loot": 2.0, "fight": -0.6, "light": 0.8, "rest
 const WAY_TRAIT := {"coward": {"fight": -1.6, "light": 0.8, "rest": 0.4}, "greedy": {"loot": 1.2}, "brave": {"fight": 1.2, "light": -0.4}}
 const WAY_JOB := {"warrior": {"fight": 0.5}, "mage": {"light": -0.7}, "priest": {"light": 0.4, "rest": 0.5}, "thief": {"light": -0.7, "narrow": 0.8}}
 const WAY_HURT := {"fight": -2.0, "rest": 2.0}  # 弱っているとき
-const WAY_REST := ["spring", "paidspring", "bench", "decor", "plaza"]
+const WAY_REST := ["spring", "paidspring", "stall", "bench", "decor", "plaza"]
 
 # パーティ（改善指示4）：3人ずつの組のうち PARTY_RATE がパーティ。倒れた仲間を、生きている仲間が運び出そうとする。
 #   こちらの担架が遠いほど（運ぶ歩数1歩ごとに PARTY_RACE）、仲間が先に連れ帰る（上限 PARTY_SAVE_MAX）
@@ -267,6 +267,19 @@ const STUBBORN_HP := 0.15  # 欲張り・勇敢なリーダーは、仲間の体
 const PAID_SPRING_HP := 0.6
 const PAID_SPRING_FEE := 2.0
 const PAID_SPRING_HEAL := 0.6
+# 売店（ユーザー指示 2026-12-23「需要と供給なので、体力が減っていれば薬草などはボッタクリでも売れる」）
+#   input.stall：{price: 薬草1つのねだん, stock: 今月の仕入れの数, skill: 店番の売る力}。店番がいなければ空（だれも買えない）
+#   薬草に出してもよい額＝STALL_WILL×(減った体力の割合の STALL_CURVE 乗)×性格×職業×店番。ねだん以上なら買い、体力を STALL_HEAL もどす（1人1つ）。行きは売店のマスに来たとき、帰りはとなりを通ったとき
+#   近くに ただの回復の泉を見つけている人は、高い薬草を買わない（STALL_RIVAL）。巣や見張りのそば（PLAZA_QUIET 歩いない）では、こわくて買い物ができない
+const STALL_WILL := 22.0
+const STALL_CURVE := 1.7
+const STALL_HEAL := 0.4
+const STALL_RIVAL := 0.6
+const STALL_EXIT := 8  # 帰り道で、出口までこの歩数より近ければ、もう高い薬草はいらない（ねうちが、のこりの歩数の割合にへる）
+const STALL_TRAIT := {"coward": 1.3, "greedy": 0.75}
+const STALL_PRIEST := 0.6  # 僧侶は自分でなおせる
+const STALL_GOUGE := 5.0  # このねだん以上は「足もとを見られた」と口コミが下がる
+const STALL_KIND := 1.0  # このねだん以下は「親切な店」と口コミが上がる
 
 # JS の Math.round と同じ丸め（0.5 は上へ）
 static func js_round(x: float) -> float:
@@ -458,7 +471,7 @@ class Grid:
 				"stage": stages[i] = dist_to(i)
 				"mirage": mirages.append(i)
 				"warp": pads.append(i)
-				"plaza":
+				"plaza", "stall":
 					var near := {i: 0}
 					var pq: Array = [i]
 					var pk := 0
@@ -672,7 +685,7 @@ class Grid:
 		return [from] + p if p != null else []
 
 # ===== 1人の冒険者（JS の walkOne）。JS のクロージャの変数はメンバーにする =====
-const REST_PARTS := ["spring", "bench", "paidspring"]
+const REST_PARTS := ["spring", "bench", "paidspring", "stall"]
 
 class Walker:
 	var map: Grid
@@ -707,6 +720,7 @@ class Walker:
 	var card_zones := {}  # 札の種類 → {マス: true}（試作。ふだんは空）
 	var card_seen := {}
 	var paid_spring := false  # いまの戦いで入口から逃げ出した（勝ったことにしない）
+	var shopped := ""  # 売店：kind・buy・gouged（買った）／no（買えなかった）
 	var found := {}
 	var has_key := false
 	var brave := false
@@ -801,7 +815,7 @@ class Walker:
 		var s := {"cell": cell, "event": event, "hp": hp, "stress": stress, "joy": joy}
 		s.merge(extra)
 		steps.append(s)
-		if way_hope != "" and ((way_hope == "loot" and event == "loot") or (way_hope == "fight" and event == "win") or (way_hope == "rest" and event in ["heal", "rest", "decor", "plaza"])):
+		if way_hope != "" and ((way_hope == "loot" and event == "loot") or (way_hope == "fight" and event == "win") or (way_hope == "rest" and event in ["heal", "rest", "decor", "plaza", "buy", "gouged"])):
 			way_hope = ""
 			joy += WAY_JOY
 			step("waygood")
@@ -950,8 +964,42 @@ class Walker:
 	func rest_way() -> Variant:
 		if known_rests.is_empty():
 			return null
-		var p: Variant = map.path_to(cell, func(c): return known_rests.has(c) and not visited.has(c) and (map.g[c] != "paidspring" or hp < hp_max * PAID_SPRING_HP), -1, barred)
+		var p: Variant = map.path_to(cell, func(c): return known_rests.has(c) and not visited.has(c) and (map.g[c] != "paidspring" or hp < hp_max * PAID_SPRING_HP) and (map.g[c] != "stall" or can_buy(c)), -1, barred)
 		return p if p != null and p.size() and p.size() <= RISK_REST else null
+
+	# 薬草1つに出してもよい額（魔貨）。体力が減っているほど、高くても ほしい
+	func herb_worth() -> float:
+		var v := STALL_WILL * pow(maxf(0.0, 1.0 - hp / hp_max), STALL_CURVE) * float(STALL_TRAIT.get(trait_id, 1.0)) * float(input.stall.get("skill", 1.0))
+		if job_key == "priest":
+			v *= STALL_PRIEST
+		if known_rests.keys().any(func(c): return map.g[c] == "spring"):
+			v *= STALL_RIVAL
+		return v
+
+	func can_buy(c: int, home := STALL_EXIT) -> bool:
+		return not input.get("stall", {}).is_empty() and shopped in ["", "no"] and map.quiet.get(c, false) and shared.stall.sold < int(input.stall.stock) and herb_worth() * minf(1.0, float(home) / STALL_EXIT) >= float(input.stall.price)
+
+	# 売店 c に来た：買うか、あきらめるか（home＝出口までの歩数。行きは気にしない）
+	func visit_stall(c: int, home := STALL_EXIT) -> void:
+		if input.get("stall", {}).is_empty() or not (shopped in ["", "no"]) or hp >= hp_max:
+			return
+		if can_buy(c, home):
+			var price := float(input.stall.price)
+			relief()
+			shared.stall.sold += 1
+			hp = js_round(minf(hp_max, hp + hp_max * STALL_HEAL) * 10) / 10
+			dull = 0
+			shopped = "gouged" if price >= STALL_GOUGE else "kind" if price <= STALL_KIND else "buy"
+			step("gouged" if shopped == "gouged" else "buy")
+		elif shopped == "":
+			shopped = "no"
+			if not map.quiet.get(c, false):
+				shared.stall.scared += 1
+			elif shared.stall.sold >= int(input.stall.stock):
+				shared.stall.soldOut += 1
+			else:
+				shared.stall.refused += 1
+				step("pricey")
 
 	# 札（試作）：従業員・消耗品の近くの魔物は強い
 	func card_power(c: int) -> float:
@@ -1191,7 +1239,7 @@ class Walker:
 				out.loot = 1.0
 			elif (part == "lair" or part == "guard") and not met_posts.has(c):
 				out.fight = 1.0
-			elif part in WAY_REST:
+			elif part in WAY_REST and (part != "stall" or can_buy(c)):
 				out.rest = 1.0
 			if RUMOR_BAD.has(part) and knows(c):
 				out.rumor = 1.0
@@ -1615,6 +1663,8 @@ class Walker:
 			if p != null:
 				known_chests[p[p.size() - 1]] = true
 			step("sign")
+		elif part == "stall":
+			visit_stall(cell)
 		elif part == "paidspring" and not paid_spring and hp < hp_max * PAID_SPRING_HP:
 			paid_spring = true
 			relief()
@@ -1962,11 +2012,12 @@ class Walker:
 				low = float(st.hp)
 				low_at = walked.size()
 		return {"id": "a%d" % id, "type": type, "job": job_id, "level": level, "hpMax": hp_max, "cells": visited.size(), "stepCount": steps.size(), "moods": moods, "low": low, "lowAt": low_at, "stressLimit": stress_limit, "goal": goal, "steps": steps, "outcome": outcome, "chains": chained.keys(), "againstWind": against_wind, "loot": carried, "back": back, "turn": turn, "earlyFled": early_fled, "at": cell, "trait": trait_id, "wary": wary, "tempted": tempted, "wish": wish_done(), "party": party, "parted": was_parted, "regular": regular, "told": told.keys(),
-			"calm": wary and outcome == "pinch" and hp >= hp_max * pinch_line, "sour": wary and outcome == "pinch" and (low >= hp_max or joy < goal * RISK_SOUR)}
+			"shopped": shopped, "calm": wary and outcome == "pinch" and hp >= hp_max * pinch_line, "sour": wary and outcome == "pinch" and (low >= hp_max or joy < goal * RISK_SOUR)}
 
 	# 帰り道：宝を持つ人は見張りに追われ、だれもが 帰りのワナ・伏兵の巣にあう（1か所につき1人1回）。のこりの道を返す（倒れたら空）
 	func _way_home(back: Array, carried: String) -> Array:
-		if not (map.guards.size() and carried != "") and not map.lurks.size() and not map.g.has("backtrap"):
+		var shop: int = map.g.find("stall") if not input.get("stall", {}).is_empty() else -1
+		if not (map.guards.size() and carried != "") and not map.lurks.size() and not map.g.has("backtrap") and shop < 0:
 			return back
 		var done := {}
 		var bitten := 0
@@ -1988,6 +2039,10 @@ class Walker:
 				hits.append(["knew:hometrap", c])
 			elif map.g[c] == "backtrap" and r() >= (like.spotTrap + float(job.spot)) * float(job.trapMul) * (1 - 0.3 * forge.trap) * off_guard() and (trap_rate.trap >= 1 or r() < trap_rate.trap):
 				hits.append(["hometrap", c])
+			if shop >= 0 and not done.has("shop") and (c == shop or map.nb[c].has(shop)):
+				done["shop"] = true
+				if hp < hp_max and shopped in ["", "no"]:
+					hits.append(["shop", shop])
 			if hits.is_empty():
 				k += 1
 				continue
@@ -1995,7 +2050,9 @@ class Walker:
 				cell = w
 				step("walk")
 			for h in hits:
-				if str(h[0]).begins_with("knew:"):
+				if h[0] == "shop":
+					visit_stall(h[1], back.size() - 1 - k)
+				elif str(h[0]).begins_with("knew:"):
 					step(h[0], {"post": h[1]})
 				elif h[0] == "hometrap":
 					shared.homeTraps += 1
@@ -2057,7 +2114,7 @@ static func run(input: Dictionary) -> Dictionary:
 		for k in c_in:
 			chest[k] = int(c_in[k])
 			chest_left += int(c_in[k])
-	var shared := {"chest": chest, "chestLeft": chest_left, "wins": 0, "mimicsBeaten": 0, "bossReached": 0, "bossDown": false, "left": {}, "emptied": 0, "homeTraps": 0, "homeFights": 0, "homeFalls": 0, "earlyFled": 0, "springFees": 0.0, "photos": 0, "knew": 0, "duped": 0, "covers": 0, "healed": 0, "parted": 0, "forks": {}, "wayWhy": {}}
+	var shared := {"chest": chest, "chestLeft": chest_left, "wins": 0, "mimicsBeaten": 0, "bossReached": 0, "bossDown": false, "left": {}, "emptied": 0, "homeTraps": 0, "homeFights": 0, "homeFalls": 0, "earlyFled": 0, "springFees": 0.0, "stall": {"sold": 0, "refused": 0, "scared": 0, "soldOut": 0}, "photos": 0, "knew": 0, "duped": 0, "covers": 0, "healed": 0, "parted": 0, "forks": {}, "wayWhy": {}}
 	var adventurers: Array = []
 	# 勘定科目の札（試作）：札から CARD_RADIUS 歩までのマス
 	var zones := {}
@@ -2206,7 +2263,10 @@ static func run(input: Dictionary) -> Dictionary:
 		if a.outcome != "defeated":
 			for c in a.told:
 				told[c] = told.get(c, 0) + 1
-	return {"forks": shared.forks, "wayWhy": shared.wayWhy, "told": told, "knew": shared.knew, "duped": shared.duped, "regulars": adventurers.filter(func(a): return a.regular).size(), "parties": parties, "covers": shared.covers, "healed": shared.healed, "parted": shared.parted, "wishes": wishes, "wary": mind.wary, "calm": mind.calm, "sour": mind.sour, "tempted": mind.tempted, "adventurers": adventurers, "chains": chains, "tools": tools, "againstWind": against, "counts": counts, "byType": by_type, "byJob": by_job, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "earlyFled": shared.earlyFled, "carry": carry, "springFees": shared.springFees, "photos": shared.photos, "emptied": shared.emptied, "homeTraps": shared.homeTraps, "homeFights": shared.homeFights, "homeFalls": shared.homeFalls, "links": map.links, "lairs": map.lairs, "guards": map.guards, "lurks": map.lurks}
+	# 売店：生きて帰った人のうち、足もとを見られたと思う人・親切だと思う人（口コミが動く）
+	for k in ["gouged", "kind"]:
+		shared.stall[k] = adventurers.filter(func(a): return a.shopped == k and a.outcome != "defeated").size()
+	return {"stall": shared.stall, "forks": shared.forks, "wayWhy": shared.wayWhy, "told": told, "knew": shared.knew, "duped": shared.duped, "regulars": adventurers.filter(func(a): return a.regular).size(), "parties": parties, "covers": shared.covers, "healed": shared.healed, "parted": shared.parted, "wishes": wishes, "wary": mind.wary, "calm": mind.calm, "sour": mind.sour, "tempted": mind.tempted, "adventurers": adventurers, "chains": chains, "tools": tools, "againstWind": against, "counts": counts, "byType": by_type, "byJob": by_job, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "earlyFled": shared.earlyFled, "carry": carry, "springFees": shared.springFees, "photos": shared.photos, "emptied": shared.emptied, "homeTraps": shared.homeTraps, "homeFights": shared.homeFights, "homeFalls": shared.homeFalls, "links": map.links, "lairs": map.lairs, "guards": map.guards, "lurks": map.lurks}
 
 # ひと月ぶん うわさを進める。rumors＝{"マス": [パーツ, 広まり1〜100]}、told＝run の結果。新しい記録を返す
 static func spreadRumor(rumors: Dictionary, rooms: Array, told: Dictionary) -> Dictionary:
@@ -2302,7 +2362,7 @@ static func hpCurve(result: Dictionary) -> Dictionary:
 		out.hi.append(v[mini(v.size() - 1, int(v.size() * 0.8))] if v.size() else 0.0)
 	return out
 
-const EVENTS := ["wayloot", "wayfight", "waysafe", "waylight", "waydim", "wayrest", "waynarrow", "wayrumor", "waygood", "duped", "knew:trap", "knew:pit", "knew:hometrap", "knew:lurk", "knew:warp", "knew:mirage", "cover", "healed", "alone", "rejoin", "mourn", "leadhome", "wary", "tempt", "seekrest", "enter", "walk", "sticky", "plaza", "scared", "song", "mirage", "spot:mirage", "warp", "chain:stagger", "chain:relax", "chain:spoils", "chain:relief", "mood:room", "mood:dark", "mood:long", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot:pit", "spot:trap", "spot:mimic", "win:guard", "fall:guard", "win:surprise", "fall:surprise", "call", "hunt", "hide", "chase", "fall:pit", "win:lair", "win:boss", "win:ambush", "win:mimic", "fall:lair", "fall:boss", "fall:ambush", "fall:mimic", "fall:trap", "trap", "lurk", "win:lurk", "fall:lurk", "hometrap", "empty", "deadEnd", "dark", "pray", "pick"]
+const EVENTS := ["wayloot", "wayfight", "waysafe", "waylight", "waydim", "wayrest", "waynarrow", "wayrumor", "waygood", "duped", "knew:trap", "knew:pit", "knew:hometrap", "knew:lurk", "knew:warp", "knew:mirage", "cover", "healed", "alone", "rejoin", "mourn", "leadhome", "wary", "tempt", "seekrest", "enter", "walk", "sticky", "plaza", "buy", "gouged", "pricey", "scared", "song", "mirage", "spot:mirage", "warp", "chain:stagger", "chain:relax", "chain:spoils", "chain:relief", "mood:room", "mood:dark", "mood:long", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot:pit", "spot:trap", "spot:mimic", "win:guard", "fall:guard", "win:surprise", "fall:surprise", "call", "hunt", "hide", "chase", "fall:pit", "win:lair", "win:boss", "win:ambush", "win:mimic", "fall:lair", "fall:boss", "fall:ambush", "fall:mimic", "fall:trap", "trap", "lurk", "win:lurk", "fall:lurk", "hometrap", "empty", "deadEnd", "dark", "pray", "pick"]
 static var _loot_re: RegEx
 static func valid_event(e) -> bool:
 	if not (e is String):

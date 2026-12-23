@@ -459,10 +459,10 @@ func _draw_overlays() -> void:
 	elif pads.size() == 1:
 		_unit_tag(center(pads[0]).x, center(pads[0]).y - z * 0.6, "あと1つ", Color("#d0a0ff"))
 	# えらんでいるパーツの届く所：からくり舞台は聞こえる所、ふれあい広場は魔物がいてほしくない所
-	if hover >= 0 and _inside(hover) and rooms[hover] != "" and tool in ["stage", "plaza"]:
-		var far := 4 if tool == "plaza" else Sim.STAGE_RANGE + int(tool_lv / 2)
+	if hover >= 0 and _inside(hover) and rooms[hover] != "" and tool in ["stage", "plaza", "stall"]:
+		var far := 4 if tool != "stage" else Sim.STAGE_RANGE + int(tool_lv / 2)
 		var near := _zone([hover], far, func(n: int) -> bool: return rooms[n] != "" and rooms[n] != "tunnel")
-		var bad: bool = tool == "plaza" and (lairs + guards + lurks).any(func(p): return near[p] >= 0)
+		var bad: bool = tool != "stage" and (lairs + guards + lurks).any(func(p): return near[p] >= 0)
 		for i in rooms.size():
 			if near[i] >= 0:
 				draw_rect(_cell_rect(i), Color(1, 0.35, 0.3, 0.28) if bad else Color(0.5, 0.95, 0.75, 0.24))

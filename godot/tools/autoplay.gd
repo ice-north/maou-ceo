@@ -31,7 +31,7 @@ const Sim = preload("res://scripts/dungeon_sim.gd")
 #   deep      … おてほんの入口近くの宝箱をなくし、宝は奥の箱だけにする（奥へ引き込む）
 # ---------------------------------------------------------------------------
 const BASE := {"fill": 0.5, "fixed": 0, "strong": false, "treasure": ["coins", 3], "absorb": 0.6, "stores": 4, "kinds": ["cave"], "mines": 1,
-	"reserve": 25, "rumor": false, "trap": 1, "keeper": false, "copy": false, "idle": false, "prHire": false, "aim": null, "deep": false, "grow": false}
+	"reserve": 25, "rumor": false, "trap": 1, "keeper": false, "copy": false, "idle": false, "prHire": false, "aim": null, "deep": false, "grow": false, "stall": ""}
 const STRATEGIES := [
 	{"id": "バランス型", "note": "ほどほどに魔物と宝を置き、ヴィータは売って少し取り込む。ふえたら2つ目・3つ目を建てる。噂も流す", "rumor": true, "copy": true},
 	{"id": "倒しまくる型", "note": "定員いっぱいまで いちばん強い魔物を置き、ワナは毎回うごく", "fill": 1.0, "strong": true, "reserve": 10, "rumor": true},
@@ -43,6 +43,8 @@ const STRATEGIES := [
 	{"id": "ヴィータを取り込む型", "note": "ヴィータはほとんど売らず、取り込んで魔力（称号）を上げる", "absorb": 0.9, "rumor": true},
 	{"id": "奥引き込み型", "note": "宝箱は奥だけにして奥へ引き込み、倒れる人が1割前後（予想6〜16%）になるよう毎月 魔物の数を合わせる", "aim": [0.06, 0.16], "deep": true, "rumor": true, "copy": true},
 	{"id": "広げる型", "note": "奥引き込み型と同じ作りで、2つ目の店より先に、最初の店を中・大へ広げる", "aim": [0.06, 0.16], "deep": true, "rumor": true, "grow": true},
+	{"id": "売店型", "note": "奥引き込み型と同じ作りで、売店を置いて店番をつける（薬草はふつうのねだん）", "aim": [0.06, 0.16], "deep": true, "rumor": true, "stall": "normal"},
+	{"id": "ボッタクリ売店型", "note": "売店型の、薬草がボッタクリのねだん", "aim": [0.06, 0.16], "deep": true, "rumor": true, "stall": "rip"},
 	{"id": "放置に近い型", "note": "最初のダンジョンを開けたら、あとは月を進めて精算するだけ", "idle": true},
 ]
 const RANK_NAMES := ["はぐれ魔族", "ダンジョンの主", "魔物の親分", "魔将", "魔王候補", "魔王"]
@@ -457,6 +459,36 @@ func place_converter(d: Dictionary) -> void:
 		if before.ok and not Core.roomStats(d).ok:
 			G.coreOp("placeRoom", [d.id, best, old])
 
+# 売店型：店番を任命し、よく売れそうな床に売店を置く（候補12か所を歩かせてくらべる）
+func place_stall(d: Dictionary) -> void:
+	var s := S()
+	if st.stall == "" or not d.opened or not Core.partUnlocked(s, "stall"):
+		return
+	d.stallPrice = st.stall
+	if d.clerkId == null:
+		var p = idle_person()
+		if p == null and s.maka > 60 + st.reserve:
+			p = hire_one(s.maka - st.reserve - 30)
+		if p == null:
+			return
+		Core.assign(s, p.id, d.id, "clerk")
+	if Core.hasStall(d) or s.material < 16:
+		return
+	var floors: Array = range(d.rooms.size()).filter(func(i): return d.rooms[i] == "path")
+	var best := -1
+	var top := 0
+	for k in 12:
+		var trial: Dictionary = d.duplicate()
+		trial.rooms = d.rooms.duplicate()
+		var i: int = floors[int(floors.size() * (k + 0.5) / 12)]
+		trial.rooms[i] = "stall"
+		var sold := int(Sim.run(G.simInput(trial, 40, G.adventurerLevel(d), "stall")).stall.sold)
+		if sold > top:
+			top = sold
+			best = i
+	if best >= 0:
+		G.coreOp("placeRoom", [d.id, best, "stall"])
+
 # 奥引き込み型：入口近くの宝箱（おてほんの左の部屋）を、かざり（なければ床）にかえる
 func deepen(d: Dictionary) -> void:
 	if not st.deep:
@@ -547,6 +579,7 @@ func month_start(m: int) -> void:
 	for d in s.dungeons:
 		relayout(d)
 		place_converter(d)
+		place_stall(d)
 		if drop_policy != "" and Core.DROP_POLICIES.has(drop_policy) and (drop_policy != "shop" or s.townShop.built):
 			d.dropPolicy = drop_policy
 		if not d.opened:

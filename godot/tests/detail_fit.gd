@@ -79,6 +79,8 @@ func _go() -> void:
 	s.copycats = []
 	d.threat = 95.0
 	d.integrity = 1
+	d.rooms[d.rooms.find("path")] = "stall"
+	d.stallPrice = "rip"
 	d.reviews = []
 	for k in 8:
 		d.reviews.append({"month": 12, "level": 8, "stars": 1 + k % 5, "text": "宝箱の中身がよくて、魔物との戦いもどきどきした。帰り道が少し長くてつかれたけれど、また来たい。"})

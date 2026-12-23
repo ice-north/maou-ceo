@@ -29,18 +29,18 @@ const EXTRA := {
 	"魔法陣で 入口からすぐ奥へ": [[4, 9, "warp"], [9, 16, "warp"]],
 }
 
-func at(x: int, y: int) -> int:
+static func at(x: int, y: int) -> int:
 	return y * W + x
 
 # おてほん回り道から、宝箱と魔物の巣だけを置き直す
-func base() -> Array:
+static func base() -> Array:
 	var g: Array = Core.defaultRooms()
 	for i in g.size():
 		if g[i] == "treasure" or g[i] == "lair":
 			g[i] = "path"
 	return g
 
-func layouts(seed: int) -> Dictionary:
+static func layouts(seed: int) -> Dictionary:
 	var out := {}
 	# 入口固め：入口すぐの部屋に魔物の巣を2つ、宝箱も入口の近くに2つ
 	var front := base()

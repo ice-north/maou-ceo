@@ -251,7 +251,7 @@ static func esc(s) -> String:
 
 # 社員の今の仕事
 func job_text(p: Dictionary) -> String:
-	var roles := {"boss": "ボス", "subBoss": "サブボス", "manager": "管理官", "keeper": "宝箱補充係"}
+	var roles := Core.ROLE_NAMES
 	var job = Core.assignment(G.state, p.id)
 	if job == null:
 		return "待機中"

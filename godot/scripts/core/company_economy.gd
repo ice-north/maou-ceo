@@ -854,6 +854,28 @@ static func reviewPreview(d: Dictionary, list: Array) -> float:
 
 
 
+# 売店（ユーザー指示 2026-12-23）：店番（clerkId）が、ダンジョンの中で薬草を売る。ねだんは店ごとに d.stallPrice。
+#   だれがいくらで買うかは DungeonSim（体力が減った人ほど高くても買う）。仕入れの数は店番のすばやさ、売る力はかわいさ（cha）とLv
+const STALL_PRICES := {"fair": {"name": "良心的", "price": 1.0, "hint": "少しのけがでも買う。口コミが上がるが、もうけは少なく、売り切れやすい"},
+	"normal": {"name": "ふつう", "price": 3.0, "hint": "体力が7割くらいまでへった人が買う"},
+	"rip": {"name": "ボッタクリ", "price": 6.0, "hint": "体力が半分くらいまでへった人が、しぶしぶ買う。口コミが下がる"}}
+const HERB_COST := 0.5
+const STALL_TALK := 2  # 親切な店のうわさ：良心的なねだんで買った人1人につき、この人数の口コミが上がる
+static func hasStall(d: Dictionary) -> bool:
+	return roomsOf(d).has("stall")
+
+static func stallInput(s: Dictionary, d: Dictionary) -> Dictionary:
+	var p = person(s, d.get("clerkId"))
+	if p == null or truthy(p.get("injury")) or not hasStall(d):
+		return {}
+	return {"price": STALL_PRICES[d.get("stallPrice", "normal")].price, "stock": int(8 + 2 * statOf(p, "agi") + 2 * p.level),
+		"skill": js_round((1.0 + 0.06 * (statOf(p, "cha") - 5) + 0.03 * (p.level - 1)) * 100) / 100.0}
+
+# 1か月の売上と仕入れ（魔貨、整数）
+static func stallMonth(d: Dictionary, sim: Dictionary) -> Dictionary:
+	var n := int(sim.get("stall", {}).get("sold", 0))
+	return {"sales": js_round(n * STALL_PRICES[d.get("stallPrice", "normal")].price), "cost": ceilf(n * HERB_COST)}
+
 # 宝箱補充係（店の役職。プレイヤーが任命する）：月の営業のあと、持ち帰られた宝を素材でつめなおす。
 # rate＝つめなおす割合（すばやさ・Lv）、rare＝冒険者の落とした掘り出し物（魔剣か秘宝）を見つける見こみ（きようさ・Lv）
 const KEEPER_RATE_MIN := 0.3

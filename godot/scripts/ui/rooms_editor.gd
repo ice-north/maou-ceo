@@ -17,7 +17,7 @@ const PatrolView = preload("res://scripts/ui/patrol_view.gd")
 const TRIAL_WALKERS := 10
 const TRIAL_NAME := "シミュレーション（%d人）" % TRIAL_WALKERS
 const TOOL_GROUPS := [["掘る", ["path", "entrance", ""]], ["置く", ["treasure", "boss", "torch", "stairs"]], ["魔物", ["lair", "guard", "ambush", "tunnel", "converter"]],
-	["いごこち", ["spring", "bench", "decor", "sign", "paidspring", "photo"]], ["しかけ", ["trap", "backtrap", "pit", "secret", "key", "door"]],
+	["いごこち", ["spring", "bench", "decor", "sign", "paidspring", "photo", "stall"]], ["しかけ", ["trap", "backtrap", "pit", "secret", "key", "door"]],
 	["社員の技", ["sticky", "plaza", "wind_r", "stage", "mirage", "warp"]]]
 const GRID_BOX := Vector2(632, 632)
 
@@ -305,6 +305,7 @@ const CARD_SHORT := {"path": "ドラッグで掘れる。1マス幅は細い道�
 	"pit": "ふむと落ちて、入口まで もどされる。ストレスがたまる", "key": "鍵の扉をあける鍵。扉より入口側に置こう", "door": "鍵を持つ人だけ通れる。冒険者は鍵をさがして歩く",
 	"bench": "ひと休みしてストレスがへる。長い道のとちゅうに", "decor": "見るとわくわくし、まわり2マスは落ちつく", "sign": "宝箱の場所が分かり、行き止まりでも おこりにくい",
 	"tunnel": "魔物だけの道。巣や見張りとボスの部屋をつなごう", "paidspring": "弱った人が2魔貨はらって、大きく回復する泉", "photo": "帰る人が記念写真をとる。入口の近くに置こう",
+	"stall": "店番が薬草を売る。弱った人ほど高くても買う。巣から4歩はなそう",
 	"converter": "倒れた人からヴィータを取り出す。倒れやすい所の近くに", "stairs": "下の階への階段。いまはまだ床と同じ",
 	"sticky": "足がくっつき、近くの魔物とかならず戦う。巣の手前に", "plaza": "楽しくてほっとする広場（2つまで）。巣から4歩はなそう",
 	"stage": "音楽がきこえた人が集まってくる。見せたい所に置こう", "mirage": "にせの宝箱。追いかけた人が、がっかりする", "warp": "2つ置くと、片方からもう片方へとばされる"}
@@ -545,7 +546,7 @@ func _refresh() -> void:
 	var vis: int = maxi(1, int(f.sim.visitors))
 	var kill_pct := int(Sim.js_round(float(f.sim.counts.defeated) * 100.0 / vis))
 	var guard_pr: float = Core.deptEffect(G.state, "pr").guard
-	var m_rev := Core.monthReviews(f.sim.counts, int(f.sim.treasureTaken), guard_pr, str(dn.id), int(G.state.turn), int(f.sim.get("earlyFled", 0)) + int(f.sim.get("sour", 0)))
+	var m_rev := Core.monthReviews(f.sim.counts, int(f.sim.treasureTaken), guard_pr, str(dn.id), int(G.state.turn), int(f.sim.get("earlyFled", 0)) + int(f.sim.get("sour", 0)), int(f.sim.stall.gouged), int(f.sim.stall.kind) * Core.STALL_TALK)
 	var after_star := Core.reviewPreview(dn, m_rev)
 	var est_vis := mini(Core.visitorCap(dn), int(Sim.js_round(G.dungeonDemand(dn.x, dn.y, dn.terrain, Core.chestLure(dn), float(dn.rating), G.cityAccess(dn.x, dn.y)) * float(rating.visitorFactor) * float(danger.visitorFactor) * Core.sizePull(dn) * Core.awarenessFactor(dn))))
 	forecast.summary = {"score": m.score, "stars": rating.score, "defeated": f.sim.counts.defeated, "stressed": f.sim.counts.stressed, "star": after_star, "kill_pct": kill_pct, "curve": Sim.hpCurve(f.sim)}

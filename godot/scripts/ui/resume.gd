@@ -351,7 +351,7 @@ static func build(parent: Control, p: Dictionary, candidate: bool, width := 620.
 	return paper
 
 static func _job_text(s: Dictionary, p: Dictionary) -> String:
-	var roles := {"boss": "ボス", "subBoss": "サブボス", "manager": "管理官", "keeper": "宝箱補充係"}
+	var roles := Core.ROLE_NAMES
 	var job = Core.assignment(s, p.id)
 	if job == null:
 		return "待機中"

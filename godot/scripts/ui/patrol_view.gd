@@ -49,7 +49,7 @@ const ISO_MIN_TILE := 54.0
 const ISO_NEAR_TILE := 84.0
 # 床に立てる置き物：絵・奥へのずらし（マス。人物が手前を通れるように）・描く順のずれ。絵は tools/iso_art.py が作る
 const Ground = preload("res://scripts/ui/iso_ground.gd")
-const PROPS := {"torch": ["iso_torch", 0.3, -0.35], "spring": ["iso_spring", 0.12, -0.4], "paidspring": ["iso_paidspring", 0.12, -0.4], "bench": ["iso_bench", 0.24, -0.4], "decor": ["iso_decor", 0.24, -0.35],
+const PROPS := {"torch": ["iso_torch", 0.3, -0.35], "spring": ["iso_spring", 0.12, -0.4], "paidspring": ["iso_paidspring", 0.12, -0.4], "stall": ["iso_stall", 0.2, -0.4], "bench": ["iso_bench", 0.24, -0.4], "decor": ["iso_decor", 0.24, -0.35],
 	"sign": ["iso_sign", 0.28, -0.4], "lair": ["iso_lair", 0.0, -0.8], "guard": ["iso_guard", 0.0, -0.8], "ambush": ["iso_ambush", 0.2, -0.6], "trap": ["iso_trap", 0.0, -0.8], "backtrap": ["iso_backtrap", 0.0, -0.8],
 	"key": ["iso_key", 0.2, -0.4], "door": ["iso_door_x", 0.0, 0.0], "boss": ["iso_throne", 0.34, -0.7]}
 # まっすぐ前から見た絵のまま立てる物
@@ -359,6 +359,9 @@ static func patrol_events(p: Dictionary) -> Array:
 				"knew": events.append({"t": v.leave, "text": "%sは うわさで知っていて、%sをよけた" % [label, {"trap": "ワナ", "pit": "落とし穴", "hometrap": "帰りのワナ", "lurk": "伏兵", "warp": "魔法陣", "mirage": "まぼろし"}.get(opp, "しかけ")]})
 				"sticky": events.append({"t": v.leave, "text": "%sの足が、ねばねば床にくっついた！" % label})
 				"plaza": events.append({"t": v.leave, "text": "%sが、ふれあい広場で笑っている" % label})
+				"buy": events.append({"t": v.leave, "text": "%sが売店で薬草を買って、元気になった" % label})
+				"gouged": events.append({"t": v.leave, "text": "%s「高い！ でも、背に腹はかえられない…」売店の薬草を買った" % label})
+				"pricey": events.append({"t": v.leave, "text": "%sは薬草のねだんを見て、あきらめた" % label})
 				"scared": events.append({"t": v.leave, "text": "%sは魔物の気配がこわくて、広場で楽しめなかった" % label})
 				"song": events.append({"t": v.leave, "text": "%sが、からくり舞台で足を止めた" % label})
 				"mirage": events.append({"t": v.leave, "text": "宝箱が、けむりになって消えた！ %sがぽかんとしている" % label})
@@ -628,7 +631,11 @@ func _hp(pos: Vector2, rate: float, s: float) -> void:
 	board.draw_rect(Rect2(top, Vector2(w * clampf(rate, 0, 1), 4)), Color("#5fd16b") if rate > 0.3 else Color("#e0a040"))
 
 func _boss_art() -> String:
-	var race := str(input.get("bossRace", ""))
+	return _staff_art("bossRace")
+
+# 社員の絵（bossRace＝ボス、clerkRace＝売店の店番）
+func _staff_art(key: String) -> String:
+	var race := str(input.get(key, ""))
 	return BOSS_ART.get(RACE_KEYS.get(race, race), "unit_boss_slime")
 
 func _monster_art(key) -> String:
@@ -986,7 +993,10 @@ func _draw_iso() -> void:
 			if r.kind == "door" and ground.floors.has(Vector2i(r.x, r.y - 1)) and ground.floors.has(Vector2i(r.x, r.y + 1)):
 				pic = "iso_door_y"
 			var room: Dictionary = r
-			items.append([r.x + r.y + 1 + pr[2], false, func(): _prop(room, pic, float(pr[1]), unit)])
+			items.append([r.x + r.y + 1 + pr[2], false, func():
+				_prop(room, pic, float(pr[1]), unit)
+				if room.kind == "stall" and str(input.get("clerkRace", "")) != "":  # 店番は、売店の右の手前に立つ（うしろだと屋根でかくれる）
+					_sprite(_staff_art("clerkRace"), iso_point(room.x + 0.95, room.y + 0.35) + Vector2(0, sin(time * 2 + 1) * 1.5), size * 3.0, false, 1.0)])
 		elif STANDS.has(r.kind):
 			var pic: String = STANDS[r.kind]
 			var room: Dictionary = r

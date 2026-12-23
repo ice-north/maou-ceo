@@ -896,7 +896,7 @@ static func initialState(seed: int) -> Dictionary:
 # ダンジョンの全項目（保存される正本）
 static func newDungeon(fields: Dictionary) -> Dictionary:
 	var d := {
-		"garrison": {}, "bossId": null, "subBossId": null, "managerId": null, "keeperId": null,
+		"garrison": {}, "bossId": null, "subBossId": null, "managerId": null, "keeperId": null, "clerkId": null, "stallPrice": "normal",
 		"chest": Core.emptyChest(), "retreat": "safe", "dropPolicy": "sell", "integrity": 3, "operatingMonths": 0,
 		"rating": Core.REVIEW_START, "scores": [], "threat": 0, "awareness": 45, "kind": "cave", "ruinId": null, "rooms": Core.emptyRooms(), "rocks": [], "entranceWide": false, "trapRate": Core.emptyTrapRate(), "trapKinds": {}, "opened": false, "lastWalk": [], "rumors": {},
 		"reviews": [], "story": {"visitors": 0, "souls": 0, "escaped": 0, "loot": 0, "months": 0},
@@ -1201,7 +1201,7 @@ static func simInput(d: Dictionary, visitors, level, seed) -> Dictionary:
 	var p := dungeonPowers(d, level)
 	return {"rooms": Core.roomsOf(d), "cols": area.cols, "rows": area.rows, "comfort": Core.roomComfort(d), "visitors": visitors, "level": level, "monsterPower": p.monster, "subPower": p.sub, "monsterCount": totalGarrison(d), "bossPower": p.boss, "chest": d.chest, "items": Core.chestItemsFor(d.chest), "forge": state.forge, "trapRate": {"trap": Core.trapChance(d, "trap"), "pit": Core.trapChance(d, "pit")}, "trapKinds": trapKindInput(d), "toolLv": Core.toolLevels(state), "seed": seed, "dark": Core.darkDungeon(state, d), "mix": Core.monthTheme(state).get("mix"), "jobBias": jobBias(d),
 		"undead": float(p.effects.undead) * float(p.effects.power) / maxf(0.001, p.monster), "ghost": float(p.effects.ghost) * float(p.effects.power) / maxf(0.001, p.monster),
-		"foe": foeInput(p), "rumors": d.get("rumors", {}), "regulars": regularShare(d)}
+		"foe": foeInput(p), "rumors": d.get("rumors", {}), "regulars": regularShare(d), "stall": Core.stallInput(state, d)}
 
 # 常連の割合：先月 満足して帰った人の割合の半分まで
 const REGULAR_RATE := 0.5
@@ -2242,8 +2242,9 @@ static func _forecastMonth(d: Dictionary) -> Dictionary:
 		for key in d.garrison:
 			monster_cost += float(d.garrison[key]) / garrison * monsterCost(key)
 	r.vita = vita
-	r.revenue = vita * Core.VITA.base + float(r.drops)
-	r.expense = monthUpkeep(d, near.d if near != null else 800.0) + float(r.monsterLoss) * monster_cost + Core.chestCost(sim.taken)
+	var stall := Core.stallMonth(d, sim)
+	r.revenue = vita * Core.VITA.base + float(r.drops) + stall.sales
+	r.expense = monthUpkeep(d, near.d if near != null else 800.0) + float(r.monsterLoss) * monster_cost + Core.chestCost(sim.taken) + stall.cost
 	return r
 
 # 店の1か月の維持費・運搬費と給料（建物がこわれていれば0）
@@ -2456,6 +2457,11 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var drops: float = drop_use.cash + fees
 	if drops:
 		receiveCash(drops)
+	# 売店の薬草：売上と仕入れ（売れた分だけ仕入れる）。お金はその場で動く
+	var stall := Core.stallMonth(d, sim) if open else {"sales": 0.0, "cost": 0.0}
+	if stall.sales - stall.cost:
+		receiveCash(stall.sales - stall.cost)
+	reason.append_array(stallReasons(d, sim, stall) if visitors else [])
 	if fees - tips > 0:
 		reason.append("有料の回復泉で%s魔貨の料金が入った" % js_str(fees - tips))
 	if tips > 0:
@@ -2477,7 +2483,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var rating_before: float = d.rating
 	var scary := 0
 	if visitors:
-		var month_reviews := Core.monthReviews(sim.counts, treasure_taken, guard, str(d.id), int(state.turn), int(sim.get("earlyFled", 0)) + int(sim.get("sour", 0)), int(carry.get("seen", 0)), int(sim.get("photos", 0)))
+		var month_reviews := Core.monthReviews(sim.counts, treasure_taken, guard, str(d.id), int(state.turn), int(sim.get("earlyFled", 0)) + int(sim.get("sour", 0)), int(carry.get("seen", 0)) + int(sim.stall.gouged), int(sim.get("photos", 0)) + int(sim.stall.kind) * Core.STALL_TALK)
 		scary = month_reviews.size() - int(sim.counts.satisfied + sim.counts.pinch + sim.counts.bored + sim.counts.stressed)
 		Core.addReviews(d, month_reviews)
 	Core.updateAwareness(d, visitors, escaped, satisfied)
@@ -2588,13 +2594,14 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	if refill.rare != "":
 		reason.append("宝箱補充係が、冒険者の落とした「%s」を見つけて宝箱に入れた" % Core.chestItems[refill.rare].name)
 	var treasure_cost: float = Core.chestCost(taken) + stolen_cost + mimic_cost
-	var cost: float = consumed_cost + treasure_cost + upkeep
+	var cost: float = consumed_cost + treasure_cost + upkeep + stall.cost
 	# 宝箱・街の棚にまわした落とし物も、その月のかせぎ（帳簿の「掘り出し物」と同じ）。棚が売れたときは もうけ分だけが足される
-	var income: float = revenue + drops + drop_use.goods
+	var income: float = revenue + drops + drop_use.goods + stall.sales
 	d.last = {"visitors": visitors, "escaped": escaped, "souls": killed, "rescued": rescued, "avgLevel": level, "revenue": revenue, "vita": vita_got, "vitaKill": vita_kill_i, "vitaHurt": vita_got - vita_kill_i, "quickLeft": quick_left, "drops": drops, "cost": cost, "profit": income - cost,
 		"margin": js_round((income - cost) / income * 100) if income else 0.0, "upkeep": upkeep, "monsterCost": consumed_cost, "treasureCost": treasure_cost, "monsterLoss": garrison - totalGarrison(d),
 		"treasureLoss": loot, "treasureTaken": treasure_taken, "taken": taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "fame": fame, "raidLoss": 1 if raid else 0, "bossReached": sim.bossReached, "bossDown": 1 if boss_down else 0, "satisfaction": satisfied}
 	d.last.merge(outcomeCounts(sim.counts))
+	d.last.merge({"stallSold": int(sim.stall.sold), "stallSales": stall.sales, "stallCost": stall.cost})
 	# 連携が決まった人数と、社員の道の道具を通った人数（月の報告・社員のひとこと）
 	for k in sim.chains:
 		d.last["chain_" + k] = int(sim.chains[k])
@@ -2608,6 +2615,26 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	report.merge(d.last)
 	recordExperience(d, report)
 	return report
+
+# 売店の今月のようす（月の報告のわけ）
+static func stallReasons(d: Dictionary, sim: Dictionary, stall: Dictionary) -> Array:
+	if not Core.hasStall(d):
+		return []
+	if Core.stallInput(state, d).is_empty():
+		return ["売店は店番がいなくて、しまっていた（社員名簿で店番を任命しよう）"]
+	var out: Array = []
+	var st: Dictionary = sim.stall
+	if st.sold:
+		out.append("売店で薬草が%d個売れた（売上%s・仕入れ%s魔貨）%s" % [int(st.sold), js_str(stall.sales), js_str(stall.cost), "。足もとを見られた人の口コミが下がった" if st.gouged else "。「親切な店だ」と口コミが上がった" if st.kind else ""])
+	if st.soldOut:
+		out.append("薬草が売り切れて、%d人が買えなかった（ねだんを上げると、本当に困っている人にとどく）" % int(st.soldOut))
+	if st.refused * 2 > st.sold and st.refused >= 3:
+		out.append("売店で%d人が「高すぎる」とあきらめた（ねだんを下げるか、もっと弱る所に売店を置こう）" % int(st.refused))
+	if st.scared:
+		out.append("売店のそばに魔物がいて、%d人がこわくて買い物できなかった（巣から4歩はなそう）" % int(st.scared))
+	if out.is_empty():
+		out.append("売店には、弱った人が来なかった（元気なお客は薬草を買わない。魔物やワナのあとに置こう）")
+	return out
 
 # 店の詳細の「宝箱補充係」の一行（だれか・効き目・先月つめなおした数）
 static func keeperText(d: Dictionary) -> String:
@@ -2891,7 +2918,7 @@ static func bookMonth(before: Dictionary, souls_before: float, craft_pay := 0.0,
 	var mine := 0.0
 	for m in state.mines:
 		mine += m.yield
-	var lines := {"soulGain": Core.balanceSheet(state, price_fn()).souls - souls_before, "drops": sum.call("drops"), "mine": mine,
+	var lines := {"soulGain": Core.balanceSheet(state, price_fn()).souls - souls_before, "drops": sum.call("drops"), "mine": mine, "stallSales": sum.call("stallSales"), "stallCost": -sum.call("stallCost"),
 		"monsterUse": -sum.call("monsterCost"), "treasureUse": -sum.call("treasureCost"), "rareFind": sum.call("rareValue"), "dividend": float(subs.get("income", 0)), "goodwill": -float(subs.get("amort", 0.0)), "upkeep": -sum.call("upkeep") - craft_pay, "shopSales": float(shop.get("gain", 0.0))}
 	var depreciation := Core.depreciate(state)
 	var after := Core.bookSnap(state, price_fn())
@@ -2905,11 +2932,15 @@ static func bookMonth(before: Dictionary, souls_before: float, craft_pay := 0.0,
 	var drops: float = lines.drops
 	if drops:
 		b.cf.drops = b.cf.get("drops", 0) + drops
+	# 売店：売上から仕入れを引いた お金
+	var stall: float = lines.stallSales + lines.stallCost
+	if stall:
+		b.cf.stallSales = b.cf.get("stallSales", 0) + stall
 	var dividend: float = lines.dividend
 	if dividend:
 		b.cf.dividend = b.cf.get("dividend", 0) + dividend
-	if cash - debt - drops - dividend:
-		b.cf.upkeep = b.cf.get("upkeep", 0) + cash - debt - drops - dividend
+	if cash - debt - drops - dividend - stall:
+		b.cf.upkeep = b.cf.get("upkeep", 0) + cash - debt - drops - dividend - stall
 	if debt:
 		b.cf.borrow = b.cf.get("borrow", 0) + debt
 
@@ -3034,7 +3065,7 @@ static func validCompany(s) -> bool:
 		var rv = d.get("scores")
 		if not (rv is Array) or rv.size() > Core.REVIEW_MAX or not rv.all(func(v): return _vnum(v, 1, 5)) or absf(float(d.rating) - Core.reviewAverage(rv)) > 0.001:
 			return false
-		return _vint(d.get("integrity"), 0, 3) and ["safe", "hold"].has(d.get("retreat")) and Core.DROP_POLICIES.has(d.get("dropPolicy")) and (d.get("dropPolicy") != "shop" or (s.get("townShop") is Dictionary and s.townShop.get("built") == true)) and _vint(d.get("operatingMonths")) and Sim.valid_walk(d.get("lastWalk")) and Sim.validRumors(d.get("rumors"))
+		return _vint(d.get("integrity"), 0, 3) and Core.STALL_PRICES.has(d.get("stallPrice")) and ["safe", "hold"].has(d.get("retreat")) and Core.DROP_POLICIES.has(d.get("dropPolicy")) and (d.get("dropPolicy") != "shop" or (s.get("townShop") is Dictionary and s.townShop.get("built") == true)) and _vint(d.get("operatingMonths")) and Sim.valid_walk(d.get("lastWalk")) and Sim.validRumors(d.get("rumors"))
 	if not _vlist(s.get("dungeons"), dungeon_ok):
 		return false
 	if not _vlist(s.get("mines"), func(m): return facility.call(m) and _vint(m.get("yield")) and _vint(m.get("total"))):
@@ -3202,5 +3233,5 @@ static func patrolInput(d: Dictionary, report: Dictionary, walk = null) -> Dicti
 		taken = 0
 	var w = walk if Core.truthy(walk) else report.get("walk")
 	return {"rooms": Core.roomsOf(d), "roomCols": area.cols, "roomRows": area.rows, "roomWidth": Core.GRID_W, "lit": Core.roomComfort(d).lit, "walk": w if Core.truthy(w) else [],
-		"garrison": garrison, "monsterTotal": monsterTotal, "monsterLoss": Core.or0(loss), "rocks": d.get("rocks", []), "trapKinds": Core.trapKindsOf(d), "bossName": boss.name if boss != null else null, "bossLevel": boss.level if boss != null else null, "bossRace": boss.race if boss != null else null, "kind": d.kind,
+		"garrison": garrison, "monsterTotal": monsterTotal, "monsterLoss": Core.or0(loss), "rocks": d.get("rocks", []), "trapKinds": Core.trapKindsOf(d), "bossName": boss.name if boss != null else null, "bossLevel": boss.level if boss != null else null, "bossRace": boss.race if boss != null else null, "clerkRace": "" if Core.stallInput(state, d).is_empty() else str(Core.person(state, d.clerkId).race), "kind": d.kind,
 		"actual": {"visitors": report.get("visitors"), "souls": report.get("souls"), "escaped": Core.or0(report.get("escaped")), "treasureTaken": taken, "monsterLoss": Core.or0(loss), "satisfied": Core.or0(report.get("satisfied")), "pinch": Core.or0(report.get("pinch")), "stressed": Core.or0(report.get("stressed")), "bored": Core.or0(report.get("bored"))}}

@@ -79,6 +79,23 @@ def mirage():
     return cv
 
 
+def stall():
+    cv = Cv()
+    for x in (11, 53):
+        cv.limb("#7a4e2c", x, 18, x, 56, 2)
+    cv.poly("#8a5a34", [(8, 40), (56, 40), (54, 58), (10, 58)]); cv.poly("#c88a4c", [(5, 35), (59, 35), (57, 42), (7, 42)], bias=0.15)
+    for x in (22, 32, 42):
+        cv.px("#6a4226", x, 44, 1, 13)
+    for i in range(6):  # しまの屋根
+        cv.poly("#f4ecd8" if i % 2 else "#3f9c5c", [(10 + i * 7.4, 6), (17.4 + i * 7.4, 6), (13.4 + i * 9, 21), (4.4 + i * 9, 21)], line=False)
+        cv.blob("#f4ecd8" if i % 2 else "#3f9c5c", 8.9 + i * 9, 21, 4.5, 3.4, line=False)
+    for x, c in ((17, "#5cc46a"), (47, "#5cc46a")):  # 薬草のたば
+        cv.blob(c, x - 3, 30, 3.4, 5, rot=-0.5); cv.blob(c, x + 3, 30, 3.4, 5, rot=0.5); cv.blob("#8ae890", x, 28, 3.2, 5.6)
+    cv.blob("#e85a5a", 32, 31, 5, 5); cv.px("#f0e8d4", 30, 22, 4, 4); cv.px("#ffffff", 29, 28, 2, 2)  # 回復薬のびん
+    cv.blob("#f2c84b", 32, 50, 5, 5)
+    return cv
+
+
 def warp():
     cv = Cv()
     cv.blob("#5a2ca0", 32, 32, 27, 25); cv.blob(flat("#24104a"), 32, 32, 24, 22, line=False)
@@ -100,7 +117,7 @@ def image(cv):
 
 def tiles():
     w = image(wind())
-    return {"sticky": image(sticky()), "plaza": image(plaza()), "stage": image(stage()), "mirage": image(mirage()), "warp": image(warp()),
+    return {"sticky": image(sticky()), "plaza": image(plaza()), "stage": image(stage()), "mirage": image(mirage()), "warp": image(warp()), "stall": image(stall()),
             "wind_r": w, "wind_l": w.transpose(Image.FLIP_LEFT_RIGHT), "wind_d": w.transpose(Image.ROTATE_270), "wind_u": w.transpose(Image.ROTATE_90)}
 
 

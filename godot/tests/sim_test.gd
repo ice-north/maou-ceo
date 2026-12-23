@@ -91,6 +91,7 @@ func _init() -> void:
 	trap_kind_checks()
 	dig_checks()
 	keeper_checks()
+	stall_checks()
 	copycat_checks()
 	race_checks()
 	city_name_checks()
@@ -362,6 +363,50 @@ func dig_checks() -> void:
 	check(not bool(Core.templateRooms(co, "g1", "simple").ok), "お金が足りないと、おてほんは使えない")
 
 # 宝箱補充係：すばやさでつめなおす割合、きようさで掘り出し物。素材が足りない分はつめない。来た人がいない月は掘り出し物なし
+# 売店（ユーザー指示 2026-12-23）：弱った人ほど高くても買う・店番と仕入れ・泉があると売れない・巣のそばは売れない
+func stall_run(cells: Array, stall: Dictionary) -> Dictionary:
+	var g: Array = preload("res://tools/layout_compare.gd").layouts(1000)["奥引き込み"].duplicate()
+	for e in [[6, 5, "trap"], [6, 13, "trap"], [7, 13, "trap"]] + cells:
+		g[e[1] * Core.GRID_W + e[0]] = e[2]
+	var ch := {"coins": 8, "potion": 4, "sword": 3}
+	return Sim.run({"rooms": g, "cols": 20, "rows": 20, "comfort": Core.roomComfort({"kind": "cave", "size": 3, "rooms": g, "entranceWide": false}), "visitors": 150, "level": 4, "monsterPower": 30.0, "monsterCount": 24, "bossPower": 5.0,
+		"chest": ch, "items": Core.chestItemsFor(ch), "forge": {}, "seed": "stall", "dark": false, "mix": null, "stall": stall})
+
+func stall_checks() -> void:
+	var at := [[8, 13, "stall"]]
+	var fair := stall_run(at, {"price": 1.0, "stock": 999, "skill": 1.0})
+	var usual := stall_run(at, {"price": 3.0, "stock": 999, "skill": 1.0})
+	var rip := stall_run(at, {"price": 6.0, "stock": 999, "skill": 1.0})
+	check(fair.stall.sold > usual.stall.sold and usual.stall.sold > rip.stall.sold and rip.stall.sold > 0, "高いほど売れる数はへるが、ボッタクリでも弱った人は買う（%d・%d・%d）" % [fair.stall.sold, usual.stall.sold, rip.stall.sold])
+	var hp_at := func(res: Dictionary) -> float:  # 買ったときの体力の割合の平均
+		var sum := 0.0
+		var n := 0
+		for a in res.adventurers:
+			for k in range(1, a.steps.size()):
+				if a.steps[k].event in ["buy", "gouged"]:
+					sum += float(a.steps[k].hp) / a.hpMax - Sim.STALL_HEAL
+					n += 1
+		return sum / maxi(1, n)
+	check(hp_at.call(rip) < hp_at.call(fair), "ボッタクリで買うのは、もっと弱った人（体力 %.2f＜%.2f）" % [hp_at.call(rip), hp_at.call(fair)])
+	check(rip.stall.gouged > 0 and rip.stall.kind == 0 and fair.stall.kind > 0 and fair.stall.gouged == 0, "ボッタクリはいやがられ、良心的な店はよろこばれる")
+	check(stall_run(at, {}).stall.sold == 0, "店番がいなければ売れない")
+	var few := stall_run(at, {"price": 1.0, "stock": 5, "skill": 1.0})
+	check(few.stall.sold == 5 and few.stall.soldOut > 0, "仕入れた数より多くは売れない")
+	check(stall_run(at, {"price": 3.0, "stock": 999, "skill": 1.4}).stall.sold > usual.stall.sold, "売るのがうまい店番なら、もっと売れる")
+	check(stall_run(at + [[7, 5, "spring"], [10, 14, "spring"]], {"price": 3.0, "stock": 999, "skill": 1.0}).stall.sold < usual.stall.sold, "ただの泉があると、薬草は売れにくい")
+	var scared := stall_run([[13, 9, "stall"]], {"price": 1.0, "stock": 999, "skill": 1.0})
+	check(scared.stall.sold == 0 and scared.stall.scared > 0, "巣のそばの売店では、こわくて買えない")
+	var m := Core.stallMonth({"stallPrice": "rip"}, {"stall": {"sold": 5}})
+	check(m.sales == 30.0 and m.cost == 3.0, "売上と仕入れの計算（%s・%s）" % [m.sales, m.cost])
+	var one := {"id": 1, "race": "ゴブリン", "level": 3, "injury": 0, "stats": {"str": 4, "wis": 4, "cha": 7, "dex": 4, "agi": 6}, "licenses": [], "path": ""}
+	var sd := {"id": "d", "clerkId": 1, "stallPrice": "fair", "rooms": Core.emptyRooms()}
+	check(Core.stallInput({"people": [one]}, sd).is_empty(), "売店がなければ、店番がいても売らない")
+	sd.rooms[60] = "stall"
+	var inp := Core.stallInput({"people": [one]}, sd)
+	check(inp.price == 1.0 and inp.stock == 26 and inp.skill > 1.0, "店番のすばやさで仕入れ、かわいさで売る力がきまる（%s）" % [inp])
+	one.injury = 1
+	check(Core.stallInput({"people": [one]}, sd).is_empty(), "けがの店番は休む")
+
 func keeper_checks() -> void:
 	var p := {"id": "person-1", "name": "テスト係", "level": 3, "injury": 0, "stats": {"str": 5, "wis": 5, "cha": 5, "dex": 5, "agi": 5}}
 	var d := {"id": "k1", "keeperId": null, "chest": Core.emptyChest()}

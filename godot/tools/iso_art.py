@@ -300,6 +300,19 @@ def props():
     for x in (2, 12): v.box(x, 4, 4, 2, 1, 7, WOOD_D)
     for z in (6, 9): v.box(1, 4, z, 14, 1, 2, "#a06c3c")
     v.draw("bench")
+    # 売店：しまの屋根の屋台。台の上に薬草と赤い薬
+    v = Vox(20)
+    for x in (2, 13):
+        for y in (4, 13): v.box(x, y, 0, 1, 1, 17 + (13 - y) // 3, WOOD_D)
+    v.box(2, 9, 0, 12, 4, 7, WOOD); v.box(1, 8, 7, 14, 6, 1, "#c88a4c")
+    for x in (5, 8, 11): v.box(x, 13, 0, 1, 1, 7, WOOD_D)
+    for x in range(1, 15):
+        c = "#3f9c5c" if (x // 2) % 2 else "#f4ecd8"
+        for y in range(3, 15): v.box(x, y, 21 - y // 3, 1, 1, 2, c)
+        v.box(x, 15, 15, 1, 1, 2, c)
+    for x in (3, 12): v.ball(x, 11, 9.5, 1.8, "#5cc46a", 1.2); v.put(x, 11, 12, "#8ae890")
+    v.box(7, 10, 8, 2, 2, 3, "#e85a5a"); v.box(7, 10, 11, 1, 1, 1, "#f0e8d4")
+    v.draw("stall")
     # かざり：台にすわる石の魔物（つばさとつの、赤い目）
     v = Vox(5)
     v.box(3, 3, 0, 10, 10, 2, "#5b5968"); v.box(4, 4, 2, 8, 8, 5, "#6e6b7d"); v.box(3, 3, 7, 10, 10, 1, "#827f92")

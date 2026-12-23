@@ -13,7 +13,7 @@ const DEPT_LEADS := {
 	"intel": "討伐隊のうごきをさぐる。討伐隊の予報とヴィータのニュースを先に知らせ、人間の警戒を下げる",
 	"monster": "魔物の世話係。やられた魔物を手持ちからうめ、仕入れ値を安くする。担当の能力値で得意がかわる",
 }
-const JOBS := {"boss": "ボス", "subBoss": "サブボス", "manager": "管理官", "keeper": "宝箱補充係"}
+const JOBS := Core.ROLE_NAMES
 
 var sel := ""         # えらんでいる部（"general" か 部のid）
 var pick := ""        # 担当をえらんでいる部（"" でなし）

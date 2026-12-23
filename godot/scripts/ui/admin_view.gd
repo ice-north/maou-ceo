@@ -5,7 +5,7 @@ extends "res://scripts/ui/dialog_view.gd"
 signal relocate(id: String)
 
 const PathChoice = preload("res://scripts/ui/path_choice.gd")
-const ROLES := {"boss": "ボス", "subBoss": "サブボス", "manager": "管理官", "keeper": "宝箱補充係"}
+const ROLES := Core.ROLE_NAMES
 const CANDIDATE_TAGS := {"story": "紹介なので採用費が半分／育つと、進む道をえらべる", "ace": "とがった才能", "licensed": "資格もち", "plain": "お手ごろ"}
 const Resume = preload("res://scripts/ui/resume.gd")
 const RACE_FACES := Resume.RACE_FACES

@@ -767,6 +767,30 @@ func _init() -> void:
 			av.assign_pick[hired.id] = "%s|keeper" % kshop.id
 			av._assign(hired.id)
 			check(kshop.keeperId == hired.id and Core.assignment(G.state, hired.id).role == "keeper", "宝箱補充係に任命できる")
+			# 売店：店番に任命して、店のタブで薬草のねだんをえらぶ
+			check(find_button(av, "%s 店番" % kshop.name) != null, "任命先に「店番」がある")
+			G.coreOp("assign", [hired.id, kshop.id, "clerk"])
+			check(kshop.clerkId == hired.id and kshop.keeperId == null, "店番に任命できる")
+			var keep_sel = G.state.selected
+			var keep_tab: String = game.detail_tab
+			var keep_floor: int = kshop.rooms.find("path")
+			kshop.rooms[keep_floor] = "stall"
+			G.state.selected = {"type": "dungeon", "id": kshop.id}
+			game.detail_tab = "shop"
+			game.refresh(false)
+			await process_frame
+			check(find_text(game.detail, "売店の薬草") and find_text(game.detail, hired.name), "店のタブに、売店と店番が出る")
+			var rip := find_button(game.detail, "ボッタクリ 6魔貨")
+			check(rip != null, "薬草のねだんのボタンがある")
+			if rip != null:
+				rip.pressed.emit()
+				await process_frame
+			check(kshop.stallPrice == "rip" and G.validCompany(G.state), "「ボッタクリ」を押すと、ねだんが変わる")
+			kshop.rooms[keep_floor] = "path"
+			kshop.stallPrice = "normal"
+			G.state.selected = keep_sel
+			game.detail_tab = keep_tab
+			G.coreOp("assign", [hired.id, kshop.id, "keeper"])
 			# 履歴書：採用の候補（えらんだ人）と、社員リストの各社員
 			check(find_any(av, "志望の動機・本人希望記入欄"), "採用・任命に、えらんだ候補の履歴書が出る")
 			var no_photo: Array = []
