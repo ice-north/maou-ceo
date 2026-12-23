@@ -61,7 +61,7 @@ const chestItems = {"coins":{"name":"古びた銀貨","kind":"お金","cost":3,"
 const CHEST_IDS = ["coins","potion","sword","blade","relic","mimic"]
 const ranks = [{"name":"はぐれ魔族","power":0,"followers":0,"bonus":"まだ名もない、ひとりの魔族。"},{"name":"ダンジョンの主","power":150,"followers":15,"bonus":"魔物の守り＋6%・客＋5%"},{"name":"魔物の親分","power":600,"followers":40,"bonus":"魔物の守り＋12%・客＋10%"},{"name":"魔将","power":1500,"followers":80,"bonus":"魔物の守り＋18%・客＋15%"},{"name":"魔王候補","power":3000,"followers":100,"bonus":"魔物の守り＋24%・客＋20%"},{"name":"魔王","power":6000,"followers":120,"bonus":"魔物の守り＋30%・客＋25%。この時代の魔王になった！"}]
 # ヴィータ（人間の生命力）：1つの数で持つ。base＝ふつうの月の1ヴィータの魔貨、swing＝月ごとのゆれ、buy＝買うときのねだん（手数料こみ・いつも同じ）
-const VITA = {"base":0.4,"swing":0.2,"buy":0.8}
+const VITA = {"base":0.6,"swing":0.2,"buy":1.2}
 # 製作部の宝・古いセーブの魂の換算（区分ごとのヴィータの量）
 const VITA_TIER = {"normal":10,"silver":30,"gold":120,"rainbow":1000}
 const rumor = {"cost":15,"gain":20}

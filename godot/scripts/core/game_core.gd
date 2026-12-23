@@ -917,7 +917,7 @@ static func buildCostAt(x: float, y: float) -> int:
 static func dungeonCapacity(dungeon: Dictionary) -> int:
 	return Core.capacity(dungeon)
 
-const MINE_RATE := 0.7  # 採掘は店の手伝い。もうけの中心はダンジョン（前は1）
+const MINE_RATE := 0.85  # 採掘は店の手伝い。もうけの中心はダンジョン（前は1）
 static func miningPreview(x: float, y: float) -> Dictionary:
 	var terrain := terrainAt(x, y)
 	var nearest = null
