@@ -9,6 +9,9 @@ const MOVE := 0.22
 const FLEE_SPEED := 0.6  # ピンチで逃げる人の歩く時間（ふつうの何倍か）
 const FIGHT := 1.8
 const LOOK := 0.08
+const CLASH := 1.0       # すれちがいの打ち合いの長さ
+const CLASH_NEAR := 2    # 持ち場から何歩までの通り道で打ち合うか
+const CLASH_STEP := 0.2  # 打ち合いに出てくる魔物が、1マスにかけられる時間（これで間に合う魔物だけ）
 const GAP := 1.4
 const MAX_MONSTERS := 10
 # 魔物が1マス歩く時間・立ち止まる割合。うろつく広さは DungeonSim と同じ（巣6歩・見張り3歩）
@@ -255,12 +258,91 @@ static func plan(input: Dictionary) -> Dictionary:
 				visits.append(bv)
 				t += lk
 		adventurers.append({"id": "a%d" % i, "moods": moods, "type": w.type, "job": w.get("job", "normal"), "level": w.level, "fate": "defeated" if w.outcome == "defeated" else "escaped", "reason": w.outcome, "trait": w.get("trait", "usual"), "loot": w.loot, "visits": visits, "deathVisit": deathVisit, "end": t})
-	# 魔物との戦い：その部屋の魔物を相手にする。月にやられた魔物の割合ぶん、冒険者が勝った戦いで魔物がたおれる
+	# 戦いの相手を決める。すれちがいの打ち合いは、来られる魔物がいる分だけ残す（いないものをはずして組み直す）
+	var bases := adventurers
+	var spots: Array = []
+	var serial := 0
+	for a in bases:
+		var list: Array = _clash_spots(a, homes, homeDist, map) if monsters.size() else []
+		for c in list:
+			c.append(serial)
+			serial += 1
+		spots.append(list)
 	var encounters: Array = []
+	var clashes: Array = []
+	while true:
+		adventurers = []
+		for i in bases.size():
+			adventurers.append(_with_clashes(bases[i], spots[i]))
+		for m in monsters:
+			m.fallAt = null
+		var got := _assign(adventurers, monsters, homes, homeDist, map, adj, fallBudget)
+		encounters = got.encounters
+		clashes = got.clashes
+		if got.failed.is_empty():
+			break
+		for i in spots.size():
+			spots[i] = spots[i].filter(func(c): return not got.failed.has(c[2]))
+	# 魔物とボスの戦い（体力のバー用）：相手ごとに、いつ戦い、勝ったか・たおれたか
+	var fights := {}
+	for e in encounters:
+		var v: Dictionary = e.v
+		var id = "boss" if v.opponent == "boss" else v.opponent
+		if not Core.truthy(id) or ["trap", "pit", "mimic"].has(id):
+			continue
+		var kill: bool = (v.has("kills") and v.kills.has(id)) or (id == "boss" and v.event == "win" and e.a.fate != "defeated" and v.hpAfter >= BOSS_BEAT)
+		if not fights.has(id):
+			fights[id] = []
+		fights[id].append({"arrive": v.arrive, "leave": v.leave, "lost": v.event == "win", "kill": kill})
+	for id in fights:
+		fights[id] = _stable_sort(fights[id], func(f): return f.arrive)
+	var duration := 4.0
+	for a in adventurers:
+		duration = maxf(duration, a.end)
+	duration += 1.2
+	# 魔物の歩く道すじ：持ち場のまわりをうろつき、戦いの時刻までに その場所へ歩いて行く
+	var fightAt := {}
+	for e in encounters:
+		var v: Dictionary = e.v
+		if Core.truthy(v.opponent) and v.opponent != "boss":
+			if not fightAt.has(v.opponent):
+				fightAt[v.opponent] = []
+			fightAt[v.opponent].append(v)
+	for e in clashes:
+		if not fightAt.has(e.v.opponent):
+			fightAt[e.v.opponent] = []
+		fightAt[e.v.opponent].append(e.v)
+	# 冒険者がそばにいる時間（部屋ごと）。手のあいた魔物は、ここをよけてうろつく
+	var crowd := {}
+	for a in adventurers:
+		for v in a.visits:
+			for n in [v.room] + adj[v.room]:
+				if not crowd.has(n):
+					crowd[n] = []
+				crowd[n].append([v.arrive - MOVE, v.leave + MOVE])
+	for m in monsters:
+		var list: Array = _stable_sort(fightAt.get(m.id, []), func(v): return v.arrive)
+		m.route = wander(m, list, m.fallAt if m.fallAt != null else duration, adj, homeDist[m.home], range_of.call(m.home), crowd)
+	var count := func(k: String) -> int:
+		return adventurers.filter(func(a): return a.reason == k).size()
+	var posts_out: Array = []
+	for i in posts.size():
+		posts_out.append({"room": posts[i], "count": postCounts[i]})
+	var defeated: int = count.call("defeated")
+	return {"map": map, "kind": input.kind if Core.truthy(input.get("kind")) else "cave", "monsters": monsters, "posts": posts_out, "boss": boss, "adventurers": adventurers, "duration": duration, "fights": fights,
+		"counts": {"adventurers": adventurers.size(), "defeated": defeated, "escaped": adventurers.size() - defeated, "looters": adventurers.filter(func(a): return Core.truthy(a.loot)).size(), "monsters": repM, "monstersFallen": monsters.filter(func(m): return m.fallAt != null).size(), "satisfied": count.call("satisfied"), "pinch": count.call("pinch"), "stressed": count.call("stressed"), "bored": count.call("bored")},
+		"actual": actual if Core.truthy(actual) else {"visitors": 0, "souls": 0, "escaped": 0, "treasureTaken": 0, "monsterLoss": 0}}
+
+# 魔物との戦い：その部屋の魔物を相手にする。月にやられた魔物の割合ぶん、冒険者が勝った戦いで魔物がたおれる
+static func _assign(adventurers: Array, monsters: Array, homes: Array, homeDist: Dictionary, map: Dictionary, adj: Array, fallBudget: int) -> Dictionary:
+	var encounters: Array = []
+	var clashes: Array = []
 	for a in adventurers:
 		for v in a.visits:
 			if v.event == "win" or v.event == "fall":
 				encounters.append({"a": a, "v": v})
+			elif v.event == "clash":
+				clashes.append({"a": a, "v": v})
 	encounters = _stable_sort(encounters, func(e): return e.v.arrive)
 	var busy := {}
 	for e in encounters:
@@ -309,7 +391,7 @@ static func plan(input: Dictionary) -> Dictionary:
 		if target != null:
 			if not busy.has(target.id):
 				busy[target.id] = []
-			busy[target.id].append([v.arrive, v.leave])
+			busy[target.id].append([v.arrive, v.leave, v.room])
 		if v.opponent == "surprise":
 			v.surprise = true
 		v.opponent = target.id if target != null else "trap"
@@ -317,43 +399,74 @@ static func plan(input: Dictionary) -> Dictionary:
 			standing.fallAt = v.leave
 			v.kills = [standing.id]
 			fallBudget -= 1
-	# 魔物とボスの戦い（体力のバー用）：相手ごとに、いつ戦い、勝ったか・たおれたか
-	var fights := {}
-	for e in encounters:
+	# すれちがいの打ち合い：手のあいた魔物のうち、時間までに歩いて来られるもの。いなければ failed（その打ち合いは なしにする）
+	var failed: Array = []
+	for e in _stable_sort(clashes, func(c): return c.v.arrive):
 		var v: Dictionary = e.v
-		var id = "boss" if v.opponent == "boss" else v.opponent
-		if not Core.truthy(id) or ["trap", "pit", "mimic"].has(id):
+		var dist := _bfs(adj, v.room)
+		var can := func(m) -> bool:
+			if m.fallAt != null and m.fallAt < v.leave + 0.1:
+				return false
+			if dist[m.home] < 0 or dist[m.home] * CLASH_STEP > v.arrive:
+				return false
+			for span in busy.get(m.id, []):
+				var walk: float = dist[span[2]] * CLASH_STEP + 0.1
+				if span[0] < v.leave + walk and v.arrive < span[1] + walk:
+					return false
+			return true
+		var ready: Array = _stable_sort(monsters.filter(can), func(m): return (0 if m.home == v.home else 1000) + dist[m.home])
+		if ready.is_empty():
+			failed.append(v.clash)
 			continue
-		var kill: bool = (v.has("kills") and v.kills.has(id)) or (id == "boss" and v.event == "win" and e.a.fate != "defeated" and v.hpAfter >= BOSS_BEAT)
-		if not fights.has(id):
-			fights[id] = []
-		fights[id].append({"arrive": v.arrive, "leave": v.leave, "lost": v.event == "win", "kill": kill})
-	for id in fights:
-		fights[id] = _stable_sort(fights[id], func(f): return f.arrive)
-	var duration := 4.0
-	for a in adventurers:
-		duration = maxf(duration, a.end)
-	duration += 1.2
-	# 魔物の歩く道すじ：持ち場のまわりをうろつき、戦いの時刻までに その場所へ歩いて行く
-	var fightAt := {}
-	for e in encounters:
-		var v: Dictionary = e.v
-		if Core.truthy(v.opponent) and v.opponent != "boss":
-			if not fightAt.has(v.opponent):
-				fightAt[v.opponent] = []
-			fightAt[v.opponent].append(v)
-	for m in monsters:
-		var list: Array = _stable_sort(fightAt.get(m.id, []), func(v): return v.arrive)
-		m.route = wander(m, list, m.fallAt if m.fallAt != null else duration, adj, homeDist[m.home], range_of.call(m.home))
-	var count := func(k: String) -> int:
-		return adventurers.filter(func(a): return a.reason == k).size()
-	var posts_out: Array = []
-	for i in posts.size():
-		posts_out.append({"room": posts[i], "count": postCounts[i]})
-	var defeated: int = count.call("defeated")
-	return {"map": map, "kind": input.kind if Core.truthy(input.get("kind")) else "cave", "monsters": monsters, "posts": posts_out, "boss": boss, "adventurers": adventurers, "duration": duration, "fights": fights,
-		"counts": {"adventurers": adventurers.size(), "defeated": defeated, "escaped": adventurers.size() - defeated, "looters": adventurers.filter(func(a): return Core.truthy(a.loot)).size(), "monsters": repM, "monstersFallen": monsters.filter(func(m): return m.fallAt != null).size(), "satisfied": count.call("satisfied"), "pinch": count.call("pinch"), "stressed": count.call("stressed"), "bored": count.call("bored")},
-		"actual": actual if Core.truthy(actual) else {"visitors": 0, "souls": 0, "escaped": 0, "treasureTaken": 0, "monsterLoss": 0}}
+		v.opponent = ready[0].id
+		if not busy.has(v.opponent):
+			busy[v.opponent] = []
+		busy[v.opponent].append([v.arrive, v.leave, v.room])
+	return {"encounters": encounters, "clashes": clashes, "failed": failed}
+
+# すれちがいの打ち合いを足取りに入れる（ユーザー指示 2026-12-22：魔物を素通りしない・横にいる冒険者に魔物が攻撃する）。
+# 見せるだけで、体力・勝ち負け・魔物の数は変えない。picks：[visits の番号, 持ち場, 通し番号]
+static func _with_clashes(base: Dictionary, picks: Array) -> Dictionary:
+	var a: Dictionary = base.duplicate(true)
+	for c in picks:
+		var v: Dictionary = a.visits[c[0]]
+		var more: float = CLASH - (v.leave - v.arrive)
+		for m in a.moods:
+			if m.t > v.arrive:
+				m.t += more
+		for k in range(c[0] + 1, a.visits.size()):
+			a.visits[k].arrive += more
+			a.visits[k].leave += more
+		v.leave += more
+		v.event = "clash"
+		v.home = c[1]
+		v.clash = c[2]
+		a.end += more
+	return a
+
+# 持ち場（巣・見張り）のそばを、戦いも やりすごしもなしに通る所：1人につき、1つの持ち場で1回だけ
+static func _clash_spots(a: Dictionary, homes: Array, homeDist: Dictionary, map: Dictionary) -> Array:
+	var out: Array = []
+	var used := {}
+	for h in homes:
+		var near: Array = []
+		var met := false
+		for i in a.visits.size():
+			var v: Dictionary = a.visits[i]
+			var dd: int = homeDist[h][v.room]
+			if dd < 0 or dd > CLASH_NEAR + 1:
+				continue
+			if ["win", "fall", "hide"].has(v.event) and not ["trap", "pit", "mimic"].has(v.get("opponent")):
+				met = true
+				break
+			if dd <= CLASH_NEAR and i > 0 and i < a.visits.size() - 1 and v.event == "look" and not v.get("flee", false) and not v.get("jump", false) and map.rooms[v.room].kind != "entrance" and not used.has(i):
+				near.append([dd, i])
+		if met or near.is_empty():
+			continue
+		var pick: Array = _stable_sort(near, func(n): return n[0])[0]
+		used[pick[1]] = true
+		out.append([pick[1], h])
+	return _stable_sort(out, func(c): return c[0])
 
 # その気持ちになった人の数 {id: 人数}（time まで。1人は1回と数える）
 static func moodCounts(p: Dictionary, time := INF) -> Dictionary:
@@ -410,6 +523,12 @@ class Wander:
 	var zone: PackedInt32Array
 	var range_: int
 	var v := 0
+	var crowd := {}
+	func danger(n: int) -> bool:
+		for span in crowd.get(n, []):
+			if span[0] < t + M_STEP * 4 and t < span[1]:
+				return true
+		return false
 	func rnd() -> float:
 		v = (v + 0x6D2B79F5) & 0xFFFFFFFF
 		var x := v
@@ -434,19 +553,26 @@ class Wander:
 			for n in adj[room]:
 				if ok(n) and (not use_dist or t + M_STEP + dist[n] * M_STEP <= limit):
 					opts.append(n)
-			if not opts.size() or rnd() < M_REST:
+			var here := danger(room)
+			var safe: Array = opts.filter(func(n): return not danger(n))
+			if safe.size():
+				opts = safe
+			elif not here:
+				opts = []
+			if not opts.size() or (rnd() < M_REST and not (here and safe.size())):
 				t += M_STEP
 				continue
 			var fwd: Array = opts.filter(func(n): return n != prev)
 			var list: Array = fwd if fwd.size() else opts
 			go(list[int(floor(rnd() * list.size()))], M_STEP)
 
-static func wander(m: Dictionary, fights: Array, end: float, adj: Array, zone: PackedInt32Array, range_: int) -> Array:
+static func wander(m: Dictionary, fights: Array, end: float, adj: Array, zone: PackedInt32Array, range_: int, crowd := {}) -> Array:
 	var w := Wander.new()
 	w.v = Core.hashText(m.id)
 	w.adj = adj
 	w.zone = zone
 	w.range_ = range_
+	w.crowd = crowd
 	w.room = m.home
 	w.key = [{"t": 0, "room": m.home}]
 	for f in fights:
@@ -472,6 +598,32 @@ static func wander(m: Dictionary, fights: Array, end: float, adj: Array, zone: P
 	w.roam(end, PackedInt32Array(), false)
 	w.key.append({"t": maxf(w.t, end), "room": w.room})
 	return w.key
+
+# いまの冒険者の場所：a のマスから b のマスへ p の割合まで歩いた所。いなければ {}。
+# 通りすぎるだけのマス（look）では止まらず、同じ速さで歩きつづける（ユーザー指示 2026-12-22：1歩ごとに止まるカクカクをなくす）
+static func _pass(a: Dictionary, i: int) -> bool:
+	return i > 0 and i < a.visits.size() - 1 and a.visits[i].event == "look"
+
+static func adventurerAt(a: Dictionary, t: float) -> Dictionary:
+	var vs: Array = a.visits
+	if vs.is_empty() or t < vs[0].arrive or t > a.end + (2.0 if a.fate == "defeated" else 0.0):
+		return {}
+	for i in vs.size():
+		var v: Dictionary = vs[i]
+		var mid: float = (v.arrive + v.leave) / 2.0
+		var pas := _pass(a, i)
+		if t > (mid if pas else v.leave):
+			continue
+		var prev: Dictionary = vs[i - 1] if i else v
+		var from: float = 0.0 if i == 0 else (prev.arrive + prev.leave) / 2.0 if _pass(a, i - 1) else prev.leave
+		if t >= (mid if pas else v.arrive):
+			return {"a": int(prev.cell), "b": int(v.cell), "p": 1.0, "staying": not pas, "index": i}
+		var q := clampf((t - from) / maxf(0.01, (mid if pas else v.arrive) - from), 0, 1)
+		if v.get("jump", false):
+			q = 0.0 if q < 0.5 else 1.0
+		return {"a": int(prev.cell), "b": int(v.cell), "p": q, "staying": false, "index": i}
+	var n := vs.size() - 1
+	return {"a": int(vs[maxi(0, n - 1)].cell), "b": int(vs[n].cell), "p": 1.0, "staying": true, "index": n}
 
 # いまの魔物の場所：a から b へ p の割合まで歩いた所（a===b なら立ち止まっている）
 static func monsterAt(m: Dictionary, time: float) -> Dictionary:

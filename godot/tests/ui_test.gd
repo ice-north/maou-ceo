@@ -29,6 +29,20 @@ func find_text(node: Node, text: String) -> bool:
 	return false
 
 # RichTextLabel と Label の両方から文字をさがす
+# 店の詳細のどのタブも、中身があって右へはみ出さない（高さは、文字の高さが本物の画面とちがうので tests/detail_fit.gd で見る）
+func check_detail_fits(game, when: String) -> void:
+	var keep: String = game.detail_tab
+	var over: Array = []
+	for t in game.DETAIL_TABS:
+		game._set_detail_tab(t[0])
+		await process_frame
+		await process_frame
+		var c: Control = game.detail_scroll.get_child(0)
+		if c.get_child_count() == 0 or c.size.x > game.DETAIL_W + 2:
+			over.append("%s %d" % [t[1], c.size.x])
+	check(over.is_empty(), "店の詳細のどのタブも、中身があって右へはみ出さない（%s）%s" % [when, str(over)])
+	game._set_detail_tab(keep)
+
 func find_any(node: Node, text: String) -> bool:
 	if find_text(node, text):
 		return true
@@ -285,7 +299,7 @@ func _init() -> void:
 	game.refresh(false)
 	await process_frame
 	check(game.commands.stock.visible, "下に「仕入れ」のコマンドがある")
-	check(game.detail_scroll.get_child(0).size.x <= 430, "店の詳細が右へはみ出さない（はば%d）" % game.detail_scroll.get_child(0).size.x)
+	await check_detail_fits(game, "公開前")
 	find_button(game.detail, "魔物を買って置く").pressed.emit()
 	await process_frame
 	var stock_v = game.view
@@ -506,17 +520,15 @@ func _init() -> void:
 	ed.closed.emit()
 	await process_frame
 
-	# 詳細：描き直してもスクロールの位置はそのまま
+	# 詳細：タブを押すと中身が変わり、描き直してもタブはそのまま
 	G.state.selected = {"type": "dungeon", "id": d.id}
 	game.refresh(false)
 	await process_frame
+	find_button(game.detail, "守り").pressed.emit()
+	game.refresh()
 	await process_frame
-	game.detail_scroll.scroll_vertical = 200
-	var at: int = game.detail_scroll.scroll_vertical
-	game.refresh(false)
-	await process_frame
-	await process_frame
-	check(at > 0 and game.detail_scroll.scroll_vertical == at, "詳細を描き直してもスクロールはそのまま（%d → %d）" % [at, game.detail_scroll.scroll_vertical])
+	check(game.detail_tab == "guard" and find_button(game.detail, "早めに逃げる") != null, "詳細を描き直しても、えらんだタブのまま")
+	game._set_detail_tab("main")
 
 	# 魔導掲示板：会話 sns を見たらコマンドが出て、押すと小窓が開く
 	game.commands.sns.visible = false
@@ -734,6 +746,7 @@ func _init() -> void:
 			av.closed.emit()
 			await process_frame
 			G.state.selected = {"type": "dungeon", "id": kshop.id}
+			game.detail_tab = "guard"
 			game.refresh(false)
 			check(find_text(game.detail, "宝箱補充係：%s" % hired.name), "店の詳細に宝箱補充係が出る")
 			# 落とし物の扱い（売る・宝箱にもどす・街に返す）をボタンでえらぶ
@@ -757,12 +770,16 @@ func _init() -> void:
 			G.state.turn = maxi(keep_turn_shop, 13)
 			G.state.maka = maxf(G.state.maka, 100)
 			game.refresh(false)
+			await check_detail_fits(game, "街の店を開く前")
+			game._set_detail_tab("shop")
 			var ob := find_button(game.detail, "人間の街に店を開く")
 			check(ob != null and find_button(game.detail, "街の店で売る") == null, "街の店を開く前は「人間の街に店を開く」だけが出る")
 			if ob != null:
 				ob.pressed.emit()
 				await process_frame
 				check(G.state.townShop.built, "「人間の街に店を開く」を押すと街の店が開く")
+				await check_detail_fits(game, "街の店を開いたあと")
+				game._set_detail_tab("guard")
 				var sb := find_button(game.detail, "街の店で売る")
 				check(sb != null, "店を開くと「街の店で売る」がえらべる")
 				if sb != null:
@@ -770,6 +787,7 @@ func _init() -> void:
 					await process_frame
 					check(kshop.dropPolicy == "shop", "「街の店で売る」を押すと落とし物の扱いが変わる")
 				G.state.townShop.stock = 20
+				game.detail_tab = "shop"
 				game.refresh(false)
 				var cb := find_button(game.detail, "売れ残りをこの店の宝箱へ")
 				var pot0: int = int(kshop.chest.get("potion", 0))
@@ -871,6 +889,7 @@ func _init() -> void:
 			check(cc.from == mshop.id and Core.copyFactor(G.state, mshop) < 1.0 and G.distance(cc, mshop) >= 55, "まねされた店は冒険者を取られる")
 			check(G.validCompany(G.state), "まねっこがいても正しい状態")
 			G.state.selected = {"type": "dungeon", "id": mshop.id}
+			game.detail_tab = "town"
 			game.refresh(false)
 			check(find_text(game.detail, "まねっこの「%s」に冒険者を取られている" % cc.name), "店の詳細に、まねっこに取られていると出る")
 			G.state.selected = null
@@ -926,6 +945,21 @@ func _init() -> void:
 		G.state.named.plan = {"id": "pico", "dungeonId": shop.id, "month": G.state.turn}
 		G.state.selected = {"type": "dungeon", "id": shop.id}
 		game.refresh(false)
+		var keep_rv: Array = shop.reviews.duplicate(true)
+		var keep_threat = shop.threat
+		shop.reviews = []
+		for k in 8:
+			shop.reviews.append({"month": 12, "level": 8, "stars": 1 + k % 5, "text": "宝箱の中身がよくて、魔物との戦いもどきどきした。帰り道が少し長くてつかれたけれど、また来たい。"})
+		shop.threat = 90.0
+		var keep_last: Dictionary = shop.last
+		shop.last = keep_last.duplicate(true)
+		shop.last.merge({"visitors": 18, "souls": 9, "escaped": 9, "profit": -12, "satisfaction": 23, "vita": 9, "revenue": 2, "drops": 12, "cost": 28, "upkeep": 6, "reason": " / ".join(["満足度23", "倒しすぎて人間が警戒し、お守りでヴィータを守った（とれる量が8%へった）", "入口の近くで いきなり襲われた1人が逃げ出した（ヴィータはとれず、口コミが悪い。強い魔物は奥に置こう）", "担架で外へ3人（平均19歩）", "ピンチで逃げた4人が、あわてて装備やお金を落としていった", "せまい・くらい道でストレスがたまり、とちゅうで帰る人が多かった"])}, true)
+		await check_detail_fits(game, "ネームド・警戒・口コミがそろった店")
+		shop.reviews = keep_rv
+		shop.threat = keep_threat
+		shop.last = keep_last
+		game.detail_tab = "guests"
+		game.refresh(false)
 		check(find_text(game.detail, "宝さがしのピコが来る"), "店の詳細に、今月来るネームド冒険者が出る")
 		G.state.selected = null
 		var month: int = G.state.turn
@@ -947,8 +981,9 @@ func _init() -> void:
 		check(shop.rating == Core.reviewAverage(shop.scores) and shop.scores.size() > 0 and shop.scores.size() <= Core.REVIEW_MAX, "評価は直近%d人の口コミの平均（★%.1f・%d人）" % [Core.REVIEW_MAX, shop.rating, shop.scores.size()])
 		check(rv.good.size() <= G.STAR_REASONS_MAX and rv.bad.size() <= G.STAR_REASONS_MAX and rv.good.size() + rv.bad.size() > 0, "星評価に理由がつく（%s / %s）" % [rv.good, rv.bad])
 		G.state.selected = {"type": "dungeon", "id": shop.id}
+		game.detail_tab = "voice"
 		game.refresh(false)
-		check(find_text(game.detail, "冒険者の評価") and find_text(game.detail, G.starText(rv.stars)) and find_text(game.detail, "%.1f" % shop.rating) and find_text(game.detail, "直近%d人の平均" % shop.scores.size()), "店の詳細のいちばん上に、評価（小数第1位・直近の人数）が出る")
+		check(find_text(game.detail, "冒険者の評価") and find_text(game.detail, G.starText(rv.stars)) and find_text(game.detail, "%.1f" % shop.rating) and find_text(game.detail, "直近%d人の平均" % shop.scores.size()), "店の詳細の「口コミ」に、評価（小数第1位・直近の人数）が出る")
 		G.state.selected = null
 		var rating0: float = shop.rating
 		shop.rating = 1.0

@@ -201,10 +201,10 @@ func _init() -> void:
 	G.state.selected = {"type": "dungeon", "id": d.id}
 	game.refresh(false)
 	await process_frame
-	var sc: ScrollContainer = game.detail.get_child(game.detail.get_child_count() - 1)
-	for k in 4:
-		sc.scroll_vertical = 1000 + k * 520
-		await shot("12b_detail_%d" % k, 3)
+	for t in game.DETAIL_TABS:
+		game._set_detail_tab(t[0])
+		await shot("12b_detail_%s" % t[0], 3)
+	game._set_detail_tab("main")
 	G.state.selected = null
 	game.refresh(false)
 	print("lastWalk ", d.lastWalk.size(), " last ", d.last.get("visitors"))
@@ -404,9 +404,7 @@ func _init() -> void:
 	G.state.selected = {"type": "dungeon", "id": star_shop.id}
 	game.refresh(false)
 	await shot("32e_star_review")
-	for c in game.detail.get_children():
-		if c is ScrollContainer:
-			c.scroll_vertical = 170
+	game._set_detail_tab("guests")
 	await shot("32d_named_detail")
 	# 街の店（店の詳細の落とし物の下）
 	if not G.state.talksSeen.has("merchant"):
@@ -416,9 +414,7 @@ func _init() -> void:
 	game.refresh(false)
 	await process_frame
 	await process_frame
-	for b in game.detail.find_children("*", "Button", true, false):
-		if (b as Button).text.begins_with("売れ残りを"):
-			game.detail_scroll.scroll_vertical = int(game.detail_scroll.scroll_vertical + b.global_position.y - game.detail_scroll.global_position.y - 260)
+	game._set_detail_tab("shop")
 	await shot("32f_town_shop")
 	star_shop.dropPolicy = "sell"
 	G.state.townShop = Core.emptyTownShop()

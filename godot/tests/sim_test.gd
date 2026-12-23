@@ -1105,6 +1105,7 @@ func path_checks() -> void:
 	var shut := tool_run([[8, 5, "wind_r"], [8, 13, "wind_r"]])
 	check(int(shut.againstWind) > 0 and int(shut.counts.stressed) > int(plain.counts.stressed), "帰り道のない風の道は、つかれて帰る人がふえる")
 	mood_checks()
+	motion_checks()
 	# 道えらび
 	G.state = G.initialState(5)
 	var s: Dictionary = G.state
@@ -1177,6 +1178,72 @@ func path_checks() -> void:
 			kinds.append(String(path).capitalize())
 		for k in kinds:
 			check(Story.STORY.has("voice" + String(who).capitalize() + k), "ひとことの台本がある：%s %s" % [who, k])
+
+# 巡回の動き：1歩ごとに止まらない・魔物を素通りしない・打ち合いで結果は変わらない
+func motion_checks() -> void:
+	var g: Array = Core.emptyRooms()
+	for e in [[0, 9, 1, 1, "entrance"], [1, 9, 4, 1, "path"], [5, 7, 4, 4, "path"], [9, 9, 9, 1, "path"], [17, 3, 1, 6, "path"], [9, 3, 8, 1, "path"], [5, 2, 4, 3, "path"], [5, 2, 1, 1, "treasure"], [12, 10, 1, 4, "path"], [14, 13, 3, 3, "path"], [12, 13, 2, 1, "path"], [15, 15, 1, 1, "boss"], [8, 7, 1, 1, "lair"], [13, 4, 1, 1, "lair"], [16, 9, 1, 1, "guard"]]:
+		for y in range(e[1], e[1] + e[3]):
+			for x in range(e[0], e[0] + e[2]):
+				g[y * W + x] = e[4]
+	var passed_by := 0
+	var met := 0
+	var clashes := 0
+	var stops := 0
+	var jumps := 0
+	for n in 6:
+		var chest := {"coins": 40}
+		var res := Sim.run({"rooms": g, "cols": 20, "rows": 20, "comfort": Core.roomComfort({"kind": "cave", "size": 3, "rooms": g, "entranceWide": false}), "visitors": 40, "level": 3, "monsterPower": 20.0, "bossPower": 30.0, "chest": chest,
+			"items": Core.chestItemsFor(chest), "forge": {}, "seed": "motion%d" % n, "dark": false, "mix": null, "toolLv": {}})
+		var walk := Sim.sample(res, 8)
+		var p := PatrolCore.plan({"rooms": g, "roomCols": 20, "roomRows": 20, "roomWidth": W, "walk": walk, "garrison": {"slime:lv1": 8}, "monsterTotal": 8, "monsterLoss": 2, "bossName": "ポヨン", "actual": {"visitors": 40}})
+		for i in walk.size():
+			var a: Dictionary = p.adventurers[i]
+			clashes += a.visits.filter(func(v): return v.event == "clash").size()
+			var hp_end: float = a.visits[a.visits.size() - 1].hpAfter
+			if a.reason != walk[i].outcome or not is_equal_approx(hp_end, walk[i].steps[walk[i].steps.size() - 1][2] / 100.0):
+				stops += 1000
+			for v in a.visits:
+				if v.event == "clash" and (v.hpBefore != v.hpAfter or not str(v.opponent).begins_with("m")):
+					stops += 1000
+		var at_cell := func(c: int) -> Vector2: return Vector2(c % W, c / W)
+		var near := {}
+		var last := {}
+		var t := 0.0
+		while t < p.duration:
+			for a in p.adventurers:
+				var w := PatrolCore.adventurerAt(a, t)
+				if w.is_empty():
+					continue
+				var pos: Vector2 = at_cell.call(w.a).lerp(at_cell.call(w.b), w.p)
+				var v: Dictionary = a.visits[w.index]
+				if not w.staying and last.has(a.id) and not v.get("jump", false):
+					var moved: float = pos.distance_to(last[a.id][0])
+					if moved > 0.5:
+						jumps += 1
+					if moved < 0.02 and not last[a.id][1]:
+						stops += 1
+				last[a.id] = [pos, w.staying]
+				for m in p.monsters:
+					if m.fallAt != null and t >= m.fallAt:
+						continue
+					var s := PatrolCore.monsterAt(m, t)
+					var mp: Vector2 = Vector2(p.map.rooms[s.a].x, p.map.rooms[s.a].y).lerp(Vector2(p.map.rooms[s.b].x, p.map.rooms[s.b].y), s.p)
+					var key := "%s%s" % [a.id, m.id]
+					if pos.distance_to(mp) < 0.6:
+						if not near.has(key):
+							near[key] = false
+						# その前後 2.5秒に その人が魔物と打ち合っていれば、素通りではない
+						if a.visits.any(func(x): return ["win", "fall", "clash", "hide"].has(x.event) and x.arrive < t + 2.5 and x.leave > t - 2.5):
+							near[key] = true
+			t += 0.05
+		for k in near:
+			met += 1
+			if not near[k]:
+				passed_by += 1
+	print("巡回の動き：出会い %d、うち何もせず同じマスを通った %d、すれちがいの打ち合い %d" % [met, passed_by, clashes])
+	check(stops == 0 and jumps == 0, "歩くあいだは止まらず、とばない。打ち合いは体力も結果も変えない（%d・%d）" % [stops, jumps])
+	check(clashes > 0 and passed_by * 4 <= met, "魔物を素通りすることが少ない（%d / %d）" % [passed_by, met])
 
 # シミュレーション（魔物なしで一般人の動きを見る）：だれも倒れず、状態を変えず、掘りかけでも歩ける
 func ghost_checks() -> void:

@@ -58,6 +58,8 @@ var ghost := false
 const VILLAGERS := ["villager_m", "villager_f"]
 const GHOST_TINT := Color(1.15, 1.18, 1.25)
 const GHOST_ALPHA := 0.75
+const SWIPE_NEAR := 1.3  # 魔物が、横を通る冒険者に気づくはなれ（マス）
+var step_phase := 0.0  # 歩くコマのずれ（人ごと）
 var cam := {"x": 0.0, "y": 0.0, "zoom": 1.0}
 var follow := true
 var walls: Array = []
@@ -136,10 +138,26 @@ func _ready() -> void:
 			tex[dict[k]] = UI.tex(dict[k])
 	_fit()
 	walls = _iso_walls()
+	_open_gate()
 	for w in walls:
 		wall_set[w] = true
 	_fit_iso(ghost)  # シミュレーションは、人の流れが分かるように全体から
 	_sync_buttons()
+
+# 光の扉の向こうには壁を作らない（扉の所と両どなり。となりが床なら、その床の壁は残す。ユーザー指示 2026-12-22）
+func _open_gate() -> void:
+	var ent: int = (input.rooms as Array).find("entrance")
+	var out := Vector2i(Light.outward(ent, int(input.roomCols), int(input.roomRows), Core.GRID_W))
+	if out == Vector2i.ZERO:
+		return
+	var e := Vector2i(ent % Core.GRID_W, ent / Core.GRID_W)
+	var floors := {}
+	for r in plan.map.rooms:
+		floors[Vector2i(r.x, r.y)] = true
+	for k in [-1, 0, 1]:
+		var side: Vector2i = Vector2i(absi(out.y), absi(out.x)) * int(k)
+		if k == 0 or not floors.has(e + side):
+			walls.erase(e + out + side)
 
 func _toggle_mode() -> void:
 	mode = "flat" if mode == "iso" else "iso"
@@ -262,6 +280,7 @@ static func patrol_events(p: Dictionary) -> Array:
 			match ev:
 				"hide": events.append({"t": v.leave, "text": "%sが強すぎて、魔物はかくれてやりすごした" % label})
 				"win": events.append({"t": v.leave, "text": ("%sが%sをたおした" if nk else "%sが%sと戦って先へ進んだ") % [label, name.call(opp)], "kind": "monster" if nk else null, "count": nk})
+				"clash": events.append({"t": v.leave, "text": "%sが、おそってきた%sをふりはらって進んだ" % [label, name.call(opp)]})
 				"fall": events.append({"t": v.leave, "text": "%sが%sにやられて倒れた！ヴィータになる" % [label, name.call(opp)], "kind": "defeated"})
 				"secret": events.append({"t": v.leave, "text": "%sが隠し扉を見つけた！" % label})
 				"locked": events.append({"t": v.leave, "text": "%sは鍵のかかった扉を見つけた。鍵をさがそう" % label})
@@ -313,8 +332,15 @@ func _draw_board() -> void:
 	var font := UI.theme().default_font
 	var s := cell / 32.0
 	var fighting := _fighting()
+	var idle := _idle_monsters(fighting)
+	var walkers: Array = []
+	for a in plan.adventurers:
+		var v := _visit_at(a, time, gcell)
+		if not v.is_empty() and not v.dead and not (v.staying and FM.is_fight(v.visit)):
+			walkers.append(v.pos)
 	# 魔物
-	for m in plan.monsters:
+	for k in plan.monsters.size():
+		var m: Dictionary = plan.monsters[k]
 		if m.fallAt != null and time > m.fallAt + 0.6:
 			continue
 		var at := PatrolCore.monsterAt(m, time)
@@ -328,7 +354,17 @@ func _draw_board() -> void:
 		if f != null:
 			pos = center(int(f.cell)) + Vector2(mp.dx * cell + FM.shake(mp, time, s), 0)
 			mdir = "left"
-		_sprite(art, pos + Vector2(0, bob), 26 * s, false, a, mdir, FM.modulate(mp) if f != null else Color(1, 1, 1), int(mp.get("frame", 0)))
+		var g := _groom(at.a).lerp(_groom(at.b), at.p)
+		var sw := _swipe(g, walkers, k) if f == null else {}
+		var side := 1.0
+		if not sw.is_empty():
+			side = 1.0 if sw.to.x >= g.x else -1.0
+			mdir = "right" if side > 0 else "left"
+			pos += (sw.to - g) * sw.lunge * 0.3 * cell
+		step_phase = k * 0.9
+		_sprite(art, pos + Vector2(0, bob), 26 * s, false, a, mdir, FM.modulate(mp) if f != null else Color(1, 1, 1), int(mp.get("frame", 0)) if f != null else int(sw.get("frame", 0)))
+		if not sw.is_empty():
+			FM.draw_attack(board, pos, 26 * s, side, sw, FM.FOE_STYLE.get(art.trim_prefix("unit_"), ""))
 		_hp(pos, PatrolCore.unitHp(plan, m.id, time), s)
 		if f != null:
 			FM.draw_attack(board, pos, 26 * s, -1, mp, FM.FOE_STYLE.get(art.trim_prefix("unit_"), ""))
@@ -352,7 +388,7 @@ func _draw_board() -> void:
 			continue
 		var pos: Vector2 = v.pos
 		if ghost:
-			_sprite(_villager(a), pos, 44 * s, v.flip, GHOST_ALPHA, PS.facing(v.to.x - v.from.x, v.to.y - v.from.y) if v.has("from") else "down", GHOST_TINT)
+			_sprite(_villager(a), pos, 44 * s, v.flip, GHOST_ALPHA, PS.facing(v.to.x - v.from.x, v.to.y - v.from.y) if v.has("from") else "down", GHOST_TINT, 0, not v.staying)
 			Mood.draw(board, pos + Vector2(0, -36 * s), maxf(32, 32 * s), Mood.at(a, time))
 			continue
 		var gone: bool = v.dead
@@ -365,7 +401,12 @@ func _draw_board() -> void:
 		var fleeing: bool = not gone and v.visit is Dictionary and v.visit.get("flee", false)
 		if fleeing:
 			pos.x += sin(time * 22 + a.id.hash() % 5) * 2.5 * s  # ふらふら
-		_sprite(UI.ADV_ART.get(a.get("job", "normal"), "unit_adv_explorer"), pos, 28 * s, v.flip, 0.35 if gone else 1.0, dir, FM.modulate(ap) if not ap.is_empty() else Color(1, 1, 1), 6 if gone else int(ap.get("frame", 0)))
+		var cut := _swipe(_visit_at(a, time, gcell).pos, idle, int(a.id.substr(1)), 0.4) if not v.staying else {}
+		if cut.get("lunge", 0.0) > 0:
+			dir = "right" if cut.to.x >= _visit_at(a, time, gcell).pos.x else "left"
+		_sprite(UI.ADV_ART.get(a.get("job", "normal"), "unit_adv_explorer"), pos, 28 * s, v.flip, 0.35 if gone else 1.0, dir, FM.modulate(ap) if not ap.is_empty() else Color(1, 1, 1), 6 if gone else 5 if cut.get("lunge", 0.0) > 0.3 else int(ap.get("frame", 0)), not v.staying)
+		if not cut.is_empty():
+			FM.draw_attack(board, pos, 28 * s, 1.0 if dir == "right" else -1.0, cut, str(a.get("job", "")))
 		if v.staying and FM.RISE.has(str(v.event)):
 			FM.draw_rise(board, pos, 28 * s, time, FM.RISE[str(v.event)])
 		_hp(pos, v.hp, s)
@@ -411,38 +452,60 @@ func _taken_chests() -> Dictionary:
 				out[int(v.cell)] = true
 	return out
 
-# 冒険者の、いまの場所（visits の arrive と leave のあいだは止まり、次のマスへ MOVE 秒で歩く）
+# 冒険者の、いまの場所（PatrolCore.adventurerAt を画面の座標に）
 func _visit_at(a: Dictionary, t: float, to_pos := Callable()) -> Dictionary:
 	var at := to_pos if to_pos.is_valid() else center
+	var w := PatrolCore.adventurerAt(a, t)
+	if w.is_empty():
+		return {}
 	var vs: Array = a.visits
-	if vs.is_empty() or t < vs[0].arrive:
-		return {}
-	var end_t: float = a.end + (2.0 if a.fate == "defeated" else 0.0)
-	if t > end_t:
-		return {}
-	for i in vs.size():
-		var v: Dictionary = vs[i]
-		if t <= v.leave:
-			if t >= v.arrive:
-				var hp: float = v.hpBefore + (v.hpAfter - v.hpBefore) * clampf((t - v.arrive) / maxf(0.01, v.leave - v.arrive), 0, 1)
-				return {"pos": at.call(int(v.cell)), "hp": hp, "event": v.event, "flip": false, "staying": true, "dead": a.deathVisit == i and t >= v.leave, "visit": v, "index": i}
-			var prev: Dictionary = vs[i - 1]
-			var q: float = clampf((t - prev.leave) / maxf(0.01, v.arrive - prev.leave), 0, 1)
-			if v.get("jump", false):
-				q = 0.0 if q < 0.5 else 1.0
-			var from: Vector2 = at.call(int(prev.cell))
-			var to: Vector2 = at.call(int(v.cell))
-			return {"pos": from.lerp(to, q), "hp": prev.hpAfter, "event": "", "flip": to.x < from.x, "staying": false, "dead": false, "from": from, "to": to, "visit": prev}
-	var last: Dictionary = vs[vs.size() - 1]
-	return {"pos": at.call(int(last.cell)), "hp": last.hpAfter, "event": last.event, "flip": false, "staying": true, "dead": a.fate == "defeated", "visit": last, "index": vs.size() - 1}
+	var v: Dictionary = vs[w.index]
+	var from: Vector2 = at.call(w.a)
+	var to: Vector2 = at.call(w.b)
+	var out := {"pos": from.lerp(to, w.p), "flip": to.x < from.x, "staying": w.staying, "dead": false, "index": w.index}
+	if w.a != w.b:  # 止まっているあいだも、来た向きのまま
+		out["from"] = from
+		out["to"] = to
+	if w.staying:
+		out.merge({"hp": v.hpBefore + (v.hpAfter - v.hpBefore) * clampf((t - v.arrive) / maxf(0.01, v.leave - v.arrive), 0, 1), "event": v.event, "visit": v})
+		out.dead = a.deathVisit == w.index and t >= v.leave
+	else:
+		var prev: Dictionary = vs[maxi(0, w.index - 1)]
+		out.merge({"hp": prev.hpAfter, "event": "", "visit": prev})
+	return out
 
-func _sprite(name: String, pos: Vector2, w: float, flip: bool, alpha: float, dir := "", mod := Color(1, 1, 1), act := 0) -> void:
+# いま戦っていない魔物の場所（方眼）
+func _idle_monsters(fighting: Dictionary) -> Array:
+	var out: Array = []
+	for m in plan.monsters:
+		if fighting.has(m.id) or (m.fallAt != null and time >= m.fallAt):
+			continue
+		var at := PatrolCore.monsterAt(m, time)
+		out.append(_groom(at.a).lerp(_groom(at.b), at.p))
+	return out
+
+# 手のあいた魔物が、すぐ横を通る冒険者へ つっかかる向きと強さ（見せるだけ）。gs：いま歩いている冒険者の場所（方眼）
+func _swipe(g: Vector2, gs: Array, k: int, late := 0.0) -> Dictionary:
+	var best := SWIPE_NEAR
+	var to := Vector2.ZERO
+	for q in gs:
+		var dd: float = g.distance_to(q)
+		if dd < best:
+			best = dd
+			to = q
+	if best >= SWIPE_NEAR:
+		return {}
+	var x := fmod(time + k * 0.27 + late, 0.8)
+	var l: float = FM._lunge(x) * clampf((SWIPE_NEAR - best) / 0.4, 0, 1)
+	return {"to": to, "lunge": l, "slash": l > 0.45, "frame": 5 if l > 0.3 else 4 if x > 0.62 else 0}
+
+func _sprite(name: String, pos: Vector2, w: float, flip: bool, alpha: float, dir := "", mod := Color(1, 1, 1), act := 0, walk := true) -> void:
 	var rect := Rect2(pos + Vector2(-w / 2, -w * 0.8), Vector2(w, w))
 	# ドット絵（PixelSprites）。足もとにかげ、歩く2コマ、向き（left は横の反転）
 	var id := name.trim_prefix("unit_")
 	if PS.IDS.has(id) or PS.ART.has(id) or PS.has_sheet(id):
 		var d := dir if dir != "" else ("left" if flip else "down")
-		var f := act if act > 0 else int(floor(time * (7 if PS.has_sheet(id) else 4) + fmod(pos.length() * 0.01, 4))) % (4 if PS.has_sheet(id) else 2)
+		var f := act if act > 0 else 0 if not walk else int(floor(time * (7 if PS.has_sheet(id) else 4) + step_phase)) % (4 if PS.has_sheet(id) else 2)
 		board.draw_set_transform(pos + Vector2(0, w * 0.17), 0, Vector2(1, 0.32))
 		board.draw_circle(Vector2.ZERO, w * 0.32, Color(0, 0, 0, 0.45 * alpha))
 		board.draw_set_transform(Vector2.ZERO)
@@ -670,8 +733,10 @@ func _draw_iso() -> void:
 	for a in advs:
 		var v := _visit_at(a, time, gcell)
 		states.append(v)
-		if not v.is_empty() and v.staying and not v.dead and (v.event == "win" or v.event == "fall"):
+		if not v.is_empty() and v.staying and not v.dead and FM.is_fight(v.visit):
 			fighting[str(v.visit.get("opponent", ""))] = v
+	var walkers: Array = []
+	var idle := _idle_monsters(fighting)
 	var span := ISO_TW * z * 1.1  # 向かい合うはなれを、画面のピクセルに
 	var font := UI.theme().default_font
 	for i in advs.size():
@@ -686,14 +751,18 @@ func _draw_iso() -> void:
 				var q := iso_point(g.x, g.y)
 				board.draw_circle(q + Vector2(((i % 3) - 1) * size, -size - p * 60 * z), maxf(3, size * 0.45), Color(190 / 255.0, 140 / 255.0, 1, 1 - p))])
 			continue
-		var in_fight: bool = v.staying and (v.event == "win" or v.event == "fall")
+		var in_fight: bool = v.staying and FM.is_fight(v.visit)
 		var ap: Dictionary = FM.adv_pose(v.visit, time) if v.staying else {}
-		if not ap.is_empty():
-			pass
-		elif v.staying:
-			var ang := float(i) / maxf(1, advs.size()) * PI * 2 + 0.6
-			var rr := 0.26 if advs.size() > 1 else 0.0
-			g += Vector2(cos(ang) * rr, sin(ang) * rr * 0.8)
+		var moving: bool = not v.staying
+		# 人ごとに少しだけ横にずれて歩く（歩いても止まっても同じ。戦うときだけ まん中へ）
+		var ang := float(i) / maxf(1, advs.size()) * PI * 2 + 0.6
+		var rr := (0.16 if advs.size() > 1 else 0.0) * (1.0 - (FM.near(v.visit, time) if v.staying else 0.0))
+		g += Vector2(cos(ang), sin(ang)) * rr
+		if not in_fight:
+			walkers.append(g)
+		# 歩きながら、横から来た魔物へ ひとふり（見せるだけ）
+		var cut := _swipe(g, idle, i, 0.4) if not in_fight and not ghost and moving else {}
+		var cut_side := 1.0
 		units.append(g)
 		var flip := false
 		var dir := "down"
@@ -709,20 +778,27 @@ func _draw_iso() -> void:
 		if chain != "":
 			bubble = chain
 		var hp: float = v.hp
-		var moving: bool = not v.staying
 		var mood := Mood.at(a, time)
 		var stress: float = float(v.visit.get("stress", 0)) if v.has("visit") else 0.0
+		if not cut.is_empty() and cut.lunge > 0:
+			cut_side = 1.0 if (iso_point(cut.to.x, cut.to.y) - iso_point(g.x, g.y)).x >= 0 else -1.0
+			dir = "right" if cut_side > 0 else "left"
+			flip = cut_side < 0
 		if ghost:
 			items.append([g.x + g.y, false, func():
-				var pos := iso_point(g.x, g.y) + Vector2(0, -absf(sin(time * 12 + i)) * 3 * z if moving else 0.0)
-				_sprite(_villager(a), pos, size * 3.6, flip, GHOST_ALPHA, dir, GHOST_TINT)
+				var pos := iso_point(g.x, g.y) + Vector2(0, -absf(sin(time * 11 + i)) * 2 * z if moving else 0.0)
+				step_phase = i * 1.3
+				_sprite(_villager(a), pos, size * 3.6, flip, GHOST_ALPHA, dir, GHOST_TINT, 0, moving)
 				Mood.draw(board, pos + Vector2(0, -size * 3.1), size * 3.0, mood)])
 			continue
 		items.append([g.x + g.y, false, func():
 			var q := iso_point(g.x, g.y)
-			var hop := -absf(sin(time * 12 + i)) * 3 * z if moving else 0.0
+			var hop := -absf(sin(time * 11 + i)) * 2 * z if moving else 0.0
 			var pos := q + Vector2((ap.dx * span + FM.shake(ap, time, z)) if not ap.is_empty() else 0.0, hop)
-			_sprite(UI.ADV_ART.get(a.get("job", "normal"), "unit_adv_explorer"), pos, size * 3.6, flip, 1.0, dir, FM.modulate(ap) if not ap.is_empty() else Color(1, 1, 1), int(ap.get("frame", 0)))
+			step_phase = i * 1.3
+			_sprite(UI.ADV_ART.get(a.get("job", "normal"), "unit_adv_explorer"), pos, size * 3.6, flip, 1.0, dir, FM.modulate(ap) if not ap.is_empty() else Color(1, 1, 1), int(ap.get("frame", 0)) if not ap.is_empty() else 5 if cut.get("lunge", 0.0) > 0.3 else 0, moving)
+			if not cut.is_empty():
+				FM.draw_attack(board, pos, size * 3.6, cut_side, cut, str(a.get("job", "")))
 			if not moving and FM.RISE.has(str(v.event)):
 				FM.draw_rise(board, pos, size * 3.2, time, FM.RISE[str(v.event)])
 			if not ap.is_empty():
@@ -759,15 +835,27 @@ func _draw_iso() -> void:
 		var off: float = ((k % 3) - 1) * 0.2
 		var off_y: float = ((int(k / 3) % 2) - 0.5) * 0.16
 		var mp: Dictionary = FM.pose(f.visit, "foe", time) if f != null else {}
-		var g := gcell(int(f.visit.cell)) if f != null else ga.lerp(gb, spot.p) + Vector2(off, off_y)
+		var g := ga.lerp(gb, spot.p) + Vector2(off, off_y)
+		if f != null:
+			g = g.lerp(gcell(int(f.visit.cell)), FM.near(f.visit, time))
 		var flip: bool = f != null or (spot.p > 0 and spot.a != spot.b and (iso_point(gb.x, gb.y) - iso_point(ga.x, ga.y)).x < 0)
 		var mdir := "left" if f != null else (PS.facing((iso_point(gb.x, gb.y) - iso_point(ga.x, ga.y)).x, (iso_point(gb.x, gb.y) - iso_point(ga.x, ga.y)).y) if spot.p > 0 and spot.a != spot.b else "down")
 		var art := _monster_art(mo.key)
+		var sw := _swipe(g, walkers, k) if f == null else {}
+		var side := 1.0
+		if not sw.is_empty():
+			side = 1.0 if (iso_point(sw.to.x, sw.to.y) - iso_point(g.x, g.y)).x >= 0 else -1.0
+			mdir = "right" if side > 0 else "left"
+			flip = side < 0
+			g = g.lerp(sw.to, sw.lunge * 0.3)
 		var hp := PatrolCore.unitHp(plan, mo.id, time)
 		items.append([g.x + g.y, false, func():
 			var q := iso_point(g.x, g.y)
 			var pos := q + Vector2((mp.dx * span + FM.shake(mp, time, z)) if f != null else 0.0, sin(time * 4 + k) * size * 0.08)
-			_sprite(art, pos, size * 3.6, flip, 1.0, mdir, FM.modulate(mp) if f != null else Color(1, 1, 1), int(mp.get("frame", 0)))
+			step_phase = k * 0.9
+			_sprite(art, pos, size * 3.6, flip, 1.0, mdir, FM.modulate(mp) if f != null else Color(1, 1, 1), int(mp.get("frame", 0)) if f != null else int(sw.get("frame", 0)))
+			if not sw.is_empty():
+				FM.draw_attack(board, pos, size * 3.6, side, sw, FM.FOE_STYLE.get(art.trim_prefix("unit_"), ""))
 			_hp_bar(pos.x, pos.y - size * 2.9, size * 2, hp, maxf(3, size * 0.3))
 			if f != null:
 				FM.draw_attack(board, pos, size * 3.6, -1, mp, FM.FOE_STYLE.get(art.trim_prefix("unit_"), ""))
@@ -820,20 +908,15 @@ func _draw_iso() -> void:
 			var t: Texture2D = tex.get("room_chest_open" if open else "room_chest")
 			if t != null:
 				board.draw_texture_rect(t, Rect2(q.x - w / 2, q.y - w * 0.85, w, w), false)])
-	# 入口の光の扉（外がわの辺に立つ）。扉の所の手前の壁は描かない
+	# 入口の光の扉（外がわの辺に立つ）。扉の向こうの壁は _open_gate で はずしてある
 	var ent: int = (input.rooms as Array).find("entrance")
 	var out := Light.outward(ent, int(input.roomCols), int(input.roomRows), Core.GRID_W)
-	var gate_wall := Vector2i(-99, -99)
 	if out != Vector2.ZERO:
 		var front := out.x + out.y > 0
-		if front:
-			gate_wall = Vector2i(ent % Core.GRID_W + int(out.x), ent / Core.GRID_W + int(out.y))
 		items.append([ent % Core.GRID_W + ent / Core.GRID_W + (1.6 if front else 0.2), true, func(): Light.draw_gate(board, iso_point, ent, out, Core.GRID_W, _gate_tall(), time)])
 	# 壁のブロック：作り方の壁の絵を、上の面（菱形）と左右の面にゆがめて貼る。となりも壁の面は描かない。
 	# 冒険者やボスのななめ前の近くにある壁は うすくする
 	for w in walls:
-		if w == gate_wall:
-			continue
 		if _offscreen(iso_point(w.x + 0.5, w.y + 0.5), m, H):
 			continue
 		var see := 1.0

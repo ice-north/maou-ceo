@@ -7,6 +7,8 @@ extends RefCounted
 # pose() の dx は、立つ場所からのずれ（マスの幅を1とする。＋は右）。
 
 const BEATS := [0.12, 0.45, 0.78]  # 戦いの長さに対する、うち合う時刻
+const CLASH_BEATS := [0.22, 0.6]   # すれちがいの打ち合い：魔物 → 冒険者
+const STEP_IN := 0.18              # 向かい合う位置へ動く時間（秒）
 const STAND := 0.3                 # 向かい合うときの、まん中からのはなれ
 const LUNGE := 0.28                # ふみこむ長さ
 const KNOCK := 0.12                # うたれて、のけぞる長さ
@@ -18,11 +20,17 @@ const HIT_TIME := 0.3              # のけぞり・光る時間（秒）
 const HURT := ["trap", "pit", "mimic"]
 
 static func is_fight(v) -> bool:
-	return v is Dictionary and (v.get("event") == "win" or v.get("event") == "fall")
+	return v is Dictionary and (v.get("event") == "win" or v.get("event") == "fall" or v.get("event") == "clash")
 
 # 相手が見えない戦い（ワナ・落とし穴・ミミック）か
 static func hurt_only(v: Dictionary) -> bool:
 	return HURT.has(str(v.get("opponent", "")))
+
+# 向かい合う位置への よりぐあい 0〜1（戦いのはじめと終わりに、なめらかに動く）
+static func near(v, t: float) -> float:
+	if not is_fight(v) or hurt_only(v):
+		return 0.0
+	return smoothstep(0.0, 1.0, clampf(minf(t - float(v.arrive), float(v.leave) - t) / STEP_IN, 0, 1))
 
 static func order(win: bool) -> Array:
 	return ["adv", "foe", "adv"] if win else ["foe", "adv", "foe"]
@@ -53,17 +61,22 @@ static func pose(v: Dictionary, role: String, t: float) -> Dictionary:
 		if role == "adv":
 			hit = _hit(t - arrive - dur * 0.15)
 		return _out(0.0, 0.0, hit, "right" if role == "adv" else "left", role)
-	var who := order(v.event == "win")
-	for k in BEATS.size():
-		var tb: float = arrive + dur * BEATS[k]
+	var clash: bool = v.event == "clash"
+	var who := ["foe", "adv"] if clash else order(v.event == "win")
+	var beats: Array = CLASH_BEATS if clash else BEATS
+	for k in who.size():
+		var tb: float = arrive + dur * beats[k]
 		if who[k] == role:
 			lunge = maxf(lunge, _lunge(t - tb))
 			wind = wind or (t - tb > -WIND_UP and t < tb)
 		else:
 			hit = maxf(hit, _hit(t - tb - HIT_AT))
-	var base := -STAND if role == "adv" else STAND
+	if clash:  # はじき合うだけ：のけぞりは小さく、赤くならない
+		hit *= 0.4
+	var base := (-STAND if role == "adv" else STAND) * near(v, t)
 	var toward := 1.0 if role == "adv" else -1.0
 	var out := _out(base + toward * (lunge * LUNGE - hit * KNOCK), lunge, hit, "right" if role == "adv" else "left", role)
+	out.parry = clash
 	if wind and out.frame == 0:
 		out.frame = 4
 	return out
@@ -77,6 +90,8 @@ static func _out(dx: float, lunge: float, hit: float, face: String, role: String
 static func modulate(p: Dictionary, alpha := 1.0) -> Color:
 	if p.hit <= 0:
 		return Color(1, 1, 1, alpha)
+	if p.get("parry", false):
+		return Color(1.5, 1.5, 1.6, alpha)
 	return Color(3.2, 3.2, 3.2, alpha) if p.flash else Color(1.6, 0.55, 0.5, alpha)
 
 # うたれたとき、ぶるっとふるえる（画面のピクセル）
