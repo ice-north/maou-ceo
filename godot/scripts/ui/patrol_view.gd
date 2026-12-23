@@ -275,6 +275,10 @@ static func patrol_events(p: Dictionary) -> Array:
 				if note == "lurk": events.append({"t": v.arrive, "text": "帰り道の%sに、かくれていた伏兵がとび出した！" % label})
 				if note == "hunt": events.append({"t": v.arrive, "text": "弱った%sを、見張りの魔物がねらってきた！" % label})
 				if note == "call": events.append({"t": v.arrive, "text": "魔物たちが抜け道を通って、ボスを守りに来た！" if opp == "boss" else "魔物が仲間を呼んだ！ 近くの魔物が助けに来た"})
+			match str(v.get("think", "")):
+				"wary": events.append({"t": v.leave, "text": "%s「これ以上はあぶない。帰ろう」" % label})
+				"tempt": events.append({"t": v.leave, "text": "%sは、あぶないと思いながらも宝につられて進んだ" % label})
+				"seekrest": events.append({"t": v.leave, "text": "%sは、見えている休む所へ寄ることにした" % label})
 			for c in v.get("chains", []):
 				events.append({"t": v.arrive, "text": "連携「%s」が決まった！（%s）" % [Core.CHAIN_INFO[c].name, Core.CHAIN_INFO[c].how]})
 			var kills = v.get("kills")
@@ -310,7 +314,7 @@ static func patrol_events(p: Dictionary) -> Array:
 					events.append({"t": v.leave, "text": "%sが宝箱から%sを見つけた！" % [label, info.name if info is Dictionary else "宝"], "kind": "loot" if Core.truthy(a.get("loot")) else null})
 				"empty": events.append({"t": v.leave, "text": "%sは宝を見つけられなかった" % label})
 			if opp == "mimic" and fight: events.append({"t": v.arrive, "text": "宝箱がミミックだった！ %sがびっくり" % label})
-		if a.fate == "escaped": events.append({"t": a.end, "text": "%sが%s" % [label, LEAVE.get(a.reason, "帰った")], "kind": "escaped"})
+		if a.fate == "escaped": events.append({"t": a.end, "text": "%sが%s" % [label, "無理をせずに引き返した" if a.visits.any(func(v): return v.get("think", "") == "wary") else LEAVE.get(a.reason, "帰った")], "kind": "escaped"})
 	# 時刻の順（同じ時刻は元の順のまま）
 	for i in events.size():
 		events[i].i = i
@@ -421,6 +425,9 @@ func _draw_board() -> void:
 		var bubble: String = UI.BUBBLES.get(str(v.event).split(":")[0], "")
 		if str(v.event).begins_with("loot"):
 			bubble = "宝だ！"
+		var think := _think_bubble(v)
+		if think != "":
+			bubble = think
 		var chain := _chain_bubble(v)
 		if chain != "":
 			bubble = chain
@@ -433,6 +440,12 @@ func _villager(a: Dictionary) -> String:
 	return VILLAGERS[int(str(a.id).substr(1)) % VILLAGERS.size()]
 
 # 連携が決まった場所にいるあいだの、ふきだし（「追いうち！」など）
+# 考えごと（帰るか進むか）の吹き出し：その場所を出る前の THINK 秒
+func _think_bubble(v: Dictionary) -> String:
+	if not v.staying or not v.has("visit") or not v.visit.has("think") or time < float(v.visit.leave) - PatrolCore.THINK:
+		return ""
+	return UI.BUBBLES[v.visit.think]
+
 func _chain_bubble(v: Dictionary) -> String:
 	if not v.get("staying", false) or not (v.get("visit") is Dictionary) or not v.visit.has("chains"):
 		return ""
@@ -777,6 +790,9 @@ func _draw_iso() -> void:
 			dir = "right"
 		var carrying: bool = Core.truthy(a.loot) and a.visits.any(func(x): return str(x.event).begins_with("loot") and x.leave <= time)
 		var bubble: String = UI.BUBBLES.get(str(v.event).split(":")[0], "") if v.staying else ""
+		var think := _think_bubble(v)
+		if think != "":
+			bubble = think
 		var chain := _chain_bubble(v)
 		if chain != "":
 			bubble = chain

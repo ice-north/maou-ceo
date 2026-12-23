@@ -1294,7 +1294,7 @@ func _balance(box: VBoxContainer, d: Dictionary) -> void:
 	_outcome(box, f.counts, DETAIL_W - 10)
 	# この形のまま40人来たら、口コミで評価がどうなるか（直近50人の平均）
 	var guard: float = Core.deptEffect(G.state, "pr").guard
-	var month_reviews := Core.monthReviews(f.counts, int(f.sim.treasureTaken), guard, str(d.id), int(G.state.turn), int(f.sim.get("earlyFled", 0)))
+	var month_reviews := Core.monthReviews(f.counts, int(f.sim.treasureTaken), guard, str(d.id), int(G.state.turn), int(f.sim.get("earlyFled", 0)) + int(f.sim.get("sour", 0)))
 	var after := Core.reviewPreview(d, month_reviews)
 	var scary: int = month_reviews.size() - int(f.counts.satisfied + f.counts.pinch + f.counts.bored + f.counts.stressed)
 	_text(box, "評価 %s%.1f → [b]%s%.1f[/b]%s" % [UI.star_bb(), d.rating, UI.star_bb(), after, "　[color=#ffb08a]「こわい」の★1が%d件つきそう[/color]" % scary if scary > 0 else ""], 14)

@@ -15,6 +15,7 @@ const LINKS := {"snake": [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7]
 # 部屋ごとに置く物（どれも かざり3・休1・泉1・宝2。ちがうのは魔物とワナ）
 const BASE := [[], ["decor"], [], ["bench"], ["decor"], [], ["decor", "spring"], ["treasure", "treasure"]]
 const PLANS := {
+	"入口に大勢": {0: ["lair", "lair"], 1: ["lair", "lair"]},
 	"入口で出迎え": {0: ["trap", "lair"], 1: ["trap", "lair"], 2: ["trap"]},
 	"奥に巣1つ": {1: ["trap"], 3: ["trap"], 5: ["trap"], 7: ["lair"]},
 	"奥に巣2つ": {1: ["trap"], 3: ["trap"], 5: ["trap", "lair"], 7: ["lair"]},
@@ -68,22 +69,24 @@ func _init() -> void:
 		for p in PLANS:
 			var g := build(shape, PLANS[p])
 			var d := {"kind": "cave", "size": 3, "rooms": g, "entranceWide": false}
-			var o := {"in": 0.0, "pinch": 0.0, "down": 0.0, "star": 0.0, "early": 0.0, "home": 0.0}
+			var o := {"in": 0.0, "pinch": 0.0, "down": 0.0, "star": 0.0, "early": 0.0, "home": 0.0, "wary": 0.0, "tempt": 0.0}
 			for k in SEEDS:
 				var chest := {"coins": 6, "potion": 3, "sword": 2}
 				var sim := Sim.run({"rooms": g, "cols": 20, "rows": 20, "comfort": Core.roomComfort(d), "visitors": VISITORS, "level": LEVEL, "monsterPower": ONE * int(n), "monsterCount": int(n), "bossPower": 5.0,
 					"chest": chest, "items": Core.chestItemsFor(chest), "forge": {}, "seed": "home|%d" % k, "dark": false, "mix": null})
 				var vm := Core.vitaFromSim(sim)
-				var rev: Array = Core.monthReviews(sim.counts, int(sim.treasureTaken), 0.0, p, k, int(sim.earlyFled), int(sim.carry.seen), int(sim.photos))
+				var rev: Array = Core.monthReviews(sim.counts, int(sim.treasureTaken), 0.0, p, k, int(sim.earlyFled) + int(sim.sour), int(sim.carry.seen), int(sim.photos))
 				var sum := 0.0
 				for v in rev:
 					sum += float(v)
 				var star := sum / maxi(1, rev.size())
-				o["in"] += ((float(vm.hurt) + float(vm.kill)) * Core.VITA.base + Core.escapeDrops(sim.counts, LEVEL) - Core.chestCost(sim.taken)) * star / 3.0 / SEEDS
+				o["in"] += ((float(vm.hurt) + float(vm.kill)) * Core.VITA.base + Core.escapeDrops(sim.counts, LEVEL, int(sim.calm)) - Core.chestCost(sim.taken)) * star / 3.0 / SEEDS
 				o.star += star / SEEDS
 				o.pinch += sim.counts.pinch * 100.0 / VISITORS / SEEDS
 				o.down += sim.counts.defeated * 100.0 / VISITORS / SEEDS
 				o.early += sim.earlyFled * 100.0 / VISITORS / SEEDS
+				o.wary += sim.wary * 100.0 / VISITORS / SEEDS
+				o.tempt += sim.tempted * 100.0 / VISITORS / SEEDS
 				o.home += sim.homeFalls * 100.0 / VISITORS / SEEDS
-			print("R %s 魔物%s %s：月収%d ピンチ%d%% 倒れ%d%%（帰り%d%%） 入口で逃げ%d%% ★%.1f" % [shape, n, p, o["in"], o.pinch, o.down, o.home, o.early, o.star])
+			print("R %s 魔物%s %s：月収%d ピンチ%d%% 倒れ%d%%（帰り%d%%） 入口で逃げ%d%% 自分で引き返す%d%% 宝につられる%d%% ★%.1f" % [shape, n, p, o["in"], o.pinch, o.down, o.home, o.early, o.wary, o.tempt, o.star])
 	quit()

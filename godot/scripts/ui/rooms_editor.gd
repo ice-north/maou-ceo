@@ -535,7 +535,7 @@ func _refresh() -> void:
 	var vis: int = maxi(1, int(f.sim.visitors))
 	var kill_pct := int(Sim.js_round(float(f.sim.counts.defeated) * 100.0 / vis))
 	var guard_pr: float = Core.deptEffect(G.state, "pr").guard
-	var m_rev := Core.monthReviews(f.sim.counts, int(f.sim.treasureTaken), guard_pr, str(dn.id), int(G.state.turn), int(f.sim.get("earlyFled", 0)))
+	var m_rev := Core.monthReviews(f.sim.counts, int(f.sim.treasureTaken), guard_pr, str(dn.id), int(G.state.turn), int(f.sim.get("earlyFled", 0)) + int(f.sim.get("sour", 0)))
 	var after_star := Core.reviewPreview(dn, m_rev)
 	var est_vis := int(Sim.js_round(G.dungeonDemand(dn.x, dn.y, dn.terrain, Core.chestLure(dn), float(dn.rating), G.cityAccess(dn.x, dn.y)) * float(rating.visitorFactor) * float(danger.visitorFactor) * Core.awarenessFactor(dn)))
 	forecast.summary = {"score": m.score, "stars": rating.score, "defeated": f.sim.counts.defeated, "stressed": f.sim.counts.stressed, "star": after_star, "kill_pct": kill_pct, "curve": Sim.hpCurve(f.sim)}

@@ -107,6 +107,7 @@ func _init() -> void:
 	path_checks()
 	ghost_checks()
 	home_checks()
+	risk_checks()
 	print("シミュレーションのたしかめ：%d 通った、%d だめ" % [ok, bad])
 	quit(1 if bad > 0 else 0)
 
@@ -427,6 +428,17 @@ func copycat_checks() -> void:
 
 # 種族：採用候補の表の種族は、能力値・名前・製作・部の働きがそろい、効き目は上限と下限の中
 # 冒険者の職業（ノーマル・戦士・魔法使い・僧侶・シーフ）：Lvで職業がつき、職業ごとに働きがちがう
+# 魔物との戦い1回で、体力の何割をけずられたか（平均）。痛い人は倒れる前に帰るので、倒れた数ではくらべられない
+func fight_pain(r: Dictionary) -> float:
+	var sum := 0.0
+	var n := 0
+	for a in r.adventurers:
+		for st in a.steps:
+			if st.event in ["win", "fall"] and str(st.get("opponent", "")) in ["lair", "guard", "surprise", "ambush"]:
+				sum += float(st.damage) / a.hpMax
+				n += 1
+	return sum / maxi(1, n)
+
 func job_count(sim: Dictionary, ev: String) -> int:
 	var n := 0
 	for a in sim.adventurers:
@@ -515,7 +527,7 @@ func job_checks() -> void:
 	check(job_count(thief, "spot:mimic") > job_count(normal, "spot:mimic"), "シーフはミミックをよく見ぬく")
 	var warrior: Dictionary = forced.call("warrior")
 	var mage: Dictionary = forced.call("mage")
-	check(int(warrior.counts.defeated) < int(normal.counts.defeated) and int(mage.counts.defeated) > int(warrior.counts.defeated), "戦士は倒れにくく、魔法使いは戦士より倒れやすい（戦士%d・ふつう%d・魔法使い%d）" % [warrior.counts.defeated, normal.counts.defeated, mage.counts.defeated])
+	check(fight_pain(warrior) < fight_pain(normal) and fight_pain(mage) > fight_pain(warrior) * 1.3, "戦士は1回の戦いが軽く、魔法使いは痛い（戦士%.2f・ふつう%.2f・魔法使い%.2f）" % [fight_pain(warrior), fight_pain(normal), fight_pain(mage)])
 	var priest: Dictionary = forced.call("priest")
 	check(job_count(priest, "pray") > 0 and job_count(normal, "pray") == 0, "僧侶だけが ピンチでいのって回復する")
 	var undead_n: Dictionary = forced.call("normal", {"undead": 1.0})
@@ -525,7 +537,7 @@ func job_checks() -> void:
 	check(int(undead_n.counts.defeated) == int(normal.counts.defeated), "ノーマル冒険者には ゾンビなどの割合は関係ない")
 	# 苦手な魔物（input.foe）：その職業の相手のときだけ魔物が強い
 	var foe_p: Dictionary = forced.call("priest", {"foe": {"priest": 1.0}, "visitors": 400})
-	check(int(foe_p.counts.defeated) > int(priest_plain.counts.defeated), "僧侶は苦手な魔物（大グモ）が多いと倒れやすい（%d → %d）" % [priest_plain.counts.defeated, foe_p.counts.defeated])
+	check(fight_pain(foe_p) > fight_pain(priest_plain) * 1.05, "僧侶は苦手な魔物（大グモ）が多いと、戦いが痛い（%.2f → %.2f）" % [fight_pain(priest_plain), fight_pain(foe_p)])
 	check(int(forced.call("normal", {"foe": {"priest": 1.0}}).counts.defeated) == int(normal.counts.defeated), "ほかの職業の苦手な魔物は関係ない")
 	# ワナの種類（input.trapKinds）：ねらった職業に よくきき、ほかの人には弱い
 	var kinds_of := func(kind: String) -> Dictionary:
@@ -542,7 +554,7 @@ func job_checks() -> void:
 	check(n_weight < n_plain * 0.8, "重りの床は ほかの人には弱い（きず %.0f → %.0f）" % [n_plain, n_weight])
 	var m_plain: Dictionary = forced.call("mage", {"visitors": 300})
 	var m_seal: Dictionary = forced.call("mage", {"visitors": 300, "trapKinds": kinds_of.call("seal")})
-	check(int(m_seal.counts.defeated) > int(m_plain.counts.defeated), "魔封じの床にかかった魔法使いは、そのあとの戦いで倒れやすい（%d → %d）" % [m_plain.counts.defeated, m_seal.counts.defeated])
+	check(fight_pain(m_seal) > fight_pain(m_plain) * 1.05, "魔封じの床にかかった魔法使いは、そのあとの戦いが痛い（%.2f → %.2f）" % [fight_pain(m_plain), fight_pain(m_seal)])
 	var t_double: Dictionary = forced.call("thief", {"visitors": 300, "trapKinds": kinds_of.call("double")})
 	var t_plain: Dictionary = forced.call("thief", {"visitors": 300})
 	check(job_count(t_double, "spot:trap") < job_count(t_plain, "spot:trap"), "二重のワナはシーフに見ぬかれにくい（%d → %d）" % [job_count(t_plain, "spot:trap"), job_count(t_double, "spot:trap")])
@@ -1314,7 +1326,17 @@ func home_checks() -> void:
 	var many: Dictionary = go.call(nest, {"monsterPower": 200.0, "monsterCount": 40})
 	check(absf(hurt.call(few) - hurt.call(many)) < 0.02 and int(few.wins) > 0, "魔物を5倍にしても、1つの巣の強さは同じ（%.2f・%.2f）" % [hurt.call(few), hurt.call(many)])
 	var two: Dictionary = go.call(put.call({8 * W + 10: "lair", 11 * W + 10: "lair"}), {"monsterPower": 80.0, "monsterCount": 16})
-	check(hurt.call(two) > hurt.call(few) + 0.05, "巣を2つにすると強くなる（%.2f → %.2f）" % [hurt.call(few), hurt.call(two)])
+	var power := func(cells: Dictionary, n: int) -> float:  # すべての持ち場の強さの合計
+		var w := Sim.Walker.new()
+		w.map = Sim.Grid.new({"rooms": put.call(cells), "cols": 20, "rows": 20, "monsterCount": n})
+		w.input = {"monsterPower": 5.0 * n, "monsterCount": n}
+		w.shared = {"left": {}}
+		w.posts = w.map.lairs.size()
+		return w.map.lairs.reduce(func(acc, c): return acc + w.post_power(c), 0.0)
+	var p1: float = power.call({8 * W + 10: "lair"}, 16)
+	var p2: float = power.call({8 * W + 10: "lair", 11 * W + 10: "lair"}, 16)
+	check(p2 >= p1 * 2 and is_equal_approx(p1, power.call({8 * W + 10: "lair"}, 40)), "むかえうつ強さは巣の数でふえ、1つの巣に魔物を足してもふえない（%.0f → %.0f）" % [p1, p2])
+	check(int(two.wary) > int(few.wary), "巣が2つ見えると、引き返す人がふえる（%d → %d）" % [int(few.wary), int(two.wary)])
 	var one: Dictionary = go.call(nest, {"monsterPower": 5.0, "monsterCount": 1})
 	check(int(one.emptied) == 1 and int(many.emptied) == 0, "控えがいない巣は とちゅうで空になる")
 	check(int(go.call(nest, {"monsterPower": 5.0, "monsterCount": 1, "subPower": 5.0}).wins) > 0, "魔物がやられても、サブボスの力はのこる")
@@ -1374,3 +1396,60 @@ func home_checks() -> void:
 				fight_n += 1
 				check(PatrolCore.monsterOut(m, (f.arrive + f.leave) / 2.0), "戦っている伏兵は見える")
 	check(hidden == 20 and fight_n > 0, "はじめ、伏兵はみんな かくれている（%d・戦い%d）" % [hidden, fight_n])
+
+# 冒険者の損得かんじょう（ユーザー指示 2026-12-23「独自の判断で、リスクとリターンを考えながら行動する」）
+func risk_checks() -> void:
+	var g: Array = Core.emptyRooms()
+	for e in [[0, 9, 1, 1, "entrance"], [1, 9, 8, 1, "path"], [9, 7, 5, 5, "path"], [12, 9, 1, 1, "treasure"]]:
+		for y in range(e[1], e[1] + e[3]):
+			for x in range(e[0], e[0] + e[2]):
+				g[y * W + x] = e[4]
+	var walker := func(trait_: String, hp: float) -> Sim.Walker:
+		var w := Sim.Walker.new()
+		w.map = Sim.Grid.new({"rooms": g, "cols": 20, "rows": 20, "monsterCount": 4})
+		w.input = {"monsterPower": 20.0, "monsterCount": 4, "rooms": g}
+		w.shared = {"chestLeft": 2, "bossDown": false, "left": {}, "emptied": 0}
+		w.like = Sim.TYPES.treasure
+		w.trait_id = trait_
+		w.nerve = Sim.NERVE[trait_]
+		w.hp_max = 40
+		w.hit_base = 40.0
+		w.hp = hp
+		w.pressure = 40
+		w.cell = 9 * W + 9
+		w.note_hit(12.0)
+		return w
+	var full: float = walker.call("usual", 40.0).risk()
+	var half: float = walker.call("usual", 20.0).risk()
+	check(full < half and half < 1, "体力がへるほど、あぶないと感じる（%.2f → %.2f）" % [full, half])
+	var u: Sim.Walker = walker.call("usual", 20.0)
+	check(walker.call("coward", 20.0).patience(10.0, "", false) < u.patience(10.0, "", false) and u.patience(10.0, "", false) < walker.call("brave", 20.0).patience(10.0, "", false), "臆病はがまんが少なく、勇敢は多い")
+	check(u.patience(10.0, "", true) > u.patience(10.0, "", false) and u.patience(10.0, "coins", false) < u.patience(10.0, "", false), "宝が見えると がまんがふえ、宝を持つと へる")
+	var scared: Sim.Walker = walker.call("usual", 20.0)
+	check(scared.give_up(10.0, "") and scared.steps[0].event == "wary", "あぶなければ、自分で引き返す")
+	var lured: Sim.Walker = walker.call("usual", 22.0)
+	lured.known_chests = {9 * W + 12: true}
+	var not_lured: Sim.Walker = walker.call("usual", 22.0)
+	check(not_lured.give_up(10.0, "") and not lured.give_up(10.0, "") and lured.tempted, "同じ体力でも、宝が見えていれば つられて進む")
+	check(not walker.call("usual", 40.0).give_up(10.0, ""), "元気なら進む")
+	# 店ぜんたい：入口に大勢だと すぐ引き返されて ヴィータが少ない。奥に置くとふえる
+	var run := func(cells: Dictionary) -> Dictionary:
+		var rooms := g.duplicate()
+		for c in cells:
+			rooms[c] = cells[c]
+		var chest := {"coins": 60}
+		var d := {"kind": "tower", "size": 1, "rooms": rooms, "entranceWide": true}
+		return Sim.run({"rooms": rooms, "cols": 20, "rows": 20, "comfort": Core.roomComfort(d), "visitors": 120, "level": 3, "monsterPower": 40.0, "monsterCount": 12, "bossPower": 0, "chest": chest, "items": Core.chestItemsFor(chest), "forge": {}, "seed": "risk", "dark": false, "mix": null})
+	var front: Dictionary = run.call({9 * W + 2: "lair", 9 * W + 4: "lair"})
+	var deep: Dictionary = run.call({8 * W + 12: "lair", 10 * W + 12: "lair"})
+	check(int(front.wary) > 0 and int(front.sour) > int(deep.sour), "入口に大勢だと、楽しむ前に引き返す人がふえる（%d人・奥なら%d人）" % [int(front.sour), int(deep.sour)])
+	var gain := func(r: Dictionary) -> float: return Core.vitaFromSim(r).hurt + Core.vitaFromSim(r).kill
+	check(gain.call(deep) > gain.call(front), "奥でむかえるほうが、ヴィータが集まる（%.0f・%.0f）" % [gain.call(front), gain.call(deep)])
+	for r in [front, deep]:
+		for a in r.adventurers:
+			if a.wary and a.outcome == "pinch" and a.calm:
+				check(a.steps[int(a.turn)].event == "wary", "引き返した所に しるしが残る")
+				break
+		check(int(r.calm) <= int(r.counts.pinch) and int(r.sour) <= int(r.wary), "引き返した人の数のつじつま")
+		check(Sim.valid_walk(JSON.parse_string(JSON.stringify(Sim.sample(r)))), "足取りは保存できる形（引き返す人）")
+	check(Core.escapeDrops({"pinch": 4}, 6, 4) < Core.escapeDrops({"pinch": 4}, 6), "落ち着いて帰る人は、あわてた落とし物をしない")

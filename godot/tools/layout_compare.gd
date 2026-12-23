@@ -94,10 +94,10 @@ func measure(n: String, monster_power: float) -> Dictionary:
 		s.quick += int(vm.quick)
 		s.souls += (float(vm.hurt) + float(vm.kill)) * Core.VITA.base
 		s.rescued += int(cr.rescued)
-		s.drops += Core.escapeDrops(c, LEVEL) + float(sim.springFees)  # 落とし物と、おみやげ
+		s.drops += Core.escapeDrops(c, LEVEL, int(sim.calm)) + float(sim.springFees)  # 落とし物と、おみやげ
 		s.early += int(sim.earlyFled)
 		s.treasure += Core.chestCost(sim.taken)
-		var rev: Array = Core.monthReviews(c, int(sim.treasureTaken), 0.0, n, k, int(sim.earlyFled), int(cr.seen), int(sim.photos))
+		var rev: Array = Core.monthReviews(c, int(sim.treasureTaken), 0.0, n, k, int(sim.earlyFled) + int(sim.sour), int(cr.seen), int(sim.photos))
 		s.thrill += Core.THRILL[Core.thrillKind(float(c.defeated) / VISITORS)]
 		for v in rev:
 			s.reviews += float(v)

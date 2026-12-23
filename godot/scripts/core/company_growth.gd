@@ -154,12 +154,13 @@ static func escapeDrop(escaped, level) -> float:
 # 逃げた冒険者の落とし物（改善指示1-2）：だれでも少し落とし、本気で襲われてピンチで逃げた人は、
 # あわてて剣や防具・お金まで落としていく（PINCH_DROP＋Lv/3）。倒せばヴィータが多い、逃がしても落とし物、のちがい
 const PINCH_DROP := 1
-static func escapeDrops(counts: Dictionary, level) -> float:
+# calm：あぶなくなる前に自分で引き返した人（ピンチに数えるが、あわてないので落とし物は ふつうの人と同じ）
+static func escapeDrops(counts: Dictionary, level, calm := 0) -> float:
 	var escaped := 0
 	for k in ["satisfied", "pinch", "stressed", "bored"]:
 		escaped += int(or0(counts.get(k)))
 	var lv := maxf(0, or0(level))
-	return escapeDrop(escaped, lv) + floor(or0(counts.get("pinch"))) * (PINCH_DROP + floor(lv / 3))
+	return escapeDrop(escaped, lv) + maxf(0.0, floor(or0(counts.get("pinch"))) - calm) * (PINCH_DROP + floor(lv / 3))
 
 # 口コミの広がり（改善指示1-2）：倒れる人の割合で、生きて帰った人の口コミの広がりが変わる。
 # 安全すぎる（3%未満）とつまらない店、1割前後（5〜20%）は「危ないけど面白い」、倒しすぎ（35%こえ）は「こわい店」で広まりにくい

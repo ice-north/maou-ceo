@@ -87,8 +87,8 @@ func _init() -> void:
 			for o in ["defeated", "satisfied", "stressed", "bored", "pinch"]:
 				s[o] += int(c[o])
 			var cr: Dictionary = sim.carry
-			s.money += int(cr.carried) * soul_avg + Core.escapeDrops(c, LEVEL) - Core.chestCost(sim.taken)
-			var rev: Array = Core.monthReviews(c, int(sim.treasureTaken), 0.0, p.name, k, int(sim.earlyFled), int(cr.seen), int(sim.photos))
+			s.money += int(cr.carried) * soul_avg + Core.escapeDrops(c, LEVEL, int(sim.calm)) - Core.chestCost(sim.taken)
+			var rev: Array = Core.monthReviews(c, int(sim.treasureTaken), 0.0, p.name, k, int(sim.earlyFled) + int(sim.sour), int(cr.seen), int(sim.photos))
 			for v in rev:
 				s.reviews += float(v)
 			s.nrev += rev.size()

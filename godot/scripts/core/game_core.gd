@@ -1313,7 +1313,7 @@ static func nextMove(d: Dictionary) -> Dictionary:
 	var f := forecastBattle(d)
 	var kind := Core.thrillKind(float(f.rate))
 	var vis: int = maxi(1, int(f.sim.visitors))
-	var early_share := float(f.sim.get("earlyFled", 0)) / float(vis)
+	var early_share := float(int(f.sim.get("earlyFled", 0)) + int(f.sim.get("sour", 0))) / float(vis)
 	var pinch_share := float(f.sim.counts.pinch) / float(vis)
 	if kind == "scary":
 		return {"title": "倒れすぎています。魔物を1つ減らすか、帰り道を広げましょう。", "why": "こわい店は口コミが下がり、街の警戒も上がります。倒す割合は8〜18%が目安です。", "part": "lair"}
@@ -2167,7 +2167,7 @@ static func _forecastMonth(d: Dictionary) -> Dictionary:
 	var loss := 0
 	if visitors:
 		loss = maxi(1, int(js_round(escaped * level / (12 + p.total / 8) * p.effects.lossFactor * Core.deptEffect(state, "monster").loss)))
-	r.merge({"drops": js_round(Core.dropCash(d, Core.escapeDrops(sim.counts, level) * Core.deptEffect(state, "finance").drops) + js_round(float(sim.get("springFees", 0.0)))), "avgLevel": level, "treasureTaken": sim.treasureTaken, "taken": sim.taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "monsterLoss": minf(garrison, loss), "walk": Sim.sample(sim)})
+	r.merge({"drops": js_round(Core.dropCash(d, Core.escapeDrops(sim.counts, level, int(sim.get("calm", 0))) * Core.deptEffect(state, "finance").drops) + js_round(float(sim.get("springFees", 0.0)))), "avgLevel": level, "treasureTaken": sim.treasureTaken, "taken": sim.taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "monsterLoss": minf(garrison, loss), "walk": Sim.sample(sim)})
 	# 予想のヴィータと収支（ヴィータはふつうの月のねだんで数える。費用は維持費・給料・やられる魔物・持ち出される宝）
 	var vm := Core.vitaFromSim(sim) if open else {"hurt": 0.0, "kill": 0.0}
 	var vita := int(js_round(float(vm.hurt) + float(vm.kill)))
@@ -2380,7 +2380,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	state.vita += vita_got
 	revenue = vita_got * Core.VITA.base
 	revenue = js_round(revenue)
-	var dropped := js_round(Core.escapeDrops(sim.counts, level) * Core.deptEffect(state, "finance").drops) if open else 0.0
+	var dropped := js_round(Core.escapeDrops(sim.counts, level, int(sim.get("calm", 0))) * Core.deptEffect(state, "finance").drops) if open else 0.0
 	# 落とし物の扱い（改善指示3）：売る＝現金／宝箱にもどす＝次の冒険者のえさ／街に返す＝認知度が上がり警戒が下がる
 	var drop_use := Core.useDrops(d, dropped, state.get("townShop"))
 	# 有料の回復泉の料金（改善指示5）も、その場の現金（帳簿は落とし物と同じ）
@@ -2411,7 +2411,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var rating_before: float = d.rating
 	var scary := 0
 	if visitors:
-		var month_reviews := Core.monthReviews(sim.counts, treasure_taken, guard, str(d.id), int(state.turn), int(sim.get("earlyFled", 0)), int(carry.get("seen", 0)), int(sim.get("photos", 0)))
+		var month_reviews := Core.monthReviews(sim.counts, treasure_taken, guard, str(d.id), int(state.turn), int(sim.get("earlyFled", 0)) + int(sim.get("sour", 0)), int(carry.get("seen", 0)), int(sim.get("photos", 0)))
 		scary = month_reviews.size() - int(sim.counts.satisfied + sim.counts.pinch + sim.counts.bored + sim.counts.stressed)
 		Core.addReviews(d, month_reviews)
 	Core.updateAwareness(d, visitors, escaped, satisfied)
@@ -2451,6 +2451,10 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 				chain_txt.append("%s%d人" % [Core.CHAIN_INFO[k].name, int(sim.chains[k])])
 		if chain_txt.size():
 			reason.append("連携が決まった：" + "・".join(chain_txt))
+		if int(sim.wary) > 0:
+			reason.append("%d人が「これ以上はあぶない」と考えて引き返した%s" % [int(sim.wary), "（うち%d人は楽しむ前だったので口コミが悪い。入口の近くの魔物をへらそう）" % int(sim.sour) if int(sim.sour) else ""])
+		if int(sim.tempted) > 0:
+			reason.append("%d人は、あぶないと思っても宝につられて進んだ" % int(sim.tempted))
 		if int(sim.homeTraps) + int(sim.homeFights) > 0:
 			reason.append("帰り道のしかけが%d回きまった%s" % [int(sim.homeTraps) + int(sim.homeFights), "（%d人が倒れた）" % int(sim.homeFalls) if int(sim.homeFalls) else ""])
 		if int(sim.emptied) > 0:

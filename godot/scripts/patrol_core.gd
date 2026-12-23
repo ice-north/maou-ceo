@@ -25,6 +25,8 @@ const GUARD_RANGE := 3
 const BOSS_BEAT := 0.6
 # できごとから分かる気持ち（あとは DungeonSim の mood:〜）
 const EVENT_MOODS := {"loot": "treasure", "heal": "rest", "rest": "rest", "plaza": "rest", "deadEnd": "deadend"}
+const THINKS := ["wary", "tempt", "seekrest"]
+const THINK := 0.5  # 考えて立ち止まる秒数
 const EVENTS := ["win", "fall", "trap", "hometrap", "lurk", "loot", "empty", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot", "call", "hunt", "hide", "chase", "dark", "pray", "pick", "sticky", "plaza", "scared", "song", "mirage", "warp"]
 
 static func _round(x: float) -> int:
@@ -218,6 +220,13 @@ static func plan(input: Dictionary) -> Dictionary:
 				if last != null and last.cell == cell and who != null:
 					last["chains"] = last.get("chains", []) + [who]
 				continue
+			# 考えごと（あぶないから帰る・宝につられて進む・休む所へ寄る）：その場所で少し立ち止まる
+			if THINKS.has(parts[0]):
+				if last != null:
+					last["think"] = parts[0]
+					last.leave += THINK
+					t = last.leave
+				continue
 			if parts[0] == "mood":
 				if last != null and who != null:
 					moods.append({"t": last.arrive, "id": who})
@@ -251,7 +260,8 @@ static func plan(input: Dictionary) -> Dictionary:
 		var deathVisit: int = visits.size() - 1 if w.outcome == "defeated" else -1
 		if w.outcome != "defeated":
 			# ピンチで逃げる人は、あわてて速く走る（改善指示3：汗をかき、ふらふら。絵は patrol_view）
-			var flee: bool = w.outcome == "pinch"
+			var wary: bool = visits.any(func(v): return v.get("think", "") == "wary")  # 落ち着いて引き返す人は走らない
+			var flee: bool = w.outcome == "pinch" and not wary
 			var mv: float = MOVE * (FLEE_SPEED if flee else 1.0)
 			var lk: float = LOOK * (FLEE_SPEED if flee else 1.0)
 			for cell in w.back:
@@ -638,7 +648,7 @@ static func wander(m: Dictionary, fights: Array, end: float, adj: Array, zone: P
 # いまの冒険者の場所：a のマスから b のマスへ p の割合まで歩いた所。いなければ {}。
 # 通りすぎるだけのマス（look）では止まらず、同じ速さで歩きつづける（ユーザー指示 2026-12-22：1歩ごとに止まるカクカクをなくす）
 static func _pass(a: Dictionary, i: int) -> bool:
-	return i > 0 and i < a.visits.size() - 1 and a.visits[i].event == "look"
+	return (i > 0 and i < a.visits.size() - 1 and a.visits[i].event == "look") and not a.visits[i].has("think")
 
 static func adventurerAt(a: Dictionary, t: float) -> Dictionary:
 	var vs: Array = a.visits

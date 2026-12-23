@@ -1,4 +1,5 @@
 extends RefCounted
+const JsMath = preload("res://scripts/core/js_math.gd")
 # 冒険者が1人ずつダンジョンを歩くシミュレーション（dungeon-sim.js をそのまま書き写したもの）。
 # 同じ入力・同じ種なら、JS と同じ足取り・同じ結果になる（tests/compare.gd で確かめる）。
 # 使い方：var Sim = preload("res://scripts/dungeon_sim.gd"); var result = Sim.run(input)
@@ -50,6 +51,19 @@ const POST_LOSS_BASE := 20.0
 const REMEET := 5
 # 帰り道のしかけ（ユーザーの案 2026-12-23）：帰りのワナは帰る人にだけ動く。伏兵の巣は行きはかくれ、帰る人が LURK_RANGE 歩いないを通るとおそう
 #   帰りのワナは のこりの体力の割合でけずるので、それだけで倒れることはない。2回目からは用心されて、ききめが HOME_TRAP_WARY 倍ずつ弱まる
+# 冒険者の損得かんじょう（ユーザー指示 2026-12-23「独自の判断で、リスクとリターンを考えながら行動する」）
+#   あぶなさ＝次の戦いで倒れる見こみ（いままでに受けたダメージの平均と、見えている魔物の強さから見つもる。見えている巣が多いほど高い）
+#   がまん＝(RISK_BASE＋まだ楽しみたい分 RISK_JOY＋見えている宝 RISK_CHEST − 持っている宝 RISK_STAKE)×度胸。あぶなさが がまんをこえたら帰る
+const RISK_BASE := 0.05
+const RISK_JOY := 0.08
+const RISK_CHEST := 0.15
+const RISK_STAKE := 0.03
+const RISK_SIGHT := 2.0  # まだ けがをしていない人は、見ただけでは なかなか帰らない（がまんが この倍）
+const RISK_POSTS := 3  # この先で会うと見つもる魔物の数の上限
+const RISK_CAREFUL := 0.5  # あぶなさが がまんの この割合をこえたら、見えている巣をよけ、休む所へ寄る
+const RISK_SOUR := 0.5  # 満足の線の この割合も楽しめないうちに引き返した人は、口コミが悪い
+const RISK_REST := 10  # 休む所へ寄り道する歩数
+const NERVE := {"usual": 1.0, "coward": 0.6, "greedy": 1.0, "brave": 1.7}
 const HOME_TRAP_BITE := 0.4
 const HOME_TRAP_WARY := 0.6
 const LURK_RANGE := 3
@@ -553,6 +567,8 @@ class Grid:
 		return [from] + p if p != null else []
 
 # ===== 1人の冒険者（JS の walkOne）。JS のクロージャの変数はメンバーにする =====
+const REST_PARTS := ["spring", "bench", "paidspring"]
+
 class Walker:
 	var map: Grid
 	var input: Dictionary
@@ -598,6 +614,13 @@ class Walker:
 	var against_wind := false
 	var known_chests := {}
 	var known_posts := {}
+	var known_rests := {}
+	var met_posts := {}  # 戦った持ち場
+	var hit_sum := 0.0  # 魔物とワナから受けたダメージ（合計・回数）
+	var hit_n := 0
+	var nerve := 1.0
+	var tempted := false
+	var rest_goal := -1
 	var posts := 0
 
 	func r() -> float:
@@ -706,6 +729,8 @@ class Walker:
 					known_chests[i] = true
 				elif map.g[i] == "lair" or map.g[i] == "guard":
 					known_posts[i] = true
+				elif REST_PARTS.has(map.g[i]):
+					known_rests[i] = true
 				if map.g[i] == "door" and not has_key and not job.lockpick:
 					break
 
@@ -715,6 +740,72 @@ class Walker:
 				var p: Variant = map.path_to(cell, func(c): return set.has(c) and not visited.has(c), -1, barred)
 				return p if p != null and p.size() else null
 		return null
+
+	# 度胸：性格と、その人ごとのばらつき（月の乱数の順は変えない）
+	static func pick_nerve(seed: int, id: int, trait_: String) -> float:
+		return float(NERVE[trait_]) * (0.7 + 0.6 * Rng.new(seed ^ Rng.imul(id + 3, 0x27D4EB2F)).next())
+
+	# 見えていて、まだ戦っていない持ち場（魔物がいるもの）
+	func threats() -> Array:
+		return known_posts.keys().filter(func(c): return not met_posts.has(c) and not post_empty(c))
+
+	# あぶなさ（0〜1）：次に会う魔物たちに倒される見こみ。まだ何も受けていなければ、見た目の強さだけで決める
+	func risk() -> float:
+		var seen := threats()
+		var guess := 0.0
+		if float(input.monsterPower) > 0:
+			for c in seen:
+				guess = maxf(guess, hit_base * post_power(c) / maxi(1, pressure) * DAMAGE)
+		var mean := hit_sum / hit_n if hit_n else 0.0
+		if hit_n and guess > 0:
+			mean = (mean + guess) / 2
+		elif not hit_n:
+			mean = guess
+		if mean <= 0:
+			return 0.0
+		var safe: float = 1.0 - JsMath.js_exp(-hp / mean)
+		var all := 1.0
+		for i in clampi(seen.size(), 1, RISK_POSTS):
+			all *= safe
+		return 1.0 - all
+
+	func chest_in_sight(carried: String) -> bool:
+		return carried == "" and shared.chestLeft > 0 and known_chests.keys().any(func(c): return not visited.has(c) and not shunned(c))
+
+	# がまんできる あぶなさ
+	func patience(goal: float, carried: String, chest: bool) -> float:
+		var t := RISK_BASE + RISK_JOY * clampf(1 - joy / maxf(1.0, goal), 0, 1)
+		if chest:
+			t += RISK_CHEST * (0.5 + like.lure) * (1.6 if trait_id == "greedy" else 1.0)
+		if carried != "":
+			t -= RISK_STAKE
+		return t * nerve * (RISK_SIGHT if hp >= hp_max else 1.0)
+
+	func note_hit(damage: float) -> void:
+		hit_sum += damage
+		hit_n += 1
+
+	# 帰るかどうか。true＝あぶないので帰る
+	func give_up(goal: float, carried: String) -> bool:
+		var danger := risk()
+		if danger <= patience(goal, carried, false):
+			return false
+		if danger <= patience(goal, carried, chest_in_sight(carried)):
+			if not tempted:
+				tempted = true
+				step("tempt")
+			return false
+		if hp < hp_max and rest_way() != null:
+			return false
+		step("wary")
+		return true
+
+	# 弱っていて、近くに見えている休む所があれば、そこへの道
+	func rest_way() -> Variant:
+		if known_rests.is_empty():
+			return null
+		var p: Variant = map.path_to(cell, func(c): return known_rests.has(c) and not visited.has(c) and (map.g[c] != "paidspring" or hp < hp_max * PAID_SPRING_HP), -1, barred)
+		return p if p != null and p.size() and p.size() <= RISK_REST else null
 
 	# 札（試作）：従業員・消耗品の近くの魔物は強い
 	func card_power(c: int) -> float:
@@ -758,6 +849,7 @@ class Walker:
 		if sticky_left <= 0 and power * (EASY_FIGHT if is_easy(cell) else 1.0) < pressure * HIDE_RATIO:
 			step("hide")
 			return true
+		met_posts[post] = true
 		if map.allies.get(post, 0):
 			step("call")
 		if not fight(power, opponent):
@@ -789,6 +881,8 @@ class Walker:
 			hp = minf(hp, maxf(1.0, hp_max * pinch_line - 1.0))
 			step("win", {"opponent": opponent, "damage": damage})
 			return true
+		if opponent != "boss":
+			note_hit(damage)
 		if damage >= hp:
 			hp = 0
 			step("fall", {"opponent": opponent, "damage": damage})
@@ -825,6 +919,7 @@ class Walker:
 		trait_id = pick_trait(job_seed, id)
 		var tinfo: Dictionary = TRAITS[trait_id]
 		pinch_line = float(tinfo.pinch)
+		nerve = pick_nerve(job_seed, id, trait_id)
 		hit_base = HP_BASE + level * HP_PER_LEVEL
 		hp_max = int(js_round(hit_base * float(job.hp)))
 		# 初心者（Lv1〜3）は小さなダンジョンでも楽しめる
@@ -855,6 +950,7 @@ class Walker:
 		var saw_door := false
 		var saw_sign := false
 		var dark_room := false
+		var wary := false
 		brave = not dark and (r() < like.brave or bool(tinfo.brave))
 		posts = map.lairs.size() + map.guards.size() + map.lurks.size()
 		var monster_power := float(input.monsterPower)
@@ -886,7 +982,21 @@ class Walker:
 					if not visited.has(i) and not barred(i):
 						fresh.append(i)
 			var next: int
-			if fresh.size():
+			# 弱って用心しているとき：見えている休む所へ寄る。なければ、見えている巣のまわりをよける
+			var careful := hp < hp_max and not dark and risk() > RISK_CAREFUL * patience(goal, carried, false)
+			var rest: Variant = rest_way() if careful else null
+			if careful and rest == null and fresh.size() > 1:
+				var scary := threats()
+				var calm := fresh.filter(func(i): return not scary.has(map.roam_zone[i]) and not scary.has(map.guard_zone[i]))
+				if calm.size():
+					fresh = calm
+			if rest != null:
+				if rest_goal != rest[rest.size() - 1]:
+					rest_goal = rest[rest.size() - 1]
+					step("seekrest")
+				plan = []
+				next = rest[0]
+			elif fresh.size():
 				plan = []
 				var pick := r()
 				var song: Variant = hear_song()
@@ -1124,6 +1234,7 @@ class Walker:
 				if str(tk.job) == job_key and float(tk.get("weaken", 1.0)) < 1 and not weakened:
 					weakened = true
 					pressure = maxi(1, int(js_round(pressure * float(tk.weaken))))
+				note_hit(damage)
 				step("trap", {"damage": damage})
 				chain_at["hurt"] = walked_n
 			elif first and part == "treasure":
@@ -1195,6 +1306,9 @@ class Walker:
 			# 宝箱を見るまでは、楽しくても帰らない
 			elif joy >= goal and (map.treasures.is_empty() or saw_chest):
 				outcome = "satisfied"
+			elif not dark and give_up(goal, carried):
+				wary = true
+				outcome = "pinch"
 		if outcome == "":
 			outcome = "satisfied" if joy >= goal else "bored"
 		var turn := steps.size() - 1  # ここまでが行き。このあとは帰り道
@@ -1241,7 +1355,8 @@ class Walker:
 			if float(st.hp) < low:
 				low = float(st.hp)
 				low_at = walked.size()
-		return {"id": "a%d" % id, "type": type, "job": job_id, "level": level, "hpMax": hp_max, "cells": visited.size(), "stepCount": steps.size(), "moods": moods, "low": low, "lowAt": low_at, "stressLimit": stress_limit, "goal": goal, "steps": steps, "outcome": outcome, "chains": chained.keys(), "againstWind": against_wind, "loot": carried, "back": back, "turn": turn, "earlyFled": early_fled, "at": cell, "trait": trait_id}
+		return {"id": "a%d" % id, "type": type, "job": job_id, "level": level, "hpMax": hp_max, "cells": visited.size(), "stepCount": steps.size(), "moods": moods, "low": low, "lowAt": low_at, "stressLimit": stress_limit, "goal": goal, "steps": steps, "outcome": outcome, "chains": chained.keys(), "againstWind": against_wind, "loot": carried, "back": back, "turn": turn, "earlyFled": early_fled, "at": cell, "trait": trait_id, "wary": wary, "tempted": tempted,
+			"calm": wary and outcome == "pinch" and hp >= hp_max * pinch_line, "sour": wary and outcome == "pinch" and (low >= hp_max or joy < goal * RISK_SOUR)}
 
 	# 帰り道：宝を持つ人は見張りに追われ、だれもが 帰りのワナ・伏兵の巣にあう（1か所につき1人1回）。のこりの道を返す（倒れたら空）
 	func _way_home(back: Array, carried: String) -> Array:
@@ -1439,7 +1554,11 @@ static func run(input: Dictionary) -> Dictionary:
 			by_job[j][k] = 0
 	for a in adventurers:
 		by_job[a.job][a.outcome] += 1
-	return {"adventurers": adventurers, "chains": chains, "tools": tools, "againstWind": against, "counts": counts, "byType": by_type, "byJob": by_job, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "earlyFled": shared.earlyFled, "carry": carry, "springFees": shared.springFees, "photos": shared.photos, "emptied": shared.emptied, "homeTraps": shared.homeTraps, "homeFights": shared.homeFights, "homeFalls": shared.homeFalls, "links": map.links, "lairs": map.lairs, "guards": map.guards, "lurks": map.lurks}
+	# 自分で引き返した人（wary）・そのうち落ち着いて帰った人（calm：あわてた落とし物なし）・楽しむ前に帰った人（sour：口コミが悪い）・宝につられて進んだ人
+	var mind := {}
+	for k in ["wary", "calm", "sour", "tempted"]:
+		mind[k] = adventurers.filter(func(a): return a[k]).size()
+	return {"wary": mind.wary, "calm": mind.calm, "sour": mind.sour, "tempted": mind.tempted, "adventurers": adventurers, "chains": chains, "tools": tools, "againstWind": against, "counts": counts, "byType": by_type, "byJob": by_job, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "earlyFled": shared.earlyFled, "carry": carry, "springFees": shared.springFees, "photos": shared.photos, "emptied": shared.emptied, "homeTraps": shared.homeTraps, "homeFights": shared.homeFights, "homeFalls": shared.homeFalls, "links": map.links, "lairs": map.lairs, "guards": map.guards, "lurks": map.lurks}
 
 # 満足度（0〜100）：生きて帰った人の気分の平均から、倒しすぎをひく
 const MOOD := {"satisfied": 100, "pinch": 80, "bored": 40, "stressed": 0}
@@ -1504,7 +1623,7 @@ static func hpCurve(result: Dictionary) -> Dictionary:
 		out.hi.append(v[mini(v.size() - 1, int(v.size() * 0.8))] if v.size() else 0.0)
 	return out
 
-const EVENTS := ["enter", "walk", "sticky", "plaza", "scared", "song", "mirage", "spot:mirage", "warp", "chain:stagger", "chain:relax", "chain:spoils", "chain:relief", "mood:room", "mood:dark", "mood:long", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot:pit", "spot:trap", "spot:mimic", "win:guard", "fall:guard", "win:surprise", "fall:surprise", "call", "hunt", "hide", "chase", "fall:pit", "win:lair", "win:boss", "win:ambush", "win:mimic", "fall:lair", "fall:boss", "fall:ambush", "fall:mimic", "fall:trap", "trap", "lurk", "win:lurk", "fall:lurk", "hometrap", "empty", "deadEnd", "dark", "pray", "pick"]
+const EVENTS := ["wary", "tempt", "seekrest", "enter", "walk", "sticky", "plaza", "scared", "song", "mirage", "spot:mirage", "warp", "chain:stagger", "chain:relax", "chain:spoils", "chain:relief", "mood:room", "mood:dark", "mood:long", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot:pit", "spot:trap", "spot:mimic", "win:guard", "fall:guard", "win:surprise", "fall:surprise", "call", "hunt", "hide", "chase", "fall:pit", "win:lair", "win:boss", "win:ambush", "win:mimic", "fall:lair", "fall:boss", "fall:ambush", "fall:mimic", "fall:trap", "trap", "lurk", "win:lurk", "fall:lurk", "hometrap", "empty", "deadEnd", "dark", "pray", "pick"]
 static var _loot_re: RegEx
 static func valid_event(e) -> bool:
 	if not (e is String):
