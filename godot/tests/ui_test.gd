@@ -529,6 +529,7 @@ func _init() -> void:
 	await process_frame
 	check(game.detail_tab == "guard" and find_button(game.detail, "早めに逃げる") != null, "詳細を描き直しても、えらんだタブのまま")
 	game._set_detail_tab("main")
+	check(game.guide_text.get_parent().get_children().filter(func(n): return n is Label).all(func(l): return l.get_theme_color("font_shadow_color").a == 0.0), "明るい紙の上の「つぎにやること」に、黒い影がつかない（二重に見えない）")
 	# 見出しの「名前を変える」：書いて「決める」で変わる。空のままでは変わらない。「やめる」で元のまま
 	var name0: String = d.name
 	find_button(game.detail, "名前を変える").pressed.emit()

@@ -128,6 +128,8 @@ static func label(parent: Node, text: String, pos: Vector2, size := 16, color :=
 	l.text = text
 	l.add_theme_font_size_override("font_size", maxi(14, size))
 	l.add_theme_color_override("font_color", color)
+	if color.get_luminance() < 0.42:  # 明るい紙の上のこい字。黒い影をつけると二重にブレて見える
+		l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
 	if width > 0:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	parent.add_child(l)
