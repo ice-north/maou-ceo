@@ -25,7 +25,8 @@ const GUARD_RANGE := 3
 const BOSS_BEAT := 0.6
 # できごとから分かる気持ち（あとは DungeonSim の mood:〜）
 const EVENT_MOODS := {"loot": "treasure", "heal": "rest", "rest": "rest", "plaza": "rest", "deadEnd": "deadend"}
-const THINKS := ["wary", "tempt", "seekrest"]
+const THINKS := ["wary", "tempt", "seekrest", "cover", "healed", "alone", "rejoin", "mourn", "leadhome"]
+const PARTY_LAG := 0.22  # パーティは、前の人から これだけおくれて1列で歩く
 const THINK := 0.5  # 考えて立ち止まる秒数
 const EVENTS := ["win", "fall", "trap", "hometrap", "lurk", "loot", "empty", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot", "call", "hunt", "hide", "chase", "dark", "pray", "pick", "sticky", "plaza", "scared", "song", "mirage", "warp"]
 
@@ -205,7 +206,11 @@ static func plan(input: Dictionary) -> Dictionary:
 		var w: Dictionary = walk[i]
 		# 同じマスでの「歩く」と「戦う」などは1つの滞在にまとめる
 		var visits: Array = []
-		var t: float = i * GAP
+		var party: int = int(w.get("party", -1))
+		var first: int = i
+		while party >= 0 and first > 0 and int(walk[first - 1].get("party", -1)) == party:
+			first -= 1
+		var t: float = first * GAP  # パーティは いっしょに入ってくる
 		var moods: Array = []  # 気持ちの吹き出し [{t, id}]
 		for st in w.steps:
 			var cell := int(st[0])
@@ -224,6 +229,8 @@ static func plan(input: Dictionary) -> Dictionary:
 			if THINKS.has(parts[0]):
 				if last != null:
 					last["think"] = parts[0]
+					if last.cell == cell and parts[0] in ["cover", "healed"]:
+						last.hpAfter = hp
 					last.leave += THINK
 					t = last.leave
 				continue
@@ -272,13 +279,13 @@ static func plan(input: Dictionary) -> Dictionary:
 					bv.flee = true
 				visits.append(bv)
 				t += lk
-		adventurers.append({"id": "a%d" % i, "moods": moods, "type": w.type, "job": w.get("job", "normal"), "level": w.level, "fate": "defeated" if w.outcome == "defeated" else "escaped", "reason": w.outcome, "trait": w.get("trait", "usual"), "loot": w.loot, "visits": visits, "deathVisit": deathVisit, "end": t})
+		adventurers.append({"id": "a%d" % i, "moods": moods, "type": w.type, "job": w.get("job", "normal"), "level": w.level, "party": party, "slot": i - first, "fate": "defeated" if w.outcome == "defeated" else "escaped", "reason": w.outcome, "trait": w.get("trait", "usual"), "loot": w.loot, "visits": visits, "deathVisit": deathVisit, "end": t})
 	# 戦いの相手を決める。すれちがいの打ち合いは、来られる魔物がいる分だけ残す（いないものをはずして組み直す）
 	var bases := adventurers
 	var spots: Array = []
 	var serial := 0
 	for a in bases:
-		var list: Array = _clash_spots(a, homes, homeDist, map) if monsters.size() else []
+		var list: Array = _clash_spots(a, homes, homeDist, map) if monsters.size() and a.slot == 0 else []
 		for c in list:
 			c.append(serial)
 			serial += 1
@@ -289,6 +296,7 @@ static func plan(input: Dictionary) -> Dictionary:
 		adventurers = []
 		for i in bases.size():
 			adventurers.append(_with_clashes(bases[i], spots[i]))
+		_march(adventurers)
 		_reset_out(monsters, posts.size() > 0)
 		var got := _assign(adventurers, monsters, homes, homeDist, map, adj, fallBudget)
 		encounters = got.encounters
@@ -382,6 +390,7 @@ static func _assign(adventurers: Array, monsters: Array, homes: Array, homeDist:
 				clashes.append({"a": a, "v": v})
 	encounters = _stable_sort(encounters, func(e): return e.v.arrive)
 	var busy := {}
+	var foe := {}  # パーティが いま戦っている相手（組とマスごと）
 	for e in encounters:
 		var v: Dictionary = e.v
 		if ["boss", "trap", "hometrap", "mimic", "pit"].has(v.opponent):
@@ -402,7 +411,7 @@ static func _assign(adventurers: Array, monsters: Array, homes: Array, homeDist:
 				if span[0] < v.leave and v.arrive < span[1]:
 					return false
 			return true
-		var alive: Array = monsters.filter(func(m): return m.home == home and m.bornAt <= v.arrive and (m.fallAt == null or m.fallAt > v.arrive))
+		var alive: Array = monsters.filter(func(m): return m.home == home and m.bornAt <= v.arrive and (m.fallAt == null or m.fallAt > (v.arrive + v.leave) / 2.0))
 		# その持ち場の魔物がみんな戦っていたら、近いほかの持ち場の手のあいた魔物が来る
 		var others: Array = _stable_sort(monsters.filter(func(m): return m.home != home and not m.lurk and m.bornAt <= v.arrive and m.fallAt == null and free.call(m)), func(m): return near.call(m.home))
 		var standing = null
@@ -410,6 +419,12 @@ static func _assign(adventurers: Array, monsters: Array, homes: Array, homeDist:
 			if m.fallAt == null and free.call(m):
 				standing = m
 				break
+		# 仲間が戦っている相手がいれば、いっしょに戦う
+		var side := "%d:%d" % [e.a.party, v.cell]
+		var mate = foe.get(side) if e.a.party >= 0 else null
+		if standing == null and mate != null and mate.until > (v.arrive + v.leave) / 2.0:
+			v.opponent = mate.id
+			continue
 		if standing == null and others.size():
 			standing = others[0]
 		if standing == null:
@@ -430,6 +445,8 @@ static func _assign(adventurers: Array, monsters: Array, homes: Array, homeDist:
 			if not busy.has(target.id):
 				busy[target.id] = []
 			busy[target.id].append([v.arrive, v.leave, v.room])
+		if target != null:
+			foe[side] = {"id": target.id, "until": v.leave}
 		if v.opponent == "surprise":
 			v.surprise = true
 		v.opponent = target.id if target != null else "trap"
@@ -466,6 +483,68 @@ static func _assign(adventurers: Array, monsters: Array, homes: Array, homeDist:
 			busy[v.opponent] = []
 		busy[v.opponent].append([v.arrive, v.leave, v.room])
 	return {"encounters": encounters, "clashes": clashes, "failed": failed}
+
+# パーティの足なみをそろえる：いっしょにいるあいだは、同じマスに着き、同じ時に出る（遅い人に合わせる）。
+#   はぐれた人・倒れた人は、そこから先は自分の時間で歩く
+static func _march(advs: Array) -> void:
+	var teams := {}
+	for a in advs:
+		if a.party >= 0:
+			if not teams.has(a.party):
+				teams[a.party] = []
+			teams[a.party].append(a)
+	for id in teams:
+		var team: Array = teams[id]
+		var shift: Array = team.map(func(_a): return 0.0)
+		var old: Array = team.map(func(a): return a.visits.map(func(v): return v.arrive))
+		var tail: Array = team.map(func(a): return a.end - a.visits[a.visits.size() - 1].leave)
+		var together: Array = range(team.size())
+		var k := 0
+		while together.any(func(i): return team[i].visits.size() > k) or k == 0:
+			together = together.filter(func(i): return team[i].visits.size() > k)
+			var cells: Array = together.map(func(i): return team[i].visits[k].cell)
+			together = together.filter(func(i): return cells.count(team[i].visits[k].cell) * 2 > cells.size())
+			if together.size() < 2:
+				break
+			var arrive := 0.0
+			var stay := 0.0
+			for i in together:
+				var v: Dictionary = team[i].visits[k]
+				arrive = maxf(arrive, v.arrive + shift[i])
+				stay = maxf(stay, v.leave - v.arrive)
+			var thought := {}
+			for i in together:
+				var v: Dictionary = team[i].visits[k]
+				shift[i] = arrive + stay - v.leave
+				v.arrive = arrive
+				v.leave = arrive + stay
+				v["done"] = true
+				if v.event != "look":
+					if thought.has("ev:" + v.event):
+						v["mute"] = true
+					thought["ev:" + v.event] = true
+				if v.has("think"):
+					if thought.has(v.think):
+						v["echo"] = true  # 同じことを考えた仲間：吹き出しは1つだけ
+					thought[v.think] = true
+			k += 1
+		for i in team.size():
+			var a: Dictionary = team[i]
+			var lag: float = a.slot * PARTY_LAG
+			for v in a.visits:
+				if not v.has("done"):
+					v.arrive += shift[i]
+					v.leave += shift[i]
+				v.erase("done")
+				v.arrive += lag
+				v.leave += lag
+			for m in a.moods:
+				var at := 0
+				for q in old[i].size():
+					if old[i][q] <= m.t:
+						at = q
+				m.t += a.visits[at].arrive - old[i][at]
+			a.end = a.visits[a.visits.size() - 1].leave + tail[i]
 
 # すれちがいの打ち合いを足取りに入れる（ユーザー指示 2026-12-22：魔物を素通りしない・横にいる冒険者に魔物が攻撃する）。
 # 見せるだけで、体力・勝ち負け・魔物の数は変えない。picks：[visits の番号, 持ち場, 通し番号]
@@ -648,7 +727,7 @@ static func wander(m: Dictionary, fights: Array, end: float, adj: Array, zone: P
 # いまの冒険者の場所：a のマスから b のマスへ p の割合まで歩いた所。いなければ {}。
 # 通りすぎるだけのマス（look）では止まらず、同じ速さで歩きつづける（ユーザー指示 2026-12-22：1歩ごとに止まるカクカクをなくす）
 static func _pass(a: Dictionary, i: int) -> bool:
-	return (i > 0 and i < a.visits.size() - 1 and a.visits[i].event == "look") and not a.visits[i].has("think")
+	return (i > 0 and i < a.visits.size() - 1 and a.visits[i].event == "look") and not a.visits[i].has("think") and a.visits[i].leave - a.visits[i].arrive < LOOK * 2  # 仲間を待つ間は立ち止まる
 
 static func adventurerAt(a: Dictionary, t: float) -> Dictionary:
 	var vs: Array = a.visits

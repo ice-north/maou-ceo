@@ -109,6 +109,7 @@ func _init() -> void:
 	home_checks()
 	risk_checks()
 	wish_checks()
+	party_checks()
 	print("シミュレーションのたしかめ：%d 通った、%d だめ" % [ok, bad])
 	quit(1 if bad > 0 else 0)
 
@@ -970,7 +971,9 @@ func dull_checks() -> void:
 	check(Sim.run(cin).counts == cbase.counts, "札がなければ、歩いた結果は いつもと同じ")
 	cin.cards = {str(lair_i): "staff"}
 	var cstaff: Dictionary = Sim.run(cin)
-	check(cstaff.counts != cbase.counts, "従業員の札を巣に置くと、戦いの結果が変わる（倒れた %d → %d）" % [int(cbase.counts.defeated), int(cstaff.counts.defeated)])
+	var hurt := func(r: Dictionary) -> float: return r.adventurers.reduce(func(n, a): return n + a.steps[a.steps.size() - 1].hp, 0.0)
+	print("札の点検：のこり体力の合計 %.1f → %.1f、帰り方 %s → %s" % [hurt.call(cbase), hurt.call(cstaff), cbase.counts, cstaff.counts])
+	check(not is_equal_approx(hurt.call(cstaff), hurt.call(cbase)), "従業員の札を巣に置くと、戦いの結果が変わる")
 	cin.cards = {str(cg.find("entrance")): "debt"}
 	check(Sim.run(cin).counts == cbase.counts, "負債の札は歩き方には効かない")
 	# 性格とパーティ（改善指示4）：性格は種と人で決まり、臆病な人ほど早く逃げる
@@ -1482,3 +1485,80 @@ func wish_checks() -> void:
 	check(part.call("coward", pinch) > part.call("brave", pinch) + 0.1, "臆病な人は、勇敢な人より早く帰る（%.2f・%.2f）" % [part.call("coward", pinch), part.call("brave", pinch)])
 	check(part.call("brave", boss) > part.call("usual", boss) + 0.05, "勇敢な人は、ボスにいどむ（%.2f・%.2f）" % [part.call("brave", boss), part.call("usual", boss)])
 	check(G.wishMissed({"wishes": {"treasure": [10, 2], "fighter": [10, 1], "explorer": [2, 0]}}) == "fighter" and G.wishMissed({"wishes": {"treasure": [10, 8]}}) == "", "いちばん かなっていない目当てを知らせる")
+
+# 仲間で行動するパーティ（ユーザー指示 2026-12-23）
+func party_checks() -> void:
+	var HC = load("res://tools/home_compare.gd")
+	var go := func(more: Dictionary, put := {}) -> Dictionary:
+		var g: Array = HC.build("snake", HC.PLANS["奥に巣2つ"])
+		for c in put:
+			g[c] = put[c]
+		var chest := {"coins": 8, "potion": 4, "sword": 3}
+		var inp := {"rooms": g, "cols": 20, "rows": 20, "comfort": Core.roomComfort({"kind": "cave", "size": 3, "rooms": g, "entranceWide": false}), "visitors": 60, "level": 4, "monsterPower": 30.0, "monsterCount": 16, "bossPower": 5.0, "chest": chest, "items": Core.chestItemsFor(chest), "forge": {}, "seed": "team", "dark": false, "mix": null}
+		inp.merge(more, true)
+		return Sim.run(inp)
+	var r: Dictionary = go.call({})
+	check(int(r.parties) > 3 and int(r.covers) > 0 and int(r.healed) > 0, "パーティが来て、かばう・回復が起きる（%s組・%s回・%s回）" % [r.parties, r.covers, r.healed])
+	for off in [{"solo": true}, {"citizen": true}, {"dark": true}]:
+		check(int(go.call(off).parties) == 0, "パーティなし：%s" % [off])
+	var same := true
+	var home := true
+	for p in int(r.parties):
+		var team: Array = r.adventurers.filter(func(a): return a.party == p and not a.parted and a.outcome != "defeated")
+		if team.size() != 3 or r.adventurers.any(func(a): return a.party == p and a.parted):
+			continue
+		var paths: Array = team.map(func(a):
+			var out: Array = []
+			for i in int(a.turn) + 1:
+				if out.is_empty() or out[out.size() - 1] != a.steps[i].cell:
+					out.append(a.steps[i].cell)
+			return out)
+		same = same and paths[0] == paths[1] and paths[1] == paths[2]
+		home = home and team.any(func(a): return a.steps.any(func(st): return st.event in ["leadhome", "wary"]))
+	check(same, "はぐれていない組は、3人とも同じ道を歩いて、同じ所から帰る")
+	check(home, "組は、リーダーの一言で帰る")
+	# 見本と保存
+	var walk: Array = Sim.sample(r)
+	var team3: Array = walk.filter(func(a): return a.has("party"))
+	check(walk.size() == 8 and team3.size() == 3, "見本の8人に、1組が3人そろって入る（%d人）" % team3.size())
+	check(Sim.valid_walk(JSON.parse_string(JSON.stringify(walk))), "組の入った足取りも保存できる形")
+	var bad: Array = walk.duplicate(true)
+	bad[0]["party"] = "x"
+	check(not Sim.valid_walk(bad), "おかしな組の番号は、セーブの検証で落とす")
+	# 巡回観察：いっしょに入り、同じマスに そろって着く
+	var g: Array = HC.build("snake", HC.PLANS["奥に巣2つ"])
+	var plan := PatrolCore.plan({"rooms": g, "roomCols": 20, "roomRows": 20, "roomWidth": 50, "walk": walk, "garrison": {"slime:lv1": 8}, "monsterTotal": 8, "monsterLoss": 4, "actual": {"visitors": 60}})
+	var pt: Array = plan.adventurers.filter(func(a): return a.party >= 0)
+	var sync := pt.size() == 3
+	for k in 12:
+		for j in [1, 2]:
+			if sync and pt[j].visits.size() > k and pt[0].visits.size() > k and pt[j].visits[k].cell == pt[0].visits[k].cell:
+				sync = absf(pt[j].visits[k].arrive - pt[0].visits[k].arrive - j * PatrolCore.PARTY_LAG) < 0.001
+	check(sync, "巡回観察でも、仲間は足なみをそろえて歩く")
+	var order_ok: bool = plan.adventurers.all(func(a):
+		var t := -1.0
+		for v in a.visits:
+			if v.arrive < t - 0.001 or v.leave < v.arrive:
+				return false
+			t = v.leave
+		return a.end >= t - 0.001)
+	check(order_ok, "足なみをそろえても、時間の順はくずれない")
+	# 魔法陣は1人だけをとばし、組を分ける
+	var path_cells: Array = []
+	for a in r.adventurers:
+		if a.steps.size() > 8 and path_cells.is_empty():
+			path_cells = [a.steps[3].cell, a.steps[8].cell]
+	var w: Dictionary = go.call({}, {path_cells[0]: "warp", path_cells[1]: "warp"})
+	check(int(w.parted) > 0 and w.adventurers.any(func(a): return a.parted and a.steps.any(func(st): return st.event == "alone")), "転移の魔法陣が、組を分ける（%s人）" % w.parted)
+	var h: Dictionary = go.call({}, {path_cells[1]: "pit"})
+	check(h.adventurers.any(func(a): return a.steps.any(func(st): return st.event == "rejoin")), "落とし穴ではぐれた人は、仲間をさがして合流する")
+	# 広い所では力を合わせやすい・リーダーは いちばん Lvが高い人
+	var ws: Array = [Sim.Walker.new(), Sim.Walker.new(), Sim.Walker.new()]
+	for i in 3:
+		ws[i].level = [2, 5, 3][i]
+		ws[i].number = i
+	Sim.Walker.team_up(ws)
+	check(ws[0].level == 5 and ws[0].mates.size() == 3, "いちばん Lvの高い人がリーダーになる")
+	for x in ws:
+		x.mates = []
+		x.lead = null

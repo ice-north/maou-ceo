@@ -267,7 +267,8 @@ static func patrol_events(p: Dictionary) -> Array:
 			var ev := str(v.event)
 			var opp := str(v.get("opponent", ""))
 			var fight := ev == "win" or ev == "fall"
-			if k == 0: events.append({"t": v.arrive, "text": "%sが入口からやってきた" % label})
+			if k == 0 and a.party < 0: events.append({"t": v.arrive, "text": "%sが入口からやってきた" % label})
+			if k == 0 and a.party >= 0 and a.slot == 0: events.append({"t": v.arrive, "text": "%d人組のパーティが入口からやってきた" % p.adventurers.filter(func(x): return x.party == a.party).size()})
 			if Core.truthy(v.get("surprise")) and fight: events.append({"t": v.arrive, "text": "まがり角の物かげから、魔物が%sに不意打ち！" % label})
 			var notes = v.get("notes")
 			for note in (notes if notes is Array else []):
@@ -275,10 +276,16 @@ static func patrol_events(p: Dictionary) -> Array:
 				if note == "lurk": events.append({"t": v.arrive, "text": "帰り道の%sに、かくれていた伏兵がとび出した！" % label})
 				if note == "hunt": events.append({"t": v.arrive, "text": "弱った%sを、見張りの魔物がねらってきた！" % label})
 				if note == "call": events.append({"t": v.arrive, "text": "魔物たちが抜け道を通って、ボスを守りに来た！" if opp == "boss" else "魔物が仲間を呼んだ！ 近くの魔物が助けに来た"})
-			match str(v.get("think", "")):
+			match str(v.get("think", "")) if not v.get("echo", false) else "":
 				"wary": events.append({"t": v.leave, "text": "%s「これ以上はあぶない。帰ろう」" % label})
 				"tempt": events.append({"t": v.leave, "text": "%sは、あぶないと思いながらも宝につられて進んだ" % label})
 				"seekrest": events.append({"t": v.leave, "text": "%sは、見えている休む所へ寄ることにした" % label})
+				"cover": events.append({"t": v.leave, "text": "%sが、仲間をかばった！" % label})
+				"healed": events.append({"t": v.leave, "text": "%sが、仲間の僧侶に回復してもらった" % label})
+				"alone": events.append({"t": v.leave, "text": "%sが仲間とはぐれて、心細そうだ" % label})
+				"rejoin": events.append({"t": v.leave, "text": "%sが仲間とまた会えた" % label})
+				"mourn": events.append({"t": v.leave, "text": "仲間が倒れて、%sはひるんでいる" % label})
+				"leadhome": events.append({"t": v.leave, "text": "リーダーの%s「みんな、帰ろう」" % label})
 			for c in v.get("chains", []):
 				events.append({"t": v.arrive, "text": "連携「%s」が決まった！（%s）" % [Core.CHAIN_INFO[c].name, Core.CHAIN_INFO[c].how]})
 			var kills = v.get("kills")
@@ -398,6 +405,8 @@ func _draw_board() -> void:
 			_sprite(_villager(a), pos, 44 * s, v.flip, GHOST_ALPHA, PS.facing(v.to.x - v.from.x, v.to.y - v.from.y) if v.has("from") else "down", GHOST_TINT, 0, not v.staying)
 			Mood.draw(board, pos + Vector2(0, -36 * s), maxf(32, 32 * s), Mood.at(a, time))
 			continue
+		if a.party >= 0:
+			pos += TEAM_FLAT[a.slot % 3] * cell
 		var gone: bool = v.dead
 		var dir := PS.facing(v.to.x - v.from.x, v.to.y - v.from.y) if v.has("from") else "down"
 		var ap: Dictionary = FM.adv_pose(v.visit, time) if v.staying and not gone else {}
@@ -422,7 +431,7 @@ func _draw_board() -> void:
 		if not ap.is_empty():
 			FM.draw_attack(board, pos, 28 * s, 1, ap, str(a.get("job", "")))
 			FM.draw_impact(board, pos + Vector2(0, -14 * s), 28 * s, ap)
-		var bubble: String = UI.BUBBLES.get(str(v.event).split(":")[0], "")
+		var bubble: String = UI.BUBBLES.get(str(v.event).split(":")[0], "") if not v.visit.get("mute", false) else ""
 		if str(v.event).begins_with("loot"):
 			bubble = "宝だ！"
 		var think := _think_bubble(v)
@@ -442,7 +451,7 @@ func _villager(a: Dictionary) -> String:
 # 連携が決まった場所にいるあいだの、ふきだし（「追いうち！」など）
 # 考えごと（帰るか進むか）の吹き出し：その場所を出る前の THINK 秒
 func _think_bubble(v: Dictionary) -> String:
-	if not v.staying or not v.has("visit") or not v.visit.has("think") or time < float(v.visit.leave) - PatrolCore.THINK:
+	if not v.staying or not v.has("visit") or not v.visit.has("think") or v.visit.get("echo", false) or time < float(v.visit.leave) - PatrolCore.THINK:
 		return ""
 	return UI.BUBBLES[v.visit.think]
 
@@ -467,6 +476,10 @@ func _taken_chests() -> Dictionary:
 			if v.arrive <= time and str(v.event).begins_with("loot"):
 				out[int(v.cell)] = true
 	return out
+
+# パーティのならび方：1人が前、2人が斜めうしろ（3Dは方眼の向き、2Dは画面の向き）
+const TEAM_ISO := [Vector2.ZERO, Vector2(-0.55, 0.0), Vector2(0.0, 0.55)]
+const TEAM_FLAT := [Vector2.ZERO, Vector2(-0.45, -0.3), Vector2(-0.45, 0.3)]
 
 # 冒険者の、いまの場所（PatrolCore.adventurerAt を画面の座標に）
 func _visit_at(a: Dictionary, t: float, to_pos := Callable()) -> Dictionary:
@@ -774,6 +787,8 @@ func _draw_iso() -> void:
 		var ang := float(i) / maxf(1, advs.size()) * PI * 2 + 0.6
 		var rr := (0.16 if advs.size() > 1 else 0.0) * (1.0 - (FM.near(v.visit, time) if v.staying else 0.0))
 		g += Vector2(cos(ang), sin(ang)) * rr
+		if in_fight and a.party >= 0:
+			g += TEAM_ISO[a.slot % 3]
 		if not in_fight:
 			walkers.append(g)
 		# 歩きながら、横から来た魔物へ ひとふり（見せるだけ）
@@ -789,7 +804,7 @@ func _draw_iso() -> void:
 		if in_fight and not FM.hurt_only(v.visit):
 			dir = "right"
 		var carrying: bool = Core.truthy(a.loot) and a.visits.any(func(x): return str(x.event).begins_with("loot") and x.leave <= time)
-		var bubble: String = UI.BUBBLES.get(str(v.event).split(":")[0], "") if v.staying else ""
+		var bubble: String = UI.BUBBLES.get(str(v.event).split(":")[0], "") if v.staying and not v.visit.get("mute", false) else ""
 		var think := _think_bubble(v)
 		if think != "":
 			bubble = think

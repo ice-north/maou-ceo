@@ -31,7 +31,8 @@ static func plan_art(id: String) -> String:
 const ADV_ART := {"normal": "unit_adv_explorer", "warrior": "unit_adv_warrior", "mage": "unit_adv_mage", "priest": "unit_adv_priest", "thief": "unit_adv_thief"}
 const BUBBLES := {"win": "えいっ", "fall": "うわぁ…", "loot": "宝だ！", "trap": "いたっ", "hometrap": "ここにもワナ！？", "lurk": "かくれてた！", "pit": "わあっ", "deadEnd": "行き止まり…", "hide": "？", "empty": "からっぽ…", "heal": "ふぅ", "dark": "暗くて何も見えないや……", "mimic": "ミミック！", "surprise": "うしろから！",
 	"sticky": "うごけない！", "plaza": "かわいい！", "scared": "こわい…", "song": "♪", "mirage": "きえた！？", "warp": "わわっ！",
-	"wary": "あぶない、帰ろう", "tempt": "でも宝が…！", "seekrest": "ひと休みしよう"}
+	"wary": "あぶない、帰ろう", "tempt": "でも宝が…！", "seekrest": "ひと休みしよう",
+	"cover": "まもるぞ！", "healed": "ありがとう！", "alone": "みんな、どこ…？", "rejoin": "みんな！", "mourn": "そんな…！", "leadhome": "みんな、帰ろう"}
 
 static var _theme: Theme = null
 static var font: Font = null

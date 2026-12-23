@@ -2473,6 +2473,12 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 			reason.append("連携が決まった：" + "・".join(chain_txt))
 		if int(sim.wary) > 0:
 			reason.append("%d人が「これ以上はあぶない」と考えて引き返した%s" % [int(sim.wary), "（うち%d人は楽しむ前だったので口コミが悪い。入口の近くの魔物をへらそう）" % int(sim.sour) if int(sim.sour) else ""])
+		if int(sim.parties) > 0:
+			var team_txt: Array = []
+			for k in [["covers", "戦士がかばう"], ["healed", "僧侶が仲間を回復"], ["parted", "仲間からはぐれる"]]:
+				if int(sim[k[0]]) > 0:
+					team_txt.append("%s%d回" % [k[1], int(sim[k[0]])])
+			reason.append("3人組のパーティが%d組来た%s" % [int(sim.parties), "（%s）" % "・".join(team_txt) if team_txt.size() else ""])
 		var miss := wishMissed(sim)
 		if miss != "":
 			reason.append(WISH_ADVICE[miss][0] + WISH_ADVICE[miss][1])
