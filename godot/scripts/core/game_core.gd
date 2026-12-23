@@ -1694,6 +1694,130 @@ static func lossAdvice(r) -> String:
 	var few: bool = float(r.souls) / r.visitors < Core.sweetZone.low
 	return "赤字のわけ：いちばん大きい費用は「%s」（%s魔貨）。%s" % [top.name, js_str(top.value), "奥まで進む人が少なく、ヴィータが足りません。宝箱を奥に置いて引きこみ、こわい思いをさせて帰そう" if few else top.tip]
 
+# 店の詳細「先月」の「なぜこうなった？」：結果・わけ・つぎの一手を、大事な順に WHY_MAX こまで。
+# 数字は先月の記録（d.last・d.lastWalk）から。「お客」のわけだけは、いまの来やすさから（保存しない。ゲームの動きは変えない）
+# {"tone": "bad"・"good", "icon", "result", "why", "fix", "go": "rooms"・"monster"・"chest"・"people"・"pr"・"town"・"shop"・"voice"・"", "cell": 場所（なければ -1）, "part": 向いたパーツ}
+const WHY_MAX := 3
+static func resultWhy(d: Dictionary) -> Array:
+	var last: Dictionary = d.last if d.get("last") is Dictionary else {}
+	if not Core.truthy(last.get("reason")):
+		return []  # まだ1か月も営業していない
+	var cards: Array = []
+	var add := func(weight: float, tone: String, icon: String, result: String, why: String, fix: String, go := "", cell := -1, part := "") -> void:
+		cards.append({"weight": weight, "tone": tone, "icon": icon, "result": result, "why": why, "fix": fix, "go": go, "cell": cell, "part": part})
+	var n := int(last.get("visitors", 0))
+	if not n:
+		var stop := _why_closed(d)
+		add.call(100, "bad", "ui_awareness", "お客 0人", stop[0], stop[1], stop[2])
+		return cards
+	var text := String(last.reason)
+	var dead := int(last.get("souls", 0))
+	# ボスのけが・討伐隊・店がこわれた
+	if last.get("raidLoss", 0):
+		add.call(110, "bad", "ui_raid", "討伐隊が来た", "人間の警戒が高かった", "倒す人をへらす", "town")
+	elif last.get("bossDown", 0) or text.contains("冒険者が強すぎて"):
+		add.call(110, "bad", "ui_raid", "ボスが負けた", "冒険者Lv%sに、守りが足りない" % js_str(last.get("avgLevel", 1)), "強い魔物を足す", "monster")
+	# 満足度
+	var score := int(last.get("satisfaction", 0))
+	var counts := {"defeated": dead}
+	counts.merge(outcomeCounts(last))
+	var mood := Sim.mood(counts)
+	var res := "満足度 %d" % score
+	if score >= 70:
+		add.call(30, "good", "ui_satisfaction", res, "%d人が楽しんで帰った" % int(last.get("satisfied", 0) + last.get("pinch", 0)), "この形をつづける")
+	elif mood.cause == "defeated":
+		add.call(90, "bad", "ui_satisfaction", res, "%d人中 %d人も倒れた" % [n, dead], "魔物をへらすか、奥へ", "rooms", whySpot(d, "defeated"))
+	elif mood.cause == "stressed":
+		add.call(90, "bad", "ui_satisfaction", res, "せまい・くらい道で%d人がつかれた" % int(last.get("stressed", 0)), "道を2マス幅に広げる", "rooms", whySpot(d, "stressed"), "path")
+	elif mood.cause == "bored" and Core.chestLure(d) < 9:
+		add.call(90, "bad", "ui_satisfaction", res, "宝が地味で%d人がものたりない" % int(last.get("bored", 0)), "いい宝を入れる", "chest")
+	elif mood.cause == "bored":
+		add.call(90, "bad", "ui_satisfaction", res, "見る所が少なく%d人がものたりない" % int(last.get("bored", 0)), "宝箱や部屋を足す", "rooms", whySpot(d, "bored"), "treasure")
+	else:
+		add.call(50, "bad", "ui_satisfaction", res, "ぎりぎりで逃げた人が多い", "魔物を少しへらす", "rooms", whySpot(d, "pinch"))
+	# もうけ：赤字なら、いちばん大きい費用
+	var profit = last.get("profit", 0)
+	var pres := "もうけ %s%s" % ["+" if profit > 0 else "", js_str(profit)]
+	if profit < 0:
+		var items := [["魔物の買い直し", Core.or0(last.get("monsterCost")), "安い魔物にするか、宝を安く", "monster"], ["持ち帰られた宝", Core.or0(last.get("treasureCost")), "宝を安くする", "chest"], ["維持費・給料", Core.or0(last.get("upkeep")), "宣伝で客をふやす" if deptOpen("pr") else "満足度を上げて客をふやす", "pr" if deptOpen("pr") else ""]]
+		var top: Array = items[0]
+		for it in items:
+			if it[1] > top[1]:
+				top = it
+		add.call(80, "bad", "ui_profit", pres, "%s %s魔貨が重い" % [top[0], js_str(top[1])], top[2], top[3])
+	else:
+		add.call(25, "good", "ui_profit", pres, "ヴィータ%s・落とし物%s魔貨" % [js_str(last.get("vita", 0)), js_str(last.get("drops", 0))], "この調子")
+	# 入口で逃げた・ヴィータがとれない
+	if text.contains("入口の近くで いきなり"):
+		add.call(70, "bad", "return_escaped", "入口で逃げた", "入ってすぐ魔物におそわれた", "強い魔物は奥に置く", "rooms", Core.roomsOf(d).find("entrance"))
+	elif int(last.get("quickLeft", 0)) * 3 >= n and n >= 3:
+		add.call(60, "bad", "soul_normal", "ヴィータ %s" % js_str(last.get("vita", 0)), "%d人が無傷で帰った" % int(last.quickLeft), "奥でこわがらせる", "rooms", Core.roomsOf(d).find("boss"), "lair")
+	# お客の数
+	var v := visitWhy(d)
+	add.call(40 if v.bad else 20, "bad" if v.bad else "good", "ui_awareness", "お客 %d人" % n, v.why, v.fix, v.go)
+	var idx: Array = range(cards.size())
+	idx.sort_custom(func(a, b): return cards[a].weight > cards[b].weight if cards[a].weight != cards[b].weight else a < b)
+	return idx.slice(0, WHY_MAX).map(func(i): return cards[i])
+
+# お休みだったわけ：[わけ, つぎの一手, 行き先]
+static func _why_closed(d: Dictionary) -> Array:
+	if not d.integrity:
+		return ["建物がこわれている", "修理する", "shop"]
+	if cityAccess(d.x, d.y) == null:
+		return ["街から陸の道がない", "店を移す", "facilities"]
+	if Core.person(state, d.bossId) == null:
+		return ["ボスがいない", "社員をボスにする", "people"]
+	if not Core.roomStats(d).ok:
+		return ["中の道がつながっていない", "道をつなぐ", "rooms"]
+	if not totalGarrison(d):
+		return ["魔物がいない", "魔物を置く", "monster"]
+	if not Core.chestGoods(d):
+		return ["宝箱がからっぽ", "宝を入れる", "chest"]
+	if not d.opened:
+		return ["まだ公開していない", "「公開する」を押す", "main"]
+	return ["先月は お休みか、だれも来なかった", "いまは準備OK", ""]
+
+# お客が多い・少ないわけ：来る人の倍率のうち、いちばん足を引っぱるもの（なければ いちばん効いているもの）
+static func visitWhy(d: Dictionary) -> Dictionary:
+	var near = cityAccess(d.x, d.y)
+	var pr := deptOpen("pr")
+	var list := [
+		[Core.awarenessFactor(d), "まだ店が知られていない", "店がよく知られている", "宣伝する" if pr else "満足させて口コミを広める", "pr" if pr else "voice"],
+		[float(d.rating) / 3.0, "評価%.1fが低い" % d.rating, "評価%.1fが高い" % d.rating, "満足度を上げる", "voice"],
+		[clampf(1 - maxf(0, (near.d if near != null else 800.0) - 140) / 430, 0.05, 1), "街から遠い", "", "つぎの店は街の近くに", ""],
+		[Core.rivalFactor(state, d), "ライバルに客をとられた", "ライバルより人気", "満足度で勝つ", "town"],
+		[Core.copyFactor(state, d), "まねっこに客をとられた", "", "まねっこを買う", "town"],
+		[Core.trendVisit(state, d), "はやりが終わった", "はやりに乗った", "つぎの はやりを見る", "guests"],
+		[float(Core.roomComfort(d).visitorFactor), "入口がせまい", "", "入口を広げる", "rooms"],
+		[float(Core.roomRating(d).visitorFactor), "道の形がいまひとつ", "道の形が人気", "回れる道や宝箱を足す", "rooms"],
+		[float(Core.roomDanger(d).visitorFactor), "むずかしくて初心者が来ない", "", "このままなら強い人が来る", ""],
+	]
+	var low: Array = list[0]
+	var high: Array = list[0]
+	for it in list:
+		if it[0] < low[0]:
+			low = it
+		if it[0] > high[0] and it[2] != "":
+			high = it
+	if low[0] < 0.9 or high[0] <= 1.0:
+		return {"bad": true, "why": low[1], "fix": low[3], "go": low[4]}
+	return {"bad": false, "why": high[2], "fix": "この調子", "go": ""}
+
+# 先月の巡回の記録（帰り方の割合を保った8人まで）から、その帰り方がいちばん多かったマス。いまは歩けないマスなら -1
+static func whySpot(d: Dictionary, outcome: String) -> int:
+	var tally := {}
+	var best := -1
+	for a in (d.lastWalk if d.get("lastWalk") is Array else []):
+		if a.outcome != outcome:
+			continue
+		var cell := int(a.steps[a.steps.size() - 1][0])
+		if not Core.walkable(Core.roomsOf(d)[cell]):
+			continue
+		tally[cell] = tally.get(cell, 0) + 1
+		if best < 0 or tally[cell] > tally[best]:
+			best = cell
+	return best
+
 # ダンジョンの二つ名（experience.js の dungeonIdentity）
 static func dungeonIdentity(d: Dictionary) -> String:
 	if not d.story.months:

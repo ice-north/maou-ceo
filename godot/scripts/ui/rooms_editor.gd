@@ -685,13 +685,17 @@ func _issue_clicked(meta) -> void:
 	if k < 0 or k >= issues.size():
 		return
 	var it: Dictionary = issues[k]
-	grid.focus = int(it.cell)
-	grid.position = board.size / 2 - grid.center(int(it.cell))  # 拡大しているときは、そのマスをまん中に
-	_pan(Vector2.ZERO)
 	var info2 := _issue_info(it)
-	if info2.tool != null:
-		_pick(info2.tool)
-	hint.text = info2.hint
+	show_spot(int(it.cell), info2.tool, info2.hint)
+
+# そのマスへ飛び、向いたパーツを持って、言葉を出す（気づいた所・店の詳細の「場所を見る」）
+func show_spot(cell: int, part, text: String) -> void:
+	grid.focus = cell
+	grid.position = board.size / 2 - grid.center(cell)  # 拡大しているときは、そのマスをまん中に
+	_pan(Vector2.ZERO)
+	if part != null and part != "" and _open(part):
+		_pick(part)
+	hint.text = text
 	grid.queue_redraw()
 
 const BEGINNER_TIP := "はじめてなら、入口→宝の部屋→ボスの部屋の小さな一本道がおすすめ。開店したばかりのダンジョンには、Lv1の初心者がやって来ます。"

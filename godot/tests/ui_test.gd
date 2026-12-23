@@ -28,7 +28,6 @@ func find_text(node: Node, text: String) -> bool:
 			return true
 	return false
 
-# RichTextLabel と Label の両方から文字をさがす
 # 店の詳細のどのタブも、中身があって右へはみ出さない（高さは、文字の高さが本物の画面とちがうので tests/detail_fit.gd で見る）
 func check_detail_fits(game, when: String) -> void:
 	var keep: String = game.detail_tab
@@ -43,6 +42,7 @@ func check_detail_fits(game, when: String) -> void:
 	check(over.is_empty(), "店の詳細のどのタブも、中身があって右へはみ出さない（%s）%s" % [when, str(over)])
 	game._set_detail_tab(keep)
 
+# RichTextLabel と Label の両方から文字をさがす
 func find_any(node: Node, text: String) -> bool:
 	if find_text(node, text):
 		return true
@@ -529,6 +529,52 @@ func _init() -> void:
 	await process_frame
 	check(game.detail_tab == "guard" and find_button(game.detail, "早めに逃げる") != null, "詳細を描き直しても、えらんだタブのまま")
 	game._set_detail_tab("main")
+	# 見出しの「名前を変える」：書いて「決める」で変わる。空のままでは変わらない。「やめる」で元のまま
+	var name0: String = d.name
+	find_button(game.detail, "名前を変える").pressed.emit()
+	var edits: Array = game.detail.get_children().filter(func(n): return n is LineEdit)
+	check(edits.size() == 1 and edits[0].text == name0, "「名前を変える」を押すと、見出しで名前を書ける")
+	edits[0].text = "はじまりの洞くつ"
+	find_button(game.detail, "決める").pressed.emit()
+	await process_frame
+	check(d.name == "はじまりの洞くつ" and find_any(game.detail, "はじまりの洞くつ") and find_button(game.detail, "名前を変える") != null, "「決める」でダンジョンの名前が変わる")
+	find_button(game.detail, "名前を変える").pressed.emit()
+	edits = game.detail.get_children().filter(func(n): return n is LineEdit)
+	edits[0].text = "  "
+	find_button(game.detail, "決める").pressed.emit()
+	await process_frame
+	check(d.name == "はじまりの洞くつ" and find_button(game.detail, "やめる") != null, "空の名前には変わらず、書く所が出たまま")
+	find_button(game.detail, "やめる").pressed.emit()
+	await process_frame
+	check(d.name == "はじまりの洞くつ" and find_button(game.detail, "名前を変える") != null, "「やめる」で元の名前のまま")
+	G.renameDungeon(d, name0)
+	game.refresh(false)
+	# なぜこうなった？：結果とわけが出て、「場所を見る」で そのマスへ行ける
+	var last0: Dictionary = d.last
+	var walk0 = d.lastWalk
+	var hot: int = Core.roomsOf(d).find("boss")
+	d.last = last0.duplicate(true)
+	d.last.merge({"visitors": 18, "souls": 9, "escaped": 9, "satisfied": 2, "pinch": 3, "stressed": 2, "bored": 2, "profit": -12, "margin": 0, "satisfaction": 23, "vita": 9, "vitaHurt": 5, "vitaKill": 4, "revenue": 2, "drops": 12, "cost": 28, "upkeep": 6, "monsterCost": 16, "treasureCost": 6, "monsterLoss": 6, "quickLeft": 0, "avgLevel": 3, "reason": "満足度23"}, true)
+	d.lastWalk = [{"outcome": "defeated", "steps": [[hot, "fall:boss", 0, 10]]}]
+	var cards: Array = G.resultWhy(d)
+	check(cards.size() == G.WHY_MAX and cards[0].result == "満足度 23" and cards[0].why == "18人中 9人も倒れた" and cards[0].cell == hot, "満足度が低いわけは、倒れた人の多さとその場所（%s）" % [cards[0]])
+	check(cards[1].result == "もうけ -12" and cards[1].why == "魔物の買い直し 16魔貨が重い" and cards[1].go == "monster", "赤字のわけは、いちばん大きい費用（%s）" % [cards[1]])
+	game._set_detail_tab("last")
+	check(find_text(game.detail, "なぜこうなった？") and find_text(game.detail, "18人中 9人も倒れた"), "「先月」に、結果とわけが出る")
+	find_button(game.detail, "くわしい数字").pressed.emit()
+	check(find_text(game.detail, "ヴィータのねうち") and find_button(game.detail, "わけを見る") != null, "「くわしい数字」で お金の計算に切りかわる")
+	find_button(game.detail, "わけを見る").pressed.emit()
+	find_button(game.detail, "場所を見る").pressed.emit()
+	await process_frame
+	check(game.overlay != null and game.overlay.grid.focus == hot and game.overlay.hint.text.contains("9人も倒れた"), "「場所を見る」で、中を作る画面のそのマスへ行く")
+	game.overlay.closed.emit()
+	await process_frame
+	d.last = {"visitors": 0, "reason": "魔物がいないので、お休み"}
+	var closed_card: Dictionary = G.resultWhy(d)[0]
+	check(closed_card.result == "お客 0人" and closed_card.fix != "", "お客が0人の月も、わけと次の一手が出る（%s）" % [closed_card])
+	d.last = last0
+	d.lastWalk = walk0
+	game._set_detail_tab("main")
 
 	# 魔導掲示板：会話 sns を見たらコマンドが出て、押すと小窓が開く
 	game.commands.sns.visible = false
@@ -748,7 +794,7 @@ func _init() -> void:
 			G.state.selected = {"type": "dungeon", "id": kshop.id}
 			game.detail_tab = "guard"
 			game.refresh(false)
-			check(find_text(game.detail, "宝箱補充係：%s" % hired.name), "店の詳細に宝箱補充係が出る")
+			check(find_text(game.detail, "宝箱補充係　%s" % hired.name), "店の詳細に宝箱補充係が出る")
 			# 落とし物の扱い（売る・宝箱にもどす・街に返す）をボタンでえらぶ
 			for pol in [["宝箱にもどす", "chest"], ["街に返す", "return"], ["売る", "sell"]]:
 				var pb := find_button(game.detail, pol[0])
@@ -891,7 +937,7 @@ func _init() -> void:
 			G.state.selected = {"type": "dungeon", "id": mshop.id}
 			game.detail_tab = "town"
 			game.refresh(false)
-			check(find_text(game.detail, "まねっこの「%s」に冒険者を取られている" % cc.name), "店の詳細に、まねっこに取られていると出る")
+			check(find_text(game.detail, "まねっこ「%s」　来る人×" % cc.name), "店の詳細に、まねっこに取られていると出る")
 			G.state.selected = null
 			var price := Core.copyPrice(cc)
 			G.state.maka += price

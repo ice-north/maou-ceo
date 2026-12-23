@@ -9,6 +9,17 @@ const Story = preload("res://scripts/story/story.gd")
 var out := ""
 var bad := 0
 
+# 見えている文字の数（絵の記号・色の記号はのぞく）
+func letters(n: Node) -> int:
+	var c := 0
+	if n is RichTextLabel:
+		c = n.get_parsed_text().replace("\n", "").replace("　", "").length()
+	elif n is Label or n is Button:
+		c = String(n.text).replace("\n", "").length()
+	for k in n.get_children():
+		c += letters(k)
+	return c
+
 func fits(game, when: String) -> void:
 	for t in game.DETAIL_TABS:
 		game._set_detail_tab(t[0])
@@ -16,7 +27,7 @@ func fits(game, when: String) -> void:
 			await process_frame
 		var c: Control = game.detail_scroll.get_child(0)
 		var ok: bool = c.size.y <= game.detail_scroll.size.y and c.size.x <= game.DETAIL_W + 2
-		print("%s %s：%s %d×%d" % ["ok" if ok else "はみ出し", when, t[1], c.size.x, c.size.y])
+		print("%s %s：%s %d×%d　%d字" % ["ok" if ok else "はみ出し", when, t[1], c.size.x, c.size.y, letters(c)])
 		bad += 0 if ok else 1
 		if out != "":
 			root.get_texture().get_image().save_png("%s/fit_%s_%s.png" % [out, when, t[0]])
@@ -74,11 +85,22 @@ func _go() -> void:
 	Core.addReviews(d, [5.0, 4.2, 2.6])
 	d.last = {"visitors": 18, "souls": 9, "escaped": 9, "satisfied": 2, "pinch": 3, "stressed": 2, "bored": 2, "profit": -12, "margin": 0, "satisfaction": 23, "vita": 9, "vitaHurt": 5, "vitaKill": 4, "revenue": 2, "drops": 12, "cost": 28, "upkeep": 6, "monsterLoss": 6, "treasureTaken": 1,
 		"reason": " / ".join(["満足度23（ストレスが多い）", "倒しすぎて人間が警戒し、お守りでヴィータを守った（とれる量が8%へった）", "入口の近くで いきなり襲われた1人が逃げ出した（ヴィータはとれず、口コミが悪い。強い魔物は奥に置こう）", "担架で外へ3人（平均19歩）", "ピンチで逃げた4人が、あわてて装備やお金を落としていった", "せまい・くらい道でストレスがたまり、とちゅうで帰る人が多かった"])}
+	game.last_numbers = true
+	game.refresh(false)
+	await fits(game, "くわしい数字")
+	game.last_numbers = false
+	d.name = "あいうえおかきくけこさしすせそたちつてとなにぬね"
 	game.refresh(false)
 	await fits(game, "情報の多い月")
 	s.townShop = Core.emptyTownShop()
 	d.dropPolicy = "sell"
 	game.refresh(false)
 	await fits(game, "街の店の前")
+	if out != "":  # 名前を変えているところの写真
+		d.name = "はじまりの洞くつ"
+		game.renaming = str(d.id)
+		game.detail_tab = "last"
+		game.refresh(false)
+		await fits(game, "名前を変える")
 	print("詳細の高さ：%s" % ("すべて1画面におさまる" if bad == 0 else "%dこ はみ出す" % bad))
 	quit(1 if bad else 0)
