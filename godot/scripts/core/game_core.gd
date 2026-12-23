@@ -917,6 +917,7 @@ static func buildCostAt(x: float, y: float) -> int:
 static func dungeonCapacity(dungeon: Dictionary) -> int:
 	return Core.capacity(dungeon)
 
+const MINE_RATE := 0.7  # 採掘は店の手伝い。もうけの中心はダンジョン（前は1）
 static func miningPreview(x: float, y: float) -> Dictionary:
 	var terrain := terrainAt(x, y)
 	var nearest = null
@@ -925,7 +926,7 @@ static func miningPreview(x: float, y: float) -> Dictionary:
 		if nearest == null or d < nearest.distance:
 			nearest = {"resource": r, "distance": d}
 	var bonus: bool = nearest != null and nearest.distance < 95
-	return {"yield": js_round((nearest.resource.power if bonus else 8) * (1.35 if terrain == "mountain" else 0.95)), "bonus": bonus}
+	return {"yield": js_round((nearest.resource.power if bonus else 8) * (1.35 if terrain == "mountain" else 0.95) * MINE_RATE), "bonus": bonus}
 
 static func dungeonDemand(x: float, y: float, terrain: String, lure: float, rating: float, near) -> float:
 	if near == null:

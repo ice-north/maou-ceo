@@ -147,20 +147,21 @@ static func absorbVita(s: Dictionary, count) -> Dictionary:
 # ----- 満足度・認知度・噂 -----
 # 客の帰し方の点（改善指示1-2：死亡率1割前後が満点。安全すぎても、倒しすぎても下がる）
 const curve := [[0, 30], [0.05, 80], [0.08, 100], [0.18, 100], [0.3, 70], [0.5, 25], [0.8, 0]]
-const DROP_BASE_RATE := 0.60  # 段階6バランス調整：現金余りを抑えつつ、24か月目の魔王到達とピンチ帰還の落とし物を両立
+const DROP_BASE_RATE := 0.39  # 落とし物はサブの収入（ユーザー指示 2026-12-23：メインはヴィータの回収）。前は0.60
 static func escapeDrop(escaped, level) -> float:
 	return maxf(0, floor(or0(escaped))) * (1 + floor(maxf(0, or0(level)) / 6)) * DROP_BASE_RATE
 
 # 逃げた冒険者の落とし物（改善指示1-2）：だれでも少し落とし、本気で襲われてピンチで逃げた人は、
 # あわてて剣や防具・お金まで落としていく（PINCH_DROP＋Lv/3）。倒せばヴィータが多い、逃がしても落とし物、のちがい
 const PINCH_DROP := 1
+const PINCH_RATE := 0.65  # ピンチの上乗せも、同じ割合でへらす
 # calm：あぶなくなる前に自分で引き返した人（ピンチに数えるが、あわてないので落とし物は ふつうの人と同じ）
 static func escapeDrops(counts: Dictionary, level, calm := 0) -> float:
 	var escaped := 0
 	for k in ["satisfied", "pinch", "stressed", "bored"]:
 		escaped += int(or0(counts.get(k)))
 	var lv := maxf(0, or0(level))
-	return escapeDrop(escaped, lv) + maxf(0.0, floor(or0(counts.get("pinch"))) - calm) * (PINCH_DROP + floor(lv / 3))
+	return escapeDrop(escaped, lv) + maxf(0.0, floor(or0(counts.get("pinch"))) - calm) * (PINCH_DROP + floor(lv / 3)) * PINCH_RATE
 
 # 口コミの広がり（改善指示1-2）：倒れる人の割合で、生きて帰った人の口コミの広がりが変わる。
 # 安全すぎる（3%未満）とつまらない店、1割前後（5〜20%）は「危ないけど面白い」、倒しすぎ（35%こえ）は「こわい店」で広まりにくい
