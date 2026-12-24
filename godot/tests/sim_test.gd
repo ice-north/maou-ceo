@@ -1290,6 +1290,10 @@ func vita_checks() -> void:
 	strong.level = 10
 	check(Core.vitaFear(strong) > Core.vitaFear(deep), "強い冒険者ほど多い")
 	check(Core.vitaKill(deep) > 0, "倒すと上乗せがある")
+	for f in 4:
+		var low: Dictionary = deep.duplicate()
+		low.steps = [{"cell": 5}, {"cell": 5 + Core.GRID_CELLS * f}, {"cell": 5}]
+		check(is_equal_approx(Core.vitaFear(low), Core.vitaFear(deep) * [1.0, 1.6, 2.2, 2.8][f]), "%dつ目の階まで行った客のヴィータは%.1f倍" % [f + 1, [1.0, 1.6, 2.2, 2.8][f]])
 	check(Core.vitaWarn(0.10) == 1.0 and Core.vitaWarn(0.30) < 1.0 and Core.vitaWarn(0.99) >= Core.VITA_RULE.warnFloor, "倒しすぎ（18%%より上）は人間が警戒して、とれる量が減る")
 	var lo := 99.0
 	var hi := 0.0

@@ -181,13 +181,20 @@ static func vitaNewsFactor(seed, month) -> float:
 #   ダメージを受けなかった人からは とれない。倒れた人は「体力が0まで減った」ぶんに、倒したぶん（kill）が上乗せ
 #   （上乗せはヴィータ変換器へ運べたときだけ。vitaFromSim を見る）
 #   配置くらべ（tools/layout-compare.md）で、奥引き込みが適当配置より2割以上高く、死亡率15%前後がいちばん得になるように決めた
-const VITA_RULE := {"early": 6, "deep": 30, "stay": 80, "staySpan": 0.3, "survive": 1.15, "hurtBase": 0.6, "kill": 1.15, "warnFrom": 0.18, "warnSlope": 2.0, "warnFloor": 0.4}
+const VITA_RULE := {"early": 6, "deep": 30, "stay": 80, "staySpan": 0.3, "survive": 1.15, "hurtBase": 0.6, "kill": 1.15, "warnFrom": 0.18, "warnSlope": 2.0, "warnFloor": 0.4, "floor": 0.6}
+# 行ったいちばん深い階でヴィータがふえる：次の階から1つごとに +floor（1・1.6・2.2・2.8倍。ユーザーの決定 2026-12-24）
+static func vitaFloor(a: Dictionary) -> float:
+	var f := 0
+	for q in a.get("steps", []):
+		f = maxi(f, int(q.cell) / GRID_CELLS)
+	return 1.0 + VITA_RULE.floor * f
+
 static func vitaRich(a: Dictionary) -> float:
 	if bool(a.get("earlyFled", false)) or int(a.get("cells", 0)) <= VITA_RULE.early:
 		return 0.0
 	var deep := clampf(float(int(a.get("lowAt", 0)) - VITA_RULE.early) / VITA_RULE.deep, 0, 1)
 	var stay := clampf(float(a.get("stepCount", 0)) / VITA_RULE.stay, 0, 1)
-	return deep * (1 - VITA_RULE.staySpan + VITA_RULE.staySpan * stay)
+	return vitaFloor(a) * deep * (1 - VITA_RULE.staySpan + VITA_RULE.staySpan * stay)
 
 static func vitaFear(a: Dictionary) -> float:
 	var rich := vitaRich(a)
