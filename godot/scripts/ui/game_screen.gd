@@ -253,7 +253,7 @@ func _status() -> void:
 	UI.clear(status_box)
 	var s: Dictionary = G.state
 	var items := [
-		["いま・月末の確認" if s.settlement != null else "いま", "終わり" if Core.truthy(s.outcome) else "%sか月目" % Core.js_str(s.settlement.month if s.settlement != null else s.turn), "ui_month"],
+		["いま・月末の確認" if s.settlement != null else "いま", "終わり" if Core.truthy(s.outcome) and Core.nextScenario(s) == "" else "%sか月目" % Core.js_str(s.settlement.month if s.settlement != null else s.turn), "ui_month"],
 		["現金", "%s魔貨" % Core.js_str(s.maka), "ui_money"],
 		["ヴィータ", Core.js_str(s.vita), UI.ICON_VITA],
 		["称号", Core.ranks[s.lord.rank].name, UI.rank_icon(s.lord.rank)],
@@ -279,7 +279,7 @@ func _status() -> void:
 func _goals() -> void:
 	UI.clear(goal_box)
 	var goal := Core.goals(G.state)
-	var chips := [["もくひょう" if not Core.truthy(G.state.outcome) else "チャレンジ終了", goal.config.name, false, "ui_goal"],
+	var chips := [["もくひょう" if not Core.truthy(G.state.outcome) else "目標達成" if str(G.state.outcome).contains("目標達成") else "おしまい", goal.config.name, false, "ui_goal"],
 		["営業した店", "%s/%s" % [Core.js_str(goal.stores), Core.js_str(goal.config.stores)], goal.stores >= goal.config.stores, "ui_open_shops"],
 		["もうけ", "%s/%s" % [Core.js_str(goal.profit), Core.js_str(goal.config.profit)], goal.profit >= goal.config.profit, "ui_profit"],
 		["称号", Core.ranks[goal.config.rank].name, goal.rank, UI.rank_icon(goal.config.rank)]]
@@ -287,7 +287,7 @@ func _goals() -> void:
 		var rv := Core.rival(G.state)
 		chips.append(["ライバル", "%s・%s" % [rv.name, rv.rankName], G.state.lord.rank > rv.rank, "ui_rival"])
 	chips += [["あと払い", Core.js_str(G.state.debt), G.state.debt == 0, "ui_pay_later"],
-		["期限", "%sか月目" % Core.js_str(goal.config.months), false, "ui_deadline"]]
+		["めやす", Core.yearsText(goal.config.months), false, "ui_deadline"]]
 	var x := 0.0
 	for c in chips:
 		var text := "%s %s" % [c[0], c[1]]
@@ -315,7 +315,9 @@ func _goals() -> void:
 func nextCompanyTask() -> Dictionary:
 	var s: Dictionary = G.state
 	if Core.truthy(s.outcome):
-		return {"text": s.outcome, "label": "チャレンジ終了", "action": "done"}
+		if Core.nextScenario(s) != "":
+			return {"text": "目標達成！ 会社はそのまま、「%s」へ進もう" % Core.scenarios[Core.nextScenario(s)].name, "label": "次の目標へ", "action": "nextGoal"}
+		return {"text": s.outcome, "label": "おしまい", "action": "done"}
 	if s.settlement != null:
 		return {"text": "ヴィータを売るか決めて、支払いをたしかめよう", "label": "月末の確認", "action": "settlement"}
 	if s.build.armed:
@@ -408,6 +410,8 @@ func nextCompanyTask() -> Dictionary:
 func _on_guide() -> void:
 	var task := nextCompanyTask()
 	match task.action:
+		"nextGoal":
+			G.coreOp("continueScenario", [])
 		"build":
 			G.state.build.type = "dungeon"
 			_open_drawer("build")

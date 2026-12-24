@@ -278,10 +278,20 @@ static func goals(s: Dictionary) -> Dictionary:
 	var rank: bool = (or0(l.get("rank")) if l is Dictionary else 0.0) >= config.rank
 	return {"config": config, "stores": stores, "profit": profit, "rank": rank, "won": stores >= config.stores and profit >= config.profit and rank and s.debt == 0}
 
-static func continueScenario(s: Dictionary) -> Dictionary:
-	var nxt = "growth" if s.scenarioId == "starter" else "master" if s.scenarioId == "growth" else null
+# 期限を「◯年目」で言う（12か月 → 1年目）
+static func yearsText(months: int) -> String:
+	return "%d年目" % int(ceil(months / 12.0))
+
+# 目標を達成したあとに進める、次の目標（まだ・最後のときは ""）
+static func nextScenario(s: Dictionary) -> String:
 	var outcome = s.get("outcome")
-	if nxt == null or not (outcome is String and outcome.contains("目標達成")) or truthy(s.get("settlement")):
+	if not (outcome is String and outcome.contains("目標達成")):
+		return ""
+	return {"starter": "growth", "growth": "master"}.get(s.scenarioId, "")
+
+static func continueScenario(s: Dictionary) -> Dictionary:
+	var nxt := nextScenario(s)
+	if nxt == "" or truthy(s.get("settlement")):
 		return {"ok": false, "message": "目標を達成すると次のチャレンジへ進めます。"}
 	s.scenarioId = nxt
 	s.scenarioProfitStart = s.cumulativeProfit

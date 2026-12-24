@@ -49,6 +49,7 @@ const STRATEGIES := [
 	{"id": "ボッタクリ売店型", "note": "売店型の、薬草がボッタクリのねだん", "aim": [0.06, 0.16], "deep": true, "rumor": true, "stall": "rip"},
 	{"id": "放置に近い型", "note": "最初のダンジョンを開けたら、あとは月を進めて精算するだけ", "idle": true},
 ]
+const GOAL_IDS := ["starter", "growth", "master"]
 const RANK_NAMES := ["はぐれ魔族", "ダンジョンの主", "魔物の親分", "魔将", "魔王候補", "魔王"]
 
 var args := {}
@@ -135,7 +136,6 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 	var months: Array = []
 	var events: Array = []
 	var milestones := {}
-	var forced := false
 	var bankrupt := 0
 	var cf := {}
 	var rows: Array = []
@@ -250,12 +250,7 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 				bankrupt = m
 				note.call(m, s.outcome)
 				break
-			milestones[int(goal.config.months)] = {"won": goal.won and not forced, "stores": goal.stores, "profit": goal.profit, "rank": int(s.lord.rank), "needRank": int(goal.config.rank), "needStores": int(goal.config.stores), "needProfit": float(goal.config.profit), "debt": float(s.debt), "power": float(s.lord.power), "followers": Core.followers(s)}
-			if goal.config.months >= months_max:
-				break
-			if not goal.won:
-				forced = true
-				s.outcome = "目標達成！（ためしに続ける）"
+			milestones[String(goal.config.id)] = milestone(s, goal, m)
 			if not Core.continueScenario(s).ok:
 				break
 		if m >= months_max:
@@ -268,6 +263,8 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 		month_start(m)
 	var s := S()
 	var opened2: Array = s.dungeons.filter(func(d): return d.opened)
+	if not milestones.has(String(Core.scenario(s).id)):
+		milestones[String(Core.scenario(s).id)] = milestone(s, Core.goals(s), 0)
 	var r := {"seed": seed, "strategy": st.id, "months": months, "events": events, "milestones": milestones, "bankrupt": bankrupt, "stuck": stuck, "maou": maou, "frontier": frontier, "pl": pl,
 		"rows": rows, "ratings": opened2.map(func(d): return float(d.rating)),
 		"final": {"maka": float(s.maka), "debt": float(s.debt), "stores": opened2.size(), "rank": int(s.lord.rank), "power": float(s.lord.power), "people": s.people.size(),
@@ -354,6 +351,10 @@ func build(type: String, kind: String, size: int):
 		s.build.armed = false
 		return null
 	return s.mines[s.mines.size() - 1] if type == "mine" else s.dungeons[s.dungeons.size() - 1]
+
+# 目標1つの結果。at＝達成した月（0＝まだ）
+func milestone(s: Dictionary, goal: Dictionary, at: int) -> Dictionary:
+	return {"won": goal.won, "at": at if goal.won else 0, "stores": goal.stores, "profit": goal.profit, "rank": int(s.lord.rank), "needRank": int(goal.config.rank), "needStores": int(goal.config.stores), "needProfit": float(goal.config.profit), "debt": float(s.debt), "power": float(s.lord.power), "followers": Core.followers(s)}
 
 func strongest_key(d: Dictionary) -> String:
 	var ranks := G.monsterRanks()
@@ -727,7 +728,7 @@ func report(all: Array, seeds: int) -> String:
 	md.append("")
 	md.append("## まとめ")
 	md.append("")
-	md.append("| 遊び方 | 破産 | 詰み（3か月だれも来ない） | 24か月目の魔貨 中央（最小〜最大） | 24か月目の純資産 中央（最小〜最大） | 店の数 中央 | 赤字の月 | 倒す割合 | 店の評価★ 中央（最小〜最大） | 1か月の最高もうけ | ボスのけがでお休み | ボスが休んで代わりが入った | 討伐隊が来た |")
+	md.append("| 遊び方 | 破産 | 詰み（3か月だれも来ない） | 終わりの魔貨 中央（最小〜最大） | 終わりの純資産 中央（最小〜最大） | 店の数 中央 | 赤字の月 | 倒す割合 | 店の評価★ 中央（最小〜最大） | 1か月の最高もうけ | ボスのけがでお休み | ボスが休んで代わりが入った | 討伐隊が来た |")
 	md.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
 	for s0 in STRATEGIES:
 		if not by.has(s0.id):
@@ -770,27 +771,28 @@ func report(all: Array, seeds: int) -> String:
 	# 称号
 	md.append("## 称号とチャレンジの目標")
 	md.append("")
-	md.append("| 遊び方 | 12か月の目標 | 18か月まで | 24か月まで | 24か月目の称号（はぐれ・主・親分・魔将・候補・魔王 の人数） | 魔王に届いた | 魔王になった月 中央（最小〜最大） |")
+	md.append("| 遊び方 | %s | 終わりの称号（はぐれ・主・親分・魔将・候補・魔王 の人数） | 魔王に届いた | 魔王になった月 中央（最小〜最大） |" % " | ".join(GOAL_IDS.map(func(k): return "「%s」を達成・月" % Core.scenarios[k].name)))
 	md.append("|---|---|---|---|---|---|---|")
 	for s0 in STRATEGIES:
 		if not by.has(s0.id):
 			continue
 		var rs: Array = by[s0.id]
 		var n := rs.size()
-		var chain := func(k: int) -> int:
-			return rs.filter(func(r): return [12, 18, 24].filter(func(x): return x <= k).all(func(x): return r.milestones.has(x) and r.milestones[x].won)).size()
+		var cell := func(k: String) -> String:
+			var at: Array = rs.filter(func(r): return r.milestones.has(k) and r.milestones[k].won).map(func(r): return float(r.milestones[k].at))
+			return "%s・%s" % [pct(at.size(), n), rng(at)]
 		var counts: Array = [0, 0, 0, 0, 0, 0]
 		for r in rs:
 			counts[clampi(int(r.final.get("rank", 0)), 0, 5)] += 1
 		var maou: Array = rs.filter(func(r): return r.maou).map(func(r): return float(r.maou))
-		md.append("| %s | %s | %s | %s | %s | %s | %s |" % [s0.id, pct(chain.call(12), n), pct(chain.call(18), n), pct(chain.call(24), n), "・".join(counts.map(func(c): return str(c))), pct(maou.size(), n), rng(maou)])
+		md.append("| %s | %s | %s | %s | %s |" % [s0.id, " | ".join(GOAL_IDS.map(cell)), "・".join(counts.map(func(c): return str(c))), pct(maou.size(), n), rng(maou)])
 	md.append("")
-	md.append("- 「18か月まで」「24か月まで」は、12か月目からつづけて目標（店の数・もうけ・称号・あと払いなし）を達成できた割合。届かなかったときも、こっそり次のチャレンジへ進めて24か月まで続けている。")
+	md.append("- 目標は、達成した月にすぐ次へ進む。月は中央（最小〜最大）。")
 	md.append("")
 	# 外の土地
 	md.append("## 外の土地が開いた月（1か月の売上が %d魔貨に届いた月）" % Core.FRONTIER_SALES)
 	md.append("")
-	md.append("| 遊び方 | 24か月までに開いた | 開いた月 中央（最小〜最大） | 月の売上 6か月目 | 12か月目 | 24か月目 |")
+	md.append("| 遊び方 | 開いた | 開いた月 中央（最小〜最大） | 月の売上 6か月目 | 12か月目 | 24か月目 |")
 	md.append("|---|---|---|---|---|---|")
 	for s0 in STRATEGIES:
 		if not by.has(s0.id):
@@ -811,12 +813,12 @@ func report(all: Array, seeds: int) -> String:
 	# 届かなかった理由
 	md.append("## 目標に届かなかった理由（ゲームの数、重なりあり）")
 	md.append("")
-	md.append("| 遊び方 | 期限 | 届かなかった | 店の数 | もうけ | 称号 | あと払い |")
+	md.append("| 遊び方 | 目標 | 届かなかった | 店の数 | もうけ | 称号 | あと払い |")
 	md.append("|---|---|---|---|---|---|---|")
 	for s0 in STRATEGIES:
 		if not by.has(s0.id):
 			continue
-		for k in [12, 18, 24]:
+		for k in GOAL_IDS:
 			var o := {"n": 0, "stores": 0, "profit": 0, "rank": 0, "debt": 0}
 			for r in by[s0.id]:
 				if not r.milestones.has(k) or r.milestones[k].won:
@@ -832,10 +834,10 @@ func report(all: Array, seeds: int) -> String:
 				if mm.debt > 0:
 					o.debt += 1
 			if o.n:
-				md.append("| %s | %dか月 | %d | %d | %d | %d | %d |" % [s0.id, k, o.n, o.stores, o.profit, o.rank, o.debt])
+				md.append("| %s | %s | %d | %d | %d | %d | %d |" % [s0.id, Core.scenarios[k].name, o.n, o.stores, o.profit, o.rank, o.debt])
 	md.append("")
 	# もうけの内訳
-	md.append("## もうけの内訳（24か月の合計、1ゲームの平均。魔貨）")
+	md.append("## もうけの内訳（ぜんぶの月の合計、1ゲームの平均。魔貨）")
 	md.append("")
 	var keys: Array = []
 	for r in all:

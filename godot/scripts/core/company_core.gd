@@ -195,7 +195,7 @@ static func closeBooks(s: Dictionary, month, price: Callable) -> Dictionary:
 	return report
 
 static func closingMonth(s: Dictionary, month) -> bool:
-	return int(month) % BOOK_YEAR == 0 or month == scenario(s).months
+	return int(month) % BOOK_YEAR == 0 or month == LIMIT_MONTHS
 
 static func _num(v) -> bool:
 	return _finite(v) and absf(v) <= 1e9

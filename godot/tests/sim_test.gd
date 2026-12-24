@@ -775,12 +775,42 @@ func siting_checks() -> void:
 	s.build.type = "dungeon"
 	talk = Story.armedTalk(s)
 	check(talk != null and talk.id == "siting", "はじめての場所えらびで、えらび方の会話が出る")
+	ten_year_checks()
 	treasure_rank_checks()
 	first_store_checks()
 	G.state = s
 	s.build.type = "mine"
 	check(Story.armedTalk(s) == null, "工場の場所えらびでは、えらび方の会話は出ない")
 	G.state = keep
+
+# ゲームの長さ：めやすをすぎても続き、達成した月に次へ進める。10年でおしまい
+func ten_year_checks() -> void:
+	var end_month := func(month: int, won: bool, id := "starter") -> String:
+		G.state = G.initialState(1000)
+		G.firstStore()
+		G.state.scenarioId = id
+		G.state.turn = month + 1
+		if won:
+			G.state.cumulativeProfit = 5000
+			G.state.lord.rank = 5
+			for i in Core.scenarios[id].stores:
+				if i >= G.state.dungeons.size():
+					var d: Dictionary = G.state.dungeons[0].duplicate(true)
+					d.id = "copy%d" % i
+					G.state.dungeons.append(d)
+				G.state.dungeons[i].operatingMonths = 3
+		G.state.settlement = {"month": month}
+		G._finish_settlement()
+		return str(G.state.outcome)
+	check(end_month.call(12, false) == "" and end_month.call(50, false) == "", "めやすの月をすぎても終わらない")
+	check(end_month.call(7, true).contains("目標達成") and Core.nextScenario(G.state) == "growth", "達成した月に、次の目標へ進める")
+	check(bool(Core.continueScenario(G.state).ok) and G.state.scenarioId == "growth" and not Core.truthy(G.state.outcome), "次の目標へ進むと続きができる")
+	check(end_month.call(60, true, "master").contains("目標達成") and Core.nextScenario(G.state) == "", "最後の目標を達成したらクリア")
+	check(end_month.call(Core.LIMIT_MONTHS, false, "master").contains("10年"), "10年でおしまい")
+	G.state = G.initialState(1000)
+	G.prepareCompany()
+	G.state.turn = 100
+	check(G._validator().call(G.state), "100か月目のセーブも読める")
 
 # 宝のランク → 客のLv → 強い魔物が要る
 func treasure_rank_checks() -> void:
