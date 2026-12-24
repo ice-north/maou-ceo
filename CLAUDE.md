@@ -49,6 +49,7 @@ HTML 版は 2026-12-16 に Godot へ一本化して消した（git の履歴に�
 | 台本と会話の場面・物語・立ち絵・背景 | `docs/spec-story.md`（書き方は `godot/story/README.md`、あらすじは `scenario.md`） |
 | できていることの一覧 | `docs/features.md` |
 | PV（宣伝の動画）の絵コンテ・字幕・録画のしかた（`godot/tools/pv.sh`） | `docs/pv/README.md` |
+| 最初の30分の作り直し（測った数と案） | `docs/first30-plan.md` |
 | 機能がふえたときに気をつけること | `docs/future-notes.md` |
 | 絵（アイコン第2弾・ボス・シーフ）の手直しの一覧 | `docs/fix-list-art.md` |
 | Godot 移行の記録 | `godot/MIGRATION.md` |
