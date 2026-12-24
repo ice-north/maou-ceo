@@ -100,6 +100,7 @@ func _init() -> void:
 	party_checks()
 	rumor_checks()
 	way_checks()
+	lost_checks()
 	print("シミュレーションのたしかめ：%d 通った、%d だめ" % [ok, bad])
 	quit(1 if bad > 0 else 0)
 
@@ -1952,6 +1953,88 @@ func rumor_checks() -> void:
 	var rs := G.rumorState(d)
 	check(rs.all == 2 and rs.known == [int(b)] and rs.old == 1, "知られたしかけと、古いうわさを数える")
 	check(is_equal_approx(G.regularShare(d), 0.25) and G.regularShare({"last": {"visitors": 0}}) == 0.0, "常連は、先月 満足した人の割合の半分")
+
+# 帰り道と迷子：入口の部屋（下）と奥の部屋（上）を、近い道（左）と遠い道（右）でつなぐ
+func lost_checks() -> void:
+	var g: Array = Core.emptyRooms()
+	for y0 in [3, 12]:
+		for k in 9:
+			g[(y0 + k / 3) * W + 5 + k % 3] = "path"
+	g[14 * W + 6] = "entrance"
+	for y in range(6, 12):
+		g[y * W + 5] = "path"  # 近い道
+	for x in range(8, 12):
+		g[4 * W + x] = "path"
+		g[13 * W + x] = "path"
+	for y in range(5, 13):
+		g[y * W + 11] = "path"  # 遠い道
+	g[3 * W + 6] = "treasure"
+	var input := func(rooms: Array, more := {}) -> Dictionary:
+		var inp := {"rooms": rooms, "cols": 20, "rows": 20, "comfort": Core.roomComfort({"kind": "cave", "size": 3, "rooms": rooms, "entranceWide": false}), "visitors": 400, "level": 3, "monsterPower": 0.0, "monsterCount": 0, "bossPower": 0.0, "chest": {"coins": 400}, "items": Core.chestItemsFor({"coins": 1}), "forge": {}, "seed": "lost", "dark": false, "mix": null}
+		inp.merge(more, true)
+		return inp
+	# 1人だけ作って、おぼえている道を決めて帰らせる
+	var home := func(regular: bool, num: int) -> Dictionary:
+		var inp: Dictionary = input.call(g)
+		var map := Sim.Grid.new(inp)
+		map.find_ways(inp.comfort.easy)
+		var w := Sim.Walker.new()
+		w.map = map
+		w.input = inp
+		w.rng = Sim.Rng.new(5)
+		w.job_seed = 5
+		w.shared = {"homes": {}, "lostAt": {}, "knew": 0}
+		w.setup(num)
+		w.regular = regular
+		w.memo = {}
+		w.cell = 4 * W + 7
+		for x in range(7, 12):
+			w.visited[4 * W + x] = true
+			w.visited[13 * W + x] = true
+		for y in range(5, 13):
+			w.visited[y * W + 11] = true
+		w.visited[13 * W + 6] = true
+		return w.plan_home()
+	var plain := []
+	for k in 40:
+		plain.append(home.call(false, k))
+	var straight: Array = plain.filter(func(h): return h.wrong.is_empty())
+	check(straight.size() > 20 and straight.all(func(h): return h.path.has(8 * W + 11) and not h.path.has(8 * W + 5)), "歩いた道だけで帰る（知らない近道は使わない。迷わなかった %d人）" % straight.size())
+	check(plain.any(func(h): return h.wrong.size() > 0), "分かれ道で、ちがう道へ入る人がいる")
+	check(home.call(true, 3).path.has(8 * W + 5), "常連は、近道を知っている")
+	check(plain.all(func(h): return h.path[h.path.size() - 1] == 14 * W + 6), "迷っても、さいごは出口に着く")
+	var linked := func(a: Dictionary) -> bool:
+		var line: Array = [a.steps[a.turn].cell] + a.steps.slice(int(a.turn) + 1).map(func(st): return st.cell) + a.back
+		for k in line.size() - 1:
+			var d := absi(line[k] % W - line[k + 1] % W) + absi(line[k] / W - line[k + 1] / W)
+			if d > 1:
+				return false
+		return line[line.size() - 1] == 14 * W + 6
+	var r: Dictionary = Sim.run(input.call(g))
+	check(int(r.lost) > 0 and r.lostAt.size() > 0 and r.adventurers.all(linked), "帰り道は1マスずつつながっている（迷った %d人）" % int(r.lost))
+	check(r.adventurers.filter(func(a): return a.lost > 0).all(func(a): return a.steps.filter(func(st): return st.event == "lost").size() == a.lost and a.lost <= Sim.LOST_TIMES), "迷った回数だけ「あれ、こっちだっけ？」が残る")
+	var by := func(res: Dictionary, f: Callable) -> float:
+		var grp: Array = res.adventurers.filter(f)
+		return float(grp.filter(func(a): return a.lost > 0).size()) / maxf(1, grp.size())
+	var many: Dictionary = Sim.run(input.call(g, {"visitors": 2400, "chest": {"coins": 2400}, "solo": true}))
+	check(by.call(many, func(a): return a.type == "explorer") < by.call(many, func(a): return a.type != "explorer") * 0.7, "探検ずきは迷いにくい（%d%%・ほか%d%%）" % [roundi(by.call(many, func(a): return a.type == "explorer") * 100), roundi(by.call(many, func(a): return a.type != "explorer") * 100)])
+	var regs: Dictionary = Sim.run(input.call(g, {"visitors": 2400, "chest": {"coins": 2400}, "solo": true, "regulars": 1.0}))
+	check(int(regs.lost) * 2 < int(many.lost), "常連は迷いにくい（%d人・はじめて%d人）" % [int(regs.lost), int(many.lost)])
+	var lit: Array = g.duplicate()
+	lit[3 * W + 5] = "torch"
+	lit[3 * W + 7] = "torch"
+	var post: Array = g.duplicate()
+	post[5 * W + 6] = "sign"
+	var bright: Dictionary = Sim.run(input.call(lit, {"visitors": 2400, "chest": {"coins": 2400}, "solo": true}))
+	var signed: Dictionary = Sim.run(input.call(post, {"visitors": 2400, "chest": {"coins": 2400}, "solo": true}))
+	check(int(bright.lost) < int(many.lost) and int(signed.lost) < int(many.lost), "たいまつ・看板のそばでは迷いにくい（何もなし%d・たいまつ%d・看板%d）" % [int(many.lost), int(bright.lost), int(signed.lost)])
+	check(int(Sim.run(input.call(g, {"noLost": true})).lost) == 0 and int(Sim.run(input.call(g, {"dark": true})).lost) == 0, "前の歩き方・まっ暗なときは、迷わない")
+	for p in range(0, r.adventurers.size()):
+		var a: Dictionary = r.adventurers[p]
+		if a.party >= 0 and not a.parted and p + 1 < r.adventurers.size() and r.adventurers[p + 1].party == a.party and not r.adventurers[p + 1].parted and a.at == r.adventurers[p + 1].at and a.lost != r.adventurers[p + 1].lost:
+			check(false, "仲間は、いっしょに迷う（%d番）" % p)
+			break
+	check(Sim.valid_walk(Sim.sample(r)), "迷ったできごとも、残す足取りの検証を通る")
 
 # 分かれ道：入口の部屋から左右に1マス幅の道。左の部屋と右の部屋に置く物で、だれがどちらへ行くか
 func way_checks() -> void:

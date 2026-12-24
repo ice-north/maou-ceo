@@ -2644,6 +2644,8 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		var ways := Core.wayText(sim.wayWhy)
 		if ways != "":
 			reason.append("分かれ道で、%sをえらんだ" % ways)
+		if int(sim.lost) > 0:
+			reason.append("帰り道で%d人が迷った%s" % [int(sim.lost), "（%d回、巣の魔物に出くわした）" % int(sim.lostFights) if int(sim.lostFights) else ""])
 		if int(sim.knew) > 0:
 			reason.append("うわさで場所を知っていて、しかけを%d回よけられた（場所を変えると、また きくよ）" % int(sim.knew))
 		if int(sim.duped) > 0:

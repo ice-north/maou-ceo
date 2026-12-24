@@ -27,7 +27,7 @@ const GUARD_RANGE := 3
 const BOSS_BEAT := 0.6
 # できごとから分かる気持ち（あとは DungeonSim の mood:〜）
 const EVENT_MOODS := {"loot": "treasure", "heal": "rest", "rest": "rest", "plaza": "rest", "buy": "rest", "gouged": "rest", "deadEnd": "deadend"}
-const THINKS := ["godown", "nohurt", "notired", "nodull", "wayloot", "wayfight", "waysafe", "waylight", "waydim", "wayrest", "waynarrow", "wayrumor", "waygood", "wary", "tempt", "seekrest", "duped", "cover", "healed", "alone", "rejoin", "mourn", "leadhome"]
+const THINKS := ["lost", "godown", "nohurt", "notired", "nodull", "wayloot", "wayfight", "waysafe", "waylight", "waydim", "wayrest", "waynarrow", "wayrumor", "waygood", "wary", "tempt", "seekrest", "duped", "cover", "healed", "alone", "rejoin", "mourn", "leadhome"]
 const PARTY_LAG := 0.22  # パーティは、前の人から これだけおくれて1列で歩く
 const THINK := 0.5  # 考えて立ち止まる秒数
 const EVENTS := ["win", "fall", "trap", "hometrap", "lurk", "loot", "empty", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot", "call", "hunt", "hide", "chase", "dark", "pray", "pick", "knew", "sticky", "plaza", "buy", "gouged", "pricey", "scared", "song", "mirage", "warp"]

@@ -188,7 +188,7 @@ func _toggle_lens(id: String) -> void:
 	_refresh()
 
 const COMFORT_LEGEND := "[color=#3cc850]■落ちつく[/color] [color=#d0a050]■ふつう[/color] [color=#fa3c50]■ストレス大[/color]　白い点＝広い通路（見通しがよい）　[color=#ffd35a]▲[/color]＝死角（不意打ち）"
-const FLOW_LEGEND := "赤＝人が多い　矢印＝分かれ道　丸：[color=#38b071]●満足[/color] [color=#e09a2e]●ピンチ[/color] [color=#b070f0]●ストレス[/color] [color=#a8b2c4]●ものたりない[/color] [color=#e8503c]●倒れた[/color]"
+const FLOW_LEGEND := "赤＝人が多い　矢印＝分かれ道　？＝迷った　[color=#38b071]●満足[/color] [color=#e09a2e]●ピンチ[/color] [color=#b070f0]●ストレス[/color] [color=#a8b2c4]●ものたりない[/color] [color=#e8503c]●倒れた[/color]"
 
 func _sync_lens() -> void:
 	flow_btn.set_pressed_no_signal(lens == "flow")
@@ -577,6 +577,7 @@ func _refresh() -> void:
 	grid.posts = Core.postMonsters(dn)
 	grid.flow = {}
 	grid.forks = {}
+	grid.lost_at = {}
 	grid.issues = issues
 	grid.issues_stale = issues_stale
 	grid.queue_redraw()
@@ -607,6 +608,7 @@ func _refresh() -> void:
 		grid.flow = Sim.flow(f.sim)
 		grid.flow_n = f.sim.adventurers.size()
 		grid.forks = f.sim.forks
+		grid.lost_at = f.sim.lostAt
 	var m: Dictionary = Sim.mood(f.sim.counts)
 	var rating := Core.roomRating(dn)
 	var danger := Core.roomDanger(dn)
@@ -640,6 +642,8 @@ func _refresh() -> void:
 	var ways := Core.wayText(f.sim.wayWhy)
 	if ways != "":
 		text += "・分かれ道：%s\n" % ways
+	if int(f.sim.lost) > 0:
+		text += "・帰りに迷う人：[b]%d%%[/b]（人の流れの「？」）\n" % roundi(float(f.sim.lost) * 100 / vis)
 	text += _chain_text(f.sim, false)
 	if f.warning != "":
 		text += "[color=#f3c070]%s[/color]\n" % UI.esc(f.warning)

@@ -45,6 +45,7 @@ var tex := {}
 var overlays := false
 var lens := ""  # "" / "comfort"（いごこち）/ "flow"（人の流れ）
 var flow := {}  # Sim.flow の結果（人の流れ）
+var lost_at := {}  # 帰り道で迷った場所→人数（DungeonSim の lostAt）。人の流れのとき「？人数」の札を出す
 var forks := {}  # 分かれ道でえらばれた数（DungeonSim の forks）。人の流れのとき、道の口に矢印と割合を出す
 var flow_n := 0  # 予想の人数
 var links: Array = []  # Sim.teamLinks
@@ -500,6 +501,16 @@ func _draw_overlays() -> void:
 	if lens == "flow":
 		for key in forks:
 			_fork_mark(key, forks[key])
+		for c in lost_at:
+			if int(c) / Core.GRID_CELLS != floor_i:
+				continue
+			var ls := maxi(12, roundi(z * 0.5))
+			var lt := "？%d" % int(lost_at[c])
+			var lw := font.get_string_size(lt, HORIZONTAL_ALIGNMENT_LEFT, -1, ls).x + 8
+			var lr := Rect2(center(int(c)) - Vector2(lw / 2, ls * 0.7), Vector2(lw, ls * 1.4))
+			draw_rect(lr, Color(0.2, 0.12, 0.38, 0.92))
+			draw_rect(lr, Color("#c9a8ff"), false, 1.0)
+			draw_string(font, lr.position + Vector2(0, ls * 1.05), lt, HORIZONTAL_ALIGNMENT_CENTER, lw, ls, Color("#f0e4ff"))
 	# 魔物の数の札（×N。0匹は赤）
 	if CELL >= 10:
 		var fs := maxi(9, roundi(z * 0.42))

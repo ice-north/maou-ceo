@@ -31,7 +31,7 @@ static func plan_art(id: String) -> String:
 const ADV_ART := {"normal": "unit_adv_explorer", "warrior": "unit_adv_warrior", "mage": "unit_adv_mage", "priest": "unit_adv_priest", "thief": "unit_adv_thief"}
 const BUBBLES := {"win": "えいっ", "fall": "うわぁ…", "loot": "宝だ！", "trap": "いたっ", "hometrap": "ここにもワナ！？", "lurk": "かくれてた！", "pit": "わあっ", "deadEnd": "行き止まり…", "hide": "？", "empty": "からっぽ…", "heal": "ふぅ", "dark": "暗くて何も見えないや……", "mimic": "ミミック！", "surprise": "うしろから！",
 	"sticky": "うごけない！", "plaza": "かわいい！", "buy": "薬草ください！", "gouged": "高い！ でも買う…", "pricey": "高すぎる…", "scared": "こわい…", "song": "♪", "mirage": "きえた！？", "warp": "わわっ！",
-	"wary": "あぶない、帰ろう", "tempt": "でも宝が…！", "seekrest": "ひと休みしよう",
+	"wary": "あぶない、帰ろう", "tempt": "でも宝が…！", "seekrest": "ひと休みしよう", "lost": "あれ、こっちだっけ？",
 	"wayloot": "宝がありそう！", "wayfight": "強いやつは こっちだ", "waysafe": "こっちが安全そう", "waylight": "明るい方へ", "waydim": "暗い方が落ちつく", "wayrest": "休めそうだ", "waynarrow": "ぬけ道かな？", "wayrumor": "あっちはワナだ", "waygood": "この道で正解！",
 	"knew": "知ってるよ！", "duped": "うわさと ちがう！",
 	"godown": "次の階へ！", "nohurt": "けがが心配…", "notired": "もう つかれた", "nodull": "先も つまらなそう", "cover": "まもるぞ！", "healed": "ありがとう！", "alone": "みんな、どこ…？", "rejoin": "みんな！", "mourn": "そんな…！", "leadhome": "みんな、帰ろう"}

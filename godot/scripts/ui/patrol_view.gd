@@ -396,6 +396,7 @@ static func patrol_events(p: Dictionary) -> Array:
 				"waygood": events.append({"t": v.leave, "text": "%s「この道で正解！」　さがしていた物が見つかった" % label})
 				"wary": events.append({"t": v.leave, "text": "%s「これ以上はあぶない。帰ろう」" % label})
 				"tempt": events.append({"t": v.leave, "text": "%sは、あぶないと思いながらも宝につられて進んだ" % label})
+				"lost": events.append({"t": v.leave, "text": "帰り道で、%sが道に迷った！" % label})
 				"seekrest": events.append({"t": v.leave, "text": "%sは、見えている休む所へ寄ることにした" % label})
 				"duped": events.append({"t": v.leave, "text": "%s「うわさと ちがう！」　油断して、うわさにないワナに かかった" % label})
 				"godown": events.append({"t": v.leave, "text": "%s「まだまだ行ける！」　階段で次の階へ" % label})
