@@ -190,6 +190,12 @@ func random_op() -> String:
 		16:
 			if d != null:
 				G.coreOp("expand", [d.id, int(d.size) + 1, G.maxDungeonScale()])
+				# 階をふやした店は、階段から次の階へ道を掘る（こわれたセーブにならないか）
+				if bool(G.coreOp("digBelow", [d.id]).ok):
+					var from: int = d.rooms.find("path")
+					G.coreOp("placeRoom", [d.id, from, "stairs"])
+					for k in range(1, 6):
+						G.coreOp("placeRoom", [d.id, from + Core.GRID_CELLS + k, pick(["path", "lair", "treasure", "boss"])])
 				G.coreOp("widenEntrance", [d.id])
 			return "広げる"
 		17:

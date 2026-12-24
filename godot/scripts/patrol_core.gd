@@ -25,7 +25,7 @@ const GUARD_RANGE := 3
 const BOSS_BEAT := 0.6
 # できごとから分かる気持ち（あとは DungeonSim の mood:〜）
 const EVENT_MOODS := {"loot": "treasure", "heal": "rest", "rest": "rest", "plaza": "rest", "buy": "rest", "gouged": "rest", "deadEnd": "deadend"}
-const THINKS := ["wayloot", "wayfight", "waysafe", "waylight", "waydim", "wayrest", "waynarrow", "wayrumor", "waygood", "wary", "tempt", "seekrest", "duped", "cover", "healed", "alone", "rejoin", "mourn", "leadhome"]
+const THINKS := ["godown", "nohurt", "notired", "nodull", "wayloot", "wayfight", "waysafe", "waylight", "waydim", "wayrest", "waynarrow", "wayrumor", "waygood", "wary", "tempt", "seekrest", "duped", "cover", "healed", "alone", "rejoin", "mourn", "leadhome"]
 const PARTY_LAG := 0.22  # パーティは、前の人から これだけおくれて1列で歩く
 const THINK := 0.5  # 考えて立ち止まる秒数
 const EVENTS := ["win", "fall", "trap", "hometrap", "lurk", "loot", "empty", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot", "call", "hunt", "hide", "chase", "dark", "pray", "pick", "knew", "sticky", "plaza", "buy", "gouged", "pricey", "scared", "song", "mirage", "warp"]
@@ -53,9 +53,9 @@ static func scaled(total, part, reps) -> int:
 static func customLayout(grid: Array, cols: int, rows: int, width = 50, lit = null) -> Dictionary:
 	var N: int = int(width) if Core.truthy(width) else 50
 	var open := func(i: int) -> bool:
-		return i >= 0 and i < grid.size() and i % N < cols and int(i / N) < rows and grid[i] != "" and grid[i] != "tunnel"
+		return i >= 0 and i < grid.size() and i % N < cols and int(i / N) % N < rows and grid[i] != "" and grid[i] != "tunnel"
 	var near := func(i: int) -> Array:
-		return [i - 1 if i % N > 0 else -1, i + 1 if i % N < N - 1 else -1, i - N, i + N].filter(open)
+		return [i - 1 if i % N > 0 else -1, i + 1 if i % N < N - 1 else -1, i - N, i + N, Core.stairMate(grid, i)].filter(open)
 	var start := maxi(0, grid.find("entrance"))
 	var order: Array = [start]
 	var seen := {start: true}
@@ -72,7 +72,9 @@ static func customLayout(grid: Array, cols: int, rows: int, width = 50, lit = nu
 	# wide：2×2に広がった床の一部（部屋）。そうでない床は細い通路に見せる
 	var block := PackedByteArray()
 	block.resize(grid.size())
-	for y in rows - 1:
+	for y in grid.size() / N - 1:
+		if y % N >= rows - 1:
+			continue
 		for x in cols - 1:
 			var i := y * N + x
 			if open.call(i) and open.call(i + 1) and open.call(i + N) and open.call(i + N + 1):
@@ -607,7 +609,7 @@ static func monsterPosts(grid: Array, cols: int, rows: int, N: int) -> Array:
 	if start < 0:
 		return []
 	var open := func(i: int) -> bool:
-		return i >= 0 and i < grid.size() and i % N < cols and int(i / N) < rows and grid[i] != ""
+		return i >= 0 and i < grid.size() and i % N < cols and int(i / N) % N < rows and grid[i] != ""
 	var seen := PackedByteArray()
 	seen.resize(grid.size())
 	var q: Array = [start]
@@ -615,7 +617,7 @@ static func monsterPosts(grid: Array, cols: int, rows: int, N: int) -> Array:
 	var k := 0
 	while k < q.size():
 		var i: int = q[k]
-		for n in [i - 1 if i % N > 0 else -1, i + 1 if i % N < N - 1 else -1, i - N, i + N]:
+		for n in [i - 1 if i % N > 0 else -1, i + 1 if i % N < N - 1 else -1, i - N, i + N, Core.stairMate(grid, i)]:
 			if open.call(n) and not seen[n]:
 				seen[n] = 1
 				q.append(n)

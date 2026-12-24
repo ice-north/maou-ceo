@@ -2995,7 +2995,7 @@ static func deptOpenAny() -> bool:
 
 # CompanyCore の、お金や持ち物が動く操作（JS では management.js が booked で包んでいる）
 const CORE_BOOKED := {"buyCopycat": "subsidiary", "hire": "hire", "postRecruit": "hire", "train": "train", "spreadRumor": "ad", "surveyTown": "ad", "goIncognito": "ad", "openTownShop": "shopOpen", "shopToChest": "chest", "demolish": "disposal", "absorbVita": "absorb", "fillChest": "chest", "relocate": "move", "forgePart": "research", "takeExam": "train"}
-const CORE_ROOMS := ["placeRoom", "templateRooms", "undoRooms", "resetRooms", "widenEntrance", "expand"]
+const CORE_ROOMS := ["placeRoom", "templateRooms", "undoRooms", "resetRooms", "widenEntrance", "expand", "digBelow"]
 static func coreOp(fn: String, args: Array) -> Variant:
 	var s: Script = Core
 	var call_args: Array = [state] + args
@@ -3195,7 +3195,7 @@ static func validCompany(s) -> bool:
 		if not _vtext(id) or not _vint(s.saleDraft[id]):
 			return false
 	var lc = s.get("lastCashReport")
-	if Core.truthy(lc) and (not (lc is Dictionary) or not _vint(lc.get("month"), 1, 24) or not ["opening", "income", "spent", "closing"].all(func(k): return _vint(lc.get(k))) or not _vnum(lc.get("change"), -1e9)):
+	if Core.truthy(lc) and (not (lc is Dictionary) or not _vint(lc.get("month"), 1, Core.LIMIT_MONTHS) or not ["opening", "income", "spent", "closing"].all(func(k): return _vint(lc.get(k))) or not _vnum(lc.get("change"), -1e9)):
 		return false
 	return validExperience(s) and Core.valid(s)
 
@@ -3208,7 +3208,7 @@ static func validExperience(s: Dictionary) -> bool:
 	if not (h is Array) or h.size() > Core.LIMIT_MONTHS / 2:
 		return false
 	for e in h:
-		if not (e is Dictionary) or not integer.call(e.get("month")) or e.month > 24 or not STORY_EVENTS.any(func(t): return t.id == e.get("id")) or not Core.has_val([0, 1], e.get("choice")):
+		if not (e is Dictionary) or not integer.call(e.get("month")) or e.month > Core.LIMIT_MONTHS or not STORY_EVENTS.any(func(t): return t.id == e.get("id")) or not Core.has_val([0, 1], e.get("choice")):
 			return false
 	if not s.has("monthEffect"):
 		return false

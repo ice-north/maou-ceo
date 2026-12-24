@@ -56,6 +56,7 @@ var base_text := ""
 var lens := ""  # "" / "comfort" / "flow"
 var show_points := false  # 形の評価・むずかしさの棒を開いているか（保存しない）
 var flow_btn: Button
+var floor_btns: Array = []
 var comfort_btn: Button
 var legend: RichTextLabel
 var treasure_moved := false  # 最初の15分：宝を動かしたら「シミュレーション」を光らせる
@@ -114,6 +115,11 @@ func _ready() -> void:
 		var tb := UI.tight(UI.set_icon(UI.button(mid, "", Rect2(356 + i * 34, 6, 32, 30), tools[i][1], 16), tools[i][0], 22))
 		tb.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tb.tooltip_text = tools[i][2]
+	# 階の切りかえ（階をふやした店だけ）
+	for i in 2:
+		var fb := UI.tight(UI.button(mid, Core.floorName(dn, i), Rect2(196 + i * 78, 6, 76, 30), show_floor.bind(i), 13))
+		fb.toggle_mode = true
+		floor_btns.append(fb)
 	flow_btn = UI.tight(UI.set_icon(UI.button(mid, "人の流れ", Rect2(462, 6, 96, 30), _toggle_lens.bind("flow"), 13), "view_flow", 20))
 	comfort_btn = UI.tight(UI.set_icon(UI.button(mid, "いごこち", Rect2(560, 6, 96, 30), _toggle_lens.bind("comfort"), 13), "view_comfort", 20))
 	flow_btn.toggle_mode = true
@@ -151,6 +157,22 @@ func _ready() -> void:
 	_pick("path")
 	_sync_lens()
 	_refresh()
+
+# 見せる階をかえる
+func show_floor(i: int) -> void:
+	grid.floor_i = clampi(i, 0, Core.floorsOf(d()) - 1)
+	grid.cursor = -1
+	grid.hover = -1
+	_sync_floor()
+	grid.queue_redraw()
+
+func _sync_floor() -> void:
+	var many := Core.floorsOf(d()) > 1
+	title.size.x = 176 if many else 336
+	title.clip_text = true
+	for i in floor_btns.size():
+		floor_btns[i].visible = many
+		floor_btns[i].set_pressed_no_signal(i == grid.floor_i)
 
 # ===== パーツの欄 =====
 func _toggle_lens(id: String) -> void:
@@ -262,11 +284,13 @@ func _tool_group(g: Array, y: int) -> int:
 func _cmd_buttons(y: int) -> void:
 	var dn := d()
 	var ruin: bool = dn.kind == "ruin"
-	var cmds := [["simple", "おてほん一本道（%d魔貨）" % [Core.digCount(Core.roomsOf(dn), Core.simpleRooms()) * Core.DIG_COST]], ["loop", "おてほん回り道（%d魔貨）" % [Core.digCount(Core.roomsOf(dn), Core.defaultRooms()) * Core.DIG_COST]], ["reset", "全部うめる"], ["wide", "入口を広げる（素材%d）" % Core.ENTRANCE_COST]]
+	var cmds := [["simple", "おてほん一本道（%d魔貨）" % [Core.digCount(Core.roomsOf(dn), Core.simpleRooms()) * Core.DIG_COST]], ["loop", "おてほん回り道（%d魔貨）" % [Core.digCount(Core.roomsOf(dn), Core.defaultRooms()) * Core.DIG_COST]], ["reset", "全部うめる"], ["below", "階をふやす（素材%d）" % int(Core.belowQuote(dn) if Core.belowQuote(dn) != null else 0)], ["wide", "入口を広げる（素材%d）" % Core.ENTRANCE_COST]]
 	for c in cmds:
 		if ruin and c[0] != "wide":
 			continue
 		if c[0] == "wide" and Core.truthy(dn.entranceWide):
+			continue
+		if c[0] == "below" and Core.belowQuote(dn) == null:
 			continue
 		UI.button(left, c[1], Rect2(14, y, 208, 34), _command.bind(c[0]), 12)
 		y += 38
@@ -306,7 +330,7 @@ const CARD_SHORT := {"path": "ドラッグで掘れる。1マス幅は細い道�
 	"bench": "ひと休みしてストレスがへる。長い道のとちゅうに", "decor": "見るとわくわくし、まわり2マスは落ちつく", "sign": "宝箱の場所が分かり、行き止まりでも おこりにくい",
 	"tunnel": "魔物だけの道。巣や見張りとボスの部屋をつなごう", "paidspring": "弱った人が2魔貨はらって、大きく回復する泉", "photo": "帰る人が記念写真をとる。入口の近くに置こう",
 	"stall": "店番が薬草を売る。弱った人ほど高くても買う。巣から4歩はなそう",
-	"converter": "倒れた人からヴィータを取り出す。倒れやすい所の近くに", "stairs": "下の階への階段。いまはまだ床と同じ",
+	"converter": "倒れた人からヴィータを取り出す。倒れやすい所の近くに", "stairs": "次の階への階段。楽しくて元気な客ほど進む。見つけやすい所に",
 	"sticky": "足がくっつき、近くの魔物とかならず戦う。巣の手前に", "plaza": "楽しくてほっとする広場（2つまで）。巣から4歩はなそう",
 	"stage": "音楽がきこえた人が集まってくる。見せたい所に置こう", "mirage": "にせの宝箱。追いかけた人が、がっかりする", "warp": "2つ置くと、片方からもう片方へとばされる"}
 func _show_card() -> void:
@@ -374,8 +398,16 @@ func _command(id: String) -> void:
 		"simple", "loop": r = G.coreOp("templateRooms", [dungeon_id, id])
 		"reset": r = G.coreOp("resetRooms", [dungeon_id])
 		"wide": r = G.coreOp("widenEntrance", [dungeon_id])
+		"below": r = G.coreOp("digBelow", [dungeon_id])
 	hint.text = r.message
 	if not r.ok:
+		return
+	if id == "below":
+		history.clear()  # 前の形（1つの階だけ）には もどせない
+		G.addLog(r.message)
+		_after_change()
+		_pick("stairs")
+		hint.text = r.message
 		return
 	if id != "wide":
 		_remember(prev, mat - G.state.material, int(round(maka - G.state.maka)), prev_kinds)
@@ -390,6 +422,24 @@ func _undo() -> void:
 	var r: Dictionary = G.coreOp("undoRooms", [dungeon_id, h.rooms, h.spent, h.get("money", 0), h.get("kinds", {})])
 	hint.text = r.message
 	_after_change()
+
+# 階段まで来た人が、次の階へ進んだか・やめたわけ
+func _down_text(dn: Dictionary, sim: Dictionary) -> String:
+	if Core.floorsOf(dn) < 2:
+		return ""
+	var all := 0
+	for k in sim.downs:
+		all += int(sim.downs[k])
+	if all == 0:
+		return "・%s：[color=#f3c070]だれも階段を見つけていない[/color]\n" % Core.floorName(dn, 1)
+	var why: Array = []
+	for w in [["hurt", "けが"], ["tired", "つかれ"], ["dull", "つまらない"]]:
+		if sim.downs.get(w[0], 0):
+			why.append("%s%d人" % [w[1], sim.downs[w[0]]])
+	var early := int(sim.visitors) - all
+	if early > 0:
+		why.append("階段の前に帰った%d人" % early)
+	return "・%sへ：%d人のうち[b]%d人[/b]\n%s" % [Core.floorName(dn, 1), int(sim.visitors), int(sim.downs.get("go", 0)), "　[color=#c8b8a0]%s[/color]\n" % "・".join(why) if why else ""]
 
 # 拡大・縮小（step：+1 大きく、-1 小さく。at は方眼紙の上の点で、そこが動かないように）
 func _zoom(step: int, at = null) -> void:
@@ -428,12 +478,12 @@ func _key_cursor(k: InputEventKey) -> bool:
 	if dirs.has(k.keycode):
 		var c: int = grid.cursor
 		if c < 0:
-			var e: int = d().rooms.find("entrance")
-			c = e if e >= 0 else 0
+			var e: int = d().rooms.find("entrance" if grid.floor_i == 0 else "stairs", grid.base())
+			c = e if e >= 0 else grid.base()
 		else:
 			var x := clampi(c % Core.GRID_W + dirs[k.keycode].x, 0, grid.cols - 1)
-			var y := clampi(c / Core.GRID_W + dirs[k.keycode].y, 0, grid.rows - 1)
-			c = y * Core.GRID_W + x
+			var y := clampi((c / Core.GRID_W) % Core.GRID_H + dirs[k.keycode].y, 0, grid.rows - 1)
+			c = grid.base() + y * Core.GRID_W + x
 		grid.cursor = c
 		_hover(c)
 		grid.queue_redraw()
@@ -516,7 +566,9 @@ func _refresh() -> void:
 	grid.issues_stale = issues_stale
 	grid.queue_redraw()
 	forecast = {"comfort": comfort}
-	title.text = "%sの中を作る（%s・%s）" % [dn.name, Core.dungeonKinds[dn.kind].name, Core.dungeonSizes[Core.js_str(dn.size)].name]
+	title.text = dn.name if Core.floorsOf(dn) > 1 else "%sの中を作る（%s・%s）" % [dn.name, Core.dungeonKinds[dn.kind].name, Core.dungeonSizes[Core.js_str(dn.size)].name]
+	grid.rocks = dn.rocks
+	_sync_floor()
 	undo_btn.disabled = history.is_empty()
 	var stats := Core.roomStats(dn)
 	var can_walk := G.canGhostWalk(dn)
@@ -567,6 +619,7 @@ func _refresh() -> void:
 	text += "・倒す割合：[b]%d%%[/b]（%s）\n" % [kill_pct, m.label]
 	text += "・口コミ：%s[b]%.1f[/b]\n" % [UI.star_bb(), after_star]
 	text += "・来る人：約[b]%d人[/b]／月（Lv%s）\n" % [maxi(1, est_vis), Core.js_str(f.level)]
+	text += _down_text(dn, f.sim)
 	text += _wish_text(f.sim)
 	text += _rumor_text(dn)
 	var ways := Core.wayText(f.sim.wayWhy)
@@ -758,6 +811,9 @@ func _issue_clicked(meta) -> void:
 # そのマスへ飛び、向いたパーツを持って、言葉を出す（気づいた所・店の詳細の「場所を見る」）
 func show_spot(cell: int, part, text: String) -> void:
 	grid.focus = cell
+	if cell >= 0:
+		show_floor(cell / Core.GRID_CELLS)
+		grid.focus = cell
 	grid.position = board.size / 2 - grid.center(cell)  # 拡大しているときは、そのマスをまん中に
 	_pan(Vector2.ZERO)
 	if part != null and part != "" and _open(part):

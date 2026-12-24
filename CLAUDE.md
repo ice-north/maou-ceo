@@ -51,6 +51,7 @@ HTML 版は 2026-12-16 に Godot へ一本化して消した（git の履歴に�
 | PV（宣伝の動画）の絵コンテ・字幕・録画のしかた（`godot/tools/pv.sh`） | `docs/pv/README.md` |
 | 最初の30分の作り直し（測った数と案） | `docs/first30-plan.md` |
 | 宝と魔物を強くすると もうかるようにした数（測った数・残っていること） | `docs/treasure-ladder-plan.md` |
+| 次の階（地下2階）を入れて測った数 | `docs/below-floor.md` |
 | ゲームの長さ（10年）と、魔王までにかかる月の数 | `docs/ten-year-plan.md` |
 | 機能がふえたときに気をつけること | `docs/future-notes.md` |
 | 絵（アイコン第2弾・ボス・シーフ）の手直しの一覧 | `docs/fix-list-art.md` |

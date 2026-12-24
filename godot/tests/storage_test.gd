@@ -246,6 +246,8 @@ func _init() -> void:
 	var moved45 = Storage.decode(var_to_bytes({"version": 44, "state": G.state}), G.validCompany)
 	check(moved45 != null and moved45.state.talkLog == {"turn": 0, "ids": []}, "version 44 のセーブは、今月まだ会話を見ていないとして読める")
 	G.state.talkLog = {"turn": 0, "ids": []}
+	var moved46 = Storage.decode(var_to_bytes({"version": 45, "state": G.state}), G.validCompany)
+	check(moved46 is Dictionary and moved46.version == Storage.VERSION, "版45（階が1つだけのころ）のセーブを引きつぐ")
 	d.clerkId = d.bossId
 	d.stallPrice = "rip"
 	check(d.bossId == null or not G.validCompany(G.state), "ボスと店番の掛け持ちはだめ")

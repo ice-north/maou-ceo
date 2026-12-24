@@ -34,7 +34,7 @@ const BUBBLES := {"win": "えいっ", "fall": "うわぁ…", "loot": "宝だ！
 	"wary": "あぶない、帰ろう", "tempt": "でも宝が…！", "seekrest": "ひと休みしよう",
 	"wayloot": "宝がありそう！", "wayfight": "強いやつは こっちだ", "waysafe": "こっちが安全そう", "waylight": "明るい方へ", "waydim": "暗い方が落ちつく", "wayrest": "休めそうだ", "waynarrow": "ぬけ道かな？", "wayrumor": "あっちはワナだ", "waygood": "この道で正解！",
 	"knew": "知ってるよ！", "duped": "うわさと ちがう！",
-	"cover": "まもるぞ！", "healed": "ありがとう！", "alone": "みんな、どこ…？", "rejoin": "みんな！", "mourn": "そんな…！", "leadhome": "みんな、帰ろう"}
+	"godown": "次の階へ！", "nohurt": "けがが心配…", "notired": "もう つかれた", "nodull": "先も つまらなそう", "cover": "まもるぞ！", "healed": "ありがとう！", "alone": "みんな、どこ…？", "rejoin": "みんな！", "mourn": "そんな…！", "leadhome": "みんな、帰ろう"}
 
 static var _theme: Theme = null
 static var font: Font = null

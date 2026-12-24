@@ -3,7 +3,7 @@ extends SceneTree
 #   ・ボスの横をすり抜けて、ボスのうしろの宝箱だけ取って帰れない（ボスに勝った人のあとは取れる）
 #   ・ボスの手前の宝箱はふつうに取れる
 #   ・ボスのうしろの宝箱は、シミュレーションの課題「ボスが守っている宝箱」になる
-#   ・階段は1つだけで、いまは床と同じに歩ける
+#   ・次の階：階段でつながり、楽しくて元気な客だけが進む
 #   ・ネームド冒険者：倒すとヴィータ・口コミが落ちてもう来ない、満足させると宣伝・なかよし度が上がる
 #   ・はやり（兆し→噂→ブーム→終わり）：種と月で決まり、ねだんと来る人の倍率に上限・下限がある
 #   ・外の土地：はじめは雲の下で建てられず、1か月の売上が届いて会話を見ると一度だけ開く
@@ -68,22 +68,7 @@ func _init() -> void:
 	check(int(front.treasureTaken) > 0, "ボスの手前の宝箱は取れる（持ち帰り %s）" % str(front.treasureTaken))
 	# 階段：通り道に置いても歩ける。2つめを置くと前の階段は床になる
 	var sd := layout(2, false)
-	sd.rooms[5 * W + 5] = "stairs"
-	var st_stats: Dictionary = Core.roomStats(sd)
-	check(bool(st_stats.ok), "階段を通り道に置いても営業できる（%s）" % st_stats.problem)
-	check(Core.walkable("stairs"), "階段は歩ける")
-	var with_stairs := run(sd, 9999, "boss-front")
-	check(int(with_stairs.treasureTaken) > 0, "階段をこえて宝箱まで行ける")
-	var dd := layout(2, false)
-	dd["id"] = "d1"
-	dd["rocks"] = []
-	dd["name"] = "テスト"
-	var co := {"dungeons": [dd], "material": 99, "maka": 0, "talksSeen": [], "remodeled": false, "unlocks": {"start": 1, "light": 1, "monsters": 1, "comfort": 1, "tricks": 1}}
-	var first := Core.placeRoom(co, "d1", 5 * W + 4, "stairs")
-	var second := Core.placeRoom(co, "d1", 5 * W + 6, "stairs")
-	check(bool(first.ok) and bool(second.ok) and dd.rooms.count("stairs") == 1 and dd.rooms[5 * W + 4] == "path" and co.material == 93, "階段は1つだけ。置き直すと前の階段は床になる（素材3ずつ）")
-	var locked_co := {"dungeons": [dd], "material": 99, "maka": 0, "talksSeen": [], "remodeled": false, "unlocks": {"start": 1}}
-	check(not bool(Core.placeRoom(locked_co, "d1", 5 * W + 3, "stairs").ok), "しかけの段階より前は階段を置けない")
+	below_checks()
 	trend_checks()
 	named_checks()
 	review_checks()
@@ -783,6 +768,63 @@ func siting_checks() -> void:
 	check(Story.armedTalk(s) == null, "工場の場所えらびでは、えらび方の会話は出ない")
 	G.state = keep
 
+# 次の階（ユーザー指示 2026-12-24）：階をふやす・階段・客が進むかどうか
+func below_checks() -> void:
+	var F := Core.GRID_CELLS
+	var dd := layout(3, false)
+	dd.merge({"id": "d1", "rocks": [], "name": "テスト", "terrain": "plains", "investedMaterials": 0, "trapKinds": {}, "garrison": {}})
+	var co := {"dungeons": [dd], "material": 999, "maka": 999, "talksSeen": [], "remodeled": false, "unlocks": {"start": 1, "light": 1, "monsters": 1, "comfort": 1, "tricks": 1}, "settlement": null, "outcome": ""}
+	check(Core.belowQuote(dd) == null and not bool(Core.digBelow(co, "d1").ok), "小さい店では階をふやせない")
+	check(not bool(Core.placeRoom(co, "d1", 5 * W + 4, "stairs").ok), "階をふやすまで階段は置けない")
+	dd.size = 2
+	var cost: int = Core.belowQuote(dd)
+	var made := Core.digBelow(co, "d1")
+	check(bool(made.ok) and co.material == 999 - cost and Core.floorsOf(dd) == 2 and Core.belowQuote(dd) == null, "中の店で、素材をはらって階をふやせる（1つまで）")
+	Core.placeRoom(co, "d1", 5 * W + 4, "stairs")
+	Core.placeRoom(co, "d1", 5 * W + 6, "stairs")
+	check(dd.rooms.count("stairs") == 2 and dd.rooms[5 * W + 4] == "path" and dd.rooms[5 * W + 6 + F] == "stairs" and dd.rooms[5 * W + 4 + F] == "path", "階段は1組だけ。動かすと、出口もいっしょに動く")
+	check(not bool(Core.placeRoom(co, "d1", 5 * W + 6 + F, "path").ok) and not bool(Core.placeRoom(co, "d1", 5 * W + 9 + F, "stairs").ok), "階段の出口は、次の階では動かせない")
+	check(not bool(Core.placeRoom(co, "d1", F, "entrance").ok), "入口は、はじめの階だけ")
+	# ボスを次の階へ：はじめの階から、階段だけでつながる
+	for x in range(7, 14):
+		Core.placeRoom(co, "d1", 5 * W + x + F, "path")
+	Core.placeRoom(co, "d1", 5 * W + 13 + F, "boss")
+	Core.placeRoom(co, "d1", 5 * W + 12 + F, "treasure")
+	var st := Core.roomStats(dd)
+	check(bool(st.ok) and dd.rooms.count("boss") == 1 and int(st.boss) == 5 * W + 13 + F and int(st.bossDist) == 14, "ボスを次の階へ動かせて、道のりは階段をこえて数える（%s・%d）" % [st.problem, st.bossDist])
+	check(Core.validRooms(dd.rooms) and Core.insideArea(dd), "2つの階の方眼紙は正しい")
+	var broken: Array = dd.rooms.duplicate()
+	broken[5 * W + 6 + F] = "path"
+	check(not Core.validRooms(broken) and not Core.validRooms(dd.rooms.slice(0, F + 10)), "階段の片方だけ・半ぱな長さの方眼紙は正しくない")
+	var sim := func(d: Dictionary, monsters := 0.0) -> Dictionary:
+		var chest := {"coins": 200}
+		return Sim.run({"rooms": d.rooms, "cols": 30, "rows": 30, "comfort": Core.roomComfort(d), "visitors": 120, "level": 3, "monsterPower": monsters, "bossPower": 0.01, "chest": chest, "items": Core.chestItemsFor(chest), "forge": {}, "seed": "below", "dark": false, "mix": null})
+	var r: Dictionary = sim.call(dd)
+	var went: Array = r.adventurers.filter(func(a): return a.steps.any(func(q): return int(q.cell) >= F))
+	check(int(r.downs.get("go", 0)) > 0 and went.size() == int(r.downs.go), "階段で進むと決めた人だけが、次の階を歩く（%d人・%s）" % [went.size(), str(r.downs)])
+	check(went.all(func(a): return a.outcome == "defeated" or (int(a.back[-1]) if a.back.size() else int(a.steps[-1].cell)) == 5 * W), "次の階から、入口まで歩いて帰ってくる")
+	check(Sim.valid_walk(Sim.sample(r)), "2つの階の足どりを記録できる")
+	# 作りかたで変わる：はじめの階が暗いと、つかれて進まない
+	var dark: Dictionary = dd.duplicate(true)
+	dark.kind = "cave"
+	for x in range(1, 7):
+		if dark.rooms[5 * W + x] == "torch":
+			dark.rooms[5 * W + x] = "path"
+	var calm: Dictionary = Core.roomComfort(dd)
+	var tired: Dictionary = Core.roomComfort(dark)
+	check(float(tired.stress[5 * W + 4]) > float(calm.stress[5 * W + 4]), "暗い道は、階段までにつかれる")
+	var w: Sim.Walker = Sim.Walker.new()
+	w.hp = 10; w.hp_max = 10; w.stress = 0; w.stress_limit = 20; w.joy = 10; w.goal = 10; w.nerve = 1.0
+	check(w.down_choice() == "go", "楽しくて元気なら進む")
+	w.hp = 5
+	check(w.down_choice() == "hurt", "けがをしていると進まない")
+	w.hp = 10; w.stress = 15
+	check(w.down_choice() == "tired", "つかれていると進まない")
+	w.stress = 0; w.joy = 1
+	check(w.down_choice() == "dull", "つまらないと進まない")
+	Core.placeRoom(co, "d1", 5 * W + 6, "path")
+	check(not dd.rooms.has("stairs") and not bool(Core.roomStats(dd).ok), "階段をなくすと、出口もなくなり、道が切れたと分かる")
+
 # ゲームの長さ：めやすをすぎても続き、達成した月に次へ進める。10年でおしまい
 func ten_year_checks() -> void:
 	var end_month := func(month: int, won: bool, id := "starter") -> String:
@@ -810,6 +852,8 @@ func ten_year_checks() -> void:
 	G.state = G.initialState(1000)
 	G.prepareCompany()
 	G.state.turn = 100
+	G.state.lastCashReport = {"month": 99, "opening": 10, "income": 5, "spent": 3, "closing": 12, "change": 2}
+	G.state.eventHistory = [{"month": 99, "id": G.STORY_EVENTS[0].id, "choice": 0}]
 	check(G._validator().call(G.state), "100か月目のセーブも読める")
 
 # 宝のランク → 客のLv → 強い魔物が要る

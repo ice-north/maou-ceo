@@ -464,6 +464,26 @@ func _init() -> void:
 	check(G.state.books.buildings.get(d.id, 0) == built + Core.DIG_COST, "掘ったお金は建物のねうちに足す")
 	ed._undo()
 	check(d.rooms[wall] == "" and G.state.maka == maka1, "元にもどすと掘ったお金ももどる")
+	# 階をふやす：ボタンで作る → 階段を持つ → 階を切りかえて次の階を掘る
+	var plain := {"size": d.size, "rooms": d.rooms.duplicate(), "rocks": d.rocks.duplicate(), "material": G.state.material, "invested": d.investedMaterials, "worth": G.state.books.buildings.get(d.id, 0)}
+	check(not ed.floor_btns[0].visible, "1つの階の店には、階のボタンは出ない")
+	d.size = 2
+	G.state.material += 500
+	ed.tab = ed.TAB_CMDS
+	ed._tools()
+	var more: Array = ed.left.find_children("*", "Button", true, false).filter(func(b): return b.text.begins_with("階をふやす"))
+	check(more.size() == 1, "中の店には「階をふやす」ボタンが出る")
+	if more.size():
+		more[0].pressed.emit()
+	check(Core.floorsOf(d) == 2 and ed.tool == "stairs" and ed.floor_btns[1].visible, "階をふやすと、階段を持って、階のボタンが出る")
+	ed.floor_btns[1].pressed.emit()
+	check(ed.grid.floor_i == 1 and ed.grid.cell_at(Vector2(1, 1)) == Core.GRID_CELLS, "次の階を見せて、そのマスを指せる")
+	ed.floor_btns[0].pressed.emit()
+	d.size = plain.size; d.rooms = plain.rooms; d.rocks = plain.rocks; d.investedMaterials = plain.invested
+	G.state.material = plain.material
+	G.state.books.buildings[d.id] = plain.worth
+	ed._pick("path")
+	ed._refresh()
 	G.state.maka = 0
 	ed._stroke_start()
 	ed._paint(wall, false)

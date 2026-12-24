@@ -14,6 +14,8 @@ static func expand(s: Dictionary, id, size, limit) -> Dictionary:
 	if dungeonKinds[d.kind].get("rocks", false):
 		var all: Array = d.rocks.duplicate()
 		all.append_array(makeRocks(d, old_size))
+		if floorsOf(d) > 1:
+			all.append_array(makeRocks(d, old_size, true))
 		all.sort_custom(func(a, b): return a < b)
 		d.rocks = all
 	var info := size_info(size)
