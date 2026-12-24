@@ -951,6 +951,27 @@ func first_store_checks() -> void:
 		take.call()
 		var capped := ids.filter(func(id): return Story._kind(id) in ["guide", "story"])
 		check(capped.size() <= Story.TALKS_A_MONTH and not ids.any(func(id): return String(id).begins_with("boki")), "会話は1か月に2場面まで。豆知識は自動で出ない（%dか月目 %s）" % [turn, ids])
+	# ひまな月の小ばなし：ほかの会話がない月にだけ、1つずつ
+	var calm: Dictionary = s.duplicate(true)
+	calm.talksSeen = Story.talks().filter(func(t): return t.kind != "chat").map(func(t): return t.id)
+	calm.lord.celebrated = calm.lord.rank
+	var told: Array = []
+	for turn in range(30, 30 + Story.CHATS.size() + 3):
+		calm.turn = turn
+		var c0 = Story.pendingTalk(calm)
+		if c0 != null:
+			check(c0.kind == "chat" and Story.pendingTalk(calm).id == c0.id, "ひまな月には小ばなしが出て、何度きいても同じ（%s）" % c0.id)
+			Story.finishTalk(calm, c0)
+			told.append(c0.id)
+			check(Story.pendingTalk(calm) == null, "小ばなしは1か月に1つだけ")
+	check(told.size() == Story.CHATS.size() - 2 and not told.has("chatTidy") and not told.has("chatOldest"), "いない社員の出る小ばなしは出ない（%d）" % told.size())
+	calm.talksSeen.erase("chatCape")
+	calm.talksSeen.erase("books")
+	calm.books.reports = [{}]
+	calm.turn += 1
+	check(Story.pendingTalk(calm).id == "books", "ほかに出せる会話があれば、そちらが先")
+	Story.finishTalk(calm, Story.pendingTalk(calm))
+	check(Story.pendingTalk(calm) == null, "ほかの会話が出た月には、小ばなしは出ない")
 	s.turn = 9
 	s.debt = 5
 	s.talkLog = {"turn": 9, "ids": ["built", "firstGuests"]}

@@ -320,7 +320,7 @@ static func valid(s: Dictionary) -> bool:
 	if not (l is Dictionary and _n(l.get("power")) and is_int(l.get("rank")) and l.rank >= 0 and l.rank < ranks.size() and is_int(l.get("celebrated")) and l.celebrated >= 0 and l.celebrated <= l.rank):
 		return false
 	var t = s.get("talksSeen")
-	if not (s.get("introSeen") is bool) or not (t is Array) or t.size() > 90 or not _unique(t):
+	if not (s.get("introSeen") is bool) or not (t is Array) or t.size() > 400 or not _unique(t):
 		return false
 	for x in t:
 		if not (x is String) or not re_test("^[A-Za-z]{1,24}$", x):

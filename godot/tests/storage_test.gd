@@ -261,6 +261,11 @@ func _init() -> void:
 	d.patronNews = []
 	# 版44：店ごとに、売店の店番（clerkId）と薬草のねだん（stallPrice）がふえる
 	check(d.clerkId == null and d.stallPrice == "normal" and G.validCompany(G.state), "新しい店は、店番がいない")
+	# 小ばなしがふえても、会話をぜんぶ見たセーブは正しい
+	var few: Array = G.state.talksSeen
+	G.state.talksSeen = preload("res://scripts/story/story.gd").talks().map(func(t): return t.id)
+	check(G.state.talksSeen.size() > 85 and G.validCompany(G.state), "会話をぜんぶ見たセーブも読める（%d）" % G.state.talksSeen.size())
+	G.state.talksSeen = few
 	d.stallPrice = "free"
 	check(not G.validCompany(G.state), "知らない薬草のねだんはだめ")
 	d.erase("stallPrice")

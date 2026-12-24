@@ -296,6 +296,15 @@ static func _t(id: String, when: Callable, extra := {}) -> Dictionary:
 #   kind："guide"＝案内／"story"＝物語（2つ目は、先に見たのとちがうほうを先に出す）
 #         "event"＝できごとの会話（討伐隊・称号など。上限にかかわらず出し、数には入れる）／"op"＝操作の案内（数えない）
 const TALKS_A_MONTH := 2
+#         "chat"＝ひまな月の小ばなし（ユーザー指示 2026-12-24「イベントがないときは、これを消費していく」）。
+#                 今月まだ1つも会話が出ず、ほかに出せる会話もないときだけ、1つ出る。順番はゲームごとに変わる
+const CHATS := [
+	"chatReceipt", "chatStamp", "chatMeeting", "chatNight", "chatHalfDay", "chatCommute", "chatHealth", "chatFamily", "chatStock", "chatSunkCost",
+	"chatContract", "chatPassword", "chatMotto", "chatMirror", "chatGoal", "chatCursed", "chatOldest", "chatDragon", "chatProphet", "chatResume",
+	"chatCape", "chatOnline", "chatSurvey", "chatTidy", "chatLunch", "chatVampire", "chatCard", "chatTimeStop", "chatOneCoin", "chatStairs"
+]
+# その人が社員にいるときだけ出る小ばなし
+const CHAT_NEEDS := {"chatHalfDay": "slime", "chatPassword": "slime", "chatGoal": "slime", "chatOneCoin": "slime", "chatOldest": "witch", "chatTidy": "goblin"}
 # 上から順に、条件がそろって まだ見ていないものを1つ出す（見たら talksSeen に残す）
 static func talks() -> Array:
 	if _talks.size():
@@ -366,6 +375,8 @@ static func talks() -> Array:
 	for b in bank:
 		var when: Callable = b[1]
 		out.append(_t(b[0], func(s): return seen.call(s, "firstGuests") and when.call(s)))
+	for id in CHATS:
+		out.append(_t(id, func(s): return seen.call(s, "firstGuests") and (not CHAT_NEEDS.has(id) or Core.storyPerson(s, CHAT_NEEDS[id]) != null), {"kind": "chat"}))
 	_talks = out
 	return out
 
@@ -522,12 +533,15 @@ static func _kind(id: String) -> String:
 static func pendingTalk(s: Dictionary):
 	if not s.introSeen:
 		return null
-	var ready := readyTalks(s)
+	var all := readyTalks(s)
+	var ready := all.filter(func(t): return t.kind != "chat")
 	for t in ready:
 		if t.kind == "op" or t.kind == "event":
 			return t
 	var ids := talksThisMonth(s)
-	if ready.is_empty() or ids.size() >= TALKS_A_MONTH:
+	if ready.is_empty():
+		return null if ids.size() or all.is_empty() else _pick_chat(s, all)
+	if ids.size() >= TALKS_A_MONTH:
 		return null
 	if ids.size():
 		var last := _kind(ids[-1])
@@ -535,6 +549,10 @@ static func pendingTalk(s: Dictionary):
 			if t.kind != last:
 				return t
 	return ready[0]
+
+# 小ばなしの順番：種と月で決まる（同じ月に何度よんでも同じ）
+static func _pick_chat(s: Dictionary, chats: Array) -> Dictionary:
+	return chats[int(Core.hash01(int(s.seed), int(s.turn), 7300) * chats.size()) % chats.size()]
 
 # 月末の結果を見ているあいだにも出してよい会話（両替商・称号の場面）
 static func settlementTalk(s: Dictionary):
