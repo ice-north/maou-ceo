@@ -352,6 +352,13 @@ func nextCompanyTask() -> Dictionary:
 	# はじめの授業：宝を奥へ（会話 chestDeep のあと、3か月目まで）
 	if first != null and s.talksSeen.has("chestDeep") and s.turn <= 3 and G.chestShallow(first):
 		return {"text": "%sの宝箱を、奥のボスの部屋へ動かしてみよう" % first.name, "label": "中を作る", "action": "rooms", "id": first.id}
+	# 宝で来る客に守りが足りない店（会話 strongGuests のあと）
+	if s.talksSeen.has("strongGuests"):
+		for d in s.dungeons:
+			if d.operatingMonths > 0 and Core.chestGoods(d) and G.totalGarrison(d):
+				var o := G.defenceOutlook(d)
+				if not o.ok:
+					return {"text": "%sにLv%dの客が来る。守り%dでは足りない（要る守り%d）。%s" % [d.name, o.level, int(floor(o.have)), o.need, "強い魔物を置こう" if o.weak.size() else "魔物をふやそう"], "label": "魔物を置く", "action": "stock", "page": "monster", "id": d.id}
 	if first != null and not s.tutorial.rooms:
 		return {"text": "%sの中を作ってみよう。「掘る」で道と部屋を作り、冒険者の流れを作ろう" % first.name, "label": "中を作る", "action": "rooms", "id": first.id}
 	var goal := Core.goals(s)
