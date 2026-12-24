@@ -196,10 +196,14 @@ static func vitaFear(a: Dictionary) -> float:
 	var hurt := 1.0 if a.get("outcome") == "defeated" else clampf(1.0 - float(a.get("low", 1)) / maxf(1, float(a.get("hpMax", 1))), 0, 1)
 	if hurt <= 0:
 		return 0.0
-	return maxf(1, float(a.get("level", 1))) * VITA_RULE.survive * rich * (VITA_RULE.hurtBase + hurt)
+	return vitaLevel(float(a.get("level", 1))) * VITA_RULE.survive * rich * (VITA_RULE.hurtBase + hurt)
+
+# 客のLvとヴィータ：Lv4からは、1つ上がるごとに8%ずつ上乗せ（強い客を守りきるほど もうかる。ユーザーの決定 2026-12-24）
+static func vitaLevel(l: float) -> float:
+	return maxf(1, l) * (1 + 0.08 * maxf(0, l - 3))
 
 static func vitaKill(a: Dictionary) -> float:
-	return maxf(1, float(a.get("level", 1))) * VITA_RULE.kill * vitaRich(a)
+	return vitaLevel(float(a.get("level", 1))) * VITA_RULE.kill * vitaRich(a)
 
 # 倒しすぎの警戒：その月に倒れた人の割合が warnFrom（18%）をこえると、人間が警戒してお守りでヴィータを守る（とれる量が減る）
 static func vitaWarn(kill_rate: float) -> float:

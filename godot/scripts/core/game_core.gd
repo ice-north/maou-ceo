@@ -1245,6 +1245,15 @@ static func defenceOutlook(d: Dictionary) -> Dictionary:
 	var have: float = dungeonPowers(d, level).total
 	return {"level": level, "need": level * 3, "have": have, "ok": have >= level * 3, "weak": weak, "soon": mini(level - months - 1, Core.BEGINNER_MONTHS - months) if months < Core.BEGINNER_MONTHS and level > months + 1 else 0}
 
+# 強い魔物ほど やられにくい：1÷魔物1匹の強さの平均（スライムLv1＝1倍が上。ユーザーの決定 2026-12-24）
+static func toughFactor(d: Dictionary) -> float:
+	var n := 0.0
+	var sum := 0.0
+	for k in d.garrison:
+		n += d.garrison[k]
+		sum += d.garrison[k] * monsterPower(k)
+	return minf(1.0, n / sum) if sum > 0 else 1.0
+
 # 魔物全体の強さ（魔物の巣に分かれて住む）とボスの強さ
 static func dungeonPowers(d: Dictionary, level) -> Dictionary:
 	var effects := Core.monsterEffects(d, level, MONSTERS, func(k): return monsterPower(k))
@@ -2310,7 +2319,7 @@ static func _forecastMonth(d: Dictionary) -> Dictionary:
 	r.merge(outcomeCounts(sim.counts))
 	var loss := 0
 	if visitors:
-		loss = maxi(1, int(js_round(escaped * level / (12 + p.total / 8) * p.effects.lossFactor * Core.deptEffect(state, "monster").loss)))
+		loss = maxi(1, int(js_round(escaped * level / (12 + p.total / 8) * p.effects.lossFactor * toughFactor(d) * Core.deptEffect(state, "monster").loss)))
 	r.merge({"drops": js_round(Core.dropCash(d, Core.escapeDrops(sim.counts, level, int(sim.get("calm", 0))) * Core.deptEffect(state, "finance").drops) + js_round(float(sim.get("springFees", 0.0)))), "avgLevel": level, "treasureTaken": sim.treasureTaken, "taken": sim.taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "monsterLoss": minf(garrison, loss), "walk": Sim.sample(sim)})
 	# 予想のヴィータと収支（ヴィータはふつうの月のねだんで数える。費用は維持費・給料・やられる魔物・持ち出される宝）
 	var vm := Core.vitaFromSim(sim) if open else {"hurt": 0.0, "kill": 0.0}
@@ -2409,7 +2418,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var keeper := Core.deptEffect(state, "monster")
 	var losses := 0.0
 	if visitors:
-		losses = minf(garrison, maxi(1, int(js_round(float(escaped * level) / (12 + power / 8) * effects.lossFactor * keeper.loss))))
+		losses = minf(garrison, maxi(1, int(js_round(float(escaped * level) / (12 + power / 8) * effects.lossFactor * keeper.loss * toughFactor(d)))))
 	var remaining := losses
 	var consumed_cost := 0.0
 	var lost_keys := {}

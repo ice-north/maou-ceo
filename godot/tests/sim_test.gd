@@ -442,7 +442,7 @@ func keeper_checks() -> void:
 	p.injury = 0
 	var r := Core.keeperRefill(s, d, {"coins": 10, "mimic": 3}, 0)
 	check(r.count > 0 and d.chest.coins == r.count and d.chest.mimic == 0 and s.material == 100 - r.count * Core.chestItems.coins.cost, "銀貨をつめなおし、ミミックはつめない（%d個）" % r.count)
-	s.material = 12
+	s.material = Core.chestItems.sword.cost
 	var r2 := Core.keeperRefill(s, d, {"sword": 3}, 0)
 	check(r2.count == 1 and r2.short > 0 and s.material == 0, "素材が足りない分はつめない（%d個・足りない%d）" % [r2.count, r2.short])
 	var rare := 0
@@ -802,6 +802,10 @@ func treasure_rank_checks() -> void:
 	check(not G.defenceOutlook(d).ok, "スライムは数をそろえても、秘宝の客を止められない")
 	d.garrison = {"gargoyle:lv1": 12}
 	check(G.defenceOutlook(d).ok, "強い魔物なら止められる")
+	check(G.toughFactor(d) < 0.3, "強い魔物は やられにくい")
+	d.garrison = {"slime:lv1": 5}
+	check(G.toughFactor(d) == 1.0, "スライムのやられ方は そのまま")
+	check(Core.vitaLevel(3) == 3.0 and Core.vitaLevel(11) > 17, "Lv4からの客は、ヴィータが上乗せされる")
 	d.operatingMonths = 1
 	check(G.adventurerLevel(d) == 2 and G.defenceOutlook(d).soon == 2 and G.defenceOutlook(d).level >= 11, "初心者の時期は弱い客。見通しは そのあとのLvと時期")
 
