@@ -588,6 +588,21 @@ static func chestGoods(d: Dictionary) -> float:
 			n += or0(d.chest[k])
 	return n
 
+# 宝1個で CHEST_SERVE 人分（ユーザー指示 2026-12-23：冒険者それぞれに宝箱を用意する）。冒険者を歩かせるときは人数分にふやし、月末に使った個数へもどす
+const CHEST_SERVE := 10
+static func chestServings(chest: Dictionary) -> Dictionary:
+	var out := {}
+	for k in chest:
+		out[k] = int(or0(chest[k])) * CHEST_SERVE
+	return out
+
+# 使った個数（left：のこった人数分）。1人でも開けた宝は1個ぶんなくなる
+static func chestUsed(chest: Dictionary, left: Dictionary) -> Dictionary:
+	var out := {}
+	for k in chest:
+		out[k] = int(or0(chest[k])) - int(floor(or0(left.get(k)) / float(CHEST_SERVE)))
+	return out
+
 static func chestLure(d: Dictionary) -> float:
 	var goods := chestGoods(d)
 	if not goods:

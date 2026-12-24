@@ -19,7 +19,6 @@ const BOSS_BASE := 3
 const BOSS_BEAT_HP := 0.6
 const AMBUSH_CHANCE := 0.1
 const TRAP_DAMAGE := 0.12
-const FIND_TREASURE := 0.6
 const MIMIC_POWER := 0.6
 const MIMIC_STRESS := 8
 const JOY_NEW_PATH := 0.08
@@ -53,11 +52,11 @@ const REMEET := 5
 #   帰りのワナは のこりの体力の割合でけずるので、それだけで倒れることはない。2回目からは用心されて、ききめが HOME_TRAP_WARY 倍ずつ弱まる
 # 冒険者の損得かんじょう（ユーザー指示 2026-12-23「独自の判断で、リスクとリターンを考えながら行動する」）
 #   あぶなさ＝次の戦いで倒れる見こみ（いままでに受けたダメージの平均と、見えている魔物の強さから見つもる。見えている巣が多いほど高い）
-#   がまん＝(RISK_BASE＋まだ楽しみたい分 RISK_JOY＋見えている宝 RISK_CHEST − 持っている宝 RISK_STAKE)×度胸。あぶなさが がまんをこえたら帰る
+#   がまん＝(RISK_BASE＋まだ楽しみたい分 RISK_JOY＋見えている宝 RISK_CHEST )×度胸。あぶなさが がまんをこえたら帰る
 const RISK_BASE := 0.02
 const RISK_JOY := 0.04
 const RISK_CHEST := 0.15
-const RISK_STAKE := 0.03
+const LOOT_SEEN := 1.4  # 宝さがしは、宝を取っても、探検ずきの目当ての この倍のマスを見るまでは「奥にもっとあるかも」と進む（取った人がすぐ帰ると、宝を入れるほど損になるため。2026-12-24）
 const RISK_WISH := 0.03  # 目当てがまだ かなっていない
 const RISK_RUMOR := 0.03  # 「宝があるらしい」とうわさで知っている（宝好きほど。まだ見えていなくても奥へ進む）
 # 目当て（好みごと）：宝さがし＝宝を手に入れる・腕だめし＝魔物に勝つ・探検ずき＝中を広く見て回る。かなうまで満足して帰らない
@@ -741,6 +740,7 @@ class Walker:
 	var tempted := false
 	var rest_goal := -1
 	var got_loot := false
+	var chest_missed := false  # 宝が売り切れていて取れなかった（1人1回かぞえる）
 	var win_n := 0
 	var wish_cells := WISH_CELLS
 	var way_pick := {}  # 部屋の番号 → えらんだ道の口
@@ -760,7 +760,9 @@ class Walker:
 		return visited.size() >= wish_cells
 
 	func content(goal: float) -> bool:
-		return joy >= goal and (wish_done() or joy >= goal * WISH_PLENTY)
+		# 宝さがしは、宝を取っても、ひととおり見て回るまでは「奥にもっとあるかも」と進む
+		var seen: bool = like.wish != "loot" or visited.size() >= wish_cells * LOOT_SEEN or bool(input.get("citizen", false))
+		return joy >= goal and ((wish_done() and seen) or joy >= goal * WISH_PLENTY)
 
 	# もう見る所がなくなって帰るとき：宝さがしは、手に入らなくても 宝箱を見つけていれば まずまず満足
 	func content_end(goal: float) -> bool:
@@ -935,8 +937,6 @@ class Walker:
 			t += RISK_CHEST * (0.5 + like.lure) * (2.5 if trait_id == "greedy" else 1.0)
 		elif carried == "" and shared.chestLeft > 0:
 			t += RISK_RUMOR * (0.5 + like.lure) * (2.0 if trait_id == "greedy" else 1.0)
-		if carried != "":
-			t -= RISK_STAKE
 		return t * nerve * (RISK_SIGHT if hp >= hp_max else 1.0)
 
 	func note_hit(damage: float) -> void:
@@ -1707,10 +1707,10 @@ class Walker:
 			chain_at["hurt"] = walked_n
 		elif first and part == "treasure":
 			saw_chest = true
-			# 持ち帰れる宝は1人1つ。もう持っている人は、のぞくだけ
+			# 宝箱は、来た人それぞれが1度ずつ開けられる（ユーザー指示 2026-12-23）。中の宝があるかぎり必ず見つかる。持ち帰れるのは1人1つで、もう持っている人は、のぞくだけ
 			if carried != "":
 				pass
-			elif shared.chestLeft > 0 and r() < FIND_TREASURE:
+			elif shared.chestLeft > 0:
 				var chest: Dictionary = shared.chest
 				var rr: float = r() * shared.chestLeft
 				var id_ = null
@@ -1752,6 +1752,9 @@ class Walker:
 					step("loot", {"opponent": id_})
 			else:
 				stress += EMPTY_CHEST_STRESS
+				if not chest_missed:
+					chest_missed = true
+					shared.chestShort += 1
 				step("empty")
 		# 僧侶は ピンチのとき1回だけ いのって体力を もどす
 		if hp < hp_max * pinch_line and float(job.pray) > 0 and not prayed and not early_fled and not grouped:
@@ -2114,7 +2117,7 @@ static func run(input: Dictionary) -> Dictionary:
 		for k in c_in:
 			chest[k] = int(c_in[k])
 			chest_left += int(c_in[k])
-	var shared := {"chest": chest, "chestLeft": chest_left, "wins": 0, "mimicsBeaten": 0, "bossReached": 0, "bossDown": false, "left": {}, "emptied": 0, "homeTraps": 0, "homeFights": 0, "homeFalls": 0, "earlyFled": 0, "springFees": 0.0, "stall": {"sold": 0, "refused": 0, "scared": 0, "soldOut": 0}, "photos": 0, "knew": 0, "duped": 0, "covers": 0, "healed": 0, "parted": 0, "forks": {}, "wayWhy": {}}
+	var shared := {"chest": chest, "chestLeft": chest_left, "chestShort": 0, "wins": 0, "mimicsBeaten": 0, "bossReached": 0, "bossDown": false, "left": {}, "emptied": 0, "homeTraps": 0, "homeFights": 0, "homeFalls": 0, "earlyFled": 0, "springFees": 0.0, "stall": {"sold": 0, "refused": 0, "scared": 0, "soldOut": 0}, "photos": 0, "knew": 0, "duped": 0, "covers": 0, "healed": 0, "parted": 0, "forks": {}, "wayWhy": {}}
 	var adventurers: Array = []
 	# 勘定科目の札（試作）：札から CARD_RADIUS 歩までのマス
 	var zones := {}
@@ -2266,7 +2269,7 @@ static func run(input: Dictionary) -> Dictionary:
 	# 売店：生きて帰った人のうち、足もとを見られたと思う人・親切だと思う人（口コミが動く）
 	for k in ["gouged", "kind"]:
 		shared.stall[k] = adventurers.filter(func(a): return a.shopped == k and a.outcome != "defeated").size()
-	return {"stall": shared.stall, "forks": shared.forks, "wayWhy": shared.wayWhy, "told": told, "knew": shared.knew, "duped": shared.duped, "regulars": adventurers.filter(func(a): return a.regular).size(), "parties": parties, "covers": shared.covers, "healed": shared.healed, "parted": shared.parted, "wishes": wishes, "wary": mind.wary, "calm": mind.calm, "sour": mind.sour, "tempted": mind.tempted, "adventurers": adventurers, "chains": chains, "tools": tools, "againstWind": against, "counts": counts, "byType": by_type, "byJob": by_job, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "earlyFled": shared.earlyFled, "carry": carry, "springFees": shared.springFees, "photos": shared.photos, "emptied": shared.emptied, "homeTraps": shared.homeTraps, "homeFights": shared.homeFights, "homeFalls": shared.homeFalls, "links": map.links, "lairs": map.lairs, "guards": map.guards, "lurks": map.lurks}
+	return {"chestShort": shared.chestShort, "stall": shared.stall, "forks": shared.forks, "wayWhy": shared.wayWhy, "told": told, "knew": shared.knew, "duped": shared.duped, "regulars": adventurers.filter(func(a): return a.regular).size(), "parties": parties, "covers": shared.covers, "healed": shared.healed, "parted": shared.parted, "wishes": wishes, "wary": mind.wary, "calm": mind.calm, "sour": mind.sour, "tempted": mind.tempted, "adventurers": adventurers, "chains": chains, "tools": tools, "againstWind": against, "counts": counts, "byType": by_type, "byJob": by_job, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "earlyFled": shared.earlyFled, "carry": carry, "springFees": shared.springFees, "photos": shared.photos, "emptied": shared.emptied, "homeTraps": shared.homeTraps, "homeFights": shared.homeFights, "homeFalls": shared.homeFalls, "links": map.links, "lairs": map.lairs, "guards": map.guards, "lurks": map.lurks}
 
 # ひと月ぶん うわさを進める。rumors＝{"マス": [パーツ, 広まり1〜100]}、told＝run の結果。新しい記録を返す
 static func spreadRumor(rumors: Dictionary, rooms: Array, told: Dictionary) -> Dictionary:

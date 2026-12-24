@@ -1924,7 +1924,7 @@ func _report(box: VBoxContainer) -> void:
 			_outcome(sec, _last_counts(r), 780)
 		var drops := "帰った人の落とし物で [b]+%s魔貨[/b]。" % Core.js_str(r.drops) if r.get("drops", 0) else ""
 		var taken := "（%s）" % Core.chestText(r.taken) if r.get("taken") is Dictionary and r.get("treasureTaken", 0) else ""
-		_text(sec, "魔物が%s匹減り、宝が%s個持ち帰られました%s。%s" % [Core.js_str(r.monsterLoss), Core.js_str(r.treasureLoss), taken, drops], 14)
+		_text(sec, "魔物が%s匹減り、%s人が宝を持ち帰って 宝が%s個へりました%s。%s" % [Core.js_str(r.monsterLoss), Core.js_str(r.get("treasureTaken", 0)), Core.js_str(r.treasureLoss), taken, drops], 14)
 		var advice := G.lossAdvice(r)
 		if advice != "":
 			_text(sec, "[color=#ffb08a]%s[/color]" % advice, 14)

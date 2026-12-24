@@ -31,7 +31,7 @@ const Sim = preload("res://scripts/dungeon_sim.gd")
 #   deep      … おてほんの入口近くの宝箱をなくし、宝は奥の箱だけにする（奥へ引き込む）
 # ---------------------------------------------------------------------------
 const BASE := {"fill": 0.5, "fixed": 0, "strong": false, "treasure": ["coins", 3], "absorb": 0.6, "stores": 4, "kinds": ["cave"], "mines": 1,
-	"reserve": 25, "rumor": false, "trap": 1, "keeper": false, "copy": false, "idle": false, "prHire": false, "aim": null, "deep": false, "grow": false, "stall": ""}
+	"reserve": 25, "rumor": false, "trap": 1, "keeper": false, "copy": false, "idle": false, "prHire": false, "aim": null, "deep": false, "grow": false, "stall": "", "full": false}
 const STRATEGIES := [
 	{"id": "バランス型", "note": "ほどほどに魔物と宝を置き、ヴィータは売って少し取り込む。ふえたら2つ目・3つ目を建てる。噂も流す", "rumor": true, "copy": true},
 	{"id": "倒しまくる型", "note": "定員いっぱいまで いちばん強い魔物を置き、ワナは毎回うごく", "fill": 1.0, "strong": true, "reserve": 10, "rumor": true},
@@ -43,6 +43,7 @@ const STRATEGIES := [
 	{"id": "ヴィータを取り込む型", "note": "ヴィータはほとんど売らず、取り込んで魔力（称号）を上げる", "absorb": 0.9, "rumor": true},
 	{"id": "奥引き込み型", "note": "宝箱は奥だけにして奥へ引き込み、倒れる人が1割前後（予想6〜16%）になるよう毎月 魔物の数を合わせる", "aim": [0.06, 0.16], "deep": true, "rumor": true, "copy": true},
 	{"id": "広げる型", "note": "奥引き込み型と同じ作りで、2つ目の店より先に、最初の店を中・大へ広げる", "aim": [0.06, 0.16], "deep": true, "rumor": true, "grow": true},
+	{"id": "宝をきらさない型", "note": "奥引き込み型と同じ作りで、来月 宝箱を開ける人の数だけ、毎月 銀貨を入れる（足りない素材は買う）", "aim": [0.06, 0.16], "deep": true, "rumor": true, "full": true},
 	{"id": "売店型", "note": "奥引き込み型と同じ作りで、売店を置いて店番をつける（薬草はふつうのねだん）", "aim": [0.06, 0.16], "deep": true, "rumor": true, "stall": "normal"},
 	{"id": "ボッタクリ売店型", "note": "売店型の、薬草がボッタクリのねだん", "aim": [0.06, 0.16], "deep": true, "rumor": true, "stall": "rip"},
 	{"id": "放置に近い型", "note": "最初のダンジョンを開けたら、あとは月を進めて精算するだけ", "idle": true},
@@ -397,14 +398,21 @@ func restock(d: Dictionary) -> void:
 	if buy > 0 and G.buyMonsters(key, buy):
 		G.deployMonsters(d, key, buy)
 
+func have_now(d: Dictionary) -> int:
+	return int(Core.chestGoods(d))
+
 func refill_chest(d: Dictionary) -> void:
 	var s := S()
 	var item: String = st.treasure[0]
 	var want: int = st.treasure[1]
+	if st.full and d.opened:
+		want = maxi(want, have_now(d) + int(G.chestNeed(d)[1]))
 	var have := int(Core.chestGoods(d))
 	if have >= want:
 		return
 	var cost: float = Core.itemInfo(item).cost
+	if st.full and s.material < cost * (want - have) + 20:
+		G.buyMaterials(int(minf(cost * (want - have) + 20 - s.material, maxf(0, s.maka - st.reserve))))
 	var n := mini(want - have, int(floor(s.material / cost)))
 	if n <= 0 and item != "coins":
 		n = mini(want - have, int(floor(s.material / 3.0)))

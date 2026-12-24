@@ -378,7 +378,7 @@ static func patrol_events(p: Dictionary) -> Array:
 				"loot":
 					var info = Core.itemInfo(opp)
 					events.append({"t": v.leave, "text": "%sが宝箱から%sを見つけた！" % [label, info.name if info is Dictionary else "宝"], "kind": "loot" if Core.truthy(a.get("loot")) else null})
-				"empty": events.append({"t": v.leave, "text": "%sは宝を見つけられなかった" % label})
+				"empty": events.append({"t": v.leave, "text": "%sが宝箱を開けたら、からっぽだった" % label})
 			if opp == "mimic" and fight: events.append({"t": v.arrive, "text": "宝箱がミミックだった！ %sがびっくり" % label})
 		if a.fate == "escaped": events.append({"t": a.end, "text": "%sが%s" % [label, "無理をせずに引き返した" if a.visits.any(func(v): return v.get("think", "") == "wary") else LEAVE.get(a.reason, "帰った")], "kind": "escaped"})
 	# 時刻の順（同じ時刻は元の順のまま）
@@ -533,13 +533,15 @@ func _sweat(p: Vector2, s: float) -> void:
 		var q := p + Vector2(k * 5 * s, ph * 10 * s)
 		board.draw_circle(q, 2.2 * s, Color(0.6, 0.85, 1.0, 1.0 - ph))
 
+# いま開いている宝箱。1人ずつ開けられるので、開けた人が はなれると また閉まる
+const CHEST_SHUT := 0.5  # はなれてから閉まるまでの秒
 func _taken_chests() -> Dictionary:
 	var out := {}
 	for a in plan.adventurers:
 		if not Core.truthy(a.loot):
 			continue
 		for v in a.visits:
-			if v.arrive <= time and str(v.event).begins_with("loot"):
+			if v.arrive <= time and time < v.leave + CHEST_SHUT and str(v.event).begins_with("loot"):
 				out[int(v.cell)] = true
 	return out
 
@@ -951,18 +953,10 @@ func _draw_iso() -> void:
 			board.draw_string(font, pos + Vector2(-60, size * 1.7), label, HORIZONTAL_ALIGNMENT_CENTER, 120, fs, Color("#fff3d8"))
 			pass])
 	# 宝箱（立てて置く）とミミック
+	var opened := _taken_chests()
 	for room in plan.map.get("treasures", []):
 		var g := _groom(room)
-		var total := 0
-		var looted := 0
-		for a in advs:
-			for v in a.visits:
-				if v.event == "loot" and v.room == room:
-					total += 1
-					if v.leave <= time:
-						looted += 1
-					break
-		var open := looted > 0 and looted >= total
+		var open := opened.has(int(plan.map.rooms[room].y) * Core.GRID_W + int(plan.map.rooms[room].x))
 		var mimic = fighting.get("mimic")
 		var is_mimic: bool = mimic != null and mimic.visit.room == room
 		items.append([g.x + g.y - 0.4, false, func():

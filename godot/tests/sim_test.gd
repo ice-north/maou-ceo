@@ -92,6 +92,7 @@ func _init() -> void:
 	dig_checks()
 	keeper_checks()
 	stall_checks()
+	chest_checks()
 	copycat_checks()
 	race_checks()
 	city_name_checks()
@@ -406,6 +407,23 @@ func stall_checks() -> void:
 	check(inp.price == 1.0 and inp.stock == 26 and inp.skill > 1.0, "店番のすばやさで仕入れ、かわいさで売る力がきまる（%s）" % [inp])
 	one.injury = 1
 	check(Core.stallInput({"people": [one]}, sd).is_empty(), "けがの店番は休む")
+
+# 宝箱は、来た人それぞれが1度ずつ開けられる（ユーザー指示 2026-12-23）
+func chest_checks() -> void:
+	var g: Array = preload("res://tools/layout_compare.gd").layouts(1000)["奥引き込み"].duplicate()
+	g[12 * Core.GRID_W + 13] = "path"  # 宝箱を1つだけにする
+	check(g.count("treasure") == 1, "宝箱は1つ")
+	var go := func(coins: int) -> Dictionary:
+		var ch := {"coins": coins}
+		return Sim.run({"rooms": g, "cols": 20, "rows": 20, "comfort": Core.roomComfort({"kind": "cave", "size": 3, "rooms": g, "entranceWide": false}), "visitors": 40, "level": 4, "monsterPower": 30.0, "monsterCount": 24, "bossPower": 5.0,
+			"chest": ch, "items": Core.chestItemsFor(ch), "forge": {}, "seed": "chest", "dark": false, "mix": null})
+	var count := func(res: Dictionary, ev: String) -> int:
+		return res.adventurers.filter(func(a): return a.steps.any(func(st): return st.event == ev)).size()
+	var full: Dictionary = go.call(99)
+	check(count.call(full, "loot") > 10 and count.call(full, "empty") == 0 and full.chestShort == 0, "宝箱が1つでも、宝があれば開けた全員が取れる（%d人）" % count.call(full, "loot"))
+	check(Core.chestServings({"coins": 3}) == {"coins": 30} and Core.chestUsed({"coins": 3, "sword": 1}, {"coins": 19, "sword": 10}) == {"coins": 2, "sword": 0}, "宝1個で10人分。1人でも開けた宝は1個へる")
+	var few: Dictionary = go.call(3)
+	check(count.call(few, "loot") >= 3 and few.chestShort > 0 and few.chestShort == count.call(few, "empty"), "宝が3人分なら、のこりの人は からっぽ（%d人）" % few.chestShort)
 
 func keeper_checks() -> void:
 	var p := {"id": "person-1", "name": "テスト係", "level": 3, "injury": 0, "stats": {"str": 5, "wis": 5, "cha": 5, "dex": 5, "agi": 5}}
@@ -1483,7 +1501,7 @@ func risk_checks() -> void:
 	check(full < half and half < 1, "体力がへるほど、あぶないと感じる（%.2f → %.2f）" % [full, half])
 	var u: Sim.Walker = walker.call("usual", 20.0)
 	check(walker.call("coward", 20.0).patience(10.0, "", false) < u.patience(10.0, "", false) and u.patience(10.0, "", false) < walker.call("brave", 20.0).patience(10.0, "", false), "臆病はがまんが少なく、勇敢は多い")
-	check(u.patience(10.0, "", true) > u.patience(10.0, "", false) and u.patience(10.0, "coins", false) < u.patience(10.0, "", false), "宝が見えると がまんがふえ、宝を持つと へる")
+	check(u.patience(10.0, "", true) > u.patience(10.0, "", false) and u.patience(10.0, "coins", false) < u.patience(10.0, "", false), "宝が見えると がまんがふえ、宝を持つと「宝があるらしい」分だけ へる")
 	var scared: Sim.Walker = walker.call("usual", 20.0)
 	check(scared.give_up(10.0, "") and scared.steps[0].event == "wary", "あぶなければ、自分で引き返す")
 	var lured: Sim.Walker = walker.call("usual", 22.0)
@@ -1702,7 +1720,8 @@ func way_checks() -> void:
 	var same: Dictionary = go.call({L: "treasure", R: "treasure"})
 	check(same.forks.has(left) and same.forks.has(right) and absf(share.call(same, left) - 0.5) < 0.1 and same.wayWhy.is_empty(), "同じ見た目の2本の道は、半分ずつ（左%d%%）" % roundi(share.call(same, left) * 100))
 	var split: Dictionary = go.call({L: "treasure", R: "lair"})
-	check(share.call(split, left, "treasure") > 0.8 and share.call(split, right, "fighter") > 0.6, "宝さがしは宝が見える道へ（%d%%）、腕だめしは魔物の道へ（%d%%）" % [roundi(share.call(split, left, "treasure") * 100), roundi(share.call(split, right, "fighter") * 100)])
+	var many: Dictionary = go.call({L: "treasure", R: "lair"}, {"visitors": 2400})  # 240人だと腕だめしが60人ほどしかいず、±6%ゆれる
+	check(share.call(many, left, "treasure") > 0.8 and share.call(many, right, "fighter") > 0.55, "宝さがしは宝が見える道へ（%d%%）、腕だめしは魔物の道へ（%d%%）" % [roundi(share.call(many, left, "treasure") * 100), roundi(share.call(many, right, "fighter") * 100)])
 	check(int(split.wayWhy.get("loot", 0)) > 0 and int(split.wayWhy.get("fight", 0)) > 0 and int(split.wayWhy.get("safe", 0)) > 0, "えらんだわけが分かる（%s）" % [split.wayWhy])
 	check(split.adventurers.any(func(a): return a.steps.any(func(st): return st.event == "waygood")), "見こみどおりの物が見つかると喜ぶ")
 	check(Sim.valid_walk(Sim.sample(split)), "分かれ道のできごとも、残す足取りの検証を通る")

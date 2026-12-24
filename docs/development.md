@@ -45,6 +45,7 @@ CLAUDE.md と README.md から移した、開発する人（AI）向けの文書
 | `godot/tools/home_compare.gd` | 巣とワナの置き方くらべ（一本道 snake・分かれ道 fork。`godot --headless --path godot --script res://tools/home_compare.gd -- fork 16`） |
 | `godot/tools/layout_compare.gd`・`tools/layout-compare.md` | 配置くらべ（適当配置・入口固め・奥引き込み を同じ部品でくらべる。`godot --headless --path godot --script res://tools/layout_compare.gd`） |
 | `godot/tools/stall_compare.gd`・`tools/stall-compare.md` | 売店くらべ（場所・ねだん・店番。1分ほど。`-- --out ../tools/stall-compare.md`）。画面の写真は `godot/tests/stall_shot.gd` |
+| `godot/tools/chest_compare.gd` | 宝箱くらべ（宝箱の数と中の宝の数で、取れた人・からっぽだった人を数える。30秒ほど）。24か月の会社全体は `tools/chest-autoplay.md` |
 | `godot/tools/card_proto.gd`・`tools/card-proto.md`・`tools/card-proto.png` | 勘定科目の札の試作（ゲーム本体には入っていない）。札の置き場所くらべ。`godot --headless --path godot --script res://tools/card_proto.gd -- --out ../tools/card-proto.md --board /tmp/cards.json`、絵は `python3 godot/tools/card_proto_pic.py /tmp/cards.json tools/card-proto.png` |
 | `godot/tools/siting_report.gd`・`tools/siting-report.md` | 立地と客層の点検（同じ作りの店をいろいろな場所に建てて、客層・来る人・倒れた割合・売上・★・討伐隊をくらべる。ゲームの数字は変えない） |
 | `tools/autoplay-findings.md` | 自動プレイの結果を読んで分かったこと（気になる所・HTML 版とのくらべ） |

@@ -1199,7 +1199,7 @@ static func dungeonPowers(d: Dictionary, level) -> Dictionary:
 static func simInput(d: Dictionary, visitors, level, seed) -> Dictionary:
 	var area := Core.roomArea(d)
 	var p := dungeonPowers(d, level)
-	return {"rooms": Core.roomsOf(d), "cols": area.cols, "rows": area.rows, "comfort": Core.roomComfort(d), "visitors": visitors, "level": level, "monsterPower": p.monster, "subPower": p.sub, "monsterCount": totalGarrison(d), "bossPower": p.boss, "chest": d.chest, "items": Core.chestItemsFor(d.chest), "forge": state.forge, "trapRate": {"trap": Core.trapChance(d, "trap"), "pit": Core.trapChance(d, "pit")}, "trapKinds": trapKindInput(d), "toolLv": Core.toolLevels(state), "seed": seed, "dark": Core.darkDungeon(state, d), "mix": Core.monthTheme(state).get("mix"), "jobBias": jobBias(d),
+	return {"rooms": Core.roomsOf(d), "cols": area.cols, "rows": area.rows, "comfort": Core.roomComfort(d), "visitors": visitors, "level": level, "monsterPower": p.monster, "subPower": p.sub, "monsterCount": totalGarrison(d), "bossPower": p.boss, "chest": Core.chestServings(d.chest), "items": Core.chestItemsFor(d.chest), "forge": state.forge, "trapRate": {"trap": Core.trapChance(d, "trap"), "pit": Core.trapChance(d, "pit")}, "trapKinds": trapKindInput(d), "toolLv": Core.toolLevels(state), "seed": seed, "dark": Core.darkDungeon(state, d), "mix": Core.monthTheme(state).get("mix"), "jobBias": jobBias(d),
 		"undead": float(p.effects.undead) * float(p.effects.power) / maxf(0.001, p.monster), "ghost": float(p.effects.ghost) * float(p.effects.power) / maxf(0.001, p.monster),
 		"foe": foeInput(p), "rumors": d.get("rumors", {}), "regulars": regularShare(d), "stall": Core.stallInput(state, d)}
 
@@ -1897,7 +1897,7 @@ static func dungeonIdentity(d: Dictionary) -> String:
 	var rate: float = float(d.story.souls) / maxf(1, d.story.visitors)
 	if rate > 0.65:
 		return "命がけの難関ダンジョン"
-	if float(d.story.loot) / d.story.months >= 4:
+	if float(d.story.loot) / maxf(1, d.story.visitors) >= 0.5:  # 来た人の半分より多くが、宝を持ち帰った
 		return "お宝でうわさのダンジョン"
 	if d.rating >= 3.5 and d.last.get("avgLevel", 0) <= 5:
 		return "初心者に人気のダンジョン"
@@ -2209,6 +2209,19 @@ static func repairDungeon(d) -> bool:
 static func outcomeCounts(c: Dictionary) -> Dictionary:
 	return {"satisfied": c.satisfied, "pinch": c.pinch, "stressed": c.stressed, "bored": c.bored}
 
+# 来月、宝箱を開けに来る人の数と、足りない宝の個数（[開ける人, 足りない個数]）
+static func chestNeed(d: Dictionary) -> Array:
+	var have := int(Core.chestGoods(d))
+	var x := d
+	if have <= 0:  # からっぽなら、銀貨を1つ入れたつもりで数える（宝がないと営業できず、予想が出ない）
+		x = d.duplicate()
+		x.chest = d.chest.duplicate()
+		x.chest.coins = 1
+	var f := forecastMonth(x)
+	var want := int(f.treasureTaken) + int(f.chestShort)
+	var short := int(f.chestShort) if have > 0 else want
+	return [want, int(ceil(short / float(Core.CHEST_SERVE)))]
+
 # 月の営業と同じ式で、乱数を使わずに来月を予想する（巡回観察の「のぞく」）
 static func forecastMonth(d: Dictionary) -> Dictionary:
 	return _forecast_memo("month", d, func(): return _forecastMonth(d))
@@ -2228,7 +2241,7 @@ static func _forecastMonth(d: Dictionary) -> Dictionary:
 	var sim := Sim.run(simInput(d, visitors, level, "preview|%s|%s" % [d.id, js_str(state.turn)]))
 	var souls: int = sim.counts.defeated
 	var escaped := visitors - souls
-	var r := {"forecast": true, "visitors": visitors, "souls": souls, "escaped": escaped, "bossReached": sim.bossReached, "bossDown": 1 if sim.bossDown else 0}
+	var r := {"forecast": true, "visitors": visitors, "souls": souls, "escaped": escaped, "bossReached": sim.bossReached, "bossDown": 1 if sim.bossDown else 0, "chestShort": sim.chestShort}
 	r.merge(outcomeCounts(sim.counts))
 	var loss := 0
 	if visitors:
@@ -2244,7 +2257,7 @@ static func _forecastMonth(d: Dictionary) -> Dictionary:
 	r.vita = vita
 	var stall := Core.stallMonth(d, sim)
 	r.revenue = vita * Core.VITA.base + float(r.drops) + stall.sales
-	r.expense = monthUpkeep(d, near.d if near != null else 800.0) + float(r.monsterLoss) * monster_cost + Core.chestCost(sim.taken) + stall.cost
+	r.expense = monthUpkeep(d, near.d if near != null else 800.0) + float(r.monsterLoss) * monster_cost + Core.chestCost(Core.chestUsed(d.chest, sim.chestLeft)) + stall.cost
 	return r
 
 # 店の1か月の維持費・運搬費と給料（建物がこわれていれば0）
@@ -2316,11 +2329,17 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	lastSims[str(d.id)] = {"byJob": sim.byJob, "byType": sim.byType, "levels": sim.adventurers.map(func(a): return a.level), "visitors": sim.visitors}
 	var killed: int = sim.counts.defeated
 	var escaped := visitors - killed
-	var taken: Dictionary = sim.taken
+	# 宝：treasure_taken は持ち帰った人の数、taken・loot は へった宝の個数（1個で CHEST_SERVE 人分）
+	var taken := Core.chestUsed(d.chest, sim.chestLeft)
 	var treasure_taken: int = sim.treasureTaken
-	var mimic_cost: float = sim.mimicsBeaten * Core.chestItems.mimic.cost
-	d.chest = sim.chestLeft.duplicate()
-	var loot := treasure_taken
+	for k in taken:
+		d.chest[k] = int(Core.or0(d.chest[k])) - int(taken[k])
+	var mimic_cost: float = Core.or0(taken.get("mimic")) * Core.chestItems.mimic.cost
+	if taken.has("mimic"):
+		taken.mimic = 0
+	var loot := 0
+	for k in taken:
+		loot += int(taken[k])
 	var stolen_cost := 0.0
 	var keeper := Core.deptEffect(state, "monster")
 	var losses := 0.0
@@ -2545,6 +2564,8 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 			reason.append("%d人は、あぶないと思っても宝につられて進んだ" % int(sim.tempted))
 		if int(sim.homeTraps) + int(sim.homeFights) > 0:
 			reason.append("帰り道のしかけが%d回きまった%s" % [int(sim.homeTraps) + int(sim.homeFights), "（%d人が倒れた）" % int(sim.homeFalls) if int(sim.homeFalls) else ""])
+		if int(sim.chestShort) > 0:
+			reason.append("宝が売り切れて、%d人が からっぽの宝箱を見た（全員分あると、口コミが上がる）" % int(sim.chestShort))
 		if int(sim.emptied) > 0:
 			reason.append("魔物がいなくなった巣が%dか所あった（控えの魔物をふやそう）" % int(sim.emptied))
 		if int(sim.againstWind) > 0:

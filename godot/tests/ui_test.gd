@@ -330,6 +330,12 @@ func _init() -> void:
 	stock_v.buy_btn.pressed.emit()
 	await process_frame
 	check(int(d.chest.coins) == int(Core.or0(stock_keep_d.chest.get("coins"))) + 3 and G.state.material < 100, "素材で宝を作って宝箱に入れる")
+	var chest_need: Array = G.chestNeed(d)
+	check(chest_need[0] > 0 and find_any(stock_v, "宝箱を開ける人") and (chest_need[1] <= 3 or find_button(stock_v, "%d個" % chest_need[1]) != null), "来月 宝箱を開ける人の数と、足りない数のボタンが出る（%s）" % [chest_need])
+	var chest_keep: Dictionary = d.chest
+	d.chest = Core.emptyChest()
+	check(G.chestNeed(d)[0] > 0 and G.chestNeed(d)[1] == int(ceil(G.chestNeed(d)[0] / 10.0)), "宝箱がからっぽでも、要る数が分かる")
+	d.chest = chest_keep
 	check(find_button(stock_v, "準備ができた") != null or find_any(stock_v, "あとは："), "そろうと公開へ進める")
 	check(not G.state.books.pl.get("other", 0), "仕入れても、合わない分は出ない")
 	find_button(stock_v, "とじる").pressed.emit()

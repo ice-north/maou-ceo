@@ -112,13 +112,17 @@ func _chest(box: VBoxContainer, side: Control) -> void:
 		var n := int(Core.or0(d().chest.get(id)))
 		_pick(grid, UI.ICON_CHEST.get(id, ""), t.name, "1個 素材%s" % Core.js_str(t.cost), "宝箱に%d個" % n if n else "", item == id, func(): item = id; tq = 0; rebuild()).tooltip_text = t.hint
 	text(box, "いまの中身：[b]%s[/b]" % Core.chestText(d().chest), 15, LEFT_W)
+	var need: Array = G.chestNeed(d())
+	if need[0] > 0:
+		text(box, "来月の予想：宝箱を開ける人 [b]約%d人[/b]　%s" % [need[0], "[color=#f3dca0]全員分には あと%d個[/color]" % need[1] if need[1] else "[color=#7fd38a]全員分ある[/color]"], 15, LEFT_W)
+	hint(box, "宝箱が1つでも、来た人それぞれが1度ずつ開けられます。宝は1個で%d人分。全員が取れると口コミが上がりますが、宝代もかかります。" % Core.CHEST_SERVE, LEFT_W)
 	hint(box, "いい宝ほど強い冒険者が来て、持ち帰られると口コミで評判が上がります。中身が地味だと、ものたりなく感じます。", LEFT_W)
 	var it: Dictionary = Core.chestItems[item]
 	var most := int(s.material / maxf(1, it.cost))
 	if tq == 0:
 		tq = clampi(3, 1, maxi(1, most))
 	_side_head(side, UI.ICON_CHEST.get(item, ""), it.name, "【%s】%s" % [it.kind, it.hint])
-	_amount(side, "個", tq, [1, 3, 5], "作れるだけ", mini(most, 999), func(n): tq = n; rebuild())
+	_amount(side, "個", tq, [1, 3, need[1] if need[1] > 3 else 5], "作れるだけ", mini(most, 999), func(n): tq = n; rebuild())
 	var cost: float = it.cost * tq
 	UI.rich(side, Rect2(20, 268, 368, 84), 15).text = "宝は お金ではなく、素材で作ります\n素材 [b]%s[/b] → [b][color=%s]%s[/color][/b]" % [Core.js_str(s.material), "#ef7a6a" if cost > s.material else "#7fd38a", Core.js_str(s.material - cost)]
 	var short: bool = cost > s.material
