@@ -35,6 +35,10 @@ func _init() -> void:
 		used.append(n.id)
 	var missing: Array = used.filter(func(id): return not Story.STORY.has(id))
 	check("ゲームが使う場面がすべて台本にある", missing.is_empty(), str(missing))
+	# 会話と出る条件の一覧（docs/talk-events.md）に、台本の場面がすべてのっている
+	var list_doc := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../docs/talk-events.md"))
+	var unlisted: Array = Story.STORY.keys().filter(func(id): return not list_doc.contains("`%s`" % id))
+	check("会話の一覧 docs/talk-events.md に、すべての場面がある", unlisted.is_empty(), str(unlisted))
 	# 背景・名場面・表情の絵
 	var no_bg: Array = Story.BACKGROUNDS.values().filter(func(b): return not ResourceLoader.exists(Story.bgPath(b)))
 	check("背景と名場面の絵が全部ある", no_bg.is_empty(), str(no_bg))

@@ -48,6 +48,7 @@ HTML 版は 2026-12-16 に Godot へ一本化して消した（git の履歴に�
 | 認知度と評価（★）・今月のお題・流行りと魔導掲示板・ネームド冒険者・魔物の相場・M&A | `docs/spec-market.md` |
 | 画面のつくりと軽さ・世界地図・タイトル・中を作る画面と巡回観察の見た目・パッド操作・テスター | `docs/spec-ui.md` |
 | 台本と会話の場面・物語・立ち絵・背景 | `docs/spec-story.md`（書き方は `godot/story/README.md`、あらすじは `scenario.md`） |
+| 会話イベントと、出る条件の一覧（実際に出る月も） | `docs/talk-events.md`（会話や条件を変えたら直す） |
 | できていることの一覧 | `docs/features.md` |
 | PV（宣伝の動画）の絵コンテ・字幕・録画のしかた（`godot/tools/pv.sh`） | `docs/pv/README.md` |
 | 最初の30分の作り直し（測った数と案） | `docs/first30-plan.md` |
