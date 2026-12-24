@@ -24,14 +24,15 @@ const CAST = {
   zolga: { name: "ゾルガ", side: "left", faces: ["normal", "laugh", "angry", "surprised", "troubled"], bust: [0.5, 0.04] },
   succubus: { name: "サキュバス", side: "left", faces: ["normal"], bust: [0.5, 0.05] },
   harpy: { name: "ハーピー", side: "left", faces: ["normal"], bust: [0.5, 0.05] },
-  goblin: { name: "ゴブリン", side: "left", faces: ["normal"], bust: [0.5, 0.13] },
-  witch: { name: "魔女", side: "right", faces: ["normal"], bust: [0.45, 0.05] },
+  goblin: { name: "ゴブリン", side: "left", faces: ["normal", "happy", "surprised", "troubled"], bust: [0.5, 0.13] },
+  witch: { name: "魔女", side: "right", faces: ["normal", "happy", "surprised", "troubled"], bust: [0.45, 0.05] },
 };
 // art フォルダにある立ち絵（ここにある名前は最初に読む。ない名前は候補を順にためす）。絵を足したら、ここにも足す
 const ART_FILES = new Set([
   "lord_normal", "lord_happy", "lord_determined", "lord_surprised", "lord_troubled",
   "secretary_normal", "secretary_smile", "secretary_explain", "secretary_worried", "secretary_surprised", "secretary_proud",
   "soul_merchant_normal", "bank_officer_normal", "hero_captain_normal", "regular_adventurer",
+  "goblin_happy", "goblin_surprised", "goblin_troubled", "witch_happy", "witch_surprised", "witch_troubled", "lord2_normal", "lord2_happy", "lord2_determined", "lord2_surprised", "lord2_troubled", "lord3_normal", "lord3_happy", "lord3_determined", "lord3_surprised", "lord3_troubled", "bg_night", "bg_throne", "bg_dungeon_open", "bg_backyard", "cg_meet", "cg_first_guest", "cg_zolga", "cg_heir", "cg_maou",
   "bg_forest", "bg_cave", "bg_ruins", "bg_town", "bg_office",
   "zolga_normal", "zolga_laugh", "zolga_angry", "zolga_surprised", "zolga_troubled",
   "succubus_normal", "harpy_normal", "witch_normal",
@@ -39,7 +40,7 @@ const ART_FILES = new Set([
   "face_slime", "face_goblin", "face_oni", "face_shiryo", "face_dragon",
 ].map((name) => `art/${name}.png`));
 // 会話の背景（台本の「背景：森」）。「夜」はタイトルと同じ夜の風景
-const BACKGROUNDS = { "森": "forest", "洞くつ": "cave", "廃墟": "ruins", "街": "town", "事務所": "office", "夜": "" };
+const BACKGROUNDS = { "森": "forest", "洞くつ": "cave", "廃墟": "ruins", "街": "town", "事務所": "office", "夜": "night", "玉座の間": "throne", "にぎやかな店": "dungeon_open", "ひかえ室": "backyard", "出会いの絵": "cg_meet", "はじめての客の絵": "cg_first_guest", "ゾルガの絵": "cg_zolga", "コインの絵": "cg_heir", "魔王誕生の絵": "cg_maou" };
 // 主人公は称号で姿が変わる（はぐれ魔族・ダンジョンの主 → 1、魔物の親分・魔将 → 2、魔王候補・魔王 → 3）
 function lordStage() { const rank = state.lord?.rank || 0; return rank >= 4 ? 3 : rank >= 2 ? 2 : 1; }
 function artCandidates(who, face) {
@@ -212,7 +213,7 @@ if (typeof document !== "undefined") {
 }
 // 背景の絵（ないときや「夜」はタイトルと同じ夜の風景）
 function storyBgHTML(bg) {
-  return `<div class="storyBg" data-bg="${bg || ""}">${bg ? `<img class="storyBgArt" src="art/bg_${bg}.png" alt="" draggable="false" onerror="this.replaceWith(document.createRange().createContextualFragment(titleSceneSVG()))">` : titleSceneSVG()}</div>`;
+  return `<div class="storyBg" data-bg="${bg || ""}">${bg ? `<img class="storyBgArt" src="art/${bg.startsWith("cg_") ? bg : "bg_" + bg}.png" alt="" draggable="false" onerror="this.replaceWith(document.createRange().createContextualFragment(titleSceneSVG()))">` : titleSceneSVG()}</div>`;
 }
 // 会話を1つ進めるとき、背景と人物を作り直さず、絵と文字だけを差しかえる（画面がゆれないように）
 function showStage(container, html) {

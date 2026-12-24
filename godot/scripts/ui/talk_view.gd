@@ -61,7 +61,7 @@ func _process(_delta: float) -> void:
 		if p != "":
 			_tex_path(p)
 	if scene and str(line.get("bg", "")) != "":
-		var bp := "res://art/bg_%s.png" % line.bg
+		var bp := Story.bgPath(line.bg)
 		if ResourceLoader.exists(bp):
 			_tex_path(bp)
 
@@ -225,8 +225,9 @@ func _set_bg(name) -> void:
 		return
 	_bg_name = name
 	UI.clear(_bg)
-	var bp := "res://art/bg_%s.png" % name
-	var tex: Texture2D = _tex_path(bp) if str(name) != "" and ResourceLoader.exists(bp) else null
+	_hold_frame(str(name).begins_with("cg_"))
+	var bp := Story.bgPath("night" if str(name) == "" else str(name))  # 背景を書かない場面は夜
+	var tex: Texture2D = _tex_path(bp) if ResourceLoader.exists(bp) else null
 	if tex != null:
 		var t := TextureRect.new()
 		t.texture = tex
@@ -241,7 +242,19 @@ func _set_bg(name) -> void:
 		night.size = size
 		_bg.add_child(night)
 
-# 夜の風景（台本に背景を書かない場面・「夜」）
+# 名場面の絵が出たときは、はじめに絵だけを見せてから、会話の枠をうかび上がらせる（その間も、押せば進む）
+const CG_LOOK := 1.3
+var _look: Tween
+func _hold_frame(on: bool) -> void:
+	if _look != null:
+		_look.kill()
+	_box.modulate.a = 0.0 if on else 1.0
+	if on:
+		_look = create_tween()
+		_look.tween_interval(CG_LOOK)
+		_look.tween_property(_box, "modulate:a", 1.0, 0.35)
+
+# 夜の風景（背景の絵が見つからないときの代わり）
 class NightSky extends Control:
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -338,7 +351,7 @@ func _show() -> void:
 				if w != "" and Story.CAST[w].side == side:
 					last = lines[i]
 					break
-			if last == null or Story.CAST[last.who].get("hidden", false):
+			if last == null or str(line.get("bg", "")).begins_with("cg_") or Story.CAST[last.who].get("hidden", false):
 				t.texture = null
 				continue
 			t.texture = portrait(last.who, last.get("face", "normal"))

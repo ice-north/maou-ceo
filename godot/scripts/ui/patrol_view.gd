@@ -33,6 +33,7 @@ const BOSS_ART := {"slime": "unit_boss_slime", "goblin": "unit_boss_goblin", "on
 	"imp": "unit_boss_imp", "harpy": "unit_boss_harpy", "darkelf": "unit_boss_darkelf", "dwarf": "unit_boss_dwarf", "werewolf": "unit_boss_werewolf", "minotaur": "unit_boss_minotaur",
 	"witch": "unit_boss_witch", "siren": "unit_boss_siren", "vampire": "unit_boss_vampire", "succubus": "unit_boss_succubus", "ghostknight": "unit_boss_ghostknight", "lich": "unit_boss_lich"}
 const MONSTER_ART := {"slime": "unit_slime", "bat": "unit_bat", "snake": "unit_snake", "zombie": "unit_zombie", "skeleton": "unit_skeleton"}
+const BOSS_SIZE := 1.5  # ボスの絵は1コマ96（冒険者は64）。同じ細かさのドットに見える大きさ
 const PS = preload("res://scripts/pixel_sprites.gd")
 const Light = preload("res://scripts/entrance_light.gd")
 const GridView = preload("res://scripts/grid_view.gd")
@@ -517,7 +518,7 @@ func _draw_board() -> void:
 		var bp: Dictionary = FM.pose(f, "foe", time) if f != null else {}
 		if f != null:
 			pos += Vector2(bp.dx * cell + FM.shake(bp, time, s), 0)
-		_sprite(_boss_art(), pos, 36 * s, false, 1.0, "left" if f != null else "", FM.modulate(bp) if f != null else Color(1, 1, 1))
+		_sprite(_boss_art(), pos, 28 * BOSS_SIZE * s, false, 1.0, "left" if f != null else "", FM.modulate(bp) if f != null else Color(1, 1, 1), int(bp.get("frame", 0)))
 		_hp(pos + Vector2(0, -6 * s), PatrolCore.unitHp(plan, "boss", time), s)
 		if f != null:
 			FM.draw_slash(board, pos, 36 * s, -1, bp)
@@ -670,7 +671,7 @@ func _sprite(name: String, pos: Vector2, w: float, flip: bool, alpha: float, dir
 	var id := name.trim_prefix("unit_")
 	if PS.IDS.has(id) or PS.ART.has(id) or PS.has_sheet(id):
 		var d := dir if dir != "" else ("left" if flip else "down")
-		var f := act if act > 0 else 0 if not walk else int(floor(time * (7 if PS.has_sheet(id) else 4) + step_phase)) % (4 if PS.has_sheet(id) else 2)
+		var f := act if act > 0 else 0 if not walk else int(floor(time * (3 if id.begins_with("boss_") else 7 if PS.has_sheet(id) else 4) + step_phase)) % (4 if PS.has_sheet(id) else 2)
 		board.draw_set_transform(pos + Vector2(0, w * 0.17), 0, Vector2(1, 0.32))
 		board.draw_circle(Vector2.ZERO, w * 0.32, Color(0, 0, 0, 0.45 * alpha))
 		board.draw_set_transform(Vector2.ZERO)
@@ -1015,7 +1016,7 @@ func _draw_iso() -> void:
 		items.append([g.x + g.y + 0.01, false, func():
 			var q := iso_point(g.x, g.y)
 			var pos := q + Vector2((bp.dx * span + FM.shake(bp, time, z)) if f != null else 0.0, sin(time * 2) * 2)
-			_sprite(_boss_art(), pos, size * 4.8, f != null, 1.0, "left" if f != null else "", FM.modulate(bp) if f != null else Color(1, 1, 1))
+			_sprite(_boss_art(), pos, size * 3.6 * BOSS_SIZE, f != null, 1.0, "left" if f != null else "", FM.modulate(bp) if f != null else Color(1, 1, 1), int(bp.get("frame", 0)))
 			if f != null:
 				FM.draw_slash(board, pos, size * 4.8, -1, bp)
 				FM.draw_impact(board, pos + Vector2(0, -size * 2), size * 4.8, bp)
@@ -1063,7 +1064,7 @@ func _draw_iso() -> void:
 			items.append([r.x + r.y + 1 + pr[2], false, func():
 				_prop(room, pic, float(pr[1]), unit)
 				if room.kind == "stall" and str(input.get("clerkRace", "")) != "":  # 店番は、売店の右の手前に立つ（うしろだと屋根でかくれる）
-					_sprite(_staff_art("clerkRace"), iso_point(room.x + 0.95, room.y + 0.35) + Vector2(0, sin(time * 2 + 1) * 1.5), size * 3.0, false, 1.0)])
+					_sprite(_staff_art("clerkRace"), iso_point(room.x + 0.95, room.y + 0.35) + Vector2(0, sin(time * 2 + 1) * 1.5), size * 3.6, false, 1.0)])
 		elif STANDS.has(r.kind):
 			var pic: String = STANDS[r.kind]
 			var room: Dictionary = r

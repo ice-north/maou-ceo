@@ -35,6 +35,21 @@ func _init() -> void:
 		used.append(n.id)
 	var missing: Array = used.filter(func(id): return not Story.STORY.has(id))
 	check("ゲームが使う場面がすべて台本にある", missing.is_empty(), str(missing))
+	# 背景・名場面・表情の絵
+	var no_bg: Array = Story.BACKGROUNDS.values().filter(func(b): return not ResourceLoader.exists(Story.bgPath(b)))
+	check("背景と名場面の絵が全部ある", no_bg.is_empty(), str(no_bg))
+	var shown := {}
+	for id in used:
+		for l in Story.STORY[id].lines if Story.STORY.has(id) else []:
+			shown[l.get("bg", "")] = true
+	var idle: Array = Story.BACKGROUNDS.values().filter(func(b): return str(b).begins_with("cg_") and not shown.has(b))
+	check("名場面の絵が、どれも使われている", idle.is_empty(), str(idle))
+	for who in ["goblin", "witch"]:
+		for f in Story.CAST[who].faces:
+			check("%s の表情 %s の絵がある" % [who, f], ResourceLoader.exists("res://art/%s_%s.png" % [who, f]))
+	var js := read("res://tools/scenario-editor/story-view.js")
+	var no_js: Array = Story.BACKGROUNDS.keys().filter(func(k): return not js.contains('"%s": "%s"' % [k, Story.BACKGROUNDS[k]]))
+	check("台本エディターの背景の一覧が、ゲームと同じ", no_js.is_empty(), str(no_js))
 	for id in used:
 		check("場面 %s に行がある" % id, Story.STORY.has(id) and Story.STORY[id].lines.size() > 0)
 

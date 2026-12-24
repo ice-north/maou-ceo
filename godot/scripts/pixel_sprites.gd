@@ -532,6 +532,7 @@ static func to_image(px: PackedStringArray, flip := false) -> Image:
 
 # f：0〜3＝歩く、4＝ふりかぶる、5＝うつ、6＝いたい（動くシートのある絵だけ。ほかは2コマか1枚絵）
 const SHEET := 64
+const BOSS_SHEET := 96  # ボスは大きいので1コマ96（tools/units/make_bosses.py がユーザーのポーズ表から作る）
 static func texture(id: String, dir := "down", f := 0) -> Texture2D:
 	var sheet := _sheet_texture(id, dir, f)
 	if sheet != null:
@@ -551,7 +552,7 @@ static func has_sheet(id: String) -> bool:
 	var key := "has|" + id
 	if not memo.has(key):
 		var path := "res://art/sheet_%s.png" % id
-		memo[key] = ResourceLoader.exists(path) and (load(path) as Texture2D).get_width() == SHEET * 7
+		memo[key] = ResourceLoader.exists(path) and (load(path) as Texture2D).get_width() in [SHEET * 7, BOSS_SHEET * 7]
 	return memo[key]
 
 static func _sheet_texture(id: String, dir: String, f: int) -> Texture2D:
@@ -564,7 +565,8 @@ static func _sheet_texture(id: String, dir: String, f: int) -> Texture2D:
 		if src.is_compressed():
 			src.decompress()
 		src.convert(Image.FORMAT_RGBA8)
-		var cell := src.get_region(Rect2i(clampi(f, 0, 6) * SHEET, row * SHEET, SHEET, SHEET))
+		var n := src.get_width() / 7
+		var cell := src.get_region(Rect2i(clampi(f, 0, 6) * n, row * n, n, n))
 		if dir == "left":
 			cell.flip_x()
 		textures[key] = ImageTexture.create_from_image(cell)

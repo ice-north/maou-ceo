@@ -6,6 +6,7 @@ const Core = preload("res://scripts/core/company_core.gd")
 const Storage = preload("res://scripts/core/company_storage.gd")
 const Story = preload("res://scripts/story/story.gd")
 const UI = preload("res://scripts/ui/ui.gd")
+const PatrolViewScene = preload("res://scripts/ui/patrol_view.gd")
 
 var failures := 0
 var passed := 0
@@ -902,7 +903,11 @@ func _init() -> void:
 			for sid in PSX.ADVENTURER.values() + ["slime", "rat", "bat", "snake", "spider", "zombie", "skeleton", "ghost", "gargoyle"]:
 				if not PSX.has_sheet(sid) or PSX.texture(sid, "right", 5).get_image().get_data() == PSX.texture(sid, "right", 0).get_image().get_data() or PSX.texture(sid, "right", 6).get_image().get_data() == PSX.texture(sid, "right", 5).get_image().get_data():
 					flat_ids.append(sid)
-			check(flat_ids.is_empty(), "冒険者と魔物に、動くシートがある（ない：%s）" % ",".join(flat_ids))
+			for race in Core.candidates.map(func(c): return c.race):
+				var bsheet: String = PatrolViewScene.BOSS_ART.get(PatrolViewScene.RACE_KEYS.get(race, ""), "").trim_prefix("unit_")
+				if not PSX.has_sheet(bsheet) or PSX.texture(bsheet, "left", 5).get_size() != Vector2(PSX.BOSS_SHEET, PSX.BOSS_SHEET) or PSX.texture(bsheet, "right", 5).get_image().get_data() == PSX.texture(bsheet, "right", 0).get_image().get_data():
+					flat_ids.append(race)
+			check(flat_ids.is_empty(), "ボス・冒険者と魔物に、動くシートがある（ない：%s）" % ",".join(flat_ids))
 			var no_part: Array = Core.roomParts.keys().filter(func(id): return UI.PART_ART.has(id) and UI.tex(UI.PART_ART[id]) == null)
 			check(no_part.is_empty(), "置けるパーツの絵が全部ある（ない：%s）" % ",".join(no_part))
 			# 道えらび：ボタンを押すと道が決まり、道具が置けるようになる

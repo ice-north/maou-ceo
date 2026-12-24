@@ -27,10 +27,11 @@ const CAST := {
 	"zolga": {"name": "ゾルガ", "side": "left", "faces": ["normal", "laugh", "angry", "surprised", "troubled"], "bust": [0.5, 0.04]},
 	"succubus": {"name": "サキュバス", "side": "left", "faces": ["normal"], "bust": [0.5, 0.05]},
 	"harpy": {"name": "ハーピー", "side": "left", "faces": ["normal"], "bust": [0.5, 0.05]},
-	"goblin": {"name": "ゴブリン", "side": "left", "faces": ["normal"], "bust": [0.5, 0.13]},
-	"witch": {"name": "魔女", "side": "right", "faces": ["normal"], "bust": [0.45, 0.05]},
+	"goblin": {"name": "ゴブリン", "side": "left", "faces": ["normal", "happy", "surprised", "troubled"], "bust": [0.5, 0.13]},
+	"witch": {"name": "魔女", "side": "right", "faces": ["normal", "happy", "surprised", "troubled"], "bust": [0.45, 0.05]},
 }
-const BACKGROUNDS := {"森": "forest", "洞くつ": "cave", "廃墟": "ruins", "街": "town", "事務所": "office", "夜": ""}
+# 「○○の絵」は名場面の1枚絵（art/cg_○.png）。出ている間は、立ち絵を出さない
+const BACKGROUNDS := {"森": "forest", "洞くつ": "cave", "廃墟": "ruins", "街": "town", "事務所": "office", "夜": "night", "玉座の間": "throne", "にぎやかな店": "dungeon_open", "ひかえ室": "backyard", "出会いの絵": "cg_meet", "はじめての客の絵": "cg_first_guest", "ゾルガの絵": "cg_zolga", "コインの絵": "cg_heir", "魔王誕生の絵": "cg_maou"}
 const FACE_WORDS := {"ふつう": ["normal"], "えがお": ["happy", "smile"], "けつい": ["determined"], "おどろき": ["surprised"], "こまり": ["troubled"], "せつめい": ["explain"], "しんぱい": ["worried"], "とくい": ["proud"], "わらい": ["laugh"], "いかり": ["angry"]}
 const RANK_TALKS := ["rankLord", "rankBoss", "rankGeneral", "rankHeir", "rankMaou"]
 
@@ -39,6 +40,10 @@ static var STORY_ERRORS: Array = []
 static var _loaded := false
 static var _talks: Array = []
 static var _re := {}
+
+# 背景の絵のファイル（「○○の絵」は cg_、ほかは bg_）
+static func bgPath(bg: String) -> String:
+	return "" if bg == "" else "res://art/%s.png" % (bg if bg.begins_with("cg_") else "bg_" + bg)
 
 static func lordName(s: Dictionary) -> String:
 	return LORD_FULL_NAME if int(s.get("lord", {}).get("rank", 0)) >= LORD_FULL_RANK else LORD_NAME

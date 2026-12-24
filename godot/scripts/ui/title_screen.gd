@@ -8,18 +8,18 @@ const UI = preload("res://scripts/ui/ui.gd")
 const G = preload("res://scripts/core/game_core.gd")
 const Core = preload("res://scripts/core/company_core.gd")
 
+var bg: TextureRect
 var wisps: Array = []
 var t := 0.0
 var layer: Control
 var leaving := false
 
 func _ready() -> void:
-	var bg := TextureRect.new()
-	bg.texture = UI.tex("bg_cave")
+	bg = TextureRect.new()
+	bg.texture = UI.tex("title_bg")
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	bg.size = Vector2(1280, 720)
-	bg.modulate = Color(0.42, 0.38, 0.5)
 	bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	add_child(bg)
 	var rng := RandomNumberGenerator.new()
@@ -46,14 +46,15 @@ func _draw() -> void:
 		draw_circle(Vector2(w.x + sin(t + w.y * 0.02) * 8, w.y), w.r, Color(0.6, 0.85, 1, a))
 
 func _show_title() -> void:
+	bg.modulate = Color.WHITE
 	UI.clear(layer)
 	var logo := TextureRect.new()
 	logo.texture = UI.tex("title_logo")
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	logo.position = Vector2(190, 90)
-	logo.size = Vector2(900, 380)
+	logo.position = Vector2(280, 60)
+	logo.size = Vector2(720, 304)
 	layer.add_child(logo)
 	if logo.texture == null:
 		UI.label(layer, "魔王CEOのダンジョンカンパニー", Vector2(300, 240), 48, UI.GOLD)
@@ -74,6 +75,7 @@ func leave() -> void:
 	add_child(veil)
 
 func _show_slots() -> void:
+	bg.modulate = Color(0.34, 0.31, 0.42)  # セーブえらびでは、字が読めるように暗くする
 	UI.clear(layer)
 	UI.label(layer, "セーブをえらぶ", Vector2(540, 70), 28, UI.GOLD)
 	for i in G.SAVE_SLOTS.size():

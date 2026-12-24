@@ -57,6 +57,27 @@ func _ready() -> void:
 	add_child(top_fx)
 	for n in ["map_mountain1", "map_mountain2", "map_mountain3", "map_tree1", "map_tree2", "map_tree3", "map_town", "map_capital", "map_cave", "map_tower", "map_ruin_dungeon", "map_ruin", "map_mine", "map_ore", "map_mana", "map_serpent", "map_compass"] + WALK_ART:
 		art[n] = UI.tex(n)
+	# あとから足した絵（町の種類・ゾルガのねぐら・育ったダンジョン）。まだない絵は、いつもの絵で出す
+	for n in ["map_zolga", "map_town_port", "map_town_mine", "map_town_magic", "map_town_temple", "map_cave2", "map_cave3", "map_tower2", "map_tower3", "map_ruin_dungeon2", "map_ruin_dungeon3"]:
+		if ResourceLoader.exists("res://art/%s.png" % n):
+			art[n] = UI.tex(n)
+
+const DUNGEON_ART := {"cave": "map_cave", "tower": "map_tower", "ruin": "map_ruin_dungeon"}
+
+# 町の絵：種類ごとの絵があれば それ、なければ いつもの町
+func cityArt(city: Dictionary) -> String:
+	if Core.truthy(city.get("capital")):
+		return "map_capital"
+	var n := "map_town_" + G.cityKind(city)
+	return n if art.has(n) else "map_town"
+
+# ダンジョンの絵：広げるか、下の階を掘ると りっぱになる（見た目だけ。大きさと階の数の、多いほう。3段階）
+func dungeonArt(d: Dictionary) -> String:
+	var base: String = DUNGEON_ART[d.kind]
+	for stage in range(mini(3, maxi(int(d.size), Core.floorsOf(d))), 1, -1):
+		if art.has(base + str(stage)):
+			return base + str(stage)
+	return base
 
 class SeaFx extends Control:
 	var map
@@ -734,14 +755,17 @@ func _draw() -> void:
 			"res":
 				_sprite("map_ore" if it.type == "ore" else "map_mana", x, g + 3, 36)
 			"city":
-				_sprite("map_capital" if Core.truthy(it.get("capital")) else "map_town", x, g + 6, (112 if Core.truthy(it.get("capital")) else 84) * far, -1.0, Color(1.35, 1.27, 1.12))
+				_sprite(cityArt(it), x, g + 6, (112 if Core.truthy(it.get("capital")) else 84) * far, -1.0, Color(1.35, 1.27, 1.12))
 			"ruin":
 				_sprite("map_ruin", x, g + 5, 64)
 			"mine":
 				_sprite("map_mine", x, g + 4, 48)
 			"lair":
 				# ライバルのゾルガのねぐら（赤黒い洞くつと名前）
-				_sprite("map_cave", x, g + 5, 60, -1.0, Color(0.85, 0.42, 0.36))
+				if art.has("map_zolga"):
+					_sprite("map_zolga", x, g + 5, 72)
+				else:
+					_sprite("map_cave", x, g + 5, 60, -1.0, Color(0.85, 0.42, 0.36))
 				var f: Font = UI.font if UI.font != null else get_theme_default_font()
 				var nm: String = Core.RIVAL.name
 				var tw := f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
@@ -749,7 +773,7 @@ func _draw() -> void:
 				draw_string(f, Vector2(x - tw / 2, g - 50), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("#f0b0a0"))
 			"copy":
 				# まねっこダンジョン（他社は灰色がかった絵、子会社は金色の名札）
-				_sprite({"cave": "map_cave", "tower": "map_tower", "ruin": "map_ruin_dungeon"}[it.kind], x, g + 5, 60, -1.0, Color(1, 0.92, 0.7) if it.owned else Color(0.62, 0.66, 0.72))
+				_sprite(DUNGEON_ART[it.kind], x, g + 5, 60, -1.0, Color(1, 0.92, 0.7) if it.owned else Color(0.62, 0.66, 0.72))
 				var cf: Font = UI.font if UI.font != null else get_theme_default_font()
 				var cn: String = ("子会社 " if it.owned else "他社 ") + it.name
 				var cw := cf.get_string_size(cn, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
@@ -758,7 +782,7 @@ func _draw() -> void:
 			"dungeon":
 				var on: bool = sel is Dictionary and sel.get("id") == it.id
 				_ground_ellipse(Vector2(x, g), 30, Color(1, 0.82, 0.45, 0.4 if on else 0.18))
-				_sprite({"cave": "map_cave", "tower": "map_tower", "ruin": "map_ruin_dungeon"}[it.kind], x, g + 6, (112 if it.kind == "tower" else 100) * far, -1.0, Color(1.3, 1.2, 1.3))
+				_sprite(dungeonArt(it), x, g + 6, (112 if it.kind == "tower" else 100) * far, -1.0, Color(1.3, 1.2, 1.3))
 	_draw_clouds()
 	top_fx.queue_redraw()
 	# 4.1 & 7 最初のダンジョン建設中は、立地3候補（◎ちょうどよい・△少し近い・○遠い）を見失わない大きさで光らせる
