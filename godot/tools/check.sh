@@ -66,8 +66,8 @@ ui_shot() {  # ui_shot <写真のフォルダー>
 }
 
 gd 120 story_test
-gd 120 storage_test
-gd 120 sim_test
+gd 300 storage_test
+gd 600 sim_test  # たしかめる数が多い。GitHub の機械では2分をこえる
 gd 300 autoplay_test
 gd 300 ui_test
 # 自動プレイの道具がこわれていないか（1つの種・1つの遊び方・6か月だけ）
