@@ -116,8 +116,9 @@ func _ready() -> void:
 		tb.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tb.tooltip_text = tools[i][2]
 	# 階の切りかえ（階をふやした店だけ）
-	for i in 2:
-		var fb := UI.tight(UI.button(mid, Core.floorName(dn, i), Rect2(196 + i * 78, 6, 76, 30), show_floor.bind(i), 13))
+	for i in Core.FLOOR_MAX:
+		var fb := UI.tight(UI.button(mid, "", Rect2(196, 6, 76, 30), show_floor.bind(i), 13))
+		fb.tooltip_text = Core.floorName(dn, i)
 		fb.toggle_mode = true
 		floor_btns.append(fb)
 	flow_btn = UI.tight(UI.set_icon(UI.button(mid, "人の流れ", Rect2(462, 6, 96, 30), _toggle_lens.bind("flow"), 13), "view_flow", 20))
@@ -167,11 +168,17 @@ func show_floor(i: int) -> void:
 	grid.queue_redraw()
 
 func _sync_floor() -> void:
-	var many := Core.floorsOf(d()) > 1
+	var n := Core.floorsOf(d())
+	var many := n > 1
+	var w := 156 / maxi(2, n)  # ボタンのならぶ はばは、階の数で分ける
 	title.size.x = 176 if many else 336
 	title.clip_text = true
 	for i in floor_btns.size():
-		floor_btns[i].visible = many
+		var name_ := Core.floorName(d(), i)
+		floor_btns[i].text = name_ if n < 3 else name_.trim_prefix("地下")
+		floor_btns[i].position.x = 196 + i * w
+		floor_btns[i].size.x = w - 2
+		floor_btns[i].visible = many and i < n
 		floor_btns[i].set_pressed_no_signal(i == grid.floor_i)
 
 # ===== パーツの欄 =====
@@ -403,9 +410,10 @@ func _command(id: String) -> void:
 	if not r.ok:
 		return
 	if id == "below":
-		history.clear()  # 前の形（1つの階だけ）には もどせない
+		history.clear()  # 階をふやす前の形には もどせない
 		G.addLog(r.message)
 		_after_change()
+		show_floor(Core.floorsOf(d()) - 2)  # 階段を置く階
 		_pick("stairs")
 		hint.text = r.message
 		return
@@ -423,23 +431,30 @@ func _undo() -> void:
 	hint.text = r.message
 	_after_change()
 
-# 階段まで来た人が、次の階へ進んだか・やめたわけ
+# 階段まで来た人が、次の階へ進んだか・やめたわけ（階ごとに）
 func _down_text(dn: Dictionary, sim: Dictionary) -> String:
-	if Core.floorsOf(dn) < 2:
-		return ""
-	var all := 0
-	for k in sim.downs:
-		all += int(sim.downs[k])
-	if all == 0:
-		return "・%s：[color=#f3c070]だれも階段を見つけていない[/color]\n" % Core.floorName(dn, 1)
-	var why: Array = []
-	for w in [["hurt", "けが"], ["tired", "つかれ"], ["dull", "つまらない"]]:
-		if sim.downs.get(w[0], 0):
-			why.append("%s%d人" % [w[1], sim.downs[w[0]]])
-	var early := int(sim.visitors) - all
-	if early > 0:
-		why.append("階段の前に帰った%d人" % early)
-	return "・%sへ：%d人のうち[b]%d人[/b]\n%s" % [Core.floorName(dn, 1), int(sim.visitors), int(sim.downs.get("go", 0)), "　[color=#c8b8a0]%s[/color]\n" % "・".join(why) if why else ""]
+	var out := ""
+	var came := int(sim.visitors)  # この階まで来た人
+	for f in sim.downs.size():
+		var downs: Dictionary = sim.downs[f]
+		var all := 0
+		for k in downs:
+			all += int(downs[k])
+		var to := Core.floorName(dn, f + 1)
+		if all == 0:
+			return out + "・%s：[color=#f3c070]だれも階段を見つけていない[/color]\n" % to
+		var why: Array = []
+		for w in [["hurt", "けが"], ["tired", "つかれ"], ["dull", "つまらない"]]:
+			if downs.get(w[0], 0):
+				why.append("%s%d人" % [w[1], downs[w[0]]])
+		if came > all:
+			why.append("階段の前に帰った%d人" % (came - all))
+		var go := int(downs.get("go", 0))
+		out += "・%sへ：%d人のうち[b]%d人[/b]\n%s" % [to, came, go, "　[color=#c8b8a0]%s[/color]\n" % "・".join(why) if why else ""]
+		if go == 0:
+			return out
+		came = go
+	return out
 
 # 拡大・縮小（step：+1 大きく、-1 小さく。at は方眼紙の上の点で、そこが動かないように）
 func _zoom(step: int, at = null) -> void:
@@ -478,8 +493,8 @@ func _key_cursor(k: InputEventKey) -> bool:
 	if dirs.has(k.keycode):
 		var c: int = grid.cursor
 		if c < 0:
-			var e: int = d().rooms.find("entrance" if grid.floor_i == 0 else "stairs", grid.base())
-			c = e if e >= 0 else grid.base()
+			var e: int = d().rooms.find("entrance" if grid.floor_i == 0 else "landing", grid.base())
+			c = e if e >= 0 and e / Core.GRID_CELLS == grid.floor_i else grid.base()
 		else:
 			var x := clampi(c % Core.GRID_W + dirs[k.keycode].x, 0, grid.cols - 1)
 			var y := clampi((c / Core.GRID_W) % Core.GRID_H + dirs[k.keycode].y, 0, grid.rows - 1)

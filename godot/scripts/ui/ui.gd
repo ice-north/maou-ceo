@@ -18,7 +18,7 @@ const OUT_COLORS := {"satisfied": Color("#6fc27a"), "pinch": Color("#e0b040"), "
 
 # 中のパーツ・冒険者の絵と、できごとの吹き出し（中を作る・シミュレーション・巡回観察で同じものを使う）
 const PART_ART := {"entrance": "room_entrance", "treasure": "room_chest", "boss": "room_boss", "lair": "room_lair", "torch": "room_torch", "guard": "room_guard", "trap": "room_trap", "backtrap": "room_backtrap", "ambush": "room_ambush", "spring": "room_spring",
-	"bench": "room_bench", "decor": "room_decor", "sign": "room_sign", "pit": "room_pit", "secret": "room_secret", "key": "room_key", "door": "room_door", "tunnel": "room_tunnel", "stairs": "room_stairs", "converter": "room_converter", "paidspring": "room_paidspring", "photo": "room_photo", "stall": "room_stall",
+	"bench": "room_bench", "decor": "room_decor", "sign": "room_sign", "pit": "room_pit", "secret": "room_secret", "key": "room_key", "door": "room_door", "tunnel": "room_tunnel", "stairs": "room_stairs", "landing": "room_stairs", "converter": "room_converter", "paidspring": "room_paidspring", "photo": "room_photo", "stall": "room_stall",
 	"sticky": "room_sticky", "plaza": "room_plaza", "wind_r": "room_wind_r", "wind_l": "room_wind_l", "wind_u": "room_wind_u", "wind_d": "room_wind_d", "stage": "room_stage", "mirage": "room_mirage", "warp": "room_warp"}
 # 中を作る画面（図面）のしるし：小さくても分かる明るい絵。ここにないパーツは PART_ART のまま
 const PLAN_IDS := ["entrance", "treasure", "boss", "lair", "guard", "ambush", "trap", "backtrap", "pit", "secret", "door", "torch", "bench", "sign", "decor", "stairs"]

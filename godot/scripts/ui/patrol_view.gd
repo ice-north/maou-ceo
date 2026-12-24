@@ -203,29 +203,55 @@ func _open_gate() -> void:
 			for far in range(1, Ground.FADE + 2):
 				gate_gap.append(e + out * far + side)
 
-# 次の階があるとき、3Dでは2つの階を左右にならべる（shift：次の階のマスを、方眼の上でどれだけずらすか）
-var shift := Vector2i.ZERO
+# 階が2つより多いとき、3Dでは左右2つずつにならべる（shifts：その階のマスを、方眼の上でどれだけずらすか）
+#   1つ目 2つ目
+#   3つ目 4つ目
+const FLOOR_GAP := 7  # 階と階のあいだ（方眼のマス）
+var shifts: Array = [Vector2i.ZERO]
 var flat_floor := 0  # 2Dで見せている階
 var floor_btn: Button
 
 func _side_by_side() -> void:
-	var span := [[999, -999, 999, -999], [999, -999, 999, -999]]  # 階ごとの x−y と x+y の はば
+	var n := int(input.rooms.size()) / Core.GRID_CELLS
+	var span: Array = []  # 階ごとの x−y（画面の左右）と x+y（画面の上下）の はば
+	for f in n:
+		span.append([999, -999, 999, -999])
 	for r in plan.map.rooms:
-		var f := int(r.cell) / Core.GRID_CELLS
+		var s: Array = span[int(r.cell) / Core.GRID_CELLS]
 		var y := int(r.y) % Core.GRID_H
-		span[f] = [mini(span[f][0], r.x - y), maxi(span[f][1], r.x - y), mini(span[f][2], r.x + y), maxi(span[f][3], r.x + y)]
-	if span[1][1] < span[1][0]:
-		return
-	var right := ceili((span[0][1] - span[1][0] + 7) / 2.0)
-	var down := roundi((span[0][2] + span[0][3] - span[1][2] - span[1][3]) / 4.0)
-	shift = Vector2i(right + down, down - right - Core.GRID_H)
+		s[0] = mini(s[0], r.x - y); s[1] = maxi(s[1], r.x - y); s[2] = mini(s[2], r.x + y); s[3] = maxi(s[3], r.x + y)
+	while span.size() > 1 and span[-1][1] < span[-1][0]:  # まだ道のつながっていない階は出さない
+		span.pop_back()
+	n = span.size()
+	var put: Array = [Vector2i.ZERO]  # 階ごとの、x−y と x+y をずらす数
+	var left_edge: int = span[0][1]
+	if n > 2:  # 3つ目は1つ目の下（左右のまん中をそろえる）
+		var a := roundi((span[0][0] + span[0][1] - span[2][0] - span[2][1]) / 2.0)
+		put.append(Vector2i.ZERO)
+		put.append(Vector2i(a, 0))
+		left_edge = maxi(left_edge, span[2][1] + a)
+	else:
+		put.append(Vector2i.ZERO)
+	for f in range(1, n, 2):  # 2つ目と4つ目は右の列
+		if f >= put.size():
+			put.append(Vector2i.ZERO)
+		put[f] = Vector2i(2 * ceili((left_edge - span[f][0] + FLOOR_GAP) / 2.0), 0)
+	if n > 1:
+		put[1].y = 2 * roundi((span[0][2] + span[0][3] - span[1][2] - span[1][3]) / 4.0)
+	var low := maxi(span[0][3], span[1][3] + put[1].y if n > 1 else -999)
+	for f in range(2, n):
+		put[f].y = low - span[f][2] + FLOOR_GAP + 3
+	shifts = []
+	for f in n:
+		var a: int = put[f].x
+		var b: int = put[f].y + (posmod(put[f].x + put[f].y, 2))  # 足して2で割れる数にそろえる
+		shifts.append(Vector2i((a + b) / 2, (b - a) / 2 - Core.GRID_H * f))
 	for r in plan.map.rooms:
-		if int(r.cell) >= Core.GRID_CELLS:
-			r.x += shift.x
-			r.y += shift.y
+		r.x += shifts[int(r.cell) / Core.GRID_CELLS].x
+		r.y += shifts[int(r.cell) / Core.GRID_CELLS].y
 
 func _toggle_floor() -> void:
-	flat_floor = 1 - flat_floor
+	flat_floor = (flat_floor + 1) % shifts.size()
 	_fit()
 	sheet.queue_redraw()
 	_sync_buttons()
@@ -242,8 +268,8 @@ func _sync_buttons() -> void:
 	view_btn.text = "2Dで見る" if iso else "3Dで見る"
 	for b in cam_btns:
 		b.visible = iso
-	floor_btn.visible = not iso and shift != Vector2i.ZERO
-	floor_btn.text = "%sを見る" % Core.floorName({"kind": _kind()}, 1 - flat_floor)
+	floor_btn.visible = not iso and shifts.size() > 1
+	floor_btn.text = "%sを見る" % Core.floorName({"kind": _kind()}, (flat_floor + 1) % shifts.size())
 	follow_btn.text = "追うのをやめる" if follow else ("人を追う" if ghost else "冒険者を追う")
 
 func _kind() -> String:
@@ -685,7 +711,7 @@ func _monster_art(key) -> String:
 
 # ===== 斜めの表示 =====
 func gcell(c: int) -> Vector2:
-	return Vector2((c % Core.GRID_W) + 0.5, (c / Core.GRID_W) + 0.5) + (Vector2(shift) if c >= Core.GRID_CELLS else Vector2.ZERO)
+	return Vector2((c % Core.GRID_W) + 0.5, (c / Core.GRID_W) + 0.5) + Vector2(shifts[c / Core.GRID_CELLS] if c / Core.GRID_CELLS < shifts.size() else Vector2i(0, -Core.GRID_H * (c / Core.GRID_CELLS)))
 
 func _groom(room_id) -> Vector2:
 	return gcell(int(plan.map.rooms[int(room_id)].cell))
@@ -1071,8 +1097,8 @@ func _draw_iso() -> void:
 		var fs := int(maxf(10, size * 0.8))
 		board.draw_string_outline(font, q + Vector2(-60, size * 0.5), label, HORIZONTAL_ALIGNMENT_CENTER, 120, fs, 5, Color("#140c1c"))
 		board.draw_string(font, q + Vector2(-60, size * 0.5), label, HORIZONTAL_ALIGNMENT_CENTER, 120, fs, Color("#fff3d8"))
-	if shift != Vector2i.ZERO:  # 階の名前は、それぞれの階のいちばん奥の上に
-		for f in 2:
+	if shifts.size() > 1:  # 階の名前は、それぞれの階のいちばん奥の上に
+		for f in shifts.size():
 			var top := Vector2(0, 1e9)
 			for r in plan.map.rooms:
 				if int(r.cell) / Core.GRID_CELLS == f and iso_point(r.x, r.y).y < top.y:

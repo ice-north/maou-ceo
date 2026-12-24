@@ -248,6 +248,14 @@ func _init() -> void:
 	G.state.talkLog = {"turn": 0, "ids": []}
 	var moved46 = Storage.decode(var_to_bytes({"version": 45, "state": G.state}), G.validCompany)
 	check(moved46 is Dictionary and moved46.version == Storage.VERSION, "版45（階が1つだけのころ）のセーブを引きつぐ")
+	var one: Dictionary = d.duplicate(true)
+	var at := 5 * Core.GRID_W + 5
+	d.rooms = d.rooms + Core.emptyRooms()
+	d.rooms[at] = "stairs"
+	d.rooms[at + Core.GRID_CELLS] = "stairs"
+	var moved47 = Storage.decode(var_to_bytes({"version": 46, "state": G.state}), G.validCompany)
+	check(moved47 is Dictionary and moved47.state.dungeons[G.state.dungeons.find(d)].rooms[at + Core.GRID_CELLS] == "landing", "版46（階が2つまでのころ）の階段の出口を引きつぐ")
+	d.rooms = one.rooms
 	d.clerkId = d.bossId
 	d.stallPrice = "rip"
 	check(d.bossId == null or not G.validCompany(G.state), "ボスと店番の掛け持ちはだめ")

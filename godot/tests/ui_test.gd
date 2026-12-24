@@ -478,6 +478,11 @@ func _init() -> void:
 	check(Core.floorsOf(d) == 2 and ed.tool == "stairs" and ed.floor_btns[1].visible, "階をふやすと、階段を持って、階のボタンが出る")
 	ed.floor_btns[1].pressed.emit()
 	check(ed.grid.floor_i == 1 and ed.grid.cell_at(Vector2(1, 1)) == Core.GRID_CELLS, "次の階を見せて、そのマスを指せる")
+	ed._command("below")
+	ed._command("below")
+	check(Core.floorsOf(d) == 4 and ed.grid.floor_i == 2 and ed.floor_btns.all(func(b): return b.visible) and Core.belowQuote(d) == null, "4つの階まで作れて、ボタンも4つならぶ")
+	ed.floor_btns[3].pressed.emit()
+	check(ed.grid.cell_at(Vector2(1, 1)) == Core.GRID_CELLS * 3, "4つ目の階のマスを指せる")
 	ed.floor_btns[0].pressed.emit()
 	d.size = plain.size; d.rooms = plain.rooms; d.rocks = plain.rocks; d.investedMaterials = plain.invested
 	G.state.material = plain.material

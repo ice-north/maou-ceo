@@ -779,10 +779,10 @@ func below_checks() -> void:
 	dd.size = 2
 	var cost: int = Core.belowQuote(dd)
 	var made := Core.digBelow(co, "d1")
-	check(bool(made.ok) and co.material == 999 - cost and Core.floorsOf(dd) == 2 and Core.belowQuote(dd) == null, "中の店で、素材をはらって階をふやせる（1つまで）")
+	check(bool(made.ok) and co.material == 999 - cost and Core.floorsOf(dd) == 2, "中の店で、素材をはらって階をふやせる")
 	Core.placeRoom(co, "d1", 5 * W + 4, "stairs")
 	Core.placeRoom(co, "d1", 5 * W + 6, "stairs")
-	check(dd.rooms.count("stairs") == 2 and dd.rooms[5 * W + 4] == "path" and dd.rooms[5 * W + 6 + F] == "stairs" and dd.rooms[5 * W + 4 + F] == "path", "階段は1組だけ。動かすと、出口もいっしょに動く")
+	check(dd.rooms.count("stairs") == 1 and dd.rooms.count("landing") == 1 and dd.rooms[5 * W + 4] == "path" and dd.rooms[5 * W + 6 + F] == "landing" and dd.rooms[5 * W + 4 + F] == "path", "階段は1組だけ。動かすと、出口もいっしょに動く")
 	check(not bool(Core.placeRoom(co, "d1", 5 * W + 6 + F, "path").ok) and not bool(Core.placeRoom(co, "d1", 5 * W + 9 + F, "stairs").ok), "階段の出口は、次の階では動かせない")
 	check(not bool(Core.placeRoom(co, "d1", F, "entrance").ok), "入口は、はじめの階だけ")
 	# ボスを次の階へ：はじめの階から、階段だけでつながる
@@ -801,7 +801,7 @@ func below_checks() -> void:
 		return Sim.run({"rooms": d.rooms, "cols": 30, "rows": 30, "comfort": Core.roomComfort(d), "visitors": 120, "level": 3, "monsterPower": monsters, "bossPower": 0.01, "chest": chest, "items": Core.chestItemsFor(chest), "forge": {}, "seed": "below", "dark": false, "mix": null})
 	var r: Dictionary = sim.call(dd)
 	var went: Array = r.adventurers.filter(func(a): return a.steps.any(func(q): return int(q.cell) >= F))
-	check(int(r.downs.get("go", 0)) > 0 and went.size() == int(r.downs.go), "階段で進むと決めた人だけが、次の階を歩く（%d人・%s）" % [went.size(), str(r.downs)])
+	check(int(r.downs[0].get("go", 0)) > 0 and went.size() == int(r.downs[0].go), "階段で進むと決めた人だけが、次の階を歩く（%d人・%s）" % [went.size(), str(r.downs)])
 	check(went.all(func(a): return a.outcome == "defeated" or (int(a.back[-1]) if a.back.size() else int(a.steps[-1].cell)) == 5 * W), "次の階から、入口まで歩いて帰ってくる")
 	check(Sim.valid_walk(Sim.sample(r)), "2つの階の足どりを記録できる")
 	# 作りかたで変わる：はじめの階が暗いと、つかれて進まない
@@ -814,7 +814,7 @@ func below_checks() -> void:
 	var tired: Dictionary = Core.roomComfort(dark)
 	check(float(tired.stress[5 * W + 4]) > float(calm.stress[5 * W + 4]), "暗い道は、階段までにつかれる")
 	var w: Sim.Walker = Sim.Walker.new()
-	w.hp = 10; w.hp_max = 10; w.stress = 0; w.stress_limit = 20; w.joy = 10; w.goal = 10; w.nerve = 1.0
+	w.cell = 0; w.hp = 10; w.hp_max = 10; w.stress = 0; w.stress_limit = 20; w.joy = 10; w.goal = 10; w.nerve = 1.0
 	check(w.down_choice() == "go", "楽しくて元気なら進む")
 	w.hp = 5
 	check(w.down_choice() == "hurt", "けがをしていると進まない")
@@ -822,8 +822,31 @@ func below_checks() -> void:
 	check(w.down_choice() == "tired", "つかれていると進まない")
 	w.stress = 0; w.joy = 1
 	check(w.down_choice() == "dull", "つまらないと進まない")
+	# 4つの階まで（ユーザー指示）。階段を1つずつ下りて、いちばん下のボスまで
+	Core.digBelow(co, "d1")
+	Core.digBelow(co, "d1")
+	check(Core.floorsOf(dd) == 4 and Core.belowQuote(dd) == null and not bool(Core.digBelow(co, "d1").ok), "階は4つまで")
+	check(dd.rooms[5 * W + 6] == "stairs" and dd.rooms[5 * W + 6 + F] == "landing", "階をふやしても、前の階の階段はのこる")
+	check(not bool(Core.placeRoom(co, "d1", 5 * W + 6 + F, "stairs").ok), "階段の出口の上に、次の階段は置けない")
+	check(not bool(Core.placeRoom(co, "d1", 5 * W + 9 + F * 3, "stairs").ok), "最後の階に階段は置けない")
+	for q in [[10, 1], [7, 2]]:
+		Core.placeRoom(co, "d1", 5 * W + q[0] + F * q[1], "stairs")
+		for x in range(7, 11):
+			Core.placeRoom(co, "d1", 5 * W + x + F * (q[1] + 1), "path")
+	Core.placeRoom(co, "d1", 5 * W + 10 + F * 3, "boss")
+	Core.placeRoom(co, "d1", 5 * W + 9 + F * 3, "treasure")
+	st = Core.roomStats(dd)
+	check(bool(st.ok) and dd.rooms.count("stairs") == 3 and dd.rooms.count("landing") == 3 and int(st.boss) / F == 3 and Core.validRooms(dd.rooms), "4つの階が階段でつながり、ボスまで道がある（%s）" % st.problem)
+	var deep: Dictionary = sim.call(dd)
+	var bottom: Array = deep.adventurers.filter(func(a): return a.steps.any(func(q): return int(q.cell) >= F * 3))
+	check(deep.downs.size() == 3 and bottom.size() > 0 and bottom.size() == int(deep.downs[2].get("go", 0)), "地下4階まで行く人がいる（%s）" % str(deep.downs))
+	check(bottom.all(func(a): return a.outcome == "defeated" or (int(a.back[-1]) if a.back.size() else int(a.steps[-1].cell)) == 5 * W), "地下4階から、入口まで歩いて帰ってくる")
+	check(Sim.valid_walk(Sim.sample(deep)), "4つの階の足どりを記録できる")
+	var twice: Array = dd.rooms.duplicate()
+	twice[5 * W + 8 + F] = "stairs"
+	check(not Core.validRooms(twice) and not Core.validRooms(dd.rooms + Core.emptyRooms()), "出口のない階段・5つ目の階は正しくない")
 	Core.placeRoom(co, "d1", 5 * W + 6, "path")
-	check(not dd.rooms.has("stairs") and not bool(Core.roomStats(dd).ok), "階段をなくすと、出口もなくなり、道が切れたと分かる")
+	check(dd.rooms.count("stairs") == 2 and dd.rooms.count("landing") == 2 and not bool(Core.roomStats(dd).ok), "はじめの階の階段をなくすと、その出口だけなくなり、道が切れたと分かる")
 
 # ゲームの長さ：めやすをすぎても続き、達成した月に次へ進める。10年でおしまい
 func ten_year_checks() -> void:

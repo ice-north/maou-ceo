@@ -7,6 +7,7 @@ const JsMath = preload("res://scripts/core/js_math.gd")
 const W := 50
 const H := 50
 const CELLS := W * H
+const FLOOR_MAX := 4  # 階の数の上限（CompanyCore.FLOOR_MAX と同じ）
 const MAX_STEPS := 800
 const HP_BASE := 20
 const HP_PER_LEVEL := 6
@@ -149,7 +150,7 @@ const JOB_WEIGHTS := {
 
 const OUTCOMES := ["satisfied", "pinch", "stressed", "bored", "defeated"]
 const LABELS := {"satisfied": "満足して帰った", "pinch": "ピンチで逃げ帰った", "stressed": "ストレスで帰った", "bored": "ものたりなくて帰った", "defeated": "倒れた（魂になった）"}
-const NO_FIGHT := ["boss", "treasure", "trap", "pit", "key", "door", "bench", "decor", "sign", "stairs", "converter", "paidspring", "photo", "stall", "plaza", "stage", "mirage", "warp"]
+const NO_FIGHT := ["boss", "treasure", "trap", "pit", "key", "door", "bench", "decor", "sign", "stairs", "landing", "converter", "paidspring", "photo", "stall", "plaza", "stage", "mirage", "warp"]
 # 倒れた人の運搬（改善指示3）：倒れた冒険者は、魔物が担架でヴィータ変換器まで運ぶ（変換器がなければ入口から外へ）。
 #   CARRY_FREE 歩をこえた1歩ごとに、倒したぶんの上乗せが半分になる見こみ +CARRY_DECAY（上限 CARRY_DECAY_MAX）
 #   冒険者の歩く床を通る1歩ごとに、ほかの冒険者に見つかる見こみ +CARRY_SEEN（上限 CARRY_SEEN_MAX。魔物の抜け道は見つからない）
@@ -319,8 +320,9 @@ static func hash_text(text: String) -> int:
 
 # ===== 方眼紙の下ごしらえ（JS の grid） =====
 class Grid:
-	var cells_n := CELLS  # マスの数（下の階があると2つぶん）
-	var stairs := -1  # 上の階の階段（下り口は ま下の stairs + CELLS）。つながっていなければ -1
+	var cells_n := CELLS  # マスの数（階の数ぶん）
+	var stairs := PackedInt32Array()  # 階ごとの、次の階への階段（出口は そこ + CELLS。なければ -1）
+	var linked := {}  # つながった階段と出口：マス → 相手のマス
 	var g: Array
 	var cols: int
 	var rows: int
@@ -356,12 +358,15 @@ class Grid:
 	var node_of := PackedInt32Array()
 	var ways: Array = []
 
-	# 階段のま上・ま下のマス（どちらも階段のときだけ。なければ -1）
+	# 階段なら次の階の出口、出口なら前の階の階段のマス（なければ -1。CompanyCore.stairMate と同じ）
 	static func mate_of(rooms: Array, i: int) -> int:
-		if rooms.size() <= CELLS or i < 0 or rooms[i] != "stairs":
+		if rooms.size() <= CELLS or i < 0:
 			return -1
-		var m := i + CELLS if i < CELLS else i - CELLS
-		return m if rooms[m] == "stairs" else -1
+		if rooms[i] == "stairs" and i + CELLS < rooms.size() and rooms[i + CELLS] == "landing":
+			return i + CELLS
+		if rooms[i] == "landing" and i >= CELLS and rooms[i - CELLS] == "stairs":
+			return i - CELLS
+		return -1
 
 	# easy＝ひらけたマス（CompanyCore.roomComfort）。1マス幅の道でつながった部屋どうしを見つける
 	func find_ways(easy: Array) -> void:
@@ -431,13 +436,17 @@ class Grid:
 			nb.append(_around(i, open_cell) if open_cell[i] else PackedInt32Array())
 			mnb.append(_around(i, monster_open) if monster_open[i] else PackedInt32Array())
 		# 階段：上の階の階段と、ま下の下り口は「となり」（人は歩き、担架も通る。魔物はうろつく階を出ない）
-		if cells_n > CELLS:
-			stairs = mate_of(g, g.find("stairs")) - CELLS if mate_of(g, g.find("stairs")) >= 0 else -1
-			if stairs >= 0 and not (open_cell[stairs] and open_cell[stairs + CELLS]):
-				stairs = -1
-		if stairs >= 0:
-			nb[stairs] = nb[stairs] + PackedInt32Array([stairs + CELLS])
-			nb[stairs + CELLS] = nb[stairs + CELLS] + PackedInt32Array([stairs])
+		stairs.resize(cells_n / CELLS)
+		stairs.fill(-1)
+		for f in stairs.size() - 1:
+			var up := g.find("stairs", f * CELLS)
+			if up < 0 or up / CELLS != f or mate_of(g, up) < 0 or not (open_cell[up] and open_cell[up + CELLS]):
+				continue
+			stairs[f] = up
+			linked[up] = up + CELLS
+			linked[up + CELLS] = up
+			nb[up] = nb[up] + PackedInt32Array([up + CELLS])
+			nb[up + CELLS] = nb[up + CELLS] + PackedInt32Array([up])
 		floor_nb = nb
 		for w in WINDS:
 			has_wind = has_wind or g.has(w)
@@ -540,7 +549,7 @@ class Grid:
 					boss_zone[c] = true
 
 	func is_stairs(i: int) -> bool:
-		return stairs >= 0 and (i == stairs or i == stairs + CELLS)
+		return linked.has(i)
 
 	func same_floor(a: int, b: int) -> bool:
 		return a / CELLS == b / CELLS
@@ -549,7 +558,7 @@ class Grid:
 	func _with_stairs(i: int) -> PackedInt32Array:
 		if not is_stairs(i):
 			return mnb[i]
-		return mnb[i] + PackedInt32Array([stairs + CELLS if i == stairs else stairs])
+		return mnb[i] + PackedInt32Array([linked[i]])
 
 	func is_open(i: int) -> bool:
 		return i >= 0 and i < cells_n and open_cell[i] == 1
@@ -893,13 +902,14 @@ class Walker:
 		return boss_alive and not brave and not shared.bossDown and map.boss_zone.has(i)
 
 	func barred(i: int) -> bool:
-		return blocked(i) or shunned(i) or (i >= CELLS and cell < CELLS and down in DOWN_NO)
+		return blocked(i) or shunned(i) or (i / CELLS > down_lock and cell / CELLS <= down_lock)
 
-	# ===== 下の階（ユーザー指示 2026-12-24）=====
-	# 階段まで来た人（組ならリーダー）が、下りるかどうかを1回だけ決める。
-	#   けが（いちばん弱った仲間の体力）→ つかれ（ストレス）→ 上の階が楽しかったか、の順に見る
-	var saw_stairs := false
-	var down := ""  # "" まだ / "go" 下りた / "hurt" / "tired" / "dull" やめた
+	# ===== 次の階（ユーザー指示 2026-12-24）=====
+	# 階段まで来た人（組ならリーダー）が、進むかどうかを1つの階で1回だけ決める。
+	#   けが（いちばん弱った仲間の体力）→ つかれ（ストレス）→ その階が楽しかったか、の順に見る
+	var saw_stairs := {}  # 階段を見つけた階
+	var down := {}  # 階 → 決めたこと："go" 進んだ / "hurt"・"tired"・"dull" やめた / "lost" 行けなかった
+	var down_lock := 99  # この階より先へは行かないと決めた階
 
 	func down_choice() -> String:
 		var all: Array = mates if mates.size() else [self]
@@ -908,24 +918,29 @@ class Walker:
 				return "hurt"
 			if m.stress >= m.stress_limit * DOWN_STRESS:
 				return "tired"
-		if joy < goal * DOWN_JOY and trait_id != "brave":
+		if joy < (goal * DOWN_JOY if cell < CELLS else deep_goal) and trait_id != "brave":
 			return "dull"
 		return "go"
 
 	func set_down(v: String) -> void:
+		var f := cell / CELLS
 		for m in (mates if mates.size() else [self]):
-			m.down = v
-			m.saw_stairs = true
-			m.deep_goal = m.joy + m.goal * DOWN_MORE
-			m.shared.downs[v] = m.shared.downs.get(v, 0) + 1
+			m.down[f] = v
+			if v in DOWN_NO:
+				m.down_lock = mini(m.down_lock, f)
+			else:
+				m.deep_goal = m.joy + m.goal * DOWN_MORE
+			var count: Dictionary = m.shared.downs[f]
+			count[v] = count.get(v, 0) + 1
 
-	# 上の階を楽しみおわっても、見えた階段の下が気になる人は、帰らずに下りに行く
+	# この階を楽しみおわっても、見えた階段の先が気になる人は、帰らずに進みに行く
 	func below_calls() -> bool:
-		return map.stairs >= 0 and cell < CELLS and down == "" and saw_stairs and down_choice() == "go"
+		var f := cell / CELLS
+		return map.stairs[f] >= 0 and not down.has(f) and saw_stairs.has(f) and down_choice() == "go"
 
-	# 満足して帰ってよいか（下の階に来た人は、そこでも楽しんでから）
+	# 満足して帰ってよいか（次の階へ来た人は、そこでも楽しんでから）
 	func done_here() -> bool:
-		return not below_calls() and (cell < CELLS or down != "go" or joy >= deep_goal)
+		return not below_calls() and (cell < CELLS or joy >= deep_goal)
 
 	var deep_goal := 0.0
 
@@ -951,8 +966,8 @@ class Walker:
 				# ななめは、かどの両がわが壁なら見えない
 				if dx and dy and not map.is_open(py * W + x) and not map.is_open(y * W + px):
 					break
-				if i == map.stairs:
-					saw_stairs = true
+				if i == map.stairs[cell / CELLS]:
+					saw_stairs[cell / CELLS] = true
 				if map.g[i] == "treasure" or map.g[i] == "mirage":
 					known_chests[i] = true
 				elif map.g[i] == "lair" or map.g[i] == "guard":
@@ -1448,7 +1463,7 @@ class Walker:
 
 	func turn() -> void:
 		var step_down := false
-		if lead == null and cell == map.stairs and down == "":
+		if lead == null and cell == map.stairs[cell / CELLS] and not down.has(cell / CELLS):
 			var c := down_choice()
 			set_down(c)
 			if c == "go":
@@ -1457,7 +1472,7 @@ class Walker:
 				plan = []
 				step("no" + c)
 		elif lead == null and below_calls() and content(goal) and plan.is_empty():
-			var to_stairs: Variant = map.path_to(cell, func(i): return i == map.stairs, -1, barred_c)
+			var to_stairs: Variant = map.path_to(cell, func(i): return i == map.stairs[cell / CELLS], -1, barred_c)
 			if to_stairs != null:
 				plan = to_stairs
 			else:
@@ -1509,7 +1524,7 @@ class Walker:
 			next = lead.trod
 		elif step_down:
 			plan = []
-			next = map.stairs + CELLS
+			next = cell + CELLS
 		elif rest != null:
 			if rest_goal != rest[rest.size() - 1]:
 				rest_goal = rest[rest.size() - 1]
@@ -1554,7 +1569,7 @@ class Walker:
 			next = plan.pop_front()
 		cell = next
 		trod = cell
-		if step_down or (lead != null and cell == map.stairs + CELLS and map.stairs >= 0 and not visited.has(cell)):
+		if step_down or (lead != null and map.g[cell] == "landing" and not visited.has(cell)):
 			step("godown")
 		met_now = false
 		boss_now = false
@@ -2209,7 +2224,7 @@ static func run(input: Dictionary) -> Dictionary:
 		for k in c_in:
 			chest[k] = int(c_in[k])
 			chest_left += int(c_in[k])
-	var shared := {"chest": chest, "chestLeft": chest_left, "downs": {}, "chestShort": 0, "wins": 0, "mimicsBeaten": 0, "bossReached": 0, "bossDown": false, "left": {}, "emptied": 0, "homeTraps": 0, "homeFights": 0, "homeFalls": 0, "earlyFled": 0, "springFees": 0.0, "stall": {"sold": 0, "refused": 0, "scared": 0, "soldOut": 0}, "photos": 0, "knew": 0, "duped": 0, "covers": 0, "healed": 0, "parted": 0, "forks": {}, "wayWhy": {}}
+	var shared := {"chest": chest, "chestLeft": chest_left, "downs": range(map.stairs.size() - 1).map(func(_f): return {}), "chestShort": 0, "wins": 0, "mimicsBeaten": 0, "bossReached": 0, "bossDown": false, "left": {}, "emptied": 0, "homeTraps": 0, "homeFights": 0, "homeFalls": 0, "earlyFled": 0, "springFees": 0.0, "stall": {"sold": 0, "refused": 0, "scared": 0, "soldOut": 0}, "photos": 0, "knew": 0, "duped": 0, "covers": 0, "healed": 0, "parted": 0, "forks": {}, "wayWhy": {}}
 	var adventurers: Array = []
 	# 勘定科目の札（試作）：札から CARD_RADIUS 歩までのマス
 	var zones := {}
@@ -2384,10 +2399,10 @@ static func spreadRumor(rumors: Dictionary, rooms: Array, told: Dictionary) -> D
 	return out
 
 static func validRumors(x) -> bool:
-	if not (x is Dictionary) or x.size() > CELLS * 2:
+	if not (x is Dictionary) or x.size() > CELLS * FLOOR_MAX:
 		return false
 	for key in x:
-		if not (key is String) or not key.is_valid_int() or str(int(key)) != key or int(key) < 0 or int(key) >= CELLS * 2:
+		if not (key is String) or not key.is_valid_int() or str(int(key)) != key or int(key) < 0 or int(key) >= CELLS * FLOOR_MAX:
 			return false
 		var e = x[key]
 		if not (e is Array) or e.size() != 2 or not RUMOR_PARTS.has(e[0]) or typeof(e[1]) != TYPE_INT or e[1] < 1 or e[1] > 100:
@@ -2573,16 +2588,16 @@ static func valid_walk(list) -> bool:
 		if not (a.get("loot") is String) or lre.search(a.loot) == null:
 			return false
 		var steps = a.get("steps")
-		if not (steps is Array) or steps.size() < 1 or steps.size() > MAX_STEPS * 2 + CELLS * 2:
+		if not (steps is Array) or steps.size() < 1 or steps.size() > MAX_STEPS * 2 + CELLS * FLOOR_MAX:
 			return false
 		for s in steps:
-			if not (s is Array) or s.size() != 4 or not is_int.call(s[0], CELLS * 2 - 1) or not valid_event(s[1]) or not is_int.call(s[2], 100) or not is_int.call(s[3], 200):
+			if not (s is Array) or s.size() != 4 or not is_int.call(s[0], CELLS * FLOOR_MAX - 1) or not valid_event(s[1]) or not is_int.call(s[2], 100) or not is_int.call(s[3], 200):
 				return false
 		var back = a.get("back")
-		if not (back is Array) or back.size() > CELLS * 2:
+		if not (back is Array) or back.size() > CELLS * FLOOR_MAX:
 			return false
 		for c in back:
-			if not is_int.call(c, CELLS * 2 - 1):
+			if not is_int.call(c, CELLS * FLOOR_MAX - 1):
 				return false
 	return true
 

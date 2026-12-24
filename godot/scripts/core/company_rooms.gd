@@ -35,7 +35,8 @@ static func relocationQuote(d: Dictionary, terrain: String):
 	return maxi(10, int(ceil(constructionCost(d.terrain, d.size, d.kind) * 0.15))) + maxi(0, constructionCost(terrain, d.size, d.kind) - constructionCost(d.terrain, d.size, d.kind))
 
 # かたい岩（洞くつ）：ダンジョンのidと大きさから決まる。おてほんのマスには出ない。広げたときは、ふえた所にだけ
-static func makeRocks(d: Dictionary, old_size = 0, below := false) -> Array:
+# floor_i：何番目の階か（0＝はじめの階）
+static func makeRocks(d: Dictionary, old_size = 0, floor_i := 0) -> Array:
 	var n: int = size_info(d.size).cells
 	var old: int = size_info(old_size).cells if old_size else 0
 	var loop := defaultRooms()
@@ -44,7 +45,7 @@ static func makeRocks(d: Dictionary, old_size = 0, below := false) -> Array:
 	for i in GRID_CELLS:
 		template.append(loop[i] if loop[i] != "" else simple[i])
 	var rocks := {}
-	var v := hashText(("%s|%s|below" if below else "%s|%s") % [js_str(d.id), js_str(d.size)])
+	var v := hashText("%s|%s%s" % [js_str(d.id), js_str(d.size), ["", "|below"][floor_i] if floor_i < 2 else "|below%d" % floor_i])
 	var blobs := int(js_round((n * n - old * old) / 60.0))
 	# GDScript のラムダは外の数の変数を書きかえられないので、乱数は配列に入れて持ち回る
 	var state := [v]
@@ -61,11 +62,11 @@ static func makeRocks(d: Dictionary, old_size = 0, below := false) -> Array:
 					rocks[y * GRID_W + x] = true
 	var out: Array = rocks.keys()
 	out.sort()
-	return out.map(func(i): return i + GRID_CELLS) if below else out
+	return out.map(func(i): return i + GRID_CELLS * floor_i) if floor_i else out
 
 static func validRocks(d: Dictionary) -> bool:
 	var a := roomArea(d)
-	if not (d.get("rocks") is Array) or d.rocks.size() > GRID_CELLS * 2:
+	if not (d.get("rocks") is Array) or d.rocks.size() > d.rooms.size():
 		return false
 	for i in d.rocks.size():
 		var c = d.rocks[i]
@@ -318,20 +319,29 @@ static func layoutCost(g: Array) -> int:
 static func roomsOf(d: Dictionary) -> Array:
 	return d.rooms
 
-# ===== 下の階（ユーザー指示 2026-12-24。いまは1つだけ）=====
-# 方眼紙 d.rooms の うしろに もう1まい足す（番号 GRID_CELLS〜）。上の階の階段と、ま下のマスが「となり」になる。
+# ===== 次の階（ユーザー指示 2026-12-24。ぜんぶで4つの階まで）=====
+# 方眼紙 d.rooms の うしろに、階の数だけ足していく（番号 GRID_CELLS×階〜）。階段 stairs と、次の階の同じ場所の出口 landing が「となり」になる。
+const FLOOR_MAX := 4
 const BELOW_COST := 0.7  # 素材：いまの大きさを建てる額の、この割合
 const BELOW_SIZE := 2  # この大きさ（中）から掘れる
 
 static func floorsOf(d: Dictionary) -> int:
 	return int(d.rooms.size()) / GRID_CELLS
 
-# 階段のま上・ま下のマス（どちらも階段のときだけ。なければ -1）
+# 階段なら次の階の出口、出口なら前の階の階段のマス（なければ -1）
 static func stairMate(g: Array, i: int) -> int:
-	if g.size() <= GRID_CELLS or i < 0 or g[i] != "stairs":
+	if g.size() <= GRID_CELLS or i < 0:
 		return -1
-	var m := i + GRID_CELLS if i < GRID_CELLS else i - GRID_CELLS
-	return m if g[m] == "stairs" else -1
+	if g[i] == "stairs" and i + GRID_CELLS < g.size() and g[i + GRID_CELLS] == "landing":
+		return i + GRID_CELLS
+	if g[i] == "landing" and i >= GRID_CELLS and g[i - GRID_CELLS] == "stairs":
+		return i - GRID_CELLS
+	return -1
+
+# その階の階段のマス（なければ -1）
+static func stairsOn(g: Array, floor_i: int) -> int:
+	var i := g.find("stairs", floor_i * GRID_CELLS)
+	return i if i >= 0 and i / GRID_CELLS == floor_i else -1
 
 # 塔は上へ、ほかは下へのびる
 static func floorName(d: Dictionary, floor_i: int) -> String:
@@ -339,7 +349,7 @@ static func floorName(d: Dictionary, floor_i: int) -> String:
 
 # 下の階を掘るのに要る素材（掘れないときは null）
 static func belowQuote(d: Dictionary):
-	if d.kind == "ruin" or int(d.size) < BELOW_SIZE or floorsOf(d) > 1:
+	if d.kind == "ruin" or int(d.size) < BELOW_SIZE or floorsOf(d) >= FLOOR_MAX:
 		return null
 	return maxi(20, int(js_round(constructionCost(d.terrain, d.size, d.kind) * BELOW_COST)))
 
@@ -352,11 +362,13 @@ static func digBelow(s: Dictionary, id) -> Dictionary:
 		return {"ok": false, "message": "階をふやすには素材%dが必要です。" % cost}
 	s.material -= cost
 	d.investedMaterials += cost
-	d.rooms = roomsOf(d).map(func(v): return "path" if v == "stairs" else v) + emptyRooms()
+	var deep := floorsOf(d)  # これからできる階
+	# （1つの階だけのころに置いた、つながらない階段は床にもどす）
+	d.rooms = roomsOf(d).map(func(v): return "path" if v == "stairs" and deep == 1 else v) + emptyRooms()
 	if dungeonKinds[d.kind].get("rocks", false):
-		d.rocks = d.rocks + makeRocks(d, 0, true)
+		d.rocks = d.rocks + makeRocks(d, 0, deep)
 	markRemodel(s)
-	return {"ok": true, "message": "%sに%sができた。%sに階段を置こう。" % [d.name, floorName(d, 1), floorName(d, 0)]}
+	return {"ok": true, "message": "%sに%sができた。%sに階段を置こう。" % [d.name, floorName(d, deep), floorName(d, deep - 1)]}
 
 static func insideArea(d: Dictionary) -> bool:
 	var a := roomArea(d)
@@ -377,18 +389,21 @@ static func onEdge(i: int, cols: int, rows: int) -> bool:
 	return x < cols and y < rows and (x == 0 or y == 0 or x == cols - 1 or y == rows - 1)
 
 static func validRooms(g) -> bool:
-	if not (g is Array) or not (g.size() in [GRID_CELLS, GRID_CELLS * 2]):
+	if not (g is Array) or g.is_empty() or g.size() % GRID_CELLS != 0 or g.size() > GRID_CELLS * FLOOR_MAX:
 		return false
 	var entrances := 0
 	var bosses := 0
-	# 下の階：入口はなく、階段は ま上と ま下に1組だけ
-	var stairs := [g.slice(0, GRID_CELLS).count("stairs"), g.slice(GRID_CELLS).count("stairs")]
-	if stairs[0] > 1 or stairs[1] > 1 or g.slice(GRID_CELLS).has("entrance"):
+	# 次の階から先に入口はない。階段は1つの階に1つで、かならず次の階の同じ場所の出口と組になる
+	if g.find("entrance", GRID_CELLS) >= 0:
 		return false
-	if stairs[1] == 1 and stairMate(g, g.rfind("stairs")) < 0:
-		return false
-	if g.size() > GRID_CELLS and stairs[0] != stairs[1]:
-		return false
+	var stairs_at := {}
+	for i in g.size():
+		if g[i] is String and g[i] == "stairs":
+			if stairs_at.has(i / GRID_CELLS):
+				return false
+			stairs_at[i / GRID_CELLS] = true
+		if g[i] is String and g[i] in ["stairs", "landing"] and stairMate(g, i) < 0 and not (g.size() == GRID_CELLS and g[i] == "stairs"):
+			return false
 	for v in g:
 		if not (v is String) or (v != "" and not roomParts.has(v)):
 			return false
@@ -727,10 +742,10 @@ static func trapKindsOf(d: Dictionary) -> Dictionary:
 	return out
 
 static func validTrapKinds(tk) -> bool:
-	if not (tk is Dictionary) or tk.size() > GRID_CELLS * 2:
+	if not (tk is Dictionary) or tk.size() > GRID_CELLS * FLOOR_MAX:
 		return false
 	for key in tk:
-		if not (key is String) or not key.is_valid_int() or str(int(key)) != key or int(key) < 0 or int(key) >= GRID_CELLS * 2 or not TRAP_KINDS.has(tk[key]) or tk[key] == "poison":
+		if not (key is String) or not key.is_valid_int() or str(int(key)) != key or int(key) < 0 or int(key) >= GRID_CELLS * FLOOR_MAX or not TRAP_KINDS.has(tk[key]) or tk[key] == "poison":
 			return false
 	return true
 
@@ -862,9 +877,10 @@ static func roomRating(d: Dictionary) -> Dictionary:
 				var y: int = find_set.call(n)
 				if x != y:
 					edges["%d-%d" % [mini(x, y), maxi(x, y)]] = true
-	var landing := stairMate(g, g.find("stairs"))
-	if landing >= 0 and seen[landing]:
-		edges["stairs"] = true
+	for f in g.size() / GRID_CELLS - 1:
+		var landing := stairMate(g, stairsOn(g, f))
+		if landing >= 0 and seen[landing]:
+			edges["stairs%d" % f] = true
 	var loops := maxi(0, edges.size() - nodes.size() + 1)
 	var size_of := {}
 	for i in reach:
@@ -972,8 +988,10 @@ static func templateRooms(s: Dictionary, id, which := "loop") -> Dictionary:
 	markRemodel(s)
 	s.material -= cost
 	s.maka -= dig
-	# おてほんは上の階だけ。下の階はそのまま（階段とボスは、上の階のものになる）
-	var lower: Array = roomsOf(d).slice(GRID_CELLS).map(func(v): return "path" if v in ["stairs", "boss"] else v)
+	# おてほんは はじめの階だけ。次の階から先はそのまま（ボスは はじめの階へ。はじめの階の階段がなくなるので、その出口は床になる）
+	var lower: Array = roomsOf(d).slice(GRID_CELLS).map(func(v): return "path" if v == "boss" else v)
+	if lower.has("landing"):
+		lower[lower.find("landing")] = "path" if lower.find("landing") < GRID_CELLS else "landing"
 	d.rooms = g.map(func(v): return "path" if v != "" and not partUnlocked(s, v) else v) + lower
 	d.trapKinds = {}
 	return {"ok": true, "dig": dig, "message": "%sを%sの形にした（掘るのに%d魔貨）。ここから自分なりに作りかえよう。" % [d.name, TEMPLATE_NAMES[which], dig]}
@@ -1015,6 +1033,8 @@ static func placeProblem(s: Dictionary, id, index, part: String, kind := "poison
 	index = int(index)
 	if part != "" and not roomParts.has(part):
 		return "そのパーツはありません。"
+	if part == "landing":
+		return "階段の出口は、階段を置くと しぜんにできます。"
 	if not partUnlocked(s, part):
 		return "%sは、まだ使えません。" % roomParts[part].name
 	if not TRAP_KINDS.has(kind):
@@ -1024,12 +1044,13 @@ static func placeProblem(s: Dictionary, id, index, part: String, kind := "poison
 		return ""
 	if part == "stairs" and floorsOf(d) < 2:
 		return "階段は、階をふやすと置けます。"
-	if part == "stairs" and index >= GRID_CELLS:
-		return "階段は%sに置こう。出口は、同じ場所にできます。" % floorName(d, 0)
-	if part == "stairs" and g[index + GRID_CELLS] == "boss":
-		return "%sの同じ場所にボスがいます。よけて置こう。" % floorName(d, 1)
-	if index >= GRID_CELLS and g[index] == "stairs":
-		return "ここは階段の出口。%sの階段を動かすと、いっしょに動きます。" % floorName(d, 0)
+	var here: int = index / GRID_CELLS
+	if g[index] == "landing":
+		return "ここは階段の出口。%sの階段を動かすと、いっしょに動きます。" % floorName(d, here - 1)
+	if part == "stairs" and here == floorsOf(d) - 1:
+		return "ここは最後の階。階段は%sに置こう。" % floorName(d, here - 1)
+	if part == "stairs" and g[index + GRID_CELLS] in ["boss", "stairs"]:
+		return "%sの同じ場所に%sがあります。よけて置こう。" % [floorName(d, here + 1), "ボスの部屋" if g[index + GRID_CELLS] == "boss" else "次の階段"]
 	if part == "torch" and torchCount(d) >= torchLimit(d):
 		return "たいまつは最大%d本までです（油代がかさみ、魔物やワナも避けられやすくなります）。" % torchLimit(d)
 	if part != "" and roomParts[part].has("limit") and g.count(part) >= int(roomParts[part].limit):
@@ -1064,15 +1085,18 @@ static func placeRoom(s: Dictionary, id, index, part: String, kind := "poison") 
 		return {"ok": true, "changed": false, "message": ""}
 	var cost: int = roomParts[part].cost if part != "" else 0
 	var dig: int = DIG_COST if g[index] == "" and part != "" else 0
-	if g[index] == "stairs" and g.size() > GRID_CELLS:  # 階段をなくすと、ま下の下り口も床にもどる
-		g[index + GRID_CELLS] = "path"
-	if part != "" and roomParts[part].get("only", false):
+	# 階段は1つの階に1つ。なくす・動かすと、次の階の出口も床にもどる
+	for i in ([index, stairsOn(g, index / GRID_CELLS)] if part == "stairs" else [index]):
+		if stairMate(g, i) > i:
+			g[i + GRID_CELLS] = "path"
+			g[i] = "path"
+	if part != "" and part != "stairs" and roomParts[part].get("only", false):
 		for i in g.size():
 			if g[i] == part:
 				g[i] = "path"
 	g[index] = part
 	if part == "stairs":
-		g[index + GRID_CELLS] = "stairs"
+		g[index + GRID_CELLS] = "landing"
 		d.rocks = d.rocks.filter(func(i): return int(i) != index + GRID_CELLS)
 	s.material -= cost
 	s.maka -= dig
