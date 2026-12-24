@@ -46,21 +46,26 @@ static func theme() -> Theme:
 	font = load("res://fonts/ShipporiMinchoB1-Bold.woff2")
 	th.default_font = font
 	th.default_font_size = 16
-	var normal := box(Color("#2d1f42"), DIM_LINE, 1, 3)
+	var normal := ornate(Color("#46315f"), Color("#251736"), Color("#8d7249"), 1.2, 5)
+	normal.shine = 0.1
 	normal.content_margin_left = 10
 	normal.content_margin_right = 10
 	normal.content_margin_top = 4
 	normal.content_margin_bottom = 4
 	var hover := normal.duplicate()
-	hover.bg_color = Color("#3b2a55")
-	hover.border_color = LINE
+	hover.top = Color("#614580")
+	hover.bottom = Color("#35224c")
+	hover.line = GOLD
 	var pressed := normal.duplicate()
-	pressed.bg_color = Color("#5a4220")
-	pressed.border_color = GOLD
-	pressed.set_border_width_all(2)
+	pressed.top = Color("#4b3517")
+	pressed.bottom = Color("#735628")
+	pressed.line = GOLD
+	pressed.width = 2.0
 	var disabled := normal.duplicate()
-	disabled.bg_color = Color("#1d1528")
-	disabled.border_color = Color("#3c3048")
+	disabled.top = Color("#221930")
+	disabled.bottom = Color("#1a1224")
+	disabled.line = Color("#3c3048")
+	disabled.shine = 0.0
 	th.set_stylebox("normal", "Button", normal)
 	th.set_stylebox("hover", "Button", hover)
 	th.set_stylebox("pressed", "Button", pressed)
@@ -102,21 +107,40 @@ static func box(bg: Color, border: Color, width := 2, radius := 4) -> StyleBoxFl
 	sb.set_corner_radius_all(radius)
 	return sb
 
+# かざり枠（ornate_box.gd）
+const OrnateBox = preload("res://scripts/ui/ornate_box.gd")
+static func ornate(top: Color, bottom: Color, line: Color, width := 2.0, cut := 6.0) -> OrnateBox:
+	var sb := OrnateBox.new()
+	sb.top = top
+	sb.bottom = bottom
+	sb.line = line
+	sb.width = width
+	sb.cut = cut
+	return sb
+
 # 板（くすんだ金のふちどりの暗い紫）
-static func panel_style(shadow := true) -> StyleBoxFlat:
-	var sb := box(PANEL, LINE, 2, 6)
+static func panel_style(shadow := true) -> OrnateBox:
+	var sb := ornate(Color("#2f1f45"), Color("#170f22"), LINE, 2, 10)
+	sb.inner = Color(LINE.r, LINE.g, LINE.b, 0.28)
+	sb.gems = true
 	if shadow:
-		sb.shadow_color = Color(0, 0, 0, 0.5)
-		sb.shadow_size = 8
+		sb.shadow = 9.0
 	sb.content_margin_left = 14
 	sb.content_margin_right = 14
 	sb.content_margin_top = 12
 	sb.content_margin_bottom = 12
 	return sb
 
-static func semi_panel_style(alpha := 0.88) -> StyleBoxFlat:
+static func plain_panel_style() -> OrnateBox:  # 中身がふちまでつまっている板（中を作る画面）は、内がわの線とひし形なし
+	var sb := panel_style()
+	sb.inner = Color(0, 0, 0, 0)
+	sb.gems = false
+	return sb
+
+static func semi_panel_style(alpha := 0.88) -> OrnateBox:
 	var sb := panel_style(true)
-	sb.bg_color = Color(PANEL.r, PANEL.g, PANEL.b, alpha)
+	sb.top.a = alpha
+	sb.bottom.a = minf(1, alpha + 0.05)
 	return sb
 
 static func panel(parent: Node, r: Rect2, style: StyleBox = null) -> Panel:
@@ -160,9 +184,12 @@ static func button(parent: Node, text: String, r: Rect2, on_press: Callable, siz
 
 # 主なボタン（金色）
 static func primary(b: Button) -> Button:
-	var n := box(Color("#c9a24f"), GOLD, 2, 4)
-	var h := box(Color("#e0bb62"), Color.WHITE, 2, 4)
-	var d := box(Color("#4a3c2a"), Color("#6a5638"), 2, 4)
+	var n := ornate(Color("#f0cf7c"), Color("#a97a2c"), Color("#fff0bd"), 1.6, 6)
+	n.shine = 0.55
+	n.inner = Color(0.35, 0.2, 0.04, 0.3)
+	var h := ornate(Color("#ffe6a4"), Color("#c99640"), Color.WHITE, 2, 6)
+	h.shine = 0.7
+	var d := ornate(Color("#4f412e"), Color("#382d1f"), Color("#6a5638"), 1.5, 6)
 	b.add_theme_stylebox_override("normal", n)
 	b.add_theme_stylebox_override("hover", h)
 	b.add_theme_stylebox_override("pressed", h)

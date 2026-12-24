@@ -948,7 +948,7 @@ func _init() -> void:
 			var prev_end := 0.0
 			for id in game.commands:
 				var cb: Button = game.commands[id]
-				overlap = overlap or cb.position.x < prev_end or cb.position.x + cb.size.x > 1256.0
+				overlap = overlap or cb.position.x < prev_end or cb.position.x + cb.size.x > 1280.0
 				prev_end = cb.position.x + cb.size.x
 			check(not overlap, "下のボタンが全部出ても重ならず、帯からはみ出さない")
 			for id in game.commands:

@@ -38,6 +38,7 @@ var goal_box: Control
 var month_btn: Button
 var guide_text: Label
 var guide_btn: Button
+var guide_face: TextureRect
 var commands := {}
 var drawer: Panel = null
 var drawer_name := ""
@@ -86,35 +87,30 @@ func _ready() -> void:
 	bg.color = UI.BG
 	bg.size = size
 	add_child(bg)
-	# 上の帯
-	var top := UI.panel(self, Rect2(8, 8, 1264, 100), UI.panel_style(false))
-	status_box = Control.new()
-	status_box.position = Vector2(10, 8)
-	top.add_child(status_box)
-	goal_box = Control.new()
-	goal_box.position = Vector2(10, 66)
-	top.add_child(goal_box)
-	month_btn = UI.set_icon(UI.primary(UI.button(top, "１か月進める", Rect2(1050, 12, 152, 48), _on_month, 18)), "btn_next_month", 28)
-	var menu_btn := UI.set_icon(UI.button(top, "", Rect2(1210, 12, 44, 48), _toggle_menu, 22), "btn_menu", 34)
-	menu_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	menu_btn.tooltip_text = "メニュー"
-	menu_btn.set_meta("pad_text", "☰")  # ゲームパッドのスタートボタン・B で押す所（pad.gd）
-	# 地図
+	# 地図は画面いっぱい。上下の帯を その上に重ねる
 	map = MapView.new()
-	map.position = Vector2(8, 118)
-	map.size = Vector2(1264, 476)
+	map.size = size
+	map.pad_top = 100
+	map.pad_bottom = 112
 	add_child(map)
 	map.picked.connect(_on_pick)
 	map.clicked_point.connect(_on_build_point)
 	map.hovered_point.connect(_on_hover)
-	var frame := Panel.new()
-	frame.position = map.position
-	frame.size = map.size
-	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame.add_theme_stylebox_override("panel", UI.box(Color(0, 0, 0, 0), UI.LINE, 2, 6))
-	add_child(frame)
+	# 上の帯
+	var top := UI.panel(self, Rect2(0, 0, 1280, 98), _band(4))
+	status_box = Control.new()
+	status_box.position = Vector2(10, 7)
+	top.add_child(status_box)
+	goal_box = Control.new()
+	goal_box.position = Vector2(12, 66)
+	top.add_child(goal_box)
+	month_btn = UI.set_icon(UI.primary(UI.button(top, "１か月進める", Rect2(1042, 7, 170, 54), _on_month, 19)), "btn_next_month", 30)
+	var menu_btn := UI.set_icon(UI.button(top, "", Rect2(1220, 7, 50, 54), _toggle_menu, 22), "btn_menu", 34)
+	menu_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	menu_btn.tooltip_text = "メニュー"
+	menu_btn.set_meta("pad_text", "☰")  # ゲームパッドのスタートボタン・B で押す所（pad.gd）
 	for i in 3:
-		var b := UI.set_icon(UI.button(self, "", Rect2(22, 132 + i * 50, 40, 40), _map_tool.bind(i), 20), ["btn_zoom_in", "btn_zoom_out", "btn_fit"][i], 30)
+		var b := UI.set_icon(UI.button(self, "", Rect2(16, 114 + i * 48, 42, 42), _map_tool.bind(i), 20), ["btn_zoom_in", "btn_zoom_out", "btn_fit"][i], 30)
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.tooltip_text = ["地図を拡大", "地図を縮小", "全体を見る"][i]
 	tip = Label.new()
@@ -130,20 +126,36 @@ func _ready() -> void:
 	tip.z_index = 40
 	add_child(tip)
 	# 下の帯：次にやること＋コマンド
-	var bottom := UI.panel(self, Rect2(8, 604, 1264, 108), UI.panel_style(false))
-	var guide := UI.panel(bottom, Rect2(8, 8, 560, 88), UI.box(Color("#f6ecd2"), UI.LINE, 2, 6))
-	UI.label(guide, "つぎにやること", Vector2(16, 8), 13, Color("#7a6548"))
-	guide_text = UI.label(guide, "", Vector2(16, 28), 16, Color("#2a1a08"), 390)
-	guide_btn = UI.primary(UI.button(guide, "", Rect2(414, 20, 136, 48), _on_guide, 15))
+	var bottom := UI.panel(self, Rect2(0, 608, 1280, 112), _band(1))
+	# 秘書ミルカの顔（帯の上に少し出る）。ふき出しの形の紙に、つぎにやることを言う
+	guide_face = TextureRect.new()
+	guide_face.position = Vector2(2, 578)
+	guide_face.size = Vector2(120, 142)
+	guide_face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	guide_face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	guide_face.texture_filter = UI.SMOOTH
+	guide_face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(guide_face)
+	var paper := UI.ornate(Color("#f1e3c2"), Color("#d8c197"), Color("#8a6a35"), 2, 7)
+	paper.inner = Color(0.5, 0.36, 0.14, 0.35)
+	paper.shine = 0.6
+	var guide := UI.panel(bottom, Rect2(122, 12, 516, 90), paper)
+	var tail := Polygon2D.new()
+	tail.polygon = PackedVector2Array([Vector2(2, 30), Vector2(-11, 42), Vector2(2, 50)])
+	tail.color = Color("#e6d5af")
+	guide.add_child(tail)
+	UI.label(guide, "つぎにやること", Vector2(16, 8), 14, Color("#7a5a2c"))
+	guide_text = UI.label(guide, "", Vector2(16, 29), 16, Color("#2a1a08"), 356)
+	guide_btn = UI.primary(UI.button(guide, "", Rect2(376, 20, 128, 50), _on_guide, 15))
 	guide_btn.set_meta("pad_default", true)  # ゲームパッドで最初にえらぶ所（pad.gd）
 	for c in COMMANDS:
 		# アイコン36（目安32〜40）。字が2行でも入るよう、上下の余白をつめる
-		commands[c[0]] = UI.tight(UI.set_icon(UI.button(bottom, c[1], Rect2(578, 6, 64, 96), _on_command.bind(c[0]), 13), UI.ICON_COMMANDS.get(c[0], ""), 36, true), -1, 2)
+		commands[c[0]] = UI.tight(UI.set_icon(UI.button(bottom, c[1], Rect2(COMMAND_X, 8, 64, 98), _on_command.bind(c[0]), 13), UI.ICON_COMMANDS.get(c[0], ""), 48, true), 1, 2)
 		commands[c[0]].add_theme_constant_override("h_separation", 0)  # アイコンと字のあいだ（字が2行でも枠からはみ出さない）
 		if String(c[1]).contains("\n"):  # 字が2行のボタンは、行のあいだと絵をすこしつめる
 			commands[c[0]].add_theme_constant_override("line_spacing", -6)
-			commands[c[0]].add_theme_constant_override("icon_max_width", 32)
-		commands[c[0]].size.y = 96
+			commands[c[0]].add_theme_constant_override("icon_max_width", 34)
+		commands[c[0]].size.y = 98
 	# お知らせ（いちばん新しい記録）
 	toast = Label.new()
 	toast.position = Vector2(260, 540)
@@ -151,7 +163,7 @@ func _ready() -> void:
 	toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast.add_theme_font_size_override("font_size", 17)
-	var sb := UI.box(Color(0.1, 0.06, 0.14, 0.96), UI.LINE, 2, 6)
+	var sb := UI.panel_style(true)
 	sb.content_margin_left = 16
 	sb.content_margin_right = 16
 	sb.content_margin_top = 12
@@ -163,6 +175,20 @@ func _ready() -> void:
 	last_log = G.state.log[0] if G.state.log.size() else ""
 	UI.AudioMgr.play_bgm(self, "map")
 	refresh()
+
+# 上下の帯の板（画面のはしまで。地図がわのふちだけに金の線）
+func _band(edge: int) -> StyleBox:
+	var sb := UI.ornate(Color("#34234c") if edge == 4 else Color("#2c1c40"), Color("#1a1027") if edge == 4 else Color("#120a1b"), UI.LINE, 2)
+	sb.edges = edge
+	sb.inner = Color(UI.LINE.r, UI.LINE.g, UI.LINE.b, 0.3)
+	sb.shadow = 10.0
+	return sb
+
+# ミルカの顔つき：あと払い・討伐隊・店の困りごとがあれば心配、進めてよければ笑顔
+func _guide_mood(task: Dictionary) -> String:
+	if G.state.debt > 0 or G.state.dungeons.any(func(d): return d.opened and G.threatInfo(d).coming):
+		return "face_secretary_worried"
+	return "face_secretary_smile" if ["month", "open", "nextGoal", "market"].has(task.action) else "face_secretary_normal"
 
 func _process(delta: float) -> void:
 	# 地図をかくす画面（社員と会社などの小窓・中を作る・巡回観察・全画面の会話）が出ている間は、海の動きを止める
@@ -180,6 +206,7 @@ func refresh(save := true) -> void:
 	var task := nextCompanyTask()
 	guide_text.text = task.text
 	guide_btn.text = task.label
+	guide_face.texture = UI.tex(_guide_mood(task))
 	guide_btn.disabled = ["done", "placing"].has(task.action)
 	month_btn.disabled = Core.truthy(G.state.outcome)
 	month_btn.text = "月末の確認" if G.state.settlement != null else "１か月進める"
@@ -216,6 +243,7 @@ func refresh(save := true) -> void:
 	if overlay != null:
 		move_child(overlay, -1)
 	_update_talk()
+	guide_face.visible = talk_view == null  # 会話の絵と2人ならべない
 	map.queue_redraw()
 	if G.state.log.size() and G.state.log[0] != last_log:
 		last_log = G.state.log[0]
@@ -223,7 +251,8 @@ func refresh(save := true) -> void:
 		toast.visible = view == null and modal == null
 		toast_time = 4.0
 	# 店の詳細を開いているときは、お知らせを地図の左がわに寄せる（詳細を隠さない）
-	toast.position.x = 18.0 if detail != null else 260.0
+	# 左の引き出し（建設など）を開いているときは、右がわに寄せる
+	toast.position.x = 18.0 if detail != null else 510.0 if drawer != null else 260.0
 	toast.size.x = 640.0 if detail != null else 760.0
 	# 会話の案内が出ているあいだは、地図の上のほうへ（会話の枠と重ねない）
 	var guiding: bool = talk_view != null and not talk_view.scene
@@ -259,57 +288,59 @@ func _status() -> void:
 		["称号", Core.ranks[s.lord.rank].name, UI.rank_icon(s.lord.rank)],
 		["次の目標まで", _next_goal_short(s), "ui_goal"],
 	]
+	var x := 0.0
 	for i in items.size():
-		var w := 200
-		var p := UI.panel(status_box, Rect2(i * 206, 0, w, 52), UI.box(Color("#1a1226"), Color("#4a3a5e"), 1, 4))
-		UI.icon_rect(p, items[i][2], 38, Vector2(6, 7))
-		UI.label(p, items[i][0], Vector2(48, 4), 12, UI.MUTED)
-		var v := UI.label(p, items[i][1], Vector2(48, 20), 20, UI.TEXT)
+		var w: float = [150, 226, 190, 216, 220][i]
+		var plate := UI.ornate(Color("#140c1f"), Color("#241733"), Color("#8d7249") if i == 1 else Color("#54426a"), 1.2, 6)
+		var p := UI.panel(status_box, Rect2(x, 0, w, 54), plate)
+		x += w + 6
+		UI.icon_rect(p, items[i][2], 42, Vector2(6, 6))
+		UI.label(p, items[i][0], Vector2(54, 4), 13, UI.MUTED)
+		var v := UI.label(p, items[i][1], Vector2(54, 20), 24 if i < 3 else 20, UI.GOLD if i == 1 else UI.TEXT)
 		v.clip_text = true
-		v.size = Vector2(w - 54, 28)
+		v.size = Vector2(w - 58, 32)
 		if i == 2 and int(s.vita) > 0:
-			var sv := UI.label(p, "約%s魔貨" % Core.js_str(int(G.unsoldVitaCash())), Vector2(120, 4), 12, UI.MUTED)
+			var sv := UI.label(p, "約%s魔貨" % Core.js_str(int(G.unsoldVitaCash())), Vector2(116, 4), 13, UI.MUTED)
 			sv.tooltip_text = "いま売ると約%s魔貨（売るまでは現金ではない）" % Core.js_str(int(G.unsoldVitaCash()))
 		if i == 3:  # 魔力は 称号の箱の右上に小さく
-			UI.icon_rect(p, "ui_magic", 16, Vector2(138, 4))
-			var pw := UI.label(p, Core.js_str(s.lord.power), Vector2(156, 3), 12, UI.MUTED)
+			UI.icon_rect(p, "ui_magic", 18, Vector2(140, 4))
+			var pw := UI.label(p, Core.js_str(s.lord.power), Vector2(161, 4), 13, UI.MUTED)
 			pw.tooltip_text = "魔力"
 			pw.mouse_filter = Control.MOUSE_FILTER_PASS
 
 func _goals() -> void:
 	UI.clear(goal_box)
 	var goal := Core.goals(G.state)
-	var chips := [["もくひょう" if not Core.truthy(G.state.outcome) else "目標達成" if str(G.state.outcome).contains("目標達成") else "おしまい", goal.config.name, false, "ui_goal"],
-		["営業した店", "%s/%s" % [Core.js_str(goal.stores), Core.js_str(goal.config.stores)], goal.stores >= goal.config.stores, "ui_open_shops"],
-		["もうけ", "%s/%s" % [Core.js_str(goal.profit), Core.js_str(goal.config.profit)], goal.profit >= goal.config.profit, "ui_profit"],
-		["称号", Core.ranks[goal.config.rank].name, goal.rank, UI.rank_icon(goal.config.rank)]]
+	# 数でかぞえる目標は、下に進みぐあいの線を出す（4つめ＝0〜1）。称号は、いまの称号がいくつめか
+	var cf: Dictionary = goal.config
+	var chips := [["もくひょう" if not Core.truthy(G.state.outcome) else "目標達成" if str(G.state.outcome).contains("目標達成") else "おしまい", cf.name, false, "ui_goal", -1.0],
+		["営業した店", "%s/%s" % [Core.js_str(goal.stores), Core.js_str(cf.stores)], goal.stores >= cf.stores, "ui_open_shops", float(goal.stores) / maxf(1, cf.stores)],
+		["もうけ", "%s/%s" % [Core.js_str(goal.profit), Core.js_str(cf.profit)], goal.profit >= cf.profit, "ui_profit", float(goal.profit) / maxf(1, cf.profit)],
+		["称号", Core.ranks[cf.rank].name, goal.rank, UI.rank_icon(cf.rank), float(G.state.lord.rank) / maxf(1, cf.rank)]]
 	if G.state.talksSeen.has("rivalAppear"):
 		var rv := Core.rival(G.state)
-		chips.append(["ライバル", "%s・%s" % [rv.name, rv.rankName], G.state.lord.rank > rv.rank, "ui_rival"])
-	chips += [["あと払い", Core.js_str(G.state.debt), G.state.debt == 0, "ui_pay_later"],
-		["めやす", Core.yearsText(goal.config.months), false, "ui_deadline"]]
+		chips.append(["ライバル", "%s・%s" % [rv.name, rv.rankName], G.state.lord.rank > rv.rank, "ui_rival", -1.0])
+	if G.state.debt > 0:
+		chips.append(["あと払い", Core.js_str(G.state.debt), false, "ui_pay_later", -1.0])
+	chips.append(["めやす", Core.yearsText(cf.months), false, "ui_deadline", -1.0])
 	var x := 0.0
 	for c in chips:
 		var text := "%s %s" % [c[0], c[1]]
-		var chip := PanelContainer.new()
-		var sb := UI.box(Color("#1a1226"), UI.GOOD if c[2] else Color("#4a3a5e"), 1, 10)
-		sb.content_margin_left = 6
-		sb.content_margin_right = 10
-		sb.content_margin_top = 1
-		sb.content_margin_bottom = 1
-		chip.add_theme_stylebox_override("panel", sb)
-		chip.position = Vector2(x, 0)
-		goal_box.add_child(chip)
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 4)
-		chip.add_child(row)
-		UI.icon_rect(row, c[3], 18)
-		var l := Label.new()
-		l.text = text
-		l.add_theme_font_size_override("font_size", 13)
-		l.add_theme_color_override("font_color", UI.GOOD if c[2] else UI.TEXT)
-		row.add_child(l)
-		x += UI.theme().default_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 46
+		var tw := UI.theme().default_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+		UI.icon_rect(goal_box, c[3], 20, Vector2(x, 1))
+		var l := UI.label(goal_box, text, Vector2(x + 24, 0), 14, UI.GOOD if c[2] else UI.GOLD if x == 0 else UI.TEXT)
+		l.size.x = tw + 4
+		if c[4] >= 0:
+			var back := ColorRect.new()
+			back.color = Color(0, 0, 0, 0.55)
+			back.position = Vector2(x + 24, 21)
+			back.size = Vector2(tw, 4)
+			goal_box.add_child(back)
+			var bar := ColorRect.new()
+			bar.color = UI.GOOD if c[2] else UI.LINE
+			bar.size = Vector2(tw * clampf(1.0 if c[2] else c[4], 0, 1), 4)
+			back.add_child(bar)
+		x += tw + 48
 
 # ===== 次にやること（management.js の nextCompanyTask） =====
 func nextCompanyTask() -> Dictionary:
@@ -510,9 +541,9 @@ func _first_patrol() -> bool:
 
 func _map_tool(i: int) -> void:
 	if i == 0:
-		map.zoom(1.25, map.size / 2)
+		map.zoom(1.25, map.center())
 	elif i == 1:
-		map.zoom(0.8, map.size / 2)
+		map.zoom(0.8, map.center())
 	else:
 		map.reset_view()
 
@@ -862,6 +893,7 @@ func _detail() -> void:
 	detail_key = _selected_key()
 	var sel = G.state.get("selected")
 	if not (sel is Dictionary):
+		map.show_beside(null, 0)
 		return
 	var item = null
 	match sel.type:
@@ -876,10 +908,12 @@ func _detail() -> void:
 					item = c
 	if item == null:
 		G.state.selected = null
+		map.show_beside(null, 0)
 		return
 	var shop: bool = sel.type == "dungeon"
 	var wide := DETAIL_W + 36 if shop else 466.0
-	detail = UI.panel(self, Rect2(1262 - wide, 122, wide, 470))
+	map.show_beside(item, 1262 - wide)
+	detail = UI.panel(self, Rect2(1262 - wide, 118, wide, 470))
 	if shop:
 		_name_head(item)
 	else:
@@ -958,14 +992,17 @@ func _star_review(box: VBoxContainer, d: Dictionary) -> void:
 	_text(card, "\n".join(lines), 14).custom_minimum_size.x = DETAIL_W - 24
 
 # 下のボタンをならべる。11こ全部のときも重ならないよう、はばを少しせまくする（すき間4）
+const COMMAND_X := 650.0
 func _layout_commands() -> void:
-	var x := 578.0
+	var x := COMMAND_X
 	var shown := commands.values().filter(func(b): return b.visible).size()
-	var step := minf(68.0, (1256.0 - 578.0) / maxf(1, shown))
+	var step := minf(76.0, (1274.0 - COMMAND_X) / maxf(1, shown))
 	for id in commands:
 		if commands[id].visible:
 			commands[id].position.x = x
-			commands[id].size.x = minf(64.0, step - 4.0)
+			var icon_w: int = 34 if String(commands[id].text).contains("\n") else 48
+			commands[id].add_theme_constant_override("icon_max_width", mini(icon_w, int(step) - 8))
+			commands[id].size = Vector2(minf(70.0, step - 4.0), 98)
 			x += step
 
 # えらんでいる施設（描き直しても同じ施設なら、詳細のスクロールの位置を保つ）

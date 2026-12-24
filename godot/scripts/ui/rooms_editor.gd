@@ -73,7 +73,7 @@ func _ready() -> void:
 	var dn := d()
 	# 開いたら「中を作ってみよう」の案内は終わり（rooms-view.js の openRoomsEditor と同じ）
 	G.state.tutorial.rooms = true
-	left = UI.panel(self, Rect2(8, 8, 236, 704))
+	left = UI.panel(self, Rect2(8, 8, 236, 704), UI.plain_panel_style())
 	var mid := UI.panel(self, Rect2(252, 8, 664, 704), UI.box(UI.PANEL_DARK, UI.LINE, 2, 6))
 	title = UI.label(mid, "", Vector2(16, 8), 18, UI.GOLD)
 	var area := Core.roomArea(dn)
@@ -125,7 +125,7 @@ func _ready() -> void:
 	comfort_btn = UI.tight(UI.set_icon(UI.button(mid, "いごこち", Rect2(560, 6, 96, 30), _toggle_lens.bind("comfort"), 13), "view_comfort", 20))
 	flow_btn.toggle_mode = true
 	comfort_btn.toggle_mode = true
-	var right := UI.panel(self, Rect2(924, 8, 348, 704))
+	var right := UI.panel(self, Rect2(924, 8, 348, 704), UI.plain_panel_style())
 	UI.button(right, "とじる", Rect2(240, 10, 94, 36), func(): closed.emit(), 16)
 	# すすめ方：つくる→ためす→みつける→なおす
 	for i in PDCA.size():
