@@ -19,6 +19,14 @@ var kind := "cave"
 var rocks: Array = []
 var cols := 20
 var rows := 20
+var floor_i := 0  # 見せている階（0＝はじめの階、1＝次の階）。ほかの階の物は、窓の外の遠くに描かれるので見えない
+func base() -> int:
+	return floor_i * Core.GRID_CELLS
+
+# 見せている階での、上からの行
+func _row(i: int) -> int:
+	return i / GW - floor_i * Core.GRID_H
+
 var rooms: Array = []
 # ワナの種類（マスの番号→種類。毒矢は書かない）。ワナのマスに小さな印をつける
 var trap_kinds: Dictionary = {}
@@ -37,6 +45,7 @@ var tex := {}
 var overlays := false
 var lens := ""  # "" / "comfort"（いごこち）/ "flow"（人の流れ）
 var flow := {}  # Sim.flow の結果（人の流れ）
+var lost_at := {}  # 帰り道で迷った場所→人数（DungeonSim の lostAt）。人の流れのとき「？人数」の札を出す
 var forks := {}  # 分かれ道でえらばれた数（DungeonSim の forks）。人の流れのとき、道の口に矢印と割合を出す
 var flow_n := 0  # 予想の人数
 var links: Array = []  # Sim.teamLinks
@@ -78,7 +87,7 @@ func cell_at(p: Vector2) -> int:
 	var y := int(p.y / CELL)
 	if p.x < 0 or p.y < 0 or x >= cols or y >= rows:
 		return -1
-	return y * GW + x
+	return base() + y * GW + x
 
 # ワナの種類の印：右上に色つきの丸と1文字
 # ワナの種類の印：マスの右上に、種類のアイコン（ユーザーの絵）。絵がなければ色の丸と1文字
@@ -177,7 +186,7 @@ func _draw() -> void:
 	draw_rect(Rect2(0, 0, cols * CELL, rows * CELL), EARTH)
 	for y in rows:
 		for x in cols:
-			var i := y * GW + x
+			var i := base() + y * GW + x
 			var r := Rect2(x * CELL, y * CELL, CELL, CELL)
 			var v: String = rooms[i]
 			if v == "":
@@ -199,7 +208,7 @@ func _draw() -> void:
 	var ew := maxf(2.0, CELL / 12.0)
 	for y in rows:
 		for x in cols:
-			var i := y * GW + x
+			var i := base() + y * GW + x
 			if rooms[i] == "":
 				continue
 			var p := Vector2(x, y) * CELL
@@ -209,7 +218,7 @@ func _draw() -> void:
 	# 置いた物。大事な物は、色のついた下じきと枠
 	for y in rows:
 		for x in cols:
-			var i := y * GW + x
+			var i := base() + y * GW + x
 			var v: String = rooms[i]
 			if v == "" or v == "path":
 				continue
@@ -224,7 +233,7 @@ func _draw() -> void:
 				_trap_mark(r, TRAP_MARKS[trap_kinds[str(i)]], trap_kinds[str(i)])
 	# 入口の外から差しこむ光
 	var ent := rooms.find("entrance")
-	if ent >= 0 and ent % GW < cols and ent / GW < rows:
+	if floor_i == 0 and ent >= 0 and ent % GW < cols and ent / GW < rows:
 		Light.draw(self, rooms, ent, cols, rows, GW, Vector2.ZERO, CELL, 0.0)
 	if overlays:
 		_draw_overlays()
@@ -332,15 +341,15 @@ func _draw_pops(on: CanvasItem) -> void:
 		var k: float = p.t / POP_TIME
 		var a := clampf(1.4 - k * 1.4, 0, 1)
 		var w := float(CELL) * 3
-		var pos := Vector2((p.cell % GW) * CELL + CELL / 2.0 - w / 2, (p.cell / GW) * CELL - k * CELL * 0.9 + CELL * 0.3)
+		var pos := Vector2((p.cell % GW) * CELL + CELL / 2.0 - w / 2, _row(p.cell) * CELL - k * CELL * 0.9 + CELL * 0.3)
 		on.draw_string_outline(font, pos, p.text, HORIZONTAL_ALIGNMENT_CENTER, w, fs, 4, Color(0, 0, 0, 0.8 * a))
 		on.draw_string(font, pos, p.text, HORIZONTAL_ALIGNMENT_CENTER, w, fs, Color(1.0, 0.82, 0.45, a))
 
 func _cell_rect(i: int) -> Rect2:
-	return Rect2((i % GW) * CELL, (i / GW) * CELL, CELL, CELL)
+	return Rect2((i % GW) * CELL, _row(i) * CELL, CELL, CELL)
 
 func _inside(i: int) -> bool:
-	return i >= 0 and i < rooms.size() and i % GW < cols and i / GW < rows
+	return i >= 0 and i < rooms.size() and i % GW < cols and (i / GW) % Core.GRID_H < rows
 
 # 入口からつながっているマス（monster：抜け道も通る）
 func _reach(monster: bool) -> PackedByteArray:
@@ -355,7 +364,7 @@ func _reach(monster: bool) -> PackedByteArray:
 	while k < q.size():
 		var i: int = q[k]
 		k += 1
-		for n in _around4(i):
+		for n in _around4(i) + ([Core.stairMate(rooms, i)] if Core.stairMate(rooms, i) >= 0 else []):
 			if rooms[n] != "" and (monster or rooms[n] != "tunnel") and not reach[n]:
 				reach[n] = 1
 				q.append(n)
@@ -492,17 +501,29 @@ func _draw_overlays() -> void:
 	if lens == "flow":
 		for key in forks:
 			_fork_mark(key, forks[key])
+		for c in lost_at:
+			if int(c) / Core.GRID_CELLS != floor_i:
+				continue
+			var ls := maxi(12, roundi(z * 0.5))
+			var lt := "？%d" % int(lost_at[c])
+			var lw := font.get_string_size(lt, HORIZONTAL_ALIGNMENT_LEFT, -1, ls).x + 8
+			var lr := Rect2(center(int(c)) - Vector2(lw / 2, ls * 0.7), Vector2(lw, ls * 1.4))
+			draw_rect(lr, Color(0.2, 0.12, 0.38, 0.92))
+			draw_rect(lr, Color("#c9a8ff"), false, 1.0)
+			draw_string(font, lr.position + Vector2(0, ls * 1.05), lt, HORIZONTAL_ALIGNMENT_CENTER, lw, ls, Color("#f0e4ff"))
 	# 魔物の数の札（×N。0匹は赤）
 	if CELL >= 10:
 		var fs := maxi(9, roundi(z * 0.42))
 		for key in posts:
 			var c := int(key)
+			if c / Core.GRID_CELLS != floor_i:
+				continue
 			var n: int = int(posts[key])
 			var label := "×%d" % n
 			var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + fs * 0.6
 			var h := fs * 1.25
 			var cx := minf(cols * z - w / 2, (c % GW + 0.85) * z)
-			var cy := maxf(h / 2, (c / GW) * z + h * 0.1)
+			var cy := maxf(h / 2, _row(c) * z + h * 0.1)
 			var rr := Rect2(cx - w / 2, cy - h / 2, w, h)
 			var box := StyleBoxFlat.new()
 			box.bg_color = Color(0.1, 0.063, 0.133, 0.88) if n else Color(0.35, 0.12, 0.12, 0.88)
@@ -519,7 +540,7 @@ func _draw_overlays() -> void:
 				continue
 			var nm: String = MAIN_NAMES[rooms[i]]
 			var nw := ns * nm.length() + 6.0
-			var last_row: bool = i / GW == rows - 1
+			var last_row: bool = _row(i) == rows - 1
 			var np := Vector2(clampf(center(i).x - nw / 2, 0, cols * z - nw), _cell_rect(i).position.y - ns - 3 if last_row else _cell_rect(i).end.y)
 			draw_rect(Rect2(np, Vector2(nw, ns + 3)), Color(0.07, 0.04, 0.1, 0.85))
 			draw_string(font, np + Vector2(0, ns), nm, HORIZONTAL_ALIGNMENT_CENTER, nw, ns, MAIN_COLORS[rooms[i]])
@@ -548,7 +569,7 @@ func draw_dashed_line_rect(r: Rect2) -> void:
 		draw_dashed_line(pts[k], pts[k + 1], gold, 3.0, 4.0)
 
 func center(c: int) -> Vector2:
-	return Vector2((c % GW) * CELL + CELL / 2.0, (c / GW) * CELL + CELL / 2.0)
+	return Vector2((c % GW) * CELL + CELL / 2.0, _row(c) * CELL + CELL / 2.0)
 
 func _unit_tag(x: float, y: float, label: String, col: Color) -> void:
 	var f := get_theme_default_font()
@@ -616,7 +637,7 @@ func _paint(c: int) -> void:
 	var v := "" if erase or tool == "erase" else tool
 	if v == "entrance":
 		var x := c % GW
-		var y := c / GW
+		var y := _row(c)
 		if not (x == 0 or y == 0 or x == cols - 1 or y == rows - 1):
 			return
 	if rooms[c] == v:

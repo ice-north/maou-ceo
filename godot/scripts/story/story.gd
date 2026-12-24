@@ -332,6 +332,8 @@ static func talks() -> Array:
 	out.append(_t("intelDept", func(s): return seen.call(s, "raid") or (seen.call(s, "financeDept") and s.turn >= 8)))
 	out.append(_t("market", func(s): return seen.call(s, "firstGuests") and s.turn >= Core.MONSTER_MARKET_FROM and opened.call(s), {"scene": true}))
 	out.append(_t("sitingResult", func(s): return newStore(s) != null))
+	# 宝で来る客に、いまの魔物では足りないとき（初心者の時期が終わる前に知らせる）
+	out.append(_t("strongGuests", func(s): return seen.call(s, "firstGuests") and s.turn >= 3 and s.dungeons.any(func(d): return d.opened and G.totalGarrison(d) > 0 and Core.chestGoods(d) > 0 and not G.defenceOutlook(d).ok), {"kind": "event"}))
 	out.append(_t("raid", func(s): return s.dungeons.any(func(d): return Core.or0(d.last.get("raidLoss")) > 0), {"kind": "event"}))
 	out.append(_t("bank", func(s): return s.debt > 0, {"kind": "event"}))
 	out.append(_t("books", func(s): return s.books.reports.size() > 0, {"kind": "event"}))

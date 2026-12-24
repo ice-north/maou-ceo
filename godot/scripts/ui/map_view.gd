@@ -30,6 +30,7 @@ var rivers: Array = []
 var roads: Array = []
 var life := {}
 var sea_fx: Control   # うずしおと船だけを毎フレーム描き直す薄い層（地図ぜんぶは描き直さない）
+var top_fx: Control   # 名札と画面のふちの影（船や歩く人より手前）。地図を描き直すときだけ描く
 var anim_t := 0.0
 var population: Array = []
 var population_key := ""
@@ -49,7 +50,12 @@ func _ready() -> void:
 	sea_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sea_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(sea_fx)
-	for n in ["map_mountain1", "map_mountain2", "map_mountain3", "map_tree1", "map_tree2", "map_tree3", "map_town", "map_capital", "map_cave", "map_tower", "map_ruin_dungeon", "map_ruin", "map_mine", "map_ore", "map_mana", "map_serpent", "map_compass"]:
+	top_fx = TopFx.new()
+	top_fx.map = self
+	top_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(top_fx)
+	for n in ["map_mountain1", "map_mountain2", "map_mountain3", "map_tree1", "map_tree2", "map_tree3", "map_town", "map_capital", "map_cave", "map_tower", "map_ruin_dungeon", "map_ruin", "map_mine", "map_ore", "map_mana", "map_serpent", "map_compass"] + WALK_ART:
 		art[n] = UI.tex(n)
 
 class SeaFx extends Control:
@@ -58,6 +64,30 @@ class SeaFx extends Control:
 		map._sea_tick(delta)
 	func _draw() -> void:
 		map._draw_sea_fx()
+
+class TopFx extends Control:
+	var map
+	func _draw() -> void:
+		map._draw_top()
+
+# 名札の層：ふちをうすく暗くして（まん中へ目が行く）、その上に名札
+static var _vignette: GradientTexture2D
+func _draw_top() -> void:
+	if G.state.is_empty() or not map_ready:
+		return
+	if _vignette == null:
+		var gr := Gradient.new()
+		gr.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+		gr.colors = PackedColorArray([Color(0.06, 0.02, 0.12, 0), Color(0.06, 0.02, 0.12, 0), Color(0.05, 0.02, 0.1, 0.62)])
+		_vignette = GradientTexture2D.new()
+		_vignette.gradient = gr
+		_vignette.fill = GradientTexture2D.FILL_RADIAL
+		_vignette.fill_from = Vector2(0.5, 0.5)
+		_vignette.fill_to = Vector2(1.08, 0.5)
+	top_fx.draw_texture_rect(_vignette, Rect2(Vector2.ZERO, size), false)
+	top_fx.draw_set_transform_matrix(_view_matrix())
+	if not (G.state.build.armed and G.state.build.type == "dungeon" and G.state.dungeons.is_empty()):  # はじめの場所えらびは、立地の印だけを見せる
+		_draw_labels(top_fx)
 
 func screen_y(y: float) -> float:
 	return y * TILT
@@ -69,16 +99,43 @@ func view_rect() -> Rect2:
 func _is_open() -> bool:
 	return Core.truthy(G.state.map.get("open"))
 
+# 地図は画面いっぱいに描き、上下の帯が重なる。帯にかくれない所（はじめの見え方・拡大のまん中に使う）
+var pad_top := 0.0
+var pad_bottom := 0.0
+func _seen() -> Rect2:
+	return Rect2(0, pad_top, size.x, size.y - pad_top - pad_bottom)
+
+func center() -> Vector2:
+	return _seen().get_center()
+
+# 店のくわしい板を開いたとき、その店が板のうしろにかくれないように地図をよせる（セーブする view は動かさない）
+var shift := Vector2.ZERO
+var _shift_to := Vector2.ZERO
+var _shift_tween: Tween
+func show_beside(p, right: float) -> void:
+	var to := Vector2.ZERO
+	if p != null:
+		var at := to_screen(Vector2(p.x, screen_y(p.y))) - shift
+		var free := Rect2(150, pad_top + 110, right - 430, size.y - pad_top - pad_bottom - 170)
+		to = Vector2(clampf(at.x, free.position.x, free.end.x), clampf(at.y, free.position.y, free.end.y)) - at
+	if to.is_equal_approx(_shift_to):
+		return
+	_shift_to = to
+	if _shift_tween != null:
+		_shift_tween.kill()
+	_shift_tween = create_tween()
+	_shift_tween.tween_method(func(v: Vector2) -> void: shift = v; queue_redraw(), shift, to, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
 # 見せる広さを窓に合わせる倍率と、まん中に置くずれ（SVG の viewBox と同じ）
 func fit() -> float:
 	var r := view_rect()
-	return minf(size.x / r.size.x, size.y / roundf(r.size.y * TILT + CLIFF + 30))
+	return minf(size.x / r.size.x, _seen().size.y / roundf(r.size.y * TILT + CLIFF + 30))
 
 func fit_offset() -> Vector2:
 	var f := fit()
 	var r := view_rect()
 	var h := roundf(r.size.y * TILT + CLIFF + 30)
-	return Vector2((size.x - r.size.x * f) / 2, (size.y - h * f) / 2) - Vector2(r.position.x, r.position.y * TILT) * f
+	return Vector2((size.x - r.size.x * f) / 2, _seen().position.y + (_seen().size.y - h * f) / 2) - Vector2(r.position.x, r.position.y * TILT) * f + shift
 
 # 地図の上の点（x, ななめの y）→ 画面
 func to_screen(p: Vector2) -> Vector2:
@@ -98,7 +155,7 @@ func world_at(s: Vector2) -> Vector2:
 # 裏のスレッドで作り、できたら user://map_cache に残して次からはすぐ読む。できるまでは陸を一色で描く。
 var map_ready := false
 var _thread: Thread = null
-const CACHE_VERSION := 6
+const CACHE_VERSION := 7
 
 func _cache_path() -> String:
 	return "user://map_cache/map-%d-%d-v%d.bin" % [int(G.state.map.get("seed", G.state.seed)), G.state.map.lands.size(), CACHE_VERSION]
@@ -199,7 +256,7 @@ func _sea_tick(delta: float) -> void:
 	if _sea_wait > 0:
 		return
 	_sea_wait = 1.0 / SEA_FPS
-	if map_ready and not life.is_empty() and (life.get("whirl") != null or life.get("ships", []).size()):
+	if map_ready and not life.is_empty():
 		sea_fx.queue_redraw()
 
 func _process(_delta: float) -> void:
@@ -348,7 +405,11 @@ func _terrain_image() -> Image:
 			var top := lerpf(coarse[y0 * cw + x0], coarse[y0 * cw + x0 + 1], tx)
 			var bottom := lerpf(coarse[(y0 + 1) * cw + x0], coarse[(y0 + 1) * cw + x0 + 1], tx)
 			elev[r * W + c] = lerpf(top, bottom, ty)
-	var colors := {"plains": [118, 136, 84], "forest": [56, 88, 58], "mountain": [128, 118, 98], "swamp": [76, 90, 74], "coast": [128, 140, 94]}
+	var colors := {"plains": [124, 148, 82], "forest": [58, 96, 60], "mountain": [134, 122, 100], "swamp": [80, 100, 78], "coast": [138, 150, 94]}
+	# 地形の色だけ先にぬって、さかいをぼかす（ます目の かくかくを消す）。光と影は そのあとでかける
+	var shades := PackedFloat32Array()
+	shades.resize(cols * rows)
+	shades.fill(1.0)
 	for r in rows:
 		for c in cols:
 			var x := (c + 0.5) * STEP
@@ -363,8 +424,34 @@ func _terrain_image() -> Image:
 				col = [170, 156, 118]
 			var shade := (elev[r * W + c] - elev[(r + 2) * W + c + 2]) * 9
 			var k := clampf(1 + shade + WG.fbm(x / 40, y / 40, seed + 71, 2) * 0.06, 0.7, 1.3)
-			img.set_pixel(c, r, Color8(clampi(int(col[0] * k), 0, 255), clampi(int(col[1] * k), 0, 255), clampi(int(col[2] * k), 0, 255)))
+			shades[r * cols + c] = k
+			img.set_pixel(c, r, Color8(col[0], col[1], col[2]))
+	img.resize(cols / 3, rows / 3, Image.INTERPOLATE_BILINEAR)
+	img.resize(cols, rows, Image.INTERPOLATE_CUBIC)
+	for r in rows:
+		for c in cols:
+			var k := shades[r * cols + c]
+			if k != 1.0:
+				var q := img.get_pixel(c, r)
+				img.set_pixel(c, r, Color(minf(1, q.r * k), minf(1, q.g * k), minf(1, q.b * k)))
 	return img
+
+# 地面のざらざら（くり返しの絵を うすく重ねる。1回だけ作る）
+static var _grain: Texture2D
+static func grain() -> Texture2D:
+	if _grain == null:
+		var n := FastNoiseLite.new()
+		n.seed = 7
+		n.frequency = 0.045
+		n.fractal_octaves = 4
+		var src := n.get_seamless_image(256, 256)
+		var img := Image.create(256, 256, false, Image.FORMAT_RGBA8)
+		for y in 256:
+			for x in 256:
+				var v := src.get_pixel(x, y).r - 0.5
+				img.set_pixel(x, y, Color(1, 0.97, 0.8, clampf(v * 0.55, 0, 0.3)) if v > 0 else Color(0.07, 0.1, 0.05, clampf(-v * 0.75, 0, 0.4)))
+		_grain = ImageTexture.create_from_image(img)
+	return _grain
 
 # 街どうしを結ぶ道：歩きやすい所を通る（山・湿地はさける）。全部の街がつながる最小の道＋近い街どうし
 func _roads() -> Array:
@@ -575,6 +662,11 @@ func _draw() -> void:
 		draw_polyline(outline, Color("#211a12"), 2.0 / k)
 	for land in land_tris:
 		_tris(land[0], land[2], Color.WHITE, land[1])
+		var guv := PackedVector2Array()
+		for p in land[0]:
+			guv.append(p / 420.0)
+		RenderingServer.canvas_item_set_default_texture_repeat(get_canvas_item(), RenderingServer.CANVAS_ITEM_TEXTURE_REPEAT_ENABLED)
+		_tris(land[0], land[2], Color.WHITE, guv, grain())
 	# 地面に寝ているもの：湿地・海辺のしるし、川、道、冒険者の道
 	for m in G.state.map.terrainMarks:
 		var x: float = m.x
@@ -627,6 +719,7 @@ func _draw() -> void:
 		items.append({"y": c.y, "kind": "copy", "it": c})
 	items.sort_custom(func(a, b): return a.y < b.y)
 	var sel = G.state.get("selected")
+	var far := clampf(0.42 / k, 1.0, 1.8)  # 世界ぜんぶを見るときは、街と店の絵を大きめに（小さすぎて見分けられない）
 	for item in items:
 		var it: Dictionary = item.it
 		var x: float = it.x
@@ -641,7 +734,7 @@ func _draw() -> void:
 			"res":
 				_sprite("map_ore" if it.type == "ore" else "map_mana", x, g + 3, 36)
 			"city":
-				_sprite("map_capital" if Core.truthy(it.get("capital")) else "map_town", x, g + 4, 78 if Core.truthy(it.get("capital")) else 58)
+				_sprite("map_capital" if Core.truthy(it.get("capital")) else "map_town", x, g + 6, (112 if Core.truthy(it.get("capital")) else 84) * far, -1.0, Color(1.35, 1.27, 1.12))
 			"ruin":
 				_sprite("map_ruin", x, g + 5, 64)
 			"mine":
@@ -664,23 +757,27 @@ func _draw() -> void:
 				draw_string(cf, Vector2(x - cw / 2, g + 24), cn, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#f3dca0") if it.owned else Color("#c8cdd8"))
 			"dungeon":
 				var on: bool = sel is Dictionary and sel.get("id") == it.id
-				_ground_ellipse(Vector2(x, g), 30, Color(1, 0.82, 0.45, 0.32 if on else 0.14))
-				_sprite({"cave": "map_cave", "tower": "map_tower", "ruin": "map_ruin_dungeon"}[it.kind], x, g + 5, 84 if it.kind == "tower" else 72)
+				_ground_ellipse(Vector2(x, g), 30, Color(1, 0.82, 0.45, 0.4 if on else 0.18))
+				_sprite({"cave": "map_cave", "tower": "map_tower", "ruin": "map_ruin_dungeon"}[it.kind], x, g + 6, (112 if it.kind == "tower" else 100) * far, -1.0, Color(1.3, 1.2, 1.3))
 	_draw_clouds()
-	_draw_labels()
+	top_fx.queue_redraw()
 	# 4.1 & 7 最初のダンジョン建設中は、立地3候補（◎ちょうどよい・△少し近い・○遠い）を見失わない大きさで光らせる
 	if G.state.build.armed and G.state.build.type == "dungeon" and G.state.dungeons.is_empty():
 		var pulse := 0.55 + 0.35 * sin(Time.get_ticks_msec() * 0.005)
 		var rf := UI.theme().default_font
 		var cols_map := {"near": Color("#ff8a65"), "good": Color("#ffe37a"), "far": Color("#70c8ff")}
 		var tags_map := {"near": "△少し近い", "good": "◎ちょうどよい", "far": "○遠い"}
-		var inv := 1.0 / maxf(0.45, float(G.state.view.get("scale", 1.0)))
-		for site in G.recommendedBuildSites():
+		var inv := 1.0 / maxf(0.2, k)  # 画面での大きさをそろえる（引いて見ても読める）
+		var sites: Array = G.recommendedBuildSites()
+		for site in sites:  # 光の輪を先に全部（となりの札にかからない）
+			var gc: Color = cols_map.get(site.id, Color("#ffe37a"))
+			var gp := Vector2(site.pos.x, screen_y(site.pos.y))
+			_ground_ellipse(gp, (46.0 + 10.0 * pulse) * inv, Color(gc.r, gc.g, gc.b, 0.28 * pulse))
+			_ground_ellipse(gp, 28.0 * inv, Color(gc.r, gc.g, gc.b, 0.72 * pulse))
+		for site in sites:
 			var c: Color = cols_map.get(site.id, Color("#ffe37a"))
 			var tag: String = tags_map.get(site.id, site.label)
 			var rp := Vector2(site.pos.x, screen_y(site.pos.y))
-			_ground_ellipse(rp, (46.0 + 10.0 * pulse) * inv, Color(c.r, c.g, c.b, 0.28 * pulse))
-			_ground_ellipse(rp, 28.0 * inv, Color(c.r, c.g, c.b, 0.72 * pulse))
 			var fs := int(round(16.0 * inv))
 			var bw := 132.0 * inv
 			var bh := 26.0 * inv
@@ -905,12 +1002,64 @@ func _draw_compass() -> void:
 		draw_string_outline(f, p - Vector2(12, 0), e[0], HORIZONTAL_ALIGNMENT_CENTER, 24, 17, 3, Color(0, 0, 0, 0.85))
 		draw_string(f, p - Vector2(12, 0), e[0], HORIZONTAL_ALIGNMENT_CENTER, 24, 17, e[3])
 
+# 街道を行き来する冒険者（にぎわいの絵。月の計算とは関係ない）：公開中の店へ、先月の客の数に合わせて2〜6人。半分は宝を持って帰る
+var walk_paths: Array = []  # [{pts, n}]（地図を描き直すたびに作る）
+const WALK_ART := ["unit_adv_explorer", "unit_adv_warrior", "unit_adv_treasure", "unit_adv_thief"]
+const WALK_SPEED := 26.0
+func _draw_walkers(ci: Control) -> void:
+	for w in walk_paths:
+		var total := 0.0
+		for i in range(1, w.pts.size()):
+			total += w.pts[i].distance_to(w.pts[i - 1])
+		if total < 1:
+			continue
+		for i in w.n:
+			var go := fposmod(anim_t * WALK_SPEED / total + float(i) * 2.0 / w.n + i * 0.07, 2.0)
+			var home := go > 1.0
+			var left := (2.0 - go if home else go) * total
+			for k in range(1, w.pts.size()):
+				var a: Vector2 = w.pts[k - 1]
+				var b: Vector2 = w.pts[k]
+				var len := a.distance_to(b)
+				if left > len and k < w.pts.size() - 1:
+					left -= len
+					continue
+				var at := a.lerp(b, clampf(left / maxf(0.01, len), 0, 1))
+				at.y -= absf(sin(anim_t * 7 + i)) * 2.0
+				var back := (b.x < a.x) != home
+				ci.draw_circle(at + Vector2(0, 1), 6, Color(0, 0, 0, 0.28))
+				ci.draw_set_transform_matrix(_view_matrix() * Transform2D(0, Vector2(-1 if back else 1, 1), 0, at))
+				ci.draw_texture_rect(art[WALK_ART[i % WALK_ART.size()]], Rect2(-23, -43, 46, 46), false, Color(1.2, 1.2, 1.2))
+				if home:
+					ci.draw_circle(Vector2(-11, -13), 5, Color("#ffd45e"))
+				ci.draw_set_transform_matrix(_view_matrix())
+				break
+
+# 公開中の店の口の、ゆっくり明るくなる紫の光
+static var _glow: GradientTexture2D
+func _draw_glow(ci: Control) -> void:
+	if _glow == null:
+		var gr := Gradient.new()
+		gr.set_color(0, Color(0.78, 0.45, 1, 0.85))
+		gr.set_color(1, Color(0.6, 0.2, 1, 0))
+		_glow = GradientTexture2D.new()
+		_glow.gradient = gr
+		_glow.fill = GradientTexture2D.FILL_RADIAL
+		_glow.fill_from = Vector2(0.5, 0.5)
+		_glow.fill_to = Vector2(1, 0.5)
+	for d in G.state.dungeons:
+		if d.opened:
+			var s := 24.0 + 4.0 * sin(anim_t * 1.7 + d.x)
+			ci.draw_texture_rect(_glow, Rect2(d.x - s, screen_y(d.y) - 22 - s * 0.8, s * 2, s * 1.6), false, Color(1, 1, 1, 0.5 + 0.16 * sin(anim_t * 1.7 + d.x)))
+
 # うずしお（ゆっくり回る）と、海辺の街の沖の船（ゆれる）。game.js の renderSeaLife
 func _draw_sea_fx() -> void:
 	var ci: Control = sea_fx
 	if not map_ready or life.is_empty():
 		return
 	ci.draw_set_transform_matrix(_view_matrix())
+	_draw_glow(ci)
+	_draw_walkers(ci)
 	var w = life.get("whirl")
 	if w != null:
 		var c := Vector2(w.x, screen_y(w.y))
@@ -988,6 +1137,7 @@ func _draw_population() -> void:
 
 # 冒険者が歩く道（街からダンジョンまで、来る人が多いと太い）
 func _draw_routes() -> void:
+	walk_paths = []
 	for d in G.state.dungeons:
 		var near = G.cityAccess(d.x, d.y)
 		if near == null:
@@ -996,6 +1146,8 @@ func _draw_routes() -> void:
 		for p in near.points:
 			pts.append(Vector2(p.x, screen_y(p.y)))
 		var v: float = d.last.get("visitors", 0)
+		if d.opened and pts.size() > 1:
+			walk_paths.append({"pts": pts, "n": clampi(int(ceil(v / 12.0)), 2, 6)})
 		var w := 3.0 if v > 24 else 2.0 if v > 10 else 1.3
 		draw_polyline(pts, Color("#ffd17a"), w, true)
 		if pts.size() > 1:
@@ -1004,13 +1156,16 @@ func _draw_routes() -> void:
 			draw_colored_polygon(PackedVector2Array([tip, tip - dir * 12 + dir.orthogonal() * 5, tip - dir * 12 - dir.orthogonal() * 5]), Color("#ffd17a"))
 
 # 名前のふだ：ほかの名前や建物と重ならない置き場所を、近い順にためしてえらぶ
-func _draw_labels() -> void:
+func _draw_labels(ci: Control) -> void:
 	var boxes: Array = []
 	var placed: Array = []
 	for c in G.state.map.cities:
-		boxes.append(Rect2(c.x - 17, screen_y(c.y) - 33, 34, 39))
+		var cw := 46.0 if Core.truthy(c.get("capital")) else 34.0
+		boxes.append(Rect2(c.x - cw, screen_y(c.y) - cw * 1.4, cw * 2, cw * 1.4 + 8))
 	for d in G.state.dungeons:
-		boxes.append(Rect2(d.x - 28, screen_y(d.y) - 50, 56, 58))
+		boxes.append(Rect2(d.x - 38, screen_y(d.y) - 72, 76, 80))
+	for ship in life.get("ships", []):
+		boxes.append(Rect2(ship.x - 24, screen_y(ship.y) - 34, 48, 44))
 	for m in G.state.mines:
 		boxes.append(Rect2(m.x - 14, screen_y(m.y) - 27, 28, 32))
 	for r in G.state.map.resources:
@@ -1021,13 +1176,14 @@ func _draw_labels() -> void:
 	var items: Array = []
 	for c in G.state.map.cities:
 		var cap := Core.truthy(c.get("capital"))
-		items.append({"text": c.name, "x": c.x, "y": screen_y(c.y), "size": 36 if cap else 30, "color": Color("#ffe08a") if cap else Color("#fff4ce"), "rank": 0 if cap else 1, "gap": 20, "top": 34})
-	for r in free_ruins:
+		items.append({"text": c.name, "x": c.x, "y": screen_y(c.y), "size": 36 if cap else 30, "color": Color("#ffe08a") if cap else Color("#fff4ce"), "rank": 0 if cap else 1, "gap": 58 if cap else 44, "top": 68 if cap else 50})
+	for r in free_ruins if fit() * float(G.state.view.scale) > 0.42 else []:  # 引いて見るときは、廃墟の名前を出さない（名札でうまるため）
 		items.append({"text": "%s（廃墟）" % r.name, "x": r.x, "y": screen_y(r.y), "size": 22, "color": Color("#f4ecd8"), "rank": 2, "gap": 26, "top": 36})
 	for d in G.state.dungeons:
 		var stars: int = G.starCount(d)
-		items.append({"text": d.name + ("　★%.1f" % d.rating if stars else ""), "x": d.x, "y": screen_y(d.y), "size": 22, "color": Color("#ffd98a"), "rank": 3, "gap": 30, "top": 52})
-	items.sort_custom(func(a, b): return a.rank < b.rank)
+		items.append({"text": d.name + ("　★%.1f" % d.rating if stars else ""), "x": d.x, "y": screen_y(d.y), "size": 22, "color": Color("#ffe39a"), "rank": 3, "gap": 42, "top": 74, "profit": int(G.js_round(float(d.last.get("profit", 0)))) if d.last.get("visitors", 0) else null})
+	# 自分の店の名札を いちばん先に置く（主役。ほかの名前がよける）
+	items.sort_custom(func(a, b): return (a.rank + 4) % 7 < (b.rank + 4) % 7)
 	# 地図を引いて見ても読めるよう、画面での字の大きさに下限をつける
 	var zoom := fit() * float(G.state.view.scale)
 	for item in items:
@@ -1035,7 +1191,12 @@ func _draw_labels() -> void:
 	var f: Font = UI.font if UI.font != null else get_theme_default_font()
 	for item in items:
 		var h: float = item.size
-		var w: float = f.get_string_size(item.text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h)).x
+		var tw: float = f.get_string_size(item.text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h)).x
+		var w := tw
+		if item.get("profit") != null:  # 先月のもうけ
+			item.more = "先月%+d" % item.profit
+			item.more_x = tw + h * 0.7
+			w = item.more_x + f.get_string_size(item.more, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h)).x
 		var g: float = item.gap
 		var x: float = item.x
 		var y: float = item.y
@@ -1046,7 +1207,7 @@ func _draw_labels() -> void:
 		for i in spots.size():
 			var s: Array = spots[i]
 			var x0: float = s[1] if s[0] == "start" else s[1] - w if s[0] == "end" else s[1] - w / 2
-			var b := Rect2(x0 - 4, s[2] - h * 0.86 - 3, w + 8, h * 1.04 + 6)
+			var b := Rect2(x0 - h * 0.6, s[2] - h * 1.05, w + h * 1.2, h * 1.5)
 			var cost := i * 12.0
 			for p in placed:
 				cost += _overlap(b, p) * 6
@@ -1057,11 +1218,26 @@ func _draw_labels() -> void:
 		placed.append(best.b)
 		item.pos = Vector2(best.x0, best.y)
 		# 山や道の上でも読めるように、うすい板をしく（板は先に全部。となりの名前をかくさない）
-		draw_rect(Rect2(best.x0 - h * 0.2, best.y - h * 0.86, w + h * 0.4, h * 1.12), Color(0.07, 0.05, 0.1, 0.55))
+		_plate(ci, Rect2(best.x0 - h * 0.55, best.y - h * 0.98, w + h * 1.1, h * 1.32), item.rank)
 	for item in items:
 		var h: float = item.size
-		draw_string_outline(f, item.pos, item.text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h), int(h * 0.2) + 2, Color(0.07, 0.06, 0.05, 0.88))
-		draw_string(f, item.pos, item.text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h), item.color)
+		ci.draw_string_outline(f, item.pos, item.text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h), int(h * 0.2) + 2, Color(0.07, 0.06, 0.05, 0.88))
+		ci.draw_string(f, item.pos, item.text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h), item.color)
+		if item.has("more"):
+			ci.draw_string(f, item.pos + Vector2(item.more_x, 0), item.more, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h), UI.GOOD if item.profit >= 0 else UI.BAD)
+
+# 名札の板：両はしがとがったリボン。店（rank 3）は紫に金のふち、街と廃墟はうすい黒
+func _plate(ci: Control, r: Rect2, rank: int) -> void:
+	var e := r.size.y * 0.32
+	var a := r.position
+	var b := r.end
+	var pts := PackedVector2Array([a + Vector2(e, 0), Vector2(b.x - e, a.y), Vector2(b.x, a.y + r.size.y / 2), Vector2(b.x - e, b.y), Vector2(a.x + e, b.y), Vector2(a.x, a.y + r.size.y / 2)])
+	var shop := rank == 3
+	var up := Color(0.3, 0.17, 0.42, 0.95) if shop else Color(0.1, 0.08, 0.14, 0.62)
+	var low := Color(0.12, 0.06, 0.2, 0.95) if shop else Color(0.05, 0.04, 0.08, 0.74)
+	ci.draw_polygon(pts, PackedColorArray([up, up, up.lerp(low, 0.5), low, low, up.lerp(low, 0.5)]))
+	pts.append(pts[0])
+	ci.draw_polyline(pts, UI.LINE if shop else Color(0.84, 0.7, 0.42, 0.7 if rank == 0 else 0.32), r.size.y * (0.06 if shop else 0.04), true)
 
 static func _overlap(a: Rect2, b: Rect2) -> float:
 	var r := a.intersection(b)

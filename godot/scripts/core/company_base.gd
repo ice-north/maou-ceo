@@ -59,6 +59,7 @@ const forgeParts = D.forgeParts
 const forgeCosts = D.forgeCosts
 const bookAccounts = D.bookAccounts
 const BOOK_YEAR = D.BOOK_YEAR
+const LIMIT_MONTHS = D.LIMIT_MONTHS
 const DEPRECIATION = D.DEPRECIATION
 const levelCaps = D.levelCaps
 const chestItems = D.chestItems

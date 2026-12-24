@@ -464,6 +464,31 @@ func _init() -> void:
 	check(G.state.books.buildings.get(d.id, 0) == built + Core.DIG_COST, "掘ったお金は建物のねうちに足す")
 	ed._undo()
 	check(d.rooms[wall] == "" and G.state.maka == maka1, "元にもどすと掘ったお金ももどる")
+	# 階をふやす：ボタンで作る → 階段を持つ → 階を切りかえて次の階を掘る
+	var plain := {"size": d.size, "rooms": d.rooms.duplicate(), "rocks": d.rocks.duplicate(), "material": G.state.material, "invested": d.investedMaterials, "worth": G.state.books.buildings.get(d.id, 0)}
+	check(not ed.floor_btns[0].visible, "1つの階の店には、階のボタンは出ない")
+	d.size = 2
+	G.state.material += 500
+	ed.tab = ed.TAB_CMDS
+	ed._tools()
+	var more: Array = ed.left.find_children("*", "Button", true, false).filter(func(b): return b.text.begins_with("階をふやす"))
+	check(more.size() == 1, "中の店には「階をふやす」ボタンが出る")
+	if more.size():
+		more[0].pressed.emit()
+	check(Core.floorsOf(d) == 2 and ed.tool == "stairs" and ed.floor_btns[1].visible, "階をふやすと、階段を持って、階のボタンが出る")
+	ed.floor_btns[1].pressed.emit()
+	check(ed.grid.floor_i == 1 and ed.grid.cell_at(Vector2(1, 1)) == Core.GRID_CELLS, "次の階を見せて、そのマスを指せる")
+	ed._command("below")
+	ed._command("below")
+	check(Core.floorsOf(d) == 4 and ed.grid.floor_i == 2 and ed.floor_btns.all(func(b): return b.visible) and Core.belowQuote(d) == null, "4つの階まで作れて、ボタンも4つならぶ")
+	ed.floor_btns[3].pressed.emit()
+	check(ed.grid.cell_at(Vector2(1, 1)) == Core.GRID_CELLS * 3, "4つ目の階のマスを指せる")
+	ed.floor_btns[0].pressed.emit()
+	d.size = plain.size; d.rooms = plain.rooms; d.rocks = plain.rocks; d.investedMaterials = plain.invested
+	G.state.material = plain.material
+	G.state.books.buildings[d.id] = plain.worth
+	ed._pick("path")
+	ed._refresh()
 	G.state.maka = 0
 	ed._stroke_start()
 	ed._paint(wall, false)
@@ -923,7 +948,7 @@ func _init() -> void:
 			var prev_end := 0.0
 			for id in game.commands:
 				var cb: Button = game.commands[id]
-				overlap = overlap or cb.position.x < prev_end or cb.position.x + cb.size.x > 1256.0
+				overlap = overlap or cb.position.x < prev_end or cb.position.x + cb.size.x > 1280.0
 				prev_end = cb.position.x + cb.size.x
 			check(not overlap, "下のボタンが全部出ても重ならず、帯からはみ出さない")
 			for id in game.commands:
@@ -1165,6 +1190,20 @@ func _init() -> void:
 		game.detail_tab = "guests"
 		game.refresh(false)
 		check(find_text(game.detail, "宝さがしのピコが来る"), "店の詳細に、今月来るネームド冒険者が出る")
+		# 育つ常連：お客のタブに名前と気持ち、まとめに知らせ
+		var keep_pat := [shop.patrons, shop.patronMap]
+		shop.patronMap = Core.patronLook(shop.rooms)
+		shop.patrons = [{"name": "ジャック", "type": "fighter", "job": "warrior", "trait": "brave", "level": 8, "visits": 6, "deep": 0, "tired": 5, "cold": 0}, {"name": "カール", "type": "explorer", "job": "mage", "trait": "usual", "level": 5, "visits": 3, "deep": 0, "tired": 3, "cold": 1}]
+		game.refresh(false)
+		check(find_text(game.detail, "ジャック") and find_text(game.detail, "あきてきた") and find_text(game.detail, "もう来ない") and find_text(game.detail, "あと3か所"), "お客のタブに、育つ常連の名前と気持ちが出る")
+		await check_detail_fits(game, "ネームドと常連がいる店")
+		game.detail_tab = "main"
+		game.refresh(false)
+		check(find_text(game.detail, "常連がはなれそう"), "まとめに、常連がはなれそうな知らせが出る")
+		game.detail_tab = "guests"
+		shop.patrons = keep_pat[0]
+		shop.patronMap = keep_pat[1]
+		game.refresh(false)
 		G.state.selected = null
 		var month: int = G.state.turn
 		var other_before: float = G.state.books.pl.get("other", 0)

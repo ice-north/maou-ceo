@@ -58,14 +58,18 @@ func _monsters(box: VBoxContainer, side: Control) -> void:
 	if not keys.has(monster):
 		monster = keys[0]
 	text(box, "[color=#f3dca0][b]１ 魔物をえらぶ[/b][/color]　[color=#b9aacd]店で冒険者と戦う。倒されると減るので、買いたす[/color]", 15, LEFT_W)
+	_defence(box)
+	var guest: int = G.defenceOutlook(d()).level
 	var marked: bool = s.turn >= Core.MONSTER_MARKET_FROM
 	var grid := _grid(box)
 	for key in keys:
 		var id: String = G.parseMonsterKey(key).monster.id
 		var mark := _mark(G.monsterMarket(key)) if marked else ""
 		var here := int(d().garrison.get(key, 0))
-		var b := _pick(grid, UI.ICON_MONSTERS.get(id, ""), G.monsterLabel(key), "1匹 %d魔貨%s" % [G.monsterBuyPrice(key), "　" + mark if mark != "" else ""], "この店に%d匹" % here if here else "", monster == key, func(): monster = key; mq = 0; rebuild())
+		var b := _pick(grid, UI.ICON_MONSTERS.get(id, ""), G.monsterLabel(key), "1匹 %d魔貨%s" % [G.monsterBuyPrice(key), "　" + mark if mark != "" else ""], "Lv%dの客まで%s" % [Core.monsterReach(G.monsterPower(key)), "・いま%d匹" % here if here else ""], monster == key, func(): monster = key; mq = 0; rebuild())
 		b.tooltip_text = str(Core.monsterRoles[id])
+		if Core.monsterReach(G.monsterPower(key)) < guest:
+			b.get_child(b.get_child_count() - 1).add_theme_color_override("font_color", UI.BAD)
 	var more: Array = G.MONSTERS.slice(s.research.monsterTypes)
 	if more.size():
 		hint(box, "研究でふえる魔物：%s" % "・".join(more.map(func(m): return m.name)), LEFT_W)
@@ -106,17 +110,18 @@ func _monsters(box: VBoxContainer, side: Control) -> void:
 func _chest(box: VBoxContainer, side: Control) -> void:
 	var s: Dictionary = G.state
 	text(box, "[color=#f3dca0][b]１ 宝をえらぶ[/b][/color]　[color=#b9aacd]素材で作って、宝箱に入れる。冒険者は宝を目あてに来る[/color]", 15, LEFT_W)
+	_defence(box)
 	var grid := _grid(box)
 	for id in Core.CHEST_IDS:
 		var t: Dictionary = Core.chestItems[id]
 		var n := int(Core.or0(d().chest.get(id)))
-		_pick(grid, UI.ICON_CHEST.get(id, ""), t.name, "1個 素材%s" % Core.js_str(t.cost), "宝箱に%d個" % n if n else "", item == id, func(): item = id; tq = 0; rebuild()).tooltip_text = t.hint
+		_pick(grid, UI.ICON_CHEST.get(id, ""), t.name, "1個 素材%s" % Core.js_str(t.cost), ("Lv%dの客が来る" % int(G.js_round(Core.lureLevel(t.lure))) if not t.get("mimic", false) else "") + ("・%d個" % n if n and not t.get("mimic", false) else "いま%d個" % n if n else ""), item == id, func(): item = id; tq = 0; rebuild()).tooltip_text = t.hint
 	text(box, "いまの中身：[b]%s[/b]" % Core.chestText(d().chest), 15, LEFT_W)
 	var need: Array = G.chestNeed(d())
 	if need[0] > 0:
 		text(box, "来月の予想：宝箱を開ける人 [b]約%d人[/b]　%s" % [need[0], "[color=#f3dca0]全員分には あと%d個[/color]" % need[1] if need[1] else "[color=#7fd38a]全員分ある[/color]"], 15, LEFT_W)
 	hint(box, "宝箱が1つでも、来た人それぞれが1度ずつ開けられます。宝は1個で%d人分。全員が取れると口コミが上がりますが、宝代もかかります。" % Core.CHEST_SERVE, LEFT_W)
-	hint(box, "いい宝ほど強い冒険者が来て、持ち帰られると口コミで評判が上がります。中身が地味だと、ものたりなく感じます。", LEFT_W)
+	hint(box, "いい宝ほど強い冒険者が来ます。ヴィータは多くとれますが、弱い魔物では守れません。先に強い魔物をそろえましょう。", LEFT_W)
 	var it: Dictionary = Core.chestItems[item]
 	var most := int(s.material / maxf(1, it.cost))
 	if tq == 0:
@@ -132,6 +137,14 @@ func _chest(box: VBoxContainer, side: Control) -> void:
 		act(null))
 	if short and not locked():
 		UI.button(side, "素材のお店へ", Rect2(20, 428, 368, 34), func(): go.emit("resources"), 14)
+
+# 客のLvと守り（宝を上げたら、魔物も強くする）
+func _defence(box: VBoxContainer) -> void:
+	var o := G.defenceOutlook(d())
+	if not Core.chestGoods(d()):
+		return
+	var tail := "[color=#7fd38a]足りている[/color]" if o.ok else "[color=#ef7a6a]%s[/color]" % ("弱い魔物が多い。強い魔物に入れかえよう" if o.weak.size() else "足りない。魔物を増やそう")
+	text(box, "%s [b]Lv%d[/b]　守り [b]%d[/b]／要る守り [b]%d[/b]　%s" % ["この宝で、%dか月後に来る客" % o.soon if o.soon else "この宝で来る客", o.level, int(floor(o.have)), o.need, tail], 15, LEFT_W)
 
 # ===== 右の下：つぎにやること =====
 func _next_step(side: Control) -> void:

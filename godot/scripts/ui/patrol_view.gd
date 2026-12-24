@@ -81,6 +81,7 @@ var drag_at = null
 
 func _ready() -> void:
 	plan = PatrolCore.plan(input)
+	_side_by_side()
 	var bg := ColorRect.new()
 	bg.color = Color(0, 0, 0, 0.7)
 	bg.size = size
@@ -165,6 +166,7 @@ func _ready() -> void:
 		UI.button(p, "全体", Rect2(916, 640, 70, 36), func(): _fit_iso(true); _sync_buttons(), 14)]
 	follow_btn = UI.button(p, "", Rect2(990, 640, 190, 36), func(): follow = not follow; _sync_buttons(), 14)
 	cam_btns.append(follow_btn)
+	floor_btn = UI.button(p, "", Rect2(820, 640, 166, 36), _toggle_floor, 14)
 	board.gui_input.connect(_board_input)
 	for k in UI.PART_ART:
 		tex[UI.PART_ART[k]] = UI.tex(UI.PART_ART[k])
@@ -201,6 +203,59 @@ func _open_gate() -> void:
 			for far in range(1, Ground.FADE + 2):
 				gate_gap.append(e + out * far + side)
 
+# 階が2つより多いとき、3Dでは左右2つずつにならべる（shifts：その階のマスを、方眼の上でどれだけずらすか）
+#   1つ目 2つ目
+#   3つ目 4つ目
+const FLOOR_GAP := 7  # 階と階のあいだ（方眼のマス）
+var shifts: Array = [Vector2i.ZERO]
+var flat_floor := 0  # 2Dで見せている階
+var floor_btn: Button
+
+func _side_by_side() -> void:
+	var n := int(input.rooms.size()) / Core.GRID_CELLS
+	var span: Array = []  # 階ごとの x−y（画面の左右）と x+y（画面の上下）の はば
+	for f in n:
+		span.append([999, -999, 999, -999])
+	for r in plan.map.rooms:
+		var s: Array = span[int(r.cell) / Core.GRID_CELLS]
+		var y := int(r.y) % Core.GRID_H
+		s[0] = mini(s[0], r.x - y); s[1] = maxi(s[1], r.x - y); s[2] = mini(s[2], r.x + y); s[3] = maxi(s[3], r.x + y)
+	while span.size() > 1 and span[-1][1] < span[-1][0]:  # まだ道のつながっていない階は出さない
+		span.pop_back()
+	n = span.size()
+	var put: Array = [Vector2i.ZERO]  # 階ごとの、x−y と x+y をずらす数
+	var left_edge: int = span[0][1]
+	if n > 2:  # 3つ目は1つ目の下（左右のまん中をそろえる）
+		var a := roundi((span[0][0] + span[0][1] - span[2][0] - span[2][1]) / 2.0)
+		put.append(Vector2i.ZERO)
+		put.append(Vector2i(a, 0))
+		left_edge = maxi(left_edge, span[2][1] + a)
+	else:
+		put.append(Vector2i.ZERO)
+	for f in range(1, n, 2):  # 2つ目と4つ目は右の列
+		if f >= put.size():
+			put.append(Vector2i.ZERO)
+		put[f] = Vector2i(2 * ceili((left_edge - span[f][0] + FLOOR_GAP) / 2.0), 0)
+	if n > 1:
+		put[1].y = 2 * roundi((span[0][2] + span[0][3] - span[1][2] - span[1][3]) / 4.0)
+	var low := maxi(span[0][3], span[1][3] + put[1].y if n > 1 else -999)
+	for f in range(2, n):
+		put[f].y = low - span[f][2] + FLOOR_GAP + 3
+	shifts = []
+	for f in n:
+		var a: int = put[f].x
+		var b: int = put[f].y + (posmod(put[f].x + put[f].y, 2))  # 足して2で割れる数にそろえる
+		shifts.append(Vector2i((a + b) / 2, (b - a) / 2 - Core.GRID_H * f))
+	for r in plan.map.rooms:
+		r.x += shifts[int(r.cell) / Core.GRID_CELLS].x
+		r.y += shifts[int(r.cell) / Core.GRID_CELLS].y
+
+func _toggle_floor() -> void:
+	flat_floor = (flat_floor + 1) % shifts.size()
+	_fit()
+	sheet.queue_redraw()
+	_sync_buttons()
+
 func _toggle_mode() -> void:
 	mode = "flat" if mode == "iso" else "iso"
 	_sync_buttons()
@@ -213,6 +268,8 @@ func _sync_buttons() -> void:
 	view_btn.text = "2Dで見る" if iso else "3Dで見る"
 	for b in cam_btns:
 		b.visible = iso
+	floor_btn.visible = not iso and shifts.size() > 1
+	floor_btn.text = "%sを見る" % Core.floorName({"kind": _kind()}, (flat_floor + 1) % shifts.size())
 	follow_btn.text = "追うのをやめる" if follow else ("人を追う" if ghost else "冒険者を追う")
 
 func _kind() -> String:
@@ -225,7 +282,7 @@ func _fit() -> void:
 	var hi := Vector2i(-1, -1)
 	for y in int(input.roomRows):
 		for x in int(input.roomCols):
-			if rooms[y * Core.GRID_W + x] != "":
+			if rooms[(y + flat_floor * Core.GRID_H) * Core.GRID_W + x] != "":
 				lo = Vector2i(mini(lo.x, x), mini(lo.y, y))
 				hi = Vector2i(maxi(hi.x, x), maxi(hi.y, y))
 	if hi.x < 0:
@@ -238,11 +295,12 @@ func _fit() -> void:
 	cell = floorf(cell)
 	origin = ((board.size - Vector2(bbox.size) * cell) / 2.0 - Vector2(lo) * cell).round()
 	sheet.CELL = int(cell)
+	sheet.floor_i = flat_floor
 	sheet.position = origin
 	sheet.size = Vector2(sheet.cols, sheet.rows) * cell
 
 func center(c: int) -> Vector2:
-	return origin + Vector2((c % Core.GRID_W) + 0.5, (c / Core.GRID_W) + 0.5) * cell
+	return origin + Vector2((c % Core.GRID_W) + 0.5, (c / Core.GRID_W) - flat_floor * Core.GRID_H + 0.5) * cell
 
 func _room_center(room_id) -> Vector2:
 	return center(int(plan.map.rooms[int(room_id)].cell))
@@ -309,6 +367,8 @@ static func patrol_events(p: Dictionary) -> Array:
 		var job := str(a.get("job", "normal"))
 		var tr := str(a.get("trait", "usual"))
 		var label := ("常連の" if a.get("regular", false) else "") + "%s%sLv%s" % ["" if tr == "usual" or not Sim.TRAITS.has(tr) else Sim.TRAITS[tr].name + "な", Sim.JOBS[job].short if job != "normal" and Sim.JOBS.has(job) else Sim.TYPES[a.type].name if Sim.TYPES.has(a.type) else "冒険者", Core.js_str(a.level)]
+		if str(a.get("patron", "")) != "":
+			label = "常連の%s（Lv%s）" % [a.patron, Core.js_str(a.level)]
 		var vs: Array = a.visits
 		for k in vs.size():
 			var v: Dictionary = vs[k]
@@ -336,8 +396,13 @@ static func patrol_events(p: Dictionary) -> Array:
 				"waygood": events.append({"t": v.leave, "text": "%s「この道で正解！」　さがしていた物が見つかった" % label})
 				"wary": events.append({"t": v.leave, "text": "%s「これ以上はあぶない。帰ろう」" % label})
 				"tempt": events.append({"t": v.leave, "text": "%sは、あぶないと思いながらも宝につられて進んだ" % label})
+				"lost": events.append({"t": v.leave, "text": "帰り道で、%sが道に迷った！" % label})
 				"seekrest": events.append({"t": v.leave, "text": "%sは、見えている休む所へ寄ることにした" % label})
 				"duped": events.append({"t": v.leave, "text": "%s「うわさと ちがう！」　油断して、うわさにないワナに かかった" % label})
+				"godown": events.append({"t": v.leave, "text": "%s「まだまだ行ける！」　階段で次の階へ" % label})
+				"nohurt": events.append({"t": v.leave, "text": "%sは階段の前で、けがを見て次の階をあきらめた" % label})
+				"notired": events.append({"t": v.leave, "text": "%sは つかれていて、次の階へは進まなかった" % label})
+				"nodull": events.append({"t": v.leave, "text": "%s「この先も同じかな」　次の階へは進まなかった" % label})
 				"cover": events.append({"t": v.leave, "text": "%sが、仲間をかばった！" % label})
 				"healed": events.append({"t": v.leave, "text": "%sが、仲間の僧侶に回復してもらった" % label})
 				"alone": events.append({"t": v.leave, "text": "%sが仲間とはぐれて、心細そうだ" % label})
@@ -402,7 +467,7 @@ func _draw_board() -> void:
 		return
 	# 下じきの図面（sheet）の上に、開いた宝箱と人物だけを描く
 	for i in _taken_chests():
-		var r := Rect2(origin + Vector2(i % Core.GRID_W, i / Core.GRID_W) * cell, Vector2(cell, cell)).grow(-cell * 0.07)
+		var r := Rect2(origin + Vector2(i % Core.GRID_W, i / Core.GRID_W - flat_floor * Core.GRID_H) * cell, Vector2(cell, cell)).grow(-cell * 0.07)
 		board.draw_rect(r, GridView.EARTH)
 		board.draw_texture_rect(tex.room_chest_open, r, false)
 	var font := UI.theme().default_font
@@ -649,7 +714,7 @@ func _monster_art(key) -> String:
 
 # ===== 斜めの表示 =====
 func gcell(c: int) -> Vector2:
-	return Vector2((c % Core.GRID_W) + 0.5, (c / Core.GRID_W) + 0.5)
+	return Vector2((c % Core.GRID_W) + 0.5, (c / Core.GRID_W) + 0.5) + Vector2(shifts[c / Core.GRID_CELLS] if c / Core.GRID_CELLS < shifts.size() else Vector2i(0, -Core.GRID_H * (c / Core.GRID_CELLS)))
 
 func _groom(room_id) -> Vector2:
 	return gcell(int(plan.map.rooms[int(room_id)].cell))
@@ -873,6 +938,11 @@ func _draw_iso() -> void:
 			if carrying:
 				board.draw_circle(pos + Vector2(-size * 0.8, -size * 0.6), size * 0.32, Color("#e4b33d"))
 			_hp_bar(pos.x, pos.y - size * 3.3, size * 2.2, hp, maxf(3, size * 0.3))
+			if str(a.get("patron", "")) != "":  # 常連は、足もとに名前
+				var fs := int(maxf(12, size * 0.7))
+				var at := pos + Vector2(-font.get_string_size(a.patron, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x / 2, fs + 2)
+				board.draw_string_outline(font, at, a.patron, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color("#140c1c"))
+				board.draw_string(font, at, a.patron, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#ffd98a"))
 			if bubble == "":
 				Mood.draw(board, pos + Vector2(0, -size * 3.7), size * 3.0, mood)
 			if stress > 0.6:
@@ -959,7 +1029,7 @@ func _draw_iso() -> void:
 	var opened := _taken_chests()
 	for room in plan.map.get("treasures", []):
 		var g := _groom(room)
-		var open := opened.has(int(plan.map.rooms[room].y) * Core.GRID_W + int(plan.map.rooms[room].x))
+		var open := opened.has(int(plan.map.rooms[room].cell))
 		var mimic = fighting.get("mimic")
 		var is_mimic: bool = mimic != null and mimic.visit.room == room
 		items.append([g.x + g.y - 0.4, false, func():
@@ -1035,6 +1105,16 @@ func _draw_iso() -> void:
 		var fs := int(maxf(10, size * 0.8))
 		board.draw_string_outline(font, q + Vector2(-60, size * 0.5), label, HORIZONTAL_ALIGNMENT_CENTER, 120, fs, 5, Color("#140c1c"))
 		board.draw_string(font, q + Vector2(-60, size * 0.5), label, HORIZONTAL_ALIGNMENT_CENTER, 120, fs, Color("#fff3d8"))
+	if shifts.size() > 1:  # 階の名前は、それぞれの階のいちばん奥の上に
+		for f in shifts.size():
+			var top := Vector2(0, 1e9)
+			for r in plan.map.rooms:
+				if int(r.cell) / Core.GRID_CELLS == f and iso_point(r.x, r.y).y < top.y:
+					top = iso_point(r.x, r.y)
+			var fs := int(clampf(ISO_TW * z * 0.42, 13, 22))
+			var at := top + Vector2(-80, -Ground.TALL * z - fs * 0.6)
+			board.draw_string_outline(font, at, Core.floorName({"kind": _kind()}, f), HORIZONTAL_ALIGNMENT_CENTER, 160, fs, 6, Color("#140c1c"))
+			board.draw_string(font, at, Core.floorName({"kind": _kind()}, f), HORIZONTAL_ALIGNMENT_CENTER, 160, fs, Color("#f3dca0"))
 	for post in ([] if ghost else plan.get("posts", [])):
 		var g := _groom(post.room)
 		var q := iso_point(g.x, g.y)

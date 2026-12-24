@@ -3,7 +3,7 @@ extends SceneTree
 #   ・ボスの横をすり抜けて、ボスのうしろの宝箱だけ取って帰れない（ボスに勝った人のあとは取れる）
 #   ・ボスの手前の宝箱はふつうに取れる
 #   ・ボスのうしろの宝箱は、シミュレーションの課題「ボスが守っている宝箱」になる
-#   ・階段は1つだけで、いまは床と同じに歩ける
+#   ・次の階：階段でつながり、楽しくて元気な客だけが進む
 #   ・ネームド冒険者：倒すとヴィータ・口コミが落ちてもう来ない、満足させると宣伝・なかよし度が上がる
 #   ・はやり（兆し→噂→ブーム→終わり）：種と月で決まり、ねだんと来る人の倍率に上限・下限がある
 #   ・外の土地：はじめは雲の下で建てられず、1か月の売上が届いて会話を見ると一度だけ開く
@@ -68,24 +68,10 @@ func _init() -> void:
 	check(int(front.treasureTaken) > 0, "ボスの手前の宝箱は取れる（持ち帰り %s）" % str(front.treasureTaken))
 	# 階段：通り道に置いても歩ける。2つめを置くと前の階段は床になる
 	var sd := layout(2, false)
-	sd.rooms[5 * W + 5] = "stairs"
-	var st_stats: Dictionary = Core.roomStats(sd)
-	check(bool(st_stats.ok), "階段を通り道に置いても営業できる（%s）" % st_stats.problem)
-	check(Core.walkable("stairs"), "階段は歩ける")
-	var with_stairs := run(sd, 9999, "boss-front")
-	check(int(with_stairs.treasureTaken) > 0, "階段をこえて宝箱まで行ける")
-	var dd := layout(2, false)
-	dd["id"] = "d1"
-	dd["rocks"] = []
-	dd["name"] = "テスト"
-	var co := {"dungeons": [dd], "material": 99, "maka": 0, "talksSeen": [], "remodeled": false, "unlocks": {"start": 1, "light": 1, "monsters": 1, "comfort": 1, "tricks": 1}}
-	var first := Core.placeRoom(co, "d1", 5 * W + 4, "stairs")
-	var second := Core.placeRoom(co, "d1", 5 * W + 6, "stairs")
-	check(bool(first.ok) and bool(second.ok) and dd.rooms.count("stairs") == 1 and dd.rooms[5 * W + 4] == "path" and co.material == 93, "階段は1つだけ。置き直すと前の階段は床になる（素材3ずつ）")
-	var locked_co := {"dungeons": [dd], "material": 99, "maka": 0, "talksSeen": [], "remodeled": false, "unlocks": {"start": 1}}
-	check(not bool(Core.placeRoom(locked_co, "d1", 5 * W + 3, "stairs").ok), "しかけの段階より前は階段を置けない")
+	below_checks()
 	trend_checks()
 	named_checks()
+	patron_checks()
 	review_checks()
 	trap_rate_checks()
 	trap_kind_checks()
@@ -114,6 +100,7 @@ func _init() -> void:
 	party_checks()
 	rumor_checks()
 	way_checks()
+	lost_checks()
 	print("シミュレーションのたしかめ：%d 通った、%d だめ" % [ok, bad])
 	quit(1 if bad > 0 else 0)
 
@@ -442,7 +429,7 @@ func keeper_checks() -> void:
 	p.injury = 0
 	var r := Core.keeperRefill(s, d, {"coins": 10, "mimic": 3}, 0)
 	check(r.count > 0 and d.chest.coins == r.count and d.chest.mimic == 0 and s.material == 100 - r.count * Core.chestItems.coins.cost, "銀貨をつめなおし、ミミックはつめない（%d個）" % r.count)
-	s.material = 12
+	s.material = Core.chestItems.sword.cost
 	var r2 := Core.keeperRefill(s, d, {"sword": 3}, 0)
 	check(r2.count == 1 and r2.short > 0 and s.material == 0, "素材が足りない分はつめない（%d個・足りない%d）" % [r2.count, r2.short])
 	var rare := 0
@@ -775,11 +762,151 @@ func siting_checks() -> void:
 	s.build.type = "dungeon"
 	talk = Story.armedTalk(s)
 	check(talk != null and talk.id == "siting", "はじめての場所えらびで、えらび方の会話が出る")
+	ten_year_checks()
+	treasure_rank_checks()
 	first_store_checks()
 	G.state = s
 	s.build.type = "mine"
 	check(Story.armedTalk(s) == null, "工場の場所えらびでは、えらび方の会話は出ない")
 	G.state = keep
+
+# 次の階（ユーザー指示 2026-12-24）：階をふやす・階段・客が進むかどうか
+func below_checks() -> void:
+	var F := Core.GRID_CELLS
+	var dd := layout(3, false)
+	dd.merge({"id": "d1", "rocks": [], "name": "テスト", "terrain": "plains", "investedMaterials": 0, "trapKinds": {}, "garrison": {}})
+	var co := {"dungeons": [dd], "material": 999, "maka": 999, "talksSeen": [], "remodeled": false, "unlocks": {"start": 1, "light": 1, "monsters": 1, "comfort": 1, "tricks": 1}, "settlement": null, "outcome": ""}
+	check(Core.belowQuote(dd) == null and not bool(Core.digBelow(co, "d1").ok), "小さい店では階をふやせない")
+	check(not bool(Core.placeRoom(co, "d1", 5 * W + 4, "stairs").ok), "階をふやすまで階段は置けない")
+	dd.size = 2
+	var cost: int = Core.belowQuote(dd)
+	var made := Core.digBelow(co, "d1")
+	check(bool(made.ok) and co.material == 999 - cost and Core.floorsOf(dd) == 2, "中の店で、素材をはらって階をふやせる")
+	Core.placeRoom(co, "d1", 5 * W + 4, "stairs")
+	Core.placeRoom(co, "d1", 5 * W + 6, "stairs")
+	check(dd.rooms.count("stairs") == 1 and dd.rooms.count("landing") == 1 and dd.rooms[5 * W + 4] == "path" and dd.rooms[5 * W + 6 + F] == "landing" and dd.rooms[5 * W + 4 + F] == "path", "階段は1組だけ。動かすと、出口もいっしょに動く")
+	check(not bool(Core.placeRoom(co, "d1", 5 * W + 6 + F, "path").ok) and not bool(Core.placeRoom(co, "d1", 5 * W + 9 + F, "stairs").ok), "階段の出口は、次の階では動かせない")
+	check(not bool(Core.placeRoom(co, "d1", F, "entrance").ok), "入口は、はじめの階だけ")
+	# ボスを次の階へ：はじめの階から、階段だけでつながる
+	for x in range(7, 14):
+		Core.placeRoom(co, "d1", 5 * W + x + F, "path")
+	Core.placeRoom(co, "d1", 5 * W + 13 + F, "boss")
+	Core.placeRoom(co, "d1", 5 * W + 12 + F, "treasure")
+	var st := Core.roomStats(dd)
+	check(bool(st.ok) and dd.rooms.count("boss") == 1 and int(st.boss) == 5 * W + 13 + F and int(st.bossDist) == 14, "ボスを次の階へ動かせて、道のりは階段をこえて数える（%s・%d）" % [st.problem, st.bossDist])
+	check(Core.validRooms(dd.rooms) and Core.insideArea(dd), "2つの階の方眼紙は正しい")
+	var broken: Array = dd.rooms.duplicate()
+	broken[5 * W + 6 + F] = "path"
+	check(not Core.validRooms(broken) and not Core.validRooms(dd.rooms.slice(0, F + 10)), "階段の片方だけ・半ぱな長さの方眼紙は正しくない")
+	var sim := func(d: Dictionary, monsters := 0.0) -> Dictionary:
+		var chest := {"coins": 200}
+		return Sim.run({"rooms": d.rooms, "cols": 30, "rows": 30, "comfort": Core.roomComfort(d), "visitors": 120, "level": 3, "monsterPower": monsters, "bossPower": 0.01, "chest": chest, "items": Core.chestItemsFor(chest), "forge": {}, "seed": "below", "dark": false, "mix": null})
+	var r: Dictionary = sim.call(dd)
+	var went: Array = r.adventurers.filter(func(a): return a.steps.any(func(q): return int(q.cell) >= F))
+	check(int(r.downs[0].get("go", 0)) > 0 and went.size() == int(r.downs[0].go), "階段で進むと決めた人だけが、次の階を歩く（%d人・%s）" % [went.size(), str(r.downs)])
+	check(went.all(func(a): return a.outcome == "defeated" or (int(a.back[-1]) if a.back.size() else int(a.steps[-1].cell)) == 5 * W), "次の階から、入口まで歩いて帰ってくる")
+	check(Sim.valid_walk(Sim.sample(r)), "2つの階の足どりを記録できる")
+	# 作りかたで変わる：はじめの階が暗いと、つかれて進まない
+	var dark: Dictionary = dd.duplicate(true)
+	dark.kind = "cave"
+	for x in range(1, 7):
+		if dark.rooms[5 * W + x] == "torch":
+			dark.rooms[5 * W + x] = "path"
+	var calm: Dictionary = Core.roomComfort(dd)
+	var tired: Dictionary = Core.roomComfort(dark)
+	check(float(tired.stress[5 * W + 4]) > float(calm.stress[5 * W + 4]), "暗い道は、階段までにつかれる")
+	var w: Sim.Walker = Sim.Walker.new()
+	w.cell = 0; w.hp = 10; w.hp_max = 10; w.stress = 0; w.stress_limit = 20; w.joy = 10; w.goal = 10; w.nerve = 1.0
+	check(w.down_choice() == "go", "楽しくて元気なら進む")
+	w.hp = 5
+	check(w.down_choice() == "hurt", "けがをしていると進まない")
+	w.hp = 10; w.stress = 15
+	check(w.down_choice() == "tired", "つかれていると進まない")
+	w.stress = 0; w.joy = 1
+	check(w.down_choice() == "dull", "つまらないと進まない")
+	# 4つの階まで（ユーザー指示）。階段を1つずつ下りて、いちばん下のボスまで
+	Core.digBelow(co, "d1")
+	Core.digBelow(co, "d1")
+	check(Core.floorsOf(dd) == 4 and Core.belowQuote(dd) == null and not bool(Core.digBelow(co, "d1").ok), "階は4つまで")
+	check(dd.rooms[5 * W + 6] == "stairs" and dd.rooms[5 * W + 6 + F] == "landing", "階をふやしても、前の階の階段はのこる")
+	check(not bool(Core.placeRoom(co, "d1", 5 * W + 6 + F, "stairs").ok), "階段の出口の上に、次の階段は置けない")
+	check(not bool(Core.placeRoom(co, "d1", 5 * W + 9 + F * 3, "stairs").ok), "最後の階に階段は置けない")
+	for q in [[10, 1], [7, 2]]:
+		Core.placeRoom(co, "d1", 5 * W + q[0] + F * q[1], "stairs")
+		for x in range(7, 11):
+			Core.placeRoom(co, "d1", 5 * W + x + F * (q[1] + 1), "path")
+	Core.placeRoom(co, "d1", 5 * W + 10 + F * 3, "boss")
+	Core.placeRoom(co, "d1", 5 * W + 9 + F * 3, "treasure")
+	st = Core.roomStats(dd)
+	check(bool(st.ok) and dd.rooms.count("stairs") == 3 and dd.rooms.count("landing") == 3 and int(st.boss) / F == 3 and Core.validRooms(dd.rooms), "4つの階が階段でつながり、ボスまで道がある（%s）" % st.problem)
+	var deep: Dictionary = sim.call(dd)
+	var bottom: Array = deep.adventurers.filter(func(a): return a.steps.any(func(q): return int(q.cell) >= F * 3))
+	check(deep.downs.size() == 3 and bottom.size() > 0 and bottom.size() == int(deep.downs[2].get("go", 0)), "地下4階まで行く人がいる（%s）" % str(deep.downs))
+	check(bottom.all(func(a): return a.outcome == "defeated" or (int(a.back[-1]) if a.back.size() else int(a.steps[-1].cell)) == 5 * W), "地下4階から、入口まで歩いて帰ってくる")
+	check(Sim.valid_walk(Sim.sample(deep)), "4つの階の足どりを記録できる")
+	var twice: Array = dd.rooms.duplicate()
+	twice[5 * W + 8 + F] = "stairs"
+	check(not Core.validRooms(twice) and not Core.validRooms(dd.rooms + Core.emptyRooms()), "出口のない階段・5つ目の階は正しくない")
+	Core.placeRoom(co, "d1", 5 * W + 6, "path")
+	check(dd.rooms.count("stairs") == 2 and dd.rooms.count("landing") == 2 and not bool(Core.roomStats(dd).ok), "はじめの階の階段をなくすと、その出口だけなくなり、道が切れたと分かる")
+
+# ゲームの長さ：めやすをすぎても続き、達成した月に次へ進める。10年でおしまい
+func ten_year_checks() -> void:
+	var end_month := func(month: int, won: bool, id := "starter") -> String:
+		G.state = G.initialState(1000)
+		G.firstStore()
+		G.state.scenarioId = id
+		G.state.turn = month + 1
+		if won:
+			G.state.cumulativeProfit = 5000
+			G.state.lord.rank = 5
+			for i in Core.scenarios[id].stores:
+				if i >= G.state.dungeons.size():
+					var d: Dictionary = G.state.dungeons[0].duplicate(true)
+					d.id = "copy%d" % i
+					G.state.dungeons.append(d)
+				G.state.dungeons[i].operatingMonths = 3
+		G.state.settlement = {"month": month}
+		G._finish_settlement()
+		return str(G.state.outcome)
+	check(end_month.call(12, false) == "" and end_month.call(50, false) == "", "めやすの月をすぎても終わらない")
+	check(end_month.call(7, true).contains("目標達成") and Core.nextScenario(G.state) == "growth", "達成した月に、次の目標へ進める")
+	check(bool(Core.continueScenario(G.state).ok) and G.state.scenarioId == "growth" and not Core.truthy(G.state.outcome), "次の目標へ進むと続きができる")
+	check(end_month.call(60, true, "master").contains("目標達成") and Core.nextScenario(G.state) == "", "最後の目標を達成したらクリア")
+	check(end_month.call(Core.LIMIT_MONTHS, false, "master").contains("10年"), "10年でおしまい")
+	G.state = G.initialState(1000)
+	G.prepareCompany()
+	G.state.turn = 100
+	G.state.lastCashReport = {"month": 99, "opening": 10, "income": 5, "spent": 3, "closing": 12, "change": 2}
+	G.state.eventHistory = [{"month": 99, "id": G.STORY_EVENTS[0].id, "choice": 0}]
+	check(G._validator().call(G.state), "100か月目のセーブも読める")
+
+# 宝のランク → 客のLv → 強い魔物が要る
+func treasure_rank_checks() -> void:
+	var lv: Array = ["coins", "potion", "sword", "blade", "relic"].map(func(k): return int(G.js_round(Core.lureLevel(Core.chestItems[k].lure))))
+	check(lv == [2, 3, 5, 7, 11], "宝が上がると客のLvも上がる %s" % str(lv))
+	check(Core.monsterReach(G.monsterPower("slime:lv1")) == 4 and Core.monsterReach(G.monsterPower("slime:lv3")) == 9 and Core.monsterReach(G.monsterPower("gargoyle:lv1")) == 16, "魔物ごとに相手にできるLvがある")
+	G.state = G.initialState(1000)
+	G.firstStore()
+	var d: Dictionary = G.state.dungeons[0]
+	d.operatingMonths = 6
+	d.garrison = {"slime:lv1": 12}
+	d.chest.coins = 5
+	check(G.defenceOutlook(d).ok, "銀貨の客なら、スライム12匹で守れる")
+	d.chest.coins = 0
+	d.chest.relic = 5
+	var weak := G.defenceOutlook(d)
+	check(not weak.ok and weak.weak == ["slime:lv1"], "秘宝の客には、スライムでは力が足りない")
+	d.garrison = {"slime:lv1": 30}
+	check(not G.defenceOutlook(d).ok, "スライムは数をそろえても、秘宝の客を止められない")
+	d.garrison = {"gargoyle:lv1": 12}
+	check(G.defenceOutlook(d).ok, "強い魔物なら止められる")
+	check(G.toughFactor(d) < 0.3, "強い魔物は やられにくい")
+	d.garrison = {"slime:lv1": 5}
+	check(G.toughFactor(d) == 1.0, "スライムのやられ方は そのまま")
+	check(Core.vitaLevel(3) == 3.0 and Core.vitaLevel(11) > 17, "Lv4からの客は、ヴィータが上乗せされる")
+	d.operatingMonths = 1
+	check(G.adventurerLevel(d) == 2 and G.defenceOutlook(d).soon == 2 and G.defenceOutlook(d).level >= 11, "初心者の時期は弱い客。見通しは そのあとのLvと時期")
 
 # はじめの30分（2026-12-24）：ミルカの見つけた洞くつ・宝を奥へ・会話は1か月に2場面まで
 func first_store_checks() -> void:
@@ -1165,6 +1292,10 @@ func vita_checks() -> void:
 	strong.level = 10
 	check(Core.vitaFear(strong) > Core.vitaFear(deep), "強い冒険者ほど多い")
 	check(Core.vitaKill(deep) > 0, "倒すと上乗せがある")
+	for f in 4:
+		var low: Dictionary = deep.duplicate()
+		low.steps = [{"cell": 5}, {"cell": 5 + Core.GRID_CELLS * f}, {"cell": 5}]
+		check(is_equal_approx(Core.vitaFear(low), Core.vitaFear(deep) * [1.0, 1.6, 2.2, 2.8][f]), "%dつ目の階まで行った客のヴィータは%.1f倍" % [f + 1, [1.0, 1.6, 2.2, 2.8][f]])
 	check(Core.vitaWarn(0.10) == 1.0 and Core.vitaWarn(0.30) < 1.0 and Core.vitaWarn(0.99) >= Core.VITA_RULE.warnFloor, "倒しすぎ（18%%より上）は人間が警戒して、とれる量が減る")
 	var lo := 99.0
 	var hi := 0.0
@@ -1666,6 +1797,17 @@ func party_checks() -> void:
 			t = v.leave
 		return a.end >= t - 0.001)
 	check(order_ok, "足なみをそろえても、時間の順はくずれない")
+	# 入口からは、1人・1組ずつ間をあけて入る（人数が多いときは少しつめる）
+	var comes := func(list: Array) -> Array:
+		return list.filter(func(a): return a.slot == 0).map(func(a): return a.visits[0].arrive)
+	var ins: Array = comes.call(plan.adventurers)
+	check(ins.size() == 6 and range(1, 6).all(func(i): return ins[i] - ins[i - 1] >= PatrolCore.GAP - 0.01), "巡回では、1組ずつ間をあけて入ってくる（%s）" % [ins])
+	var solo: Array = []
+	for i in 12:
+		var one: Dictionary = walk.filter(func(a): return not a.has("party"))[i % 5].duplicate(true)
+		solo.append(one)
+	var many: Array = comes.call(PatrolCore.plan({"rooms": g, "roomCols": 20, "roomRows": 20, "roomWidth": 50, "walk": solo, "garrison": {}, "monsterTotal": 0, "monsterLoss": 0, "actual": {"visitors": 60}}).adventurers)
+	check(many.size() == 12 and many[11] <= PatrolCore.GAP_ALL + 0.01, "人数が多いときは、最後の人を待たせすぎない（%s）" % [many[-1]])
 	# 魔法陣は1人だけをとばし、組を分ける
 	var path_cells: Array = []
 	for a in r.adventurers:
@@ -1685,6 +1827,80 @@ func party_checks() -> void:
 	for x in ws:
 		x.mates = []
 		x.lead = null
+
+# 育つ常連（ユーザー指示 2026-12-24）：歩き方・育つ・あきる・はなれる・倒れる・なかま入り
+func patron_checks() -> void:
+	var g: Array = Core.emptyRooms(2)
+	for x in range(0, 12):
+		g[5 * W + x] = "path"
+	for y in range(3, 8):
+		for x in range(6, 12):
+			g[y * W + x] = "path"
+			g[y * W + x + Core.GRID_CELLS] = "path"
+	g[5 * W + 0] = "entrance"
+	g[5 * W + 10] = "stairs"
+	g[5 * W + 10 + Core.GRID_CELLS] = "landing"
+	g[3 * W + 6] = "treasure"
+	g[3 * W + 6 + Core.GRID_CELLS] = "treasure"
+	var d := {"id": "dungeon-1", "kind": "cave", "size": 3, "rooms": g, "entranceWide": false, "patrons": [], "patronMap": {}, "patronNews": [], "operatingMonths": 1}
+	var go := func(patrons: Array) -> Dictionary:
+		return Sim.run({"rooms": g, "cols": 20, "rows": 20, "comfort": Core.roomComfort(d), "visitors": 12, "level": 3, "monsterPower": 0.0, "monsterCount": 0, "bossPower": 0.0, "chest": {"coins": 20}, "items": Core.chestItems, "trapRate": {"trap": 1.0, "pit": 1.0}, "seed": "patron", "dark": false, "patrons": patrons})
+	var jack := {"name": "ジャック", "type": "fighter", "job": "warrior", "trait": "usual", "level": 9, "visits": 3, "deep": 0, "tired": 0, "cold": 0}
+	var plain: Dictionary = go.call([])
+	check(plain.adventurers.all(func(a): return not a.has("patron")), "常連がいない店の結果には、常連の印がない")
+	var r: Dictionary = go.call([jack])
+	var a: Dictionary = r.adventurers[0]
+	check(a.get("patron") == "ジャック" and a.level == 9 and a.type == "fighter" and a.job == "warrior" and a.regular and r.visitors == 12, "常連は、いつもの職業とLvで、来る人数の中に入って来る")
+	check(a.steps.any(func(st): return int(st.cell) >= Core.GRID_CELLS), "常連は、次の階へ下りに行く")
+	var tired: Dictionary = jack.duplicate()
+	tired.tired = 6
+	check(int(go.call([tired]).adventurers[0].goal) == int(a.goal) + (6 - Sim.PATRON_FREE) * Sim.PATRON_TIRED, "同じ作りが続くと、満足しにくくなる")
+	var walk: Array = Sim.sample(r)
+	check(walk.any(func(w): return w.get("patron", "") == "ジャック") and Sim.valid_walk(walk), "常連は、巡回の見本にかならず入る")
+	walk[0]["patron"] = 3
+	check(not Sim.valid_walk(walk), "おかしな常連の名前は落とす")
+	# 月のあと：帰り方だけを変えて、育ち方を見る
+	var s := {"seed": 5, "turn": 9, "dungeons": [d]}
+	var month := func(p: Dictionary, outcome: String, low: float, cell: int, rescued := false) -> Array:
+		d.patrons = [p.duplicate()]
+		return Core.patronMonth(s, d, {"adventurers": [{"patron": p.name, "outcome": outcome, "low": low, "hpMax": 100, "rescued": rescued, "steps": [{"cell": cell}]}]})
+	d.patronMap = Core.patronLook(g)
+	check(d.patronMap.size() == 2, "見なれた作りは、宝箱やしかけの場所（床や階段は数えない）")
+	month.call(jack, "satisfied", 60.0, 5)
+	check(d.patrons[0].level == 10 and d.patrons[0].visits == 4 and d.patrons[0].tired == 1, "手ごたえのある月は、Lvが上がる")
+	month.call(jack, "satisfied", 100.0, 5)
+	check(d.patrons[0].level == 9 and d.patrons[0].tired == 1, "手ごたえがないと、Lvは上がらない")
+	var news: Array = month.call(tired, "satisfied", 100.0, Core.GRID_CELLS + 5)
+	check(d.patrons[0].level == 10 and d.patrons[0].deep == 1 and d.patrons[0].tired == 0 and news[0].contains("地下2階"), "はじめての階へ行くと、Lvが上がって、あきが消える（%s）" % [news])
+	month.call(jack, "bored", 100.0, 5)
+	check(d.patrons.size() == 1 and d.patrons[0].cold == 1 and Core.patronMood(d, d.patrons[0]).tone == "bad" and Core.patronNeed(d) == 3, "楽しめない月が1回なら、まだ来る")
+	month.call(d.patrons[0], "stressed", 100.0, 5)
+	check(d.patrons.is_empty(), "楽しめない月が2回つづくと、もう来ない")
+	month.call(jack, "defeated", 0.0, 5, true)
+	check(d.patrons.size() == 1 and d.patrons[0].level == 9, "仲間に助けられた常連は、また来る")
+	news = month.call(jack, "defeated", 0.0, 5)
+	check(d.patrons.is_empty() and news[0].contains("もう来ない"), "倒れた常連は、もう来ない")
+	# 置き場所を3か所変えると、新しく感じる
+	d.patrons = [tired]
+	check(Core.patronInput(d)[0].tired == 6, "同じ作りのままなら、あきたまま")
+	g[4 * W + 8] = "trap"
+	g[6 * W + 8] = "lair"
+	check(Core.patronInput(d)[0].tired == 6 and Core.patronNeed(d) == 1, "2か所だけでは、まだ足りない")
+	g[6 * W + 9] = "spring"
+	check(Core.patronInput(d)[0].tired == 0 and Core.patronNeed(d) == 0, "3か所変えると、あきが消える")
+	# なかま入り：初心者の時期のあと、満足した中でLvのいちばん高い人
+	d.patrons = []
+	Core.patronMonth(s, d, r)
+	check(d.patrons.is_empty(), "開店したばかりの店には、まだ常連がつかない")
+	d.operatingMonths = 6
+	var joined := false
+	for m in range(5, 30):
+		s.turn = m
+		Core.patronMonth(s, d, {"adventurers": plain.adventurers})
+		joined = joined or d.patrons.size() > 0
+		check(d.patrons.size() <= Sim.PATRON_MAX, "常連は3人まで")
+	check(d.patrons.size() == Sim.PATRON_MAX and Core.validPatrons(d), "満足した人が、常連になる")
+	check(d.patrons[0].name != d.patrons[1].name and d.patrons[1].name != d.patrons[2].name, "常連の名前は、かさならない")
 
 # うわさと常連（ユーザー指示 2026-12-24）
 func rumor_checks() -> void:
@@ -1737,6 +1953,88 @@ func rumor_checks() -> void:
 	var rs := G.rumorState(d)
 	check(rs.all == 2 and rs.known == [int(b)] and rs.old == 1, "知られたしかけと、古いうわさを数える")
 	check(is_equal_approx(G.regularShare(d), 0.25) and G.regularShare({"last": {"visitors": 0}}) == 0.0, "常連は、先月 満足した人の割合の半分")
+
+# 帰り道と迷子：入口の部屋（下）と奥の部屋（上）を、近い道（左）と遠い道（右）でつなぐ
+func lost_checks() -> void:
+	var g: Array = Core.emptyRooms()
+	for y0 in [3, 12]:
+		for k in 9:
+			g[(y0 + k / 3) * W + 5 + k % 3] = "path"
+	g[14 * W + 6] = "entrance"
+	for y in range(6, 12):
+		g[y * W + 5] = "path"  # 近い道
+	for x in range(8, 12):
+		g[4 * W + x] = "path"
+		g[13 * W + x] = "path"
+	for y in range(5, 13):
+		g[y * W + 11] = "path"  # 遠い道
+	g[3 * W + 6] = "treasure"
+	var input := func(rooms: Array, more := {}) -> Dictionary:
+		var inp := {"rooms": rooms, "cols": 20, "rows": 20, "comfort": Core.roomComfort({"kind": "cave", "size": 3, "rooms": rooms, "entranceWide": false}), "visitors": 400, "level": 3, "monsterPower": 0.0, "monsterCount": 0, "bossPower": 0.0, "chest": {"coins": 400}, "items": Core.chestItemsFor({"coins": 1}), "forge": {}, "seed": "lost", "dark": false, "mix": null}
+		inp.merge(more, true)
+		return inp
+	# 1人だけ作って、おぼえている道を決めて帰らせる
+	var home := func(regular: bool, num: int) -> Dictionary:
+		var inp: Dictionary = input.call(g)
+		var map := Sim.Grid.new(inp)
+		map.find_ways(inp.comfort.easy)
+		var w := Sim.Walker.new()
+		w.map = map
+		w.input = inp
+		w.rng = Sim.Rng.new(5)
+		w.job_seed = 5
+		w.shared = {"homes": {}, "lostAt": {}, "knew": 0}
+		w.setup(num)
+		w.regular = regular
+		w.memo = {}
+		w.cell = 4 * W + 7
+		for x in range(7, 12):
+			w.visited[4 * W + x] = true
+			w.visited[13 * W + x] = true
+		for y in range(5, 13):
+			w.visited[y * W + 11] = true
+		w.visited[13 * W + 6] = true
+		return w.plan_home()
+	var plain := []
+	for k in 40:
+		plain.append(home.call(false, k))
+	var straight: Array = plain.filter(func(h): return h.wrong.is_empty())
+	check(straight.size() > 20 and straight.all(func(h): return h.path.has(8 * W + 11) and not h.path.has(8 * W + 5)), "歩いた道だけで帰る（知らない近道は使わない。迷わなかった %d人）" % straight.size())
+	check(plain.any(func(h): return h.wrong.size() > 0), "分かれ道で、ちがう道へ入る人がいる")
+	check(home.call(true, 3).path.has(8 * W + 5), "常連は、近道を知っている")
+	check(plain.all(func(h): return h.path[h.path.size() - 1] == 14 * W + 6), "迷っても、さいごは出口に着く")
+	var linked := func(a: Dictionary) -> bool:
+		var line: Array = [a.steps[a.turn].cell] + a.steps.slice(int(a.turn) + 1).map(func(st): return st.cell) + a.back
+		for k in line.size() - 1:
+			var d := absi(line[k] % W - line[k + 1] % W) + absi(line[k] / W - line[k + 1] / W)
+			if d > 1:
+				return false
+		return line[line.size() - 1] == 14 * W + 6
+	var r: Dictionary = Sim.run(input.call(g))
+	check(int(r.lost) > 0 and r.lostAt.size() > 0 and r.adventurers.all(linked), "帰り道は1マスずつつながっている（迷った %d人）" % int(r.lost))
+	check(r.adventurers.filter(func(a): return a.lost > 0).all(func(a): return a.steps.filter(func(st): return st.event == "lost").size() == a.lost and a.lost <= Sim.LOST_TIMES), "迷った回数だけ「あれ、こっちだっけ？」が残る")
+	var by := func(res: Dictionary, f: Callable) -> float:
+		var grp: Array = res.adventurers.filter(f)
+		return float(grp.filter(func(a): return a.lost > 0).size()) / maxf(1, grp.size())
+	var many: Dictionary = Sim.run(input.call(g, {"visitors": 2400, "chest": {"coins": 2400}, "solo": true}))
+	check(by.call(many, func(a): return a.type == "explorer") < by.call(many, func(a): return a.type != "explorer") * 0.7, "探検ずきは迷いにくい（%d%%・ほか%d%%）" % [roundi(by.call(many, func(a): return a.type == "explorer") * 100), roundi(by.call(many, func(a): return a.type != "explorer") * 100)])
+	var regs: Dictionary = Sim.run(input.call(g, {"visitors": 2400, "chest": {"coins": 2400}, "solo": true, "regulars": 1.0}))
+	check(int(regs.lost) * 2 < int(many.lost), "常連は迷いにくい（%d人・はじめて%d人）" % [int(regs.lost), int(many.lost)])
+	var lit: Array = g.duplicate()
+	lit[3 * W + 5] = "torch"
+	lit[3 * W + 7] = "torch"
+	var post: Array = g.duplicate()
+	post[5 * W + 6] = "sign"
+	var bright: Dictionary = Sim.run(input.call(lit, {"visitors": 2400, "chest": {"coins": 2400}, "solo": true}))
+	var signed: Dictionary = Sim.run(input.call(post, {"visitors": 2400, "chest": {"coins": 2400}, "solo": true}))
+	check(int(bright.lost) < int(many.lost) and int(signed.lost) < int(many.lost), "たいまつ・看板のそばでは迷いにくい（何もなし%d・たいまつ%d・看板%d）" % [int(many.lost), int(bright.lost), int(signed.lost)])
+	check(int(Sim.run(input.call(g, {"noLost": true})).lost) == 0 and int(Sim.run(input.call(g, {"dark": true})).lost) == 0, "前の歩き方・まっ暗なときは、迷わない")
+	for p in range(0, r.adventurers.size()):
+		var a: Dictionary = r.adventurers[p]
+		if a.party >= 0 and not a.parted and p + 1 < r.adventurers.size() and r.adventurers[p + 1].party == a.party and not r.adventurers[p + 1].parted and a.at == r.adventurers[p + 1].at and a.lost != r.adventurers[p + 1].lost:
+			check(false, "仲間は、いっしょに迷う（%d番）" % p)
+			break
+	check(Sim.valid_walk(Sim.sample(r)), "迷ったできごとも、残す足取りの検証を通る")
 
 # 分かれ道：入口の部屋から左右に1マス幅の道。左の部屋と右の部屋に置く物で、だれがどちらへ行くか
 func way_checks() -> void:

@@ -898,7 +898,7 @@ static func newDungeon(fields: Dictionary) -> Dictionary:
 	var d := {
 		"garrison": {}, "bossId": null, "subBossId": null, "managerId": null, "keeperId": null, "clerkId": null, "stallPrice": "normal",
 		"chest": Core.emptyChest(), "retreat": "safe", "dropPolicy": "sell", "integrity": 3, "operatingMonths": 0,
-		"rating": Core.REVIEW_START, "scores": [], "threat": 0, "awareness": 45, "kind": "cave", "ruinId": null, "rooms": Core.emptyRooms(), "rocks": [], "entranceWide": false, "trapRate": Core.emptyTrapRate(), "trapKinds": {}, "opened": false, "lastWalk": [], "rumors": {},
+		"rating": Core.REVIEW_START, "scores": [], "threat": 0, "awareness": 45, "kind": "cave", "ruinId": null, "rooms": Core.emptyRooms(), "rocks": [], "entranceWide": false, "trapRate": Core.emptyTrapRate(), "trapKinds": {}, "opened": false, "lastWalk": [], "rumors": {}, "patrons": [], "patronMap": {}, "patronNews": [],
 		"reviews": [], "story": {"visitors": 0, "souls": 0, "escaped": 0, "loot": 0, "months": 0},
 		"last": {"visitors": 0, "souls": 0, "avgLevel": 0, "revenue": 0, "cost": 0, "profit": 0, "margin": 0, "raidLoss": 0, "bossReached": 0, "bossDown": 0, "upkeep": 0, "taken": Core.emptyChest()},
 	}
@@ -1222,12 +1222,37 @@ static var testerLevel := 0
 static func adventurerLevel(d: Dictionary) -> int:
 	if testerLevel > 0:
 		return testerLevel
+	var level := _guest_level(d)
+	var months: int = int(d.get("operatingMonths", 0)) if d.get("operatingMonths") else 0
+	return mini(level, months + 1) if months < Core.BEGINNER_MONTHS else level
+
+# 初心者の時期の上限をかけない、本当のLv
+static func _guest_level(d: Dictionary) -> int:
 	var route = cityAccess(d.x, d.y)
 	var effect = state.get("monthEffect")
 	var ev_level: float = effect.level if effect is Dictionary and effect.get("level") else 0
-	var level := maxi(1, int(js_round(2 + Core.chestLure(d) / 3 + (1 if route != null and route.city.capital else 0) + ev_level + Core.deptEffect(state, "pr").level + Core.roomDanger(d).levelBonus)))
+	return maxi(1, int(js_round(Core.lureLevel(Core.chestLure(d)) + (1 if route != null and route.city.capital else 0) + ev_level + Core.deptEffect(state, "pr").level + Core.roomDanger(d).levelBonus)))
+
+# 守りの見通し（仕入れの画面・注意・自動プレイ）：この宝で来る客のLvと、要る守り・いまの守り・力が足りない魔物。
+# 初心者の時期（開店から3か月は客が弱い）は、そのあとのLvで見る（soon＝あと何か月で来るか）
+static func defenceOutlook(d: Dictionary) -> Dictionary:
+	var level := testerLevel if testerLevel > 0 else _guest_level(d)
 	var months: int = int(d.get("operatingMonths", 0)) if d.get("operatingMonths") else 0
-	return mini(level, months + 1) if months < Core.BEGINNER_MONTHS else level
+	var weak: Array = []
+	for key in d.garrison:
+		if d.garrison[key] > 0 and Core.monsterReach(monsterPower(key)) < level:
+			weak.append(key)
+	var have: float = dungeonPowers(d, level).total
+	return {"level": level, "need": level * 3, "have": have, "ok": have >= level * 3, "weak": weak, "soon": mini(level - months - 1, Core.BEGINNER_MONTHS - months) if months < Core.BEGINNER_MONTHS and level > months + 1 else 0}
+
+# 強い魔物ほど やられにくい：1÷魔物1匹の強さの平均（スライムLv1＝1倍が上。ユーザーの決定 2026-12-24）
+static func toughFactor(d: Dictionary) -> float:
+	var n := 0.0
+	var sum := 0.0
+	for k in d.garrison:
+		n += d.garrison[k]
+		sum += d.garrison[k] * monsterPower(k)
+	return minf(1.0, n / sum) if sum > 0 else 1.0
 
 # 魔物全体の強さ（魔物の巣に分かれて住む）とボスの強さ
 static func dungeonPowers(d: Dictionary, level) -> Dictionary:
@@ -1249,7 +1274,7 @@ static func simInput(d: Dictionary, visitors, level, seed) -> Dictionary:
 	var p := dungeonPowers(d, level)
 	return {"rooms": Core.roomsOf(d), "cols": area.cols, "rows": area.rows, "comfort": Core.roomComfort(d), "visitors": visitors, "level": level, "monsterPower": p.monster, "subPower": p.sub, "monsterCount": totalGarrison(d), "bossPower": p.boss, "chest": Core.chestServings(d.chest), "items": Core.chestItemsFor(d.chest), "forge": state.forge, "trapRate": {"trap": Core.trapChance(d, "trap"), "pit": Core.trapChance(d, "pit")}, "trapKinds": trapKindInput(d), "toolLv": Core.toolLevels(state), "seed": seed, "dark": Core.darkDungeon(state, d), "mix": Core.monthTheme(state).get("mix"), "jobBias": jobBias(d),
 		"undead": float(p.effects.undead) * float(p.effects.power) / maxf(0.001, p.monster), "ghost": float(p.effects.ghost) * float(p.effects.power) / maxf(0.001, p.monster),
-		"foe": foeInput(p), "rumors": d.get("rumors", {}), "regulars": regularShare(d), "stall": Core.stallInput(state, d)}
+		"foe": foeInput(p), "rumors": d.get("rumors", {}), "regulars": regularShare(d), "patrons": Core.patronInput(d), "stall": Core.stallInput(state, d)}
 
 # 常連の割合：先月 満足して帰った人の割合の半分まで
 const REGULAR_RATE := 0.5
@@ -1358,7 +1383,7 @@ static func _forecastBattle(d: Dictionary) -> Dictionary:
 	elif mood.cause == "defeated":
 		warning = "倒しすぎ注意！ 生きて帰る人が減ると、満足度と評価が下がります"
 	elif level * 3 > p.total:
-		warning = "冒険者が強すぎてボスがけがをしそう。魔物を増やそう"
+		warning = "冒険者が強すぎて、ボスがけがをしそう。%s" % ("もっと強い魔物に入れかえよう" if defenceOutlook(d).weak.size() else "魔物を増やそう")
 	elif mood.cause == "stressed" and mood.score < 70:
 		warning = "せまい・くらい道でストレスがたまっています。細い道を2マス幅に広げる・%s入口を広げよう" % ("たいまつ・" if Core.partUnlocked(state, "torch") else "")
 	elif mood.cause == "bored" and mood.score < 70 and Core.chestLure(d) < 9:
@@ -1508,7 +1533,7 @@ static func recordExperience(d: Dictionary, report: Dictionary) -> void:
 	d.reviews = d.reviews.slice(0, 8)
 
 static func pendingStoryEvent():
-	if Core.truthy(state.outcome) or state.settlement != null or int(state.turn) % 3 != 2 or state.turn > Core.scenario(state).months:
+	if Core.truthy(state.outcome) or state.settlement != null or int(state.turn) % 3 != 2 or state.turn > Core.LIMIT_MONTHS:
 		return null
 	for e in state.eventHistory:
 		if e.month == state.turn:
@@ -1798,6 +1823,14 @@ static func regularText(d, report: Dictionary) -> String:
 			r = w
 	return name + "（%s・Lv%s）は、%s" % [Sim.TYPES[r.type].name, js_str(r.level), REGULAR_FATE.get(r.outcome, "帰っていった")]
 
+# 常連の知らせのうち、いちばん大事な1つ
+static func patronTopNews(d: Dictionary) -> String:
+	for word in ["もう来ない", "行ってしまった", "はじめて", "常連になった"]:
+		for t in d.patronNews:
+			if t.contains(word):
+				return t
+	return d.patronNews[0] if d.patronNews.size() else ""
+
 # 赤字のわけ（management.js の lossAdvice）
 static func lossAdvice(r) -> String:
 	if not (r is Dictionary) or r.get("profit", 0) >= 0 or not r.get("visitors", 0) or r.get("monsterCost") == null:
@@ -1836,7 +1869,7 @@ static func resultWhy(d: Dictionary) -> Array:
 	if last.get("raidLoss", 0):
 		add.call(110, "bad", "ui_raid", "討伐隊が来た", "人間の警戒が高かった", "倒す人をへらす", "town")
 	elif last.get("bossDown", 0) or text.contains("冒険者が強すぎて"):
-		add.call(110, "bad", "ui_raid", "ボスが負けた", "冒険者Lv%sに、守りが足りない" % js_str(last.get("avgLevel", 1)), "強い魔物を足す", "monster")
+		add.call(110, "bad", "ui_raid", "ボスが負けた", "冒険者Lv%sに、守りが足りない" % js_str(last.get("avgLevel", 1)), "強い魔物に入れかえる" if defenceOutlook(d).weak.size() else "魔物を足す", "monster")
 	# 満足度
 	var score := int(last.get("satisfaction", 0))
 	var counts := {"defeated": dead}
@@ -2051,7 +2084,7 @@ static func _finish_settlement() -> void:
 		return
 	var after_payment := maxf(0, state.debt - state.maka)
 	var soul_cash := unsoldVitaCash() + Core.goldToMaka(state.seed, state.turn, int(state.gold))
-	if soul_cash > 0 and marketReady() and after_payment > 0 and (after_payment >= 40 or state.settlement.month == Core.scenario(state).months):
+	if soul_cash > 0 and marketReady() and after_payment > 0 and (after_payment >= 40 or state.settlement.month == Core.LIMIT_MONTHS):
 		state.marketOpen = true
 		state.reportOpen = false
 		addLog("まだ売れるヴィータ（またはゴールド）があるよ。先に魔貨にかえて、あと払いを減らそう。")
@@ -2071,9 +2104,15 @@ static func _finish_settlement() -> void:
 	state.cashSalesOpening = state.cashSales
 	if state.debt >= 40:
 		state.outcome = "経営破綻：あと払いが40魔貨に達しました。"
-	elif month >= Core.scenario(state).months:
+	else:
+		# 目標は、達成した月にすぐクリア。めやすの月をすぎても続き、10年（LIMIT_MONTHS）でおしまい
 		var goal := Core.goals(state)
-		state.outcome = "目標達成！「%s」をクリアしました。" % goal.config.name if goal.won else "チャレンジ終了：「%s」の目標をたしかめ、次に挑戦しよう。" % goal.config.name
+		if goal.won:
+			state.outcome = "目標達成！「%s」を %sでクリアしました。" % [goal.config.name, Core.yearsText(month)]
+			if goal.config.id == "master":
+				booksCloseMonth = month
+		elif month >= Core.LIMIT_MONTHS:
+			state.outcome = "チャレンジ終了：10年がたちました。「%s」の目標をたしかめ、次に挑戦しよう。" % goal.config.name
 	state.settlement = null
 	state.marketOpen = false
 	state.reportOpen = false
@@ -2294,7 +2333,7 @@ static func _forecastMonth(d: Dictionary) -> Dictionary:
 	r.merge(outcomeCounts(sim.counts))
 	var loss := 0
 	if visitors:
-		loss = maxi(1, int(js_round(escaped * level / (12 + p.total / 8) * p.effects.lossFactor * Core.deptEffect(state, "monster").loss)))
+		loss = maxi(1, int(js_round(escaped * level / (12 + p.total / 8) * p.effects.lossFactor * toughFactor(d) * Core.deptEffect(state, "monster").loss)))
 	r.merge({"drops": js_round(Core.dropCash(d, Core.escapeDrops(sim.counts, level, int(sim.get("calm", 0))) * Core.deptEffect(state, "finance").drops) + js_round(float(sim.get("springFees", 0.0)))), "avgLevel": level, "treasureTaken": sim.treasureTaken, "taken": sim.taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "monsterLoss": minf(garrison, loss), "walk": Sim.sample(sim)})
 	# 予想のヴィータと収支（ヴィータはふつうの月のねだんで数える。費用は維持費・給料・やられる魔物・持ち出される宝）
 	var vm := Core.vitaFromSim(sim) if open else {"hurt": 0.0, "kill": 0.0}
@@ -2393,7 +2432,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var keeper := Core.deptEffect(state, "monster")
 	var losses := 0.0
 	if visitors:
-		losses = minf(garrison, maxi(1, int(js_round(float(escaped * level) / (12 + power / 8) * effects.lossFactor * keeper.loss))))
+		losses = minf(garrison, maxi(1, int(js_round(float(escaped * level) / (12 + power / 8) * effects.lossFactor * keeper.loss * toughFactor(d)))))
 	var remaining := losses
 	var consumed_cost := 0.0
 	var lost_keys := {}
@@ -2605,6 +2644,8 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		var ways := Core.wayText(sim.wayWhy)
 		if ways != "":
 			reason.append("分かれ道で、%sをえらんだ" % ways)
+		if int(sim.lost) > 0:
+			reason.append("帰り道で%d人が迷った%s" % [int(sim.lost), "（%d回、巣の魔物に出くわした）" % int(sim.lostFights) if int(sim.lostFights) else ""])
 		if int(sim.knew) > 0:
 			reason.append("うわさで場所を知っていて、しかけを%d回よけられた（場所を変えると、また きくよ）" % int(sim.knew))
 		if int(sim.duped) > 0:
@@ -2681,6 +2722,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	d.lastWalk = Sim.sample(sim)
 	if visitors:
 		d.rumors = Sim.spreadRumor(d.rumors, Core.roomsOf(d), sim.told)
+	d.patronNews = Core.patronMonth(state, d, sim)
 	var report := {"name": d.name}
 	report.merge(d.last)
 	recordExperience(d, report)
@@ -2787,6 +2829,7 @@ static func resolveNamed() -> void:
 	var result := "closed"
 	if rep.visitors > 0:
 		var input := simInput(d, 1, n.level, "named|%s|%s" % [n.id, js_str(state.turn)])
+		input.patrons = []
 		input.mix = {"treasure": 0.0, "fighter": 0.0, "explorer": 0.0}
 		input.mix[n.type] = 1.0
 		input.job = n.job
@@ -2964,7 +3007,7 @@ static func deptOpenAny() -> bool:
 
 # CompanyCore の、お金や持ち物が動く操作（JS では management.js が booked で包んでいる）
 const CORE_BOOKED := {"buyCopycat": "subsidiary", "hire": "hire", "postRecruit": "hire", "train": "train", "spreadRumor": "ad", "surveyTown": "ad", "goIncognito": "ad", "openTownShop": "shopOpen", "shopToChest": "chest", "demolish": "disposal", "absorbVita": "absorb", "fillChest": "chest", "relocate": "move", "forgePart": "research", "takeExam": "train"}
-const CORE_ROOMS := ["placeRoom", "templateRooms", "undoRooms", "resetRooms", "widenEntrance", "expand"]
+const CORE_ROOMS := ["placeRoom", "templateRooms", "undoRooms", "resetRooms", "widenEntrance", "expand", "digBelow"]
 static func coreOp(fn: String, args: Array) -> Variant:
 	var s: Script = Core
 	var call_args: Array = [state] + args
@@ -3075,7 +3118,7 @@ static func _vreport(r: Dictionary, texts: Array) -> bool:
 	return true
 
 static func validCompany(s) -> bool:
-	if not (s is Dictionary) or not _vint(s.get("seed")) or not _vint(s.get("turn"), 1, Core.scenario(s).months + 1) or not _vint(s.get("maka")) or not _vint(s.get("material")) or not _vcounts(s.get("monsters")):
+	if not (s is Dictionary) or not _vint(s.get("seed")) or not _vint(s.get("turn"), 1, Core.LIMIT_MONTHS + 1) or not _vint(s.get("maka")) or not _vint(s.get("material")) or not _vcounts(s.get("monsters")):
 		return false
 	var r = s.get("research")
 	if not (r is Dictionary) or not _vint(r.get("monsterTypes"), 1, MONSTERS.size()) or not _vint(r.get("monsterLevel"), 1, MAX_MONSTER_LEVEL) or not _vint(r.get("dept"), 0, Core.DEPT_RESEARCH_MAX) or r.size() != 3:
@@ -3135,7 +3178,7 @@ static func validCompany(s) -> bool:
 		var rv = d.get("scores")
 		if not (rv is Array) or rv.size() > Core.REVIEW_MAX or not rv.all(func(v): return _vnum(v, 1, 5)) or absf(float(d.rating) - Core.reviewAverage(rv)) > 0.001:
 			return false
-		return _vint(d.get("integrity"), 0, 3) and Core.STALL_PRICES.has(d.get("stallPrice")) and ["safe", "hold"].has(d.get("retreat")) and Core.DROP_POLICIES.has(d.get("dropPolicy")) and (d.get("dropPolicy") != "shop" or (s.get("townShop") is Dictionary and s.townShop.get("built") == true)) and _vint(d.get("operatingMonths")) and Sim.valid_walk(d.get("lastWalk")) and Sim.validRumors(d.get("rumors"))
+		return _vint(d.get("integrity"), 0, 3) and Core.STALL_PRICES.has(d.get("stallPrice")) and ["safe", "hold"].has(d.get("retreat")) and Core.DROP_POLICIES.has(d.get("dropPolicy")) and (d.get("dropPolicy") != "shop" or (s.get("townShop") is Dictionary and s.townShop.get("built") == true)) and _vint(d.get("operatingMonths")) and Sim.valid_walk(d.get("lastWalk")) and Sim.validRumors(d.get("rumors")) and Core.validPatrons(d)
 	if not _vlist(s.get("dungeons"), dungeon_ok):
 		return false
 	if not _vlist(s.get("mines"), func(m): return facility.call(m) and _vint(m.get("yield")) and _vint(m.get("total"))):
@@ -3147,7 +3190,7 @@ static func validCompany(s) -> bool:
 	if not s.has("settlement"):
 		return false
 	var st = s.settlement
-	if st != null and (not (st is Dictionary) or not _vint(st.get("month"), 1, Core.scenario(s).months) or s.turn != st.month + 1):
+	if st != null and (not (st is Dictionary) or not _vint(st.get("month"), 1, Core.LIMIT_MONTHS) or s.turn != st.month + 1):
 		return false
 	var tu = s.get("tutorial")
 	if not (tu is Dictionary) or not ["built", "deployed", "treasure", "traded", "operated", "rooms"].all(func(k): return tu.get(k) is bool):
@@ -3164,7 +3207,7 @@ static func validCompany(s) -> bool:
 		if not _vtext(id) or not _vint(s.saleDraft[id]):
 			return false
 	var lc = s.get("lastCashReport")
-	if Core.truthy(lc) and (not (lc is Dictionary) or not _vint(lc.get("month"), 1, 24) or not ["opening", "income", "spent", "closing"].all(func(k): return _vint(lc.get(k))) or not _vnum(lc.get("change"), -1e9)):
+	if Core.truthy(lc) and (not (lc is Dictionary) or not _vint(lc.get("month"), 1, Core.LIMIT_MONTHS) or not ["opening", "income", "spent", "closing"].all(func(k): return _vint(lc.get(k))) or not _vnum(lc.get("change"), -1e9)):
 		return false
 	return validExperience(s) and Core.valid(s)
 
@@ -3174,10 +3217,10 @@ static func validExperience(s: Dictionary) -> bool:
 	if not (stats is Dictionary) or not ["visitors", "souls", "escaped", "losses", "loot", "raids", "injuries", "profitableMonths"].all(func(k): return integer.call(stats.get(k))):
 		return false
 	var h = s.get("eventHistory")
-	if not (h is Array) or h.size() > 24:
+	if not (h is Array) or h.size() > Core.LIMIT_MONTHS / 2:
 		return false
 	for e in h:
-		if not (e is Dictionary) or not integer.call(e.get("month")) or e.month > 24 or not STORY_EVENTS.any(func(t): return t.id == e.get("id")) or not Core.has_val([0, 1], e.get("choice")):
+		if not (e is Dictionary) or not integer.call(e.get("month")) or e.month > Core.LIMIT_MONTHS or not STORY_EVENTS.any(func(t): return t.id == e.get("id")) or not Core.has_val([0, 1], e.get("choice")):
 			return false
 	if not s.has("monthEffect"):
 		return false

@@ -45,6 +45,8 @@ func build(box: VBoxContainer) -> void:
 	text(side, UI.esc(s.outcome), 17, 760)
 	text(side, "最高ランクです！" if g.rank == "S" else UI.esc(g.toS), 15, 760)
 	text(side, "称号・ごほうび：" + "・".join(g.titles), 15, 760)
+	if Core.nextScenario(s) != "":
+		UI.primary(btn(side, "今の会社で次の目標へ", func(): act(G.coreOp("continueScenario", [])), 260, 46))
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 12)
@@ -57,7 +59,5 @@ func build(box: VBoxContainer) -> void:
 		small(kh, "%s %s/%s点" % [r.label, Core.js_str(r.points), Core.js_str(r.max)], 16, UI.GOLD)
 		text(k, UI.esc(r.detail), 14, 515)
 	text(box, "来た冒険者 [b]%s人[/b]　合計のもうけ [b]%s[/b]　ボスのけが [b]%s回[/b]" % [Core.js_str(s.stats.visitors), Core.js_str(s.cumulativeProfit), Core.js_str(s.stats.injuries)], 16)
-	heading(box, "次のチャレンジへ")
+	heading(box, "これからのヒント")
 	text(box, g.advice)
-	if str(s.outcome).contains("目標達成") and s.scenarioId != "master":
-		UI.primary(btn(box, "今の会社で発展チャレンジへ", func(): act(G.coreOp("continueScenario", [])), 0, 46))

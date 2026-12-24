@@ -190,6 +190,12 @@ func random_op() -> String:
 		16:
 			if d != null:
 				G.coreOp("expand", [d.id, int(d.size) + 1, G.maxDungeonScale()])
+				# 階をふやした店は、階段から次の階へ道を掘る（こわれたセーブにならないか）
+				if bool(G.coreOp("digBelow", [d.id]).ok):
+					var from: int = d.rooms.find("path", (Core.floorsOf(d) - 2) * Core.GRID_CELLS)
+					G.coreOp("placeRoom", [d.id, from, "stairs"])
+					for k in range(1, 6):
+						G.coreOp("placeRoom", [d.id, from + Core.GRID_CELLS + k, pick(["path", "lair", "treasure", "boss"])])
 				G.coreOp("widenEntrance", [d.id])
 			return "広げる"
 		17:
@@ -229,9 +235,9 @@ func play(seed: int, scenario: String) -> int:
 	G.state.scenarioId = scenario
 	G.prepareCompany()
 	invariants("はじめ")
-	var months: int = Core.scenario(G.state).months
+	var months: int = {"starter": 12, "growth": 18, "master": 24}[scenario]
 	var guard := 0
-	while not Core.truthy(G.state.outcome) and guard < months + 6:
+	while not Core.truthy(G.state.outcome) and G.state.turn <= months and guard < months + 6:
 		guard += 1
 		close_talks()
 		if G.pendingStoryEvent() != null:
@@ -276,7 +282,7 @@ func play(seed: int, scenario: String) -> int:
 		var back = Storage.load(mem, "k", G._validator())
 		check(back != null and hash(back) == hash(Storage.snapshot(G.state)), "%d月：セーブして読みなおすと同じ中身" % (G.state.turn - 1))
 		close_talks()
-	check(Core.truthy(G.state.outcome), "種%d：%dか月で終わりまで行った（%d月・%s）" % [seed, months, G.state.turn, G.state.outcome])
+	check(Core.truthy(G.state.outcome) or G.state.turn == months + 1, "種%d：%dか月まで進んだ（%d月・%s）" % [seed, months, G.state.turn, G.state.outcome])
 	return hash(Storage.snapshot(G.state))
 
 func _init() -> void:

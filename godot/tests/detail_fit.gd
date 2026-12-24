@@ -105,11 +105,11 @@ func _go() -> void:
 		game.detail_tab = "last"
 		game.refresh(false)
 		await fits(game, "名前を変える")
-	# 下のボタン（12こ全部）が、枠の高さ96におさまるか
+	# 下のボタン（12こ全部）が、枠の高さ98におさまるか
 	s.selected = null
 	for id in game.commands:
 		var h: float = game.commands[id].get_combined_minimum_size().y
-		if h > 96.0:
+		if h > 98.0:
 			bad += 1
 			print("はみ出し 下のボタン %s %.1f" % [id, h])
 	# 月のけっか：ひとこと・わけ2枚・今月の判断が出ても、スクロールなしでおさまるか

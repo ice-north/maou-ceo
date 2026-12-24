@@ -43,6 +43,7 @@ HTML 版は 2026-12-16 に Godot へ一本化して消した（git の履歴に�
 | 開き方・遊び方（遊ぶ人向け） | `README.md`、画面つきの説明書は `docs/manual/README.md` |
 | ファイル構成・HTML 版との名前の対応・テストの回し方・バランスの点検（自動プレイ `godot/tools/autoplay.sh`）・次の作業候補 | `docs/development.md` |
 | ダンジョンの作り方・大きさ・パーツ・冒険者の歩き方・タイプ・職業・魔物・宝・ボス・連携・社員の技 | `docs/spec-dungeon.md` |
+| どう作ると何が起きるかの早見表（遊ぶ人向け） | `docs/manual/tricks.md`（しくみの数を変えたら直す） |
 | 魔貨とヴィータ・称号とライバル・社員（種族・能力値・資格・道えらび）・部署・製作部・決算・セーブの形 | `docs/spec-company.md` |
 | 認知度と評価（★）・今月のお題・流行りと魔導掲示板・ネームド冒険者・魔物の相場・M&A | `docs/spec-market.md` |
 | 画面のつくりと軽さ・世界地図・タイトル・中を作る画面と巡回観察の見た目・パッド操作・テスター | `docs/spec-ui.md` |
@@ -50,7 +51,11 @@ HTML 版は 2026-12-16 に Godot へ一本化して消した（git の履歴に�
 | できていることの一覧 | `docs/features.md` |
 | PV（宣伝の動画）の絵コンテ・字幕・録画のしかた（`godot/tools/pv.sh`） | `docs/pv/README.md` |
 | 最初の30分の作り直し（測った数と案） | `docs/first30-plan.md` |
+| 宝と魔物を強くすると もうかるようにした数（測った数・残っていること） | `docs/treasure-ladder-plan.md` |
+| 次の階（地下2階〜4階）を入れて測った数 | `docs/below-floor.md` |
+| ゲームの長さ（10年）と、魔王までにかかる月の数 | `docs/ten-year-plan.md` |
 | 機能がふえたときに気をつけること | `docs/future-notes.md` |
+| ユーザーにお願いしている絵（第3弾。ファイル名・大きさ・見え方） | `docs/art-request-3.md` |
 | 絵（アイコン第2弾・ボス・シーフ）の手直しの一覧 | `docs/fix-list-art.md` |
 | Godot 移行の記録 | `godot/MIGRATION.md` |
 | 企画の原案（将来の構想。いまの仕様ではない） | `maou-ceo-kikakusho.md` |

@@ -13,7 +13,9 @@ const LURK_SHOW := 0.8    # 伏兵がすがたを見せている時間（戦い�
 const CLASH := 1.0       # すれちがいの打ち合いの長さ
 const CLASH_NEAR := 2    # 持ち場から何歩までの通り道で打ち合うか
 const CLASH_STEP := 0.2  # 打ち合いに出てくる魔物が、1マスにかけられる時間（これで間に合う魔物だけ）
-const GAP := 1.4
+# 入口から入ってくる間（ユーザー指示 2026-12-24「ある程度 間を空けつつ」）：1人または1組ごとに GAP 秒。人数が多いときは、最後の組が GAP_ALL 秒までに入るように つめる
+const GAP := 4.5
+const GAP_ALL := 32.0
 const MAX_MONSTERS := 10
 const POST_OUT := 2     # 1つの持ち場から同時に出ている魔物の数（ユーザー指示：いっぺんに全部は出さない）
 const POP_WAIT := 1.0   # やられてから、次の魔物が巣から出てくるまでの時間
@@ -25,7 +27,7 @@ const GUARD_RANGE := 3
 const BOSS_BEAT := 0.6
 # できごとから分かる気持ち（あとは DungeonSim の mood:〜）
 const EVENT_MOODS := {"loot": "treasure", "heal": "rest", "rest": "rest", "plaza": "rest", "buy": "rest", "gouged": "rest", "deadEnd": "deadend"}
-const THINKS := ["wayloot", "wayfight", "waysafe", "waylight", "waydim", "wayrest", "waynarrow", "wayrumor", "waygood", "wary", "tempt", "seekrest", "duped", "cover", "healed", "alone", "rejoin", "mourn", "leadhome"]
+const THINKS := ["lost", "godown", "nohurt", "notired", "nodull", "wayloot", "wayfight", "waysafe", "waylight", "waydim", "wayrest", "waynarrow", "wayrumor", "waygood", "wary", "tempt", "seekrest", "duped", "cover", "healed", "alone", "rejoin", "mourn", "leadhome"]
 const PARTY_LAG := 0.22  # パーティは、前の人から これだけおくれて1列で歩く
 const THINK := 0.5  # 考えて立ち止まる秒数
 const EVENTS := ["win", "fall", "trap", "hometrap", "lurk", "loot", "empty", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot", "call", "hunt", "hide", "chase", "dark", "pray", "pick", "knew", "sticky", "plaza", "buy", "gouged", "pricey", "scared", "song", "mirage", "warp"]
@@ -53,9 +55,9 @@ static func scaled(total, part, reps) -> int:
 static func customLayout(grid: Array, cols: int, rows: int, width = 50, lit = null) -> Dictionary:
 	var N: int = int(width) if Core.truthy(width) else 50
 	var open := func(i: int) -> bool:
-		return i >= 0 and i < grid.size() and i % N < cols and int(i / N) < rows and grid[i] != "" and grid[i] != "tunnel"
+		return i >= 0 and i < grid.size() and i % N < cols and int(i / N) % N < rows and grid[i] != "" and grid[i] != "tunnel"
 	var near := func(i: int) -> Array:
-		return [i - 1 if i % N > 0 else -1, i + 1 if i % N < N - 1 else -1, i - N, i + N].filter(open)
+		return [i - 1 if i % N > 0 else -1, i + 1 if i % N < N - 1 else -1, i - N, i + N, Core.stairMate(grid, i)].filter(open)
 	var start := maxi(0, grid.find("entrance"))
 	var order: Array = [start]
 	var seen := {start: true}
@@ -72,7 +74,9 @@ static func customLayout(grid: Array, cols: int, rows: int, width = 50, lit = nu
 	# wide：2×2に広がった床の一部（部屋）。そうでない床は細い通路に見せる
 	var block := PackedByteArray()
 	block.resize(grid.size())
-	for y in rows - 1:
+	for y in grid.size() / N - 1:
+		if y % N >= rows - 1:
+			continue
 		for x in cols - 1:
 			var i := y * N + x
 			if open.call(i) and open.call(i + 1) and open.call(i + N) and open.call(i + N + 1):
@@ -202,6 +206,11 @@ static func plan(input: Dictionary) -> Dictionary:
 	var walk = input.get("walk")
 	if not Core.truthy(walk):
 		walk = []
+	var groups: Array = []  # 何番めに入る組か（パーティは1組）
+	for i in walk.size():
+		var mate: bool = i > 0 and int(walk[i].get("party", -1)) >= 0 and int(walk[i - 1].get("party", -1)) == int(walk[i].party)
+		groups.append(0 if i == 0 else int(groups[i - 1]) + (0 if mate else 1))
+	var gap: float = minf(GAP, GAP_ALL / maxi(1, int(groups[-1]))) if groups.size() else GAP
 	for i in walk.size():
 		var w: Dictionary = walk[i]
 		# 同じマスでの「歩く」と「戦う」などは1つの滞在にまとめる
@@ -210,7 +219,7 @@ static func plan(input: Dictionary) -> Dictionary:
 		var first: int = i
 		while party >= 0 and first > 0 and int(walk[first - 1].get("party", -1)) == party:
 			first -= 1
-		var t: float = first * GAP  # パーティは いっしょに入ってくる
+		var t: float = int(groups[i]) * gap  # パーティは いっしょに入ってくる
 		var moods: Array = []  # 気持ちの吹き出し [{t, id}]
 		for st in w.steps:
 			var cell := int(st[0])
@@ -279,7 +288,7 @@ static func plan(input: Dictionary) -> Dictionary:
 					bv.flee = true
 				visits.append(bv)
 				t += lk
-		adventurers.append({"id": "a%d" % i, "moods": moods, "type": w.type, "job": w.get("job", "normal"), "level": w.level, "regular": w.get("regular", false), "party": party, "slot": i - first, "fate": "defeated" if w.outcome == "defeated" else "escaped", "reason": w.outcome, "trait": w.get("trait", "usual"), "loot": w.loot, "visits": visits, "deathVisit": deathVisit, "end": t})
+		adventurers.append({"id": "a%d" % i, "moods": moods, "type": w.type, "job": w.get("job", "normal"), "level": w.level, "regular": w.get("regular", false), "patron": w.get("patron", ""), "party": party, "slot": i - first, "fate": "defeated" if w.outcome == "defeated" else "escaped", "reason": w.outcome, "trait": w.get("trait", "usual"), "loot": w.loot, "visits": visits, "deathVisit": deathVisit, "end": t})
 	# 戦いの相手を決める。すれちがいの打ち合いは、来られる魔物がいる分だけ残す（いないものをはずして組み直す）
 	var bases := adventurers
 	var spots: Array = []
@@ -607,7 +616,7 @@ static func monsterPosts(grid: Array, cols: int, rows: int, N: int) -> Array:
 	if start < 0:
 		return []
 	var open := func(i: int) -> bool:
-		return i >= 0 and i < grid.size() and i % N < cols and int(i / N) < rows and grid[i] != ""
+		return i >= 0 and i < grid.size() and i % N < cols and int(i / N) % N < rows and grid[i] != ""
 	var seen := PackedByteArray()
 	seen.resize(grid.size())
 	var q: Array = [start]
@@ -615,7 +624,7 @@ static func monsterPosts(grid: Array, cols: int, rows: int, N: int) -> Array:
 	var k := 0
 	while k < q.size():
 		var i: int = q[k]
-		for n in [i - 1 if i % N > 0 else -1, i + 1 if i % N < N - 1 else -1, i - N, i + N]:
+		for n in [i - 1 if i % N > 0 else -1, i + 1 if i % N < N - 1 else -1, i - N, i + N, Core.stairMate(grid, i)]:
 			if open.call(n) and not seen[n]:
 				seen[n] = 1
 				q.append(n)

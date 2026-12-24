@@ -64,6 +64,7 @@ const ED_USED_IDS = [
   "nest",
   "open",
   "prDept",
+  "strongGuests",
   "raid",
   "rankBoss",
   "rankGeneral",

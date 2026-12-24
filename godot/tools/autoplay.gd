@@ -31,7 +31,7 @@ const Sim = preload("res://scripts/dungeon_sim.gd")
 #   deep      … おてほんの入口近くの宝箱をなくし、宝は奥の箱だけにする（奥へ引き込む）
 # ---------------------------------------------------------------------------
 const BASE := {"fill": 0.5, "fixed": 0, "strong": false, "treasure": ["coins", 3], "absorb": 0.6, "stores": 4, "kinds": ["cave"], "mines": 1,
-	"reserve": 25, "rumor": false, "trap": 1, "keeper": false, "copy": false, "idle": false, "prHire": false, "aim": null, "deep": false, "grow": false, "stall": "", "full": false}
+	"reserve": 25, "rumor": false, "trap": 1, "keeper": false, "copy": false, "idle": false, "prHire": false, "aim": null, "deep": false, "grow": false, "stall": "", "full": false, "climb": false}
 const STRATEGIES := [
 	{"id": "バランス型", "note": "ほどほどに魔物と宝を置き、ヴィータは売って少し取り込む。ふえたら2つ目・3つ目を建てる。噂も流す", "rumor": true, "copy": true},
 	{"id": "倒しまくる型", "note": "定員いっぱいまで いちばん強い魔物を置き、ワナは毎回うごく", "fill": 1.0, "strong": true, "reserve": 10, "rumor": true},
@@ -44,10 +44,12 @@ const STRATEGIES := [
 	{"id": "奥引き込み型", "note": "宝箱は奥だけにして奥へ引き込み、倒れる人が1割前後（予想6〜16%）になるよう毎月 魔物の数を合わせる", "aim": [0.06, 0.16], "deep": true, "rumor": true, "copy": true},
 	{"id": "広げる型", "note": "奥引き込み型と同じ作りで、2つ目の店より先に、最初の店を中・大へ広げる", "aim": [0.06, 0.16], "deep": true, "rumor": true, "grow": true},
 	{"id": "宝をきらさない型", "note": "奥引き込み型と同じ作りで、来月 宝箱を開ける人の数だけ、毎月 銀貨を入れる（足りない素材は買う）", "aim": [0.06, 0.16], "deep": true, "rumor": true, "full": true},
+	{"id": "宝と魔物を強くする型", "note": "奥引き込み型と同じ作りで、強い魔物を研究し、その魔物で守れる中でいちばんいい宝を入れる", "aim": [0.06, 0.16], "deep": true, "rumor": true, "climb": true},
 	{"id": "売店型", "note": "奥引き込み型と同じ作りで、売店を置いて店番をつける（薬草はふつうのねだん）", "aim": [0.06, 0.16], "deep": true, "rumor": true, "stall": "normal"},
 	{"id": "ボッタクリ売店型", "note": "売店型の、薬草がボッタクリのねだん", "aim": [0.06, 0.16], "deep": true, "rumor": true, "stall": "rip"},
 	{"id": "放置に近い型", "note": "最初のダンジョンを開けたら、あとは月を進めて精算するだけ", "idle": true},
 ]
+const GOAL_IDS := ["starter", "growth", "master"]
 const RANK_NAMES := ["はぐれ魔族", "ダンジョンの主", "魔物の親分", "魔将", "魔王候補", "魔王"]
 
 var args := {}
@@ -134,7 +136,6 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 	var months: Array = []
 	var events: Array = []
 	var milestones := {}
-	var forced := false
 	var bankrupt := 0
 	var cf := {}
 	var rows: Array = []
@@ -249,12 +250,7 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 				bankrupt = m
 				note.call(m, s.outcome)
 				break
-			milestones[int(goal.config.months)] = {"won": goal.won and not forced, "stores": goal.stores, "profit": goal.profit, "rank": int(s.lord.rank), "needRank": int(goal.config.rank), "needStores": int(goal.config.stores), "needProfit": float(goal.config.profit), "debt": float(s.debt), "power": float(s.lord.power), "followers": Core.followers(s)}
-			if goal.config.months >= months_max:
-				break
-			if not goal.won:
-				forced = true
-				s.outcome = "目標達成！（ためしに続ける）"
+			milestones[String(goal.config.id)] = milestone(s, goal, m)
 			if not Core.continueScenario(s).ok:
 				break
 		if m >= months_max:
@@ -267,6 +263,8 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 		month_start(m)
 	var s := S()
 	var opened2: Array = s.dungeons.filter(func(d): return d.opened)
+	if not milestones.has(String(Core.scenario(s).id)):
+		milestones[String(Core.scenario(s).id)] = milestone(s, Core.goals(s), 0)
 	var r := {"seed": seed, "strategy": st.id, "months": months, "events": events, "milestones": milestones, "bankrupt": bankrupt, "stuck": stuck, "maou": maou, "frontier": frontier, "pl": pl,
 		"rows": rows, "ratings": opened2.map(func(d): return float(d.rating)),
 		"final": {"maka": float(s.maka), "debt": float(s.debt), "stores": opened2.size(), "rank": int(s.lord.rank), "power": float(s.lord.power), "people": s.people.size(),
@@ -354,10 +352,19 @@ func build(type: String, kind: String, size: int):
 		return null
 	return s.mines[s.mines.size() - 1] if type == "mine" else s.dungeons[s.dungeons.size() - 1]
 
-func strongest_key() -> String:
+# 目標1つの結果。at＝達成した月（0＝まだ）
+func milestone(s: Dictionary, goal: Dictionary, at: int) -> Dictionary:
+	return {"won": goal.won, "at": at if goal.won else 0, "stores": goal.stores, "profit": goal.profit, "rank": int(s.lord.rank), "needRank": int(goal.config.rank), "needStores": int(goal.config.stores), "needProfit": float(goal.config.profit), "debt": float(s.debt), "power": float(s.lord.power), "followers": Core.followers(s)}
+
+func strongest_key(d: Dictionary) -> String:
 	var ranks := G.monsterRanks()
 	if not st.strong:
-		return ranks[0]
+		# この店の客を相手にできる、いちばん安い魔物。いなければ いちばん強い魔物
+		var lv: int = G.defenceOutlook(d).level
+		var fit := ranks.filter(func(k): return Core.monsterReach(G.monsterPower(k)) >= lv)
+		if fit.size():
+			fit.sort_custom(func(a, b): return G.monsterCost(a) < G.monsterCost(b) if G.monsterCost(a) != G.monsterCost(b) else ranks.find(a) < ranks.find(b))
+			return fit[0]
 	var best: String = ranks[0]
 	for k in ranks:
 		if G.monsterPower(k) > G.monsterPower(best):
@@ -392,7 +399,7 @@ func restock(d: Dictionary) -> void:
 			need -= k
 	if need <= 0:
 		return
-	var key := strongest_key()
+	var key := strongest_key(d)
 	var price := G.monsterBuyPrice(key)
 	var buy := mini(need, int(floor(maxf(0, s.maka - st.reserve) / maxf(1, price))))
 	if buy > 0 and G.buyMonsters(key, buy):
@@ -401,9 +408,21 @@ func restock(d: Dictionary) -> void:
 func have_now(d: Dictionary) -> int:
 	return int(Core.chestGoods(d))
 
+# いまの いちばん強い魔物が相手にできる中で、いちばんいい宝
+func best_treasure(d: Dictionary) -> String:
+	var reach := 1
+	for k in G.monsterRanks():
+		reach = maxi(reach, Core.monsterReach(G.monsterPower(k)))
+	var extra: int = G.defenceOutlook(d).level - int(G.js_round(Core.lureLevel(Core.chestLure(d)))) if Core.chestGoods(d) else 1
+	var out := "coins"
+	for id in ["sword", "blade", "relic"]:
+		if int(G.js_round(Core.lureLevel(Core.chestItems[id].lure))) + extra <= reach:
+			out = id
+	return out
+
 func refill_chest(d: Dictionary) -> void:
 	var s := S()
-	var item: String = st.treasure[0]
+	var item: String = best_treasure(d) if st.climb else st.treasure[0]
 	var want: int = st.treasure[1]
 	if st.full and d.opened:
 		want = maxi(want, have_now(d) + int(G.chestNeed(d)[1]))
@@ -615,6 +634,8 @@ func month_start(m: int) -> void:
 	# 研究：魔物の種類（素材）・建設（魔貨）
 	if s.material >= G.monsterTypeResearchCost() + 60 and s.research.monsterTypes < 4 + (3 if m > 12 else 0):
 		G.researchMonsters("type")
+	if st.climb and s.material >= G.monsterLevelResearchCost() + 40:
+		G.researchMonsters("level")
 	if s.maka >= G.demonTrainingCost() + st.reserve + 40 and m >= 6 and G.demonSkillLevel() < 1:
 		G.researchMonsters("demon")
 	# 広げる：お金と素材に余裕ができたら、建設の研究をして店を大きくする
@@ -707,7 +728,7 @@ func report(all: Array, seeds: int) -> String:
 	md.append("")
 	md.append("## まとめ")
 	md.append("")
-	md.append("| 遊び方 | 破産 | 詰み（3か月だれも来ない） | 24か月目の魔貨 中央（最小〜最大） | 24か月目の純資産 中央（最小〜最大） | 店の数 中央 | 赤字の月 | 倒す割合 | 店の評価★ 中央（最小〜最大） | 1か月の最高もうけ | ボスのけがでお休み | ボスが休んで代わりが入った | 討伐隊が来た |")
+	md.append("| 遊び方 | 破産 | 詰み（3か月だれも来ない） | 終わりの魔貨 中央（最小〜最大） | 終わりの純資産 中央（最小〜最大） | 店の数 中央 | 赤字の月 | 倒す割合 | 店の評価★ 中央（最小〜最大） | 1か月の最高もうけ | ボスのけがでお休み | ボスが休んで代わりが入った | 討伐隊が来た |")
 	md.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
 	for s0 in STRATEGIES:
 		if not by.has(s0.id):
@@ -750,27 +771,28 @@ func report(all: Array, seeds: int) -> String:
 	# 称号
 	md.append("## 称号とチャレンジの目標")
 	md.append("")
-	md.append("| 遊び方 | 12か月の目標 | 18か月まで | 24か月まで | 24か月目の称号（はぐれ・主・親分・魔将・候補・魔王 の人数） | 魔王に届いた | 魔王になった月 中央（最小〜最大） |")
+	md.append("| 遊び方 | %s | 終わりの称号（はぐれ・主・親分・魔将・候補・魔王 の人数） | 魔王に届いた | 魔王になった月 中央（最小〜最大） |" % " | ".join(GOAL_IDS.map(func(k): return "「%s」を達成・月" % Core.scenarios[k].name)))
 	md.append("|---|---|---|---|---|---|---|")
 	for s0 in STRATEGIES:
 		if not by.has(s0.id):
 			continue
 		var rs: Array = by[s0.id]
 		var n := rs.size()
-		var chain := func(k: int) -> int:
-			return rs.filter(func(r): return [12, 18, 24].filter(func(x): return x <= k).all(func(x): return r.milestones.has(x) and r.milestones[x].won)).size()
+		var cell := func(k: String) -> String:
+			var at: Array = rs.filter(func(r): return r.milestones.has(k) and r.milestones[k].won).map(func(r): return float(r.milestones[k].at))
+			return "%s・%s" % [pct(at.size(), n), rng(at)]
 		var counts: Array = [0, 0, 0, 0, 0, 0]
 		for r in rs:
 			counts[clampi(int(r.final.get("rank", 0)), 0, 5)] += 1
 		var maou: Array = rs.filter(func(r): return r.maou).map(func(r): return float(r.maou))
-		md.append("| %s | %s | %s | %s | %s | %s | %s |" % [s0.id, pct(chain.call(12), n), pct(chain.call(18), n), pct(chain.call(24), n), "・".join(counts.map(func(c): return str(c))), pct(maou.size(), n), rng(maou)])
+		md.append("| %s | %s | %s | %s | %s |" % [s0.id, " | ".join(GOAL_IDS.map(cell)), "・".join(counts.map(func(c): return str(c))), pct(maou.size(), n), rng(maou)])
 	md.append("")
-	md.append("- 「18か月まで」「24か月まで」は、12か月目からつづけて目標（店の数・もうけ・称号・あと払いなし）を達成できた割合。届かなかったときも、こっそり次のチャレンジへ進めて24か月まで続けている。")
+	md.append("- 目標は、達成した月にすぐ次へ進む。月は中央（最小〜最大）。")
 	md.append("")
 	# 外の土地
 	md.append("## 外の土地が開いた月（1か月の売上が %d魔貨に届いた月）" % Core.FRONTIER_SALES)
 	md.append("")
-	md.append("| 遊び方 | 24か月までに開いた | 開いた月 中央（最小〜最大） | 月の売上 6か月目 | 12か月目 | 24か月目 |")
+	md.append("| 遊び方 | 開いた | 開いた月 中央（最小〜最大） | 月の売上 6か月目 | 12か月目 | 24か月目 |")
 	md.append("|---|---|---|---|---|---|")
 	for s0 in STRATEGIES:
 		if not by.has(s0.id):
@@ -791,12 +813,12 @@ func report(all: Array, seeds: int) -> String:
 	# 届かなかった理由
 	md.append("## 目標に届かなかった理由（ゲームの数、重なりあり）")
 	md.append("")
-	md.append("| 遊び方 | 期限 | 届かなかった | 店の数 | もうけ | 称号 | あと払い |")
+	md.append("| 遊び方 | 目標 | 届かなかった | 店の数 | もうけ | 称号 | あと払い |")
 	md.append("|---|---|---|---|---|---|---|")
 	for s0 in STRATEGIES:
 		if not by.has(s0.id):
 			continue
-		for k in [12, 18, 24]:
+		for k in GOAL_IDS:
 			var o := {"n": 0, "stores": 0, "profit": 0, "rank": 0, "debt": 0}
 			for r in by[s0.id]:
 				if not r.milestones.has(k) or r.milestones[k].won:
@@ -812,10 +834,10 @@ func report(all: Array, seeds: int) -> String:
 				if mm.debt > 0:
 					o.debt += 1
 			if o.n:
-				md.append("| %s | %dか月 | %d | %d | %d | %d | %d |" % [s0.id, k, o.n, o.stores, o.profit, o.rank, o.debt])
+				md.append("| %s | %s | %d | %d | %d | %d | %d |" % [s0.id, Core.scenarios[k].name, o.n, o.stores, o.profit, o.rank, o.debt])
 	md.append("")
 	# もうけの内訳
-	md.append("## もうけの内訳（24か月の合計、1ゲームの平均。魔貨）")
+	md.append("## もうけの内訳（ぜんぶの月の合計、1ゲームの平均。魔貨）")
 	md.append("")
 	var keys: Array = []
 	for r in all:

@@ -1,4 +1,5 @@
 extends "res://scripts/core/company_staff.gd"
+const DungeonSim = preload("res://scripts/dungeon_sim.gd")
 # 経営の判断（4段目）：ヴィータ・相場・流行り・ネームド冒険者・評価と口コミ・宝箱・宝箱補充係・製作部・しかけ・魔物の力。
 
 
@@ -181,13 +182,20 @@ static func vitaNewsFactor(seed, month) -> float:
 #   ダメージを受けなかった人からは とれない。倒れた人は「体力が0まで減った」ぶんに、倒したぶん（kill）が上乗せ
 #   （上乗せはヴィータ変換器へ運べたときだけ。vitaFromSim を見る）
 #   配置くらべ（tools/layout-compare.md）で、奥引き込みが適当配置より2割以上高く、死亡率15%前後がいちばん得になるように決めた
-const VITA_RULE := {"early": 6, "deep": 30, "stay": 80, "staySpan": 0.3, "survive": 1.15, "hurtBase": 0.6, "kill": 1.15, "warnFrom": 0.18, "warnSlope": 2.0, "warnFloor": 0.4}
+const VITA_RULE := {"early": 6, "deep": 30, "stay": 80, "staySpan": 0.3, "survive": 1.15, "hurtBase": 0.6, "kill": 1.15, "warnFrom": 0.18, "warnSlope": 2.0, "warnFloor": 0.4, "floor": 0.6}
+# 行ったいちばん深い階でヴィータがふえる：次の階から1つごとに +floor（1・1.6・2.2・2.8倍。ユーザーの決定 2026-12-24）
+static func vitaFloor(a: Dictionary) -> float:
+	var f := 0
+	for q in a.get("steps", []):
+		f = maxi(f, int(q.cell) / GRID_CELLS)
+	return 1.0 + VITA_RULE.floor * f
+
 static func vitaRich(a: Dictionary) -> float:
 	if bool(a.get("earlyFled", false)) or int(a.get("cells", 0)) <= VITA_RULE.early:
 		return 0.0
 	var deep := clampf(float(int(a.get("lowAt", 0)) - VITA_RULE.early) / VITA_RULE.deep, 0, 1)
 	var stay := clampf(float(a.get("stepCount", 0)) / VITA_RULE.stay, 0, 1)
-	return deep * (1 - VITA_RULE.staySpan + VITA_RULE.staySpan * stay)
+	return vitaFloor(a) * deep * (1 - VITA_RULE.staySpan + VITA_RULE.staySpan * stay)
 
 static func vitaFear(a: Dictionary) -> float:
 	var rich := vitaRich(a)
@@ -196,10 +204,14 @@ static func vitaFear(a: Dictionary) -> float:
 	var hurt := 1.0 if a.get("outcome") == "defeated" else clampf(1.0 - float(a.get("low", 1)) / maxf(1, float(a.get("hpMax", 1))), 0, 1)
 	if hurt <= 0:
 		return 0.0
-	return maxf(1, float(a.get("level", 1))) * VITA_RULE.survive * rich * (VITA_RULE.hurtBase + hurt)
+	return vitaLevel(float(a.get("level", 1))) * VITA_RULE.survive * rich * (VITA_RULE.hurtBase + hurt)
+
+# 客のLvとヴィータ：Lv4からは、1つ上がるごとに8%ずつ上乗せ（強い客を守りきるほど もうかる。ユーザーの決定 2026-12-24）
+static func vitaLevel(l: float) -> float:
+	return maxf(1, l) * (1 + 0.08 * maxf(0, l - 3))
 
 static func vitaKill(a: Dictionary) -> float:
-	return maxf(1, float(a.get("level", 1))) * VITA_RULE.kill * vitaRich(a)
+	return vitaLevel(float(a.get("level", 1))) * VITA_RULE.kill * vitaRich(a)
 
 # 倒しすぎの警戒：その月に倒れた人の割合が warnFrom（18%）をこえると、人間が警戒してお守りでヴィータを守る（とれる量が減る）
 static func vitaWarn(kill_rate: float) -> float:
@@ -498,6 +510,143 @@ static func validNamed(s: Dictionary) -> bool:
 		return false
 	return true
 
+# ----- 育つ常連（ユーザー指示 2026-12-24） -----
+# 満足して帰った客の1人に名前がつき、毎月その店へ来る（来る人数の中に入る。店ごとに3人まで）。d.patrons ＝
+#   [{name, type, job, trait, level, visits 来た回数, deep いちばん深く行った階（0から）, tired 同じ作りのまま来た月, cold つづけて楽しめなかった月}]
+#   手ごたえがあった（けがをした）か、はじめての階へ行けた → Lvが1上がる ／ 楽しめない月が2回つづく → もう来ない ／ 倒れる → いなくなる
+#   d.patronMap ＝ 常連が見なれた置き場所。PATRON_FRESH か所以上変えると、また新しく感じる
+const PATRON_FRESH := 3
+const PATRON_COLD := 2
+const PATRON_LEVEL_MAX := 20
+const PATRON_HURT := 0.85  # 体力がこの割合より減ったら「手ごたえあり」
+const PATRON_JOIN := 0.5
+const PATRON_LOOK := ["lair", "guard", "spring", "secret", "pit", "key", "door", "trap", "backtrap", "ambush", "paidspring", "photo", "boss", "treasure", "sticky", "plaza", "stage", "mirage", "warp"]
+const PATRON_NAMES := ["ロッテ", "ハンス", "ティナ", "ジャック", "モニカ", "オットー", "ニーナ", "カール", "リーザ", "ダン", "フィオ", "グレン", "アンナ", "ベン", "クララ", "ヨハン", "ミーナ", "テオ", "エルザ", "ルッツ", "パウラ", "ニコ", "イーダ", "マルク"]
+
+static func patronLook(rooms: Array) -> Dictionary:
+	var out := {}
+	for i in rooms.size():
+		if PATRON_LOOK.has(rooms[i]):
+			out[str(i)] = rooms[i]
+	return out
+
+# 常連が見なれた作りから、いくつ変わったか（ふえた所・べつの物になった所）
+static func patronChanged(d: Dictionary) -> int:
+	var now := patronLook(d.rooms)
+	return now.keys().filter(func(k): return d.patronMap.get(k, "") != now[k]).size()
+
+# いま来たら、同じ作りに何か月あきているか
+static func patronTired(d: Dictionary, p: Dictionary) -> int:
+	return 0 if patronChanged(d) >= PATRON_FRESH else int(p.tired)
+
+static func patronInput(d: Dictionary) -> Array:
+	return d.get("patrons", []).map(func(p): return {"name": p.name, "type": p.type, "job": p.job, "trait": p.trait, "level": p.level, "tired": patronTired(d, p), "deep": p.deep})
+
+# 月の営業のあと：常連の帰り方で育てる・見送る。新しい常連をきめる。知らせの文を返す
+static func patronMonth(s: Dictionary, d: Dictionary, sim: Dictionary) -> Array:
+	var news: Array = []
+	if not sim.adventurers.size():
+		return news
+	var fresh := patronChanged(d) >= PATRON_FRESH
+	if fresh or d.patronMap.is_empty():
+		d.patronMap = patronLook(d.rooms)
+	var stay: Array = []
+	for p in d.patrons:
+		var found: Array = sim.adventurers.filter(func(a): return a.get("patron", "") == p.name)
+		if found.is_empty():
+			stay.append(p)
+			continue
+		var a: Dictionary = found[0]
+		var floor_i := 0
+		for st in a.steps:
+			floor_i = maxi(floor_i, int(st.cell) / GRID_CELLS)
+		p.visits = int(p.visits) + 1
+		p.tired = 0 if fresh else mini(99, int(p.tired) + 1)
+		if a.outcome == "defeated":
+			if a.get("rescued", false):
+				news.append("常連の%s（Lv%d）が倒れたが、仲間に助けられた" % [p.name, p.level])
+				stay.append(p)
+			else:
+				news.append("常連の%s（Lv%d）が倒れた。もう来ない" % [p.name, p.level])
+			continue
+		if not a.outcome in ["satisfied", "pinch"]:
+			p.cold = int(p.cold) + 1
+			if p.cold >= PATRON_COLD:
+				news.append("常連の%s（Lv%d）が「%s」と、よその店へ行ってしまった" % [p.name, p.level, "もう見あきたな" if a.outcome == "bored" else "ここは つかれるよ"])
+				continue
+			news.append("常連の%sが%s。次もこうなら、もう来ない" % [p.name, "あきてきた" if a.outcome == "bored" else "つかれて帰った"])
+			stay.append(p)
+			continue
+		p.cold = 0
+		var deeper := floor_i > int(p.deep)
+		if deeper:
+			p.deep = floor_i
+			p.tired = 0
+		var up: bool = int(p.level) < PATRON_LEVEL_MAX and (deeper or float(a.low) < float(a.hpMax) * PATRON_HURT)
+		if up:
+			p.level = int(p.level) + 1
+		if deeper:
+			news.append("常連の%sが、はじめて%sへ行った！（Lv%d）" % [p.name, floorName(d, floor_i), p.level])
+		elif up:
+			news.append("常連の%sがLv%dになった" % [p.name, p.level])
+		stay.append(p)
+	d.patrons = stay
+	if stay.size() < DungeonSim.PATRON_MAX and int(d.operatingMonths) > BEGINNER_MONTHS and hash01(s.seed, s.turn, 1600 + hashText(str(d.id)) % 97) < PATRON_JOIN:
+		var best = null
+		for a in sim.adventurers:
+			if a.outcome == "satisfied" and not a.has("patron") and (best == null or a.level > best.level):
+				best = a
+		var used: Array = []
+		for x in s.dungeons:
+			used.append_array(x.patrons.map(func(p): return p.name))
+		var names: Array = PATRON_NAMES.filter(func(n): return not used.has(n))
+		if best != null and names.size():
+			var name: String = names[int(floor(hash01(s.seed, s.turn, 1700 + hashText(str(d.id)) % 97) * names.size())) % names.size()]
+			var deep := 0
+			for st in best.steps:
+				deep = maxi(deep, int(st.cell) / GRID_CELLS)
+			d.patrons.append({"name": name, "type": best.type, "job": best.job, "trait": best.trait, "level": int(best.level), "visits": 1, "deep": deep, "tired": 0, "cold": 0})
+			news.append("%s（Lv%d）が この店を気に入って、常連になった！" % [name, best.level])
+	return news
+
+# 常連の今の気持ち：{text, tone good/warn/bad}
+static func patronMood(d: Dictionary, p: Dictionary) -> Dictionary:
+	if int(p.cold) > 0:
+		return {"text": "次も楽しめないと、もう来ない", "tone": "bad"}
+	if patronTired(d, p) > DungeonSim.PATRON_FREE:
+		return {"text": "同じ作りに あきてきた", "tone": "warn"}
+	if int(p.deep) < floorsOf(d) - 1:
+		return {"text": "もっと奥の階へ行きたい", "tone": "good"}
+	return {"text": "この店が気に入っている", "tone": "good"}
+
+# あきてきた常連がいるとき、あといくつ置き場所を変えると新しく感じるか（いなければ0）
+static func patronNeed(d: Dictionary) -> int:
+	if not d.patrons.any(func(p): return int(p.cold) > 0 or patronTired(d, p) > DungeonSim.PATRON_FREE):
+		return 0
+	return maxi(0, PATRON_FRESH - patronChanged(d))
+
+static func validPatrons(d: Dictionary) -> bool:
+	var list = d.get("patrons")
+	var look = d.get("patronMap")
+	var news = d.get("patronNews")
+	if not (list is Array) or list.size() > DungeonSim.PATRON_MAX or not (look is Dictionary) or not (news is Array) or news.size() > DungeonSim.PATRON_MAX + 1:
+		return false
+	for t in news:
+		if not (t is String) or t.length() > 80:
+			return false
+	for k in look:
+		if not (k is String) or not k.is_valid_int() or str(int(k)) != k or int(k) < 0 or int(k) >= GRID_CELLS * FLOOR_MAX or not PATRON_LOOK.has(look[k]):
+			return false
+	var seen := {}
+	for p in list:
+		if not (p is Dictionary) or p.size() != 9 or not PATRON_NAMES.has(p.get("name")) or seen.has(p.name) or not DungeonSim.TYPES.has(p.get("type")) or not DungeonSim.JOBS.has(p.get("job")) or not DungeonSim.TRAITS.has(p.get("trait")):
+			return false
+		seen[p.name] = true
+		for k in [["level", 1, 99], ["visits", 1, 100000], ["deep", 0, FLOOR_MAX - 1], ["tired", 0, 99], ["cold", 0, PATRON_COLD - 1]]:
+			if not is_int(p.get(k[0])) or p[k[0]] < k[1] or p[k[0]] > k[2]:
+				return false
+	return true
+
 static func monsterMarket(seed, month, id, count = 9) -> float:
 	if month < MONSTER_MARKET_FROM:
 		return 1
@@ -612,6 +761,20 @@ static func chestLure(d: Dictionary) -> float:
 		if not itemInfo(k).get("mimic", false):
 			n += itemInfo(k).lure * or0(d.chest[k])
 	return n / goods
+
+# 宝の魅力 → 来る冒険者のLv（ユーザー指示 2026-12-24：宝のランクが上がると冒険者のランクも上がる）。
+# 銀貨2・回復薬3・鉄の剣5・魔剣7・秘宝11。安い宝ほど、はっきり弱い客になる
+static func lureLevel(lure: float) -> float:
+	return maxf(1.0, minf(2 + lure / 3, 2 + (lure - 6) * 0.75))
+
+# 魔物1匹が相手にできる冒険者のLv。これより強い客には、力が（相手にできるLv ÷ 客のLv）倍に落ちる（MONSTER_WEAK まで）
+const MONSTER_REACH := 4.0
+const MONSTER_WEAK := 0.4
+static func monsterReach(power: float) -> int:
+	return maxi(1, int(floor(power * MONSTER_REACH + 0.001)))
+
+static func reachFactor(power: float, level) -> float:
+	return clampf(float(monsterReach(power)) / maxf(1.0, float(level)), MONSTER_WEAK, 1.0)
 
 static func chestCost(taken) -> float:
 	var n := 0.0
@@ -968,7 +1131,8 @@ static func monsterEffects(d: Dictionary, level, _definitions, powerOf: Callable
 		var n: float = g[key]
 		var id: String = key.split(":lv")[0]
 		var bonus := 1.4 if id == "snake" and level >= 7 else 1.25 if id == "skeleton" and count >= 16 else 1.2 if id == "rat" and count >= 24 else 1.3 if id == "spider" and level <= 4 else 1.0
-		var pw: float = powerOf.call(key) * n * bonus
+		var one: float = powerOf.call(key)
+		var pw: float = one * n * bonus * reachFactor(one, level)
 		power += pw
 		if id == "zombie" or id == "skeleton" or id == "ghost":
 			undead += pw

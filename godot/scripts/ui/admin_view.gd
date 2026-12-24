@@ -412,18 +412,18 @@ func _goals(box: VBoxContainer) -> void:
 	var config: Dictionary = goal.config
 	var rank: Dictionary = Core.ranks[config.rank]
 	heading(box, config.name, 20)
-	text(box, "%sか月目までに達成しよう。" % Core.js_str(config.months))
+	text(box, "めやすは%s。すぎても続けられます（ゲームは10年まで）。達成すると、すぐ次の目標へ進めます。" % Core.yearsText(config.months))
 	var lines := "・営業した店舗 %s / %s\n・このチャレンジのもうけ %s / %s\n・あと払い %s / ０魔貨\n・称号「%s」：%s" % [Core.js_str(goal.stores), Core.js_str(config.stores), Core.js_str(goal.profit), Core.js_str(config.profit), Core.js_str(s.debt), rank.name, "達成" if goal.rank else "　".join(Core.rankNeeds(s, int(config.rank)).map(func(x): return "%s%s %s / %s" % ["○" if x.ok else "×", x.label, x.now, x.need]))]
 	text(box, lines, 16)
 	hint(box, "配下＝ダンジョンに置いた魔物の数＋店に任命した社員1人につき10（待機中の社員は数えません）。上の称号には、店の評判・会社のもうけ・倒れる割合のちょうどよさ（3〜30%）もいります")
-	text(box, "発展チャレンジでは、前のチャレンジ終了後からのもうけを数えます。")
+	text(box, "次の目標では、前の目標を達成したあとからのもうけを数えます。")
 	if Core.truthy(s.outcome) and str(s.outcome).contains("目標達成") and config.id != "master":
-		UI.primary(btn(box, "今の会社で次のチャレンジへ", func(): act(G.coreOp("continueScenario", [])), 0, 44))
+		UI.primary(btn(box, "今の会社で次の目標へ", func(): act(G.coreOp("continueScenario", [])), 0, 44))
 	if s.turn == 1 and not s.dungeons.size() and not s.mines.size():
 		heading(box, "最初の目標")
 		var r := row(box, 6)
 		for sc in Core.scenarios.values():
-			choice(r, "%s（%sか月）" % [sc.name, Core.js_str(sc.months)], config.id == sc.id, func(): G.state.scenarioId = sc.id; G.state.scenarioProfitStart = G.state.cumulativeProfit; act({"ok": true, "message": "チャレンジを選びました。"}), 0, 40)
+			choice(r, "%s（めやす%s）" % [sc.name, Core.yearsText(sc.months)], config.id == sc.id, func(): G.state.scenarioId = sc.id; G.state.scenarioProfitStart = G.state.cumulativeProfit; act({"ok": true, "message": "チャレンジを選びました。"}), 0, 40)
 
 # ===== セーブ：ひとつ前のセーブを読む =====
 func _saves(box: VBoxContainer) -> void:

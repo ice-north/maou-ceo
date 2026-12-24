@@ -226,6 +226,28 @@ func _init() -> void:
 	var moved43 = Storage.decode(var_to_bytes({"version": 42, "state": G.state}), G.validCompany)
 	check(moved43 != null and moved43.state.dungeons[0].rumors == {} and not d.has("rumors"), "version 42 のセーブは、うわさのない店として読める")
 	d.rumors = {}
+	# 版48：店ごとに、育つ常連（patrons・patronMap・patronNews）がふえる
+	check(d.patrons == [] and d.patronMap == {} and d.patronNews == [], "新しい店は、常連がいない")
+	d.patrons = [{"name": "ジャック", "type": "fighter", "job": "warrior", "trait": "brave", "level": 8, "visits": 6, "deep": 1, "tired": 2, "cold": 1}]
+	d.patronMap = {"60": "lair"}
+	d.patronNews = ["常連のジャックがLv8になった"]
+	check(G.validCompany(G.state), "常連のいる店も正しい")
+	check(Storage.decode(var_to_bytes({"version": 48, "state": G.state}), G.validCompany).state.dungeons[0].patrons == d.patrons, "常連は、保存して読んでも同じ")
+	for wrong in [["level", 0], ["name", "だれか"], ["type", "x"], ["cold", 2], ["deep", 4], ["visits", 1.5]]:
+		var was = d.patrons[0][wrong[0]]
+		d.patrons[0][wrong[0]] = wrong[1]
+		check(not G.validCompany(G.state), "おかしな常連はだめ（%s）" % wrong[0])
+		d.patrons[0][wrong[0]] = was
+	d.patronMap = {"60": "path"}
+	check(not G.validCompany(G.state), "おかしな 見なれた作りはだめ")
+	for k in ["patrons", "patronMap", "patronNews"]:
+		d.erase(k)
+	check(not G.validCompany(G.state), "常連の項目がない店は、今の形式ではだめ")
+	var moved48 = Storage.decode(var_to_bytes({"version": 47, "state": G.state}), G.validCompany)
+	check(moved48 != null and moved48.state.dungeons[0].patrons == [], "version 47 のセーブは、常連のいない店として読める")
+	d.patrons = []
+	d.patronMap = {}
+	d.patronNews = []
 	# 版44：店ごとに、売店の店番（clerkId）と薬草のねだん（stallPrice）がふえる
 	check(d.clerkId == null and d.stallPrice == "normal" and G.validCompany(G.state), "新しい店は、店番がいない")
 	d.stallPrice = "free"
@@ -246,6 +268,16 @@ func _init() -> void:
 	var moved45 = Storage.decode(var_to_bytes({"version": 44, "state": G.state}), G.validCompany)
 	check(moved45 != null and moved45.state.talkLog == {"turn": 0, "ids": []}, "version 44 のセーブは、今月まだ会話を見ていないとして読める")
 	G.state.talkLog = {"turn": 0, "ids": []}
+	var moved46 = Storage.decode(var_to_bytes({"version": 45, "state": G.state}), G.validCompany)
+	check(moved46 is Dictionary and moved46.version == Storage.VERSION, "版45（階が1つだけのころ）のセーブを引きつぐ")
+	var one: Dictionary = d.duplicate(true)
+	var at := 5 * Core.GRID_W + 5
+	d.rooms = d.rooms + Core.emptyRooms()
+	d.rooms[at] = "stairs"
+	d.rooms[at + Core.GRID_CELLS] = "stairs"
+	var moved47 = Storage.decode(var_to_bytes({"version": 46, "state": G.state}), G.validCompany)
+	check(moved47 is Dictionary and moved47.state.dungeons[G.state.dungeons.find(d)].rooms[at + Core.GRID_CELLS] == "landing", "版46（階が2つまでのころ）の階段の出口を引きつぐ")
+	d.rooms = one.rooms
 	d.clerkId = d.bossId
 	d.stallPrice = "rip"
 	check(d.bossId == null or not G.validCompany(G.state), "ボスと店番の掛け持ちはだめ")
