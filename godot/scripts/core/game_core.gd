@@ -898,7 +898,7 @@ static func newDungeon(fields: Dictionary) -> Dictionary:
 	var d := {
 		"garrison": {}, "bossId": null, "subBossId": null, "managerId": null, "keeperId": null, "clerkId": null, "stallPrice": "normal",
 		"chest": Core.emptyChest(), "retreat": "safe", "dropPolicy": "sell", "integrity": 3, "operatingMonths": 0,
-		"rating": Core.REVIEW_START, "scores": [], "threat": 0, "awareness": 45, "kind": "cave", "ruinId": null, "rooms": Core.emptyRooms(), "rocks": [], "entranceWide": false, "trapRate": Core.emptyTrapRate(), "trapKinds": {}, "opened": false, "lastWalk": [], "rumors": {},
+		"rating": Core.REVIEW_START, "scores": [], "threat": 0, "awareness": 45, "kind": "cave", "ruinId": null, "rooms": Core.emptyRooms(), "rocks": [], "entranceWide": false, "trapRate": Core.emptyTrapRate(), "trapKinds": {}, "opened": false, "lastWalk": [], "rumors": {}, "patrons": [], "patronMap": {}, "patronNews": [],
 		"reviews": [], "story": {"visitors": 0, "souls": 0, "escaped": 0, "loot": 0, "months": 0},
 		"last": {"visitors": 0, "souls": 0, "avgLevel": 0, "revenue": 0, "cost": 0, "profit": 0, "margin": 0, "raidLoss": 0, "bossReached": 0, "bossDown": 0, "upkeep": 0, "taken": Core.emptyChest()},
 	}
@@ -1274,7 +1274,7 @@ static func simInput(d: Dictionary, visitors, level, seed) -> Dictionary:
 	var p := dungeonPowers(d, level)
 	return {"rooms": Core.roomsOf(d), "cols": area.cols, "rows": area.rows, "comfort": Core.roomComfort(d), "visitors": visitors, "level": level, "monsterPower": p.monster, "subPower": p.sub, "monsterCount": totalGarrison(d), "bossPower": p.boss, "chest": Core.chestServings(d.chest), "items": Core.chestItemsFor(d.chest), "forge": state.forge, "trapRate": {"trap": Core.trapChance(d, "trap"), "pit": Core.trapChance(d, "pit")}, "trapKinds": trapKindInput(d), "toolLv": Core.toolLevels(state), "seed": seed, "dark": Core.darkDungeon(state, d), "mix": Core.monthTheme(state).get("mix"), "jobBias": jobBias(d),
 		"undead": float(p.effects.undead) * float(p.effects.power) / maxf(0.001, p.monster), "ghost": float(p.effects.ghost) * float(p.effects.power) / maxf(0.001, p.monster),
-		"foe": foeInput(p), "rumors": d.get("rumors", {}), "regulars": regularShare(d), "stall": Core.stallInput(state, d)}
+		"foe": foeInput(p), "rumors": d.get("rumors", {}), "regulars": regularShare(d), "patrons": Core.patronInput(d), "stall": Core.stallInput(state, d)}
 
 # 常連の割合：先月 満足して帰った人の割合の半分まで
 const REGULAR_RATE := 0.5
@@ -1822,6 +1822,14 @@ static func regularText(d, report: Dictionary) -> String:
 		if w.level > r.level:
 			r = w
 	return name + "（%s・Lv%s）は、%s" % [Sim.TYPES[r.type].name, js_str(r.level), REGULAR_FATE.get(r.outcome, "帰っていった")]
+
+# 常連の知らせのうち、いちばん大事な1つ
+static func patronTopNews(d: Dictionary) -> String:
+	for word in ["もう来ない", "行ってしまった", "はじめて", "常連になった"]:
+		for t in d.patronNews:
+			if t.contains(word):
+				return t
+	return d.patronNews[0] if d.patronNews.size() else ""
 
 # 赤字のわけ（management.js の lossAdvice）
 static func lossAdvice(r) -> String:
@@ -2712,6 +2720,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	d.lastWalk = Sim.sample(sim)
 	if visitors:
 		d.rumors = Sim.spreadRumor(d.rumors, Core.roomsOf(d), sim.told)
+	d.patronNews = Core.patronMonth(state, d, sim)
 	var report := {"name": d.name}
 	report.merge(d.last)
 	recordExperience(d, report)
@@ -2818,6 +2827,7 @@ static func resolveNamed() -> void:
 	var result := "closed"
 	if rep.visitors > 0:
 		var input := simInput(d, 1, n.level, "named|%s|%s" % [n.id, js_str(state.turn)])
+		input.patrons = []
 		input.mix = {"treasure": 0.0, "fighter": 0.0, "explorer": 0.0}
 		input.mix[n.type] = 1.0
 		input.job = n.job
@@ -3166,7 +3176,7 @@ static func validCompany(s) -> bool:
 		var rv = d.get("scores")
 		if not (rv is Array) or rv.size() > Core.REVIEW_MAX or not rv.all(func(v): return _vnum(v, 1, 5)) or absf(float(d.rating) - Core.reviewAverage(rv)) > 0.001:
 			return false
-		return _vint(d.get("integrity"), 0, 3) and Core.STALL_PRICES.has(d.get("stallPrice")) and ["safe", "hold"].has(d.get("retreat")) and Core.DROP_POLICIES.has(d.get("dropPolicy")) and (d.get("dropPolicy") != "shop" or (s.get("townShop") is Dictionary and s.townShop.get("built") == true)) and _vint(d.get("operatingMonths")) and Sim.valid_walk(d.get("lastWalk")) and Sim.validRumors(d.get("rumors"))
+		return _vint(d.get("integrity"), 0, 3) and Core.STALL_PRICES.has(d.get("stallPrice")) and ["safe", "hold"].has(d.get("retreat")) and Core.DROP_POLICIES.has(d.get("dropPolicy")) and (d.get("dropPolicy") != "shop" or (s.get("townShop") is Dictionary and s.townShop.get("built") == true)) and _vint(d.get("operatingMonths")) and Sim.valid_walk(d.get("lastWalk")) and Sim.validRumors(d.get("rumors")) and Core.validPatrons(d)
 	if not _vlist(s.get("dungeons"), dungeon_ok):
 		return false
 	if not _vlist(s.get("mines"), func(m): return facility.call(m) and _vint(m.get("yield")) and _vint(m.get("total"))):

@@ -1,4 +1,5 @@
 extends "res://scripts/core/company_staff.gd"
+const DungeonSim = preload("res://scripts/dungeon_sim.gd")
 # 経営の判断（4段目）：ヴィータ・相場・流行り・ネームド冒険者・評価と口コミ・宝箱・宝箱補充係・製作部・しかけ・魔物の力。
 
 
@@ -507,6 +508,143 @@ static func validNamed(s: Dictionary) -> bool:
 	var l = nm.get("last")
 	if l != null and (not (l is Dictionary) or l.size() != 4 or namedInfo(l.get("id")) == null or not (l.get("dungeonId") is String) or not is_int(l.get("month")) or l.month > s.turn or not ["defeated", "satisfied", "pinch", "bored", "stressed", "closed"].has(l.get("result"))):
 		return false
+	return true
+
+# ----- 育つ常連（ユーザー指示 2026-12-24） -----
+# 満足して帰った客の1人に名前がつき、毎月その店へ来る（来る人数の中に入る。店ごとに3人まで）。d.patrons ＝
+#   [{name, type, job, trait, level, visits 来た回数, deep いちばん深く行った階（0から）, tired 同じ作りのまま来た月, cold つづけて楽しめなかった月}]
+#   手ごたえがあった（けがをした）か、はじめての階へ行けた → Lvが1上がる ／ 楽しめない月が2回つづく → もう来ない ／ 倒れる → いなくなる
+#   d.patronMap ＝ 常連が見なれた置き場所。PATRON_FRESH か所以上変えると、また新しく感じる
+const PATRON_FRESH := 3
+const PATRON_COLD := 2
+const PATRON_LEVEL_MAX := 20
+const PATRON_HURT := 0.85  # 体力がこの割合より減ったら「手ごたえあり」
+const PATRON_JOIN := 0.5
+const PATRON_LOOK := ["lair", "guard", "spring", "secret", "pit", "key", "door", "trap", "backtrap", "ambush", "paidspring", "photo", "boss", "treasure", "sticky", "plaza", "stage", "mirage", "warp"]
+const PATRON_NAMES := ["ロッテ", "ハンス", "ティナ", "ジャック", "モニカ", "オットー", "ニーナ", "カール", "リーザ", "ダン", "フィオ", "グレン", "アンナ", "ベン", "クララ", "ヨハン", "ミーナ", "テオ", "エルザ", "ルッツ", "パウラ", "ニコ", "イーダ", "マルク"]
+
+static func patronLook(rooms: Array) -> Dictionary:
+	var out := {}
+	for i in rooms.size():
+		if PATRON_LOOK.has(rooms[i]):
+			out[str(i)] = rooms[i]
+	return out
+
+# 常連が見なれた作りから、いくつ変わったか（ふえた所・べつの物になった所）
+static func patronChanged(d: Dictionary) -> int:
+	var now := patronLook(d.rooms)
+	return now.keys().filter(func(k): return d.patronMap.get(k, "") != now[k]).size()
+
+# いま来たら、同じ作りに何か月あきているか
+static func patronTired(d: Dictionary, p: Dictionary) -> int:
+	return 0 if patronChanged(d) >= PATRON_FRESH else int(p.tired)
+
+static func patronInput(d: Dictionary) -> Array:
+	return d.get("patrons", []).map(func(p): return {"name": p.name, "type": p.type, "job": p.job, "trait": p.trait, "level": p.level, "tired": patronTired(d, p), "deep": p.deep})
+
+# 月の営業のあと：常連の帰り方で育てる・見送る。新しい常連をきめる。知らせの文を返す
+static func patronMonth(s: Dictionary, d: Dictionary, sim: Dictionary) -> Array:
+	var news: Array = []
+	if not sim.adventurers.size():
+		return news
+	var fresh := patronChanged(d) >= PATRON_FRESH
+	if fresh or d.patronMap.is_empty():
+		d.patronMap = patronLook(d.rooms)
+	var stay: Array = []
+	for p in d.patrons:
+		var found: Array = sim.adventurers.filter(func(a): return a.get("patron", "") == p.name)
+		if found.is_empty():
+			stay.append(p)
+			continue
+		var a: Dictionary = found[0]
+		var floor_i := 0
+		for st in a.steps:
+			floor_i = maxi(floor_i, int(st.cell) / GRID_CELLS)
+		p.visits = int(p.visits) + 1
+		p.tired = 0 if fresh else mini(99, int(p.tired) + 1)
+		if a.outcome == "defeated":
+			if a.get("rescued", false):
+				news.append("常連の%s（Lv%d）が倒れたが、仲間に助けられた" % [p.name, p.level])
+				stay.append(p)
+			else:
+				news.append("常連の%s（Lv%d）が倒れた。もう来ない" % [p.name, p.level])
+			continue
+		if not a.outcome in ["satisfied", "pinch"]:
+			p.cold = int(p.cold) + 1
+			if p.cold >= PATRON_COLD:
+				news.append("常連の%s（Lv%d）が「%s」と、よその店へ行ってしまった" % [p.name, p.level, "もう見あきたな" if a.outcome == "bored" else "ここは つかれるよ"])
+				continue
+			news.append("常連の%sが%s。次もこうなら、もう来ない" % [p.name, "あきてきた" if a.outcome == "bored" else "つかれて帰った"])
+			stay.append(p)
+			continue
+		p.cold = 0
+		var deeper := floor_i > int(p.deep)
+		if deeper:
+			p.deep = floor_i
+			p.tired = 0
+		var up: bool = int(p.level) < PATRON_LEVEL_MAX and (deeper or float(a.low) < float(a.hpMax) * PATRON_HURT)
+		if up:
+			p.level = int(p.level) + 1
+		if deeper:
+			news.append("常連の%sが、はじめて%sへ行った！（Lv%d）" % [p.name, floorName(d, floor_i), p.level])
+		elif up:
+			news.append("常連の%sがLv%dになった" % [p.name, p.level])
+		stay.append(p)
+	d.patrons = stay
+	if stay.size() < DungeonSim.PATRON_MAX and int(d.operatingMonths) > BEGINNER_MONTHS and hash01(s.seed, s.turn, 1600 + hashText(str(d.id)) % 97) < PATRON_JOIN:
+		var best = null
+		for a in sim.adventurers:
+			if a.outcome == "satisfied" and not a.has("patron") and (best == null or a.level > best.level):
+				best = a
+		var used: Array = []
+		for x in s.dungeons:
+			used.append_array(x.patrons.map(func(p): return p.name))
+		var names: Array = PATRON_NAMES.filter(func(n): return not used.has(n))
+		if best != null and names.size():
+			var name: String = names[int(floor(hash01(s.seed, s.turn, 1700 + hashText(str(d.id)) % 97) * names.size())) % names.size()]
+			var deep := 0
+			for st in best.steps:
+				deep = maxi(deep, int(st.cell) / GRID_CELLS)
+			d.patrons.append({"name": name, "type": best.type, "job": best.job, "trait": best.trait, "level": int(best.level), "visits": 1, "deep": deep, "tired": 0, "cold": 0})
+			news.append("%s（Lv%d）が この店を気に入って、常連になった！" % [name, best.level])
+	return news
+
+# 常連の今の気持ち：{text, tone good/warn/bad}
+static func patronMood(d: Dictionary, p: Dictionary) -> Dictionary:
+	if int(p.cold) > 0:
+		return {"text": "次も楽しめないと、もう来ない", "tone": "bad"}
+	if patronTired(d, p) > DungeonSim.PATRON_FREE:
+		return {"text": "同じ作りに あきてきた", "tone": "warn"}
+	if int(p.deep) < floorsOf(d) - 1:
+		return {"text": "もっと奥の階へ行きたい", "tone": "good"}
+	return {"text": "この店が気に入っている", "tone": "good"}
+
+# あきてきた常連がいるとき、あといくつ置き場所を変えると新しく感じるか（いなければ0）
+static func patronNeed(d: Dictionary) -> int:
+	if not d.patrons.any(func(p): return int(p.cold) > 0 or patronTired(d, p) > DungeonSim.PATRON_FREE):
+		return 0
+	return maxi(0, PATRON_FRESH - patronChanged(d))
+
+static func validPatrons(d: Dictionary) -> bool:
+	var list = d.get("patrons")
+	var look = d.get("patronMap")
+	var news = d.get("patronNews")
+	if not (list is Array) or list.size() > DungeonSim.PATRON_MAX or not (look is Dictionary) or not (news is Array) or news.size() > DungeonSim.PATRON_MAX + 1:
+		return false
+	for t in news:
+		if not (t is String) or t.length() > 80:
+			return false
+	for k in look:
+		if not (k is String) or not k.is_valid_int() or str(int(k)) != k or int(k) < 0 or int(k) >= GRID_CELLS * FLOOR_MAX or not PATRON_LOOK.has(look[k]):
+			return false
+	var seen := {}
+	for p in list:
+		if not (p is Dictionary) or p.size() != 9 or not PATRON_NAMES.has(p.get("name")) or seen.has(p.name) or not DungeonSim.TYPES.has(p.get("type")) or not DungeonSim.JOBS.has(p.get("job")) or not DungeonSim.TRAITS.has(p.get("trait")):
+			return false
+		seen[p.name] = true
+		for k in [["level", 1, 99], ["visits", 1, 100000], ["deep", 0, FLOOR_MAX - 1], ["tired", 0, 99], ["cold", 0, PATRON_COLD - 1]]:
+			if not is_int(p.get(k[0])) or p[k[0]] < k[1] or p[k[0]] > k[2]:
+				return false
 	return true
 
 static func monsterMarket(seed, month, id, count = 9) -> float:

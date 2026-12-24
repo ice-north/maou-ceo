@@ -71,6 +71,7 @@ func _init() -> void:
 	below_checks()
 	trend_checks()
 	named_checks()
+	patron_checks()
 	review_checks()
 	trap_rate_checks()
 	trap_kind_checks()
@@ -1814,6 +1815,80 @@ func party_checks() -> void:
 	for x in ws:
 		x.mates = []
 		x.lead = null
+
+# 育つ常連（ユーザー指示 2026-12-24）：歩き方・育つ・あきる・はなれる・倒れる・なかま入り
+func patron_checks() -> void:
+	var g: Array = Core.emptyRooms(2)
+	for x in range(0, 12):
+		g[5 * W + x] = "path"
+	for y in range(3, 8):
+		for x in range(6, 12):
+			g[y * W + x] = "path"
+			g[y * W + x + Core.GRID_CELLS] = "path"
+	g[5 * W + 0] = "entrance"
+	g[5 * W + 10] = "stairs"
+	g[5 * W + 10 + Core.GRID_CELLS] = "landing"
+	g[3 * W + 6] = "treasure"
+	g[3 * W + 6 + Core.GRID_CELLS] = "treasure"
+	var d := {"id": "dungeon-1", "kind": "cave", "size": 3, "rooms": g, "entranceWide": false, "patrons": [], "patronMap": {}, "patronNews": [], "operatingMonths": 1}
+	var go := func(patrons: Array) -> Dictionary:
+		return Sim.run({"rooms": g, "cols": 20, "rows": 20, "comfort": Core.roomComfort(d), "visitors": 12, "level": 3, "monsterPower": 0.0, "monsterCount": 0, "bossPower": 0.0, "chest": {"coins": 20}, "items": Core.chestItems, "trapRate": {"trap": 1.0, "pit": 1.0}, "seed": "patron", "dark": false, "patrons": patrons})
+	var jack := {"name": "ジャック", "type": "fighter", "job": "warrior", "trait": "usual", "level": 9, "visits": 3, "deep": 0, "tired": 0, "cold": 0}
+	var plain: Dictionary = go.call([])
+	check(plain.adventurers.all(func(a): return not a.has("patron")), "常連がいない店の結果には、常連の印がない")
+	var r: Dictionary = go.call([jack])
+	var a: Dictionary = r.adventurers[0]
+	check(a.get("patron") == "ジャック" and a.level == 9 and a.type == "fighter" and a.job == "warrior" and a.regular and r.visitors == 12, "常連は、いつもの職業とLvで、来る人数の中に入って来る")
+	check(a.steps.any(func(st): return int(st.cell) >= Core.GRID_CELLS), "常連は、次の階へ下りに行く")
+	var tired: Dictionary = jack.duplicate()
+	tired.tired = 6
+	check(int(go.call([tired]).adventurers[0].goal) == int(a.goal) + (6 - Sim.PATRON_FREE) * Sim.PATRON_TIRED, "同じ作りが続くと、満足しにくくなる")
+	var walk: Array = Sim.sample(r)
+	check(walk.any(func(w): return w.get("patron", "") == "ジャック") and Sim.valid_walk(walk), "常連は、巡回の見本にかならず入る")
+	walk[0]["patron"] = 3
+	check(not Sim.valid_walk(walk), "おかしな常連の名前は落とす")
+	# 月のあと：帰り方だけを変えて、育ち方を見る
+	var s := {"seed": 5, "turn": 9, "dungeons": [d]}
+	var month := func(p: Dictionary, outcome: String, low: float, cell: int, rescued := false) -> Array:
+		d.patrons = [p.duplicate()]
+		return Core.patronMonth(s, d, {"adventurers": [{"patron": p.name, "outcome": outcome, "low": low, "hpMax": 100, "rescued": rescued, "steps": [{"cell": cell}]}]})
+	d.patronMap = Core.patronLook(g)
+	check(d.patronMap.size() == 2, "見なれた作りは、宝箱やしかけの場所（床や階段は数えない）")
+	month.call(jack, "satisfied", 60.0, 5)
+	check(d.patrons[0].level == 10 and d.patrons[0].visits == 4 and d.patrons[0].tired == 1, "手ごたえのある月は、Lvが上がる")
+	month.call(jack, "satisfied", 100.0, 5)
+	check(d.patrons[0].level == 9 and d.patrons[0].tired == 1, "手ごたえがないと、Lvは上がらない")
+	var news: Array = month.call(tired, "satisfied", 100.0, Core.GRID_CELLS + 5)
+	check(d.patrons[0].level == 10 and d.patrons[0].deep == 1 and d.patrons[0].tired == 0 and news[0].contains("地下2階"), "はじめての階へ行くと、Lvが上がって、あきが消える（%s）" % [news])
+	month.call(jack, "bored", 100.0, 5)
+	check(d.patrons.size() == 1 and d.patrons[0].cold == 1 and Core.patronMood(d, d.patrons[0]).tone == "bad" and Core.patronNeed(d) == 3, "楽しめない月が1回なら、まだ来る")
+	month.call(d.patrons[0], "stressed", 100.0, 5)
+	check(d.patrons.is_empty(), "楽しめない月が2回つづくと、もう来ない")
+	month.call(jack, "defeated", 0.0, 5, true)
+	check(d.patrons.size() == 1 and d.patrons[0].level == 9, "仲間に助けられた常連は、また来る")
+	news = month.call(jack, "defeated", 0.0, 5)
+	check(d.patrons.is_empty() and news[0].contains("もう来ない"), "倒れた常連は、もう来ない")
+	# 置き場所を3か所変えると、新しく感じる
+	d.patrons = [tired]
+	check(Core.patronInput(d)[0].tired == 6, "同じ作りのままなら、あきたまま")
+	g[4 * W + 8] = "trap"
+	g[6 * W + 8] = "lair"
+	check(Core.patronInput(d)[0].tired == 6 and Core.patronNeed(d) == 1, "2か所だけでは、まだ足りない")
+	g[6 * W + 9] = "spring"
+	check(Core.patronInput(d)[0].tired == 0 and Core.patronNeed(d) == 0, "3か所変えると、あきが消える")
+	# なかま入り：初心者の時期のあと、満足した中でLvのいちばん高い人
+	d.patrons = []
+	Core.patronMonth(s, d, r)
+	check(d.patrons.is_empty(), "開店したばかりの店には、まだ常連がつかない")
+	d.operatingMonths = 6
+	var joined := false
+	for m in range(5, 30):
+		s.turn = m
+		Core.patronMonth(s, d, {"adventurers": plain.adventurers})
+		joined = joined or d.patrons.size() > 0
+		check(d.patrons.size() <= Sim.PATRON_MAX, "常連は3人まで")
+	check(d.patrons.size() == Sim.PATRON_MAX and Core.validPatrons(d), "満足した人が、常連になる")
+	check(d.patrons[0].name != d.patrons[1].name and d.patrons[1].name != d.patrons[2].name, "常連の名前は、かさならない")
 
 # うわさと常連（ユーザー指示 2026-12-24）
 func rumor_checks() -> void:

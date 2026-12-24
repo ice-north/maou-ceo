@@ -281,7 +281,7 @@ static func plan(input: Dictionary) -> Dictionary:
 					bv.flee = true
 				visits.append(bv)
 				t += lk
-		adventurers.append({"id": "a%d" % i, "moods": moods, "type": w.type, "job": w.get("job", "normal"), "level": w.level, "regular": w.get("regular", false), "party": party, "slot": i - first, "fate": "defeated" if w.outcome == "defeated" else "escaped", "reason": w.outcome, "trait": w.get("trait", "usual"), "loot": w.loot, "visits": visits, "deathVisit": deathVisit, "end": t})
+		adventurers.append({"id": "a%d" % i, "moods": moods, "type": w.type, "job": w.get("job", "normal"), "level": w.level, "regular": w.get("regular", false), "patron": w.get("patron", ""), "party": party, "slot": i - first, "fate": "defeated" if w.outcome == "defeated" else "escaped", "reason": w.outcome, "trait": w.get("trait", "usual"), "loot": w.loot, "visits": visits, "deathVisit": deathVisit, "end": t})
 	# 戦いの相手を決める。すれちがいの打ち合いは、来られる魔物がいる分だけ残す（いないものをはずして組み直す）
 	var bases := adventurers
 	var spots: Array = []

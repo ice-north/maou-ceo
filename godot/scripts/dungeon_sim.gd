@@ -254,6 +254,12 @@ const RUMOR_STEP := 25  # ひと月に広まる上限
 const RUMOR_FADE := 10  # だれも見なかった月に うすれる％
 const RUMOR_OLD := 25  # しかけがなくなった場所のうわさが、ひと月に うすれる％
 const RUMOR_NEWCOMER := 0.4  # はじめての人が聞いている見こみ（常連はうわさの％のまま）
+# 育つ常連（ユーザー指示 2026-12-24）：input.patrons ＝ [{name, type, job, trait, level, tired, deep}]。3人1組の はじめの人として来る（組なら先頭になりやすい）。
+#   次の階があると、早めに下りに行く（前に行った階 deep までの階段は おぼえている）。同じ作りにあきる（tired）ほど、満足しにくい
+const PATRON_MAX := 3
+const PATRON_FREE := 2  # あきるまでの月（この月数までは、同じ作りでも平気）
+const PATRON_TIRED := 1  # そのあと1か月ごとに、満足に要る楽しさがこれだけふえる
+const PATRON_DOWN_HP := 0.7  # 次の階を目ざすとき、下りるのに要る体力の倍率
 const DUPED_SPOT := 0.2  # 古いうわさを信じて油断した人の、ワナを見ぬく力の倍率
 const TELL := ["trap", "spot:trap", "knew:trap", "pit", "spot:pit", "knew:pit", "hometrap", "knew:hometrap", "lurk", "knew:lurk", "warp", "knew:warp", "mirage", "spot:mirage", "knew:mirage", "loot", "empty"]
 const TEAM_HELP := 0.15  # 仲間1人につき、これだけ戦いに強くなる（広い所）
@@ -913,12 +919,13 @@ class Walker:
 
 	func down_choice() -> String:
 		var all: Array = mates if mates.size() else [self]
+		var eager: bool = all.any(func(m): return m.aims_down())
 		for m in all:
-			if m.hp < m.hp_max * clampf(DOWN_HP / nerve, 0.35, 0.9):
+			if m.hp < m.hp_max * clampf(DOWN_HP / nerve * (PATRON_DOWN_HP if eager else 1.0), 0.35, 0.9):
 				return "hurt"
 			if m.stress >= m.stress_limit * DOWN_STRESS:
 				return "tired"
-		if joy < (goal * DOWN_JOY if cell < CELLS else deep_goal) and trait_id != "brave":
+		if joy < (goal * DOWN_JOY if cell < CELLS else deep_goal) and trait_id != "brave" and not eager:
 			return "dull"
 		return "go"
 
@@ -1219,6 +1226,12 @@ class Walker:
 		return (like.spotTrap + (0.0 if k.get("noSpot", false) and str(k.job) == job_key else float(job.spot))) * float(job.trapMul)
 
 	var regular := false  # 常連（前にも来て、満足した人）
+	var patron := {}  # 名前のある育つ常連（ふつうの客は空）
+
+	# 常連は、次の階があれば早めに下りに行く（まだ見ていない階も、気に入った奥の階も）
+	func aims_down() -> bool:
+		return patron.size() > 0 and map.stairs[cell / CELLS] >= 0
+
 	var heard := {}  # うわさで場所を知っている しかけ
 	var duped := false  # 古いうわさを信じている
 	var told := {}  # 生きて帰ったら街で話す場所
@@ -1229,7 +1242,7 @@ class Walker:
 		if input.get("citizen", false):
 			return
 		var hr := Rng.new(job_seed ^ Rng.imul(id + 5, 0x165667B1))
-		regular = hr.next() < float(input.get("regulars", 0.0))
+		regular = hr.next() < float(input.get("regulars", 0.0)) or patron.size() > 0
 		for key in rumors:
 			var c := int(key)
 			var part: String = rumors[key][0]
@@ -1410,9 +1423,14 @@ class Walker:
 		like = TYPES[type]
 		level = int(maxf(1, js_round(float(input.level) + int(r() * 3) - 1)))
 		job_id = str(input.job) if JOBS.has(str(input.get("job", ""))) else pick_job(type, level, job_seed, id, input.get("jobBias", {}))
+		if patron.size():
+			type = patron.type
+			like = TYPES[type]
+			level = int(patron.level)
+			job_id = patron.job
 		job = JOBS[job_id]
 		job_key = job_id
-		trait_id = pick_trait(job_seed, id)
+		trait_id = patron.trait if patron.size() else pick_trait(job_seed, id)
 		var tinfo: Dictionary = TRAITS[trait_id]
 		pinch_line = float(tinfo.pinch)
 		nerve = pick_nerve(job_seed, id, trait_id)
@@ -1423,6 +1441,10 @@ class Walker:
 		# 初心者（Lv1〜3）は小さなダンジョンでも楽しめる
 		stress_limit = STRESS_BASE + level + int(job.calm) + int(tinfo.calm)
 		goal = mini(JOY_BASE + int(js_round(level / 2.0)), 4 + 2 * level) + int(tinfo.goal)
+		if patron.size():
+			goal += maxi(0, int(patron.tired) - PATRON_FREE) * PATRON_TIRED
+			for fl in mini(int(patron.deep), map.stairs.size()):
+				saw_stairs[fl] = true  # 前に下りた階段の場所は おぼえている
 		hp = hp_max
 		stress = float(comfort.entranceStress)
 		joy = 0.0
@@ -1471,7 +1493,7 @@ class Walker:
 			else:
 				plan = []
 				step("no" + c)
-		elif lead == null and below_calls() and content(goal) and plan.is_empty():
+		elif lead == null and below_calls() and (content(goal) or (aims_down() and joy >= goal * DOWN_JOY)) and plan.is_empty():
 			var to_stairs: Variant = map.path_to(cell, func(i): return i == map.stairs[cell / CELLS], -1, barred_c)
 			if to_stairs != null:
 				plan = to_stairs
@@ -2239,6 +2261,7 @@ static func run(input: Dictionary) -> Dictionary:
 					zones[cards[k]][i] = true
 	var visitors := 0 if map.entrance < 0 else maxi(0, int(input.visitors))
 	# パーティは暗いダンジョンとシミュレーションの市民にはいない（input.solo：みんな1人ずつ。くらべる用）
+	var patrons: Array = input.get("patrons", [])
 	var teaming: bool = not input.get("dark", false) and not input.get("citizen", false) and not input.get("solo", false)
 	var parties := 0
 	var at := 0
@@ -2255,6 +2278,8 @@ static func run(input: Dictionary) -> Dictionary:
 			w.job_seed = seed_i
 			w.shared = shared
 			w.card_zones = zones
+			if i % PARTY_SIZE == 0 and i / PARTY_SIZE < patrons.size():
+				w.patron = patrons[i / PARTY_SIZE]
 			ws.append(w)
 		if together == 1:
 			adventurers.append(ws[0].walk(at))
@@ -2272,6 +2297,9 @@ static func run(input: Dictionary) -> Dictionary:
 				w.lead = null
 				w.friends = []
 		at += together
+	for k in patrons.size():
+		if k * PARTY_SIZE < adventurers.size():
+			adventurers[k * PARTY_SIZE]["patron"] = patrons[k].name
 	var counts := {}
 	for k in OUTCOMES:
 		counts[k] = 0
@@ -2548,6 +2576,13 @@ static func sample(result: Dictionary, n := 8) -> Array:
 				if picked[i].outcome == finder.outcome and (team < 0 or picked[i].party != team):
 					picked[i] = finder
 					break
+	# 育つ常連は、かならず見本に入れる（なるべく同じ帰り方の人と入れかえる）
+	for a in list:
+		if a.has("patron") and not picked.has(a):
+			var room: Array = range(picked.size()).filter(func(i): return not picked[i].has("patron") and (team < 0 or picked[i].party != team))
+			var same: Array = room.filter(func(i): return picked[i].outcome == a.outcome)
+			if same.size() or room.size():
+				picked[same[0] if same.size() else room[room.size() - 1]] = a
 	picked.sort_custom(func(a, b): return int(a.id.substr(1)) < int(b.id.substr(1)))
 	var out: Array = []
 	for a in picked:
@@ -2569,6 +2604,8 @@ static func sample(result: Dictionary, n := 8) -> Array:
 			w["party"] = 0  # いっしょに来た組の番号（1人で来た人には付けない）
 		if a.regular:
 			w["regular"] = true
+		if a.has("patron"):
+			w["patron"] = a.patron
 		out.append(w)
 	return out
 
@@ -2582,6 +2619,8 @@ static func valid_walk(list) -> bool:
 		if not (a is Dictionary) or not TYPE_IDS.has(a.get("type")) or not JOB_IDS.has(a.get("job")) or not TRAITS.has(a.get("trait")) or not is_int.call(a.get("level"), 99) or a.level < 1 or not OUTCOMES.has(a.get("outcome")):
 			return false
 		if a.has("regular") and typeof(a.regular) != TYPE_BOOL:
+			return false
+		if a.has("patron") and (not (a.patron is String) or a.patron.length() > 12):
 			return false
 		if a.has("party") and not is_int.call(a.party, 7):
 			return false

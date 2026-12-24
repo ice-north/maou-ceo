@@ -1139,6 +1139,8 @@ func _detail_alerts(d: Dictionary) -> Array:
 	var plan = G.state.named.plan
 	if plan != null and plan.dungeonId == d.id and Core.namedInfo(plan.id) != null:
 		out.append("%sが来る（お客）" % Core.namedInfo(plan.id).name)
+	if d.patrons.any(func(p): return int(p.cold) > 0):
+		out.append("常連がはなれそう（お客）")
 	if G.copyNoteText(d) != "":
 		out.append("まねっこ（まわり）")
 	return out
@@ -1159,6 +1161,20 @@ func _detail_guests(box: VBoxContainer, d: Dictionary) -> void:
 		_btn(_row(box), "宣伝する（認知度 %s）" % Core.js_str(G.js_round(d.awareness)), func(): open_view("depts", "pr"), 200, 32)
 	else:
 		_text(box, "%s認知度 %s" % [UI.icon_bb("ui_awareness", 18), Core.js_str(G.js_round(d.awareness))], 14).tooltip_text = "高いほど冒険者が来る。口コミと宣伝で上がる"
+	_patron_list(box, d)
+
+# 育つ常連：名前・Lv・いちばん深く行った階・いまの気持ち
+func _patron_list(box: Control, d: Dictionary) -> void:
+	if d.patrons.is_empty():
+		return
+	_text(box, "[color=#f3dca0][b]常連[/b][/color]　[color=#b9aacd]来るたびに強くなる[/color]", 15).tooltip_text = "手ごたえのある戦いをするか、はじめての階へ行くと、Lvが上がる。強い常連ほどヴィータが多い。でも、魔物やボスも倒しやすい。倒れると、もう来ない"
+	for p in d.patrons:
+		var mood := Core.patronMood(d, p)
+		var floor_text := "　最深 %s" % Core.floorName(d, int(p.deep)) if Core.floorsOf(d) > 1 else ""
+		_text(box, "[b]%s[/b]　Lv%d　%s　%d回目%s\n[color=%s]%s[/color]" % [p.name, int(p.level), _adv_bb(p.job, p.type), int(p.visits), floor_text, {"good": "#8fd694", "warn": "#f0b860", "bad": "#ef7a6a"}[mood.tone], mood.text], 14)
+	var need := Core.patronNeed(d)
+	if need > 0:
+		_text(box, "[color=#f0b860]魔物の巣・宝箱・しかけを、あと%dか所 変えると、また新しく感じる[/color]" % need, 13)
 
 # 守り：ボスと、強い敵が来たときの決まり・落とし物
 func _detail_guard(box: VBoxContainer, d: Dictionary) -> void:
@@ -1902,7 +1918,7 @@ func _report(box: VBoxContainer) -> void:
 		box.add_child(sec)
 		_heading(sec, r.name)
 		_text(sec, "%sヴィータ [b]+%s[/b]（ダメージを受けて帰った人から %s ＋ 倒した人の上乗せ %s）" % [UI.icon_bb(UI.ICON_VITA, 20), Core.js_str(r.get("vita", 0)), Core.js_str(r.get("vitaHurt", 0)), Core.js_str(r.get("vitaKill", 0))])
-		var regular := G.regularText(d, r)
+		var regular := " ／ ".join(d.patronNews) if d != null and d.patronNews.size() else G.regularText(d, r)
 		if regular != "":
 			_text(sec, "[color=#f3dca0]%s[/color]" % UI.esc(regular), 14)
 		if r.visitors:
@@ -1934,6 +1950,9 @@ func _report_shop(box: Control, r: Dictionary, d, n: int) -> void:
 		var shown: Dictionary = c.duplicate()
 		shown.go = ""
 		_why_card(box, d, shown, 784)
+	# 常連の知らせは1つだけ（倒れた・はなれた → 新しい → 育った の順。のこりは「くわしい内訳」）
+	if d.patronNews.size():
+		_text(box, "[color=#ffd98a]%s[/color]" % UI.esc(G.patronTopNews(d)), 14)
 
 # 月のけっかの いちばん下：支払いと「月末を終える」（いつも見えている所）
 func _report_foot(p: Control) -> void:

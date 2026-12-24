@@ -1190,6 +1190,20 @@ func _init() -> void:
 		game.detail_tab = "guests"
 		game.refresh(false)
 		check(find_text(game.detail, "宝さがしのピコが来る"), "店の詳細に、今月来るネームド冒険者が出る")
+		# 育つ常連：お客のタブに名前と気持ち、まとめに知らせ
+		var keep_pat := [shop.patrons, shop.patronMap]
+		shop.patronMap = Core.patronLook(shop.rooms)
+		shop.patrons = [{"name": "ジャック", "type": "fighter", "job": "warrior", "trait": "brave", "level": 8, "visits": 6, "deep": 0, "tired": 5, "cold": 0}, {"name": "カール", "type": "explorer", "job": "mage", "trait": "usual", "level": 5, "visits": 3, "deep": 0, "tired": 3, "cold": 1}]
+		game.refresh(false)
+		check(find_text(game.detail, "ジャック") and find_text(game.detail, "あきてきた") and find_text(game.detail, "もう来ない") and find_text(game.detail, "あと3か所"), "お客のタブに、育つ常連の名前と気持ちが出る")
+		await check_detail_fits(game, "ネームドと常連がいる店")
+		game.detail_tab = "main"
+		game.refresh(false)
+		check(find_text(game.detail, "常連がはなれそう"), "まとめに、常連がはなれそうな知らせが出る")
+		game.detail_tab = "guests"
+		shop.patrons = keep_pat[0]
+		shop.patronMap = keep_pat[1]
+		game.refresh(false)
 		G.state.selected = null
 		var month: int = G.state.turn
 		var other_before: float = G.state.books.pl.get("other", 0)

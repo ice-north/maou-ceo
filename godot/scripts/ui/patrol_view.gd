@@ -367,6 +367,8 @@ static func patrol_events(p: Dictionary) -> Array:
 		var job := str(a.get("job", "normal"))
 		var tr := str(a.get("trait", "usual"))
 		var label := ("常連の" if a.get("regular", false) else "") + "%s%sLv%s" % ["" if tr == "usual" or not Sim.TRAITS.has(tr) else Sim.TRAITS[tr].name + "な", Sim.JOBS[job].short if job != "normal" and Sim.JOBS.has(job) else Sim.TYPES[a.type].name if Sim.TYPES.has(a.type) else "冒険者", Core.js_str(a.level)]
+		if str(a.get("patron", "")) != "":
+			label = "常連の%s（Lv%s）" % [a.patron, Core.js_str(a.level)]
 		var vs: Array = a.visits
 		for k in vs.size():
 			var v: Dictionary = vs[k]
@@ -935,6 +937,11 @@ func _draw_iso() -> void:
 			if carrying:
 				board.draw_circle(pos + Vector2(-size * 0.8, -size * 0.6), size * 0.32, Color("#e4b33d"))
 			_hp_bar(pos.x, pos.y - size * 3.3, size * 2.2, hp, maxf(3, size * 0.3))
+			if str(a.get("patron", "")) != "":  # 常連は、足もとに名前
+				var fs := int(maxf(12, size * 0.7))
+				var at := pos + Vector2(-font.get_string_size(a.patron, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x / 2, fs + 2)
+				board.draw_string_outline(font, at, a.patron, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color("#140c1c"))
+				board.draw_string(font, at, a.patron, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#ffd98a"))
 			if bubble == "":
 				Mood.draw(board, pos + Vector2(0, -size * 3.7), size * 3.0, mood)
 			if stress > 0.6:
