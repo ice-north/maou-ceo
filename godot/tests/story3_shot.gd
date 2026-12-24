@@ -29,6 +29,7 @@ func _go() -> void:
 	app.screen.leave()
 	app.screen.leave()
 	await create_timer(0.8).timeout
+	G.giveFirstStore = false
 	app._on_slot(1)
 	var game = app.screen
 	while not game.map.map_ready:
@@ -110,5 +111,7 @@ func _go() -> void:
 	s.turn = 9
 	game.refresh()
 	game._on_month()
+	if game.report_wait:
+		game.overlay.closed.emit()
 	await shot("r_report", 20)
 	quit()

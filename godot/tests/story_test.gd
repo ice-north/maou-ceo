@@ -31,6 +31,8 @@ func _init() -> void:
 	var used: Array = ["prologue"]
 	for t in Story.talks():
 		used.append(t.id)
+	for n in Story.notes():
+		used.append(n.id)
 	var missing: Array = used.filter(func(id): return not Story.STORY.has(id))
 	check("ゲームが使う場面がすべて台本にある", missing.is_empty(), str(missing))
 	for id in used:
@@ -64,6 +66,8 @@ func _init() -> void:
 	var scenes: Array = [["prologue", true]]
 	for t in Story.talks():
 		scenes.append([t.id, t.scene])
+	for n in Story.notes():
+		scenes.append([n.id, false])
 	for pair in scenes:
 		var full: bool = pair[1]
 		tv.size = Vector2(884, 140) if full else Vector2(608, 108)

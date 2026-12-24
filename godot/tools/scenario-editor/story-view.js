@@ -280,10 +280,10 @@ const TALKS = [
   ...RANK_TALKS.map((id, i) => ({ id, scene: true, rank: i + 1, settlement: true, sound: "fanfare", when: (s) => s.lord.rank >= i + 1 && s.lord.celebrated < i + 1, after: (s) => { s.lord.celebrated = Math.max(s.lord.celebrated, i + 1); }, get lines() { return [...storyLines(id), ...rankNoteLines(i + 1)]; } })),
   { id: "build", when: (s) => !s.dungeons.length, get lines() { return storyLines("build"); } },
   { id: "built", when: (s) => s.dungeons.length > 0, get lines() { return storyLines("built"); } },
-  { id: "rooms", when: (s) => s.dungeons.some((d) => CompanyCore.roomStats(d).ok), get lines() { return storyLines("rooms"); } },
   { id: "open", when: (s) => s.dungeons.some(readyToOpen), get lines() { return storyLines("open"); } },
   // はじめての成功：ここでヴェルがミルカを信じ、はじめて名前で呼ぶ（全画面の場面）
   { id: "firstGuests", scene: true, when: (s) => s.turn > 1 && s.dungeons.some((d) => d.opened && d.last.visitors > 0), get lines() { return storyLines("firstGuests"); } },
+  { id: "chestDeep", when: (s) => s.talksSeen.includes("firstGuests"), get lines() { return storyLines("chestDeep"); } },
   // 第1話のすぐあと：洞くつが暗くて人間がこわがっている。ミルカがロウソクをくれて「たいまつ」が使えるようになる（全画面）
   { id: "candle", scene: true, unlock: "light", when: (s) => s.talksSeen.includes("firstGuests"), get lines() { return storyLines("candle"); } },
   // 明かりのあと、はじめてヴィータが集まった月末に、両替商があらわれる（全画面・月末の結果の上に出す）。見たら両替所とねだんのグラフが使える

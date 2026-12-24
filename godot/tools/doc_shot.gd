@@ -80,6 +80,10 @@ func rect_of(s: String) -> Rect2:
 
 # ---- 操作 ----
 
+func close_first_patrol() -> void:
+	if game().report_wait and game().overlay != null:
+		game().overlay.closed.emit()
+
 func close_talks() -> void:
 	for n in 16:
 		var g = game()
@@ -118,7 +122,16 @@ func run_token(tok: String) -> void:
 		"title_leave":  # タイトルの「はじめる」（コウモリ）→ セーブえらび
 			app.screen.leave()
 			app.screen.leave()
+		"newgame_first":  # 種 arg の新しいゲームを、ふつうの始まり（ミルカの見つけた洞くつ）で始める
+			await run_token("newgame:" + arg)
+			G.giveFirstStore = true
+		"report_open":  # はじめの2か月に自動で出る巡回をとじて、月末の報告を開く
+			close_first_patrol()
+		"month_patrol":  # 1か月進めて、自動で出る巡回を見せたまま
+			game()._on_month()
 		"newgame":  # セーブ1に、種 arg の新しいゲームを始めて、地図ができるまで待つ（種を決めると毎回同じ地図・同じ結果）
+			G.giveFirstStore = false  # 自分で建てる流れを写す（1店目が もうある形は newgame_first）
+			G.storage = Storage.MemoryStorage.new()  # 2回目の newgame でも、続きでなく新しいゲームにする（遊ぶ人のセーブには さわらない）
 			G.chooseSlot(1, int(arg))
 			app.show_game()
 			var t0 := Time.get_ticks_msec()
@@ -217,6 +230,7 @@ func run_token(tok: String) -> void:
 			game().refresh()
 		"month":  # １か月進める
 			game()._on_month()
+			close_first_patrol()
 		"settle":  # 月末の精算をおわらせる
 			if G.state.settlement != null:
 				G.finishSettlement()

@@ -287,6 +287,16 @@ static func simpleRooms() -> Array:
 	_fill(g, 8, 9, 11, 9, "path"); _fill(g, 12, 8, 14, 10, "path"); g[_at(12, 8)] = "torch"; g[_at(14, 9)] = "boss"
 	return g
 
+# はじめの洞くつ（ミルカが見つけた1店目）：入口の近くの小部屋に宝箱、まん中の下に魔物の巣、右のおくにボス。
+# 宝をボスの部屋へ動かすと、奥まで来る人が 24%→70% ほど、ヴィータが2倍ほどになる形（はじめの授業。2026-12-24 に測った）
+static func starterRooms() -> Array:
+	var g := emptyRooms()
+	g[_at(0, 9)] = "entrance"
+	_fill(g, 1, 9, 4, 9, "path"); _fill(g, 4, 6, 6, 8, "path"); g[_at(4, 6)] = "torch"; g[_at(5, 6)] = "treasure"
+	_fill(g, 5, 9, 8, 9, "path"); _fill(g, 8, 10, 10, 12, "path"); g[_at(8, 10)] = "torch"; g[_at(9, 12)] = "lair"
+	_fill(g, 9, 9, 11, 9, "path"); _fill(g, 12, 8, 14, 10, "path"); g[_at(12, 8)] = "torch"; g[_at(14, 9)] = "boss"
+	return g
+
 # 廃墟の中：おてほんに、くずれた行き止まりの通路と小部屋がつく
 static func ruinRooms() -> Array:
 	var g := defaultRooms()

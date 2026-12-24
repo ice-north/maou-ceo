@@ -148,6 +148,7 @@ func pad_checks(app) -> void:
 	await joy(app, JOY_BUTTON_DPAD_DOWN)
 	await joy(app, JOY_BUTTON_DPAD_DOWN)
 	await joy(app, JOY_BUTTON_A)
+	G.giveFirstStore = false
 	var game = app.screen
 	check(game.has_method("refresh") and G.state.turn == 1, "パッド：3つ目の枠で新しいゲームが始まる")
 	if not game.has_method("refresh"):
@@ -249,6 +250,52 @@ func _init() -> void:
 		await process_frame
 	app._on_slot(1)
 	var game = app.screen
+	await close_talks(game)
+
+	# はじまりの物語のあと、ミルカの見つけた洞くつが もうできている
+	check(G.state.dungeons.size() == 1 and G.state.selected == null, "はじまりの物語のあと、1店目ができている")
+	check(game.guide_btn.text == "魔物を置く", "はじめの「つぎにやること」は、魔物を置く（%s）" % game.guide_btn.text)
+	# はじめの月：巡回が先に出て、「報告を見る」で月末の報告が開く
+	var d1: Dictionary = G.state.dungeons[0]
+	G.buyMonsters("slime:lv1", 5)
+	G.deployMonsters(d1, "slime:lv1", 5)
+	G.coreOp("fillChest", [d1.id, "coins", 3])
+	game.refresh()
+	await close_talks(game)
+	check(game.guide_btn.text == "公開する", "準備ができたら「公開する」（%s）" % game.guide_btn.text)
+	game._on_guide()
+	await close_talks(game)
+	game._on_month()
+	await process_frame
+	check(game.overlay != null and game.modal_key == "" and G.state.settlement != null, "1か月目は、報告の前に巡回が出る")
+	var see := find_button(game.overlay, "報告を見る") if game.overlay != null else null
+	check(see != null, "巡回に「報告を見る」がある")
+	if see != null:
+		see.pressed.emit()
+		await process_frame
+		check(game.overlay == null and game.modal_key == "report", "「報告を見る」で、月末の報告が開く")
+	find_button(game, "月末を終える").pressed.emit()
+	await process_frame
+	check(game.talk_view != null and game.talk_id == "firstGuests", "そのあと第1話が出る（%s）" % game.talk_id)
+	await close_talks(game)
+	check(game.guide_text.text.contains("宝箱を、奥の") and game.guide_btn.text == "中を作る", "「つぎにやること」が、宝を奥へ動かすことをすすめる（%s）" % game.guide_text.text)
+	# 決算書の「豆知識」：読める題を押すと、中身が出る
+	game.open_view("books")
+	game.view._on_tab("notes")
+	await process_frame
+	var note := find_button(game.view, "魔物は在庫")
+	check(note != null and not note.disabled and find_button(game.view, "？？？").disabled, "豆知識は、条件がそろった題だけ読める")
+	note.pressed.emit()
+	await process_frame
+	check(find_any(game.view, "魔物消耗費"), "題を押すと、豆知識が読める")
+	game._close_view()
+
+	# 自分で建てる流れ（1店目がないとき・2店目の前も同じ）は、新しいゲームでたしかめる
+	G.giveFirstStore = false
+	app.show_title()
+	G.chooseSlot(2, 0)
+	app.show_game()
+	game = app.screen
 	await close_talks(game)
 
 	# 建てる

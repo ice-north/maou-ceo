@@ -77,7 +77,9 @@ var last_material_buy := 0
 var market_pending = null
 # 10: 月末カウントアップ演出と1か月目ミルカ振り返り
 var report_anim_month := -1
-var m1_reflected := false
+const AUTO_PATROL_MONTHS := 2  # はじめの2か月は、月末の報告の前に巡回を見せる（とばせる）
+var overlay_is_first := false  # いま開いているのが、その巡回
+var report_wait := false  # 巡回を見せているあいだ、月末の報告はまだ開かない
 
 func _ready() -> void:
 	var bg := ColorRect.new()
@@ -330,8 +332,6 @@ func nextCompanyTask() -> Dictionary:
 		var rooms := Core.roomStats(d)
 		if not rooms.ok:
 			return {"text": "%sの中：%s" % [d.name, rooms.problem], "label": "中を作る", "action": "rooms", "id": d.id}
-		if not s.tutorial.rooms and not d.opened and d.operatingMonths == 0:
-			return {"text": "%sの中を見て、宝の位置を変えてみよう" % d.name, "label": "中を作る", "action": "rooms", "id": d.id}
 		if not d.integrity:
 			return {"text": "%sがこわれているよ" % d.name, "label": "素材のお店" if s.material < 20 else "修理する", "action": "resources" if s.material < 20 else "dungeon", "id": d.id}
 		if not G.totalGarrison(d):
@@ -349,6 +349,9 @@ func nextCompanyTask() -> Dictionary:
 		if d.operatingMonths > 0:
 			first = d
 			break
+	# はじめの授業：宝を奥へ（会話 chestDeep のあと、3か月目まで）
+	if first != null and s.talksSeen.has("chestDeep") and s.turn <= 3 and G.chestShallow(first):
+		return {"text": "%sの宝箱を、奥のボスの部屋へ動かしてみよう" % first.name, "label": "中を作る", "action": "rooms", "id": first.id}
 	if first != null and not s.tutorial.rooms:
 		return {"text": "%sの中を作ってみよう。「掘る」で道と部屋を作り、冒険者の流れを作ろう" % first.name, "label": "中を作る", "action": "rooms", "id": first.id}
 	var goal := Core.goals(s)
@@ -476,7 +479,23 @@ func _on_month() -> void:
 		UI.AudioMgr.play_se(self, "review")
 	else:
 		UI.AudioMgr.play_se(self, "month")
+	if _first_patrol():
+		return
 	refresh()
+
+# はじめの2か月：客が来た店の巡回を先に見せて、とじると月末の報告が開く
+func _first_patrol() -> bool:
+	var s: Dictionary = G.state
+	if s.settlement == null or int(s.settlement.month) > AUTO_PATROL_MONTHS:
+		return false
+	for i in s.monthReport.size():
+		var d = s.dungeons[i] if i < s.dungeons.size() else null
+		if d != null and int(s.monthReport[i].get("visitors", 0)) > 0:
+			report_wait = true
+			open_patrol(d, s.monthReport[i], "%sの巡回：%sか月目" % [d.name, Core.js_str(s.settlement.month)], d.lastWalk)
+			refresh()
+			return true
+	return false
 
 func _map_tool(i: int) -> void:
 	if i == 0:
@@ -1416,7 +1435,7 @@ func _modal() -> void:
 	var event = G.pendingStoryEvent() if s.get("eventOpen", false) else null
 	var market_open: bool = s.get("marketOpen", false)
 	var resources_open: bool = s.get("resourcesOpen", false)
-	var key := "event" if event != null else "resources" if resources_open else "market" if market_open else "sns" if sns_open else "report" if s.get("reportOpen", false) else ""
+	var key := "event" if event != null else "resources" if resources_open else "market" if market_open else "sns" if sns_open else "report" if s.get("reportOpen", false) and not report_wait else ""
 	# 同じ小窓を描き直すときは、スクロールの位置を保つ
 	var keep := 0
 	if modal != null:
@@ -1806,50 +1825,6 @@ class ReportTiles extends HBoxContainer:
 				num = "%s%s%s" % [it.get("prefix", ""), num, it.get("suffix", "")]
 			_texts[i].text = "[color=#b9aacd]%s[/color]\n[font_size=21][color=%s]%s[/color][/font_size]\n[color=#b9aacd]%s[/color]" % [it.title, "#ef7a6a" if it.get("bad", false) else "#f3dca0", num, it.sub]
 
-func _open_m1_reflection(s: Dictionary) -> void:
-	var vis := 0
-	var souls := 0
-	var profit := -Core.deptWage(s)
-	for r in s.monthReport:
-		vis += int(r.get("visitors", 0))
-		souls += int(r.get("souls", 0))
-		profit += float(r.get("profit", 0))
-	var d0 = s.dungeons[0] if s.dungeons.size() else null
-	var star := float(d0.rating) if d0 != null else 3.0
-	var rate := float(souls) / float(maxi(1, vis))
-	var good_line := "1か月目の営業、おつかれさまでした！冒険者が%d人来てくれて、口コミは★%.1fです。" % [vis, star] if vis > 0 else "1か月目が終わりましたね。まずは準備を整えていきましょう！"
-	var fix_line := ""
-	if vis == 0:
-		fix_line = "改善ポイント：まだお客が来ていません。宝箱に宝を入れて店を公開しましょう。"
-	elif rate > Core.REVIEW_KILL_LINE:
-		fix_line = "改善ポイント：倒す割合が%d%%と少し高めです。魔物を少し奥へ移すと口コミが伸びますよ。" % int(round(rate * 100))
-	elif rate < 0.05:
-		fix_line = "改善ポイント：倒す割合が低く、ものたりない印象でした。奥に魔物を足して、帰りにピンチを作りましょう。"
-	elif profit < 0:
-		fix_line = "改善ポイント：今月は%d魔貨の赤字でした。奥でこわい思いをさせて帰すと、ヴィータと口コミが増えて黒字に近づきますよ。" % int(round(profit))
-	else:
-		fix_line = "改善ポイント：黒字で好発進です！さらに宝を奥へ置くと、ヴィータと口コミがもっと伸びますよ。"
-	var next_mv: String = str(G.nextMove(d0).title) if d0 != null else "次の店づくりを進めましょう。"
-	var lines := [
-		{"who": "secretary", "face": "smile", "text": good_line},
-		{"who": "secretary", "face": "explain", "text": fix_line},
-		{"who": "secretary", "face": "proud", "text": "次の一手：%s　2か月目も一緒にがんばりましょう！" % next_mv},
-	]
-	if talk_view != null:
-		talk_view.queue_free()
-		talk_view = null
-	var tv := TalkView.new()
-	tv.lines = lines
-	tv.scene = false
-	tv.state = G.state
-	tv.closed.connect(func():
-		if talk_view == tv:
-			talk_view.queue_free()
-			talk_view = null
-		refresh(false))
-	talk_view = tv
-	add_child(tv)
-
 func _report(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
 	var cash: Dictionary = G.companyCashReport() if s.settlement != null or not (s.get("lastCashReport") is Dictionary) else s.lastCashReport
@@ -1955,16 +1930,12 @@ func _report_foot(p: Control) -> void:
 	var shortage := maxi(0, int(s.debt - s.maka))
 	var line := UI.label(p, "あと払い %s − 手持ちから %s ＝ 残り %d魔貨" % [Core.js_str(s.debt), Core.js_str(mini(s.maka, s.debt)), shortage] if s.debt else "支払いの準備OK", Vector2(20, 566), 14, UI.BAD if shortage else UI.GOOD, 200)
 	line.tooltip_text = ("ヴィータを売ると、残りの支払いを減らせます。" if G.marketReady() else "落とし物のお金で、少しずつ返していこう。") if shortage else "この月を終えられます。"
-	var done_m := int(s.settlement.month)
 	var finish := func(auto: bool) -> void:
 		if auto:
 			G.autoSettle()
 		else:
 			G.finishSettlement()
 		refresh()
-		if done_m == 1 and not m1_reflected:
-			m1_reflected = true
-			_open_m1_reflection(G.state)
 	UI.primary(UI.button(p, "支払いを確認して\n月末を終える" if shortage else "月末を終える", Rect2(604, 570, 216, 54), finish.bind(false), 16))
 	if G.marketReady():
 		UI.button(p, "ヴィータを売る", Rect2(456, 570, 140, 54), func(): G.state.marketOpen = true; refresh(false), 15)
@@ -2167,6 +2138,8 @@ func _on_talk_closed(t: Dictionary) -> void:
 	_close_talk_view()
 	if t.id == "prologue":
 		G.state.introSeen = true
+		if G.firstStore():  # ミルカが見つけておいた洞くつ（場所えらびは2店目で教える）
+			map.queue_redraw()
 	elif Story.finishTalk(G.state, t):
 		if not t.has("who"):
 			G.addLog("ミルカの案内で、使えるパーツがふえました。")
@@ -2205,15 +2178,20 @@ func open_patrol(d: Dictionary, report: Dictionary, title: String, walk = null) 
 	var p := Patrol.new()
 	p.input = G.patrolInput(d, report, walk)
 	p.title = title
+	p.first = report_wait
 	p.size = size
 	p.closed.connect(func(): _close_overlay(); UI.AudioMgr.play_bgm(self, "map"); refresh(false))
 	overlay = p
+	overlay_is_first = report_wait
 	add_child(p)
 
 func _close_overlay() -> void:
 	if overlay != null:
 		overlay.queue_free()
 		overlay = null
+	if overlay_is_first:
+		report_wait = false
+		overlay_is_first = false
 
 # ===== 地図の上の大きな小窓：社員と会社・部署・製作部・決算書・成績表 =====
 func open_view(kind: String, page = null) -> void:

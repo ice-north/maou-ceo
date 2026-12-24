@@ -29,6 +29,7 @@ func _go() -> void:
 	app.screen.leave()
 	app.screen.leave()
 	await create_timer(0.8).timeout
+	G.giveFirstStore = false
 	app._on_slot(1)
 	var game = app.screen
 	while not game.map.map_ready:
@@ -97,6 +98,8 @@ func _go() -> void:
 	await shot("p_clerk", 60)
 	game.overlay.closed.emit()
 	game._on_month()
+	if game.report_wait:
+		game.overlay.closed.emit()
 	print(d.last.reason)
 	print("売れた%s 売上%s 仕入れ%s その他の損益%s" % [d.last.stallSold, d.last.stallSales, d.last.stallCost, s.books.pl.get("other", 0)])
 	await shot("r_report", 30)

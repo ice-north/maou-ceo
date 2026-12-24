@@ -882,7 +882,7 @@ static func initialState(seed: int) -> Dictionary:
 		"build": {"type": "dungeon", "kind": "cave", "size": 1, "armed": false, "relocateId": null},
 		"view": {"x": 0, "y": 0, "scale": 1, "dragging": false, "moved": false},
 		"selected": null,
-		"log": ["最初のダンジョンを建てる場所を選んでください。街に近すぎると危険、遠すぎると客が来ません。"],
+		"log": ["会社をはじめました。"],
 		"cumulativeProfit": 0, "cashSales": 0, "debt": 0, "cashOpening": 160, "cashSalesOpening": 0,
 		"outcome": "", "monthReport": [], "settlement": null, "rescueUsed": false,
 		"tutorial": {"built": false, "deployed": false, "treasure": false, "traded": false, "operated": false, "rooms": false},
@@ -1093,6 +1093,54 @@ static func _build_at(p) -> void:
 
 static func buildAt(p) -> void:
 	booked_call("move", func(): _build_at(p), "newFacility")
+
+# はじめてのダンジョン：ミルカが見つけておいた洞くつ（場所えらびは2店目で教える）。
+# 街から「◎ ちょうどよい」はなれで、人がいちばん来そうな所に、ふつうの建設費で建てる。場所がなければ false（自分で建てる）
+static var giveFirstStore := true  # 説明書の写真とテストで、自分で建てる流れを見るときだけ false
+static func firstStore() -> bool:
+	if not giveFirstStore or state.dungeons.size():
+		return false
+	var spots: Array = []
+	for c in state.map.cities:
+		for rad in [230, 270, 310]:
+			for a in 12:
+				var ang := a / 12.0 * TAU
+				var p := {"x": float(js_round(c.x + M.js_cos(ang) * rad)), "y": float(js_round(c.y + M.js_sin(ang) * rad))}
+				if isLand(p) and inOpenLand(p) and state.map.cities.all(func(f): return distance(f, p) >= SITE_WATCH):
+					spots.append({"p": p, "pop": populationAt(p.x, p.y), "i": spots.size()})
+	spots.sort_custom(func(a, b): return a.pop > b.pop if a.pop != b.pop else a.i < b.i)
+	var best = null
+	var top := -1.0
+	var tried := 0
+	for q in spots:
+		if tried >= 16 and best != null:
+			break
+		tried += 1
+		var near = cityAccess(q.p.x, q.p.y)
+		if near == null or siteGrade(near.d) != "good":
+			continue
+		var v: float = dungeonDemand(q.p.x, q.p.y, terrainAt(q.p.x, q.p.y), 6, 3, near)
+		if v > top:
+			top = v
+			best = q.p
+	if best == null:
+		return false
+	state.build.merge({"type": "dungeon", "kind": "cave", "size": 1, "armed": true, "relocateId": null}, true)
+	buildAt(best)
+	state.build.armed = false
+	state.selected = null
+	if state.dungeons.is_empty():
+		return false
+	var d: Dictionary = state.dungeons[0]
+	d.rooms = Core.starterRooms()
+	d.rocks = Core.makeRocks(d).filter(func(i): return d.rooms[i] == "")
+	addLog("ミルカが見つけた洞くつを、第1号店にした。魔物と宝を置いて「公開する」を押せば営業できます。")
+	return true
+
+# 宝箱が手前にある（いちばん近い宝箱までの道が、ボスまでの3分の2より短い）
+static func chestShallow(d: Dictionary) -> bool:
+	var st := Core.roomStats(d)
+	return st.ok and st.treasureDist >= 0 and st.bossDist > 0 and st.treasureDist * 3 < st.bossDist * 2
 
 # ===== 研究 =====
 static func monsterTypeResearchCost() -> int:
@@ -1856,7 +1904,8 @@ static func visitWhy(d: Dictionary) -> Dictionary:
 	var list := [
 		[Core.awarenessFactor(d), "まだ店が知られていない", "店がよく知られている", "宣伝する" if pr else "満足させて口コミを広める", "pr" if pr else "voice"],
 		[float(d.rating) / 3.0, "評価%.1fが低い" % d.rating, "評価%.1fが高い" % d.rating, "満足度を上げる", "voice"],
-		[clampf(1 - maxf(0, (near.d if near != null else 800.0) - 140) / 430, 0.05, 1), "街から遠い", "", "つぎの店は街の近くに", ""],
+		# 「◎ ちょうどよい」はなれまでは、わけに出さない（場所の札と食いちがわないように）
+		[clampf(1 - maxf(0, (near.d if near != null else 800.0) - 140) / 430, 0.05, 1) if near == null or near.d > SITE_GOOD else 1.0, "街から遠い", "", "つぎの店は街の近くに", ""],
 		[Core.rivalFactor(state, d), "ライバルに客をとられた", "ライバルより人気", "満足度で勝つ", "town"],
 		[Core.copyFactor(state, d), "まねっこに客をとられた", "", "まねっこを買う", "town"],
 		[Core.trendVisit(state, d), "はやりが終わった", "はやりに乗った", "つぎの はやりを見る", "guests"],

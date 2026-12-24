@@ -235,6 +235,17 @@ func _init() -> void:
 	check(not G.validCompany(G.state), "売店の項目がない店は、今の形式ではだめ")
 	var moved44 = Storage.decode(var_to_bytes({"version": 43, "state": G.state}), G.validCompany)
 	check(moved44 != null and moved44.state.dungeons[0].clerkId == null and moved44.state.dungeons[0].stallPrice == "normal", "version 43 のセーブは、店番のいない店として読める")
+	# 版45（会話は1か月に2場面まで）：その月に見た会話 talkLog。先の月・見ていない会話・ないときはこわれたセーブ
+	d.clerkId = null
+	d.stallPrice = "normal"
+	check(G.state.talkLog == {"turn": 0, "ids": []} and G.validCompany(G.state), "新しいゲームは、今月まだ会話を見ていない")
+	for broken in [null, {"turn": G.state.turn + 1, "ids": []}, {"turn": 0, "ids": ["nest"]}, {"turn": 0}]:
+		G.state.talkLog = broken
+		check(not G.validCompany(G.state), "おかしな会話の記録はだめ（%s）" % [broken])
+	G.state.erase("talkLog")
+	var moved45 = Storage.decode(var_to_bytes({"version": 44, "state": G.state}), G.validCompany)
+	check(moved45 != null and moved45.state.talkLog == {"turn": 0, "ids": []}, "version 44 のセーブは、今月まだ会話を見ていないとして読める")
+	G.state.talkLog = {"turn": 0, "ids": []}
 	d.clerkId = d.bossId
 	d.stallPrice = "rip"
 	check(d.bossId == null or not G.validCompany(G.state), "ボスと店番の掛け持ちはだめ")

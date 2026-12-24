@@ -13,6 +13,7 @@ const PatrolCore = preload("res://scripts/patrol_core.gd")
 
 var input := {}
 var title := ""
+var first := false  # はじめの2か月に自動で出る巡回：「とじる」が「報告を見る」になる
 var plan := {}
 var time := 0.0
 var speed := 1.0
@@ -86,7 +87,9 @@ func _ready() -> void:
 	add_child(bg)
 	var p := UI.panel(self, Rect2(40, 16, 1200, 688))
 	UI.label(p, title, Vector2(18, 12), 20, UI.GOLD)
-	UI.button(p, "とじる", Rect2(1090, 10, 96, 36), func(): closed.emit(), 16)
+	var close_b := UI.button(p, "報告を見る" if first else "とじる", Rect2(1090, 10, 96, 36), func(): closed.emit(), 14 if first else 16)
+	if first:
+		UI.primary(close_b)
 	var tools := [
 		["一時停止", func(): paused = not paused, 92],
 		["遅い", func(): speed = 0.6; paused = false, 68],

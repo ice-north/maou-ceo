@@ -10,6 +10,7 @@ const Patrol = preload("res://scripts/patrol_core.gd")
 const CPM := 400.0
 
 var log_on := true
+var a_shallow := false  # --shallow：宝を手前のままにする（くらべる用）
 var total := {"pages": 0, "chars": 0}
 
 func read(id: String, title: String, lines: Array) -> void:
@@ -32,24 +33,14 @@ func talks(unarmed := true) -> void:
 		read(t.id, "【全画面】" if t.scene else "", Story.talkLines(t, G.state))
 		Story.finishTalk(G.state, t)
 
-func site() -> Vector2:
-	var best := Vector2.ZERO
-	var top := -1.0
-	for c in G.state.map.cities:
-		for r in [120, 150, 185]:
-			for a in 8:
-				var p: Vector2 = Vector2(c.x, c.y) + Vector2.from_angle(a * TAU / 8) * r
-				var q := {"x": p.x, "y": p.y}
-				if not G.isLand(q) or not G.inOpenLand(q) or G.state.map.cities.any(func(f): return G.distance(f, q) < 100):
-					continue
-				var near = G.cityAccess(p.x, p.y)
-				if near == null or near.d < 115:
-					continue
-				var v: float = G.dungeonDemand(p.x, p.y, G.terrainAt(p.x, p.y), 6, 3, near)
-				if v > top:
-					top = v
-					best = p
-	return best
+# 右のおく（ボスの部屋）まで来た人の割合
+func deep_rate(d: Dictionary) -> int:
+	var w: Array = d.lastWalk if d.lastWalk is Array else []
+	var n := 0
+	for v in w:
+		if v.steps.any(func(q): return int(q[0]) % Core.GRID_W >= 12):
+			n += 1
+	return roundi(100.0 * n / maxi(1, w.size()))
 
 func plan_secs(d: Dictionary, rep: Dictionary, walk) -> Dictionary:
 	return Patrol.plan(G.patrolInput(d, rep, walk))
@@ -61,15 +52,13 @@ func play(seed: int, months: int) -> void:
 		print("■ 種%d\n  はじまり" % seed)
 	read("prologue", "【全画面】", Story.storyLines("prologue"))
 	G.state.introSeen = true
-	talks()
-	G.state.build = {"type": "dungeon", "kind": "cave", "size": 1, "armed": true, "relocateId": null}
-	talks(false)
-	var p := site()
-	G.buildAt({"x": p.x, "y": p.y})
-	G.state.build.armed = false
-	talks()
+	var t0 := Time.get_ticks_msec()
+	if not G.firstStore():
+		print("  ！最初の洞くつの場所が見つからない")
+		return
 	var d: Dictionary = G.state.dungeons[0]
-	G.coreOp("templateRooms", [d.id, "simple"])
+	var near = G.cityAccess(d.x, d.y)
+	print("  最初の洞くつ：街から%d（%s） 魔貨%d 素材%d 場所さがし%dms" % [near.d, G.siteGrade(near.d), G.state.maka, G.state.material, Time.get_ticks_msec() - t0])
 	talks()
 	G.buyMonsters("slime:lv1", 5)
 	G.deployMonsters(d, "slime:lv1", 5)
@@ -89,10 +78,7 @@ func play(seed: int, months: int) -> void:
 		if G.state.settlement == null:
 			print("  進められない"); return
 		var r: Dictionary = G.state.monthReport[0]
-		var deep := 0
-		for v in d.lastWalk.get("visits", []) if d.lastWalk is Dictionary else []:
-			deep += 1
-		print("  %dか月目：来た%d 倒れた%d ヴィータ%d もうけ%d 魔貨%d ★%.1f 宝%s 巡回%d秒 | %s" % [m, r.visitors, r.get("souls", 0), r.get("vita", 0), r.profit, G.state.maka, d.rating, str(r.get("treasureTaken", 0)), plan_secs(d, r, d.lastWalk).duration, String(r.get("reason", "")).left(110)])
+		print("  %dか月目：来た%d 倒れた%d ヴィータ%d もうけ%d 魔貨%d ★%.1f 宝%s 奥%d%% 巡回%d秒 | %s" % [m, r.visitors, r.get("souls", 0), r.get("vita", 0), r.profit, G.state.maka, d.rating, str(r.get("treasureTaken", 0)), deep_rate(d), plan_secs(d, r, d.lastWalk).duration, String(r.get("reason", "")).left(110)])
 		talks()
 		if int(G.state.vita) > 0 and G.marketReady():
 			G.sellVita(int(G.state.vita))
@@ -103,7 +89,11 @@ func play(seed: int, months: int) -> void:
 			G.finishSettlement()
 		talks()
 		# 案内どおりの手入れ：新しいパーツが開いたら置き直し、魔物と宝を足す
-		G.coreOp("templateRooms", [d.id, "simple"])
+		if m == 1 and not a_shallow:
+			print("      宝を奥へ動かす：%s" % G.coreOp("placeRoom", [d.id, 5 + 6 * Core.GRID_W, "path"]).message)
+			print("      　　　　　　　　%s" % G.coreOp("placeRoom", [d.id, 13 + 8 * Core.GRID_W, "treasure"]).message)
+		if d.integrity < 50:
+			G.repairDungeon(d)
 		var need: int = 5 - int(G.totalGarrison(d))
 		if need > 0 and G.buyMonsters("slime:lv1", need):
 			G.deployMonsters(d, "slime:lv1", need)
@@ -118,6 +108,7 @@ func _init() -> void:
 	var seeds := int(a[a.find("--seeds") + 1]) if a.has("--seeds") else 1
 	var months := int(a[a.find("--months") + 1]) if a.has("--months") else 9
 	G.saveReady = false
+	a_shallow = a.has("--shallow")
 	create_timer(100).timeout.connect(func(): quit(1))
 	for s in seeds:
 		log_on = s == 0

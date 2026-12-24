@@ -27,6 +27,7 @@ func _go() -> void:
 	app.screen.leave()
 	app.screen.leave()
 	await create_timer(0.8).timeout
+	G.giveFirstStore = false
 	app._on_slot(1)
 	var game = app.screen
 	while not game.map.map_ready:

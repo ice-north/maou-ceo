@@ -1,4 +1,4 @@
-// ゲーム（Godot）が使う場面の名前：はじまりの物語と、scripts/story/story.gd の talks() のすべて。
+// ゲーム（Godot）が使う場面の名前：はじまりの物語と、scripts/story/story.gd の talks()・notes()（簿記の豆知識）のすべて。
 // 台本エディターはこの一覧で「ゲームで使用中」を出し、台本にないとまちがいにする。
 // story.gd に会話を足したら、ここにも足す（tests/story_test.gd が同じかを確かめる）。
 const ED_USED_IDS = [
@@ -72,7 +72,7 @@ const ED_USED_IDS = [
   "rankMaou",
   "rivalAppear",
   "rivalPass",
-  "rooms",
+  "chestDeep",
   "tricks",
   "workshop",
 ];

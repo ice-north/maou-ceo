@@ -775,9 +775,59 @@ func siting_checks() -> void:
 	s.build.type = "dungeon"
 	talk = Story.armedTalk(s)
 	check(talk != null and talk.id == "siting", "はじめての場所えらびで、えらび方の会話が出る")
+	first_store_checks()
+	G.state = s
 	s.build.type = "mine"
 	check(Story.armedTalk(s) == null, "工場の場所えらびでは、えらび方の会話は出ない")
 	G.state = keep
+
+# はじめの30分（2026-12-24）：ミルカの見つけた洞くつ・宝を奥へ・会話は1か月に2場面まで
+func first_store_checks() -> void:
+	for seed in [1000, 5, 777]:
+		G.state = G.initialState(seed)
+		G.prepareCompany()
+		check(G.firstStore() and G.state.dungeons.size() == 1, "ミルカの見つけた洞くつが1店目になる（種%d）" % seed)
+		if G.state.dungeons.is_empty():
+			continue
+		var d: Dictionary = G.state.dungeons[0]
+		var near = G.cityAccess(d.x, d.y)
+		check(near != null and G.siteGrade(near.d) == "good" and G.inOpenLand(d), "その場所は「ちょうどよい」はなれ（種%d）" % seed)
+		check(d.bossId != null and Core.roomStats(d).ok and G.chestShallow(d) and d.rocks.all(func(i): return d.rooms[i] == ""), "ボスがいて道がつながり、宝箱は手前。岩と重ならない（種%d）" % seed)
+		check(not G.firstStore() and G.validCompany(G.state), "2度は建たず、状態は正しい（種%d）" % seed)
+	var s: Dictionary = G.state
+	var d0: Dictionary = s.dungeons[0]
+	var deep: Dictionary = d0.duplicate(true)
+	deep.rooms[Core._at(5, 6)] = "path"
+	deep.rooms[Core._at(13, 8)] = "treasure"
+	check(not G.chestShallow(deep), "宝箱をボスの部屋へ動かすと、手前ではなくなる")
+	s.introSeen = true
+	var ids: Array = []
+	var take := func() -> void:
+		for n in 20:
+			var t = Story.pendingTalk(s)
+			if t == null:
+				return
+			ids.append(t.id)
+			Story.finishTalk(s, t)
+	take.call()
+	check(ids == ["built"], "はじめは、操作の案内だけが出る（%s）" % [ids])
+	d0.opened = true
+	d0.last = {"visitors": 20}
+	s.turn = 2
+	ids.clear()
+	take.call()
+	check(ids == ["firstGuests", "chestDeep"], "1か月目のあとは、第1話と「宝を奥へ」（%s）" % [ids])
+	for turn in range(3, 9):
+		s.turn = turn
+		ids.clear()
+		take.call()
+		var capped := ids.filter(func(id): return Story._kind(id) in ["guide", "story"])
+		check(capped.size() <= Story.TALKS_A_MONTH and not ids.any(func(id): return String(id).begins_with("boki")), "会話は1か月に2場面まで。豆知識は自動で出ない（%dか月目 %s）" % [turn, ids])
+	s.turn = 9
+	s.debt = 5
+	s.talkLog = {"turn": 9, "ids": ["built", "firstGuests"]}
+	check(Story.pendingTalk(s) != null and Story.pendingTalk(s).id == "bank", "できごとの会話は、2場面を見た月にも出る")
+	check(Story.notes().size() == 15 and Story.notes().any(func(n): return n.id == "bokiBuilding" and n.when.call(s)), "簿記の豆知識は、条件がそろうと読める")
 
 func frontier_checks() -> void:
 	var keep: Dictionary = G.state

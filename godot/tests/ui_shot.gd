@@ -49,6 +49,7 @@ func _init() -> void:
 		await shot("01b_title_bats_%d" % k, 0)
 	await create_timer(0.8).timeout
 	await shot("02_slots", 2)
+	G.giveFirstStore = false
 	app._on_slot(1)
 	var game = app.screen
 	await shot("03a_loading", 4)
@@ -181,6 +182,9 @@ func _init() -> void:
 	for i in 5:
 		await close_talks(game, "m%d" % i)
 		game._on_month()
+		if game.report_wait:
+			await shot("10b_first_patrol_%d" % i, 40)
+			game.overlay.closed.emit()
 		await process_frame
 		await close_talks(game, "s%d" % i)
 		if G.state.settlement != null:

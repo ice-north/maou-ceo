@@ -18,6 +18,7 @@ static func newCompany(s: Dictionary) -> Dictionary:
 	s.saleDraft = {}
 	s.introSeen = false
 	s.talksSeen = []
+	s.talkLog = {"turn": 0, "ids": []}
 	s.unlocks = {"start": 1}
 	s.crafted = []
 	s.forge = emptyForge()
@@ -319,11 +320,15 @@ static func valid(s: Dictionary) -> bool:
 	if not (l is Dictionary and _n(l.get("power")) and is_int(l.get("rank")) and l.rank >= 0 and l.rank < ranks.size() and is_int(l.get("celebrated")) and l.celebrated >= 0 and l.celebrated <= l.rank):
 		return false
 	var t = s.get("talksSeen")
-	if not (s.get("introSeen") is bool) or not (t is Array) or t.size() > 60 or not _unique(t):
+	if not (s.get("introSeen") is bool) or not (t is Array) or t.size() > 90 or not _unique(t):
 		return false
 	for x in t:
 		if not (x is String) or not re_test("^[A-Za-z]{1,24}$", x):
 			return false
+	# その月に見た会話（1か月に2場面まで。story.gd の TALKS_A_MONTH）
+	var tl = s.get("talkLog")
+	if not (tl is Dictionary) or not is_int(tl.get("turn")) or tl.turn < 0 or tl.turn > s.turn or not (tl.get("ids") is Array) or tl.ids.size() > 60 or not tl.ids.all(func(x): return t.has(x)):
+		return false
 	if not (s.get("remodeled") is bool) or not is_int(s.get("surveyMonth")) or s.surveyMonth < 0 or s.surveyMonth > s.turn or not is_int(s.get("incognitoMonth")) or s.incognitoMonth < 0 or s.incognitoMonth > s.turn or not validUnlocks(s.get("unlocks")) or not validForge(s.get("forge")):
 		return false
 	if not (s.get("dungeons") is Array) or not validNamed(s) or not validTownShop(s.get("townShop")) or not is_int(s.get("gold")) or s.gold < 0 or s.gold > 1000000000 or not validCopycats(s):

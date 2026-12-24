@@ -38,7 +38,7 @@ static func acc_name(k: String) -> String:
 	return Core.bookAccounts[k].name if Core.bookAccounts.has(k) else k
 
 func before_build() -> void:
-	tabs = [["pl", "損益計算書"], ["bs", "貸借対照表"], ["cf", "キャッシュフロー"], ["journal", "仕訳帳"]]
+	tabs = [["pl", "損益計算書"], ["bs", "貸借対照表"], ["cf", "キャッシュフロー"], ["journal", "仕訳帳"], ["notes", "豆知識"]]
 	if tab == "":
 		tab = "pl"
 	var r = report()
@@ -47,7 +47,33 @@ func before_build() -> void:
 		r = report()
 	title = "%s（%s〜%sか月目）" % ["今期の途中の数字" if r.get("interim") else "第%s期　決算書" % Core.js_str(r.year), Core.js_str(r.from), Core.js_str(r.to)]
 
+# ===== 簿記の豆知識：読みたい人が ここで開く（自動では出さない） =====
+var note_id := ""
+
+func _notes(box: VBoxContainer) -> void:
+	var list: Array = Story.notes()
+	var open := list.filter(func(n): return n.when.call(G.state))
+	hint(box, "ミルカの簿記の豆知識。題を押すと読めます（%d / %d）。経営が進むとふえます。" % [open.size(), list.size()])
+	var r := row(box, 6)
+	for n in list:
+		var can: bool = open.has(n)
+		var name: String = Story.sceneTitle(n.id).trim_prefix("簿記：")
+		var b := choice(r, name if can else "？？？", note_id == n.id, func(): note_id = n.id; rebuild(), 0, 34)
+		b.disabled = not can
+		if not can:
+			b.tooltip_text = n.hint
+	if not open.any(func(n): return n.id == note_id):
+		return
+	var c := card(box)
+	small(c, Story.sceneTitle(note_id).trim_prefix("簿記："), 18, UI.GOLD)
+	for l in Story.storyLines(note_id):
+		var who: String = Story.CAST[l.who].name if Story.CAST.has(l.get("who", "")) else ""
+		text(c, "%s%s" % ["[color=#f3dca0]%s[/color]　" % who if who != "" else "", UI.esc(Story.plain(str(l.text)).replace("\n", ""))], 16, 1060)
+
 func build(box: VBoxContainer) -> void:
+	if tab == "notes":
+		_notes(box)
+		return
 	var r: Dictionary = report()
 	var top := row(box, 6)
 	var reports: Array = G.state.books.reports
