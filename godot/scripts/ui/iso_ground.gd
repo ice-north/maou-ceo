@@ -14,11 +14,12 @@ const MOOD := {"cave": {"dark": Color(0.60, 0.55, 0.68), "lit": Color(0.92, 0.85
 	"ruin": {"dark": Color(0.46, 0.53, 0.60), "lit": Color(0.84, 0.86, 0.80), "rim": Color(0.88, 0.92, 0.72, 0.5)},
 	"tower": {"dark": Color(0.48, 0.44, 0.66), "lit": Color(0.92, 0.86, 0.98), "rim": Color(1.0, 0.82, 0.45, 0.6)}}
 # 光る物：とどく歩数・色（床の明るさに足す）
-const GLOWS := {"torch": [4.4, Color(0.62, 0.36, 0.12)], "entrance": [4.6, Color(0.50, 0.44, 0.26)], "spring": [2.6, Color(0.05, 0.26, 0.36)], "paidspring": [2.6, Color(0.05, 0.26, 0.36)], "stall": [2.8, Color(0.36, 0.24, 0.10)],
+const GLOWS := {"torch": [4.4, Color(0.62, 0.36, 0.12)], "fadelight": [4.0, Color(0.14, 0.30, 0.62)], "entrance": [4.6, Color(0.50, 0.44, 0.26)], "spring": [2.6, Color(0.05, 0.26, 0.36)], "paidspring": [2.6, Color(0.05, 0.26, 0.36)], "stall": [2.8, Color(0.36, 0.24, 0.10)],
 	"lair": [2.0, Color(0.20, 0.03, 0.32)], "boss": [3.2, Color(0.34, 0.05, 0.16)], "converter": [2.6, Color(0.24, 0.10, 0.40)], "warp": [2.2, Color(0.28, 0.08, 0.40)], "stage": [2.8, Color(0.36, 0.24, 0.10)], "plaza": [2.6, Color(0.30, 0.12, 0.20)]}
 # 床にはる絵（立てない物）
 const DECALS := {"pit": "iso_pit", "boss": "iso_carpet", "stairs": "room_stairs", "landing": "room_stairs", "tunnel": "room_tunnel", "secret": "room_secret", "sticky": "room_sticky", "warp": "room_warp", "plaza": "room_plaza",
-	"wind_r": "room_wind_r", "wind_l": "room_wind_l", "wind_u": "room_wind_u", "wind_d": "room_wind_d"}
+	"wind_r": "room_wind_r", "wind_l": "room_wind_l", "wind_u": "room_wind_u", "wind_d": "room_wind_d",
+	"gate_r": "room_gate_r", "gate_l": "room_gate_l", "gate_u": "room_gate_u", "gate_d": "room_gate_d"}
 
 var kind := "cave"
 var rooms: Array = []  # PatrolCore の map.rooms

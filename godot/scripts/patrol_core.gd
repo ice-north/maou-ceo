@@ -27,10 +27,10 @@ const GUARD_RANGE := 3
 const BOSS_BEAT := 0.6
 # できごとから分かる気持ち（あとは DungeonSim の mood:〜）
 const EVENT_MOODS := {"loot": "treasure", "heal": "rest", "rest": "rest", "plaza": "rest", "buy": "rest", "gouged": "rest", "deadEnd": "deadend"}
-const THINKS := ["lost", "godown", "nohurt", "notired", "nodull", "wayloot", "wayfight", "waysafe", "waylight", "waydim", "wayrest", "waynarrow", "wayrumor", "waygood", "wary", "tempt", "seekrest", "duped", "cover", "healed", "alone", "rejoin", "mourn", "leadhome"]
+const THINKS := ["shut", "lost", "godown", "nohurt", "notired", "nodull", "wayloot", "wayfight", "waysafe", "waylight", "waydim", "wayrest", "waynarrow", "wayrumor", "waygood", "wary", "tempt", "seekrest", "duped", "cover", "healed", "alone", "rejoin", "mourn", "leadhome"]
 const PARTY_LAG := 0.22  # パーティは、前の人から これだけおくれて1列で歩く
 const THINK := 0.5  # 考えて立ち止まる秒数
-const EVENTS := ["win", "fall", "trap", "hometrap", "lurk", "loot", "empty", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot", "call", "hunt", "hide", "chase", "dark", "pray", "pick", "knew", "sticky", "plaza", "buy", "gouged", "pricey", "scared", "song", "mirage", "warp"]
+const EVENTS := ["boo", "bell", "fade", "win", "fall", "trap", "hometrap", "lurk", "loot", "empty", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot", "call", "hunt", "hide", "chase", "dark", "pray", "pick", "knew", "sticky", "plaza", "buy", "gouged", "pricey", "scared", "song", "mirage", "warp"]
 
 static func _round(x: float) -> int:
 	return int(floor(x + 0.5))
@@ -252,7 +252,7 @@ static func plan(input: Dictionary) -> Dictionary:
 			if last != null and last.cell == cell and ev == "look":
 				continue
 			# 魔物の作戦（仲間を呼ぶ・弱った人をねらう・追いかける）は、つづく戦いのしるしとして残す
-			if last != null and last.cell == cell and ["call", "hunt", "chase", "lurk"].has(last.event):
+			if last != null and last.cell == cell and ["call", "hunt", "chase", "lurk", "bell"].has(last.event):
 				if not last.has("notes"):
 					last.notes = []
 				last.notes.append(last.event)

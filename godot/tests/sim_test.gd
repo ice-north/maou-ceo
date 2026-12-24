@@ -95,6 +95,7 @@ func _init() -> void:
 	path_checks()
 	ghost_checks()
 	home_checks()
+	gimmick_checks()
 	risk_checks()
 	wish_checks()
 	party_checks()
@@ -1654,6 +1655,84 @@ func home_checks() -> void:
 				fight_n += 1
 				check(PatrolCore.monsterOut(m, (f.arrive + f.leave) / 2.0), "戦っている伏兵は見える")
 	check(hidden == 20 and fight_n > 0, "はじめ、伏兵はみんな かくれている（%d・戦い%d）" % [hidden, fight_n])
+
+# かんたんなしかけ4つ（ユーザー指示 2026-12-24）：1マス置くだけで動く
+func gimmick_checks() -> void:
+	# 入口の部屋 → 通路2本（上と下）→ 奥の部屋に巣と宝
+	var g: Array = Core.emptyRooms()
+	g[10 * W + 1] = "entrance"
+	for r in [[2, 8, 5, 11], [14, 8, 17, 11], [6, 10, 13, 10], [6, 8, 13, 8]]:
+		for y in range(r[1], r[3] + 1):
+			for x in range(r[0], r[2] + 1):
+				g[y * W + x] = "path"
+	g[9 * W + 15] = "lair"
+	g[8 * W + 17] = "treasure"
+	g[11 * W + 4] = "torch"
+	var put := func(parts: Dictionary) -> Array:
+		var out: Array = g.duplicate()
+		for c in parts:
+			out[c] = parts[c]
+		return out
+	var go := func(rooms: Array, more: Dictionary) -> Dictionary:
+		var inp := {"rooms": rooms, "cols": 20, "rows": 20, "comfort": Core.roomComfort({"kind": "cave", "size": 1, "rooms": rooms, "entranceWide": false}), "visitors": 120, "level": 4, "monsterPower": 20.0, "bossPower": 0.0, "chest": {"coins": 200},
+			"items": Core.chestItemsFor({"coins": 200}), "forge": {}, "seed": "gim", "dark": false, "mix": null}
+		inp.merge(more, true)
+		return Sim.run(inp)
+	var count := func(res: Dictionary, ev: String) -> int: return res.adventurers.reduce(func(n, a): return n + a.steps.filter(func(st): return st.event == ev).size(), 0)
+	var none: Dictionary = go.call(g, {})
+	check(none.gims.values().all(func(n): return int(n) == 0), "置いていなければ、しかけの人数は0")
+	# おどかし像：けがはしない。勇敢な人は楽しく、臆病な人はこわい
+	var boo: Dictionary = go.call(put.call({10 * W + 9: "scare", 8 * W + 9: "scare"}), {"monsterPower": 0.0})
+	check(int(boo.gims.boo) > 60, "そばを通った人がおどろく（%d人）" % int(boo.gims.boo))
+	var seen := {}
+	for a in boo.adventurers:
+		for i in a.steps.size():
+			if a.steps[i].event == "boo":
+				var old: Dictionary = a.steps[i - 1]
+				check(a.steps[i].hp == old.hp, "おどかし像では けがをしない")
+				seen[a.trait] = [a.steps[i].joy - old.joy, a.steps[i].stress - old.stress]
+	check(seen.has("brave") and seen.has("coward") and seen.brave[0] > 0 and seen.brave[1] == 0 and seen.coward[0] == 0 and seen.coward[1] > 0, "勇敢な人は楽しみ、臆病な人はこわがる（%s）" % str(seen))
+	# よびがね：鳴らすと魔物が来る。1人1回。魔物がいなければ来ない
+	var bell_rooms: Array = put.call({10 * W + 11: "bell", 8 * W + 11: "bell"})
+	var bell: Dictionary = go.call(bell_rooms, {})
+	check(int(bell.gims.bell) > 40 and bell.adventurers.any(func(a): return range(a.steps.size() - 1).any(func(i): return a.steps[i].event == "bell" and a.steps[i + 1].event in ["win", "fall"])), "かねを鳴らすと、その場で戦いになる（%d人）" % int(bell.gims.bell))
+	check(int(go.call(bell_rooms, {"monsterPower": 0.0}).wins) == 0, "魔物がいなければ、鳴っても来ない")
+	var far := Sim.Grid.new({"rooms": put.call({10 * W + 16: "guard"}), "cols": 20, "rows": 20})
+	check(far.near_posts(10 * W + 13, Sim.BELL_RANGE)[0] in [9 * W + 15, 10 * W + 16] and far.near_posts(10 * W + 13, Sim.BELL_RANGE).size() == 2 and far.near_posts(10 * W + 3, Sim.BELL_RANGE).is_empty(), "かねが聞こえるのは、8歩いないの巣と見張り")
+	var known: Dictionary = go.call(bell_rooms, {"rumors": {str(10 * W + 11): ["bell", 100], str(8 * W + 11): ["bell", 100]}, "regulars": 1.0})
+	check(count.call(known, "knew:bell") > 0 and int(known.gims.bell) < int(bell.gims.bell), "うわさで知っている人は、かねをよける")
+	# 一方通行の扉：もどれないので、帰りは別の道
+	var door: Dictionary = go.call(put.call({10 * W + 10: "gate_r", 8 * W + 10: "gate_l"}), {})
+	check(int(door.gims.shut) > 40 and int(door.againstWind) == 0, "扉を通っても、別の道で帰れる（%d人）" % int(door.gims.shut))
+	check(door.adventurers.all(func(a): return a.outcome == "defeated" or (a.back + a.steps.slice(int(a.turn) + 1).map(func(st): return st.cell)).all(func(c): return int(c) != 10 * W + 10)), "帰りに、入ってきた扉は通らない")
+	check(int(door.lost) > int(none.lost), "帰りが知らない道になり、迷う人がふえる（%d → %d）" % [int(none.lost), int(door.lost)])
+	# 帰りに消えるあかり：行きは たいまつと同じ明るさ、帰りは暗い
+	var fork := {10 * W + 9: "torch", 6 * W + 10: "path", 7 * W + 10: "path", 9 * W + 10: "path", 5 * W + 10: "path", 4 * W + 10: "path"}
+	var lit: Array = put.call(fork)
+	var fade: Array = lit.duplicate()
+	fade[10 * W + 9] = "fadelight"
+	var c1 := Core.roomComfort({"kind": "cave", "size": 1, "rooms": lit, "entranceWide": false})
+	var c2 := Core.roomComfort({"kind": "cave", "size": 1, "rooms": fade, "entranceWide": false})
+	check(c1.lit == c2.lit and str(c1.stress) == str(c2.stress) and c1.fade.is_empty(), "行きの明るさと つかれは、たいまつと同じ")
+	check(c2.fade[10 * W + 9] and c2.fade[9 * W + 10] and not c2.fade[11 * W + 4] and not c2.fade[10 * W + 1], "帰りに暗くなるのは、ほかの火がとどかない所だけ")
+	var l1: Dictionary = go.call(lit, {"monsterPower": 5.0})
+	var l2: Dictionary = go.call(fade, {"monsterPower": 5.0})
+	check(int(l2.gims.fade) > 40 and int(l2.lost) > int(l1.lost), "帰りにあかりが消えて、迷う人がふえる（%d → %d）" % [int(l1.lost), int(l2.lost)])
+	for res in [boo, bell, door, l2]:
+		var walk := Sim.sample(res)
+		check(Sim.valid_walk(JSON.parse_string(JSON.stringify(walk))), "しかけの入った足取りも保存できる形")
+		var pl := PatrolCore.plan({"rooms": g, "roomCols": 20, "roomRows": 20, "roomWidth": W, "walk": walk, "garrison": {"slime:lv1": 5}, "monsterTotal": 5, "monsterLoss": 1, "actual": {"visitors": 120}})
+		check(pl.adventurers.size() == walk.size(), "巡回観察でも見られる")
+	# 置けない所：帰れなくなる置き方は、わけを出してことわる
+	var d := {"id": "g1", "name": "テスト", "kind": "cave", "size": 1, "rooms": g.duplicate(), "rocks": []}
+	var s := {"dungeons": [d], "people": [], "general": [], "material": 99, "maka": 99, "talksSeen": [], "remodeled": false, "unlocks": {"start": 1, "tricks": 1}, "settlement": null, "outcome": ""}
+	check(Core.placeProblem(s, d.id, 10 * W + 10, "bell") == "" and Core.placeProblem(s, d.id, 10 * W + 10, "gate_r").contains("使えません"), "一方通行の扉は、ダンジョン建築士がいると使える")
+	check(Core.strandedCells(put.call({10 * W + 10: "gate_r"})) == 0 and Core.homeProblem(g, 10 * W + 10, "gate_r") == "", "別の道があれば置ける")
+	var one: Array = put.call({8 * W + 10: ""})
+	check(Core.homeProblem(one, 10 * W + 10, "gate_r").contains("帰れません"), "一本道の とちゅうには置けない")
+	check(Core.homeProblem(put.call({10 * W + 10: "gate_r"}), 8 * W + 10, "").contains("帰れなくなります"), "扉があるとき、帰り道をふさげない")
+	check(Core.homeProblem(put.call({10 * W + 10: "gate_r"}), 8 * W + 10, "door") != "" and Core.homeProblem(put.call({10 * W + 10: "gate_r"}), 8 * W + 10, "gate_r") != "" and Core.homeProblem(put.call({10 * W + 10: "gate_r"}), 8 * W + 10, "gate_l") == "", "帰り道に鍵の扉・逆向きの扉は置けない。帰る向きの扉なら置ける")
+	check(Core.homeProblem(one, 8 * W + 9, "wind_r") == "", "扉がなければ、これまでどおり置ける")
 
 # 冒険者の損得かんじょう（ユーザー指示 2026-12-23「独自の判断で、リスクとリターンを考えながら行動する」）
 func risk_checks() -> void:

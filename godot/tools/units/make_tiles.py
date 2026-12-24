@@ -115,9 +115,18 @@ def image(cv):
     return cv.done().resize((128, 128), Image.NEAREST)
 
 
+def gate():
+    """一方通行の扉の床：緑の矢じるし（3Dでは、この上に扉が立つ）"""
+    cv = Cv()
+    cv.poly("#2c7a4c", [(6, 22), (34, 22), (34, 10), (60, 32), (34, 54), (34, 42), (6, 42)], bulge=0.3)
+    cv.poly("#7ff0a8", [(9, 25), (37, 25), (37, 16), (55.6, 32), (37, 48), (37, 39), (9, 39)], bias=0.1, bulge=0.35)
+    return cv
+
+
 def tiles():
-    w = image(wind())
+    w = image(wind()); g = image(gate())
     return {"sticky": image(sticky()), "plaza": image(plaza()), "stage": image(stage()), "mirage": image(mirage()), "warp": image(warp()), "stall": image(stall()),
+            "gate_r": g, "gate_l": g.transpose(Image.FLIP_LEFT_RIGHT), "gate_d": g.transpose(Image.ROTATE_270), "gate_u": g.transpose(Image.ROTATE_90),
             "wind_r": w, "wind_l": w.transpose(Image.FLIP_LEFT_RIGHT), "wind_d": w.transpose(Image.ROTATE_270), "wind_u": w.transpose(Image.ROTATE_90)}
 
 

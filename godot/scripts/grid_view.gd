@@ -119,7 +119,7 @@ const MAIN_NAMES := {"entrance": "入口", "treasure": "宝箱", "boss": "ボス
 
 # 押す前の見本：えらんでいるパーツを うすく重ねる。置けない所は赤い枠とばつ
 # うわさの目：場所を知られている しかけ（赤いほど広まっている）。動かしたあとの古いうわさは、灰色の目
-const RUMOR_BAD := ["trap", "pit", "backtrap", "ambush", "warp", "mirage"]
+const RUMOR_BAD := ["trap", "pit", "backtrap", "ambush", "warp", "mirage", "bell"]
 func _rumor_mark(c: int, e: Array) -> void:
 	if not RUMOR_BAD.has(e[0]) or not _inside(c) or rooms.size() <= c:
 		return

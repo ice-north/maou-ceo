@@ -19,7 +19,8 @@ const OUT_COLORS := {"satisfied": Color("#6fc27a"), "pinch": Color("#e0b040"), "
 # 中のパーツ・冒険者の絵と、できごとの吹き出し（中を作る・シミュレーション・巡回観察で同じものを使う）
 const PART_ART := {"entrance": "room_entrance", "treasure": "room_chest", "boss": "room_boss", "lair": "room_lair", "torch": "room_torch", "guard": "room_guard", "trap": "room_trap", "backtrap": "room_backtrap", "ambush": "room_ambush", "spring": "room_spring",
 	"bench": "room_bench", "decor": "room_decor", "sign": "room_sign", "pit": "room_pit", "secret": "room_secret", "key": "room_key", "door": "room_door", "tunnel": "room_tunnel", "stairs": "room_stairs", "landing": "room_stairs", "converter": "room_converter", "paidspring": "room_paidspring", "photo": "room_photo", "stall": "room_stall",
-	"sticky": "room_sticky", "plaza": "room_plaza", "wind_r": "room_wind_r", "wind_l": "room_wind_l", "wind_u": "room_wind_u", "wind_d": "room_wind_d", "stage": "room_stage", "mirage": "room_mirage", "warp": "room_warp"}
+	"sticky": "room_sticky", "plaza": "room_plaza", "wind_r": "room_wind_r", "wind_l": "room_wind_l", "wind_u": "room_wind_u", "wind_d": "room_wind_d", "stage": "room_stage", "mirage": "room_mirage", "warp": "room_warp",
+	"scare": "plan_scare", "bell": "plan_bell", "fadelight": "plan_fadelight", "gate_r": "plan_gate_r", "gate_l": "plan_gate_l", "gate_u": "plan_gate_u", "gate_d": "plan_gate_d"}
 # 中を作る画面（図面）のしるし：小さくても分かる明るい絵。ここにないパーツは PART_ART のまま
 const PLAN_IDS := ["entrance", "treasure", "boss", "lair", "guard", "ambush", "trap", "backtrap", "pit", "secret", "door", "torch", "bench", "sign", "decor", "stairs"]
 static func plan_art(id: String) -> String:
@@ -33,6 +34,7 @@ const BUBBLES := {"win": "えいっ", "fall": "うわぁ…", "loot": "宝だ！
 	"sticky": "うごけない！", "plaza": "かわいい！", "buy": "薬草ください！", "gouged": "高い！ でも買う…", "pricey": "高すぎる…", "scared": "こわい…", "song": "♪", "mirage": "きえた！？", "warp": "わわっ！",
 	"wary": "あぶない、帰ろう", "tempt": "でも宝が…！", "seekrest": "ひと休みしよう", "lost": "あれ、こっちだっけ？",
 	"wayloot": "宝がありそう！", "wayfight": "強いやつは こっちだ", "waysafe": "こっちが安全そう", "waylight": "明るい方へ", "waydim": "暗い方が落ちつく", "wayrest": "休めそうだ", "waynarrow": "ぬけ道かな？", "wayrumor": "あっちはワナだ", "waygood": "この道で正解！",
+	"boo": "わっ！？", "bell": "カランカラン！", "shut": "もう もどれない！", "fade": "あかりが 消えた！",
 	"knew": "知ってるよ！", "duped": "うわさと ちがう！",
 	"godown": "次の階へ！", "nohurt": "けがが心配…", "notired": "もう つかれた", "nodull": "先も つまらなそう", "cover": "まもるぞ！", "healed": "ありがとう！", "alone": "みんな、どこ…？", "rejoin": "みんな！", "mourn": "そんな…！", "leadhome": "みんな、帰ろう"}
 

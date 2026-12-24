@@ -17,7 +17,7 @@ const PatrolView = preload("res://scripts/ui/patrol_view.gd")
 const TRIAL_WALKERS := 10
 const TRIAL_NAME := "シミュレーション（%d人）" % TRIAL_WALKERS
 const TOOL_GROUPS := [["掘る", ["path", "entrance", ""]], ["置く", ["treasure", "boss", "torch", "stairs"]], ["魔物", ["lair", "guard", "ambush", "tunnel", "converter"]],
-	["いごこち", ["spring", "bench", "decor", "sign", "paidspring", "photo", "stall"]], ["しかけ", ["trap", "backtrap", "pit", "secret", "key", "door"]],
+	["いごこち", ["spring", "bench", "decor", "sign", "paidspring", "photo", "stall"]], ["しかけ", ["trap", "backtrap", "pit", "secret", "key", "door", "scare", "bell", "gate_r", "fadelight"]],
 	["社員の技", ["sticky", "plaza", "wind_r", "stage", "mirage", "warp"]]]
 const GRID_BOX := Vector2(632, 632)
 
@@ -27,6 +27,7 @@ var fit_cell := 16
 const ZOOMS := [16, 24, 32, 48]
 var tool := "path"
 var wind := "wind_r"  # 風の道の、いまの向き
+var gate := "gate_r"  # 一方通行の扉の、いまの向き
 # 置くワナの種類（Core.TRAP_KINDS）
 var trap_kind := "poison"
 var grid: Control
@@ -248,7 +249,7 @@ func _tool_group(g: Array, y: int) -> int:
 	var s: Dictionary = G.state
 	var bw := 100
 	var bh := 46
-	var shown: Array = g[1].map(func(id): return wind if id == "wind_r" else id)  # 風の道は1つのボタンで、いまの向きを出す
+	var shown: Array = g[1].map(func(id): return wind if id == "wind_r" else gate if id == "gate_r" else id)  # 風の道・一方通行の扉は1つのボタンで、いまの向きを出す
 	UI.label(left, g[0], Vector2(14, y), 13, UI.MUTED)
 	y += 20
 	for i in shown.size():
@@ -302,15 +303,19 @@ func _cmd_buttons(y: int) -> void:
 		UI.button(left, c[1], Rect2(14, y, 208, 34), _command.bind(c[0]), 12)
 		y += 38
 
-const WIND_TURN := {"wind_r": "wind_d", "wind_d": "wind_l", "wind_l": "wind_u", "wind_u": "wind_r"}
+const WIND_TURN := {"wind_r": "wind_d", "wind_d": "wind_l", "wind_l": "wind_u", "wind_u": "wind_r",
+	"gate_r": "gate_d", "gate_d": "gate_l", "gate_l": "gate_u", "gate_u": "gate_r"}
 func _pick(id: String) -> void:
 	if WIND_TURN.has(id):  # えらんだまま もう一度押すと、向きが右→下→左→上とまわる
 		if tool == id:
 			id = WIND_TURN[id]
-		wind = id
+		if id.begins_with("gate"):
+			gate = id
+		else:
+			wind = id
 	tool = id
 	for g in TOOL_GROUPS.slice(1):  # 課題からパーツを持ったときも、そのタブを開く
-		if g[1].has("wind_r" if WIND_TURN.has(id) else id):
+		if g[1].has(id.get_slice("_", 0) + "_r" if WIND_TURN.has(id) else id):
 			tab = g[0]
 	grid.tool_lv = int(Core.toolLevels(G.state).get("stage", 1))
 	grid.tool = id
@@ -338,6 +343,8 @@ const CARD_SHORT := {"path": "ドラッグで掘れる。1マス幅は細い道�
 	"tunnel": "魔物だけの道。巣や見張りとボスの部屋をつなごう", "paidspring": "弱った人が2魔貨はらって、大きく回復する泉", "photo": "帰る人が記念写真をとる。入口の近くに置こう",
 	"stall": "店番が薬草を売る。弱った人ほど高くても買う。巣から4歩はなそう",
 	"converter": "倒れた人からヴィータを取り出す。倒れやすい所の近くに", "stairs": "次の階への階段。元気な客ほど進み、深いほどヴィータがふえる",
+	"scare": "そばを通ると急に動く。おどろいた人は、すぐ先のワナに気づきにくい", "bell": "ふむと鳴り、8歩いないの巣や見張りから魔物が集まる。巣の手前に",
+	"fadelight": "行きは明るく、帰りは消える。分かれ道に置くと、帰りに迷いやすい",
 	"sticky": "足がくっつき、近くの魔物とかならず戦う。巣の手前に", "plaza": "楽しくてほっとする広場（2つまで）。巣から4歩はなそう",
 	"stage": "音楽がきこえた人が集まってくる。見せたい所に置こう", "mirage": "にせの宝箱。追いかけた人が、がっかりする", "warp": "2つ置くと、片方からもう片方へとばされる"}
 func _show_card() -> void:
@@ -347,7 +354,7 @@ func _show_card() -> void:
 	if short == "":  # 書いていないパーツは、説明のはじめの1文
 		short = full.get_slice("。", 0)
 	if WIND_TURN.has(tool):
-		short = "この向きにだけ進める道。もう一度ボタンを押すと、向きがかわる"
+		short = ("この向きにだけ通れて、もどれない扉。" if tool.begins_with("gate") else "この向きにだけ進める道。") + "もう一度ボタンを押すと、向きがかわる"
 	if tool == "trap":
 		short = "%s：%s" % [Core.TRAP_KINDS[trap_kind].name, Core.TRAP_KINDS[trap_kind].hint]
 	var price := "1マス%d魔貨" % Core.DIG_COST if tool == "path" else "素材%d" % part.cost if int(part.get("cost", 0)) else "ただ"
@@ -734,7 +741,7 @@ func _chain_text(sim: Dictionary, todo: bool) -> String:
 	if not some:
 		text = ""
 	if not todo and int(sim.againstWind) > 0:
-		text += "[color=#ef7a6a][b]帰り道がない！[/b] %d%%の人が風にさからって帰り、口コミが下がる。ぐるっと回れる道にしよう[/color]\n" % int(Sim.js_round(float(sim.againstWind) * 100.0 / n))
+		text += "[color=#ef7a6a][b]帰り道がない！[/b] %d%%の人が風や扉にさからって帰り、口コミが下がる。ぐるっと回れる道にしよう[/color]\n" % int(Sim.js_round(float(sim.againstWind) * 100.0 / n))
 	return text
 
 # ワナ・落とし穴の作動率（見ぬかれなかったとき、n回に1回うごく）。知っているパーツか、置いてあるときだけ出す

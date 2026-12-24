@@ -1321,7 +1321,7 @@ static func foeInput(p: Dictionary) -> Dictionary:
 # 中を作る画面の「シミュレーション」（ユーザー指示 2026-12-22：魔物なしで、半透明の一般人の動きを見るだけ）。
 # 魔物・ボス・ワナ・落とし穴のマスは ただの床、宝箱には銀貨が入っているものとして、ふつうの人 n 人を歩かせる。だれも倒れない。
 # 道がボスまでつながっていなくても、入口から1マスでも掘ってあれば歩ける。round を変えると、ちがう人が来る。状態は変えない
-const GHOST_EMPTY := ["lair", "guard", "ambush", "boss", "trap", "backtrap", "pit", "converter"]
+const GHOST_EMPTY := ["bell", "lair", "guard", "ambush", "boss", "trap", "backtrap", "pit", "converter"]
 
 static func canGhostWalk(d: Dictionary) -> bool:
 	return Core.roomStats(d).cells > 1
@@ -2654,12 +2654,16 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 			reason.append("%d人は、あぶないと思っても宝につられて進んだ" % int(sim.tempted))
 		if int(sim.homeTraps) + int(sim.homeFights) > 0:
 			reason.append("帰り道のしかけが%d回きまった%s" % [int(sim.homeTraps) + int(sim.homeFights), "（%d人が倒れた）" % int(sim.homeFalls) if int(sim.homeFalls) else ""])
+		var g: Dictionary = sim.gims
+		var tricks: Array = [["boo", "おどかし像に%d人がおどろいた"], ["bell", "よびがねで%d人の所へ魔物が集まった"], ["fade", "あかりが消えて%d人があわてた"]].filter(func(e): return int(g[e[0]]) > 0).map(func(e): return e[1] % int(g[e[0]]))
+		if tricks.size():
+			reason.append("・".join(tricks))
 		if int(sim.chestShort) > 0:
 			reason.append("宝が売り切れて、%d人が からっぽの宝箱を見た（全員分あると、口コミが上がる）" % int(sim.chestShort))
 		if int(sim.emptied) > 0:
 			reason.append("魔物がいなくなった巣が%dか所あった（控えの魔物をふやそう）" % int(sim.emptied))
 		if int(sim.againstWind) > 0:
-			reason.append("風の道のせいで帰り道がなく、%d人が風にさからって つかれて帰った（ぐるっと回れる道にしよう）" % int(sim.againstWind))
+			reason.append("風の道や一方通行の扉のせいで帰り道がなく、%d人が風にさからって つかれて帰った（ぐるっと回れる道にしよう）" % int(sim.againstWind))
 	if visitors and float(sim.counts.stressed) / maxi(1, escaped) > 0.3:
 		reason.append("せまい・くらい道でストレスがたまり、とちゅうで帰る人が多かった")
 	if visitors and float(sim.counts.bored) / maxi(1, escaped) > 0.35:

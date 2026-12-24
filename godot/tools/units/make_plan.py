@@ -156,7 +156,56 @@ def stairs():
     return cv
 
 
-PLAN = {f.__name__: f for f in (dig, entrance, treasure, boss, lair, guard, trap, pit, secret, door, torch, bench, sign, decor, stairs)}
+def scare():
+    """おどかし像：目が光って「わっ」と手をあげる石像"""
+    cv = Cv()
+    cv.poly("#8a84a0", [(16, 50), (48, 50), (52, 60), (12, 60)])
+    for s in (-1, 1):
+        cv.limb("#aaa4c0", 32 + s * 11, 36, 32 + s * 23, 20, 4.4)
+        for k in (-1, 0, 1):
+            cv.limb("#e8e4f4", 32 + s * 23, 19, 32 + s * (24 + k * 5), 9, 1.6)
+        cv.poly("#aaa4c0", [(32 + s * 5, 14), (32 + s * 14, 2), (32 + s * 13, 18)])
+    cv.blob("#aaa4c0", 32, 40, 13, 13, clip=lambda x, y: y < 51); cv.blob("#b8b2cc", 32, 24, 14, 12)
+    for s in (-1, 1):
+        cv.blob(flat("#ff5040"), 32 + s * 6, 21, 3.8, 3.8, line=False); cv.px("#fff0a0", 31 + s * 6, 20, 2, 2)
+    cv.blob(flat("#2a1838"), 32, 30, 6, 3.6, line=False)
+    return cv
+
+
+def bell():
+    """よびがね：金のかねと、音の波"""
+    cv = Cv()
+    cv.limb("#8a5a34", 12, 7, 52, 7, 3.4)
+    cv.poly("#ffd040", [(26, 11), (38, 11), (43, 22), (45, 38), (52, 47), (12, 47), (19, 38), (21, 22)], bulge=0.3)
+    cv.limb(flat("#b87818"), 17, 41, 47, 41, 1.6, line=False)
+    cv.blob("#e87838", 32, 52, 6, 5.4)
+    for s in (-1, 1):
+        for a, b in (((54, 20), (58, 28)), ((58, 28), (55, 36))):
+            cv.limb(flat("#fff4c0"), 32 + s * (a[0] - 32), a[1], 32 + s * (b[0] - 32), b[1], 1.8)
+    return cv
+
+
+def fadelight():
+    """帰りに消えるあかり：青い火と、消えていくけむり"""
+    cv = Cv()
+    cv.limb("#6c6480", 24, 58, 24, 36, 4.6); cv.poly("#8a98b0", [(14, 32), (34, 32), (30, 41), (18, 41)])
+    cv.poly("#4a90ff", [(10, 26), (14, 14), (19, 18), (25, 2), (32, 15), (36, 12), (39, 25), (33, 34), (16, 34)], bias=0.1)
+    cv.poly(flat("#c8f0ff"), [(17, 27), (21, 20), (25, 13), (30, 22), (31, 29), (27, 33), (20, 33)], line=False)
+    cv.poly("#5ae890", [(38, 46), (47, 38), (47, 43), (59, 43), (59, 50), (47, 50), (47, 55)])
+    return cv
+
+
+def gate():
+    """一方通行の扉（右向き）：石の柱のあいだの、緑の矢じるし"""
+    cv = Cv()
+    for y in (3, 47):
+        cv.poly("#b8b4c4", [(22, y), (42, y), (42, y + 14), (22, y + 14)])
+    cv.poly("#b8662c", [(27, 17), (37, 17), (37, 47), (27, 47)])
+    cv.poly("#5ae890", [(4, 26), (34, 26), (34, 15), (61, 32), (34, 49), (34, 38), (4, 38)], bias=0.1)
+    return cv
+
+
+PLAN = {f.__name__: f for f in (dig, entrance, treasure, boss, lair, guard, trap, pit, secret, door, torch, bench, sign, decor, stairs, scare, bell, fadelight, gate)}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
@@ -164,8 +213,10 @@ if __name__ == "__main__":
     ap.add_argument("--preview")
     a = ap.parse_args()
     ims = {k: f().done() for k, f in PLAN.items()}
+    g = ims.pop("gate")
+    ims.update({"gate_r": g, "gate_l": g.transpose(Image.FLIP_LEFT_RIGHT), "gate_d": g.transpose(Image.ROTATE_270), "gate_u": g.transpose(Image.ROTATE_90)})
     if a.preview:
-        pv = Image.new("RGBA", (134 * 8, 180 * 2), (150, 120, 90, 255))
+        pv = Image.new("RGBA", (134 * 8, 180 * 3), (150, 120, 90, 255))
         for i, im in enumerate(ims.values()):
             pv.alpha_composite(im.resize((128, 128), Image.NEAREST), (i % 8 * 134, i // 8 * 180)); pv.alpha_composite(im.resize((30, 30), Image.BILINEAR), (i % 8 * 134 + 50, i // 8 * 180 + 138))
         pv.save(a.preview)

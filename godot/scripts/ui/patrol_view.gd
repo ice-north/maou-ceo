@@ -53,7 +53,9 @@ const ISO_NEAR_TILE := 84.0
 const Ground = preload("res://scripts/ui/iso_ground.gd")
 const PROPS := {"torch": ["iso_torch", 0.3, -0.35], "spring": ["iso_spring", 0.12, -0.4], "paidspring": ["iso_paidspring", 0.12, -0.4], "stall": ["iso_stall", 0.2, -0.4], "bench": ["iso_bench", 0.24, -0.4], "decor": ["iso_decor", 0.24, -0.35],
 	"sign": ["iso_sign", 0.28, -0.4], "lair": ["iso_lair", 0.0, -0.8], "guard": ["iso_guard", 0.0, -0.8], "ambush": ["iso_ambush", 0.2, -0.6], "trap": ["iso_trap", 0.0, -0.8], "backtrap": ["iso_backtrap", 0.0, -0.8],
-	"key": ["iso_key", 0.2, -0.4], "door": ["iso_door_x", 0.0, 0.0], "boss": ["iso_throne", 0.34, -0.7]}
+	"key": ["iso_key", 0.2, -0.4], "door": ["iso_door_x", 0.0, 0.0], "boss": ["iso_throne", 0.34, -0.7],
+	"scare": ["iso_scare", 0.24, -0.35], "bell": ["iso_bell", 0.22, -0.4], "fadelight": ["iso_fadelight", 0.3, -0.35],
+	"gate_r": ["iso_gate_x", 0.0, 0.0], "gate_l": ["iso_gate_x", 0.0, 0.0], "gate_u": ["iso_gate_y", 0.0, 0.0], "gate_d": ["iso_gate_y", 0.0, 0.0]}
 # まっすぐ前から見た絵のまま立てる物
 const STANDS := {"converter": "room_converter", "photo": "room_photo", "stage": "room_stage", "mirage": "iso_chest"}
 const DUST := 14  # 入口の光にうかぶ ほこりの数
@@ -82,6 +84,7 @@ var drag_at = null
 
 func _ready() -> void:
 	plan = PatrolCore.plan(input)
+	gims = gim_spots(plan)
 	_side_by_side()
 	var bg := ColorRect.new()
 	bg.color = Color(0, 0, 0, 0.7)
@@ -382,6 +385,7 @@ static func patrol_events(p: Dictionary) -> Array:
 			var notes = v.get("notes")
 			for note in (notes if notes is Array else []):
 				if note == "chase": events.append({"t": v.arrive, "text": "宝を持って帰る%sを、見張りの魔物が追いかけてきた！" % label})
+				if note == "bell": events.append({"t": v.arrive, "text": "%sが よびがねを鳴らした！ 近くの魔物が集まってくる" % label})
 				if note == "lurk": events.append({"t": v.arrive, "text": "帰り道の%sに、かくれていた伏兵がとび出した！" % label})
 				if note == "hunt": events.append({"t": v.arrive, "text": "弱った%sを、見張りの魔物がねらってきた！" % label})
 				if note == "call": events.append({"t": v.arrive, "text": "魔物たちが抜け道を通って、ボスを守りに来た！" if opp == "boss" else "魔物が仲間を呼んだ！ 近くの魔物が助けに来た"})
@@ -397,6 +401,7 @@ static func patrol_events(p: Dictionary) -> Array:
 				"waygood": events.append({"t": v.leave, "text": "%s「この道で正解！」　さがしていた物が見つかった" % label})
 				"wary": events.append({"t": v.leave, "text": "%s「これ以上はあぶない。帰ろう」" % label})
 				"tempt": events.append({"t": v.leave, "text": "%sは、あぶないと思いながらも宝につられて進んだ" % label})
+				"shut": events.append({"t": v.leave, "text": "%sが一方通行の扉を通った。もう もどれない" % label})
 				"lost": events.append({"t": v.leave, "text": "帰り道で、%sが道に迷った！" % label})
 				"seekrest": events.append({"t": v.leave, "text": "%sは、見えている休む所へ寄ることにした" % label})
 				"duped": events.append({"t": v.leave, "text": "%s「うわさと ちがう！」　油断して、うわさにないワナに かかった" % label})
@@ -425,7 +430,10 @@ static func patrol_events(p: Dictionary) -> Array:
 				"door": events.append({"t": v.leave, "text": "%sが鍵で扉を開けた" % label})
 				"pit": events.append({"t": v.leave, "text": "%sが落とし穴に落ちて、入口まで もどされた！" % label})
 				"spot": events.append({"t": v.leave, "text": "%sが%sを見ぬいた" % [label, "ミミック" if opp == "mimic" else "まぼろし" if opp == "mirage" else "落とし穴" if opp == "pit" else "ワナ"]})
-				"knew": events.append({"t": v.leave, "text": "%sは うわさで知っていて、%sをよけた" % [label, {"trap": "ワナ", "pit": "落とし穴", "hometrap": "帰りのワナ", "lurk": "伏兵", "warp": "魔法陣", "mirage": "まぼろし"}.get(opp, "しかけ")]})
+				"knew": events.append({"t": v.leave, "text": "%sは うわさで知っていて、%sをよけた" % [label, {"trap": "ワナ", "pit": "落とし穴", "hometrap": "帰りのワナ", "lurk": "伏兵", "warp": "魔法陣", "mirage": "まぼろし", "bell": "よびがね"}.get(opp, "しかけ")]})
+				"boo": events.append({"t": v.leave, "text": "おどかし像が急に動いた！ %sがとび上がった" % label})
+				"bell": events.append({"t": v.leave, "text": "%sが よびがねを鳴らした！ 近くの魔物が集まってくる" % label})
+				"fade": events.append({"t": v.leave, "text": "帰り道のあかりが消えて、%sがあわてている" % label})
 				"sticky": events.append({"t": v.leave, "text": "%sの足が、ねばねば床にくっついた！" % label})
 				"plaza": events.append({"t": v.leave, "text": "%sが、ふれあい広場で笑っている" % label})
 				"buy": events.append({"t": v.leave, "text": "%sが売店で薬草を買って、元気になった" % label})
@@ -565,6 +573,8 @@ func _draw_board() -> void:
 		var think := _think_bubble(v)
 		if think != "":
 			bubble = think
+		if v.has("visit") and v.visit.get("notes", []).has("bell") and time < float(v.visit.arrive) + 0.9:  # 鳴らしてから、魔物が来る
+			bubble = UI.BUBBLES.bell
 		var chain := _chain_bubble(v)
 		if chain != "":
 			bubble = chain
@@ -906,6 +916,8 @@ func _draw_iso() -> void:
 		var think := _think_bubble(v)
 		if think != "":
 			bubble = think
+		if v.has("visit") and v.visit.get("notes", []).has("bell") and time < float(v.visit.arrive) + 0.9:  # 鳴らしてから、魔物が来る
+			bubble = UI.BUBBLES.bell
 		var chain := _chain_bubble(v)
 		if chain != "":
 			bubble = chain
@@ -1142,12 +1154,32 @@ func _prop(r: Dictionary, pic: String, back: float, unit: float) -> void:
 	if t == null:
 		return
 	var q := iso_point(r.x + 0.5 - back, r.y + 0.5 - back)
+	if r.kind in ["scare", "bell"] and _gim_on(r, "boo" if r.kind == "scare" else "bell", 0.9, 1):  # おどろかす像はとび上がり、かねはゆれる
+		q += Vector2(sin(time * 34) * 3, -absf(sin(time * 9)) * 7 if r.kind == "scare" else 0.0) * unit
 	board.draw_texture_rect(t, Rect2(q.x - 32 * unit, q.y - (t.get_height() - 16) * unit, 64 * unit, t.get_height() * unit), false, ground.tint(r.x + 0.5, r.y + 0.5))
-	if r.kind == "torch":
+	if r.kind == "torch" or (r.kind == "fadelight" and not _gim_on(r, "fade", FADE_DARK, 5)):
 		var f := int(time * 9 + r.x * 1.7 + r.y) % 4
 		var fire: Texture2D = tex.get("iso_flame")
 		if fire != null:
-			board.draw_texture_rect_region(fire, Rect2(q.x - 12 * unit, q.y - 64 * unit, 24 * unit, 32 * unit), Rect2(f * 24, 0, 24, 32))
+			board.draw_texture_rect_region(fire, Rect2(q.x - 12 * unit, q.y - 64 * unit, 24 * unit, 32 * unit), Rect2(f * 24, 0, 24, 32), Color(1, 1, 1) if r.kind == "torch" else Color(0.35, 0.75, 1.9))
+
+# かんたんなしかけが動いた時刻と場所（open のとき1回だけ集める）
+const FADE_DARK := 5.0  # あかりが消えている秒数
+var gims: Array = []  # [できごと, x, y, 時刻]
+static func gim_spots(p: Dictionary) -> Array:
+	var out: Array = []
+	for a in p.adventurers:
+		for v in a.visits:
+			for e in [v.event] + v.get("notes", []):
+				if e in ["boo", "bell", "fade"]:
+					out.append([e, int(v.cell) % Core.GRID_W, int(v.cell) / Core.GRID_W, float(v.arrive)])
+	return out
+
+func _gim_on(r: Dictionary, what: String, secs: float, near: int) -> bool:
+	for g in gims:
+		if g[0] == what and time >= g[3] and time <= g[3] + secs and absi(g[1] - r.x) + absi(g[2] - r.y) <= near:
+			return true
+	return false
 
 # 足し算の光：たいまつの火のまわり（ゆらぐ）・泉・巣・入口。床の上、人物の下
 func _draw_glow() -> void:
@@ -1155,7 +1187,9 @@ func _draw_glow() -> void:
 		return
 	var z: float = cam.zoom
 	for r in plan.map.rooms:
-		var look: Array = {"torch": [Color(1.0, 0.52, 0.16), 0.34, 2.6, 30.0], "spring": [Color(0.25, 0.75, 1.0), 0.20, 1.5, 6.0], "paidspring": [Color(0.25, 0.75, 1.0), 0.20, 1.5, 6.0],
+		if r.kind == "fadelight" and _gim_on(r, "fade", FADE_DARK, 5):
+			continue
+		var look: Array = {"fadelight": [Color(0.25, 0.5, 1.0), 0.30, 2.4, 30.0], "torch": [Color(1.0, 0.52, 0.16), 0.34, 2.6, 30.0], "spring": [Color(0.25, 0.75, 1.0), 0.20, 1.5, 6.0], "paidspring": [Color(0.25, 0.75, 1.0), 0.20, 1.5, 6.0],
 			"lair": [Color(0.55, 0.2, 1.0), 0.20, 1.3, 2.0], "entrance": [Color(1.0, 0.86, 0.5), 0.26, 3.0, 16.0], "boss": [Color(1.0, 0.2, 0.45), 0.13, 2.4, 10.0]}.get(r.kind, [])
 		if look.is_empty():
 			continue

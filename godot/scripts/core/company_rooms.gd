@@ -1,4 +1,5 @@
 extends "res://scripts/core/company_base.gd"
+const Flow = preload("res://scripts/dungeon_sim.gd")  # 一方通行の向き（Flow.ONEWAY・Flow.GATES）
 # 経営の判断（2段目）：ダンジョンの大きさと作り方・パーツと資格・外の土地・方眼紙・形の評価とむずかしさ・方眼紙を変える操作。
 
 # ===== ダンジョンの大きさと作り方 =====
@@ -589,8 +590,17 @@ static func roomComfort(d: Dictionary) -> Dictionary:
 		lit.fill(true)
 	else:
 		for i in g.size():
-			if (g[i] == "torch" or g[i] == "entrance") and inside.call(i):
+			if (g[i] in ["torch", "entrance", "fadelight"]) and inside.call(i):
 				_spread(lit, i, LIGHT_RANGE, cols, rows, true)
+	# 帰りに消えるあかり：ほかの火がとどかない所は、帰りに暗くなる（塔の魔法のあかりも消える）
+	var fade: Array = []
+	if g.has("fadelight"):
+		fade.resize(g.size())
+		fade.fill(false)
+		for part in ["fadelight", "torch", "entrance"]:
+			for i in g.size():
+				if g[i] == part and inside.call(i):
+					_spread(fade, i, LIGHT_RANGE, cols, rows, part == "fadelight")
 	var open := func(i: int) -> bool: return i >= 0 and i < g.size() and inside.call(i) and walkable(g[i])
 	var block := PackedByteArray()
 	block.resize(g.size())
@@ -634,7 +644,7 @@ static func roomComfort(d: Dictionary) -> Dictionary:
 				s += CORNER_STRESS
 				factors.corners += 1
 				blind[i] = true
-		elif not block[i] and (v == "torch" or v == "treasure"):
+		elif not block[i] and (v in ["torch", "treasure", "fadelight"]):
 			s += CRAMPED_STRESS
 			factors.cramped += 1
 		if noisy[i] and v != "lair" and v != "guard":
@@ -645,7 +655,7 @@ static func roomComfort(d: Dictionary) -> Dictionary:
 			factors.calm += 1
 		stress[i] = js_round(s * 100) / 100
 	var wide: bool = d.get("entranceWide", false)
-	return {"stress": stress, "lit": lit, "easy": easy, "blind": blind, "factors": factors,
+	return {"stress": stress, "lit": lit, "fade": fade, "easy": easy, "blind": blind, "factors": factors,
 		"entranceStress": 0 if wide else NARROW_ENTRANCE_STRESS, "visitorFactor": 1 if wide else NARROW_ENTRANCE_VISITORS,
 		"joyFactor": LUXURY_JOY if kind.get("luxury", false) else 1}
 
@@ -1016,7 +1026,7 @@ static func torchLimit(d: Dictionary) -> int:
 static func torchCount(d: Dictionary) -> int:
 	var n := 0
 	for v in roomsOf(d):
-		if v == "torch":
+		if v == "torch" or v == "fadelight":
 			n += 1
 	return n
 
@@ -1051,8 +1061,8 @@ static func placeProblem(s: Dictionary, id, index, part: String, kind := "poison
 		return "ここは最後の階。階段は%sに置こう。" % floorName(d, here - 1)
 	if part == "stairs" and g[index + GRID_CELLS] in ["boss", "stairs"]:
 		return "%sの同じ場所に%sがあります。よけて置こう。" % [floorName(d, here + 1), "ボスの部屋" if g[index + GRID_CELLS] == "boss" else "次の階段"]
-	if part == "torch" and torchCount(d) >= torchLimit(d):
-		return "たいまつは最大%d本までです（油代がかさみ、魔物やワナも避けられやすくなります）。" % torchLimit(d)
+	if part in ["torch", "fadelight"] and not (g[index] in ["torch", "fadelight"]) and torchCount(d) >= torchLimit(d):
+		return "あかりは最大%d本までです（油代がかさみ、魔物やワナも避けられやすくなります）。" % torchLimit(d)
 	if part != "" and roomParts[part].has("limit") and g.count(part) >= int(roomParts[part].limit):
 		return "%sは、1つの店に%dつまでです。" % [roomParts[part].name, int(roomParts[part].limit)]
 	if d.rocks.has(index) or d.rocks.has(float(index)):
@@ -1063,12 +1073,56 @@ static func placeProblem(s: Dictionary, id, index, part: String, kind := "poison
 		return "入口は消せません。別のふちに入口を置くと、そこへ動きます。"
 	if part == "entrance" and not onEdge(index, a.cols, a.rows):
 		return "入口は、使える広さのいちばん外側のマスに置こう。"
+	var gone := homeProblem(g, index, part)
+	if gone != "":
+		return gone
 	var cost: int = roomParts[part].cost if part != "" else 0
 	if s.material < cost:
 		return "%sには素材%dが必要です。" % [roomParts[part].name, cost]
 	if g[index] == "" and part != "" and s.maka < DIG_COST:
 		return "掘るには、1マス%d魔貨いります。お金が足りません。" % DIG_COST
 	return ""
+
+# 一方通行の扉のある形で、入口から行けるのに入口へもどれないマスの数（隠し扉・鍵の扉は、通れない人もいるので、ない場合も見る）
+static func strandedCells(g: Array) -> int:
+	var worst := 0
+	for shut in [[], ["secret", "door"]]:
+		var ok := func(i: int) -> bool: return i >= 0 and i < g.size() and walkable(g[i]) and not shut.has(g[i])
+		var seen: Array = [{}, {}]  # 入口から行けるマス・入口へもどれるマス
+		var start := entranceOf(g)
+		if start < 0:
+			return 0
+		for back in 2:
+			var q: Array = [start]
+			seen[back][start] = true
+			var k := 0
+			while k < q.size():
+				var c: int = q[k]
+				k += 1
+				for n in gridNear(c, ok, stairMate(g, c)):
+					var a: int = n if back else c  # a から b へ歩く
+					var b: int = c if back else n
+					if not seen[back].has(n) and Flow.ONEWAY.get(g[a], 0) != a - b and Flow.ONEWAY.get(g[b], 0) != a - b:
+						seen[back][n] = true
+						q.append(n)
+		worst = maxi(worst, seen[0].keys().filter(func(c): return not seen[1].has(c)).size())
+	return worst
+
+# 一方通行の扉のせいで、入った人が帰れなくなる置き方なら、そのわけ
+static func homeProblem(g: Array, index: int, part: String) -> String:
+	var gates: Array = Flow.GATES.keys()
+	if not gates.has(part) and not g.any(func(v): return gates.has(v)):
+		return ""
+	var after := g.duplicate()
+	if part == "entrance" and entranceOf(g) >= 0:
+		after[entranceOf(g)] = "path"
+	after[index] = part
+	var bad := strandedCells(after)
+	if bad == 0 or bad <= strandedCells(g):
+		return ""
+	if gates.has(part):
+		return "ここに置くと、入った人が帰れません。先に、奥から入口へもどる別の道を掘ろう。"
+	return "一方通行の扉があるので、ここを変えると、入った人が帰れなくなります。"
 
 static func placeRoom(s: Dictionary, id, index, part: String, kind := "poison") -> Dictionary:
 	var problem := placeProblem(s, id, index, part, kind)

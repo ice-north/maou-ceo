@@ -218,6 +218,17 @@ func _init() -> void:
 	check(d.rumors == {} and G.validCompany(G.state), "新しい店は、うわさがない")
 	d.rumors = {"60": ["trap", 40]}
 	check(G.validCompany(G.state), "うわさのある店も正しい")
+	# かんたんなしかけ4つ：置いた店・よびがねのうわさも、いまの形のまま保存できる（版は上げない）
+	var plain_rooms: Array = d.rooms.duplicate()
+	var plain_rumors: Dictionary = d.rumors
+	var free: Array = range(2500).filter(func(i): return d.rooms[i] == "" and i % 50 in range(2, 9) and i / 50 in range(2, 9) and not d.rocks.has(i))
+	for k in 7:
+		d.rooms[free[k]] = ["scare", "bell", "fadelight", "gate_r", "gate_l", "gate_u", "gate_d"][k]
+	d.rumors = {str(free[1]): ["bell", 40]}
+	var kept = Storage.decode(var_to_bytes({"version": Storage.VERSION, "state": G.state}), G.validCompany)
+	check(kept != null and kept.state.dungeons[0].rooms == d.rooms and kept.state.dungeons[0].rumors == d.rumors, "しかけを置いた店は、保存して読んでも同じ")
+	d.rooms = plain_rooms
+	d.rumors = plain_rumors
 	check(Storage.decode(var_to_bytes({"version": 43, "state": G.state}), G.validCompany).state.dungeons[0].rumors == {"60": ["trap", 40]}, "うわさは、保存して読んでも同じ")
 	d.rumors = {"60": ["trap", 400]}
 	check(not G.validCompany(G.state), "おかしな うわさの店はだめ")

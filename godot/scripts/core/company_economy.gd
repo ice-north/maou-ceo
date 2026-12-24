@@ -520,7 +520,7 @@ const PATRON_COLD := 2
 const PATRON_LEVEL_MAX := 20
 const PATRON_HURT := 0.85  # 体力がこの割合より減ったら「手ごたえあり」
 const PATRON_JOIN := 0.5
-const PATRON_LOOK := ["lair", "guard", "spring", "secret", "pit", "key", "door", "trap", "backtrap", "ambush", "paidspring", "photo", "boss", "treasure", "sticky", "plaza", "stage", "mirage", "warp"]
+const PATRON_LOOK := ["lair", "guard", "spring", "secret", "pit", "key", "door", "trap", "backtrap", "ambush", "paidspring", "photo", "boss", "treasure", "sticky", "plaza", "stage", "mirage", "warp", "scare", "bell", "gate_r", "gate_l", "gate_u", "gate_d", "fadelight"]
 const PATRON_NAMES := ["ロッテ", "ハンス", "ティナ", "ジャック", "モニカ", "オットー", "ニーナ", "カール", "リーザ", "ダン", "フィオ", "グレン", "アンナ", "ベン", "クララ", "ヨハン", "ミーナ", "テオ", "エルザ", "ルッツ", "パウラ", "ニコ", "イーダ", "マルク"]
 
 static func patronLook(rooms: Array) -> Dictionary:

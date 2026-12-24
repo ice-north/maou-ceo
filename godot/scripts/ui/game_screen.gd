@@ -1071,7 +1071,7 @@ class MiniDungeonMap extends Control:
 		var cs := minf(size.x / float(cells), size.y / float(cells))
 		var ox := (size.x - cs * cells) * 0.5
 		var oy := (size.y - cs * cells) * 0.5
-		var cols := {"path": Color("#6e5a44"), "entrance": Color("#7fd38a"), "treasure": Color("#ffe37a"), "boss": Color("#ef7a6a"), "lair": Color("#b48cff"), "trap": Color("#ff9855"), "backtrap": Color("#6fa8ff"), "ambush": Color("#6fd08a"), "torch": Color("#ffd27f"), "guard": Color("#70c8ff"), "bench": Color("#88b89a"), "spring": Color("#64d2ff"), "decor": Color("#d896ff")}
+		var cols := {"path": Color("#6e5a44"), "entrance": Color("#7fd38a"), "treasure": Color("#ffe37a"), "boss": Color("#ef7a6a"), "lair": Color("#b48cff"), "trap": Color("#ff9855"), "backtrap": Color("#6fa8ff"), "ambush": Color("#6fd08a"), "torch": Color("#ffd27f"), "guard": Color("#70c8ff"), "bench": Color("#88b89a"), "spring": Color("#64d2ff"), "decor": Color("#d896ff"), "fadelight": Color("#7fb4ff"), "scare": Color("#b8b2cc"), "bell": Color("#ffd040"), "gate_r": Color("#5ae890"), "gate_l": Color("#5ae890"), "gate_u": Color("#5ae890"), "gate_d": Color("#5ae890")}
 		for y in cells:
 			for x in cells:
 				var k: String = str(rooms[y * 50 + x]) if y * 50 + x < rooms.size() else ""
