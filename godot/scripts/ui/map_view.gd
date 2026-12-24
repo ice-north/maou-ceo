@@ -44,7 +44,7 @@ var hover_world = null
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
-	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	texture_filter = UI.SMOOTH  # 小さく縮めてもカクカクしない（絵の .import の mipmaps/generate=true と組）
 	sea_fx = SeaFx.new()
 	sea_fx.map = self
 	sea_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -63,6 +63,37 @@ func _ready() -> void:
 			art[n] = UI.tex(n)
 
 const DUNGEON_ART := {"cave": "map_cave", "tower": "map_tower", "ruin": "map_ruin_dungeon"}
+
+const OLD_ART := ["map_town", "map_capital", "map_cave", "map_tower", "map_ruin_dungeon"]  # 暗い絵なので、明るくして出す
+const NEW_TINT := Color(1.12, 1.1, 1.06)
+
+# 街と店のまわりは、木と山をどける（うもれて見えなくならないように。見た目だけ）
+const CLEAR_BACK := 40.0
+const CLEAR_SIDE := 44.0
+const CLEAR_FRONT := 22.0
+func _crowded(m: Dictionary) -> bool:
+	for list in [G.state.map.cities, G.state.dungeons]:
+		for p in list:
+			var dy: float = (m.y - p.y) * TILT
+			if absf(m.x - p.x) < CLEAR_SIDE and dy > -CLEAR_BACK * 0.4 and dy < CLEAR_FRONT:
+				return true
+	return false
+
+# 街と店の後ろの、うすい明かり（まわりの景色から うき立たせる）
+static var _halo: GradientTexture2D
+func _landmark_glow(at: Vector2, r: float) -> void:
+	if _halo == null:
+		var gr := Gradient.new()
+		gr.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+		gr.colors = PackedColorArray([Color(1, 0.93, 0.72, 0.62), Color(1, 0.9, 0.65, 0.3), Color(1, 0.88, 0.6, 0)])
+		_halo = GradientTexture2D.new()
+		_halo.gradient = gr
+		_halo.fill = GradientTexture2D.FILL_RADIAL
+		_halo.fill_from = Vector2(0.5, 0.5)
+		_halo.fill_to = Vector2(1, 0.5)
+		_halo.width = 128
+		_halo.height = 128
+	draw_texture_rect(_halo, Rect2(at.x - r * 1.25, at.y - r * 1.25, r * 2.5, r * 1.9), false)
 
 # 町の絵：種類ごとの絵があれば それ、なければ いつもの町
 func cityArt(city: Dictionary) -> String:
@@ -721,7 +752,7 @@ func _draw() -> void:
 	# 立っているもの（奥から手前の順）
 	var items: Array = []
 	for m in G.state.map.terrainMarks:
-		if m.terrain == "mountain" or m.terrain == "forest":
+		if (m.terrain == "mountain" or m.terrain == "forest") and not _crowded(m):
 			items.append({"y": m.y, "kind": "mark", "it": m})
 	for r in G.state.map.resources:
 		items.append({"y": r.y, "kind": "res", "it": r})
@@ -745,6 +776,8 @@ func _draw() -> void:
 		var it: Dictionary = item.it
 		var x: float = it.x
 		var g := screen_y(it.y)
+		if item.kind in ["city", "dungeon", "lair", "copy"]:
+			_landmark_glow(Vector2(x, g), 46.0 * (far if item.kind in ["city", "dungeon"] else 1.0))
 		match item.kind:
 			"mark":
 				var s: float = it.scale
@@ -755,7 +788,8 @@ func _draw() -> void:
 			"res":
 				_sprite("map_ore" if it.type == "ore" else "map_mana", x, g + 3, 36)
 			"city":
-				_sprite(cityArt(it), x, g + 6, (112 if Core.truthy(it.get("capital")) else 84) * far, -1.0, Color(1.35, 1.27, 1.12))
+				var cart := cityArt(it)
+				_sprite(cart, x, g + 6, (112 if Core.truthy(it.get("capital")) else 84) * far, -1.0, Color(1.35, 1.27, 1.12) if cart in OLD_ART else NEW_TINT)
 			"ruin":
 				_sprite("map_ruin", x, g + 5, 64)
 			"mine":
@@ -782,7 +816,8 @@ func _draw() -> void:
 			"dungeon":
 				var on: bool = sel is Dictionary and sel.get("id") == it.id
 				_ground_ellipse(Vector2(x, g), 30, Color(1, 0.82, 0.45, 0.4 if on else 0.18))
-				_sprite(dungeonArt(it), x, g + 6, (112 if it.kind == "tower" else 100) * far, -1.0, Color(1.3, 1.2, 1.3))
+				var dart := dungeonArt(it)
+				_sprite(dart, x, g + 6, (112 if it.kind == "tower" else 100) * far, -1.0, Color(1.3, 1.2, 1.3) if dart in OLD_ART else NEW_TINT)
 	_draw_clouds()
 	top_fx.queue_redraw()
 	# 4.1 & 7 最初のダンジョン建設中は、立地3候補（◎ちょうどよい・△少し近い・○遠い）を見失わない大きさで光らせる

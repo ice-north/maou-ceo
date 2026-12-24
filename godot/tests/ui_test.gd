@@ -908,6 +908,12 @@ func _init() -> void:
 				if not PSX.has_sheet(bsheet) or PSX.texture(bsheet, "left", 5).get_size() != Vector2(PSX.BOSS_SHEET, PSX.BOSS_SHEET) or PSX.texture(bsheet, "right", 5).get_image().get_data() == PSX.texture(bsheet, "right", 0).get_image().get_data():
 					flat_ids.append(race)
 			check(flat_ids.is_empty(), "ボス・冒険者と魔物に、動くシートがある（ない：%s）" % ",".join(flat_ids))
+			# 地図の絵：小さく縮めてもカクカクしない読みこみになっている、町の種類ごとの絵が出る
+			var rough: Array = game.map.art.keys().filter(func(n): return str(n).begins_with("map_") and not (game.map.art[n] as Texture2D).get_image().has_mipmaps())
+			check(rough.is_empty(), "地図の絵が、なめらかに縮む（だめ：%s）" % ",".join(rough))
+			for c in G.state.map.cities:
+				var ck: String = G.cityKind(c)
+				check(game.map.cityArt(c) == ("map_town_" + ck if ck in ["port", "mine", "magic", "temple"] else "map_capital" if ck == "castle" else "map_town"), "町の種類の絵が出る：" + ck)
 			var no_part: Array = Core.roomParts.keys().filter(func(id): return UI.PART_ART.has(id) and UI.tex(UI.PART_ART[id]) == null)
 			check(no_part.is_empty(), "置けるパーツの絵が全部ある（ない：%s）" % ",".join(no_part))
 			# 道えらび：ボタンを押すと道が決まり、道具が置けるようになる

@@ -55,7 +55,7 @@ HTML 版は 2026-12-16 に Godot へ一本化して消した（git の履歴に�
 | 次の階（地下2階〜4階）を入れて測った数 | `docs/below-floor.md` |
 | ゲームの長さ（10年）と、魔王までにかかる月の数 | `docs/ten-year-plan.md` |
 | 機能がふえたときに気をつけること | `docs/future-notes.md` |
-| ユーザーにお願いしている絵（第3弾。とどいた絵の確認と、地図の11枚の描き直しのお願い） | `docs/art-request-3.md` |
+| ユーザーにお願いしている絵（第3弾。とどいた絵の確認） | `docs/art-request-3.md` |
 | 絵（アイコン第2弾・ボス・シーフ）の手直しの一覧 | `docs/fix-list-art.md` |
 | Godot 移行の記録 | `godot/MIGRATION.md` |
 | 企画の原案（将来の構想。いまの仕様ではない） | `maou-ceo-kikakusho.md` |
