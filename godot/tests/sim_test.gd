@@ -1796,6 +1796,17 @@ func party_checks() -> void:
 			t = v.leave
 		return a.end >= t - 0.001)
 	check(order_ok, "足なみをそろえても、時間の順はくずれない")
+	# 入口からは、1人・1組ずつ間をあけて入る（人数が多いときは少しつめる）
+	var comes := func(list: Array) -> Array:
+		return list.filter(func(a): return a.slot == 0).map(func(a): return a.visits[0].arrive)
+	var ins: Array = comes.call(plan.adventurers)
+	check(ins.size() == 6 and range(1, 6).all(func(i): return ins[i] - ins[i - 1] >= PatrolCore.GAP - 0.01), "巡回では、1組ずつ間をあけて入ってくる（%s）" % [ins])
+	var solo: Array = []
+	for i in 12:
+		var one: Dictionary = walk.filter(func(a): return not a.has("party"))[i % 5].duplicate(true)
+		solo.append(one)
+	var many: Array = comes.call(PatrolCore.plan({"rooms": g, "roomCols": 20, "roomRows": 20, "roomWidth": 50, "walk": solo, "garrison": {}, "monsterTotal": 0, "monsterLoss": 0, "actual": {"visitors": 60}}).adventurers)
+	check(many.size() == 12 and many[11] <= PatrolCore.GAP_ALL + 0.01, "人数が多いときは、最後の人を待たせすぎない（%s）" % [many[-1]])
 	# 魔法陣は1人だけをとばし、組を分ける
 	var path_cells: Array = []
 	for a in r.adventurers:

@@ -13,7 +13,9 @@ const LURK_SHOW := 0.8    # 伏兵がすがたを見せている時間（戦い�
 const CLASH := 1.0       # すれちがいの打ち合いの長さ
 const CLASH_NEAR := 2    # 持ち場から何歩までの通り道で打ち合うか
 const CLASH_STEP := 0.2  # 打ち合いに出てくる魔物が、1マスにかけられる時間（これで間に合う魔物だけ）
-const GAP := 1.4
+# 入口から入ってくる間（ユーザー指示 2026-12-24「ある程度 間を空けつつ」）：1人または1組ごとに GAP 秒。人数が多いときは、最後の組が GAP_ALL 秒までに入るように つめる
+const GAP := 4.5
+const GAP_ALL := 32.0
 const MAX_MONSTERS := 10
 const POST_OUT := 2     # 1つの持ち場から同時に出ている魔物の数（ユーザー指示：いっぺんに全部は出さない）
 const POP_WAIT := 1.0   # やられてから、次の魔物が巣から出てくるまでの時間
@@ -204,6 +206,11 @@ static func plan(input: Dictionary) -> Dictionary:
 	var walk = input.get("walk")
 	if not Core.truthy(walk):
 		walk = []
+	var groups: Array = []  # 何番めに入る組か（パーティは1組）
+	for i in walk.size():
+		var mate: bool = i > 0 and int(walk[i].get("party", -1)) >= 0 and int(walk[i - 1].get("party", -1)) == int(walk[i].party)
+		groups.append(0 if i == 0 else int(groups[i - 1]) + (0 if mate else 1))
+	var gap: float = minf(GAP, GAP_ALL / maxi(1, int(groups[-1]))) if groups.size() else GAP
 	for i in walk.size():
 		var w: Dictionary = walk[i]
 		# 同じマスでの「歩く」と「戦う」などは1つの滞在にまとめる
@@ -212,7 +219,7 @@ static func plan(input: Dictionary) -> Dictionary:
 		var first: int = i
 		while party >= 0 and first > 0 and int(walk[first - 1].get("party", -1)) == party:
 			first -= 1
-		var t: float = first * GAP  # パーティは いっしょに入ってくる
+		var t: float = int(groups[i]) * gap  # パーティは いっしょに入ってくる
 		var moods: Array = []  # 気持ちの吹き出し [{t, id}]
 		for st in w.steps:
 			var cell := int(st[0])
