@@ -613,6 +613,20 @@ static func chestLure(d: Dictionary) -> float:
 			n += itemInfo(k).lure * or0(d.chest[k])
 	return n / goods
 
+# 宝の魅力 → 来る冒険者のLv（ユーザー指示 2026-12-24：宝のランクが上がると冒険者のランクも上がる）。
+# 銀貨2・回復薬3・鉄の剣5・魔剣7・秘宝11。安い宝ほど、はっきり弱い客になる
+static func lureLevel(lure: float) -> float:
+	return maxf(1.0, minf(2 + lure / 3, 2 + (lure - 6) * 0.75))
+
+# 魔物1匹が相手にできる冒険者のLv。これより強い客には、力が（相手にできるLv ÷ 客のLv）倍に落ちる（MONSTER_WEAK まで）
+const MONSTER_REACH := 4.0
+const MONSTER_WEAK := 0.4
+static func monsterReach(power: float) -> int:
+	return maxi(1, int(floor(power * MONSTER_REACH + 0.001)))
+
+static func reachFactor(power: float, level) -> float:
+	return clampf(float(monsterReach(power)) / maxf(1.0, float(level)), MONSTER_WEAK, 1.0)
+
 static func chestCost(taken) -> float:
 	var n := 0.0
 	for k in chestKeys(taken):
@@ -968,7 +982,8 @@ static func monsterEffects(d: Dictionary, level, _definitions, powerOf: Callable
 		var n: float = g[key]
 		var id: String = key.split(":lv")[0]
 		var bonus := 1.4 if id == "snake" and level >= 7 else 1.25 if id == "skeleton" and count >= 16 else 1.2 if id == "rat" and count >= 24 else 1.3 if id == "spider" and level <= 4 else 1.0
-		var pw: float = powerOf.call(key) * n * bonus
+		var one: float = powerOf.call(key)
+		var pw: float = one * n * bonus * reachFactor(one, level)
 		power += pw
 		if id == "zombie" or id == "skeleton" or id == "ghost":
 			undead += pw

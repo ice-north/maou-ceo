@@ -1222,12 +1222,28 @@ static var testerLevel := 0
 static func adventurerLevel(d: Dictionary) -> int:
 	if testerLevel > 0:
 		return testerLevel
+	var level := _guest_level(d)
+	var months: int = int(d.get("operatingMonths", 0)) if d.get("operatingMonths") else 0
+	return mini(level, months + 1) if months < Core.BEGINNER_MONTHS else level
+
+# 初心者の時期の上限をかけない、本当のLv
+static func _guest_level(d: Dictionary) -> int:
 	var route = cityAccess(d.x, d.y)
 	var effect = state.get("monthEffect")
 	var ev_level: float = effect.level if effect is Dictionary and effect.get("level") else 0
-	var level := maxi(1, int(js_round(2 + Core.chestLure(d) / 3 + (1 if route != null and route.city.capital else 0) + ev_level + Core.deptEffect(state, "pr").level + Core.roomDanger(d).levelBonus)))
+	return maxi(1, int(js_round(Core.lureLevel(Core.chestLure(d)) + (1 if route != null and route.city.capital else 0) + ev_level + Core.deptEffect(state, "pr").level + Core.roomDanger(d).levelBonus)))
+
+# 守りの見通し（仕入れの画面・注意・自動プレイ）：この宝で来る客のLvと、要る守り・いまの守り・力が足りない魔物。
+# 初心者の時期（開店から3か月は客が弱い）は、そのあとのLvで見る（soon＝あと何か月で来るか）
+static func defenceOutlook(d: Dictionary) -> Dictionary:
+	var level := testerLevel if testerLevel > 0 else _guest_level(d)
 	var months: int = int(d.get("operatingMonths", 0)) if d.get("operatingMonths") else 0
-	return mini(level, months + 1) if months < Core.BEGINNER_MONTHS else level
+	var weak: Array = []
+	for key in d.garrison:
+		if d.garrison[key] > 0 and Core.monsterReach(monsterPower(key)) < level:
+			weak.append(key)
+	var have: float = dungeonPowers(d, level).total
+	return {"level": level, "need": level * 3, "have": have, "ok": have >= level * 3, "weak": weak, "soon": mini(level - months - 1, Core.BEGINNER_MONTHS - months) if months < Core.BEGINNER_MONTHS and level > months + 1 else 0}
 
 # 魔物全体の強さ（魔物の巣に分かれて住む）とボスの強さ
 static func dungeonPowers(d: Dictionary, level) -> Dictionary:
@@ -1358,7 +1374,7 @@ static func _forecastBattle(d: Dictionary) -> Dictionary:
 	elif mood.cause == "defeated":
 		warning = "倒しすぎ注意！ 生きて帰る人が減ると、満足度と評価が下がります"
 	elif level * 3 > p.total:
-		warning = "冒険者が強すぎてボスがけがをしそう。魔物を増やそう"
+		warning = "冒険者が強すぎて、ボスがけがをしそう。%s" % ("もっと強い魔物に入れかえよう" if defenceOutlook(d).weak.size() else "魔物を増やそう")
 	elif mood.cause == "stressed" and mood.score < 70:
 		warning = "せまい・くらい道でストレスがたまっています。細い道を2マス幅に広げる・%s入口を広げよう" % ("たいまつ・" if Core.partUnlocked(state, "torch") else "")
 	elif mood.cause == "bored" and mood.score < 70 and Core.chestLure(d) < 9:
@@ -1836,7 +1852,7 @@ static func resultWhy(d: Dictionary) -> Array:
 	if last.get("raidLoss", 0):
 		add.call(110, "bad", "ui_raid", "討伐隊が来た", "人間の警戒が高かった", "倒す人をへらす", "town")
 	elif last.get("bossDown", 0) or text.contains("冒険者が強すぎて"):
-		add.call(110, "bad", "ui_raid", "ボスが負けた", "冒険者Lv%sに、守りが足りない" % js_str(last.get("avgLevel", 1)), "強い魔物を足す", "monster")
+		add.call(110, "bad", "ui_raid", "ボスが負けた", "冒険者Lv%sに、守りが足りない" % js_str(last.get("avgLevel", 1)), "強い魔物に入れかえる" if defenceOutlook(d).weak.size() else "魔物を足す", "monster")
 	# 満足度
 	var score := int(last.get("satisfaction", 0))
 	var counts := {"defeated": dead}

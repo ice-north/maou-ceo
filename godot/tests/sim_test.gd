@@ -775,11 +775,35 @@ func siting_checks() -> void:
 	s.build.type = "dungeon"
 	talk = Story.armedTalk(s)
 	check(talk != null and talk.id == "siting", "はじめての場所えらびで、えらび方の会話が出る")
+	treasure_rank_checks()
 	first_store_checks()
 	G.state = s
 	s.build.type = "mine"
 	check(Story.armedTalk(s) == null, "工場の場所えらびでは、えらび方の会話は出ない")
 	G.state = keep
+
+# 宝のランク → 客のLv → 強い魔物が要る
+func treasure_rank_checks() -> void:
+	var lv: Array = ["coins", "potion", "sword", "blade", "relic"].map(func(k): return int(G.js_round(Core.lureLevel(Core.chestItems[k].lure))))
+	check(lv == [2, 3, 5, 7, 11], "宝が上がると客のLvも上がる %s" % str(lv))
+	check(Core.monsterReach(G.monsterPower("slime:lv1")) == 4 and Core.monsterReach(G.monsterPower("slime:lv3")) == 9 and Core.monsterReach(G.monsterPower("gargoyle:lv1")) == 16, "魔物ごとに相手にできるLvがある")
+	G.state = G.initialState(1000)
+	G.firstStore()
+	var d: Dictionary = G.state.dungeons[0]
+	d.operatingMonths = 6
+	d.garrison = {"slime:lv1": 12}
+	d.chest.coins = 5
+	check(G.defenceOutlook(d).ok, "銀貨の客なら、スライム12匹で守れる")
+	d.chest.coins = 0
+	d.chest.relic = 5
+	var weak := G.defenceOutlook(d)
+	check(not weak.ok and weak.weak == ["slime:lv1"], "秘宝の客には、スライムでは力が足りない")
+	d.garrison = {"slime:lv1": 30}
+	check(not G.defenceOutlook(d).ok, "スライムは数をそろえても、秘宝の客を止められない")
+	d.garrison = {"gargoyle:lv1": 12}
+	check(G.defenceOutlook(d).ok, "強い魔物なら止められる")
+	d.operatingMonths = 1
+	check(G.adventurerLevel(d) == 2 and G.defenceOutlook(d).soon == 2 and G.defenceOutlook(d).level >= 11, "初心者の時期は弱い客。見通しは そのあとのLvと時期")
 
 # はじめの30分（2026-12-24）：ミルカの見つけた洞くつ・宝を奥へ・会話は1か月に2場面まで
 func first_store_checks() -> void:

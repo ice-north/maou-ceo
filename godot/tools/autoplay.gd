@@ -31,7 +31,7 @@ const Sim = preload("res://scripts/dungeon_sim.gd")
 #   deep      … おてほんの入口近くの宝箱をなくし、宝は奥の箱だけにする（奥へ引き込む）
 # ---------------------------------------------------------------------------
 const BASE := {"fill": 0.5, "fixed": 0, "strong": false, "treasure": ["coins", 3], "absorb": 0.6, "stores": 4, "kinds": ["cave"], "mines": 1,
-	"reserve": 25, "rumor": false, "trap": 1, "keeper": false, "copy": false, "idle": false, "prHire": false, "aim": null, "deep": false, "grow": false, "stall": "", "full": false}
+	"reserve": 25, "rumor": false, "trap": 1, "keeper": false, "copy": false, "idle": false, "prHire": false, "aim": null, "deep": false, "grow": false, "stall": "", "full": false, "climb": false}
 const STRATEGIES := [
 	{"id": "バランス型", "note": "ほどほどに魔物と宝を置き、ヴィータは売って少し取り込む。ふえたら2つ目・3つ目を建てる。噂も流す", "rumor": true, "copy": true},
 	{"id": "倒しまくる型", "note": "定員いっぱいまで いちばん強い魔物を置き、ワナは毎回うごく", "fill": 1.0, "strong": true, "reserve": 10, "rumor": true},
@@ -44,6 +44,7 @@ const STRATEGIES := [
 	{"id": "奥引き込み型", "note": "宝箱は奥だけにして奥へ引き込み、倒れる人が1割前後（予想6〜16%）になるよう毎月 魔物の数を合わせる", "aim": [0.06, 0.16], "deep": true, "rumor": true, "copy": true},
 	{"id": "広げる型", "note": "奥引き込み型と同じ作りで、2つ目の店より先に、最初の店を中・大へ広げる", "aim": [0.06, 0.16], "deep": true, "rumor": true, "grow": true},
 	{"id": "宝をきらさない型", "note": "奥引き込み型と同じ作りで、来月 宝箱を開ける人の数だけ、毎月 銀貨を入れる（足りない素材は買う）", "aim": [0.06, 0.16], "deep": true, "rumor": true, "full": true},
+	{"id": "宝と魔物を強くする型", "note": "奥引き込み型と同じ作りで、強い魔物を研究し、その魔物で守れる中でいちばんいい宝を入れる", "aim": [0.06, 0.16], "deep": true, "rumor": true, "climb": true},
 	{"id": "売店型", "note": "奥引き込み型と同じ作りで、売店を置いて店番をつける（薬草はふつうのねだん）", "aim": [0.06, 0.16], "deep": true, "rumor": true, "stall": "normal"},
 	{"id": "ボッタクリ売店型", "note": "売店型の、薬草がボッタクリのねだん", "aim": [0.06, 0.16], "deep": true, "rumor": true, "stall": "rip"},
 	{"id": "放置に近い型", "note": "最初のダンジョンを開けたら、あとは月を進めて精算するだけ", "idle": true},
@@ -354,10 +355,15 @@ func build(type: String, kind: String, size: int):
 		return null
 	return s.mines[s.mines.size() - 1] if type == "mine" else s.dungeons[s.dungeons.size() - 1]
 
-func strongest_key() -> String:
+func strongest_key(d: Dictionary) -> String:
 	var ranks := G.monsterRanks()
 	if not st.strong:
-		return ranks[0]
+		# この店の客を相手にできる、いちばん安い魔物。いなければ いちばん強い魔物
+		var lv: int = G.defenceOutlook(d).level
+		var fit := ranks.filter(func(k): return Core.monsterReach(G.monsterPower(k)) >= lv)
+		if fit.size():
+			fit.sort_custom(func(a, b): return G.monsterCost(a) < G.monsterCost(b) if G.monsterCost(a) != G.monsterCost(b) else ranks.find(a) < ranks.find(b))
+			return fit[0]
 	var best: String = ranks[0]
 	for k in ranks:
 		if G.monsterPower(k) > G.monsterPower(best):
@@ -392,7 +398,7 @@ func restock(d: Dictionary) -> void:
 			need -= k
 	if need <= 0:
 		return
-	var key := strongest_key()
+	var key := strongest_key(d)
 	var price := G.monsterBuyPrice(key)
 	var buy := mini(need, int(floor(maxf(0, s.maka - st.reserve) / maxf(1, price))))
 	if buy > 0 and G.buyMonsters(key, buy):
@@ -401,9 +407,21 @@ func restock(d: Dictionary) -> void:
 func have_now(d: Dictionary) -> int:
 	return int(Core.chestGoods(d))
 
+# いまの いちばん強い魔物が相手にできる中で、いちばんいい宝
+func best_treasure(d: Dictionary) -> String:
+	var reach := 1
+	for k in G.monsterRanks():
+		reach = maxi(reach, Core.monsterReach(G.monsterPower(k)))
+	var extra: int = G.defenceOutlook(d).level - int(G.js_round(Core.lureLevel(Core.chestLure(d)))) if Core.chestGoods(d) else 1
+	var out := "coins"
+	for id in ["sword", "blade", "relic"]:
+		if int(G.js_round(Core.lureLevel(Core.chestItems[id].lure))) + extra <= reach:
+			out = id
+	return out
+
 func refill_chest(d: Dictionary) -> void:
 	var s := S()
-	var item: String = st.treasure[0]
+	var item: String = best_treasure(d) if st.climb else st.treasure[0]
 	var want: int = st.treasure[1]
 	if st.full and d.opened:
 		want = maxi(want, have_now(d) + int(G.chestNeed(d)[1]))
@@ -615,6 +633,8 @@ func month_start(m: int) -> void:
 	# 研究：魔物の種類（素材）・建設（魔貨）
 	if s.material >= G.monsterTypeResearchCost() + 60 and s.research.monsterTypes < 4 + (3 if m > 12 else 0):
 		G.researchMonsters("type")
+	if st.climb and s.material >= G.monsterLevelResearchCost() + 40:
+		G.researchMonsters("level")
 	if s.maka >= G.demonTrainingCost() + st.reserve + 40 and m >= 6 and G.demonSkillLevel() < 1:
 		G.researchMonsters("demon")
 	# 広げる：お金と素材に余裕ができたら、建設の研究をして店を大きくする
