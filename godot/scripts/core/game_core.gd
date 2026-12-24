@@ -1134,7 +1134,7 @@ static func firstStore() -> bool:
 	var d: Dictionary = state.dungeons[0]
 	d.rooms = Core.starterRooms()
 	d.rocks = Core.makeRocks(d).filter(func(i): return d.rooms[i] == "")
-	addLog("ミルカが見つけた洞くつを、第1号店にした。魔物と宝を置いて「公開する」を押せば営業できます。")
+	addLog("ミルカが見つけた洞くつを、第1号店にした。")
 	return true
 
 # 宝箱が手前にある（いちばん近い宝箱までの道が、ボスまでの3分の2より短い）
