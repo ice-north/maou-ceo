@@ -386,21 +386,21 @@ func stall_checks() -> void:
 	var few := stall_run(at, {"price": 1.0, "stock": 5, "skill": 1.0})
 	check(few.stall.sold == 5 and few.stall.soldOut > 0, "仕入れた数より多くは売れない")
 	check(stall_run(at, {"price": 3.0, "stock": 999, "skill": 1.4}).stall.sold > usual.stall.sold, "売るのがうまい店番なら、もっと売れる")
-	check(stall_run(at + [[7, 5, "spring"], [10, 14, "spring"]], {"price": 3.0, "stock": 999, "skill": 1.0}).stall.sold < usual.stall.sold, "ただの泉があると、薬草は売れにくい")
+	check(stall_run(at + [[7, 5, "spring"], [10, 14, "spring"]], {"price": 3.0, "stock": 999, "skill": 1.0}).stall.sold < usual.stall.sold, "ただの泉があると、回復薬は売れにくい")
 	var scared := stall_run([[13, 9, "stall"]], {"price": 1.0, "stock": 999, "skill": 1.0})
 	check(scared.stall.sold == 0 and scared.stall.scared > 0, "巣のそばの売店では、こわくて買えない")
-	var m := Core.stallMonth({"stallPrice": "rip"}, {"stall": {"sold": 5}})
+	var m := Core.stallMonth({"pharmacies": []}, {"stallPrice": "rip"}, {"stall": {"sold": 5}})
 	check(m.sales == 30.0 and m.cost == 3.0, "売上と仕入れの計算（%s・%s）" % [m.sales, m.cost])
 	var one := {"id": 1, "race": "ゴブリン", "level": 3, "injury": 0, "stats": {"str": 4, "wis": 4, "cha": 7, "dex": 4, "agi": 6}, "licenses": [], "path": ""}
 	var sd := {"id": "d", "clerkId": 1, "stallPrice": "fair", "rooms": Core.emptyRooms()}
-	check(Core.stallInput({"people": [one]}, sd).is_empty(), "売店がなければ、店番がいても売らない")
+	check(Core.stallInput({"people": [one], "pharmacies": []}, sd).is_empty(), "売店がなければ、店番がいても売らない")
 	sd.rooms[60] = "stall"
-	var inp := Core.stallInput({"people": [one]}, sd)
+	var inp := Core.stallInput({"people": [one], "pharmacies": []}, sd)
 	check(inp.price == 1.0 and inp.stock == 26 and inp.skill > 1.0, "店番のすばやさで仕入れ、かわいさで売る力がきまる（%s）" % [inp])
 	one.injury = 1
-	check(Core.stallInput({"people": [one]}, sd).is_empty(), "けがの店番は休む")
+	check(Core.stallInput({"people": [one], "pharmacies": []}, sd).is_empty(), "けがの店番は休む")
 
-# できることがふえる資格（ユーザーの決定 2026-12-26）：広さ・階・ワナの種類・毒消し
+# できることがふえる資格（ユーザーの決定 2026-12-26）：広さ・階・ワナの種類・解毒薬
 func boost_checks(_s: Dictionary, _p: Dictionary) -> void:
 	check(Core.licenseProblems().is_empty(), "資格の表に、まちがいがない %s" % [Core.licenseProblems()])
 	for id in Core.LICENSE_IDS:
@@ -456,12 +456,12 @@ func venom_checks() -> void:
 	check(falls == 0 and priests == 0, "毒だけでは倒れない。僧侶は毒にかからない")
 	var shop := {"price": 3.0, "stock": 999, "skill": 1.0, "cure": 3.0}
 	var sold := venom_run("poison", [[8, 13, "stall"]], shop)
-	check(sold.stall.cures > 0, "毒の道の先の売店で、毒消しが売れる（%d個）" % sold.stall.cures)
-	check(venom_run("arrow", [[8, 13, "stall"]], shop).stall.cures == 0, "毒がなければ、毒消しは売れない")
+	check(sold.stall.cures > 0, "毒の道の先の売店で、解毒薬が売れる（%d個）" % sold.stall.cures)
+	check(venom_run("arrow", [[8, 13, "stall"]], shop).stall.cures == 0, "毒がなければ、解毒薬は売れない")
 	shop.cure = 0.0
-	check(venom_run("poison", [[8, 13, "stall"]], shop).stall.cures == 0, "登録薬草販売者でなければ、毒消しは売れない")
-	var m := Core.stallMonth({"stallPrice": "normal"}, {"stall": {"sold": 2, "cures": 4}})
-	check(m.sales == 18.0 and m.cost == 5.0 and m.cureSales == 12.0 and m.cureCost == 4.0, "毒消しの売上と仕入れ %s" % [m])
+	check(venom_run("poison", [[8, 13, "stall"]], shop).stall.cures == 0, "魔導薬師でなければ、解毒薬は売れない")
+	var m := Core.stallMonth({"pharmacies": []}, {"stallPrice": "normal"}, {"stall": {"sold": 2, "cures": 4}})
+	check(m.sales == 18.0 and m.cost == 5.0 and m.cureSales == 12.0 and m.cureCost == 4.0, "解毒薬の売上と仕入れ %s" % [m])
 
 # 三番勝負：見こみと本当の合格の割合が合う。応援は1回だけ。落ちても経験が入り、次は受かりやすい（ユーザー指示 2026-12-26）
 func exam_checks(s: Dictionary, p: Dictionary) -> void:
@@ -599,7 +599,7 @@ func inn_checks() -> void:
 	check(by_id["rivalAlone"].when.call(race), "そのあと、だれも来ないねぐらの話が出る")
 	var host := {"id": 1, "race": "ゴブリン", "level": 1, "injury": 0, "stats": {"str": 5, "wis": 5, "cha": 5, "dex": 5, "agi": 5}, "licenses": [], "path": ""}
 	var s := {"people": [host]}
-	var d := {"id": "d", "hostId": 1, "inn": {"built": true, "price": "normal"}}
+	var d := {"id": "d", "hostId": 1, "inn": {"built": true, "price": "normal", "spa": false}}
 	var guest := func(hp: float, outcome := "pinch") -> Dictionary: return {"outcome": outcome, "hpMax": 100.0, "steps": [{"hp": hp}]}
 	var sim := {"adventurers": [guest.call(10.0), guest.call(40.0, "satisfied"), guest.call(60.0, "stressed"), guest.call(70.0), guest.call(100.0, "satisfied"), guest.call(0.0, "defeated")]}
 	var m := Core.innMonth(s, d, sim)
@@ -607,7 +607,12 @@ func inn_checks() -> void:
 	d.inn.price = "rip"
 	var rip := Core.innMonth(s, d, sim)
 	check(rip.guests == 2 and rip.gold == 3 and rip.gouged == 2, "ボッタクリは、軽いけがの人が泊まらず、いやがられる（%s）" % [rip])
+	d.inn.spa = true
+	check(Core.innMonth(s, d, sim).relaxed == 0 and Core.innMonth(s, d, sim).guests == 2, "ボッタクリの温泉は、口コミが上がらない")
 	d.inn.price = "normal"
+	var spa := Core.innMonth(s, d, sim)
+	check(spa.guests == 4 and spa.light == 2 and spa.relaxed == 4 and spa.gold > m.gold and Core.innUpkeep(d) == 2, "温泉があると、軽いけがの人も泊まり、口コミが上がる（%s）" % [spa])
+	d.inn.spa = false
 	var crowd := {"adventurers": []}
 	for i in 30:
 		crowd.adventurers.append(guest.call(10.0))
@@ -618,8 +623,68 @@ func inn_checks() -> void:
 	host.injury = 1
 	check(Core.innMonth(s, d, crowd).gold == 0, "けがの店主は休む")
 	host.injury = 0
+	spa_checks()
+	pharmacy_checks()
 	d.inn.built = false
 	check(Core.innMonth(s, d, crowd).gold == 0, "宿がなければ泊まれない")
+
+# 温泉（ユーザーの決定 2026-12-27）：温泉鑑定士が総務部にいると、宿に作れる
+func spa_checks() -> void:
+	var keep: Dictionary = G.state
+	G.state = G.initialState(1000)
+	var s: Dictionary = G.state
+	var d: Dictionary = G.newDungeon({"id": "d-spa", "name": "湯の店", "x": 100, "y": 100, "terrain": "plains"})
+	s.dungeons = [d]
+	s.maka = 200
+	s.general = []
+	check(not G.coreOp("buildSpa", [d.id]).ok, "宿がないと、温泉は作れない")
+	d.inn = {"built": true, "price": "normal", "spa": false}
+	check(not G.coreOp("buildSpa", [d.id]).ok and s.maka == 200, "資格がないと、温泉は作れない")
+	s.people[0].licenses = ["onsen"]
+	s.general = [s.people[0].id]
+	check(G.coreOp("buildSpa", [d.id]).ok and d.inn.spa and s.maka == 200 - Core.SPA.cost, "温泉鑑定士が総務部にいると、温泉を作れる")
+	check(not G.coreOp("buildSpa", [d.id]).ok and s.maka == 200 - Core.SPA.cost, "温泉は1つだけ（二重にはらわない）")
+	G.state = keep
+
+# 魔導薬局（ユーザーの決定 2026-12-27）：地図に建て、売店の薬を安くし、どの店番でも解毒薬を売れる
+func pharmacy_checks() -> void:
+	var keep: Dictionary = G.state
+	G.state = G.initialState(1000)
+	var s: Dictionary = G.state
+	s.material = 500
+	s.dungeons.clear()
+	s.talksSeen.append("tricks")
+	s.general = []
+	var spot = null
+	var town: Dictionary = s.map.cities[0]
+	for r in range(100, 400, 30):
+		for k in 16:
+			var p := {"x": float(roundi(town.x + cos(k * TAU / 16) * r)), "y": float(roundi(town.y + sin(k * TAU / 16) * r))}
+			if spot == null and G.isLand(p) and G.inOpenLand(p) and s.map.cities.all(func(f): return G.distance(f, p) >= 60):
+				spot = p
+	s.build = {"type": "pharmacy", "kind": "cave", "size": 1, "armed": true, "relocateId": null}
+	G.buildAt(spot)
+	check(s.pharmacies.is_empty() and s.material == 500, "資格がないと、薬局は建てられない")
+	var shop := {"clerkId": s.people[0].id, "stallPrice": "normal", "rooms": ["stall"]}
+	var sold := {"stall": {"sold": 10, "cures": 4}}
+	var before := Core.stallMonth(s, shop, sold)
+	check(not Core.sellsCure(s, s.people[0]), "薬局も資格もなければ、解毒薬は売れない")
+	s.people[0].licenses = ["herbalist"]
+	s.general = [s.people[0].id]
+	s.build.armed = true
+	G.buildAt(spot)
+	check(s.pharmacies.size() == 1 and s.material == 500 - Core.PHARMACY.cost and s.selected.type == "pharmacy" and G.validCompany(s), "魔導薬師が総務部にいると、地図に建てられる")
+	check(Core.pharmacyProblem(s) != "", "薬局は、会社に1つだけ")
+	s.people[0].licenses = []
+	s.general = []
+	check(Core.sellsCure(s, s.people[0]), "薬局があれば、どの店番でも解毒薬を売れる")
+	var after := Core.stallMonth(s, shop, sold)
+	check(after.sales == before.sales and before.cost == 9.0 and after.cost == 5.0, "薬局があると、仕入れが半分になる（%s→%s）" % [before.cost, after.cost])
+	s.settlement = null
+	if s.pharmacies.size():
+		G.coreOp("demolish", [s.pharmacies[0].id, "pharmacy"])
+	check(s.pharmacies.is_empty() and G.validCompany(s), "薬局を解体できる")
+	G.state = keep
 
 # 魔物飼育場（ユーザーの決定 2026-12-26）：地図に建て、ヴィータをエサに魔物を育てる
 func farm_checks() -> void:

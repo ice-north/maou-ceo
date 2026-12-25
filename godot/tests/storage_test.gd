@@ -259,13 +259,33 @@ func _init() -> void:
 	d.patrons = []
 	d.patronMap = {}
 	d.patronNews = []
-	# 版44：店ごとに、売店の店番（clerkId）と薬草のねだん（stallPrice）がふえる
+	# 版44：店ごとに、売店の店番（clerkId）と回復薬のねだん（stallPrice）がふえる
 	check(d.clerkId == null and d.stallPrice == "normal" and G.validCompany(G.state), "新しい店は、店番がいない")
 	# 小ばなしがふえても、会話をぜんぶ見たセーブは正しい
 	var few: Array = G.state.talksSeen
 	G.state.talksSeen = preload("res://scripts/story/story.gd").talks().map(func(t): return t.id)
 	check(G.state.talksSeen.size() > 85 and G.validCompany(G.state), "会話をぜんぶ見たセーブも読める（%d）" % G.state.talksSeen.size())
 	G.state.talksSeen = few
+	# 版56：魔導薬局の一覧（pharmacies）と、宿の温泉（inn.spa）がふえる
+	check(G.state.pharmacies == [] and G.validCompany(G.state), "新しい会社は、魔導薬局がない")
+	var pharm := {"id": "pharmacy-901", "investedMaterials": 30, "name": "魔導薬局", "x": 100, "y": 100, "terrain": "forest"}
+	G.state.pharmacies = [pharm]
+	var back56 = Storage.decode(var_to_bytes({"version": Storage.VERSION, "state": G.state}), G.validCompany)
+	check(back56 != null and back56.state.pharmacies == [pharm], "魔導薬局を保存できる")
+	G.state.pharmacies = [pharm, pharm.duplicate()]
+	check(not G.validCompany(G.state), "薬局が2つある会社はだめ")
+	var bad_land: Dictionary = pharm.duplicate()
+	bad_land.terrain = "sea"
+	G.state.pharmacies = [bad_land]
+	check(not G.validCompany(G.state), "おかしな薬局はだめ")
+	G.state.erase("pharmacies")
+	for q in G.state.dungeons:
+		q.inn.erase("spa")
+	var moved56 = Storage.decode(var_to_bytes({"version": 55, "state": G.state}), G.validCompany)
+	check(moved56 != null and moved56.state.pharmacies == [] and moved56.state.dungeons.all(func(q): return q.inn.spa == false), "version 55 のセーブは、薬局も温泉もない会社として読める")
+	G.state.pharmacies = []
+	for q in G.state.dungeons:
+		q.inn.spa = false
 	# 版55：魔物飼育場の一覧（farms）がふえる
 	check(G.state.farms == [] and G.validCompany(G.state), "新しい会社は、飼育場がない")
 	var farm := {"id": "farm-900", "investedMaterials": 48, "name": "魔物飼育場1", "x": 100, "y": 100, "terrain": "forest", "breed": "spider:lv1", "grown": 1, "total": 12, "last": {"key": "spider:lv1", "count": 12, "hungry": false}}
@@ -281,7 +301,7 @@ func _init() -> void:
 	var moved55 = Storage.decode(var_to_bytes({"version": 54, "state": G.state}), G.validCompany)
 	check(moved55 != null and moved55.state.farms == [], "version 54 のセーブは、飼育場のない会社として読める")
 	G.state.farms = []
-	# 版54：広さの研究をしていた会社は、総務部のはじめの人が迷宮建築士に。なくなった資格は消えるか、登録薬草販売者になる
+	# 版54：広さの研究をしていた会社は、総務部のはじめの人が迷宮建築士に。なくなった資格は消えるか、魔導薬師になる
 	var old54: Dictionary = G.state.duplicate(true)
 	old54.demons = {"training": 4}
 	old54.people[0].licenses = ["trapper", "glare2", "service2", "service1"]
@@ -354,10 +374,10 @@ func _init() -> void:
 	check(moved50 != null and moved50.state.fx == Core.emptyFx(), "version 49 のセーブは、まだ買っていないとして読める")
 	G.state.fx = Core.emptyFx()
 	# 版49：店ごとに、生還者の宿（inn）と店主（hostId）がふえる
-	check(d.inn == {"built": false, "price": "normal"} and d.hostId == null, "新しい店は、宿がない")
-	d.inn = {"built": true, "price": "rip"}
+	check(d.inn == {"built": false, "price": "normal", "spa": false} and d.hostId == null, "新しい店は、宿がない")
+	d.inn = {"built": true, "price": "rip", "spa": true}
 	check(G.validCompany(G.state), "宿のある店も正しい")
-	for wrong in [{"built": true, "price": "free"}, {"built": 1, "price": "normal"}, {"built": true}, null]:
+	for wrong in [{"built": true, "price": "free", "spa": false}, {"built": 1, "price": "normal", "spa": false}, {"built": false, "price": "normal", "spa": true}, {"built": true, "price": "normal"}, null]:
 		d.inn = wrong
 		check(not G.validCompany(G.state), "おかしな宿はだめ（%s）" % [wrong])
 	d.erase("inn")
@@ -368,7 +388,7 @@ func _init() -> void:
 	d.inn = Core.emptyInn()
 	d.hostId = null
 	d.stallPrice = "free"
-	check(not G.validCompany(G.state), "知らない薬草のねだんはだめ")
+	check(not G.validCompany(G.state), "知らない回復薬のねだんはだめ")
 	d.erase("stallPrice")
 	d.erase("clerkId")
 	check(not G.validCompany(G.state), "売店の項目がない店は、今の形式ではだめ")

@@ -30,12 +30,12 @@ const Sim = preload("res://scripts/dungeon_sim.gd")
 #   aim       … 倒れる人の割合（予想）をこの はばに入れるよう、毎月 魔物の数を合わせる（null なら fill のまま）
 #   deep      … おてほんの入口近くの宝箱をなくし、宝は奥の箱だけにする（奥へ引き込む）
 # ---------------------------------------------------------------------------
-const BASE := {"fill": 0.5, "fixed": 0, "strong": false, "treasure": ["coins", 3], "absorb": 0.6, "stores": 4, "kinds": ["cave"], "mines": 1, "farm": 0,
+const BASE := {"fill": 0.5, "fixed": 0, "strong": false, "treasure": ["coins", 3], "absorb": 0.6, "stores": 4, "kinds": ["cave"], "mines": 1, "farm": 0, "pharmacy": false, "spa": false,
 	"reserve": 25, "rumor": false, "trap": 1, "keeper": false, "copy": false, "idle": false, "prHire": false, "aim": null, "deep": false, "grow": false, "stall": "", "inn": false, "fx": "", "full": false, "climb": false}
 const STRATEGIES := [
 	{"id": "バランス型", "note": "ほどほどに魔物と宝を置き、ヴィータは売って少し取り込む。ふえたら2つ目・3つ目を建てる。噂も流す", "rumor": true, "copy": true},
 	{"id": "倒しまくる型", "note": "定員いっぱいまで いちばん強い魔物を置き、ワナは毎回うごく", "fill": 1.0, "strong": true, "reserve": 10, "rumor": true},
-	{"id": "やさしい店型", "note": "魔物は3匹だけ、宝は回復薬、ワナは5回に1回。倒さず満足させる", "fixed": 3, "treasure": ["potion", 3], "trap": 5, "rumor": true},
+	{"id": "やさしい店型", "note": "魔物は3匹だけ、宝は霊薬、ワナは5回に1回。倒さず満足させる", "fixed": 3, "treasure": ["potion", 3], "trap": 5, "rumor": true},
 	{"id": "宝重視型", "note": "いい宝（鉄の剣）を多めに入れ、宝箱補充係を置く。2つ目から廃墟か塔", "treasure": ["sword", 3], "kinds": ["ruin", "tower"], "keeper": true, "rumor": true},
 	{"id": "魔物重視型", "note": "安い魔物を定員いっぱいまで置く", "fill": 1.0, "rumor": true},
 	{"id": "宣伝重視型", "note": "宣伝部に担当を置き、毎月どの店にも噂を流し、街の調査もする", "rumor": true, "prHire": true, "reserve": 15},
@@ -45,10 +45,12 @@ const STRATEGIES := [
 	{"id": "広げる型", "note": "奥引き込み型と同じ作りで、2つ目の店より先に、最初の店を中・大へ広げる", "aim": [0.06, 0.16], "deep": true, "rumor": true, "grow": true},
 	{"id": "宝をきらさない型", "note": "奥引き込み型と同じ作りで、来月 宝箱を開ける人の数だけ、毎月 銀貨を入れる（足りない素材は買う）", "aim": [0.06, 0.16], "deep": true, "rumor": true, "full": true},
 	{"id": "宝と魔物を強くする型", "note": "奥引き込み型と同じ作りで、強い魔物を研究し、その魔物で守れる中でいちばんいい宝を入れる", "aim": [0.06, 0.16], "deep": true, "rumor": true, "climb": true},
-	{"id": "売店型", "note": "奥引き込み型と同じ作りで、売店を置いて店番をつける（薬草はふつうのねだん）", "aim": [0.06, 0.16], "deep": true, "rumor": true, "stall": "normal"},
-	{"id": "ボッタクリ売店型", "note": "売店型の、薬草がボッタクリのねだん", "aim": [0.06, 0.16], "deep": true, "rumor": true, "stall": "rip"},
+	{"id": "売店型", "note": "奥引き込み型と同じ作りで、売店を置いて店番をつける（回復薬はふつうのねだん）", "aim": [0.06, 0.16], "deep": true, "rumor": true, "stall": "normal"},
+	{"id": "ボッタクリ売店型", "note": "売店型の、回復薬がボッタクリのねだん", "aim": [0.06, 0.16], "deep": true, "rumor": true, "stall": "rip"},
 	{"id": "飼育場型", "note": "バランス型と同じで、魔獣飼養管理士をとって魔物飼育場を建て、いちばん多く使う種類の魔物を育てる", "rumor": true, "copy": true, "farm": 1},
 	{"id": "宿屋型", "note": "奥引き込み型と同じ作りで、どの店にも生還者の宿を建てて店主をつける", "aim": [0.06, 0.16], "deep": true, "rumor": true, "inn": true},
+	{"id": "温泉型", "note": "宿屋型と同じで、温泉鑑定士をとって、どの宿にも温泉を作る", "aim": [0.06, 0.16], "deep": true, "rumor": true, "inn": true, "spa": true},
+	{"id": "薬局型", "note": "売店型と同じで、魔導薬師をとって魔導薬局を建てる", "aim": [0.06, 0.16], "deep": true, "rumor": true, "stall": "normal", "pharmacy": true},
 	{"id": "波乗り型", "note": "奥引き込み型と同じ作りで、200魔貨をこえたお金を、上がりそうなニュースの出たゴールドにかえ、波が終わったらもどす", "aim": [0.06, 0.16], "deep": true, "rumor": true, "fx": "ride"},
 	{"id": "魔力買い型", "note": "奥引き込み型と同じ作りで、毎月 買えるだけヴィータを買って取り込む", "aim": [0.06, 0.16], "deep": true, "rumor": true, "fx": "absorb"},
 	{"id": "放置に近い型", "note": "最初のダンジョンを開けたら、あとは月を進めて精算するだけ", "idle": true},
@@ -317,7 +319,7 @@ func best_site(type: String, kind: String, size: int):
 			if best == null or score > best.score:
 				best = {"p": {"x": r.x, "y": r.y}, "cost": G.buildCostAt(r.x, r.y), "score": score}
 		return best
-	var others: Array = s.dungeons + s.mines + s.farms + s.copycats
+	var others: Array = s.dungeons + s.mines + s.farms + s.pharmacies + s.copycats
 	for c in sites():
 		var p: Dictionary = c.p
 		if others.any(func(f): return G.distance(f, p) < 60):
@@ -358,12 +360,12 @@ func build(type: String, kind: String, size: int):
 	if site == null or s.material < site.cost:
 		return null
 	s.build = {"type": type, "kind": kind, "size": size, "armed": true, "relocateId": null}
-	var before: int = s.dungeons.size() + s.mines.size() + s.farms.size()
+	var before: int = s.dungeons.size() + s.mines.size() + s.farms.size() + s.pharmacies.size()
 	G.buildAt(site.p)
-	if s.dungeons.size() + s.mines.size() + s.farms.size() == before:
+	if s.dungeons.size() + s.mines.size() + s.farms.size() + s.pharmacies.size() == before:
 		s.build.armed = false
 		return null
-	return s.farms[s.farms.size() - 1] if type == "farm" else s.mines[s.mines.size() - 1] if type == "mine" else s.dungeons[s.dungeons.size() - 1]
+	return s.farms[s.farms.size() - 1] if type == "farm" else s.pharmacies[0] if type == "pharmacy" else s.mines[s.mines.size() - 1] if type == "mine" else s.dungeons[s.dungeons.size() - 1]
 
 # 目標1つの結果。at＝達成した月（0＝まだ）
 func milestone(s: Dictionary, goal: Dictionary, at: int) -> Dictionary:
@@ -515,6 +517,8 @@ func place_inn(d: Dictionary) -> void:
 		return
 	if not d.inn.built and s.maka >= Core.INN.cost + 30 + st.reserve:
 		G.coreOp("buildInn", [d.id])
+	if st.spa and d.inn.built and s.maka >= Core.SPA.cost + 100 + st.reserve and Core.spaProblem(s, d) == "":
+		G.coreOp("buildSpa", [d.id])
 	if d.inn.built and d.hostId == null:
 		var p = idle_person()
 		if p == null and s.maka > 60 + st.reserve:
@@ -724,6 +728,8 @@ func month_start(m: int) -> void:
 		var mine = build("mine", "cave", 1)
 		if mine != null and verbose:
 			print("  %dか月目：鉱山（月に素材%s）" % [m, mine.yield])
+	if st.pharmacy and s.dungeons.size() >= 2 and Core.pharmacyProblem(s) == "":
+		build("pharmacy", "cave", 1)
 	# 飼育場：建てて、いちばん多く使う魔物を育てる
 	if st.farm:
 		if s.farms.size() < st.farm and s.dungeons.size() >= 2 and Core.farmProblem(s) == "":
@@ -764,6 +770,10 @@ func architects(st: Dictionary) -> void:
 	var goals := ["architect", "architect1"].slice(0, 2 if st.grow else 1)
 	if st.farm:
 		goals.append("beastkeeper")
+	if st.pharmacy:
+		goals.append("herbalist")
+	if st.spa:
+		goals.append("onsen")
 	for id in goals:
 		if Core.generalLicensed(s, id):
 			continue

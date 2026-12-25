@@ -60,7 +60,7 @@ static func demolitionQuote(d: Dictionary) -> float:
 	return floor(or0(d.get("investedMaterials")) / 2) + (chestCost(d.chest) if truthy(d.get("chest")) else 0.0)
 
 static func demolish(s: Dictionary, id, type) -> Dictionary:
-	var list: Array = s.mines if type == "mine" else s.farms if type == "farm" else s.dungeons
+	var list: Array = s.mines if type == "mine" else s.farms if type == "farm" else s.pharmacies if type == "pharmacy" else s.dungeons
 	var index := -1
 	for i in list.size():
 		if list[i].id == id:
@@ -70,13 +70,13 @@ static func demolish(s: Dictionary, id, type) -> Dictionary:
 		return {"ok": false, "message": "今は解体できません。"}
 	var d: Dictionary = list[index]
 	var refund := demolitionQuote(d)
-	if type != "mine" and type != "farm":
+	if not ["mine", "farm", "pharmacy"].has(type):
 		var g: Dictionary = d.get("garrison", {})
 		for key in g:
 			s.monsters[key] = or0(s.monsters.get(key)) + g[key]
 	list.remove_at(index)
 	s.material += refund
-	return {"ok": true, "message": "%sを解体。素材%sを回収し%sました。" % [d.name, js_str(refund), "" if type == "farm" or type == "mine" else "、社員と魔物は戻り"]}
+	return {"ok": true, "message": "%sを解体。素材%sを回収し%sました。" % [d.name, js_str(refund), "" if ["mine", "farm", "pharmacy"].has(type) else "、社員と魔物は戻り"]}
 
 # ----- 称号・ライバル・今月のお題 -----
 const THEME_ORDER := ["usual", "treasure", "fighter", "explorer", "usual"]

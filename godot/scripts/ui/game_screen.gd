@@ -648,10 +648,10 @@ func _on_pick(kind: String, id: String) -> void:
 	refresh(false)
 
 func _on_build_point(p: Vector2) -> void:
-	var before: int = G.state.dungeons.size() + G.state.mines.size() + G.state.farms.size()
+	var before: int = G.state.dungeons.size() + G.state.mines.size() + G.state.farms.size() + G.state.pharmacies.size()
 	var moving: bool = G.state.build.get("relocateId") != null
 	G.buildAt({"x": G.js_round(p.x), "y": G.js_round(p.y)})
-	if G.state.dungeons.size() + G.state.mines.size() + G.state.farms.size() > before or (moving and not G.state.build.armed):
+	if G.state.dungeons.size() + G.state.mines.size() + G.state.farms.size() + G.state.pharmacies.size() > before or (moving and not G.state.build.armed):
 		_open_drawer("")
 	refresh()
 
@@ -692,6 +692,8 @@ func _site_text(w: Vector2) -> String:
 	if b.type == "mine":
 		var mining := G.miningPreview(w.x, w.y)
 		return "素材を掘る工場の候補\n毎月とれる素材：%s個\n建設に必要な素材：%d / 持っている素材：%s" % [Core.js_str(mining.yield), cost, Core.js_str(G.state.material)]
+	if b.type == "pharmacy":
+		return "魔導薬局の候補\n場所は、どこでも同じです\n建設に必要な素材：%d / 持っている素材：%s" % [cost, Core.js_str(G.state.material)]
 	if b.type == "farm":
 		var land: String = G.terrainAt(w.x, w.y)
 		return "魔物飼育場の候補\n地形：%s　よく育つ：%s\n建設に必要な素材：%d / 持っている素材：%s" % [G.TERRAIN[land].name, _farm_home(land), cost, Core.js_str(G.state.material)]
@@ -747,19 +749,16 @@ func _build_drawer() -> void:
 		s.build.kind = Core.FIRST_BUILD.kind
 	s.build.size = clampi(int(s.build.size), 1, max_scale)
 	var y := 52
-	var tb := UI.button(drawer, "ダンジョン", Rect2(16, y, 122, 40), func(): G.state.build.type = "dungeon"; refresh(false))
-	var mb := UI.button(drawer, "素材を掘る工場", Rect2(146, y, 128, 40), func(): G.state.build.type = "mine"; refresh(false), 14)
-	var farm_why := Core.farmProblem(s)
-	var fb := UI.button(drawer, "魔物飼育場", Rect2(282, y, 122, 40), func(): G.state.build.type = "farm"; refresh(false), 15)
-	fb.toggle_mode = true
-	fb.button_pressed = s.build.type == "farm"
-	fb.disabled = not s.tutorial.operated or Core.truthy(s.outcome)
-	tb.toggle_mode = true
-	mb.toggle_mode = true
-	tb.button_pressed = s.build.type == "dungeon"
-	mb.button_pressed = s.build.type == "mine"
-	mb.disabled = not s.tutorial.operated or Core.truthy(s.outcome)
-	y += 52
+	# 何を建てるか（2列×2段）
+	var why: String = {"farm": Core.farmProblem(s), "pharmacy": Core.pharmacyProblem(s)}.get(s.build.type, "")
+	var types := [["dungeon", "ダンジョン"], ["mine", "素材を掘る工場"], ["farm", "魔物飼育場"], ["pharmacy", "魔導薬局"]]
+	for i in types.size():
+		var id: String = types[i][0]
+		var b := UI.button(drawer, types[i][1], Rect2(16 + i % 2 * 198, y + i / 2 * 35, 190, 31), func(): G.state.build.type = id; refresh(false), 15)
+		b.toggle_mode = true
+		b.button_pressed = s.build.type == id
+		b.disabled = id != "dungeon" and (not s.tutorial.operated or Core.truthy(s.outcome))
+	y += 74
 	if s.build.type == "dungeon":
 		UI.label(drawer, "1 作り方をえらぶ" + ("（最初は「穴を掘る」の小から）" if first else ""), Vector2(16, y), 14, UI.GOLD)
 		y += 24
@@ -817,24 +816,31 @@ func _build_drawer() -> void:
 			UI.label(drawer, "%s：%s" % [G.TERRAIN[t].name, _farm_home(t)], Vector2(16, y), 14, UI.TEXT, 388)
 			y += 22
 		y += 10
-		if farm_why != "":
-			UI.label(drawer, farm_why + "。", Vector2(16, y), 15, Color("#ff9a8a"), 388)
-			y += 30
+	if s.build.type == "pharmacy":
+		UI.label(drawer, "売店の薬を作る所です。会社に1つ建てると、売店のある店ぜんぶにききます。", Vector2(16, y), 15, UI.TEXT, 388)
+		y += 54
+		for line in ["回復薬と解毒薬の仕入れが、半分のねだんになる", "どの店番でも、解毒薬を売れる", "解毒薬は、毒のワナにかかった客が買う"]:
+			UI.label(drawer, "・" + line, Vector2(16, y), 14, UI.TEXT, 388)
+			y += 24
+		y += 10
+	if why != "":
+		UI.label(drawer, why + "。", Vector2(16, y), 15, Color("#ff9a8a"), 388)
+		y += 30
 	var sample := Core.js_str(G.buildCostAt(G.WORLD_W / 2.0, G.WORLD_H / 2.0)) if s.build.type != "dungeon" else _cost_range(1 if s.build.kind == "ruin" else s.build.size, s.build.kind)
-	var hint := ("地図の廃墟（灰色の建物）をえらぼう。" if s.build.kind == "ruin" and s.build.type == "dungeon" else "地図で場所をえらぼう。海には作れません。") if s.build.armed else "必要な素材：%s。" % sample if s.build.type == "farm" else "必要な素材の目安：%s。場所によって変わります。" % sample
+	var hint := ("地図の廃墟（灰色の建物）をえらぼう。" if s.build.kind == "ruin" and s.build.type == "dungeon" else "地図で場所をえらぼう。海には作れません。") if s.build.armed else "必要な素材：%s。" % sample if s.build.type in ["farm", "pharmacy"] else "必要な素材の目安：%s。場所によって変わります。" % sample
 	UI.label(drawer, hint, Vector2(16, y), 14, UI.MUTED, 388)
 	var by := drawer.size.y - 56
 	if s.build.armed:
 		UI.button(drawer, "建設をやめる", Rect2(16, by, 388, 44), func(): G.state.build.armed = false; refresh(false))
 	else:
 		var go := UI.primary(UI.button(drawer, "場所をえらぶ", Rect2(16, by, 388, 44), _arm_build, 18))
-		go.disabled = Core.truthy(s.outcome) or s.settlement != null or (s.build.type == "farm" and farm_why != "")
+		go.disabled = Core.truthy(s.outcome) or s.settlement != null or why != ""
 
 func _build_armed_bar() -> void:
 	var s: Dictionary = G.state
 	drawer = UI.panel(self, Rect2(72, 122, 420, 108), UI.semi_panel_style(0.90))
 	drawer.z_index = 25
-	var what := "素材を掘る工場" if s.build.type == "mine" else "魔物飼育場" if s.build.type == "farm" else "%s・%s" % [Core.dungeonKinds[s.build.kind].name, "廃墟の大きさ" if s.build.kind == "ruin" else Core.size_info(s.build.size).get("name", "")]
+	var what := "素材を掘る工場" if s.build.type == "mine" else "魔物飼育場" if s.build.type == "farm" else "魔導薬局" if s.build.type == "pharmacy" else "%s・%s" % [Core.dungeonKinds[s.build.kind].name, "廃墟の大きさ" if s.build.kind == "ruin" else Core.size_info(s.build.size).get("name", "")]
 	UI.label(drawer, "建設：" + what, Vector2(16, 10), 18, UI.GOLD, 388)
 	var hint := "地図の廃墟（灰色の建物）をえらぼう。" if s.build.kind == "ruin" and s.build.type == "dungeon" else "地図で場所をえらぼう。海には作れません。"
 	UI.label(drawer, hint, Vector2(16, 38), 14, UI.MUTED, 388)
@@ -927,6 +933,10 @@ func _detail() -> void:
 			for f in G.state.farms:
 				if f.id == sel.id:
 					item = f
+		"pharmacy":
+			for f in G.state.pharmacies:
+				if f.id == sel.id:
+					item = f
 		"city":
 			for c in G.state.map.cities:
 				if c.id == sel.id:
@@ -967,8 +977,21 @@ func _detail() -> void:
 	match sel.type:
 		"dungeon": _dungeon_detail(box, item)
 		"farm": _farm_detail(box, item)
+		"pharmacy": _pharmacy_detail(box)
 		"mine": _text(box, "月産の素材 [b]%s[/b]\n地形 %s\nこれまでに掘った素材 %s\n\n毎月、素材を生産します。ダンジョンの拡張と宝の設置の土台です。" % [Core.js_str(item.yield), G.TERRAIN[item.terrain].name, Core.js_str(item.total)])
 		"city": _text(box, "%s[b]%s[/b]　%s\n人口圧 [b]%s[/b]\n規模 %s\n警戒 %s\n\n街の近くは来訪者が多い反面、ダンジョンが駆逐されやすくなります。近くに建てると、この街の客層の冒険者が来ます。" % [_city_bb(item), G.cityKindName(item), _crowd_bb(item), Core.js_str(G.populationAt(item.x, item.y)), Core.js_str(item.size), "高" if Core.truthy(item.get("capital")) else "中"])
+
+# 魔導薬局：きき目と、先月 売店で売れた薬
+func _pharmacy_detail(box: Control) -> void:
+	_text(box, "売店の薬の仕入れが[b]半分のねだん[/b]になり、どの店番でも[b]解毒薬[/b]を売れます。")
+	_text(box, "[color=#f3dca0][b]売店のある店（先月）[/b][/color]", 15)
+	var shops: Array = G.state.dungeons.filter(func(d): return Core.hasStall(d))
+	for d in shops.slice(0, 8):
+		var note := "[color=#ef7a6a]店番がいない[/color]" if d.clerkId == null else "回復薬 %s個・解毒薬 %s個" % [Core.js_str(d.last.get("stallSold", 0)), Core.js_str(d.last.get("stallCures", 0))]
+		_text(box, "%s　%s" % [UI.esc(d.name), note], 15)
+	if shops.is_empty():
+		_text(box, "[color=#b9aacd]まだありません。「ダンジョンの中を作る」で、売店を置こう。[/color]", 15)
+	_text(box, "[color=#b9aacd]解毒薬は、毒のワナにかかった人が買います。毒のワナの先に、売店を置こう。[/color]", 14)
 
 # その土地でよく育つ魔物の名前
 static func _farm_home(terrain: String) -> String:
@@ -1150,7 +1173,7 @@ class MiniDungeonMap extends Control:
 # 長い説明は ボタンのふきだし（tooltip）へ。足したら tests/ui_test.gd の「スクロールしない」を通すこと
 const DETAIL_TABS := [["main", "まとめ"], ["guests", "お客"], ["guess", "予想"], ["last", "先月"], ["voice", "口コミ"], ["guard", "守り"], ["town", "まわり"], ["shop", "店"]]
 
-const DROP_SHORT := {"sell": "そのまま現金にする", "chest": "回復薬や銀貨にして宝箱へ", "return": "認知度が上がり、警戒が下がる", "shop": "少しずつ高く売る"}  # くわしくは ふきだし（DROP_POLICIES の hint）
+const DROP_SHORT := {"sell": "そのまま現金にする", "chest": "霊薬や銀貨にして宝箱へ", "return": "認知度が上がり、警戒が下がる", "shop": "少しずつ高く売る"}  # くわしくは ふきだし（DROP_POLICIES の hint）
 const CHECK_SHORT := ["中を作る", "ボスがいる", "魔物を置く", "宝を入れる", "街から道がある"]  # G.openChecklist の順
 
 func _set_detail_tab(id: String) -> void:
@@ -1330,7 +1353,7 @@ func _detail_shop(box: VBoxContainer, d: Dictionary) -> void:
 	if Core.hasStall(d):
 		var clerk = Core.person(G.state, d.clerkId)
 		var stall := Core.stallInput(G.state, d)
-		_text(box, "[color=#f3dca0][b]売店の薬草%s[/b][/color]　店番：%s" % ["と毒消し" if float(stall.get("cure", 0.0)) > 0 else "", ("%s（%s）" % [UI.esc(clerk.name), "けがでお休み" if stall.is_empty() else "月に%d個まで" % stall.stock]) if clerk != null else "[color=#ef7a6a]いない[/color]"], 15)
+		_text(box, "[color=#f3dca0][b]売店の回復薬%s[/b][/color]　店番：%s" % ["と解毒薬" if float(stall.get("cure", 0.0)) > 0 else "", ("%s（%s）" % [UI.esc(clerk.name), "けがでお休み" if stall.is_empty() else "月に%d個まで" % stall.stock]) if clerk != null else "[color=#ef7a6a]いない[/color]"], 15)
 		var hrow := _row(box)
 		for id in Core.STALL_PRICES:
 			var info: Dictionary = Core.STALL_PRICES[id]
@@ -1373,13 +1396,18 @@ func _inn(box: VBoxContainer, d: Dictionary) -> void:
 	var who := "[color=#ef7a6a]いない[/color]"
 	if p != null:
 		who = "%s（%s）" % [UI.esc(p.name), "けがでお休み" if host.is_empty() else "月に%d人まで" % host.beds]
-	_text(box, "[color=#f3dca0][b]生還者の宿[/b][/color]　店主：%s%s" % [who, "　先月 %s人・%sゴールド" % [Core.js_str(d.last.innGuests), Core.js_str(d.last.innGold)] if d.last.get("innGuests") else ""], 15)
+	_text(box, "[color=#f3dca0][b]生還者の宿%s[/b][/color]　店主：%s%s" % ["・温泉つき" if d.inn.spa else "", who, "　先月 %s人・%sゴールド" % [Core.js_str(d.last.innGuests), Core.js_str(d.last.innGold)] if d.last.get("innGuests") else ""], 15)
 	var row := _row(box)
 	for id in Core.INN_PRICES:
 		var b := _btn(row, "宿代 %s" % Core.INN_PRICES[id].name, func(): d.inn.price = id; refresh(), 156, 32)
 		b.toggle_mode = true
 		b.button_pressed = d.inn.price == id
 		b.tooltip_text = Core.INN_PRICES[id].hint
+	if p != null and not d.inn.spa:
+		var why := Core.spaProblem(G.state, d)
+		var sb := _btn(row, "温泉 %s魔貨" % Core.js_str(Core.SPA.cost), func(): _shop_op("buildSpa", [d.id]), 116, 32)
+		sb.disabled = _locked() or why != ""
+		sb.tooltip_text = "宿に温泉を作る。もっと軽いけがの人も泊まり、宿代が%s倍になる。\n「ふつう」の宿代なら、泊まった人の口コミも上がる" % Core.js_str(Core.SPA.fee) + ("\n%s" % why if why != "" else "")
 	if p == null:
 		_btn(row, "店主を選ぶ", func(): open_view("admin", "people"), 104, 32)
 

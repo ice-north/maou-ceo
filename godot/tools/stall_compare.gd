@@ -1,5 +1,5 @@
 extends SceneTree
-# 売店くらべ：同じダンジョン（配置くらべの「奥引き込み」に、道のとちゅうのワナ2つを足した形）で、売店の場所・薬草のねだん・店番だけを変えて、
+# 売店くらべ：同じダンジョン（配置くらべの「奥引き込み」に、道のとちゅうのワナ2つを足した形）で、売店の場所・回復薬のねだん・店番だけを変えて、
 #   売れた数・売店のもうけ・ヴィータ・口コミ・月収をくらべる。種で決まるので、何度回しても同じ結果。
 #   godot --headless --path godot --script res://tools/stall_compare.gd -- --out ../tools/stall-compare.md
 const Core = preload("res://scripts/core/company_core.gd")
@@ -21,7 +21,7 @@ func run_all(spot: String, price: String, clerk: Array, extra := []) -> Dictiona
 		var sim := Sim.run({"rooms": g, "cols": 20, "rows": 20, "comfort": Core.roomComfort(d), "visitors": VISITORS, "level": 4, "monsterPower": 30.0, "monsterCount": 24, "bossPower": 5.0,
 			"chest": chest, "items": Core.chestItemsFor(chest), "forge": {}, "seed": "stall|%d" % k, "dark": false, "mix": null, "stall": {"price": Core.STALL_PRICES[price].price, "stock": clerk[0], "skill": clerk[1]}})
 		var vm := Core.vitaFromSim(sim)
-		var m := Core.stallMonth(d, sim)
+		var m := Core.stallMonth({"pharmacies": []}, d, sim)
 		var vita := float(vm.hurt) + float(vm.kill)
 		s.vita += vita
 		s.stall += m.sales - m.cost

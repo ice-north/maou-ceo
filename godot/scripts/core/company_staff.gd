@@ -338,7 +338,7 @@ static func licenseProblems() -> Array:
 			elif trapKindLicense(k) != id: out.append("%s：ワナの種類 %s はほかの資格にもある" % [id, k])
 		if not truthy(L.get("yomi")): out.append("%s：読みがな yomi が要る" % id)
 		if L.has("books") and (not is_int(L.books) or L.books < 1 or L.books > BOOKS_SALE.size() - 1 or L.get("place") != "finance"): out.append("%s：books は1〜%dで、place は finance" % [id, BOOKS_SALE.size() - 1])
-		if not L.get("parts", []).size() and not L.has("forge") and not truthy(L.get("books")) and not L.has("kinds") and not L.has("size") and not L.has("cure"): out.append("%s：できること（parts・kinds・size・forge・books・cure のどれか）がない" % id)
+		if not L.get("parts", []).size() and not L.has("forge") and not truthy(L.get("books")) and not L.has("kinds") and not L.has("size") and not L.has("cure") and not L.has("spa"): out.append("%s：できること（parts・kinds・size・forge・books・cure・spa のどれか）がない" % id)
 		if truthy(L.get("place")) and (L.has("parts") or L.has("forge") or L.has("kinds") or L.has("size")): out.append("%s：ダンジョンの資格は総務部だけ" % id)
 	for id in LICENSE_IDS:
 		var seen := {}

@@ -249,11 +249,11 @@ static func journal_entries(r: Dictionary) -> Array:
 	if l.get("drops"):
 		add.call("現金", "雑収入", l.drops, "生きて帰った冒険者の落とし物（本業以外のもうけ）")
 	if l.get("stallSales"):
-		add.call("現金", "売店の売上", l.stallSales, "ダンジョンの売店で、弱った冒険者に薬草を売った")
+		add.call("現金", "売店の売上", l.stallSales, "ダンジョンの売店で、弱った冒険者に回復薬を売った")
 	if l.get("innSales"):
 		add.call("外貨（ゴールド）", "宿の売上", l.innSales, "けがをして帰った冒険者が、宿に泊まってゴールドではらった")
 	if l.get("stallCost"):
-		add.call("薬草の仕入れ（売上原価）", "現金", l.stallCost, "売れた薬草の仕入れの代金")
+		add.call("回復薬の仕入れ（売上原価）", "現金", l.stallCost, "売れた回復薬の仕入れの代金")
 	if l.get("mine"):
 		add.call("素材", "素材の産出", l.mine, "工場で掘った素材")
 	if l.get("farmGain"):

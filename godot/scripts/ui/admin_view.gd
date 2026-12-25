@@ -439,6 +439,11 @@ func _facilities(box: VBoxContainer) -> void:
 		small(c, f.name, 18, UI.GOLD)
 		small(c, "お休み中" if f.breed == null else "%sを育てている" % G.monsterLabel(f.breed), 14)
 		btn(c, "飼育場を解体する", func(): ask("%sを解体します。素材%sを回収します。育てている途中の魔物はいなくなります。よろしいですか？" % [f.name, Core.js_str(Core.demolitionQuote(f))], func(): act(G.coreOp("demolish", [f.id, "farm"]))), 170).disabled = locked()
+	for f in s.pharmacies:
+		var c := card(box)
+		small(c, f.name, 18, UI.GOLD)
+		small(c, "売店の薬の仕入れが半分。どの店番でも解毒薬を売れる", 14)
+		btn(c, "薬局を解体する", func(): ask("%sを解体します。素材%sを回収します。よろしいですか？" % [f.name, Core.js_str(Core.demolitionQuote(f))], func(): act(G.coreOp("demolish", [f.id, "pharmacy"]))), 170).disabled = locked()
 	if not s.dungeons.size() and not s.mines.size():
 		hint(box, "まだ店がありません。")
 	_copycats(box)

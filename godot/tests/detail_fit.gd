@@ -84,7 +84,7 @@ func _go() -> void:
 	d.stallPrice = "rip"
 	if not s.talksSeen.has("inn"):
 		s.talksSeen.append("inn")
-	d.inn = {"built": true, "price": "rip"}
+	d.inn = {"built": true, "price": "rip", "spa": true}
 	d.reviews = []
 	for k in 8:
 		d.reviews.append({"month": 12, "level": 8, "stars": 1 + k % 5, "text": "宝箱の中身がよくて、魔物との戦いもどきどきした。帰り道が少し長くてつかれたけれど、また来たい。"})

@@ -89,9 +89,9 @@ def stall():
     for i in range(6):  # しまの屋根
         cv.poly("#f4ecd8" if i % 2 else "#3f9c5c", [(10 + i * 7.4, 6), (17.4 + i * 7.4, 6), (13.4 + i * 9, 21), (4.4 + i * 9, 21)], line=False)
         cv.blob("#f4ecd8" if i % 2 else "#3f9c5c", 8.9 + i * 9, 21, 4.5, 3.4, line=False)
-    for x, c in ((17, "#5cc46a"), (47, "#5cc46a")):  # 薬草のたば
+    for x, c in ((17, "#5cc46a"), (47, "#5cc46a")):  # 回復薬のたば
         cv.blob(c, x - 3, 30, 3.4, 5, rot=-0.5); cv.blob(c, x + 3, 30, 3.4, 5, rot=0.5); cv.blob("#8ae890", x, 28, 3.2, 5.6)
-    cv.blob("#e85a5a", 32, 31, 5, 5); cv.px("#f0e8d4", 30, 22, 4, 4); cv.px("#ffffff", 29, 28, 2, 2)  # 回復薬のびん
+    cv.blob("#e85a5a", 32, 31, 5, 5); cv.px("#f0e8d4", 30, 22, 4, 4); cv.px("#ffffff", 29, 28, 2, 2)  # 霊薬のびん
     cv.blob("#f2c84b", 32, 50, 5, 5)
     return cv
 

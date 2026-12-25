@@ -140,10 +140,10 @@ const JOB_MAX := 0.85
 # 苦手な魔物（company_economy.gd の MONSTER_FOE）の力の上のせ。数は仮
 const FOE_POWER := 0.4
 # 毒のワナ（資格「危険呪物取扱者 乙種」。数は仮）：1歩ごとに体力のもとの VENOM_BITE がへる。体力が VENOM_FLOOR の割合より下へは へらない（毒だけでは倒れない）
-#   いやしの泉・有料の泉・毒消し（店番が登録薬草販売者の売店。input.stall.cure＝ねだん）でなおる。僧侶は自分でなおすので かからない
+#   いやしの泉・有料の泉・解毒薬（店番が魔導薬師の売店。input.stall.cure＝ねだん）でなおる。僧侶は自分でなおすので かからない
 const VENOM_BITE := 0.008
 const VENOM_FLOOR := 0.1
-const CURE_WILL := 5.5  # 毒にかかりたての人が、毒消しに出してもよい額（魔貨）。のこりの歩数でへる
+const CURE_WILL := 5.5  # 毒にかかりたての人が、解毒薬に出してもよい額（魔貨）。のこりの歩数でへる
 # 矢のワナ（種類が書いてないマス）
 const TRAP_PLAIN := {"job": "", "hit": 1.0, "other": 1.0, "noSpot": false, "weaken": 1.0}
 # 職業がつくとき、好みごとの なりやすさ（戦士・魔法使い・僧侶・シーフ）
@@ -322,15 +322,15 @@ const STUBBORN_HP := 0.15  # 欲張り・勇敢なリーダーは、仲間の体
 const PAID_SPRING_HP := 0.6
 const PAID_SPRING_FEE := 2.0
 const PAID_SPRING_HEAL := 0.6
-# 売店（ユーザー指示 2026-12-23「需要と供給なので、体力が減っていれば薬草などはボッタクリでも売れる」）
-#   input.stall：{price: 薬草1つのねだん, stock: 今月の仕入れの数, skill: 店番の売る力}。店番がいなければ空（だれも買えない）
-#   薬草に出してもよい額＝STALL_WILL×(減った体力の割合の STALL_CURVE 乗)×性格×職業×店番。ねだん以上なら買い、体力を STALL_HEAL もどす（1人1つ）。行きは売店のマスに来たとき、帰りはとなりを通ったとき
-#   近くに ただの回復の泉を見つけている人は、高い薬草を買わない（STALL_RIVAL）。巣や見張りのそば（PLAZA_QUIET 歩いない）では、こわくて買い物ができない
+# 売店（ユーザー指示 2026-12-23「需要と供給なので、体力が減っていれば回復薬などはボッタクリでも売れる」）
+#   input.stall：{price: 回復薬1つのねだん, stock: 今月の仕入れの数, skill: 店番の売る力}。店番がいなければ空（だれも買えない）
+#   回復薬に出してもよい額＝STALL_WILL×(減った体力の割合の STALL_CURVE 乗)×性格×職業×店番。ねだん以上なら買い、体力を STALL_HEAL もどす（1人1つ）。行きは売店のマスに来たとき、帰りはとなりを通ったとき
+#   近くに ただの回復の泉を見つけている人は、高い回復薬を買わない（STALL_RIVAL）。巣や見張りのそば（PLAZA_QUIET 歩いない）では、こわくて買い物ができない
 const STALL_WILL := 22.0
 const STALL_CURVE := 1.7
 const STALL_HEAL := 0.4
 const STALL_RIVAL := 0.6
-const STALL_EXIT := 8  # 帰り道で、出口までこの歩数より近ければ、もう高い薬草はいらない（ねうちが、のこりの歩数の割合にへる）
+const STALL_EXIT := 8  # 帰り道で、出口までこの歩数より近ければ、もう高い回復薬はいらない（ねうちが、のこりの歩数の割合にへる）
 const STALL_TRAIT := {"coward": 1.3, "greedy": 0.75}
 const STALL_PRIEST := 0.6  # 僧侶は自分でなおせる
 const STALL_GOUGE := 5.0  # このねだん以上は「足もとを見られた」と口コミが下がる
@@ -810,7 +810,7 @@ class Walker:
 	var job: Dictionary = JOBS.normal
 	var job_key := "normal"
 	var venom := 0  # 毒ののこりの歩数
-	var venom_all := 0  # かかった毒の歩数（毒消しのねうちのもと）
+	var venom_all := 0  # かかった毒の歩数（解毒薬のねうちのもと）
 	var weakened := false  # 魔封じの床にかかった（強さが下がった）
 	var job_seed := 0
 	var prayed := false
@@ -1140,7 +1140,7 @@ class Walker:
 		var p: Variant = map.path_to(cell, func(c): return known_rests.has(c) and not visited.has(c) and (map.g[c] != "paidspring" or hp < hp_max * PAID_SPRING_HP) and (map.g[c] != "stall" or can_buy(c) or can_cure(c)), -1, barred)
 		return p if p != null and p.size() and p.size() <= RISK_REST else null
 
-	# 薬草1つに出してもよい額（魔貨）。体力が減っているほど、高くても ほしい
+	# 回復薬1つに出してもよい額（魔貨）。体力が減っているほど、高くても ほしい
 	func herb_worth() -> float:
 		var v := STALL_WILL * pow(maxf(0.0, 1.0 - hp / hp_max), STALL_CURVE) * float(STALL_TRAIT.get(trait_id, 1.0)) * float(input.stall.get("skill", 1.0))
 		if job_key == "priest":
@@ -1149,7 +1149,7 @@ class Walker:
 			v *= STALL_RIVAL
 		return v
 
-	# 毒消しを買うか（薬草とは別。元気でも買う）
+	# 解毒薬を買うか（回復薬とは別。元気でも買う）
 	func can_cure(c: int, home := STALL_EXIT) -> bool:
 		var price := float(input.get("stall", {}).get("cure", 0.0))
 		if venom <= 0 or price <= 0 or not map.quiet.get(c, false) or shared.stall.sold + shared.stall.cures >= int(input.stall.stock):

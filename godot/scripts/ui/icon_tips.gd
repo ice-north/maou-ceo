@@ -99,7 +99,7 @@ const TIPS := {
 	"treasure_iron_sword": "鉄の剣",
 	"treasure_magic_sword": "欠けた魔剣",
 	"treasure_mimic": "ミミック",
-	"treasure_potion": "回復薬",
+	"treasure_potion": "霊薬",
 	"treasure_secret_orb": "妖光の秘宝",
 	"treasure_silver_coin": "古びた銀貨",
 	"trend_boom": "ブーム",

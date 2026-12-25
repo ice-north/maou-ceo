@@ -5,12 +5,12 @@ const DungeonSim = preload("res://scripts/dungeon_sim.gd")
 
 
 # 落とし物の扱い（改善指示3、店ごと d.dropPolicy）
-const DROP_POLICIES := {"sell": {"name": "売る", "hint": "そのまま現金にする"}, "chest": {"name": "宝箱にもどす", "hint": "回復薬や銀貨にして宝箱へ。次の冒険者のえさになる（現金は入らない）"}, "return": {"name": "街に返す", "hint": "持ち主に返す。現金は入らないが、認知度が上がり、人間の警戒が下がる"}, "shop": {"name": "街の店で売る", "hint": "街の店の棚へ。毎月すこしずつ、ふつうより高く売れる（売れすぎると目立って警戒が上がる）"}}
+const DROP_POLICIES := {"sell": {"name": "売る", "hint": "そのまま現金にする"}, "chest": {"name": "宝箱にもどす", "hint": "霊薬や銀貨にして宝箱へ。次の冒険者のえさになる（現金は入らない）"}, "return": {"name": "街に返す", "hint": "持ち主に返す。現金は入らないが、認知度が上がり、人間の警戒が下がる"}, "shop": {"name": "街の店で売る", "hint": "街の店の棚へ。毎月すこしずつ、ふつうより高く売れる（売れすぎると目立って警戒が上がる）"}}
 
 # 街の店（改善指示7）：人間の街に魔王軍とばれない小さな店を開き、落とし物（回収品）を売る。お金は魔貨のまま（ゴールドは まだない）。
 #   開店に cost 魔貨。落とし物の扱い「街の店で売る」にした店の落とし物は、棚（stock、魔貨ぶん）にならぶ（帳簿では商品）。
 #   毎月、棚の sell の割合（上限 cap）が markup 倍で売れて魔貨になる。1か月に loud をこえて売れると目立ち、
-#   こえた1魔貨ごとに公開中の店の警戒 +heat（上限 heatMax）。売れ残りは「宝箱にもどす」で店の宝箱へ（回復薬と銀貨）。
+#   こえた1魔貨ごとに公開中の店の警戒 +heat（上限 heatMax）。売れ残りは「宝箱にもどす」で店の宝箱へ（霊薬と銀貨）。
 const TOWN_SHOP := {"cost": 40, "sell": 0.5, "cap": 200, "markup": 1.2, "loud": 80, "heat": 0.1, "heatMax": 5.0}
 
 # 3つのお金（ユーザー指示 2026-12-25「ドル円ユーロみたいな関係。レートは常に変動」「波に乗って攻略するのも醍醐味」）
@@ -122,7 +122,7 @@ static func townShopMonth(s: Dictionary) -> Dictionary:
 	out.lines.append("街の店で回収品が%sゴールドで売れた（棚のこり %s魔貨ぶん）。%s" % [js_str(out.gold), js_str(t.stock), "繁盛しすぎて目立ち、公開中の店の警戒が%s上がった。" % js_str(out.heat) if out.heat else ""])
 	return out
 
-# 売れ残りを店の宝箱へ（回復薬と銀貨にする。はんぱは棚に残る）
+# 売れ残りを店の宝箱へ（霊薬と銀貨にする。はんぱは棚に残る）
 static func shopToChest(s: Dictionary, id) -> Dictionary:
 	if locked(s):
 		return {"ok": false, "message": "今は動かせません。"}
@@ -143,7 +143,7 @@ static func shopToChest(s: Dictionary, id) -> Dictionary:
 	d.chest.potion = int(d.chest.get("potion", 0)) + potions
 	d.chest.coins = int(d.chest.get("coins", 0)) + coins
 	s.townShop.stock = left
-	return {"ok": true, "message": "売れ残りを%sの宝箱にもどした（回復薬%d個・銀貨%d枚）。" % [d.name, potions, coins]}
+	return {"ok": true, "message": "売れ残りを%sの宝箱にもどした（霊薬%d個・銀貨%d枚）。" % [d.name, potions, coins]}
 const DROP_RETURN_AWARE := 0.25  # 返した落とし物1魔貨ぶんにつき認知度（上限 DROP_RETURN_AWARE_MAX）
 const DROP_RETURN_AWARE_MAX := 8.0
 const DROP_RETURN_CALM := 0.15   # 1魔貨ぶんにつき警戒が下がる（上限 DROP_RETURN_CALM_MAX）
@@ -183,7 +183,7 @@ static func useDrops(d: Dictionary, value: float, shop = null) -> Dictionary:
 		d.chest.coins = int(d.chest.get("coins", 0)) + coins
 		out.goods = value - left
 		out.cash = left
-		out.text = "回復薬%d個・銀貨%d枚" % [potions, coins]
+		out.text = "霊薬%d個・銀貨%d枚" % [potions, coins]
 	elif policy == "return":
 		out.returned = value
 		out.aware = minf(DROP_RETURN_AWARE_MAX, js_round(value * DROP_RETURN_AWARE))
@@ -376,7 +376,7 @@ static func trendKnown(s: Dictionary) -> Dictionary:
 	var next := trend(s.get("seed"), int(s.get("turn")) + 1) if watch_intel or sneak else {}
 	return {"now": known, "next": next, "pr": watch_pr, "intel": watch_intel, "sneak": sneak, "hidden": not t.is_empty() and known.is_empty()}
 
-const SNS_USERS := ["ゆうしゃ見習いのトム", "まほう使いミナ", "たびの剣士ロウ", "宝さがしのピコ", "ぼうけん好きのサラ", "かけだしのケン", "ベテランのガルド", "吟遊詩人ルル", "めがねの学者ノア", "うで自慢のバルク", "地図屋のエマ", "薬草つみのリリ"]
+const SNS_USERS := ["ゆうしゃ見習いのトム", "まほう使いミナ", "たびの剣士ロウ", "宝さがしのピコ", "ぼうけん好きのサラ", "かけだしのケン", "ベテランのガルド", "吟遊詩人ルル", "めがねの学者ノア", "うで自慢のバルク", "地図屋のエマ", "回復薬つみのリリ"]
 const SNS_TREND_POSTS := {
 	"monster": {
 		"sign": ["{m}って、よく見るとかわいくない？", "{m}から、めずらしい物が出たかも……"],
@@ -391,7 +391,7 @@ const SNS_TREND_POSTS := {
 		"end": ["{k}、ちょっと見飽きたかも", "{k}ブームも、そろそろ終わりかな"],
 	},
 }
-const SNS_PLAIN_POSTS := ["きょうは薬草つみ。平和な一日", "新しい剣を買った！", "宿屋のシチュー、おいしかった", "雨で ぼうけんは お休み", "魔王の うわさ、こわいね……", "ギルドで仲間をさがしてます", "はじめてダンジョンに入った！　どきどき", "回復薬、もっと安くならないかな", "地図を新しく買った", "ゾルガっていう魔族、強いらしい", "宝箱から銀貨が出た", "スライムにまけた……くやしい"]
+const SNS_PLAIN_POSTS := ["きょうは薬草つみ。平和な一日", "新しい剣を買った！", "宿屋のシチュー、おいしかった", "雨で ぼうけんは お休み", "魔王の うわさ、こわいね……", "ギルドで仲間をさがしてます", "はじめてダンジョンに入った！　どきどき", "霊薬、もっと安くならないかな", "地図を新しく買った", "ゾルガっていう魔族、強いらしい", "宝箱から銀貨が出た", "スライムにまけた……くやしい"]
 
 # 魔導掲示板の書きこみ（その月）。trend：はやりの書きこみか。「同感」の数でもり上がりが分かる
 static func snsPosts(seed, month) -> Array:
@@ -789,7 +789,7 @@ static func chestLure(d: Dictionary) -> float:
 	return n / goods
 
 # 宝の魅力 → 来る冒険者のLv（ユーザー指示 2026-12-24：宝のランクが上がると冒険者のランクも上がる）。
-# 銀貨2・回復薬3・鉄の剣5・魔剣7・秘宝11。安い宝ほど、はっきり弱い客になる
+# 銀貨2・霊薬3・鉄の剣5・魔剣7・秘宝11。安い宝ほど、はっきり弱い客になる
 static func lureLevel(lure: float) -> float:
 	return maxf(1.0, minf(2 + lure / 3, 2 + (lure - 6) * 0.75))
 
@@ -1049,13 +1049,16 @@ static func reviewPreview(d: Dictionary, list: Array) -> float:
 
 
 
-# 売店（ユーザー指示 2026-12-23）：店番（clerkId）が、ダンジョンの中で薬草を売る。ねだんは店ごとに d.stallPrice。
+# 売店（ユーザー指示 2026-12-23）：店番（clerkId）が、ダンジョンの中で回復薬を売る。ねだんは店ごとに d.stallPrice。
 #   だれがいくらで買うかは DungeonSim（体力が減った人ほど高くても買う）。仕入れの数は店番のすばやさ、売る力はかわいさ（cha）とLv
 const STALL_PRICES := {"fair": {"name": "良心的", "price": 1.0, "hint": "少しのけがでも買う。口コミが上がるが、もうけは少なく、売り切れやすい"},
 	"normal": {"name": "ふつう", "price": 3.0, "hint": "体力が7割くらいまでへった人が買う"},
 	"rip": {"name": "ボッタクリ", "price": 6.0, "hint": "体力が半分くらいまでへった人が、しぶしぶ買う。口コミが下がる"}}
 const HERB_COST := 0.5
-const CURE_COST := 1.0  # 毒消し1つの仕入れ（ねだんは薬草と同じ）
+const CURE_COST := 1.0  # 解毒薬1つの仕入れ（ねだんは回復薬と同じ）
+# 魔導薬局（ユーザーの決定 2026-12-27：地図に建てる）：会社に1つ。売店の薬の仕入れが PHARMACY.buy 倍になり、どの店番でも解毒薬を売れる。
+#   魔導薬師が総務部にいると建てられる（いなくなっても、建てた薬局は動く）。保存は s.pharmacies（版56）
+const PHARMACY := {"cost": 30, "max": 1, "buy": 0.5}
 const STALL_TALK := 2  # 親切な店のうわさ：良心的なねだんで買った人1人につき、この人数の口コミが上がる
 static func hasStall(d: Dictionary) -> bool:
 	return roomsOf(d).has("stall")
@@ -1066,36 +1069,51 @@ static func stallInput(s: Dictionary, d: Dictionary) -> Dictionary:
 		return {}
 	return {"price": STALL_PRICES[d.get("stallPrice", "normal")].price, "stock": int(8 + 2 * statOf(p, "agi") + 2 * p.level),
 		"skill": js_round((1.0 + 0.06 * (statOf(p, "cha") - 5) + 0.03 * (p.level - 1)) * 100) / 100.0,
-		"cure": STALL_PRICES[d.get("stallPrice", "normal")].price if sellsCure(p) else 0.0}
+		"cure": STALL_PRICES[d.get("stallPrice", "normal")].price if sellsCure(s, p) else 0.0}
 
-# 毒消しを売れる店番（登録薬草販売者）
-static func sellsCure(p) -> bool:
-	return hasLicense(p, "herbalist")
+# 解毒薬を売れるか（会社に魔導薬局があるか、店番が魔導薬師）
+static func sellsCure(s: Dictionary, p) -> bool:
+	return hasPharmacy(s) or hasLicense(p, "herbalist")
+
+static func hasPharmacy(s: Dictionary) -> bool:
+	return not s.get("pharmacies", []).is_empty()
+
+# 魔導薬局を建てられないわけ（建てられるなら ""）
+static func pharmacyProblem(s: Dictionary) -> String:
+	if s.pharmacies.size() >= PHARMACY.max:
+		return "魔導薬局は、会社に1つだけです"
+	if not generalLicensed(s, "herbalist"):
+		return "総務部に「%s」がいると建てられます" % LICENSES.herbalist.name
+	return ""
 
 # 1か月の売上と仕入れ（魔貨、整数）
-static func stallMonth(d: Dictionary, sim: Dictionary) -> Dictionary:
+static func stallMonth(s: Dictionary, d: Dictionary, sim: Dictionary) -> Dictionary:
 	var n := int(sim.get("stall", {}).get("sold", 0))
 	var price: float = STALL_PRICES[d.get("stallPrice", "normal")].price
 	var cures := int(sim.get("stall", {}).get("cures", 0))
 	var cure_sales := js_round(cures * price)
-	var cure_cost := ceilf(cures * CURE_COST)
-	return {"sales": js_round(n * price) + cure_sales, "cost": ceilf(n * HERB_COST) + cure_cost, "cureSales": cure_sales, "cureCost": cure_cost}
+	var buy: float = PHARMACY.buy if hasPharmacy(s) else 1.0
+	var cure_cost := ceilf(cures * CURE_COST * buy)
+	return {"sales": js_round(n * price) + cure_sales, "cost": ceilf(n * HERB_COST * buy) + cure_cost, "cureSales": cure_sales, "cureCost": cure_cost}
 
 # 生還者の宿（副業。ユーザー指示 2026-12-25「逃げられても儲かる仕組み」「儲けは人間のお金で入る」）：ダンジョンのそばに1軒。
 #   倒れずに、けがをして（体力が INN_HURT より下で）帰った人が泊まる。けがが重いほど高い。宿代はゴールドで入る（両替所で魔貨にかえる）。
 #   店主（hostId）がいないと休み。泊まれる人数は店主のすばやさ、宿代は店主のみりょく（cha）とLvで上がる。保存は店ごとの d.inn＝{built, price} と hostId。
 const INN := {"cost": 40, "upkeep": 1}
 const INN_HURT := 0.7
+# 温泉（ユーザーの決定 2026-12-27）：宿につける。もっと軽いけが（体力が SPA.hurt より下）の人も泊まり、宿代が SPA.fee 倍。ふつうの宿代なら泊まった人の口コミが上がる。
+#   温泉鑑定士が総務部にいると作れる（いなくなっても、作った温泉はのこる）。保存は d.inn.spa（版56）
+const SPA := {"cost": 40, "upkeep": 1, "hurt": 0.85, "fee": 1.25}
 const INN_WARDS := [{"id": "heavy", "name": "重いけが", "below": 0.3, "fee": 1.0}, {"id": "mid", "name": "けが", "below": 0.5, "fee": 0.6}, {"id": "light", "name": "軽いけが", "below": INN_HURT, "fee": 0.3}]
 const INN_PRICES := {"normal": {"name": "ふつう", "mul": 1.0, "hint": "けがをして帰った人が泊まる。けがが重いほど、宿代が高い"},
 	"rip": {"name": "ボッタクリ", "mul": 1.8, "hint": "宿代は1.8倍。軽いけがの人は泊まらず、泊まった人の口コミが下がる"}}
 
 static func emptyInn() -> Dictionary:
-	return {"built": false, "price": "normal"}
+	return {"built": false, "price": "normal", "spa": false}
 
 static func validInn(d: Dictionary) -> bool:
 	var n = d.get("inn")
-	return n is Dictionary and n.size() == 2 and n.get("built") is bool and INN_PRICES.has(n.get("price")) and (n.built or d.get("hostId") == null)
+	return n is Dictionary and n.size() == 3 and n.get("built") is bool and n.get("spa") is bool and (n.built or not n.spa) and INN_PRICES.has(n.get("price")) and (n.built or d.get("hostId") == null)
 
 static func hasInn(d: Dictionary) -> bool:
 	return d.get("inn") is Dictionary and d.inn.built
@@ -1197,6 +1215,30 @@ static func buildInn(s: Dictionary, id) -> Dictionary:
 	d.inn.built = true
 	return {"ok": true, "message": "%sのそばに「生還者の宿」を建てた。店主を任命すると、けがをして帰った客が泊まります。" % d.name}
 
+# 温泉を作れないわけ（作れるなら ""）
+static func spaProblem(s: Dictionary, d: Dictionary) -> String:
+	if d.inn.spa:
+		return "この宿には もう温泉があります"
+	if not generalLicensed(s, "onsen"):
+		return "総務部に「%s」がいると作れます" % LICENSES.onsen.name
+	if s.maka < SPA.cost:
+		return "温泉を作るには%s魔貨が必要です" % js_str(SPA.cost)
+	return ""
+
+static func buildSpa(s: Dictionary, id) -> Dictionary:
+	var d = find_dungeon(s, id)
+	if locked(s) or d == null or not hasInn(d):
+		return {"ok": false, "message": "今は温泉を作れません。"}
+	var why := spaProblem(s, d)
+	if why != "":
+		return {"ok": false, "message": why + "。"}
+	s.maka -= SPA.cost
+	d.inn.spa = true
+	return {"ok": true, "message": "%sの宿に、温泉がわいた。もっと軽いけがの客も泊まり、宿代も上がります。" % d.name}
+
+static func innUpkeep(d: Dictionary) -> int:
+	return (INN.upkeep + (SPA.upkeep if d.inn.spa else 0)) if hasInn(d) else 0
+
 # 宿の受け入れ（店主がいない・けがなら空）：beds＝1か月に泊まれる人数、skill＝宿代の倍率
 static func innHost(s: Dictionary, d: Dictionary) -> Dictionary:
 	var p = person(s, d.get("hostId"))
@@ -1206,7 +1248,7 @@ static func innHost(s: Dictionary, d: Dictionary) -> Dictionary:
 
 # 1か月の泊まり客と宿代（ゴールド、整数）。けがの重い人から先に泊まる
 static func innMonth(s: Dictionary, d: Dictionary, sim: Dictionary) -> Dictionary:
-	var out := {"guests": 0, "gold": 0, "full": 0, "gouged": 0, "heavy": 0, "mid": 0, "light": 0}
+	var out := {"guests": 0, "gold": 0, "full": 0, "gouged": 0, "relaxed": 0, "heavy": 0, "mid": 0, "light": 0}
 	var host := innHost(s, d)
 	if host.is_empty():
 		return out
@@ -1215,7 +1257,7 @@ static func innMonth(s: Dictionary, d: Dictionary, sim: Dictionary) -> Dictionar
 			continue
 		var left: float = float(a.steps[-1].hp) / float(a.hpMax)
 		for w in INN_WARDS:
-			if left < w.below:
+			if left < (SPA.hurt if d.inn.spa and w.id == "light" else w.below):
 				out[w.id] += 1
 				break
 	var rip: bool = d.inn.price == "rip"
@@ -1230,8 +1272,9 @@ static func innMonth(s: Dictionary, d: Dictionary, sim: Dictionary) -> Dictionar
 		beds -= n
 		out.guests += n
 		sum += n * w.fee
-	out.gold = int(js_round(sum * host.skill * INN_PRICES[d.inn.price].mul))
+	out.gold = int(js_round(sum * host.skill * INN_PRICES[d.inn.price].mul * (SPA.fee if d.inn.spa else 1.0)))
 	out.gouged = out.guests if rip else 0
+	out.relaxed = out.guests if d.inn.spa and not rip else 0
 	return out
 
 # 宝箱補充係（店の役職。プレイヤーが任命する）：月の営業のあと、持ち帰られた宝を素材でつめなおす。
@@ -1247,7 +1290,7 @@ static func keeperEffect(s: Dictionary, d: Dictionary) -> Dictionary:
 	return {"rate": js_round(rate * 100) / 100.0, "rare": js_round(rare * 100) / 100.0, "name": p.name}
 
 # taken：この月に持ち帰られた宝。自作の宝とミミックはつめなおさない（自作は製作部で作る）。素材が足りない分はつめない
-# dropped：ピンチで逃げた冒険者の数。あわてて落としていった装備（回復薬・鉄の剣）を、係が KEEPER_PICKUP×rate の割合でひろって宝箱にもどす（改善指示3。次の冒険者の餌になる）
+# dropped：ピンチで逃げた冒険者の数。あわてて落としていった装備（霊薬・鉄の剣）を、係が KEEPER_PICKUP×rate の割合でひろって宝箱にもどす（改善指示3。次の冒険者の餌になる）
 const KEEPER_PICKUP := 0.25
 static func keeperRefill(s: Dictionary, d: Dictionary, taken: Dictionary, visitors: int, dropped := 0) -> Dictionary:
 	var fx := keeperEffect(s, d)

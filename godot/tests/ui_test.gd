@@ -877,7 +877,7 @@ func _init() -> void:
 			av.assign_pick[hired.id] = "%s|keeper" % kshop.id
 			av._assign(hired.id)
 			check(kshop.keeperId == hired.id and Core.assignment(G.state, hired.id).role == "keeper", "宝箱補充係に任命できる")
-			# 売店：店番に任命して、店のタブで薬草のねだんをえらぶ
+			# 売店：店番に任命して、店のタブで回復薬のねだんをえらぶ
 			check(find_button(av, "%s 店番" % kshop.name) != null, "任命先に「店番」がある")
 			G.coreOp("assign", [hired.id, kshop.id, "clerk"])
 			check(kshop.clerkId == hired.id and kshop.keeperId == null, "店番に任命できる")
@@ -889,9 +889,9 @@ func _init() -> void:
 			game.detail_tab = "shop"
 			game.refresh(false)
 			await process_frame
-			check(find_text(game.detail, "売店の薬草") and find_text(game.detail, hired.name), "店のタブに、売店と店番が出る")
+			check(find_text(game.detail, "売店の回復薬") and find_text(game.detail, hired.name), "店のタブに、売店と店番が出る")
 			var rip := find_button(game.detail, "ボッタクリ 6魔貨")
-			check(rip != null, "薬草のねだんのボタンがある")
+			check(rip != null, "回復薬のねだんのボタンがある")
 			if rip != null:
 				rip.pressed.emit()
 				await process_frame
@@ -923,6 +923,23 @@ func _init() -> void:
 				inn_rip.pressed.emit()
 				await process_frame
 			check(kshop.inn.price == "rip" and G.validCompany(G.state), "「ボッタクリ」を押すと、宿代が変わる")
+			# 温泉：総務部に温泉鑑定士がいると、宿に作れる
+			var spa_text := "温泉 %s魔貨" % Core.js_str(Core.SPA.cost)
+			var spa_b := find_button(game.detail, spa_text)
+			check(spa_b != null and spa_b.disabled, "資格がないと、温泉のボタンは押せない")
+			var keep_spa := {"licenses": G.state.people[0].licenses, "general": G.state.general}
+			G.state.people[0].licenses = ["onsen"]
+			G.state.general = [G.state.people[0].id]
+			game.refresh(false)
+			await process_frame
+			spa_b = find_button(game.detail, spa_text)
+			check(spa_b != null and not spa_b.disabled, "温泉鑑定士がいると、温泉のボタンを押せる")
+			if spa_b != null:
+				spa_b.pressed.emit()
+				await process_frame
+			check(kshop.inn.spa and find_button(game.detail, spa_text) == null, "押すと、宿に温泉ができる")
+			G.state.people[0].licenses = keep_spa.licenses
+			G.state.general = keep_spa.general
 			kshop.inn = Core.emptyInn()
 			kshop.hostId = null
 			kshop.opened = keep_opened
@@ -1056,7 +1073,7 @@ func _init() -> void:
 					check(kshop.dropPolicy == pol[1], "「%s」を押すと落とし物の扱いが変わる" % pol[0])
 			var pc0: int = int(kshop.chest.potion)
 			var use_c := Core.useDrops({"dropPolicy": "chest", "chest": kshop.chest}, 15.0)
-			check(int(kshop.chest.potion) == pc0 + 2 and use_c.goods == 15.0 and use_c.cash == 0.0, "宝箱にもどすと、落とし物15魔貨ぶんが回復薬2つ・銀貨1枚になる")
+			check(int(kshop.chest.potion) == pc0 + 2 and use_c.goods == 15.0 and use_c.cash == 0.0, "宝箱にもどすと、落とし物15魔貨ぶんが霊薬2つ・銀貨1枚になる")
 			var dr := {"dropPolicy": "return", "awareness": 10.0, "threat": 20.0}
 			var use_r := Core.useDrops(dr, 20.0)
 			check(use_r.cash == 0.0 and dr.awareness > 10.0 and dr.threat < 20.0, "街に返すと現金は入らず、認知度が上がり警戒が下がる")
@@ -1092,7 +1109,7 @@ func _init() -> void:
 				if cb != null:
 					cb.pressed.emit()
 					await process_frame
-					check(int(kshop.chest.potion) > pot0 and G.state.townShop.stock < 20, "押すと売れ残りが宝箱の回復薬になる")
+					check(int(kshop.chest.potion) > pot0 and G.state.townShop.stock < 20, "押すと売れ残りが宝箱の霊薬になる")
 				# ヴィータの両替所：10売る → 確認 → 確定で現金、10取り込む → 魔力、10買う → 手数料こみで現金がへる
 				G.state.vita = 40
 				G.state.marketOpen = true
@@ -1258,11 +1275,33 @@ func _init() -> void:
 						find_button(game.detail, "休ませる").pressed.emit()
 						await process_frame
 						check(G.state.farms[0].breed == null, "「休ませる」で止まる")
+				# 魔導薬局：同じように、えらんで地図に建てる
+				G.state.people[0].licenses = ["herbalist"]
+				G.state.general = [G.state.people[0].id]
+				G.state.build.armed = false
+				game._open_drawer("build")
+				await process_frame
+				find_button(game.drawer, "魔導薬局").pressed.emit()
+				await process_frame
+				game._open_drawer("build")
+				await process_frame
+				find_button(game.drawer, "場所をえらぶ").pressed.emit()
+				await process_frame
+				var others_p: Array = G.state.dungeons + G.state.mines + G.state.farms + G.state.map.cities + G.state.copycats
+				var ptown: Dictionary = G.state.map.cities[0]
+				for pr in range(100, 500, 30):
+					for pk in 16:
+						var pp := {"x": float(roundi(ptown.x + cos(pk * TAU / 16) * pr)), "y": float(roundi(ptown.y + sin(pk * TAU / 16) * pr))}
+						if G.state.pharmacies.is_empty() and G.isLand(pp) and G.inOpenLand(pp) and others_p.all(func(q): return G.distance(q, pp) >= 60):
+							game._on_build_point(Vector2(pp.x, pp.y))
+				await process_frame
+				check(G.state.pharmacies.size() == 1 and find_any(game.detail, "半分のねだん"), "魔導薬局が地図に建ち、詳細にきき目が出る")
+				G.state.pharmacies = []
 				G.state.tutorial.operated = keep_op
 				G.state.farms = []
 				G.state.books.buildings = Dictionary(G.state.books.buildings)
 				for bk in G.state.books.buildings.keys():
-					if str(bk).begins_with("farm"):
+					if str(bk).begins_with("farm") or str(bk).begins_with("pharmacy"):
 						G.state.books.buildings.erase(bk)
 				G.state.material = keep_farm.material
 				G.state.general = keep_farm.general

@@ -141,7 +141,7 @@ static func closeFrontier() -> Dictionary:
 	var m: Dictionary = state.map
 	if not Core.truthy(m.get("open")):
 		return {"ok": false, "message": "外の土地は、もう雲の下です。"}
-	if (state.dungeons + state.mines + state.farms + state.copycats).any(func(f): return not inHome(f)):
+	if (state.dungeons + state.mines + state.farms + state.pharmacies + state.copycats).any(func(f): return not inHome(f)):
 		return {"ok": false, "message": "外の土地に店・鉱山・まねっこダンジョンがあるので、雲でかくせません。"}
 	var outer := func(x) -> bool: return Core.truthy(x.get("outer"))
 	var home := func(x) -> bool: return not Core.truthy(x.get("outer"))
@@ -875,7 +875,7 @@ static func initialState(seed: int) -> Dictionary:
 		"seed": seed, "nextId": 1, "turn": 1, "maka": 160, "material": 260,
 		"monsters": {monsterKey(MONSTERS[0], 1): 12},
 		"research": {"monsterTypes": 1, "monsterLevel": 1, "dept": 0},
-		"dungeons": [], "mines": [], "farms": [],
+		"dungeons": [], "mines": [], "farms": [], "pharmacies": [],
 		"map": generateMap(seed),
 		"build": {"type": "dungeon", "kind": "cave", "size": 1, "armed": false, "relocateId": null},
 		"view": {"x": 0, "y": 0, "scale": 1, "dragging": false, "moved": false},
@@ -909,6 +909,8 @@ static func buildCostAt(x: float, y: float) -> int:
 		return int(js_round(42 * (0.75 if terrain == "mountain" else 1.1)))
 	if state.build.type == "farm":
 		return Core.FARM.cost
+	if state.build.type == "pharmacy":
+		return Core.PHARMACY.cost
 	if state.build.kind == "ruin":
 		var ruin = ruinNear({"x": x, "y": y})
 		return Core.constructionCost(terrain, ruin.size if ruin != null else 1, "ruin")
@@ -957,6 +959,9 @@ static func _original_build_at(point) -> void:
 	if state.build.type == "farm" and Core.farmProblem(state) != "":
 		addLog(Core.farmProblem(state) + "。")
 		return
+	if state.build.type == "pharmacy" and Core.pharmacyProblem(state) != "":
+		addLog(Core.pharmacyProblem(state) + "。")
+		return
 	var cost := buildCostAt(point.x, point.y)
 	if state.material < cost:
 		addLog("素材が足りません。必要素材%d / 所持%s" % [cost, js_str(state.material)])
@@ -976,6 +981,12 @@ static func _original_build_at(point) -> void:
 		state.farms.append(farm)
 		state.selected = {"type": "farm", "id": farm.id}
 		addLog("%sを建設。育てる魔物をえらぼう。" % farm.name)
+	elif state.build.type == "pharmacy":
+		var shop := {"id": "pharmacy-%d" % state.nextId, "investedMaterials": cost, "name": "魔導薬局", "x": point.x, "y": point.y, "terrain": terrain}
+		state.nextId += 1
+		state.pharmacies.append(shop)
+		state.selected = {"type": "pharmacy", "id": shop.id}
+		addLog("魔導薬局を建設。売店の薬の仕入れが安くなり、どの店番でも解毒薬を売れます。")
 	else:
 		var boss_id = null
 		if state.dungeons.is_empty():
@@ -1066,7 +1077,7 @@ static func _build_at(p) -> void:
 			addLog("雲の向こうの土地には、まだ行けません。")
 			return
 		var blocked := false
-		for f in state.dungeons + state.mines + state.farms + state.map.cities + state.copycats:
+		for f in state.dungeons + state.mines + state.farms + state.pharmacies + state.map.cities + state.copycats:
 			if f.id != d.id and distance(f, p) < 55:
 				blocked = true
 		var loc := {"x": p.x, "y": p.y, "terrain": terrainAt(p.x, p.y), "reachable": cityAccess(p.x, p.y) != null, "blocked": blocked}
@@ -1090,7 +1101,7 @@ static func _build_at(p) -> void:
 		addLog("街からの道が見つかりません。別の陸地をえらぼう。")
 		return
 	if p != null:
-		for f in state.dungeons + state.mines + state.farms + state.map.cities + state.copycats:
+		for f in state.dungeons + state.mines + state.farms + state.pharmacies + state.map.cities + state.copycats:
 			if distance(p, f) < 55:
 				addLog("施設や街から55以上離してください。")
 				return
@@ -1378,7 +1389,7 @@ static func _forecastBattle(d: Dictionary) -> Dictionary:
 	elif mood.cause == "stressed" and mood.score < 70:
 		warning = "せまい・くらい道でストレスがたまっています。細い道を2マス幅に広げる・%s入口を広げよう" % ("たいまつ・" if Core.partUnlocked(state, "torch") else "")
 	elif mood.cause == "bored" and mood.score < 70 and Core.chestLure(d) < 9:
-		warning = "宝箱の中身が地味で、ものたりないようです。装備や回復薬を入れてみよう"
+		warning = "宝箱の中身が地味で、ものたりないようです。装備や霊薬を入れてみよう"
 	elif mood.cause == "bored" and mood.score < 70:
 		warning = "見る所や手ごたえが少なく、ものたりないようです。%s部屋を足そう" % ("魔物の巣や" if Core.partUnlocked(state, "lair") else "宝箱や")
 	elif mood.score >= 70:
@@ -2089,7 +2100,7 @@ static func spawnCopycat() -> void:
 		if p.x <= 20 or p.y <= 20 or p.x >= WORLD_W - 20 or p.y >= WORLD_H - 20 or not isLand(p) or not inOpenLand(p):
 			continue
 		var near := false
-		for f in s.dungeons + s.mines + s.farms + s.map.cities + s.map.ruins + s.copycats + rivalLairSpots():
+		for f in s.dungeons + s.mines + s.farms + s.pharmacies + s.map.cities + s.map.ruins + s.copycats + rivalLairSpots():
 			if distance(p, f) < (90 if s.map.cities.has(f) or s.map.ruins.has(f) else 70):
 				near = true
 				break
@@ -2423,7 +2434,7 @@ static func _forecastMonth(d: Dictionary) -> Dictionary:
 		for key in d.garrison:
 			monster_cost += float(d.garrison[key]) / garrison * monsterCost(key)
 	r.vita = vita
-	var stall := Core.stallMonth(d, sim)
+	var stall := Core.stallMonth(state, d, sim)
 	r.inn = Core.innMonth(state, d, sim)
 	r.revenue = vita * Core.VITA.base + float(r.drops) + stall.sales + r.inn.gold
 	r.expense = monthUpkeep(d, near.d if near != null else 800.0) + float(r.monsterLoss) * monster_cost + Core.chestCost(Core.chestUsed(d.chest, sim.chestLeft)) + stall.cost
@@ -2435,7 +2446,7 @@ static func monthUpkeep(d: Dictionary, distance_to_city: float) -> float:
 		return 0.0
 	var logistics := ceilf(maxf(0, distance_to_city - 220) / 100)
 	var torch_oil := maxf(0.0, float(Core.torchCount(d) - 2)) * 0.5
-	var base_upkeep: float = 2 + d.size * 2 + logistics + torch_oil + (Core.INN.upkeep if Core.hasInn(d) else 0)
+	var base_upkeep: float = 2 + d.size * 2 + logistics + torch_oil + Core.innUpkeep(d)
 	return ceil(base_upkeep * Core.managerUpkeep(state, d) * Core.deptEffect(state, "finance").upkeep) + Core.salary(state, d)
 
 static func _effect_visitors() -> float:
@@ -2639,8 +2650,8 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var drops: float = drop_use.cash + fees
 	if drops:
 		receiveCash(drops)
-	# 売店の薬草：売上と仕入れ（売れた分だけ仕入れる）。お金はその場で動く
-	var stall := Core.stallMonth(d, sim) if open else {"sales": 0.0, "cost": 0.0, "cureSales": 0.0, "cureCost": 0.0}
+	# 売店の回復薬：売上と仕入れ（売れた分だけ仕入れる）。お金はその場で動く
+	var stall := Core.stallMonth(state, d, sim) if open else {"sales": 0.0, "cost": 0.0, "cureSales": 0.0, "cureCost": 0.0}
 	if stall.sales - stall.cost:
 		receiveCash(stall.sales - stall.cost)
 	reason.append_array(stallReasons(d, sim, stall) if visitors else [])
@@ -2669,7 +2680,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var rating_before: float = d.rating
 	var scary := 0
 	if visitors:
-		var month_reviews := Core.monthReviews(sim.counts, treasure_taken, guard, str(d.id), int(state.turn), int(sim.get("earlyFled", 0)) + int(sim.get("sour", 0)), int(carry.get("seen", 0)) + int(sim.stall.gouged) + inn.gouged, int(sim.get("photos", 0)) + int(sim.stall.kind) * Core.STALL_TALK)
+		var month_reviews := Core.monthReviews(sim.counts, treasure_taken, guard, str(d.id), int(state.turn), int(sim.get("earlyFled", 0)) + int(sim.get("sour", 0)), int(carry.get("seen", 0)) + int(sim.stall.gouged) + inn.gouged, int(sim.get("photos", 0)) + int(sim.stall.kind) * Core.STALL_TALK + inn.relaxed)
 		scary = month_reviews.size() - int(sim.counts.satisfied + sim.counts.pinch + sim.counts.bored + sim.counts.stressed)
 		Core.addReviews(d, month_reviews)
 	Core.updateAwareness(d, visitors, escaped, satisfied)
@@ -2819,7 +2830,7 @@ static func innReasons(d: Dictionary, inn: Dictionary) -> Array:
 		return ["生還者の宿は店主がいなくて、休みだった（社員名簿で宿の店主を任命しよう）"]
 	if not inn.guests:
 		return ["生還者の宿には、だれも泊まらなかった（けがをして帰る人がいると泊まる）"]
-	var out := ["生還者の宿に、けがをした%d人が泊まった（宿代%dゴールド）%s" % [inn.guests, inn.gold, "。高い宿代で、口コミが下がった" if inn.gouged else ""]]
+	var out := ["生還者の宿に、けがをした%d人が泊まった（宿代%dゴールド）%s" % [inn.guests, inn.gold, "。高い宿代で、口コミが下がった" if inn.gouged else "。「いい湯だった」と口コミが上がった" if inn.relaxed else ""]]
 	if inn.full:
 		out.append("宿が満室で、%d人が泊まれなかった" % inn.full)
 	return out
@@ -2833,19 +2844,19 @@ static func stallReasons(d: Dictionary, sim: Dictionary, stall: Dictionary) -> A
 	var out: Array = []
 	var st: Dictionary = sim.stall
 	if st.sold:
-		out.append("売店で薬草が%d個売れた（売上%s・仕入れ%s魔貨）%s" % [int(st.sold), js_str(stall.sales - stall.cureSales), js_str(stall.cost - stall.cureCost), "。足もとを見られた人の口コミが下がった" if st.gouged else "。「親切な店だ」と口コミが上がった" if st.kind else ""])
+		out.append("売店で回復薬が%d個売れた（売上%s・仕入れ%s魔貨）%s" % [int(st.sold), js_str(stall.sales - stall.cureSales), js_str(stall.cost - stall.cureCost), "。足もとを見られた人の口コミが下がった" if st.gouged else "。「親切な店だ」と口コミが上がった" if st.kind else ""])
 	if st.cures:
-		out.append("毒消しが%d個売れた（売上%s・仕入れ%s魔貨）" % [int(st.cures), js_str(stall.cureSales), js_str(stall.cureCost)])
+		out.append("解毒薬が%d個売れた（売上%s・仕入れ%s魔貨）" % [int(st.cures), js_str(stall.cureSales), js_str(stall.cureCost)])
 	elif sim.get("poisoned", 0) and Core.stallInput(state, d).get("cure", 0.0) <= 0:
-		out.append("毒にかかった人が%d人いた。店番が「%s」なら、毒消しを売れた" % [int(sim.poisoned), Core.LICENSES.herbalist.name])
+		out.append("毒にかかった人が%d人いた。魔導薬局を建てるか、店番が「%s」なら、解毒薬を売れた" % [int(sim.poisoned), Core.LICENSES.herbalist.name])
 	if st.soldOut:
-		out.append("薬草が売り切れて、%d人が買えなかった（ねだんを上げると、本当に困っている人にとどく）" % int(st.soldOut))
+		out.append("回復薬が売り切れて、%d人が買えなかった（ねだんを上げると、本当に困っている人にとどく）" % int(st.soldOut))
 	if st.refused * 2 > st.sold and st.refused >= 3:
 		out.append("売店で%d人が「高すぎる」とあきらめた（ねだんを下げるか、もっと弱る所に売店を置こう）" % int(st.refused))
 	if st.scared:
 		out.append("売店のそばに魔物がいて、%d人がこわくて買い物できなかった（巣から4歩はなそう）" % int(st.scared))
 	if out.is_empty():
-		out.append("売店には、弱った人が来なかった（元気なお客は薬草を買わない。魔物やワナのあとに置こう）")
+		out.append("売店には、弱った人が来なかった（元気なお客は回復薬を買わない。魔物やワナのあとに置こう）")
 	return out
 
 # 店の詳細の「宝箱補充係」の一行（だれか・効き目・先月つめなおした数）
@@ -3075,12 +3086,12 @@ static func booked_call(account: String, fn: Callable, capex = null) -> Variant:
 	bookDepth += 1
 	var before := Core.bookSnap(state, price_fn())
 	var ids := {}
-	for f in state.dungeons + state.mines + state.farms:
+	for f in state.dungeons + state.mines + state.farms + state.pharmacies:
 		ids[f.id] = true
 	var result = fn.call()
 	bookDepth -= 1
 	var alive := {}
-	for f in state.dungeons + state.mines + state.farms:
+	for f in state.dungeons + state.mines + state.farms + state.pharmacies:
 		alive[f.id] = true
 	var b: Dictionary = state.books
 	for id in b.buildings.keys():
@@ -3088,7 +3099,7 @@ static func booked_call(account: String, fn: Callable, capex = null) -> Variant:
 			b.buildings.erase(id)
 	var target = null
 	if capex == "newFacility":
-		for f in state.dungeons + state.mines + state.farms:
+		for f in state.dungeons + state.mines + state.farms + state.pharmacies:
 			if not ids.has(f.id):
 				target = f.id
 				break
@@ -3115,7 +3126,7 @@ static func deptOpenAny() -> bool:
 	return Core.DEPT_IDS.any(deptOpen)
 
 # CompanyCore の、お金や持ち物が動く操作（JS では management.js が booked で包んでいる）
-const CORE_BOOKED := {"buyCopycat": "subsidiary", "hire": "hire", "postRecruit": "hire", "train": "train", "spreadRumor": "ad", "surveyTown": "ad", "goIncognito": "ad", "openTownShop": "shopOpen", "buildInn": "innOpen", "buildCastle": "castle", "shopToChest": "chest", "demolish": "disposal", "absorbVita": "absorb", "fillChest": "chest", "relocate": "move", "forgePart": "research", "beginExam": "train", "takeExam": "train"}
+const CORE_BOOKED := {"buyCopycat": "subsidiary", "hire": "hire", "postRecruit": "hire", "train": "train", "spreadRumor": "ad", "surveyTown": "ad", "goIncognito": "ad", "openTownShop": "shopOpen", "buildInn": "innOpen", "buildSpa": "innOpen", "buildCastle": "castle", "shopToChest": "chest", "demolish": "disposal", "absorbVita": "absorb", "fillChest": "chest", "relocate": "move", "forgePart": "research", "beginExam": "train", "takeExam": "train"}
 const CORE_ROOMS := ["placeRoom", "templateRooms", "undoRooms", "resetRooms", "widenEntrance", "expand", "digBelow"]
 static func coreOp(fn: String, args: Array) -> Variant:
 	var s: Script = Core
@@ -3234,7 +3245,7 @@ static func validCompany(s) -> bool:
 	if not (r is Dictionary) or not _vint(r.get("monsterTypes"), 1, MONSTERS.size()) or not _vint(r.get("monsterLevel"), 1, MAX_MONSTER_LEVEL) or not _vint(r.get("dept"), 0, Core.DEPT_RESEARCH_MAX) or r.size() != 3:
 		return false
 	var b = s.get("build")
-	if not (b is Dictionary) or not ["dungeon", "mine", "farm"].has(b.get("type")) or not Core.dungeonKinds.has(b.get("kind")) or not _vint(b.get("size"), 1, Core.MAX_SIZE) or b.size() != 5:
+	if not (b is Dictionary) or not ["dungeon", "mine", "farm", "pharmacy"].has(b.get("type")) or not Core.dungeonKinds.has(b.get("kind")) or not _vint(b.get("size"), 1, Core.MAX_SIZE) or b.size() != 5:
 		return false
 	var v = s.get("view")
 	if not (v is Dictionary) or not _vnum(v.get("x"), -1e7, 1e7) or not _vnum(v.get("y"), -1e7, 1e7) or not _vnum(v.get("scale"), 0.65, 3.2):
@@ -3293,6 +3304,8 @@ static func validCompany(s) -> bool:
 		return false
 	var breeds := monsterRanksOf(MONSTERS.size(), 1)
 	if not _vlist(s.get("farms"), func(f): return facility.call(f) and Core.validFarm(f, breeds)):
+		return false
+	if not _vlist(s.get("pharmacies"), facility):
 		return false
 	if not _vlist(s.get("log"), func(t): return _vtext(t), 100):
 		return false

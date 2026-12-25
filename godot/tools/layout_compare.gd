@@ -127,7 +127,7 @@ func _init() -> void:
 	var md := PackedStringArray()
 	md.append("# 配置くらべ（同じ広さ・同じ魔物・同じ宝で、置き方だけ変える）")
 	md.append("")
-	md.append("`godot/tools/layout_compare.gd` で作った報告。おてほん回り道（中くらい）に、宝箱2つ・魔物の巣2つを置き方だけ変えて、冒険者Lv%d を%d人ずつ %d回歩かせた平均（1回＝1か月ぶん）。魔物の強さ%d・ボス%d。宝は銀貨6・回復薬3・鉄の剣2。ヴィータは ふつうの月のねだん（1ヴィータ＝%s魔貨）で数えた。" % [LEVEL, VISITORS, SEEDS, int(MONSTER_POWER), int(BOSS_POWER), Core.js_str(Core.VITA.base)])
+	md.append("`godot/tools/layout_compare.gd` で作った報告。おてほん回り道（中くらい）に、宝箱2つ・魔物の巣2つを置き方だけ変えて、冒険者Lv%d を%d人ずつ %d回歩かせた平均（1回＝1か月ぶん）。魔物の強さ%d・ボス%d。宝は銀貨6・霊薬3・鉄の剣2。ヴィータは ふつうの月のねだん（1ヴィータ＝%s魔貨）で数えた。" % [LEVEL, VISITORS, SEEDS, int(MONSTER_POWER), int(BOSS_POWER), Core.js_str(Core.VITA.base)])
 	md.append("")
 	md.append("- 適当配置：歩ける床のどこかに置く（ヴィータ変換器も。種で決まる）")
 	md.append("- 入口固め：入口すぐの部屋に 巣2つと宝箱2つ（ヴィータ変換器も入口のそば）")

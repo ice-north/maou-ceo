@@ -57,6 +57,8 @@
 | 18 | `hiring` | 社員をやとう（全） | 物語 | 口コミを見た。6か月目から。社員が2人以下 | |
 | 19 | `financeDept` | 経理部 | 案内 | しかけと「はじめてのヴィータ」を見た | 経理部 |
 | 20 | `monsterDept` | 魔物管理部 | 案内 | 宣伝部を見た。店が2つ以上、または魔物が全部で20匹以上 | 魔物管理部 |
+| 20の次 | `spa` | 温泉 | 案内 | しかけの案内と「生還者の宿」を見た。先月、宿に1人以上泊まった店がある | 温泉の案内（温泉鑑定士が総務部にいれば、会話の前でも作れる） |
+| 20の次 | `pharmacy` | 魔導薬局 | 案内 | しかけの案内を見た。先月、売店で回復薬が1つ以上売れた店がある | 魔導薬局の案内（魔導薬師が総務部にいれば、会話の前でも建てられる） |
 | 20の次 | `farm` | 魔物飼育場 | 案内 | 魔物管理部としかけを見た。店が2つ以上。10か月目から | 魔物飼育場の案内（建てるのは、会話の前でも 魔獣飼養管理士が総務部にいればできる） |
 | 21 | `sns` | 魔導掲示板（全） | 案内 | 第1話を見た。5か月目から。公開中の店がある | |
 | 22 | `improve` | 改善のしかた | 案内 | 口コミを見た。5か月目から。公開中の店がある | |
@@ -314,7 +316,7 @@
 
 | 場面 | いつ |
 | --- | --- |
-| `examTrapper`・`examArchitect`・`examBeastkeeper`・`examPoisonB`・`examPoisonA`・`examBoki3`・`examBoki2`・`examBoki1`・`examArchitect1`・`examSeal`・`examHerbalist` | その資格の試験 |
+| `examTrapper`・`examArchitect`・`examBeastkeeper`・`examPoisonB`・`examPoisonA`・`examBoki3`・`examBoki2`・`examBoki1`・`examArchitect1`・`examSeal`・`examHerbalist`・`examOnsen` | その資格の試験 |
 | `examCheer` | ×が出て、ヴェルが応援したとき（1回の試験に1度だけ） |
 | `examGood`・`examBad` | ○・×が出たときの一言 |
 

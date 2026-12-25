@@ -31,7 +31,7 @@ static func plan_art(id: String) -> String:
 # 巡回観察の冒険者の絵（職業ごと。unit_ をとった名前が PixelSprites の絵）
 const ADV_ART := {"normal": "unit_adv_explorer", "warrior": "unit_adv_warrior", "mage": "unit_adv_mage", "priest": "unit_adv_priest", "thief": "unit_adv_thief"}
 const BUBBLES := {"win": "えいっ", "fall": "うわぁ…", "loot": "宝だ！", "trap": "いたっ", "hometrap": "ここにもワナ！？", "lurk": "かくれてた！", "pit": "わあっ", "deadEnd": "行き止まり…", "hide": "？", "empty": "からっぽ…", "heal": "ふぅ", "dark": "暗くて何も見えないや……", "mimic": "ミミック！", "surprise": "うしろから！",
-	"sticky": "うごけない！", "plaza": "かわいい！", "buy": "薬草ください！", "gouged": "高い！ でも買う…", "cure": "毒消し、ください！", "pricey": "高すぎる…", "scared": "こわい…", "song": "♪", "mirage": "きえた！？", "warp": "わわっ！",
+	"sticky": "うごけない！", "plaza": "かわいい！", "buy": "回復薬ください！", "gouged": "高い！ でも買う…", "cure": "解毒薬、ください！", "pricey": "高すぎる…", "scared": "こわい…", "song": "♪", "mirage": "きえた！？", "warp": "わわっ！",
 	"wary": "あぶない、帰ろう", "tempt": "でも宝が…！", "seekrest": "ひと休みしよう", "lost": "あれ、こっちだっけ？",
 	"wayloot": "宝がありそう！", "wayfight": "強いやつは こっちだ", "waysafe": "こっちが安全そう", "waylight": "明るい方へ", "waydim": "暗い方が落ちつく", "wayrest": "休めそうだ", "waynarrow": "ぬけ道かな？", "wayrumor": "あっちはワナだ", "waygood": "この道で正解！",
 	"boo": "わっ！？", "bell": "カランカラン！", "shut": "もう もどれない！", "fade": "あかりが 消えた！",
@@ -237,7 +237,7 @@ const ICON_OUTCOMES := {"satisfied": "return_satisfied", "pinch": "return_escape
 const ICON_CHEST := {"coins": "treasure_silver_coin", "potion": "treasure_potion", "sword": "treasure_iron_sword", "blade": "treasure_magic_sword", "relic": "treasure_secret_orb", "mimic": "treasure_mimic"}
 const ICON_STATS := {"str": "stat_strength", "wis": "stat_intelligence", "cha": "stat_charm", "dex": "stat_dexterity", "agi": "stat_speed"}
 const ICON_DEPTS := {"craft": "dept_production", "pr": "dept_publicity", "finance": "dept_accounting", "intel": "dept_research", "monster": "dept_monster_mgmt", "general": "dept_general", "castle": "btn_stores"}
-const ICON_LICENSES := {"trapper": "qual_trap", "architect": "qual_architect", "architect1": "qual_architect", "beastkeeper": "qual_monster_keeper", "poisonB": "qual_poison", "poisonA": "qual_poison", "seal": "trap_magic_seal", "herbalist": "treasure_potion", "boki3": "qual_bookkeeping", "boki2": "qual_bookkeeping", "boki1": "qual_bookkeeping"}
+const ICON_LICENSES := {"trapper": "qual_trap", "architect": "qual_architect", "architect1": "qual_architect", "beastkeeper": "qual_monster_keeper", "poisonB": "qual_poison", "poisonA": "qual_poison", "seal": "trap_magic_seal", "herbalist": "qual_pharmacy", "onsen": "qual_onsen", "boki3": "qual_bookkeeping", "boki2": "qual_bookkeeping", "boki1": "qual_bookkeeping"}
 const ICON_CITIES := {"castle": "town_castle", "port": "town_port", "magic": "town_magic", "temple": "town_temple", "mine": "town_mine", "village": "town_village"}
 const ICON_KINDS := {"cave": "dungeon_cave", "tower": "dungeon_tower", "ruin": "dungeon_ruins"}
 const ICON_COMMANDS := {"build": "btn_build", "stock": "ui_monsters", "market": "btn_soul_exchange", "sns": "btn_board", "resources": "btn_material_shop", "people": "btn_employees", "facilities": "btn_stores", "goals": "btn_goals", "log": "btn_records", "depts": "btn_depts", "research": "btn_research", "score": "btn_score"}

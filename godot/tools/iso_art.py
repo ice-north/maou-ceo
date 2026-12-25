@@ -300,7 +300,7 @@ def props():
     for x in (2, 12): v.box(x, 4, 4, 2, 1, 7, WOOD_D)
     for z in (6, 9): v.box(1, 4, z, 14, 1, 2, "#a06c3c")
     v.draw("bench")
-    # 売店：しまの屋根の屋台。台の上に薬草と赤い薬
+    # 売店：しまの屋根の屋台。台の上に回復薬と赤い薬
     v = Vox(20)
     for x in (2, 13):
         for y in (4, 13): v.box(x, y, 0, 1, 1, 17 + (13 - y) // 3, WOOD_D)
