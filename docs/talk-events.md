@@ -313,7 +313,7 @@
 
 | 場面 | いつ |
 | --- | --- |
-| `examTrapper`・`examArchitect`・`examBeastkeeper`・`examPoisonB`・`examPoisonA`・`examBoki3`・`examBoki2`・`examBoki1`・`examService2`・`examService1`・`examInnkeeper`・`examLullaby`・`examAppraiser`・`examGlare2`・`examGlare1`・`examTorch`・`examSignboard`・`examSlimecare`・`examHaggler`・`examLostfound`・`examEarwig`・`examCursewright`・`examTeacher` | その資格の試験 |
+| `examTrapper`・`examArchitect`・`examBeastkeeper`・`examPoisonB`・`examPoisonA`・`examBoki3`・`examBoki2`・`examBoki1`・`examArchitect1`・`examSeal`・`examHerbalist` | その資格の試験 |
 | `examCheer` | ×が出て、ヴェルが応援したとき（1回の試験に1度だけ） |
 | `examGood`・`examBad` | ○・×が出たときの一言 |
 

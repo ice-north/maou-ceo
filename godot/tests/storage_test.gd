@@ -266,6 +266,14 @@ func _init() -> void:
 	G.state.talksSeen = preload("res://scripts/story/story.gd").talks().map(func(t): return t.id)
 	check(G.state.talksSeen.size() > 85 and G.validCompany(G.state), "会話をぜんぶ見たセーブも読める（%d）" % G.state.talksSeen.size())
 	G.state.talksSeen = few
+	# 版54：広さの研究をしていた会社は、総務部のはじめの人が迷宮建築士に。なくなった資格は消えるか、登録薬草販売者になる
+	var old54: Dictionary = G.state.duplicate(true)
+	old54.demons = {"training": 4}
+	old54.people[0].licenses = ["trapper", "glare2", "service2", "service1"]
+	old54.people[0].tries = {"glare1": 1, "boki3": 1}
+	old54.exam = {"person": old54.people[0].id, "license": "torch", "cheer": -1}
+	var back54 = Storage.decode(var_to_bytes({"version": 53, "state": old54}), G.validCompany)
+	check(back54 != null and back54.state.people[0].licenses == ["trapper", "herbalist", "architect", "architect1"] and back54.state.people[0].tries == {"boki3": 1} and back54.state.exam == null and not back54.state.has("demons"), "前の版の資格と広さの研究を引きつぐ")
 	# 版53：受けている試験（exam）・落ちた回数（tries）・経歴（career）がふえ、資格はいくつでも持てる
 	var pp: Dictionary = G.state.people[0]
 	var keep_l: Array = pp.licenses
@@ -406,14 +414,14 @@ func _init() -> void:
 	d.erase("trapRate")
 	check(not G.validCompany(G.state), "作動率の記録がないとだめ")
 	d.trapRate = Core.emptyTrapRate()
-	# ワナの種類：{"マスの番号": 種類}。毒矢は書かない
-	check(d.trapKinds == {} and G.validCompany(G.state), "新しいダンジョンのワナの種類は空（みんな毒矢）")
+	# ワナの種類：{"マスの番号": 種類}。矢のワナは書かない
+	check(d.trapKinds == {} and G.validCompany(G.state), "新しいダンジョンのワナの種類は空（みんな矢のワナ）")
 	d.trapKinds = {"12": "weight", "40": "double"}
 	check(G.validCompany(G.state), "ワナの種類を決めた店は正しい")
 	d.trapKinds = {"12": "fire"}
 	check(not G.validCompany(G.state), "ないワナの種類はだめ")
-	d.trapKinds = {"12": "poison"}
-	check(not G.validCompany(G.state), "毒矢は書かない")
+	d.trapKinds = {"12": "arrow"}
+	check(not G.validCompany(G.state), "矢のワナは書かない")
 	d.trapKinds = {"-1": "seal"}
 	check(not G.validCompany(G.state), "方眼紙の外のマスはだめ")
 	d.trapKinds = {"012": "seal"}

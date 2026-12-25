@@ -168,7 +168,7 @@ static func draw_rise(ci: CanvasItem, pos: Vector2, size: float, t: float, kind:
 				ci.draw_circle(p, px * 1.1, Color(1, 0.9, 0.5, a))
 				ci.draw_line(p + Vector2(px, 0), p + Vector2(px, -px * 4), Color(1, 0.9, 0.5, a), maxf(1, px * 0.7))
 
-const RISE := {"heal": "heal", "rest": "heal", "pray": "heal", "plaza": "joy", "buy": "heal", "gouged": "heal", "song": "song"}
+const RISE := {"heal": "heal", "rest": "heal", "pray": "heal", "plaza": "joy", "buy": "heal", "gouged": "heal", "cure": "heal", "song": "song"}
 
 # 当たった所の光（8本のとげの星）。hit が大きいほど大きい
 static func draw_impact(ci: CanvasItem, pos: Vector2, size: float, p: Dictionary) -> void:

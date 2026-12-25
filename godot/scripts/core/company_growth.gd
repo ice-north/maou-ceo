@@ -2,11 +2,12 @@ extends "res://scripts/core/company_economy.gd"
 # 経営の判断（5段目）：ダンジョンを広げる・動かす・こわす・称号・ライバル・今月のお題・満足度・認知度・噂・チャレンジと成績・M&A。
 
 # ----- ダンジョンを広げる・動かす・こわす -----
-static func expand(s: Dictionary, id, size, limit) -> Dictionary:
+static func expand(s: Dictionary, id, size) -> Dictionary:
 	var d = find_dungeon(s, id)
+	var limit := maxScale(s)
 	var cost = expansionQuote(d, size, limit) if d != null else null
 	if locked(s) or d == null or cost == null or s.material < cost:
-		return {"ok": false, "message": "研究の上限と必要な素材を確認してください。"}
+		return {"ok": false, "message": "総務部の迷宮建築士と、必要な素材を確認してください。"}
 	s.material -= cost
 	d.investedMaterials += cost
 	var old_size = d.size

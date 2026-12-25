@@ -13,7 +13,7 @@ const RACE_FACES := Resume.RACE_FACES
 
 var hire_pick := -1           # えらんでいる採用候補
 var assign_pick := {}         # 社員id → えらんでいる任命先（"wait"・部のid・"general"・"ダンジョンid|役職"）
-var license_tab := "general"  # 資格のページ：見ている組
+var license_tab := "dungeon"  # 資格のページ：見ている組
 var license_id := ""          # 資格のページ：見ている資格
 var exam_show: Control = null  # 試験の画面
 var exam_pick := {}           # 資格id → 受ける社員id
@@ -313,16 +313,15 @@ func _assign(id) -> void:
 		go.call()
 
 # ===== 資格 =====
-# 上：きく場所でわけた3つの組と、その組の資格のボタン。下：えらんだ資格のくわしい札（1画面におさまる）
-const LICENSE_GROUPS := [["general", "総務部（しかけ・教育）"], ["role", "店の仕事"], ["dept", "部の仕事"]]
+# 上：ダンジョンと会社の2つの組と、その組の資格のボタン。下：えらんだ資格のくわしい札（1画面におさまる）
+const LICENSE_GROUPS := [["dungeon", "ダンジョンの資格"], ["company", "会社の資格"]]
 
 static func license_group(id: String) -> String:
-	var place := str(Core.LICENSES[id].get("place", ""))
-	return "general" if place == "" else "role" if Core.ROLES.has(place) else "dept"
+	return "company" if Core.LICENSES[id].has("place") else "dungeon"
 
 func _licenses(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
-	text(box, "試験は、筆記（かしこさ）・実技（資格の能力）・面接（みりょく）の三番勝負。2つ○なら合格です。×のとき、ヴェルが1回だけ応援できます。受験は1人 月1回。資格はいくつでも取れますが、きくのは、その資格に合う仕事をしているときだけです。")
+	text(box, "試験は、筆記（かしこさ）・実技（資格の能力）・面接（みりょく）の三番勝負。2つ○なら合格です。×のとき、ヴェルが1回だけ応援できます。受験は1人 月1回。資格はいくつでも取れますが、使えるのは、その資格に合う仕事（ダンジョンの資格は総務部）をしているときだけです。")
 	# 資格の多い社員（手放せない人材）。ミルカの1級もここに
 	var rich: Array = s.people.filter(func(p): return p.licenses.size() > 0)
 	rich.sort_custom(func(a, b): return a.licenses.size() > b.licenses.size() if a.licenses.size() != b.licenses.size() else s.people.find(a) < s.people.find(b))
@@ -354,7 +353,9 @@ func _license_card(box: VBoxContainer, id: String) -> void:
 	var c := card(box)
 	var head := hbox(c, 12)
 	UI.icon_rect(head, UI.ICON_LICENSES.get(id, ""), 34)
-	small(head, L.name, 20, UI.GOLD)
+	var names := vbox(head, 0, 0)
+	small(names, L.yomi, 12, UI.MUTED)
+	small(names, L.name, 20, UI.GOLD)
 	small(head, "実技は%s・受験料%s魔貨%s" % [Core.STATS[L.stat].name, Core.js_str(L.fee), "・%sのあと" % Core.LICENSES[L.needs].name if L.get("needs") else ""], 14, UI.MUTED)
 	text(c, "%s：%s" % [Core.licenseWhen(id), L.hint], 16, 1060)
 	small(c, "持っている：%s" % ("・".join(holders) if holders.size() else "まだいない"), 14)
@@ -419,13 +420,13 @@ func _facilities(box: VBoxContainer) -> void:
 				if n <= size:
 					continue
 				var ni: Dictionary = Core.dungeonSizes[str(n)]
-				var b := choice(r, "%s %s×%sマス・来たい人＋%d%%%s" % [ni.name, Core.js_str(ni.cells), Core.js_str(ni.cells), int(round((float(ni.pull) / float(info.pull) - 1.0) * 100.0)), "（研究で解放）" if n > max_scale else ""], pick == n, func(): expand_pick[d.id] = n; rebuild(), 0, 34)
+				var b := choice(r, "%s %s×%sマス・来たい人＋%d%%%s" % [ni.name, Core.js_str(ni.cells), Core.js_str(ni.cells), int(round((float(ni.pull) / float(info.pull) - 1.0) * 100.0)), "（%s）" % Core.LICENSES[Core.sizeLicense(n)].name if n > max_scale else ""], pick == n, func(): expand_pick[d.id] = n; rebuild(), 0, 34)
 				b.disabled = n > max_scale
 			size = pick
 		var quote = Core.expansionQuote(d, size, max_scale)
-		hint(c, ("いちばん大きいダンジョンです。" if d.size >= Core.MAX_SIZE else "廃墟は広げられません。" if d.kind == "ruin" else "建設の研究を進めると、もっと大きくできます。") if quote == null else "必要な素材 %s / 手持ち %s" % [Core.js_str(quote), Core.js_str(s.material)])
+		hint(c, ("いちばん大きいダンジョンです。" if d.size >= Core.MAX_SIZE else "廃墟は広げられません。" if d.kind == "ruin" else "総務部に「%s」がいると、もっと大きくできます。" % Core.LICENSES[Core.sizeLicense(int(d.size) + 1)].name) if quote == null else "必要な素材 %s / 手持ち %s" % [Core.js_str(quote), Core.js_str(s.material)])
 		var ar := hbox(c, 8)
-		btn(ar, "選んだ大きさに広げる", func(): act(G.coreOp("expand", [d.id, size, max_scale])), 220).disabled = locked() or quote == null or s.material < quote
+		btn(ar, "選んだ大きさに広げる", func(): act(G.coreOp("expand", [d.id, size])), 220).disabled = locked() or quote == null or s.material < quote
 		btn(ar, "廃墟は動かせない" if d.kind == "ruin" else "移転する", func(): relocate.emit(d.id), 170).disabled = locked() or d.kind == "ruin"
 		btn(ar, "解体・素材回収", func(): ask("%sを解体します。素材%sを回収し、社員と魔物は手持ちに戻ります。建物は消えます。よろしいですか？" % [d.name, Core.js_str(Core.demolitionQuote(d))], func(): act(G.coreOp("demolish", [d.id, "dungeon"]))), 170).disabled = locked()
 	for m in s.mines:

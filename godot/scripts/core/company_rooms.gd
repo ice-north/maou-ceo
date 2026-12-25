@@ -106,6 +106,39 @@ static func generalLicensed(s: Dictionary, id: String) -> bool:
 			return true
 	return false
 
+# 建てられる大きさの上限：総務部の「迷宮建築士」で決まる（資格なしは小。ユーザーの決定 2026-12-26）
+static func maxScale(s: Dictionary) -> int:
+	var n := 1
+	for id in LICENSE_IDS:
+		if LICENSES[id].has("size") and generalLicensed(s, id):
+			n = maxi(n, int(LICENSES[id].size))
+	return mini(MAX_SIZE, n)
+
+# その大きさに要る資格（小は null）
+static func sizeLicense(size: int):
+	for id in LICENSE_IDS:
+		if int(LICENSES[id].get("size", 0)) == size:
+			return id
+	return null
+
+# 階をふやすのに要る資格
+static func floorLicense() -> String:
+	for id in LICENSE_IDS:
+		if truthy(LICENSES[id].get("floors")):
+			return id
+	return ""
+
+# ワナの種類に要る資格（わな設置免許だけでよい種類は null）
+static func trapKindLicense(kind: String):
+	for id in LICENSE_IDS:
+		if LICENSES[id].get("kinds", []).has(kind):
+			return id
+	return null
+
+static func trapKindOpen(s: Dictionary, kind: String) -> bool:
+	var id = trapKindLicense(kind)
+	return id == null or generalLicensed(s, id)
+
 static func partLicense(part: String):
 	for id in LICENSE_IDS:
 		if LICENSES[id].get("parts", []).has(part):
@@ -360,6 +393,8 @@ static func digBelow(s: Dictionary, id) -> Dictionary:
 	var cost = belowQuote(d) if d != null else null
 	if locked(s) or d == null or cost == null:
 		return {"ok": false, "message": "今は階をふやせません。"}
+	if not generalLicensed(s, floorLicense()):
+		return {"ok": false, "message": "階をふやすには、総務部に「%s」が要ります。" % LICENSES[floorLicense()].name}
 	if s.material < cost:
 		return {"ok": false, "message": "階をふやすには素材%dが必要です。" % cost}
 	s.material -= cost
@@ -724,23 +759,26 @@ static func setTrapRate(s: Dictionary, id, part: String, n: int) -> bool:
 	return true
 
 # ----- ワナの種類（職業をねらうワナ。ユーザー指示。数は仮） -----
-# d.trapKinds＝{"マスの番号": 種類}。書いてないワナは毒矢（みんなに同じ）。ワナでないマスの記録は使わない。
+# d.trapKinds＝{"マスの番号": 種類}。書いてないワナは矢のワナ（みんなに同じ）。ワナでないマスの記録は使わない。
 # job＝ねらう職業、hit＝その職業へのきず、other＝ほかの人へのきず、noSpot＝その職業の「見ぬく力」がきかない
+# venom＝毒の歩数（DungeonSim の VENOM_*。僧侶には きかない）
 # weaken＝かかったその職業の強さ（pressure）に、そのあとずっと掛ける（1回だけ）。魔封じは、けがで逃げ帰らせず、戦いで倒れやすくする
 const TRAP_KINDS := {
-	"poison": {"name": "毒矢", "job": "", "hit": 1.0, "other": 1.0, "hint": "だれにでも同じように きく"},
+	"arrow": {"name": "矢のワナ", "job": "", "hit": 1.0, "other": 1.0, "hint": "だれにでも同じように きく"},
+	"poison": {"name": "毒のワナ", "job": "", "hit": 0.5, "other": 0.5, "venom": 30, "hint": "きずは半分。そのあと30歩、歩くたびに体力がへる。毒だけでは倒れない。長い道の手前に"},
 	"weight": {"name": "重りの床", "job": "warrior", "hit": 2.0, "other": 0.6, "hint": "重いよろいの戦士に よくきく"},
 	"seal": {"name": "魔封じの床", "job": "mage", "hit": 1.0, "other": 0.6, "weaken": 0.6, "hint": "魔法使いの呪文を封じ、そのあとの戦いで弱くする"},
 	"curse": {"name": "呪いの札", "job": "priest", "hit": 2.0, "other": 0.6, "hint": "僧侶に よくきく"},
 	"double": {"name": "二重のワナ", "job": "thief", "hit": 1.5, "other": 0.8, "noSpot": true, "hint": "シーフにも見ぬかれにくく、よくきく"},
 }
-const TRAP_KIND_IDS := ["poison", "weight", "seal", "curse", "double"]
+const TRAP_BASE := "arrow"  # 記録に書かない、ふつうのワナ
+const TRAP_KIND_IDS := ["arrow", "weight", "double", "poison", "seal", "curse"]
 
 static func trapKindAt(d: Dictionary, index: int) -> String:
 	var k = d.get("trapKinds", {}).get(str(index)) if d.get("trapKinds") is Dictionary else null
-	return str(k) if TRAP_KINDS.has(k) and d.rooms[index] == "trap" else "poison"
+	return str(k) if TRAP_KINDS.has(k) and d.rooms[index] == "trap" else TRAP_BASE
 
-# シミュレーションへわたす形（ワナのマスで、毒矢でないものだけ）
+# シミュレーションへわたす形（ワナのマスで、矢のワナでないものだけ）
 static func trapKindsOf(d: Dictionary) -> Dictionary:
 	var out := {}
 	var tk = d.get("trapKinds")
@@ -748,7 +786,7 @@ static func trapKindsOf(d: Dictionary) -> Dictionary:
 		return out
 	for key in tk:
 		var i := int(key)
-		if str(i) == str(key) and i >= 0 and i < d.rooms.size() and d.rooms[i] == "trap" and TRAP_KINDS.has(tk[key]) and tk[key] != "poison":
+		if str(i) == str(key) and i >= 0 and i < d.rooms.size() and d.rooms[i] == "trap" and TRAP_KINDS.has(tk[key]) and tk[key] != TRAP_BASE:
 			out[str(i)] = tk[key]
 	return out
 
@@ -756,7 +794,7 @@ static func validTrapKinds(tk) -> bool:
 	if not (tk is Dictionary) or tk.size() > GRID_CELLS * FLOOR_MAX:
 		return false
 	for key in tk:
-		if not (key is String) or not key.is_valid_int() or str(int(key)) != key or int(key) < 0 or int(key) >= GRID_CELLS * FLOOR_MAX or not TRAP_KINDS.has(tk[key]) or tk[key] == "poison":
+		if not (key is String) or not key.is_valid_int() or str(int(key)) != key or int(key) < 0 or int(key) >= GRID_CELLS * FLOOR_MAX or not TRAP_KINDS.has(tk[key]) or tk[key] == TRAP_BASE:
 			return false
 	return true
 
@@ -1034,7 +1072,7 @@ static func torchCount(d: Dictionary) -> int:
 # 1マスにパーツを置く（""で岩にもどす）。ボスと入口は1つだけなので、置き直すと前の場所は床になる
 # kind：ワナを置くときの種類（TRAP_KINDS。同じマスのワナに置くと、種類だけ かわる・素材はいらない）
 # そこに置けないわけ（置けるなら空の文）。形は変えない。中を作る画面は、押す前にこれで見せる
-static func placeProblem(s: Dictionary, id, index, part: String, kind := "poison") -> String:
+static func placeProblem(s: Dictionary, id, index, part: String, kind := TRAP_BASE) -> String:
 	var d = find_dungeon(s, id)
 	if locked(s) or d == null:
 		return "今はダンジョンの中を変えられません。"
@@ -1051,6 +1089,8 @@ static func placeProblem(s: Dictionary, id, index, part: String, kind := "poison
 	if not TRAP_KINDS.has(kind):
 		return "そのワナの種類はありません。"
 	var g: Array = roomsOf(d)
+	if part == "trap" and not trapKindOpen(s, kind) and not (g[index] == "trap" and trapKindAt(d, index) == kind):
+		return "%sは、総務部に「%s」がいると置けます。" % [TRAP_KINDS[kind].name, LICENSES[trapKindLicense(kind)].name]
 	if g[index] == part:
 		return ""
 	if part == "stairs" and floorsOf(d) < 2:
@@ -1125,7 +1165,7 @@ static func homeProblem(g: Array, index: int, part: String) -> String:
 		return "ここに置くと、入った人が帰れません。先に、奥から入口へもどる別の道を掘ろう。"
 	return "一方通行の扉があるので、ここを変えると、入った人が帰れなくなります。"
 
-static func placeRoom(s: Dictionary, id, index, part: String, kind := "poison") -> Dictionary:
+static func placeRoom(s: Dictionary, id, index, part: String, kind := TRAP_BASE) -> Dictionary:
 	var problem := placeProblem(s, id, index, part, kind)
 	if problem != "":
 		return {"ok": false, "message": problem}
@@ -1165,7 +1205,7 @@ static func placeRoom(s: Dictionary, id, index, part: String, kind := "poison") 
 static func _set_trap_kind(d: Dictionary, index: int, kind: String) -> void:
 	if not (d.get("trapKinds") is Dictionary):
 		d.trapKinds = {}
-	if kind == "poison":
+	if kind == TRAP_BASE:
 		d.trapKinds.erase(str(index))
 	else:
 		d.trapKinds[str(index)] = kind

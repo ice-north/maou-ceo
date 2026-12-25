@@ -8,7 +8,7 @@ const Depts = preload("res://scripts/ui/depts_view.gd")
 const PS = preload("res://scripts/pixel_sprites.gd")
 const QTYS := [1, 3, 5]
 const SOUL_GLOW := {"none": Color(0, 0, 0, 0), "normal": Color("#9fb8d8"), "silver": Color("#e0e6f0"), "gold": Color("#f3c84a"), "rainbow": Color("#d78cff")}
-const FORGE_ART := {"trap": "icons/trap_poison_arrow", "pit": "icons/forge_pit", "secret": "room_secret"}
+const FORGE_ART := {"trap": "icons/trap_arrow", "pit": "icons/forge_pit", "secret": "room_secret"}
 
 var shape := "ring"
 var soul := "none"

@@ -438,6 +438,7 @@ static func patrol_events(p: Dictionary) -> Array:
 				"plaza": events.append({"t": v.leave, "text": "%sが、ふれあい広場で笑っている" % label})
 				"buy": events.append({"t": v.leave, "text": "%sが売店で薬草を買って、元気になった" % label})
 				"gouged": events.append({"t": v.leave, "text": "%s「高い！ でも、背に腹はかえられない…」売店の薬草を買った" % label})
+				"cure": events.append({"t": v.leave, "text": "%sが売店で毒消しを買って、毒がなおった" % label})
 				"pricey": events.append({"t": v.leave, "text": "%sは薬草のねだんを見て、あきらめた" % label})
 				"scared": events.append({"t": v.leave, "text": "%sは魔物の気配がこわくて、広場で楽しめなかった" % label})
 				"song": events.append({"t": v.leave, "text": "%sが、からくり舞台で足を止めた" % label})
@@ -450,7 +451,7 @@ static func patrol_events(p: Dictionary) -> Array:
 				"sign": events.append({"t": v.leave, "text": "%sが道しるべを読んだ" % label})
 				"dark": events.append({"t": v.leave, "text": "%s「暗くて何も見えないや……」" % label})
 				"heal": events.append({"t": v.leave, "text": "%sが回復の泉でひと休みした" % label})
-				"trap": events.append({"t": v.leave, "text": "%sがワナにかかった！" % label})
+				"trap": events.append({"t": v.leave, "text": ("%sが毒のワナにかかった！ 歩くたびに体力がへる" if v.get("venom", false) else "%sがワナにかかった！") % label})
 				"hometrap": events.append({"t": v.leave, "text": "帰り道で、%sが帰りのワナにかかった！" % label})
 				"loot":
 					var info = Core.itemInfo(opp)
@@ -561,7 +562,7 @@ func _draw_board() -> void:
 			FM.draw_attack(board, pos, 28 * s, 1.0 if dir == "right" else -1.0, cut, str(a.get("job", "")))
 		if v.staying and FM.RISE.has(str(v.event)):
 			FM.draw_rise(board, pos, 28 * s, time, FM.RISE[str(v.event)])
-		_hp(pos, v.hp, s)
+		_hp(pos, v.hp, s, _sick(v))
 		if fleeing:
 			_sweat(pos + Vector2(10 * s, -24 * s), s)
 		if not ap.is_empty():
@@ -705,11 +706,16 @@ func _fighting() -> Dictionary:
 			out[str(v.visit.get("opponent", ""))] = v.visit
 	return out
 
-func _hp(pos: Vector2, rate: float, s: float) -> void:
+# 毒にかかっている人（体力の棒をむらさきに）
+static func _sick(v: Dictionary) -> bool:
+	var at = v.get("visit")
+	return at is Dictionary and bool(at.get("venom", false))
+
+func _hp(pos: Vector2, rate: float, s: float, sick := false) -> void:
 	var w := 24 * s
 	var top := pos + Vector2(-w / 2, -30 * s)
 	board.draw_rect(Rect2(top, Vector2(w, 4)), Color(0, 0, 0, 0.7))
-	board.draw_rect(Rect2(top, Vector2(w * clampf(rate, 0, 1), 4)), Color("#5fd16b") if rate > 0.3 else Color("#e0a040"))
+	board.draw_rect(Rect2(top, Vector2(w * clampf(rate, 0, 1), 4)), Color("#b45fe0") if sick else Color("#5fd16b") if rate > 0.3 else Color("#e0a040"))
 
 func _boss_art() -> String:
 	return _staff_art("bossRace")
@@ -950,7 +956,7 @@ func _draw_iso() -> void:
 				FM.draw_impact(board, pos + Vector2(0, -size * 1.6), size * 3.6, ap)
 			if carrying:
 				board.draw_circle(pos + Vector2(-size * 0.8, -size * 0.6), size * 0.32, Color("#e4b33d"))
-			_hp_bar(pos.x, pos.y - size * 3.3, size * 2.2, hp, maxf(3, size * 0.3))
+			_hp_bar(pos.x, pos.y - size * 3.3, size * 2.2, hp, maxf(3, size * 0.3), _sick(v))
 			if str(a.get("patron", "")) != "":  # 常連は、足もとに名前
 				var fs := int(maxf(12, size * 0.7))
 				var at := pos + Vector2(-font.get_string_size(a.patron, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x / 2, fs + 2)
@@ -1211,9 +1217,9 @@ func _draw_glow() -> void:
 				var at := q + Vector2(side * 26 + sin(time * 0.5 + k) * 6, 24 - ph * 50) * z
 				glow.draw_rect(Rect2(at, Vector2.ONE * maxf(1.0, 1.2 * z)), Color(1.0, 0.92, 0.7, 0.55 * sin(ph * PI)))
 
-func _hp_bar(cx: float, top: float, w: float, rate: float, h: float) -> void:
+func _hp_bar(cx: float, top: float, w: float, rate: float, h: float, sick := false) -> void:
 	board.draw_rect(Rect2(cx - w / 2, top, w, h), Color(0, 0, 0, 0.7))
-	board.draw_rect(Rect2(cx - w / 2, top, w * clampf(rate, 0, 1), h), Color("#5fd16b") if rate > 0.3 else Color("#e0a040"))
+	board.draw_rect(Rect2(cx - w / 2, top, w * clampf(rate, 0, 1), h), Color("#b45fe0") if sick else Color("#5fd16b") if rate > 0.3 else Color("#e0a040"))
 
 func _spark(p: Vector2) -> void:
 	for j in 5:

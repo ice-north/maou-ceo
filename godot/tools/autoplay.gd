@@ -677,16 +677,13 @@ func month_start(m: int) -> void:
 		G.researchMonsters("type")
 	if st.climb and s.material >= G.monsterLevelResearchCost() + 40:
 		G.researchMonsters("level")
-	if s.maka >= G.demonTrainingCost() + st.reserve + 40 and m >= 6 and G.demonSkillLevel() < 1:
-		G.researchMonsters("demon")
-	# 広げる：お金と素材に余裕ができたら、建設の研究をして店を大きくする
+	architects(st)
+	# 広げる：お金と素材に余裕ができたら、総務部の迷宮建築士で店を大きくする
 	if st.grow:
-		if m >= 4 and G.demonSkillLevel() < Core.MAX_SIZE - 1 and s.maka >= G.demonTrainingCost() + st.reserve + 35:
-			G.researchMonsters("demon")
 		for d in s.dungeons:
 			var quote = Core.expansionQuote(d, d.size + 1, G.maxDungeonScale())
 			if d.opened and quote != null and s.material >= quote + 40:
-				G.coreOp("expand", [d.id, d.size + 1, G.maxDungeonScale()])
+				G.coreOp("expand", [d.id, d.size + 1])
 	# 部の担当：宣伝部・経理部・魔物管理部ができていたら、安い魔族を雇って任命する（宣伝重視は宣伝部を先に・余裕がなくても）
 	for dept in ["pr", "finance", "monster"]:
 		if not G.deptOpen(dept) or s.depts.get(dept) != null:
@@ -726,6 +723,27 @@ func month_start(m: int) -> void:
 	# 素材が少なくなったら買う
 	if s.material < 30 and s.maka > 60 + st.reserve:
 		G.buyMaterials(30)
+
+# 総務部に1人置いて、迷宮建築士の試験を受けさせる（店を広げるため）。二級のあと、広げる遊び方なら一級も
+func architects(st: Dictionary) -> void:
+	var s := S()
+	if not Core.generalOpen(s):
+		return
+	if s.general.is_empty():
+		var p = idle_person()
+		if p == null and s.maka > 70 + st.reserve:
+			p = hire_one(s.maka - st.reserve - 30)
+		if p == null:
+			return
+		Core.assign(s, p.id, null, "general")
+	for id in ["architect", "architect1"].slice(0, 2 if st.grow else 1):
+		if Core.generalLicensed(s, id):
+			continue
+		for pid in s.general:
+			if s.maka >= Core.LICENSES[id].fee + st.reserve + 35 and bool(Core.canExam(s, Core.person(s, pid), id).ok):
+				G.coreOp("takeExam", [pid, id])
+				return
+		return
 
 # ---------------------------------------------------------------------------
 # 報告

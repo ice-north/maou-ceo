@@ -28,9 +28,9 @@ func _row(i: int) -> int:
 	return i / GW - floor_i * Core.GRID_H
 
 var rooms: Array = []
-# ワナの種類（マスの番号→種類。毒矢は書かない）。ワナのマスに小さな印をつける
+# ワナの種類（マスの番号→種類。矢のワナは書かない）。ワナのマスに小さな印をつける
 var trap_kinds: Dictionary = {}
-const TRAP_MARKS := {"weight": ["重", Color("#c8683c")], "seal": ["封", Color("#5a78e0")], "curse": ["呪", Color("#9a4cc8")], "double": ["二", Color("#3c9a5a")]}
+const TRAP_MARKS := {"poison": ["毒", Color("#6fae2c")], "weight": ["重", Color("#c8683c")], "seal": ["封", Color("#5a78e0")], "curse": ["呪", Color("#9a4cc8")], "double": ["二", Color("#3c9a5a")]}
 var rumors: Dictionary = {}  # 街のうわさ（d.rumors）。中を作る画面で、しかけのマスに目の印をつける
 var comfort: Dictionary = {}
 var tool := "path"

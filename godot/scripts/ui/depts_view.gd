@@ -115,7 +115,7 @@ func _general_card(box: VBoxContainer) -> void:
 		var lic := license_names(p)
 		small(c, lic if lic != "" else "資格なし", 14, UI.TEXT if lic != "" else UI.MUTED)
 		btn(c, "待機にもどす", func(): act(G.coreOp("assign", [p.id, null, null])), 0, 34).disabled = locked()
-	var can: Array = Core.LICENSE_IDS.filter(func(id): return not Core.LICENSES[id].get("place") and Core.generalLicensed(s, id)).map(func(id): return Core.LICENSES[id].hint)
+	var can: Array = Core.LICENSE_IDS.filter(func(id): return not Core.LICENSES[id].get("place") and Core.generalLicensed(s, id)).map(func(id): return Core.LICENSES[id].name)
 	text(box, "いまできる：%s" % "／".join(can) if can.size() else "まだ資格を持つ魔族がいません。", 14, 860)
 	var r := hbox(box, 8)
 	btn(r, "総務部に入れる", func(): pick = "general"; rebuild(), 200).disabled = locked() or members.size() >= Core.GENERAL_SEATS
@@ -298,7 +298,7 @@ func _effects(box: VBoxContainer, dept: String) -> void:
 			if e.loss != 1:
 				items.append("やられる魔物 %s" % pct(e.loss))
 			if e.get("keeper"):
-				items.append("魔物管理者の資格で、補充と仕入れがさらによい")
+				items.append("魔獣飼養管理士の資格で、補充と仕入れがさらによい")
 			_li(box, items)
 			hint(box, "うめるには、倉庫に同じ魔物の手持ちが要ります。")
 

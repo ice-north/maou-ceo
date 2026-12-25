@@ -3,7 +3,7 @@ extends RefCounted
 # ちがいは中身の書き方だけ：JS は JSON の文字、Godot は var_to_bytes の バイト列（Godot の JSON は小数の最後の桁がずれるので、
 # 読みなおしても同じ数にもどるバイト列にする。整数と小数の区別も残る）。置き場所は storage（get_item・set_item・remove_item を持つもの）。
 
-const VERSION := 53
+const VERSION := 54
 # 画面の開閉や操作中の値、正本から作り直せる値は保存しない
 const TRANSIENT := ["adminOpen", "marketOpen", "resourcesOpen", "eventOpen", "scoreOpen", "reportOpen", "vitaValue"]
 
@@ -165,8 +165,43 @@ static func migrate53(saved):
 				p.career = {}
 	return {"version": 53, "state": s}
 
+# 版54（できることがふえる資格）：数字だけの資格をなくし、広さの研究を「迷宮建築士」にまとめた。
+#   おばけ接客検定 → 登録薬草販売者。広さの研究をしていた会社は、総務部のはじめの人（いなければ はじめの社員）が、その分の迷宮建築士を持つ
+const LICENSES_54 := ["trapper", "architect", "architect1", "poisonB", "poisonA", "seal", "beastkeeper", "herbalist", "boki3", "boki2", "boki1"]
+static func migrate54(saved):
+	if not (saved is Dictionary) or not (saved.get("version") is int) or saved.version != 53 or not (saved.get("state") is Dictionary):
+		return saved
+	var s: Dictionary = saved.state.duplicate(true)
+	if not (s.get("people") is Array):
+		return saved
+	for p in s.people:
+		if not (p is Dictionary) or not (p.get("licenses") is Array):
+			continue
+		var keep: Array = []
+		for id in p.licenses:
+			var to = "herbalist" if id in ["service1", "service2"] else id
+			if LICENSES_54.has(to) and not keep.has(to):
+				keep.append(to)
+		p.licenses = keep
+		if p.get("tries") is Dictionary:
+			for id in p.tries.keys():
+				if not LICENSES_54.has(id):
+					p.tries.erase(id)
+	if s.get("exam") is Dictionary and not LICENSES_54.has(s.exam.get("license")):
+		s.exam = null
+	var training: int = int(s.demons.get("training", 0)) if s.get("demons") is Dictionary else 0
+	s.erase("demons")
+	var heads: Array = s.people.filter(func(p): return p is Dictionary and s.get("general") is Array and s.general.has(p.get("id")))
+	if heads.is_empty():
+		heads = s.people
+	if training >= 2 and heads.size() and heads[0] is Dictionary and heads[0].get("licenses") is Array:
+		for id in ["architect", "architect1"].slice(0, 2 if training >= 4 else 1):
+			if not heads[0].licenses.has(id):
+				heads[0].licenses.append(id)
+	return {"version": 54, "state": s}
+
 static func decode(raw, validate: Callable):
-	var saved = migrate53(migrate52(migrate51(migrate50(migrate49(migrate48(migrate47(migrate46(migrate45(migrate44(migrate43(migrate42(migrate(_parse(raw))))))))))))))
+	var saved = migrate54(migrate53(migrate52(migrate51(migrate50(migrate49(migrate48(migrate47(migrate46(migrate45(migrate44(migrate43(migrate42(migrate(_parse(raw)))))))))))))))
 	if saved is Dictionary and saved.get("version") is int and saved.version == VERSION and saved.get("state") is Dictionary and validate.call(saved.state):
 		return saved
 	return null

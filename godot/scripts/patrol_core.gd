@@ -26,11 +26,11 @@ const ROAM_RANGE := 6
 const GUARD_RANGE := 3
 const BOSS_BEAT := 0.6
 # できごとから分かる気持ち（あとは DungeonSim の mood:〜）
-const EVENT_MOODS := {"loot": "treasure", "heal": "rest", "rest": "rest", "plaza": "rest", "buy": "rest", "gouged": "rest", "deadEnd": "deadend"}
+const EVENT_MOODS := {"loot": "treasure", "heal": "rest", "rest": "rest", "plaza": "rest", "buy": "rest", "gouged": "rest", "cure": "rest", "deadEnd": "deadend"}
 const THINKS := ["shut", "lost", "godown", "nohurt", "notired", "nodull", "wayloot", "wayfight", "waysafe", "waylight", "waydim", "wayrest", "waynarrow", "wayrumor", "waygood", "wary", "tempt", "seekrest", "duped", "cover", "healed", "alone", "rejoin", "mourn", "leadhome"]
 const PARTY_LAG := 0.22  # パーティは、前の人から これだけおくれて1列で歩く
 const THINK := 0.5  # 考えて立ち止まる秒数
-const EVENTS := ["boo", "bell", "fade", "win", "fall", "trap", "hometrap", "lurk", "loot", "empty", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot", "call", "hunt", "hide", "chase", "dark", "pray", "pick", "knew", "sticky", "plaza", "buy", "gouged", "pricey", "scared", "song", "mirage", "warp"]
+const EVENTS := ["boo", "bell", "fade", "win", "fall", "trap", "hometrap", "lurk", "loot", "empty", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot", "call", "hunt", "hide", "chase", "dark", "pray", "pick", "knew", "sticky", "plaza", "buy", "gouged", "cure", "pricey", "scared", "song", "mirage", "warp"]
 
 static func _round(x: float) -> int:
 	return int(floor(x + 0.5))
@@ -225,7 +225,8 @@ static func plan(input: Dictionary) -> Dictionary:
 			var cell := int(st[0])
 			var parts: PackedStringArray = String(st[1]).split(":")
 			var ev: String = parts[0] if EVENTS.has(parts[0]) else "look"
-			var who = parts[1] if parts.size() > 1 else null
+			var venom: bool = parts.size() > 1 and parts[1] == "venom"
+			var who = parts[1] if parts.size() > 1 and not venom else null
 			var hp: float = st[2] / 100.0
 			var stress: float = st[3] / 100.0
 			var last = visits[visits.size() - 1] if visits.size() else null
@@ -258,6 +259,7 @@ static func plan(input: Dictionary) -> Dictionary:
 				last.notes.append(last.event)
 			if last != null and last.cell == cell:
 				last.event = ev
+				last.venom = venom
 				last.opponent = who
 				last.hpAfter = hp
 				last.stress = stress
@@ -270,7 +272,7 @@ static func plan(input: Dictionary) -> Dictionary:
 				t += MOVE
 			var stay := LOOK if ev == "look" else FIGHT
 			var jump: bool = last != null and absi(int(last.cell) % 50 - cell % 50) + absi(int(last.cell) / 50 - cell / 50) > 1  # 落とし穴・転移の魔法陣：歩かずにとぶ
-			visits.append({"cell": cell, "room": room.call(cell), "jump": jump, "arrive": t, "leave": t + stay, "event": ev, "opponent": who, "hpBefore": last.hpAfter if last != null else hp, "hpAfter": hp, "stress": stress})
+			visits.append({"cell": cell, "room": room.call(cell), "jump": jump, "arrive": t, "leave": t + stay, "event": ev, "opponent": who, "hpBefore": last.hpAfter if last != null else hp, "hpAfter": hp, "stress": stress, "venom": venom})
 			t += stay
 		moods = _stable_sort(moods, func(m): return m.t)
 		var deathVisit: int = visits.size() - 1 if w.outcome == "defeated" else -1

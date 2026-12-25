@@ -863,19 +863,14 @@ static func totalGarrison(dungeon: Dictionary) -> float:
 		n += dungeon.garrison[k]
 	return n
 
-static func demonSkillLevel() -> int:
-	var t = state.demons.get("training", 0) if state.get("demons") else 0
-	return mini(Core.MAX_SIZE - 1, int(floor(float(t if t else 0) / 2)))
-
 static func maxDungeonScale() -> int:
-	return mini(Core.MAX_SIZE, 1 + demonSkillLevel())
+	return Core.maxScale(state)
 
 # ===== 新しいゲーム・新しいダンジョン =====
 static func initialState(seed: int) -> Dictionary:
 	var company := {
 		"seed": seed, "nextId": 1, "turn": 1, "maka": 160, "material": 260,
 		"monsters": {monsterKey(MONSTERS[0], 1): 12},
-		"demons": {"training": 0},
 		"research": {"monsterTypes": 1, "monsterLevel": 1, "dept": 0},
 		"dungeons": [], "mines": [],
 		"map": generateMap(seed),
@@ -1149,30 +1144,12 @@ static func monsterTypeResearchCost() -> int:
 static func monsterLevelResearchCost() -> int:
 	return 30 + state.research.monsterLevel * 25
 
-static func demonTrainingCost() -> int:
-	return 70 + int(state.demons.get("training", 0)) * 35
-
 static func _research_monsters(kind: String) -> void:
 	if Core.truthy(state.outcome) or state.settlement != null:
 		return
 	if kind == "dept":
 		var r := Core.researchDept(state)
 		addLog(r.message)
-		return
-	if kind == "demon":
-		if demonSkillLevel() >= Core.MAX_SIZE - 1:
-			return
-		var cost := demonTrainingCost()
-		if state.people.size() <= 0 or state.maka < cost:
-			return
-		var old_skill := demonSkillLevel()
-		state.maka -= cost
-		state.demons.training += 2
-		var new_skill := demonSkillLevel()
-		if new_skill > old_skill:
-			addLog("建設の研究が完了。建設スキルLv%dに上がり、「%s」のダンジョンまで建てられるようになりました。" % [new_skill, Core.dungeonSizes[str(maxDungeonScale())].name])
-		else:
-			addLog("魔族を鍛錬。次の建設スキルまであと%d回。" % (2 - (int(state.demons.training) % 2)))
 		return
 	if kind == "type":
 		var cost := monsterTypeResearchCost()
@@ -1301,13 +1278,13 @@ static func rumorState(d: Dictionary) -> Dictionary:
 			out.known.append(int(key))
 	return out
 
-# ワナの種類を、マスごとの ききめにしてわたす（毒矢のマスは書かない）
+# ワナの種類を、マスごとの ききめにしてわたす（矢のワナのマスは書かない）
 static func trapKindInput(d: Dictionary) -> Dictionary:
 	var out := {}
 	var kinds := Core.trapKindsOf(d)
 	for key in kinds:
 		var k: Dictionary = Core.TRAP_KINDS[kinds[key]]
-		out[key] = {"job": k.job, "hit": k.hit, "other": k.other, "noSpot": k.get("noSpot", false), "weaken": k.get("weaken", 1.0)}
+		out[key] = {"job": k.job, "hit": k.hit, "other": k.other, "noSpot": k.get("noSpot", false), "weaken": k.get("weaken", 1.0), "venom": k.get("venom", 0)}
 	return out
 
 # 職業ごとの苦手な魔物の割合を、シミュレーションの魔物の力に合わせる
@@ -2638,7 +2615,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	if drops:
 		receiveCash(drops)
 	# 売店の薬草：売上と仕入れ（売れた分だけ仕入れる）。お金はその場で動く
-	var stall := Core.stallMonth(d, sim) if open else {"sales": 0.0, "cost": 0.0}
+	var stall := Core.stallMonth(d, sim) if open else {"sales": 0.0, "cost": 0.0, "cureSales": 0.0, "cureCost": 0.0}
 	if stall.sales - stall.cost:
 		receiveCash(stall.sales - stall.cost)
 	reason.append_array(stallReasons(d, sim, stall) if visitors else [])
@@ -2793,7 +2770,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		"margin": js_round((income - cost) / income * 100) if income else 0.0, "upkeep": upkeep, "monsterCost": consumed_cost, "treasureCost": treasure_cost, "monsterLoss": garrison - totalGarrison(d),
 		"treasureLoss": loot, "treasureTaken": treasure_taken, "taken": taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "fame": fame, "raidLoss": 1 if raid else 0, "bossReached": sim.bossReached, "bossDown": 1 if boss_down else 0, "satisfaction": satisfied}
 	d.last.merge(outcomeCounts(sim.counts))
-	d.last.merge({"stallSold": int(sim.stall.sold), "stallSales": stall.sales, "stallCost": stall.cost, "innGuests": inn.guests, "innGold": inn.gold})
+	d.last.merge({"stallSold": int(sim.stall.sold), "stallSales": stall.sales, "stallCost": stall.cost, "stallCures": int(sim.stall.cures), "innGuests": inn.guests, "innGold": inn.gold})
 	# 連携が決まった人数と、社員の道の道具を通った人数（月の報告・社員のひとこと）
 	for k in sim.chains:
 		d.last["chain_" + k] = int(sim.chains[k])
@@ -2831,7 +2808,11 @@ static func stallReasons(d: Dictionary, sim: Dictionary, stall: Dictionary) -> A
 	var out: Array = []
 	var st: Dictionary = sim.stall
 	if st.sold:
-		out.append("売店で薬草が%d個売れた（売上%s・仕入れ%s魔貨）%s" % [int(st.sold), js_str(stall.sales), js_str(stall.cost), "。足もとを見られた人の口コミが下がった" if st.gouged else "。「親切な店だ」と口コミが上がった" if st.kind else ""])
+		out.append("売店で薬草が%d個売れた（売上%s・仕入れ%s魔貨）%s" % [int(st.sold), js_str(stall.sales - stall.cureSales), js_str(stall.cost - stall.cureCost), "。足もとを見られた人の口コミが下がった" if st.gouged else "。「親切な店だ」と口コミが上がった" if st.kind else ""])
+	if st.cures:
+		out.append("毒消しが%d個売れた（売上%s・仕入れ%s魔貨）" % [int(st.cures), js_str(stall.cureSales), js_str(stall.cureCost)])
+	elif sim.get("poisoned", 0) and Core.stallInput(state, d).get("cure", 0.0) <= 0:
+		out.append("毒にかかった人が%d人いた。店番が「%s」なら、毒消しを売れた" % [int(sim.poisoned), Core.LICENSES.herbalist.name])
 	if st.soldOut:
 		out.append("薬草が売り切れて、%d人が買えなかった（ねだんを上げると、本当に困っている人にとどく）" % int(st.soldOut))
 	if st.refused * 2 > st.sold and st.refused >= 3:
@@ -3221,8 +3202,6 @@ static func validCompany(s) -> bool:
 		return false
 	var r = s.get("research")
 	if not (r is Dictionary) or not _vint(r.get("monsterTypes"), 1, MONSTERS.size()) or not _vint(r.get("monsterLevel"), 1, MAX_MONSTER_LEVEL) or not _vint(r.get("dept"), 0, Core.DEPT_RESEARCH_MAX) or r.size() != 3:
-		return false
-	if not (s.get("demons") is Dictionary) or not _vint(s.demons.get("training")):
 		return false
 	var b = s.get("build")
 	if not (b is Dictionary) or not ["dungeon", "mine"].has(b.get("type")) or not Core.dungeonKinds.has(b.get("kind")) or not _vint(b.get("size"), 1, Core.MAX_SIZE) or b.size() != 5:

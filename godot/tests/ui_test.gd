@@ -323,12 +323,14 @@ func _init() -> void:
 	var d: Dictionary = G.state.dungeons[0]
 
 	# 建設の小窓：大きさのボタンを押すと、えらんだ大きさになる
-	G.state.demons.training = 4
+	var keep_pp := [G.state.people[0].licenses, G.state.general]
+	G.state.people[0].licenses = ["architect", "architect1"]
+	G.state.general = [G.state.people[0].id]
 	G.state.build.type = "dungeon"
 	game._open_drawer("build")
 	game.refresh(false)
 	var mid := find_button(game.drawer, "中 ")
-	check(mid != null and not mid.disabled, "研究のあとは「中」をえらべる")
+	check(mid != null and not mid.disabled, "迷宮建築士がいると「中」をえらべる")
 	if mid != null:
 		mid.pressed.emit()
 		check(int(G.state.build.size) == 2, "「中」を押すと大きさが中になる")
@@ -340,7 +342,8 @@ func _init() -> void:
 		if c is Label and (c as Label).text.begins_with("3 地図で"):
 			await process_frame
 			check(c.size.x <= 388 and (c as Label).get_line_count() == 2, "長い見出しは小窓の幅で折り返す（幅%d・%d行）" % [c.size.x, (c as Label).get_line_count()])
-	G.state.demons.training = 0
+	G.state.people[0].licenses = keep_pp[0]
+	G.state.general = keep_pp[1]
 	game._open_drawer("")
 	game.refresh(false)
 
@@ -473,6 +476,9 @@ func _init() -> void:
 	# 階をふやす：ボタンで作る → 階段を持つ → 階を切りかえて次の階を掘る
 	var plain := {"size": d.size, "rooms": d.rooms.duplicate(), "rocks": d.rocks.duplicate(), "material": G.state.material, "invested": d.investedMaterials, "worth": G.state.books.buildings.get(d.id, 0)}
 	check(not ed.floor_btns[0].visible, "1つの階の店には、階のボタンは出ない")
+	var keep_arch := [G.state.people[0].licenses, G.state.general]
+	G.state.people[0].licenses = ["architect", "architect1"]
+	G.state.general = [G.state.people[0].id]
 	d.size = 2
 	G.state.material += 500
 	ed.tab = ed.TAB_CMDS
@@ -487,6 +493,8 @@ func _init() -> void:
 	ed._command("below")
 	ed._command("below")
 	check(Core.floorsOf(d) == 4 and ed.grid.floor_i == 2 and ed.floor_btns.all(func(b): return b.visible) and Core.belowQuote(d) == null, "4つの階まで作れて、ボタンも4つならぶ")
+	G.state.people[0].licenses = keep_arch[0]
+	G.state.general = keep_arch[1]
 	ed.floor_btns[3].pressed.emit()
 	check(ed.grid.cell_at(Vector2(1, 1)) == Core.GRID_CELLS * 3, "4つ目の階のマスを指せる")
 	ed.floor_btns[0].pressed.emit()
@@ -793,7 +801,7 @@ func _init() -> void:
 	check(tv._box.get_global_rect().end.x <= free_right and tv._bust.get_global_rect().end.x <= free_right, "案内の枠と人物が、店の詳細に重ならない")
 	tv.free()
 	# 長い画面：棒は出さず、ドラッグで動く。下に続きがあるときだけ「つづき」が出る
-	# 資格のページ：3つの組と、どの資格の札も開ける
+	# 資格のページ：2つの組と、どの資格の札も開ける
 	var seen_lic: Array = G.state.talksSeen.duplicate()
 	G.state.talksSeen.append("tricks")
 	game.open_view("admin", "licenses")

@@ -889,7 +889,7 @@ static func craftHead(s: Dictionary):
 
 static func craftLevel(s: Dictionary) -> int:
 	var p = craftHead(s)
-	return maxi(1, int(p.level) + statBonus(p, "dex") + int(licenseBoost(p, "craft", "craft"))) if p != null else 0
+	return maxi(1, int(p.level) + statBonus(p, "dex")) if p != null else 0
 
 static func _who(field: String, value) -> String:
 	var who: Array = []
@@ -1055,6 +1055,7 @@ const STALL_PRICES := {"fair": {"name": "良心的", "price": 1.0, "hint": "少�
 	"normal": {"name": "ふつう", "price": 3.0, "hint": "体力が7割くらいまでへった人が買う"},
 	"rip": {"name": "ボッタクリ", "price": 6.0, "hint": "体力が半分くらいまでへった人が、しぶしぶ買う。口コミが下がる"}}
 const HERB_COST := 0.5
+const CURE_COST := 1.0  # 毒消し1つの仕入れ（ねだんは薬草と同じ）
 const STALL_TALK := 2  # 親切な店のうわさ：良心的なねだんで買った人1人につき、この人数の口コミが上がる
 static func hasStall(d: Dictionary) -> bool:
 	return roomsOf(d).has("stall")
@@ -1064,12 +1065,21 @@ static func stallInput(s: Dictionary, d: Dictionary) -> Dictionary:
 	if p == null or truthy(p.get("injury")) or not hasStall(d):
 		return {}
 	return {"price": STALL_PRICES[d.get("stallPrice", "normal")].price, "stock": int(8 + 2 * statOf(p, "agi") + 2 * p.level),
-		"skill": js_round((1.0 + 0.06 * (statOf(p, "cha") - 5) + 0.03 * (p.level - 1)) * (1 + licenseBoost(p, "clerk", "skill")) * 100) / 100.0}
+		"skill": js_round((1.0 + 0.06 * (statOf(p, "cha") - 5) + 0.03 * (p.level - 1)) * 100) / 100.0,
+		"cure": STALL_PRICES[d.get("stallPrice", "normal")].price if sellsCure(p) else 0.0}
+
+# 毒消しを売れる店番（登録薬草販売者）
+static func sellsCure(p) -> bool:
+	return hasLicense(p, "herbalist")
 
 # 1か月の売上と仕入れ（魔貨、整数）
 static func stallMonth(d: Dictionary, sim: Dictionary) -> Dictionary:
 	var n := int(sim.get("stall", {}).get("sold", 0))
-	return {"sales": js_round(n * STALL_PRICES[d.get("stallPrice", "normal")].price), "cost": ceilf(n * HERB_COST)}
+	var price: float = STALL_PRICES[d.get("stallPrice", "normal")].price
+	var cures := int(sim.get("stall", {}).get("cures", 0))
+	var cure_sales := js_round(cures * price)
+	var cure_cost := ceilf(cures * CURE_COST)
+	return {"sales": js_round(n * price) + cure_sales, "cost": ceilf(n * HERB_COST) + cure_cost, "cureSales": cure_sales, "cureCost": cure_cost}
 
 # 生還者の宿（副業。ユーザー指示 2026-12-25「逃げられても儲かる仕組み」「儲けは人間のお金で入る」）：ダンジョンのそばに1軒。
 #   倒れずに、けがをして（体力が INN_HURT より下で）帰った人が泊まる。けがが重いほど高い。宿代はゴールドで入る（両替所で魔貨にかえる）。
@@ -1113,7 +1123,7 @@ static func innHost(s: Dictionary, d: Dictionary) -> Dictionary:
 	var p = person(s, d.get("hostId"))
 	if not hasInn(d) or p == null or truthy(p.get("injury")):
 		return {}
-	return {"beds": int(8 + 2 * statOf(p, "agi") + 2 * p.level + licenseBoost(p, "host", "beds")), "skill": js_round((1.0 + 0.06 * (statOf(p, "cha") - 5) + 0.03 * (p.level - 1)) * (1 + licenseBoost(p, "host", "fee")) * 100) / 100.0}
+	return {"beds": int(8 + 2 * statOf(p, "agi") + 2 * p.level), "skill": js_round((1.0 + 0.06 * (statOf(p, "cha") - 5) + 0.03 * (p.level - 1)) * 100) / 100.0}
 
 # 1か月の泊まり客と宿代（ゴールド、整数）。けがの重い人から先に泊まる
 static func innMonth(s: Dictionary, d: Dictionary, sim: Dictionary) -> Dictionary:
@@ -1155,7 +1165,7 @@ static func keeperEffect(s: Dictionary, d: Dictionary) -> Dictionary:
 		return {"rate": 0.0, "rare": 0.0, "name": ""}
 	var rate := clamp_(0.4 + 0.1 * (statOf(p, "agi") - 5) + 0.03 * p.level, KEEPER_RATE_MIN, 1.0)
 	var rare := clamp_(0.06 + 0.03 * (statOf(p, "dex") - 5) + 0.01 * p.level, 0.02, KEEPER_RARE_MAX)
-	return {"rate": js_round(rate * 100) / 100.0, "rare": js_round((rare + licenseBoost(p, "keeper", "rare")) * 100) / 100.0, "name": p.name}
+	return {"rate": js_round(rate * 100) / 100.0, "rare": js_round(rare * 100) / 100.0, "name": p.name}
 
 # taken：この月に持ち帰られた宝。自作の宝とミミックはつめなおさない（自作は製作部で作る）。素材が足りない分はつめない
 # dropped：ピンチで逃げた冒険者の数。あわてて落としていった装備（回復薬・鉄の剣）を、係が KEEPER_PICKUP×rate の割合でひろって宝箱にもどす（改善指示3。次の冒険者の餌になる）

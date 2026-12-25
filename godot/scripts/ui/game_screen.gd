@@ -851,7 +851,6 @@ func _research_drawer() -> void:
 	var rows := [
 		["type", "種類研究", "完了" if next_m == null else "素材%d（次：%s）" % [G.monsterTypeResearchCost(), next_m.name], next_m == null or s.material < G.monsterTypeResearchCost()],
 		["level", "Lv研究", "完了" if s.research.monsterLevel >= G.MAX_MONSTER_LEVEL else "素材%d（いまLv%s）" % [G.monsterLevelResearchCost(), Core.js_str(s.research.monsterLevel)], s.research.monsterLevel >= G.MAX_MONSTER_LEVEL or s.material < G.monsterLevelResearchCost()],
-		["demon", "建設の研究", "完了" if G.demonSkillLevel() >= Core.MAX_SIZE - 1 else "魔貨%d" % G.demonTrainingCost(), G.demonSkillLevel() >= Core.MAX_SIZE - 1 or s.maka < G.demonTrainingCost()],
 	]
 	if G.deptOpenAny():
 		var done: bool = s.research.dept >= Core.DEPT_RESEARCH_MAX
@@ -860,7 +859,7 @@ func _research_drawer() -> void:
 		var r: Array = rows[i]
 		var b := UI.set_icon(UI.button(drawer, "%s　%s" % [r[1], r[2]], Rect2(16, 56 + i * 56, 388, 46), _research.bind(r[0]), 15), UI.ICON_RESEARCH.get(r[0], "dept_general" if r[0] == "dept" else ""), 34)
 		b.disabled = locked or r[3]
-	var info := "魔物 %s/%d ・ 建てられる大きさ %sまで" % [Core.js_str(s.research.monsterTypes), G.MONSTERS.size(), Core.dungeonSizes[str(G.maxDungeonScale())].name]
+	var info := "魔物 %s/%d ・ 建てられる大きさ %sまで（総務部の迷宮建築士できまる）" % [Core.js_str(s.research.monsterTypes), G.MONSTERS.size(), Core.dungeonSizes[str(G.maxDungeonScale())].name]
 	if G.deptOpenAny():
 		info += "\n部署の研修 %s/%s（どの部の担当も Lv＋%s の働き）" % [Core.js_str(s.research.dept), Core.js_str(Core.DEPT_RESEARCH_MAX), Core.js_str(s.research.dept)]
 	UI.label(drawer, info, Vector2(16, 56 + rows.size() * 56), 14, UI.MUTED, 388)
@@ -1266,7 +1265,7 @@ func _detail_shop(box: VBoxContainer, d: Dictionary) -> void:
 	if Core.hasStall(d):
 		var clerk = Core.person(G.state, d.clerkId)
 		var stall := Core.stallInput(G.state, d)
-		_text(box, "[color=#f3dca0][b]売店の薬草[/b][/color]　店番：%s" % (("%s（%s）" % [UI.esc(clerk.name), "けがでお休み" if stall.is_empty() else "月に%d個まで" % stall.stock]) if clerk != null else "[color=#ef7a6a]いない[/color]"), 15)
+		_text(box, "[color=#f3dca0][b]売店の薬草%s[/b][/color]　店番：%s" % ["と毒消し" if float(stall.get("cure", 0.0)) > 0 else "", ("%s（%s）" % [UI.esc(clerk.name), "けがでお休み" if stall.is_empty() else "月に%d個まで" % stall.stock]) if clerk != null else "[color=#ef7a6a]いない[/color]"], 15)
 		var hrow := _row(box)
 		for id in Core.STALL_PRICES:
 			var info: Dictionary = Core.STALL_PRICES[id]

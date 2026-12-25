@@ -29,7 +29,7 @@ var tool := "path"
 var wind := "wind_r"  # 風の道の、いまの向き
 var gate := "gate_r"  # 一方通行の扉の、いまの向き
 # 置くワナの種類（Core.TRAP_KINDS）
-var trap_kind := "poison"
+var trap_kind: String = Core.TRAP_BASE
 var grid: Control
 var left: Panel
 var info: RichTextLabel
@@ -300,7 +300,10 @@ func _cmd_buttons(y: int) -> void:
 			continue
 		if c[0] == "below" and Core.belowQuote(dn) == null:
 			continue
-		UI.button(left, c[1], Rect2(14, y, 208, 34), _command.bind(c[0]), 12)
+		var cb := UI.button(left, c[1], Rect2(14, y, 208, 34), _command.bind(c[0]), 12)
+		if c[0] == "below" and not Core.generalLicensed(G.state, Core.floorLicense()):
+			cb.disabled = true
+			cb.text = "階をふやす（%s）" % Core.LICENSES[Core.floorLicense()].name
 		y += 38
 
 const WIND_TURN := {"wind_r": "wind_d", "wind_d": "wind_l", "wind_l": "wind_u", "wind_u": "wind_r",
@@ -326,7 +329,7 @@ func _pick(id: String) -> void:
 	var part: Dictionary = Core.roomParts.get(id, {})
 	hint.text = MAP_KEY if d().kind != "ruin" else RUIN_KEY
 	_show_card()
-	if trap_text_on != _trap_text_wanted():
+	if trap_text_on != _trap_text_wanted() or kind_on_top != (tool == "trap"):
 		_refresh()
 	if id == "trap":
 		hint.text = "ワナ（%s）：%s。種類は右の欄でえらぶ" % [Core.TRAP_KINDS[trap_kind].name, Core.TRAP_KINDS[trap_kind].hint]
@@ -368,7 +371,7 @@ func _stroke_start() -> void:
 
 func _paint(c: int, erase: bool) -> void:
 	var part := "" if erase else tool
-	var r: Dictionary = G.coreOp("placeRoom", [dungeon_id, c, part, trap_kind if part == "trap" else "poison"])
+	var r: Dictionary = G.coreOp("placeRoom", [dungeon_id, c, part, trap_kind if part == "trap" else Core.TRAP_BASE])
 	if not r.ok:
 		hint.text = r.message
 		if part == "path" and (d().rocks.has(c) or d().rocks.has(float(c))):
@@ -553,7 +556,7 @@ func _hover(c: int) -> void:
 		return
 	var dn := d()
 	var v: String = dn.rooms[c]
-	var problem := Core.placeProblem(G.state, dungeon_id, c, tool, trap_kind if tool == "trap" else "poison")
+	var problem := Core.placeProblem(G.state, dungeon_id, c, tool, trap_kind if tool == "trap" else Core.TRAP_BASE)
 	grid.bad = problem != ""
 	var what := "かたい岩" if dn.rocks.has(c) or dn.rocks.has(float(c)) else ("土" if dn.kind != "ruin" else "壁") if v == "" else String(Core.roomParts[v].name)
 	var st = forecast.comfort.stress[c]
@@ -568,6 +571,7 @@ func _hover(c: int) -> void:
 
 # ===== 予想 =====
 var trap_text_on := false
+var kind_on_top := false
 # ワナの割合と種類は、ワナを持っているか、置いてあるときだけ出す
 func _trap_text_wanted() -> bool:
 	return tool in ["trap", "pit", "backtrap"] or show_points or d().rooms.any(func(v): return v in ["trap", "pit", "backtrap"])
@@ -676,6 +680,9 @@ func _refresh() -> void:
 			text += _types_text(f.sim)
 		text += _comfort_text(dn, stats)
 		text += _lead_text(dn, stats)
+	if tool == "trap":  # ワナを持っているあいだは、種類えらびを いちばん上に
+		text = _trap_kind_text(dn) + "\n" + text
+	kind_on_top = tool == "trap"
 	base_text = text
 	info.text = _issues_text() + base_text
 
@@ -758,7 +765,7 @@ func _trap_rate_text(dn: Dictionary) -> String:
 			var label := "毎回" if n == 1 else "1/%d" % n
 			opts.append("[color=#ffd98a][b]［%s］[/b][/color]" % label if n == now else "[url=rate:%s:%d][color=#b9aacd]%s[/color][/url]" % [part, n, label])
 		text += "%s（%d個）　%s\n" % [Core.roomParts[part].name, placed, "　".join(opts)]
-	if Core.partKnown(G.state, "trap") or st.traps > 0:
+	if tool != "trap" and (Core.partKnown(G.state, "trap") or st.traps > 0):
 		text += _trap_kind_text(dn)
 	if text != "":
 		text = "[color=#f3dca0][b]ワナの作動率[/b][/color]　[color=#c8b8a0]見ぬかれなかったとき、うごく割合（1/5＝5回に1回）。低いほど やさしい[/color]\n" + text
@@ -770,13 +777,18 @@ func _trap_kind_text(dn: Dictionary) -> String:
 	var kinds := Core.trapKindsOf(dn)
 	for i in dn.rooms.size():
 		if dn.rooms[i] == "trap":
-			var k: String = kinds.get(str(i), "poison")
+			var k: String = kinds.get(str(i), Core.TRAP_BASE)
 			count[k] = int(count.get(k, 0)) + 1
 	var opts: Array = []
 	for k in Core.TRAP_KIND_IDS:
 		var label := "%s%s%s" % [UI.icon_bb(UI.ICON_TRAPS[k], 22, false), Core.TRAP_KINDS[k].name, "%d" % count[k] if count.has(k) else ""]
+		if not Core.trapKindOpen(G.state, k):
+			label += "（資格）"
 		opts.append("[color=#ffd98a][b]［%s］[/b][/color]" % label if k == trap_kind else "[url=tkind:%s][color=#b9aacd]%s[/color][/url]" % [k, label])
-	return "ワナの種類　%s\n[color=#c8b8a0]%s。置いたワナの上に置くと種類だけ かわる（素材なし）[/color]\n" % ["　".join(opts), Core.TRAP_KINDS[trap_kind].hint]
+	var rows := ""  # 1行に2つずつ（名前が行をまたがないように）
+	for n in opts.size():
+		rows += str(opts[n]) + ("" if n == opts.size() - 1 else "\n" if n % 2 else "　")
+	return "[color=#f3dca0][b]ワナの種類[/b][/color]\n%s\n[color=#c8b8a0]%s。置いたワナの上に置くと種類だけ かわる（素材なし）[/color]\n%s" % [rows, Core.TRAP_KINDS[trap_kind].hint, "" if Core.trapKindOpen(G.state, trap_kind) else "[color=#ef7a6a]総務部に「%s」がいると置ける[/color]\n" % Core.LICENSES[Core.trapKindLicense(trap_kind)].name]
 
 # シミュレーションで気づいた所。押すとそのマスに印をつけ、直すのに向いたパーツを持つ
 func _issues_text() -> String:

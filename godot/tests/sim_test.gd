@@ -399,48 +399,68 @@ func stall_checks() -> void:
 	one.injury = 1
 	check(Core.stallInput({"people": [one]}, sd).is_empty(), "けがの店番は休む")
 
-# 仕事の資格：合う役職のときだけきく。上の級は下の級のかわり（足し算しない）
-func boost_checks(s: Dictionary, p: Dictionary) -> void:
+# できることがふえる資格（ユーザーの決定 2026-12-26）：広さ・階・ワナの種類・毒消し
+func boost_checks(_s: Dictionary, _p: Dictionary) -> void:
 	check(Core.licenseProblems().is_empty(), "資格の表に、まちがいがない %s" % [Core.licenseProblems()])
 	for id in Core.LICENSE_IDS:
-		var key: String = "exam" + id[0].to_upper() + id.substr(1)
-		check(Story.storyLines(key).size() == 3, "試験「%s」のネタが3つある" % Core.LICENSES[id].name)
-	var keep: Array = p.licenses
-	p.licenses = []
-	var base := Core.bossPower(p)
-	p.licenses = ["glare2"]
-	check(absf(Core.bossPower(p) - base - 1.0) < 0.001, "威圧検定2級で、ボスがLv1つ分 強い")
-	p.licenses = ["glare2", "glare1"]
-	check(absf(Core.bossPower(p) - base - 2.0) < 0.001, "1級は2級のかわり（足し算しない）")
-	check(Core.licenseBoost(p, "clerk", "power") == 0.0, "ちがう仕事では、きかない")
-	# 部の資格：持つ前と くらべる
-	var keep_d: Dictionary = s.depts
-	for row in [["pr", "signboard", "auto", 1], ["finance", "lostfound", "drops", 1], ["intel", "earwig", "threat", -1], ["monster", "haggler", "buy", -1], ["monster", "slimecare", "loss", -1]]:
-		s.depts = keep_d.duplicate()
-		s.depts[row[0]] = p.id
-		p.licenses = []
-		var a: float = Core.deptEffect(s, row[0])[row[2]]
-		p.licenses = [row[1]]
-		check((Core.deptEffect(s, row[0])[row[2]] - a) * row[3] > 0.0, "「%s」が部できく" % Core.LICENSES[row[1]].name)
-	s.depts = keep_d.duplicate()
-	s.depts.craft = p.id
-	p.licenses = []
-	var skill := Core.craftLevel(s)
-	p.licenses = ["cursewright"]
-	check(Core.craftLevel(s) == skill + 1, "呪物加工士で、製作部の腕前が1つ上がる")
-	s.depts = keep_d
-	# 店の役職と総務部
-	var d := {"id": "x", "managerId": p.id, "hostId": p.id, "inn": {"built": true, "price": "normal"}, "keeperId": p.id}
-	p.licenses = []
-	var was := [Core.managerUpkeep(s, d), Core.innHost(s, d), Core.keeperEffect(s, d).rare]
-	p.licenses = ["torch", "innkeeper", "lullaby", "appraiser"]
-	check(absf(was[0] - Core.managerUpkeep(s, d) - 0.05) < 0.001 and Core.innHost(s, d).beds == was[1].beds + 6 and Core.innHost(s, d).skill > was[1].skill and Core.keeperEffect(s, d).rare > was[2], "管理官・宿の店主・宝箱補充係の資格がきく")
-	var keep_g: Array = s.general
-	s.general = [p.id]
-	p.licenses = ["teacher"]
-	check(Core.generalBoost(s, "xp") == 0.1, "新人教育係は、総務部できく")
-	s.general = keep_g
-	p.licenses = keep
+		check(Story.storyLines("exam" + id[0].to_upper() + id.substr(1)).size() == 3, "試験「%s」のネタが3つある" % Core.LICENSES[id].name)
+	var dd := layout(3, false)
+	dd.merge({"id": "d1", "rocks": [], "name": "テスト", "terrain": "plains", "investedMaterials": 0, "trapKinds": {}, "garrison": {}})
+	dd.size = 1
+	var one := {"id": "p1", "licenses": []}
+	var co := {"dungeons": [dd], "material": 9999, "maka": 999, "talksSeen": [], "remodeled": false, "unlocks": {"start": 1, "light": 1, "monsters": 1, "comfort": 1, "tricks": 1}, "settlement": null, "outcome": "", "people": [one], "general": ["p1"]}
+	check(Core.maxScale(co) == 1 and not bool(Core.expand(co, "d1", 2).ok), "資格がないと、小のまま")
+	one.licenses = ["architect"]
+	check(Core.maxScale(co) == 2 and not bool(Core.expand(co, "d1", 3).ok) and bool(Core.expand(co, "d1", 2).ok) and dd.size == 2, "二級迷宮建築士で、中まで広げられる")
+	check(not bool(Core.digBelow(co, "d1").ok), "二級では、階をふやせない")
+	one.licenses = ["architect", "architect1"]
+	check(Core.maxScale(co) == 3 and bool(Core.digBelow(co, "d1").ok) and bool(Core.expand(co, "d1", 3).ok), "一級迷宮建築士で、階をふやせて、大に広げられる")
+	co.general = []
+	check(Core.maxScale(co) == 1 and Core.floorsOf(dd) == 2 and dd.size == 3, "総務部を外れても、作った物はのこる")
+	co.general = ["p1"]
+	var at: int = dd.rooms.find("path")
+	one.licenses = ["trapper"]
+	for k in Core.TRAP_KIND_IDS:
+		check((Core.placeProblem(co, "d1", at, "trap", k) == "") == (k in ["arrow", "weight", "double"]), "わな設置免許だけのとき：%s" % Core.TRAP_KINDS[k].name)
+	one.licenses = ["trapper", "poisonB", "seal"]
+	check(Core.TRAP_KIND_IDS.all(func(k): return Core.placeProblem(co, "d1", at, "trap", k) == ""), "乙種と封印施工管理技士で、ぜんぶの種類を置ける")
+	venom_checks()
+
+func venom_run(kind: String, cells: Array, stall: Dictionary, job := "") -> Dictionary:
+	var g: Array = preload("res://tools/layout_compare.gd").layouts(1000)["奥引き込み"].duplicate()
+	var tk := {}
+	for e in [[6, 5, "trap"], [6, 13, "trap"], [7, 13, "trap"]] + cells:
+		g[e[1] * Core.GRID_W + e[0]] = e[2]
+		if e[2] == "trap" and kind != "arrow":
+			var k: Dictionary = Core.TRAP_KINDS[kind]
+			tk[str(e[1] * Core.GRID_W + e[0])] = {"job": k.job, "hit": k.hit, "other": k.other, "noSpot": false, "weaken": 1.0, "venom": k.get("venom", 0)}
+	var ch := {"coins": 8, "potion": 4, "sword": 3}
+	return Sim.run({"rooms": g, "cols": 20, "rows": 20, "comfort": Core.roomComfort({"kind": "cave", "size": 3, "rooms": g, "entranceWide": false}), "visitors": 150, "level": 4, "monsterPower": 0.0, "monsterCount": 0, "bossPower": 0.0,
+		"chest": ch, "items": Core.chestItemsFor(ch), "forge": {}, "seed": "venom", "dark": false, "mix": null, "trapKinds": tk, "stall": stall})
+
+func venom_checks() -> void:
+	var plain := venom_run("arrow", [], {})
+	var bad := venom_run("poison", [], {})
+	var low := func(r: Dictionary) -> float: return r.adventurers.reduce(func(n, a): return n + float(a.low) / a.hpMax, 0.0) / r.adventurers.size()
+	check(plain.poisoned == 0 and bad.poisoned > 0, "毒のワナで毒にかかる（%d人）" % bad.poisoned)
+	check(low.call(bad) < low.call(plain), "長い道では、毒のほうが体力をへらす（%.2f＜%.2f）" % [low.call(bad), low.call(plain)])
+	var falls := 0
+	var priests := 0
+	for a in bad.adventurers:
+		for k in range(1, a.steps.size()):
+			if a.steps[k - 1].get("venom", false) and a.steps[k].event == "walk" and a.steps[k].hp <= 0:
+				falls += 1
+			if a.job == "priest" and a.steps[k].get("venom", false):
+				priests += 1
+	check(falls == 0 and priests == 0, "毒だけでは倒れない。僧侶は毒にかからない")
+	var shop := {"price": 3.0, "stock": 999, "skill": 1.0, "cure": 3.0}
+	var sold := venom_run("poison", [[8, 13, "stall"]], shop)
+	check(sold.stall.cures > 0, "毒の道の先の売店で、毒消しが売れる（%d個）" % sold.stall.cures)
+	check(venom_run("arrow", [[8, 13, "stall"]], shop).stall.cures == 0, "毒がなければ、毒消しは売れない")
+	shop.cure = 0.0
+	check(venom_run("poison", [[8, 13, "stall"]], shop).stall.cures == 0, "登録薬草販売者でなければ、毒消しは売れない")
+	var m := Core.stallMonth({"stallPrice": "normal"}, {"stall": {"sold": 2, "cures": 4}})
+	check(m.sales == 18.0 and m.cost == 5.0 and m.cureSales == 12.0 and m.cureCost == 4.0, "毒消しの売上と仕入れ %s" % [m])
 
 # 三番勝負：見こみと本当の合格の割合が合う。応援は1回だけ。落ちても経験が入り、次は受かりやすい（ユーザー指示 2026-12-26）
 func exam_checks(s: Dictionary, p: Dictionary) -> void:
@@ -724,7 +744,7 @@ func trap_kind_checks() -> void:
 	dd["name"] = "テスト"
 	dd["trapKinds"] = {}
 	var co := {"dungeons": [dd], "material": 99, "maka": 99, "talksSeen": [], "remodeled": false, "unlocks": {"start": 1, "light": 1, "monsters": 1, "comfort": 1, "tricks": 1},
-		"people": [{"id": "p1", "licenses": ["trapper"]}], "general": ["p1"]}
+		"people": [{"id": "p1", "licenses": ["trapper", "seal"]}], "general": ["p1"]}
 	var at := -1
 	for i in dd.rooms.size():
 		if dd.rooms[i] == "path":
@@ -734,8 +754,8 @@ func trap_kind_checks() -> void:
 	check(bool(r1.ok) and dd.rooms[at] == "trap" and dd.trapKinds == {str(at): "weight"} and co.material == 94, "ワナを種類つきで置ける（素材5）: %s" % r1.message)
 	var r2 := Core.placeRoom(co, "k1", at, "trap", "seal")
 	check(bool(r2.ok) and bool(r2.changed) and dd.trapKinds[str(at)] == "seal" and co.material == 94, "置いたワナの上に置くと種類だけ かわる（素材なし）")
-	var r3 := Core.placeRoom(co, "k1", at, "trap", "poison")
-	check(bool(r3.ok) and dd.trapKinds.is_empty() and dd.rooms[at] == "trap", "毒矢にすると記録は消える")
+	var r3 := Core.placeRoom(co, "k1", at, "trap", "arrow")
+	check(bool(r3.ok) and dd.trapKinds.is_empty() and dd.rooms[at] == "trap", "矢のワナにすると記録は消える")
 	check(not bool(Core.placeRoom(co, "k1", at, "trap", "fire").ok), "ないワナの種類は置けない")
 	Core.placeRoom(co, "k1", at, "trap", "curse")
 	var before: Array = dd.rooms.duplicate()
@@ -745,7 +765,7 @@ func trap_kind_checks() -> void:
 	var u := Core.undoRooms(co, "k1", before, 0, 0, kinds)
 	check(bool(u.ok) and Core.trapKindAt(dd, at) == "curse", "元にもどすと ワナの種類ももどる")
 	check(not bool(Core.undoRooms(co, "k1", before, 0, 0, {"5": "fire"}).ok), "こわれたワナの記録では もどせない")
-	check(Core.trapKindAt(dd, at - 1 if at > 0 else at + 1) == "poison", "ワナでないマスは毒矢あつかい")
+	check(Core.trapKindAt(dd, at - 1 if at > 0 else at + 1) == "arrow", "ワナでないマスは矢のワナあつかい")
 	Core.resetRooms(co, "k1")
 	check(dd.trapKinds.is_empty(), "全部うめると ワナの種類も消える")
 	check(Core.monsterFoeText("slime").begins_with("戦士に強い") and Core.monsterFoeText("rat") == "", "魔物の説明の「○○に強い」")
@@ -980,7 +1000,7 @@ func below_checks() -> void:
 	var F := Core.GRID_CELLS
 	var dd := layout(3, false)
 	dd.merge({"id": "d1", "rocks": [], "name": "テスト", "terrain": "plains", "investedMaterials": 0, "trapKinds": {}, "garrison": {}})
-	var co := {"dungeons": [dd], "material": 999, "maka": 999, "talksSeen": [], "remodeled": false, "unlocks": {"start": 1, "light": 1, "monsters": 1, "comfort": 1, "tricks": 1}, "settlement": null, "outcome": ""}
+	var co := {"dungeons": [dd], "material": 999, "maka": 999, "talksSeen": [], "remodeled": false, "unlocks": {"start": 1, "light": 1, "monsters": 1, "comfort": 1, "tricks": 1}, "settlement": null, "outcome": "", "people": [{"id": "p1", "licenses": ["architect", "architect1"]}], "general": ["p1"]}
 	check(Core.belowQuote(dd) == null and not bool(Core.digBelow(co, "d1").ok), "小さい店では階をふやせない")
 	check(not bool(Core.placeRoom(co, "d1", 5 * W + 4, "stairs").ok), "階をふやすまで階段は置けない")
 	dd.size = 2
