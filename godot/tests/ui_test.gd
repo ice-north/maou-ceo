@@ -793,7 +793,22 @@ func _init() -> void:
 	check(tv._box.get_global_rect().end.x <= free_right and tv._bust.get_global_rect().end.x <= free_right, "案内の枠と人物が、店の詳細に重ならない")
 	tv.free()
 	# 長い画面：棒は出さず、ドラッグで動く。下に続きがあるときだけ「つづき」が出る
+	# 資格のページ：3つの組と、どの資格の札も開ける
+	var seen_lic: Array = G.state.talksSeen.duplicate()
+	G.state.talksSeen.append("tricks")
 	game.open_view("admin", "licenses")
+	for g in game.view.LICENSE_GROUPS:
+		var gb: Button = find_button(game.view, g[1])
+		check(gb != null, "資格の組「%s」のボタンがある" % g[1])
+		gb.pressed.emit()
+		await process_frame
+		for id in Core.LICENSE_IDS.filter(func(i): return game.view.license_group(i) == g[0]):
+			game.view.license_id = id
+			game.view.rebuild()
+			await process_frame
+			check(find_any(game.view, Core.LICENSES[id].hint) and game.view.license_id == id, "資格「%s」の札が開く" % Core.LICENSES[id].name)
+	G.state.talksSeen = seen_lic
+	game.open_view("admin", "people")
 	for i in 4:
 		await process_frame
 	var ds = game.view._scroll

@@ -13,6 +13,8 @@ const RACE_FACES := Resume.RACE_FACES
 
 var hire_pick := -1           # えらんでいる採用候補
 var assign_pick := {}         # 社員id → えらんでいる任命先（"wait"・部のid・"general"・"ダンジョンid|役職"）
+var license_tab := "general"  # 資格のページ：見ている組
+var license_id := ""          # 資格のページ：見ている資格
 var exam_show: Control = null  # 試験の画面
 var exam_pick := {}           # 資格id → 受ける社員id
 var expand_pick := {}         # ダンジョンid → 広げる大きさ
@@ -311,56 +313,69 @@ func _assign(id) -> void:
 		go.call()
 
 # ===== 資格 =====
+# 上：きく場所でわけた3つの組と、その組の資格のボタン。下：えらんだ資格のくわしい札（1画面におさまる）
+const LICENSE_GROUPS := [["general", "総務部（しかけ・教育）"], ["role", "店の仕事"], ["dept", "部の仕事"]]
+
+static func license_group(id: String) -> String:
+	var place := str(Core.LICENSES[id].get("place", ""))
+	return "general" if place == "" else "role" if Core.ROLES.has(place) else "dept"
+
 func _licenses(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
-	text(box, "試験は、筆記（かしこさ）・実技（資格の能力）・面接（みりょく）の三番勝負。2つ○なら合格です。×のとき、ヴェルが1回だけ応援できます。受験は1人 月1回。資格はいくつでも取れます。資格を持つ魔族を総務部（簿記は経理部）に入れると、できることがふえます。")
-	var mc := card(box)
-	var mrow := hbox(mc, 14)
-	photo_box(mrow, "mirka", "ミ", 72)
-	var minfo := vbox(mrow, 900, 3)
-	small(minfo, "秘書　%s" % Core.SECRETARY.name, 18, UI.GOLD)
-	var mlic := hbox(minfo, 4)
-	UI.icon_rect(mlic, UI.ICON_LICENSES.get(Core.SECRETARY.license, ""), 20)
-	small(mlic, "資格：%s" % Core.LICENSES[Core.SECRETARY.license].name, 15)
-	small(minfo, "秘書なので部署には入りません。", 13, UI.MUTED)
-	for id in Core.LICENSE_IDS:
-		var L: Dictionary = Core.LICENSES[id]
-		var place: String = Core.licensePlace(id)
-		var who: Array = s.people.filter(func(p): return Core.examEligible(p, id))
-		var holders: Array = []
-		for p in s.people:
-			if Core.hasLicense(p, id):
-				var where := ""
-				if L.has("place") and L.place:
-					where = "（%s）" % place if s.depts.get(L.place) == p.id else ""
-				elif s.general.has(p.id):
-					where = "（総務部）"
-				holders.append(p.name + where)
-		var c := card(box)
-		var head := hbox(c, 12)
-		UI.icon_rect(head, UI.ICON_LICENSES.get(id, ""), 30)
-		small(head, L.name, 18, UI.GOLD)
-		small(head, "実技は%s・受験料%s魔貨%s" % [Core.STATS[L.stat].name, Core.js_str(L.fee), "・%sのあと" % Core.LICENSES[L.needs].name if L.get("needs") else ""], 14, UI.MUTED)
-		hint(c, "%sにいると：%s" % [place, L.hint], 1060)
-		small(c, "持っている：%s" % ("・".join(holders) if holders.size() else "まだいない"), 14)
-		if who.size():
-			var ready: Array = who.filter(func(p): return p.examTurn != s.turn and not p.injury)
-			ready.sort_custom(func(a, b): return Core.examChance(b, id) < Core.examChance(a, id))
-			var pick = exam_pick.get(id)
-			if not ready.any(func(p): return p.id == pick):
-				pick = ready[0].id if ready.size() else null
-			var r := row(c, 5)
-			for p in who:
-				var note := "今月は受験ずみ" if p.examTurn == s.turn else "お休み中" if p.injury else "合格%s%%" % Core.js_str(Core.examChance(p, id))
-				var b := choice(r, "%s　%s" % [p.name, note], pick == p.id, func(): exam_pick[id] = p.id; rebuild(), 0, 34, 13)
-				b.disabled = p.examTurn == s.turn or Core.truthy(p.injury)
-			var eb := btn(c, "試験を受ける", _begin_exam.bind(pick, id), 160)
-			eb.disabled = locked() or pick == null or s.maka < L.fee
-			var taker = Core.person(s, pick)
-			if taker != null and taker.licenses.is_empty():
-				small(c, "合格すると、%sの月給が%s→%s魔貨に上がる" % [taker.name, Core.js_str(taker.wage), Core.js_str(taker.wage + 1)], 13, UI.MUTED)
-		elif L.get("needs") and not s.people.any(func(p): return Core.hasLicense(p, L.needs)):
-			hint(c, "まず%sに受かろう。" % Core.LICENSES[L.needs].name)
+	text(box, "試験は、筆記（かしこさ）・実技（資格の能力）・面接（みりょく）の三番勝負。2つ○なら合格です。×のとき、ヴェルが1回だけ応援できます。受験は1人 月1回。資格はいくつでも取れますが、きくのは、その資格に合う仕事をしているときだけです。")
+	# 資格の多い社員（手放せない人材）。ミルカの1級もここに
+	var rich: Array = s.people.filter(func(p): return p.licenses.size() > 0)
+	rich.sort_custom(func(a, b): return a.licenses.size() > b.licenses.size() if a.licenses.size() != b.licenses.size() else s.people.find(a) < s.people.find(b))
+	var stars: Array = rich.slice(0, 4).map(func(p): return "%s %dつ" % [p.name, p.licenses.size()])
+	small(box, "資格の多い社員：%s　／　秘書のミルカ：%s" % ["・".join(stars) if stars.size() else "まだいない", Core.LICENSES[Core.SECRETARY.license].name], 14, UI.MUTED)
+	var tabs_row := row(box, 6)
+	for g in LICENSE_GROUPS:
+		var ids: Array = Core.LICENSE_IDS.filter(func(id): return license_group(id) == g[0])
+		var got: int = ids.filter(func(id): return s.people.any(func(p): return Core.hasLicense(p, id))).size()
+		choice(tabs_row, "%s　%d/%d" % [g[1], got, ids.size()], license_tab == g[0], func(): license_tab = g[0]; license_id = ""; rebuild(), 0, 38, 15)
+	var list: Array = Core.LICENSE_IDS.filter(func(id): return license_group(id) == license_tab)
+	if not list.has(license_id):
+		license_id = list[0]
+	var grid := row(box, 6)
+	for id in list:
+		var have: bool = s.people.any(func(p): return Core.hasLicense(p, id))
+		choice(grid, "%s%s" % ["○ " if have else "", Core.LICENSES[id].name], license_id == id, func(): license_id = id; rebuild(), 0, 36, 14)
+	_license_card(box, license_id)
+
+func _license_card(box: VBoxContainer, id: String) -> void:
+	var s: Dictionary = G.state
+	var L: Dictionary = Core.LICENSES[id]
+	var who: Array = s.people.filter(func(p): return Core.examEligible(p, id))
+	var holders: Array = []
+	for p in s.people:
+		if Core.hasLicense(p, id):
+			var job = Core.assignment(s, p.id)
+			holders.append("%s%s" % [p.name, "（活かしている）" if job != null and job.role == str(L.get("place", "general")) else ""])
+	var c := card(box)
+	var head := hbox(c, 12)
+	UI.icon_rect(head, UI.ICON_LICENSES.get(id, ""), 34)
+	small(head, L.name, 20, UI.GOLD)
+	small(head, "実技は%s・受験料%s魔貨%s" % [Core.STATS[L.stat].name, Core.js_str(L.fee), "・%sのあと" % Core.LICENSES[L.needs].name if L.get("needs") else ""], 14, UI.MUTED)
+	text(c, "%s：%s" % [Core.licenseWhen(id), L.hint], 16, 1060)
+	small(c, "持っている：%s" % ("・".join(holders) if holders.size() else "まだいない"), 14)
+	if who.size():
+		var ready: Array = who.filter(func(p): return p.examTurn != s.turn and not p.injury)
+		ready.sort_custom(func(a, b): return Core.examChance(b, id) < Core.examChance(a, id))
+		var pick = exam_pick.get(id)
+		if not ready.any(func(p): return p.id == pick):
+			pick = ready[0].id if ready.size() else null
+		var r := row(c, 5)
+		for p in who:
+			var note := "今月は受験ずみ" if p.examTurn == s.turn else "お休み中" if p.injury else "合格%s%%" % Core.js_str(Core.examChance(p, id))
+			var b := choice(r, "%s　%s" % [p.name, note], pick == p.id, func(): exam_pick[id] = p.id; rebuild(), 0, 34, 13)
+			b.disabled = p.examTurn == s.turn or Core.truthy(p.injury)
+		var eb := UI.primary(btn(c, "試験を受ける", _begin_exam.bind(pick, id), 200))
+		eb.disabled = locked() or pick == null or s.maka < L.fee
+		var taker = Core.person(s, pick)
+		if taker != null and taker.licenses.is_empty():
+			small(c, "合格すると、%sの月給が%s→%s魔貨に上がる" % [taker.name, Core.js_str(taker.wage), Core.js_str(taker.wage + 1)], 13, UI.MUTED)
+	elif L.get("needs") and not s.people.any(func(p): return Core.hasLicense(p, L.needs)):
+		hint(c, "まず%sに受かろう。" % Core.LICENSES[L.needs].name)
 
 func _begin_exam(pid, id: String) -> void:
 	var r: Dictionary = G.coreOp("beginExam", [pid, id])

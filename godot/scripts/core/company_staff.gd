@@ -103,6 +103,7 @@ static func deptEffect(s: Dictionary, dept) -> Dictionary:
 			e.level = 1
 			e.visitors = 0.95
 		_race_perk(e, "pr", race, lv)
+		e.auto += licenseBoost(p, "pr", "auto")
 		return e
 	if dept == "finance":
 		var e := {"foresight": null, "upkeep": 1, "drops": 1, "soul": 1, "books": 0}
@@ -115,6 +116,7 @@ static func deptEffect(s: Dictionary, dept) -> Dictionary:
 		if race == "鬼族": e.drops = 1.15 + 0.02 * lv
 		if race == "死霊族" or race == "竜族": e.soul = 1.03 + 0.01 * lv
 		_race_perk(e, "finance", race, lv)
+		e.drops = _r(e.drops * (1 + licenseBoost(p, "finance", "drops")), 1000)
 		e.books = licenseBooks(p)
 		if e.books:
 			e.foresight = "exact"
@@ -130,6 +132,7 @@ static func deptEffect(s: Dictionary, dept) -> Dictionary:
 		e.news = true
 		e.threat = {"大スライム": 0.95, "ゴブリン": 0.9 - 0.01 * lv, "鬼族": 0.88 - 0.01 * lv, "死霊族": 0.82 - 0.01 * lv, "竜族": 0.8 - 0.01 * lv}.get(race, 0.97)
 		_race_perk(e, "intel", race, lv)
+		e.threat = _r(e.threat - licenseBoost(p, "intel", "threat"), 1000)
 		return e
 	if dept == "monster":
 		var e := {"refill": 0, "buy": 1, "power": 1, "loss": 1, "keeper": false}
@@ -143,6 +146,8 @@ static func deptEffect(s: Dictionary, dept) -> Dictionary:
 		e.power = 1 + 0.04 * st + (0.08 if race == "鬼族" else 0.05 if race == "竜族" else 0.0)
 		e.loss = 1 + 0.1 * st - 0.1 * cha - (0.1 if race == "大スライム" else 0.0) + (0.1 if race == "鬼族" else 0.0)
 		_race_perk(e, "monster", race, lv)
+		e.buy -= licenseBoost(p, "monster", "buy")
+		e.loss -= licenseBoost(p, "monster", "loss")
 		e.refill = _r(clamp_(e.refill, 0, 1), 100)
 		e.buy = _r(clamp_(e.buy, 0.7, 1.15), 100)
 		e.power = _r(clamp_(e.power, 1, 1.3), 100)
@@ -225,7 +230,10 @@ static func candidatePool(s: Dictionary) -> Array:
 			likes = other[h.call("like%d" % i) % other.size()]
 			cost = js_round(base.cost * 1.2)
 		elif kind == "licensed":
-			license = firsts[h.call("lic%d" % i) % firsts.size()]
+			# 半分は、しかけ・簿記の資格（はじめに要る物が、出にくくならないように）
+			var basic: bool = h.call("lickind%d" % i) % 2 == 0
+			var pool: Array = firsts.filter(func(id): return LICENSES[id].has("boost") != basic)
+			license = pool[h.call("lic%d" % i) % pool.size()]
 			likes = LIKE_IDS[h.call("like%d" % i) % LIKE_IDS.size()]
 			wage = base.wage + 1
 			cost = js_round(base.cost * 1.5)
@@ -267,7 +275,29 @@ static func generalLicenseTops() -> Array:
 
 static func licensePlace(id) -> String:
 	var place = LICENSES.get(id, {}).get("place")
-	return DEPTS[place].name if truthy(place) else "総務部"
+	return careerName(place) if truthy(place) else "総務部"
+
+# 「総務部にいると」「店番をすると」：資格がきく所
+static func licenseWhen(id) -> String:
+	return "%sをすると" % licensePlace(id) if ROLES.has(LICENSES.get(id, {}).get("place")) else "%sにいると" % licensePlace(id)
+
+# 資格の上乗せ：place（役職か部。総務部は ""）で働く人が持つ資格の、いちばん大きい boost（上の級は下の級のかわり）
+static func licenseBoost(p, place: String, key: String) -> float:
+	var n := 0.0
+	if p == null or not (p.get("licenses") is Array) or p.licenses.is_empty():
+		return n
+	for id in LICENSE_IDS:
+		var L: Dictionary = LICENSES[id]
+		if L.has("boost") and L.boost.has(key) and str(L.get("place", "")) == place and hasLicense(p, id):
+			n = maxf(n, L.boost[key])
+	return n
+
+# 総務部の3席の中で、いちばん大きい上乗せ
+static func generalBoost(s: Dictionary, key: String) -> float:
+	var n := 0.0
+	for p in generalMembers(s):
+		n = maxf(n, licenseBoost(p, "", key))
+	return n
 
 static func licenseBooks(p) -> int:
 	var n := 0
@@ -328,9 +358,10 @@ static func licenseProblems() -> Array:
 			var fp = L.forge.get("parts")
 			if not (fp is Array) or fp.size() == 0 or fp.any(func(part): return not forgeParts.has(part)): out.append("%s：forge.parts はきたえられるしかけ" % id)
 			if not is_int(L.forge.get("level")) or L.forge.level < 1 or L.forge.level > FORGE_MAX: out.append("%s：forge.level は1〜%d" % [id, FORGE_MAX])
-		if L.has("place") and not DEPTS.has(L.place): out.append("%s：place が部署ではない" % id)
+		if L.has("place") and not DEPTS.has(L.place) and not ROLES.has(L.place): out.append("%s：place が部署でも役職でもない" % id)
+		if L.has("boost") and (not (L.boost is Dictionary) or L.boost.size() != 1 or L.boost.values()[0] <= 0): out.append("%s：boost は 名前と正の数を1つ" % id)
 		if L.has("books") and (not is_int(L.books) or L.books < 1 or L.books > BOOKS_SALE.size() - 1 or L.get("place") != "finance"): out.append("%s：books は1〜%dで、place は finance" % [id, BOOKS_SALE.size() - 1])
-		if not L.get("parts", []).size() and not L.has("forge") and not truthy(L.get("books")): out.append("%s：できること（parts か forge か books）がない" % id)
+		if not L.get("parts", []).size() and not L.has("forge") and not truthy(L.get("books")) and not L.has("boost"): out.append("%s：できること（parts か forge か books か boost）がない" % id)
 		if truthy(L.get("place")) and (L.has("parts") or L.has("forge")): out.append("%s：parts と forge は総務部の資格だけ" % id)
 	for id in LICENSE_IDS:
 		var seen := {}
@@ -466,7 +497,7 @@ static func finishExam(s: Dictionary) -> Dictionary:
 	p.tries.erase(id)
 	var raised := addWage(p, 1) if p.licenses.is_empty() else ""
 	p.licenses.append(id)
-	return {"ok": true, "passed": true, "wins": wins, "message": "%sが%sに合格しました！ %sにいると、%s。%s%s" % [p.name, L.name, licensePlace(id), str(L.hint).trim_suffix("。"), grown, raised]}
+	return {"ok": true, "passed": true, "wins": wins, "message": "%sが%sに合格しました！ %s、%s。%s%s" % [p.name, L.name, licenseWhen(id), str(L.hint).trim_suffix("。"), grown, raised]}
 
 # 画面なしで最後まで受ける（はじめの×で応援を使う。自動プレイ・テスト用）
 static func takeExam(s: Dictionary, pid, id) -> Dictionary:
@@ -749,6 +780,7 @@ static func workXp(s: Dictionary, p: Dictionary, work: Dictionary) -> Dictionary
 		if top > p.level:
 			n *= 1 + minf(CATCH_UP_MAX, (top - p.level) * CATCH_UP)
 			why.append("先輩を追いかけた")
+		n *= 1 + generalBoost(s, "xp")
 	return {"xp": int(js_round(n)), "why": "・".join(why), "role": role}
 
 # 月末：全員の経験をまとめて出してから足す（先に上がった人で、あとの人の計算が変わらないように）
@@ -792,7 +824,7 @@ static func subBossPower(s: Dictionary, d: Dictionary) -> float:
 	return maxf(1, 6 + p.level * 3 + (statOf(p, "str") - 5)) if p != null and not truthy(p.get("injury")) else 0.0
 
 static func bossPower(p) -> float:
-	return maxf(1, p.level + (statOf(p, "str") - 5) * 0.2 + (0.5 if likesJob(p, "boss") else 0.0)) if p != null else 0.0
+	return maxf(1, p.level + (statOf(p, "str") - 5) * 0.2 + (0.5 if likesJob(p, "boss") else 0.0) + licenseBoost(p, "boss", "power")) if p != null else 0.0
 
 # ボスの交代：ボスがけがで休むあいだ、店は閉めず、代わりの魔族がボスを務める（労務への配慮。休むのも仕事）。
 # 代わり：非番の魔族（店の役職も部の担当もない元気な社員と、まだ公開していない店のボス）の いちばん強い人 → その店のサブボス → だれもいなければ臨時の代役（弱い）。
@@ -830,7 +862,7 @@ static func _off_duty(s: Dictionary, id) -> bool:
 
 static func managerUpkeep(s: Dictionary, d: Dictionary) -> float:
 	var p = person(s, d.get("managerId"))
-	return clamp_(0.7 - 0.02 * (statOf(p, "wis") - 5), 0.55, 0.8) if p != null else 1.0
+	return clamp_(0.7 - 0.02 * (statOf(p, "wis") - 5), 0.55, 0.8) - licenseBoost(p, "manager", "upkeep") if p != null else 1.0
 
 
 # 種族ごとの製作の得意（製作部・しかけ）

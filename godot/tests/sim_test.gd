@@ -399,6 +399,49 @@ func stall_checks() -> void:
 	one.injury = 1
 	check(Core.stallInput({"people": [one]}, sd).is_empty(), "けがの店番は休む")
 
+# 仕事の資格：合う役職のときだけきく。上の級は下の級のかわり（足し算しない）
+func boost_checks(s: Dictionary, p: Dictionary) -> void:
+	check(Core.licenseProblems().is_empty(), "資格の表に、まちがいがない %s" % [Core.licenseProblems()])
+	for id in Core.LICENSE_IDS:
+		var key: String = "exam" + id[0].to_upper() + id.substr(1)
+		check(Story.storyLines(key).size() == 3, "試験「%s」のネタが3つある" % Core.LICENSES[id].name)
+	var keep: Array = p.licenses
+	p.licenses = []
+	var base := Core.bossPower(p)
+	p.licenses = ["glare2"]
+	check(absf(Core.bossPower(p) - base - 1.0) < 0.001, "威圧検定2級で、ボスがLv1つ分 強い")
+	p.licenses = ["glare2", "glare1"]
+	check(absf(Core.bossPower(p) - base - 2.0) < 0.001, "1級は2級のかわり（足し算しない）")
+	check(Core.licenseBoost(p, "clerk", "power") == 0.0, "ちがう仕事では、きかない")
+	# 部の資格：持つ前と くらべる
+	var keep_d: Dictionary = s.depts
+	for row in [["pr", "signboard", "auto", 1], ["finance", "lostfound", "drops", 1], ["intel", "earwig", "threat", -1], ["monster", "haggler", "buy", -1], ["monster", "slimecare", "loss", -1]]:
+		s.depts = keep_d.duplicate()
+		s.depts[row[0]] = p.id
+		p.licenses = []
+		var a: float = Core.deptEffect(s, row[0])[row[2]]
+		p.licenses = [row[1]]
+		check((Core.deptEffect(s, row[0])[row[2]] - a) * row[3] > 0.0, "「%s」が部できく" % Core.LICENSES[row[1]].name)
+	s.depts = keep_d.duplicate()
+	s.depts.craft = p.id
+	p.licenses = []
+	var skill := Core.craftLevel(s)
+	p.licenses = ["cursewright"]
+	check(Core.craftLevel(s) == skill + 1, "呪物加工士で、製作部の腕前が1つ上がる")
+	s.depts = keep_d
+	# 店の役職と総務部
+	var d := {"id": "x", "managerId": p.id, "hostId": p.id, "inn": {"built": true, "price": "normal"}, "keeperId": p.id}
+	p.licenses = []
+	var was := [Core.managerUpkeep(s, d), Core.innHost(s, d), Core.keeperEffect(s, d).rare]
+	p.licenses = ["torch", "innkeeper", "lullaby", "appraiser"]
+	check(absf(was[0] - Core.managerUpkeep(s, d) - 0.05) < 0.001 and Core.innHost(s, d).beds == was[1].beds + 6 and Core.innHost(s, d).skill > was[1].skill and Core.keeperEffect(s, d).rare > was[2], "管理官・宿の店主・宝箱補充係の資格がきく")
+	var keep_g: Array = s.general
+	s.general = [p.id]
+	p.licenses = ["teacher"]
+	check(Core.generalBoost(s, "xp") == 0.1, "新人教育係は、総務部できく")
+	s.general = keep_g
+	p.licenses = keep
+
 # 三番勝負：見こみと本当の合格の割合が合う。応援は1回だけ。落ちても経験が入り、次は受かりやすい（ユーザー指示 2026-12-26）
 func exam_checks(s: Dictionary, p: Dictionary) -> void:
 	var wins := 0
@@ -1651,6 +1694,7 @@ func path_checks() -> void:
 		got += 1
 		check(tr.wage == 3, "はじめての資格で月給が3に、2つ目からは3のまま（%d回目の合格）" % got)
 	check(got == 2 and tr.licenses.size() == 2 and Core.topLicenses(tr) == [tr.licenses[1]], "資格はいくつも持てる（見せるのは上の級だけ）")
+	boost_checks(s, tr)
 	exam_checks(s, tr)
 	s.turn = turn0
 	s.talksSeen.erase("tricks")
