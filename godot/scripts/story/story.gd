@@ -361,6 +361,9 @@ static func talks() -> Array:
 	out.append(_t("bank", func(s): return s.debt > 0, {"kind": "event"}))
 	out.append(_t("books", func(s): return s.books.reports.size() > 0, {"kind": "event"}))
 	out.append(_t("rivalPass", func(s): return seen.call(s, "rivalAppear") and s.lord.rank > Core.rival(s).rank, {"scene": true, "kind": "event"}))
+	# ゾルガがあせる話：追いこしたあと、1か月に1つずつ（前の場面の次の月から。抜き返されても話は続く）
+	for pair in [["rivalPass", "rivalSpy"], ["rivalSpy", "rivalOffer"], ["rivalOffer", "rivalAlone"]]:
+		out.append(_t(pair[1], func(s): return seen.call(s, pair[0]) and not talksThisMonth(s).has(pair[0]), {"scene": true, "kind": "story"}))
 	out.append(_t("copycat", func(s): return s.get("copycats", []).size() > 0, {"scene": true, "kind": "story"}))
 	out.append(_t("frontier", func(s): return seen.call(s, "firstGuests") and Core.frontierReady(s), {"scene": true, "settlement": true, "kind": "event"}))
 	# 社員3人の物語（試作）：紹介 → 望み → 悩み → 道えらび → 道具が はじめて役に立った月

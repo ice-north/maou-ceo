@@ -430,7 +430,7 @@ func _init() -> void:
 	var TalkV = load("res://scripts/ui/talk_view.gd")
 	var StoryS = load("res://scripts/story/story.gd")
 	G.state.monthReport = [{"vita": 52, "vitaHurt": 40, "vitaKill": 12, "quickLeft": 3}]
-	for pick in [["rivalAppear", [1, 6]], ["rivalPass", [1, 2]], ["rankMaou", [1, 2]], ["hiring", [2, 3, 4]], ["merchant", [3, 4]], ["goal", [2]], ["sitingResult", [0]], ["review", [2]]]:
+	for pick in [["rivalAppear", [1, 6]], ["rivalPass", [1, 2]], ["rivalSpy", [3]], ["rivalOffer", [14]], ["rivalAlone", [5]], ["rankMaou", [1, 2]], ["hiring", [2, 3, 4]], ["merchant", [3, 4]], ["goal", [2]], ["sitingResult", [0]], ["review", [2]]]:
 		var tid: String = pick[0]
 		var talk: Dictionary = {}
 		for tt in StoryS.talks():

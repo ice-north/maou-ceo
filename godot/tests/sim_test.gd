@@ -410,6 +410,19 @@ func inn_checks() -> void:
 	check(not ask.when.call(co), "2店目が赤字なら、まだ出ない")
 	co.dungeons[1] = shop.call(3, 30.0)
 	check(ask.when.call(co), "2店目が軌道に乗ると、宿の提案が出る")
+	# ゾルガがあせる話：追いこした次の月から、1か月に1つずつ。抜き返されても続く
+	var by_id := {}
+	for t in Story.talks():
+		by_id[t.id] = t
+	var race := {"seed": 7, "turn": 15, "talksSeen": ["rivalPass"], "talkLog": {"turn": 15, "ids": ["rivalPass"]}, "lord": {"rank": 5}, "dungeons": []}
+	check(not by_id["rivalSpy"].when.call(race), "追いこした月には、お忍びの話は出ない")
+	race.turn = 16
+	check(by_id["rivalSpy"].when.call(race) and not by_id["rivalOffer"].when.call(race), "次の月に、お忍びの話だけが出る")
+	race.talksSeen.append("rivalSpy")
+	race.lord.rank = 0
+	check(by_id["rivalOffer"].when.call(race) and not by_id["rivalAlone"].when.call(race), "抜き返されていても、引きぬきの話が出る")
+	race.talksSeen.append("rivalOffer")
+	check(by_id["rivalAlone"].when.call(race), "そのあと、だれも来ないねぐらの話が出る")
 	var host := {"id": 1, "race": "ゴブリン", "level": 1, "injury": 0, "stats": {"str": 5, "wis": 5, "cha": 5, "dex": 5, "agi": 5}, "licenses": [], "path": ""}
 	var s := {"people": [host]}
 	var d := {"id": "d", "hostId": 1, "inn": {"built": true, "price": "normal"}}
