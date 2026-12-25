@@ -3,7 +3,7 @@ extends "res://scripts/ui/dialog_view.gd"
 # 数字は Core の帳簿（state.books）から作る。今期の途中も「今期（途中）」として同じ形で見られる。
 
 const Story = preload("res://scripts/story/story.gd")
-const PL_ORDER := {"sales": ["soulGain", "mine", "stallSales", "innSales"], "cost": ["monsterUse", "treasureUse", "stallCost"], "sga": ["upkeep", "salary", "ad", "train", "hire", "research", "repair", "move", "depreciation", "goodwill"], "other": ["drops", "fx", "gift", "rareFind", "dividend", "event", "disposal", "other"]}
+const PL_ORDER := {"sales": ["soulGain", "mine", "stallSales", "innSales"], "cost": ["monsterUse", "treasureUse", "stallCost"], "sga": ["upkeep", "salary", "ad", "train", "hire", "research", "repair", "move", "depreciation", "goodwill", "shopOpen", "innOpen"], "other": ["drops", "shopSales", "fx", "goldFx", "swapFx", "gift", "rareFind", "dividend", "event", "disposal", "other"]}
 const LEADS := {"pl": "この期に、どれだけもうかったか", "bs": "期の終わりに、会社が何を持ち、何を借りているか", "cf": "お金（魔貨）が、どこから入って、どこへ出たか", "journal": "取引を、借方と貸方に分けて書いた記録"}
 
 var period = "now"   # 決算の番号 か "now"
@@ -289,6 +289,8 @@ static func journal_entries(r: Dictionary) -> Array:
 			add.call("外貨（ゴールド）", "現金", at_par, "魔貨でゴールドを買った（1ゴールド＝1魔貨の分）")
 		if g:
 			add.call("現金" if g > 0 else "為替差損", "為替差益" if g > 0 else "現金", g, "両替のレートと手数料の分")
+	if l.get("swapFx"):
+		add.call("外貨・ヴィータ" if l.swapFx > 0 else "為替差損", "為替差益" if l.swapFx > 0 else "外貨・ヴィータ", l.swapFx, "ヴィータとゴールドをかえたときの、レートと手数料の分")
 	var buys: Dictionary = r.get("buys", {})
 	var named := 0
 	for id in buys:

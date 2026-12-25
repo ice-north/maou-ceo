@@ -31,7 +31,7 @@ const Sim = preload("res://scripts/dungeon_sim.gd")
 #   deep      … おてほんの入口近くの宝箱をなくし、宝は奥の箱だけにする（奥へ引き込む）
 # ---------------------------------------------------------------------------
 const BASE := {"fill": 0.5, "fixed": 0, "strong": false, "treasure": ["coins", 3], "absorb": 0.6, "stores": 4, "kinds": ["cave"], "mines": 1,
-	"reserve": 25, "rumor": false, "trap": 1, "keeper": false, "copy": false, "idle": false, "prHire": false, "aim": null, "deep": false, "grow": false, "stall": "", "inn": false, "full": false, "climb": false}
+	"reserve": 25, "rumor": false, "trap": 1, "keeper": false, "copy": false, "idle": false, "prHire": false, "aim": null, "deep": false, "grow": false, "stall": "", "inn": false, "fx": "", "full": false, "climb": false}
 const STRATEGIES := [
 	{"id": "バランス型", "note": "ほどほどに魔物と宝を置き、ヴィータは売って少し取り込む。ふえたら2つ目・3つ目を建てる。噂も流す", "rumor": true, "copy": true},
 	{"id": "倒しまくる型", "note": "定員いっぱいまで いちばん強い魔物を置き、ワナは毎回うごく", "fill": 1.0, "strong": true, "reserve": 10, "rumor": true},
@@ -48,6 +48,8 @@ const STRATEGIES := [
 	{"id": "売店型", "note": "奥引き込み型と同じ作りで、売店を置いて店番をつける（薬草はふつうのねだん）", "aim": [0.06, 0.16], "deep": true, "rumor": true, "stall": "normal"},
 	{"id": "ボッタクリ売店型", "note": "売店型の、薬草がボッタクリのねだん", "aim": [0.06, 0.16], "deep": true, "rumor": true, "stall": "rip"},
 	{"id": "宿屋型", "note": "奥引き込み型と同じ作りで、どの店にも生還者の宿を建てて店主をつける", "aim": [0.06, 0.16], "deep": true, "rumor": true, "inn": true},
+	{"id": "波乗り型", "note": "奥引き込み型と同じ作りで、200魔貨をこえたお金を、上がりそうなニュースの出たゴールドにかえ、波が終わったらもどす", "aim": [0.06, 0.16], "deep": true, "rumor": true, "fx": "ride"},
+	{"id": "魔力買い型", "note": "奥引き込み型と同じ作りで、毎月 買えるだけヴィータを買って取り込む", "aim": [0.06, 0.16], "deep": true, "rumor": true, "fx": "absorb"},
 	{"id": "放置に近い型", "note": "最初のダンジョンを開けたら、あとは月を進めて精算するだけ", "idle": true},
 ]
 const GOAL_IDS := ["starter", "growth", "master"]
@@ -262,6 +264,7 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 		if st.idle:
 			continue
 		month_start(m)
+		play_fx()
 	var s := S()
 	var opened2: Array = s.dungeons.filter(func(d): return d.opened)
 	if not milestones.has(String(Core.scenario(s).id)):
@@ -609,8 +612,26 @@ func handle_souls() -> void:
 		if int(s.vita) > 0 and G.marketReady():
 			G.sellVita(int(s.vita))
 	# ゴールド（街の店の売り上げ）：毎月 全部を魔貨にかえる（レートを待つと、手元の魔貨が足りない月が出て損をした）
-	if s.gold > 0:
+	if s.gold > 0 and (st.fx != "ride" or not gold_rising() or s.debt > s.maka):
 		G.exchangeGold(int(s.gold))
+
+# 上がりそうなニュースの波が、まだ続いていそうか（月の動きも見る。先のレートは見ない）
+func gold_rising() -> bool:
+	var m: int = G.vitaMonth()
+	var n = Core.fxLastNews("gold", S().seed, m)
+	return n != null and n.up and (int(n.month) == m or G.goldPrice(m) >= G.goldPrice(m - 1) * 0.97)
+
+# 波乗り型・魔力買い型：月のはじめの買い物のあと、のこったお金で両替する
+func play_fx() -> void:
+	var s := S()
+	if st.fx == "" or not G.fxOpen():
+		return
+	if st.fx == "ride" and gold_rising() and G.goldPrice() < 1.08 and s.maka > 210:
+		G.exchange("maka", "gold", int(s.maka) - 200)
+	elif st.fx == "absorb" and s.maka > 100:
+		var n := mini(int(s.maka) - 90, G.fxMax("maka", "vita"))
+		if G.fxQuote("maka", "vita", n) > 0 and G.exchange("maka", "vita", n).ok:
+			G.coreOp("absorbVita", [int(s.vita)])
 
 # 月のはじめの準備
 func month_start(m: int) -> void:

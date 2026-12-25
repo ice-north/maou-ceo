@@ -279,12 +279,12 @@ func _effects(box: VBoxContainer, dept: String) -> void:
 			hint(box, "うめるには、倉庫に同じ魔物の手持ちが要ります。")
 
 func _news_preview(e: Dictionary) -> String:
-	var nxt = Core.vitaNews(G.state.seed, G.vitaMonth() + 1)
-	if nxt == null:
-		return "来月のヴィータのニュース：まだ動きはなさそう"
-	if e.forecast == "exact":
-		return "来月のヴィータのニュース：「%s」（%s%d%%）" % [nxt.text, "+" if nxt.up else "−", G.js_round(nxt.size * 100)]
-	return "来月のヴィータのニュース：ねだんに動きがありそう（%s）" % ("上がる" if nxt.up else "下がる")
+	var out: Array = []
+	for cur in ["vita", "gold"] if G.fxOpen() else ["vita"]:
+		var nxt = Core.fxNews(cur, G.state.seed, G.vitaMonth() + 1)
+		if nxt != null:
+			out.append("%s「%s」" % [Core.FX_NAMES[cur], nxt.text] if e.forecast == "exact" else "%sの流れが変わりそう" % Core.FX_NAMES[cur])
+	return "来月の相場のニュース：%s" % ("・".join(out) if out.size() else "まだ動きはなさそう")
 
 # ===== 宣伝部：噂を流す・街の人の調査 =====
 func _pr_page(box: VBoxContainer) -> void:

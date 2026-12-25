@@ -279,7 +279,7 @@ func named_checks() -> void:
 	check(du.cash == 0.5 and du.goods == 20 and ts.townShop.stock == 20 and Core.dropCash(ts.dungeons[0], 20.5) == 0.0, "落とし物は棚へ（はんぱは現金）")
 	var sm := Core.townShopMonth(ts)
 	check(ts.townShop.lastSold == 10 and ts.townShop.stock == 10 and sm.gold == int(Core.js_round(10 * Core.TOWN_SHOP.markup)) and ts.gold == sm.gold and ts.maka == 10.0 and sm.gain == sm.gold - 10 and sm.heat == 0.0, "棚の半分が%s倍で売れて、ゴールドで入る（%sゴールド）" % [Core.TOWN_SHOP.markup, sm.gold])
-	# ゴールドの両替：レートは波で動く。魔貨にかえるときは手数料がひかれる（ゴールドは買えないので、くり返して増やせない）
+	# ゴールドのレートは波で動く
 	var lo := 9.0
 	var hi := 0.0
 	var over := false
@@ -288,10 +288,10 @@ func named_checks() -> void:
 			var r: float = Core.goldRate(seed, m)
 			lo = minf(lo, r)
 			hi = maxf(hi, r)
-			if Core.goldToMaka(seed, m, 100) > int(floor(100 * r)) or (r < 1.05 and Core.goldToMaka(seed, m, 1) != 0):
+			if absf(Core.fxLevel("gold", seed, m + 1) / Core.fxLevel("gold", seed, m) - 1) > 0.25:
 				over = true
-	check(lo >= 0.7 and hi <= 1.3 and hi - lo > 0.25, "ゴールドのレートは0.7〜1.3で上がり下がりする（%s〜%s）" % [lo, hi])
-	check(not over, "魔貨にかえると手数料がひかれ、切りすてられる（1ゴールドは0魔貨になることがある）")
+	check(lo >= 0.7 and hi <= 1.4 and hi - lo > 0.4, "ゴールドのレートは0.7〜1.4で上がり下がりする（%s〜%s）" % [lo, hi])
+	check(not over, "1か月で急に とびはねない（波に乗れる）")
 	ts.townShop.stock = 1000
 	sm = Core.townShopMonth(ts)
 	check(ts.townShop.lastSold == Core.TOWN_SHOP.cap and sm.heat > 0 and ts.dungeons[0].threat == 10.0 + sm.heat, "売れすぎると目立って警戒が上がる（+%s）" % sm.heat)
@@ -1353,9 +1353,56 @@ func vita_checks() -> void:
 		lo = minf(lo, r)
 		hi = maxf(hi, r)
 	check(lo > 0 and hi > lo, "ヴィータの相場は月ごとに動く（%.3f〜%.3f）" % [lo, hi])
-	check(Core.vitaBuyPrice() > hi, "買うねだんは、売るねだんより高い（手数料で行き来してももうからない）")
+	fx_checks()
 	check(Core.craftVita(Core.craftItem(Core.craftId("ring", "gold", "red"))) == int(Core.VITA_TIER.gold) and Core.craftVita(Core.craftItem(Core.craftId("ring", "none", "red"))) == 0, "自作の宝は、こめたヴィータの量を使う")
 	check(Core.validVita(0) and Core.validVita(1200) and not Core.validVita(-1) and not Core.validVita("x"), "ヴィータの数のたしかめ")
+
+# 3つのお金：ニュースは波のはじまりに出て、だいたい当たる。同じ月に行き来しても ふえない
+func fx_checks() -> void:
+	var hit := 0
+	var all := 0
+	for seed in 60:
+		for cur in ["vita", "gold"]:
+			for m in range(1, 100):
+				var n = Core.fxNews(cur, seed, m)
+				if n == null:
+					continue
+				var w := Core._fxWave(cur, seed, m)
+				all += 1
+				hit += 1 if (Core.fxLevel(cur, seed, int(w[1][0])) > Core.fxLevel(cur, seed, m)) == n.up else 0
+				if Core.fxLastNews(cur, seed, int(w[1][0]) - 1) != n:
+					check(false, "波のあいだは、同じニュースが見える（種%d %s %d）" % [seed, cur, m])
+	check(all > 800 and hit > all * 0.7 and hit < all * 0.92, "ニュースは8割くらい当たる（%d／%d）" % [hit, all])
+	var old = G.state
+	G.state = G.initialState(4321)
+	G.state.talksSeen.append("merchant")
+	G.state.talksSeen.append("fx")
+	var bad_loop := ""
+	for seed in 12:
+		G.state.seed = seed * 77 + 5
+		for turn in [3, 14, 40]:
+			G.state.turn = turn
+			for path in [["maka", "gold", "maka"], ["maka", "vita", "maka"], ["maka", "gold", "vita", "maka"], ["maka", "vita", "gold", "maka"]]:
+				for amount in [1, 7, 50, 60]:
+					var n: int = amount
+					for i in path.size() - 1:
+						n = G.fxQuote(path[i], path[i + 1], n)
+					if n > amount:
+						bad_loop = "%s %d→%d" % [path, amount, n]
+	check(bad_loop == "", "同じ月に両替をくり返しても、ふえない %s" % bad_loop)
+	G.state.turn = 14
+	G.state.maka = 1000
+	G.state.vita = 0
+	G.state.gold = 0
+	check(G.exchange("maka", "vita", G.fxMax("maka", "vita")).ok and int(G.state.vita) == int(Core.FX.vitaCap), "ヴィータは1か月の上限まで買える（%s）" % G.state.vita)
+	check(not G.exchange("maka", "vita", 10).ok and G.fxMax("maka", "vita") == 0, "上限をこえては買えない")
+	check(G.exchange("maka", "gold", 500).ok and G.state.gold > 0 and G.state.maka < 500, "魔貨でゴールドを買える")
+	check(not G.exchange("gold", "vita", 50).ok, "ゴールドでも、上限をこえてヴィータは買えない")
+	G.state.turn = 15
+	check(G.exchange("gold", "vita", G.fxMax("gold", "vita")).ok and Core.vitaBuyLeft(G.state) <= 1, "次の月になると、また買える（ゴールドからも）")
+	check(G.exchange("vita", "gold", 50).ok and absf(float(G.state.books.pl.get("other", 0))) < 0.01, "ヴィータをゴールドにかえられ、帳簿も合う")
+	check(not G.exchange("gold", "gold", 5).ok and not G.exchange("gold", "maka", 0).ok and not G.exchange("gold", "maka", 999999).ok, "おかしな両替はできない")
+	G.state = old
 
 # 連携（追いうち・ゆだん・勝ちとった宝・命びろい）と、社員の道・道具
 func tool_run(put: Array, seed := "tool", boss := 5.0) -> Dictionary:

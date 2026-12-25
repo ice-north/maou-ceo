@@ -13,20 +13,75 @@ const DROP_POLICIES := {"sell": {"name": "売る", "hint": "そのまま現金�
 #   こえた1魔貨ごとに公開中の店の警戒 +heat（上限 heatMax）。売れ残りは「宝箱にもどす」で店の宝箱へ（回復薬と銀貨）。
 const TOWN_SHOP := {"cost": 40, "sell": 0.5, "cap": 200, "markup": 1.2, "loud": 80, "heat": 0.1, "heatMax": 5.0}
 
-# ゴールド（人間のお金。改善指示6・7）：街の店の売り上げはゴールドで入る。両替所で魔貨とかえる。
-#   レート（1ゴールド＝何魔貨）は月ごとに波で動く（goldRate、0.8〜1.2くらい）。両替は手数料 fee。
-#   ゴールドから魔貨への一方通行（魔貨やヴィータでゴールドは買えない）なので、両替をくり返して増やすことはできない。
-#   帳簿では、ゴールドは いつものねだん（1ゴールド＝1魔貨）で持ち物にかぞえ、両替でのとく・損は「為替差損益（ゴールドの両替）」
-const GOLD := {"fee": 0.05, "wave": 0.2, "noise": 0.1}
+# 3つのお金（ユーザー指示 2026-12-25「ドル円ユーロみたいな関係。レートは常に変動」「波に乗って攻略するのも醍醐味」）
+#   魔貨（魔族のお金）・ヴィータ（人間の生命力）・ゴールド（人間のお金）。どの向きにもかえられる。
+#   ヴィータとゴールドは、それぞれ「数か月つづく波」で上がり下がりする。種と月だけで決まり、保存しない。
+#   波：wave か月に1つ（±1か月）の折り返し点の高さ（−1〜1）を直線でむすび、amp をかけて exp にする（いつもの約0.8〜1.26倍、月に約4%動く）。noise は月ごとの小さなゆれ。
+#   折り返し点の月に、次の波の向きを知らせるニュースが出る（動きが newsMin より大きい波だけ）。lie の割合で、うわさははずれる。
+#   手数料 fee：両替のたびにひく。店で集めたヴィータを魔貨に売るときだけは、かからない（もうけの本すじ）。
+#   vitaCap：1か月に買えるヴィータの上限（お金で魔力を買いすぎて、魔王が早まらないように）
+const FX := {"wave": 5, "amp": 0.3, "noise": 0.015, "newsMin": 0.1, "lie": 0.2, "fee": 0.05, "vitaCap": 100, "from": 12}
+const FX_SALT := {"vita": 3100, "gold": 3200}
+const FX_NAMES := {"maka": "魔貨", "vita": "ヴィータ", "gold": "ゴールド"}
+const FX_NEWS := {
+	"vita": {"up": ["勇者の噂で、ヴィータを求める魔族がふえている", "魔界の祭りが近く、ヴィータがよく売れそう", "錬金術師たちが、ヴィータを買い集めている", "魔王城から、ヴィータの大きな注文"],
+		"down": ["討伐隊の動きをおそれ、ヴィータを買う魔族がへっている", "商人たちが、ヴィータを売りはじめた", "聖なる祭りがはじまり、ヴィータの人気が落ちそう", "ヴィータの買いだめブームに、かげり"]},
+	"gold": {"up": ["人間の国が、めぐみの大豊作", "人間の国で、新しい金山が見つかった", "平和の約束がむすばれ、人間の街がにぎわっている", "人間の王さまの結婚で、お祝いの買い物がふえそう"],
+		"down": ["人間の国で、不作のうわさ", "人間の王さまが、お金をつくりすぎている", "人間の港に嵐。船が出せない", "人間の貴族たちが、借金で大さわぎ"]}}
 
+# k ばんめの折り返し点：[月, 高さ −1〜1]。はじめの点（0か月目）は、いつものねだん
+static func _fxKnot(cur: String, seed, k: int) -> Array:
+	if k <= 0:
+		return [k * int(FX.wave), 0.0]
+	var salt: int = FX_SALT[cur]
+	return [k * int(FX.wave) + int(floor(hash01(seed, k, salt) * 3)) - 1, hash01(seed, k, salt + 1) * 2 - 1]
+
+# month をふくむ波：[はじまりの点, おわりの点]
+static func _fxWave(cur: String, seed, month: int) -> Array:
+	var k := int(floor(float(month) / FX.wave)) + 1
+	while int(_fxKnot(cur, seed, k)[0]) > month:
+		k -= 1
+	return [_fxKnot(cur, seed, k), _fxKnot(cur, seed, k + 1), k]
+
+# いつものねだんの何倍か
+static func fxLevel(cur: String, seed, month) -> float:
+	var m := int(month)
+	var w := _fxWave(cur, seed, m)
+	var t: float = float(m - int(w[0][0])) / float(int(w[1][0]) - int(w[0][0]))
+	return JsMath.js_exp(FX.amp * (w[0][1] + (w[1][1] - w[0][1]) * t) + (hash01(seed, m, int(FX_SALT[cur]) + 2) * 2 - 1) * FX.noise)
+
+# month に出たニュース（波のはじまりの月だけ）。{"month","cur","up","text"}。up はニュースの言う向き（はずれることもある）
+static func fxNews(cur: String, seed, month):
+	if not is_int(month) or month < SOUL_NEWS_FROM:
+		return null
+	var w := _fxWave(cur, seed, int(month))
+	if int(w[0][0]) != int(month) or absf(w[1][1] - w[0][1]) * FX.amp <= FX.newsMin:
+		return null
+	var k: int = w[2]
+	var salt: int = FX_SALT[cur]
+	var up: bool = (w[1][1] > w[0][1]) != (hash01(seed, k, salt + 3) < FX.lie)
+	var texts: Array = FX_NEWS[cur]["up" if up else "down"]
+	return {"month": int(month), "cur": cur, "up": up, "text": String(texts[mini(texts.size() - 1, int(floor(hash01(seed, k, salt + 4) * texts.size())))])}
+
+# いまの波で出たニュース（なければ null）
+static func fxLastNews(cur: String, seed, month):
+	return fxNews(cur, seed, int(_fxWave(cur, seed, int(month))[0][0]))
+
+# 1ゴールド＝何魔貨
 static func goldRate(seed, month) -> float:
-	var phase: float = hash01(seed, 0, 1700) * 6.283
-	var r: float = 1.0 + GOLD.wave * JsMath.js_sin(float(month) * 0.8 + phase) + (hash01(seed, month, 1701) - 0.5) * GOLD.noise
-	return js_round(r * 100) / 100.0
+	return js_round(fxLevel("gold", seed, month) * 100) / 100.0
 
-# ゴールド amount を魔貨にすると いくらになるか（手数料をひいて切りすて）
-static func goldToMaka(seed, month, amount: int) -> int:
-	return int(floor(amount * goldRate(seed, month) * (1.0 - GOLD.fee)))
+static func emptyFx() -> Dictionary:
+	return {"turn": 0, "vita": 0}
+
+# 今月 買ったヴィータの記録 s.fx
+static func validFx(s: Dictionary) -> bool:
+	var x = s.get("fx")
+	return x is Dictionary and x.size() == 2 and is_int(x.get("turn")) and x.turn >= 0 and x.turn <= s.turn and is_int(x.get("vita")) and x.vita >= 0 and x.vita <= FX.vitaCap
+
+# 今月、あと何ヴィータ買えるか
+static func vitaBuyLeft(s: Dictionary) -> int:
+	return int(FX.vitaCap) - (int(s.fx.vita) if int(s.fx.turn) == int(s.turn) else 0)
 
 static func emptyTownShop() -> Dictionary:
 	return {"built": false, "stock": 0, "lastSold": 0}
@@ -143,38 +198,9 @@ static func useDrops(d: Dictionary, value: float, shop = null) -> Dictionary:
 # 1つの数で持つ（区分はない）。強い人・奥まで進んだ人・こわい思いをした人ほど多く落とし、倒すとさらに多い。
 # 入口のそばですぐ帰った人からは とれない。
 
-# ひと月のヴィータの相場（1ヴィータが何魔貨か）。月ごとのゆれと、ニュースで上がり下がりする
+# ひと月のヴィータの相場（1ヴィータが何魔貨か）。波は上の FX（3つのお金）
 static func vitaRate(seed, month) -> float:
-	var wave := 0.55 * JsMath.js_sin(float(month) * 0.9 + (int(seed) % 997) * 0.013 + 1.9) + 0.45 * (hash01(seed, month, 1) * 2 - 1)
-	return js_round(VITA.base * (1 + VITA.swing * wave) * vitaNewsFactor(seed, month) * 1000) / 1000.0
-
-# 買うねだん（手数料こみ）。いつも同じで、どの月の売りねだんよりも高い（売り買いをくり返しても ふえない）
-static func vitaBuyPrice() -> float:
-	return VITA.buy
-
-const vitaNewsTexts := {"up": ["勇者の噂で、ヴィータが高騰", "魔界の祭りで、ヴィータがよく売れる", "錬金術師が買い集めて、ヴィータが上がった", "魔王城の注文で、ヴィータが品うす"], "down": ["討伐隊の動きで、ヴィータが下落", "商人がいっせいに売って、ヴィータがだぶついた", "聖なる祭りで、ヴィータを買う魔族がへった", "うわさがはずれて、ヴィータが値下がり"]}
-
-# ニュースは2か月に1回くらい
-static func vitaNews(seed, month):
-	if not is_int(month) or month < SOUL_NEWS_FROM:
-		return null
-	var h := func(k): return hash01(seed, month, 100 + k)
-	if h.call(1) >= 0.5:
-		return null
-	var up: bool = h.call(2) < 0.5
-	var size := js_round((0.1 + h.call(3) * 0.1) * 100) / 100.0
-	var texts: Array = vitaNewsTexts["up" if up else "down"]
-	return {"month": month, "up": up, "size": size, "text": String(texts[mini(texts.size() - 1, int(floor(h.call(4) * texts.size())))])}
-
-static func vitaNewsFactor(seed, month) -> float:
-	var f := 1.0
-	var now = vitaNews(seed, month)
-	var prev = vitaNews(seed, month - 1)
-	if now != null:
-		f *= 1 + (1 if now.up else -1) * now.size
-	if prev != null:
-		f *= 1 + (1 if prev.up else -1) * prev.size / 2
-	return f
+	return js_round(VITA.base * fxLevel("vita", seed, month) * 1000) / 1000.0
 
 # 1人の冒険者が落とすヴィータ（小数。店ごとに合計してから まるめる）
 #   a：シミュレーションの1人ぶん（level・outcome・hpMax・low（いちばん減った体力）・lowAt（そのとき歩いていたマスの数）・cells・stepCount・earlyFled）

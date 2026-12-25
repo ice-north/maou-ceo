@@ -266,6 +266,15 @@ func _init() -> void:
 	G.state.talksSeen = preload("res://scripts/story/story.gd").talks().map(func(t): return t.id)
 	check(G.state.talksSeen.size() > 85 and G.validCompany(G.state), "会話をぜんぶ見たセーブも読める（%d）" % G.state.talksSeen.size())
 	G.state.talksSeen = few
+	# 版50：今月 買ったヴィータの数（fx）がふえる
+	check(G.state.fx == {"turn": 0, "vita": 0}, "新しいゲームは、まだヴィータを買っていない")
+	for wrong in [null, {"turn": 0}, {"turn": G.state.turn + 1, "vita": 0}, {"turn": 0, "vita": -1}, {"turn": 0, "vita": 101}]:
+		G.state.fx = wrong
+		check(not G.validCompany(G.state), "おかしな両替の記録はだめ（%s）" % [wrong])
+	G.state.erase("fx")
+	var moved50 = Storage.decode(var_to_bytes({"version": 49, "state": G.state}), G.validCompany)
+	check(moved50 != null and moved50.state.fx == Core.emptyFx(), "version 49 のセーブは、まだ買っていないとして読める")
+	G.state.fx = Core.emptyFx()
 	# 版49：店ごとに、生還者の宿（inn）と店主（hostId）がふえる
 	check(d.inn == {"built": false, "price": "normal"} and d.hostId == null, "新しい店は、宿がない")
 	d.inn = {"built": true, "price": "rip"}

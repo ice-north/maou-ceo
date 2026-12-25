@@ -1098,33 +1098,33 @@ func _init() -> void:
 						ok_a.pressed.emit()
 						await process_frame
 					check(G.state.vita == 20 and G.state.lord.power == pw0 + 10, "取り込むとヴェルの魔力が10ふえる")
-				var vb: Button = find_button(game.modal, "10買う") if game.modal != null else null
-				check(vb != null, "両替所に「10買う」が出る")
-				if vb != null and not vb.disabled:
-					var mk1: float = G.state.maka
-					vb.pressed.emit()
-					await process_frame
-					var ok_c: Button = find_button(game.modal, "この内容で確定する")
-					if ok_c != null:
-						ok_c.pressed.emit()
-						await process_frame
-					check(G.state.vita == 30 and absf(mk1 - G.state.maka - G.vitaCost(10)) < 0.001 and G.vitaCost(10) > G.vitaCash(10), "買うと手数料こみで現金がへる（売るより高い）")
 				G.state.marketOpen = false
 				G.state.vita = 0
-				# ゴールドの両替：両替所に出て、押すと魔貨にかわる（手数料つき）
+				# 3つのお金の両替：なにを・なにに・いくつ をえらんで、かえる
 				G.state.gold = 30
+				G.state.maka = 500
+				G.state.debt = 0
 				G.state.marketOpen = true
+				game.fx_from = "maka"
+				game.fx_to = "vita"
 				game.refresh(false)
 				await process_frame
-				var gb: Button = find_button(game.modal, "全部を魔貨に") if game.modal != null else null
-				check(gb != null and not gb.disabled, "両替所に「全部を魔貨に」が出る")
+				check(find_text(game.modal, "3つのお金の両替") and find_text(game.modal, "10ゴールド"), "両替所に、3つのお金とグラフが出る")
+				for press in ["ゴールド", "魔貨に", "100", "半分"]:
+					var pb: Button = find_button(game.modal, press)
+					check(pb != null, "「%s」のボタンがある" % press)
+					if pb != null:
+						pb.pressed.emit()
+						await process_frame
+				check(game.fx_from == "gold" and game.fx_to == "maka", "ゴールドを魔貨に、がえらべる")
+				var expect: int = G.fxQuote("gold", "maka", 15)
+				var gb: Button = find_button(game.modal, "ゴールド 15 → 魔貨 %d にかえる" % expect)
+				check(gb != null and not gb.disabled and expect > 0, "結果を見てから押せる")
 				if gb != null:
-					var mk0: float = G.state.maka + G.state.debt
-					var expect: int = Core.goldToMaka(G.state.seed, G.state.turn, 30)
 					gb.pressed.emit()
 					await process_frame
-					check(G.state.gold == 0 and absf(G.state.maka + G.state.debt - mk0 - expect) < 0.001, "押すとゴールドが魔貨になる（%d魔貨）" % expect)
-					check(find_button(game.modal, "50魔貨でゴールドを買う") == null, "ゴールドは買えない（魔貨にかえるだけ）")
+					check(G.state.gold == 15 and absf(G.state.maka - 500 - expect) < 0.001, "押すとゴールドが魔貨になる（%d魔貨）" % expect)
+				check(G.exchange("maka", "gold", 100).ok and G.state.gold > 0 and G.validCompany(G.state), "魔貨でゴールドを買える")
 				G.state.marketOpen = false
 				G.state.gold = 0
 				G.state.turn = keep_turn_shop

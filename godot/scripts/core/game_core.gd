@@ -1628,15 +1628,89 @@ static func vitaMonth() -> int:
 static func vitaPrice(month = null) -> float:
 	return Core.vitaRate(state.seed, vitaMonth() if month == null else month)
 
+# 会社にとっての1ヴィータのねだん（経理部の目利きをふくむ）。売るときも買うときも同じ値を使う（同じ月の行き来で得をしない）
+static func _vita_worth() -> float:
+	return vitaPrice() * Core.deptEffect(state, "finance").soul
+
+static func goldPrice(month = null) -> float:
+	return Core.goldRate(state.seed, vitaMonth() if month == null else month)
+
 static func vitaCash(count) -> int:
-	return Core.saleCash(count, vitaPrice() * Core.deptEffect(state, "finance").soul)
+	return Core.saleCash(count, _vita_worth())
 
 static func unsoldVitaCash() -> float:
 	return vitaCash(int(state.vita))
 
 # 買うときの代金（手数料こみ）
 static func vitaCost(count) -> int:
-	return int(ceil(count * Core.vitaBuyPrice() - 1e-9))
+	return int(ceil(count * _vita_worth() * (1.0 + Core.FX.fee) - 1e-9))
+
+# 3つのお金の両替の画面が開くか（会話 fx を見たか、ゴールドが入る商売をはじめた）
+static func fxOpen() -> bool:
+	return marketReady() and (state.talksSeen.has("fx") or state.gold > 0 or state.townShop.built or state.dungeons.any(func(d): return Core.hasInn(d)))
+
+# from を n だけ to にかえると、いくつになるか（手数料をひいて切りすて。ヴィータを魔貨に売るときだけ手数料なし）
+static func fxQuote(from: String, to: String, n: int) -> int:
+	if from == to or n < 1:
+		return 0
+	if from == "vita" and to == "maka":
+		return vitaCash(n)
+	var worth := {"maka": 1.0, "vita": _vita_worth(), "gold": goldPrice()}
+	if from == "maka" and to == "vita":
+		var got := int(floor(n / (worth.vita * (1.0 + Core.FX.fee)) + 1e-9))
+		return got if vitaCost(got) <= n else got - 1
+	return int(floor(n * float(worth[from]) * (1.0 - Core.FX.fee) / float(worth[to]) + 1e-9))
+
+# いま from を to にかえられる いちばん多い数（持っている分。ヴィータを買うときは、今月の上限まで）
+static func fxMax(from: String, to: String) -> int:
+	var have := int(floor(float(state[from])))
+	if to != "vita" or from == to:
+		return have
+	var left := Core.vitaBuyLeft(state)
+	if from == "maka":
+		return mini(have, vitaCost(left))
+	return mini(have, int(ceil((left + 1) * _vita_worth() / (goldPrice() * (1.0 - Core.FX.fee)) - 1e-9)) - 1) if left > 0 else 0
+
+# 両替する。答え：{"ok", "message"}
+static func exchange(from: String, to: String, n: int) -> Dictionary:
+	if Core.truthy(state.outcome) or from == to or not Core.FX_NAMES.has(from) or not Core.FX_NAMES.has(to):
+		return {"ok": false, "message": "両替できません。"}
+	if from == "maka" and state.settlement != null:
+		return {"ok": false, "message": "月末の確認のあいだは、魔貨で買えません。"}
+	if n < 1 or n > fxMax(from, to):
+		return {"ok": false, "message": "その数は両替できません。"}
+	var got := fxQuote(from, to, n)
+	if got < 1 or (to == "vita" and got > Core.vitaBuyLeft(state)):
+		return {"ok": false, "message": "その数は両替できません。"}
+	var line := "%s%sを%s%sにかえた。" % [js_str(n), Core.FX_NAMES[from], js_str(got), Core.FX_NAMES[to]]
+	var ok := false
+	if from == "vita" and to == "maka":
+		ok = sellVita(n)
+	elif from == "maka" and to == "vita":
+		ok = buyVita(got)
+	elif from == "gold" and to == "maka":
+		ok = exchangeGold(n).ok
+	else:
+		booked_call("goldFx" if from == "maka" else "swapFx", func():
+			state[from] -= n
+			state[to] += got
+			if to == "vita":
+				_note_vita_buy(got)
+			syncVita())
+		ok = true
+	return {"ok": ok, "message": line}
+
+static func _note_vita_buy(count: int) -> void:
+	state.fx = {"turn": int(state.turn), "vita": int(Core.FX.vitaCap) - Core.vitaBuyLeft(state) + count}
+
+# いまの波のニュース（ヴィータ・ゴールド）：今月はじまったものだけ
+static func fxNewsNow() -> Array:
+	var out: Array = []
+	for cur in ["vita", "gold"] if fxOpen() else ["vita"]:
+		var n = Core.fxNews(cur, state.seed, vitaMonth())
+		if n != null:
+			out.append(n)
+	return out
 
 static func syncVita() -> void:
 	state.vitaValue = int(js_round(float(state.vita) * Core.VITA.base))
@@ -1748,7 +1822,7 @@ static func snsReport() -> Array:
 # 来月のヴィータのねだん（今月とくらべて）：上がりそう・下がりそう・あまり変わらない
 static func vitaOutlook() -> String:
 	var r := Core.vitaRate(state.seed, state.turn + 1) / maxf(0.001, Core.vitaRate(state.seed, state.turn))
-	return "上がりそう（いま売らずに待つ手もある）" if r > 1.05 else "下がりそう（売るなら今月）" if r < 0.95 else "あまり変わらなさそう"
+	return "上がりそう（いま売らずに待つ手もある）" if r > 1.02 else "下がりそう（売るなら今月）" if r < 0.98 else "あまり変わらなさそう"
 
 static func marketReady() -> bool:
 	return state.talksSeen.has("merchant")
@@ -1773,9 +1847,9 @@ static func _sell_vita(count) -> bool:
 	addLog("ヴィータを%s売って%s魔貨。あと払いを%s魔貨清算しました。" % [js_str(count), js_str(cash), js_str(payment)])
 	return true
 
-# お金でヴィータを買う（手数料こみ。いつも同じねだんで、どの月に売るよりも高い）
+# お金でヴィータを買う（今月のねだん＋手数料。1か月の上限まで）
 static func _buy_vita(count) -> bool:
-	if Core.truthy(state.outcome) or not Core.is_int(count) or count < 1 or count > 1000000:
+	if Core.truthy(state.outcome) or not Core.is_int(count) or count < 1 or count > Core.vitaBuyLeft(state):
 		return false
 	var cost := vitaCost(count)
 	if cost > state.maka:
@@ -1783,23 +1857,24 @@ static func _buy_vita(count) -> bool:
 		return false
 	state.maka -= cost
 	state.vita += count
+	_note_vita_buy(int(count))
 	syncVita()
 	addLog("ヴィータを%s買いました（%s魔貨・手数料こみ）。" % [js_str(count), js_str(cost)])
 	return true
 
-# ゴールドの両替（両替所）：ゴールド amount 枚を魔貨に（ゴールドを買うことはできない。月をまたいだ売り買いで増やせないように）
+# ゴールド amount 枚を魔貨に
 static func exchangeGold(amount: int) -> Dictionary:
 	return booked_call("goldFx", func(): return _exchange_gold(amount))
 
 static func _exchange_gold(amount: int) -> Dictionary:
 	if Core.truthy(state.outcome) or amount < 1 or state.gold < amount:
 		return {"ok": false, "message": "両替できません。"}
-	var got := Core.goldToMaka(state.seed, state.turn, amount)
+	var got := fxQuote("gold", "maka", amount)
 	if got < 1:
 		return {"ok": false, "message": "その枚数では1魔貨にもなりません。"}
 	state.gold -= amount
 	receiveCash(got)
-	return {"ok": true, "message": "%sゴールドを%s魔貨にかえた（手数料%d%%）。" % [js_str(amount), js_str(got), int(Core.GOLD.fee * 100)]}
+	return {"ok": true, "message": "%sゴールドを%s魔貨にかえた（手数料%d%%）。" % [js_str(amount), js_str(got), int(Core.FX.fee * 100)]}
 
 static func sellVita(count) -> bool:
 	return booked_call("fx", func(): return _sell_vita(count))
@@ -2083,7 +2158,7 @@ static func _finish_settlement() -> void:
 	if state.settlement == null or Core.truthy(state.outcome):
 		return
 	var after_payment := maxf(0, state.debt - state.maka)
-	var soul_cash := unsoldVitaCash() + Core.goldToMaka(state.seed, state.turn, int(state.gold))
+	var soul_cash := unsoldVitaCash() + fxQuote("gold", "maka", int(state.gold))
 	if soul_cash > 0 and marketReady() and after_payment > 0 and (after_payment >= 40 or state.settlement.month == Core.LIMIT_MONTHS):
 		state.marketOpen = true
 		state.reportOpen = false
@@ -2118,6 +2193,9 @@ static func _finish_settlement() -> void:
 	state.reportOpen = false
 	if Core.truthy(state.outcome):
 		state.scoreOpen = true
+	elif marketReady():
+		for n in fxNewsNow():
+			addLog("ニュース：%s（%sは%s）" % [n.text, Core.FX_NAMES[n.cur], "上がりそう" if n.up else "下がりそう"])
 	render()
 
 static func finishSettlement() -> void:

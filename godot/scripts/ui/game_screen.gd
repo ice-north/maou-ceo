@@ -302,6 +302,8 @@ func _status() -> void:
 		if i == 2 and int(s.vita) > 0:
 			var sv := UI.label(p, "約%s魔貨" % Core.js_str(int(G.unsoldVitaCash())), Vector2(116, 4), 13, UI.MUTED)
 			sv.tooltip_text = "いま売ると約%s魔貨（売るまでは現金ではない）" % Core.js_str(int(G.unsoldVitaCash()))
+		if i == 1 and int(s.gold) > 0:  # 人間のお金は、現金の箱の右上に小さく
+			UI.label(p, "ゴールド %s" % Core.js_str(s.gold), Vector2(108, 4), 13, UI.MUTED)
 		if i == 3:  # 魔力は 称号の箱の右上に小さく
 			UI.icon_rect(p, "ui_magic", 18, Vector2(140, 4))
 			var pw := UI.label(p, Core.js_str(s.lord.power), Vector2(161, 4), 13, UI.MUTED)
@@ -1550,7 +1552,7 @@ func _modal() -> void:
 	elif resources_open:
 		title = "素材のお店・お助け便"
 	elif market_open:
-		title = "両替所 / %sか月目のヴィータの相場" % Core.js_str(G.vitaMonth())
+		title = "両替所 / %sか月目の相場" % Core.js_str(G.vitaMonth())
 	elif key == "sns":
 		title = "魔導掲示板 / %sか月目" % Core.js_str(s.turn)
 	else:
@@ -1612,11 +1614,6 @@ func _sns(box: VBoxContainer) -> void:
 		var t := _text(card, "[color=%s][b]%s[/b][/color]%s\n%s　%s[color=#ef8fa8]同感 %d[/color]" % ["#f3dca0" if post.get("named", false) else "#c9b8e8", UI.esc(post.user), "　%s[color=#f3dca0]ネームド[/color]" % UI.icon_bb("ui_named", 20) if post.get("named", false) and Core.isNamedName(post.user) else "", UI.esc(G.snsText(post)), UI.icon_bb("ui_agree", 18), int(post.likes)], 15)
 		t.custom_minimum_size.x = 740
 	_named_list(box)
-
-func _gold_op(amount: int) -> void:
-	var r: Dictionary = G.exchangeGold(amount)
-	G.addLog(r.message)
-	refresh()
 
 func _shop_op(fn: String, args: Array) -> void:
 	var r: Dictionary = G.coreOp(fn, args)
@@ -1699,7 +1696,8 @@ func _market(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
 	var shortage := maxi(0, int(s.debt - s.maka))
 	_vita_rate_board(box)
-	_text(box, "手元 %s魔貨 / あと払い %s魔貨 / 支払いの不足 %d魔貨" % [Core.js_str(s.maka), Core.js_str(s.debt), shortage], 17)
+	if not G.fxOpen() or s.debt > 0:
+		_text(box, "手元 %s魔貨 / あと払い %s魔貨 / 支払いの不足 %d魔貨" % [Core.js_str(s.maka), Core.js_str(s.debt), shortage], 17)
 	# 5: 売買の確認枠（クリック1回で即確定させない）
 	if market_pending != null:
 		var mp: Dictionary = market_pending
@@ -1752,76 +1750,134 @@ func _market(box: VBoxContainer) -> void:
 		refresh(false), 130).disabled = ended or have < 1
 	if have < 1:
 		_text(box, "ヴィータはまだありません。冒険者が奥でこわい思いをして帰ると集まります。")
-	# 買う（手数料こみ。いつも同じねだんで、どの月に売るよりも高い）
-	var br := _row(box)
-	var bl := Label.new()
-	bl.text = "買う：10で %d魔貨（手数料こみ）" % G.vitaCost(10)
-	bl.custom_minimum_size = Vector2(286, 40)
-	bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	br.add_child(bl)
-	for n in [10, 100]:
-		var cost := G.vitaCost(n)
-		_btn(br, "%s買う" % Core.js_str(n), func():
-			market_pending = {"desc": "ヴィータを%s買う（現金−%d魔貨 → 残高%d魔貨）" % [Core.js_str(n), cost, int(s.maka) - cost], "run": func(): G.buyVita(n)}
-			refresh(false), 100).disabled = ended or s.settlement != null or s.maka < cost
-	_text(box, "[color=#b9aacd]買うねだんは、どの月に売るねだんよりも高い（手数料）。売り買いだけでは ふえません。お金が足りないときに売る、が基本です。[/color]", 13)
-	# ゴールド（人間のお金）：街の店の売り上げ。月ごとのレートで魔貨とかえる（手数料つき）
-	if s.gold > 0 or s.townShop.built or s.dungeons.any(func(e): return Core.hasInn(e)):
-		var rate: float = Core.goldRate(s.seed, s.turn)
-		var nxt: float = Core.goldRate(s.seed, s.turn + 1)
-		_text(box, "[color=#f3dca0][b]ゴールドの両替[/b][/color]　手元 %sゴールド　今月のレート 1ゴールド＝%s魔貨（%s）　手数料%d%%\n[color=#b9aacd]ゴールドは人間のお金。街の店の売り上げで入ります。レートは月ごとに上がり下がりします。魔貨にかえるときに手数料がかかります（ゴールドを買うことはできません）。[/color]" % [Core.js_str(s.gold), Core.js_str(rate), _market_mark(rate), int(Core.GOLD.fee * 100)], 15)
-		var gr := _row(box)
-		var locked_g: bool = Core.truthy(s.outcome)
-		_btn(gr, "10ゴールドを魔貨に（%s魔貨）" % Core.js_str(Core.goldToMaka(s.seed, s.turn, 10)), func(): _gold_op(10), 260).disabled = locked_g or s.gold < 10
-		_btn(gr, "全部を魔貨に（%s魔貨）" % Core.js_str(Core.goldToMaka(s.seed, s.turn, int(s.gold))), func(): _gold_op(int(G.state.gold)), 240).disabled = locked_g or Core.goldToMaka(s.seed, s.turn, int(s.gold)) < 1
-		if G.deptOpen("finance") and Core.deptHead(s, "finance") != null:
-			_text(box, "[color=#b9aacd]経理部の見通し：来月のレートは 1ゴールド＝%s魔貨。[/color]" % Core.js_str(nxt), 13)
+	if G.fxOpen():
+		_fx_panel(box)
+	else:
+		_text(box, "[color=#b9aacd]もうけの中心は お店です。お金が足りないときに売る、が基本です。[/color]", 13)
 	if s.settlement != null:
 		_btn(box, "けっかにもどる", func(): G.state.marketOpen = false; G.state.reportOpen = true; refresh(false), 0, 44)
 
-# ヴィータのニュース：今月のニュースと、先月のニュースのなごり
+# 3つのお金の両替（ユーザー指示 2026-12-25）：なにを・なにに・いくつ をえらぶと、結果が出て、押すとかえる
+const FX_ICONS := {"maka": "ui_money", "vita": "soul_normal", "gold": "vel_coin"}
+var fx_from := "maka"
+var fx_to := "gold"
+var fx_amount := "half"
+
+func _fx_panel(box: VBoxContainer) -> void:
+	var s: Dictionary = G.state
+	_text(box, "[color=#f3dca0][b]3つのお金の両替[/b][/color]　魔貨 %s ／ ヴィータ %s ／ ゴールド %s　[color=#b9aacd]手数料%d%%（ヴィータを魔貨に売るときは なし）[/color]" % [Core.js_str(floorf(s.maka)), Core.js_str(s.vita), Core.js_str(s.gold), int(Core.FX.fee * 100)], 15)
+	for side in 2:
+		var r := _row(box)
+		var l := _text(r, "なにを" if side == 0 else "なにに", 15)
+		l.custom_minimum_size = Vector2(64, 34)
+		for cur in ["maka", "vita", "gold"]:
+			var b := _btn(r, Core.FX_NAMES[cur] if side == 0 else Core.FX_NAMES[cur] + "に", _fx_pick.bind(side, cur), 112, 34)
+			b.toggle_mode = true
+			b.button_pressed = cur == (fx_from if side == 0 else fx_to)
+		if side == 0:
+			var l2 := _text(r, "　いくつ", 15)
+			l2.custom_minimum_size = Vector2(66, 34)
+			for a in [["10", "10"], ["100", "100"], ["half", "半分"], ["all", "全部"]]:
+				var ab := _btn(r, a[1], func(): fx_amount = a[0]; refresh(false), 54, 34)
+				ab.toggle_mode = true
+				ab.button_pressed = fx_amount == a[0]
+	var most: int = G.fxMax(fx_from, fx_to)
+	var n: int = {"10": 10, "100": 100, "half": most / 2, "all": most}[fx_amount]
+	var got: int = G.fxQuote(fx_from, fx_to, n) if n <= most else 0
+	var go := _row(box)
+	var closed: bool = Core.truthy(s.outcome) or (fx_from == "maka" and s.settlement != null)
+	var b2 := _btn(go, "%s %s → %s %s にかえる" % [Core.FX_NAMES[fx_from], Core.js_str(n), Core.FX_NAMES[fx_to], Core.js_str(got)] if got > 0 else "両替できません", func(): _fx_go(n), 380, 38)
+	b2.disabled = closed or got < 1
+	UI.primary(b2)
+	var note := ""
+	if closed and s.settlement != null:
+		note = "月末を終えると、魔貨で買えます"
+	elif n > most or n < 1:
+		note = "%sが足りません" % Core.FX_NAMES[fx_from] if Core.vitaBuyLeft(s) > 0 or fx_to != "vita" else "ヴィータは、今月もう買えません"
+	elif fx_to == "vita":
+		note = "ヴィータを買えるのは 今月あと%d" % Core.vitaBuyLeft(s)
+	_text(go, "[color=#b9aacd]%s[/color]" % note, 14).custom_minimum_size = Vector2(380, 38)
+	_text(box, "[color=#b9aacd]安いときに買い、上がったら かえると得。ニュースは波のはじまりの合図ですが、ときどき はずれます。[/color]", 13)
+
+func _fx_pick(side: int, cur: String) -> void:
+	var old := fx_from if side == 0 else fx_to
+	if side == 0:
+		fx_from = cur
+		if fx_to == cur:
+			fx_to = old
+	else:
+		fx_to = cur
+		if fx_from == cur:
+			fx_from = old
+	refresh(false)
+
+func _fx_go(n: int) -> void:
+	var r: Dictionary = G.exchange(fx_from, fx_to, n)
+	G.addLog(r.message)
+	refresh()
+
+# 今月はじまった波のニュース（月のけっか）
 func _soul_news(box: VBoxContainer) -> void:
-	var m := G.vitaMonth()
-	var now = Core.vitaNews(G.state.seed, m)
-	var prev = Core.vitaNews(G.state.seed, m - 1)
-	var lines := []
-	if now != null:
-		lines.append("[b]ヴィータのニュース[/b]「%s」[color=%s]%s[/color]" % [now.text, RateChart.SOUL_UP if now.up else RateChart.SOUL_DOWN, _news_pct(now, false)])
-	if prev != null:
-		lines.append("[color=#9d90b4]先月のニュースのなごり：「%s」%s（来月には消える）[/color]" % [prev.text, _news_pct(prev, true)])
-	if lines.size():
-		_text(box, "\n".join(lines), 15)
+	for n in G.fxNewsNow():
+		_text(box, "[b]%sのニュース[/b]「%s」%s" % [Core.FX_NAMES[n.cur], n.text, _news_way(n)], 15)
 
-func _news_pct(n: Dictionary, half: bool) -> String:
-	return "%s%d%%" % ["+" if n.up else "−", int(G.js_round(n.size * (50 if half else 100)))]
+func _news_way(n: Dictionary) -> String:
+	return "[color=%s]▲上がりそう[/color]" % RateChart.SOUL_UP if n.up else "[color=%s]▼下がりそう[/color]" % RateChart.SOUL_DOWN
 
-# ヴィータの相場の板：いまのねだん・先月との差・この8か月のグラフ（soulRateBoardHTML）
+# 相場の板：ヴィータ（両替が開いたら、ゴールド・ヴィータとゴールドの間も）。ねだん・先月とのちがい・この8か月のグラフ・いまの波のニュース
 func _vita_rate_board(box: VBoxContainer) -> void:
-	_soul_news(box)
 	var month := G.vitaMonth()
-	var now: float = G.vitaPrice()
-	var before: float = G.vitaPrice(month - 1)
-	var trend := "[color=%s]▲%.2f[/color]" % [RateChart.SOUL_UP, now - before] if now > before else "[color=%s]▼%.2f[/color]" % [RateChart.SOUL_DOWN, before - now] if now < before else "[color=#b9aacd]→0.00[/color]"
-	var vals := []
-	for mo in RateChart.months_until(month):
-		vals.append(G.vitaPrice(mo))
-	var base: float = Core.VITA.base
-	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", UI.box(Color("#1d1329"), UI.DIM_LINE, 1, 6))
-	box.add_child(card)
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 12)
-	card.add_child(h)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 2)
-	h.add_child(v)
-	var t := _text(v, "%sヴィータ（人間の生命力）\n[b][color=#f3dca0]10ヴィータ＝%.1f魔貨[/color][/b] %s\n%s\n[color=#b9aacd]手持ち %s ／ 取り込むと 1つで魔力＋1[/color]" % [UI.icon_bb(UI.ICON_VITA, 28), now * 10, trend, RateChart.level_bb(vals, base), Core.js_str(G.state.vita)], 14)
-	t.custom_minimum_size.x = 330
-	h.add_child(RateChart.make(vals, base, null, 420, 90))
-	_text(box, "[color=#b9aacd]▲▼は先月とくらべて、点線はいつものねだん。安い月は取っておき、高い月に売ることもできます。[/color]", 13)
+	var months: Array = RateChart.months_until(month)
+	var three: bool = G.fxOpen()
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	box.add_child(row)
+	var pairs := [["vita", "10ヴィータ", "魔貨", func(m): return G.vitaPrice(m) * 10, Core.VITA.base * 10]]
+	if three:
+		pairs.append(["gold", "10ゴールド", "魔貨", func(m): return G.goldPrice(m) * 10, 10.0])
+		pairs.append(["cross", "10ヴィータ", "ゴールド", func(m): return G.vitaPrice(m) * 10 / G.goldPrice(m), Core.VITA.base * 10])
+	var w := 256.0 if three else 784.0
+	for p in pairs:
+		var rate: Callable = p[3]
+		var vals: Array = months.map(rate)
+		var now: float = vals[-1]
+		var pct: float = (now / float(rate.call(maxi(1, month - 1))) - 1.0) * 100
+		var trend := "[color=%s]▲%.1f%%[/color]" % [RateChart.SOUL_UP, pct] if pct >= 0.05 else "[color=%s]▼%.1f%%[/color]" % [RateChart.SOUL_DOWN, -pct] if pct <= -0.05 else "[color=#b9aacd]→0%[/color]"
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", UI.box(Color("#1d1329"), UI.DIM_LINE, 1, 6))
+		card.custom_minimum_size = Vector2(w, 0)
+		row.add_child(card)
+		var pad := MarginContainer.new()
+		for side in ["left", "right", "top"]:
+			pad.add_theme_constant_override("margin_" + side, 6)
+		card.add_child(pad)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 3)
+		pad.add_child(v)
+		var t := _text(v, "%s＝[b][color=#f3dca0]%.1f[/color][/b]%s\n%s　%s" % [p[1], now, p[2], trend, RateChart.level_bb(vals, p[4])], 15)
+		t.custom_minimum_size = Vector2(w - 16, 44)
+		v.add_child(RateChart.make(vals, p[4], null, w - 16, 72))
+		var n = Core.fxLastNews(p[0], G.state.seed, month) if p[0] != "cross" else null
+		var say := "[color=#b9aacd]左の2つの、かけひき。\nヴィータが強いほど上がる[/color]" if p[0] == "cross" else "[color=#b9aacd]大きなニュースはありません[/color]"
+		if n != null:
+			var ago: int = month - int(n.month)
+			say = "%s %s\n[color=#b9aacd]「%s」[/color]" % ["今月" if ago == 0 else "%dか月前" % ago, _news_way(n), n.text]
+		_text(v, say, 13).custom_minimum_size = Vector2(w - 16, 58)
+	_text(box, "[color=#b9aacd]▲▼は先月とくらべて、点線はいつものねだん。%s[/color]" % _fx_outlook(), 13)
 	# 売れば現金、取り込めば成長（改善指示1-3）：取り込むと何が近づくかを見せる
 	var grow: Array = Core.growthPreview(G.state)
-	_text(box, "[color=#f3dca0][b]売る＝いまの現金[/b]　店を建てる・魔物を買う・給料を払う[/color]\n[color=#8fd3ff][b]取り込む＝ヴェルの成長[/b]　魔力%s：%s[/color]" % [Core.js_str(G.state.lord.power), "・".join(grow) if grow.size() else "もう いちばん上まで育った"], 14)
+	_text(box, "[color=#8fd3ff][b]取り込む＝ヴェルの成長[/b]　魔力%s：%s[/color]" % [Core.js_str(G.state.lord.power), ("・".join(grow) if not three else grow[0]) if grow.size() else "もう いちばん上まで育った"], 14)
+
+# 経理部の見通し：来月のねだん（担当Lv3か魔商簿記で数字、それより下は向きだけ）
+func _fx_outlook() -> String:
+	var e: Dictionary = Core.deptEffect(G.state, "finance")
+	if not G.deptOpen("finance") or Core.deptHead(G.state, "finance") == null:
+		return "経理部に担当がいると、来月の見通しがわかります。"
+	var m := G.vitaMonth()
+	var out: Array = []
+	for c in [["ヴィータ", G.vitaPrice(m) * 10, G.vitaPrice(m + 1) * 10], ["ゴールド", G.goldPrice(m) * 10, G.goldPrice(m + 1) * 10]] if G.fxOpen() else [["ヴィータ", G.vitaPrice(m) * 10, G.vitaPrice(m + 1) * 10]]:
+		out.append("%s %s" % [c[0], "10＝%.1f魔貨" % c[2] if e.foresight == "exact" else "上がりそう" if c[2] > c[1] else "下がりそう" if c[2] < c[1] else "かわらない"])
+	return "[color=#f3dca0]経理部の見通し（来月）：%s[/color]" % "・".join(out)
 
 # 街の種類のアイコン（文の中）
 func _city_bb(city) -> String:
