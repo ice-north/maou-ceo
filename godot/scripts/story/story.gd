@@ -333,6 +333,8 @@ static func talks() -> Array:
 	out.append(_t("review", func(s): return seen.call(s, "candle") and s.turn >= 4 and s.dungeons.any(func(d): return d.opened and d.get("scores", []).size() > 0)))
 	out.append(_t("prDept", func(s): return seen.call(s, "merchant") and s.remodeled and opened.call(s)))
 	out.append(_t("secondStore", func(s): return seen.call(s, "review") and ((seen.call(s, "hiring") and s.turn >= 7) or s.dungeons.size() >= 2)))
+	# 副業の宿：2店目の案内のあと、けがをして（ピンチで）逃げた客が3人以上いた月
+	out.append(_t("inn", func(s): return seen.call(s, "secondStore") and seen.call(s, "merchant") and s.dungeons.any(func(d): return d.opened and Core.or0(d.last.get("pinch")) >= 3)))
 	out.append(_t("workshop", func(s): return seen.call(s, "prDept") and seen.call(s, "comfort") and opened.call(s)))
 	out.append(_t("hiring", func(s): return seen.call(s, "review") and s.turn >= 6 and s.people.size() <= 2, {"scene": true, "kind": "story"}))
 	out.append(_t("financeDept", func(s): return seen.call(s, "tricks") and seen.call(s, "merchant")))

@@ -79,6 +79,7 @@ func _init() -> void:
 	keeper_checks()
 	stall_checks()
 	chest_checks()
+	inn_checks()
 	copycat_checks()
 	race_checks()
 	city_name_checks()
@@ -395,6 +396,32 @@ func stall_checks() -> void:
 	check(inp.price == 1.0 and inp.stock == 26 and inp.skill > 1.0, "店番のすばやさで仕入れ、かわいさで売る力がきまる（%s）" % [inp])
 	one.injury = 1
 	check(Core.stallInput({"people": [one]}, sd).is_empty(), "けがの店番は休む")
+
+# 生還者の宿：けがをして帰った人だけが泊まり、宿代はゴールドで入る（ユーザー指示 2026-12-25）
+func inn_checks() -> void:
+	var host := {"id": 1, "race": "ゴブリン", "level": 1, "injury": 0, "stats": {"str": 5, "wis": 5, "cha": 5, "dex": 5, "agi": 5}, "licenses": [], "path": ""}
+	var s := {"people": [host]}
+	var d := {"id": "d", "hostId": 1, "inn": {"built": true, "price": "normal"}}
+	var guest := func(hp: float, outcome := "pinch") -> Dictionary: return {"outcome": outcome, "hpMax": 100.0, "steps": [{"hp": hp}]}
+	var sim := {"adventurers": [guest.call(10.0), guest.call(40.0, "satisfied"), guest.call(60.0, "stressed"), guest.call(70.0), guest.call(100.0, "satisfied"), guest.call(0.0, "defeated")]}
+	var m := Core.innMonth(s, d, sim)
+	check(m.guests == 3 and m.heavy == 1 and m.mid == 1 and m.light == 1 and m.gold == 2 and m.gouged == 0, "けがをして帰った3人だけが泊まる（%s）" % [m])
+	d.inn.price = "rip"
+	var rip := Core.innMonth(s, d, sim)
+	check(rip.guests == 2 and rip.gold == 3 and rip.gouged == 2, "ボッタクリは、軽いけがの人が泊まらず、いやがられる（%s）" % [rip])
+	d.inn.price = "normal"
+	var crowd := {"adventurers": []}
+	for i in 30:
+		crowd.adventurers.append(guest.call(10.0))
+	var full := Core.innMonth(s, d, crowd)
+	check(full.guests == Core.innHost(s, d).beds and full.full == 30 - full.guests, "店主が見られる人数まで泊まれる（%d人）" % full.guests)
+	host.stats.cha = 9
+	check(Core.innMonth(s, d, crowd).gold > full.gold, "みりょくのある店主なら、宿代がふえる")
+	host.injury = 1
+	check(Core.innMonth(s, d, crowd).gold == 0, "けがの店主は休む")
+	host.injury = 0
+	d.inn.built = false
+	check(Core.innMonth(s, d, crowd).gold == 0, "宿がなければ泊まれない")
 
 # 宝箱は、来た人それぞれが1度ずつ開けられる（ユーザー指示 2026-12-23）
 func chest_checks() -> void:

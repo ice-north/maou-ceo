@@ -31,7 +31,7 @@ const Sim = preload("res://scripts/dungeon_sim.gd")
 #   deep      … おてほんの入口近くの宝箱をなくし、宝は奥の箱だけにする（奥へ引き込む）
 # ---------------------------------------------------------------------------
 const BASE := {"fill": 0.5, "fixed": 0, "strong": false, "treasure": ["coins", 3], "absorb": 0.6, "stores": 4, "kinds": ["cave"], "mines": 1,
-	"reserve": 25, "rumor": false, "trap": 1, "keeper": false, "copy": false, "idle": false, "prHire": false, "aim": null, "deep": false, "grow": false, "stall": "", "full": false, "climb": false}
+	"reserve": 25, "rumor": false, "trap": 1, "keeper": false, "copy": false, "idle": false, "prHire": false, "aim": null, "deep": false, "grow": false, "stall": "", "inn": false, "full": false, "climb": false}
 const STRATEGIES := [
 	{"id": "バランス型", "note": "ほどほどに魔物と宝を置き、ヴィータは売って少し取り込む。ふえたら2つ目・3つ目を建てる。噂も流す", "rumor": true, "copy": true},
 	{"id": "倒しまくる型", "note": "定員いっぱいまで いちばん強い魔物を置き、ワナは毎回うごく", "fill": 1.0, "strong": true, "reserve": 10, "rumor": true},
@@ -47,6 +47,7 @@ const STRATEGIES := [
 	{"id": "宝と魔物を強くする型", "note": "奥引き込み型と同じ作りで、強い魔物を研究し、その魔物で守れる中でいちばんいい宝を入れる", "aim": [0.06, 0.16], "deep": true, "rumor": true, "climb": true},
 	{"id": "売店型", "note": "奥引き込み型と同じ作りで、売店を置いて店番をつける（薬草はふつうのねだん）", "aim": [0.06, 0.16], "deep": true, "rumor": true, "stall": "normal"},
 	{"id": "ボッタクリ売店型", "note": "売店型の、薬草がボッタクリのねだん", "aim": [0.06, 0.16], "deep": true, "rumor": true, "stall": "rip"},
+	{"id": "宿屋型", "note": "奥引き込み型と同じ作りで、どの店にも生還者の宿を建てて店主をつける", "aim": [0.06, 0.16], "deep": true, "rumor": true, "inn": true},
 	{"id": "放置に近い型", "note": "最初のダンジョンを開けたら、あとは月を進めて精算するだけ", "idle": true},
 ]
 const GOAL_IDS := ["starter", "growth", "master"]
@@ -193,7 +194,7 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 		for d in s.dungeons:
 			if d.opened and int(d.last.visitors) > 0:
 				# 1つの店の1か月の記録（報告の「1つの店の1か月」）
-				rows.append({"m": m, "id": d.id, "size": d.size, "want": want.get(d.id, [0, 0])[0], "cap": want.get(d.id, [0, 0])[1], "vis": int(d.last.visitors), "lv": d.last.avgLevel, "rate": d.rating, "vita": d.last.get("vita", 0), "hurt": d.last.get("vitaHurt", 0), "drops": d.last.get("drops", 0), "cost": d.last.cost, "profit": d.last.profit, "upkeep": d.last.upkeep})
+				rows.append({"m": m, "id": d.id, "size": d.size, "want": want.get(d.id, [0, 0])[0], "cap": want.get(d.id, [0, 0])[1], "vis": int(d.last.visitors), "lv": d.last.avgLevel, "rate": d.rating, "vita": d.last.get("vita", 0), "hurt": d.last.get("vitaHurt", 0), "drops": d.last.get("drops", 0), "cost": d.last.cost, "profit": d.last.profit, "upkeep": d.last.upkeep, "innGuests": d.last.get("innGuests", 0), "innGold": d.last.get("innGold", 0), "host": d.hostId != null})
 		# 損益の勘定（決算で 0 にもどったら、閉じた期の分を足す）
 		var pl_now: Dictionary = s.books.pl
 		if int(s.books.year) != year_before and s.books.reports.size():
@@ -486,6 +487,20 @@ func place_converter(d: Dictionary) -> void:
 		if before.ok and not Core.roomStats(d).ok:
 			G.coreOp("placeRoom", [d.id, best, old])
 
+# 宿屋型：宿を建てて、店主を任命する
+func place_inn(d: Dictionary) -> void:
+	var s := S()
+	if not st.inn or not d.opened or not Core.innKnown(s):
+		return
+	if not d.inn.built and s.maka >= Core.INN.cost + 30 + st.reserve:
+		G.coreOp("buildInn", [d.id])
+	if d.inn.built and d.hostId == null:
+		var p = idle_person()
+		if p == null and s.maka > 60 + st.reserve:
+			p = hire_one(s.maka - st.reserve - 30)
+		if p != null:
+			Core.assign(s, p.id, d.id, "host")
+
 # 売店型：店番を任命し、よく売れそうな床に売店を置く（候補12か所を歩かせてくらべる）
 func place_stall(d: Dictionary) -> void:
 	var s := S()
@@ -607,6 +622,7 @@ func month_start(m: int) -> void:
 		relayout(d)
 		place_converter(d)
 		place_stall(d)
+		place_inn(d)
 		if drop_policy != "" and Core.DROP_POLICIES.has(drop_policy) and (drop_policy != "shop" or s.townShop.built):
 			d.dropPolicy = drop_policy
 		if not d.opened:

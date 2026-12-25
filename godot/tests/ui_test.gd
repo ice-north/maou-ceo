@@ -260,7 +260,7 @@ func _init() -> void:
 	var d1: Dictionary = G.state.dungeons[0]
 	G.buyMonsters("slime:lv1", 5)
 	G.deployMonsters(d1, "slime:lv1", 5)
-	G.coreOp("fillChest", [d1.id, "coins", 3])
+	G.coreOp("fillChest", [d1.id, "coins", 6])  # 客の多い地図でも、1か月でからにならない数
 	game.refresh()
 	await close_talks(game)
 	check(game.guide_btn.text == "公開する", "準備ができたら「公開する」（%s）" % game.guide_btn.text)
@@ -875,6 +875,35 @@ func _init() -> void:
 			check(kshop.stallPrice == "rip" and G.validCompany(G.state), "「ボッタクリ」を押すと、ねだんが変わる")
 			kshop.rooms[keep_floor] = "path"
 			kshop.stallPrice = "normal"
+			# 生還者の宿：建てて、店主を任命し、宿代をえらぶ。宿代はゴールドで入り、魔貨はふえない
+			var keep_maka = G.state.maka
+			var keep_opened: bool = kshop.opened
+			if not G.state.talksSeen.has("inn"):
+				G.state.talksSeen.append("inn")
+			G.state.maka = 500
+			kshop.opened = true
+			check(not G.coreOp("assign", [hired.id, kshop.id, "host"]).ok, "宿がないうちは、店主を任命できない")
+			game.refresh(false)
+			await process_frame
+			var ib := find_button(game.detail, "宿を建てる（%s魔貨）" % Core.js_str(Core.INN.cost))
+			check(ib != null and not ib.disabled, "宿を建てるボタンがある")
+			if ib != null:
+				ib.pressed.emit()
+				await process_frame
+			check(kshop.inn.built and G.state.maka == 500 - Core.INN.cost, "宿を建てると、お金がへる")
+			G.coreOp("assign", [hired.id, kshop.id, "host"])
+			game.refresh(false)
+			await process_frame
+			var inn_rip := find_button(game.detail, "宿代 ボッタクリ")
+			check(kshop.hostId == hired.id and inn_rip != null and find_text(game.detail, "生還者の宿"), "店主と宿代が、店のタブに出る")
+			if inn_rip != null:
+				inn_rip.pressed.emit()
+				await process_frame
+			check(kshop.inn.price == "rip" and G.validCompany(G.state), "「ボッタクリ」を押すと、宿代が変わる")
+			kshop.inn = Core.emptyInn()
+			kshop.hostId = null
+			kshop.opened = keep_opened
+			G.state.maka = keep_maka
 			G.state.selected = keep_sel
 			game.detail_tab = keep_tab
 			G.coreOp("assign", [hired.id, kshop.id, "keeper"])

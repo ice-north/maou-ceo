@@ -397,8 +397,8 @@ static func makePerson(s: Dictionary, spec: Dictionary) -> Dictionary:
 	return {"id": id, "name": spec.name, "race": spec.get("race") if truthy(spec.get("race")) else "魔族", "level": level if truthy(level) else 1, "xp": or0(spec.get("xp")), "injury": or0(spec.get("injury")), "absence": or0(spec.get("absence")), "wage": wage if truthy(wage) else 1,
 		"stats": spec.stats if truthy(spec.get("stats")) else rollStats(spec.get("race"), null), "licenses": [spec.license] if truthy(spec.get("license")) else [], "examTurn": 0, "likes": spec.likes if LIKE_IDS.has(spec.get("likes")) else "boss", "path": "", "storyTurn": int(or0(s.get("turn")))}
 
-const ROLES := ["boss", "subBoss", "manager", "keeper", "clerk"]
-const ROLE_NAMES := {"boss": "ボス", "subBoss": "サブボス", "manager": "管理官", "keeper": "宝箱補充係", "clerk": "店番"}
+const ROLES := ["boss", "subBoss", "manager", "keeper", "clerk", "host"]
+const ROLE_NAMES := {"boss": "ボス", "subBoss": "サブボス", "manager": "管理官", "keeper": "宝箱補充係", "clerk": "店番", "host": "宿の店主"}
 static func assignment(s: Dictionary, id):
 	for d in s.dungeons:
 		for role in ROLES:
@@ -514,6 +514,8 @@ static func assign(s: Dictionary, id, dungeonId, role) -> Dictionary:
 		return {"ok": true, "message": "すでに総務部にいます。"}
 	if truthy(dungeonId) and (target == null or not ROLES.has(role)):
 		return {"ok": false, "message": "任命先を確認してください。"}
+	if target != null and role == "host" and not (target.get("inn") is Dictionary and target.inn.built):
+		return {"ok": false, "message": "先に、そのダンジョンのそばに宿を建てよう。"}
 	for d in s.dungeons:
 		for r in ROLES:
 			if d.get(r + "Id") == id:

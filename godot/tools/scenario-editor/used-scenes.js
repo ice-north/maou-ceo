@@ -76,6 +76,7 @@ const ED_USED_IDS = [
   "chestDeep",
   "tricks",
   "workshop",
+  "inn",
   "chatReceipt",
   "chatStamp",
   "chatMeeting",

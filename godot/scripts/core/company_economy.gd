@@ -1054,6 +1054,80 @@ static func stallMonth(d: Dictionary, sim: Dictionary) -> Dictionary:
 	var n := int(sim.get("stall", {}).get("sold", 0))
 	return {"sales": js_round(n * STALL_PRICES[d.get("stallPrice", "normal")].price), "cost": ceilf(n * HERB_COST)}
 
+# 生還者の宿（副業。ユーザー指示 2026-12-25「逃げられても儲かる仕組み」「儲けは人間のお金で入る」）：ダンジョンのそばに1軒。
+#   倒れずに、けがをして（体力が INN_HURT より下で）帰った人が泊まる。けがが重いほど高い。宿代はゴールドで入る（両替所で魔貨にかえる）。
+#   店主（hostId）がいないと休み。泊まれる人数は店主のすばやさ、宿代は店主のみりょく（cha）とLvで上がる。保存は店ごとの d.inn＝{built, price} と hostId。
+const INN := {"cost": 40, "upkeep": 1}
+const INN_HURT := 0.7
+const INN_WARDS := [{"id": "heavy", "name": "重いけが", "below": 0.3, "fee": 1.0}, {"id": "mid", "name": "けが", "below": 0.5, "fee": 0.6}, {"id": "light", "name": "軽いけが", "below": INN_HURT, "fee": 0.3}]
+const INN_PRICES := {"normal": {"name": "ふつう", "mul": 1.0, "hint": "けがをして帰った人が泊まる。けがが重いほど、宿代が高い"},
+	"rip": {"name": "ボッタクリ", "mul": 1.8, "hint": "宿代は1.8倍。軽いけがの人は泊まらず、泊まった人の口コミが下がる"}}
+
+static func emptyInn() -> Dictionary:
+	return {"built": false, "price": "normal"}
+
+static func validInn(d: Dictionary) -> bool:
+	var n = d.get("inn")
+	return n is Dictionary and n.size() == 2 and n.get("built") is bool and INN_PRICES.has(n.get("price")) and (n.built or d.get("hostId") == null)
+
+static func hasInn(d: Dictionary) -> bool:
+	return d.get("inn") is Dictionary and d.inn.built
+
+# 宿を建てられるようになったか（会話 inn を見た）
+static func innKnown(s: Dictionary) -> bool:
+	return s.talksSeen.has("inn")
+
+static func buildInn(s: Dictionary, id) -> Dictionary:
+	var d = find_dungeon(s, id)
+	if locked(s) or d == null or not innKnown(s):
+		return {"ok": false, "message": "今は宿を建てられません。"}
+	if d.inn.built:
+		return {"ok": false, "message": "この店の宿は もう建っています。"}
+	if not d.opened:
+		return {"ok": false, "message": "先にダンジョンを公開しよう。"}
+	if s.maka < INN.cost:
+		return {"ok": false, "message": "宿を建てるには%s魔貨が必要です。" % js_str(INN.cost)}
+	s.maka -= INN.cost
+	d.inn.built = true
+	return {"ok": true, "message": "%sのそばに「生還者の宿」を建てた。店主を任命すると、けがをして帰った客が泊まります。" % d.name}
+
+# 宿の受け入れ（店主がいない・けがなら空）：beds＝1か月に泊まれる人数、skill＝宿代の倍率
+static func innHost(s: Dictionary, d: Dictionary) -> Dictionary:
+	var p = person(s, d.get("hostId"))
+	if not hasInn(d) or p == null or truthy(p.get("injury")):
+		return {}
+	return {"beds": int(8 + 2 * statOf(p, "agi") + 2 * p.level), "skill": js_round((1.0 + 0.06 * (statOf(p, "cha") - 5) + 0.03 * (p.level - 1)) * 100) / 100.0}
+
+# 1か月の泊まり客と宿代（ゴールド、整数）。けがの重い人から先に泊まる
+static func innMonth(s: Dictionary, d: Dictionary, sim: Dictionary) -> Dictionary:
+	var out := {"guests": 0, "gold": 0, "full": 0, "gouged": 0, "heavy": 0, "mid": 0, "light": 0}
+	var host := innHost(s, d)
+	if host.is_empty():
+		return out
+	for a in sim.get("adventurers", []):
+		if a.outcome == "defeated" or a.steps.is_empty():
+			continue
+		var left: float = float(a.steps[-1].hp) / float(a.hpMax)
+		for w in INN_WARDS:
+			if left < w.below:
+				out[w.id] += 1
+				break
+	var rip: bool = d.inn.price == "rip"
+	if rip:
+		out.light = 0
+	var beds: int = host.beds
+	var sum := 0.0
+	for w in INN_WARDS:
+		var n := mini(beds, out[w.id])
+		out.full += out[w.id] - n
+		out[w.id] = n
+		beds -= n
+		out.guests += n
+		sum += n * w.fee
+	out.gold = int(js_round(sum * host.skill * INN_PRICES[d.inn.price].mul))
+	out.gouged = out.guests if rip else 0
+	return out
+
 # 宝箱補充係（店の役職。プレイヤーが任命する）：月の営業のあと、持ち帰られた宝を素材でつめなおす。
 # rate＝つめなおす割合（すばやさ・Lv）、rare＝冒険者の落とした掘り出し物（魔剣か秘宝）を見つける見こみ（きようさ・Lv）
 const KEEPER_RATE_MIN := 0.3

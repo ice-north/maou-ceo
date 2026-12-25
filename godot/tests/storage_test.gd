@@ -266,6 +266,20 @@ func _init() -> void:
 	G.state.talksSeen = preload("res://scripts/story/story.gd").talks().map(func(t): return t.id)
 	check(G.state.talksSeen.size() > 85 and G.validCompany(G.state), "会話をぜんぶ見たセーブも読める（%d）" % G.state.talksSeen.size())
 	G.state.talksSeen = few
+	# 版49：店ごとに、生還者の宿（inn）と店主（hostId）がふえる
+	check(d.inn == {"built": false, "price": "normal"} and d.hostId == null, "新しい店は、宿がない")
+	d.inn = {"built": true, "price": "rip"}
+	check(G.validCompany(G.state), "宿のある店も正しい")
+	for wrong in [{"built": true, "price": "free"}, {"built": 1, "price": "normal"}, {"built": true}, null]:
+		d.inn = wrong
+		check(not G.validCompany(G.state), "おかしな宿はだめ（%s）" % [wrong])
+	d.erase("inn")
+	d.erase("hostId")
+	check(not G.validCompany(G.state), "宿の項目がない店は、今の形式ではだめ")
+	var moved49 = Storage.decode(var_to_bytes({"version": 48, "state": G.state}), G.validCompany)
+	check(moved49 != null and moved49.state.dungeons[0].inn == Core.emptyInn() and moved49.state.dungeons[0].hostId == null, "version 48 のセーブは、宿のない店として読める")
+	d.inn = Core.emptyInn()
+	d.hostId = null
 	d.stallPrice = "free"
 	check(not G.validCompany(G.state), "知らない薬草のねだんはだめ")
 	d.erase("stallPrice")

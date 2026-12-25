@@ -896,7 +896,7 @@ static func initialState(seed: int) -> Dictionary:
 # ダンジョンの全項目（保存される正本）
 static func newDungeon(fields: Dictionary) -> Dictionary:
 	var d := {
-		"garrison": {}, "bossId": null, "subBossId": null, "managerId": null, "keeperId": null, "clerkId": null, "stallPrice": "normal",
+		"garrison": {}, "bossId": null, "subBossId": null, "managerId": null, "keeperId": null, "clerkId": null, "hostId": null, "inn": Core.emptyInn(), "stallPrice": "normal",
 		"chest": Core.emptyChest(), "retreat": "safe", "dropPolicy": "sell", "integrity": 3, "operatingMonths": 0,
 		"rating": Core.REVIEW_START, "scores": [], "threat": 0, "awareness": 45, "kind": "cave", "ruinId": null, "rooms": Core.emptyRooms(), "rocks": [], "entranceWide": false, "trapRate": Core.emptyTrapRate(), "trapKinds": {}, "opened": false, "lastWalk": [], "rumors": {}, "patrons": [], "patronMap": {}, "patronNews": [],
 		"reviews": [], "story": {"visitors": 0, "souls": 0, "escaped": 0, "loot": 0, "months": 0},
@@ -2344,7 +2344,8 @@ static func _forecastMonth(d: Dictionary) -> Dictionary:
 			monster_cost += float(d.garrison[key]) / garrison * monsterCost(key)
 	r.vita = vita
 	var stall := Core.stallMonth(d, sim)
-	r.revenue = vita * Core.VITA.base + float(r.drops) + stall.sales
+	r.inn = Core.innMonth(state, d, sim)
+	r.revenue = vita * Core.VITA.base + float(r.drops) + stall.sales + r.inn.gold
 	r.expense = monthUpkeep(d, near.d if near != null else 800.0) + float(r.monsterLoss) * monster_cost + Core.chestCost(Core.chestUsed(d.chest, sim.chestLeft)) + stall.cost
 	return r
 
@@ -2354,7 +2355,7 @@ static func monthUpkeep(d: Dictionary, distance_to_city: float) -> float:
 		return 0.0
 	var logistics := ceilf(maxf(0, distance_to_city - 220) / 100)
 	var torch_oil := maxf(0.0, float(Core.torchCount(d) - 2)) * 0.5
-	var base_upkeep: float = 2 + d.size * 2 + logistics + torch_oil
+	var base_upkeep: float = 2 + d.size * 2 + logistics + torch_oil + (Core.INN.upkeep if Core.hasInn(d) else 0)
 	return ceil(base_upkeep * Core.managerUpkeep(state, d) * Core.deptEffect(state, "finance").upkeep) + Core.salary(state, d)
 
 static func _effect_visitors() -> float:
@@ -2569,6 +2570,10 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	if stall.sales - stall.cost:
 		receiveCash(stall.sales - stall.cost)
 	reason.append_array(stallReasons(d, sim, stall) if visitors else [])
+	# 生還者の宿：宿代はゴールドで入る（手元の魔貨はふえない）
+	var inn := Core.innMonth(state, d, sim if open else {})
+	state.gold = int(state.gold) + inn.gold
+	reason.append_array(innReasons(d, inn) if visitors else [])
 	if fees - tips > 0:
 		reason.append("有料の回復泉で%s魔貨の料金が入った" % js_str(fees - tips))
 	if tips > 0:
@@ -2590,7 +2595,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var rating_before: float = d.rating
 	var scary := 0
 	if visitors:
-		var month_reviews := Core.monthReviews(sim.counts, treasure_taken, guard, str(d.id), int(state.turn), int(sim.get("earlyFled", 0)) + int(sim.get("sour", 0)), int(carry.get("seen", 0)) + int(sim.stall.gouged), int(sim.get("photos", 0)) + int(sim.stall.kind) * Core.STALL_TALK)
+		var month_reviews := Core.monthReviews(sim.counts, treasure_taken, guard, str(d.id), int(state.turn), int(sim.get("earlyFled", 0)) + int(sim.get("sour", 0)), int(carry.get("seen", 0)) + int(sim.stall.gouged) + inn.gouged, int(sim.get("photos", 0)) + int(sim.stall.kind) * Core.STALL_TALK)
 		scary = month_reviews.size() - int(sim.counts.satisfied + sim.counts.pinch + sim.counts.bored + sim.counts.stressed)
 		Core.addReviews(d, month_reviews)
 	Core.updateAwareness(d, visitors, escaped, satisfied)
@@ -2711,12 +2716,12 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var treasure_cost: float = Core.chestCost(taken) + stolen_cost + mimic_cost
 	var cost: float = consumed_cost + treasure_cost + upkeep + stall.cost
 	# 宝箱・街の棚にまわした落とし物も、その月のかせぎ（帳簿の「掘り出し物」と同じ）。棚が売れたときは もうけ分だけが足される
-	var income: float = revenue + drops + drop_use.goods + stall.sales
+	var income: float = revenue + drops + drop_use.goods + stall.sales + inn.gold
 	d.last = {"visitors": visitors, "escaped": escaped, "souls": killed, "rescued": rescued, "avgLevel": level, "revenue": revenue, "vita": vita_got, "vitaKill": vita_kill_i, "vitaHurt": vita_got - vita_kill_i, "quickLeft": quick_left, "drops": drops, "cost": cost, "profit": income - cost,
 		"margin": js_round((income - cost) / income * 100) if income else 0.0, "upkeep": upkeep, "monsterCost": consumed_cost, "treasureCost": treasure_cost, "monsterLoss": garrison - totalGarrison(d),
 		"treasureLoss": loot, "treasureTaken": treasure_taken, "taken": taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "fame": fame, "raidLoss": 1 if raid else 0, "bossReached": sim.bossReached, "bossDown": 1 if boss_down else 0, "satisfaction": satisfied}
 	d.last.merge(outcomeCounts(sim.counts))
-	d.last.merge({"stallSold": int(sim.stall.sold), "stallSales": stall.sales, "stallCost": stall.cost})
+	d.last.merge({"stallSold": int(sim.stall.sold), "stallSales": stall.sales, "stallCost": stall.cost, "innGuests": inn.guests, "innGold": inn.gold})
 	# 連携が決まった人数と、社員の道の道具を通った人数（月の報告・社員のひとこと）
 	for k in sim.chains:
 		d.last["chain_" + k] = int(sim.chains[k])
@@ -2731,6 +2736,19 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	report.merge(d.last)
 	recordExperience(d, report)
 	return report
+
+# 宿の今月のようす（月の報告のわけ）
+static func innReasons(d: Dictionary, inn: Dictionary) -> Array:
+	if not Core.hasInn(d):
+		return []
+	if Core.innHost(state, d).is_empty():
+		return ["生還者の宿は店主がいなくて、休みだった（社員名簿で宿の店主を任命しよう）"]
+	if not inn.guests:
+		return ["生還者の宿には、だれも泊まらなかった（けがをして帰る人がいると泊まる）"]
+	var out := ["生還者の宿に、けがをした%d人が泊まった（宿代%dゴールド）%s" % [inn.guests, inn.gold, "。高い宿代で、口コミが下がった" if inn.gouged else ""]]
+	if inn.full:
+		out.append("宿が満室で、%d人が泊まれなかった" % inn.full)
+	return out
 
 # 売店の今月のようす（月の報告のわけ）
 static func stallReasons(d: Dictionary, sim: Dictionary, stall: Dictionary) -> Array:
@@ -3010,7 +3028,7 @@ static func deptOpenAny() -> bool:
 	return Core.DEPT_IDS.any(deptOpen)
 
 # CompanyCore の、お金や持ち物が動く操作（JS では management.js が booked で包んでいる）
-const CORE_BOOKED := {"buyCopycat": "subsidiary", "hire": "hire", "postRecruit": "hire", "train": "train", "spreadRumor": "ad", "surveyTown": "ad", "goIncognito": "ad", "openTownShop": "shopOpen", "shopToChest": "chest", "demolish": "disposal", "absorbVita": "absorb", "fillChest": "chest", "relocate": "move", "forgePart": "research", "takeExam": "train"}
+const CORE_BOOKED := {"buyCopycat": "subsidiary", "hire": "hire", "postRecruit": "hire", "train": "train", "spreadRumor": "ad", "surveyTown": "ad", "goIncognito": "ad", "openTownShop": "shopOpen", "buildInn": "innOpen", "shopToChest": "chest", "demolish": "disposal", "absorbVita": "absorb", "fillChest": "chest", "relocate": "move", "forgePart": "research", "takeExam": "train"}
 const CORE_ROOMS := ["placeRoom", "templateRooms", "undoRooms", "resetRooms", "widenEntrance", "expand", "digBelow"]
 static func coreOp(fn: String, args: Array) -> Variant:
 	var s: Script = Core
@@ -3035,7 +3053,7 @@ static func bookMonth(before: Dictionary, souls_before: float, craft_pay := 0.0,
 	var mine := 0.0
 	for m in state.mines:
 		mine += m.yield
-	var lines := {"soulGain": Core.balanceSheet(state, price_fn()).souls - souls_before, "drops": sum.call("drops"), "mine": mine, "stallSales": sum.call("stallSales"), "stallCost": -sum.call("stallCost"),
+	var lines := {"soulGain": Core.balanceSheet(state, price_fn()).souls - souls_before, "drops": sum.call("drops"), "mine": mine, "stallSales": sum.call("stallSales"), "stallCost": -sum.call("stallCost"), "innSales": sum.call("innGold"),
 		"monsterUse": -sum.call("monsterCost"), "treasureUse": -sum.call("treasureCost"), "rareFind": sum.call("rareValue"), "dividend": float(subs.get("income", 0)), "goodwill": -float(subs.get("amort", 0.0)), "upkeep": -sum.call("upkeep") - craft_pay, "shopSales": float(shop.get("gain", 0.0))}
 	var depreciation := Core.depreciate(state)
 	var after := Core.bookSnap(state, price_fn())

@@ -290,13 +290,13 @@ func _status() -> void:
 	]
 	var x := 0.0
 	for i in items.size():
-		var w: float = [150, 226, 190, 216, 220][i]
+		var w: float = [166, 210, 190, 216, 220][i]
 		var plate := UI.ornate(Color("#140c1f"), Color("#241733"), Color("#8d7249") if i == 1 else Color("#54426a"), 1.2, 6)
 		var p := UI.panel(status_box, Rect2(x, 0, w, 54), plate)
 		x += w + 6
 		UI.icon_rect(p, items[i][2], 42, Vector2(6, 6))
 		UI.label(p, items[i][0], Vector2(54, 4), 13, UI.MUTED)
-		var v := UI.label(p, items[i][1], Vector2(54, 20), 24 if i < 3 else 20, UI.GOLD if i == 1 else UI.TEXT)
+		var v := UI.label(p, items[i][1], Vector2(54, 20), [21, 24, 24, 20, 20][i], UI.GOLD if i == 1 else UI.TEXT)
 		v.clip_text = true
 		v.size = Vector2(w - 58, 32)
 		if i == 2 and int(s.vita) > 0:
@@ -1268,13 +1268,15 @@ func _detail_shop(box: VBoxContainer, d: Dictionary) -> void:
 		var hrow := _row(box)
 		for id in Core.STALL_PRICES:
 			var info: Dictionary = Core.STALL_PRICES[id]
-			var hb := _btn(hrow, "%s %s魔貨" % [info.name, Core.js_str(info.price)], func(): d.stallPrice = id; refresh(), 138)
+			var hb := _btn(hrow, "%s %s魔貨" % [info.name, Core.js_str(info.price)], func(): d.stallPrice = id; refresh(), 138, 32)
 			hb.toggle_mode = true
 			hb.button_pressed = d.stallPrice == id
 			hb.tooltip_text = info.hint
 		if clerk == null:
-			_btn(hrow, "店番を選ぶ", func(): open_view("admin", "people"), 104)
-		_text(box, "[color=#b9aacd]%s[/color]" % Core.STALL_PRICES[d.stallPrice].hint, 13)
+			_btn(hrow, "店番を選ぶ", func(): open_view("admin", "people"), 104, 32)
+		if not Core.innKnown(G.state):  # 宿の話のあとは、宿のぶん場所がいる（説明はボタンのふきだしに）
+			_text(box, "[color=#b9aacd]%s[/color]" % Core.STALL_PRICES[d.stallPrice].hint, 13)
+	_inn(box, d)
 	# 街の店（改善指示7）：ヴィータを売れるようになってから
 	if not G.marketReady():
 		return
@@ -1286,8 +1288,34 @@ func _detail_shop(box: VBoxContainer, d: Dictionary) -> void:
 		sb.disabled = _locked() or not shop_ready or G.state.maka < Core.TOWN_SHOP.cost
 		_text(box, "[color=#b9aacd]%s[/color]" % ("ふつうの%s倍で売れる" % Core.js_str(Core.TOWN_SHOP.markup) if shop_ready else "店が2つになるか、13か月目から"), 13).tooltip_text = "落とし物を毎月すこしずつ売る。売り上げはゴールドで入り、両替所で魔貨にかえる。\n売れすぎると目立って、警戒が上がる。"
 	else:
-		_btn(srow, "売れ残りをこの店の宝箱へ", func(): _shop_op("shopToChest", [d.id]), 250).disabled = _locked() or shop.stock < int(Core.chestItems.coins.cost)
+		_btn(srow, "売れ残りをこの店の宝箱へ", func(): _shop_op("shopToChest", [d.id]), 250, 32).disabled = _locked() or shop.stock < int(Core.chestItems.coins.cost)
 		_text(box, "棚 %s魔貨ぶん　先月の売り上げ %s　ゴールド %s" % [Core.js_str(shop.stock), Core.js_str(shop.lastSold), Core.js_str(G.state.gold)], 14).tooltip_text = "ゴールドは両替所で魔貨にかえる。1か月に%s魔貨ぶんをこえて売れると、目立って警戒が上がる" % Core.js_str(Core.TOWN_SHOP.loud)
+
+# 生還者の宿：けがをして帰った客が泊まる副業
+func _inn(box: VBoxContainer, d: Dictionary) -> void:
+	if not Core.innKnown(G.state):
+		return
+	if not Core.hasInn(d):
+		_text(box, "[color=#f3dca0][b]生還者の宿[/b][/color]　[color=#b9aacd]けがをして帰った客を泊める[/color]", 15)
+		var brow := _row(box)
+		var ib := _btn(brow, "宿を建てる（%s魔貨）" % Core.js_str(Core.INN.cost), func(): _shop_op("buildInn", [d.id]), 220)
+		ib.disabled = _locked() or not d.opened or G.state.maka < Core.INN.cost
+		ib.tooltip_text = "逃げられても、倒さずに帰しても、もうかる。倒れた人と元気な人は泊まらない。\n宿代は人間のお金（ゴールド）で入り、両替所で魔貨にかえる。社員を1人、店主にする。"
+		return
+	var p = Core.person(G.state, d.hostId)
+	var host := Core.innHost(G.state, d)
+	var who := "[color=#ef7a6a]いない[/color]"
+	if p != null:
+		who = "%s（%s）" % [UI.esc(p.name), "けがでお休み" if host.is_empty() else "月に%d人まで" % host.beds]
+	_text(box, "[color=#f3dca0][b]生還者の宿[/b][/color]　店主：%s%s" % [who, "　先月 %s人・%sゴールド" % [Core.js_str(d.last.innGuests), Core.js_str(d.last.innGold)] if d.last.get("innGuests") else ""], 15)
+	var row := _row(box)
+	for id in Core.INN_PRICES:
+		var b := _btn(row, "宿代 %s" % Core.INN_PRICES[id].name, func(): d.inn.price = id; refresh(), 156, 32)
+		b.toggle_mode = true
+		b.button_pressed = d.inn.price == id
+		b.tooltip_text = Core.INN_PRICES[id].hint
+	if p == null:
+		_btn(row, "店主を選ぶ", func(): open_view("admin", "people"), 104, 32)
 
 # 先月：結果と、なぜこうなったか（結果 ← わけ → つぎの一手）。数字の細かい所は「くわしい数字」で
 func _detail_last(box: VBoxContainer, d: Dictionary) -> void:
@@ -1349,7 +1377,7 @@ func _why_go(d: Dictionary, c: Dictionary) -> void:
 
 # もうけの式に足す、売店の売上（売れた月だけ）
 func _stall_part(r: Dictionary) -> String:
-	return " ＋ 売店 %s" % Core.js_str(r.stallSales) if r.get("stallSales") else ""
+	return (" ＋ 売店 %s" % Core.js_str(r.stallSales) if r.get("stallSales") else "") + (" ＋ 宿 %sゴールド" % Core.js_str(r.innGold) if r.get("innGold") else "")
 
 # くわしい数字：お金の計算と、先月のできごと
 func _last_detail(box: Control, last: Dictionary) -> void:
@@ -1738,7 +1766,7 @@ func _market(box: VBoxContainer) -> void:
 			refresh(false), 100).disabled = ended or s.settlement != null or s.maka < cost
 	_text(box, "[color=#b9aacd]買うねだんは、どの月に売るねだんよりも高い（手数料）。売り買いだけでは ふえません。お金が足りないときに売る、が基本です。[/color]", 13)
 	# ゴールド（人間のお金）：街の店の売り上げ。月ごとのレートで魔貨とかえる（手数料つき）
-	if s.gold > 0 or s.townShop.built:
+	if s.gold > 0 or s.townShop.built or s.dungeons.any(func(e): return Core.hasInn(e)):
 		var rate: float = Core.goldRate(s.seed, s.turn)
 		var nxt: float = Core.goldRate(s.seed, s.turn + 1)
 		_text(box, "[color=#f3dca0][b]ゴールドの両替[/b][/color]　手元 %sゴールド　今月のレート 1ゴールド＝%s魔貨（%s）　手数料%d%%\n[color=#b9aacd]ゴールドは人間のお金。街の店の売り上げで入ります。レートは月ごとに上がり下がりします。魔貨にかえるときに手数料がかかります（ゴールドを買うことはできません）。[/color]" % [Core.js_str(s.gold), Core.js_str(rate), _market_mark(rate), int(Core.GOLD.fee * 100)], 15)

@@ -191,6 +191,8 @@ func _destinations() -> Array:
 		out.append(["general", "総務部"])
 	for d in s.dungeons:
 		for role in ROLES:
+			if role == "host" and not Core.hasInn(d):
+				continue
 			out.append(["%s|%s" % [d.id, role], "%s %s" % [d.name, ROLES[role]]])
 	return out
 

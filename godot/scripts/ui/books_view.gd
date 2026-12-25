@@ -3,7 +3,7 @@ extends "res://scripts/ui/dialog_view.gd"
 # 数字は Core の帳簿（state.books）から作る。今期の途中も「今期（途中）」として同じ形で見られる。
 
 const Story = preload("res://scripts/story/story.gd")
-const PL_ORDER := {"sales": ["soulGain", "mine", "stallSales"], "cost": ["monsterUse", "treasureUse", "stallCost"], "sga": ["upkeep", "salary", "ad", "train", "hire", "research", "repair", "move", "depreciation", "goodwill"], "other": ["drops", "fx", "gift", "rareFind", "dividend", "event", "disposal", "other"]}
+const PL_ORDER := {"sales": ["soulGain", "mine", "stallSales", "innSales"], "cost": ["monsterUse", "treasureUse", "stallCost"], "sga": ["upkeep", "salary", "ad", "train", "hire", "research", "repair", "move", "depreciation", "goodwill"], "other": ["drops", "fx", "gift", "rareFind", "dividend", "event", "disposal", "other"]}
 const LEADS := {"pl": "この期に、どれだけもうかったか", "bs": "期の終わりに、会社が何を持ち、何を借りているか", "cf": "お金（魔貨）が、どこから入って、どこへ出たか", "journal": "取引を、借方と貸方に分けて書いた記録"}
 
 var period = "now"   # 決算の番号 か "now"
@@ -250,6 +250,8 @@ static func journal_entries(r: Dictionary) -> Array:
 		add.call("現金", "雑収入", l.drops, "生きて帰った冒険者の落とし物（本業以外のもうけ）")
 	if l.get("stallSales"):
 		add.call("現金", "売店の売上", l.stallSales, "ダンジョンの売店で、弱った冒険者に薬草を売った")
+	if l.get("innSales"):
+		add.call("外貨（ゴールド）", "宿の売上", l.innSales, "けがをして帰った冒険者が、宿に泊まってゴールドではらった")
 	if l.get("stallCost"):
 		add.call("薬草の仕入れ（売上原価）", "現金", l.stallCost, "売れた薬草の仕入れの代金")
 	if l.get("mine"):
