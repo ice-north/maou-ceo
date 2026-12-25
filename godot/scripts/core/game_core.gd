@@ -2470,6 +2470,7 @@ static func threatInfo(d: Dictionary) -> Dictionary:
 	return {"threat": float(d.get("threat", 0)), "near": clampf((220 - dist) / 150, 0, 1.5) * 15 * heat * intel, "kills": kills, "killHeat": kills * 0.65 * heat * intel,
 		"heat": heat, "intel": intel, "chance": raidChance(d), "coming": raidComing(d)}
 static var lastSims := {}
+static var _month_work := {}  # 今月の店のようす（社員の経験に使う。保存しない）
 static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var boss: Dictionary = d.bossState
 	var near = cityAccess(d.x, d.y)
@@ -2600,22 +2601,15 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 			d.integrity = maxi(0, d.integrity - 1)
 	else:
 		d.bosslessMonths = 0
-	# ボスは倒した冒険者の数で育つ。ただし主人公の魔力で決まるLvの上限までで止まる
-	var boss_up := false
-	if open and not injured and boss.level < Core.levelCap(state.lord.power):
-		boss.xp += killed
-		if boss.xp >= boss.level * 12:
-			boss.xp -= boss.level * 12
-			boss.level += 1
-			boss_up = true
+	# 社員は月末にまとめて育つ（growMonth）。ここでは、店のようすと、ボスを務めた人を記録する
+	var fighter = (boss if not injured else cover.person if cover != null else null) if has_boss else null
+	_month_work[d.id] = {"open": open, "level": level, "hurt": raid or overwhelmed or boss_down, "safe": int(sim.counts.satisfied) + int(sim.counts.pinch), "fighter": fighter.id if fighter != null else null}
 	if visitors > 0:
 		d.operatingMonths = months_open + 1
 	var upkeep := monthUpkeep(d, distance_to_city)
 	var paid := minf(state.maka, upkeep)
 	state.maka -= paid
 	state.debt += upkeep - paid
-	# 月給が上がるのは、今月の給料を払ったあと（来月の分から）
-	var boss_raise: float = boss.wage if boss_up and Core.raiseForLevel(boss) != "" else 0.0
 	var revenue := 0.0
 	# ヴィータ（持ち主の決定 2026-12-21）：ダメージを受けて帰った人・ピンチで逃げた人からも、奥まで進んだ人ほど多くとれる。
 	# 倒れた人は担架でヴィータ変換器へ（改善指示3）。運べた人だけ、倒したぶんが上乗せ。仲間に助けられた人は上乗せなし、
@@ -2805,7 +2799,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		d.last["chain_" + k] = int(sim.chains[k])
 	for k in sim.tools:
 		d.last["tool_" + k] = int(sim.tools[k])
-	d.last.merge({"awareness": d.awareness, "bossRaise": boss_raise, "refilled": refilled, "chestRefill": refill.count, "rareValue": refill.rareValue + drop_use.goods, "reason": _cap_text(" / ".join(reason)) if reason.size() else "冒険者と魔物の強さがちょうどいい"})
+	d.last.merge({"awareness": d.awareness, "refilled": refilled, "chestRefill": refill.count, "rareValue": refill.rareValue + drop_use.goods, "reason": _cap_text(" / ".join(reason)) if reason.size() else "冒険者と魔物の強さがちょうどいい"})
 	d.lastWalk = Sim.sample(sim)
 	if visitors:
 		d.rumors = Sim.spreadRumor(d.rumors, Core.roomsOf(d), sim.told)
@@ -2977,6 +2971,7 @@ static func advanceMonth() -> void:
 	var reports: Array = []
 	_hurt_now = {}
 	_month_covers = {}
+	_month_work = {}
 	for d in state.dungeons:
 		_month_covers[d.id] = Core.standIn(state, d)
 	for d in state.dungeons:
@@ -3002,6 +2997,8 @@ static func advanceMonth() -> void:
 		state.maka -= paid
 		state.debt += craft_pay - paid
 		state.cumulativeProfit -= craft_pay
+	# 社員が育つ。月給が上がるのは、今月の給料を払ったあと（来月の分から）
+	Core.growMonth(state, _month_work)
 	var active := {}
 	for d in state.dungeons:
 		active[d.bossId] = true

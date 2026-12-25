@@ -102,7 +102,7 @@ func _people(box: VBoxContainer) -> void:
 	var next_text := _next_races_text()
 	_candidates(box)
 	heading(box, "社員名簿")
-	text(box, "社員 %d人。交代した社員も待機名簿に残ります。配置中の社員に月給を払います。" % s.people.size())
+	text(box, "社員 %d人。交代した社員も待機名簿に残ります。配置中の社員に月給を払います。1か月 働くと育ちます。" % s.people.size())
 	hint(box, "強い魔族は、魔王（あなた）の魔力が大きくないと来てくれません。いまの魔力%s：社員はLv%dまで育ちます%s。%s" % [Core.js_str(power), cap, "（魔力%sでLv%sまで）" % [Core.js_str(nxt.power), Core.js_str(nxt.level)] if nxt != null else "", next_text])
 	for p in s.people:
 		_person_row(box, p)
@@ -211,7 +211,8 @@ func _person_row(box: VBoxContainer, p: Dictionary) -> void:
 	photo(top, p, 64)
 	var info := vbox(top, 900, 3)
 	small(info, "%s / %s Lv%s" % [p.name, p.race, Core.js_str(p.level)], 17, UI.GOLD)
-	small(info, "%s / %s / 月給%s魔貨" % [job_text(p), "けが・あと%sか月" % Core.js_str(p.injury) if p.injury else "元気", Core.js_str(p.wage)], 14)
+	small(info, "%s / %s / 月給%s魔貨%s" % [job_text(p), "けが・あと%sか月" % Core.js_str(p.injury) if p.injury else "元気", Core.js_str(p.wage), "" if p.level >= 10 else "　経験 %d/%d" % [int(p.xp), Core.xpNeed(p)]], 14)
+	small(info, _gain_text(p), 13, Color("#7fd38a") if p.gain.xp else UI.MUTED)
 	stats_line(info, p)
 	var lic := license_names(p)
 	small(info, "好きな仕事：%s%s" % [Core.likeName(p.likes), "　資格：%s" % (lic if lic != "" else "まだない") if Core.licenseReady(s) or lic != "" else ""], 13, UI.MUTED)
@@ -225,12 +226,23 @@ func _person_row(box: VBoxContainer, p: Dictionary) -> void:
 		choice(r, dest[1], pick == dest[0], func(): assign_pick[p.id] = dest[0]; rebuild(), 0, 32, 13)
 	var ar := hbox(c, 8)
 	btn(ar, "任命する", _assign.bind(p.id), 140).disabled = locked()
-	var cost: int = 8 + int(p.level) * 4
+	var cost := Core.trainCost(p)
+	var done: bool = p.trainTurn == s.turn
 	var cap := Core.levelCap(s.lord.power)
-	var tb := btn(ar, "魔力が足りない" if p.level >= cap and p.level < 10 else "育成 %d魔貨" % cost, func(): act(G.coreOp("train", [p.id])), 170)
-	tb.disabled = locked() or p.level >= cap or s.maka < cost
+	var tb := btn(ar, "魔力が足りない" if p.level >= cap and p.level < 10 else "今月は研修ずみ" if done else "研修 %d魔貨" % cost, func(): act(G.coreOp("train", [p.id])), 170)
+	tb.disabled = locked() or done or p.level >= cap or s.maka < cost
 	if Core.nextRaise(p) > 0:
 		small(ar, "Lv%dになると、月給が%s→%s魔貨に上がる" % [int(p.level) + 1, Core.js_str(p.wage), Core.js_str(p.wage + Core.nextRaise(p))], 13, UI.MUTED)
+
+# 先月どれだけ育ったか。育っていない人には、育て方を一言
+func _gain_text(p: Dictionary) -> String:
+	if p.level >= 10:
+		return "Lv10まで育ちきった"
+	if p.gain.xp:
+		return "先月の経験 +%d（%s）" % [p.gain.xp, p.gain.why]
+	if p.injury:
+		return "けがで休む月は育たない。治ったら、また育つ"
+	return "仕事につくと育つ" if Core.assignment(G.state, p.id) == null else "店を開けて1か月 働くと育つ"
 
 # 物語の3人：望み・悩みと、えらんだ道（道えらびの会話を「あとで決める」でとじた人は、ここからえらべる）
 func _path_line(info: VBoxContainer, p: Dictionary) -> void:

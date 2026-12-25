@@ -81,6 +81,7 @@ func _init() -> void:
 	chest_checks()
 	inn_checks()
 	castle_checks()
+	growth_checks()
 	copycat_checks()
 	race_checks()
 	city_name_checks()
@@ -397,6 +398,47 @@ func stall_checks() -> void:
 	check(inp.price == 1.0 and inp.stock == 26 and inp.skill > 1.0, "店番のすばやさで仕入れ、かわいさで売る力がきまる（%s）" % [inp])
 	one.injury = 1
 	check(Core.stallInput({"people": [one]}, sd).is_empty(), "けがの店番は休む")
+
+# 社員の成長：勝ち負けではなく働いたことで育ち、弱いほど追いつく（ユーザー指示 2026-12-25）
+func growth_checks() -> void:
+	var mk := func(id: String, lv: int) -> Dictionary:
+		return {"id": id, "name": id, "race": "大スライム", "level": lv, "xp": 0, "injury": 0, "wage": 1, "trainTurn": 0, "gain": Core.emptyGain()}
+	var boss: Dictionary = mk.call("boss", 5)
+	var pupil: Dictionary = mk.call("pupil", 1)
+	var clerk: Dictionary = mk.call("clerk", 5)
+	var idle: Dictionary = mk.call("idle", 1)
+	var s := {"turn": 9, "maka": 100.0, "lord": {"power": 99999, "rank": 2}, "settlement": null, "outcome": "", "people": [boss, pupil, clerk, idle],
+		"dungeons": [{"id": "a", "opened": true, "bossId": "boss", "subBossId": "pupil", "clerkId": "clerk"}], "depts": {}, "general": []}
+	var month := func(fighter, level: int, hurt: bool, open := true) -> Dictionary:
+		return {"a": {"open": open, "level": level, "hurt": hurt, "safe": 0, "fighter": fighter}}
+	var xp := func(p: Dictionary, w: Dictionary) -> int: return Core.workXp(s, p, w).xp
+	check(xp.call(clerk, month.call("boss", 5, false)) == Core.WORK_XP, "店番も、1か月 働けば育つ")
+	check(xp.call(boss, month.call("boss", 5, false)) == Core.WORK_XP + Core.BOSS_XP, "ボスは、客を倒した数に関係なく育つ")
+	check(xp.call(boss, month.call("boss", 8, false)) > xp.call(boss, month.call("boss", 5, false)), "自分より強い客と戦うと、多く育つ")
+	check(xp.call(boss, month.call("boss", 5, true)) == Core.WORK_XP + Core.BOSS_XP + Core.LOSS_XP, "負けても経験になる")
+	check(xp.call(pupil, month.call("boss", 5, false)) > xp.call(boss, month.call("boss", 5, false)), "Lvの低い見習い（サブボス）は、ボスより早く育つ")
+	check(xp.call(idle, month.call("boss", 5, false)) == 0, "待機中は育たない")
+	check(xp.call(clerk, month.call("boss", 5, false, false)) == 0, "店を開けない月は育たない")
+	boss.injury = 1
+	check(xp.call(boss, month.call("idle", 5, false)) == 0 and xp.call(idle, month.call("idle", 5, false)) > 0, "けがで休む人は育たず、代わりにボスを務めた人が育つ")
+	boss.injury = 0
+	# わざと負け続けても、得にならない：休む月は0なので、2か月（負け＋休み）は、ふつうに2か月 働くより少ない
+	check((xp.call(pupil, month.call("pupil", 20, true))) < 2 * xp.call(pupil, month.call("pupil", 20, false)), "わざと負けても得にならない")
+	Core.growMonth(s, month.call("boss", 5, false))
+	check(pupil.level == 2 and pupil.gain.up == 1 and boss.xp == Core.WORK_XP + Core.BOSS_XP and idle.xp == 0, "月末に、働いた人だけ育つ")
+	# 研修：月1回まで。1回で Lv1つ分とはかぎらない
+	var maka: float = s.maka
+	check(Core.train(s, "clerk").ok and clerk.level == 5 and s.maka == maka - Core.trainCost(clerk), "研修は、魔貨を払って経験が入る")
+	check(not Core.train(s, "clerk").ok and s.maka == maka - Core.trainCost(clerk), "研修は、1人につき月1回まで（お金もへらない）")
+	s.turn = 10
+	check(Core.train(s, "clerk").ok, "次の月は、また研修を受けられる")
+	# 上限：魔力がたりないあいだは、1つ分までためておける
+	s.lord.power = 0
+	idle.level = 3
+	Core.addXp(s, idle, 999)
+	check(idle.level == 3 and idle.xp == Core.xpNeed(idle), "上限のあいだは、経験がたまって待つ")
+	s.lord.power = 99999
+	check(Core.addXp(s, idle, 1) == 1 and idle.level == 4, "魔力が上がると、すぐに育つ")
 
 # 本社：屋敷に建てかえると、客と上限が15％ふえ、けがの休みが1か月短くなる（ユーザー指示 2026-12-25）
 func castle_checks() -> void:
@@ -1545,8 +1587,8 @@ func path_checks() -> void:
 	s.people.append(tr)
 	s.maka = 500.0
 	s.lord.power = 5000
-	check(Core.nextRaise(tr) == 1 and Core.train(s, tr.id).ok and tr.wage == 2, "育成でLv3になると、月給が2になる")
-	check(Core.nextRaise(tr) == 0 and Core.train(s, tr.id).ok and tr.wage == 2, "Lv4では、月給は変わらない")
+	check(Core.nextRaise(tr) == 1 and Core.addXp(s, tr, 24) == 1 and tr.wage == 2, "働いてLv3になると、月給が2になる")
+	check(Core.nextRaise(tr) == 0 and Core.addXp(s, tr, 36) == 1 and tr.wage == 2, "Lv4では、月給は変わらない")
 	# 試験：はじめての資格だけ、月給が上がる
 	var got := 0
 	var turn0 = s.turn

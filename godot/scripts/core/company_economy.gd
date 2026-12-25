@@ -918,19 +918,10 @@ static func canForge(s: Dictionary, part) -> Dictionary:
 		return {"ok": false, "message": "%s（%s）は%sをきたえられません。%sならきたえられます。" % [p.name, p.race, forgeParts[part].name, _who("forge", part)]}
 	return {"ok": true}
 
+# 作った数だけ、担当に経験が入る（毎月の働きの経験とはべつ）
 static func craftGrow(s: Dictionary, n) -> bool:
 	var p = craftHead(s)
-	var cap := levelCap(_lord_power(s))
-	if p == null or p.level >= cap:
-		return false
-	p.xp += n
-	var up := false
-	while p.xp >= p.level * 12 and p.level < cap:
-		p.xp -= p.level * 12
-		p.level += 1
-		raiseForLevel(p)
-		up = true
-	return up
+	return p != null and addXp(s, p, n) > 0
 
 # ===== しかけをきたえる =====
 static func emptyForge() -> Dictionary:

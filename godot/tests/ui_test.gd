@@ -1127,6 +1127,28 @@ func _init() -> void:
 				check(G.exchange("maka", "gold", 100).ok and G.state.gold > 0 and G.validCompany(G.state), "魔貨でゴールドを買える")
 				G.state.marketOpen = false
 				G.state.gold = 0
+				# 社員の成長：研修は月1回。月の報告に「成長」の行が出る
+				var learner: Dictionary = G.state.people[0]
+				var keep_learner: Dictionary = learner.duplicate(true)
+				learner.merge({"level": 1, "xp": 0, "trainTurn": 0, "gain": {"xp": 16, "up": 1, "why": "ボスを務めた"}}, true)
+				G.state.maka = 500
+				game.open_view("admin")
+				game.view.tab = "people"
+				game.view.rebuild()
+				await process_frame
+				check(find_any(game.view, "先月の経験 +16（ボスを務めた）"), "社員名簿に、先月の経験とわけが出る")
+				check(game._raise_lines(G.state).size() == 1 and game._raise_lines(G.state)[0].contains(learner.name), "月の報告に「成長」の行が出る")
+				var study: Button = find_button(game.view, "研修 12魔貨")
+				check(study != null and not study.disabled, "「研修」のボタンが押せる")
+				if study != null:
+					study.pressed.emit()
+					await process_frame
+					check(learner.level == 2 and G.state.maka == 488 and G.validCompany(G.state), "研修でLv1がLv2になる")
+					var study2: Button = find_button(game.view, "今月は研修ずみ")
+					check(study2 != null and study2.disabled, "同じ月に2回は受けられない")
+				game._close_view()
+				await process_frame
+				learner.merge(keep_learner, true)
 				# 本社：相談の会話のあと、部署の画面から屋敷に建てかえる
 				var keep_rank: int = G.state.lord.rank
 				G.state.talksSeen.append("manorPlan")

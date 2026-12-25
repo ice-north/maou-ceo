@@ -395,7 +395,7 @@ static func makePerson(s: Dictionary, spec: Dictionary) -> Dictionary:
 	var level = spec.get("level")
 	var wage = spec.get("wage")
 	return {"id": id, "name": spec.name, "race": spec.get("race") if truthy(spec.get("race")) else "魔族", "level": level if truthy(level) else 1, "xp": or0(spec.get("xp")), "injury": or0(spec.get("injury")), "absence": or0(spec.get("absence")), "wage": wage if truthy(wage) else 1,
-		"stats": spec.stats if truthy(spec.get("stats")) else rollStats(spec.get("race"), null), "licenses": [spec.license] if truthy(spec.get("license")) else [], "examTurn": 0, "likes": spec.likes if LIKE_IDS.has(spec.get("likes")) else "boss", "path": "", "storyTurn": int(or0(s.get("turn")))}
+		"stats": spec.stats if truthy(spec.get("stats")) else rollStats(spec.get("race"), null), "licenses": [spec.license] if truthy(spec.get("license")) else [], "examTurn": 0, "likes": spec.likes if LIKE_IDS.has(spec.get("likes")) else "boss", "path": "", "storyTurn": int(or0(s.get("turn"))), "trainTurn": 0, "gain": emptyGain()}
 
 const ROLES := ["boss", "subBoss", "manager", "keeper", "clerk", "host"]
 const ROLE_NAMES := {"boss": "ボス", "subBoss": "サブボス", "manager": "管理官", "keeper": "宝箱補充係", "clerk": "店番", "host": "宿の店主"}
@@ -560,19 +560,111 @@ static func addWage(p: Dictionary, n: int) -> String:
 static func raiseForLevel(p: Dictionary) -> String:
 	return addWage(p, levelWage(p.level) - levelWage(int(p.level) - 1))
 
+# ===== 社員の成長（ユーザーの決定 2026-12-25） =====
+# 勝ち負けではなく「1か月 働いたこと」で育つ。弱い魔族も、向いた仕事・見習い（サブボス）・負けた経験で追いつける。
+# 経験が Lv×12 たまると Lvが上がる（主人公の魔力で決まる上限まで。上限のあいだは、1つ分までためておける）
+const XP_PER_LEVEL := 12
+const WORK_XP := 10          # 店の役職・部の担当・総務部：1か月 働いた分
+const BOSS_XP := 6           # ボスを務めた分の上乗せ
+const TOUGH_XP := 2          # ボス：冒険者の平均Lvが自分より高い分（Lv1つにつき）
+const TOUGH_XP_MAX := 10
+const LOSS_XP := 6           # くやしい経験：倒されかけて けがをした月（けがで休む月は0なので、わざと負けても得にならない）
+const SAFE_XP_PER := 10      # 上手に帰した客が この人数で+1
+const SAFE_XP_MAX := 3
+const APPRENTICE_XP := 3     # 見習い（サブボス）：ボスのLvが自分より高い分（Lv1つにつき）
+const APPRENTICE_XP_MAX := 9
+const CATCH_UP := 0.1        # 会社でいちばん高いLvとの差1つにつき、入る経験が1割ふえる
+const CATCH_UP_MAX := 0.5
+const TRAIN_XP := 12         # 研修：1人につき月1回
+
+static func emptyGain() -> Dictionary:
+	return {"xp": 0, "up": 0, "why": ""}
+
+static func validGrowth(p: Dictionary, turn) -> bool:
+	var g = p.get("gain")
+	return is_int(p.get("trainTurn")) and p.trainTurn >= 0 and p.trainTurn <= (turn if is_int(turn) else 1e9) \
+		and g is Dictionary and is_int(g.get("xp")) and g.xp >= 0 and is_int(g.get("up")) and g.up >= 0 and g.get("why") is String
+
+static func xpNeed(p: Dictionary) -> int:
+	return int(p.level) * XP_PER_LEVEL
+
+# 経験を足して、上がったLvの数を返す（月給も上がる）
+static func addXp(s: Dictionary, p: Dictionary, n) -> int:
+	var cap := levelCap(_lord_power(s))
+	if p.level >= 10:
+		p.xp = 0
+		return 0
+	p.xp += n
+	var up := 0
+	while p.level < cap and p.xp >= xpNeed(p):
+		p.xp -= xpNeed(p)
+		p.level += 1
+		raiseForLevel(p)
+		up += 1
+	p.xp = 0 if p.level >= 10 else mini(int(p.xp), xpNeed(p))
+	return up
+
+# その月の働きで入る経験。work＝店ごとの記録 {店のid: {open, level（冒険者の平均Lv）, hurt, safe, fighter（ボスを務めた社員のid）}}
+static func workXp(s: Dictionary, p: Dictionary, work: Dictionary) -> Dictionary:
+	var n := 0.0
+	var why: Array = []
+	for id in work:
+		var w: Dictionary = work[id]
+		if not w.open or w.fighter != p.id:
+			continue
+		n = WORK_XP + BOSS_XP
+		why.append("ボスを務めた")
+		var tough := clampf((float(w.level) - p.level) * TOUGH_XP, 0, TOUGH_XP_MAX)
+		if tough >= 1:
+			n += tough
+			why.append("強い客と戦った")
+		if w.hurt:
+			n += LOSS_XP
+			why.append("くやしい経験")
+		n += mini(SAFE_XP_MAX, int(int(w.safe) / SAFE_XP_PER))
+	if why.is_empty() and not truthy(p.get("injury")):
+		var job = assignment(s, p.id)
+		if job != null and job.role != "boss" and (job.dungeon == null or work.get(job.dungeon.id, {}).get("open", false)):
+			n = WORK_XP
+			why.append("見習いをした" if job.role == "subBoss" else "働いた")
+			var boss = person(s, job.dungeon.bossId) if job.role == "subBoss" else null
+			if boss != null:
+				n += clampf((boss.level - p.level) * APPRENTICE_XP, 0, APPRENTICE_XP_MAX)
+	if n > 0:
+		var top: float = p.level
+		for q in s.people:
+			top = maxf(top, q.level)
+		if top > p.level:
+			n *= 1 + minf(CATCH_UP_MAX, (top - p.level) * CATCH_UP)
+			why.append("先輩を追いかけた")
+	return {"xp": int(js_round(n)), "why": "・".join(why)}
+
+# 月末：全員の経験をまとめて出してから足す（先に上がった人で、あとの人の計算が変わらないように）
+static func growMonth(s: Dictionary, work: Dictionary) -> void:
+	var gains: Array = s.people.map(func(p): return workXp(s, p, work))
+	for i in s.people.size():
+		var p: Dictionary = s.people[i]
+		p.gain = {"xp": gains[i].xp, "why": gains[i].why, "up": addXp(s, p, gains[i].xp)}
+
+static func trainCost(p: Dictionary) -> int:
+	return 8 + int(p.level) * 4
+
 static func train(s: Dictionary, id) -> Dictionary:
 	var p = person(s, id)
-	var cost: float = 8 + p.level * 4 if p != null else 0.0
 	var cap := levelCap(_lord_power(s))
 	var nxt = nextLevelCap(_lord_power(s))
 	if p != null and p.level >= cap and cap < 10:
 		return {"ok": false, "message": "いまの魔力ではLv%dまでしか育てられません。魔力%sでLv%sまで育てられます。" % [cap, js_str(nxt.power), js_str(nxt.level)]}
-	if locked(s) or p == null or p.level >= 10 or s.maka < cost:
-		return {"ok": false, "message": "育成の費用かレベル上限を確認してください。"}
-	s.maka -= cost
-	p.level += 1
-	p.xp = 0
-	return {"ok": true, "message": "%sがLv%sになりました。%s" % [p.name, js_str(p.level), raiseForLevel(p)]}
+	if p != null and p.trainTurn == s.turn:
+		return {"ok": false, "message": "%sは今月もう研修を受けました。" % p.name}
+	if locked(s) or p == null or p.level >= 10 or s.maka < trainCost(p):
+		return {"ok": false, "message": "研修の費用かレベル上限を確認してください。"}
+	s.maka -= trainCost(p)
+	p.trainTurn = s.turn
+	var wage: float = p.wage
+	if addXp(s, p, TRAIN_XP):
+		return {"ok": true, "message": "%sが研修でLv%sになりました。%s" % [p.name, js_str(p.level), "月給は%s魔貨に上がります。" % js_str(p.wage) if p.wage > wage else ""]}
+	return {"ok": true, "message": "%sが研修を受けました（経験+%d。あと%dでLv%d）。" % [p.name, TRAIN_XP, xpNeed(p) - int(p.xp), int(p.level) + 1]}
 
 static func salary(s: Dictionary, d: Dictionary) -> float:
 	var n := 0.0

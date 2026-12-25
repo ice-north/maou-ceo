@@ -77,7 +77,7 @@ func company() -> void:
 	# 資格は1人1つなので、総務部の資格を全部そろえる係を（資格ごとに）置く
 	s.general = []
 	for lic in Core.generalLicenseTops():
-		var clerk := {"id": "person-%d" % int(s.nextId), "name": "係", "race": "ゴブリン", "level": 1, "xp": 0, "injury": 0, "absence": 0, "wage": 0, "stats": {"str": 5, "wis": 5, "cha": 5, "dex": 5, "agi": 5}, "licenses": [lic], "examTurn": 0, "likes": "boss", "path": "", "storyTurn": 0}
+		var clerk := {"id": "person-%d" % int(s.nextId), "name": "係", "race": "ゴブリン", "level": 1, "xp": 0, "injury": 0, "absence": 0, "wage": 0, "stats": {"str": 5, "wis": 5, "cha": 5, "dex": 5, "agi": 5}, "licenses": [lic], "examTurn": 0, "likes": "boss", "path": "", "storyTurn": 0, "trainTurn": 0, "gain": Core.emptyGain()}
 		s.nextId = int(s.nextId) + 1
 		s.people.append(clerk)
 		s.general.append(clerk.id)

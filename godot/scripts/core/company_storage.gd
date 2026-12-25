@@ -3,7 +3,7 @@ extends RefCounted
 # ちがいは中身の書き方だけ：JS は JSON の文字、Godot は var_to_bytes の バイト列（Godot の JSON は小数の最後の桁がずれるので、
 # 読みなおしても同じ数にもどるバイト列にする。整数と小数の区別も残る）。置き場所は storage（get_item・set_item・remove_item を持つもの）。
 
-const VERSION := 51
+const VERSION := 52
 # 画面の開閉や操作中の値、正本から作り直せる値は保存しない
 const TRANSIENT := ["adminOpen", "marketOpen", "resourcesOpen", "eventOpen", "scoreOpen", "reportOpen", "vitaValue"]
 
@@ -140,8 +140,20 @@ static func migrate51(saved):
 	s.castle = 0
 	return {"version": 51, "state": s}
 
+# 版52（社員の成長）：研修を受けた月 trainTurn と、先月の経験 gain がふえた。Lvと経験は引きつぐ
+static func migrate52(saved):
+	if not (saved is Dictionary) or not (saved.get("version") is int) or saved.version != 51 or not (saved.get("state") is Dictionary):
+		return saved
+	var s: Dictionary = saved.state.duplicate(true)
+	if s.get("people") is Array:
+		for p in s.people:
+			if p is Dictionary:
+				p.trainTurn = 0
+				p.gain = {"xp": 0, "up": 0, "why": ""}
+	return {"version": 52, "state": s}
+
 static func decode(raw, validate: Callable):
-	var saved = migrate51(migrate50(migrate49(migrate48(migrate47(migrate46(migrate45(migrate44(migrate43(migrate42(migrate(_parse(raw))))))))))))
+	var saved = migrate52(migrate51(migrate50(migrate49(migrate48(migrate47(migrate46(migrate45(migrate44(migrate43(migrate42(migrate(_parse(raw)))))))))))))
 	if saved is Dictionary and saved.get("version") is int and saved.version == VERSION and saved.get("state") is Dictionary and validate.call(saved.state):
 		return saved
 	return null

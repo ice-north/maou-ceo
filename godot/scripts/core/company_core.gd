@@ -283,7 +283,7 @@ static func validPersonExtras(p: Dictionary, turn) -> bool:
 			return false
 	if not (p.get("path") is String) or not is_int(p.get("storyTurn")) or p.storyTurn < 0 or p.storyTurn > (turn if is_int(turn) else 1e9):
 		return false
-	if p.path != "" and pathInfo(p).is_empty():
+	if not validGrowth(p, turn) or p.path != "" and pathInfo(p).is_empty():
 		return false
 	return is_int(p.get("examTurn")) and p.examTurn >= 0 and p.examTurn <= (turn if is_int(turn) else 1e9) and LIKE_IDS.has(p.get("likes"))
 

@@ -266,6 +266,23 @@ func _init() -> void:
 	G.state.talksSeen = preload("res://scripts/story/story.gd").talks().map(func(t): return t.id)
 	check(G.state.talksSeen.size() > 85 and G.validCompany(G.state), "会話をぜんぶ見たセーブも読める（%d）" % G.state.talksSeen.size())
 	G.state.talksSeen = few
+	# 版52：研修を受けた月（trainTurn）と、先月の経験（gain）がふえる
+	var grower: Dictionary = G.state.people[0]
+	check(grower.trainTurn == 0 and grower.gain == Core.emptyGain(), "はじめの社員は、まだ育っていない")
+	for wrong in [null, {}, {"xp": -1, "up": 0, "why": ""}, {"xp": 0, "up": 0, "why": 3}]:
+		grower.gain = wrong
+		check(not G.validCompany(G.state), "おかしな成長の記録はだめ（%s）" % [wrong])
+	grower.gain = Core.emptyGain()
+	grower.trainTurn = G.state.turn + 1
+	check(not G.validCompany(G.state), "先の月に研修を受けているのはだめ")
+	for p in G.state.people:
+		p.erase("gain")
+		p.erase("trainTurn")
+	var moved52 = Storage.decode(var_to_bytes({"version": 51, "state": G.state}), G.validCompany)
+	check(moved52 != null and moved52.state.people[0].gain == Core.emptyGain(), "version 51 のセーブの社員も、続きから育てられる")
+	for p in G.state.people:
+		p.gain = Core.emptyGain()
+		p.trainTurn = 0
 	# 版51：本社の段階（castle）がふえる
 	check(G.state.castle == 0, "新しいゲームの本社は小屋")
 	for wrong in [null, -1, Core.CASTLES.size(), 0.5]:

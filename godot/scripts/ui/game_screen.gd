@@ -1974,6 +1974,7 @@ class ReportTiles extends HBoxContainer:
 			_texts[i].text = "[color=#b9aacd]%s[/color]\n[font_size=21][color=%s]%s[/color][/font_size]\n[color=#b9aacd]%s[/color]" % [it.title, "#ef7a6a" if it.get("bad", false) else "#f3dca0", num, it.sub]
 
 func _report(box: VBoxContainer) -> void:
+	box.add_theme_constant_override("separation", 7)  # 「成長」の行が出る月も、スクロールなしでおさめる
 	var s: Dictionary = G.state
 	var cash: Dictionary = G.companyCashReport() if s.settlement != null or not (s.get("lastCashReport") is Dictionary) else s.lastCashReport
 	var change: float = cash.get("change", 0)
@@ -2117,15 +2118,14 @@ func _voice(box: VBoxContainer) -> void:
 	row.add_child(card)
 	_text(card, "[color=#f3dca0][b]%s[/b][/color]\n%s" % [UI.esc(v.name), UI.esc(v.text)], 16).custom_minimum_size.x = 686
 
-# 育って月給が上がったボス（来月の分から）
+# 今月の働きで育った社員（月給が上がるのは来月の分から）。1行にまとめる
 func _raise_lines(s: Dictionary) -> Array:
-	var out: Array = []
-	for d in s.dungeons:
-		if Core.truthy(d.get("last")) and Core.or0(d.last.get("bossRaise")) > 0 and Core.truthy(d.bossId):
-			var up_p = Core.person(s, d.bossId)
-			if up_p != null:
-				out.append("[color=#7fd38a][b]昇給：[/b][/color]%s" % UI.esc("%sがLv%sに育ち、来月から月給が%s魔貨になります。" % [up_p.name, Core.js_str(up_p.level), Core.js_str(up_p.wage)]))
-	return out
+	var names: Array = []
+	for p in s.people:
+		if p.gain.up > 0:
+			var raised: bool = Core.levelWage(p.level) > Core.levelWage(int(p.level) - int(p.gain.up))
+			names.append("%sがLv%s%s" % [p.name, Core.js_str(p.level), "（来月から月給%s魔貨）" % Core.js_str(p.wage) if raised else ""])
+	return ["[color=#7fd38a][b]成長：[/b][/color]%s" % UI.esc("・".join(names))] if names.size() else []
 
 # 7.1：月末にミルカが大きな判断を1つ出す（現金・称号・翌月の客が目に見えて変わる大きさ＋結果の予想つき）
 func _monthly_choice(box: VBoxContainer, s: Dictionary, soul_count: int) -> void:
