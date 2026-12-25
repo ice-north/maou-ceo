@@ -340,6 +340,9 @@ static func talks() -> Array:
 	out.append(_t("secondStore", func(s): return seen.call(s, "review") and ((seen.call(s, "hiring") and s.turn >= 7) or s.dungeons.size() >= 2)))
 	# 副業の宿：2店目が軌道に乗り（3か月以上営業して黒字の店が2つ）、けがをして（ピンチで）逃げた客が3人以上いた月
 	out.append(_t("inn", func(s): return seen.call(s, "secondStore") and seen.call(s, "merchant") and s.dungeons.filter(func(d): return onTrack(d)).size() >= 2 and s.dungeons.any(func(d): return d.opened and Core.or0(d.last.get("pinch")) >= 3)))
+	# 本社の建てかえ：「魔物の親分」になったら相談、建てたら はじめての部屋の話
+	out.append(_t("manorPlan", func(s): return seen.call(s, "merchant") and s.lord.rank >= int(Core.CASTLES[1].rank)))
+	out.append(_t("manor", func(s): return Core.castleLevel(s) >= 1, {"scene": true, "kind": "event"}))
 	# 3つのお金：12か月目から（ゴールドが入る商売をはじめたら、その前でも）
 	out.append(_t("fx", func(s): return seen.call(s, "merchant") and (s.turn >= Core.FX.from or Core.or0(s.get("gold")) > 0)))
 	out.append(_t("workshop", func(s): return seen.call(s, "prDept") and seen.call(s, "comfort") and opened.call(s)))

@@ -14,8 +14,9 @@ static func capacity(d: Dictionary) -> int:
 
 # 1か月に入れるお客の上限（魔物の定員×VISIT_PER_CAP。小96・中192・大288人）
 const VISIT_PER_CAP := 3
-static func visitorCap(d: Dictionary) -> int:
-	return capacity(d) * VISIT_PER_CAP
+# up：本社の建てかえでふえる分（castleFactor）
+static func visitorCap(d: Dictionary, up := 1.0) -> int:
+	return int(js_round(capacity(d) * VISIT_PER_CAP * up))
 
 # 大きいダンジョンほど遠くまで名が知れて、来たい人がふえる（小1・中1.35・大1.7倍）
 static func sizePull(d: Dictionary) -> float:

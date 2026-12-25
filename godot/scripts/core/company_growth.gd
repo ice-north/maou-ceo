@@ -99,13 +99,14 @@ static func _dist(ax, ay, bx, by) -> float:
 	var dy := float(ay) - float(by)
 	return JsMath.js_hypot(dx, dy)
 
+const RIVAL_RANK_MAX := 4  # ゾルガは「魔王候補」で止まる
 static func rival(s: Dictionary) -> Dictionary:
 	var turn = s.get("turn")
 	var t := maxf(0, (or0(turn) if truthy(turn) else 1.0) - 1)
 	var k := 3.4 + (hashText("rival|%s" % js_str(s.get("seed"))) % 1000) / 1000.0 * 0.5
 	var power := js_round(k * JsMath.js_pow_pos(t, 1.45) * 10.0)  # ヴィータ1つ＝魔力1（v41で魔力の目盛りを10倍にした）
 	var rank := 0
-	for i in ranks.size():
+	for i in RIVAL_RANK_MAX + 1:  # 魔王になれるのは主人公だけ（ユーザーの決定 2026-12-25）
 		if power >= ranks[i].power:
 			rank = i
 	var m = s.get("map")

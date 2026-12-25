@@ -266,6 +266,15 @@ func _init() -> void:
 	G.state.talksSeen = preload("res://scripts/story/story.gd").talks().map(func(t): return t.id)
 	check(G.state.talksSeen.size() > 85 and G.validCompany(G.state), "会話をぜんぶ見たセーブも読める（%d）" % G.state.talksSeen.size())
 	G.state.talksSeen = few
+	# 版51：本社の段階（castle）がふえる
+	check(G.state.castle == 0, "新しいゲームの本社は小屋")
+	for wrong in [null, -1, Core.CASTLES.size(), 0.5]:
+		G.state.castle = wrong
+		check(not G.validCompany(G.state), "おかしな本社はだめ（%s）" % [wrong])
+	G.state.erase("castle")
+	var moved51 = Storage.decode(var_to_bytes({"version": 50, "state": G.state}), G.validCompany)
+	check(moved51 != null and moved51.state.castle == 0, "version 50 のセーブは、小屋として読める")
+	G.state.castle = 0
 	# 版50：今月 買ったヴィータの数（fx）がふえる
 	check(G.state.fx == {"turn": 0, "vita": 0}, "新しいゲームは、まだヴィータを買っていない")
 	for wrong in [null, {"turn": 0}, {"turn": G.state.turn + 1, "vita": 0}, {"turn": 0, "vita": -1}, {"turn": 0, "vita": 101}]:

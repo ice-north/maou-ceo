@@ -1127,6 +1127,28 @@ func _init() -> void:
 				check(G.exchange("maka", "gold", 100).ok and G.state.gold > 0 and G.validCompany(G.state), "魔貨でゴールドを買える")
 				G.state.marketOpen = false
 				G.state.gold = 0
+				# 本社：相談の会話のあと、部署の画面から屋敷に建てかえる
+				var keep_rank: int = G.state.lord.rank
+				G.state.talksSeen.append("manorPlan")
+				G.state.lord.rank = 2
+				G.state.maka = 700
+				game.open_view("depts")
+				await process_frame
+				game.view.sel = "castle"
+				game.view.rebuild()
+				await process_frame
+				var hq: Button = find_button(game.view, "屋敷に建てかえる")
+				check(hq != null and not hq.disabled, "「屋敷に建てかえる」のボタンが押せる")
+				if hq != null:
+					hq.pressed.emit()
+					await process_frame
+					check(G.state.castle == 1 and G.state.maka == 200 and G.validCompany(G.state), "押すと500魔貨で屋敷になる")
+					check(find_any(game.view, "いま：屋敷") and find_button(game.view, "建てかえる") == null, "屋敷になると、画面が変わる")
+				game._close_view()
+				await process_frame
+				G.state.castle = 0
+				G.state.talksSeen.erase("manorPlan")
+				G.state.lord.rank = keep_rank
 				G.state.turn = keep_turn_shop
 				game.refresh(false)
 				kshop.dropPolicy = "sell"

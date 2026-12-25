@@ -80,6 +80,7 @@ func _init() -> void:
 	stall_checks()
 	chest_checks()
 	inn_checks()
+	castle_checks()
 	copycat_checks()
 	race_checks()
 	city_name_checks()
@@ -396,6 +397,27 @@ func stall_checks() -> void:
 	check(inp.price == 1.0 and inp.stock == 26 and inp.skill > 1.0, "店番のすばやさで仕入れ、かわいさで売る力がきまる（%s）" % [inp])
 	one.injury = 1
 	check(Core.stallInput({"people": [one]}, sd).is_empty(), "けがの店番は休む")
+
+# 本社：屋敷に建てかえると、客と上限が15％ふえ、けがの休みが1か月短くなる（ユーザー指示 2026-12-25）
+func castle_checks() -> void:
+	var s := {"castle": 0, "maka": 600.0, "lord": {"rank": 1}, "talksSeen": [], "dungeons": [], "settlement": null, "outcome": ""}
+	check(not Core.buildCastle(s).ok, "相談の会話の前は、建てかえられない")
+	s.talksSeen.append("manorPlan")
+	check(not Core.buildCastle(s).ok and s.maka == 600.0, "「魔物の親分」になる前は、建てかえられない")
+	s.lord.rank = 2
+	s.maka = 499.0
+	check(not Core.buildCastle(s).ok, "魔貨が足りないと、建てかえられない")
+	s.maka = 600.0
+	var before := Core.rankVisitFactor(s)
+	check(Core.castleFactor(s) == 1.0 and Core.restMonths(s, 2) == 2, "小屋には、効き目がない")
+	check(Core.buildCastle(s).ok and s.maka == 100.0 and s.castle == 1, "500魔貨で屋敷になる")
+	check(absf(Core.rankVisitFactor(s) / before - 1.15) < 0.0001, "屋敷で、来たい客が15％ふえる")
+	var d := {"size": 1, "kind": "cave"}
+	check(Core.visitorCap(d, Core.castleFactor(s)) == Core.js_round(Core.visitorCap(d) * 1.15), "入れる上限も15％ふえる")
+	check(Core.restMonths(s, 2) == 1 and Core.restMonths(s, 1) == 1, "けがの休みは2か月→1か月。1か月より短くはならない")
+	s.maka = 9999.0
+	check(not Core.buildCastle(s).ok and s.maka == 9999.0, "2度は建たない（お金もへらない）")
+	check(Core.rival({"seed": 7, "turn": 130}).rank == 4, "ゾルガは、10年たっても「魔王候補」で止まる")
 
 # 生還者の宿：けがをして帰った人だけが泊まり、宿代はゴールドで入る（ユーザー指示 2026-12-25）
 func inn_checks() -> void:
@@ -1205,7 +1227,7 @@ func stand_in_checks() -> void:
 func rank_checks() -> void:
 	var d := {"id": "d1", "opened": true, "rating": 4.2, "garrison": {"slime:lv1": 300}, "bossId": null, "subBossId": null, "managerId": null, "keeperId": null}
 	var s := {"lord": {"power": 999, "rank": 0}, "people": [], "dungeons": [d], "depts": {}, "general": [], "cumulativeProfit": 999, "stats": {"visitors": 100, "souls": 10}}
-	s.lord.power = 9999
+	s.lord.power = 99999
 	check(Core.rankFor(s) == 5, "条件がそろえば魔王")
 	s.stats.souls = 60
 	check(Core.rankFor(s) == 3, "倒しすぎ（60%%）だと魔将まで（%d）" % Core.rankFor(s))

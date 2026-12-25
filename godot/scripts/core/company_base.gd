@@ -65,6 +65,7 @@ const levelCaps = D.levelCaps
 const chestItems = D.chestItems
 const CHEST_IDS = D.CHEST_IDS
 const ranks = D.ranks
+const CASTLES = D.CASTLES
 const VITA = D.VITA
 const VITA_TIER = D.VITA_TIER
 const rumor = D.rumor

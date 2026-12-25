@@ -20,7 +20,7 @@ var pick := ""        # 担当をえらんでいる部（"" でなし）
 var page := ""        # 開いている部のページ（"pr"）
 
 static func any_open() -> bool:
-	return G.deptOpenAny() or Core.generalOpen(G.state)
+	return G.deptOpenAny() or Core.generalOpen(G.state) or Core.castleKnown(G.state)
 
 func before_build() -> void:
 	tabs = []
@@ -43,11 +43,11 @@ func build(box: VBoxContainer) -> void:
 
 func _overview(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
-	var ids: Array = (["general"] if Core.generalOpen(s) else []) + Core.DEPT_IDS
-	if not ids.has(sel) or (sel != "general" and not G.deptOpen(sel)):
+	var ids: Array = (["castle"] if Core.castleKnown(s) else []) + (["general"] if Core.generalOpen(s) else []) + Core.DEPT_IDS
+	if not ids.has(sel) or (not ["general", "castle"].has(sel) and not G.deptOpen(sel)):
 		sel = ""
 		for k in ids:
-			if k == "general" or G.deptOpen(k):
+			if ["general", "castle"].has(k) or G.deptOpen(k):
 				sel = k
 				break
 		if sel == "":
@@ -57,21 +57,45 @@ func _overview(box: VBoxContainer) -> void:
 	for k in ids:
 		var label := ""
 		var open := true
-		if k == "general":
+		if k == "castle":
+			label = "本社\n%s" % Core.CASTLES[Core.castleLevel(s)].name
+		elif k == "general":
 			label = "総務部\n%d/%d人" % [Core.generalMembers(s).size(), Core.GENERAL_SEATS]
 		else:
 			open = G.deptOpen(k)
 			var head = Core.deptHead(s, k)
 			label = "%s\n%s" % [Core.DEPTS[k].name, "まだない" if not open else head.name if head != null else "担当なし"]
-		var b := UI.set_icon(choice(nav, label, sel == k, func(): sel = k; rebuild(), 220, 62, 15), UI.ICON_DEPTS.get(k, ""), 36)
+		var b := UI.set_icon(choice(nav, label, sel == k, func(): sel = k; rebuild(), 220, 62 if ids.size() < 7 else 56, 15), UI.ICON_DEPTS.get(k, ""), 36)
 		b.disabled = not open
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	var pane := vbox(layout, 870, 8)
-	if sel == "general":
+	if sel == "castle":
+		_castle_card(pane)
+	elif sel == "general":
 		_general_card(pane)
 	else:
 		_dept_card(pane, sel)
 	hint(box, "部の担当の月給：毎月 %s魔貨" % Core.js_str(Core.deptWage(s)))
+
+# ===== 本社：小屋 → 屋敷 =====
+func _castle_card(box: VBoxContainer) -> void:
+	var s: Dictionary = G.state
+	var now: Dictionary = Core.CASTLES[Core.castleLevel(s)]
+	_dept_heading(box, "castle", "本社")
+	text(box, "建てかえるたびに、会社の新しいことができる", 15, 860)
+	var c := card(box)
+	small(c, "いま：%s" % now.name, 20, UI.GOLD)
+	text(c, now.hint, 15, 820)
+	var nxt = Core.nextCastle(s)
+	if nxt == null:
+		return
+	var n := card(box)
+	small(n, "つぎ：%s" % nxt.name, 20, UI.GOLD)
+	text(n, nxt.hint, 15, 820)
+	var rank_ok: bool = int(s.lord.rank) >= int(nxt.rank)
+	text(n, "%s 称号「%s」　%s %s魔貨（手元 %s）" % ["○" if rank_ok else "×", Core.ranks[nxt.rank].name, "○" if s.maka >= nxt.maka else "×", Core.js_str(nxt.maka), Core.js_str(Core.js_round(s.maka))], 15, 820)
+	var b := UI.primary(btn(n, "%sに建てかえる（%s魔貨）" % [nxt.name, Core.js_str(nxt.maka)], func(): act(G.coreOp("buildCastle", [])), 300))
+	b.disabled = locked() or not rank_ok or s.maka < nxt.maka
 
 # ===== 総務部 =====
 func _general_card(box: VBoxContainer) -> void:

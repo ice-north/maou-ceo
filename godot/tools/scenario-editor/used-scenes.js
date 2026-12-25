@@ -80,6 +80,8 @@ const ED_USED_IDS = [
   "tricks",
   "workshop",
   "inn",
+  "manorPlan",
+  "manor",
   "fx",
   "chatReceipt",
   "chatStamp",

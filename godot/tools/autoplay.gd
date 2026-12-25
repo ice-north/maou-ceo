@@ -161,7 +161,7 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 		var cf_before: Dictionary = cf_last
 		var want := {}
 		for d in S().dungeons:
-			want[d.id] = [wanted(d), Core.visitorCap(d)]
+			want[d.id] = [wanted(d), Core.visitorCap(d, Core.castleFactor(S()))]
 		var year_before: int = S().books.year
 		G.advanceMonth()
 		if S().get("eventOpen") or G.pendingStoryEvent() != null:
@@ -668,6 +668,10 @@ func month_start(m: int) -> void:
 				G.coreOp("spreadRumor", [d.id, s.turn])
 		if s.maka > st.reserve + 10:
 			G.coreOp("surveyTown", [s.turn])
+	# 本社：余ったお金で建てかえる
+	var house = Core.nextCastle(s)
+	if house != null and s.maka >= house.maka + 150:
+		G.coreOp("buildCastle", [])
 	# 研究：魔物の種類（素材）・建設（魔貨）
 	if s.material >= G.monsterTypeResearchCost() + 60 and s.research.monsterTypes < 4 + (3 if m > 12 else 0):
 		G.researchMonsters("type")

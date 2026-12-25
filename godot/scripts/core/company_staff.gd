@@ -693,7 +693,41 @@ static func rankFor(s: Dictionary) -> int:
 const RANK_VISIT := 0.05
 static func rankVisitFactor(s: Dictionary) -> float:
 	var l = s.get("lord")
-	return 1 + RANK_VISIT * (or0(l.get("rank")) if l is Dictionary else 0.0)
+	return (1 + RANK_VISIT * (or0(l.get("rank")) if l is Dictionary else 0.0)) * castleFactor(s)
+
+# ===== 本社（小屋 → 屋敷 → …）。s.castle＝いまの段階 =====
+static func castleKnown(s: Dictionary) -> bool:
+	return s.talksSeen.has("manorPlan") or castleLevel(s) > 0
+
+static func castleLevel(s: Dictionary) -> int:
+	return int(or0(s.get("castle")))
+
+static func validCastle(s: Dictionary) -> bool:
+	return is_int(s.get("castle")) and s.castle >= 0 and s.castle < CASTLES.size()
+
+static func castleFactor(s: Dictionary) -> float:
+	return 1.0 + float(CASTLES[castleLevel(s)].up)
+
+# けがで休む月（屋敷に社員の部屋があると短い。いちばん短くて1か月）
+static func restMonths(s: Dictionary, months: int) -> int:
+	return maxi(1, months - int(CASTLES[castleLevel(s)].rest))
+
+# つぎの段階（なければ null）
+static func nextCastle(s: Dictionary):
+	var n := castleLevel(s) + 1
+	return CASTLES[n] if n < CASTLES.size() else null
+
+static func buildCastle(s: Dictionary) -> Dictionary:
+	var c = nextCastle(s)
+	if locked(s) or c == null or not castleKnown(s):
+		return {"ok": false, "message": "今は本社を建てかえられません。"}
+	if int(s.lord.rank) < int(c.rank):
+		return {"ok": false, "message": "%sを建てるには、称号「%s」が必要です。" % [c.name, ranks[c.rank].name]}
+	if s.maka < c.maka:
+		return {"ok": false, "message": "%sを建てるには%s魔貨が必要です。" % [c.name, js_str(c.maka)]}
+	s.maka -= c.maka
+	s.castle = castleLevel(s) + 1
+	return {"ok": true, "message": "本社を「%s」に建てかえた！" % c.name}
 
 # ヴィータを取り込むと何が近づくか（両替所で見せる）：次に雇える種族・ボスのLvの上限・次の称号
 static func growthPreview(s: Dictionary) -> Array:

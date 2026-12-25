@@ -2401,7 +2401,7 @@ static func _forecastMonth(d: Dictionary) -> Dictionary:
 	var open: bool = near != null and has_boss and d.integrity > 0 and garrison > 0 and Core.chestGoods(d) > 0 and rooms.ok
 	var visitors := 0
 	if open:
-		visitors = mini(Core.visitorCap(d), int(js_round(dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * Core.sizePull(d) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.copyFactor(state, d) * Core.trendVisit(state, d) * Core.rankVisitFactor(state) * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor)))
+		visitors = mini(Core.visitorCap(d, Core.castleFactor(state)), int(js_round(dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * Core.sizePull(d) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.copyFactor(state, d) * Core.trendVisit(state, d) * Core.rankVisitFactor(state) * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor)))
 	var level := adventurerLevel(d)
 	var p := dungeonPowers(d, level)
 	var sim := Sim.run(simInput(d, visitors, level, "preview|%s|%s" % [d.id, js_str(state.turn)]))
@@ -2486,7 +2486,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var demand: float = dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * Core.sizePull(d) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.copyFactor(state, d) * Core.trendVisit(state, d) * Core.rankVisitFactor(state)
 	var visitors := 0
 	if open:
-		visitors = mini(Core.visitorCap(d), int(js_round(demand * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor * (0.9 + _rand(random) * 0.2))))
+		visitors = mini(Core.visitorCap(d, Core.castleFactor(state)), int(js_round(demand * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor * (0.9 + _rand(random) * 0.2))))
 	var level := adventurerLevel(d) if visitors else 0
 	var powers := dungeonPowers(d, maxi(1, level))
 	var effects: Dictionary = powers.effects
@@ -2558,7 +2558,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		# けがをするのは、その月にボスを務めた魔族（臨時の代役はけがの記録なし）
 		var hurt = cover.person if injured and cover != null else boss if not injured else null
 		if hurt != null:
-			hurt.injury = maxi(int(hurt.injury), 1 if d.retreat == "safe" else 2)
+			hurt.injury = maxi(int(hurt.injury), 1 if d.retreat == "safe" else Core.restMonths(state, 2))
 			_hurt_now[hurt.id] = true
 		var tg := totalGarrison(d)
 		var risk_loss := minf(tg, ceil(tg * (0.15 if d.retreat == "safe" else 0.4)))
@@ -2584,9 +2584,9 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	if boss_down:
 		var downed = boss if not injured else cover.person if cover != null else null
 		if downed != null:
-			downed.injury = maxi(int(downed.injury), BOSS_DOWN_MONTHS)
+			downed.injury = maxi(int(downed.injury), Core.restMonths(state, BOSS_DOWN_MONTHS))
 			_hurt_now[downed.id] = true
-		reason.append("冒険者がボスを倒した！ %sがけがをして、%dか月 休む（店は代わりの魔族が開ける）" % ["ボス" if not injured else "代わりの" + String(cover.name) if cover != null else "代わりのボス", BOSS_DOWN_MONTHS])
+		reason.append("冒険者がボスを倒した！ %sがけがをして、%dか月 休む（店は代わりの魔族が開ける）" % ["ボス" if not injured else "代わりの" + String(cover.name) if cover != null else "代わりのボス", Core.restMonths(state, BOSS_DOWN_MONTHS)])
 	elif sim.bossDown:
 		reason.append("強い冒険者にボスが倒されかけた！ 開店したばかりなので、なんとか持ちこたえた")
 	# 休んだ月をかぞえる（店は代わりが開けるので、建物はいたまない）
@@ -3106,7 +3106,7 @@ static func deptOpenAny() -> bool:
 	return Core.DEPT_IDS.any(deptOpen)
 
 # CompanyCore の、お金や持ち物が動く操作（JS では management.js が booked で包んでいる）
-const CORE_BOOKED := {"buyCopycat": "subsidiary", "hire": "hire", "postRecruit": "hire", "train": "train", "spreadRumor": "ad", "surveyTown": "ad", "goIncognito": "ad", "openTownShop": "shopOpen", "buildInn": "innOpen", "shopToChest": "chest", "demolish": "disposal", "absorbVita": "absorb", "fillChest": "chest", "relocate": "move", "forgePart": "research", "takeExam": "train"}
+const CORE_BOOKED := {"buyCopycat": "subsidiary", "hire": "hire", "postRecruit": "hire", "train": "train", "spreadRumor": "ad", "surveyTown": "ad", "goIncognito": "ad", "openTownShop": "shopOpen", "buildInn": "innOpen", "buildCastle": "castle", "shopToChest": "chest", "demolish": "disposal", "absorbVita": "absorb", "fillChest": "chest", "relocate": "move", "forgePart": "research", "takeExam": "train"}
 const CORE_ROOMS := ["placeRoom", "templateRooms", "undoRooms", "resetRooms", "widenEntrance", "expand", "digBelow"]
 static func coreOp(fn: String, args: Array) -> Variant:
 	var s: Script = Core
