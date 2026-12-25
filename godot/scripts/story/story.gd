@@ -292,6 +292,11 @@ static func _t(id: String, when: Callable, extra := {}) -> Dictionary:
 	t.merge(extra, true)
 	return t
 
+# 軌道に乗った店：3か月以上営業して、先月が黒字
+const ON_TRACK_MONTHS := 3
+static func onTrack(d: Dictionary) -> bool:
+	return bool(d.opened) and int(Core.or0(d.get("operatingMonths"))) >= ON_TRACK_MONTHS and float(Core.or0(d.last.get("profit"))) > 0
+
 # 会話は1か月に2場面まで（多すぎて読むだけになっていたため。2026-12-24）。残りは次の月へ回る。
 #   kind："guide"＝案内／"story"＝物語（2つ目は、先に見たのとちがうほうを先に出す）
 #         "event"＝できごとの会話（討伐隊・称号など。上限にかかわらず出し、数には入れる）／"op"＝操作の案内（数えない）
@@ -333,8 +338,8 @@ static func talks() -> Array:
 	out.append(_t("review", func(s): return seen.call(s, "candle") and s.turn >= 4 and s.dungeons.any(func(d): return d.opened and d.get("scores", []).size() > 0)))
 	out.append(_t("prDept", func(s): return seen.call(s, "merchant") and s.remodeled and opened.call(s)))
 	out.append(_t("secondStore", func(s): return seen.call(s, "review") and ((seen.call(s, "hiring") and s.turn >= 7) or s.dungeons.size() >= 2)))
-	# 副業の宿：2店目の案内のあと、けがをして（ピンチで）逃げた客が3人以上いた月
-	out.append(_t("inn", func(s): return seen.call(s, "secondStore") and seen.call(s, "merchant") and s.dungeons.any(func(d): return d.opened and Core.or0(d.last.get("pinch")) >= 3)))
+	# 副業の宿：2店目が軌道に乗り（3か月以上営業して黒字の店が2つ）、けがをして（ピンチで）逃げた客が3人以上いた月
+	out.append(_t("inn", func(s): return seen.call(s, "secondStore") and seen.call(s, "merchant") and s.dungeons.filter(func(d): return onTrack(d)).size() >= 2 and s.dungeons.any(func(d): return d.opened and Core.or0(d.last.get("pinch")) >= 3)))
 	# 3つのお金：12か月目から（ゴールドが入る商売をはじめたら、その前でも）
 	out.append(_t("fx", func(s): return seen.call(s, "merchant") and (s.turn >= Core.FX.from or Core.or0(s.get("gold")) > 0)))
 	out.append(_t("workshop", func(s): return seen.call(s, "prDept") and seen.call(s, "comfort") and opened.call(s)))

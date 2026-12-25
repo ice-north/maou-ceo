@@ -399,6 +399,17 @@ func stall_checks() -> void:
 
 # 生還者の宿：けがをして帰った人だけが泊まり、宿代はゴールドで入る（ユーザー指示 2026-12-25）
 func inn_checks() -> void:
+	# ミルカの提案は、2店目が軌道に乗ってから（3か月以上営業して黒字の店が2つ）
+	var ask = Story.talks().filter(func(t): return t.id == "inn")[0]
+	var shop := func(months: int, profit: float) -> Dictionary: return {"opened": true, "operatingMonths": months, "last": {"profit": profit, "pinch": 5}}
+	var co := {"talksSeen": ["merchant", "secondStore"], "dungeons": [shop.call(9, 80.0)], "turn": 10}
+	check(not ask.when.call(co), "店が1つのうちは、宿の提案は出ない")
+	co.dungeons.append(shop.call(2, 30.0))
+	check(not ask.when.call(co), "2店目が2か月目なら、まだ出ない")
+	co.dungeons[1] = shop.call(3, -5.0)
+	check(not ask.when.call(co), "2店目が赤字なら、まだ出ない")
+	co.dungeons[1] = shop.call(3, 30.0)
+	check(ask.when.call(co), "2店目が軌道に乗ると、宿の提案が出る")
 	var host := {"id": 1, "race": "ゴブリン", "level": 1, "injury": 0, "stats": {"str": 5, "wis": 5, "cha": 5, "dex": 5, "agi": 5}, "licenses": [], "path": ""}
 	var s := {"people": [host]}
 	var d := {"id": "d", "hostId": 1, "inn": {"built": true, "price": "normal"}}
