@@ -282,7 +282,12 @@ static func examEligible(p, id) -> bool:
 		return false
 	if L.has("needs") and not hasLicense(p, L.needs):
 		return false
-	return p.licenses.size() == 0 or p.licenses[0] == L.get("needs")
+	return true
+
+# 見せる資格（上の級を持っていたら、下の級は出さない）
+static func topLicenses(p) -> Array:
+	var held: Array = p.get("licenses", [])
+	return held.filter(func(id): return not held.any(func(o): return o != id and hasLicense({"licenses": [o]}, id)))
 
 static func forgeLicensed(part) -> bool:
 	for id in LICENSE_IDS:
@@ -338,11 +343,66 @@ static func licenseProblems() -> Array:
 			at = LICENSES[at].needs
 	return out
 
+# ===== 魔界資格試験「三番勝負」（ユーザーの決定 2026-12-26） =====
+# 筆記（かしこさ）・実技（資格の能力値）・面接（みりょく）。2つ以上○で合格。×が出たとき、ヴェルの応援で1回だけやり直せる。
+# 点は 種・月・人・資格・勝負 で決まる（同じ月のやり直しで変わらない）。s.exam＝いま受けている試験（なければ null）
+const EXAM_ROUNDS := [{"id": "paper", "name": "筆記", "stat": "wis"}, {"id": "skill", "name": "実技", "stat": ""}, {"id": "talk", "name": "面接", "stat": "cha"}]
+const EXAM_LINE := 60        # 合格の線（ゲージの100のうち）
+const EXAM_PASS := 2         # ○がこの数で合格
+const EXAM_BASE := 45.0      # 能力値が「要る値」ちょうどのときに、1つの勝負に勝つ見こみ（％）
+const EXAM_STAT := 10.0      # 能力値1つの差
+const EXAM_RETRY := 5.0      # 同じ資格に落ちた回数で上がる
+const EXAM_RETRY_MAX := 25.0
+const EXAM_XP := {true: 12, false: 6}  # 受かっても落ちても、経験になる
+
+static func examStat(id, i: int) -> String:
+	return EXAM_ROUNDS[i].stat if EXAM_ROUNDS[i].stat != "" else str(LICENSES[id].stat)
+
+# 1つの勝負に勝つ見こみ（％）
+static func roundChance(p, id, i: int) -> float:
+	var again: float = minf(EXAM_RETRY_MAX, EXAM_RETRY * int(p.get("tries", {}).get(id, 0)))
+	return clamp_(js_round(EXAM_BASE + EXAM_STAT * (statOf(p, examStat(id, i)) - LICENSES[id].need) + again), 10, 95)
+
+# 合格の見こみ（％）：はじめの×で応援を使ったとき
 static func examChance(p, id) -> float:
-	var L = LICENSES.get(id)
-	if p == null or L == null:
+	if p == null or not LICENSES.has(id):
 		return 0
-	return clamp_(js_round((0.6 + 0.1 * (statOf(p, L.stat) - L.need)) * 100), 10, 95)
+	var c: Array = [0, 1, 2].map(func(i): return roundChance(p, id, i) / 100.0)
+	var total := 0.0
+	for bits in 8:
+		var prob := 1.0
+		var wins := 0
+		var first := -1
+		for i in 3:
+			var win: bool = (bits >> i) & 1
+			prob *= c[i] if win else 1 - c[i]
+			wins += int(win)
+			if not win and first < 0:
+				first = i
+		total += prob * (1.0 if wins >= EXAM_PASS else c[first] if wins == EXAM_PASS - 1 else 0.0)
+	return js_round(total * 100)
+
+static func validExam(s: Dictionary) -> bool:
+	var e = s.get("exam")
+	if e == null:
+		return s.has("exam")
+	return e is Dictionary and e.size() == 3 and person(s, e.get("person")) != null and LICENSE_IDS.has(e.get("license")) and is_int(e.get("cheer")) and e.cheer >= -1 and e.cheer < EXAM_ROUNDS.size()
+
+# 勝負1つの結果：{score（0〜100）, win, cheered}
+static func examRound(s: Dictionary, i: int) -> Dictionary:
+	var e: Dictionary = s.exam
+	var chance := roundChance(person(s, e.person), e.license, i)
+	var score := _examScore(s, i, 0, chance)
+	if e.cheer == i:
+		score = maxi(score, _examScore(s, i, 1, chance))
+	return {"score": score, "win": score >= EXAM_LINE, "cheered": e.cheer == i}
+
+# ふった目が見こみより小さければ、合格の線をこえる。目の大きさで、点のゆとりが決まる
+static func _examScore(s: Dictionary, i: int, again: int, chance: float) -> int:
+	var roll := hashText("exam3|%s|%s|%s|%s|%d|%d" % [js_str(s.seed), js_str(s.turn), s.exam.person, s.exam.license, i, again]) % 100
+	if roll < chance:
+		return EXAM_LINE + int((chance - roll) / chance * (100 - EXAM_LINE))
+	return EXAM_LINE - 1 - int((roll - chance) / (100 - chance) * (EXAM_LINE - 12))
 
 static func licenseReady(s: Dictionary) -> bool:
 	return generalOpen(s)
@@ -357,8 +417,6 @@ static func canExam(s: Dictionary, p, id) -> Dictionary:
 		return {"ok": false, "message": "%sは%sをもう持っています。" % [p.name, L.name]}
 	if L.has("needs") and not hasLicense(p, L.needs):
 		return {"ok": false, "message": "%sは、%sを持っていると受けられます。" % [L.name, LICENSES[L.needs].name]}
-	if not examEligible(p, id):
-		return {"ok": false, "message": "資格は1人1つまで。%sはもう%sを持っています。" % [p.name, LICENSES[p.licenses[0]].name]}
 	if p.get("examTurn") == s.turn:
 		return {"ok": false, "message": "%sは今月もう試験を受けました。来月また受けられます。" % p.name}
 	if truthy(p.get("injury")):
@@ -367,26 +425,59 @@ static func canExam(s: Dictionary, p, id) -> Dictionary:
 		return {"ok": false, "message": "受験料%s魔貨が足りません。" % js_str(L.fee)}
 	return {"ok": true}
 
-static func takeExam(s: Dictionary, pid, id) -> Dictionary:
+# 受験料を払って、試験を始める（結果は finishExam で決まる）
+static func beginExam(s: Dictionary, pid, id) -> Dictionary:
 	if locked(s):
 		return {"ok": false, "message": "月末を終えてから試験を受けよう。"}
+	if s.exam != null:
+		return {"ok": false, "message": "いま、べつの試験を受けています。"}
 	var p = person(s, pid)
 	var c := canExam(s, p, id)
 	if not c.ok:
 		return c
-	var L: Dictionary = LICENSES[id]
-	var chance := examChance(p, id)
-	s.maka -= L.fee
+	s.maka -= LICENSES[id].fee
 	p.examTurn = s.turn
-	var roll := hashText("exam|%s|%s|%s|%s" % [js_str(s.seed), js_str(s.turn), p.id, id]) % 100
-	if roll < chance:
-		var raised := addWage(p, 1) if p.licenses.is_empty() else ""
-		p.licenses = [id]
-		var hint: String = L.hint
-		if hint.ends_with("。"):
-			hint = hint.left(hint.length() - 1)
-		return {"ok": true, "passed": true, "message": "%sが%sに合格しました！ %sにいると、%s。%s" % [p.name, L.name, licensePlace(id), hint, raised]}
-	return {"ok": true, "passed": false, "message": "%sは%sに落ちてしまった……（合格の見こみ%s%%）。来月また受けられます。" % [p.name, L.name, js_str(chance)]}
+	s.exam = {"person": p.id, "license": id, "cheer": -1}
+	return {"ok": true, "message": ""}
+
+# ヴェルの応援：×だった勝負を、1回だけやり直す
+static func cheerExam(s: Dictionary, i: int) -> Dictionary:
+	if s.exam == null or s.exam.cheer >= 0 or i < 0 or i >= EXAM_ROUNDS.size() or examRound(s, i).win:
+		return {"ok": false, "message": "いまは応援できません。"}
+	s.exam.cheer = i
+	return {"ok": true, "message": ""}
+
+static func finishExam(s: Dictionary) -> Dictionary:
+	if s.exam == null:
+		return {"ok": false, "message": "試験を受けていません。"}
+	var id: String = s.exam.license
+	var p: Dictionary = person(s, s.exam.person)
+	var wins := 0
+	for i in EXAM_ROUNDS.size():
+		wins += int(examRound(s, i).win)
+	var passed := wins >= EXAM_PASS
+	s.exam = null
+	var L: Dictionary = LICENSES[id]
+	var up := addXp(s, p, EXAM_XP[passed])
+	var grown := "経験+%d%s。" % [EXAM_XP[passed], "でLv%sに育った" % js_str(p.level) if up else ""]
+	if not passed:
+		p.tries[id] = int(p.tries.get(id, 0)) + 1
+		return {"ok": true, "passed": false, "wins": wins, "message": "%sは%sに落ちてしまった……。%s次は、少し受かりやすくなります。" % [p.name, L.name, grown]}
+	p.tries.erase(id)
+	var raised := addWage(p, 1) if p.licenses.is_empty() else ""
+	p.licenses.append(id)
+	return {"ok": true, "passed": true, "wins": wins, "message": "%sが%sに合格しました！ %sにいると、%s。%s%s" % [p.name, L.name, licensePlace(id), str(L.hint).trim_suffix("。"), grown, raised]}
+
+# 画面なしで最後まで受ける（はじめの×で応援を使う。自動プレイ・テスト用）
+static func takeExam(s: Dictionary, pid, id) -> Dictionary:
+	var r := beginExam(s, pid, id)
+	if not r.ok:
+		return r
+	for i in EXAM_ROUNDS.size():
+		if not examRound(s, i).win:
+			cheerExam(s, i)
+			break
+	return finishExam(s)
 
 # ----- 社員 -----
 static func makePerson(s: Dictionary, spec: Dictionary) -> Dictionary:
@@ -395,7 +486,7 @@ static func makePerson(s: Dictionary, spec: Dictionary) -> Dictionary:
 	var level = spec.get("level")
 	var wage = spec.get("wage")
 	return {"id": id, "name": spec.name, "race": spec.get("race") if truthy(spec.get("race")) else "魔族", "level": level if truthy(level) else 1, "xp": or0(spec.get("xp")), "injury": or0(spec.get("injury")), "absence": or0(spec.get("absence")), "wage": wage if truthy(wage) else 1,
-		"stats": spec.stats if truthy(spec.get("stats")) else rollStats(spec.get("race"), null), "licenses": [spec.license] if truthy(spec.get("license")) else [], "examTurn": 0, "likes": spec.likes if LIKE_IDS.has(spec.get("likes")) else "boss", "path": "", "storyTurn": int(or0(s.get("turn"))), "trainTurn": 0, "gain": emptyGain()}
+		"stats": spec.stats if truthy(spec.get("stats")) else rollStats(spec.get("race"), null), "licenses": [spec.license] if truthy(spec.get("license")) else [], "examTurn": 0, "likes": spec.likes if LIKE_IDS.has(spec.get("likes")) else "boss", "path": "", "storyTurn": int(or0(s.get("turn"))), "trainTurn": 0, "gain": emptyGain(), "tries": {}, "career": {}}
 
 const ROLES := ["boss", "subBoss", "manager", "keeper", "clerk", "host"]
 const ROLE_NAMES := {"boss": "ボス", "subBoss": "サブボス", "manager": "管理官", "keeper": "宝箱補充係", "clerk": "店番", "host": "宿の店主"}
@@ -577,11 +668,29 @@ const CATCH_UP := 0.1        # 会社でいちばん高いLvとの差1つにつ�
 const CATCH_UP_MAX := 0.5
 const TRAIN_XP := 12         # 研修：1人につき月1回
 
+# 経歴：役職ごとに、何か月 働いたか（幹部への道の土台。p.career）
+static var CAREER_IDS: Array = ROLES + DEPT_IDS + ["general"]
+
+static func careerName(role: String) -> String:
+	return ROLE_NAMES[role] if ROLE_NAMES.has(role) else "総務部" if role == "general" else str(DEPTS[role].name)
+
+# 長く働いた順に [役職, 月の数]
+static func careerList(p: Dictionary) -> Array:
+	var out: Array = CAREER_IDS.filter(func(k): return p.career.has(k)).map(func(k): return [k, int(p.career[k])])
+	var order := {}
+	for i in out.size():
+		order[out[i][0]] = i
+	out.sort_custom(func(a, b): return a[1] > b[1] if a[1] != b[1] else order[a[0]] < order[b[0]])
+	return out
+
 static func emptyGain() -> Dictionary:
 	return {"xp": 0, "up": 0, "why": ""}
 
 static func validGrowth(p: Dictionary, turn) -> bool:
 	var g = p.get("gain")
+	for k in ["tries", "career"]:
+		if not (p.get(k) is Dictionary) or p[k].keys().any(func(id): return not (LICENSE_IDS if k == "tries" else CAREER_IDS).has(id) or not is_int(p[k][id]) or p[k][id] < 1):
+			return false
 	return is_int(p.get("trainTurn")) and p.trainTurn >= 0 and p.trainTurn <= (turn if is_int(turn) else 1e9) \
 		and g is Dictionary and is_int(g.get("xp")) and g.xp >= 0 and is_int(g.get("up")) and g.up >= 0 and g.get("why") is String
 
@@ -607,12 +716,14 @@ static func addXp(s: Dictionary, p: Dictionary, n) -> int:
 # その月の働きで入る経験。work＝店ごとの記録 {店のid: {open, level（冒険者の平均Lv）, hurt, safe, fighter（ボスを務めた社員のid）}}
 static func workXp(s: Dictionary, p: Dictionary, work: Dictionary) -> Dictionary:
 	var n := 0.0
+	var role := ""
 	var why: Array = []
 	for id in work:
 		var w: Dictionary = work[id]
 		if not w.open or w.fighter != p.id:
 			continue
 		n = WORK_XP + BOSS_XP
+		role = "boss"
 		why.append("ボスを務めた")
 		var tough := clampf((float(w.level) - p.level) * TOUGH_XP, 0, TOUGH_XP_MAX)
 		if tough >= 1:
@@ -626,6 +737,7 @@ static func workXp(s: Dictionary, p: Dictionary, work: Dictionary) -> Dictionary
 		var job = assignment(s, p.id)
 		if job != null and job.role != "boss" and (job.dungeon == null or work.get(job.dungeon.id, {}).get("open", false)):
 			n = WORK_XP
+			role = job.role
 			why.append("見習いをした" if job.role == "subBoss" else "働いた")
 			var boss = person(s, job.dungeon.bossId) if job.role == "subBoss" else null
 			if boss != null:
@@ -637,7 +749,7 @@ static func workXp(s: Dictionary, p: Dictionary, work: Dictionary) -> Dictionary
 		if top > p.level:
 			n *= 1 + minf(CATCH_UP_MAX, (top - p.level) * CATCH_UP)
 			why.append("先輩を追いかけた")
-	return {"xp": int(js_round(n)), "why": "・".join(why)}
+	return {"xp": int(js_round(n)), "why": "・".join(why), "role": role}
 
 # 月末：全員の経験をまとめて出してから足す（先に上がった人で、あとの人の計算が変わらないように）
 static func growMonth(s: Dictionary, work: Dictionary) -> void:
@@ -645,6 +757,8 @@ static func growMonth(s: Dictionary, work: Dictionary) -> void:
 	for i in s.people.size():
 		var p: Dictionary = s.people[i]
 		p.gain = {"xp": gains[i].xp, "why": gains[i].why, "up": addXp(s, p, gains[i].xp)}
+		if gains[i].role != "":
+			p.career[gains[i].role] = int(p.career.get(gains[i].role, 0)) + 1
 
 static func trainCost(p: Dictionary) -> int:
 	return 8 + int(p.level) * 4

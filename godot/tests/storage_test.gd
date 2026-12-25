@@ -266,6 +266,35 @@ func _init() -> void:
 	G.state.talksSeen = preload("res://scripts/story/story.gd").talks().map(func(t): return t.id)
 	check(G.state.talksSeen.size() > 85 and G.validCompany(G.state), "会話をぜんぶ見たセーブも読める（%d）" % G.state.talksSeen.size())
 	G.state.talksSeen = few
+	# 版53：受けている試験（exam）・落ちた回数（tries）・経歴（career）がふえ、資格はいくつでも持てる
+	var pp: Dictionary = G.state.people[0]
+	var keep_l: Array = pp.licenses
+	pp.licenses = ["trapper", "boki3"]
+	G.state.exam = {"person": pp.id, "license": "architect", "cheer": -1}
+	pp.tries = {"architect": 2}
+	pp.career = {"boss": 3, "pr": 1, "general": 2}
+	var back53 = Storage.decode(var_to_bytes({"version": Storage.VERSION, "state": G.state}), G.validCompany)
+	check(back53 != null and back53.state.exam == G.state.exam and back53.state.people[0].career == pp.career, "試験の途中・経歴・2つの資格を保存できる")
+	pp.licenses = ["trapper", "trapper"]
+	check(not G.validCompany(G.state), "同じ資格を2つ持つのはだめ")
+	pp.licenses = keep_l
+	for wrong in [{"person": "x", "license": "trapper", "cheer": -1}, {"person": pp.id, "license": "x", "cheer": -1}, {"person": pp.id, "license": "trapper", "cheer": 3}]:
+		G.state.exam = wrong
+		check(not G.validCompany(G.state), "おかしな試験はだめ（%s）" % [wrong])
+	G.state.exam = null
+	pp.tries = {}
+	pp.career = {"king": 1}
+	check(not G.validCompany(G.state), "ない役職の経歴はだめ")
+	G.state.erase("exam")
+	for q in G.state.people:
+		q.erase("tries")
+		q.erase("career")
+	var moved53 = Storage.decode(var_to_bytes({"version": 52, "state": G.state}), G.validCompany)
+	check(moved53 != null and moved53.state.exam == null and moved53.state.people[0].career == {}, "version 52 のセーブも読める")
+	G.state.exam = null
+	for q in G.state.people:
+		q.tries = {}
+		q.career = {}
 	# 版52：研修を受けた月（trainTurn）と、先月の経験（gain）がふえる
 	var grower: Dictionary = G.state.people[0]
 	check(grower.trainTurn == 0 and grower.gain == Core.emptyGain(), "はじめの社員は、まだ育っていない")

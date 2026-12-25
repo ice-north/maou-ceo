@@ -399,10 +399,55 @@ func stall_checks() -> void:
 	one.injury = 1
 	check(Core.stallInput({"people": [one]}, sd).is_empty(), "けがの店番は休む")
 
+# 三番勝負：見こみと本当の合格の割合が合う。応援は1回だけ。落ちても経験が入り、次は受かりやすい（ユーザー指示 2026-12-26）
+func exam_checks(s: Dictionary, p: Dictionary) -> void:
+	var wins := 0
+	var want := 0.0
+	var lost := {}
+	p.licenses = []
+	for t in 1500:
+		s.turn = 1000 + t
+		s.maka = 500.0
+		p.tries = {}
+		p.licenses = []
+		want = Core.examChance(p, "boki3")
+		var r := Core.takeExam(s, p.id, "boki3")
+		wins += int(r.passed)
+		if not r.passed:
+			lost = p.tries.duplicate()
+	check(absf(wins / 15.0 - want) < 4.0, "合格の見こみ%d%%と、1500回の結果%d%%が合う" % [int(want), int(wins / 15.0)])
+	check(lost == {"boki3": 1}, "落ちた回数をおぼえる")
+	p.licenses = []
+	var before := Core.examChance(p, "boki1")
+	p.tries = {"boki1": 2}
+	check(Core.examChance(p, "boki1") > before, "落ちた資格は、次は受かりやすい")
+	p.tries = {}
+	# 応援：×の勝負に1回だけ。点は下がらない
+	var seen := false
+	for t in range(3000, 3200):
+		s.turn = t
+		s.maka = 500.0
+		check(Core.beginExam(s, p.id, "poisonB").ok == false, "先に要る資格がないと受けられない") if t == 3000 else null
+		if not Core.beginExam(s, p.id, "boki3").ok:
+			break
+		var low: Array = [0, 1, 2].filter(func(i): return not Core.examRound(s, i).win)
+		if low.size() >= 2:
+			var score: int = Core.examRound(s, low[0]).score
+			check(s.maka == 500.0 - Core.LICENSES.boki3.fee and not Core.beginExam(s, p.id, "trapper").ok, "受験料は1回だけ。試験の途中で、べつの試験は受けられない")
+			check(Core.cheerExam(s, low[0]).ok and Core.examRound(s, low[0]).score >= score, "×の勝負を応援でやり直せる")
+			check(not Core.cheerExam(s, low[1]).ok, "応援は1回だけ")
+			seen = true
+		Core.finishExam(s)
+		if seen:
+			break
+	check(seen and s.exam == null and not Core.finishExam(s).ok, "結果は1度だけ出る")
+	p.licenses = ["trapper"]
+	check(Core.examEligible(p, "boki3") and Core.examEligible(p, "architect"), "1つ持っていても、ほかの資格を受けられる")
+
 # 社員の成長：勝ち負けではなく働いたことで育ち、弱いほど追いつく（ユーザー指示 2026-12-25）
 func growth_checks() -> void:
 	var mk := func(id: String, lv: int) -> Dictionary:
-		return {"id": id, "name": id, "race": "大スライム", "level": lv, "xp": 0, "injury": 0, "wage": 1, "trainTurn": 0, "gain": Core.emptyGain()}
+		return {"id": id, "name": id, "race": "大スライム", "level": lv, "xp": 0, "injury": 0, "wage": 1, "trainTurn": 0, "gain": Core.emptyGain(), "tries": {}, "career": {}}
 	var boss: Dictionary = mk.call("boss", 5)
 	var pupil: Dictionary = mk.call("pupil", 1)
 	var clerk: Dictionary = mk.call("clerk", 5)
@@ -425,6 +470,7 @@ func growth_checks() -> void:
 	# わざと負け続けても、得にならない：休む月は0なので、2か月（負け＋休み）は、ふつうに2か月 働くより少ない
 	check((xp.call(pupil, month.call("pupil", 20, true))) < 2 * xp.call(pupil, month.call("pupil", 20, false)), "わざと負けても得にならない")
 	Core.growMonth(s, month.call("boss", 5, false))
+	check(boss.career == {"boss": 1} and pupil.career == {"subBoss": 1} and clerk.career == {"clerk": 1} and idle.career == {}, "経歴に、働いた役職の月がのこる")
 	check(pupil.level == 2 and pupil.gain.up == 1 and boss.xp == Core.WORK_XP + Core.BOSS_XP and idle.xp == 0, "月末に、働いた人だけ育つ")
 	# 研修：月1回まで。1回で Lv1つ分とはかぎらない
 	var maka: float = s.maka
@@ -1595,7 +1641,7 @@ func path_checks() -> void:
 	s.talksSeen.append("tricks")
 	for t in range(1, 40):
 		s.turn = 100 + t
-		var lic := "" if tr.licenses.is_empty() else str(tr.licenses[0])
+		var lic := "" if tr.licenses.is_empty() else str(tr.licenses.back())
 		var want: String = Core.LICENSE_IDS[0] if lic == "" else str(Core.LICENSE_IDS.filter(func(i): return Core.LICENSES[i].get("needs") == lic).front())
 		if want == "<null>" or got == 2:
 			break
@@ -1603,8 +1649,9 @@ func path_checks() -> void:
 		if not Core.takeExam(s, tr.id, want).get("passed", false):
 			continue
 		got += 1
-		check(tr.wage == 3, "はじめての資格で月給が3に、級が上がっても3のまま（%d回目の合格）" % got)
-	check(got == 2, "試験に2回 合格できた")
+		check(tr.wage == 3, "はじめての資格で月給が3に、2つ目からは3のまま（%d回目の合格）" % got)
+	check(got == 2 and tr.licenses.size() == 2 and Core.topLicenses(tr) == [tr.licenses[1]], "資格はいくつも持てる（見せるのは上の級だけ）")
+	exam_checks(s, tr)
 	s.turn = turn0
 	s.talksSeen.erase("tricks")
 	s.people.erase(tr)

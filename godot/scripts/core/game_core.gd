@@ -2965,6 +2965,8 @@ static func advanceMonth() -> void:
 		return
 	if openStoryEvent():
 		return
+	if state.exam != null:  # 試験の途中で月を進めたときは、そのまま結果を出す
+		addLog(Core.finishExam(state).message)
 	var random := mulberry32(int(state.seed) + int(state.turn) * 7919)
 	var books_before := Core.bookSnap(state, price_fn())
 	var souls_before: float = Core.balanceSheet(state, price_fn()).souls
@@ -3103,7 +3105,7 @@ static func deptOpenAny() -> bool:
 	return Core.DEPT_IDS.any(deptOpen)
 
 # CompanyCore の、お金や持ち物が動く操作（JS では management.js が booked で包んでいる）
-const CORE_BOOKED := {"buyCopycat": "subsidiary", "hire": "hire", "postRecruit": "hire", "train": "train", "spreadRumor": "ad", "surveyTown": "ad", "goIncognito": "ad", "openTownShop": "shopOpen", "buildInn": "innOpen", "buildCastle": "castle", "shopToChest": "chest", "demolish": "disposal", "absorbVita": "absorb", "fillChest": "chest", "relocate": "move", "forgePart": "research", "takeExam": "train"}
+const CORE_BOOKED := {"buyCopycat": "subsidiary", "hire": "hire", "postRecruit": "hire", "train": "train", "spreadRumor": "ad", "surveyTown": "ad", "goIncognito": "ad", "openTownShop": "shopOpen", "buildInn": "innOpen", "buildCastle": "castle", "shopToChest": "chest", "demolish": "disposal", "absorbVita": "absorb", "fillChest": "chest", "relocate": "move", "forgePart": "research", "beginExam": "train", "takeExam": "train"}
 const CORE_ROOMS := ["placeRoom", "templateRooms", "undoRooms", "resetRooms", "widenEntrance", "expand", "digBelow"]
 static func coreOp(fn: String, args: Array) -> Variant:
 	var s: Script = Core

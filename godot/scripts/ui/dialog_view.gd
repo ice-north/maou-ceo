@@ -262,5 +262,5 @@ func job_text(p: Dictionary) -> String:
 	return "%sの%s" % [job.dungeon.name, roles[job.role]]
 
 func license_names(p: Dictionary) -> String:
-	var names: Array = p.get("licenses", []).map(func(id): return Core.LICENSES[id].name)
+	var names: Array = Core.topLicenses(p).map(func(id): return Core.LICENSES[id].name)
 	return "・".join(names)

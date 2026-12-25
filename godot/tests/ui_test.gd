@@ -1127,6 +1127,48 @@ func _init() -> void:
 				check(G.exchange("maka", "gold", 100).ok and G.state.gold > 0 and G.validCompany(G.state), "魔貨でゴールドを買える")
 				G.state.marketOpen = false
 				G.state.gold = 0
+				# 三番勝負：試験の画面で3つの勝負を見て、合格発表まで行く。応援のボタンも押す
+				var taker: Dictionary = G.state.people[0]
+				var keep_taker: Dictionary = taker.duplicate(true)
+				var keep_seen: Array = G.state.talksSeen.duplicate()
+				if not G.state.talksSeen.has("tricks"):
+					G.state.talksSeen.append("tricks")
+				var cheered := false
+				var results := {}
+				for t in 24:
+					taker.merge({"licenses": [], "tries": {}, "injury": 0, "examTurn": 0}, true)
+					G.state.maka = 500
+					G.state.turn = keep_turn_shop + t
+					game.open_view("admin", "licenses")
+					await process_frame
+					game.view._begin_exam(taker.id, "boki3")
+					var show_: Control = game.view.exam_show
+					check(show_ != null and G.state.exam != null, "試験の画面が開く") if t == 0 else null
+					for i in 3:
+						show_.go.pressed.emit()
+						show_.skip()
+						if show_.cheer.visible and not cheered:
+							show_.cheer.pressed.emit()
+							show_.skip()
+							cheered = G.state.exam.cheer == i and not show_.cheer.visible
+					show_.go.pressed.emit()
+					show_.skip()
+					var got: bool = show_.result.passed
+					if not results.has(got):
+						check(show_.board.any(func(l): return l.get_meta("mine")) == got and find_any(show_, "あった！" if got else "ない……"), "合格発表：%s" % ("自分の番号がある" if got else "自分の番号がない"))
+					results[got] = true
+					show_.go.pressed.emit()
+					await process_frame
+					check(game.view.exam_show == null and G.state.exam == null and taker.licenses.has("boki3") == got, "結果を見て、もとの画面にもどる") if results.size() == 1 else null
+					game._close_view()
+					if results.size() == 2 and cheered:
+						break
+				check(results.size() == 2 and cheered, "合格・不合格・応援の、どれも見られる")
+				G.state.turn = keep_turn_shop
+				taker.merge(keep_taker, true)
+				taker.licenses = keep_taker.licenses
+				G.state.talksSeen = keep_seen
+				await process_frame
 				# 社員の成長：研修は月1回。月の報告に「成長」の行が出る
 				var learner: Dictionary = G.state.people[0]
 				var keep_learner: Dictionary = learner.duplicate(true)

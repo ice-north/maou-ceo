@@ -5,6 +5,7 @@ extends "res://scripts/ui/dialog_view.gd"
 signal relocate(id: String)
 
 const PathChoice = preload("res://scripts/ui/path_choice.gd")
+const ExamShow = preload("res://scripts/ui/exam_show.gd")
 const ROLES := Core.ROLE_NAMES
 const CANDIDATE_TAGS := {"story": "紹介なので採用費が半分／育つと、進む道をえらべる", "ace": "とがった才能", "licensed": "資格もち", "plain": "お手ごろ"}
 const Resume = preload("res://scripts/ui/resume.gd")
@@ -12,6 +13,7 @@ const RACE_FACES := Resume.RACE_FACES
 
 var hire_pick := -1           # えらんでいる採用候補
 var assign_pick := {}         # 社員id → えらんでいる任命先（"wait"・部のid・"general"・"ダンジョンid|役職"）
+var exam_show: Control = null  # 試験の画面
 var exam_pick := {}           # 資格id → 受ける社員id
 var expand_pick := {}         # ダンジョンid → 広げる大きさ
 var resume_id = null          # 社員リストで履歴書を見ている社員のid
@@ -34,7 +36,9 @@ func build(box: VBoxContainer) -> void:
 	match tab:
 		"list": _list(box)
 		"people": _people(box)
-		"licenses": _licenses(box)
+		"licenses":
+			_licenses(box)
+			open_exam.call_deferred()
 		"facilities": _facilities(box)
 		"goals": _goals(box)
 		"saves": _saves(box)
@@ -218,6 +222,9 @@ func _person_row(box: VBoxContainer, p: Dictionary) -> void:
 	small(info, "好きな仕事：%s%s" % [Core.likeName(p.likes), "　資格：%s" % (lic if lic != "" else "まだない") if Core.licenseReady(s) or lic != "" else ""], 13, UI.MUTED)
 	var skills: Array = Core.DEPT_IDS.filter(G.deptOpen).map(func(k): return "%s「%s」" % [Core.DEPTS[k].name, Core.deptSkill(k, p.race).name])
 	small(info, "部の得意：%s" % ("・".join(skills) if skills.size() else "部ができると、ここに出ます"), 13, UI.MUTED)
+	var career: Array = Core.careerList(p).slice(0, 5).map(func(c): return "%s%dか月" % [Core.careerName(c[0]), c[1]])
+	if career.size():
+		small(info, "経歴：%s" % "・".join(career), 13, UI.MUTED)
 	_path_line(info, p)
 	var cur := _current_dest(p)
 	var pick: String = assign_pick.get(p.id, cur)
@@ -306,7 +313,7 @@ func _assign(id) -> void:
 # ===== 資格 =====
 func _licenses(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
-	text(box, "資格は試験に受かると持てます。受験料を払い、1人1か月に1回。合格の見こみは、資格にかかわる能力値で決まります（Lvが3上がるごとに能力値も上がる）。資格は1人1つまで。上の級に受かると持ちかえになり、下の級のこともできます。資格を持つ魔族を「部署」の総務部（魔商簿記は経理部）に入れると、できることがふえます。")
+	text(box, "試験は、筆記（かしこさ）・実技（資格の能力）・面接（みりょく）の三番勝負。2つ○なら合格です。×のとき、ヴェルが1回だけ応援できます。受験は1人 月1回。資格はいくつでも取れます。資格を持つ魔族を総務部（簿記は経理部）に入れると、できることがふえます。")
 	var mc := card(box)
 	var mrow := hbox(mc, 14)
 	photo_box(mrow, "mirka", "ミ", 72)
@@ -333,7 +340,7 @@ func _licenses(box: VBoxContainer) -> void:
 		var head := hbox(c, 12)
 		UI.icon_rect(head, UI.ICON_LICENSES.get(id, ""), 30)
 		small(head, L.name, 18, UI.GOLD)
-		small(head, "%sがものをいう・受験料%s魔貨%s" % [Core.STATS[L.stat].name, Core.js_str(L.fee), "・%sのあと" % Core.LICENSES[L.needs].name if L.get("needs") else ""], 14, UI.MUTED)
+		small(head, "実技は%s・受験料%s魔貨%s" % [Core.STATS[L.stat].name, Core.js_str(L.fee), "・%sのあと" % Core.LICENSES[L.needs].name if L.get("needs") else ""], 14, UI.MUTED)
 		hint(c, "%sにいると：%s" % [place, L.hint], 1060)
 		small(c, "持っている：%s" % ("・".join(holders) if holders.size() else "まだいない"), 14)
 		if who.size():
@@ -347,13 +354,30 @@ func _licenses(box: VBoxContainer) -> void:
 				var note := "今月は受験ずみ" if p.examTurn == s.turn else "お休み中" if p.injury else "合格%s%%" % Core.js_str(Core.examChance(p, id))
 				var b := choice(r, "%s　%s" % [p.name, note], pick == p.id, func(): exam_pick[id] = p.id; rebuild(), 0, 34, 13)
 				b.disabled = p.examTurn == s.turn or Core.truthy(p.injury)
-			var eb := btn(c, "試験を受ける", func(): act(G.coreOp("takeExam", [pick, id])), 160)
+			var eb := btn(c, "試験を受ける", _begin_exam.bind(pick, id), 160)
 			eb.disabled = locked() or pick == null or s.maka < L.fee
 			var taker = Core.person(s, pick)
 			if taker != null and taker.licenses.is_empty():
 				small(c, "合格すると、%sの月給が%s→%s魔貨に上がる" % [taker.name, Core.js_str(taker.wage), Core.js_str(taker.wage + 1)], 13, UI.MUTED)
 		elif L.get("needs") and not s.people.any(func(p): return Core.hasLicense(p, L.needs)):
 			hint(c, "まず%sに受かろう。" % Core.LICENSES[L.needs].name)
+
+func _begin_exam(pid, id: String) -> void:
+	var r: Dictionary = G.coreOp("beginExam", [pid, id])
+	act(r)
+	if r.ok:
+		open_exam()
+
+# 試験の画面（途中でゲームをとじたときは、資格のページを開くと続きから）
+func open_exam() -> void:
+	if G.state.exam == null or exam_show != null:
+		return
+	exam_show = ExamShow.new()
+	exam_show.finished.connect(func(m: String):
+		exam_show.queue_free()
+		exam_show = null
+		act({"ok": true, "message": m}))
+	add_child(exam_show)
 
 # ===== 店舗一覧：広げる・移転・解体 =====
 func _facilities(box: VBoxContainer) -> void:

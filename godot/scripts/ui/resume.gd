@@ -296,7 +296,7 @@ static func build(parent: Control, p: Dictionary, candidate: bool, width := 620.
 		if p.get("license") != null:
 			lic_ids.append(p.license)
 	else:
-		lic_ids += p.get("licenses", [])
+		lic_ids += Core.topLicenses(p)
 	var lrow := _hbox(_cell(lic, 0, 0, false), 6)
 	for id in lic_ids:
 		UI.icon_rect(lrow, UI.ICON_LICENSES.get(id, ""), 22)

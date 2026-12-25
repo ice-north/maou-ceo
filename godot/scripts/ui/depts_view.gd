@@ -191,7 +191,7 @@ static func dept_pick(v, box: Control, dept: String) -> void:
 		var r: HBoxContainer = v.hbox(c, 14)
 		var info: VBoxContainer = v.vbox(r, 880, 2)
 		v.small(info, "%s　%s Lv%s　%s" % [p.name, p.race, Core.js_str(p.level), stat_text(dept, p)], 16, UI.GOLD)
-		v.small(info, "%s・月給%s魔貨・好き：%s%s" % [v.job_text(p), Core.js_str(p.wage), Core.likeName(p.likes), "・%s" % Core.LICENSES[p.licenses[0]].name if p.licenses.size() else ""], 13, UI.MUTED)
+		v.small(info, "%s・月給%s魔貨・好き：%s%s" % [v.job_text(p), Core.js_str(p.wage), Core.likeName(p.likes), "・%s" % v.license_names(p) if p.licenses.size() else ""], 13, UI.MUTED)
 		v.text(info, "[b]%s[/b]　%s" % [k.name, detail], 14, 880)
 		var b: Button = v.btn(r, "担当中" if here else "ここから移す" if job != null else "担当にする", func(): v._assign_dept(p.id, dept), 170)
 		b.disabled = here or v.locked()

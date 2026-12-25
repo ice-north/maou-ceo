@@ -32,6 +32,7 @@ static func newCompany(s: Dictionary) -> Dictionary:
 	s.gold = 0
 	s.fx = emptyFx()
 	s.castle = 0
+	s.exam = null
 	s.copycats = []
 	return s
 
@@ -276,7 +277,7 @@ static func validPersonExtras(p: Dictionary, turn) -> bool:
 		if not is_int(st.get(k)) or st[k] < 1 or st[k] > 10:
 			return false
 	var lic = p.get("licenses")
-	if not (lic is Array) or lic.size() > 1:
+	if not (lic is Array) or not _unique(lic):
 		return false
 	for id in lic:
 		if not LICENSE_IDS.has(id):
@@ -333,7 +334,7 @@ static func valid(s: Dictionary) -> bool:
 		return false
 	if not (s.get("remodeled") is bool) or not is_int(s.get("surveyMonth")) or s.surveyMonth < 0 or s.surveyMonth > s.turn or not is_int(s.get("incognitoMonth")) or s.incognitoMonth < 0 or s.incognitoMonth > s.turn or not validUnlocks(s.get("unlocks")) or not validForge(s.get("forge")):
 		return false
-	if not (s.get("dungeons") is Array) or not validNamed(s) or not validTownShop(s.get("townShop")) or not is_int(s.get("gold")) or s.gold < 0 or s.gold > 1000000000 or not validFx(s) or not validCastle(s) or not validCopycats(s):
+	if not (s.get("dungeons") is Array) or not validNamed(s) or not validTownShop(s.get("townShop")) or not is_int(s.get("gold")) or s.gold < 0 or s.gold > 1000000000 or not validFx(s) or not validCastle(s) or not validExam(s) or not validCopycats(s):
 		return false
 	var c = s.get("crafted")
 	if not (c is Array) or c.size() > 8 or not _unique(c) or not c.all(func(id): return craftItem(id) != null) or not (s.get("saleDraft") is Dictionary):
