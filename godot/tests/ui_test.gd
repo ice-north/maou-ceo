@@ -1214,6 +1214,64 @@ func _init() -> void:
 				game._close_view()
 				await process_frame
 				learner.merge(keep_learner, true)
+				# 魔物飼育場：建設の小窓でえらび、地図に建てて、育てる魔物をえらぶ
+				var keep_farm := {"material": G.state.material, "general": G.state.general, "licenses": G.state.people[0].licenses, "build": G.state.build.duplicate(true), "selected": G.state.selected}
+				G.state.general = []
+				G.state.material = 300
+				var keep_op: bool = G.state.tutorial.operated
+				G.state.tutorial.operated = true
+				game._open_drawer("build")
+				await process_frame
+				var fb: Button = find_button(game.drawer, "魔物飼育場")
+				check(fb != null and not fb.disabled, "建設の小窓に「魔物飼育場」がある（%s・%s・%s）" % [fb, G.state.tutorial.operated, G.state.outcome])
+				if fb != null:
+					fb.pressed.emit()
+					await process_frame
+					game._open_drawer("build")
+					await process_frame
+					check(find_button(game.drawer, "場所をえらぶ").disabled and find_any(game.drawer, "魔獣飼養管理士"), "資格がないと、足りない資格が出て進めない")
+					G.state.people[0].licenses = ["beastkeeper"]
+					G.state.general = [G.state.people[0].id]
+					game._open_drawer("build")
+					await process_frame
+					find_button(game.drawer, "場所をえらぶ").pressed.emit()
+					await process_frame
+					var others_f: Array = G.state.dungeons + G.state.mines + G.state.map.cities + G.state.copycats
+					var ftown: Dictionary = G.state.map.cities[0]
+					for fr in range(100, 500, 30):
+						for fk in 16:
+							var fp := {"x": float(roundi(ftown.x + cos(fk * TAU / 16) * fr)), "y": float(roundi(ftown.y + sin(fk * TAU / 16) * fr))}
+							if G.state.farms.is_empty() and G.isLand(fp) and G.inOpenLand(fp) and others_f.all(func(q): return G.distance(q, fp) >= 60):
+								game._on_build_point(Vector2(fp.x, fp.y))
+					await process_frame
+					check(G.state.farms.size() == 1 and find_any(game.detail, "育てる魔物"), "地図に建つと、詳細で育てる魔物をえらべる")
+					if G.state.farms.size():
+						var slime_b: Button = null
+						for q in game.detail.find_children("*", "Button", true, false):
+							if q.text.begins_with("スライム"):
+								slime_b = q
+						check(slime_b != null, "スライムのボタンがある")
+						if slime_b != null:
+							slime_b.pressed.emit()
+							await process_frame
+							check(G.state.farms[0].breed == "slime:lv1" and find_any(game.detail, "を育てています"), "押すと、スライムを育てはじめる")
+						find_button(game.detail, "休ませる").pressed.emit()
+						await process_frame
+						check(G.state.farms[0].breed == null, "「休ませる」で止まる")
+				G.state.tutorial.operated = keep_op
+				G.state.farms = []
+				G.state.books.buildings = Dictionary(G.state.books.buildings)
+				for bk in G.state.books.buildings.keys():
+					if str(bk).begins_with("farm"):
+						G.state.books.buildings.erase(bk)
+				G.state.material = keep_farm.material
+				G.state.general = keep_farm.general
+				G.state.people[0].licenses = keep_farm.licenses
+				G.state.build = keep_farm.build
+				G.state.selected = keep_farm.selected
+				game._open_drawer("")
+				game.refresh(false)
+				await process_frame
 				# 本社：相談の会話のあと、部署の画面から屋敷に建てかえる
 				var keep_rank: int = G.state.lord.rank
 				G.state.talksSeen.append("manorPlan")

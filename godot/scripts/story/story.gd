@@ -353,6 +353,7 @@ static func talks() -> Array:
 		for d in s.dungeons:
 			total += _garrison(d)
 		return seen.call(s, "prDept") and (s.dungeons.size() >= 2 or total >= 20)))
+	out.append(_t("farm", func(s): return seen.call(s, "monsterDept") and seen.call(s, "tricks") and s.dungeons.size() >= 2 and s.turn >= 10))
 	out.append(_t("sns", func(s): return seen.call(s, "firstGuests") and s.turn >= Core.TREND_FROM and opened.call(s), {"scene": true}))
 	out.append(_t("improve", func(s): return seen.call(s, "review") and s.turn >= 5 and opened.call(s)))
 	out.append(_t("intelDept", func(s): return seen.call(s, "raid") or (seen.call(s, "financeDept") and s.turn >= 8)))

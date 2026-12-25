@@ -61,6 +61,7 @@ const ED_USED_IDS = [
   "market",
   "merchant",
   "monsterDept",
+  "farm",
   "nest",
   "open",
   "prDept",

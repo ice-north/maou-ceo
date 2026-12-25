@@ -1100,6 +1100,85 @@ static func validInn(d: Dictionary) -> bool:
 static func hasInn(d: Dictionary) -> bool:
 	return d.get("inn") is Dictionary and d.inn.built
 
+# ----- 魔物飼育場（ユーザーの決定 2026-12-26：地図の上に、ダンジョンとは別に建てる。買うかわりに魔物を育てる） -----
+#   魔獣飼養管理士が総務部にいると建てられる（いなくなっても、建てた飼育場は動く）。毎月ヴィータをエサにして、育ちきると手持ちに入る。
+#   あくまで補助（ユーザーの決定 2026-12-26「これで全部まかなえるということのない感じ」）：会社に1つ、育つのは Lv1 だけ、数も少しだけ。
+#   強い魔物ほど時間がかかる。すきな土地（FARM_HOME）で育てると多く育つ。
+#   ねだんは相場（仕入れ値）でなく、いつものねだん price（G.monsterCost）で数える。保存は s.farms（版55）
+const FARM := {"cost": 30, "max": 1, "value": 7.0, "feed": 0.5, "fit": 1.3, "care": 0.3}
+const FARM_HOME := {"plains": ["rat", "skeleton"], "forest": ["snake", "spider"], "mountain": ["bat", "gargoyle"], "swamp": ["slime", "zombie"], "coast": ["slime", "ghost"]}
+
+static func farmLicense() -> String:
+	for id in LICENSE_IDS:
+		if truthy(LICENSES[id].get("farm")):
+			return id
+	return ""
+
+# 飼育場を建てられないわけ（建てられるなら ""）
+static func farmProblem(s: Dictionary) -> String:
+	if s.farms.size() >= FARM.max:
+		return "魔物飼育場は、会社に1つだけです"
+	if not generalLicensed(s, farmLicense()):
+		return "総務部に「%s」がいると建てられます" % LICENSES[farmLicense()].name
+	return ""
+
+static func farmMonths(cost: float) -> int:
+	return 2 if cost <= 5 else 3 if cost <= 16 else 4
+
+# 1回に育つ数・かかる月・毎月のエサ（ヴィータ）
+static func farmPlan(s: Dictionary, f: Dictionary, key: String, price: Callable) -> Dictionary:
+	var cost: float = price.call(key)
+	var months := farmMonths(cost)
+	var worth: float = FARM.value
+	var fit: bool = FARM_HOME.get(f.terrain, []).has(key.split(":")[0])
+	var care: float = 1 + FARM.care * float(deptEffect(s, "monster").refill)
+	var n := maxi(1, int(js_round(worth * months / cost * (FARM.fit if fit else 1.0) * care)))
+	return {"months": months, "count": n, "feed": int(ceil(worth * FARM.feed / VITA.base)), "fit": fit}
+
+static func emptyFarmLast() -> Dictionary:
+	return {"key": null, "count": 0, "hungry": false}
+
+# 育てる魔物をえらぶ（null＝休み）。変えると、はじめから育て直す
+static func setFarm(s: Dictionary, id, key) -> Dictionary:
+	for f in s.farms:
+		if f.id == id:
+			if locked(s):
+				return {"ok": false, "message": "今は変えられません。"}
+			if f.breed != key:
+				f.breed = key
+				f.grown = 0
+			return {"ok": true, "message": "%sは、%s。" % [f.name, "お休み" if key == null else "今月の月末から育ちはじめます"]}
+	return {"ok": false, "message": "飼育場が見つかりません。"}
+
+# 月末：エサをやり、育ちきったら手持ちに入れる。エサが足りない月は育たない（へりはしない）
+static func farmMonth(s: Dictionary, price: Callable) -> Dictionary:
+	var out := {"feed": 0, "worth": 0.0, "lines": []}
+	for f in s.farms:
+		f.last = emptyFarmLast()
+		if f.breed == null:
+			continue
+		var plan := farmPlan(s, f, f.breed, price)
+		if int(s.vita) < plan.feed:
+			f.last.hungry = true
+			out.lines.append("%sのエサ（ヴィータ%d）が足りず、今月は育たなかった。" % [f.name, plan.feed])
+			continue
+		s.vita -= plan.feed
+		out.feed += plan.feed
+		f.grown += 1
+		if f.grown < plan.months:
+			continue
+		f.grown = 0
+		f.total += plan.count
+		f.last = {"key": f.breed, "count": plan.count, "hungry": false}
+		s.monsters[f.breed] = or0(s.monsters.get(f.breed)) + plan.count
+		out.worth += plan.count * float(price.call(f.breed))
+	return out
+
+static func validFarm(f, ranks: Array) -> bool:
+	var l = f.get("last")
+	return (f.get("breed") == null or ranks.has(f.breed)) and f.has("breed") and is_int(f.get("grown")) and f.grown >= 0 and f.grown < 4 and is_int(f.get("total")) and f.total >= 0 \
+		and l is Dictionary and l.size() == 3 and l.get("hungry") is bool and is_int(l.get("count")) and l.count >= 0 and l.has("key") and (l.key == null or ranks.has(l.key))
+
 # 宿を建てられるようになったか（会話 inn を見た）
 static func innKnown(s: Dictionary) -> bool:
 	return s.talksSeen.has("inn")

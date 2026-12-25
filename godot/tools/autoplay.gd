@@ -30,7 +30,7 @@ const Sim = preload("res://scripts/dungeon_sim.gd")
 #   aim       … 倒れる人の割合（予想）をこの はばに入れるよう、毎月 魔物の数を合わせる（null なら fill のまま）
 #   deep      … おてほんの入口近くの宝箱をなくし、宝は奥の箱だけにする（奥へ引き込む）
 # ---------------------------------------------------------------------------
-const BASE := {"fill": 0.5, "fixed": 0, "strong": false, "treasure": ["coins", 3], "absorb": 0.6, "stores": 4, "kinds": ["cave"], "mines": 1,
+const BASE := {"fill": 0.5, "fixed": 0, "strong": false, "treasure": ["coins", 3], "absorb": 0.6, "stores": 4, "kinds": ["cave"], "mines": 1, "farm": 0,
 	"reserve": 25, "rumor": false, "trap": 1, "keeper": false, "copy": false, "idle": false, "prHire": false, "aim": null, "deep": false, "grow": false, "stall": "", "inn": false, "fx": "", "full": false, "climb": false}
 const STRATEGIES := [
 	{"id": "バランス型", "note": "ほどほどに魔物と宝を置き、ヴィータは売って少し取り込む。ふえたら2つ目・3つ目を建てる。噂も流す", "rumor": true, "copy": true},
@@ -47,6 +47,7 @@ const STRATEGIES := [
 	{"id": "宝と魔物を強くする型", "note": "奥引き込み型と同じ作りで、強い魔物を研究し、その魔物で守れる中でいちばんいい宝を入れる", "aim": [0.06, 0.16], "deep": true, "rumor": true, "climb": true},
 	{"id": "売店型", "note": "奥引き込み型と同じ作りで、売店を置いて店番をつける（薬草はふつうのねだん）", "aim": [0.06, 0.16], "deep": true, "rumor": true, "stall": "normal"},
 	{"id": "ボッタクリ売店型", "note": "売店型の、薬草がボッタクリのねだん", "aim": [0.06, 0.16], "deep": true, "rumor": true, "stall": "rip"},
+	{"id": "飼育場型", "note": "バランス型と同じで、魔獣飼養管理士をとって魔物飼育場を建て、いちばん多く使う種類の魔物を育てる", "rumor": true, "copy": true, "farm": 1},
 	{"id": "宿屋型", "note": "奥引き込み型と同じ作りで、どの店にも生還者の宿を建てて店主をつける", "aim": [0.06, 0.16], "deep": true, "rumor": true, "inn": true},
 	{"id": "波乗り型", "note": "奥引き込み型と同じ作りで、200魔貨をこえたお金を、上がりそうなニュースの出たゴールドにかえ、波が終わったらもどす", "aim": [0.06, 0.16], "deep": true, "rumor": true, "fx": "ride"},
 	{"id": "魔力買い型", "note": "奥引き込み型と同じ作りで、毎月 買えるだけヴィータを買って取り込む", "aim": [0.06, 0.16], "deep": true, "rumor": true, "fx": "absorb"},
@@ -230,7 +231,15 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 		var ratings: Array = opened.map(func(d): return float(d.rating))
 		if args.has("trace"):
 			print("%dか月目 魔貨%d 来た%d 倒れた%d %s" % [m, int(s.maka), visitors, souls, " | ".join(rep.map(func(r): return String(r.get("reason", "")).left(160)))])
-		months.append({"cf": mcf, "material": float(s.material), "m": m, "maka": float(s.maka), "debt": float(s.debt), "visitors": visitors, "souls": souls, "profit": profit, "stores": opened.size(),
+		# 飼育場：今月やられた魔物のねうちと、育った魔物のねうち（何割をまかなえるか）
+		var used := 0.0
+		for r in s.monthReport:
+			used += float(r.get("monsterCost", 0))
+		var bred := 0.0
+		for f in s.farms:
+			if f.last.key != null:
+				bred += f.last.count * G.monsterCost(f.last.key)
+		months.append({"used": used, "bred": bred, "cf": mcf, "material": float(s.material), "m": m, "maka": float(s.maka), "debt": float(s.debt), "visitors": visitors, "souls": souls, "profit": profit, "stores": opened.size(),
 			"rank": int(s.lord.rank), "power": float(s.lord.power), "zero": zero, "reasons": reasons, "raids": raids, "covered": covered, "worth": float(Core.balanceSheet(s, G.price_fn()).get("equity", 0)), "ratings": ratings,
 			"sales": Core.monthSales(s)})
 		if Core.truthy(s.map.open) and not frontier:
@@ -308,13 +317,13 @@ func best_site(type: String, kind: String, size: int):
 			if best == null or score > best.score:
 				best = {"p": {"x": r.x, "y": r.y}, "cost": G.buildCostAt(r.x, r.y), "score": score}
 		return best
-	var others: Array = s.dungeons + s.mines + s.copycats
+	var others: Array = s.dungeons + s.mines + s.farms + s.copycats
 	for c in sites():
 		var p: Dictionary = c.p
 		if others.any(func(f): return G.distance(f, p) < 60):
 			continue
 		var cost := G.buildCostAt(p.x, p.y)
-		var score: float = c.mine * 10 - cost if type == "mine" else c.demand - cost / 20.0
+		var score: float = c.mine * 10 - cost if type == "mine" else (1.0 if Core.FARM_HOME[G.terrainAt(p.x, p.y)].has(farm_key().split(":")[0]) else 0.0) if type == "farm" else c.demand - cost / 20.0
 		if best == null or score > best.score:
 			best = {"p": p, "cost": cost, "score": score}
 	return best
@@ -349,12 +358,12 @@ func build(type: String, kind: String, size: int):
 	if site == null or s.material < site.cost:
 		return null
 	s.build = {"type": type, "kind": kind, "size": size, "armed": true, "relocateId": null}
-	var before: int = s.dungeons.size() + s.mines.size()
+	var before: int = s.dungeons.size() + s.mines.size() + s.farms.size()
 	G.buildAt(site.p)
-	if s.dungeons.size() + s.mines.size() == before:
+	if s.dungeons.size() + s.mines.size() + s.farms.size() == before:
 		s.build.armed = false
 		return null
-	return s.mines[s.mines.size() - 1] if type == "mine" else s.dungeons[s.dungeons.size() - 1]
+	return s.farms[s.farms.size() - 1] if type == "farm" else s.mines[s.mines.size() - 1] if type == "mine" else s.dungeons[s.dungeons.size() - 1]
 
 # 目標1つの結果。at＝達成した月（0＝まだ）
 func milestone(s: Dictionary, goal: Dictionary, at: int) -> Dictionary:
@@ -408,6 +417,15 @@ func restock(d: Dictionary) -> void:
 	var buy := mini(need, int(floor(maxf(0, s.maka - st.reserve) / maxf(1, price))))
 	if buy > 0 and G.buyMonsters(key, buy):
 		G.deployMonsters(d, key, buy)
+
+# いま店が ほしがっている魔物（いちばん客の強い店の）
+func farm_key() -> String:
+	var s := S()
+	var best: Dictionary = s.dungeons[0]
+	for d in s.dungeons:
+		if d.opened and float(d.last.avgLevel) > float(best.last.avgLevel):
+			best = d
+	return strongest_key(best).split(":")[0] + ":lv1"
 
 func have_now(d: Dictionary) -> int:
 	return int(Core.chestGoods(d))
@@ -706,6 +724,13 @@ func month_start(m: int) -> void:
 		var mine = build("mine", "cave", 1)
 		if mine != null and verbose:
 			print("  %dか月目：鉱山（月に素材%s）" % [m, mine.yield])
+	# 飼育場：建てて、いちばん多く使う魔物を育てる
+	if st.farm:
+		if s.farms.size() < st.farm and s.dungeons.size() >= 2 and Core.farmProblem(s) == "":
+			build("farm", "cave", 1)
+		for f in s.farms:
+			if f.grown == 0 and f.breed != farm_key():
+				G.setFarm(f.id, farm_key())
 	# 2つ目から：魔貨と素材に余裕があれば建てる
 	var goal := mini(int(st.stores), int(Core.scenario(s).stores))
 	var want_more: bool = s.dungeons.size() < goal and (not st.grow or s.dungeons[0].size > 1) and s.dungeons.all(func(d): return d.opened and d.last.visitors > 0) and m >= 4
@@ -736,7 +761,10 @@ func architects(st: Dictionary) -> void:
 		if p == null:
 			return
 		Core.assign(s, p.id, null, "general")
-	for id in ["architect", "architect1"].slice(0, 2 if st.grow else 1):
+	var goals := ["architect", "architect1"].slice(0, 2 if st.grow else 1)
+	if st.farm:
+		goals.append("beastkeeper")
+	for id in goals:
 		if Core.generalLicensed(s, id):
 			continue
 		for pid in s.general:

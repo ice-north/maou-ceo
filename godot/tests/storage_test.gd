@@ -266,6 +266,21 @@ func _init() -> void:
 	G.state.talksSeen = preload("res://scripts/story/story.gd").talks().map(func(t): return t.id)
 	check(G.state.talksSeen.size() > 85 and G.validCompany(G.state), "会話をぜんぶ見たセーブも読める（%d）" % G.state.talksSeen.size())
 	G.state.talksSeen = few
+	# 版55：魔物飼育場の一覧（farms）がふえる
+	check(G.state.farms == [] and G.validCompany(G.state), "新しい会社は、飼育場がない")
+	var farm := {"id": "farm-900", "investedMaterials": 48, "name": "魔物飼育場1", "x": 100, "y": 100, "terrain": "forest", "breed": "spider:lv1", "grown": 1, "total": 12, "last": {"key": "spider:lv1", "count": 12, "hungry": false}}
+	G.state.farms = [farm]
+	var back55 = Storage.decode(var_to_bytes({"version": Storage.VERSION, "state": G.state}), G.validCompany)
+	check(back55 != null and back55.state.farms == [farm], "飼育場を保存できる")
+	for wrong in [["breed", "dragon:lv1"], ["breed", "spider:lv2"], ["grown", -1], ["grown", 9], ["total", 1.5], ["last", {}], ["terrain", "sea"], ["investedMaterials", null]]:
+		var odd: Dictionary = farm.duplicate(true)
+		odd[wrong[0]] = wrong[1]
+		G.state.farms = [odd]
+		check(not G.validCompany(G.state), "おかしな飼育場はだめ（%s）" % [wrong])
+	G.state.erase("farms")
+	var moved55 = Storage.decode(var_to_bytes({"version": 54, "state": G.state}), G.validCompany)
+	check(moved55 != null and moved55.state.farms == [], "version 54 のセーブは、飼育場のない会社として読める")
+	G.state.farms = []
 	# 版54：広さの研究をしていた会社は、総務部のはじめの人が迷宮建築士に。なくなった資格は消えるか、登録薬草販売者になる
 	var old54: Dictionary = G.state.duplicate(true)
 	old54.demons = {"training": 4}

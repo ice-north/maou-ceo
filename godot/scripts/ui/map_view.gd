@@ -58,7 +58,7 @@ func _ready() -> void:
 	for n in ["map_mountain1", "map_mountain2", "map_mountain3", "map_tree1", "map_tree2", "map_tree3", "map_town", "map_capital", "map_cave", "map_tower", "map_ruin_dungeon", "map_ruin", "map_mine", "map_ore", "map_mana", "map_serpent", "map_compass"] + WALK_ART:
 		art[n] = UI.tex(n)
 	# あとから足した絵（町の種類・ゾルガのねぐら・育ったダンジョン）。まだない絵は、いつもの絵で出す
-	for n in ["map_zolga", "map_town_port", "map_town_mine", "map_town_magic", "map_town_temple", "map_cave2", "map_cave3", "map_tower2", "map_tower3", "map_ruin_dungeon2", "map_ruin_dungeon3"]:
+	for n in ["map_farm", "map_zolga", "map_town_port", "map_town_mine", "map_town_magic", "map_town_temple", "map_cave2", "map_cave3", "map_tower2", "map_tower3", "map_ruin_dungeon2", "map_ruin_dungeon3"]:
 		if ResourceLoader.exists("res://art/%s.png" % n):
 			art[n] = UI.tex(n)
 
@@ -763,6 +763,8 @@ func _draw() -> void:
 			items.append({"y": r.y, "kind": "ruin", "it": r})
 	for m in G.state.mines:
 		items.append({"y": m.y, "kind": "mine", "it": m})
+	for f in G.state.farms:
+		items.append({"y": f.y, "kind": "farm", "it": f})
 	for d in G.state.dungeons:
 		items.append({"y": d.y, "kind": "dungeon", "it": d})
 	for l in G.rivalLairSpots():
@@ -794,6 +796,8 @@ func _draw() -> void:
 				_sprite("map_ruin", x, g + 5, 64)
 			"mine":
 				_sprite("map_mine", x, g + 4, 48)
+			"farm":
+				_sprite("map_farm", x, g + 6, 84 * far)
 			"lair":
 				# ライバルのゾルガのねぐら（赤黒い洞くつと名前）
 				if art.has("map_zolga"):
@@ -1227,6 +1231,8 @@ func _draw_labels(ci: Control) -> void:
 		boxes.append(Rect2(ship.x - 24, screen_y(ship.y) - 34, 48, 44))
 	for m in G.state.mines:
 		boxes.append(Rect2(m.x - 14, screen_y(m.y) - 27, 28, 32))
+	for f in G.state.farms:
+		boxes.append(Rect2(f.x - 30, screen_y(f.y) - 40, 60, 46))
 	for r in G.state.map.resources:
 		boxes.append(Rect2(r.x - 12, screen_y(r.y) - 23, 24, 26))
 	var free_ruins: Array = G.state.map.ruins.filter(func(r): return not G.state.dungeons.any(func(d): return d.get("ruinId") == r.id))
@@ -1367,6 +1373,8 @@ func _click(s: Vector2) -> void:
 		list.append({"type": "dungeon", "id": d.id, "x": d.x, "y": screen_y(d.y) - 15})
 	for m in G.state.mines:
 		list.append({"type": "mine", "id": m.id, "x": m.x, "y": screen_y(m.y) - 10})
+	for f in G.state.farms:
+		list.append({"type": "farm", "id": f.id, "x": f.x, "y": screen_y(f.y) - 14})
 	for c in G.state.map.cities:
 		list.append({"type": "city", "id": c.id, "x": c.x, "y": screen_y(c.y) - 8})
 	for it in list:

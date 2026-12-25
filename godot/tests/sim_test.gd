@@ -80,6 +80,7 @@ func _init() -> void:
 	stall_checks()
 	chest_checks()
 	inn_checks()
+	farm_checks()
 	castle_checks()
 	growth_checks()
 	copycat_checks()
@@ -619,6 +620,73 @@ func inn_checks() -> void:
 	host.injury = 0
 	d.inn.built = false
 	check(Core.innMonth(s, d, crowd).gold == 0, "宿がなければ泊まれない")
+
+# 魔物飼育場（ユーザーの決定 2026-12-26）：地図に建て、ヴィータをエサに魔物を育てる
+func farm_checks() -> void:
+	var keep: Dictionary = G.state
+	G.state = G.initialState(1000)
+	var s: Dictionary = G.state
+	s.material = 500
+	var spot = null
+	var town: Dictionary = s.map.cities[0]
+	for r in range(100, 400, 30):
+		for k in 16:
+			var p := {"x": float(roundi(town.x + cos(k * TAU / 16) * r)), "y": float(roundi(town.y + sin(k * TAU / 16) * r))}
+			if spot == null and G.isLand(p) and G.inOpenLand(p) and (s.dungeons + s.map.cities).all(func(f): return G.distance(f, p) >= 60):
+				spot = p
+	s.build = {"type": "farm", "kind": "cave", "size": 1, "armed": true, "relocateId": null}
+	G.buildAt(spot)
+	check(s.farms.is_empty() and s.material == 500, "資格がないと、飼育場は建てられない")
+	s.talksSeen.append("tricks")
+	s.people[0].licenses = ["beastkeeper"]
+	s.dungeons.clear()
+	s.general = [s.people[0].id]
+	s.build.armed = true
+	G.buildAt(spot)
+	check(s.farms.size() == 1 and s.material == 500 - Core.FARM.cost and s.selected.type == "farm" and G.validCompany(s), "魔獣飼養管理士が総務部にいると、地図に建てられる")
+	if s.farms.is_empty():
+		G.state = keep
+		return
+	check(Core.farmProblem(s) != "", "飼育場は、会社に1つだけ")
+	s.general = []
+	var f: Dictionary = s.farms[0]
+	s.research.monsterLevel = 5
+	check(not G.setFarm(f.id, "slime:lv2"), "育つのは Lv1 だけ")
+	s.research.monsterLevel = 1
+	f.terrain = "swamp"
+	check(not G.setFarm(f.id, "gargoyle:lv1") and G.setFarm(f.id, "slime:lv1"), "研究していない魔物は育てられない")
+	var plan := G.farmPlan(f, "slime:lv1")
+	f.terrain = "mountain"
+	check(plan.fit and plan.count > G.farmPlan(f, "slime:lv1").count, "すきな土地だと、多く育つ")
+	f.terrain = "swamp"
+	check(G.farmPlan(f, "gargoyle:lv1").months > plan.months, "強い魔物ほど、時間がかかる")
+	var had: int = int(s.monsters.get("slime:lv1", 0))
+	s.vita = plan.feed - 1
+	var r := Core.farmMonth(s, G.price_fn())
+	check(f.grown == 0 and f.last.hungry and s.vita == plan.feed - 1 and r.feed == 0, "エサが足りない月は育たない")
+	s.vita = plan.feed * plan.months + 3
+	for i in plan.months:
+		check(int(s.monsters.get("slime:lv1", 0)) == had, "育ちきるまでは、ふえない")
+		r = Core.farmMonth(s, G.price_fn())
+	check(int(s.monsters["slime:lv1"]) == had + plan.count and s.vita == 3 and f.grown == 0 and f.last.count == plan.count and G.validCompany(s), "育つと手持ちに入り、エサの分のヴィータがへる")
+	# 月をしめて、帳簿に「育てた魔物」と「エサ」がのり、ヴィータの獲得高はへらない
+	s.vita = 500
+	f.grown = plan.months - 1
+	var pl0: Dictionary = s.books.pl.duplicate()
+	G.advanceMonth()
+	var pl: Dictionary = s.books.pl
+	check(absf(pl.get("farmGain", 0) - pl0.get("farmGain", 0) - plan.count * G.monsterCost("slime:lv1")) < 0.01 and absf(pl.get("farmFeed", 0) - pl0.get("farmFeed", 0) + plan.feed * Core.VITA.base) < 0.01, "帳簿に、育てた魔物とエサがのる")
+	check(absf(pl.get("soulGain", 0) - pl0.get("soulGain", 0)) < 0.01 and absf(pl.get("other", 0) - pl0.get("other", 0)) < 0.02, "ヴィータの獲得高は、エサの分でへらない（%s・%s）" % [pl.get("soulGain", 0), pl.get("other", 0)])
+	check(G.validCompany(s), "飼育場のある会社は正しい")
+	s.settlement = null
+	f.grown = 1
+	G.setFarm(f.id, "slime:lv1")
+	check(f.grown == 1, "同じ魔物をえらび直しても、育ちはもどらない")
+	G.setFarm(f.id, null)
+	check(f.grown == 0 and f.breed == null, "休ませると、育ちははじめから")
+	G.coreOp("demolish", [f.id, "farm"])
+	check(s.farms.is_empty() and G.validCompany(s), "飼育場を解体できる")
+	G.state = keep
 
 # 宝箱は、来た人それぞれが1度ずつ開けられる（ユーザー指示 2026-12-23）
 func chest_checks() -> void:

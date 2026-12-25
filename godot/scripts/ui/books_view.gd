@@ -3,7 +3,7 @@ extends "res://scripts/ui/dialog_view.gd"
 # 数字は Core の帳簿（state.books）から作る。今期の途中も「今期（途中）」として同じ形で見られる。
 
 const Story = preload("res://scripts/story/story.gd")
-const PL_ORDER := {"sales": ["soulGain", "mine", "stallSales", "innSales"], "cost": ["monsterUse", "treasureUse", "stallCost"], "sga": ["upkeep", "salary", "ad", "train", "hire", "research", "repair", "move", "depreciation", "goodwill", "shopOpen", "innOpen", "castle"], "other": ["drops", "shopSales", "fx", "goldFx", "swapFx", "gift", "rareFind", "dividend", "event", "disposal", "other"]}
+const PL_ORDER := {"sales": ["soulGain", "mine", "farmGain", "stallSales", "innSales"], "cost": ["monsterUse", "farmFeed", "treasureUse", "stallCost"], "sga": ["upkeep", "salary", "ad", "train", "hire", "research", "repair", "move", "depreciation", "goodwill", "shopOpen", "innOpen", "castle"], "other": ["drops", "shopSales", "fx", "goldFx", "swapFx", "gift", "rareFind", "dividend", "event", "disposal", "other"]}
 const LEADS := {"pl": "この期に、どれだけもうかったか", "bs": "期の終わりに、会社が何を持ち、何を借りているか", "cf": "お金（魔貨）が、どこから入って、どこへ出たか", "journal": "取引を、借方と貸方に分けて書いた記録"}
 
 var period = "now"   # 決算の番号 か "now"
@@ -256,6 +256,10 @@ static func journal_entries(r: Dictionary) -> Array:
 		add.call("薬草の仕入れ（売上原価）", "現金", l.stallCost, "売れた薬草の仕入れの代金")
 	if l.get("mine"):
 		add.call("素材", "素材の産出", l.mine, "工場で掘った素材")
+	if l.get("farmGain"):
+		add.call("魔物在庫", "育てた魔物", l.farmGain, "飼育場で育った魔物を、いつものねだんで記帳")
+	if l.get("farmFeed"):
+		add.call("魔物のエサ（売上原価）", "ヴィータ（棚卸資産）", l.farmFeed, "飼育場の魔物が食べたヴィータ")
 	if l.get("monsterUse"):
 		add.call("魔物消耗費", "魔物在庫", l.monsterUse, "戦って減った魔物（在庫から費用へ）")
 	if l.get("treasureUse"):

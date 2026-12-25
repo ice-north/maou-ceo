@@ -648,10 +648,10 @@ func _on_pick(kind: String, id: String) -> void:
 	refresh(false)
 
 func _on_build_point(p: Vector2) -> void:
-	var before: int = G.state.dungeons.size() + G.state.mines.size()
+	var before: int = G.state.dungeons.size() + G.state.mines.size() + G.state.farms.size()
 	var moving: bool = G.state.build.get("relocateId") != null
 	G.buildAt({"x": G.js_round(p.x), "y": G.js_round(p.y)})
-	if G.state.dungeons.size() + G.state.mines.size() > before or (moving and not G.state.build.armed):
+	if G.state.dungeons.size() + G.state.mines.size() + G.state.farms.size() > before or (moving and not G.state.build.armed):
 		_open_drawer("")
 	refresh()
 
@@ -692,6 +692,9 @@ func _site_text(w: Vector2) -> String:
 	if b.type == "mine":
 		var mining := G.miningPreview(w.x, w.y)
 		return "素材を掘る工場の候補\n毎月とれる素材：%s個\n建設に必要な素材：%d / 持っている素材：%s" % [Core.js_str(mining.yield), cost, Core.js_str(G.state.material)]
+	if b.type == "farm":
+		var land: String = G.terrainAt(w.x, w.y)
+		return "魔物飼育場の候補\n地形：%s　よく育つ：%s\n建設に必要な素材：%d / 持っている素材：%s" % [G.TERRAIN[land].name, _farm_home(land), cost, Core.js_str(G.state.material)]
 	if b.kind == "ruin":
 		var ruin = G.ruinNear(pt)
 		if ruin == null:
@@ -744,8 +747,13 @@ func _build_drawer() -> void:
 		s.build.kind = Core.FIRST_BUILD.kind
 	s.build.size = clampi(int(s.build.size), 1, max_scale)
 	var y := 52
-	var tb := UI.button(drawer, "ダンジョン", Rect2(16, y, 190, 40), func(): G.state.build.type = "dungeon"; refresh(false))
-	var mb := UI.button(drawer, "素材を掘る工場", Rect2(214, y, 190, 40), func(): G.state.build.type = "mine"; refresh(false))
+	var tb := UI.button(drawer, "ダンジョン", Rect2(16, y, 122, 40), func(): G.state.build.type = "dungeon"; refresh(false))
+	var mb := UI.button(drawer, "素材を掘る工場", Rect2(146, y, 128, 40), func(): G.state.build.type = "mine"; refresh(false), 14)
+	var farm_why := Core.farmProblem(s)
+	var fb := UI.button(drawer, "魔物飼育場", Rect2(282, y, 122, 40), func(): G.state.build.type = "farm"; refresh(false), 15)
+	fb.toggle_mode = true
+	fb.button_pressed = s.build.type == "farm"
+	fb.disabled = not s.tutorial.operated or Core.truthy(s.outcome)
 	tb.toggle_mode = true
 	mb.toggle_mode = true
 	tb.button_pressed = s.build.type == "dungeon"
@@ -792,7 +800,7 @@ func _build_drawer() -> void:
 			else:
 				for size in [1, 2, 3]:
 					var info: Dictionary = Core.dungeonSizes[str(size)]
-					var note := "研究で解放" if size > max_scale else "素材 %s" % _cost_range(size, s.build.kind)
+					var note := "建築士が要る" if size > max_scale else "素材 %s" % _cost_range(size, s.build.kind)
 					var b := UI.button(drawer, "%s %s×%s\n%s" % [info.name, Core.js_str(info.cells), Core.js_str(info.cells), note], Rect2(16 + (size - 1) * 130, y, 122, 56), _pick_size.bind(size), 13)
 					b.toggle_mode = true
 					b.button_pressed = s.build.size == size
@@ -800,21 +808,33 @@ func _build_drawer() -> void:
 				y += 68
 			UI.label(drawer, "3 地図で場所をえらぶ（建てたあと：中を作る → 魔物と宝 → 公開）", Vector2(16, y), 14, UI.GOLD, 388)
 			y += 50
-	var sample := Core.js_str(G.buildCostAt(G.WORLD_W / 2.0, G.WORLD_H / 2.0)) if s.build.type == "mine" else _cost_range(1 if s.build.kind == "ruin" else s.build.size, s.build.kind)
-	var hint := ("地図の廃墟（灰色の建物）をえらぼう。" if s.build.kind == "ruin" and s.build.type == "dungeon" else "地図で場所をえらぼう。海には作れません。") if s.build.armed else "必要な素材の目安：%s。場所によって変わります。" % sample
+	if s.build.type == "farm":
+		UI.label(drawer, "ヴィータをエサにして、魔物を育てる所です。仕入れの手助けで、Lv1の魔物が少しずつふえます。", Vector2(16, y), 15, UI.TEXT, 388)
+		y += 50
+		UI.label(drawer, "土地ごとに、よく育つ魔物", Vector2(16, y), 14, UI.GOLD)
+		y += 24
+		for t in Core.FARM_HOME:
+			UI.label(drawer, "%s：%s" % [G.TERRAIN[t].name, _farm_home(t)], Vector2(16, y), 14, UI.TEXT, 388)
+			y += 22
+		y += 10
+		if farm_why != "":
+			UI.label(drawer, farm_why + "。", Vector2(16, y), 15, Color("#ff9a8a"), 388)
+			y += 30
+	var sample := Core.js_str(G.buildCostAt(G.WORLD_W / 2.0, G.WORLD_H / 2.0)) if s.build.type != "dungeon" else _cost_range(1 if s.build.kind == "ruin" else s.build.size, s.build.kind)
+	var hint := ("地図の廃墟（灰色の建物）をえらぼう。" if s.build.kind == "ruin" and s.build.type == "dungeon" else "地図で場所をえらぼう。海には作れません。") if s.build.armed else "必要な素材：%s。" % sample if s.build.type == "farm" else "必要な素材の目安：%s。場所によって変わります。" % sample
 	UI.label(drawer, hint, Vector2(16, y), 14, UI.MUTED, 388)
 	var by := drawer.size.y - 56
 	if s.build.armed:
 		UI.button(drawer, "建設をやめる", Rect2(16, by, 388, 44), func(): G.state.build.armed = false; refresh(false))
 	else:
 		var go := UI.primary(UI.button(drawer, "場所をえらぶ", Rect2(16, by, 388, 44), _arm_build, 18))
-		go.disabled = Core.truthy(s.outcome) or s.settlement != null
+		go.disabled = Core.truthy(s.outcome) or s.settlement != null or (s.build.type == "farm" and farm_why != "")
 
 func _build_armed_bar() -> void:
 	var s: Dictionary = G.state
 	drawer = UI.panel(self, Rect2(72, 122, 420, 108), UI.semi_panel_style(0.90))
 	drawer.z_index = 25
-	var what := "素材を掘る工場" if s.build.type == "mine" else "%s・%s" % [Core.dungeonKinds[s.build.kind].name, "廃墟の大きさ" if s.build.kind == "ruin" else Core.size_info(s.build.size).get("name", "")]
+	var what := "素材を掘る工場" if s.build.type == "mine" else "魔物飼育場" if s.build.type == "farm" else "%s・%s" % [Core.dungeonKinds[s.build.kind].name, "廃墟の大きさ" if s.build.kind == "ruin" else Core.size_info(s.build.size).get("name", "")]
 	UI.label(drawer, "建設：" + what, Vector2(16, 10), 18, UI.GOLD, 388)
 	var hint := "地図の廃墟（灰色の建物）をえらぼう。" if s.build.kind == "ruin" and s.build.type == "dungeon" else "地図で場所をえらぼう。海には作れません。"
 	UI.label(drawer, hint, Vector2(16, 38), 14, UI.MUTED, 388)
@@ -903,6 +923,10 @@ func _detail() -> void:
 			for m in G.state.mines:
 				if m.id == sel.id:
 					item = m
+		"farm":
+			for f in G.state.farms:
+				if f.id == sel.id:
+					item = f
 		"city":
 			for c in G.state.map.cities:
 				if c.id == sel.id:
@@ -942,8 +966,49 @@ func _detail() -> void:
 	scroll.add_child(box)
 	match sel.type:
 		"dungeon": _dungeon_detail(box, item)
+		"farm": _farm_detail(box, item)
 		"mine": _text(box, "月産の素材 [b]%s[/b]\n地形 %s\nこれまでに掘った素材 %s\n\n毎月、素材を生産します。ダンジョンの拡張と宝の設置の土台です。" % [Core.js_str(item.yield), G.TERRAIN[item.terrain].name, Core.js_str(item.total)])
 		"city": _text(box, "%s[b]%s[/b]　%s\n人口圧 [b]%s[/b]\n規模 %s\n警戒 %s\n\n街の近くは来訪者が多い反面、ダンジョンが駆逐されやすくなります。近くに建てると、この街の客層の冒険者が来ます。" % [_city_bb(item), G.cityKindName(item), _crowd_bb(item), Core.js_str(G.populationAt(item.x, item.y)), Core.js_str(item.size), "高" if Core.truthy(item.get("capital")) else "中"])
+
+# その土地でよく育つ魔物の名前
+static func _farm_home(terrain: String) -> String:
+	return "・".join(G.MONSTERS.filter(func(m): return Core.FARM_HOME[terrain].has(m.id)).map(func(m): return m.name))
+
+# 魔物飼育場：いまの育ちぐあい → 育てる魔物 → 強さ。押すとすぐ決まる
+func _farm_detail(box: Control, f: Dictionary) -> void:
+	var s: Dictionary = G.state
+	var now := ""
+	if f.breed != null:
+		now = G.parseMonsterKey(f.breed).monster.id
+		var plan := G.farmPlan(f, f.breed)
+		var left: int = plan.months - int(f.grown)
+		_text(box, "[b]%s[/b] を育てています　[color=#f3dca0]あと%dか月[/color]で %d匹\n毎月のエサ：%sヴィータ %d%s" % [G.monsterLabel(f.breed), left, plan.count, UI.icon_bb(UI.ICON_VITA, 18), plan.feed, "　[color=#ff9a8a]先月はエサが足りなかった[/color]" if f.last.hungry else ""])
+		_text(box, "同じ数を買うと いま%d魔貨 ／ エサは約%d魔貨ぶん" % [G.monsterBuyPrice(f.breed) * plan.count, G.js_round(plan.feed * plan.months * Core.VITA.base)], 14)
+	else:
+		_text(box, "育てる魔物をえらぼう。毎月ヴィータをエサにして育ち、育つと手持ちに入ります。")
+	_text(box, "[color=#f3dca0][b]育てる魔物[/b][/color]　ここは%s。よく育つ：%s" % [G.TERRAIN[f.terrain].name, _farm_home(f.terrain)], 14)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	box.add_child(grid)
+	var locked := _locked()
+	for m in G.MONSTERS.slice(0, int(s.research.monsterTypes)):
+		var home: bool = Core.FARM_HOME[f.terrain].has(m.id)
+		var key := "%s:lv1" % m.id
+		var pl := G.farmPlan(f, key)
+		var b := _btn(grid, "%s%s\n%dか月で%d匹" % [m.name, "◎" if home else "", pl.months, pl.count], func(): G.setFarm(f.id, key); refresh(), 138, 48)
+		b.add_theme_font_size_override("font_size", 13)
+		b.icon = UI.icon(UI.ICON_MONSTERS[m.id])
+		b.expand_icon = true
+		b.add_theme_constant_override("icon_max_width", 28)
+		b.toggle_mode = true
+		b.button_pressed = now == m.id
+		b.disabled = locked
+	_text(box, "育つのは Lv1 だけで、数も少しです。強い魔物や、足りない分は仕入れましょう。", 14)
+	var foot := _row(box)
+	_btn(foot, "休ませる", func(): G.setFarm(f.id, null); refresh(), 110, 32).disabled = locked or f.breed == null
+	_text(foot, "変えると、はじめから育て直し（これまで%s匹）" % Core.js_str(f.total), 13).custom_minimum_size.x = 300
 
 # ダンジョンの見出し：名前と「名前を変える」。押すと、その場で書きかえる（Enter でも決まる）
 func _name_head(d: Dictionary) -> void:
@@ -2124,6 +2189,11 @@ func _raise_lines(s: Dictionary) -> Array:
 		if p.gain.up > 0:
 			var raised: bool = Core.levelWage(p.level) > Core.levelWage(int(p.level) - int(p.gain.up))
 			names.append("%sがLv%s%s" % [p.name, Core.js_str(p.level), "（来月から月給%s魔貨）" % Core.js_str(p.wage) if raised else ""])
+	for f in s.farms:
+		if f.last.key != null:
+			names.append("飼育場で%s%d匹" % [G.monsterLabel(f.last.key), f.last.count])
+		elif f.last.hungry:
+			names.append("%sはエサ不足" % f.name)
 	return ["[color=#7fd38a][b]成長：[/b][/color]%s" % UI.esc("・".join(names))] if names.size() else []
 
 # 7.1：月末にミルカが大きな判断を1つ出す（現金・称号・翌月の客が目に見えて変わる大きさ＋結果の予想つき）

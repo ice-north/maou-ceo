@@ -343,11 +343,11 @@ static func valid(s: Dictionary) -> bool:
 	# posted：募集を出した月（0＝出していない）。応募者が来るのは その次の月
 	if not (h is Dictionary) or h.size() != 3 or not is_int(h.get("posted")) or h.posted < 0 or h.posted > s.turn or not is_int(h.get("turn")) or h.turn < 0 or h.turn > s.turn or not (h.get("taken") is Array) or h.taken.size() > CANDIDATE_COUNT or not _unique(h.taken) or not h.taken.all(func(i): return is_int(i) and i >= 0 and i < CANDIDATE_COUNT):
 		return false
-	if not (s.get("dungeons") is Array) or not (s.get("mines") is Array):
+	if not (s.get("dungeons") is Array) or not (s.get("mines") is Array) or not (s.get("farms") is Array) or s.farms.size() > FARM.max:
 		return false
 	if not s.dungeons.all(func(d): return _valid_dungeon(d)):
 		return false
-	if not s.mines.all(func(m): return _n(m.get("investedMaterials"))):
+	if not (s.mines + s.farms).all(func(m): return _n(m.get("investedMaterials"))):
 		return false
 	var people = s.get("people")
 	if not (people is Array) or people.size() > 500:

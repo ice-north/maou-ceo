@@ -141,7 +141,7 @@ static func closeFrontier() -> Dictionary:
 	var m: Dictionary = state.map
 	if not Core.truthy(m.get("open")):
 		return {"ok": false, "message": "外の土地は、もう雲の下です。"}
-	if (state.dungeons + state.mines + state.copycats).any(func(f): return not inHome(f)):
+	if (state.dungeons + state.mines + state.farms + state.copycats).any(func(f): return not inHome(f)):
 		return {"ok": false, "message": "外の土地に店・鉱山・まねっこダンジョンがあるので、雲でかくせません。"}
 	var outer := func(x) -> bool: return Core.truthy(x.get("outer"))
 	var home := func(x) -> bool: return not Core.truthy(x.get("outer"))
@@ -843,9 +843,12 @@ static func price_fn() -> Callable:
 	return func(k): return monsterCost(k)
 
 static func monsterRanks() -> Array:
-	var ranks: Array = []
 	var types: int = state.research.monsterTypes if state.get("research") else 1
 	var max_level: int = state.research.monsterLevel if state.get("research") else 1
+	return monsterRanksOf(types, max_level)
+
+static func monsterRanksOf(types: int, max_level: int) -> Array:
+	var ranks: Array = []
 	for level in range(1, max_level + 1):
 		for m in MONSTERS.slice(0, types):
 			ranks.append(monsterKey(m, level))
@@ -872,7 +875,7 @@ static func initialState(seed: int) -> Dictionary:
 		"seed": seed, "nextId": 1, "turn": 1, "maka": 160, "material": 260,
 		"monsters": {monsterKey(MONSTERS[0], 1): 12},
 		"research": {"monsterTypes": 1, "monsterLevel": 1, "dept": 0},
-		"dungeons": [], "mines": [],
+		"dungeons": [], "mines": [], "farms": [],
 		"map": generateMap(seed),
 		"build": {"type": "dungeon", "kind": "cave", "size": 1, "armed": false, "relocateId": null},
 		"view": {"x": 0, "y": 0, "scale": 1, "dragging": false, "moved": false},
@@ -904,6 +907,8 @@ static func buildCostAt(x: float, y: float) -> int:
 	var terrain := terrainAt(x, y)
 	if state.build.type == "mine":
 		return int(js_round(42 * (0.75 if terrain == "mountain" else 1.1)))
+	if state.build.type == "farm":
+		return Core.FARM.cost
 	if state.build.kind == "ruin":
 		var ruin = ruinNear({"x": x, "y": y})
 		return Core.constructionCost(terrain, ruin.size if ruin != null else 1, "ruin")
@@ -949,6 +954,9 @@ static func _original_build_at(point) -> void:
 	if point == null or not isLand(point):
 		addLog("海上には建設できません。陸地を選んでください。")
 		return
+	if state.build.type == "farm" and Core.farmProblem(state) != "":
+		addLog(Core.farmProblem(state) + "。")
+		return
 	var cost := buildCostAt(point.x, point.y)
 	if state.material < cost:
 		addLog("素材が足りません。必要素材%d / 所持%s" % [cost, js_str(state.material)])
@@ -962,6 +970,12 @@ static func _original_build_at(point) -> void:
 		state.mines.append(mine)
 		state.selected = {"type": "mine", "id": mine.id}
 		addLog("%sを建設。月産素材%s。" % [mine.name, js_str(mine.yield)])
+	elif state.build.type == "farm":
+		var farm := {"id": "farm-%d" % state.nextId, "investedMaterials": cost, "name": "魔物飼育場", "x": point.x, "y": point.y, "terrain": terrain, "breed": null, "grown": 0, "total": 0, "last": Core.emptyFarmLast()}
+		state.nextId += 1
+		state.farms.append(farm)
+		state.selected = {"type": "farm", "id": farm.id}
+		addLog("%sを建設。育てる魔物をえらぼう。" % farm.name)
 	else:
 		var boss_id = null
 		if state.dungeons.is_empty():
@@ -1052,7 +1066,7 @@ static func _build_at(p) -> void:
 			addLog("雲の向こうの土地には、まだ行けません。")
 			return
 		var blocked := false
-		for f in state.dungeons + state.mines + state.map.cities + state.copycats:
+		for f in state.dungeons + state.mines + state.farms + state.map.cities + state.copycats:
 			if f.id != d.id and distance(f, p) < 55:
 				blocked = true
 		var loc := {"x": p.x, "y": p.y, "terrain": terrainAt(p.x, p.y), "reachable": cityAccess(p.x, p.y) != null, "blocked": blocked}
@@ -1076,7 +1090,7 @@ static func _build_at(p) -> void:
 		addLog("街からの道が見つかりません。別の陸地をえらぼう。")
 		return
 	if p != null:
-		for f in state.dungeons + state.mines + state.map.cities + state.copycats:
+		for f in state.dungeons + state.mines + state.farms + state.map.cities + state.copycats:
 			if distance(p, f) < 55:
 				addLog("施設や街から55以上離してください。")
 				return
@@ -2075,7 +2089,7 @@ static func spawnCopycat() -> void:
 		if p.x <= 20 or p.y <= 20 or p.x >= WORLD_W - 20 or p.y >= WORLD_H - 20 or not isLand(p) or not inOpenLand(p):
 			continue
 		var near := false
-		for f in s.dungeons + s.mines + s.map.cities + s.map.ruins + s.copycats + rivalLairSpots():
+		for f in s.dungeons + s.mines + s.farms + s.map.cities + s.map.ruins + s.copycats + rivalLairSpots():
 			if distance(p, f) < (90 if s.map.cities.has(f) or s.map.ruins.has(f) else 70):
 				near = true
 				break
@@ -2297,6 +2311,17 @@ static func _buy_monsters(key: String, quantity) -> bool:
 	Core.bookMonsterBuy(state, key, cost)
 	addLog("仕入（%s）%d / 魔貨 %d。在庫+%s。" % [monsterLabel(key), cost, cost, js_str(quantity)])
 	return true
+
+# 飼育場で育てる魔物をえらぶ（null＝休み）。研究で買えるようになった魔物の Lv1 だけ
+static func farmPlan(f: Dictionary, key: String) -> Dictionary:
+	return Core.farmPlan(state, f, key, price_fn())
+
+static func setFarm(id: String, key) -> bool:
+	if key != null and not monsterRanksOf(state.research.monsterTypes, 1).has(key):
+		return false
+	var r: Dictionary = Core.setFarm(state, id, key)
+	addLog(r.message)
+	return r.ok
 
 static func buyMonsters(key: String, quantity) -> bool:
 	return booked_call("monsterBuy", func(): return _buy_monsters(key, quantity))
@@ -3008,7 +3033,11 @@ static func advanceMonth() -> void:
 	for line in shop.lines:
 		addLog(line)
 	state.cumulativeProfit += shop.gain
-	bookMonth(books_before, souls_before, craft_pay, subs, shop)
+	# 魔物飼育場：エサをやり、育った魔物が手持ちに入る（今月の営業のあとなので、店に置けるのは来月から）
+	var farm := Core.farmMonth(state, price_fn())
+	for line in farm.lines:
+		addLog(line)
+	bookMonth(books_before, souls_before, craft_pay, subs, shop, farm)
 	if not state.tutorial.operated:
 		state.tutorial.operated = state.monthReport.any(func(r): return r.visitors > 0)
 	syncVita()
@@ -3046,12 +3075,12 @@ static func booked_call(account: String, fn: Callable, capex = null) -> Variant:
 	bookDepth += 1
 	var before := Core.bookSnap(state, price_fn())
 	var ids := {}
-	for f in state.dungeons + state.mines:
+	for f in state.dungeons + state.mines + state.farms:
 		ids[f.id] = true
 	var result = fn.call()
 	bookDepth -= 1
 	var alive := {}
-	for f in state.dungeons + state.mines:
+	for f in state.dungeons + state.mines + state.farms:
 		alive[f.id] = true
 	var b: Dictionary = state.books
 	for id in b.buildings.keys():
@@ -3059,7 +3088,7 @@ static func booked_call(account: String, fn: Callable, capex = null) -> Variant:
 			b.buildings.erase(id)
 	var target = null
 	if capex == "newFacility":
-		for f in state.dungeons + state.mines:
+		for f in state.dungeons + state.mines + state.farms:
 			if not ids.has(f.id):
 				target = f.id
 				break
@@ -3098,7 +3127,7 @@ static func coreOp(fn: String, args: Array) -> Variant:
 	return s.callv(fn, call_args)
 
 # 月の営業：ヴィータの獲得・落とし物・素材の産出・魔物の消耗・宝の持ち出し・維持費・減価償却に分けて記帳
-static func bookMonth(before: Dictionary, souls_before: float, craft_pay := 0.0, subs := {}, shop := {}) -> void:
+static func bookMonth(before: Dictionary, souls_before: float, craft_pay := 0.0, subs := {}, shop := {}, farm := {}) -> void:
 	var b: Dictionary = state.books
 	var add := func(k: String, v: float) -> void:
 		if v:
@@ -3111,7 +3140,8 @@ static func bookMonth(before: Dictionary, souls_before: float, craft_pay := 0.0,
 	var mine := 0.0
 	for m in state.mines:
 		mine += m.yield
-	var lines := {"soulGain": Core.balanceSheet(state, price_fn()).souls - souls_before, "drops": sum.call("drops"), "mine": mine, "stallSales": sum.call("stallSales"), "stallCost": -sum.call("stallCost"), "innSales": sum.call("innGold"),
+	var feed: float = float(farm.get("feed", 0)) * Core.VITA.base
+	var lines := {"soulGain": Core.balanceSheet(state, price_fn()).souls - souls_before + feed, "farmFeed": -feed, "farmGain": float(farm.get("worth", 0.0)), "drops": sum.call("drops"), "mine": mine, "stallSales": sum.call("stallSales"), "stallCost": -sum.call("stallCost"), "innSales": sum.call("innGold"),
 		"monsterUse": -sum.call("monsterCost"), "treasureUse": -sum.call("treasureCost"), "rareFind": sum.call("rareValue"), "dividend": float(subs.get("income", 0)), "goodwill": -float(subs.get("amort", 0.0)), "upkeep": -sum.call("upkeep") - craft_pay, "shopSales": float(shop.get("gain", 0.0))}
 	var depreciation := Core.depreciate(state)
 	var after := Core.bookSnap(state, price_fn())
@@ -3204,7 +3234,7 @@ static func validCompany(s) -> bool:
 	if not (r is Dictionary) or not _vint(r.get("monsterTypes"), 1, MONSTERS.size()) or not _vint(r.get("monsterLevel"), 1, MAX_MONSTER_LEVEL) or not _vint(r.get("dept"), 0, Core.DEPT_RESEARCH_MAX) or r.size() != 3:
 		return false
 	var b = s.get("build")
-	if not (b is Dictionary) or not ["dungeon", "mine"].has(b.get("type")) or not Core.dungeonKinds.has(b.get("kind")) or not _vint(b.get("size"), 1, Core.MAX_SIZE) or b.size() != 5:
+	if not (b is Dictionary) or not ["dungeon", "mine", "farm"].has(b.get("type")) or not Core.dungeonKinds.has(b.get("kind")) or not _vint(b.get("size"), 1, Core.MAX_SIZE) or b.size() != 5:
 		return false
 	var v = s.get("view")
 	if not (v is Dictionary) or not _vnum(v.get("x"), -1e7, 1e7) or not _vnum(v.get("y"), -1e7, 1e7) or not _vnum(v.get("scale"), 0.65, 3.2):
@@ -3260,6 +3290,9 @@ static func validCompany(s) -> bool:
 	if not _vlist(s.get("dungeons"), dungeon_ok):
 		return false
 	if not _vlist(s.get("mines"), func(m): return facility.call(m) and _vint(m.get("yield")) and _vint(m.get("total"))):
+		return false
+	var breeds := monsterRanksOf(MONSTERS.size(), 1)
+	if not _vlist(s.get("farms"), func(f): return facility.call(f) and Core.validFarm(f, breeds)):
 		return false
 	if not _vlist(s.get("log"), func(t): return _vtext(t), 100):
 		return false
