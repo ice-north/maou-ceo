@@ -905,6 +905,12 @@ func maou_checks() -> void:
 	check(s.throne.months == 1 and s.throne.guard == 1 and term.call().ok, "ヴェルがボスで1か月守りきると、条件がそろう（%d・%d）" % [s.throne.months, s.throne.guard])
 	d.last.bossDown = 1
 	check(G.resultWhy(d).any(func(w): return w.result.begins_with("ヴェルが3回")), "守りきれなかった月は、直し方が出る")
+	s.research.monsterTypes = 1
+	s.research.monsterLevel = 1
+	d.garrison = {"slime:lv1": 5}
+	check(G.resultWhy(d)[0].go == "research", "いちばん強い魔物を置いているなら、研究をすすめる")
+	s.research.monsterTypes = 2
+	check(G.resultWhy(d)[0].go == "monster", "もっと強い魔物が買えるなら、入れかえをすすめる")
 	G.state = saved
 
 # 玉座の間：ヴェルを1つの店のボスに置く

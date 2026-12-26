@@ -704,6 +704,13 @@ func _init() -> void:
 	d.last = {"visitors": 0, "reason": "魔物がいないので、お休み"}
 	var closed_card: Dictionary = G.resultWhy(d)[0]
 	check(closed_card.result == "お客 0人" and closed_card.fix != "", "お客が0人の月も、わけと次の一手が出る（%s）" % [closed_card])
+	var picked = G.state.selected
+	game._why_go(d, {"go": "research", "cell": -1})
+	await process_frame
+	check(game.drawer != null and game.drawer_name == "research", "「直しに行く」で、研究がひらく")
+	game._open_drawer("")
+	G.state.selected = picked
+	game.refresh(false)
 	d.last = last0
 	d.lastWalk = walk0
 	game._set_detail_tab("main")

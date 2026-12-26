@@ -2029,6 +2029,13 @@ static func lossAdvice(r) -> String:
 # 数字は先月の記録（d.last・d.lastWalk）から。「お客」のわけだけは、いまの来やすさから（保存しない。ゲームの動きは変えない）
 # {"tone": "bad"・"good", "icon", "result", "why", "fix", "go": "rooms"・"monster"・"chest"・"people"・"pr"・"town"・"shop"・"voice"・"", "cell": 場所（なければ -1）, "part": 向いたパーツ}
 const WHY_MAX := 3
+# 買える魔物の中に、いま置いている魔物より強いものがあるか（なければ研究をすすめる）
+static func maouStronger(d: Dictionary) -> bool:
+	var best := 0.0
+	for k in monsterRanks():
+		best = maxf(best, monsterPower(k))
+	return not d.garrison.keys().any(func(k): return monsterPower(k) >= best)
+
 static func resultWhy(d: Dictionary) -> Array:
 	var last: Dictionary = d.last if d.get("last") is Dictionary else {}
 	if not Core.truthy(last.get("reason")):
@@ -2047,7 +2054,7 @@ static func resultWhy(d: Dictionary) -> Array:
 	if last.get("raidLoss", 0):
 		add.call(110, "bad", "ui_raid", "討伐隊が来た", "人間の警戒が高かった", "倒す人をへらす", "town")
 	elif last.get("bossDown", 0) and Core.is_maou(d) and d.bossId == Core.LORD_ID:
-		add.call(110, "bad", "ui_raid", "ヴェルが3回 負けた", "冒険者Lv%sが、元気なまま玉座まで来た" % js_str(last.get("avgLevel", 1)), "いちばん強い魔物に入れかえる", "monster")
+		add.call(110, "bad", "ui_raid", "ヴェルが3回 負けた", "冒険者Lv%sが、元気なまま玉座まで来た" % js_str(last.get("avgLevel", 1)), "いちばん強い魔物に入れかえる" if maouStronger(d) else "研究で、もっと強い魔物をよぶ", "monster" if maouStronger(d) else "research")
 	elif last.get("bossDown", 0) or text.contains("冒険者が強すぎて"):
 		add.call(110, "bad", "ui_raid", "ボスが負けた", "冒険者Lv%sに、守りが足りない" % js_str(last.get("avgLevel", 1)), "強い魔物に入れかえる" if defenceOutlook(d).weak.size() else "魔物を足す", "monster")
 	# 満足度

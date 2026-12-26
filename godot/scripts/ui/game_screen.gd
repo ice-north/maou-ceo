@@ -1502,6 +1502,10 @@ func _why_go(d: Dictionary, c: Dictionary) -> void:
 			if c.cell >= 0 and overlay is Rooms:
 				overlay.show_spot(c.cell, c.part, "%s：%s → %s" % [c.result, c.why, c.fix])
 		"monster", "chest": open_view("stock", [d.id, c.go])
+		"research":
+			G.state.selected = null
+			_open_drawer("research")
+			refresh(false)
 		"people": open_view("admin", "people")
 		"facilities": open_view("admin", "facilities")
 		"pr": open_view("depts", "pr")
