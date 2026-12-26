@@ -284,4 +284,4 @@ func _forge(box: VBoxContainer) -> void:
 		else:
 			var enough: bool = s.material >= cost.material and int(s.vita) >= int(cost.vita)
 			text(c, "素材 %s・ヴィータ %s" % [Core.js_str(cost.material), Core.js_str(cost.vita)], 14, 320)
-			UI.primary(btn(c, "月末を終えてから" if locked() else "段階%dにきたえる" % (lv + 1) if enough else "素材かヴィータが足りない", func(): act(G.coreOp("forgePart", [id])), 0, 42)).disabled = locked() or not enough
+			UI.primary(btn(c, "月末を終えてから" if locked() else G.workLabel("forgePart", [id], "段階%dにきたえる" % (lv + 1)) if enough or not G.workOff("forgePart", true) else "素材かヴィータが足りない", func(): act(G.coreOp("forgePart", [id])), 0, 42)).disabled = G.workOff("forgePart", not enough)

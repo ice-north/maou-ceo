@@ -292,7 +292,7 @@ func _tool_group(g: Array, y: int) -> int:
 func _cmd_buttons(y: int) -> void:
 	var dn := d()
 	var ruin: bool = dn.kind == "ruin"
-	var cmds := [["simple", "おてほん一本道（%d魔貨）" % [Core.digCount(Core.roomsOf(dn), Core.simpleRooms()) * Core.DIG_COST]], ["loop", "おてほん回り道（%d魔貨）" % [Core.digCount(Core.roomsOf(dn), Core.defaultRooms()) * Core.DIG_COST]], ["reset", "全部うめる"], ["below", "階をふやす（素材%d）" % int(Core.belowQuote(dn) if Core.belowQuote(dn) != null else 0)], ["wide", "入口を広げる（素材%d）" % Core.ENTRANCE_COST]]
+	var cmds := [["simple", "おてほん一本道（%d魔貨）" % [Core.digCount(Core.roomsOf(dn), Core.simpleRooms()) * Core.DIG_COST]], ["loop", "おてほん回り道（%d魔貨）" % [Core.digCount(Core.roomsOf(dn), Core.defaultRooms()) * Core.DIG_COST]], ["reset", "全部うめる"], ["below", G.workLabel("digBelow", [dungeon_id], "階をふやす（素材%d）" % int(Core.belowQuote(dn) if Core.belowQuote(dn) != null else 0))], ["wide", "入口を広げる（素材%d）" % Core.ENTRANCE_COST]]
 	for c in cmds:
 		if ruin and c[0] != "wide":
 			continue
@@ -410,6 +410,7 @@ func _command(id: String) -> void:
 	var prev_kinds := Core.trapKindsOf(d())
 	var mat: int = G.state.material
 	var maka: float = G.state.maka
+	var floors_before := Core.floorsOf(d())
 	var r: Dictionary
 	match id:
 		"simple", "loop": r = G.coreOp("templateRooms", [dungeon_id, id])
@@ -418,6 +419,11 @@ func _command(id: String) -> void:
 		"below": r = G.coreOp("digBelow", [dungeon_id])
 	hint.text = r.message
 	if not r.ok:
+		return
+	if id == "below" and not Core.floorsOf(d()) > floors_before:  # 工事は2か月。できた月に、階がふえる
+		G.addLog(r.message)
+		_after_change()
+		hint.text = r.message
 		return
 	if id == "below":
 		history.clear()  # 階をふやす前の形には もどせない

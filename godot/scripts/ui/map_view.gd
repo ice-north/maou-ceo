@@ -141,6 +141,7 @@ func _draw_top() -> void:
 	top_fx.draw_set_transform_matrix(_view_matrix())
 	if not (G.state.build.armed and G.state.build.type == "dungeon" and G.state.dungeons.is_empty()):  # はじめの場所えらびは、立地の印だけを見せる
 		_draw_labels(top_fx)
+		_draw_buzz_tags(top_fx)
 
 func screen_y(y: float) -> float:
 	return y * TILT
@@ -835,6 +836,7 @@ func _draw() -> void:
 	_draw_clouds()
 	_draw_cloud_sign(k)
 	_draw_trip()
+	_draw_works()
 	top_fx.queue_redraw()
 	# 4.1 & 7 最初のダンジョン建設中は、立地3候補（◎ちょうどよい・△少し近い・○遠い）を見失わない大きさで光らせる
 	if G.state.build.armed and G.state.build.type == "dungeon" and G.state.dungeons.is_empty():
@@ -866,6 +868,63 @@ func _draw() -> void:
 		var ok: bool = G.isLand({"x": hw.x, "y": hw.y}) and G.inOpenLand({"x": hw.x, "y": hw.y})
 		_ground_ellipse(Vector2(hw.x, screen_y(hw.y)), 26, Color(1, 0.85, 0.4, 0.5) if ok else Color(1, 0.3, 0.3, 0.4))
 	draw_set_transform(Vector2.ZERO)
+
+# 来月までに広まる うわさの数を、店の上に出す
+func _draw_buzz_tags(ci: Control) -> void:
+	var f: Font = UI.theme().default_font
+	for d in G.state.dungeons:
+		var t = _buzz_tag(d)
+		if t != null:
+			var at := Vector2(t.box.position.x, t.box.end.y - t.fs * 0.25)
+			ci.draw_string_outline(f, at, t.text, HORIZONTAL_ALIGNMENT_LEFT, -1, t.fs, int(t.fs * 0.3), Color(0.1, 0.06, 0.02, 0.92))
+			ci.draw_string(f, at, t.text, HORIZONTAL_ALIGNMENT_LEFT, -1, t.fs, Color("#ffd36e"))
+
+func _buzz_tag(d: Dictionary):
+	var n := Core.buzzSum(Core.buzzAhead(d)[0])
+	if n < 4:
+		return null
+	var k := fit() * float(G.state.view.scale)
+	var fs := int(maxf(20.0, 16.0 / k))
+	var text := "うわさ +%d" % n
+	var w: float = UI.theme().default_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	return {"text": text, "fs": fs, "box": Rect2(d.x - w / 2, screen_y(d.y) - 74 * clampf(0.42 / k, 1.0, 1.8) - fs, w, fs * 1.25)}
+
+# 工事中の印：建てている場所には やぐら、店の工事には 名札だけ
+func _draw_works() -> void:
+	var j = Core.workNow(G.state, "build")
+	if j == null:
+		return
+	var f: Font = UI.theme().default_font
+	var fs := int(maxf(18.0, 15.0 / (fit() * float(G.state.view.scale))))
+	var text := "工事中 あと%dか月" % j.left
+	var p := Vector2.ZERO
+	if j.op == "buildAt":
+		p = Vector2(j.args[0], screen_y(j.args[1]))
+		_ground_ellipse(p, 34, Color(0.42, 0.3, 0.18, 0.85))
+		var wood := Color("#c99a5a")
+		var dark := Color("#5a3a1c")
+		var done := 1.0 - float(j.left) / (float(j.months) + 1.0)
+		var h := 26.0 + 40.0 * done  # 月がたつほど高くなる
+		for q in [[-24.0, 0.0], [24.0, 0.0], [-14.0, -9.0], [14.0, -9.0]]:
+			draw_line(p + Vector2(q[0], q[1]), p + Vector2(q[0], q[1] - h), dark, 6)
+			draw_line(p + Vector2(q[0], q[1]), p + Vector2(q[0], q[1] - h), wood, 3.5)
+		var y := 14.0
+		while y <= h:
+			draw_line(p + Vector2(-28, -y), p + Vector2(28, -y), dark, 5.5)
+			draw_line(p + Vector2(-28, -y), p + Vector2(28, -y), wood, 3)
+			y += 18.0
+		draw_line(p + Vector2(-24, 0), p + Vector2(24, -h), wood, 2.5)
+		text = "%s　%s" % [j.title, text]
+	else:
+		var d = Core.find_dungeon(G.state, j.args[0]) if j.args.size() else null
+		if d == null:
+			return
+		p = Vector2(d.x, screen_y(d.y)) + Vector2(0, fs * 0.6)
+	var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var r := Rect2(p.x - w / 2 - 10, p.y + 10, w + 20, fs * 1.45)
+	draw_rect(r, Color(0.2, 0.12, 0.05, 0.9))
+	draw_rect(r, Color("#e8b45a"), false, 2)
+	draw_string(f, Vector2(p.x - w / 2, r.position.y + fs * 1.08), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#ffe0a0"))
 
 # 探索中の社員のいる所に、旗と「探索中」
 func _draw_trip() -> void:
@@ -1154,6 +1213,32 @@ func _draw_glow(ci: Control) -> void:
 			var s := 24.0 + 4.0 * sin(anim_t * 1.7 + d.x)
 			ci.draw_texture_rect(_glow, Rect2(d.x - s, screen_y(d.y) - 22 - s * 0.8, s * 2, s * 1.6), false, Color(1, 1, 1, 0.5 + 0.16 * sin(anim_t * 1.7 + d.x)))
 
+# うわさの波：店のまわりに広がる輪。始まったばかりは小さく、次の月は大きく広がる（色は種類ごと）
+const BUZZ_REACH := [150.0, 90.0]  # のこり1か月・2か月の波の広さ
+func _draw_buzz(ci: Control) -> void:
+	var big := maxf(1.0, 0.75 / (fit() * float(G.state.view.scale)))  # 引いて見ても、輪が見える大きさ
+	for d in G.state.dungeons:
+		var seen := {}
+		for w in d.buzz.waves:
+			var n := 0
+			for v in w.left:
+				n += int(v)
+			var key := "%s%d" % [w.kind, w.left.size()]
+			if n <= 0 or seen.has(key):
+				continue
+			seen[key] = true
+			var reach: float = BUZZ_REACH[w.left.size() - 1] * big
+			var c := Color(Core.BUZZ_KINDS[w.kind].color)
+			var strong := clampf(n / 14.0, 0.25, 1.0)
+			for i in 2:
+				var u := fposmod(anim_t / 3.2 + i * 0.5 + float(Core.BUZZ_KINDS.keys().find(w.kind)) * 0.13, 1.0)
+				var r := 26.0 + (reach - 26.0) * u
+				var pts := PackedVector2Array()
+				for a in 41:
+					var t := a / 40.0 * TAU
+					pts.append(Vector2(d.x + cos(t) * r, screen_y(d.y) + sin(t) * r * TILT))
+				ci.draw_polyline(pts, Color(c, (1.0 - u) * 0.95 * strong), 3.5 * big, true)
+
 # うずしお（ゆっくり回る）と、海辺の街の沖の船（ゆれる）。game.js の renderSeaLife
 func _draw_sea_fx() -> void:
 	var ci: Control = sea_fx
@@ -1161,6 +1246,7 @@ func _draw_sea_fx() -> void:
 		return
 	ci.draw_set_transform_matrix(_view_matrix())
 	_draw_glow(ci)
+	_draw_buzz(ci)
 	_draw_walkers(ci)
 	var w = life.get("whirl")
 	if w != null:
@@ -1266,6 +1352,9 @@ func _draw_labels(ci: Control) -> void:
 		boxes.append(Rect2(c.x - cw, screen_y(c.y) - cw * 1.4, cw * 2, cw * 1.4 + 8))
 	for d in G.state.dungeons:
 		boxes.append(Rect2(d.x - 38, screen_y(d.y) - 72, 76, 80))
+		var tag = _buzz_tag(d)
+		if tag != null:
+			boxes.append(tag.box)
 	for ship in life.get("ships", []):
 		boxes.append(Rect2(ship.x - 24, screen_y(ship.y) - 34, 48, 44))
 	for m in G.state.mines:
@@ -1308,6 +1397,7 @@ func _draw_labels(ci: Control) -> void:
 	for item in items:
 		item.size = maxf(item.size, [19.0, 17.0, 14.0, 16.0, 19.0][item.rank] / zoom)
 	var f: Font = UI.font if UI.font != null else get_theme_default_font()
+	var shown := _view_matrix().affine_inverse() * Rect2(Vector2.ZERO, size)  # いま見えている所。はみ出る置き場所は、なるべくえらばない
 	for item in items:
 		var h: float = item.size
 		var tw: float = f.get_string_size(item.text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h)).x
@@ -1328,6 +1418,8 @@ func _draw_labels(ci: Control) -> void:
 			var x0: float = s[1] if s[0] == "start" else s[1] - w if s[0] == "end" else s[1] - w / 2
 			var b := Rect2(x0 - h * 0.6, s[2] - h * 1.05, w + h * 1.2, h * 1.5)
 			var cost := i * 12.0
+			if shown.has_point(Vector2(x, y)):
+				cost += (b.get_area() - _overlap(b, shown)) * 6
 			for p in placed:
 				cost += _overlap(b, p) * 6
 			for p in boxes:

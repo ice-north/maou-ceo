@@ -442,8 +442,8 @@ func _license_card(box: VBoxContainer, id: String) -> void:
 			var note := "今月は受験ずみ" if p.examTurn == s.turn else "お休み中" if p.injury else "合格%s%%" % Core.js_str(Core.examChance(p, id))
 			var b := choice(r, "%s　%s" % [p.name, note], pick == p.id, func(): exam_pick[id] = p.id; rebuild(), 0, 34, 13)
 			b.disabled = p.examTurn == s.turn or Core.truthy(p.injury)
-		var eb := UI.primary(btn(c, "試験を受ける", _begin_exam.bind(pick, id), 200))
-		eb.disabled = locked() or pick == null or s.maka < L.fee
+		var eb := UI.primary(btn(c, G.workLabel("beginExam", [pick, id], "講習に出す" if not G.worksNow() else "試験を受ける"), _begin_exam.bind(pick, id), 220))
+		eb.disabled = pick == null or G.workOff("beginExam", s.maka < L.fee)
 		var taker = Core.person(s, pick)
 		if taker != null and taker.licenses.is_empty():
 			small(c, "合格すると、%sの月給が%s→%s魔貨に上がる" % [taker.name, Core.js_str(taker.wage), Core.js_str(taker.wage + 1)], 13, UI.MUTED)
@@ -453,7 +453,7 @@ func _license_card(box: VBoxContainer, id: String) -> void:
 func _begin_exam(pid, id: String) -> void:
 	var r: Dictionary = G.coreOp("beginExam", [pid, id])
 	act(r)
-	if r.ok:
+	if r.ok and G.state.exam != null:
 		open_exam()
 
 # 試験の画面（途中でゲームをとじたときは、資格のページを開くと続きから）
@@ -498,7 +498,7 @@ func _facilities(box: VBoxContainer) -> void:
 		var quote = Core.expansionQuote(d, size, max_scale)
 		hint(c, ("いちばん大きいダンジョンです。" if d.size >= Core.MAX_SIZE else "廃墟は広げられません。" if d.kind == "ruin" else "総務部に「%s」がいると、もっと大きくできます。" % Core.LICENSES[Core.sizeLicense(int(d.size) + 1)].name) if quote == null else "必要な素材 %s / 手持ち %s" % [Core.js_str(quote), Core.js_str(s.material)])
 		var ar := hbox(c, 8)
-		btn(ar, "選んだ大きさに広げる", func(): act(G.coreOp("expand", [d.id, size])), 220).disabled = locked() or quote == null or s.material < quote
+		btn(ar, G.workLabel("expand", [d.id, size], "選んだ大きさに広げる"), func(): act(G.coreOp("expand", [d.id, size])), 260).disabled = quote == null or G.workOff("expand", s.material < quote)
 		btn(ar, "廃墟は動かせない" if d.kind == "ruin" else "移転する", func(): relocate.emit(d.id), 170).disabled = locked() or d.kind == "ruin"
 		btn(ar, "解体・素材回収", func(): ask("%sを解体します。素材%sを回収し、社員と魔物は手持ちに戻ります。建物は消えます。%sよろしいですか？" % [d.name, Core.js_str(Core.demolitionQuote(d)), "魔王城は、ただで建て直せます。" if Core.is_maou(d) else ""], func(): act(G.coreOp("demolish", [d.id, "dungeon"]))), 170).disabled = locked()
 	for m in s.mines:

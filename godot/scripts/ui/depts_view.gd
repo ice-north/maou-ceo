@@ -5,6 +5,7 @@ extends "res://scripts/ui/dialog_view.gd"
 signal open_workshop
 signal open_admin(page: String)
 
+const BuzzChart = preload("res://scripts/ui/buzz_chart.gd")
 const Rating = preload("res://scripts/core/company_rating.gd")
 const Story = preload("res://scripts/story/story.gd")
 const Sim = preload("res://scripts/dungeon_sim.gd")
@@ -112,8 +113,8 @@ func _castle_card(box: VBoxContainer) -> void:
 		need += "　%s %sゴールド（手元 %s。両替所でかえられる）" % ["○" if s.gold >= nxt.gold else "×", Core.js_str(nxt.gold), Core.js_str(s.gold)]
 		price += "＋%sゴールド" % Core.js_str(nxt.gold)
 	text(n, need, 15, 820)
-	var b := UI.primary(btn(n, "%sに建てかえる（%s）" % [nxt.name, price], func(): act(G.coreOp("buildCastle", [])), 400))
-	b.disabled = locked() or not rank_ok or s.maka < nxt.maka or s.gold < nxt.gold
+	var b := UI.primary(btn(n, G.workLabel("buildCastle", [], "%sに建てかえる（%s）" % [nxt.name, price]), func(): act(G.coreOp("buildCastle", [])), 400))
+	b.disabled = not rank_ok or G.workOff("buildCastle", s.maka < nxt.maka or s.gold < nxt.gold)
 
 # 玉座の間：ヴェルをボスに置く店をえらぶ
 func _throne_card(box: VBoxContainer) -> void:
@@ -372,7 +373,7 @@ func _pr_page(box: VBoxContainer) -> void:
 	var cols := hbox(box, 20)
 	var left := vbox(cols, 540, 8)
 	heading(left, "噂を流す")
-	hint(left, "ダンジョンごとに月1回。認知度 +%d。認知度が高いほど冒険者が来ます。" % G.js_round(r.gain * e.rumor), 540)
+	hint(left, "ダンジョンごとに月1回。認知度 +%d が、3か月かけて広がる（+%d → +%d → +%d）。つづけると、重なって大きな波になる。" % ([G.js_round(r.gain * e.rumor)] + Core.buzzParts(r.gain * e.rumor)), 540)
 	for d in s.dungeons:
 		var done: bool = d.get("rumorMonth") == s.turn
 		var full: bool = d.awareness >= 100
@@ -380,8 +381,10 @@ func _pr_page(box: VBoxContainer) -> void:
 		var nm := vbox(line, 170, 0)
 		small(nm, d.name, 15, UI.GOLD)
 		small(nm, "公開中" if d.opened else "公開前", 12, UI.MUTED)
-		bar(line, d.awareness, 100, 120)
-		small(line, Core.js_str(G.js_round(d.awareness)), 15)
+		var wave := BuzzChart.new()
+		wave.dungeon = d
+		wave.custom_minimum_size = Vector2(190, 96)
+		line.add_child(wave)
 		btn(line, "今月は流した" if done else "知れわたった" if full else "噂を流す %s魔貨" % Core.js_str(r.cost), func(): act(G.coreOp("spreadRumor", [d.id, G.state.turn])), 170, 36).disabled = done or full or locked() or s.maka < r.cost
 	if not s.dungeons.size():
 		hint(left, "ダンジョンがありません。")

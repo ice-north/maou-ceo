@@ -69,6 +69,96 @@ func find_button(node: Node, text: String) -> Button:
 			return b
 	return null
 
+# 数か月かかる仕事：帯・えらぶ画面・予約・できあがり・しずかな月・うわさの棒
+func works_checks(game: Control) -> void:
+	G.worksFast = false
+	var s: Dictionary = G.state
+	var keep := s.duplicate(true)
+	game._close_view()
+	game._open_drawer("")
+	s.settlement = null
+	s.reportOpen = false
+	s.outcome = ""
+	s.exam = null
+	s.trip = null
+	s.selected = null
+	s.turn = maxi(int(s.turn), 14)
+	s.material = 2000
+	s.maka = 2000
+	s.debt = 0
+	s.works = Core.emptyWorks()
+	s.research.monsterTypes = 1
+	s.research.monsterLevel = 1
+	game.refresh(false)
+	await process_frame
+	check(game.works_panel.visible, "地図の左に「進行中」の帯が出る")
+	game.works_panel.get_child(0).pressed.emit()
+	await process_frame
+	check(game.view != null and game.view.title == "進行中の仕事", "帯を押すと、仕事の画面が開く")
+	var start := find_button(game.view, "始める")
+	check(start != null and not start.disabled, "候補に「始める」がある")
+	game.view._pick({"op": "research", "args": ["type"], "go": ""})
+	await process_frame
+	check(s.works.study.now != null and s.research.monsterTypes == 1, "研究が始まる（まだできない）")
+	var book := find_button(game.view, "予約する")
+	check(book != null, "うまっている列は「予約する」になる")
+	if book != null:
+		book.pressed.emit()
+		await process_frame
+		check(["build", "study", "people"].any(func(l): return s.works[l].next != null), "押すと、次の予約が入る")
+		find_button(game.view, "予約をやめる").pressed.emit()
+		await process_frame
+		check(s.works.study.next == null, "予約をやめられる")
+	find_button(game.view, "やめる").pressed.emit()
+	await process_frame
+	check(game.view._confirm != null and s.works.study.now != null, "進んでいる仕事は、たしかめてからやめる")
+	game.view._close_confirm()
+	s.turn += 2
+	G.worksMonth()
+	game.view.close()
+	await process_frame
+	check(s.works.news.is_empty(), "とじると、知らせは消える")
+	s.works.news = [{"lane": "study", "title": "新しい魔物", "text": "できた", "ok": true}]
+	s.talkLog = {"turn": int(s.turn), "ids": ["a", "b", "c", "d"]}
+	game._check_works()
+	await process_frame
+	await process_frame
+	check(s.research.monsterTypes == 2 and (Story.pendingTalk(s) != null or game.view != null and game.view.title.begins_with("できあがり")), "できた月は、お祝いと次をえらぶ画面が開く")
+	if game.view != null:
+		game.view.close()
+	await process_frame
+	check(s.works.news.is_empty() or game.view == null and Story.pendingTalk(s) != null, "とじると、知らせは消える")
+	# うわさの棒
+	s.works.news = []
+	var d: Dictionary = s.dungeons[0]
+	d.buzz = Core.emptyBuzz()
+	Core.addBuzz(d, "rumor", 20)
+	s.selected = {"type": "dungeon", "id": d.id}
+	game.detail_tab = "guests"
+	game.refresh(false)
+	await process_frame
+	check(find_text(game.detail, "うわさの広がり"), "店の「お客」に、うわさの広がりが出る")
+	# しずかな月の短いけっか → くわしく
+	s.selected = null
+	var rep: Dictionary = d.last.duplicate(true)
+	rep.merge({"name": d.name, "visitors": 5, "profit": 20, "vita": 3, "escaped": 5, "reason": ""}, true)
+	s.monthReport = [rep]
+	game.quiet_turn = int(s.turn)
+	game.refresh(false)
+	await process_frame
+	check(game.quiet != null, "しずかな月は、短いけっかが出る")
+	if game.quiet != null:
+		find_button(game.quiet, "くわしく").pressed.emit()
+		await process_frame
+		check(game.modal_key == "report", "「くわしく」で、いつものけっかが開く")
+		game._close_modal()
+	game.quiet_turn = -1
+	game._close_view()
+	for k in keep:
+		s[k] = keep[k]
+	game.refresh(false)
+	await process_frame
+
 func close_talks(game) -> void:
 	for n in 20:
 		if game.talk_view == null:
@@ -231,6 +321,7 @@ func pad_checks(app) -> void:
 	check(game.overlay == null, "パッド：B で中を作る画面がとじる")
 
 func _init() -> void:
+	G.worksFast = true  # 数か月かかる仕事は works_checks で見る。ほかは、すぐにできあがる流れで見る
 	# テストのとちゅうでスクリプトがまちがうと、終わらずに止まってしまう。時間切れで「だめ」として終える
 	create_timer(240).timeout.connect(func():
 		printerr("画面のたしかめ：時間切れ（とちゅうで止まった。上の SCRIPT ERROR を見る）")
@@ -1016,7 +1107,7 @@ func _init() -> void:
 				await process_frame
 			check(kshop.inn.price == "rip" and G.validCompany(G.state), "「ボッタクリ」を押すと、宿代が変わる")
 			# 温泉：総務部に温泉鑑定士がいると、宿に作れる
-			var spa_text := "温泉 %s魔貨" % Core.js_str(Core.SPA.cost)
+			var spa_text := "温泉 %s" % Core.js_str(Core.SPA.cost)
 			var spa_b := find_button(game.detail, spa_text)
 			check(spa_b != null and spa_b.disabled, "資格がないと、温泉のボタンは押せない")
 			var keep_spa := {"licenses": G.state.people[0].licenses, "general": G.state.general}
@@ -1033,7 +1124,7 @@ func _init() -> void:
 			G.state.people[0].licenses = ["onsen", "herbalist"]
 			game.refresh(false)
 			await process_frame
-			var bath_b := find_button(game.detail, "薬湯 %s魔貨" % Core.js_str(Core.HERB_BATH.cost))
+			var bath_b := find_button(game.detail, "薬湯 %s" % Core.js_str(Core.HERB_BATH.cost))
 			check(bath_b != null and not bath_b.disabled, "魔導薬師もいると、薬湯のボタンを押せる")
 			if bath_b != null:
 				bath_b.pressed.emit()
@@ -1696,6 +1787,7 @@ func _init() -> void:
 			Core.openFrontier(G.state)
 		game.refresh(false)
 
+	await works_checks(app.screen)
 	await pad_checks(app)
 	await pad_key_checks(app)
 

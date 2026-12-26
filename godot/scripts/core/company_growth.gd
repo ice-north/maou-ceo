@@ -193,11 +193,16 @@ static func _aw(d: Dictionary) -> float:
 static func awarenessFactor(d: Dictionary) -> float:
 	return 0.55 + clamp_(_aw(d), 0, 100) / 100 * 0.65
 
+# うわさを3か月かけて広める（中身は company_works.gd。つながりの順で、ここからは名前で呼ぶ）
+static func _buzz(d: Dictionary, kind: String, total) -> Array:
+	return load("res://scripts/core/company_works.gd").addBuzz(d, kind, total)
+
 static func updateAwareness(d: Dictionary, visitors, escaped, sat) -> void:
 	var word: float = sat / 100.0 * minf(10, escaped) if truthy(escaped) else 0.0
 	if truthy(visitors):
 		word *= THRILL[thrillKind(1.0 - float(or0(escaped)) / float(visitors))]
-	d.awareness = js_round(clamp_(_aw(d) + word - (2 if truthy(visitors) else 4), 0, 100))
+	d.awareness = js_round(clamp_(_aw(d) - (2 if truthy(visitors) else 4), 0, 100))
+	_buzz(d, "word", word)
 
 static func spreadRumor(s: Dictionary, id, turn) -> Dictionary:
 	var d = find_dungeon(s, id)
@@ -212,9 +217,9 @@ static func spreadRumor(s: Dictionary, id, turn) -> Dictionary:
 	if _aw(d) >= 100:
 		return {"ok": false, "message": "もう十分に知られています。"}
 	s.maka -= rumor.cost
-	d.awareness = minf(100, _aw(d) + js_round(rumor.gain * deptEffect(s, "pr").rumor))
+	var p := _buzz(d, "rumor", rumor.gain * deptEffect(s, "pr").rumor)
 	d.rumorMonth = turn
-	return {"ok": true, "message": "%sの噂を街に流した。認知度が%sになった。" % [d.name, js_str(d.awareness)]}
+	return {"ok": true, "message": "%sの噂を街に流した。認知度は 今月+%d → 来月+%d → 再来月+%d と広がっていく。" % [d.name, p[0], p[1], p[2]]}
 
 static func surveyTown(s: Dictionary, turn) -> Dictionary:
 	if locked(s):
@@ -229,8 +234,8 @@ static func surveyTown(s: Dictionary, turn) -> Dictionary:
 	s.surveyMonth = turn
 	for d in s.dungeons:
 		if truthy(d.get("opened")):
-			d.awareness = minf(100, d.awareness + survey.gain)
-	return {"ok": true, "message": "街の人に話を聞いた。ダンジョンの名前も少し広まった。"}
+			_buzz(d, "survey", survey.gain)
+	return {"ok": true, "message": "街の人に話を聞いた。ダンジョンの名前も、少しずつ広まっていく。"}
 
 # お忍び：魔王が人間の街へこっそり出かけ、噂・はやり・ヴィータのねだんを自分の耳で聞く（月に1回）。
 # その月は はやりの兆しと来月の見通しがわかる（trendKnown）。ただ、見つかることがある（種と月で決まる）。

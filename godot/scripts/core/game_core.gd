@@ -954,7 +954,7 @@ static func newDungeon(fields: Dictionary) -> Dictionary:
 	var d := {
 		"garrison": {}, "bossId": null, "subBossId": null, "managerId": null, "keeperId": null, "clerkId": null, "hostId": null, "inn": Core.emptyInn(), "tonic": "", "stallPrice": "normal",
 		"chest": Core.emptyChest(), "retreat": "safe", "dropPolicy": "sell", "integrity": 3, "operatingMonths": 0,
-		"rating": Core.REVIEW_START, "scores": [], "threat": 0, "awareness": 45, "kind": "cave", "ruinId": null, "rooms": Core.emptyRooms(), "rocks": [], "entranceWide": false, "trapRate": Core.emptyTrapRate(), "trapKinds": {}, "opened": false, "lastWalk": [], "rumors": {}, "patrons": [], "patronMap": {}, "patronNews": [],
+		"rating": Core.REVIEW_START, "scores": [], "threat": 0, "awareness": 45, "buzz": Core.emptyBuzz(), "kind": "cave", "ruinId": null, "rooms": Core.emptyRooms(), "rocks": [], "entranceWide": false, "trapRate": Core.emptyTrapRate(), "trapKinds": {}, "opened": false, "lastWalk": [], "rumors": {}, "patrons": [], "patronMap": {}, "patronNews": [],
 		"reviews": [], "story": {"visitors": 0, "souls": 0, "escaped": 0, "loot": 0, "months": 0},
 		"last": {"visitors": 0, "souls": 0, "avgLevel": 0, "revenue": 0, "cost": 0, "profit": 0, "margin": 0, "raidLoss": 0, "bossReached": 0, "bossDown": 0, "upkeep": 0, "taken": Core.emptyChest()},
 	}
@@ -1185,7 +1185,7 @@ static func _build_at(p) -> void:
 		addLog("街からの道が見つかりません。別の陸地をえらぼう。")
 		return
 	if p != null:
-		for f in state.dungeons + state.mines + state.farms + state.pharmacies + state.map.cities + state.copycats:
+		for f in state.dungeons + state.mines + state.farms + state.pharmacies + state.map.cities + state.copycats + Core.workSites(state):
 			if distance(p, f) < 55:
 				addLog("施設や街から55以上離してください。")
 				return
@@ -1196,6 +1196,16 @@ static func _build_at(p) -> void:
 		state.tutorial.built = true
 
 static func buildAt(p) -> void:
+	var b: Dictionary = state.build
+	if p != null and b.armed and b.relocateId == null and b.type != "mine" and not worksNow() and not (b.type == "dungeon" and (Core.firstBuild(state) or b.kind == "castle")):
+		var r := startWork("buildAt", [p.x, p.y, b.type, b.kind, int(b.size)])
+		addLog(r.message)
+		if r.ok:
+			b.armed = false
+		return
+	_build_now(p)
+
+static func _build_now(p) -> void:
 	booked_call("move", func(): _build_at(p), "newFacility")
 
 # はじめてのダンジョン：ミルカが見つけておいた洞くつ（場所えらびは2店目で教える）。
@@ -1278,6 +1288,11 @@ static func _research_monsters(kind: String) -> void:
 		addLog("魔物Lv研究が完了。Lv%dの仕入れが解禁されました。" % state.research.monsterLevel)
 
 static func researchMonsters(kind: String) -> void:
+	var r := startWork("research", [kind])
+	if not worksNow() or not r.ok:
+		addLog(r.message)
+
+static func _research_now(kind: String) -> void:
 	booked_call("research", func(): _research_monsters(kind))
 
 # ===== 冒険者・できごと（experience.js） =====
@@ -1692,7 +1707,7 @@ static func _resolve_story_event(index: int) -> bool:
 			return false
 		state.maka -= 10
 		for d in state.dungeons:
-			d.awareness = minf(100, _awareness(d) + 8)
+			Core.addBuzz(d, "rumor", 8)
 	if event.id == "bargain" and index == 0:
 		if state.maka < 20:
 			addLog("お金が足りないので、もう一つの選択肢をえらぼう。")
@@ -2215,7 +2230,7 @@ static func spawnCopycat() -> void:
 		if p.x <= 20 or p.y <= 20 or p.x >= WORLD_W - 20 or p.y >= WORLD_H - 20 or not isLand(p) or not inOpenLand(p):
 			continue
 		var near := false
-		for f in s.dungeons + s.mines + s.farms + s.pharmacies + s.map.cities + s.map.ruins + s.copycats + rivalLairSpots():
+		for f in s.dungeons + s.mines + s.farms + s.pharmacies + s.map.cities + s.map.ruins + s.copycats + rivalLairSpots() + Core.workSites(s):
 			if distance(p, f) < (90 if s.map.cities.has(f) or s.map.ruins.has(f) else 70):
 				near = true
 				break
@@ -2813,7 +2828,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		Core.addReviews(d, month_reviews)
 	Core.updateAwareness(d, visitors, escaped, satisfied)
 	if fame:
-		d.awareness = minf(100, d.awareness + minf(12, fame))
+		Core.addBuzz(d, "fame", minf(12, fame))
 	if visitors:
 		reason.push_front("満足度%d（%s）" % [satisfied, mood.label])
 		match Core.thrillKind(float(killed) / visitors):
@@ -3116,6 +3131,10 @@ static func advanceMonth() -> void:
 	var books_before := Core.bookSnap(state, price_fn())
 	var souls_before: float = Core.balanceSheet(state, price_fn()).souls
 	var reports: Array = []
+	state.works.news = []
+	var buzz := {}
+	for d in state.dungeons:
+		buzz[d.id] = Core.buzzDue(d)
 	_hurt_now = {}
 	_month_covers = {}
 	_month_work = {}
@@ -3123,6 +3142,9 @@ static func advanceMonth() -> void:
 		_month_covers[d.id] = Core.standIn(state, d)
 	for d in state.dungeons:
 		reports.append(operatingMonth(d, random))
+	for d in state.dungeons:
+		if buzz.has(d.id):
+			Core.buzzSpread(d, buzz[d.id])
 	_month_covers = {}
 	Core.tonicMonth(state)
 	state.monthReport = reports
@@ -3264,6 +3286,7 @@ static func booked_call(account: String, fn: Callable, capex = null) -> Variant:
 		closeYear(month)
 	if ended > 0:
 		Core.markMonth(state, price_fn())
+		worksMonth()
 	return result
 
 # 部ができているか（depts-view.js の deptOpen・game.js の deptOpenAny）
@@ -3277,6 +3300,11 @@ static func deptOpenAny() -> bool:
 const CORE_BOOKED := {"buyCopycat": "subsidiary", "hire": "hire", "postRecruit": "hire", "train": "train", "spreadRumor": "ad", "surveyTown": "ad", "goIncognito": "ad", "openTownShop": "shopOpen", "buildInn": "innOpen", "buildSpa": "innOpen", "buildHerbBath": "innOpen", "giveTonic": "tonic", "startTrip": "trip", "buildCastle": "castle", "shopToChest": "chest", "demolish": "disposal", "absorbVita": "absorb", "fillChest": "chest", "relocate": "move", "forgePart": "research", "beginExam": "train", "takeExam": "train"}
 const CORE_ROOMS := ["placeRoom", "templateRooms", "undoRooms", "resetRooms", "widenEntrance", "expand", "digBelow"]
 static func coreOp(fn: String, args: Array) -> Variant:
+	if Core.WORK_OPS.has(fn):
+		return startWork(fn, args)
+	return _core_now(fn, args)
+
+static func _core_now(fn: String, args: Array) -> Variant:
 	var s: Script = Core
 	var call_args: Array = [state] + args
 	if CORE_BOOKED.has(fn):
@@ -3284,6 +3312,250 @@ static func coreOp(fn: String, args: Array) -> Variant:
 	if CORE_ROOMS.has(fn):
 		return booked_call("capex", func(): return s.callv(fn, call_args), args[0])
 	return s.callv(fn, call_args)
+
+# ===== 数か月かかる仕事（company_works.gd） =====
+static var worksFast := false  # テストで、すぐにできあがる流れを見るときだけ true
+# すぐにできあがる時期か（はじめの3か月）
+static func worksNow() -> bool:
+	return worksFast or int(state.turn) < Core.WORKS_FROM
+
+# 仕事を いますぐ動かす。答え＝{ok, message}
+static func _work_do(op: String, args: Array) -> Dictionary:
+	if op == "buildAt":
+		var keep: Dictionary = state.build
+		var picked = state.selected
+		var count := func(): return state.dungeons.size() + state.farms.size() + state.pharmacies.size()
+		var before: int = count.call()
+		state.build = {"type": args[2], "kind": args[3], "size": args[4], "armed": true, "relocateId": null}
+		_build_now({"x": args[0], "y": args[1]})
+		state.build = keep
+		state.selected = picked
+		return {"ok": count.call() > before, "message": state.log[0]}
+	if op == "research":
+		var was: Dictionary = state.research.duplicate()
+		_research_now(args[0])
+		var ok: bool = was != state.research
+		return {"ok": ok, "message": state.log[0] if ok else "素材が足りないか、もう研究することがありません。"}
+	return _core_now(op, args)
+
+# 会社のうつしの上で ためす（決まりは本物と同じ）。rich＝お金の足りなさは見ない。after＝先に進んでいる仕事ができたあとで
+# 答え＝{ok, message, paid, args}
+static func _work_try(op: String, args: Array, rich: bool, after = null) -> Dictionary:
+	var real: Dictionary = state
+	var books = real.books
+	var map = real.map
+	real.books = null
+	real.map = null
+	state = real.duplicate(true)
+	real.books = books
+	real.map = map
+	state.map = map  # 地図は大きく、仕事では変わらないので、写さない
+	if rich or after != null:
+		for k in Core.PAID_KEYS:
+			state[k] += 1000000
+	if after != null:
+		state.works[Core.WORK_OPS[after.op].lane].now = null
+		_work_do(after.op, after.args)
+		if after.op == "beginExam":  # 受かったあとの つづきの資格も、予約できる
+			state.exam = null
+			var p = Core.person(state, after.args[0])
+			if p != null and not p.licenses.has(after.args[1]):
+				p.licenses.append(after.args[1])
+	if rich:
+		state.trip = null
+		for p in state.people:
+			p.examTurn = 0
+			p.injury = 0
+	var before := {}
+	for k in Core.PAID_KEYS:
+		before[k] = state[k]
+	var out := _work_do(op, args)
+	out.paid = {}
+	for k in Core.PAID_KEYS:
+		out.paid[k] = before[k] - state[k]
+	out.args = args.duplicate()
+	if out.ok and op == "buildAt":  # 廃墟は、建物の場所に合わせる
+		var list: Array = {"farm": state.farms, "pharmacy": state.pharmacies}.get(args[2], state.dungeons)
+		out.args[0] = list[-1].x
+		out.args[1] = list[-1].y
+	state = real
+	return out
+
+# 仕事を始める。列がうまっていたら、次の1つとして予約する。はじめの3か月は、すぐにできあがる
+static func startWork(op: String, args: Array) -> Dictionary:
+	if state.settlement != null or Core.truthy(state.outcome):
+		return {"ok": false, "message": "月末を終えてから始めよう。"}
+	if worksNow():
+		return _work_do(op, args)
+	var L: Dictionary = state.works[Core.WORK_OPS[op].lane]
+	var now = Core.workNow(state, Core.WORK_OPS[op].lane)
+	if now == null:
+		var t := _work_try(op, args, false)
+		if t.ok:
+			return _work_begin(op, t)
+	if L.next != null:
+		return {"ok": false, "message": "%sは、もう「%s」を予約しています。" % [Core.WORK_LANES[Core.WORK_OPS[op].lane].name, L.next.title]}
+	var t := _work_try(op, args, true, L.now)
+	if not t.ok:
+		return {"ok": false, "message": t.message}
+	L.next = {"op": op, "args": t.args, "title": Core.workTitle(state, op, t.args), "months": Core.workMonths(state, op, t.args)}
+	return {"ok": true, "message": "「%s」を予約した。%s、月のはじめに始まります。" % [L.next.title, "いまの仕事が終わったら" if now != null else "お金や素材がそろったら"]}
+
+static func _work_begin(op: String, t: Dictionary) -> Dictionary:
+	var W: Dictionary = Core.WORK_OPS[op]
+	if op == "startTrip":
+		return _core_now(op, t.args)
+	var months := Core.workMonths(state, op, t.args)
+	var job := {"op": op, "args": t.args, "title": Core.workTitle(state, op, t.args), "months": months, "end": int(state.turn) + months, "paid": t.paid}
+	booked_call(W.book, func():
+		for k in Core.PAID_KEYS:
+			state[k] -= job.paid[k]
+		state.works[W.lane].now = job
+		prepareCompany())
+	return {"ok": true, "message": "「%s」を始めた。%dか月かかります。" % [job.title, months]}
+
+# 画面のボタンの字：かかる月数、または「予約」をつける
+static func workLabel(op: String, args: Array, text: String) -> String:
+	if worksNow():
+		return text
+	if Core.workNow(state, Core.WORK_OPS[op].lane) != null:
+		return "予約：" + text
+	return "%s・%dか月" % [text, Core.workMonths(state, op, args)]
+
+# ボタンを押せないか。列がうまっているときは、お金が足りなくても予約できる（予約は1つ）
+static func workOff(op: String, off: bool) -> bool:
+	var lane: String = Core.WORK_OPS[op].lane
+	if state.settlement != null or Core.truthy(state.outcome):
+		return true
+	if worksNow() or Core.workNow(state, lane) == null:
+		return off
+	return state.works[lane].next != null
+
+# つぎにできること（列ごとに3つまで）。[{op, args, title, why, months, cost, ready, go}]。go＝べつの画面でえらぶもの
+static func workIdeas(lane: String) -> Array:
+	var s: Dictionary = state
+	var list: Array = []
+	match lane:
+		"build":
+			var short: bool = s.dungeons.size() < Core.goals(s).config.stores
+			if short and not Core.workPending(s, "buildAt"):
+				list.append(["buildAt", [0, 0, "dungeon", "cave", 1], "売上の柱が1本ふえる", "build"])
+			if Core.nextCastle(s) != null and Core.castleReady(s) and int(s.lord.rank) >= int(Core.nextCastle(s).rank):
+				list.append(["buildCastle", [], Core.nextCastle(s).name + "に建てかえて、会社ぜんぶを強くする", ""])
+			for d in s.dungeons:
+				if d.opened:
+					list.append(["buildInn", [d.id], "けがをした客が泊まり、ゴールドを落とす", ""])
+					list.append(["buildSpa", [d.id], "泊まる客がふえ、宿代も上がる", ""])
+					list.append(["buildHerbBath", [d.id], "重いけがの客が、高い宿代をはらう", ""])
+			for d in s.dungeons:
+				if int(d.size) < Core.MAX_SIZE:
+					list.append(["expand", [d.id, int(d.size) + 1], "来たい人がふえ、部屋も魔物も多く置ける", ""])
+				list.append(["digBelow", [d.id], "道が長くなり、深くもぐる客からヴィータがふえる", ""])
+			if Core.farmProblem(s) == "" and s.farms.is_empty():
+				list.append(["buildAt", [0, 0, "farm", "cave", 1], "ヴィータをエサに、魔物が毎月ふえる", "farm"])
+			if Core.pharmacyProblem(s) == "" and s.pharmacies.is_empty():
+				list.append(["buildAt", [0, 0, "pharmacy", "cave", 1], "売店の薬の仕入れが、半分のねだんになる", "pharmacy"])
+			if not short and not Core.workPending(s, "buildAt"):
+				list.append(["buildAt", [0, 0, "dungeon", "cave", 1], "売上の柱が1本ふえる", "build"])
+		"study":
+			if s.research.monsterTypes < MONSTERS.size():
+				list.append(["research", ["type"], "「%s」を仕入れられるようになる" % MONSTERS[s.research.monsterTypes].name, ""])
+			if s.research.monsterLevel < MAX_MONSTER_LEVEL:
+				list.append(["research", ["level"], "Lv%dの魔物を仕入れられるようになる" % (int(s.research.monsterLevel) + 1), ""])
+			for id in Core.forgeParts:
+				if int(s.forge[id]) < Core.FORGE_MAX:
+					list.append(["forgePart", [id], "%s：%s" % [Core.forgeParts[id].name, Core.forgeParts[id].steps[int(s.forge[id])]], ""])
+			list.append(["research", ["dept"], "どの部の担当も、Lvが1上がったのと同じ働きをする", ""])
+		"people":
+			if Core.tripOpen(s) and s.trip == null:
+				list.append(["startTrip", ["rock", []], "素材やゴールドを持ち帰る。大発見もある", "trip"])
+			var takes: Array = []
+			for id in Core.LICENSES:
+				if s.people.any(func(p): return Core.hasLicense(p, id)):
+					continue
+				var best = null
+				for p in s.people:
+					if (not Core.LICENSES[id].has("needs") or Core.hasLicense(p, Core.LICENSES[id].needs)) and not Core.truthy(p.injury) and not Core.tripAway(s, p.id) and (best == null or Core.examChance(p, id) > Core.examChance(best, id)):
+						best = p
+				if best != null:
+					takes.append([Core.examChance(best, id), ["beginExam", [best.id, id], "合格%s%%。%s" % [js_str(Core.examChance(best, id)), Core.LICENSES[id].hint], ""], takes.size()])
+			takes.sort_custom(func(a, b): return a[0] > b[0] if a[0] != b[0] else a[2] < b[2])
+			for t in takes:
+				list.append(t[1])
+	var out: Array = []
+	for l in list:
+		var idea := {"op": l[0], "args": l[1], "title": Core.workTitle(s, l[0], l[1]), "why": l[2], "months": Core.workMonths(s, l[0], l[1]), "cost": "", "ready": true, "go": l[3]}
+		if l[3] == "trip":
+			idea.title = "探索に出す"
+		if l[3] == "":
+			var t := _work_try(l[0], l[1], true, s.works[lane].now)
+			if not t.ok:
+				continue
+			var parts: Array = []
+			for k in [["maka", "魔貨"], ["material", "素材"], ["gold", "ゴールド"], ["vita", "ヴィータ"]]:
+				if t.paid[k[0]] > 0:
+					parts.append("%s%s" % [k[1], js_str(t.paid[k[0]])])
+					idea.ready = idea.ready and s[k[0]] >= t.paid[k[0]]
+			idea.cost = "・".join(parts)
+		out.append(idea)
+		if out.size() >= 6:
+			break
+	var ready := out.filter(func(i): return i.ready)
+	return (ready + out.filter(func(i): return not i.ready)).slice(0, 3)
+
+static func cancelWork(lane: String, reserved: bool) -> void:
+	if state.settlement != null:
+		return
+	var L: Dictionary = state.works[lane]
+	if reserved:
+		L.next = null
+	elif L.now != null:
+		var job: Dictionary = L.now
+		_work_refund(job, func(): return {"ok": true})
+		addLog("「%s」をやめた。はらった分は もどってきました。" % job.title)
+
+# 先にはらった分をもどしてから、本物の動きを走らせる（はらうのは1回だけ）
+static func _work_refund(job: Dictionary, then: Callable) -> Dictionary:
+	var W: Dictionary = Core.WORK_OPS[job.op]
+	var target = "newFacility" if job.op == "buildAt" else job.args[0] if W.get("asset", false) else null
+	return booked_call(W.book, func():
+		state.works[W.lane].now = null
+		for k in Core.PAID_KEYS:
+			state[k] += job.paid[k]
+		return then.call(), target)
+
+# 月末のあと：できあがった仕事を動かし、予約していた仕事を始める
+static func worksMonth() -> void:
+	if Core.truthy(state.outcome):
+		return
+	var news: Array = state.works.news
+	for lane in Core.WORK_LANES:
+		var L: Dictionary = state.works[lane]
+		var job = L.now
+		if job != null and int(state.turn) >= int(job.end):
+			var p = Core.person(state, job.args[0]) if job.op == "beginExam" else null
+			if p != null and Core.truthy(p.injury):  # けがの間は、講習をお休み
+				job.end = int(state.turn) + 1
+				job.months = mini(5, int(job.months) + 1)
+				continue
+			var r := _work_refund(job, func(): return _work_do(job.op, job.args))
+			var text: String = "講習が終わった。試験の発表です！" if job.op == "beginExam" and r.ok else r.message if r.ok else "%s（はらった分は もどってきました）" % r.message
+			news.append({"lane": lane, "title": job.title, "text": text.left(200), "ok": bool(r.ok)})
+			addLog("%s：%s" % [job.title, text])
+		elif lane == "people" and state.tripLast != null and int(state.tripLast.turn) == int(state.turn) - 1:
+			news.append({"lane": lane, "title": "探索から帰ってきた", "text": str(state.tripLast.text).left(200), "ok": true})
+		if L.next != null and Core.workNow(state, lane) == null and state.exam == null:
+			var ready: Dictionary = L.next
+			L.next = null  # 予約した場所の印が、自分のじゃまをしないように 先に外す
+			var t := _work_try(ready.op, ready.args, false)
+			if t.ok:
+				_work_begin(ready.op, t)
+				addLog("予約していた「%s」が始まった。" % ready.title)
+			elif _work_try(ready.op, ready.args, true).ok:  # お金がたまるまで待つ
+				L.next = ready
+			else:
+				addLog("予約していた「%s」は、始められなくなった。%s" % [ready.title, t.message])
+	render()
 
 # 月の営業：ヴィータの獲得・落とし物・素材の産出・魔物の消耗・宝の持ち出し・維持費・減価償却に分けて記帳
 static func bookMonth(before: Dictionary, souls_before: float, craft_pay := 0.0, subs := {}, shop := {}, farm := {}, trip := 0.0) -> void:
@@ -3450,7 +3722,7 @@ static func validCompany(s) -> bool:
 		var rv = d.get("scores")
 		if not (rv is Array) or rv.size() > Core.REVIEW_MAX or not rv.all(func(v): return _vnum(v, 1, 5)) or absf(float(d.rating) - Core.reviewAverage(rv)) > 0.001:
 			return false
-		return _vint(d.get("integrity"), 0, 3) and Core.STALL_PRICES.has(d.get("stallPrice")) and ["safe", "hold"].has(d.get("retreat")) and Core.DROP_POLICIES.has(d.get("dropPolicy")) and (d.get("dropPolicy") != "shop" or (s.get("townShop") is Dictionary and s.townShop.get("built") == true)) and _vint(d.get("operatingMonths")) and Sim.valid_walk(d.get("lastWalk")) and Sim.validRumors(d.get("rumors")) and Core.validPatrons(d)
+		return _vint(d.get("integrity"), 0, 3) and Core.validBuzz(d.get("buzz")) and Core.STALL_PRICES.has(d.get("stallPrice")) and ["safe", "hold"].has(d.get("retreat")) and Core.DROP_POLICIES.has(d.get("dropPolicy")) and (d.get("dropPolicy") != "shop" or (s.get("townShop") is Dictionary and s.townShop.get("built") == true)) and _vint(d.get("operatingMonths")) and Sim.valid_walk(d.get("lastWalk")) and Sim.validRumors(d.get("rumors")) and Core.validPatrons(d)
 	if not _vlist(s.get("dungeons"), dungeon_ok):
 		return false
 	if not _vlist(s.get("mines"), func(m): return facility.call(m) and _vint(m.get("yield")) and _vint(m.get("total"))):

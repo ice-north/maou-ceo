@@ -245,7 +245,7 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 		for f in s.farms:
 			if f.last.key != null:
 				bred += f.last.count * G.monsterCost(f.last.key)
-		months.append({"plan": s.books.policy, "met": Rating.policyState(s.books.reports[-1]) if s.books.reports.size() else null, "grade": Rating.current(s), "castle": int(s.castle), "guard": int(s.throne.guard) if s.throne != null else 0, "used": used, "bred": bred, "cf": mcf, "material": float(s.material), "m": m, "maka": float(s.maka), "debt": float(s.debt), "visitors": visitors, "souls": souls, "profit": profit, "stores": opened.size(),
+		months.append({"plan": s.books.policy, "met": Rating.policyState(s.books.reports[-1]) if s.books.reports.size() else null, "grade": Rating.current(s), "works": Core.WORK_LANES.keys().filter(func(l): return Core.workNow(s, l) != null).size(), "soon": Core.WORK_LANES.keys().filter(func(l): return Core.workNow(s, l) != null and Core.workNow(s, l).left == 1).size(), "done": s.works.news.size(), "castle": int(s.castle), "guard": int(s.throne.guard) if s.throne != null else 0, "used": used, "bred": bred, "cf": mcf, "material": float(s.material), "m": m, "maka": float(s.maka), "debt": float(s.debt), "visitors": visitors, "souls": souls, "profit": profit, "stores": opened.size(),
 			"rank": int(s.lord.rank), "power": float(s.lord.power), "zero": zero, "reasons": reasons, "raids": raids, "covered": covered, "worth": float(Core.balanceSheet(s, G.price_fn()).get("equity", 0)), "ratings": ratings,
 			"sales": Core.monthSales(s)})
 		if Core.truthy(s.map.open) and not frontier:
@@ -365,6 +365,10 @@ func build(type: String, kind: String, size: int):
 		return null
 	s.build = {"type": type, "kind": kind, "size": size, "armed": true, "relocateId": null}
 	var before: int = s.dungeons.size() + s.mines.size() + s.farms.size() + s.pharmacies.size()
+	var lane = null if type == "mine" else s.works.build.now  # 数か月かかる工事は、できた月に中を整える
+	if type != "mine" and (lane != null or s.works.build.next != null):
+		s.build.armed = false
+		return null
 	G.buildAt(site.p)
 	if s.dungeons.size() + s.mines.size() + s.farms.size() + s.pharmacies.size() == before:
 		s.build.armed = false
@@ -663,6 +667,7 @@ func play_fx() -> void:
 
 # 月のはじめの準備
 func month_start(m: int) -> void:
+	exam_result()
 	# 来年の方針：年ごとに順番にえらぶ（目標の数の点検用）
 	if Core.policyOpen(G.state):
 		Core.setPolicy(G.state, Rating.POLICY_IDS[int(G.state.books.year) % 3])
@@ -804,6 +809,20 @@ func month_start(m: int) -> void:
 		G.buyMaterials(30)
 
 # 総務部に1人置いて、迷宮建築士の試験を受けさせる（店を広げるため）。二級のあと、広げる遊び方なら一級も
+# 講習に出す（4か月目から、発表は終わった月）。すぐ始まったら、その場で結果まで
+func take_exam(pid, id: String) -> void:
+	if not Core.workPending(S(), "beginExam") and bool(G.coreOp("beginExam", [pid, id]).ok):
+		exam_result()
+
+func exam_result() -> void:
+	if S().exam == null:
+		return
+	for i in Core.EXAM_ROUNDS.size():
+		if not Core.examRound(S(), i).win:
+			G.coreOp("cheerExam", [i])
+			break
+	G.coreOp("finishExam", [])
+
 func architects(st: Dictionary) -> void:
 	var s := S()
 	if not Core.generalOpen(s):
@@ -831,7 +850,7 @@ func architects(st: Dictionary) -> void:
 			continue
 		for pid in s.general:
 			if s.maka >= Core.LICENSES[id].fee + st.reserve + 35 and bool(Core.canExam(s, Core.person(s, pid), id).ok):
-				G.coreOp("takeExam", [pid, id])
+				take_exam(pid, id)
 				return
 		return
 
