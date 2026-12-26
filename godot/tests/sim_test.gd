@@ -1297,6 +1297,39 @@ func city_kind_checks() -> void:
 		check(G.cityKind(c) == "castle" if Core.truthy(c.get("capital")) else G.cityKind(c) != "castle", "首都は城下町、ほかは城下町にならない")
 	check(kinds_home.has("magic") and kinds_home.has("temple"), "最初の土地には魔法の町と神殿の町がある")
 	check(is_same(G.cityKinds(), G.cityKinds()), "街の種類は地図が同じあいだ作り直さない")
+	# 土地ごとの むずかしさ：開く前と後で同じ。どの種でも4つの段がそろう
+	var lands_before := {}
+	for c in G.state.map.outer.cities:
+		lands_before[c.id] = [G.landOf(c).name, G.landOf(c).rank]
+	check(G.state.map.cities.all(func(c): return G.landOf(c).rank == 0), "最初の土地は、みんな やさしい")
+	for sd in [1000, 8919, 16838, 5, 77]:
+		G.state = G.initialState(sd)
+		var got := {}
+		for c in G.state.map.outer.cities:
+			got[G.landOf(c).rank] = true
+		check(got.size() == 3 and not got.has(0), "種%dの外の土地に、3つの段がそろう（%s）" % [sd, got.keys()])
+	G.state = G.initialState(24680)
+	Core.openFrontier(G.state)
+	check(G.state.map.cities.filter(func(c): return Core.truthy(c.get("outer"))).all(func(c): return lands_before[c.id] == [G.landOf(c).name, G.landOf(c).rank]), "外の土地が開いても、むずかしさは変わらない")
+	for c in G.state.map.cities:
+		var near0 := {"d": 150.0, "city": c}
+		var easy := {"d": 150.0, "city": {"id": "none"}}
+		check(absf(G.dungeonDemand(c.x, c.y, "plains", 20, 3, near0) - G.dungeonDemand(c.x, c.y, "plains", 20, 3, easy) * G.landRank(c).people) < 0.001, "むずかしい土地ほど、客が多い")
+	var hard: Dictionary = G.state.map.cities.filter(func(c): return G.landOf(c).rank == 3)[0]
+	for a in 32:
+		var hp := {"x": hard.x + 150 * cos(a * TAU / 32), "y": hard.y + 150 * sin(a * TAU / 32)}
+		var hr = G.cityAccess(hp.x, hp.y) if G.isLand(hp) else null
+		if hr != null and hr.city.id == hard.id:
+			var hd := G.newDungeon({"id": "d-land", "name": "外", "x": hp.x, "y": hp.y, "terrain": "plains", "size": 1})
+			hd.operatingMonths = 9
+			var lv3 := G.adventurerLevel(hd)
+			hard.outer = false  # むずかしさのない土地とくらべる
+			G._land_map = null
+			var lv0 := G.adventurerLevel(hd)
+			hard.outer = true
+			G._land_map = null
+			check(lv3 == lv0 + 3 or G.landOf(hard).rank != 3, "超むずかしい土地は、客のLvが3高い（%d→%d）" % [lv0, lv3])
+			break
 	Core.openFrontier(G.state)
 	var changed := 0
 	var kinds_outer := {}

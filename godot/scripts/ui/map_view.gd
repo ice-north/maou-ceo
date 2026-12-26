@@ -1271,12 +1271,25 @@ func _draw_labels(ci: Control) -> void:
 	for d in G.state.dungeons:
 		var stars: int = G.starCount(d)
 		items.append({"text": d.name + ("　★%.1f" % d.rating if stars else ""), "x": d.x, "y": screen_y(d.y), "size": 22, "color": Color("#ffe39a"), "rank": 3, "gap": 42, "top": 74, "profit": int(G.js_round(float(d.last.get("profit", 0)))) if d.last.get("visitors", 0) else null})
+	# 土地の名札：名前と むずかしさ（外の土地が開いてから）
+	if _is_open():
+		var seen_lands: Array = []
+		for c in G.state.map.cities:
+			var land: Dictionary = G.landOf(c)
+			if seen_lands.has(land.name):
+				continue
+			seen_lands.append(land.name)
+			var mid := Vector2.ZERO
+			var list: Array = land.cities if land.cities.size() else G.state.map.cities.filter(func(x): return not Core.truthy(x.get("outer")))
+			for q in list:
+				mid += Vector2(q.x, screen_y(q.y)) / list.size()
+			items.append({"text": "%s　%s" % [land.name, G.LAND_RANKS[land.rank].name], "x": mid.x, "y": mid.y, "size": 40, "color": G.LAND_RANKS[land.rank].color, "rank": 4, "gap": 0, "top": 30})
 	# 自分の店の名札を いちばん先に置く（主役。ほかの名前がよける）
 	items.sort_custom(func(a, b): return (a.rank + 4) % 7 < (b.rank + 4) % 7)
 	# 地図を引いて見ても読めるよう、画面での字の大きさに下限をつける
 	var zoom := fit() * float(G.state.view.scale)
 	for item in items:
-		item.size = maxf(item.size, [19.0, 17.0, 14.0, 16.0][item.rank] / zoom)
+		item.size = maxf(item.size, [19.0, 17.0, 14.0, 16.0, 19.0][item.rank] / zoom)
 	var f: Font = UI.font if UI.font != null else get_theme_default_font()
 	for item in items:
 		var h: float = item.size
@@ -1326,7 +1339,7 @@ func _plate(ci: Control, r: Rect2, rank: int) -> void:
 	var low := Color(0.12, 0.06, 0.2, 0.95) if shop else Color(0.05, 0.04, 0.08, 0.74)
 	ci.draw_polygon(pts, PackedColorArray([up, up, up.lerp(low, 0.5), low, low, up.lerp(low, 0.5)]))
 	pts.append(pts[0])
-	ci.draw_polyline(pts, UI.LINE if shop else Color(0.84, 0.7, 0.42, 0.7 if rank == 0 else 0.32), r.size.y * (0.06 if shop else 0.04), true)
+	ci.draw_polyline(pts, UI.LINE if shop else Color(0.84, 0.7, 0.42, 0.7 if rank == 0 or rank == 4 else 0.32), r.size.y * (0.06 if shop else 0.04), true)
 
 static func _overlap(a: Rect2, b: Rect2) -> float:
 	var r := a.intersection(b)

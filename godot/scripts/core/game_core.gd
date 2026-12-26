@@ -814,6 +814,63 @@ static func jobBias(d: Dictionary) -> Dictionary:
 		return {}
 	return {"jobs": CITY_KINDS[k].jobs, "chance": CITY_KINDS[k].chance, "kind": k}
 
+# ===== 土地ごとの むずかしさ（ユーザーの決定 2026-12-26：外の土地は一気に開いて、むずかしさが分かるように。数は仮） =====
+# 外の土地の陸（海で切れたひとつづき）ごとに、種でむずかしさが決まる（セーブしない）。どの種でも「ふつう」から「超むずかしい」までがそろう。
+# level＝来る冒険者のLvに足す、people＝客の数と上限の倍率（むずかしい土地ほど、客が強くて多い）
+const LAND_RANKS := [
+	{"name": "やさしい", "level": 0, "people": 1.0, "color": Color("#9be08a")},
+	{"name": "ふつう", "level": 1, "people": 1.05, "color": Color("#ffe08a")},
+	{"name": "むずかしい", "level": 2, "people": 1.1, "color": Color("#ffb060")},
+	{"name": "超むずかしい", "level": 3, "people": 1.2, "color": Color("#ff8d80")},
+]
+const HOME_LAND := {"name": "最初の土地", "rank": 0, "cities": []}
+static var _land_map = null
+static var _land_count := -1
+static var _land_of: Dictionary = {}
+
+# 街の id → 土地 {name, rank, cities}（雲の下の街もふくむ。最初の土地の街はふくまない）
+static func cityLands() -> Dictionary:
+	var m: Dictionary = state.map
+	var count: int = m.cities.size() + m.outer.cities.size()
+	if _land_map != null and is_same(_land_map, m) and _land_count == count:
+		return _land_of
+	var groups := {}
+	for c in (m.cities + m.outer.cities).filter(func(x): return Core.truthy(x.get("outer"))):
+		var key: String = str(c.id)  # 海岸線のきわで どの陸にも入らない街は、ひとりで1つの土地
+		for i in m.lands.size():
+			if pointInPolygon(c, m.lands[i]):
+				key = "land%d" % i
+				break
+		if not groups.has(key):
+			groups[key] = []
+		groups[key].append(c)
+	var rows: Array = groups.keys().map(func(k): return [Core.hashText("land|%s|%s" % [js_str(state.seed), k]), k])
+	rows.sort()
+	_land_of = {}
+	for i in rows.size():
+		var list: Array = groups[rows[i][1]]
+		var top: Dictionary = list[0]
+		for c in list:
+			if c.size > top.size:
+				top = c
+		var land := {"name": "%s地方" % top.name, "rank": 1 + i * 3 / rows.size(), "cities": list}
+		for c in list:
+			_land_of[str(c.id)] = land
+	_land_map = m
+	_land_count = count
+	return _land_of
+
+static func landOf(city) -> Dictionary:
+	return cityLands().get(str(city.id), HOME_LAND) if city != null else HOME_LAND
+
+static func landRank(city) -> Dictionary:
+	return LAND_RANKS[landOf(city).rank]
+
+# 「むずかしい（客Lv+2・お客+10%）」
+static func landText(city) -> String:
+	var r := landRank(city)
+	return str(r.name) + ("（客Lv+%d・お客+%d%%）" % [r.level, int(js_round((r.people - 1) * 100))] if r.level > 0 else "")
+
 # ===== 魔物 =====
 static func monsterKey(monster: Dictionary, level := 1) -> String:
 	return "%s:lv%d" % [monster.id, level]
@@ -934,12 +991,12 @@ static func dungeonDemand(x: float, y: float, terrain: String, lure: float, rati
 	if near == null:
 		return 0
 	var access := clampf(1 - maxf(0, near.d - 140) / 430, 0.05, 1)
-	return (12 + populationAt(x, y) * 0.25 + lure * 0.45) * access * TERRAIN[terrain].visitors * (rating / 3) * Core.townFactor(state, near.city.id)
+	return (12 + populationAt(x, y) * 0.25 + lure * 0.45) * access * TERRAIN[terrain].visitors * (rating / 3) * Core.townFactor(state, near.city.id) * landRank(near.city).people
 
 # 店の客の上限にかける倍率：本社の段と、いちばん近い街のにぎわい
 static func capUp(d: Dictionary) -> float:
 	var near = cityAccess(d.x, d.y)
-	return Core.castleFactor(state) * (Core.townFactor(state, near.city.id) if near != null else 1.0)
+	return Core.castleFactor(state) * (Core.townFactor(state, near.city.id) * landRank(near.city).people if near != null else 1.0)
 
 static func addLog(text: String) -> void:
 	state.log.push_front(text)
@@ -1238,7 +1295,7 @@ static func _guest_level(d: Dictionary) -> int:
 	var route = cityAccess(d.x, d.y)
 	var effect = state.get("monthEffect")
 	var ev_level: float = effect.level if effect is Dictionary and effect.get("level") else 0
-	return maxi(1, int(js_round(Core.lureLevel(Core.chestLure(d)) + (1 if route != null and route.city.capital else 0) + (1 if route != null and Core.townLevel(state, route.city.id) == 2 else 0) + ev_level + Core.deptEffect(state, "pr").level + Core.roomDanger(d).levelBonus)))
+	return maxi(1, int(js_round(Core.lureLevel(Core.chestLure(d)) + (1 if route != null and route.city.capital else 0) + (1 if route != null and Core.townLevel(state, route.city.id) == 2 else 0) + (landRank(route.city).level if route != null else 0) + ev_level + Core.deptEffect(state, "pr").level + Core.roomDanger(d).levelBonus)))
 
 # 守りの見通し（仕入れの画面・注意・自動プレイ）：この宝で来る客のLvと、要る守り・いまの守り・力が足りない魔物。
 # 初心者の時期（開店から3か月は客が弱い）は、そのあとのLvで見る（soon＝あと何か月で来るか）
