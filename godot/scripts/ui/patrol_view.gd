@@ -49,8 +49,6 @@ const ISO_TW := 48.0
 const ISO_TH := 24.0
 const ISO_MIN_TILE := 54.0
 const ISO_NEAR_TILE := 84.0
-const UNIT_SIZE := 0.29  # 人物と魔物の大きさ（1マスの横はばに対して。絵の横はばは この3.6倍。ユーザー指示 2026-12-26「キャラが小さめ」で 0.2 から）
-const FLAT_UNIT := 1.4  # 上から見る表示の、人物と魔物の大きさ
 # 床に立てる置き物：絵・奥へのずらし（マス。人物が手前を通れるように）・描く順のずれ。絵は tools/iso_art.py が作る
 const Ground = preload("res://scripts/ui/iso_ground.gd")
 const PROPS := {"torch": ["iso_torch", 0.3, -0.35], "spring": ["iso_spring", 0.12, -0.4], "paidspring": ["iso_paidspring", 0.12, -0.4], "stall": ["iso_stall", 0.2, -0.4], "bench": ["iso_bench", 0.24, -0.4], "decor": ["iso_decor", 0.24, -0.35],
@@ -515,13 +513,13 @@ func _draw_board() -> void:
 			mdir = "right" if side > 0 else "left"
 			pos += (sw.to - g) * sw.lunge * 0.3 * cell
 		step_phase = k * 0.9
-		_sprite(art, pos + Vector2(0, bob), 26 * FLAT_UNIT * s, false, a, mdir, FM.modulate(mp) if f != null else Color(1, 1, 1), int(mp.get("frame", 0)) if f != null else int(sw.get("frame", 0)))
+		_sprite(art, pos + Vector2(0, bob), 26 * s, false, a, mdir, FM.modulate(mp) if f != null else Color(1, 1, 1), int(mp.get("frame", 0)) if f != null else int(sw.get("frame", 0)))
 		if not sw.is_empty():
-			FM.draw_attack(board, pos, 26 * FLAT_UNIT * s, side, sw, FM.FOE_STYLE.get(art.trim_prefix("unit_"), ""))
+			FM.draw_attack(board, pos, 26 * s, side, sw, FM.FOE_STYLE.get(art.trim_prefix("unit_"), ""))
 		_hp(pos, PatrolCore.unitHp(plan, m.id, time), s)
 		if f != null:
-			FM.draw_attack(board, pos, 26 * FLAT_UNIT * s, -1, mp, FM.FOE_STYLE.get(art.trim_prefix("unit_"), ""))
-			FM.draw_impact(board, pos + Vector2(0, -13 * s), 26 * FLAT_UNIT * s, mp)
+			FM.draw_attack(board, pos, 26 * s, -1, mp, FM.FOE_STYLE.get(art.trim_prefix("unit_"), ""))
+			FM.draw_impact(board, pos + Vector2(0, -13 * s), 26 * s, mp)
 	# ボス
 	if plan.boss != null and int(plan.boss.room) >= 0:
 		var pos := _room_center(plan.boss.room)
@@ -529,7 +527,7 @@ func _draw_board() -> void:
 		var bp: Dictionary = FM.pose(f, "foe", time) if f != null else {}
 		if f != null:
 			pos += Vector2(bp.dx * cell + FM.shake(bp, time, s), 0)
-		_sprite(_boss_art(), pos, 28 * 1.2 * BOSS_SIZE * s, false, 1.0, "left" if f != null else "", FM.modulate(bp) if f != null else Color(1, 1, 1), int(bp.get("frame", 0)))
+		_sprite(_boss_art(), pos, 28 * BOSS_SIZE * s, false, 1.0, "left" if f != null else "", FM.modulate(bp) if f != null else Color(1, 1, 1), int(bp.get("frame", 0)))
 		_hp(pos + Vector2(0, -6 * s), PatrolCore.unitHp(plan, "boss", time), s)
 		if f != null:
 			FM.draw_slash(board, pos, 36 * s, -1, bp)
@@ -559,17 +557,17 @@ func _draw_board() -> void:
 		var cut := _swipe(_visit_at(a, time, gcell).pos, idle, int(a.id.substr(1)), 0.4) if not v.staying else {}
 		if cut.get("lunge", 0.0) > 0:
 			dir = "right" if cut.to.x >= _visit_at(a, time, gcell).pos.x else "left"
-		_sprite(UI.ADV_ART.get(a.get("job", "normal"), "unit_adv_explorer"), pos, 28 * FLAT_UNIT * s, v.flip, 0.35 if gone else 1.0, dir, FM.modulate(ap) if not ap.is_empty() else Color(1, 1, 1), 6 if gone else 5 if cut.get("lunge", 0.0) > 0.3 else int(ap.get("frame", 0)), not v.staying)
+		_sprite(UI.ADV_ART.get(a.get("job", "normal"), "unit_adv_explorer"), pos, 28 * s, v.flip, 0.35 if gone else 1.0, dir, FM.modulate(ap) if not ap.is_empty() else Color(1, 1, 1), 6 if gone else 5 if cut.get("lunge", 0.0) > 0.3 else int(ap.get("frame", 0)), not v.staying)
 		if not cut.is_empty():
-			FM.draw_attack(board, pos, 28 * FLAT_UNIT * s, 1.0 if dir == "right" else -1.0, cut, str(a.get("job", "")))
+			FM.draw_attack(board, pos, 28 * s, 1.0 if dir == "right" else -1.0, cut, str(a.get("job", "")))
 		if v.staying and FM.RISE.has(str(v.event)):
-			FM.draw_rise(board, pos, 28 * FLAT_UNIT * s, time, FM.RISE[str(v.event)])
+			FM.draw_rise(board, pos, 28 * s, time, FM.RISE[str(v.event)])
 		_hp(pos, v.hp, s, _sick(v))
 		if fleeing:
 			_sweat(pos + Vector2(10 * s, -24 * s), s)
 		if not ap.is_empty():
-			FM.draw_attack(board, pos, 28 * FLAT_UNIT * s, 1, ap, str(a.get("job", "")))
-			FM.draw_impact(board, pos + Vector2(0, -14 * s), 28 * FLAT_UNIT * s, ap)
+			FM.draw_attack(board, pos, 28 * s, 1, ap, str(a.get("job", "")))
+			FM.draw_impact(board, pos + Vector2(0, -14 * s), 28 * s, ap)
 		var bubble: String = UI.BUBBLES.get(str(v.event).split(":")[0], "") if not v.visit.get("mute", false) else ""
 		if str(v.event).begins_with("loot"):
 			bubble = "宝だ！"
@@ -582,9 +580,9 @@ func _draw_board() -> void:
 		if chain != "":
 			bubble = chain
 		if bubble != "" and v.staying:
-			_say(pos + Vector2(0, -32 * s - 8), bubble, int(maxf(11, 13 * s)), chain != "")
+			_say(pos + Vector2(0, -24 * s - 6), bubble, int(maxf(11, 13 * s)), chain != "")
 		elif not gone:
-			Mood.draw(board, pos + Vector2(0, -34 * s), maxf(32, 28 * s), Mood.at(a, time))
+			Mood.draw(board, pos + Vector2(0, -26 * s), maxf(32, 28 * s), Mood.at(a, time))
 
 # 頭の上のひとこと（まん中ぞろえ。長くても切れない）
 func _say(at: Vector2, text: String, fs: int, chain: bool) -> void:
@@ -715,7 +713,7 @@ static func _sick(v: Dictionary) -> bool:
 
 func _hp(pos: Vector2, rate: float, s: float, sick := false) -> void:
 	var w := 24 * s
-	var top := pos + Vector2(-w / 2, -36 * s)
+	var top := pos + Vector2(-w / 2, -30 * s)
 	board.draw_rect(Rect2(top, Vector2(w, 4)), Color(0, 0, 0, 0.7))
 	board.draw_rect(Rect2(top, Vector2(w * clampf(rate, 0, 1), 4)), Color("#b45fe0") if sick else Color("#5fd16b") if rate > 0.3 else Color("#e0a040"))
 
@@ -869,7 +867,7 @@ func _draw_iso() -> void:
 	Light.draw(board, input.rooms, (input.rooms as Array).find("entrance"), int(input.roomCols), int(input.roomRows), Core.GRID_W, Vector2.ZERO, 1.0, time)
 	board.draw_set_transform(Vector2.ZERO)
 	# 人物・宝箱・壁を、奥（x + y が小さい）から手前の順に描く
-	var size := clampf(ISO_TW * z * (0.34 if ghost else UNIT_SIZE), 6, 46)
+	var size := clampf(ISO_TW * z * (0.27 if ghost else 0.2), 6, 34)
 	var items: Array = []
 	var units: Array = []
 	var fighting := {}
@@ -882,7 +880,7 @@ func _draw_iso() -> void:
 			fighting[str(v.visit.get("opponent", ""))] = v
 	var walkers: Array = []
 	var idle := _idle_monsters(fighting)
-	var span := ISO_TW * z * 1.35  # 向かい合うはなれを、画面のピクセルに
+	var span := ISO_TW * z * 1.1  # 向かい合うはなれを、画面のピクセルに
 	var font := UI.theme().default_font
 	for i in advs.size():
 		var a: Dictionary = advs[i]
@@ -1036,11 +1034,11 @@ func _draw_iso() -> void:
 		items.append([g.x + g.y + 0.01, false, func():
 			var q := iso_point(g.x, g.y)
 			var pos := q + Vector2((bp.dx * span + FM.shake(bp, time, z)) if f != null else 0.0, sin(time * 2) * 2)
-			_sprite(_boss_art(), pos, size * 3.1 * BOSS_SIZE, f != null, 1.0, "left" if f != null else "", FM.modulate(bp) if f != null else Color(1, 1, 1), int(bp.get("frame", 0)))
+			_sprite(_boss_art(), pos, size * 3.6 * BOSS_SIZE, f != null, 1.0, "left" if f != null else "", FM.modulate(bp) if f != null else Color(1, 1, 1), int(bp.get("frame", 0)))
 			if f != null:
 				FM.draw_slash(board, pos, size * 4.8, -1, bp)
 				FM.draw_impact(board, pos + Vector2(0, -size * 2), size * 4.8, bp)
-			_hp_bar(pos.x, pos.y - size * 3.7, size * 2.8, hp, maxf(3, size * 0.32))
+			_hp_bar(pos.x, pos.y - size * 4.2, size * 2.8, hp, maxf(3, size * 0.32))
 			var label := "ボス Lv%s" % Core.js_str(plan.boss.level)
 			var fs := int(maxf(10, size * 0.8))
 			board.draw_string_outline(font, pos + Vector2(-60, size * 1.7), label, HORIZONTAL_ALIGNMENT_CENTER, 120, fs, 4, Color("#140c1c"))
