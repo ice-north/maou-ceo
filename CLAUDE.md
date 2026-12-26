@@ -55,7 +55,7 @@ HTML 版は 2026-12-16 に Godot へ一本化して消した（git の履歴に�
 | 宝と魔物を強くすると もうかるようにした数（測った数・残っていること） | `docs/treasure-ladder-plan.md` |
 | 次の階（地下2階〜4階）を入れて測った数 | `docs/below-floor.md` |
 | ゲームの長さ（10年）と、魔王までにかかる月の数 | `docs/ten-year-plan.md` |
-| 社員24人の人物表（案。確認待ち） | `docs/staff-roster.md` |
+| 社員51人の人物表（案。確認待ち）と、証明写真のおねがい（第4弾） | `docs/staff-roster.md`・`docs/art-request-4.md` |
 | 機能がふえたときに気をつけること | `docs/future-notes.md` |
 | ユーザーにお願いしている絵（第3弾。とどいた絵の確認） | `docs/art-request-3.md` |
 | 絵（アイコン第2弾・ボス・シーフ）の手直しの一覧 | `docs/fix-list-art.md` |
