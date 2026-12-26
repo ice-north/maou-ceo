@@ -9,6 +9,8 @@ signal closed
 
 const UI = preload("res://scripts/ui/ui.gd")
 const Story = preload("res://scripts/story/story.gd")
+const Core = preload("res://scripts/core/company_core.gd")
+const Resume = preload("res://scripts/ui/resume.gd")
 const TextView = preload("res://scripts/ui/story_text_view.gd")
 
 var lines: Array = []
@@ -28,6 +30,7 @@ var _count: Label
 var _back: Button
 var _next: Button
 var _bust: Control
+var _photo: TextureRect  # 証明写真（人物表の社員）
 var _bust_art: TextureRect
 var _panel: Control
 var _aside := false  # 店の詳細が開いているとき：地図の左がわに寄せる
@@ -297,6 +300,17 @@ func _build_bust() -> void:
 	_bust_art.texture_filter = UI.SMOOTH
 	_bust_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bust.add_child(_bust_art)
+	_photo = TextureRect.new()
+	_photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_photo.texture_filter = UI.SMOOTH
+	_photo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var edge := Panel.new()
+	edge.set_anchors_preset(Control.PRESET_FULL_RECT)
+	edge.add_theme_stylebox_override("panel", UI.box(Color(0, 0, 0, 0), UI.GOLD, 3, 4))
+	edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_photo.add_child(edge)
+	_bust.add_child(_photo)
 	# 会話ウインドウの位置と大きさは固定（話し手が左右どちらでも動かさない）
 	_box = Control.new()
 	_box.position = Vector2(216, 20)
@@ -368,6 +382,9 @@ func _show() -> void:
 		if speaker != null and not speaker.get("hidden", false):
 			art = portrait(who, line.get("face", "normal"))
 		_bust_art.texture = art
+		_photo.visible = speaker != null and speaker.get("photo", false)
+		if _photo.visible:  # 人物表の社員：証明写真を、額に入れて枠の横に
+			_photo.texture = Resume.photo_tex(Core.ROSTER[who].race, who)
 		if art != null:
 			var bust: Array = speaker.get("bust", [0.5, 0.05])
 			var w := 420.0
@@ -395,6 +412,8 @@ func _place(speaker) -> void:
 	_panel.position = Vector2(8, 396) if _aside else Vector2(104, 516)
 	_box.position.x = 0 if _aside else 216
 	_bust.size.y = 204 if _aside else 320  # 寄せたときは肩まで（上のお知らせに重ねない）
+	_photo.size = Vector2(138, 184) if _aside else Vector2(177, 236)
+	_photo.position = Vector2((_bust.size.x - _photo.size.x) / 2, _bust.size.y - 18 - _photo.size.y)
 	var left: bool = speaker == null or speaker.side == "left"
 	if _aside:
 		_bust.position = Vector2(20 if left else 370, 20 - _bust.size.y)

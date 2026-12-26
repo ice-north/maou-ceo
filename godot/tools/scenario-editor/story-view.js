@@ -26,6 +26,14 @@ const CAST = {
   harpy: { name: "ハーピー", side: "left", faces: ["normal"], bust: [0.5, 0.05] },
   goblin: { name: "ゴブリン", side: "left", faces: ["normal", "happy", "surprised", "troubled"], bust: [0.5, 0.13] },
   witch: { name: "魔女", side: "right", faces: ["normal", "happy", "surprised", "troubled"], bust: [0.45, 0.05] },
+  // 人物表の社員（ゲームでは証明写真が出る）
+  zerii: { name: "ゼリィ", side: "right", faces: ["normal"] },
+  pikku: { name: "ピック", side: "right", faces: ["normal"] },
+  kiki: { name: "キキ", side: "right", faces: ["normal"] },
+  nokojii: { name: "ノコじい", side: "right", faces: ["normal"] },
+  haneko: { name: "ハネコ", side: "right", faces: ["normal"] },
+  ruga: { name: "ルガ", side: "right", faces: ["normal"] },
+  akane: { name: "アカネ", side: "right", faces: ["normal"] },
 };
 // art フォルダにある立ち絵（ここにある名前は最初に読む。ない名前は候補を順にためす）。絵を足したら、ここにも足す
 const ART_FILES = new Set([

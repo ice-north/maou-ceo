@@ -669,6 +669,24 @@ func roster_checks() -> void:
 			Core.tripMonth(s, G.MONSTERS.slice(0, 1))
 			check(s.trip == null, "おくれるのは1か月だけ")
 	check(lates >= 18 and lates <= 42, "おくれやすい人は、ときどき1か月おくれる（100回のうち%d回）" % lates)
+	# 入社したときの会話：やとった次の月から。探索に出ているあいだは待つ
+	var St = load("res://scripts/story/story.gd")
+	for m in St.JOIN_TALKS:
+		var js2: Dictionary = G.initialState(1000)
+		var jid: String = St.joinTalk(m[0])
+		var jt: Dictionary = St.talks().filter(func(t): return t.id == jid)[0]
+		js2.talksSeen = ["firstGuests", "rivalAppear"]
+		js2.turn = 5
+		var none: bool = jt.when.call(js2)
+		var jp: Dictionary = Core.makePerson(js2, Core.applicant(m[0]))
+		js2.people.append(jp)
+		var same: bool = jt.when.call(js2)
+		js2.turn = 6
+		check(not none and not same and jt.when.call(js2), "%sは、入社の次の月に出る" % jid)
+		js2.trip = {"who": [jp.id]}
+		check(not jt.when.call(js2), "%sは、探索のあいだは待つ" % jid)
+		var talkers: Array = St.storyLines(jid).map(func(l): return l.get("who", ""))
+		check([m[0], "lord", "secretary"].all(func(w): return talkers.has(w)), "%sに本人とヴェルとミルカが出る" % jid)
 	G.state = keep
 
 # 三番勝負：見こみと本当の合格の割合が合う。応援は1回だけ。落ちても経験が入り、次は受かりやすい（ユーザー指示 2026-12-26）

@@ -29,6 +29,14 @@ const CAST := {
 	"harpy": {"name": "ハーピー", "side": "left", "faces": ["normal"], "bust": [0.5, 0.05]},
 	"goblin": {"name": "ゴブリン", "side": "left", "faces": ["normal", "happy", "surprised", "troubled"], "bust": [0.5, 0.13]},
 	"witch": {"name": "魔女", "side": "right", "faces": ["normal", "happy", "surprised", "troubled"], "bust": [0.45, 0.05]},
+	# 人物表の社員（staff_roster.gd の id。立ち絵がないので、証明写真を出す。案内の枠の会話だけで使う）
+	"zerii": {"name": "ゼリィ", "side": "right", "faces": ["normal"], "photo": true},
+	"pikku": {"name": "ピック", "side": "right", "faces": ["normal"], "photo": true},
+	"kiki": {"name": "キキ", "side": "right", "faces": ["normal"], "photo": true},
+	"nokojii": {"name": "ノコじい", "side": "right", "faces": ["normal"], "photo": true},
+	"haneko": {"name": "ハネコ", "side": "right", "faces": ["normal"], "photo": true},
+	"ruga": {"name": "ルガ", "side": "right", "faces": ["normal"], "photo": true},
+	"akane": {"name": "アカネ", "side": "right", "faces": ["normal"], "photo": true},
 }
 # 「○○の絵」は名場面の1枚絵（art/cg_○.png）。出ている間は、立ち絵を出さない
 const BACKGROUNDS := {"森": "forest", "洞くつ": "cave", "廃墟": "ruins", "街": "town", "事務所": "office", "夜": "night", "玉座の間": "throne", "にぎやかな店": "dungeon_open", "ひかえ室": "backyard", "出会いの絵": "cg_meet", "はじめての客の絵": "cg_first_guest", "ゾルガの絵": "cg_zolga", "コインの絵": "cg_heir", "魔王誕生の絵": "cg_maou"}
@@ -310,6 +318,14 @@ const CHATS := [
 ]
 # その人が社員にいるときだけ出る小ばなし
 const CHAT_NEEDS := {"chatHalfDay": "slime", "chatPassword": "slime", "chatGoal": "slime", "chatOneCoin": "slime", "chatOldest": "witch", "chatTidy": "goblin"}
+# 入社したときの会話がある人（人物表の id と、先に見ておく会話）
+const JOIN_TALKS := [["zerii", ""], ["pikku", ""], ["kiki", ""], ["nokojii", ""], ["haneko", ""], ["ruga", ""], ["akane", "rivalAppear"]]
+static func joinTalk(who: String) -> String:
+	return "join" + who.capitalize()
+
+static func _on_trip(s: Dictionary, p: Dictionary) -> bool:
+	return s.get("trip") != null and s.trip.who.has(p.id)
+
 # 上から順に、条件がそろって まだ見ていないものを1つ出す（見たら talksSeen に残す）
 static func talks() -> Array:
 	if _talks.size():
@@ -357,6 +373,9 @@ static func talks() -> Array:
 	out.append(_t("pharmacy", func(s): return seen.call(s, "tricks") and s.dungeons.any(func(d): return Core.or0(d.last.get("stallSold")) >= 1)))
 	out.append(_t("medicine", func(s): return seen.call(s, "pharmacy") and Core.hasPharmacy(s) and s.dungeons.any(func(d): return Core.trapKindsOf(d).values().has("poison"))))
 	out.append(_t("farm", func(s): return seen.call(s, "monsterDept") and seen.call(s, "tricks") and s.dungeons.size() >= 2 and s.turn >= 10))
+	# 入社したときの会話：やとった次の月から（探索に出ているあいだは待つ）
+	for m in JOIN_TALKS:
+		out.append(_t(joinTalk(m[0]), func(s): return seen.call(s, "firstGuests") and (m[1] == "" or seen.call(s, m[1])) and s.people.any(func(p): return p.who == m[0] and s.turn > int(p.storyTurn) and not _on_trip(s, p)), {"kind": "story"}))
 	out.append(_t("explore", func(s): return seen.call(s, "secondStore") and s.people.size() >= 3))
 	# 建てたあとの物語（赤いマフラーの新米と妹。宿 → 温泉・薬局 → 飼育場）
 	var before := func(s, id): return seen.call(s, id) and not (int(s.talkLog.turn) == int(s.turn) and s.talkLog.ids.has(id))  # 先月までに見た（案内と続きが同じ月にならない）
