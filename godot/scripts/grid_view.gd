@@ -66,7 +66,7 @@ const FLOW_COLORS := {"satisfied": Color("#38b071"), "pinch": Color("#e09a2e"), 
 const ISSUE_COLORS := {"defeated": Color("#e8503c"), "stressed": Color("#b070f0"), "bored": Color("#a8b2c4"), "deadEnd": Color("#e09a2e"), "trap": Color("#d0a050"), "bossDown": Color("#f0c75e"), "guarded": Color("#f0c75e"), "lonelyChest": Color("#6aa8d8"), "unseen": Color("#6aa8d8")}
 
 func _ready() -> void:
-	for name in ["room_floor_cave", "room_floor_ruin", "room_floor_tower", "room_rock_cave", "room_chest_open", "unit_adv_explorer", "unit_adv_treasure", "unit_adv_warrior", "unit_slime", "unit_boss_slime"]:
+	for name in ["room_floor_cave", "room_floor_ruin", "room_floor_tower", "room_floor_castle", "room_rock_cave", "room_chest_open", "unit_adv_explorer", "unit_adv_treasure", "unit_adv_warrior", "unit_slime", "unit_boss_slime"]:
 		tex[name] = load("res://art/%s.png" % name)
 	for k in UI.PART_ART:
 		tex["part_" + k] = load("res://art/%s.png" % UI.plan_art(k))
@@ -113,7 +113,7 @@ func _trap_mark(r: Rect2, mark: Array, kind := "") -> void:
 const EARTH := Color("#33241f")
 const ROCK_MARK := Color(0.05, 0.04, 0.08, 0.55)
 const EDGE := Color("#f0dcae")
-const FLOOR_LIGHT := {"cave": Color(1.15, 1.12, 1.08), "ruin": Color(1.15, 1.15, 1.1), "tower": Color(1.6, 1.55, 1.75)}
+const FLOOR_LIGHT := {"cave": Color(1.15, 1.12, 1.08), "ruin": Color(1.15, 1.15, 1.1), "tower": Color(1.6, 1.55, 1.75), "castle": Color(1.5, 1.35, 1.4)}
 const MAIN_COLORS := {"entrance": Color("#55e08a"), "treasure": Color("#ffd859"), "boss": Color("#ff6b6b"), "lair": Color("#c87aff"), "trap": Color("#ff9f43"), "backtrap": Color("#6fa8ff"), "ambush": Color("#5fd08a"), "guard": Color("#70c8ff")}
 const MAIN_NAMES := {"entrance": "入口", "treasure": "宝箱", "boss": "ボス"}
 

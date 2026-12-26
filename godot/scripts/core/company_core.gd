@@ -372,6 +372,9 @@ static func valid(s: Dictionary) -> bool:
 		ids[p.id] = true
 	if ids.size() != people.size():
 		return false
+	var maou: int = s.dungeons.filter(is_maou).size()
+	if maou > 1 or maou and s.castle < MAOU_CASTLE:
+		return false
 	var used := {}
 	for d in s.dungeons:
 		for r in ROLES:

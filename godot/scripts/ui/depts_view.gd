@@ -78,6 +78,8 @@ func _overview(box: VBoxContainer) -> void:
 	hint(box, "部の担当の月給：毎月 %s魔貨" % Core.js_str(Core.deptWage(s)))
 
 # ===== 本社：小屋 → 屋敷 =====
+signal place_maou  # 魔王城の場所えらびへ（地図）
+
 func _castle_card(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
 	var now: Dictionary = Core.CASTLES[Core.castleLevel(s)]
@@ -88,6 +90,13 @@ func _castle_card(box: VBoxContainer) -> void:
 	text(c, now.hint, 15, 820)
 	if s.throne != null:
 		_throne_card(box)
+	if Core.castleLevel(s) >= Core.MAOU_CASTLE:
+		var m := card(box)
+		if Core.maouSite(s):
+			small(m, "魔王城の場所を、地図でえらぼう", 20, UI.GOLD)
+			UI.primary(btn(m, "魔王城の場所をえらぶ", func(): place_maou.emit(), 400)).disabled = locked()
+		else:
+			small(m, "魔王城を守りきった月：%dか月" % int(s.throne.guard), 16, UI.GOLD if s.throne.guard else UI.MUTED)
 	var nxt = Core.nextCastle(s)
 	if nxt == null or not Core.castleReady(s):
 		return

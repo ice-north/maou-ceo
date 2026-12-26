@@ -892,7 +892,7 @@ static func followers(s: Dictionary) -> float:
 # 称号の条件（改善指示1-3）：魔力と配下のほかに、上の称号は 店の評判（公開中の店の★の平均）・会社のもうけ（累計）・
 # 倒れる割合のちょうどよさ（会社の累計。倒しすぎも、まったく倒さないのもだめ）がいる。倒す数だけでは上がらない
 const RANK_TERMS := {3: {"rating": 3.2}, 4: {"rating": 3.3}, 5: {"rating": 3.4, "profit": 150}, 6: {"rating": 3.4, "profit": 220}, 7: {"rating": 3.5, "profit": 300, "kill": [0.03, 0.3]},
-	8: {"rating": 3.6, "profit": 400, "kill": [0.03, 0.3]}, 9: {"rating": 3.8, "profit": 500, "kill": [0.03, 0.3]}}
+	8: {"rating": 3.6, "profit": 400, "kill": [0.03, 0.3]}, 9: {"rating": 3.8, "profit": 500, "kill": [0.03, 0.3], "guard": 1}}
 
 static func companyRating(s: Dictionary) -> float:
 	var open: Array = s.dungeons.filter(func(d): return truthy(d.get("opened")))
@@ -924,6 +924,9 @@ static func rankNeeds(s: Dictionary, i: int) -> Array:
 	if t.has("kill"):
 		var k := companyKillShare(s)
 		out.append({"id": "kill", "label": "倒れる割合", "ok": k >= t.kill[0] and k <= t.kill[1], "now": "%d%%" % int(js_round(k * 100)), "need": "%d〜%d%%" % [int(js_round(t.kill[0] * 100)), int(js_round(t.kill[1] * 100))]})
+	if t.has("guard"):
+		var g := int(s.throne.guard) if s.get("throne") != null else 0
+		out.append({"id": "guard", "label": "魔王城", "ok": g >= t.guard, "now": "守りきった" if g >= t.guard else "まだ守りきっていない" if castleLevel(s) >= MAOU_CASTLE else "まだない", "need": "ヴェルがボスで1か月守りきる"})
 	return out
 
 static func rankFor(s: Dictionary) -> int:
@@ -971,6 +974,11 @@ static func castleReady(s: Dictionary) -> bool:
 # ----- 玉座の間（ユーザーの決定 2026-12-25、実装 2026-12-26）：城ができると、ヴェルを1つの店のボスに置ける -----
 # Lvは称号で決まる（育たない・研修もない）。月給は0。客を強くする（LORD_LURE）。けがの休みは社員と同じ。
 const THRONE_CASTLE := 2
+const MAOU_CASTLE := 3   # 魔王城の段階。場所は、建てかえたあとに地図でえらぶ
+# 魔王城の場所をえらべるか（建てかえずみで、まだ地図にない）
+static func maouSite(s: Dictionary) -> bool:
+	return castleLevel(s) >= MAOU_CASTLE and not s.dungeons.any(is_maou)
+
 const THRONE_LEVEL := 3  # 称号の番号に足すと、ヴェルのLv（魔将9・大魔将10・魔王候補11・魔王12）
 const LORD_LURE := 1  # ヴェルがボスの店は、客のLvがこれだけ上がる
 static func throneLevel(s: Dictionary) -> int:
@@ -978,7 +986,7 @@ static func throneLevel(s: Dictionary) -> int:
 
 static func newThrone(s: Dictionary) -> Dictionary:
 	return {"id": LORD_ID, "who": "", "name": "ヴェル", "race": "魔王の一族", "level": throneLevel(s), "xp": 0, "injury": 0, "absence": 0, "wage": 0, "likes": "boss", "licenses": [],
-		"stats": {"str": 9, "wis": 6, "cha": 6, "dex": 6, "agi": 6}, "months": 0}
+		"stats": {"str": 9, "wis": 6, "cha": 6, "dex": 6, "agi": 6}, "months": 0, "guard": 0}
 
 # ヴェルがボスとして出ている店か（けがで休む月は、うわさも止まる）
 static func throneHere(s: Dictionary, d: Dictionary) -> bool:
@@ -990,10 +998,10 @@ static func validThrone(s: Dictionary) -> bool:
 	var t = s.throne
 	if s.castle < THRONE_CASTLE or t == null:
 		return s.castle < THRONE_CASTLE and t == null
-	if not (t is Dictionary) or not is_int(t.get("injury")) or t.injury < 0 or t.injury > 12 or not is_int(t.get("absence")) or t.absence < 0 or not is_int(t.get("months")) or t.months < 0:
+	if not (t is Dictionary) or not is_int(t.get("injury")) or t.injury < 0 or t.injury > 12 or not is_int(t.get("absence")) or t.absence < 0 or not is_int(t.get("months")) or t.months < 0 or not is_int(t.get("guard")) or t.guard < 0 or t.guard > t.months:
 		return false
 	var want := newThrone(s)
-	for k in ["injury", "absence", "months"]:
+	for k in ["injury", "absence", "months", "guard"]:
 		want[k] = t[k]
 	return t == want
 

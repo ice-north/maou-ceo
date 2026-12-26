@@ -485,7 +485,7 @@ func _dungeon_col(box: VBoxContainer) -> void:
 	var d: Dictionary = dungeon()
 	_h3(box, "作り方")
 	var kinds := []
-	for id in Core.dungeonKinds:
+	for id in ["cave", "tower", "ruin"]:
 		kinds.append([id, Core.dungeonKinds[id].name])
 	_choices(box, kinds, d.kind, func(v):
 		if v != d.kind:

@@ -1409,6 +1409,23 @@ func _init() -> void:
 						yes.pressed.emit()
 						await process_frame
 					check(G.state.dungeons[0].bossId == null, "「休む」で、席をはなれる")
+					# 魔王城：建てかえて、地図で場所をえらぶところまで
+					G.state.talksSeen.append("maouPlan")
+					G.state.lord.rank = 8
+					G.state.maka = 2500
+					G.state.gold = 1500
+					game.view.rebuild()
+					await process_frame
+					find_button(game.view, "魔王城に建てかえる").pressed.emit()
+					await process_frame
+					check(G.state.castle == 3 and G.state.maka == 0 and G.state.gold == 0, "2500魔貨と1500ゴールドで魔王城になる")
+					find_button(game.view, "魔王城の場所をえらぶ").pressed.emit()
+					await process_frame
+					check(game.view == null and G.state.build.armed and G.state.build.kind == "castle", "地図で、魔王城の場所をえらべる")
+					find_button(game.drawer, "建設をやめる").pressed.emit()
+					await process_frame
+					check(not G.state.build.armed and G.state.build.kind == "cave", "場所えらびは、やめられる")
+					G.state.talksSeen.erase("maouPlan")
 					G.state.throne = null
 					G.state.gold = keep_gold
 					G.state.dungeons[0].bossId = keep_boss

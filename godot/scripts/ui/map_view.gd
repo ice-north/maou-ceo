@@ -58,11 +58,11 @@ func _ready() -> void:
 	for n in ["map_mountain1", "map_mountain2", "map_mountain3", "map_tree1", "map_tree2", "map_tree3", "map_town", "map_capital", "map_cave", "map_tower", "map_ruin_dungeon", "map_ruin", "map_mine", "map_ore", "map_mana", "map_serpent", "map_compass"] + WALK_ART:
 		art[n] = UI.tex(n)
 	# あとから足した絵（町の種類・ゾルガのねぐら・育ったダンジョン）。まだない絵は、いつもの絵で出す
-	for n in ["map_farm", "map_pharmacy", "map_zolga", "map_town_port", "map_town_mine", "map_town_magic", "map_town_temple", "map_cave2", "map_cave3", "map_tower2", "map_tower3", "map_ruin_dungeon2", "map_ruin_dungeon3"]:
+	for n in ["map_maou", "map_farm", "map_pharmacy", "map_zolga", "map_town_port", "map_town_mine", "map_town_magic", "map_town_temple", "map_cave2", "map_cave3", "map_tower2", "map_tower3", "map_ruin_dungeon2", "map_ruin_dungeon3"]:
 		if ResourceLoader.exists("res://art/%s.png" % n):
 			art[n] = UI.tex(n)
 
-const DUNGEON_ART := {"cave": "map_cave", "tower": "map_tower", "ruin": "map_ruin_dungeon"}
+const DUNGEON_ART := {"cave": "map_cave", "tower": "map_tower", "ruin": "map_ruin_dungeon", "castle": "map_maou"}
 
 const OLD_ART := ["map_town", "map_capital", "map_cave", "map_tower", "map_ruin_dungeon"]  # 暗い絵なので、明るくして出す
 const NEW_TINT := Color(1.12, 1.1, 1.06)
@@ -831,7 +831,7 @@ func _draw() -> void:
 				var on: bool = sel is Dictionary and sel.get("id") == it.id
 				_ground_ellipse(Vector2(x, g), 30, Color(1, 0.82, 0.45, 0.4 if on else 0.18))
 				var dart := dungeonArt(it)
-				_sprite(dart, x, g + 6, (112 if it.kind == "tower" else 100) * far, -1.0, Color(1.3, 1.2, 1.3) if dart in OLD_ART else NEW_TINT)
+				_sprite(dart, x, g + 6, (150 if it.kind == "castle" else 112 if it.kind == "tower" else 100) * far, -1.0, Color(1.3, 1.2, 1.3) if dart in OLD_ART else NEW_TINT)
 	_draw_clouds()
 	_draw_cloud_sign(k)
 	_draw_trip()

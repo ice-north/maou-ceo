@@ -424,7 +424,7 @@ func nextCompanyTask() -> Dictionary:
 		var miss: Array = Core.rankNeeds(s, int(s.lord.rank) + 1).filter(func(x): return not x.ok and x.id != "power" and x.id != "followers")
 		if miss.size():
 			var m: Dictionary = miss[0]
-			var tip := {"rating": "満足して帰る人をふやして★を上げよう", "profit": "店のもうけをためよう", "kill": "倒れる人を1割くらいにしよう（倒しすぎも、ぜんぜん倒さないのもだめ）"}
+			var tip := {"rating": "満足して帰る人をふやして★を上げよう", "profit": "店のもうけをためよう", "kill": "倒れる人を1割くらいにしよう（倒しすぎも、ぜんぜん倒さないのもだめ）", "guard": "「部署」の「本社」から建てられる"}
 			return {"text": "「%s」には%sが%sいるよ（いま%s）。%s" % [next_rank.name, m.label, m.need, m.now, tip.get(m.id, "")], "label": "店を見る", "action": "dungeon", "id": s.dungeons[0].id} if s.dungeons.size() else {"text": "", "label": "", "action": "month"}
 	if next_rank != null and s.lord.rank < goal_rank and s.lord.power < next_rank.power and int(s.vita) > 0 and G.marketReady() and s.maka >= 20:
 		return {"text": "ヴィータを取り込んで魔力を%sにすると「%s」に近づくよ" % [Core.js_str(next_rank.power), next_rank.name], "label": "ヴィータを取り込む", "action": "market"}
@@ -713,8 +713,9 @@ func _site_text(w: Vector2) -> String:
 	elif pop > 42:
 		risk = "中"
 	var verdict := G.siteGradeText(G.siteGrade(near.d if near != null else null), near != null)
-	return "%s\n%sの候補\n地形：%s　人口：%s　討伐される危険：%s\n%s\n%s\n必要な素材：%d / 持っている素材：%s" % [verdict, Core.dungeonKinds[b.kind].name, G.TERRAIN[terrain].name, "高" if pop > 55 else "中" if pop > 22 else "低", risk,
-		"つながる街：%s（%s）　%s\nむずかしさ：%s" % [near.city.name, G.cityKindName(near.city), G.crowdText(near.city), G.landText(near.city)] if near != null else "注意：街から陸の道がありません", _guest_text(w, b.kind, int(b.size)), cost, Core.js_str(G.state.material)]
+	var price := "建てる費用は、はらってあります" if b.kind == "castle" and b.relocateId == null else "必要な素材：%d / 持っている素材：%s" % [cost, Core.js_str(G.state.material)]
+	return "%s\n%sの候補\n地形：%s　人口：%s　討伐される危険：%s\n%s\n%s\n%s" % [verdict, Core.dungeonKinds[b.kind].name, G.TERRAIN[terrain].name, "高" if pop > 55 else "中" if pop > 22 else "低", risk,
+		"つながる街：%s（%s）　%s\nむずかしさ：%s" % [near.city.name, G.cityKindName(near.city), G.crowdText(near.city), G.landText(near.city)] if near != null else "注意：街から陸の道がありません", _guest_text(w, b.kind, int(b.size)), price]
 
 # 建てる前の見こみ：来る人数とLv、合う魔物（いま仕入れられるものから）
 func _guest_text(w: Vector2, kind: String, size: int) -> String:
@@ -769,6 +770,8 @@ func _build_drawer() -> void:
 		b.disabled = id != "dungeon" and (not s.tutorial.operated or Core.truthy(s.outcome))
 	y += 74
 	if s.build.type == "dungeon":
+		if s.build.kind == "castle":
+			s.build.kind = "cave"
 		UI.label(drawer, "1 作り方をえらぶ" + ("（最初は「穴を掘る」の小から）" if first else ""), Vector2(16, y), 14, UI.GOLD)
 		y += 24
 		var free_ruins: int = s.map.ruins.filter(func(r): return not s.dungeons.any(func(d): return d.get("ruinId") == r.id)).size()
@@ -853,7 +856,15 @@ func _build_armed_bar() -> void:
 	UI.label(drawer, "建設：" + what, Vector2(16, 10), 18, UI.GOLD, 388)
 	var hint := "地図の廃墟（灰色の建物）をえらぼう。" if s.build.kind == "ruin" and s.build.type == "dungeon" else "地図で場所をえらぼう。海には作れません。"
 	UI.label(drawer, hint, Vector2(16, 38), 14, UI.MUTED, 388)
-	UI.button(drawer, "建設をやめる", Rect2(16, 64, 388, 34), func(): G.state.build.armed = false; _open_drawer("build"); refresh(false), 16)
+	UI.button(drawer, "建設をやめる", Rect2(16, 64, 388, 34), func(): G.state.build.armed = false; _cancel_build(), 16)
+
+func _cancel_build() -> void:
+	if G.state.build.kind == "castle":
+		G.state.build.kind = "cave"
+		_open_drawer("")
+	else:
+		_open_drawer("build")
+	refresh(false)
 
 func _set_kind(id: String) -> void:
 	G.state.build.kind = id
@@ -2491,6 +2502,7 @@ func open_view(kind: String, page = null) -> void:
 				v.page = "pr"
 			v.open_workshop.connect(func(): open_view("workshop"))
 			v.open_admin.connect(func(p): open_view("admin", p))
+			v.place_maou.connect(_place_maou)
 		"workshop":
 			if not G.deptOpen("craft"):
 				return
@@ -2528,6 +2540,16 @@ func _close_view() -> void:
 		view = null
 
 # 移転：地図で移転先をえらぶ（company-ui.js の beginRelocation）
+# 魔王城の場所を、地図でえらぶ
+func _place_maou() -> void:
+	if not Core.maouSite(G.state) or Core.truthy(G.state.outcome) or G.state.settlement != null:
+		return
+	_close_view()
+	G.state.selected = null
+	G.state.build = {"type": "dungeon", "kind": "castle", "size": Core.MAX_SIZE, "armed": true, "relocateId": null}
+	G.addLog("魔王城を建てる場所を、地図でえらぼう。")
+	refresh()
+
 func _begin_relocation(id: String) -> void:
 	var d = Core.find_dungeon(G.state, id)
 	if d == null or Core.truthy(G.state.outcome) or G.state.settlement != null:

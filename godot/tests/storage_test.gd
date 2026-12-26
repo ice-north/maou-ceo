@@ -444,11 +444,27 @@ func _init() -> void:
 		seat61.clerkId = Core.LORD_ID
 		check(not G.validCompany(G.state), "ヴェルは店番にはなれない")
 		seat61.clerkId = clerk61
-	for wrong in [["level", 99], ["injury", -1], ["wage", 5], ["months", 0.5], ["name", "だれか"]]:
+	for wrong in [["level", 99], ["injury", -1], ["wage", 5], ["months", 0.5], ["name", "だれか"], ["guard", 1]]:
 		var keep_v = G.state.throne[wrong[0]]
 		G.state.throne[wrong[0]] = wrong[1]
 		check(not G.validCompany(G.state), "おかしな玉座の間はだめ（%s）" % [wrong])
 		G.state.throne[wrong[0]] = keep_v
+	# 版62：魔王城と、守りきった月（throne.guard）
+	if G.state.dungeons.size():
+		var kind62 = G.state.dungeons[0].kind
+		var rocks62 = G.state.dungeons[0].rocks
+		G.state.dungeons[0].kind = "castle"
+		G.state.dungeons[0].rocks = []
+		check(not G.validCompany(G.state), "本社が魔王城になる前に、魔王城があるのはだめ")
+		G.state.castle = 3
+		check(G.validCompany(G.state), "本社が魔王城なら、地図に魔王城が1つある")
+		G.state.castle = 2
+		G.state.dungeons[0].kind = kind62
+		G.state.dungeons[0].rocks = rocks62
+	G.state.throne.erase("guard")
+	check(not G.validCompany(G.state), "guard がないのはだめ")
+	var moved62 = Storage.decode(var_to_bytes({"version": 61, "state": G.state}), G.validCompany)
+	check(moved62 != null and moved62.state.throne.guard == 0, "version 61 のセーブは、まだ守りきっていないとして読める")
 	G.state.throne = null
 	check(not G.validCompany(G.state), "城に玉座の間がないのはだめ")
 	G.state.castle = 0

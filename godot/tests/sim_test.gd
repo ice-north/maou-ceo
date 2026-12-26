@@ -845,9 +845,65 @@ func castle_checks() -> void:
 	s.gold = 450
 	check(Core.buildCastle(s).ok and s.maka == 8999.0 and s.gold == 50 and s.castle == 2 and absf(Core.castleFactor(s) - 1.3) < 0.0001, "1000魔貨と400ゴールドで城になり、合わせて30％ふえる")
 	check(s.throne.level == 9 and Core.validThrone(s), "玉座の間ができて、ヴェルはLv9のボスになれる")
-	check(not Core.buildCastle(s).ok and s.gold == 50, "城のつぎは、まだない")
+	s.talksSeen.append("maouPlan")
+	s.maka = 3000.0
+	s.gold = 1500
+	check(not Core.buildCastle(s).ok, "「魔王候補」になる前は、魔王城は建てられない")
+	s.lord.rank = 8
+	check(not Core.maouSite(s) and Core.buildCastle(s).ok and s.maka == 500.0 and s.gold == 0 and Core.maouSite(s), "2500魔貨と1500ゴールドで魔王城になり、場所をえらべる")
+	check(Core.nextCastle(s) == null and not Core.buildCastle(s).ok, "魔王城のつぎはない")
+	maou_checks()
 	throne_checks()
 	check(Core.rival({"seed": 7, "turn": 130}).rank == 8, "ゾルガは、10年たっても「魔王候補」で止まる")
+
+# 魔王城：地図に1つだけ建てる最後のダンジョン。ヴェルがボスで1か月守りきると、魔王の条件がそろう
+func maou_checks() -> void:
+	var saved = G.state
+	G.state = G.initialState(1000)
+	var s: Dictionary = G.state
+	var c: Dictionary = s.map.cities[0]
+	var spots: Array = []
+	for a in 32:
+		var q := {"x": round(c.x + 200 * cos(a * TAU / 32)), "y": round(c.y + 200 * sin(a * TAU / 32))}
+		if G.isLand(q) and G.cityAccess(q.x, q.y) != null:
+			spots.append(q)
+	s.dungeons.append(G.newDungeon({"id": "dungeon-900", "name": "x", "x": spots[0].x, "y": spots[0].y, "terrain": "plains", "size": 1}))
+	var arm := func(): s.build = {"type": "dungeon", "kind": "castle", "size": 3, "armed": true, "relocateId": null}
+	arm.call()
+	G.buildAt(spots[int(spots.size() / 2.0)])
+	check(s.dungeons.size() == 1, "本社を建てかえる前は、魔王城を地図に置けない")
+	s.castle = 3
+	s.lord.rank = 8
+	s.throne = Core.newThrone(s)
+	s.material = 0
+	arm.call()
+	G.buildAt(spots[int(spots.size() / 2.0)])
+	check(s.dungeons.size() == 2 and Core.is_maou(s.dungeons[1]) and s.dungeons[1].size == 3 and s.dungeons[1].name == "魔王城" and Core.roomStats(s.dungeons[1]).ok, "素材なしで、いちばん広い魔王城が建つ（はじめの部屋つき）")
+	check(s.build.kind == "cave" and not Core.maouSite(s), "建てたら、建設はふつうの洞くつにもどる")
+	arm.call()
+	G.buildAt(spots[int(spots.size() / 2.0) + 3])
+	check(s.dungeons.size() == 2, "魔王城は1つだけ")
+	s.build.kind = "cave"
+	s.build.armed = false
+	var d: Dictionary = s.dungeons[1]
+	var twin: Dictionary = d.duplicate(true)
+	twin.kind = "tower"
+	check(G.guestLevelWith(d, 6.0) == G.guestLevelWith(twin, 6.0) + Core.MAOU_LEVEL, "魔王城の客は強い")
+	check(Core.visitorCap(d) > Core.visitorCap(twin) and Core.sizePull(d) > Core.sizePull(twin), "遠くからも客が来て、たくさん入れる")
+	var term := func(): return Core.rankNeeds(s, 9).filter(func(n): return n.id == "guard")[0]
+	check(not term.call().ok, "建てただけでは、魔王の条件はそろわない")
+	Core.assign(s, Core.LORD_ID, d.id, "boss")
+	d.garrison = {"gargoyle:lv3": 60}
+	d.chest.coins = 20
+	check(d.operatingMonths >= Core.BEGINNER_MONTHS and G.adventurerLevel(d) > 1, "魔王城は、はじめの月から強い客が来る")
+	d.opened = true
+	G.prepareCompany()
+	G.testerLevel = 1
+	check(G.simInput(d, 10, 5, 1).bossLives == 3 and G.simInput(s.dungeons[0], 10, 5, 1).bossLives == 1, "ヴェルは、魔王城でだけ2回まで立ち上がる")
+	G.operatingMonth(d, func(): return 0.5)
+	G.testerLevel = 0
+	check(s.throne.months == 1 and s.throne.guard == 1 and term.call().ok, "ヴェルがボスで1か月守りきると、条件がそろう（%d・%d）" % [s.throne.months, s.throne.guard])
+	G.state = saved
 
 # 玉座の間：ヴェルを1つの店のボスに置く
 func throne_checks() -> void:
@@ -1860,6 +1916,8 @@ func rank_checks() -> void:
 	var d := {"id": "d1", "opened": true, "rating": 4.2, "garrison": {"slime:lv1": 300}, "bossId": null, "subBossId": null, "managerId": null, "keeperId": null}
 	var s := {"lord": {"power": 999, "rank": 0}, "people": [], "dungeons": [d], "depts": {}, "general": [], "cumulativeProfit": 999, "stats": {"visitors": 100, "souls": 10}}
 	s.lord.power = 99999
+	check(Core.rankFor(s) == 8, "魔王城を守りきるまでは、魔王候補まで")
+	s.throne = {"guard": 1}
 	check(Core.rankFor(s) == 9, "条件がそろえば魔王")
 	s.stats.souls = 60
 	check(Core.rankFor(s) == 6, "倒しすぎ（60%%）だと魔将まで（%d）" % Core.rankFor(s))

@@ -16,11 +16,18 @@ static func capacity(d: Dictionary) -> int:
 const VISIT_PER_CAP := 3
 # up：本社の建てかえでふえる分（castleFactor）
 static func visitorCap(d: Dictionary, up := 1.0) -> int:
-	return int(js_round(capacity(d) * VISIT_PER_CAP * up))
+	return int(js_round(capacity(d) * VISIT_PER_CAP * up * (MAOU_PULL if is_maou(d) else 1.0)))
 
 # 大きいダンジョンほど遠くまで名が知れて、来たい人がふえる（小1・中1.35・大1.7倍）
 static func sizePull(d: Dictionary) -> float:
-	return float(size_info(d.size).pull)
+	return float(size_info(d.size).pull) * (MAOU_PULL if is_maou(d) else 1.0)
+
+# 魔王城（種類 castle、2026-12-26）：いちばん強い客が、遠くからも来る。会社に1つ
+const MAOU_PULL := 1.25   # 来たい人と、入れる上限
+const MAOU_LEVEL := 2     # 客のLvに足す
+const MAOU_LIVES := 3     # ヴェルは自分の城では2回まで立ち上がり、ひと月に3人に負けたら けがをする
+static func is_maou(d: Dictionary) -> bool:
+	return d.get("kind") is String and d.kind == "castle"
 
 static func constructionCost(terrain: String, size, kind := "cave") -> int:
 	var factors: Dictionary = dungeonKinds.get(kind, dungeonKinds.cave).factors
@@ -278,7 +285,7 @@ static func unlockStep(s: Dictionary, id: String) -> bool:
 	return true
 
 static func darkDungeon(s: Dictionary, d: Dictionary) -> bool:
-	return not partUnlocked(s, "torch") and d.kind != "tower"
+	return not partUnlocked(s, "torch") and not d.kind in ["tower", "castle"]
 
 static func stepReady(s: Dictionary, prev: String) -> bool:
 	if not truthy(s.unlocks.get(prev)) or not (s.turn > s.unlocks[prev]):
@@ -393,7 +400,7 @@ static func stairsOn(g: Array, floor_i: int) -> int:
 
 # 塔は上へ、ほかは下へのびる
 static func floorName(d: Dictionary, floor_i: int) -> String:
-	return "%s%d階" % ["" if d.kind == "tower" else "地下", floor_i + 1]
+	return "%s%d階" % ["" if d.kind in ["tower", "castle"] else "地下", floor_i + 1]
 
 # 下の階を掘るのに要る素材（掘れないときは null）
 static func belowQuote(d: Dictionary):

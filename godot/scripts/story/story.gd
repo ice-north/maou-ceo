@@ -364,6 +364,10 @@ static func talks() -> Array:
 	out.append(_t("castle", func(s): return s.get("throne") != null, {"scene": true, "kind": "event"}))
 	out.append(_t("velBoss", func(s): return s.get("throne") != null and s.throne.months >= 1 and not s.throne.injury, {"kind": "event"}))
 	out.append(_t("velDown", func(s): return s.get("throne") != null and s.throne.injury > 0, {"kind": "event"}))
+	# 魔王城：「魔王候補」になったら相談、地図に建てたら開店前の話、はじめて守りきった月
+	out.append(_t("maouPlan", func(s): return seen.call(s, "castle") and s.lord.rank >= int(Core.CASTLES[3].rank)))
+	out.append(_t("maouCastle", func(s): return s.dungeons.any(Core.is_maou), {"scene": true, "kind": "event"}))
+	out.append(_t("castleGuard", func(s): return s.get("throne") != null and s.throne.guard >= 1, {"kind": "event"}))
 	# 3つのお金：12か月目から（ゴールドが入る商売をはじめたら、その前でも）
 	out.append(_t("fx", func(s): return seen.call(s, "merchant") and (s.turn >= Core.FX.from or Core.or0(s.get("gold")) > 0)))
 	out.append(_t("workshop", func(s): return seen.call(s, "prDept") and seen.call(s, "comfort") and opened.call(s)))

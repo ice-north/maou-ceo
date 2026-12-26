@@ -12,7 +12,8 @@ const VOID := Color(0.010, 0.008, 0.016)  # 岩が消えていく先（いちば
 # dark：たいまつの届かない所　lit：届く所
 const MOOD := {"cave": {"dark": Color(0.60, 0.55, 0.68), "lit": Color(0.92, 0.85, 0.82), "rim": Color(0.98, 0.78, 0.52, 0.55)},
 	"ruin": {"dark": Color(0.46, 0.53, 0.60), "lit": Color(0.84, 0.86, 0.80), "rim": Color(0.88, 0.92, 0.72, 0.5)},
-	"tower": {"dark": Color(0.48, 0.44, 0.66), "lit": Color(0.92, 0.86, 0.98), "rim": Color(1.0, 0.82, 0.45, 0.6)}}
+	"tower": {"dark": Color(0.48, 0.44, 0.66), "lit": Color(0.92, 0.86, 0.98), "rim": Color(1.0, 0.82, 0.45, 0.6)},
+	"castle": {"dark": Color(0.60, 0.40, 0.52), "lit": Color(1.0, 0.84, 0.84), "rim": Color(1.0, 0.62, 0.40, 0.65)}}
 # 光る物：とどく歩数・色（床の明るさに足す）
 const GLOWS := {"torch": [4.4, Color(0.62, 0.36, 0.12)], "fadelight": [4.0, Color(0.14, 0.30, 0.62)], "entrance": [4.6, Color(0.50, 0.44, 0.26)], "spring": [2.6, Color(0.05, 0.26, 0.36)], "paidspring": [2.6, Color(0.05, 0.26, 0.36)], "stall": [2.8, Color(0.36, 0.24, 0.10)],
 	"lair": [2.0, Color(0.20, 0.03, 0.32)], "boss": [3.2, Color(0.34, 0.05, 0.16)], "converter": [2.6, Color(0.24, 0.10, 0.40)], "warp": [2.2, Color(0.28, 0.08, 0.40)], "stage": [2.8, Color(0.36, 0.24, 0.10)], "plaza": [2.6, Color(0.30, 0.12, 0.20)]}

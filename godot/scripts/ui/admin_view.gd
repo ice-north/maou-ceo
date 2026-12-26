@@ -499,7 +499,7 @@ func _facilities(box: VBoxContainer) -> void:
 		var ar := hbox(c, 8)
 		btn(ar, "選んだ大きさに広げる", func(): act(G.coreOp("expand", [d.id, size])), 220).disabled = locked() or quote == null or s.material < quote
 		btn(ar, "廃墟は動かせない" if d.kind == "ruin" else "移転する", func(): relocate.emit(d.id), 170).disabled = locked() or d.kind == "ruin"
-		btn(ar, "解体・素材回収", func(): ask("%sを解体します。素材%sを回収し、社員と魔物は手持ちに戻ります。建物は消えます。よろしいですか？" % [d.name, Core.js_str(Core.demolitionQuote(d))], func(): act(G.coreOp("demolish", [d.id, "dungeon"]))), 170).disabled = locked()
+		btn(ar, "解体・素材回収", func(): ask("%sを解体します。素材%sを回収し、社員と魔物は手持ちに戻ります。建物は消えます。%sよろしいですか？" % [d.name, Core.js_str(Core.demolitionQuote(d)), "魔王城は、ただで建て直せます。" if Core.is_maou(d) else ""], func(): act(G.coreOp("demolish", [d.id, "dungeon"]))), 170).disabled = locked()
 	for m in s.mines:
 		var c := card(box)
 		small(c, m.name, 18, UI.GOLD)

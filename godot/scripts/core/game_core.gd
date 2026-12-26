@@ -968,6 +968,8 @@ static func buildCostAt(x: float, y: float) -> int:
 		return Core.FARM.cost
 	if state.build.type == "pharmacy":
 		return Core.PHARMACY.cost
+	if state.build.kind == "castle" and state.build.relocateId == null:
+		return 0  # 建てかえのときに払ってある
 	if state.build.kind == "ruin":
 		var ruin = ruinNear({"x": x, "y": y})
 		return Core.constructionCost(terrain, ruin.size if ruin != null else 1, "ruin")
@@ -1037,6 +1039,9 @@ static func _original_build_at(point) -> void:
 	if state.build.type == "pharmacy" and Core.pharmacyProblem(state) != "":
 		addLog(Core.pharmacyProblem(state) + "。")
 		return
+	if state.build.type == "dungeon" and state.build.kind == "castle" and not Core.maouSite(state):
+		addLog("魔王城は、本社を建てかえると1つだけ建てられます。")
+		return
 	var cost := buildCostAt(point.x, point.y)
 	if state.material < cost:
 		addLog("素材が足りません。必要素材%d / 所持%s" % [cost, js_str(state.material)])
@@ -1079,6 +1084,8 @@ static func _original_build_at(point) -> void:
 		state.nextId += 1
 		if ruin != null:
 			fields.merge({"name": "%sダンジョン" % ruin.name, "rooms": Core.ruinRooms(), "awareness": Core.RUIN_AWARENESS}, true)
+		elif fields.kind == "castle":
+			fields.merge({"name": "魔王城", "size": Core.MAX_SIZE, "rooms": Core.defaultRooms(), "awareness": Core.RUIN_AWARENESS, "operatingMonths": Core.BEGINNER_MONTHS}, true)  # 開店したての弱い客の月はない
 		elif state.dungeons.is_empty():
 			fields.merge({"rooms": Core.simpleRooms()}, true)
 		fields.bossId = boss_id
@@ -1087,10 +1094,11 @@ static func _original_build_at(point) -> void:
 			dungeon.rocks = Core.makeRocks(dungeon)
 		state.dungeons.append(dungeon)
 		state.selected = {"type": "dungeon", "id": dungeon.id}
+		state.build.kind = "cave" if dungeon.kind == "castle" else state.build.kind
 		if ruin != null:
 			addLog("%sを直してダンジョンにした。中の形は昔のまま残っています。魔物と宝を置いて「公開する」を押せば営業できます。" % ruin.name)
 		else:
-			addLog("%s（%s）を建設。中を整えて、魔物と宝を置き「公開する」を押すと営業を始められます。" % [dungeon.name, Core.dungeonKinds[dungeon.kind].name])
+			addLog("%s（%s）を建設。中を整えて、魔物と宝を置き「公開する」を押すと営業を始められます。" % [dungeon.name, Core.dungeonKinds[dungeon.kind].name] if not Core.is_maou(dungeon) else "魔王城が建った！ 中を作って、強い魔物と宝を置き、ヴェルをボスにして「公開する」を押そう。")
 	state.build.armed = false
 
 # 4.1 最初の建設で比較する立地3候補（街に近い・ちょうどよい・遠い）と近い街の客層
@@ -1312,7 +1320,7 @@ static func guestLevelWith(d: Dictionary, lure: float) -> int:
 	var route = cityAccess(d.x, d.y)
 	var effect = state.get("monthEffect")
 	var ev_level: float = effect.level if effect is Dictionary and effect.get("level") else 0
-	return maxi(1, int(js_round(Core.lureLevel(lure) + (1 if route != null and route.city.capital else 0) + (1 if route != null and Core.townLevel(state, route.city.id) == 2 else 0) + (landRank(route.city).level if route != null else 0) + ev_level + Core.deptEffect(state, "pr").level + Core.roomDanger(d).levelBonus + (Core.LORD_LURE if Core.throneHere(state, d) else 0))))
+	return maxi(1, int(js_round(Core.lureLevel(lure) + (1 if route != null and route.city.capital else 0) + (1 if route != null and Core.townLevel(state, route.city.id) == 2 else 0) + (landRank(route.city).level if route != null else 0) + ev_level + Core.deptEffect(state, "pr").level + Core.roomDanger(d).levelBonus + (Core.LORD_LURE if Core.throneHere(state, d) else 0) + (Core.MAOU_LEVEL if Core.is_maou(d) else 0))))
 
 # 魔物が客のLvに合っているか：weak＝力が落ちる、over＝強すぎて客が奥へ行く前に逃げる、fit＝ちょうどいい。
 # 相手にできるLvが客のLvの1〜3倍のとき、ヴィータがいちばん取れて費用も安い（測った数は docs/spec-dungeon.md）
@@ -1369,7 +1377,7 @@ static func simInput(d: Dictionary, visitors, level, seed) -> Dictionary:
 	var p := dungeonPowers(d, level)
 	return {"rooms": Core.roomsOf(d), "cols": area.cols, "rows": area.rows, "comfort": Core.roomComfort(d), "visitors": visitors, "level": level, "monsterPower": p.monster, "subPower": p.sub, "monsterCount": totalGarrison(d), "bossPower": p.boss, "chest": Core.chestServings(d.chest), "items": Core.chestItemsFor(d.chest), "forge": state.forge, "trapRate": {"trap": Core.trapChance(d, "trap"), "pit": Core.trapChance(d, "pit")}, "trapKinds": trapKindInput(d), "toolLv": Core.toolLevels(state), "seed": seed, "dark": Core.darkDungeon(state, d), "mix": Core.monthTheme(state).get("mix"), "jobBias": jobBias(d),
 		"undead": float(p.effects.undead) * float(p.effects.power) / maxf(0.001, p.monster), "ghost": float(p.effects.ghost) * float(p.effects.power) / maxf(0.001, p.monster),
-		"foe": foeInput(p), "rumors": d.get("rumors", {}), "regulars": regularShare(d), "patrons": Core.patronInput(d), "stall": Core.stallInput(state, d)}
+		"foe": foeInput(p), "rumors": d.get("rumors", {}), "regulars": regularShare(d), "patrons": Core.patronInput(d), "stall": Core.stallInput(state, d), "bossLives": Core.MAOU_LIVES if Core.is_maou(d) and Core.throneHere(state, d) else 1}
 
 # 常連の割合：先月 満足して帰った人の割合の半分まで
 const REGULAR_RATE := 0.5
@@ -2700,6 +2708,9 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		reason.append("強い冒険者にボスが倒されかけた！ 開店したばかりなので、なんとか持ちこたえた")
 	if open and not injured and boss.get("id") == Core.LORD_ID:
 		boss.months += 1
+		if Core.is_maou(d) and visitors > 0 and not boss.injury:
+			boss.guard += 1
+			reason.append("ヴェルが、魔王城を1か月守りきった！%s" % ("（%d回 立ち上がった）" % sim.bossFalls if sim.bossFalls else ""))
 	# 休んだ月をかぞえる（店は代わりが開けるので、建物はいたまない）
 	if injured:
 		boss.absence += 1

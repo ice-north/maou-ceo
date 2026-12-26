@@ -4,7 +4,7 @@ extends RefCounted
 # 読みなおしても同じ数にもどるバイト列にする。整数と小数の区別も残る）。置き場所は storage（get_item・set_item・remove_item を持つもの）。
 
 const Staff = preload("res://scripts/core/staff_roster.gd")
-const VERSION := 61
+const VERSION := 62
 # 画面の開閉や操作中の値、正本から作り直せる値は保存しない
 const TRANSIENT := ["adminOpen", "marketOpen", "resourcesOpen", "eventOpen", "scoreOpen", "reportOpen", "vitaValue"]
 
@@ -284,8 +284,17 @@ static func migrate61(saved):
 	s.throne = null
 	return {"version": 61, "state": s}
 
+# 版62（魔王城）：玉座の間に、魔王城を守りきった月 guard がふえた
+static func migrate62(saved):
+	if not (saved is Dictionary) or not (saved.get("version") is int) or saved.version != 61 or not (saved.get("state") is Dictionary):
+		return saved
+	var s: Dictionary = saved.state.duplicate(true)
+	if s.get("throne") is Dictionary:
+		s.throne.guard = 0
+	return {"version": 62, "state": s}
+
 static func decode(raw, validate: Callable):
-	var saved = migrate61(migrate60(migrate59(migrate58(migrate57(migrate56(migrate55(migrate54(migrate53(migrate52(migrate51(migrate50(migrate49(migrate48(migrate47(migrate46(migrate45(migrate44(migrate43(migrate42(migrate(_parse(raw))))))))))))))))))))))
+	var saved = migrate62(migrate61(migrate60(migrate59(migrate58(migrate57(migrate56(migrate55(migrate54(migrate53(migrate52(migrate51(migrate50(migrate49(migrate48(migrate47(migrate46(migrate45(migrate44(migrate43(migrate42(migrate(_parse(raw)))))))))))))))))))))))
 	if saved is Dictionary and saved.get("version") is int and saved.version == VERSION and saved.get("state") is Dictionary and validate.call(saved.state):
 		return saved
 	return null

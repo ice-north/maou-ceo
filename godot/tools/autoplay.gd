@@ -244,7 +244,7 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 		for f in s.farms:
 			if f.last.key != null:
 				bred += f.last.count * G.monsterCost(f.last.key)
-		months.append({"used": used, "bred": bred, "cf": mcf, "material": float(s.material), "m": m, "maka": float(s.maka), "debt": float(s.debt), "visitors": visitors, "souls": souls, "profit": profit, "stores": opened.size(),
+		months.append({"castle": int(s.castle), "guard": int(s.throne.guard) if s.throne != null else 0, "used": used, "bred": bred, "cf": mcf, "material": float(s.material), "m": m, "maka": float(s.maka), "debt": float(s.debt), "visitors": visitors, "souls": souls, "profit": profit, "stores": opened.size(),
 			"rank": int(s.lord.rank), "power": float(s.lord.power), "zero": zero, "reasons": reasons, "raids": raids, "covered": covered, "worth": float(Core.balanceSheet(s, G.price_fn()).get("equity", 0)), "ratings": ratings,
 			"sales": Core.monthSales(s)})
 		if Core.truthy(s.map.open) and not frontier:
@@ -705,7 +705,18 @@ func month_start(m: int) -> void:
 	# 玉座の間：いちばん強い宝の店（客がいちばん強い店）のボスになる
 	if s.throne != null and not args.has("nothrone"):
 		var seat = null
+		if Core.maouSite(s):
+			var maou = build("dungeon", "castle", 3)
+			if maou != null and verbose:
+				print("  %dか月目 魔王城を建てた" % int(s.turn))
 		for d in s.dungeons:
+			if Core.is_maou(d):
+				seat = d
+				if d.bossId != Core.LORD_ID and not s.throne.injury:
+					Core.assign(s, Core.LORD_ID, d.id, "boss")
+				if not d.opened:
+					prepare_and_open(d)
+				break
 			if d.opened and (seat == null or Core.chestLure(d) > Core.chestLure(seat)):
 				seat = d
 		if seat != null and Core.assignment(s, Core.LORD_ID) == null and not s.throne.injury:
