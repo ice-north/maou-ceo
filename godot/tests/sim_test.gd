@@ -895,7 +895,9 @@ func policy_checks() -> void:
 	var Rating := preload("res://scripts/core/company_rating.gd")
 	var Quiz := preload("res://scripts/core/company_quiz.gd")
 	var last := {"year": 1, "from": 1, "to": 12, "open": {"equity": 400.0}, "close": {"cash": 160.0, "debt": 0.0}, "pl": {"sales": 1200.0, "operating": 360.0, "net": 800.0, "cost": -840.0, "sga": 0.0}}
-	check(Rating.policyGoal("profit", last) == 33 and Rating.policyGoal("cash", last) == 4 and Rating.policyGoal("grow", last) == 1800, "方針の目標は、前の年の数字から決まる")
+	check(Rating.policyGoal("profit", last) == 33 and Rating.policyGoal("cash", last) == 4 and Rating.policyGoal("grow", last) == 2400, "方針の目標は、前の年の数字から決まる")
+	last.year = 2
+	check(Rating.policyGoal("grow", last) == 1800, "広げる年の目標は、2年目だけ2倍、あとは1.5倍")
 	var base = Rating.rate(last)
 	var met := last.duplicate(true)
 	met.merge({"policy": {"id": "profit", "goal": 30}, "checks": 9})

@@ -34,7 +34,8 @@ static func policyGoal(id: String, last: Dictionary) -> int:
 		"cash":
 			return clampi(int(ceil(r.axes[2].value + 1.0)), 4, 8)
 		_:
-			return int(ceil(float(last.pl.sales) * 1.5 / 10.0)) * 10
+			# 2年目は店がふえてのびやすいので、2倍
+			return int(ceil(float(last.pl.sales) * (2.0 if int(last.year) == 1 else 1.5) / 10.0)) * 10
 
 # 決算書（途中も）で、方針がどこまで進んだか。方針がなければ null
 static func policyState(report: Dictionary):
