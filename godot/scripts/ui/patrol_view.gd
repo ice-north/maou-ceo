@@ -451,7 +451,7 @@ static func patrol_events(p: Dictionary) -> Array:
 				"sign": events.append({"t": v.leave, "text": "%sが道しるべを読んだ" % label})
 				"dark": events.append({"t": v.leave, "text": "%s「暗くて何も見えないや……」" % label})
 				"heal": events.append({"t": v.leave, "text": "%sが回復の泉でひと休みした" % label})
-				"trap": events.append({"t": v.leave, "text": ("%sが毒のワナにかかった！ 歩くたびに体力がへる" if v.get("venom", false) else "%sがワナにかかった！") % label})
+				"trap": events.append({"t": v.leave, "text": ("%sが毒のワナにかかった！ 歩くたびに体力がへる" if v.get("venom", false) else "%sがしびれ薬のワナにかかった！ 足が動かない" if v.get("numb", false) else "%sがワナにかかった！") % label})
 				"hometrap": events.append({"t": v.leave, "text": "帰り道で、%sが帰りのワナにかかった！" % label})
 				"loot":
 					var info = Core.itemInfo(opp)

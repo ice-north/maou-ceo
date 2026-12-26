@@ -95,6 +95,7 @@ const TIPS := {
 	"trap_magic_seal": "魔封じの床",
 	"trap_arrow": "矢のワナ",
 	"trap_poison_arrow": "毒のワナ",
+	"trap_numb": "しびれ薬のワナ",
 	"trap_weight": "重りの床",
 	"treasure_iron_sword": "鉄の剣",
 	"treasure_magic_sword": "欠けた魔剣",

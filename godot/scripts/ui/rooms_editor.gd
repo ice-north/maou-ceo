@@ -788,7 +788,7 @@ func _trap_kind_text(dn: Dictionary) -> String:
 	var rows := ""  # 1行に2つずつ（名前が行をまたがないように）
 	for n in opts.size():
 		rows += str(opts[n]) + ("" if n == opts.size() - 1 else "\n" if n % 2 else "　")
-	return "[color=#f3dca0][b]ワナの種類[/b][/color]\n%s\n[color=#c8b8a0]%s。置いたワナの上に置くと種類だけ かわる（素材なし）[/color]\n%s" % [rows, Core.TRAP_KINDS[trap_kind].hint, "" if Core.trapKindOpen(G.state, trap_kind) else "[color=#ef7a6a]総務部に「%s」がいると置ける[/color]\n" % Core.LICENSES[Core.trapKindLicense(trap_kind)].name]
+	return "[color=#f3dca0][b]ワナの種類[/b][/color]\n%s\n[color=#c8b8a0]%s。置いたワナの上に置くと種類だけ かわる（素材なし）[/color]\n%s" % [rows, Core.TRAP_KINDS[trap_kind].hint, "" if Core.trapKindOpen(G.state, trap_kind) else "[color=#ef7a6a]総務部に%sがいると置ける[/color]\n" % Core.licenseNames(Core.trapKindNeeds(trap_kind))]
 
 # シミュレーションで気づいた所。押すとそのマスに印をつけ、直すのに向いたパーツを持つ
 func _issues_text() -> String:

@@ -423,8 +423,8 @@ func boost_checks(_s: Dictionary, _p: Dictionary) -> void:
 	one.licenses = ["trapper"]
 	for k in Core.TRAP_KIND_IDS:
 		check((Core.placeProblem(co, "d1", at, "trap", k) == "") == (k in ["arrow", "weight", "double"]), "わな設置免許だけのとき：%s" % Core.TRAP_KINDS[k].name)
-	one.licenses = ["trapper", "poisonB", "seal"]
-	check(Core.TRAP_KIND_IDS.all(func(k): return Core.placeProblem(co, "d1", at, "trap", k) == ""), "乙種と封印施工管理技士で、ぜんぶの種類を置ける")
+	one.licenses = ["trapper", "poisonB", "seal", "herbalist"]
+	check(Core.TRAP_KIND_IDS.all(func(k): return Core.placeProblem(co, "d1", at, "trap", k) == ""), "乙種と封印施工管理技士と魔導薬師で、ぜんぶの種類を置ける")
 	venom_checks()
 
 func venom_run(kind: String, cells: Array, stall: Dictionary, job := "") -> Dictionary:
@@ -434,7 +434,7 @@ func venom_run(kind: String, cells: Array, stall: Dictionary, job := "") -> Dict
 		g[e[1] * Core.GRID_W + e[0]] = e[2]
 		if e[2] == "trap" and kind != "arrow":
 			var k: Dictionary = Core.TRAP_KINDS[kind]
-			tk[str(e[1] * Core.GRID_W + e[0])] = {"job": k.job, "hit": k.hit, "other": k.other, "noSpot": false, "weaken": 1.0, "venom": k.get("venom", 0)}
+			tk[str(e[1] * Core.GRID_W + e[0])] = {"job": k.job, "hit": k.hit, "other": k.other, "noSpot": false, "weaken": 1.0, "venom": k.get("venom", 0), "numb": k.get("numb", 0)}
 	var ch := {"coins": 8, "potion": 4, "sword": 3}
 	return Sim.run({"rooms": g, "cols": 20, "rows": 20, "comfort": Core.roomComfort({"kind": "cave", "size": 3, "rooms": g, "entranceWide": false}), "visitors": 150, "level": 4, "monsterPower": 0.0, "monsterCount": 0, "bossPower": 0.0,
 		"chest": ch, "items": Core.chestItemsFor(ch), "forge": {}, "seed": "venom", "dark": false, "mix": null, "trapKinds": tk, "stall": stall})
@@ -462,6 +462,50 @@ func venom_checks() -> void:
 	check(venom_run("poison", [[8, 13, "stall"]], shop).stall.cures == 0, "魔導薬師でなければ、解毒薬は売れない")
 	var m := Core.stallMonth({"pharmacies": []}, {"stallPrice": "normal"}, {"stall": {"sold": 2, "cures": 4}})
 	check(m.sales == 18.0 and m.cost == 5.0 and m.cureSales == 12.0 and m.cureCost == 4.0, "解毒薬の売上と仕入れ %s" % [m])
+
+# 薬の続き（ユーザーの決定 2026-12-27）：しびれ薬のワナ・強壮薬・薬湯
+func medicine_checks() -> void:
+	var plain := venom_run("arrow", [], {})
+	var numb := venom_run("numb", [], {})
+	var n := 0
+	for a in numb.adventurers:
+		n += a.steps.filter(func(st): return st.has("numb")).size()
+	check(plain.numbed == 0 and numb.numbed > 0 and n == numb.numbed, "しびれ薬のワナで足がしびれる（%d人）" % numb.numbed)
+	check(Sim.sample(numb).any(func(w): return w.steps.any(func(st): return st[1] == "trap:numb")), "巡回観察の記録に、しびれたことが残る")
+	var keep: Dictionary = G.state
+	G.state = G.initialState(1000)
+	var s: Dictionary = G.state
+	s.talksSeen.append("tricks")
+	var d: Dictionary = G.newDungeon({"id": "d-med", "name": "薬の店", "x": 100, "y": 100, "terrain": "plains", "size": 1})
+	d.opened = true
+	d.garrison = {"slime:lv1": 10}
+	s.dungeons = [d]
+	s.maka = 200
+	var p: Dictionary = s.people[0]
+	s.general = [p.id]
+	p.licenses = ["herbalist"]
+	check(not Core.trapKindOpen(s, "numb"), "薬師だけでは、しびれ薬のワナは置けない")
+	p.licenses = ["trapper", "poisonB"]
+	check(not Core.trapKindOpen(s, "numb"), "毒の資格だけでも置けない")
+	p.licenses = ["trapper", "poisonB", "herbalist", "onsen"]
+	check(Core.trapKindOpen(s, "numb"), "2つそろうと、しびれ薬のワナを置ける")
+	check(not G.coreOp("giveTonic", [d.id]).ok and s.maka == 200, "薬局がないと、強壮薬は作れない")
+	s.pharmacies = [{"id": "pharmacy-1", "investedMaterials": 30, "name": "魔導薬局", "x": 100, "y": 200, "terrain": "plains"}]
+	var base: float = G.dungeonPowers(d, 3).monster
+	check(G.coreOp("giveTonic", [d.id]).ok and s.maka == 200 - Core.tonicCost(d), "薬局と2つの資格があると、強壮薬を飲ませられる")
+	check(absf(G.dungeonPowers(d, 3).monster - base * Core.TONIC.on) < 0.01, "飲んだ月は、魔物が強い")
+	check(not G.coreOp("giveTonic", [d.id]).ok and s.maka == 200 - Core.tonicCost(d), "同じ月に2回は飲めない")
+	Core.tonicMonth(s)
+	check(d.tonic == "tired" and absf(G.dungeonPowers(d, 3).monster - base * Core.TONIC.tired) < 0.01 and not G.coreOp("giveTonic", [d.id]).ok, "次の月はつかれて弱く、飲めない")
+	Core.tonicMonth(s)
+	check(d.tonic == "" and G.dungeonPowers(d, 3).monster == base, "その次の月には、もとにもどる")
+	d.inn = {"built": true, "price": "normal", "spa": false, "herb": false}
+	check(not G.coreOp("buildHerbBath", [d.id]).ok, "温泉がないと、薬湯は作れない")
+	d.inn.spa = true
+	var had: float = s.maka
+	check(G.coreOp("buildHerbBath", [d.id]).ok and d.inn.herb and s.maka == had - Core.HERB_BATH.cost, "薬師と温泉鑑定士がいると、薬湯を作れる")
+	check(not G.coreOp("buildHerbBath", [d.id]).ok and s.maka == had - Core.HERB_BATH.cost, "薬湯は1つだけ（二重にはらわない）")
+	G.state = keep
 
 # 三番勝負：見こみと本当の合格の割合が合う。応援は1回だけ。落ちても経験が入り、次は受かりやすい（ユーザー指示 2026-12-26）
 func exam_checks(s: Dictionary, p: Dictionary) -> void:
@@ -599,7 +643,7 @@ func inn_checks() -> void:
 	check(by_id["rivalAlone"].when.call(race), "そのあと、だれも来ないねぐらの話が出る")
 	var host := {"id": 1, "race": "ゴブリン", "level": 1, "injury": 0, "stats": {"str": 5, "wis": 5, "cha": 5, "dex": 5, "agi": 5}, "licenses": [], "path": ""}
 	var s := {"people": [host]}
-	var d := {"id": "d", "hostId": 1, "inn": {"built": true, "price": "normal", "spa": false}}
+	var d := {"id": "d", "hostId": 1, "inn": {"built": true, "price": "normal", "spa": false, "herb": false}}
 	var guest := func(hp: float, outcome := "pinch") -> Dictionary: return {"outcome": outcome, "hpMax": 100.0, "steps": [{"hp": hp}]}
 	var sim := {"adventurers": [guest.call(10.0), guest.call(40.0, "satisfied"), guest.call(60.0, "stressed"), guest.call(70.0), guest.call(100.0, "satisfied"), guest.call(0.0, "defeated")]}
 	var m := Core.innMonth(s, d, sim)
@@ -612,6 +656,9 @@ func inn_checks() -> void:
 	d.inn.price = "normal"
 	var spa := Core.innMonth(s, d, sim)
 	check(spa.guests == 4 and spa.light == 2 and spa.relaxed == 4 and spa.gold > m.gold and Core.innUpkeep(d) == 2, "温泉があると、軽いけがの人も泊まり、口コミが上がる（%s）" % [spa])
+	d.inn.herb = true
+	check(Core.innMonth(s, d, {"adventurers": [guest.call(10.0), guest.call(10.0)]}).gold == 4 and spa.gold < Core.innMonth(s, d, sim).gold + 1, "薬湯があると、重いけがの人の宿代が上がる")
+	d.inn.herb = false
 	d.inn.spa = false
 	var crowd := {"adventurers": []}
 	for i in 30:
@@ -625,6 +672,7 @@ func inn_checks() -> void:
 	host.injury = 0
 	spa_checks()
 	pharmacy_checks()
+	medicine_checks()
 	d.inn.built = false
 	check(Core.innMonth(s, d, crowd).gold == 0, "宿がなければ泊まれない")
 
@@ -638,7 +686,7 @@ func spa_checks() -> void:
 	s.maka = 200
 	s.general = []
 	check(not G.coreOp("buildSpa", [d.id]).ok, "宿がないと、温泉は作れない")
-	d.inn = {"built": true, "price": "normal", "spa": false}
+	d.inn = {"built": true, "price": "normal", "spa": false, "herb": false}
 	check(not G.coreOp("buildSpa", [d.id]).ok and s.maka == 200, "資格がないと、温泉は作れない")
 	s.people[0].licenses = ["onsen"]
 	s.general = [s.people[0].id]

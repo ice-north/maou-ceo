@@ -1100,6 +1100,43 @@ static func stallMonth(s: Dictionary, d: Dictionary, sim: Dictionary) -> Diction
 #   倒れずに、けがをして（体力が INN_HURT より下で）帰った人が泊まる。けがが重いほど高い。宿代はゴールドで入る（両替所で魔貨にかえる）。
 #   店主（hostId）がいないと休み。泊まれる人数は店主のすばやさ、宿代は店主のみりょく（cha）とLvで上がる。保存は店ごとの d.inn＝{built, price} と hostId。
 const INN := {"cost": 40, "upkeep": 1}
+# 強壮薬（ユーザーの決定 2026-12-27）：薬局で作り、店ごとに魔物へ飲ませる。今月は魔物が TONIC.on 倍、来月は TONIC.tired 倍の強さ（つかれている月は飲めない）。
+#   魔導薬局があり、総務部に魔導薬師と危険呪物取扱者がいると作れる。保存は d.tonic＝""・"on"・"tired"（版57）
+const TONIC := {"cost": 8, "size": 6, "on": 1.25, "tired": 0.8}
+const TONIC_STATES := ["", "on", "tired"]
+
+static func tonicCost(d: Dictionary) -> int:
+	return int(TONIC.cost + TONIC.size * d.size)
+
+static func tonicPower(d: Dictionary) -> float:
+	return TONIC.on if d.get("tonic", "") == "on" else TONIC.tired if d.get("tonic", "") == "tired" else 1.0
+
+# 強壮薬を作れないわけ（作れるなら ""）
+static func tonicProblem(s: Dictionary) -> String:
+	if not hasPharmacy(s):
+		return "魔導薬局がいります"
+	if not ["herbalist", "poisonB"].all(func(id): return generalLicensed(s, id)):
+		return "総務部に%sがいると作れます" % licenseNames(["herbalist", "poisonB"])
+	return ""
+
+static func giveTonic(s: Dictionary, id) -> Dictionary:
+	var d = find_dungeon(s, id)
+	if locked(s) or d == null or not d.opened or d.tonic != "":
+		return {"ok": false, "message": "今は強壮薬を飲ませられません。"}
+	var why := tonicProblem(s)
+	if why != "":
+		return {"ok": false, "message": why + "。"}
+	if s.maka < tonicCost(d):
+		return {"ok": false, "message": "強壮薬には%s魔貨が必要です。" % js_str(tonicCost(d))}
+	s.maka -= tonicCost(d)
+	d.tonic = "on"
+	return {"ok": true, "message": "%sの魔物が強壮薬を飲んだ。今月は強いけれど、来月はつかれて弱くなります。" % d.name}
+
+# 月末：飲んだ店は つかれ、つかれた店は もとにもどる
+static func tonicMonth(s: Dictionary) -> void:
+	for d in s.dungeons:
+		d.tonic = "tired" if d.tonic == "on" else ""
+
 const INN_HURT := 0.7
 # 温泉（ユーザーの決定 2026-12-27）：宿につける。もっと軽いけが（体力が SPA.hurt より下）の人も泊まり、宿代が SPA.fee 倍。ふつうの宿代なら泊まった人の口コミが上がる。
 #   温泉鑑定士が総務部にいると作れる（いなくなっても、作った温泉はのこる）。保存は d.inn.spa（版56）
@@ -1109,11 +1146,11 @@ const INN_PRICES := {"normal": {"name": "ふつう", "mul": 1.0, "hint": "けが
 	"rip": {"name": "ボッタクリ", "mul": 1.8, "hint": "宿代は1.8倍。軽いけがの人は泊まらず、泊まった人の口コミが下がる"}}
 
 static func emptyInn() -> Dictionary:
-	return {"built": false, "price": "normal", "spa": false}
+	return {"built": false, "price": "normal", "spa": false, "herb": false}
 
 static func validInn(d: Dictionary) -> bool:
 	var n = d.get("inn")
-	return n is Dictionary and n.size() == 3 and n.get("built") is bool and n.get("spa") is bool and (n.built or not n.spa) and INN_PRICES.has(n.get("price")) and (n.built or d.get("hostId") == null)
+	return n is Dictionary and n.size() == 4 and n.get("built") is bool and n.get("spa") is bool and (n.built or not n.spa) and n.get("herb") is bool and (n.spa or not n.herb) and INN_PRICES.has(n.get("price")) and (n.built or d.get("hostId") == null)
 
 static func hasInn(d: Dictionary) -> bool:
 	return d.get("inn") is Dictionary and d.inn.built
@@ -1236,6 +1273,28 @@ static func buildSpa(s: Dictionary, id) -> Dictionary:
 	d.inn.spa = true
 	return {"ok": true, "message": "%sの宿に、温泉がわいた。もっと軽いけがの客も泊まり、宿代も上がります。" % d.name}
 
+# 薬湯（ユーザーの決定 2026-12-27）：温泉に薬を入れる。重いけがの人の宿代が HERB_BATH.heavy 倍。魔導薬師と温泉鑑定士が総務部にいると作れる。保存は d.inn.herb（版57）
+const HERB_BATH := {"cost": 30, "heavy": 1.5}
+static func herbBathProblem(s: Dictionary, d: Dictionary) -> String:
+	if not d.inn.spa or d.inn.herb:
+		return "この宿には作れません"
+	if not ["herbalist", "onsen"].all(func(id): return generalLicensed(s, id)):
+		return "総務部に%sがいると作れます" % licenseNames(["herbalist", "onsen"])
+	if s.maka < HERB_BATH.cost:
+		return "薬湯を作るには%s魔貨が必要です" % js_str(HERB_BATH.cost)
+	return ""
+
+static func buildHerbBath(s: Dictionary, id) -> Dictionary:
+	var d = find_dungeon(s, id)
+	if locked(s) or d == null or not hasInn(d):
+		return {"ok": false, "message": "今は薬湯を作れません。"}
+	var why := herbBathProblem(s, d)
+	if why != "":
+		return {"ok": false, "message": why + "。"}
+	s.maka -= HERB_BATH.cost
+	d.inn.herb = true
+	return {"ok": true, "message": "%sの温泉が、薬湯になった。重いけがの客が、高い宿代で泊まります。" % d.name}
+
 static func innUpkeep(d: Dictionary) -> int:
 	return (INN.upkeep + (SPA.upkeep if d.inn.spa else 0)) if hasInn(d) else 0
 
@@ -1271,7 +1330,7 @@ static func innMonth(s: Dictionary, d: Dictionary, sim: Dictionary) -> Dictionar
 		out[w.id] = n
 		beds -= n
 		out.guests += n
-		sum += n * w.fee
+		sum += n * w.fee * (HERB_BATH.heavy if d.inn.herb and w.id == "heavy" else 1.0)
 	out.gold = int(js_round(sum * host.skill * INN_PRICES[d.inn.price].mul * (SPA.fee if d.inn.spa else 1.0)))
 	out.gouged = out.guests if rip else 0
 	out.relaxed = out.guests if d.inn.spa and not rip else 0

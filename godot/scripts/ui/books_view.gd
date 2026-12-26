@@ -3,7 +3,7 @@ extends "res://scripts/ui/dialog_view.gd"
 # 数字は Core の帳簿（state.books）から作る。今期の途中も「今期（途中）」として同じ形で見られる。
 
 const Story = preload("res://scripts/story/story.gd")
-const PL_ORDER := {"sales": ["soulGain", "mine", "farmGain", "stallSales", "innSales"], "cost": ["monsterUse", "farmFeed", "treasureUse", "stallCost"], "sga": ["upkeep", "salary", "ad", "train", "hire", "research", "repair", "move", "depreciation", "goodwill", "shopOpen", "innOpen", "castle"], "other": ["drops", "shopSales", "fx", "goldFx", "swapFx", "gift", "rareFind", "dividend", "event", "disposal", "other"]}
+const PL_ORDER := {"sales": ["soulGain", "mine", "farmGain", "stallSales", "innSales"], "cost": ["monsterUse", "farmFeed", "treasureUse", "stallCost"], "sga": ["upkeep", "salary", "ad", "train", "hire", "research", "repair", "move", "depreciation", "goodwill", "shopOpen", "tonic", "innOpen", "castle"], "other": ["drops", "shopSales", "fx", "goldFx", "swapFx", "gift", "rareFind", "dividend", "event", "disposal", "other"]}
 const LEADS := {"pl": "この期に、どれだけもうかったか", "bs": "期の終わりに、会社が何を持ち、何を借りているか", "cf": "お金（魔貨）が、どこから入って、どこへ出たか", "journal": "取引を、借方と貸方に分けて書いた記録"}
 
 var period = "now"   # 決算の番号 か "now"

@@ -355,6 +355,7 @@ static func talks() -> Array:
 		return seen.call(s, "prDept") and (s.dungeons.size() >= 2 or total >= 20)))
 	out.append(_t("spa", func(s): return seen.call(s, "tricks") and seen.call(s, "inn") and s.dungeons.any(func(d): return Core.hasInn(d) and Core.or0(d.last.get("innGuests")) >= 1)))
 	out.append(_t("pharmacy", func(s): return seen.call(s, "tricks") and s.dungeons.any(func(d): return Core.or0(d.last.get("stallSold")) >= 1)))
+	out.append(_t("medicine", func(s): return seen.call(s, "pharmacy") and Core.hasPharmacy(s) and s.dungeons.any(func(d): return Core.trapKindsOf(d).values().has("poison"))))
 	out.append(_t("farm", func(s): return seen.call(s, "monsterDept") and seen.call(s, "tricks") and s.dungeons.size() >= 2 and s.turn >= 10))
 	out.append(_t("sns", func(s): return seen.call(s, "firstGuests") and s.turn >= Core.TREND_FROM and opened.call(s), {"scene": true}))
 	out.append(_t("improve", func(s): return seen.call(s, "review") and s.turn >= 5 and opened.call(s)))

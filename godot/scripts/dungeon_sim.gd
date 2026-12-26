@@ -145,6 +145,8 @@ const VENOM_BITE := 0.008
 const VENOM_FLOOR := 0.1
 const CURE_WILL := 5.5  # 毒にかかりたての人が、解毒薬に出してもよい額（魔貨）。のこりの歩数でへる
 # 矢のワナ（種類が書いてないマス）
+# しびれ薬のワナ（ユーザーの決定 2026-12-27）：かかると tk.numb 歩、ねばねば床と同じで かならず魔物に会い、かくれてもらえない。その間の魔物は NUMB_FIGHT 倍つよい（ボスはのぞく）
+const NUMB_FIGHT := 1.5
 const TRAP_PLAIN := {"job": "", "hit": 1.0, "other": 1.0, "noSpot": false, "weaken": 1.0}
 # 職業がつくとき、好みごとの なりやすさ（戦士・魔法使い・僧侶・シーフ）
 const JOB_WEIGHTS := {
@@ -844,6 +846,7 @@ class Walker:
 	var chain_at := {}  # きっかけ（hurt・rest・won）→ そのときの walked_n
 	var chained := {}
 	var sticky_left := 0
+	var numb_left := 0  # しびれている のこりの歩数
 	var stage_will := {}
 	var warped := false
 	var against_wind := false
@@ -1283,6 +1286,8 @@ class Walker:
 			power *= EASY_FIGHT
 		fled_now = false
 		met_now = met_now or opponent in ["lair", "guard", "surprise", "ambush"]
+		if numb_left > 0 and opponent != "boss":
+			power *= NUMB_FIGHT
 		if opponent != "boss" and opponent != "mimic":
 			if chain("stagger", "hurt"):
 				power *= CHAIN_STAGGER
@@ -1732,6 +1737,7 @@ class Walker:
 		walked_n += 1
 		sicken()
 		sticky_left = maxi(0, sticky_left - 1)
+		numb_left = maxi(0, numb_left - 1)
 		var first := not visited.has(cell)
 		visited[cell] = true
 		var st = stress_map[cell]
@@ -1982,7 +1988,12 @@ class Walker:
 				venom = int(tk.venom)
 				venom_all = venom
 			note_hit(damage)
-			step("trap", {"damage": damage})
+			var numb := int(tk.get("numb", 0))
+			if numb > 0:
+				numb_left = numb
+				sticky_left = maxi(sticky_left, numb)
+				shared.numbed += 1
+			step("trap", {"damage": damage, "numb": true} if numb > 0 else {"damage": damage})
 			betrayed()
 			chain_at["hurt"] = walked_n
 		elif first and part == "treasure":
@@ -2546,7 +2557,7 @@ static func run(input: Dictionary) -> Dictionary:
 		for k in c_in:
 			chest[k] = int(c_in[k])
 			chest_left += int(c_in[k])
-	var shared := {"chest": chest, "chestLeft": chest_left, "downs": range(map.stairs.size() - 1).map(func(_f): return {}), "chestShort": 0, "wins": 0, "mimicsBeaten": 0, "bossReached": 0, "bossDown": false, "left": {}, "emptied": 0, "homeTraps": 0, "homeFights": 0, "homeFalls": 0, "lost": 0, "lostFights": 0, "lostAt": {}, "homes": {}, "earlyFled": 0, "springFees": 0.0, "poisoned": 0, "stall": {"sold": 0, "cures": 0, "refused": 0, "scared": 0, "soldOut": 0}, "photos": 0, "knew": 0, "duped": 0, "covers": 0, "healed": 0, "parted": 0, "forks": {}, "wayWhy": {}}
+	var shared := {"chest": chest, "chestLeft": chest_left, "downs": range(map.stairs.size() - 1).map(func(_f): return {}), "chestShort": 0, "wins": 0, "mimicsBeaten": 0, "bossReached": 0, "bossDown": false, "left": {}, "emptied": 0, "homeTraps": 0, "homeFights": 0, "homeFalls": 0, "lost": 0, "lostFights": 0, "lostAt": {}, "homes": {}, "earlyFled": 0, "springFees": 0.0, "poisoned": 0, "numbed": 0, "stall": {"sold": 0, "cures": 0, "refused": 0, "scared": 0, "soldOut": 0}, "photos": 0, "knew": 0, "duped": 0, "covers": 0, "healed": 0, "parted": 0, "forks": {}, "wayWhy": {}}
 	var adventurers: Array = []
 	# 勘定科目の札（試作）：札から CARD_RADIUS 歩までのマス
 	var zones := {}
@@ -2713,7 +2724,7 @@ static func run(input: Dictionary) -> Dictionary:
 	# 売店：生きて帰った人のうち、足もとを見られたと思う人・親切だと思う人（口コミが動く）
 	for k in ["gouged", "kind"]:
 		shared.stall[k] = adventurers.filter(func(a): return a.shopped == k and a.outcome != "defeated").size()
-	return {"gridCells": map.cells_n, "downs": shared.downs, "chestShort": shared.chestShort, "stall": shared.stall, "poisoned": shared.poisoned, "forks": shared.forks, "wayWhy": shared.wayWhy, "lost": adventurers.filter(func(a): return a.lost > 0).size(), "lostAt": shared.lostAt, "lostFights": shared.lostFights, "told": told, "knew": shared.knew, "duped": shared.duped, "regulars": adventurers.filter(func(a): return a.regular).size(), "parties": parties, "covers": shared.covers, "healed": shared.healed, "parted": shared.parted, "wishes": wishes, "wary": mind.wary, "calm": mind.calm, "sour": mind.sour, "tempted": mind.tempted, "adventurers": adventurers, "chains": chains, "tools": tools, "gims": gims, "againstWind": against, "counts": counts, "byType": by_type, "byJob": by_job, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "earlyFled": shared.earlyFled, "carry": carry, "springFees": shared.springFees, "photos": shared.photos, "emptied": shared.emptied, "homeTraps": shared.homeTraps, "homeFights": shared.homeFights, "homeFalls": shared.homeFalls, "links": map.links, "lairs": map.lairs, "guards": map.guards, "lurks": map.lurks}
+	return {"gridCells": map.cells_n, "downs": shared.downs, "chestShort": shared.chestShort, "stall": shared.stall, "poisoned": shared.poisoned, "numbed": shared.numbed, "forks": shared.forks, "wayWhy": shared.wayWhy, "lost": adventurers.filter(func(a): return a.lost > 0).size(), "lostAt": shared.lostAt, "lostFights": shared.lostFights, "told": told, "knew": shared.knew, "duped": shared.duped, "regulars": adventurers.filter(func(a): return a.regular).size(), "parties": parties, "covers": shared.covers, "healed": shared.healed, "parted": shared.parted, "wishes": wishes, "wary": mind.wary, "calm": mind.calm, "sour": mind.sour, "tempted": mind.tempted, "adventurers": adventurers, "chains": chains, "tools": tools, "gims": gims, "againstWind": against, "counts": counts, "byType": by_type, "byJob": by_job, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "earlyFled": shared.earlyFled, "carry": carry, "springFees": shared.springFees, "photos": shared.photos, "emptied": shared.emptied, "homeTraps": shared.homeTraps, "homeFights": shared.homeFights, "homeFalls": shared.homeFalls, "links": map.links, "lairs": map.lairs, "guards": map.guards, "lurks": map.lurks}
 
 # ひと月ぶん うわさを進める。rumors＝{"マス": [パーツ, 広まり1〜100]}、told＝run の結果。新しい記録を返す
 static func spreadRumor(rumors: Dictionary, rooms: Array, told: Dictionary) -> Dictionary:
@@ -2809,7 +2820,7 @@ static func hpCurve(result: Dictionary) -> Dictionary:
 		out.hi.append(v[mini(v.size() - 1, int(v.size() * 0.8))] if v.size() else 0.0)
 	return out
 
-const EVENTS := ["boo", "bell", "knew:bell", "shut", "fade", "lost", "godown", "nohurt", "notired", "nodull", "wayloot", "wayfight", "waysafe", "waylight", "waydim", "wayrest", "waynarrow", "wayrumor", "waygood", "duped", "knew:trap", "knew:pit", "knew:hometrap", "knew:lurk", "knew:warp", "knew:mirage", "cover", "healed", "alone", "rejoin", "mourn", "leadhome", "wary", "tempt", "seekrest", "enter", "walk", "sticky", "plaza", "buy", "gouged", "cure", "walk:venom", "trap:venom", "pricey", "scared", "song", "mirage", "spot:mirage", "warp", "chain:stagger", "chain:relax", "chain:spoils", "chain:relief", "mood:room", "mood:dark", "mood:long", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot:pit", "spot:trap", "spot:mimic", "win:guard", "fall:guard", "win:surprise", "fall:surprise", "call", "hunt", "hide", "chase", "fall:pit", "win:lair", "win:boss", "win:ambush", "win:mimic", "fall:lair", "fall:boss", "fall:ambush", "fall:mimic", "fall:trap", "trap", "lurk", "win:lurk", "fall:lurk", "hometrap", "empty", "deadEnd", "dark", "pray", "pick"]
+const EVENTS := ["boo", "bell", "knew:bell", "shut", "fade", "lost", "godown", "nohurt", "notired", "nodull", "wayloot", "wayfight", "waysafe", "waylight", "waydim", "wayrest", "waynarrow", "wayrumor", "waygood", "duped", "knew:trap", "knew:pit", "knew:hometrap", "knew:lurk", "knew:warp", "knew:mirage", "cover", "healed", "alone", "rejoin", "mourn", "leadhome", "wary", "tempt", "seekrest", "enter", "walk", "sticky", "plaza", "buy", "gouged", "cure", "walk:venom", "trap:venom", "pricey", "scared", "song", "mirage", "spot:mirage", "warp", "chain:stagger", "chain:relax", "chain:spoils", "chain:relief", "mood:room", "mood:dark", "mood:long", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot:pit", "spot:trap", "spot:mimic", "win:guard", "fall:guard", "win:surprise", "fall:surprise", "call", "hunt", "hide", "chase", "fall:pit", "win:lair", "win:boss", "win:ambush", "win:mimic", "fall:lair", "fall:boss", "fall:ambush", "fall:mimic", "fall:trap", "trap", "lurk", "win:lurk", "fall:lurk", "hometrap", "empty", "deadEnd", "dark", "pray", "pick", "trap:numb"]
 static var _loot_re: RegEx
 static func valid_event(e) -> bool:
 	if not (e is String):
@@ -2902,6 +2913,8 @@ static func sample(result: Dictionary, n := 8) -> Array:
 			var ev: String = st.event
 			if st.has("opponent") and st.opponent:
 				ev = "%s:%s" % [st.event, st.opponent]
+			elif st.has("numb"):
+				ev += ":numb"  # しびれ薬のワナ
 			elif st.has("venom") and st.event in ["walk", "trap"]:
 				ev += ":venom"  # 毒にかかっている（巡回観察で、体力の棒がむらさきになる）
 			steps.append([st.cell, ev, int(js_round(st.hp / a.hpMax * 100)), mini(200, int(js_round(st.stress / a.stressLimit * 100)))])

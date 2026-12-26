@@ -63,6 +63,7 @@ const ED_USED_IDS = [
   "monsterDept",
   "spa",
   "pharmacy",
+  "medicine",
   "farm",
   "nest",
   "open",

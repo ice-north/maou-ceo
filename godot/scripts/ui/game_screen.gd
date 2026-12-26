@@ -984,13 +984,16 @@ func _detail() -> void:
 # 魔導薬局：きき目と、先月 売店で売れた薬
 func _pharmacy_detail(box: Control) -> void:
 	_text(box, "売店の薬の仕入れが[b]半分のねだん[/b]になり、どの店番でも[b]解毒薬[/b]を売れます。")
-	_text(box, "[color=#f3dca0][b]売店のある店（先月）[/b][/color]", 15)
-	var shops: Array = G.state.dungeons.filter(func(d): return Core.hasStall(d))
-	for d in shops.slice(0, 8):
-		var note := "[color=#ef7a6a]店番がいない[/color]" if d.clerkId == null else "回復薬 %s個・解毒薬 %s個" % [Core.js_str(d.last.get("stallSold", 0)), Core.js_str(d.last.get("stallCures", 0))]
-		_text(box, "%s　%s" % [UI.esc(d.name), note], 15)
-	if shops.is_empty():
-		_text(box, "[color=#b9aacd]まだありません。「ダンジョンの中を作る」で、売店を置こう。[/color]", 15)
+	var why := Core.tonicProblem(G.state)
+	_text(box, "[color=#f3dca0][b]強壮薬を飲ませる[/b][/color]　今月は魔物が%s倍強く、来月は%s倍に弱る\n[color=#b9aacd]店の名前の右は、先月 売店で売れた数[/color]" % [Core.js_str(Core.TONIC.on), Core.js_str(Core.TONIC.tired)], 14)
+	if why != "":
+		_text(box, "[color=#ff9a8a]%s[/color]" % why, 14)
+	for d in G.state.dungeons.filter(func(x): return x.opened):
+		var row := _row(box)
+		var sold := "　回復薬%s・解毒薬%s" % [Core.js_str(d.last.get("stallSold", 0)), Core.js_str(d.last.get("stallCures", 0))] if Core.hasStall(d) else ""
+		_text(row, UI.esc(d.name) + "[color=#b9aacd]%s[/color]" % sold, 14).custom_minimum_size.x = 266
+		var b := _btn(row, {"": "強壮薬 %d魔貨" % Core.tonicCost(d), "on": "今月は元気", "tired": "つかれている"}[d.tonic], func(): _shop_op("giveTonic", [d.id]), 150, 32)
+		b.disabled = _locked() or why != "" or d.tonic != "" or G.state.maka < Core.tonicCost(d)
 	_text(box, "[color=#b9aacd]解毒薬は、毒のワナにかかった人が買います。毒のワナの先に、売店を置こう。[/color]", 14)
 
 # その土地でよく育つ魔物の名前
@@ -1396,7 +1399,7 @@ func _inn(box: VBoxContainer, d: Dictionary) -> void:
 	var who := "[color=#ef7a6a]いない[/color]"
 	if p != null:
 		who = "%s（%s）" % [UI.esc(p.name), "けがでお休み" if host.is_empty() else "月に%d人まで" % host.beds]
-	_text(box, "[color=#f3dca0][b]生還者の宿%s[/b][/color]　店主：%s%s" % ["・温泉つき" if d.inn.spa else "", who, "　先月 %s人・%sゴールド" % [Core.js_str(d.last.innGuests), Core.js_str(d.last.innGold)] if d.last.get("innGuests") else ""], 15)
+	_text(box, "[color=#f3dca0][b]生還者の宿%s[/b][/color]　店主：%s%s" % ["・薬湯つき" if d.inn.herb else "・温泉つき" if d.inn.spa else "", who, "　先月 %s人・%sゴールド" % [Core.js_str(d.last.innGuests), Core.js_str(d.last.innGold)] if d.last.get("innGuests") else ""], 15)
 	var row := _row(box)
 	for id in Core.INN_PRICES:
 		var b := _btn(row, "宿代 %s" % Core.INN_PRICES[id].name, func(): d.inn.price = id; refresh(), 156, 32)
@@ -1408,6 +1411,11 @@ func _inn(box: VBoxContainer, d: Dictionary) -> void:
 		var sb := _btn(row, "温泉 %s魔貨" % Core.js_str(Core.SPA.cost), func(): _shop_op("buildSpa", [d.id]), 116, 32)
 		sb.disabled = _locked() or why != ""
 		sb.tooltip_text = "宿に温泉を作る。もっと軽いけがの人も泊まり、宿代が%s倍になる。\n「ふつう」の宿代なら、泊まった人の口コミも上がる" % Core.js_str(Core.SPA.fee) + ("\n%s" % why if why != "" else "")
+	elif p != null and not d.inn.herb:
+		var why := Core.herbBathProblem(G.state, d)
+		var hb := _btn(row, "薬湯 %s魔貨" % Core.js_str(Core.HERB_BATH.cost), func(): _shop_op("buildHerbBath", [d.id]), 116, 32)
+		hb.disabled = _locked() or why != ""
+		hb.tooltip_text = "温泉に薬を入れる。重いけがの人の宿代が%s倍になる" % Core.js_str(Core.HERB_BATH.heavy) + ("\n%s" % why if why != "" else "")
 	if p == null:
 		_btn(row, "店主を選ぶ", func(): open_view("admin", "people"), 104, 32)
 

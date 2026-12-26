@@ -232,7 +232,7 @@ static func tex(name: String) -> Texture2D:
 # ゲームのid → アイコンの名前。表にない物は アイコンなし（文字だけ）
 const ICON_JOBS := {"warrior": "class_warrior", "mage": "class_mage", "priest": "class_priest", "thief": "class_thief"}
 const ICON_TYPES := {"treasure": "type_treasure", "fighter": "type_battle", "explorer": "type_explorer"}
-const ICON_TRAPS := {"arrow": "trap_arrow", "poison": "trap_poison_arrow", "weight": "trap_weight", "seal": "trap_magic_seal", "curse": "trap_curse", "double": "trap_double"}
+const ICON_TRAPS := {"arrow": "trap_arrow", "poison": "trap_poison_arrow", "weight": "trap_weight", "seal": "trap_magic_seal", "curse": "trap_curse", "double": "trap_double", "numb": "trap_numb"}
 const ICON_OUTCOMES := {"satisfied": "return_satisfied", "pinch": "return_escaped", "stressed": "return_stressed", "bored": "return_bored", "defeated": "return_defeated"}
 const ICON_CHEST := {"coins": "treasure_silver_coin", "potion": "treasure_potion", "sword": "treasure_iron_sword", "blade": "treasure_magic_sword", "relic": "treasure_secret_orb", "mimic": "treasure_mimic"}
 const ICON_STATS := {"str": "stat_strength", "wis": "stat_intelligence", "cha": "stat_charm", "dex": "stat_dexterity", "agi": "stat_speed"}

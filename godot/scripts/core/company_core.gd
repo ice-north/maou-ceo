@@ -314,7 +314,7 @@ static func _valid_dungeon(d) -> bool:
 	for r in ROLES:
 		if not d.has(r + "Id") or not _id(d[r + "Id"]):
 			return false
-	return validInn(d) and _n(d.get("investedMaterials"))
+	return validInn(d) and TONIC_STATES.has(d.get("tonic")) and _n(d.get("investedMaterials"))
 
 static func valid(s: Dictionary) -> bool:
 	if not scenarios.has(s.get("scenarioId")) or not _finite(s.get("scenarioProfitStart")) or not validVita(s.get("vita")) or not _n(s.get("nextId")):

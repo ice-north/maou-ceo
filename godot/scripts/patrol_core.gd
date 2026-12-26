@@ -226,7 +226,8 @@ static func plan(input: Dictionary) -> Dictionary:
 			var parts: PackedStringArray = String(st[1]).split(":")
 			var ev: String = parts[0] if EVENTS.has(parts[0]) else "look"
 			var venom: bool = parts.size() > 1 and parts[1] == "venom"
-			var who = parts[1] if parts.size() > 1 and not venom else null
+			var numb: bool = parts.size() > 1 and parts[1] == "numb"
+			var who = parts[1] if parts.size() > 1 and not venom and not numb else null
 			var hp: float = st[2] / 100.0
 			var stress: float = st[3] / 100.0
 			var last = visits[visits.size() - 1] if visits.size() else null
@@ -272,7 +273,7 @@ static func plan(input: Dictionary) -> Dictionary:
 				t += MOVE
 			var stay := LOOK if ev == "look" else FIGHT
 			var jump: bool = last != null and absi(int(last.cell) % 50 - cell % 50) + absi(int(last.cell) / 50 - cell / 50) > 1  # 落とし穴・転移の魔法陣：歩かずにとぶ
-			visits.append({"cell": cell, "room": room.call(cell), "jump": jump, "arrive": t, "leave": t + stay, "event": ev, "opponent": who, "hpBefore": last.hpAfter if last != null else hp, "hpAfter": hp, "stress": stress, "venom": venom})
+			visits.append({"cell": cell, "room": room.call(cell), "jump": jump, "arrive": t, "leave": t + stay, "event": ev, "opponent": who, "hpBefore": last.hpAfter if last != null else hp, "hpAfter": hp, "stress": stress, "venom": venom, "numb": numb})
 			t += stay
 		moods = _stable_sort(moods, func(m): return m.t)
 		var deathVisit: int = visits.size() - 1 if w.outcome == "defeated" else -1

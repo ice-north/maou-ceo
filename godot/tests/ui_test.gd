@@ -938,6 +938,15 @@ func _init() -> void:
 				spa_b.pressed.emit()
 				await process_frame
 			check(kshop.inn.spa and find_button(game.detail, spa_text) == null, "押すと、宿に温泉ができる")
+			G.state.people[0].licenses = ["onsen", "herbalist"]
+			game.refresh(false)
+			await process_frame
+			var bath_b := find_button(game.detail, "薬湯 %s魔貨" % Core.js_str(Core.HERB_BATH.cost))
+			check(bath_b != null and not bath_b.disabled, "魔導薬師もいると、薬湯のボタンを押せる")
+			if bath_b != null:
+				bath_b.pressed.emit()
+				await process_frame
+			check(kshop.inn.herb and find_text(game.detail, "薬湯つき"), "押すと、温泉が薬湯になる")
 			G.state.people[0].licenses = keep_spa.licenses
 			G.state.general = keep_spa.general
 			kshop.inn = Core.emptyInn()
@@ -1296,6 +1305,22 @@ func _init() -> void:
 							game._on_build_point(Vector2(pp.x, pp.y))
 				await process_frame
 				check(G.state.pharmacies.size() == 1 and find_any(game.detail, "半分のねだん"), "魔導薬局が地図に建ち、詳細にきき目が出る")
+				var td: Dictionary = G.state.dungeons[0]
+				var keep_t := {"opened": td.opened, "maka": G.state.maka}
+				td.opened = true
+				G.state.maka = 300
+				G.state.people[0].licenses = ["trapper", "poisonB", "herbalist"]
+				game.refresh(false)
+				await process_frame
+				var tb2 := find_button(game.detail, "強壮薬 %d魔貨" % Core.tonicCost(td))
+				check(tb2 != null and not tb2.disabled, "薬局の詳細に、強壮薬のボタンがある")
+				if tb2 != null:
+					tb2.pressed.emit()
+					await process_frame
+				check(td.tonic == "on" and find_button(game.detail, "今月は元気") != null, "押すと、その店の魔物が強壮薬を飲む")
+				td.tonic = ""
+				td.opened = keep_t.opened
+				G.state.maka = keep_t.maka
 				G.state.pharmacies = []
 				G.state.tutorial.operated = keep_op
 				G.state.farms = []

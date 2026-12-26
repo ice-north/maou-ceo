@@ -266,6 +266,24 @@ func _init() -> void:
 	G.state.talksSeen = preload("res://scripts/story/story.gd").talks().map(func(t): return t.id)
 	check(G.state.talksSeen.size() > 85 and G.validCompany(G.state), "会話をぜんぶ見たセーブも読める（%d）" % G.state.talksSeen.size())
 	G.state.talksSeen = few
+	# 版57：強壮薬（tonic）と、宿の薬湯（inn.herb）がふえる
+	check(G.state.dungeons.all(func(q): return q.tonic == "" and not q.inn.herb), "新しい店は、強壮薬も薬湯もない")
+	var q57: Dictionary = G.state.dungeons[0]
+	for tv in ["on", "tired"]:
+		q57.tonic = tv
+		var back57 = Storage.decode(var_to_bytes({"version": Storage.VERSION, "state": G.state}), G.validCompany)
+		check(back57 != null and back57.state.dungeons[0].tonic == tv, "強壮薬のようす（%s）を保存できる" % tv)
+	for tv in ["strong", null, 1]:
+		q57.tonic = tv
+		check(not G.validCompany(G.state), "おかしな強壮薬はだめ（%s）" % [tv])
+	for q in G.state.dungeons:
+		q.erase("tonic")
+		q.inn.erase("herb")
+	var moved57 = Storage.decode(var_to_bytes({"version": 56, "state": G.state}), G.validCompany)
+	check(moved57 != null and moved57.state.dungeons.all(func(q): return q.tonic == "" and q.inn.herb == false), "version 56 のセーブは、強壮薬も薬湯もないとして読める")
+	for q in G.state.dungeons:
+		q.tonic = ""
+		q.inn.herb = false
 	# 版56：魔導薬局の一覧（pharmacies）と、宿の温泉（inn.spa）がふえる
 	check(G.state.pharmacies == [] and G.validCompany(G.state), "新しい会社は、魔導薬局がない")
 	var pharm := {"id": "pharmacy-901", "investedMaterials": 30, "name": "魔導薬局", "x": 100, "y": 100, "terrain": "forest"}
@@ -374,10 +392,10 @@ func _init() -> void:
 	check(moved50 != null and moved50.state.fx == Core.emptyFx(), "version 49 のセーブは、まだ買っていないとして読める")
 	G.state.fx = Core.emptyFx()
 	# 版49：店ごとに、生還者の宿（inn）と店主（hostId）がふえる
-	check(d.inn == {"built": false, "price": "normal", "spa": false} and d.hostId == null, "新しい店は、宿がない")
-	d.inn = {"built": true, "price": "rip", "spa": true}
+	check(d.inn == {"built": false, "price": "normal", "spa": false, "herb": false} and d.hostId == null, "新しい店は、宿がない")
+	d.inn = {"built": true, "price": "rip", "spa": true, "herb": false}
 	check(G.validCompany(G.state), "宿のある店も正しい")
-	for wrong in [{"built": true, "price": "free", "spa": false}, {"built": 1, "price": "normal", "spa": false}, {"built": false, "price": "normal", "spa": true}, {"built": true, "price": "normal"}, null]:
+	for wrong in [{"built": true, "price": "free", "spa": false, "herb": false}, {"built": 1, "price": "normal", "spa": false, "herb": false}, {"built": false, "price": "normal", "spa": true, "herb": false}, {"built": true, "price": "normal"}, {"built": true, "price": "normal", "spa": false, "herb": true}, null]:
 		d.inn = wrong
 		check(not G.validCompany(G.state), "おかしな宿はだめ（%s）" % [wrong])
 	d.erase("inn")

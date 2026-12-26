@@ -894,7 +894,7 @@ static func initialState(seed: int) -> Dictionary:
 # ダンジョンの全項目（保存される正本）
 static func newDungeon(fields: Dictionary) -> Dictionary:
 	var d := {
-		"garrison": {}, "bossId": null, "subBossId": null, "managerId": null, "keeperId": null, "clerkId": null, "hostId": null, "inn": Core.emptyInn(), "stallPrice": "normal",
+		"garrison": {}, "bossId": null, "subBossId": null, "managerId": null, "keeperId": null, "clerkId": null, "hostId": null, "inn": Core.emptyInn(), "tonic": "", "stallPrice": "normal",
 		"chest": Core.emptyChest(), "retreat": "safe", "dropPolicy": "sell", "integrity": 3, "operatingMonths": 0,
 		"rating": Core.REVIEW_START, "scores": [], "threat": 0, "awareness": 45, "kind": "cave", "ruinId": null, "rooms": Core.emptyRooms(), "rocks": [], "entranceWide": false, "trapRate": Core.emptyTrapRate(), "trapKinds": {}, "opened": false, "lastWalk": [], "rumors": {}, "patrons": [], "patronMap": {}, "patronNews": [],
 		"reviews": [], "story": {"visitors": 0, "souls": 0, "escaped": 0, "loot": 0, "months": 0},
@@ -1267,7 +1267,7 @@ static func dungeonPowers(d: Dictionary, level) -> Dictionary:
 		boss = cover.power
 		if cover.sub:
 			sub = 0.0
-	var monster: float = effects.power * Core.rankPowerFactor(state) * Core.deptEffect(state, "monster").power + sub
+	var monster: float = effects.power * Core.rankPowerFactor(state) * Core.deptEffect(state, "monster").power * Core.tonicPower(d) + sub
 	return {"monster": monster, "sub": sub, "boss": boss, "total": monster + boss * 2, "effects": effects}
 
 # DungeonSim に渡す入力
@@ -1309,7 +1309,7 @@ static func trapKindInput(d: Dictionary) -> Dictionary:
 	var kinds := Core.trapKindsOf(d)
 	for key in kinds:
 		var k: Dictionary = Core.TRAP_KINDS[kinds[key]]
-		out[key] = {"job": k.job, "hit": k.hit, "other": k.other, "noSpot": k.get("noSpot", false), "weaken": k.get("weaken", 1.0), "venom": k.get("venom", 0)}
+		out[key] = {"job": k.job, "hit": k.hit, "other": k.other, "noSpot": k.get("noSpot", false), "weaken": k.get("weaken", 1.0), "venom": k.get("venom", 0), "numb": k.get("numb", 0)}
 	return out
 
 # 職業ごとの苦手な魔物の割合を、シミュレーションの魔物の力に合わせる
@@ -2659,6 +2659,8 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var inn := Core.innMonth(state, d, sim if open else {})
 	state.gold = int(state.gold) + inn.gold
 	reason.append_array(innReasons(d, inn) if visitors else [])
+	if visitors and d.tonic != "":
+		reason.append("強壮薬で、魔物が元気いっぱいだった（来月はつかれる）" if d.tonic == "on" else "強壮薬のつかれで、魔物が弱かった")
 	if fees - tips > 0:
 		reason.append("有料の回復泉で%s魔貨の料金が入った" % js_str(fees - tips))
 	if tips > 0:
@@ -2996,6 +2998,7 @@ static func advanceMonth() -> void:
 	for d in state.dungeons:
 		reports.append(operatingMonth(d, random))
 	_month_covers = {}
+	Core.tonicMonth(state)
 	state.monthReport = reports
 	resolveNamed()
 	# 部の担当の月給（会社全体の費用）と、宣伝部の毎月の宣伝
@@ -3126,7 +3129,7 @@ static func deptOpenAny() -> bool:
 	return Core.DEPT_IDS.any(deptOpen)
 
 # CompanyCore の、お金や持ち物が動く操作（JS では management.js が booked で包んでいる）
-const CORE_BOOKED := {"buyCopycat": "subsidiary", "hire": "hire", "postRecruit": "hire", "train": "train", "spreadRumor": "ad", "surveyTown": "ad", "goIncognito": "ad", "openTownShop": "shopOpen", "buildInn": "innOpen", "buildSpa": "innOpen", "buildCastle": "castle", "shopToChest": "chest", "demolish": "disposal", "absorbVita": "absorb", "fillChest": "chest", "relocate": "move", "forgePart": "research", "beginExam": "train", "takeExam": "train"}
+const CORE_BOOKED := {"buyCopycat": "subsidiary", "hire": "hire", "postRecruit": "hire", "train": "train", "spreadRumor": "ad", "surveyTown": "ad", "goIncognito": "ad", "openTownShop": "shopOpen", "buildInn": "innOpen", "buildSpa": "innOpen", "buildHerbBath": "innOpen", "giveTonic": "tonic", "buildCastle": "castle", "shopToChest": "chest", "demolish": "disposal", "absorbVita": "absorb", "fillChest": "chest", "relocate": "move", "forgePart": "research", "beginExam": "train", "takeExam": "train"}
 const CORE_ROOMS := ["placeRoom", "templateRooms", "undoRooms", "resetRooms", "widenEntrance", "expand", "digBelow"]
 static func coreOp(fn: String, args: Array) -> Variant:
 	var s: Script = Core
