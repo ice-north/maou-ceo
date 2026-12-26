@@ -2046,6 +2046,8 @@ static func resultWhy(d: Dictionary) -> Array:
 	# ボスのけが・討伐隊・店がこわれた
 	if last.get("raidLoss", 0):
 		add.call(110, "bad", "ui_raid", "討伐隊が来た", "人間の警戒が高かった", "倒す人をへらす", "town")
+	elif last.get("bossDown", 0) and Core.is_maou(d) and d.bossId == Core.LORD_ID:
+		add.call(110, "bad", "ui_raid", "ヴェルが3回 負けた", "冒険者Lv%sが、元気なまま玉座まで来た" % js_str(last.get("avgLevel", 1)), "いちばん強い魔物に入れかえる", "monster")
 	elif last.get("bossDown", 0) or text.contains("冒険者が強すぎて"):
 		add.call(110, "bad", "ui_raid", "ボスが負けた", "冒険者Lv%sに、守りが足りない" % js_str(last.get("avgLevel", 1)), "強い魔物に入れかえる" if defenceOutlook(d).weak.size() else "魔物を足す", "monster")
 	# 満足度

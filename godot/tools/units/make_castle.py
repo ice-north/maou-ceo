@@ -13,7 +13,7 @@ def c(v): return max(0, min(255, int(v)))
 def city(v, r, g, b, x, y):  # 首都 → 黒紫の石に、紫の明かり
     k = v ** 1.15
     if v < 0.11 and y < 0.8: return (c(70 + 60 * (1 - y)), 20, c(110 + 60 * (1 - y)))
-    return (c(k * 215 + 16), c(k * 160 + 10), c(k * 250 + 26))
+    return (c(k * 300 + 30), c(k * 225 + 18), c(k * 330 + 48))
 def stone(v, r, g, b, x, y):  # 塔の床と壁 → 赤い石。金のかざりは残す
     if r > 150 and r > b * 1.5: return (r, g, b)
     return (c(v * 330 + 14), c(v * 105 + 6), c(v * 135 + 14))

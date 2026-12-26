@@ -376,7 +376,7 @@ func milestone(s: Dictionary, goal: Dictionary, at: int) -> Dictionary:
 
 func strongest_key(d: Dictionary) -> String:
 	var ranks := G.monsterRanks()
-	if not st.strong:
+	if not st.strong and not Core.is_maou(d):
 		# この店の客を相手にできる、いちばん安い魔物。いなければ いちばん強い魔物
 		var lv: int = G.defenceOutlook(d).level
 		var fit := ranks.filter(func(k): return Core.monsterReach(G.monsterPower(k)) >= lv)
