@@ -95,6 +95,7 @@ func _landmark_glow(at: Vector2, r: float) -> void:
 		_halo.height = 128
 	draw_texture_rect(_halo, Rect2(at.x - r * 1.25, at.y - r * 1.25, r * 2.5, r * 1.9), false)
 
+const TOWN_HOUSES := [Vector2(-54, 8), Vector2(54, 10), Vector2(-26, 27), Vector2(30, 28)]  # 家のならぶ所（奥から手前）
 # 町の絵：種類ごとの絵があれば それ、なければ いつもの町
 func cityArt(city: Dictionary) -> String:
 	if Core.truthy(city.get("capital")):
@@ -793,7 +794,12 @@ func _draw() -> void:
 				_sprite("map_ore" if it.type == "ore" else "map_mana", x, g + 3, 36)
 			"city":
 				var cart := cityArt(it)
-				_sprite(cart, x, g + 6, (112 if Core.truthy(it.get("capital")) else 84) * far, -1.0, Color(1.35, 1.27, 1.12) if cart in OLD_ART else NEW_TINT)
+				var lv := Core.townLevel(G.state, it.id)  # 育った町は、まわりに家がふえて明るくなる
+				if lv > 0:
+					_landmark_glow(Vector2(x, g), (62.0 + 16 * lv) * far)
+				_sprite(cart, x, g + 6, (112 if Core.truthy(it.get("capital")) else 84) * far * (1 + 0.06 * lv), -1.0, Color(1.35, 1.27, 1.12) if cart in OLD_ART else NEW_TINT)
+				for q in TOWN_HOUSES.slice(0, lv * 2):
+					_sprite("map_town", x + q.x * far, g + q.y * far, 52 * far, -1.0, Color(1.35, 1.27, 1.12))
 			"ruin":
 				_sprite("map_ruin", x, g + 5, 64)
 			"mine":
@@ -827,6 +833,7 @@ func _draw() -> void:
 				var dart := dungeonArt(it)
 				_sprite(dart, x, g + 6, (112 if it.kind == "tower" else 100) * far, -1.0, Color(1.3, 1.2, 1.3) if dart in OLD_ART else NEW_TINT)
 	_draw_clouds()
+	_draw_trip()
 	top_fx.queue_redraw()
 	# 4.1 & 7 最初のダンジョン建設中は、立地3候補（◎ちょうどよい・△少し近い・○遠い）を見失わない大きさで光らせる
 	if G.state.build.armed and G.state.build.type == "dungeon" and G.state.dungeons.is_empty():
@@ -858,6 +865,19 @@ func _draw() -> void:
 		var ok: bool = G.isLand({"x": hw.x, "y": hw.y}) and G.inOpenLand({"x": hw.x, "y": hw.y})
 		_ground_ellipse(Vector2(hw.x, screen_y(hw.y)), 26, Color(1, 0.85, 0.4, 0.5) if ok else Color(1, 0.3, 0.3, 0.4))
 	draw_set_transform(Vector2.ZERO)
+
+# 探索中の社員のいる所に、旗と「探索中」
+func _draw_trip() -> void:
+	if G.state.get("trip") == null:
+		return
+	var at := Core.tripSpot(G.state, G.state.trip.place)
+	var p := Vector2(at.x + 26, screen_y(at.y) + 6)
+	_ground_ellipse(p, 16, Color(0.45, 0.78, 1, 0.55))
+	draw_line(p, p - Vector2(0, 40), Color("#e8dcc0"), 3)
+	draw_colored_polygon(PackedVector2Array([p - Vector2(0, 40), p + Vector2(24, -33), p - Vector2(0, 25)]), Color("#4aa0e8"))
+	var f: Font = UI.theme().default_font
+	draw_string_outline(f, p + Vector2(-60, 20), "探索中", HORIZONTAL_ALIGNMENT_CENTER, 120, 16, 5, Color(0.06, 0.05, 0.1, 0.9))
+	draw_string(f, p + Vector2(-60, 20), "探索中", HORIZONTAL_ALIGNMENT_CENTER, 120, 16, Color("#bfe2ff"))
 
 # ===== 立地の色（ダンジョンを建てる場所をえらぶあいだだけ） =====
 # 道の網の点ごとに G.siteGrade で色をつけた小さな絵を、陸の形で切りぬいて重ねる（なめらかに見えるよう、線形でのばす）。

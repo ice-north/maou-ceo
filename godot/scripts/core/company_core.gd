@@ -1,4 +1,4 @@
-extends "res://scripts/core/company_growth.gd"
+extends "res://scripts/core/company_trip.gd"
 # company-core.js の書き写し（DOMなし・経営の判断）。関数名・状態のキー・文言は JS とそろえる。
 # 状態は JS と同じ形の Dictionary（セーブの JSON をそのまま読める形）。
 # 大きくなったので6つのファイルに分けた（2026-12-18）。いちばん上の段がこのファイルで、ほかのファイルは Core = preload("…/company_core.gd") だけを使う。
@@ -34,6 +34,11 @@ static func newCompany(s: Dictionary) -> Dictionary:
 	s.castle = 0
 	s.exam = null
 	s.copycats = []
+	s.trip = null
+	s.tripLast = null
+	s.finds = []
+	s.towns = {}
+	s.townNews = []
 	return s
 
 # ===================================================================
@@ -388,4 +393,6 @@ static func valid(s: Dictionary) -> bool:
 		if not (v is String) or not ids.has(v) or used.has(v):
 			return false
 		used[v] = true
+	if not validTrip(s) or not validTowns(s):
+		return false
 	return true

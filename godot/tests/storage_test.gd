@@ -266,6 +266,32 @@ func _init() -> void:
 	G.state.talksSeen = preload("res://scripts/story/story.gd").talks().map(func(t): return t.id)
 	check(G.state.talksSeen.size() > 85 and G.validCompany(G.state), "会話をぜんぶ見たセーブも読める（%d）" % G.state.talksSeen.size())
 	G.state.talksSeen = few
+	# 版58：社員の探索（trip・tripLast・finds）と、町のにぎわい（towns・townNews）
+	var s58: Dictionary = G.state
+	check(s58.trip == null and s58.tripLast == null and s58.finds == [] and s58.towns == {} and s58.townNews == [], "新しい会社は、探索も町の点もない")
+	var free58 := Core.makePerson(s58, {"name": "たび", "race": "ゴブリン", "likes": "boss"})
+	s58.people.append(free58)
+	var trip58 := {"place": "ruin", "who": [free58.id], "left": 2, "start": s58.turn, "back": {free58.id: ["", "general"]}}
+	s58.trip = trip58
+	s58.tripLast = {"turn": s58.turn, "place": "rock", "grade": "good", "who": [free58.id], "text": "帰ってきた"}
+	s58.finds = ["vein"]
+	s58.towns = {"city-1": 12}
+	s58.townNews = ["町が育った"]
+	var back58 = Storage.decode(var_to_bytes({"version": Storage.VERSION, "state": s58}), G.validCompany)
+	check(back58 != null and back58.state.trip == trip58 and back58.state.towns == {"city-1": 12}, "探索と町を保存できる")
+	for ng in [["trip", {}], ["trip", {"place": "moon", "who": [free58.id], "left": 1, "start": 1, "back": {free58.id: null}}], ["trip", {"place": "rock", "who": ["person-999"], "left": 1, "start": 1, "back": {"person-999": null}}], ["trip", {"place": "rock", "who": [free58.id], "left": 3, "start": 1, "back": {free58.id: null}}], ["trip", {"place": "rock", "who": [free58.id], "left": 1, "start": 1, "back": {free58.id: ["", "boss"]}}],
+			["finds", ["gold"]], ["finds", ["vein", "vein"]], ["towns", {"town": 3}], ["towns", {"city-1": 0}], ["towns", {"city-1": 1.5}], ["townNews", ["<b>"]], ["tripLast", {}]]:
+		var keep58 = s58[ng[0]]
+		s58[ng[0]] = ng[1]
+		check(not G.validCompany(s58), "おかしな %s はだめ（%s）" % ng)
+		s58[ng[0]] = keep58
+	s58.people.erase(free58)
+	check(not G.validCompany(s58), "いない社員の探索はだめ")
+	for k58 in ["trip", "tripLast", "finds", "towns", "townNews"]:
+		s58.erase(k58)
+	var moved58 = Storage.decode(var_to_bytes({"version": 57, "state": s58}), G.validCompany)
+	check(moved58 != null and moved58.state.trip == null and moved58.state.finds == [] and moved58.state.towns == {}, "version 57 のセーブは、探索も町の点もない会社として読める")
+	s58.merge({"trip": null, "tripLast": null, "finds": [], "towns": {}, "townNews": []}, true)
 	# 版57：強壮薬（tonic）と、宿の薬湯（inn.herb）がふえる
 	check(G.state.dungeons.all(func(q): return q.tonic == "" and not q.inn.herb), "新しい店は、強壮薬も薬湯もない")
 	var q57: Dictionary = G.state.dungeons[0]

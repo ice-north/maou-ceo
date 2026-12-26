@@ -15,6 +15,8 @@ var hire_pick := -1           # えらんでいる採用候補
 var assign_pick := {}         # 社員id → えらんでいる任命先（"wait"・部のid・"general"・"ダンジョンid|役職"）
 var license_tab := "dungeon"  # 資格のページ：見ている組
 var license_id := ""          # 資格のページ：見ている資格
+var trip_place := "rock"      # 探索のページ：えらんでいる行き先と社員
+var trip_who: Array = []
 var exam_show: Control = null  # 試験の画面
 var exam_pick := {}           # 資格id → 受ける社員id
 var expand_pick := {}         # ダンジョンid → 広げる大きさ
@@ -28,6 +30,8 @@ func before_build() -> void:
 	tabs = [["list", "社員リスト"], ["people", "採用・任命"]]
 	if Core.licenseReady(G.state):
 		tabs.append(["licenses", "資格"])
+	if Core.tripOpen(G.state):
+		tabs.append(["trip", "探索"])
 	tabs += [["facilities", "店舗一覧"], ["goals", "目標"], ["saves", "セーブ"]]
 	if not tabs.any(func(t): return t[0] == tab):
 		tab = "people"
@@ -41,6 +45,7 @@ func build(box: VBoxContainer) -> void:
 		"licenses":
 			_licenses(box)
 			open_exam.call_deferred()
+		"trip": _trip(box)
 		"facilities": _facilities(box)
 		"goals": _goals(box)
 		"saves": _saves(box)
@@ -98,6 +103,75 @@ func _list(box: VBoxContainer) -> void:
 		if resume_id == pid:
 			b.set_meta("pad_default", true)
 	Resume.build(desk, Core.person(s, resume_id), false, RESUME_W, true, RESUME_H)
+
+# ===== 探索（company_trip.gd）：行き先をえらぶ → 行く人をえらぶ → 出かける =====
+func _trip(box: VBoxContainer) -> void:
+	var s: Dictionary = G.state
+	text(box, "社員を1人か2人、外の世界へ送ります。行っているあいだ席は空き、帰ると、空いていれば同じ席にもどります。")
+	if s.tripLast != null:
+		text(box, "[color=#f3dca0][b]前の探索[/b][/color]　%s" % UI.esc(s.tripLast.text))
+	if s.trip != null:
+		var c := card(box)
+		var r := hbox(c, 14)
+		for id in s.trip.who:
+			photo(r, Core.person(s, id), 84)
+		var info := vbox(r, 700, 6)
+		small(info, "%sは「%s」を探索中" % [Core.tripNames(s, s.trip.who), Core.tripSpot(s, s.trip.place).name], 18, UI.GOLD)
+		small(info, "あと%dか月で帰ってきます。" % s.trip.left, 15)
+		_trip_finds(box)
+		return
+	trip_who = trip_who.filter(func(id): return Core.tripBlock(s, Core.person(s, id)) == "")
+	heading(box, "1. 行き先")
+	var places := hbox(box, 10)
+	for id in Core.TRIP_IDS:
+		var P: Dictionary = Core.TRIP_PLACES[id]
+		var b := choice(places, "%s（%dか月）\n役立つ：%s\n%s" % [P.name, P.months, Core.STATS[P.stat].name, P.goods], trip_place == id, func(): trip_place = id; rebuild(), 264, 84, 14)
+		b.icon = UI.tex(P.art)
+		b.expand_icon = false
+		b.add_theme_constant_override("icon_max_width", 56)
+	heading(box, "2. 行く人（2人まで。%sが高い人が向いている）" % Core.STATS[Core.TRIP_PLACES[trip_place].stat].name)
+	var who := row(box, 6)
+	for p in s.people:
+		var why := Core.tripBlock(s, p)
+		var on: bool = trip_who.has(p.id)
+		var pid = p.id
+		var b := choice(who, "%s　%s%s\n%s" % [p.name, Core.STATS[Core.TRIP_PLACES[trip_place].stat].name, Core.js_str(Core.statOf(p, Core.TRIP_PLACES[trip_place].stat)), why if why != "" else job_text(p)], on, func(): _trip_pick(pid), 176, 50, 13)
+		b.disabled = why != ""
+	var foot := hbox(box, 14)
+	if trip_who.is_empty():
+		text(foot, "[color=#b9aacd]行く人をえらぶと、見こみと したくの費用が出ます。[/color]", 15, 760)
+	else:
+		var odds := Core.tripOdds(s, trip_place, trip_who)
+		text(foot, "見こみ：[color=#ffd98a]大成功 %d%%[/color]・成功 %d%%・[color=#ef9a8a]失敗 %d%%[/color]　　したく [b]%d魔貨[/b]（月給と手当）\n[color=#b9aacd]失敗は、手ぶらか軽いけが（1か月）。大成功は、発見か 2倍の成果。[/color]" % [roundi(odds.great * 100), 100 - roundi(odds.great * 100) - roundi(odds.miss * 100), roundi(odds.miss * 100), Core.tripCost(s, trip_place, trip_who)], 15, 760)
+	var go := UI.primary(btn(foot, "探索に出す", func(): _trip_go(), 200, 46))
+	go.disabled = locked() or trip_who.is_empty() or s.maka < Core.tripCost(s, trip_place, trip_who)
+	_trip_finds(box)
+
+func _trip_go() -> void:
+	act(G.coreOp("startTrip", [trip_place, trip_who]))
+	trip_who = []
+	rebuild()
+
+func _trip_pick(id) -> void:
+	if trip_who.has(id):
+		trip_who.erase(id)
+	else:
+		if trip_who.size() >= Core.TRIP_WHO:
+			trip_who.pop_front()
+		trip_who.append(id)
+	rebuild()
+
+# 大成功で見つかる4つの発見
+func _trip_finds(box: VBoxContainer) -> void:
+	var s: Dictionary = G.state
+	heading(box, "発見 %d / %d" % [s.finds.size(), Core.TRIP_IDS.size()])
+	var line: Array = Core.TRIP_IDS.map(func(id):
+		var f: String = Core.TRIP_PLACES[id].find
+		return "%s　%s" % [Core.TRIP_PLACES[id].name, "[color=#ffd98a][b]%s[/b][/color]：%s" % [Core.TRIP_FINDS[f].name, Core.TRIP_FINDS[f].effect] if s.finds.has(f) else "[color=#8f84a3]？？？（まだ見つけていない）[/color]"])
+	for i in range(0, line.size(), 2):
+		var r := hbox(box, 10)
+		text(r, line[i], 14, 530)
+		text(r, line[i + 1], 14, 530)
 
 # ===== 採用・任命 =====
 func _people(box: VBoxContainer) -> void:

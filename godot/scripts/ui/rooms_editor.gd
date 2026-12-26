@@ -628,7 +628,7 @@ func _refresh() -> void:
 	var guard_pr: float = Core.deptEffect(G.state, "pr").guard
 	var m_rev := Core.monthReviews(f.sim.counts, int(f.sim.treasureTaken), guard_pr, str(dn.id), int(G.state.turn), int(f.sim.get("earlyFled", 0)) + int(f.sim.get("sour", 0)), int(f.sim.stall.gouged), int(f.sim.stall.kind) * Core.STALL_TALK)
 	var after_star := Core.reviewPreview(dn, m_rev)
-	var est_vis := mini(Core.visitorCap(dn, Core.castleFactor(G.state)), int(Sim.js_round(G.dungeonDemand(dn.x, dn.y, dn.terrain, Core.chestLure(dn), float(dn.rating), G.cityAccess(dn.x, dn.y)) * float(rating.visitorFactor) * float(danger.visitorFactor) * Core.sizePull(dn) * Core.awarenessFactor(dn))))
+	var est_vis := mini(Core.visitorCap(dn, G.capUp(dn)), int(Sim.js_round(G.dungeonDemand(dn.x, dn.y, dn.terrain, Core.chestLure(dn), float(dn.rating), G.cityAccess(dn.x, dn.y)) * float(rating.visitorFactor) * float(danger.visitorFactor) * Core.sizePull(dn) * Core.awarenessFactor(dn))))
 	forecast.summary = {"score": m.score, "stars": rating.score, "defeated": f.sim.counts.defeated, "stressed": f.sim.counts.stressed, "star": after_star, "kill_pct": kill_pct, "curve": Sim.hpCurve(f.sim)}
 	hp_line.show_curve(forecast.summary.curve, before.curve if before != null and before.has("curve") else {}, _hp_note(forecast.summary.curve, f.sim))
 	var text := ""
@@ -783,12 +783,12 @@ func _trap_kind_text(dn: Dictionary) -> String:
 	for k in Core.TRAP_KIND_IDS:
 		var label := "%s%s%s" % [UI.icon_bb(UI.ICON_TRAPS[k], 22, false), Core.TRAP_KINDS[k].name, "%d" % count[k] if count.has(k) else ""]
 		if not Core.trapKindOpen(G.state, k):
-			label += "（資格）"
+			label += "（探索）" if Core.TRAP_KINDS[k].has("find") else "（資格）"
 		opts.append("[color=#ffd98a][b]［%s］[/b][/color]" % label if k == trap_kind else "[url=tkind:%s][color=#b9aacd]%s[/color][/url]" % [k, label])
 	var rows := ""  # 1行に2つずつ（名前が行をまたがないように）
 	for n in opts.size():
 		rows += str(opts[n]) + ("" if n == opts.size() - 1 else "\n" if n % 2 else "　")
-	return "[color=#f3dca0][b]ワナの種類[/b][/color]\n%s\n[color=#c8b8a0]%s。置いたワナの上に置くと種類だけ かわる（素材なし）[/color]\n%s" % [rows, Core.TRAP_KINDS[trap_kind].hint, "" if Core.trapKindOpen(G.state, trap_kind) else "[color=#ef7a6a]総務部に%sがいると置ける[/color]\n" % Core.licenseNames(Core.trapKindNeeds(trap_kind))]
+	return "[color=#f3dca0][b]ワナの種類[/b][/color]\n%s\n[color=#c8b8a0]%s。置いたワナの上に置くと種類だけ かわる（素材なし）[/color]\n%s" % [rows, Core.TRAP_KINDS[trap_kind].hint, "" if Core.trapKindOpen(G.state, trap_kind) else "[color=#ef7a6a]%s置ける[/color]\n" % Core.trapKindWhy(trap_kind)]
 
 # シミュレーションで気づいた所。押すとそのマスに印をつけ、直すのに向いたパーツを持つ
 func _issues_text() -> String:

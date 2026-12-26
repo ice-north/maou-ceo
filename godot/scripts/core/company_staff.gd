@@ -427,6 +427,8 @@ static func canExam(s: Dictionary, p, id) -> Dictionary:
 		return {"ok": false, "message": "%sは、%sを持っていると受けられます。" % [L.name, LICENSES[L.needs].name]}
 	if p.get("examTurn") == s.turn:
 		return {"ok": false, "message": "%sは今月もう試験を受けました。来月また受けられます。" % p.name}
+	if tripAway(s, p.id):
+		return {"ok": false, "message": "%sは探索に出ています。" % p.name}
 	if truthy(p.get("injury")):
 		return {"ok": false, "message": "%sはけがでお休み中です。" % p.name}
 	if s.maka < L.fee:
@@ -498,6 +500,10 @@ static func makePerson(s: Dictionary, spec: Dictionary) -> Dictionary:
 
 const ROLES := ["boss", "subBoss", "manager", "keeper", "clerk", "host"]
 const ROLE_NAMES := {"boss": "ボス", "subBoss": "サブボス", "manager": "管理官", "keeper": "宝箱補充係", "clerk": "店番", "host": "宿の店主"}
+# 探索に出ているか（company_trip.gd）
+static func tripAway(s: Dictionary, id) -> bool:
+	return s.get("trip") is Dictionary and s.trip.who.has(id)
+
 static func assignment(s: Dictionary, id):
 	for d in s.dungeons:
 		for role in ROLES:
@@ -509,6 +515,8 @@ static func assignment(s: Dictionary, id):
 				return {"dungeon": null, "role": k}
 	if truthy(id) and s.get("general") is Array and s.general.has(id):
 		return {"dungeon": null, "role": "general"}
+	if tripAway(s, id):
+		return {"dungeon": null, "role": "trip"}
 	return null
 
 # ----- 社員の道（PATHS は company_rooms.gd） -----
@@ -602,6 +610,8 @@ static func hire(s: Dictionary, index) -> Dictionary:
 static func assign(s: Dictionary, id, dungeonId, role) -> Dictionary:
 	if locked(s) or person(s, id) == null:
 		return {"ok": false, "message": "今は任命できません。"}
+	if tripAway(s, id):
+		return {"ok": false, "message": "%sは探索に出ています。帰ってきてから任命しよう。" % person(s, id).name}
 	var target: Variant = find_dungeon(s, dungeonId) if truthy(dungeonId) else null
 	var dept = role if not truthy(dungeonId) and DEPT_IDS.has(role) else null
 	var general: bool = not truthy(dungeonId) and role == "general"
@@ -677,10 +687,10 @@ const CATCH_UP_MAX := 0.5
 const TRAIN_XP := 12         # 研修：1人につき月1回
 
 # 経歴：役職ごとに、何か月 働いたか（幹部への道の土台。p.career）
-static var CAREER_IDS: Array = ROLES + DEPT_IDS + ["general"]
+static var CAREER_IDS: Array = ROLES + DEPT_IDS + ["general", "trip"]
 
 static func careerName(role: String) -> String:
-	return ROLE_NAMES[role] if ROLE_NAMES.has(role) else "総務部" if role == "general" else str(DEPTS[role].name)
+	return ROLE_NAMES[role] if ROLE_NAMES.has(role) else "総務部" if role == "general" else "探索" if role == "trip" else str(DEPTS[role].name)
 
 # 長く働いた順に [役職, 月の数]
 static func careerList(p: Dictionary) -> Array:
@@ -746,7 +756,7 @@ static func workXp(s: Dictionary, p: Dictionary, work: Dictionary) -> Dictionary
 		if job != null and job.role != "boss" and (job.dungeon == null or work.get(job.dungeon.id, {}).get("open", false)):
 			n = WORK_XP
 			role = job.role
-			why.append("見習いをした" if job.role == "subBoss" else "働いた")
+			why.append("見習いをした" if job.role == "subBoss" else "探索した" if role == "trip" else "働いた")
 			var boss = person(s, job.dungeon.bossId) if job.role == "subBoss" else null
 			if boss != null:
 				n += clampf((boss.level - p.level) * APPRENTICE_XP, 0, APPRENTICE_XP_MAX)
@@ -777,6 +787,8 @@ static func train(s: Dictionary, id) -> Dictionary:
 	var nxt = nextLevelCap(_lord_power(s))
 	if p != null and p.level >= cap and cap < 10:
 		return {"ok": false, "message": "いまの魔力ではLv%dまでしか育てられません。魔力%sでLv%sまで育てられます。" % [cap, js_str(nxt.power), js_str(nxt.level)]}
+	if p != null and tripAway(s, p.id):
+		return {"ok": false, "message": "%sは探索に出ています。" % p.name}
 	if p != null and p.trainTurn == s.turn:
 		return {"ok": false, "message": "%sは今月もう研修を受けました。" % p.name}
 	if locked(s) or p == null or p.level >= 10 or s.maka < trainCost(p):

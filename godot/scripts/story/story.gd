@@ -357,6 +357,14 @@ static func talks() -> Array:
 	out.append(_t("pharmacy", func(s): return seen.call(s, "tricks") and s.dungeons.any(func(d): return Core.or0(d.last.get("stallSold")) >= 1)))
 	out.append(_t("medicine", func(s): return seen.call(s, "pharmacy") and Core.hasPharmacy(s) and s.dungeons.any(func(d): return Core.trapKindsOf(d).values().has("poison"))))
 	out.append(_t("farm", func(s): return seen.call(s, "monsterDept") and seen.call(s, "tricks") and s.dungeons.size() >= 2 and s.turn >= 10))
+	out.append(_t("explore", func(s): return seen.call(s, "secondStore") and s.people.size() >= 3))
+	# 建てたあとの物語（赤いマフラーの新米と妹。宿 → 温泉・薬局 → 飼育場）
+	var before := func(s, id): return seen.call(s, id) and not (int(s.talkLog.turn) == int(s.turn) and s.talkLog.ids.has(id))  # 先月までに見た（案内と続きが同じ月にならない）
+	out.append(_t("innAfter", func(s): return before.call(s, "inn") and s.dungeons.any(func(d): return Core.hasInn(d) and Core.or0(d.last.get("innGuests")) >= 5), {"kind": "story"}))
+	out.append(_t("spaAfter", func(s): return before.call(s, "innAfter") and before.call(s, "spa") and s.dungeons.any(func(d): return d.inn.spa and Core.or0(d.last.get("innGuests")) >= 5), {"kind": "story"}))
+	out.append(_t("pharmacyAfter", func(s): return before.call(s, "innAfter") and before.call(s, "pharmacy") and Core.hasPharmacy(s) and s.dungeons.any(func(d): return Core.or0(d.last.get("stallSold")) >= 1), {"kind": "story"}))
+	out.append(_t("farmAfter", func(s): return before.call(s, "pharmacyAfter") and before.call(s, "farm") and s.farms.any(func(f): return f.last.count > 0), {"kind": "story"}))
+	out.append(_t("townGrew", func(s): return s.dungeons.size() > 0 and s.towns.keys().any(func(id): return Core.townLevel(s, id) >= 1), {"kind": "event"}))
 	out.append(_t("sns", func(s): return seen.call(s, "firstGuests") and s.turn >= Core.TREND_FROM and opened.call(s), {"scene": true}))
 	out.append(_t("improve", func(s): return seen.call(s, "review") and s.turn >= 5 and opened.call(s)))
 	out.append(_t("intelDept", func(s): return seen.call(s, "raid") or (seen.call(s, "financeDept") and s.turn >= 8)))

@@ -30,7 +30,7 @@ const Sim = preload("res://scripts/dungeon_sim.gd")
 #   aim       … 倒れる人の割合（予想）をこの はばに入れるよう、毎月 魔物の数を合わせる（null なら fill のまま）
 #   deep      … おてほんの入口近くの宝箱をなくし、宝は奥の箱だけにする（奥へ引き込む）
 # ---------------------------------------------------------------------------
-const BASE := {"fill": 0.5, "fixed": 0, "strong": false, "treasure": ["coins", 3], "absorb": 0.6, "stores": 4, "kinds": ["cave"], "mines": 1, "farm": 0, "pharmacy": false, "spa": false, "herbbath": false, "tonic": false,
+const BASE := {"fill": 0.5, "fixed": 0, "strong": false, "treasure": ["coins", 3], "absorb": 0.6, "stores": 4, "kinds": ["cave"], "mines": 1, "farm": 0, "pharmacy": false, "spa": false, "herbbath": false, "tonic": false, "trip": false,
 	"reserve": 25, "rumor": false, "trap": 1, "keeper": false, "copy": false, "idle": false, "prHire": false, "aim": null, "deep": false, "grow": false, "stall": "", "inn": false, "fx": "", "full": false, "climb": false}
 const STRATEGIES := [
 	{"id": "バランス型", "note": "ほどほどに魔物と宝を置き、ヴィータは売って少し取り込む。ふえたら2つ目・3つ目を建てる。噂も流す", "rumor": true, "copy": true},
@@ -50,6 +50,7 @@ const STRATEGIES := [
 	{"id": "飼育場型", "note": "バランス型と同じで、魔獣飼養管理士をとって魔物飼育場を建て、いちばん多く使う種類の魔物を育てる", "rumor": true, "copy": true, "farm": 1},
 	{"id": "宿屋型", "note": "奥引き込み型と同じ作りで、どの店にも生還者の宿を建てて店主をつける", "aim": [0.06, 0.16], "deep": true, "rumor": true, "inn": true},
 	{"id": "温泉型", "note": "宿屋型と同じで、温泉鑑定士をとって、どの宿にも温泉を作る", "aim": [0.06, 0.16], "deep": true, "rumor": true, "inn": true, "spa": true},
+	{"id": "探索型", "note": "バランス型と同じで、1人多く雇い、手のあいた社員をいつも探索に出す", "aim": [0.06, 0.16], "deep": true, "rumor": true, "trip": true},
 	{"id": "薬湯型", "note": "温泉型と同じで、魔導薬師もとって、温泉を薬湯にする", "aim": [0.06, 0.16], "deep": true, "rumor": true, "inn": true, "spa": true, "herbbath": true},
 	{"id": "強壮薬型", "note": "薬局型と同じで、危険呪物取扱者もとって、飲める月はいつも強壮薬を飲ませる", "aim": [0.06, 0.16], "deep": true, "rumor": true, "stall": "normal", "pharmacy": true, "tonic": true},
 	{"id": "薬局型", "note": "売店型と同じで、魔導薬師をとって魔導薬局を建てる", "aim": [0.06, 0.16], "deep": true, "rumor": true, "stall": "normal", "pharmacy": true},
@@ -738,6 +739,19 @@ func month_start(m: int) -> void:
 		for d in s.dungeons:
 			if d.opened and d.tonic == "" and s.maka >= Core.tonicCost(d) + 60 + st.reserve:
 				G.coreOp("giveTonic", [d.id])
+	if st.trip and Core.tripOpen(s) and s.trip == null:
+		var idle: Array = s.people.filter(func(p): return Core.assignment(s, p.id) == null and not Core.truthy(p.injury))
+		if idle.is_empty() and s.dungeons.size() >= 2:
+			var hand = hire_one(s.maka - st.reserve - 60)
+			if hand != null:
+				idle = [hand]
+		if idle.size():
+			var goal_place := ""
+			for place in Core.TRIP_IDS:
+				if goal_place == "" or Core.tripSkill(s, place, [idle[0].id]) + (2 if not s.finds.has(Core.TRIP_PLACES[place].find) else 0) > Core.tripSkill(s, goal_place, [idle[0].id]) + (2 if not s.finds.has(Core.TRIP_PLACES[goal_place].find) else 0):
+					goal_place = place
+			if s.maka >= Core.tripCost(s, goal_place, [idle[0].id]) + 40 + st.reserve:
+				G.coreOp("startTrip", [goal_place, [idle[0].id]])
 	# 飼育場：建てて、いちばん多く使う魔物を育てる
 	if st.farm:
 		if s.farms.size() < st.farm and s.dungeons.size() >= 2 and Core.farmProblem(s) == "":

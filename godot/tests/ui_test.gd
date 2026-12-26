@@ -815,6 +815,31 @@ func _init() -> void:
 			game.view.rebuild()
 			await process_frame
 			check(find_any(game.view, Core.LICENSES[id].hint) and game.view.license_id == id, "資格「%s」の札が開く" % Core.LICENSES[id].name)
+	# 探索のページ：行き先と人をえらんで、出かける
+	G.state.talksSeen.append("explore")
+	var keep_trip := {"people": G.state.people.duplicate(), "maka": G.state.maka, "general": G.state.general, "log": G.state.log.duplicate(), "selected": G.state.selected, "books": G.state.books.duplicate(true), "settlement": G.state.settlement, "outcome": G.state.outcome}
+	G.state.settlement = null  # 月末の精算をまっているあいだは出かけられない
+	G.state.outcome = null
+	var hiker := Core.makePerson(G.state, {"name": "たび", "race": "ゴブリン", "likes": "boss"})
+	G.state.people.append(hiker)
+	G.state.maka = 500
+	game.open_view("admin", "trip")
+	await process_frame
+	check(find_button(game.view, "探索に出す").disabled, "人をえらぶまで、探索には出せない")
+	for place in Core.TRIP_IDS:
+		find_button(game.view, Core.TRIP_PLACES[place].name).pressed.emit()
+		await process_frame
+		check(game.view.trip_place == place, "行き先「%s」をえらべる" % Core.TRIP_PLACES[place].name)
+	find_button(game.view, "たび").pressed.emit()
+	await process_frame
+	check(game.view.trip_who == [hiker.id] and find_any(game.view, "見こみ"), "行く人をえらぶと、見こみが出る")
+	find_button(game.view, "探索に出す").pressed.emit()
+	await process_frame
+	check(G.state.trip != null and G.state.trip.place == "ruin" and find_any(game.view, "探索中"), "探索に出ると、探索中の札になる")
+	G.state.trip = null
+	G.state.people = keep_trip.people
+	for k in ["maka", "general", "log", "selected", "books", "settlement", "outcome"]:
+		G.state[k] = keep_trip[k]
 	G.state.talksSeen = seen_lic
 	game.open_view("admin", "people")
 	for i in 4:

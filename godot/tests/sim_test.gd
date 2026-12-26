@@ -424,6 +424,8 @@ func boost_checks(_s: Dictionary, _p: Dictionary) -> void:
 	for k in Core.TRAP_KIND_IDS:
 		check((Core.placeProblem(co, "d1", at, "trap", k) == "") == (k in ["arrow", "weight", "double"]), "わな設置免許だけのとき：%s" % Core.TRAP_KINDS[k].name)
 	one.licenses = ["trapper", "poisonB", "seal", "herbalist"]
+	check(Core.placeProblem(co, "d1", at, "trap", "ancient") != "", "古代のワナは、図面を見つけるまで置けない")
+	co.finds = ["trap"]
 	check(Core.TRAP_KIND_IDS.all(func(k): return Core.placeProblem(co, "d1", at, "trap", k) == ""), "乙種と封印施工管理技士と魔導薬師で、ぜんぶの種類を置ける")
 	venom_checks()
 
@@ -505,6 +507,78 @@ func medicine_checks() -> void:
 	var had: float = s.maka
 	check(G.coreOp("buildHerbBath", [d.id]).ok and d.inn.herb and s.maka == had - Core.HERB_BATH.cost, "薬師と温泉鑑定士がいると、薬湯を作れる")
 	check(not G.coreOp("buildHerbBath", [d.id]).ok and s.maka == had - Core.HERB_BATH.cost, "薬湯は1つだけ（二重にはらわない）")
+	G.state = keep
+
+# 社員の探索と、町のにぎわい（ユーザーの決定 2026-12-26）
+func trip_checks() -> void:
+	var keep: Dictionary = G.state
+	G.state = G.initialState(1000)
+	var s: Dictionary = G.state
+	var beasts: Array = G.MONSTERS.slice(0, 1)
+	s.talksSeen.append("tricks")
+	var d: Dictionary = G.newDungeon({"id": "d-trip", "name": "旅の店", "x": s.map.cities[0].x, "y": s.map.cities[0].y, "terrain": "plains", "size": 1})
+	d.opened = true
+	s.dungeons = [d]
+	s.maka = 500
+	for r in ["ゴブリン", "魔女", "ハーピー"]:
+		s.people.append(Core.makePerson(s, {"name": r, "race": r, "likes": "boss"}))
+	var ids: Array = s.people.map(func(p): return p.id)
+	d.bossId = ids[0]
+	d.clerkId = ids[1]
+	s.general = [ids[2]]
+	check(not G.coreOp("startTrip", ["rock", [ids[3]]]).ok, "会話を見るまで、探索には出られない")
+	s.talksSeen.append("explore")
+	check(not G.coreOp("startTrip", ["rock", [ids[0]]]).ok, "ボスは探索に行けない")
+	check(not G.coreOp("startTrip", ["rock", [ids[1], ids[1]]]).ok and not G.coreOp("startTrip", ["rock", []]).ok and not G.coreOp("startTrip", ["rock", ids.slice(1)]).ok, "同じ人2回・0人・3人はだめ")
+	var cost := Core.tripCost(s, "ruin", [ids[1], ids[2]])
+	check(G.coreOp("startTrip", ["ruin", [ids[1], ids[2]]]).ok and s.maka == 500 - cost, "店番と総務部の2人を送り出せる（%d魔貨）" % cost)
+	check(d.clerkId == null and s.general.is_empty() and Core.assignment(s, ids[1]).role == "trip" and Core.validTrip(s), "行っているあいだ、席は空く")
+	check(not Core.assign(s, ids[1], d.id, "clerk").ok and not Core.canExam(s, s.people[1], "trapper").ok and not Core.train(s, ids[1]).ok, "探索中は、任命も試験も研修もできない")
+	check(not G.coreOp("startTrip", ["rock", [ids[3]]]).ok and s.maka == 500 - cost, "1度に1組だけ")
+	check(Core.workXp(s, s.people[1], {}).role == "trip" and Core.workXp(s, s.people[1], {}).xp > 0, "探索でも育つ")
+	Core.tripMonth(s, beasts)
+	check(s.trip != null and s.trip.left == 1, "遺跡は2か月かかる")
+	s.general = [ids[3], "a", "b"]  # 総務部の席が、るすのあいだに うまった
+	Core.tripMonth(s, beasts)
+	check(s.trip == null and d.clerkId == ids[1] and not s.general.has(ids[2]) and Core.assignment(s, ids[2]) == null, "帰ると同じ席にもどり、うまっていれば待機する")
+	s.general = []
+	check(s.tripLast.turn == s.turn and s.tripLast.text != "" and Core.validTrip(s), "結果がのこる")
+	# 結果の分かれ方と、成果
+	var seen := {}
+	for t in range(1, 160):
+		s.turn = t
+		for place in Core.TRIP_IDS:
+			var had := {"m": s.material, "g": s.gold, "n": s.monsters.values().reduce(func(a, b): return a + b, 0), "f": s.finds.size()}
+			s.people[3].injury = 0
+			s.finds = s.finds.filter(func(f): return f == Core.TRIP_PLACES[place].find)  # 毎月の分がまざらないように
+			had.f = s.finds.size()
+			s.trip = {"place": place, "who": [ids[3]], "left": 1, "start": t, "back": {ids[3]: null}}
+			Core.tripMonth(s, beasts)
+			var g: String = s.tripLast.grade
+			seen[g] = int(seen.get(g, 0)) + 1
+			var more: bool = s.material > had.m or s.gold > had.g or s.monsters.values().reduce(func(a, b): return a + b, 0) > had.n
+			if had.f == 0 and more != (g in ["great", "good"]):
+				check(false, "成果があるのは成功のときだけ（%s・%s）" % [place, g])
+			if (s.people[3].injury > 0) != (g == "hurt"):
+				check(false, "けがをするのは hurt のときだけ")
+	check(seen.size() == 4, "大成功・成功・手ぶら・けがの4通りがある %s" % [seen])
+	var one := Core.tripOdds(s, "rock", [ids[3]])
+	var two := Core.tripOdds(s, "rock", [ids[3], ids[1]])
+	check(two.miss < one.miss and two.great >= one.great, "2人のほうが、見こみがよい")
+	# 町
+	s.finds = []
+	s.towns = {}
+	var c: Dictionary = s.map.cities[0]
+	var before: float = G.dungeonDemand(d.x, d.y, "plains", 10, 4, G.cityAccess(d.x, d.y))
+	var near: Dictionary = G.cityAccess(d.x, d.y).city
+	Core.townMonth(s, [near, near, near])
+	check(s.towns[near.id] == Core.TOWN_MONTH, "1つの街は、1か月に%dまで" % Core.TOWN_MONTH)
+	s.towns[near.id] = Core.TOWN_AT[1] - 1
+	check(Core.townMonth(s, [near]).size() == 1 and Core.townLevel(s, near.id) == 1 and Core.townMonth(s, [near]).is_empty(), "点がたまると、町が育つ")
+	check(absf(G.dungeonDemand(d.x, d.y, "plains", 10, 4, G.cityAccess(d.x, d.y)) - before * Core.TOWN_UP[1]) < 0.001 and G.capUp(d) == Core.TOWN_UP[1], "町が育つと、客と上限がふえる")
+	var lv: int = G._guest_level(d)
+	s.towns[near.id] = Core.TOWN_AT[2]
+	check(G._guest_level(d) == lv + 1, "大にぎわいの町からは、強い冒険者が来る")
 	G.state = keep
 
 # 三番勝負：見こみと本当の合格の割合が合う。応援は1回だけ。落ちても経験が入り、次は受かりやすい（ユーザー指示 2026-12-26）
@@ -673,6 +747,7 @@ func inn_checks() -> void:
 	spa_checks()
 	pharmacy_checks()
 	medicine_checks()
+	trip_checks()
 	d.inn.built = false
 	check(Core.innMonth(s, d, crowd).gold == 0, "宿がなければ泊まれない")
 

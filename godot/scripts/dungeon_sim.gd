@@ -1355,7 +1355,7 @@ class Walker:
 
 	func spot_here() -> float:
 		var k := trap_kind(cell)
-		return (like.spotTrap + (0.0 if k.get("noSpot", false) and str(k.job) == job_key else float(job.spot))) * float(job.trapMul)
+		return (like.spotTrap + (0.0 if k.get("noSpot", false) and str(k.job) in ["", job_key] else float(job.spot))) * float(job.trapMul)
 
 	var regular := false  # 常連（前にも来て、満足した人）
 	var patron := {}  # 名前のある育つ常連（ふつうの客は空）

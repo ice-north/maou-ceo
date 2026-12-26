@@ -934,7 +934,12 @@ static func dungeonDemand(x: float, y: float, terrain: String, lure: float, rati
 	if near == null:
 		return 0
 	var access := clampf(1 - maxf(0, near.d - 140) / 430, 0.05, 1)
-	return (12 + populationAt(x, y) * 0.25 + lure * 0.45) * access * TERRAIN[terrain].visitors * (rating / 3)
+	return (12 + populationAt(x, y) * 0.25 + lure * 0.45) * access * TERRAIN[terrain].visitors * (rating / 3) * Core.townFactor(state, near.city.id)
+
+# 店の客の上限にかける倍率：本社の段と、いちばん近い街のにぎわい
+static func capUp(d: Dictionary) -> float:
+	var near = cityAccess(d.x, d.y)
+	return Core.castleFactor(state) * (Core.townFactor(state, near.city.id) if near != null else 1.0)
 
 static func addLog(text: String) -> void:
 	state.log.push_front(text)
@@ -1233,7 +1238,7 @@ static func _guest_level(d: Dictionary) -> int:
 	var route = cityAccess(d.x, d.y)
 	var effect = state.get("monthEffect")
 	var ev_level: float = effect.level if effect is Dictionary and effect.get("level") else 0
-	return maxi(1, int(js_round(Core.lureLevel(Core.chestLure(d)) + (1 if route != null and route.city.capital else 0) + ev_level + Core.deptEffect(state, "pr").level + Core.roomDanger(d).levelBonus)))
+	return maxi(1, int(js_round(Core.lureLevel(Core.chestLure(d)) + (1 if route != null and route.city.capital else 0) + (1 if route != null and Core.townLevel(state, route.city.id) == 2 else 0) + ev_level + Core.deptEffect(state, "pr").level + Core.roomDanger(d).levelBonus)))
 
 # 守りの見通し（仕入れの画面・注意・自動プレイ）：この宝で来る客のLvと、要る守り・いまの守り・力が足りない魔物。
 # 初心者の時期（開店から3か月は客が弱い）は、そのあとのLvで見る（soon＝あと何か月で来るか）
@@ -2414,7 +2419,7 @@ static func _forecastMonth(d: Dictionary) -> Dictionary:
 	var open: bool = near != null and has_boss and d.integrity > 0 and garrison > 0 and Core.chestGoods(d) > 0 and rooms.ok
 	var visitors := 0
 	if open:
-		visitors = mini(Core.visitorCap(d, Core.castleFactor(state)), int(js_round(dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * Core.sizePull(d) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.copyFactor(state, d) * Core.trendVisit(state, d) * Core.rankVisitFactor(state) * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor)))
+		visitors = mini(Core.visitorCap(d, capUp(d)), int(js_round(dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * Core.sizePull(d) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.copyFactor(state, d) * Core.trendVisit(state, d) * Core.rankVisitFactor(state) * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor)))
 	var level := adventurerLevel(d)
 	var p := dungeonPowers(d, level)
 	var sim := Sim.run(simInput(d, visitors, level, "preview|%s|%s" % [d.id, js_str(state.turn)]))
@@ -2500,7 +2505,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var demand: float = dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * Core.sizePull(d) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.copyFactor(state, d) * Core.trendVisit(state, d) * Core.rankVisitFactor(state)
 	var visitors := 0
 	if open:
-		visitors = mini(Core.visitorCap(d, Core.castleFactor(state)), int(js_round(demand * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor * (0.9 + _rand(random) * 0.2))))
+		visitors = mini(Core.visitorCap(d, capUp(d)), int(js_round(demand * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor * (0.9 + _rand(random) * 0.2))))
 	var level := adventurerLevel(d) if visitors else 0
 	var powers := dungeonPowers(d, maxi(1, level))
 	var effects: Dictionary = powers.effects
@@ -3051,7 +3056,20 @@ static func advanceMonth() -> void:
 	var farm := Core.farmMonth(state, price_fn())
 	for line in farm.lines:
 		addLog(line)
-	bookMonth(books_before, souls_before, craft_pay, subs, shop, farm)
+	# 社員の探索と、町のにぎわい
+	var trip_before: Dictionary = Core.bookSnap(state, price_fn())
+	for line in Core.tripMonth(state, MONSTERS.slice(0, int(state.research.monsterTypes))):
+		addLog(line)
+	var trip_gain: float = Core.bookSnap(state, price_fn()).equity - trip_before.equity
+	var liked: Array = []
+	for r in state.dungeons.filter(func(d): return d.opened and Core.or0(d.last.get("visitors")) > 0 and float(d.rating) >= Core.TOWN_STAR):
+		var route = cityAccess(r.x, r.y)
+		if route != null:
+			liked.append(route.city)
+	state.townNews = Core.townMonth(state, liked)
+	for line in state.townNews:
+		addLog(line)
+	bookMonth(books_before, souls_before, craft_pay, subs, shop, farm, trip_gain)
 	if not state.tutorial.operated:
 		state.tutorial.operated = state.monthReport.any(func(r): return r.visitors > 0)
 	syncVita()
@@ -3129,7 +3147,7 @@ static func deptOpenAny() -> bool:
 	return Core.DEPT_IDS.any(deptOpen)
 
 # CompanyCore の、お金や持ち物が動く操作（JS では management.js が booked で包んでいる）
-const CORE_BOOKED := {"buyCopycat": "subsidiary", "hire": "hire", "postRecruit": "hire", "train": "train", "spreadRumor": "ad", "surveyTown": "ad", "goIncognito": "ad", "openTownShop": "shopOpen", "buildInn": "innOpen", "buildSpa": "innOpen", "buildHerbBath": "innOpen", "giveTonic": "tonic", "buildCastle": "castle", "shopToChest": "chest", "demolish": "disposal", "absorbVita": "absorb", "fillChest": "chest", "relocate": "move", "forgePart": "research", "beginExam": "train", "takeExam": "train"}
+const CORE_BOOKED := {"buyCopycat": "subsidiary", "hire": "hire", "postRecruit": "hire", "train": "train", "spreadRumor": "ad", "surveyTown": "ad", "goIncognito": "ad", "openTownShop": "shopOpen", "buildInn": "innOpen", "buildSpa": "innOpen", "buildHerbBath": "innOpen", "giveTonic": "tonic", "startTrip": "trip", "buildCastle": "castle", "shopToChest": "chest", "demolish": "disposal", "absorbVita": "absorb", "fillChest": "chest", "relocate": "move", "forgePart": "research", "beginExam": "train", "takeExam": "train"}
 const CORE_ROOMS := ["placeRoom", "templateRooms", "undoRooms", "resetRooms", "widenEntrance", "expand", "digBelow"]
 static func coreOp(fn: String, args: Array) -> Variant:
 	var s: Script = Core
@@ -3141,7 +3159,7 @@ static func coreOp(fn: String, args: Array) -> Variant:
 	return s.callv(fn, call_args)
 
 # 月の営業：ヴィータの獲得・落とし物・素材の産出・魔物の消耗・宝の持ち出し・維持費・減価償却に分けて記帳
-static func bookMonth(before: Dictionary, souls_before: float, craft_pay := 0.0, subs := {}, shop := {}, farm := {}) -> void:
+static func bookMonth(before: Dictionary, souls_before: float, craft_pay := 0.0, subs := {}, shop := {}, farm := {}, trip := 0.0) -> void:
 	var b: Dictionary = state.books
 	var add := func(k: String, v: float) -> void:
 		if v:
@@ -3155,7 +3173,7 @@ static func bookMonth(before: Dictionary, souls_before: float, craft_pay := 0.0,
 	for m in state.mines:
 		mine += m.yield
 	var feed: float = float(farm.get("feed", 0)) * Core.VITA.base
-	var lines := {"soulGain": Core.balanceSheet(state, price_fn()).souls - souls_before + feed, "farmFeed": -feed, "farmGain": float(farm.get("worth", 0.0)), "drops": sum.call("drops"), "mine": mine, "stallSales": sum.call("stallSales"), "stallCost": -sum.call("stallCost"), "innSales": sum.call("innGold"),
+	var lines := {"soulGain": Core.balanceSheet(state, price_fn()).souls - souls_before + feed, "farmFeed": -feed, "farmGain": float(farm.get("worth", 0.0)), "trip": trip, "drops": sum.call("drops"), "mine": mine, "stallSales": sum.call("stallSales"), "stallCost": -sum.call("stallCost"), "innSales": sum.call("innGold"),
 		"monsterUse": -sum.call("monsterCost"), "treasureUse": -sum.call("treasureCost"), "rareFind": sum.call("rareValue"), "dividend": float(subs.get("income", 0)), "goodwill": -float(subs.get("amort", 0.0)), "upkeep": -sum.call("upkeep") - craft_pay, "shopSales": float(shop.get("gain", 0.0))}
 	var depreciation := Core.depreciate(state)
 	var after := Core.bookSnap(state, price_fn())

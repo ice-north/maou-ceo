@@ -141,7 +141,12 @@ static func trapKindNeeds(kind: String) -> Array:
 	return TRAP_KINDS[kind].get("needs", [] if id == null else [id])
 
 static func trapKindOpen(s: Dictionary, kind: String) -> bool:
-	return trapKindNeeds(kind).all(func(id): return generalLicensed(s, id))
+	var f = TRAP_KINDS[kind].get("find")  # 探索の発見で置けるワナ（company_trip.gd の TRIP_FINDS）
+	return s.get("finds", []).has(f) if f != null else trapKindNeeds(kind).all(func(id): return generalLicensed(s, id))
+
+# 「総務部に…がいると置けます」など、まだ置けないわけ
+static func trapKindWhy(kind: String) -> String:
+	return "古い遺跡の探索で図面を見つけると" if TRAP_KINDS[kind].has("find") else "総務部に%sがいると" % licenseNames(trapKindNeeds(kind))
 
 # 「魔導薬師」と「危険呪物取扱者 乙種」
 static func licenseNames(ids: Array) -> String:
@@ -776,13 +781,14 @@ const TRAP_KINDS := {
 	"arrow": {"name": "矢のワナ", "job": "", "hit": 1.0, "other": 1.0, "hint": "だれにでも同じように きく"},
 	"poison": {"name": "毒のワナ", "job": "", "hit": 0.5, "other": 0.5, "venom": 30, "hint": "きずは半分。そのあと30歩、歩くたびに体力がへる。毒だけでは倒れない。長い道の手前に"},
 	"numb": {"name": "しびれ薬", "job": "", "hit": 0.5, "other": 0.5, "numb": 6, "needs": ["herbalist", "poisonB"], "hint": "きずは半分。6歩のあいだ足がしびれ、近くの魔物とかならず戦い、いつもより弱い。巣の手前に"},
+	"ancient": {"name": "古代のワナ", "job": "", "hit": 1.2, "other": 1.2, "noSpot": true, "find": "trap", "hint": "だれにでもよくきき、シーフにも見ぬけない。古い遺跡の探索で図面を見つけると置ける"},
 	"weight": {"name": "重りの床", "job": "warrior", "hit": 2.0, "other": 0.6, "hint": "重いよろいの戦士に よくきく"},
 	"seal": {"name": "魔封じの床", "job": "mage", "hit": 1.0, "other": 0.6, "weaken": 0.6, "hint": "魔法使いの呪文を封じ、そのあとの戦いで弱くする"},
 	"curse": {"name": "呪いの札", "job": "priest", "hit": 2.0, "other": 0.6, "hint": "僧侶に よくきく"},
 	"double": {"name": "二重のワナ", "job": "thief", "hit": 1.5, "other": 0.8, "noSpot": true, "hint": "シーフにも見ぬかれにくく、よくきく"},
 }
 const TRAP_BASE := "arrow"  # 記録に書かない、ふつうのワナ
-const TRAP_KIND_IDS := ["arrow", "weight", "double", "poison", "seal", "curse", "numb"]
+const TRAP_KIND_IDS := ["arrow", "weight", "double", "poison", "seal", "curse", "numb", "ancient"]
 
 static func trapKindAt(d: Dictionary, index: int) -> String:
 	var k = d.get("trapKinds", {}).get(str(index)) if d.get("trapKinds") is Dictionary else null
@@ -1100,7 +1106,7 @@ static func placeProblem(s: Dictionary, id, index, part: String, kind := TRAP_BA
 		return "そのワナの種類はありません。"
 	var g: Array = roomsOf(d)
 	if part == "trap" and not trapKindOpen(s, kind) and not (g[index] == "trap" and trapKindAt(d, index) == kind):
-		return "%sは、総務部に%sがいると置けます。" % [TRAP_KINDS[kind].name, licenseNames(trapKindNeeds(kind))]
+		return "%sは、%s置けます。" % [TRAP_KINDS[kind].name, trapKindWhy(kind)]
 	if g[index] == part:
 		return ""
 	if part == "stairs" and floorsOf(d) < 2:

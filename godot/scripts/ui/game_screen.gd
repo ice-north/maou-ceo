@@ -979,7 +979,13 @@ func _detail() -> void:
 		"farm": _farm_detail(box, item)
 		"pharmacy": _pharmacy_detail(box)
 		"mine": _text(box, "月産の素材 [b]%s[/b]\n地形 %s\nこれまでに掘った素材 %s\n\n毎月、素材を生産します。ダンジョンの拡張と宝の設置の土台です。" % [Core.js_str(item.yield), G.TERRAIN[item.terrain].name, Core.js_str(item.total)])
-		"city": _text(box, "%s[b]%s[/b]　%s\n人口圧 [b]%s[/b]\n規模 %s\n警戒 %s\n\n街の近くは来訪者が多い反面、ダンジョンが駆逐されやすくなります。近くに建てると、この街の客層の冒険者が来ます。" % [_city_bb(item), G.cityKindName(item), _crowd_bb(item), Core.js_str(G.populationAt(item.x, item.y)), Core.js_str(item.size), "高" if Core.truthy(item.get("capital")) else "中"])
+		"city": _text(box, _town_line(item) + "%s[b]%s[/b]　%s\n人口圧 [b]%s[/b]\n規模 %s\n警戒 %s\n\n街の近くは来訪者が多い反面、ダンジョンが駆逐されやすくなります。近くに建てると、この街の客層の冒険者が来ます。" % [_city_bb(item), G.cityKindName(item), _crowd_bb(item), Core.js_str(G.populationAt(item.x, item.y)), Core.js_str(item.size), "高" if Core.truthy(item.get("capital")) else "中"])
+
+# 町のにぎわい（company_trip.gd）：いまの段と、つぎまで
+func _town_line(c: Dictionary) -> String:
+	var lv := Core.townLevel(G.state, c.id)
+	var n := int(G.state.towns.get(c.id, 0))
+	return "[color=#ffd98a][b]%s[/b][/color]　%s\n[color=#b9aacd]ここから近い店の口コミが★%s以上の月ごとに、町が育つ。[/color]\n\n" % [Core.TOWN_NAMES[lv], "いちばん大きく育った" if lv == 2 else "つぎの段まで %d / %d" % [n, Core.TOWN_AT[lv + 1]], Core.js_str(Core.TOWN_STAR)]
 
 # 魔導薬局：きき目と、先月 売店で売れた薬
 func _pharmacy_detail(box: Control) -> void:
@@ -2113,6 +2119,10 @@ func _report(box: VBoxContainer) -> void:
 		_report_shop(box, s.monthReport[i], s.dungeons[i] if i < s.dungeons.size() else null, 2 if s.monthReport.size() == 1 else 1)
 	for t in _raise_lines(s):
 		_text(box, t, 14)
+	if s.tripLast != null and int(s.tripLast.turn) == cur_m:
+		_text(box, "[color=#8ec8ff][b]探索：[/b][/color]%s" % UI.esc(s.tripLast.text), 14)
+	for t in s.townNews:
+		_text(box, "[color=#ffd98a][b]町：[/b][/color]%s" % UI.esc(t), 14)
 	# 次の一手（1つだけ）
 	_text(box, "[color=#f3dca0][b]5. 次の一手[/b][/color]　" + _report_advice(s, profit, change, soul_count), 15)
 	# 今月の判断（現金・称号・翌月の客が目に見えて変わる大きさ）

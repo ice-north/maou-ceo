@@ -257,6 +257,8 @@ func job_text(p: Dictionary) -> String:
 		return "待機中"
 	if job.role == "general":
 		return "総務部"
+	if job.role == "trip":
+		return "探索中"
 	if job.get("dungeon") == null:
 		return "%sの担当" % Core.DEPTS[job.role].name
 	return "%sの%s" % [job.dungeon.name, roles[job.role]]

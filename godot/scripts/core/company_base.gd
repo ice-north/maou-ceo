@@ -1,7 +1,7 @@
 extends RefCounted
 # 経営の判断（company_core.gd）のいちばん下の段：表の名前と、小さな道具（JS と同じ答えにするため）。
 # company_core.gd は 次の順に extends でつながる（下の段の関数は上の段からそのまま呼べる。外からは Core.関数名 で呼ぶ）：
-#   company_base.gd → company_rooms.gd → company_staff.gd → company_economy.gd → company_growth.gd → company_core.gd
+#   company_base.gd → company_rooms.gd → company_staff.gd → company_economy.gd → company_growth.gd → company_trip.gd → company_core.gd
 # 上の段の関数を下の段から呼ぶとエラーになるので、新しい関数は それを使う段か、それより上の段に置く。
 
 const D = preload("res://scripts/core/core_data.gd")
