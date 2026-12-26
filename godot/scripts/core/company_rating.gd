@@ -15,17 +15,53 @@ const AXES := [
 	{"id": "cash", "name": "お金のよゆう", "term": "手元流動性", "ask": "いまの魔貨で、何か月 店をまわせる？"},
 ]
 
+# 来年の方針：発表会のあと1つえらぶ。次の決算で目標にとどいていれば、点に BONUS を足す。とどかなくても罰はない
+const BONUS := 10
+const CHECK_MAX := 5         # 帳簿チェックの正解1回で+1点、これまで
+const POLICY_IDS := ["profit", "cash", "grow"]
+const POLICIES := {
+	"profit": {"name": "もうける年", "lead": "むだな費用をへらす", "goal": "100魔貨 売って、%d魔貨 のこす", "icon": "ui_profit"},
+	"cash": {"name": "ためる年", "lead": "こまった月のために、魔貨を残す", "goal": "決算の日に、%dか月ぶんの魔貨を持つ", "icon": "ui_money"},
+	"grow": {"name": "広げる年", "lead": "店や客をふやす", "goal": "1年の売上を %d魔貨にする", "icon": "ui_open_shops"},
+}
+
+# 前の決算書から決める目標（えらんだときに、数を決めておく）
+static func policyGoal(id: String, last: Dictionary) -> int:
+	var r = rate(last)
+	match id:
+		"profit":
+			return clampi(int(round(r.axes[0].value)) + 3, 25, 45)
+		"cash":
+			return clampi(int(ceil(r.axes[2].value + 1.0)), 4, 8)
+		_:
+			return int(ceil(float(last.pl.sales) * 1.5 / 10.0)) * 10
+
+# 決算書（途中も）で、方針がどこまで進んだか。方針がなければ null
+static func policyState(report: Dictionary):
+	var p = report.get("policy")
+	if p == null:
+		return null
+	var m := _measures(report)
+	var now: float = m[0] if p.id == "profit" else m[2] if p.id == "cash" else float(report.pl.sales)
+	return {"id": p.id, "name": POLICIES[p.id].name, "goal": p.goal, "now": now, "ok": now >= float(p.goal),
+		"text": "%s/%d%s" % ["%.1f" % maxf(0.0, now) if p.id == "cash" else str(int(round(now))), p.goal, "か月" if p.id == "cash" else "魔貨"]}
+
+static func validPolicy(p) -> bool:
+	return p == null or (p is Dictionary and p.size() == 2 and POLICY_IDS.has(p.get("id")) and p.get("goal") is int and p.goal > 0 and p.goal <= 1000000000)
+
+# [営業利益率%, 元手100のもうけ, 手元の魔貨が費用の何か月ぶんか]
+static func _measures(r: Dictionary) -> Array:
+	var months := maxi(1, int(r.to) - int(r.from) + 1)
+	var spend := -(float(r.pl.cost) + float(r.pl.sga)) / months
+	return [float(r.pl.operating) / maxf(1.0, float(r.pl.sales)) * 100.0, float(r.pl.net) * 12.0 / months / maxf(100.0, float(r.open.equity)) * 100.0, float(r.close.cash) / maxf(1.0, spend)]
+
 # {grade, score, axes: [{id, value, text, score, mark}], debt, prize, weak}。営業していない期は null
 static func rate(r):
 	if not (r is Dictionary) or not r.has("pl") or float(r.pl.sales) <= 0:
 		return null
 	var months := maxi(1, int(r.to) - int(r.from) + 1)
-	var margin := float(r.pl.operating) / float(r.pl.sales) * 100.0
-	var work := float(r.pl.net) * 12.0 / months / maxf(100.0, float(r.open.equity)) * 100.0
-	var spend := -(float(r.pl.cost) + float(r.pl.sga)) / months
-	var cash := float(r.close.cash) / maxf(1.0, spend)
-	var values := [margin, work, cash]
-	var texts := ["%d魔貨" % int(round(margin)), "%d魔貨" % int(round(work)), "%.1fか月" % cash]
+	var values := _measures(r)
+	var texts := ["%d魔貨" % int(round(values[0])), "%d魔貨" % int(round(values[1])), "%.1fか月" % values[2]]
 	var fulls := [FULL_MARGIN, FULL_WORK, FULL_CASH]
 	var axes: Array = []
 	var total := 0.0
@@ -36,7 +72,10 @@ static func rate(r):
 		total += score
 		if score < axes[weak].score:
 			weak = i
-	var avg := int(round(total / 3.0))
+	var plan = policyState(r)
+	var bonus := (BONUS if plan != null and plan.ok else 0)
+	var checks := mini(int(r.get("checks", 0)), CHECK_MAX)
+	var avg := mini(100, int(round(total / 3.0)) + bonus + checks)
 	var at := 0
 	while avg < LINES[at][1]:
 		at += 1
@@ -44,7 +83,7 @@ static func rate(r):
 	if debt:
 		at = mini(at + 1, GRADES.size() - 1)   # あと払いが残っていると、1つ下がる
 	var grade: String = GRADES[at]
-	return {"grade": grade, "score": avg, "axes": axes, "debt": debt, "prize": int(round(maxf(0.0, float(r.pl.operating)) / months * PRIZE[grade])),
+	return {"grade": grade, "score": avg, "policy": plan, "bonus": bonus, "checks": checks, "axes": axes, "debt": debt, "prize": int(round(maxf(0.0, float(r.pl.operating)) / months * PRIZE[grade])),
 		"weak": "debt" if debt else "good" if axes.all(func(a): return a.score >= 80) else AXES[weak].id}
 
 # いまの格付け（前の決算のもの）。まだ決算していなければ ""

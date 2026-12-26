@@ -6,6 +6,7 @@ extends Control
 signal changed
 signal closed
 signal open_books(index: int)
+signal open_policy
 
 const UI = preload("res://scripts/ui/ui.gd")
 const G = preload("res://scripts/core/game_core.gd")
@@ -138,9 +139,16 @@ func _result() -> void:
 		var r = Rating.rate(G.state.books.reports[i])
 		if r != null:
 			past.append("第%s期 %s" % [Core.js_str(G.state.books.reports[i].year), r.grade])
-	UI.label(result_box, "　→　".join(past), Vector2(0, 144), 16, UI.MUTED)
+	UI.label(result_box, "　→　".join(past), Vector2(0, 140), 16, UI.MUTED)
+	var extra: Array = []
+	if rating.policy != null:
+		extra.append("方針「%s」%s" % [rating.policy.name, "達成 +%d点" % rating.bonus if rating.policy.ok else "とどかず"])
+	if rating.checks:
+		extra.append("帳簿チェック +%d点" % rating.checks)
+	UI.label(result_box, "　".join(extra), Vector2(0, 168), 16, UI.GOOD if rating.bonus + rating.checks else UI.MUTED)
+	var next: bool = index == G.state.books.reports.size() - 1 and Core.policyOpen(G.state)
 	books_btn = UI.button(result_box, "決算書を見る", Rect2(0, 200, 210, 50), func(): open_books.emit(index), 17)
-	done_btn = UI.primary(UI.button(result_box, "おわる", Rect2(226, 200, 210, 50), close, 18))
+	done_btn = UI.primary(UI.button(result_box, "方針を決める" if next else "おわる", Rect2(226, 200, 210, 50), (func(): open_policy.emit()) if next else close, 18))
 	books_btn.disabled = true
 	done_btn.disabled = true
 

@@ -2271,6 +2271,7 @@ static func companyCashReport() -> Dictionary:
 	return {"opening": state.cashOpening, "income": income, "spent": state.cashOpening + income - state.maka, "closing": state.maka, "change": state.maka - state.cashOpening}
 
 static var booksCloseMonth = null
+static var booksMonthEnd := 0  # 精算が終わった月（0＝なし）。booked_call の終わりに、その月の帳簿をまとめる
 static func _finish_settlement() -> void:
 	if state.settlement == null or Core.truthy(state.outcome):
 		return
@@ -2290,6 +2291,7 @@ static func _finish_settlement() -> void:
 	var report := {"month": month}
 	report.merge(cash)
 	state.lastCashReport = report
+	booksMonthEnd = month
 	if Core.closingMonth(state, month):
 		booksCloseMonth = month
 	state.cashOpening = state.maka
@@ -3252,10 +3254,16 @@ static func booked_call(account: String, fn: Callable, capex = null) -> Variant:
 		if spent > 0:
 			b.invest += spent
 	Core.postBooks(state, "capex" if target != null else account, before, Core.bookSnap(state, price_fn()))
+	var ended := booksMonthEnd  # 祝い金の booked_call が中で走るので、先に0にもどす
+	booksMonthEnd = 0
+	if ended > 0:
+		Core.closeMonthBooks(state, ended, price_fn())
 	if booksCloseMonth != null:
 		var month: int = booksCloseMonth
 		booksCloseMonth = null
 		closeYear(month)
+	if ended > 0:
+		Core.markMonth(state, price_fn())
 	return result
 
 # 部ができているか（depts-view.js の deptOpen・game.js の deptOpenAny）

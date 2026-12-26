@@ -854,6 +854,7 @@ func castle_checks() -> void:
 	check(Core.nextCastle(s) == null and not Core.buildCastle(s).ok, "魔王城のつぎはない")
 	maou_checks()
 	rating_checks()
+	policy_checks()
 	throne_checks()
 	check(Core.rival({"seed": 7, "turn": 130}).rank == 8, "ゾルガは、10年たっても「魔王候補」で止まる")
 
@@ -887,6 +888,68 @@ func rating_checks() -> void:
 	check(Rating.current(s) == r.grade and G.fxFee() == Rating.FEE.get(r.grade, Core.FX.fee), "格付けで、両替の手数料がかわる")
 	check(Core.validBooks(s.books), "祝い金のある帳簿も、セーブの検証に通る")
 	check(Core.monthsToClose(9) == 3 and Core.monthsToClose(12) == 0 and Core.monthsToClose(13) == 11, "決算まで あと何か月か")
+	G.state = saved
+
+# 来年の方針と、ミルカの帳簿チェック
+func policy_checks() -> void:
+	var Rating := preload("res://scripts/core/company_rating.gd")
+	var Quiz := preload("res://scripts/core/company_quiz.gd")
+	var last := {"year": 1, "from": 1, "to": 12, "open": {"equity": 400.0}, "close": {"cash": 160.0, "debt": 0.0}, "pl": {"sales": 1200.0, "operating": 360.0, "net": 800.0, "cost": -840.0, "sga": 0.0}}
+	check(Rating.policyGoal("profit", last) == 33 and Rating.policyGoal("cash", last) == 4 and Rating.policyGoal("grow", last) == 1800, "方針の目標は、前の年の数字から決まる")
+	var base = Rating.rate(last)
+	var met := last.duplicate(true)
+	met.merge({"policy": {"id": "profit", "goal": 30}, "checks": 9})
+	var up = Rating.rate(met)
+	check(up.bonus == Rating.BONUS and up.checks == Rating.CHECK_MAX and up.score == base.score + 15, "方針の達成と帳簿チェックで、点がふえる（上限あり）")
+	met.policy = {"id": "grow", "goal": 1800}
+	met.checks = 0
+	check(not Rating.rate(met).policy.ok and Rating.rate(met).score == base.score, "方針にとどかなくても、点はへらない")
+	var saved = G.state
+	G.state = G.initialState(1000)
+	var s: Dictionary = G.state
+	check(not Core.policyOpen(s) and not Core.setPolicy(s, "profit").ok, "はじめての決算の前は、方針を決められない")
+	# 1か月ぶんの帳簿：もうけ − 魔貨の動き ＝ わけの合計
+	s.books.pl = {"soulGain": 300.0, "monsterUse": -100.0, "upkeep": -40.0, "depreciation": -20.0, "salary": -10.0}
+	s.vita += 25.0
+	s.maka += 30.0
+	Core.closeMonthBooks(s, 5, G.price_fn())
+	var m: Dictionary = s.books.monthly
+	var parts := 0.0
+	for k in m.parts:
+		parts += m.parts[k]
+	check(absf(m.net - m.cash - parts) <= 3 and m.cash == 30 and m.parts.souls > 0, "もうけと魔貨のちがいは、わけの合計と合う（%s）" % [m])
+	check(Core.validBooks(s.books), "月ごとの帳簿も、セーブの検証に通る")
+	var kinds := {}
+	for t in range(1, 41):
+		m.turn = t
+		var q = Quiz.make(s)
+		kinds[q.id] = true
+		check(q.options.size() == 3 and q.right >= 0 and q.options[0] != q.options[1] and q.options[1] != q.options[2] and q.options[0] != q.options[2], "三択は、みんなちがう答え（%s）" % [q])
+		check(q == Quiz.make(s), "開き直しても、同じ問題")
+		if q.id == "Gap":
+			check(q.options[q.right] == Quiz.GAPS.souls[0], "ちがいのわけは、売らずに持つヴィータ")
+		elif q.id == "Cost":
+			check(q.options[q.right] == Core.bookAccounts.monsterUse.name, "いちばん大きい費用は、魔物消耗費")
+		elif q.id == "Margin":
+			check(q.options[q.right] == "約43魔貨", "のこる割合は 130÷300（%s）" % [q])
+	check(kinds.size() == 6, "6しゅるいの問題が出る（%s）" % [kinds.keys()])
+	m.turn = 5
+	var cash: float = s.maka
+	var ask = Quiz.make(s)
+	check(Core.answerCheck(s, ask.right).right and s.books.checks == 1 and s.maka == cash, "正解すると1点。お金は動かない")
+	check(not Core.answerCheck(s, ask.right).ok and s.books.checks == 1, "同じ月の問題には、1回しか答えられない")
+	m.turn = 6
+	ask = Quiz.make(s)
+	check(Core.answerCheck(s, (ask.right + 1) % 3).ok and s.books.checks == 1, "まちがえても、点はへらない")
+	# 決算：正解の数が決算書にうつり、方針をえらべるようになる
+	s.turn = 13
+	G.closeYear(12)
+	check(s.books.reports[-1].checks == 1 and s.books.checks == 0 and s.books.policy == null, "決算で、正解の数が決算書にうつる")
+	check(Core.policyOpen(s) and Core.setPolicy(s, "cash").ok and not Core.setPolicy(s, "grow").ok, "方針は1年に1つだけ")
+	check(Core.validBooks(s.books), "方針のある帳簿も、セーブの検証に通る")
+	s.books.policy = null
+	s.turn = 16
+	check(not Core.policyOpen(s), "方針を決められるのは、年のはじめの3か月だけ")
 	G.state = saved
 
 # 魔王城：地図に1つだけ建てる最後のダンジョン。ヴェルがボスで1か月守りきると、魔王の条件がそろう

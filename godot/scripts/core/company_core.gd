@@ -78,6 +78,8 @@ static func balanceSheet(s: Dictionary, price: Callable) -> Dictionary:
 	a.merge({"assets": assets, "debt": s.debt, "liabilities": s.debt, "equity": equity, "capital": b.capital if truthy(b) else equity, "retained": equity - b.capital if truthy(b) else 0.0})
 	return a
 
+const Rating = preload("res://scripts/core/company_rating.gd")
+const Quiz = preload("res://scripts/core/company_quiz.gd")
 const BS_KEYS := ["cash", "gold", "souls", "material", "monsters", "chest", "buildings", "subs", "assets", "debt", "equity", "capital", "retained"]
 static func bsSnapshot(bs: Dictionary) -> Dictionary:
 	var o := {}
@@ -87,11 +89,12 @@ static func bsSnapshot(bs: Dictionary) -> Dictionary:
 
 static func newBooks(s: Dictionary, price: Callable) -> Dictionary:
 	var turn = s.get("turn")
-	var b := {"capital": 0, "from": turn if truthy(turn) else 1, "year": 1, "pl": {}, "cf": {}, "buys": {}, "absorb": 0, "invest": 0, "buildings": {}, "open": null, "cashOpen": 0, "reports": []}
+	var b := {"capital": 0, "from": turn if truthy(turn) else 1, "year": 1, "pl": {}, "cf": {}, "buys": {}, "absorb": 0, "invest": 0, "buildings": {}, "open": null, "cashOpen": 0, "reports": [], "policy": null, "checks": 0, "checked": 0, "mark": null, "monthly": null}
 	s.books = b
 	b.capital = balanceSheet(s, price).equity
 	b.open = bsSnapshot(balanceSheet(s, price))
 	b.cashOpen = s.maka
+	markMonth(s, price)
 	return b
 
 static func bookSnap(s: Dictionary, price: Callable) -> Dictionary:
@@ -187,7 +190,7 @@ static func closeBooks(s: Dictionary, month, price: Callable) -> Dictionary:
 	var b: Dictionary = s.books
 	var close := bsSnapshot(balanceSheet(s, price))
 	var st := bookStatements(b.open, close, b.pl, b.cf, b.absorb, b.cashOpen, s.maka)
-	var report := {"year": b.year, "from": b.from, "to": month, "open": b.open, "close": close, "invest": js_round(b.invest), "buys": b.buys.duplicate()}
+	var report := {"year": b.year, "from": b.from, "to": month, "open": b.open, "close": close, "invest": js_round(b.invest), "buys": b.buys.duplicate(), "policy": b.policy, "checks": b.checks}
 	report.merge(st)
 	b.reports.append(report)
 	if b.reports.size() > 4:
@@ -201,13 +204,73 @@ static func closeBooks(s: Dictionary, month, price: Callable) -> Dictionary:
 	b.invest = 0
 	b.open = close
 	b.cashOpen = s.maka
+	b.policy = null
+	b.checks = 0
 	return report
+
+# 来年の方針をえらべるか：決算のあと3か月まで、1つだけ
+static func policyOpen(s: Dictionary) -> bool:
+	var b: Dictionary = s.books
+	return not truthy(s.outcome) and b.policy == null and b.reports.size() > 0 and int(s.turn) - int(b.from) < 3 and Rating.rate(b.reports[-1]) != null
+
+static func setPolicy(s: Dictionary, id) -> Dictionary:
+	if not policyOpen(s) or not Rating.POLICY_IDS.has(id):
+		return {"ok": false, "message": "いまは方針を決められません。"}
+	s.books.policy = {"id": id, "goal": Rating.policyGoal(id, s.books.reports[-1])}
+	return {"ok": true, "message": "今年の方針を「%s」に決めました。" % Rating.POLICIES[id].name}
+
+# ===== 1か月ぶんの帳簿（ミルカの帳簿チェックの問題のもと） =====
+# mark：月のはじめの控え。monthly：終わった月のまとめ（net − cash は、parts の合計と同じになる）
+static func markMonth(s: Dictionary, price: Callable) -> void:
+	var b: Dictionary = s.books
+	b.mark = {"bs": bsSnapshot(balanceSheet(s, price)), "pl": b.pl.duplicate(), "absorb": b.absorb}
+
+static func closeMonthBooks(s: Dictionary, month: int, price: Callable) -> void:
+	var b: Dictionary = s.books
+	if b.mark == null:
+		b.monthly = null
+		return
+	var a: Dictionary = b.mark.bs
+	var z := bsSnapshot(balanceSheet(s, price))
+	var lines := {}
+	for k in b.pl:
+		var v := js_round(float(b.pl[k]) - or0(b.mark.pl.get(k)))
+		if v:
+			lines[k] = v
+	var up := func(k: String) -> float: return float(z[k]) - float(a[k])
+	var absorbed: float = float(b.absorb) - float(b.mark.absorb)
+	b.monthly = {"turn": month, "lines": lines, "net": js_round(up.call("equity") + absorbed), "cash": js_round(up.call("cash")), "parts": {
+		"souls": js_round(up.call("souls")), "stock": js_round(up.call("monsters") + up.call("chest")), "build": js_round(up.call("material") + up.call("buildings")),
+		"gold": js_round(up.call("gold")), "subs": js_round(up.call("subs")), "debt": js_round(-up.call("debt")), "absorb": js_round(absorbed)}}
+
+const MONTH_PARTS := ["souls", "stock", "build", "gold", "subs", "debt", "absorb"]
+static func _validMonthBooks(b: Dictionary) -> bool:
+	if not is_int(b.get("checks")) or b.checks < 0 or b.checks > BOOK_YEAR or not is_int(b.get("checked")) or b.checked < 0 or not Rating.validPolicy(b.get("policy")) or not b.has("policy") or not b.has("mark") or not b.has("monthly"):
+		return false
+	var known := func(k): return bookAccounts.has(k)
+	if b.mark != null and (not (b.mark is Dictionary) or not _snap(b.mark.get("bs")) or not _map(b.mark.get("pl"), known) or not _num(b.mark.get("absorb"))):
+		return false
+	if b.monthly == null:
+		return true
+	var m = b.monthly
+	return m is Dictionary and is_int(m.get("turn")) and m.turn >= 1 and _map(m.get("lines"), known) and _num(m.get("net")) and _num(m.get("cash")) and _map(m.get("parts"), func(k): return MONTH_PARTS.has(k)) and m.parts.size() == MONTH_PARTS.size()
+
+# ミルカの帳簿チェックに答える（終わった月ごとに1回）。まちがえても、へる物はない
+static func answerCheck(s: Dictionary, pick: int) -> Dictionary:
+	var q = Quiz.make(s) if Quiz.ready(s) else null
+	if q == null or pick < 0 or pick >= q.options.size():
+		return {"ok": false, "right": false, "message": ""}
+	var right: bool = pick == q.right
+	s.books.checked = s.books.monthly.turn
+	if right:
+		s.books.checks = mini(BOOK_YEAR, s.books.checks + 1)
+	return {"ok": true, "right": right, "message": ""}
 
 # いまの期の途中の決算書（まだ締めない）
 static func interimReport(s: Dictionary, price: Callable) -> Dictionary:
 	var b: Dictionary = s.books
 	var snap := bsSnapshot(balanceSheet(s, price))
-	var r := {"year": b.year, "from": b.from, "to": maxi(int(b.from), int(s.turn) - 1), "open": b.open, "close": snap, "invest": js_round(b.invest), "buys": b.buys.duplicate(), "interim": true}
+	var r := {"year": b.year, "from": b.from, "to": maxi(int(b.from), int(s.turn) - 1), "open": b.open, "close": snap, "invest": js_round(b.invest), "buys": b.buys.duplicate(), "policy": b.policy, "checks": b.checks, "interim": true}
 	r.merge(bookStatements(b.open, snap, b.pl, b.cf, b.absorb, b.cashOpen, s.maka))
 	return r
 
@@ -251,12 +314,12 @@ static func validBooks(b) -> bool:
 	for k in b.buildings:
 		if not (b.buildings[k] >= 0):
 			return false
-	if not _snap(b.get("open")):
+	if not _snap(b.get("open")) or not _validMonthBooks(b):
 		return false
 	if not (b.get("reports") is Array) or b.reports.size() > 4:
 		return false
 	for r in b.reports:
-		if not (r is Dictionary) or not _map(r.get("buys"), low) or not is_int(r.get("year")) or not is_int(r.get("from")) or not is_int(r.get("to")) or r.from > r.to or not _snap(r.get("open")) or not _snap(r.get("close")) or not _num(r.get("absorb")) or not _num(r.get("invest")):
+		if not (r is Dictionary) or not _map(r.get("buys"), low) or not is_int(r.get("year")) or not is_int(r.get("from")) or not is_int(r.get("to")) or r.from > r.to or not _snap(r.get("open")) or not _snap(r.get("close")) or not _num(r.get("absorb")) or not _num(r.get("invest")) or not r.has("policy") or not Rating.validPolicy(r.policy) or not is_int(r.get("checks")) or r.checks < 0 or r.checks > BOOK_YEAR:
 			return false
 		if not (r.get("pl") is Dictionary) or not _map(r.pl.get("lines"), func(k): return bookAccounts.has(k)):
 			return false

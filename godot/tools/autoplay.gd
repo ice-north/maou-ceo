@@ -245,7 +245,7 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 		for f in s.farms:
 			if f.last.key != null:
 				bred += f.last.count * G.monsterCost(f.last.key)
-		months.append({"grade": Rating.current(s), "castle": int(s.castle), "guard": int(s.throne.guard) if s.throne != null else 0, "used": used, "bred": bred, "cf": mcf, "material": float(s.material), "m": m, "maka": float(s.maka), "debt": float(s.debt), "visitors": visitors, "souls": souls, "profit": profit, "stores": opened.size(),
+		months.append({"plan": s.books.policy, "met": Rating.policyState(s.books.reports[-1]) if s.books.reports.size() else null, "grade": Rating.current(s), "castle": int(s.castle), "guard": int(s.throne.guard) if s.throne != null else 0, "used": used, "bred": bred, "cf": mcf, "material": float(s.material), "m": m, "maka": float(s.maka), "debt": float(s.debt), "visitors": visitors, "souls": souls, "profit": profit, "stores": opened.size(),
 			"rank": int(s.lord.rank), "power": float(s.lord.power), "zero": zero, "reasons": reasons, "raids": raids, "covered": covered, "worth": float(Core.balanceSheet(s, G.price_fn()).get("equity", 0)), "ratings": ratings,
 			"sales": Core.monthSales(s)})
 		if Core.truthy(s.map.open) and not frontier:
@@ -663,6 +663,9 @@ func play_fx() -> void:
 
 # 月のはじめの準備
 func month_start(m: int) -> void:
+	# 来年の方針：年ごとに順番にえらぶ（目標の数の点検用）
+	if Core.policyOpen(G.state):
+		Core.setPolicy(G.state, Rating.POLICY_IDS[int(G.state.books.year) % 3])
 	var s := S()
 	# --drop shop：ヴィータを売れるようになり、お金に余裕ができたら街の店を開く
 	if drop_policy == "shop" and not s.townShop.built and G.marketReady() and s.maka >= Core.TOWN_SHOP.cost + 60:

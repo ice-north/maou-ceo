@@ -24,6 +24,9 @@ const DeptsView = preload("res://scripts/ui/depts_view.gd")
 const WorkshopView = preload("res://scripts/ui/workshop_view.gd")
 const StockView = preload("res://scripts/ui/stock_view.gd")
 const BooksView = preload("res://scripts/ui/books_view.gd")
+const PolicyView = preload("res://scripts/ui/policy_view.gd")
+const CheckView = preload("res://scripts/ui/check_view.gd")
+const Quiz = preload("res://scripts/core/company_quiz.gd")
 const RatingShow = preload("res://scripts/ui/rating_show.gd")
 const Rating = preload("res://scripts/core/company_rating.gd")
 const ScoreView = preload("res://scripts/ui/score_view.gd")
@@ -37,6 +40,8 @@ const MINE_MATERIAL_GUIDE := 46    # Math.round(42 * 1.1)
 var map: Control
 var status_box: Control
 var goal_box: Control
+var policy_btn: Button
+var check_btn: Button
 var month_btn: Button
 var guide_text: Label
 var guide_btn: Button
@@ -115,6 +120,9 @@ func _ready() -> void:
 		var b := UI.set_icon(UI.button(self, "", Rect2(16, 114 + i * 48, 42, 42), _map_tool.bind(i), 20), ["btn_zoom_in", "btn_zoom_out", "btn_fit"][i], 30)
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.tooltip_text = ["地図を拡大", "地図を縮小", "全体を見る"][i]
+	# いまだけできること：年のはじめの方針と、月ごとの帳簿チェック（できないときは出さない）
+	policy_btn = UI.set_icon(UI.button(self, "方針を決める", Rect2(16, 264, 160, 42), open_view.bind("policy"), 15), "ui_goal", 26)
+	check_btn = UI.set_icon(UI.button(self, "帳簿チェック", Rect2(16, 312, 160, 42), open_view.bind("check"), 15), "qual_bookkeeping", 26)
 	tip = Label.new()
 	tip.visible = false
 	tip.add_theme_font_size_override("font_size", 14)
@@ -314,6 +322,9 @@ func _status() -> void:
 
 func _goals() -> void:
 	UI.clear(goal_box)
+	policy_btn.visible = G.state.settlement == null and Core.policyOpen(G.state)
+	check_btn.visible = G.state.talksSeen.has("bookCheck") and Quiz.ready(G.state)
+	check_btn.position.y = 312 if policy_btn.visible else 264
 	var goal := Core.goals(G.state)
 	# 数でかぞえる目標は、下に進みぐあいの線を出す（4つめ＝0〜1）。称号は、いまの称号がいくつめか
 	var cf: Dictionary = goal.config
@@ -326,11 +337,16 @@ func _goals() -> void:
 		chips.append(["ライバル", "%s・%s" % [rv.name, rv.rankName], G.state.lord.rank > rv.rank, "ui_rival", -1.0])
 	if G.state.debt > 0:
 		chips.append(["あと払い", Core.js_str(G.state.debt), false, "ui_pay_later", -1.0])
+	if G.state.books.policy != null:
+		var plan = Rating.policyState(Core.interimReport(G.state, G.price_fn()))
+		chips.append(["方針", "%s %s" % [plan.name, plan.text.trim_suffix("魔貨")], plan.ok, Rating.POLICIES[plan.id].icon, clampf(plan.now / plan.goal, 0, 1)])
 	chips.append(["めやす", Core.yearsText(cf.months), false, "ui_deadline", -1.0])
 	var x := 0.0
 	for c in chips:
 		var text := "%s %s" % [c[0], c[1]]
 		var tw := UI.theme().default_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+		if x + 24 + tw > 1256:  # 入りきらない物（いちばん後ろの「めやす」）は出さない
+			break
 		UI.icon_rect(goal_box, c[3], 20, Vector2(x, 1))
 		var l := UI.label(goal_box, text, Vector2(x + 24, 0), 14, UI.GOOD if c[2] else UI.GOLD if x == 0 else UI.TEXT)
 		l.size.x = tw + 4
@@ -2536,6 +2552,11 @@ func open_view(kind: String, page = null) -> void:
 			v = RatingShow.new()
 			v.setup(int(page))
 			v.open_books.connect(func(i): open_view("books", i))
+			v.open_policy.connect(func(): open_view("policy"))
+		"policy":
+			v = PolicyView.new()
+		"check":
+			v = CheckView.new()
 		"score":
 			v = ScoreView.new()
 	if drawer != null:

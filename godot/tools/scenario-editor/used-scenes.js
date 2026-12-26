@@ -49,6 +49,7 @@ const ED_USED_IDS = [
   "bokiRaid",
   "bokiRuin",
   "bokiSoul",
+  "bookCheck",
   "closingSoon",
   "books",
   "build",

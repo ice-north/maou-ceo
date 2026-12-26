@@ -472,6 +472,20 @@ func _init() -> void:
 	var moved61 = Storage.decode(var_to_bytes({"version": 60, "state": G.state}), G.validCompany)
 	check(moved61 != null and moved61.state.throne == null, "version 60 のセーブは、玉座の間がないとして読める")
 	G.state.throne = null
+	# 版63：来年の方針と、帳簿チェック
+	var keep63: Dictionary = G.state.books.duplicate(true)
+	for wrong in [{"id": "x", "goal": 5}, {"id": "cash", "goal": 0}, {"id": "cash"}, "cash"]:
+		G.state.books.policy = wrong
+		check(not G.validCompany(G.state), "おかしな方針はだめ（%s）" % [wrong])
+	G.state.books.policy = {"id": "cash", "goal": 5}
+	check(G.validCompany(G.state), "正しい方針は通る")
+	for k in ["policy", "checks", "checked", "mark", "monthly"]:
+		G.state.books = keep63.duplicate(true)
+		G.state.books.erase(k)
+		check(not G.validCompany(G.state), "%s がないのはだめ" % k)
+		var moved63 = Storage.decode(var_to_bytes({"version": 62, "state": G.state}), G.validCompany)
+		check(moved63 != null and moved63.state.books.has(k), "version 62 のセーブは、%s を足して読める" % k)
+	G.state.books = keep63
 	# 版51：本社の段階（castle）がふえる
 	check(G.state.castle == 0, "新しいゲームの本社は小屋")
 	for wrong in [null, -1, Core.CASTLES.size(), 0.5]:

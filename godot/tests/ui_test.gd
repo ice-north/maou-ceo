@@ -307,9 +307,40 @@ func _init() -> void:
 	find_button(game.view, "格付け").pressed.emit()
 	await process_frame
 	game.view.skip()
+	G.state.books.from = G.state.turn
+	game.open_view("rating", G.state.books.reports.size() - 1)
+	await process_frame
+	game.view.skip()
+	find_button(game.view, "方針を決める").pressed.emit()
+	await process_frame
+	check(find_any(game.view, "ためる年") and game.policy_btn.visible, "発表会のあと、今年の方針をえらぶ画面へ行ける")
+	find_button(game.view, "「ためる年」").pressed.emit()
+	await process_frame
+	check(game.view == null and G.state.books.policy.id == "cash" and not game.policy_btn.visible and find_any(game.goal_box, "ためる年"), "方針を決めると、上の帯に進みぐあいが出る")
+	game.open_view("rating", G.state.books.reports.size() - 1)
+	await process_frame
+	game.view.skip()
 	find_button(game.view, "おわる").pressed.emit()
 	await process_frame
 	check(game.view == null, "「おわる」で地図にもどる")
+	# 帳簿チェック：地図のボタン → 答える → 解説 → おわる
+	var seen_check: Array = G.state.talksSeen.duplicate()
+	if not G.state.talksSeen.has("bookCheck"):
+		G.state.talksSeen.append("bookCheck")
+	G.state.books.checked = 0
+	G.state.books.monthly = {"turn": 5, "lines": {"soulGain": 300.0, "monsterUse": -100.0, "upkeep": -40.0}, "net": 160.0, "cash": 20.0, "parts": {"souls": 140.0, "stock": 0.0, "build": 0.0, "gold": 0.0, "subs": 0.0, "debt": 0.0, "absorb": 0.0}}
+	game.refresh(false)
+	check(game.check_btn.visible, "帳簿チェックのボタンが出る")
+	game.check_btn.pressed.emit()
+	await process_frame
+	var right_mark: String = ["ア", "イ", "ウ"][game.view.quiz.right]
+	find_button(game.view, right_mark).pressed.emit()
+	await process_frame
+	check(G.state.books.checks == 1 and find_any(game.view, "この期の正解：1問") and not game.check_btn.visible, "答えると解説が出て、今月ぶんはおわる")
+	find_button(game.view, "おわる").pressed.emit()
+	await process_frame
+	check(game.view == null, "帳簿チェックをとじる")
+	G.state.talksSeen = seen_check
 	G.state.books = keep_books
 	for k in keep_cash:
 		G.state[k] = keep_cash[k]
