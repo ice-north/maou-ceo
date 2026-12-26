@@ -7,6 +7,7 @@ extends SceneTree
 #   godot --headless --path . --script res://tools/autoplay.gd -- --seeds 30 --part 0 --parts 4 --json /tmp/a0.json
 #   godot --headless --path . --script res://tools/autoplay.gd -- --report /tmp/a0.json,/tmp/a1.json --out ../tools/autoplay-report.md
 # そのほか：--only <遊び方の名前>（1つだけ）・--months 24・--verbose（1ゲームずつ出す）
+const Rating = preload("res://scripts/core/company_rating.gd")
 const Core = preload("res://scripts/core/company_core.gd")
 const G = preload("res://scripts/core/game_core.gd")
 const Story = preload("res://scripts/story/story.gd")
@@ -244,7 +245,7 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 		for f in s.farms:
 			if f.last.key != null:
 				bred += f.last.count * G.monsterCost(f.last.key)
-		months.append({"castle": int(s.castle), "guard": int(s.throne.guard) if s.throne != null else 0, "used": used, "bred": bred, "cf": mcf, "material": float(s.material), "m": m, "maka": float(s.maka), "debt": float(s.debt), "visitors": visitors, "souls": souls, "profit": profit, "stores": opened.size(),
+		months.append({"grade": Rating.current(s), "castle": int(s.castle), "guard": int(s.throne.guard) if s.throne != null else 0, "used": used, "bred": bred, "cf": mcf, "material": float(s.material), "m": m, "maka": float(s.maka), "debt": float(s.debt), "visitors": visitors, "souls": souls, "profit": profit, "stores": opened.size(),
 			"rank": int(s.lord.rank), "power": float(s.lord.power), "zero": zero, "reasons": reasons, "raids": raids, "covered": covered, "worth": float(Core.balanceSheet(s, G.price_fn()).get("equity", 0)), "ratings": ratings,
 			"sales": Core.monthSales(s)})
 		if Core.truthy(s.map.open) and not frontier:

@@ -290,6 +290,30 @@ func _init() -> void:
 	await process_frame
 	check(find_any(game.view, "魔物消耗費"), "題を押すと、豆知識が読める")
 	game._close_view()
+	# 決算発表会：決算書がふえたら開く → クリックでとばす → 決算書へ → もう一度 → おわる
+	var keep_books: Dictionary = G.state.books.duplicate(true)
+	var keep_cash: Dictionary = {"maka": G.state.maka, "cashSales": G.state.cashSales, "log": G.state.log.duplicate()}
+	G.state.books.pl = {"soulGain": 1200.0, "upkeep": -300.0}
+	G.closeYear(12)
+	game.refresh(false)
+	await process_frame
+	await process_frame
+	check(game.view != null and game.view.has_method("skip") and game.view.busy and game.view.done_btn.disabled, "決算をしたら、決算発表会がひらく")
+	game.view.skip()
+	check(not game.view.busy and game.view.cells.all(func(c): return c.mark.text != "" and c.value.text != "") and game.view.speech.text.contains("リブラ"), "3つの点と格付けが出る")
+	find_button(game.view, "決算書を見る").pressed.emit()
+	await process_frame
+	check(find_any(game.view, "売上総利益") and find_button(game.view, "格付け") != null, "発表会から決算書へ行ける")
+	find_button(game.view, "格付け").pressed.emit()
+	await process_frame
+	game.view.skip()
+	find_button(game.view, "おわる").pressed.emit()
+	await process_frame
+	check(game.view == null, "「おわる」で地図にもどる")
+	G.state.books = keep_books
+	for k in keep_cash:
+		G.state[k] = keep_cash[k]
+	game.refresh(false)
 
 	# 自分で建てる流れ（1店目がないとき・2店目の前も同じ）は、新しいゲームでたしかめる
 	G.giveFirstStore = false

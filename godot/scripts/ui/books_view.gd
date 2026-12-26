@@ -2,8 +2,11 @@ extends "res://scripts/ui/dialog_view.gd"
 # 決算書の小窓（books-view.js の書き写し）：損益計算書・貸借対照表・キャッシュフロー計算書・仕訳帳。
 # 数字は Core の帳簿（state.books）から作る。今期の途中も「今期（途中）」として同じ形で見られる。
 
+signal show_rating(index: int)
+
+const Rating = preload("res://scripts/core/company_rating.gd")
 const Story = preload("res://scripts/story/story.gd")
-const PL_ORDER := {"sales": ["soulGain", "mine", "farmGain", "stallSales", "innSales"], "cost": ["monsterUse", "farmFeed", "treasureUse", "stallCost"], "sga": ["upkeep", "salary", "ad", "train", "hire", "research", "repair", "move", "depreciation", "goodwill", "shopOpen", "trip", "tonic", "innOpen", "castle"], "other": ["drops", "shopSales", "fx", "goldFx", "swapFx", "gift", "rareFind", "dividend", "event", "disposal", "other"]}
+const PL_ORDER := {"sales": ["soulGain", "mine", "farmGain", "stallSales", "innSales"], "cost": ["monsterUse", "farmFeed", "treasureUse", "stallCost"], "sga": ["upkeep", "salary", "ad", "train", "hire", "research", "repair", "move", "depreciation", "goodwill", "shopOpen", "trip", "tonic", "innOpen", "castle"], "other": ["drops", "shopSales", "fx", "goldFx", "swapFx", "prize", "gift", "rareFind", "dividend", "event", "disposal", "other"]}
 const LEADS := {"pl": "この期に、どれだけもうかったか", "bs": "期の終わりに、会社が何を持ち、何を借りているか", "cf": "お金（魔貨）が、どこから入って、どこへ出たか", "journal": "取引を、借方と貸方に分けて書いた記録"}
 
 var period = "now"   # 決算の番号 か "now"
@@ -13,21 +16,9 @@ func setup() -> void:
 	var n: int = G.state.books.reports.size()
 	period = n - 1 if n else "now"
 
-# いまの期の途中の数字（まだ締めない）
-static func interim_report() -> Dictionary:
-	var s: Dictionary = G.state
-	var b: Dictionary = s.books
-	var close := Core.balanceSheet(s, G.price_fn())
-	var snap := {}
-	for k in b.open:
-		snap[k] = close[k]
-	var r := {"year": b.year, "from": b.from, "to": maxi(int(b.from), int(s.turn) - 1), "open": b.open, "close": snap, "invest": G.js_round(b.invest), "buys": b.buys.duplicate(), "interim": true}
-	r.merge(Core.bookStatements(b.open, snap, b.pl, b.cf, b.absorb, b.cashOpen, s.maka))
-	return r
-
 func report():
 	if str(period) == "now":
-		return interim_report()
+		return Core.interimReport(G.state, G.price_fn())
 	var list: Array = G.state.books.reports
 	return list[int(period)] if int(period) < list.size() else null
 
@@ -80,6 +71,9 @@ func build(box: VBoxContainer) -> void:
 	for i in reports.size():
 		choice(top, "第%s期" % Core.js_str(reports[i].year), str(period) == str(i), func(): period = i; rebuild(), 0, 34)
 	choice(top, "今期（途中）", str(period) == "now", func(): period = "now"; rebuild(), 0, 34)
+	var rated = null if r.get("interim") else Rating.rate(r)
+	if rated != null:
+		btn(top, "格付け %s（発表会をもう一度）" % rated.grade, func(): show_rating.emit(int(period)), 0, 34)
 	var sum := hbox(box, 12)
 	var cash_diff: float = float(r.cf.close) - float(r.cf.open) - float(r.pl.net)
 	for it in [["現金（いま）", r.cf.close], ["今期の利益", r.pl.net], ["現金の増減 − 利益", cash_diff], ["純資産", r.close.equity]]:

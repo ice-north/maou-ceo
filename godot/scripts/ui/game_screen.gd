@@ -24,6 +24,8 @@ const DeptsView = preload("res://scripts/ui/depts_view.gd")
 const WorkshopView = preload("res://scripts/ui/workshop_view.gd")
 const StockView = preload("res://scripts/ui/stock_view.gd")
 const BooksView = preload("res://scripts/ui/books_view.gd")
+const RatingShow = preload("res://scripts/ui/rating_show.gd")
+const Rating = preload("res://scripts/core/company_rating.gd")
 const ScoreView = preload("res://scripts/ui/score_view.gd")
 const RateChart = preload("res://scripts/ui/rate_chart.gd")
 
@@ -918,7 +920,8 @@ func _research(kind: String) -> void:
 
 func _log_drawer() -> void:
 	var t := UI.rich(drawer, Rect2(16, 52, 388, 336), 15)
-	UI.button(drawer, "決算書を見る", Rect2(16, 398, 388, 44), func(): open_view("books"), 17)
+	var grade := Rating.current(G.state)
+	UI.button(drawer, "決算書を見る" + ("（格付け %s）" % grade if grade != "" else ""), Rect2(16, 398, 388, 44), func(): open_view("books"), 17)
 	var text := ""
 	for line in G.state.log:
 		text += "・%s\n" % UI.esc(line)
@@ -1899,7 +1902,7 @@ var fx_amount := "half"
 
 func _fx_panel(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
-	_text(box, "[color=#f3dca0][b]3つのお金の両替[/b][/color]　魔貨 %s ／ ヴィータ %s ／ ゴールド %s　[color=#b9aacd]手数料%d%%（ヴィータを魔貨に売るときは なし）[/color]" % [Core.js_str(floorf(s.maka)), Core.js_str(s.vita), Core.js_str(s.gold), int(Core.FX.fee * 100)], 15)
+	_text(box, "[color=#f3dca0][b]3つのお金の両替[/b][/color]　魔貨 %s ／ ヴィータ %s ／ ゴールド %s　[color=#b9aacd]手数料%d%%（ヴィータを魔貨に売るときは なし）[/color]" % [Core.js_str(floorf(s.maka)), Core.js_str(s.vita), Core.js_str(s.gold), int(G.fxFee() * 100)], 15)
 	for side in 2:
 		var r := _row(box)
 		var l := _text(r, "なにを" if side == 0 else "なにに", 15)
@@ -2526,6 +2529,13 @@ func open_view(kind: String, page = null) -> void:
 		"books":
 			v = BooksView.new()
 			v.setup()
+			if page != null:
+				v.period = int(page)
+			v.show_rating.connect(func(i): open_view("rating", i))
+		"rating":
+			v = RatingShow.new()
+			v.setup(int(page))
+			v.open_books.connect(func(i): open_view("books", i))
 		"score":
 			v = ScoreView.new()
 	if drawer != null:
@@ -2543,7 +2553,6 @@ func _close_view() -> void:
 		view.queue_free()
 		view = null
 
-# 移転：地図で移転先をえらぶ（company-ui.js の beginRelocation）
 # 魔王城の場所を、地図でえらぶ
 func _place_maou() -> void:
 	if not Core.maouSite(G.state) or Core.truthy(G.state.outcome) or G.state.settlement != null:
@@ -2554,6 +2563,7 @@ func _place_maou() -> void:
 	G.addLog("魔王城を建てる場所を、地図でえらぼう。")
 	refresh()
 
+# 移転：地図で移転先をえらぶ（company-ui.js の beginRelocation）
 func _begin_relocation(id: String) -> void:
 	var d = Core.find_dungeon(G.state, id)
 	if d == null or Core.truthy(G.state.outcome) or G.state.settlement != null:
@@ -2568,7 +2578,7 @@ func _begin_relocation(id: String) -> void:
 	G.addLog("移転先を地図でえらぼう。素材の費用はカーソルの横に出ます。")
 	refresh()
 
-# 決算をしたら決算書を開く（books-view.js の closeYear）
+# 決算をしたら、決算発表会を開く（1つも売れなかった期は決算書だけ）（books-view.js の closeYear）
 func _check_books() -> void:
 	var n: int = G.state.books.reports.size()
 	if reports_seen < 0 or n < reports_seen:
@@ -2577,4 +2587,4 @@ func _check_books() -> void:
 	if n > reports_seen:
 		reports_seen = n
 		if view == null and overlay == null:
-			call_deferred("open_view", "books")
+			call_deferred("open_view", "rating" if Rating.rate(G.state.books.reports[-1]) != null else "books", n - 1)

@@ -4,6 +4,7 @@ extends RefCounted
 # 画面を描く（render）・音・保存は、ここでは何もしない（画面を移すときにつなぐ）。
 # tests/month_compare.gd が、JS で何か月も遊んだ記録を同じ順にくり返して、同じ状態になるかを確かめる。
 
+const Rating = preload("res://scripts/core/company_rating.gd")
 const Core = preload("res://scripts/core/company_core.gd")
 const Sim = preload("res://scripts/dungeon_sim.gd")
 const WG = preload("res://scripts/core/world_gen.gd")
@@ -1744,9 +1745,13 @@ static func vitaCash(count) -> int:
 static func unsoldVitaCash() -> float:
 	return vitaCash(int(state.vita))
 
+# 両替の手数料（決算発表会の格付けがよいと安い）
+static func fxFee() -> float:
+	return Rating.fee(state, Core.FX.fee)
+
 # 買うときの代金（手数料こみ）
 static func vitaCost(count) -> int:
-	return int(ceil(count * _vita_worth() * (1.0 + Core.FX.fee) - 1e-9))
+	return int(ceil(count * _vita_worth() * (1.0 + fxFee()) - 1e-9))
 
 # 3つのお金の両替の画面が開くか（会話 fx を見たか、ゴールドが入る商売をはじめた）
 static func fxOpen() -> bool:
@@ -1760,9 +1765,9 @@ static func fxQuote(from: String, to: String, n: int) -> int:
 		return vitaCash(n)
 	var worth := {"maka": 1.0, "vita": _vita_worth(), "gold": goldPrice()}
 	if from == "maka" and to == "vita":
-		var got := int(floor(n / (worth.vita * (1.0 + Core.FX.fee)) + 1e-9))
+		var got := int(floor(n / (worth.vita * (1.0 + fxFee())) + 1e-9))
 		return got if vitaCost(got) <= n else got - 1
-	return int(floor(n * float(worth[from]) * (1.0 - Core.FX.fee) / float(worth[to]) + 1e-9))
+	return int(floor(n * float(worth[from]) * (1.0 - fxFee()) / float(worth[to]) + 1e-9))
 
 # いま from を to にかえられる いちばん多い数（持っている分。ヴィータを買うときは、今月の上限まで）
 static func fxMax(from: String, to: String) -> int:
@@ -1772,7 +1777,7 @@ static func fxMax(from: String, to: String) -> int:
 	var left := Core.vitaBuyLeft(state)
 	if from == "maka":
 		return mini(have, vitaCost(left))
-	return mini(have, int(ceil((left + 1) * _vita_worth() / (goldPrice() * (1.0 - Core.FX.fee)) - 1e-9)) - 1) if left > 0 else 0
+	return mini(have, int(ceil((left + 1) * _vita_worth() / (goldPrice() * (1.0 - fxFee())) - 1e-9)) - 1) if left > 0 else 0
 
 # 両替する。答え：{"ok", "message"}
 static func exchange(from: String, to: String, n: int) -> Dictionary:
@@ -1977,7 +1982,7 @@ static func _exchange_gold(amount: int) -> Dictionary:
 		return {"ok": false, "message": "その枚数では1魔貨にもなりません。"}
 	state.gold -= amount
 	receiveCash(got)
-	return {"ok": true, "message": "%sゴールドを%s魔貨にかえた（手数料%d%%）。" % [js_str(amount), js_str(got), int(Core.FX.fee * 100)]}
+	return {"ok": true, "message": "%sゴールドを%s魔貨にかえた（手数料%d%%）。" % [js_str(amount), js_str(got), int(fxFee() * 100)]}
 
 static func sellVita(count) -> bool:
 	return booked_call("fx", func(): return _sell_vita(count))
@@ -2300,6 +2305,8 @@ static func _finish_settlement() -> void:
 				booksCloseMonth = month
 		elif month >= Core.LIMIT_MONTHS:
 			state.outcome = "チャレンジ終了：10年がたちました。「%s」の目標をたしかめ、次に挑戦しよう。" % goal.config.name
+	if Core.monthsToClose(month) == 3:
+		addLog("魔界銀行：決算発表会まで、あと3か月です。")
 	state.settlement = null
 	state.marketOpen = false
 	state.reportOpen = false
@@ -3324,6 +3331,11 @@ static func bookNumber(v: float) -> String:
 static func closeYear(month: int) -> Dictionary:
 	var report := Core.closeBooks(state, month, price_fn())
 	addLog("第%s期の決算をしました（%s〜%sか月目）。当期純利益 %s魔貨。" % [js_str(report.year), js_str(report.from), js_str(report.to), bookNumber(report.pl.net)])
+	# 決算発表会の祝い金（次の期の収入）。ゲームが終わる決算では出ない
+	var rated = Rating.rate(report)
+	if rated != null and rated.prize > 0 and not Core.truthy(state.outcome):
+		booked_call("prize", func(): receiveCash(rated.prize))
+		addLog("魔界銀行の格付けは「%s」。祝い金 %d魔貨をもらいました。" % [rated.grade, rated.prize])
 	return report
 
 # ===== セーブの検証（management.js の validCompany・experience.js の validExperience） =====

@@ -203,6 +203,18 @@ static func closeBooks(s: Dictionary, month, price: Callable) -> Dictionary:
 	b.cashOpen = s.maka
 	return report
 
+# いまの期の途中の決算書（まだ締めない）
+static func interimReport(s: Dictionary, price: Callable) -> Dictionary:
+	var b: Dictionary = s.books
+	var snap := bsSnapshot(balanceSheet(s, price))
+	var r := {"year": b.year, "from": b.from, "to": maxi(int(b.from), int(s.turn) - 1), "open": b.open, "close": snap, "invest": js_round(b.invest), "buys": b.buys.duplicate(), "interim": true}
+	r.merge(bookStatements(b.open, snap, b.pl, b.cf, b.absorb, b.cashOpen, s.maka))
+	return r
+
+# 決算まで あと何か月か（決算の月は0）
+static func monthsToClose(turn: int) -> int:
+	return (BOOK_YEAR - turn % BOOK_YEAR) % BOOK_YEAR
+
 static func closingMonth(s: Dictionary, month) -> bool:
 	return int(month) % BOOK_YEAR == 0 or month == LIMIT_MONTHS
 

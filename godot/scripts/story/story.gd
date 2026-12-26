@@ -403,6 +403,7 @@ static func talks() -> Array:
 	out.append(_t("tooStrong", func(s): return seen.call(s, "firstGuests") and s.dungeons.any(func(d): return d.opened and Core.or0(d.last.get("visitors")) > 0 and G.overMonsters(d).size() > 0), {"kind": "event"}))
 	out.append(_t("raid", func(s): return s.dungeons.any(func(d): return Core.or0(d.last.get("raidLoss")) > 0), {"kind": "event"}))
 	out.append(_t("bank", func(s): return s.debt > 0, {"kind": "event"}))
+	out.append(_t("closingSoon", func(s): return seen.call(s, "firstGuests") and s.turn >= 10 and s.books.reports.size() == 0, {"kind": "event"}))
 	out.append(_t("books", func(s): return s.books.reports.size() > 0, {"kind": "event"}))
 	out.append(_t("rivalPass", func(s): return seen.call(s, "rivalAppear") and s.lord.rank > Core.rival(s).rank, {"scene": true, "kind": "event"}))
 	# ゾルガがあせる話：追いこしたあと、1か月に1つずつ（前の場面の次の月から。抜き返されても話は続く）

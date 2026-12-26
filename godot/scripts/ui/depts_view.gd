@@ -5,6 +5,8 @@ extends "res://scripts/ui/dialog_view.gd"
 signal open_workshop
 signal open_admin(page: String)
 
+const Rating = preload("res://scripts/core/company_rating.gd")
+const Story = preload("res://scripts/story/story.gd")
 const Sim = preload("res://scripts/dungeon_sim.gd")
 const DEPT_LEADS := {
 	"craft": "宝を自作し、しかけをきたえる。担当の種族で作れる物が決まる",
@@ -326,6 +328,7 @@ func _effects(box: VBoxContainer, dept: String) -> void:
 			if e.get("books"):
 				items.append("%sのおかげで、ヴィータが%d%%高く売れる%s" % [Core.LICENSES[["", "boki3", "boki2", "boki1"][e.books]].name, G.js_round(Core.BOOKS_SALE[e.books] * 100), "・維持費−5%" if e.books >= 3 else ""])
 			_li(box, items)
+			_rating_preview(box, int(e.get("books", 0)))
 			hint(box, milka, 860)
 		"intel":
 			small(box, "来月の予報%s" % ("" if e.forecast == "exact" else "（担当Lv3で数字がわかる）"), 14, UI.GOLD)
@@ -443,3 +446,22 @@ static func survey_voices(d: Dictionary) -> Array:
 	if s.talksSeen.has("rivalAppear") and L.get("visitors", 0) and Core.rivalLair(s, d) != null:
 		voices.append("「%sのねぐらより、こっちのほうが楽しかったって」" % Core.RIVAL.name if Core.rivalFactor(s, d) > 1 else "「%sのねぐらのほうが、評判いいみたいだよ」" % Core.RIVAL.name)
 	return voices
+
+# 決算発表会の格付けの見こみ：3級で格付け、2級で3つの点、1級で直し方までわかる
+func _rating_preview(box: Control, level: int) -> void:
+	var left := Core.monthsToClose(int(G.state.turn))
+	small(box, "決算発表会まで：%s" % ("あと%dか月" % left if left else "今月の終わり"), 14, UI.GOLD)
+	if level < 1:
+		small(box, "担当が魔商簿記を持っていると、格付けの見こみがわかる", 14, UI.MUTED)
+		return
+	var r = Rating.rate(Core.interimReport(G.state, G.price_fn()))
+	if r == null:
+		small(box, "まだ、この期の売上がない", 14, UI.MUTED)
+		return
+	var line := "いま決算をしたら [b][color=#f3dca0]%s[/color][/b]" % r.grade
+	if level >= 2:
+		for i in 3:
+			line += "　%s %s" % [Rating.AXES[i].name, r.axes[i].mark]
+	text(box, line, 15, 860)
+	if level >= 3:
+		text(box, "ミルカ：%s" % UI.esc(Story.plain(str(Story.storyLines("ratingTip" + str(r.weak).capitalize())[0].text)).replace("\n", "")), 14, 860)

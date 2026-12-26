@@ -853,8 +853,41 @@ func castle_checks() -> void:
 	check(not Core.maouSite(s) and Core.buildCastle(s).ok and s.maka == 500.0 and s.gold == 0 and Core.maouSite(s), "2500魔貨と1500ゴールドで魔王城になり、場所をえらべる")
 	check(Core.nextCastle(s) == null and not Core.buildCastle(s).ok, "魔王城のつぎはない")
 	maou_checks()
+	rating_checks()
 	throne_checks()
 	check(Core.rival({"seed": 7, "turn": 130}).rank == 8, "ゾルガは、10年たっても「魔王候補」で止まる")
+
+# 決算発表会の格付け：決算書の数字だけで決まる。祝い金と手数料
+func rating_checks() -> void:
+	var Rating := preload("res://scripts/core/company_rating.gd")
+	var make := func(sales: float, opr: float, net: float, open: float, cash: float, debt: float, months := 12) -> Dictionary:
+		return {"year": 1, "from": 1, "to": months, "open": {"equity": open}, "close": {"cash": cash, "debt": debt}, "pl": {"sales": sales, "operating": opr, "net": net, "cost": -(sales - opr), "sga": 0.0}}
+	var good = Rating.rate(make.call(1200.0, 600.0, 2000.0, 400.0, 400.0, 0.0))
+	check(good.grade == "S" and good.weak == "good" and good.prize == 50, "3つともよければS。祝い金は1か月の営業利益ぶん（%s）" % [good])
+	var owed = Rating.rate(make.call(1200.0, 600.0, 2000.0, 400.0, 400.0, 10.0))
+	check(owed.grade == "A" and owed.weak == "debt" and owed.prize == 25, "あと払いが残ると、1つ下がる")
+	var poor = Rating.rate(make.call(1200.0, -100.0, -50.0, 400.0, 20.0, 5.0))
+	check(poor.grade == "C" and poor.prize == 0, "赤字ならC。祝い金はなく、罰もない")
+	check(Rating.rate(make.call(0.0, 0.0, 0.0, 400.0, 100.0, 0.0)) == null, "1つも売れていない期は、格付けしない")
+	var half = Rating.rate(make.call(600.0, 300.0, 1000.0, 400.0, 400.0, 0.0, 6))
+	check(half.grade == good.grade and half.axes[1].value == good.axes[1].value, "期の途中は、12か月ぶんに直してくらべる")
+	check(Rating.rate(make.call(1200.0, 600.0, 200.0, 4000.0, 400.0, 0.0)).weak == "work", "元手をためすぎると、お金をはたらかせる力が下がる")
+	# 決算で祝い金が1回だけ入り、帳簿と合う
+	var saved = G.state
+	G.state = G.initialState(1000)
+	var s: Dictionary = G.state
+	check(Rating.current(s) == "" and G.fxFee() == Core.FX.fee, "決算の前は、格付けなし・手数料はふだんのまま")
+	s.books.pl = {"soulGain": 1200.0, "upkeep": -200.0}
+	s.maka += 1000.0
+	s.turn = 13
+	var cash: float = s.maka
+	G.closeYear(12)
+	var r = Rating.rate(s.books.reports[-1])
+	check(r.prize > 0 and s.maka == cash + r.prize and s.books.pl.get("prize", 0) == r.prize and not s.books.pl.get("other", 0), "祝い金が1回だけ入り、つぎの期の帳簿にのる（%s）" % [r])
+	check(Rating.current(s) == r.grade and G.fxFee() == Rating.FEE.get(r.grade, Core.FX.fee), "格付けで、両替の手数料がかわる")
+	check(Core.validBooks(s.books), "祝い金のある帳簿も、セーブの検証に通る")
+	check(Core.monthsToClose(9) == 3 and Core.monthsToClose(12) == 0 and Core.monthsToClose(13) == 11, "決算まで あと何か月か")
+	G.state = saved
 
 # 魔王城：地図に1つだけ建てる最後のダンジョン。ヴェルがボスで1か月守りきると、魔王の条件がそろう
 func maou_checks() -> void:
