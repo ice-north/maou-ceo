@@ -7,7 +7,6 @@ signal relocate(id: String)
 const PathChoice = preload("res://scripts/ui/path_choice.gd")
 const ExamShow = preload("res://scripts/ui/exam_show.gd")
 const ROLES := Core.ROLE_NAMES
-const CANDIDATE_TAGS := {"story": "紹介なので採用費が半分／育つと、進む道をえらべる", "ace": "とがった才能", "licensed": "資格もち", "plain": "お手ごろ"}
 const Resume = preload("res://scripts/ui/resume.gd")
 const RACE_FACES := Resume.RACE_FACES
 
@@ -53,7 +52,8 @@ func build(box: VBoxContainer) -> void:
 # 顔写真：証明写真の絵（art/id_<種族>.png、縦横3:4）。なければ顔の絵（face_<種族>）、それもなければ種族の頭文字。
 # 枠の大きさは幅 s・高さ s×4/3 に固定（絵があってもなくても札の大きさは変わらない）
 func photo(parent: Control, p: Dictionary, s := 96) -> void:
-	photo_box(parent, RACE_FACES.get(p.race, ""), str(p.race).substr(0, 1), s)
+	var own: String = Core.ROSTER.get(p.get("who", ""), {}).get("photo", "")
+	photo_box(parent, own if own != "" and UI.tex("id_" + own) != null else RACE_FACES.get(p.race, ""), str(p.race).substr(0, 1), s)
 
 func photo_box(parent: Control, race_key: String, letter: String, s := 96) -> void:
 	var h := roundi(s * 4.0 / 3.0)
@@ -222,15 +222,11 @@ func _candidates(box: VBoxContainer) -> void:
 	var desk := hbox(box, 16)
 	var r := vbox(desk, LIST_W, 8)
 	heading(r, "今月の応募者", 16)
-	var kind_notes := {
-		"ace": "強み：能力が高い／弱み：好きな仕事は別・月給高め",
-		"licensed": "強み：資格持ちで即戦力／弱み：採用費・月給が高め",
-		"plain": "強み：安く雇えて育てやすい／弱み：最初は控えめ",
-	}
 	for i in pool.size():
 		var c: Dictionary = pool[i]
 		var taken := Core.hireTaken(s, i)
-		var note: String = kind_notes.get(c.kind, CANDIDATE_TAGS[c.kind])
+		var who: Dictionary = Core.ROSTER[c.who]
+		var note: String = who.note + ("\n紹介なので採用費が半分・道をえらべる" if c.kind == "story" else "\n長所 %s／短所 %s" % [Core.TRAITS[who.good].name, Core.TRAITS[who.bad].name] if who.good != "" else "\n%s" % ("資格：%s" % Core.LICENSES[c.license].name if c.license != null else "くせがなく、あつかいやすい"))
 		var lines := "%s（%s Lv%s）%s\n%s\n採用%s魔貨・月給%s魔貨　好き：%s" % [c.name, c.race, Core.js_str(c.level), "・入社ずみ" if taken else "", note, Core.js_str(c.cost), Core.js_str(c.wage), Core.likeName(c.likes)]
 		var b := choice(r, lines, hire_pick == i, func(): hire_pick = i; rebuild(), LIST_W, 106, 13)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT

@@ -5,6 +5,9 @@ extends RefCounted
 # 上の段の関数を下の段から呼ぶとエラーになるので、新しい関数は それを使う段か、それより上の段に置く。
 
 const D = preload("res://scripts/core/core_data.gd")
+const Staff = preload("res://scripts/core/staff_roster.gd")
+const ROSTER = Staff.ROSTER
+const TRAITS = Staff.TRAITS
 const JsMath = preload("res://scripts/core/js_math.gd")
 # 表は core_data.gd（company-core.js から自動で作る）
 const dungeonSizes = D.dungeonSizes

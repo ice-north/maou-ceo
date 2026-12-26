@@ -176,30 +176,30 @@ const MOODS := {
 }
 
 const PATHS := {
-	"slime": {"race": "大スライム", "level": 3, "wish": "店のみんなの役に立ちたい", "worry": "お客に、少しもこわがってもらえない", "paths": {
+	"slime": {"race": "大スライム", "person": "poyon", "level": 3, "wish": "店のみんなの役に立ちたい", "worry": "お客に、少しもこわがってもらえない", "paths": {
 		"guard": {"name": "守りのボス", "become": "お客を逃がさない、たのもしいボスをめざす", "parts": ["sticky"], "how": "ふんだ冒険者の足がくっつき、近くの魔物とかならず戦う", "play": "魔物とかならず戦わせる道が作れる"},
 		"host": {"name": "店の看板役", "become": "お客に会いに来てもらえる、店の顔をめざす", "parts": ["plaza"], "how": "お客が楽しみ、おみやげも買う。魔物が近いと、こわくて楽しめない", "play": "魔物のいない所で、お客をほっとさせられる"}}},
-	"goblin": {"race": "ゴブリン", "level": 3, "wish": "作ったものを、だれかに使ってもらいたい", "worry": "直しても、だれも気づいてくれない", "paths": {
+	"goblin": {"race": "ゴブリン", "person": "zukku", "level": 3, "wish": "作ったものを、だれかに使ってもらいたい", "worry": "直しても、だれも気づいてくれない", "paths": {
 		"wind": {"name": "通り道の職人", "become": "目立たない所で、お客を正しい道へみちびく", "parts": ["wind_r", "wind_l", "wind_u", "wind_d"], "how": "送風機の風の向きにだけ進める道。帰り道をふさがないように", "play": "一方通行の道で、行きと帰りを分けられる"},
 		"show": {"name": "からくり舞台の職人", "become": "みんなが足を止める、目立つものを作る", "parts": ["stage"], "how": "音楽が聞こえたお客は、宝より先に舞台へ向かう", "play": "お客を、通ってほしい方へ呼びよせられる"}}},
-	"witch": {"race": "魔女", "level": 4, "wish": "一人前の魔女だとみとめられたい", "worry": "正しい魔法より、いたずらの魔法のほうが得意", "paths": {
+	"witch": {"race": "魔女", "person": "meia", "level": 4, "wish": "一人前の魔女だとみとめられたい", "worry": "正しい魔法より、いたずらの魔法のほうが得意", "paths": {
 		"trick": {"name": "まぼろしの魔女", "become": "得意ないたずらを、店のしかけにする", "parts": ["mirage"], "how": "お客が宝箱と思って寄ってくる。さわると、けむりになる", "play": "にせの宝箱で、お客を奥へさそえる"},
 		"gate": {"name": "転移の魔女", "become": "むずかしい転移の魔法を、しあげる", "parts": ["warp"], "how": "2つ置くとつながる。入った人を、もう1つへとばす", "play": "お客を遠くへとばし、帰り道を長くできる"}}},
 }
 const PATH_IDS := ["slime", "goblin", "witch"]
 
-# その人が3人のうちのだれか（同じ種族が2人いたら、先に入社した人だけ）
+# その人が3人のうちのだれか（同じ種族のほかの人は、物語の人にならない）
 static func pathWho(s: Dictionary, p) -> String:
 	if p == null:
 		return ""
 	for who in PATH_IDS:
-		if PATHS[who].race == p.race and storyPerson(s, who) == p:
+		if p.get("who") == PATHS[who].person:
 			return who
 	return ""
 
 static func storyPerson(s: Dictionary, who: String):
 	for p in s.people:
-		if p.race == PATHS[who].race:
+		if p.get("who") == PATHS[who].person:
 			return p
 	return null
 

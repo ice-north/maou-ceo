@@ -44,7 +44,10 @@ static func tripSkill(s: Dictionary, place: String, who: Array) -> float:
 # 見こみ {great, miss}（0〜1。のこりが「成功」）
 static func tripOdds(s: Dictionary, place: String, who: Array) -> Dictionary:
 	var k := tripSkill(s, place, who)
-	return {"great": clampf(0.06 * (k - 5), 0.03, 0.4), "miss": clampf(0.35 - 0.05 * (k - 4), 0.05, 0.4)}
+	return {"great": clampf(0.06 * (k - 5), 0.03, 0.4) + (Staff.FINDER if _tripTrait(s, who, "finder") else 0.0), "miss": clampf(0.35 - 0.05 * (k - 4), 0.05, 0.4)}
+
+static func _tripTrait(s: Dictionary, who: Array, id: String) -> bool:
+	return who.any(func(q): return hasTrait(person(s, q), id))
 
 static func tripGain(s: Dictionary, place: String) -> int:
 	return int(js_round(TRIP_PLACES[place].gain * (1 + 0.2 * s.lord.rank)))
@@ -120,6 +123,9 @@ static func tripMonth(s: Dictionary, beasts: Array) -> Array:
 	t.left -= 1
 	if t.left > 0:
 		return lines
+	if int(s.turn) - int(t.start) + 1 == int(TRIP_PLACES[t.place].months) and _tripTrait(s, t.who, "late") and hashText("late|%s|%s" % [js_str(s.seed), js_str(t.start)]) % 10 < Staff.LATE_TENTHS:
+		t.left = 1
+		return ["%sから手紙：「道草をしています。1か月おくれます」" % tripNames(s, t.who)]
 	var P: Dictionary = TRIP_PLACES[t.place]
 	var odds := tripOdds(s, t.place, t.who)
 	var key := "trip|%s|%s|%s" % [js_str(s.seed), js_str(t.start), t.place]

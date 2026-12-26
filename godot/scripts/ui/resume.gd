@@ -78,12 +78,26 @@ static func _pick(list: Array, key: String) -> String:
 	return list[Core.hashText(key) % list.size()]
 
 # 写真の絵（証明写真 → 顔の絵 → なし）
-static func photo_tex(race: String) -> Texture2D:
+static func photo_tex(race: String, who := "") -> Texture2D:
+	var own: Texture2D = UI.tex("id_" + Core.ROSTER[who].photo) if Core.ROSTER.has(who) else null
+	if own != null:
+		return own
 	var key: String = RACE_FACES.get(race, "")
 	if key == "":
 		return null
 	var t := UI.tex("id_" + key)
 	return t if t != null else UI.tex("face_" + key)
+
+# 自己紹介（story/staff_lines.txt の「名前：せりふ」）
+const LINES_PATH := "res://story/staff_lines.txt"
+static var _lines := {}
+static func lineOf(who: String) -> String:
+	if _lines.is_empty():
+		for l in FileAccess.get_file_as_string(LINES_PATH).split("\n"):
+			var at := l.find("：")
+			if at > 0 and not l.begins_with("#"):
+				_lines[l.substr(0, at).strip_edges()] = l.substr(at + 1).strip_edges()
+	return _lines.get(Core.ROSTER[who].name, "") if Core.ROSTER.has(who) else ""
 
 static func _label(parent: Control, s: String, size := 15, color := INK) -> Label:
 	var l := Label.new()
@@ -251,7 +265,7 @@ static func build(parent: Control, p: Dictionary, candidate: bool, width := 620.
 	fsb.border_width_right = 1
 	frame.add_theme_stylebox_override("panel", fsb)
 	top.add_child(frame)
-	var tex := photo_tex(str(p.race))
+	var tex := photo_tex(str(p.race), str(p.get("who", "")))
 	if tex != null:
 		var r := TextureRect.new()
 		r.texture = tex
@@ -334,18 +348,19 @@ static func build(parent: Control, p: Dictionary, candidate: bool, width := 620.
 	_label(_cell(mot), "志望の動機・本人希望記入欄", 14, SUB).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var mc := _cell(mot, 0, 0, false)
 	mc.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var top_k := _top_stat(p)
-	var extra := "とくに%sには自信があります。" % Core.STATS[top_k].name
-	if candidate and p.get("kind") == "licensed" and p.get("license") != null:
-		extra = "%sを持っています。すぐに役に立てます。" % Core.LICENSES[p.license].name
-	elif candidate and p.get("kind") == "plain":
-		extra = "まだ未熟ですが、そのぶんお安くがんばります。"
-	var ml := _label(mc, "%s%s" % [MOTIVES.get(p.likes, ""), extra], 16)
+	var who: String = str(p.get("who", ""))
+	var said := lineOf(who)
+	var ml := _label(mc, said if said != "" else "%sとくに%sには自信があります。" % [MOTIVES.get(p.likes, ""), Core.STATS[_top_stat(p)].name], 16)
 	ml.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 	ml.custom_minimum_size = Vector2(line_w, 0)
-	var hope := _label(mc, "希望の仕事：%s（この仕事につくと、働きがLv+1）" % Core.likeName(p.likes), 14, SUB)
+	var hope := _label(mc, "希望の仕事：%s（つくと、働きLv+1）" % Core.likeName(p.likes), 14, SUB)
 	hope.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 	hope.custom_minimum_size = Vector2(line_w, 0)
+	if Core.ROSTER.has(who) and Core.ROSTER[who].good != "":
+		for q in [["長所", Core.ROSTER[who].good, Color("#2f6b3a")], ["短所", Core.ROSTER[who].bad, Color("#9a3020")]]:
+			var tl := _label(mc, "%s：%s（%s）" % [q[0], Core.TRAITS[q[1]].name, Core.TRAITS[q[1]].hint], 14, q[2])
+			tl.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+			tl.custom_minimum_size = Vector2(line_w, 0)
 	if not candidate and p.get("injury"):
 		_label(mc, "いま、けがをしています（あと%sか月）。" % Core.js_str(p.injury), 14, Color("#9a3020"))
 	return paper

@@ -2452,6 +2452,8 @@ static func monthUpkeep(d: Dictionary, distance_to_city: float) -> float:
 	var logistics := ceilf(maxf(0, distance_to_city - 220) / 100)
 	var torch_oil := maxf(0.0, float(Core.torchCount(d) - 2)) * 0.5
 	var base_upkeep: float = 2 + d.size * 2 + logistics + torch_oil + Core.innUpkeep(d)
+	if Core.staffHas(state, d, "frugal"):
+		base_upkeep *= Core.Staff.FRUGAL
 	return ceil(base_upkeep * Core.managerUpkeep(state, d) * Core.deptEffect(state, "finance").upkeep) + Core.salary(state, d)
 
 static func _effect_visitors() -> float:
@@ -2687,7 +2689,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var rating_before: float = d.rating
 	var scary := 0
 	if visitors:
-		var month_reviews := Core.monthReviews(sim.counts, treasure_taken, guard, str(d.id), int(state.turn), int(sim.get("earlyFled", 0)) + int(sim.get("sour", 0)), int(carry.get("seen", 0)) + int(sim.stall.gouged) + inn.gouged, int(sim.get("photos", 0)) + int(sim.stall.kind) * Core.STALL_TALK + inn.relaxed)
+		var month_reviews := Core.monthReviews(sim.counts, treasure_taken, guard, str(d.id), int(state.turn), int(sim.get("earlyFled", 0)) + int(sim.get("sour", 0)), int(carry.get("seen", 0)) + int(sim.stall.gouged) + inn.gouged, int(sim.get("photos", 0)) + int(sim.stall.kind) * Core.STALL_TALK + inn.relaxed + (int(Core.js_round(visitors * Core.Staff.CHARM)) if ["clerk", "host"].any(func(r): return Core.hasTrait(Core.person(state, d.get(r + "Id")), "charm")) else 0))
 		scary = month_reviews.size() - int(sim.counts.satisfied + sim.counts.pinch + sim.counts.bored + sim.counts.stressed)
 		Core.addReviews(d, month_reviews)
 	Core.updateAwareness(d, visitors, escaped, satisfied)
@@ -3079,7 +3081,7 @@ static func advanceMonth() -> void:
 	spawnCopycat()
 	state.settlement = {"month": completed}
 	if Core.recruitOpen(state):
-		addLog("社員の募集に、%d人の応募がありました。「社員」の画面で会えます（今月だけ）。" % Core.CANDIDATE_COUNT)
+		addLog("社員の募集に、%d人の応募がありました。「社員」の画面で会えます（今月だけ）。" % Core.candidatePool(state).size())
 	# テストで雲にもどした月のあとは、売上が届けば もう一度 会話 frontier から開く
 	if not Core.truthy(state.map.get("open")):
 		state.talksSeen.erase("frontier")

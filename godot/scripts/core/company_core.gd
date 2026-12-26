@@ -275,6 +275,8 @@ static func _id(v) -> bool:
 	return v == null or v is String
 
 static func validPersonExtras(p: Dictionary, turn) -> bool:
+	if not (p.get("who") is String) or p.who != "" and (not ROSTER.has(p.who) or ROSTER[p.who].race != p.get("race")):
+		return false
 	var st = p.get("stats")
 	if not (st is Dictionary) or st.size() != STAT_IDS.size():
 		return false
@@ -346,7 +348,9 @@ static func valid(s: Dictionary) -> bool:
 		return false
 	var h = s.get("hired")
 	# posted：募集を出した月（0＝出していない）。応募者が来るのは その次の月
-	if not (h is Dictionary) or h.size() != 3 or not is_int(h.get("posted")) or h.posted < 0 or h.posted > s.turn or not is_int(h.get("turn")) or h.turn < 0 or h.turn > s.turn or not (h.get("taken") is Array) or h.taken.size() > CANDIDATE_COUNT or not _unique(h.taken) or not h.taken.all(func(i): return is_int(i) and i >= 0 and i < CANDIDATE_COUNT):
+	if not (h is Dictionary) or h.size() != 3 or not is_int(h.get("posted")) or h.posted < 0 or h.posted > s.turn or not is_int(h.get("turn")) or h.turn < 0 or h.turn > s.turn or not (h.get("taken") is Array) or h.taken.size() > CANDIDATE_COUNT or not _unique(h.taken) or not h.taken.all(func(id): return ROSTER.has(id)):
+		return false
+	if not _unique(s.people.map(func(p): return p.get("who")).filter(func(w): return w is String and w != "")):
 		return false
 	if not (s.get("dungeons") is Array) or not (s.get("mines") is Array) or not (s.get("farms") is Array) or s.farms.size() > FARM.max or not (s.get("pharmacies") is Array) or s.pharmacies.size() > PHARMACY.max:
 		return false

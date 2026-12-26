@@ -182,71 +182,66 @@ static func rollStats(race, key) -> Dictionary:
 		out[k] = clamp_(b[k] + (0 if key == null else hashText("%s|%s" % [js_str(key), k]) % 3 - 1), 1, 10)
 	return out
 
-static func candidateStats(s: Dictionary, index):
-	var pool := candidatePool(s)
-	if not is_int(index) or index < 0 or index >= pool.size():
-		return null
-	return pool[int(index)].stats
+# ----- 人物表（staff_roster.gd） -----
+static func hasTrait(p, id: String) -> bool:
+	var r: Dictionary = ROSTER.get(p.get("who", ""), {}) if p != null else {}
+	return r.get("good") == id or r.get("bad") == id
 
-const candidateNames := {"大スライム": ["プルン", "モチ", "ポテ", "ぷにお", "ゼリィ", "タプン", "ムニ"], "ゴブリン": ["ギル", "ゴブ太", "ラッカ", "チビ", "ズック", "ノコ", "ピコ"], "鬼族": ["ガラン", "ゴウキ", "アカネ", "テツ", "オボロ", "ライ", "ザンバ"], "死霊族": ["ネロ", "シェイド", "モルテ", "カゲ", "リッチ", "ユーレ", "ボーン"], "竜族": ["ヴァルグ", "イグニ", "ドラコ", "ザフィル", "ルビア", "ゴルド", "シグル"],
-	"インプ": ["ピック", "チッチ", "ポコ", "イタズ", "キキ", "モモ", "ププ"], "ハーピー": ["ピイ", "フェザ", "ソラ", "ハネコ", "ツバサ", "ピルル", "カゼミ"],
-	"ドワーフ": ["ガンツ", "ボルド", "ドルフ", "ハンマ", "グリム", "テツオ", "ブロン"], "ウェアウルフ": ["ガロ", "ウルフ", "キバ", "ルガ", "フェン", "ハウル", "ロボ"],
-	"ダークエルフ": ["シルヴァ", "ノワ", "リーフ", "エルザ", "カゲハ", "ミスティ", "ユエ"], "ミノタウロス": ["ブル", "モーガン", "ツノダ", "タウロ", "ゴズ", "バッファ", "ドン"],
-	"魔女": ["ベラ", "マギー", "ヘクセ", "ルーナ", "グリマ", "オババ", "ミント"], "セイレーン": ["ローレ", "マリン", "シエラ", "ウタ", "パール", "ナミ", "コーラ"],
-	"ヴァンパイア": ["カーミラ", "ヴラド", "ノクタ", "ブラッド", "ルージュ", "クロム", "アゼル"], "サキュバス": ["リリム", "ミルル", "ラブラ", "ユメ", "ナイト", "ローズ", "キャンディ"],
-	"亡霊騎士": ["バルド", "ナイトレス", "アーマ", "ゴスト", "シルバ", "ランス", "ヘルム"], "リッチ": ["ノクス", "モルド", "アーク", "ネクロ", "ソウル", "ゼノ", "エルダ"]}
+# その店の役職のだれかが 長所・短所 id を持っているか
+static func staffHas(s: Dictionary, d: Dictionary, id: String) -> bool:
+	return ROLES.any(func(r): return hasTrait(person(s, d.get(r + "Id")), id))
 
+static func rosterStats(who: String) -> Dictionary:
+	var r: Dictionary = ROSTER[who]
+	var out := {}
+	for k in STAT_IDS:
+		out[k] = clamp_(raceStats[r.race][k] + int(r.mod.get(k, 0)) + (Staff.GREEN_STAT if r.bad == "green" else 0), 1, 10)
+	return out
+
+# 応募者としての1人（種族のねだん・Lv に、資格と長所・短所の分を足す）
+static func applicant(who: String, kind := "roster") -> Dictionary:
+	var r: Dictionary = ROSTER[who]
+	var base: Dictionary = candidates.filter(func(c): return c.race == r.race)[0]
+	var ready: bool = r.good == "ready"
+	var level: int = int(base.level) + (Staff.READY_LEVEL if ready else 0)
+	var mul := (1.5 if r.license != "" else 1.0) * (1.2 if ready else 1.0) * (0.8 if r.bad == "green" else 1.0)
+	return {"who": who, "name": r.name, "race": r.race, "level": level, "cost": js_round(base.cost * mul), "wage": levelWage(level) + (1 if r.license != "" else 0) + (1 if r.bad == "pricey" else 0),
+		"power": base.power, "stats": rosterStats(who), "likes": r.likes, "license": r.license if r.license != "" else null, "kind": kind}
+
+# 今月 応募に来られる人の並び（種・月・人で決まる）
+static func _applyOrder(s: Dictionary, ids: Array, turn: int) -> Array:
+	var rows: Array = ids.map(func(id): return [hashText("cand|%s|%s|%s" % [js_str(s.get("seed")), js_str(turn), id]), id])
+	rows.sort()
+	return rows.map(func(r): return r[1])
+
+# 今月の応募者（多くて CANDIDATE_COUNT 人）：魔力がとどいていて、まだ社員でない人から。先月来られた人は、ほかの人がいれば あとに回す。
+# 今月 雇った人は「入社ずみ」と出るよう、その月のあいだは残す（s.hired.taken＝その月に雇った人の who）
 static func candidatePool(s: Dictionary) -> Array:
+	var h = s.get("hired")
+	var taken: Array = h.taken if h is Dictionary and h.get("turn") == s.turn else []
+	var here: Array = s.people.map(func(p): return p.who).filter(func(id): return not taken.has(id))
 	var power := _lord_power(s)
-	var open: Array = candidates.filter(func(c): return power >= c.power)
-	var tag := "cand|%s|%s|" % [js_str(s.get("seed")), js_str(s.get("turn"))]
-	var h := func(k: String) -> int: return hashText(tag + k)
-	var kinds := ["ace", "licensed", "plain"]
-	var shift: int = h.call("kind") % 3
-	var firsts: Array = LICENSE_IDS.filter(func(id): return not LICENSES[id].has("needs"))
+	var story: Array = PATHS.values().map(func(q): return q.person)
+	var ids: Array = ROSTER.keys().filter(func(id): return not here.has(id) and not story.has(id) and applicant(id).power <= power)
+	var order: Array = []
+	for t in range(int(s.turn) - 6, int(s.turn) + 1):  # 数か月前から順に出して、先月来た人を あとに回す
+		var before: Array = order.slice(0, CANDIDATE_COUNT)
+		order = _applyOrder(s, ids, t)
+		order = order.filter(func(id): return not before.has(id)) + order.filter(func(id): return before.has(id))
 	var out: Array = []
-	for i in CANDIDATE_COUNT:
-		var base: Dictionary = open[mini(open.size() - 1, int(floor(open.size() * float(h.call("race%d" % i) % 1000) / 1000.0)))]
-		var kind: String = kinds[(i + shift) % 3]
-		var stats := rollStats(base.race, "hire|%s|%s|%d" % [js_str(s.get("seed")), js_str(s.get("turn")), i])
-		var names: Array = candidateNames.get(base.race, ["ナナシ"])
-		var top: String = STAT_IDS[0]
-		for k in STAT_IDS:
-			if stats[k] > stats[top]:
-				top = k
-		var likes
-		var license = null
-		var wage = base.wage
-		var cost = base.cost
-		if kind == "ace":
-			var talent: String = STAT_IDS[h.call("talent%d" % i) % STAT_IDS.size()]
-			stats[talent] = clamp_(stats[talent] + 2, 1, 10)
-			var other: Array = LIKE_IDS.filter(func(j): return JOB_STAT[j] != talent)
-			likes = other[h.call("like%d" % i) % other.size()]
-			cost = js_round(base.cost * 1.2)
-		elif kind == "licensed":
-			license = firsts[h.call("lic%d" % i) % firsts.size()]
-			likes = LIKE_IDS[h.call("like%d" % i) % LIKE_IDS.size()]
-			wage = base.wage + 1
-			cost = js_round(base.cost * 1.5)
-		else:
-			var fit: Array = LIKE_IDS.filter(func(j): return JOB_STAT[j] == top)
-			likes = fit[h.call("like%d" % i) % fit.size()] if fit.size() else "boss"
-			cost = js_round(base.cost * 0.8)
-		out.append({"name": names[h.call("name%d" % i) % names.size()], "race": base.race, "level": base.level, "cost": cost, "wage": wage, "power": base.power, "stats": stats, "likes": likes, "license": license, "kind": kind})
-	# その月に雇った人が「もう入社した」と出るよう、雇った枠はふだんの候補のままにする
-	var guests := ["goblin", "witch"]
-	for i in guests.size():
-		var g = storyApplicant(s, guests[i])
-		if g != null and not hireTaken(s, i):
-			out[i] = g
+	for who in ["goblin", "witch"]:
+		if s.talksSeen.has(who + "Meet") and not here.has(PATHS[who].person):
+			out.append(storyApplicant(who))
+	for id in order:
+		if out.size() < CANDIDATE_COUNT:
+			out.append(applicant(id))
 	return out
 
 static func statOf(p, k) -> float:
 	if p == null or not truthy(p.get("stats")):
 		return 5
 	var lv = p.get("level")
-	return clamp_(float(p.stats.get(k, NAN)) + floor((or0(lv) - 1 if truthy(lv) else 0.0) / 3), 1, 10)
+	return clamp_(float(p.stats.get(k, NAN)) + floor((or0(lv) - 1 if truthy(lv) else 0.0) / (2 if hasTrait(p, "late_bloom") else 3)), 1, 10)
 
 static func statBonus(p, k) -> int:
 	return int(floor((statOf(p, k) - 5) / 2))
@@ -495,7 +490,12 @@ static func makePerson(s: Dictionary, spec: Dictionary) -> Dictionary:
 	s.nextId += 1
 	var level = spec.get("level")
 	var wage = spec.get("wage")
-	return {"id": id, "name": spec.name, "race": spec.get("race") if truthy(spec.get("race")) else "魔族", "level": level if truthy(level) else 1, "xp": or0(spec.get("xp")), "injury": or0(spec.get("injury")), "absence": or0(spec.get("absence")), "wage": wage if truthy(wage) else 1,
+	var who: String = str(spec.get("who", ""))
+	if who == "":  # 名前だけで作るとき（最初の社員・テスト）は、人物表の同じ名前の人にする
+		for k in ROSTER:
+			if ROSTER[k].name == spec.name and ROSTER[k].race == spec.get("race"):
+				who = k
+	return {"id": id, "who": who, "name": spec.name, "race": spec.get("race") if truthy(spec.get("race")) else "魔族", "level": level if truthy(level) else 1, "xp": or0(spec.get("xp")), "injury": or0(spec.get("injury")), "absence": or0(spec.get("absence")), "wage": wage if truthy(wage) else 1,
 		"stats": spec.stats if truthy(spec.get("stats")) else rollStats(spec.get("race"), null), "licenses": [spec.license] if truthy(spec.get("license")) else [], "examTurn": 0, "likes": spec.likes if LIKE_IDS.has(spec.get("likes")) else "boss", "path": "", "storyTurn": int(or0(s.get("turn"))), "trainTurn": 0, "gain": emptyGain(), "tries": {}, "career": {}}
 
 const ROLES := ["boss", "subBoss", "manager", "keeper", "clerk", "host"]
@@ -540,15 +540,13 @@ static func choosePath(s: Dictionary, id, path) -> Dictionary:
 	var part: Dictionary = roomParts[info.parts[0]]
 	return {"ok": true, "part": info.parts[0], "message": "%sは「%s」の道を歩きはじめた。ダンジョンに「%s」を置けるようになった！%s" % [p.name, info.name, String(part.name).trim_suffix(" →"), raised]}
 
-# 紹介の応募（ゴブリン・魔女。男女1名ずつ＝ユーザー指示）：会話 <who>Meet のあと、その種族の社員がいなければ、募集の応募者に かならず来る（魔力の条件なし）
+# 紹介の応募（ゴブリン・魔女。男女1名ずつ＝ユーザー指示）：会話 <who>Meet のあと、その人がまだ社員でなければ、募集の応募者に かならず来る（魔力の条件なし）
 const STORY_COST := 0.5  # 紹介なので、採用費は半分（ユーザー指示。早い時期の重さをへらす）
-static func storyApplicant(s: Dictionary, who: String):
-	if not s.talksSeen.has(who + "Meet") or storyPerson(s, who) != null:
-		return null
-	for c in candidates:
-		if c.race == PATHS[who].race:
-			return {"name": c.name, "race": c.race, "level": c.level, "cost": js_round(c.cost * STORY_COST), "wage": c.wage, "power": 0, "stats": rollStats(c.race, "story|%s|%s" % [js_str(s.get("seed")), who]), "likes": {"goblin": "monster", "witch": "craft"}[who], "license": null, "kind": "story"}
-	return null
+static func storyApplicant(who: String) -> Dictionary:
+	var c := applicant(PATHS[who].person, "story")
+	c.cost = js_round(c.cost * STORY_COST)
+	c.power = 0
+	return c
 
 # ----- 募集（ユーザー指示：社員は募集してから応募が来る） -----
 # 「募集を出す」と RECRUIT_FEE 魔貨（採用費）。次の月に応募者（candidatePool の3人）が来て、その月のあいだだけ採用できる
@@ -575,7 +573,8 @@ static func postRecruit(s: Dictionary) -> Dictionary:
 
 static func hireTaken(s: Dictionary, index) -> bool:
 	var h = s.get("hired")
-	return h is Dictionary and h.get("turn") == s.turn and has_val(h.taken, index)
+	var pool := candidatePool(s)
+	return h is Dictionary and h.get("turn") == s.turn and is_int(index) and index >= 0 and index < pool.size() and h.taken.has(pool[int(index)].who)
 
 static func hire(s: Dictionary, index) -> Dictionary:
 	if locked(s):
@@ -604,7 +603,7 @@ static func hire(s: Dictionary, index) -> Dictionary:
 	s.people.append(p)
 	if s.hired.turn != s.turn:
 		s.hired = {"turn": s.turn, "taken": [], "posted": int(s.hired.get("posted", 0))}
-	s.hired.taken.append(index)
+	s.hired.taken.append(spec.who)
 	return {"ok": true, "person": p, "message": "%sが入社しました。まだ待機中です（好きな仕事：%s）。" % [p.name, likeName(p.likes)]}
 
 static func assign(s: Dictionary, id, dungeonId, role) -> Dictionary:
@@ -767,6 +766,12 @@ static func workXp(s: Dictionary, p: Dictionary, work: Dictionary) -> Dictionary
 		if top > p.level:
 			n *= 1 + minf(CATCH_UP_MAX, (top - p.level) * CATCH_UP)
 			why.append("先輩を追いかけた")
+	if n > 0:
+		n *= Staff.QUICK_XP if hasTrait(p, "quick") else Staff.SLOW_XP if hasTrait(p, "slow") else 1.0
+		var at = assignment(s, p.id)
+		if at != null and at.dungeon != null and ROLES.any(func(r): return at.dungeon.get(r + "Id") != p.id and hasTrait(person(s, at.dungeon.get(r + "Id")), "teach")):
+			n *= Staff.TEACH_XP
+			why.append("教わった")
 	return {"xp": int(js_round(n)), "why": "・".join(why), "role": role}
 
 # 月末：全員の経験をまとめて出してから足す（先に上がった人で、あとの人の計算が変わらないように）
@@ -812,7 +817,7 @@ static func subBossPower(s: Dictionary, d: Dictionary) -> float:
 	return maxf(1, 6 + p.level * 3 + (statOf(p, "str") - 5)) if p != null and not truthy(p.get("injury")) else 0.0
 
 static func bossPower(p) -> float:
-	return maxf(1, p.level + (statOf(p, "str") - 5) * 0.2 + (0.5 if likesJob(p, "boss") else 0.0)) if p != null else 0.0
+	return maxf(1, (p.level + (statOf(p, "str") - 5) * 0.2 + (0.5 if likesJob(p, "boss") else 0.0)) * (Staff.WEAK_BOSS if hasTrait(p, "weak") else 1.0)) if p != null else 0.0
 
 # ボスの交代：ボスがけがで休むあいだ、店は閉めず、代わりの魔族がボスを務める（労務への配慮。休むのも仕事）。
 # 代わり：非番の魔族（店の役職も部の担当もない元気な社員と、まだ公開していない店のボス）の いちばん強い人 → その店のサブボス → だれもいなければ臨時の代役（弱い）。

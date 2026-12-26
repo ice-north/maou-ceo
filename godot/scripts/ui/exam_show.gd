@@ -49,7 +49,7 @@ func _ready() -> void:
 	UI.label(panel, "魔界資格試験　三番勝負", Vector2(28, 18), 26, UI.GOLD)
 	UI.label(panel, Core.LICENSES[id].name, Vector2(400, 24), 20)
 	var face := TextureRect.new()
-	face.texture = Resume.photo_tex(str(person.race))
+	face.texture = Resume.photo_tex(str(person.race), str(person.get("who", "")))
 	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	face.position = Vector2(28, 74)

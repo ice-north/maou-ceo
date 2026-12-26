@@ -28,7 +28,7 @@ func _ready() -> void:
 	var top := UI.rich(panel, Rect2(200, 64, 772, 96), 17)
 	top.text = "[color=#b9aacd]望み[/color]　%s\n[color=#b9aacd]悩み[/color]　%s\n[color=#ffcf8a]えらべるのは1つだけ。あとから変えられません。月給は%s→%s魔貨に上がります。[/color]" % [data.wish, data.worry, Core.js_str(p.wage), Core.js_str(p.wage + Core.PATH_WAGE)]
 	var face := TextureRect.new()
-	face.texture = Resume.photo_tex(str(Core.PATHS[who].race))
+	face.texture = Resume.photo_tex(str(p.race), p.who)
 	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	face.position = Vector2(36, 60)

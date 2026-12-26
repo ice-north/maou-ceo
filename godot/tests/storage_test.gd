@@ -266,6 +266,26 @@ func _init() -> void:
 	G.state.talksSeen = preload("res://scripts/story/story.gd").talks().map(func(t): return t.id)
 	check(G.state.talksSeen.size() > 85 and G.validCompany(G.state), "会話をぜんぶ見たセーブも読める（%d）" % G.state.talksSeen.size())
 	G.state.talksSeen = few
+	# 版59：社員の who（人物表）と、hired.taken
+	var s59: Dictionary = G.state.duplicate(true)
+	check(s59.people[0].who == "poyon" and G.validCompany(s59), "最初の社員に who がある")
+	for bad59 in ["", "nobody", "zerii", 3]:
+		s59.people[0].who = bad59
+		check(G.validCompany(s59) == (str(bad59) in ["", "zerii"]), "who＝%s" % str(bad59))
+	s59.people[0].who = "poyon"
+	var twin := Core.makePerson(s59, {"name": "ポヨン", "race": "大スライム"})
+	s59.people.append(twin)
+	check(not G.validCompany(s59), "同じ人が2人いるセーブはだめ")
+	twin.name = "モチ"
+	twin.who = ""
+	s59.hired = {"turn": s59.turn, "taken": ["kiki"], "posted": 0}
+	check(G.validCompany(s59), "今月 雇った人の記録")
+	s59.hired.taken = [1]
+	check(not G.validCompany(s59), "番号の記録は、もう使わない")
+	for p59 in s59.people:
+		p59.erase("who")
+	var moved59 = Storage.decode(var_to_bytes({"version": 58, "state": s59}), G.validCompany)
+	check(moved59 != null and moved59.state.people[0].who == "poyon" and moved59.state.people[1].who == "" and moved59.state.hired.taken == [], "version 58 のセーブは、種族の1人目を人物表の人にして読める")
 	# 版58：社員の探索（trip・tripLast・finds）と、町のにぎわい（towns・townNews）
 	var s58: Dictionary = G.state
 	check(s58.trip == null and s58.tripLast == null and s58.finds == [] and s58.towns == {} and s58.townNews == [], "新しい会社は、探索も町の点もない")

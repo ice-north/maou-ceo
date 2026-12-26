@@ -3,7 +3,8 @@ extends RefCounted
 # ちがいは中身の書き方だけ：JS は JSON の文字、Godot は var_to_bytes の バイト列（Godot の JSON は小数の最後の桁がずれるので、
 # 読みなおしても同じ数にもどるバイト列にする。整数と小数の区別も残る）。置き場所は storage（get_item・set_item・remove_item を持つもの）。
 
-const VERSION := 58
+const Staff = preload("res://scripts/core/staff_roster.gd")
+const VERSION := 59
 # 画面の開閉や操作中の値、正本から作り直せる値は保存しない
 const TRANSIENT := ["adminOpen", "marketOpen", "resourcesOpen", "eventOpen", "scoreOpen", "reportOpen", "vitaValue"]
 
@@ -245,8 +246,26 @@ static func migrate58(saved):
 	s.townNews = []
 	return {"version": 58, "state": s}
 
+# 版59（社員は みんな1人だけの人物）：社員に who（人物表の id）がつき、hired.taken は その月に雇った人の who になった。
+# 前のセーブの社員は、その種族の1人目にする（名前と能力値はそのまま）。同じ種族の2人目からは、人物表にない人（""）として のこす
+static func migrate59(saved):
+	if not (saved is Dictionary) or not (saved.get("version") is int) or saved.version != 58 or not (saved.get("state") is Dictionary) or not (saved.state.get("people") is Array) or not (saved.state.get("hired") is Dictionary):
+		return saved
+	var s: Dictionary = saved.state.duplicate(true)
+	var used := {}
+	for p in s.people:
+		p.who = ""
+		for id in Staff.ROSTER:
+			if Staff.ROSTER[id].race == p.get("race"):
+				if not used.has(id):
+					p.who = id
+					used[id] = true
+				break
+	s.hired.taken = []
+	return {"version": 59, "state": s}
+
 static func decode(raw, validate: Callable):
-	var saved = migrate58(migrate57(migrate56(migrate55(migrate54(migrate53(migrate52(migrate51(migrate50(migrate49(migrate48(migrate47(migrate46(migrate45(migrate44(migrate43(migrate42(migrate(_parse(raw)))))))))))))))))))
+	var saved = migrate59(migrate58(migrate57(migrate56(migrate55(migrate54(migrate53(migrate52(migrate51(migrate50(migrate49(migrate48(migrate47(migrate46(migrate45(migrate44(migrate43(migrate42(migrate(_parse(raw))))))))))))))))))))
 	if saved is Dictionary and saved.get("version") is int and saved.version == VERSION and saved.get("state") is Dictionary and validate.call(saved.state):
 		return saved
 	return null

@@ -84,7 +84,7 @@ func company() -> void:
 	# 社員の道の道具も全部ためせるように、道をえらんだ係を（道ごとに）置く
 	for who in Core.PATH_IDS:
 		for path in Core.PATHS[who].paths:
-			var p := Core.makePerson(s, {"name": "係", "race": Core.PATHS[who].race, "level": 5, "wage": 0})
+			var p := Core.makePerson(s, {"name": "係", "who": Core.PATHS[who].person, "race": Core.PATHS[who].race, "level": 5, "wage": 0})
 			p.path = path
 			s.people.append(p)
 	s.maka = 99999

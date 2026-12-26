@@ -2211,7 +2211,7 @@ func _voice(box: VBoxContainer) -> void:
 		return
 	var row := _row(box)
 	var face := TextureRect.new()
-	face.texture = Resume.photo_tex(str(Core.PATHS[v.who].race))
+	face.texture = Resume.photo_tex(str(Core.PATHS[v.who].race), Core.PATHS[v.who].person)
 	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	face.custom_minimum_size = Vector2(60, 60)

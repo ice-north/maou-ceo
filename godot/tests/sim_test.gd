@@ -581,6 +581,96 @@ func trip_checks() -> void:
 	check(G._guest_level(d) == lv + 1, "大にぎわいの町からは、強い冒険者が来る")
 	G.state = keep
 
+# 人物表（ユーザーの決定 2026-12-27：社員は みんな1人だけの人物）
+func roster_checks() -> void:
+	var Resume = load("res://scripts/ui/resume.gd")
+	var names := {}
+	for id in Core.ROSTER:
+		var r: Dictionary = Core.ROSTER[id]
+		names[r.name] = true
+		check(Core.raceStats.has(r.race) and Core.LIKE_IDS.has(r.likes) and (r.license == "" or Core.LICENSES.has(r.license)), "%sの種族・好きな仕事・資格" % r.name)
+		check((r.good == "") == (r.bad == "") and (r.good == "" or Core.TRAITS.has(r.good) and Core.TRAITS.has(r.bad)), "%sの長所と短所" % r.name)
+		check(Resume.lineOf(id) != "" and Resume.photo_tex(r.race, id) != null, "%sの自己紹介と写真" % r.name)
+	check(names.size() == Core.ROSTER.size(), "同じ名前の人はいない")
+	var keep: Dictionary = G.state
+	G.state = G.initialState(1000)
+	var s: Dictionary = G.state
+	check(s.people[0].who == "poyon", "最初の社員はポヨン")
+	# 応募：社員になった人は来ない。つづけて同じ顔ぶれにならない。ぜんいん いつかは来る
+	s.lord.power = 99999
+	var seen := {}
+	var last: Array = []
+	for t in range(1, 60):
+		s.turn = t
+		var ids: Array = Core.candidatePool(s).map(func(c): return c.who)
+		if ids.size() != Core.CANDIDATE_COUNT or ids.any(func(id): return last.has(id) or id in ["poyon", "zukku", "meia"]):
+			check(false, "%dか月目の応募者 %s" % [t, ids])
+		last = ids
+		for id in ids:
+			seen[id] = true
+	check(seen.size() == Core.ROSTER.size() - 3, "物語の3人のほかは、みんな応募に来る（%d人）" % seen.size())
+	s.lord.power = 0
+	check(Core.candidatePool(s).size() == 3, "はじめから3人が応募に来る")
+	# 雇う：その月は「入社ずみ」で残り、ほかの人の並びは変わらない。次の月からは来ない
+	s.maka = 9000
+	s.hired.posted = s.turn - 1
+	var before: Array = Core.candidatePool(s).map(func(c): return c.who)
+	check(G.coreOp("hire", [1]).ok and Core.hireTaken(s, 1) and not Core.hireTaken(s, 0), "2番目の人を雇える")
+	check(Core.candidatePool(s).map(func(c): return c.who) == before and not G.coreOp("hire", [1]).ok, "雇っても並びは変わらず、2回は雇えない")
+	s.turn += 1
+	check(not Core.candidatePool(s).any(func(c): return c.who == before[1]), "社員になった人は、もう応募に来ない")
+	# 紹介の2人は、同じ種族の ほかの人がいても来る
+	var add := func(id): 
+		var p := Core.makePerson(s, Core.applicant(id))
+		s.people.append(p)
+		return p
+	var jii = add.call("nokojii")
+	check(Core.storyPerson(s, "goblin") == null and Core.pathWho(s, jii) == "", "ノコじいは、物語のゴブリンにならない")
+	s.talksSeen.append("goblinMeet")
+	check(Core.candidatePool(s)[0].who == "zukku", "紹介のあとは、ズックがかならず来る")
+	check(G.validCompany(s), "人物表の社員がいるセーブは正しい")
+	# 長所と短所
+	var plain := Core.makePerson(s, {"name": "x", "race": "竜族", "level": 7})
+	var igni: Dictionary = Core.applicant("igni")
+	check(Core.statOf(igni, "wis") - igni.stats.wis == 3 and Core.statOf(plain, "wis") - plain.stats.wis == 2, "大器は、Lvが上がると能力値がよく伸びる")
+	var d: Dictionary = G.newDungeon({"id": "d-r", "name": "店", "x": s.map.cities[0].x, "y": s.map.cities[0].y, "terrain": "plains", "size": 1})
+	s.dungeons = [d]
+	d.opened = true
+	var kiki = add.call("kiki")
+	var ruga = add.call("ruga")
+	kiki.level = 1
+	ruga.level = 1
+	jii.level = 1
+	for p in s.people:
+		p.level = 1
+	var work := {"d-r": {"open": true, "level": 1, "hurt": false, "safe": 0, "fighter": ""}}
+	d.clerkId = kiki.id
+	var alone: int = Core.workXp(s, kiki, work).xp
+	d.keeperId = ruga.id
+	check(alone == Core.js_round(Core.WORK_XP * 1.3) and Core.workXp(s, kiki, work).xp > alone and Core.workXp(s, ruga, work).xp == Core.js_round(Core.WORK_XP * 0.7), "のみこみ早い・育ちにくい・教え上手")
+	var cost0: float = G.monthUpkeep(d, 900)
+	d.managerId = null
+	d.keeperId = jii.id
+	check(G.monthUpkeep(d, 900) < cost0 + jii.wage - ruga.wage, "節約上手がいると、維持費がへる")
+	var weak := {"level": 5, "stats": Core.PLAIN_STATS, "likes": "pr", "who": "zerii"}
+	check(absf(Core.bossPower(weak) - 0.85 * (5 + (Core.statOf(weak, "str") - 5) * 0.2)) < 0.001, "戦い下手は、ボスにすると弱い")
+	var haneko = add.call("haneko")
+	var odds := Core.tripOdds(s, "forest", [haneko.id])
+	check(absf(odds.great - 0.1 - clampf(0.06 * (Core.tripSkill(s, "forest", [haneko.id]) - 5), 0.03, 0.4)) < 0.001, "発見上手は、大成功しやすい")
+	var lates := 0
+	for t in range(1, 101):
+		s.turn = t
+		s.trip = {"place": "forest", "who": [haneko.id], "left": 1, "start": t, "back": {haneko.id: null}}
+		Core.tripMonth(s, G.MONSTERS.slice(0, 1))
+		if s.trip != null:
+			lates += 1
+			check(Core.validTrip(s), "おくれているあいだも、正しい記録")
+			s.turn += 1
+			Core.tripMonth(s, G.MONSTERS.slice(0, 1))
+			check(s.trip == null, "おくれるのは1か月だけ")
+	check(lates >= 18 and lates <= 42, "おくれやすい人は、ときどき1か月おくれる（100回のうち%d回）" % lates)
+	G.state = keep
+
 # 三番勝負：見こみと本当の合格の割合が合う。応援は1回だけ。落ちても経験が入り、次は受かりやすい（ユーザー指示 2026-12-26）
 func exam_checks(s: Dictionary, p: Dictionary) -> void:
 	var wins := 0
@@ -748,6 +838,7 @@ func inn_checks() -> void:
 	pharmacy_checks()
 	medicine_checks()
 	trip_checks()
+	roster_checks()
 	d.inn.built = false
 	check(Core.innMonth(s, d, crowd).gold == 0, "宿がなければ泊まれない")
 
@@ -1529,7 +1620,7 @@ func race_checks() -> void:
 		for k in Core.STAT_IDS:
 			total += int(rs[k])
 		check(total >= 18 and total <= 30, "%sの能力値の合計は18〜30（%d）" % [c.race, total])
-		check(Core.candidateNames.get(c.race, []).size() >= 5, "%sの名前の候補" % c.race)
+		check(Core.ROSTER.values().filter(func(r): return r.race == c.race).size() == 2, "%sは2人いる" % c.race)
 		var cs: Dictionary = Core.craftSkill(c.race)
 		check(cs.has("name") and cs.shapes.size() >= 1 and cs.shapes.all(func(x): return Core.craftShapes.has(x)) and cs.forge.all(func(x): return Core.forgeParts.has(x)), "%sの製作の得意" % c.race)
 		check(levelOk(c), "%sの採用の値段とLvが魔力の段に合う" % c.race)
