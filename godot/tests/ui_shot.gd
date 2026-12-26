@@ -297,12 +297,13 @@ func _init() -> void:
 		await process_frame
 		await close_talks(game, "copycat")
 		await shot("20b_map_copycat", 10)
-	# 外の土地：はじめは雲の下（引いて見る）→ 1か月の売上が届いて会話 → 雲が晴れて世界ぜんぶが見える
+	# 外の土地：はじめは雲の下（引いて見る）→ 称号が届いて会話 → 雲が晴れて世界ぜんぶが見える
 	game.map.reset_view()
 	game.map.zoom(0.65, game.map.size / 2)
 	await shot("20c_map_clouds", 6)
 	game.map.reset_view()
-	G.state.dungeons[0].last.revenue = Core.FRONTIER_SALES
+	G.state.lord.rank = maxi(int(G.state.lord.rank), Core.FRONTIER_RANK)
+	G.state.lord.celebrated = G.state.lord.rank
 	game.refresh(false)
 	await process_frame
 	await close_talks(game, "frontier")

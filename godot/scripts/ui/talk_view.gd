@@ -71,7 +71,7 @@ func _process(_delta: float) -> void:
 # ===== 絵 =====
 func lordStage() -> int:
 	var rank := int(state.get("lord", {}).get("rank", 0))
-	return 3 if rank >= 4 else 2 if rank >= 2 else 1
+	return 3 if rank >= Story.LORD_FULL_RANK else 2 if rank >= 3 else 1  # 魔王候補から3・魔物の首領から2
 
 func portrait(who: String, face: String) -> Texture2D:
 	var p := portrait_path(who, face)

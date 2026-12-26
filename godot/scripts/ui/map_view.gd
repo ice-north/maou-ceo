@@ -147,7 +147,7 @@ func screen_y(y: float) -> float:
 
 # 見せる広さ：外の土地が開くまでは最初の土地だけ、開いたら世界ぜんぶ（世界座標、真上から見た形）
 func view_rect() -> Rect2:
-	return Rect2(0, 0, G.WORLD_W, G.WORLD_H) if _is_open() else G.homeRect()
+	return Rect2(0, 0, G.WORLD_W, G.WORLD_H) if _is_open() else G.homeRect().grow(CLOUD_SEEN)
 
 func _is_open() -> bool:
 	return Core.truthy(G.state.map.get("open"))
@@ -208,7 +208,7 @@ func world_at(s: Vector2) -> Vector2:
 # 裏のスレッドで作り、できたら user://map_cache に残して次からはすぐ読む。できるまでは陸を一色で描く。
 var map_ready := false
 var _thread: Thread = null
-const CACHE_VERSION := 7
+const CACHE_VERSION := 8
 
 func _cache_path() -> String:
 	return "user://map_cache/map-%d-%d-v%d.bin" % [int(G.state.map.get("seed", G.state.seed)), G.state.map.lands.size(), CACHE_VERSION]
@@ -833,6 +833,7 @@ func _draw() -> void:
 				var dart := dungeonArt(it)
 				_sprite(dart, x, g + 6, (112 if it.kind == "tower" else 100) * far, -1.0, Color(1.3, 1.2, 1.3) if dart in OLD_ART else NEW_TINT)
 	_draw_clouds()
+	_draw_cloud_sign(k)
 	_draw_trip()
 	top_fx.queue_redraw()
 	# 4.1 & 7 最初のダンジョン建設中は、立地3候補（◎ちょうどよい・△少し近い・○遠い）を見失わない大きさで光らせる
@@ -941,8 +942,9 @@ func _draw_site_overlay() -> void:
 		_tris(land_tris[i][0], land_tris[i][2], Color.WHITE, site_uvs[i], tex)
 
 # ===== 雲（外の土地をかくす） =====
-const CLOUD_BASE := Color8(52, 54, 70)
-const CLOUD_LIGHT := Color8(104, 104, 120)
+const CLOUD_BASE := Color8(70, 72, 94)
+const CLOUD_LIGHT := Color8(158, 158, 182)
+const CLOUD_SEEN := 110.0  # 雲の下のあいだ、最初の土地のまわりに雲をどれだけ見せるか
 const CLOUD_CELL := 16  # 雲の絵の1点が、世界の何マスぶんか
 
 # 雲の絵：世界ぜんぶの大きさ（ななめにつぶした形）。最初の土地の中はすけ、ふちはもくもくとぼかす
@@ -979,6 +981,19 @@ func _draw_clouds() -> void:
 	if cloud_tex == null or alpha <= 0:
 		return
 	draw_texture_rect(cloud_tex, Rect2(0, 0, G.WORLD_W, G.WORLD_H * TILT), false, Color(1, 1, 1, alpha))
+
+# 雲の上の札：何をすれば雲が晴れるか（はじめての客が来てから）
+func _draw_cloud_sign(k: float) -> void:
+	if _is_open() or not G.state.talksSeen.has("firstGuests"):
+		return
+	var f: Font = UI.font if UI.font != null else get_theme_default_font()
+	var text := "称号「%s」になると、雲が晴れる" % Core.ranks[Core.FRONTIER_RANK].name
+	var h := 17.0 / maxf(0.2, k)
+	var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h)).x
+	var hr: Rect2 = G.homeRect()
+	var at := Vector2(hr.get_center().x - w / 2, (hr.end.y + CLOUD_SEEN * 0.5) * TILT)
+	_plate(self, Rect2(at.x - h * 0.9, at.y - h * 1.1, w + h * 1.8, h * 1.6), 0)
+	draw_string(f, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h), UI.GOLD)
 
 # 外の土地が開いた瞬間：雲をうすれさせ、世界ぜんぶが見えるように引く（テスト用の操作でとじたときは、雲がもどってくる）
 func _check_open() -> void:
@@ -1264,6 +1279,8 @@ func _draw_labels(ci: Control) -> void:
 		boxes.append(Rect2(r.x - 23, screen_y(r.y) - 35, 46, 38))
 	var items: Array = []
 	for c in G.state.map.cities:
+		if cloud_fade > 0 and Core.truthy(c.get("outer")):  # 雲が晴れきってから、外の街の名前を出す
+			continue
 		var cap := Core.truthy(c.get("capital"))
 		items.append({"text": c.name, "x": c.x, "y": screen_y(c.y), "size": 36 if cap else 30, "color": Color("#ffe08a") if cap else Color("#fff4ce"), "rank": 0 if cap else 1, "gap": 58 if cap else 44, "top": 68 if cap else 50})
 	for r in free_ruins if fit() * float(G.state.view.scale) > 0.42 else []:  # 引いて見るときは、廃墟の名前を出さない（名札でうまるため）
@@ -1272,7 +1289,7 @@ func _draw_labels(ci: Control) -> void:
 		var stars: int = G.starCount(d)
 		items.append({"text": d.name + ("　★%.1f" % d.rating if stars else ""), "x": d.x, "y": screen_y(d.y), "size": 22, "color": Color("#ffe39a"), "rank": 3, "gap": 42, "top": 74, "profit": int(G.js_round(float(d.last.get("profit", 0)))) if d.last.get("visitors", 0) else null})
 	# 土地の名札：名前と むずかしさ（外の土地が開いてから）
-	if _is_open():
+	if _is_open() and cloud_fade <= 0:
 		var seen_lands: Array = []
 		for c in G.state.map.cities:
 			var land: Dictionary = G.landOf(c)

@@ -608,7 +608,7 @@ func _test_open_frontier() -> void:
 	refresh()
 	_open_test_panel()
 
-# 雲でかくす：外の土地をまた雲の下にもどす（次の月から、売上が届けば会話でもう一度開く）
+# 雲でかくす：外の土地をまた雲の下にもどす（次の月から、称号が届いていれば会話でもう一度開く）
 func _test_close_frontier() -> void:
 	var r: Dictionary = G.closeFrontier()
 	G.addLog(("（テスト）" + r.message) if r.ok else r.message)
@@ -686,7 +686,7 @@ func _site_text(w: Vector2) -> String:
 	if not G.isLand(pt):
 		return "海には建てられません"
 	if not G.inOpenLand(pt):
-		return "雲の向こうの土地には、まだ行けません"
+		return "雲の向こうの土地には、まだ行けません\n称号「%s」になると、雲が晴れます" % Core.ranks[Core.FRONTIER_RANK].name
 	var b: Dictionary = G.state.build
 	var cost := G.buildCostAt(w.x, w.y)
 	if b.type == "mine":

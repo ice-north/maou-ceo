@@ -214,7 +214,12 @@ static func _applyOrder(s: Dictionary, ids: Array, turn: int) -> Array:
 	rows.sort()
 	return rows.map(func(r): return r[1])
 
-# 今月の応募者（多くて CANDIDATE_COUNT 人）：魔力がとどいていて、まだ社員でない人から。先月来られた人は、ほかの人がいれば あとに回す。
+# 応募に来る人数：「エリート魔族」からは4人（魔界の新聞にのったため）
+const FAMOUS_RANK := 5
+static func candidateCount(s: Dictionary) -> int:
+	return CANDIDATE_COUNT + (1 if int(s.lord.rank) >= FAMOUS_RANK else 0)
+
+# 今月の応募者（多くて candidateCount 人）：魔力がとどいていて、まだ社員でない人から。先月来られた人は、ほかの人がいれば あとに回す。
 # 今月 雇った人は「入社ずみ」と出るよう、その月のあいだは残す（s.hired.taken＝その月に雇った人の who）
 static func candidatePool(s: Dictionary) -> Array:
 	var h = s.get("hired")
@@ -233,7 +238,7 @@ static func candidatePool(s: Dictionary) -> Array:
 		if s.talksSeen.has(who + "Meet") and not here.has(PATHS[who].person):
 			out.append(storyApplicant(who))
 	for id in order:
-		if out.size() < CANDIDATE_COUNT:
+		if out.size() < candidateCount(s):
 			out.append(applicant(id))
 	return out
 
@@ -551,6 +556,10 @@ static func storyApplicant(who: String) -> Dictionary:
 # ----- 募集（ユーザー指示：社員は募集してから応募が来る） -----
 # 「募集を出す」と RECRUIT_FEE 魔貨（採用費）。次の月に応募者（candidatePool の3人）が来て、その月のあいだだけ採用できる
 const RECRUIT_FEE := 3
+# 「うわさの魔族」からは、募集のお金がいらない
+const RUMOR_RANK := 1
+static func recruitFee(s: Dictionary) -> int:
+	return 0 if int(s.lord.rank) >= RUMOR_RANK else RECRUIT_FEE
 
 static func recruitOpen(s: Dictionary) -> bool:
 	var h = s.get("hired")
@@ -565,11 +574,12 @@ static func postRecruit(s: Dictionary) -> Dictionary:
 		return {"ok": false, "message": "月末を終えてから募集を出そう。"}
 	if recruitPending(s):
 		return {"ok": false, "message": "今月はもう募集を出しました。来月、応募者が来ます。"}
-	if s.maka < RECRUIT_FEE:
-		return {"ok": false, "message": "募集を出すには%s魔貨いります。" % js_str(RECRUIT_FEE)}
-	s.maka -= RECRUIT_FEE
+	var fee := recruitFee(s)
+	if s.maka < fee:
+		return {"ok": false, "message": "募集を出すには%s魔貨いります。" % js_str(fee)}
+	s.maka -= fee
 	s.hired.posted = s.turn
-	return {"ok": true, "message": "社員の募集を出しました（%s魔貨）。来月、応募者がやって来ます。" % js_str(RECRUIT_FEE)}
+	return {"ok": true, "message": "社員の募集を出しました（%s）。来月、応募者がやって来ます。" % ("%s魔貨" % js_str(fee) if fee else "ただ")}
 
 static func hireTaken(s: Dictionary, index) -> bool:
 	var h = s.get("hired")
@@ -879,7 +889,8 @@ static func followers(s: Dictionary) -> float:
 
 # 称号の条件（改善指示1-3）：魔力と配下のほかに、上の称号は 店の評判（公開中の店の★の平均）・会社のもうけ（累計）・
 # 倒れる割合のちょうどよさ（会社の累計。倒しすぎも、まったく倒さないのもだめ）がいる。倒す数だけでは上がらない
-const RANK_TERMS := {2: {"rating": 3.2}, 3: {"rating": 3.4, "profit": 150}, 4: {"rating": 3.5, "profit": 300, "kill": [0.03, 0.3]}, 5: {"rating": 3.8, "profit": 500, "kill": [0.03, 0.3]}}
+const RANK_TERMS := {3: {"rating": 3.2}, 4: {"rating": 3.3}, 5: {"rating": 3.4, "profit": 150}, 6: {"rating": 3.4, "profit": 220}, 7: {"rating": 3.5, "profit": 300, "kill": [0.03, 0.3]},
+	8: {"rating": 3.6, "profit": 400, "kill": [0.03, 0.3]}, 9: {"rating": 3.8, "profit": 500, "kill": [0.03, 0.3]}}
 
 static func companyRating(s: Dictionary) -> float:
 	var open: Array = s.dungeons.filter(func(d): return truthy(d.get("opened")))
@@ -922,9 +933,16 @@ static func rankFor(s: Dictionary) -> int:
 
 # 称号ひとつ上がるごとに、名が知れて客が少しふえる（改善指示1-3：取り込んで育つと、店にも効く）
 const RANK_VISIT := 0.05
-static func rankVisitFactor(s: Dictionary) -> float:
+# 称号の効き目の大きさ（0〜5）：称号を6つから10にふやしたとき（2026-12-26）、最後の合計が変わらないよう、1つを半分ずつに分けた
+static func rankStep(rank) -> float:
+	return (int(rank) + 1) / 2.0 if int(rank) > 0 else 0.0
+
+static func lordStep(s: Dictionary) -> float:
 	var l = s.get("lord")
-	return (1 + RANK_VISIT * (or0(l.get("rank")) if l is Dictionary else 0.0)) * castleFactor(s)
+	return rankStep(or0(l.get("rank"))) if l is Dictionary else 0.0
+
+static func rankVisitFactor(s: Dictionary) -> float:
+	return (1 + RANK_VISIT * lordStep(s)) * castleFactor(s)
 
 # ===== 本社（小屋 → 屋敷 → …）。s.castle＝いまの段階 =====
 static func castleKnown(s: Dictionary) -> bool:

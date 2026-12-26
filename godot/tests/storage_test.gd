@@ -82,7 +82,7 @@ func _init() -> void:
 	G.state.maka = 1
 	check(G.loadCompany(true) and G.state.maka == 777 and G.state.reportOpen == false and G.state.has("vitaValue"), "手動セーブを読み込むと画面の値を作り直す")
 	var sum := G.slotSummary(2)
-	check(sum.status == "ok" and sum.turn == 1 and sum.stores == 0 and sum.rank == "はぐれ魔族", "枠の見出し")
+	check(sum.status == "ok" and sum.turn == 1 and sum.stores == 0 and sum.rank == "とある魔族", "枠の見出し")
 	check(G.chooseSlot(2) == "loaded" and G.state.seed == 4242, "セーブのある枠は読み込む")
 	G.storage.set_item(G.slotKey(3), var_to_bytes({"version": 20, "state": {}}))
 	check(G.slotSummary(3).status == "old", "古い枠")
@@ -266,6 +266,13 @@ func _init() -> void:
 	G.state.talksSeen = preload("res://scripts/story/story.gd").talks().map(func(t): return t.id)
 	check(G.state.talksSeen.size() > 85 and G.validCompany(G.state), "会話をぜんぶ見たセーブも読める（%d）" % G.state.talksSeen.size())
 	G.state.talksSeen = few
+	# 版60：称号が10に。前の称号は、同じ名前の称号になる
+	for pair in [[0, "とある魔族"], [1, "ダンジョンの主"], [2, "魔物の首領"], [3, "魔将"], [4, "魔王候補"], [5, "魔王"]]:
+		var s60: Dictionary = G.state.duplicate(true)
+		s60.lord.rank = pair[0]
+		s60.lord.celebrated = pair[0]
+		var moved60 = Storage.decode(var_to_bytes({"version": 59, "state": s60}), G.validCompany)
+		check(moved60 != null and Core.ranks[moved60.state.lord.rank].name == pair[1] and moved60.state.lord.celebrated == moved60.state.lord.rank, "version 59 の称号%d → %s" % pair)
 	# 版59：社員の who（人物表）と、hired.taken
 	var s59: Dictionary = G.state.duplicate(true)
 	check(s59.people[0].who == "poyon" and G.validCompany(s59), "最初の社員に who がある")

@@ -59,7 +59,7 @@ const STRATEGIES := [
 	{"id": "放置に近い型", "note": "最初のダンジョンを開けたら、あとは月を進めて精算するだけ", "idle": true},
 ]
 const GOAL_IDS := ["starter", "growth", "master"]
-const RANK_NAMES := ["はぐれ魔族", "ダンジョンの主", "魔物の親分", "魔将", "魔王候補", "魔王"]
+static var RANK_NAMES: Array = Core.ranks.map(func(r): return r.name)
 
 var args := {}
 var cf_last := {}
@@ -116,7 +116,7 @@ func _init() -> void:
 			results.append(r)
 			if verbose:
 				print("%s 種%d：%dか月 魔貨%d 魔力%d 店%d 称号%d%s %s%s 次の称号に足りない：%s" % [st.id, seed, r.months.size(), int(r.final.get("maka", 0)), int(r.final.get("power", 0)), int(r.final.get("stores", 0)), int(r.final.get("rank", 0)), "（魔王%dか月目）" % r.maou if r.maou else "", "".join([12, 18, 24].map(func(m): return "-" if not r.milestones.has(m) else ("○" if r.milestones[m].won else "×"))), " 破産%d" % r.bankrupt if r.bankrupt else "",
-					" ".join(Core.rankNeeds(G.state, mini(5, int(G.state.lord.rank) + 1)).filter(func(n): return not n.ok).map(func(n): return "%s%s/%s" % [n.label, n.now, n.need]))])
+					" ".join(Core.rankNeeds(G.state, mini(Core.ranks.size() - 1, int(G.state.lord.rank) + 1)).filter(func(n): return not n.ok).map(func(n): return "%s%s/%s" % [n.label, n.now, n.need]))])
 		print("種%d おわり（%d秒）" % [seed, (Time.get_ticks_msec() - t0) / 1000])
 	var path := String(args.get("json", "user://autoplay.bin"))
 	var f := FileAccess.open(path, FileAccess.WRITE)
@@ -249,7 +249,7 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 			"sales": Core.monthSales(s)})
 		if Core.truthy(s.map.open) and not frontier:
 			frontier = m
-		if s.lord.rank >= 5 and not maou:
+		if s.lord.rank >= Core.ranks.size() - 1 and not maou:
 			maou = m
 			if verbose:
 				print("  魔王になった月 %d：配下%d 魔力%d ★%.2f もうけ%d" % [m, int(Core.followers(s)), int(Core._lord_power(s)), Core.companyRating(s), int(s.cumulativeProfit)])
@@ -894,7 +894,7 @@ func report(all: Array, seeds: int) -> String:
 	# 称号
 	md.append("## 称号とチャレンジの目標")
 	md.append("")
-	md.append("| 遊び方 | %s | 終わりの称号（はぐれ・主・親分・魔将・候補・魔王 の人数） | 魔王に届いた | 魔王になった月 中央（最小〜最大） |" % " | ".join(GOAL_IDS.map(func(k): return "「%s」を達成・月" % Core.scenarios[k].name)))
+	md.append("| 遊び方 | %s | 終わりの称号（下から順に10の称号の人数） | 魔王に届いた | 魔王になった月 中央（最小〜最大） |" % " | ".join(GOAL_IDS.map(func(k): return "「%s」を達成・月" % Core.scenarios[k].name)))
 	md.append("|---|---|---|---|---|---|---|")
 	for s0 in STRATEGIES:
 		if not by.has(s0.id):
@@ -904,16 +904,16 @@ func report(all: Array, seeds: int) -> String:
 		var cell := func(k: String) -> String:
 			var at: Array = rs.filter(func(r): return r.milestones.has(k) and r.milestones[k].won).map(func(r): return float(r.milestones[k].at))
 			return "%s・%s" % [pct(at.size(), n), rng(at)]
-		var counts: Array = [0, 0, 0, 0, 0, 0]
+		var counts: Array = Core.ranks.map(func(_r): return 0)
 		for r in rs:
-			counts[clampi(int(r.final.get("rank", 0)), 0, 5)] += 1
+			counts[clampi(int(r.final.get("rank", 0)), 0, Core.ranks.size() - 1)] += 1
 		var maou: Array = rs.filter(func(r): return r.maou).map(func(r): return float(r.maou))
 		md.append("| %s | %s | %s | %s | %s |" % [s0.id, " | ".join(GOAL_IDS.map(cell)), "・".join(counts.map(func(c): return str(c))), pct(maou.size(), n), rng(maou)])
 	md.append("")
 	md.append("- 目標は、達成した月にすぐ次へ進む。月は中央（最小〜最大）。")
 	md.append("")
 	# 外の土地
-	md.append("## 外の土地が開いた月（1か月の売上が %d魔貨に届いた月）" % Core.FRONTIER_SALES)
+	md.append("## 外の土地が開いた月（称号「%s」になった月）" % Core.ranks[Core.FRONTIER_RANK].name)
 	md.append("")
 	md.append("| 遊び方 | 開いた | 開いた月 中央（最小〜最大） | 月の売上 6か月目 | 12か月目 | 24か月目 |")
 	md.append("|---|---|---|---|---|---|")

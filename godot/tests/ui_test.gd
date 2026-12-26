@@ -879,10 +879,11 @@ func _init() -> void:
 		check(not Core.recruitOpen(G.state) and find_any(game.view, "いまは応募者がいません") and not find_any(game.view, "今月の応募者"), "募集を出す前は、応募者がいない")
 		check(not G.coreOp("hire", [0]).ok, "応募者がいないと採用できない")
 		var maka_r: float = G.state.maka
-		find_button(game.view, "募集を出す（%s魔貨）" % Core.js_str(Core.RECRUIT_FEE)).pressed.emit()
+		var fee_r := Core.recruitFee(G.state)
+		find_button(game.view, "募集を出す").pressed.emit()
 		await process_frame
-		check(Core.recruitPending(G.state) and G.state.maka == maka_r - Core.RECRUIT_FEE and find_any(game.view, "来月、応募者がやって来ます"), "「募集を出す」を押すと、採用費をはらい、来月 応募者が来る")
-		check(find_button(game.view, "募集を出す（%s魔貨）" % Core.js_str(Core.RECRUIT_FEE)).disabled, "同じ月に2回は募集を出せない")
+		check(Core.recruitPending(G.state) and G.state.maka == maka_r - fee_r and find_any(game.view, "来月、応募者がやって来ます"), "「募集を出す」を押すと、採用費をはらい、来月 応募者が来る")
+		check(find_button(game.view, "募集を出す").disabled, "同じ月に2回は募集を出せない")
 		G.state.hired.posted = G.state.turn - 1  # 月が進んだことにする（応募者が来ている月）
 		game.view.rebuild()
 		await process_frame
@@ -1364,7 +1365,7 @@ func _init() -> void:
 				# 本社：相談の会話のあと、部署の画面から屋敷に建てかえる
 				var keep_rank: int = G.state.lord.rank
 				G.state.talksSeen.append("manorPlan")
-				G.state.lord.rank = 2
+				G.state.lord.rank = 3
 				G.state.maka = 700
 				game.open_view("depts")
 				await process_frame

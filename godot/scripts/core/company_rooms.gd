@@ -242,10 +242,10 @@ static func partUnlocked(s: Dictionary, part: String) -> bool:
 	var lic = partLicense(part)
 	return lic == null or generalLicensed(s, lic)
 
-# ===== 外の土地（最初は雲の下。1か月の売上が FRONTIER_SALES に届くと、会話 frontier のあとで開く）=====
-const FRONTIER_SALES := 280
+# ===== 外の土地（最初は雲の下。称号が「魔界の開拓者」になると、会話 frontier のあとで開く＝ユーザーの決定 2026-12-26）=====
+const FRONTIER_RANK := 4
 
-# 先月の売上（店ごとのヴィータの獲得高 d.last.revenue の合計。帳簿の「ヴィータの獲得高」と同じもの）
+# 先月の売上（店ごとのヴィータの獲得高 d.last.revenue の合計。自動プレイの記録に使う）
 static func monthSales(s: Dictionary) -> float:
 	var n := 0.0
 	for d in s.get("dungeons", []):
@@ -253,7 +253,7 @@ static func monthSales(s: Dictionary) -> float:
 	return n
 
 static func frontierReady(s: Dictionary) -> bool:
-	return not truthy(s.map.get("open")) and monthSales(s) >= FRONTIER_SALES
+	return not truthy(s.map.get("open")) and int(s.lord.rank) >= FRONTIER_RANK
 
 # 外の土地を開く：しまっておいた街・資源・廃墟を地図に出す（2回目は何もしない）
 static func openFrontier(s: Dictionary) -> bool:

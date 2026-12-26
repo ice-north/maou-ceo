@@ -50,7 +50,7 @@ static func _tripTrait(s: Dictionary, who: Array, id: String) -> bool:
 	return who.any(func(q): return hasTrait(person(s, q), id))
 
 static func tripGain(s: Dictionary, place: String) -> int:
-	return int(js_round(TRIP_PLACES[place].gain * (1 + 0.2 * s.lord.rank)))
+	return int(js_round(TRIP_PLACES[place].gain * (1 + 0.2 * lordStep(s))))
 
 # 行き先の場所（地図の印と名前）：1号店にいちばん近い 山・森・街・まだ使っていない遺跡
 static func tripSpot(s: Dictionary, place: String) -> Dictionary:

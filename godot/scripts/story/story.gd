@@ -10,7 +10,7 @@ const STORY_PATH := "res://story/story_text.txt"
 const SECRETARY_NAME := "ミルカ"
 const LORD_NAME := "ヴェル"
 const LORD_FULL_NAME := "ヴェルゼ・クロウ"
-const LORD_FULL_RANK := 4
+const LORD_FULL_RANK := 8
 const SLIME_NAME := "ポヨン"
 
 # 人物ごとの名前・立つ側・表情・案内の枠で胸から上を出すときの顔の位置（絵の幅・高さに対する割合）
@@ -41,7 +41,7 @@ const CAST := {
 # 「○○の絵」は名場面の1枚絵（art/cg_○.png）。出ている間は、立ち絵を出さない
 const BACKGROUNDS := {"森": "forest", "洞くつ": "cave", "廃墟": "ruins", "街": "town", "事務所": "office", "夜": "night", "玉座の間": "throne", "にぎやかな店": "dungeon_open", "ひかえ室": "backyard", "出会いの絵": "cg_meet", "はじめての客の絵": "cg_first_guest", "ゾルガの絵": "cg_zolga", "コインの絵": "cg_heir", "魔王誕生の絵": "cg_maou"}
 const FACE_WORDS := {"ふつう": ["normal"], "えがお": ["happy", "smile"], "けつい": ["determined"], "おどろき": ["surprised"], "こまり": ["troubled"], "せつめい": ["explain"], "しんぱい": ["worried"], "とくい": ["proud"], "わらい": ["laugh"], "いかり": ["angry"]}
-const RANK_TALKS := ["rankLord", "rankBoss", "rankGeneral", "rankHeir", "rankMaou"]
+const RANK_TALKS := ["rankRumor", "rankLord", "rankBoss", "rankPioneer", "rankElite", "rankGeneral", "rankArch", "rankHeir", "rankMaou"]
 
 static var STORY := {}
 static var STORY_ERRORS: Array = []
@@ -356,7 +356,7 @@ static func talks() -> Array:
 	out.append(_t("secondStore", func(s): return seen.call(s, "review") and ((seen.call(s, "hiring") and s.turn >= 7) or s.dungeons.size() >= 2)))
 	# 副業の宿：2店目が軌道に乗り（3か月以上営業して黒字の店が2つ）、けがをして（ピンチで）逃げた客が3人以上いた月
 	out.append(_t("inn", func(s): return seen.call(s, "secondStore") and seen.call(s, "merchant") and s.dungeons.filter(func(d): return onTrack(d)).size() >= 2 and s.dungeons.any(func(d): return d.opened and Core.or0(d.last.get("pinch")) >= 3)))
-	# 本社の建てかえ：「魔物の親分」になったら相談、建てたら はじめての部屋の話
+	# 本社の建てかえ：「魔物の首領」になったら相談、建てたら はじめての部屋の話
 	out.append(_t("manorPlan", func(s): return seen.call(s, "merchant") and s.lord.rank >= int(Core.CASTLES[1].rank)))
 	out.append(_t("manor", func(s): return Core.castleLevel(s) >= 1, {"scene": true, "kind": "event"}))
 	# 3つのお金：12か月目から（ゴールドが入る商売をはじめたら、その前でも）

@@ -100,7 +100,7 @@ static func _dist(ax, ay, bx, by) -> float:
 	var dy := float(ay) - float(by)
 	return JsMath.js_hypot(dx, dy)
 
-const RIVAL_RANK_MAX := 4  # ゾルガは「魔王候補」で止まる
+const RIVAL_RANK_MAX := 8  # ゾルガは「魔王候補」で止まる
 static func rival(s: Dictionary) -> Dictionary:
 	var turn = s.get("turn")
 	var t := maxf(0, (or0(turn) if truthy(turn) else 1.0) - 1)
@@ -110,13 +110,14 @@ static func rival(s: Dictionary) -> Dictionary:
 	for i in RIVAL_RANK_MAX + 1:  # 魔王になれるのは主人公だけ（ユーザーの決定 2026-12-25）
 		if power >= ranks[i].power:
 			rank = i
+	var tier := (rank + 1) / 2  # 称号2つで1段（ねぐらの数と、客の取り合いの強さ）
 	var m = s.get("map")
 	# ゾルガのねぐらは最初の土地の街のそばだけ（外の土地が開いても動かない）
 	var cities: Array = (m.get("cities", []) if m is Dictionary else []).filter(func(c): return not truthy(c.get("outer")))
 	var key := func(c): return hashText("%s|%s" % [js_str(s.get("seed")), js_str(c.id)])
 	cities.sort_custom(func(a, b): return key.call(a) < key.call(b))
-	cities = cities.slice(0, mini(4, 1 + rank))
-	return {"name": RIVAL.name, "power": power, "rank": rank, "rankName": ranks[rank].name, "mood": RIVAL.mood[rank], "lairs": cities.map(func(c): return {"id": c.id, "city": c.name, "x": c.x, "y": c.y})}
+	cities = cities.slice(0, mini(4, 1 + tier))
+	return {"name": RIVAL.name, "power": power, "rank": rank, "rankName": ranks[rank].name, "mood": RIVAL.mood[tier], "lairs": cities.map(func(c): return {"id": c.id, "city": c.name, "x": c.x, "y": c.y})}
 
 static func rivalLair(s: Dictionary, d: Dictionary):
 	for l in rival(s).lairs:
@@ -134,8 +135,7 @@ static func rivalFactor(s: Dictionary, d: Dictionary) -> float:
 	return RIVAL.win if last.satisfaction >= r.mood else RIVAL.lose
 
 static func rankPowerFactor(s: Dictionary) -> float:
-	var l = s.get("lord")
-	return 1 + 0.06 * (or0(l.get("rank")) if l is Dictionary else 0.0)
+	return 1 + 0.06 * lordStep(s)
 
 # ヴィータを取り込む：1ヴィータで魔力が1上がる（称号は、取り込んだヴィータの合計＝魔力で上がる）
 static func absorbVita(s: Dictionary, count) -> Dictionary:
@@ -315,7 +315,7 @@ static func gradeBreakdown(s: Dictionary) -> Array:
 	var balance: float = js_round(20 * satisfactionCurve(kill_share) / 100) if truthy(stats.visitors) else 0.0
 	return [{"label": "もうけ", "points": clamp_(js_round(30 * profit / full), 0, 30), "max": 30, "detail": "今回のもうけ %s（%sで満点）" % [js_str(profit), js_str(full)]},
 		{"label": "営業した店舗", "points": clamp_(js_round(20.0 * stores / config.stores), 0, 20), "max": 20, "detail": "営業した店舗 %d / 目標%s" % [stores, js_str(config.stores)]},
-		{"label": "称号", "points": clamp_(js_round(20.0 * rank / maxf(1, config.rank)), 0, 20), "max": 20, "detail": "いまの称号「%s」／目標「%s」" % [ranks[rank].name, ranks[int(config.rank)].name]},
+		{"label": "称号", "points": clamp_(js_round(20.0 * rankStep(rank) / maxf(1, rankStep(config.rank))), 0, 20), "max": 20, "detail": "いまの称号「%s」／目標「%s」" % [ranks[rank].name, ranks[int(config.rank)].name]},
 		{"label": "客の帰し方", "points": balance, "max": 20, "detail": "%s人中%s人を倒し、%s人が生きて帰った（倒す割合8〜18%%で満点）" % [js_str(stats.visitors), js_str(stats.visitors - stats.escaped), js_str(stats.escaped)]},
 		{"label": "ボスの安全", "points": maxf(0, 10 - 2 * stats.injuries) if stats.visitors > 0 else 0.0, "max": 10, "detail": "ボスのけが %s回（1回ごとに−2点）" % js_str(stats.injuries)}]
 

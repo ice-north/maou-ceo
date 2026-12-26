@@ -228,7 +228,7 @@ func _candidates(box: VBoxContainer) -> void:
 		var who: Dictionary = Core.ROSTER[c.who]
 		var note: String = who.note + ("\n紹介なので採用費が半分・道をえらべる" if c.kind == "story" else "\n長所 %s／短所 %s" % [Core.TRAITS[who.good].name, Core.TRAITS[who.bad].name] if who.good != "" else "\n%s" % ("資格：%s" % Core.LICENSES[c.license].name if c.license != null else "くせがなく、あつかいやすい"))
 		var lines := "%s（%s Lv%s）%s\n%s\n採用%s魔貨・月給%s魔貨　好き：%s" % [c.name, c.race, Core.js_str(c.level), "・入社ずみ" if taken else "", note, Core.js_str(c.cost), Core.js_str(c.wage), Core.likeName(c.likes)]
-		var b := choice(r, lines, hire_pick == i, func(): hire_pick = i; rebuild(), LIST_W, 106, 13)
+		var b := choice(r, lines, hire_pick == i, func(): hire_pick = i; rebuild(), LIST_W, 106 if pool.size() <= 3 else 78, 13)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.disabled = taken
 	var sel_c = pool[hire_pick] if hire_pick >= 0 and hire_pick < pool.size() else null
@@ -250,10 +250,11 @@ func _recruit(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
 	var open := Core.recruitOpen(s)
 	var pending := Core.recruitPending(s)
-	var state_text := "募集を出しました。来月、応募者がやって来ます。" if pending else ("今月は応募者が来ています。来月の分の募集も出せます。" if open else "いまは応募者がいません。募集を出すと、来月 応募者が3人やって来ます。")
+	var state_text := "募集を出しました。来月、応募者がやって来ます。" if pending else ("今月は応募者が来ています。来月の分の募集も出せます。" if open else "いまは応募者がいません。募集を出すと、来月 応募者が%d人やって来ます。" % Core.candidateCount(s))
 	var row := hbox(box, 16)
-	var b := btn(row, "募集を出す（%s魔貨）" % Core.js_str(Core.RECRUIT_FEE), func(): act(G.coreOp("postRecruit", [])), LIST_W, 40, 15)
-	b.disabled = locked() or pending or s.maka < Core.RECRUIT_FEE
+	var fee := Core.recruitFee(s)
+	var b := btn(row, "募集を出す（%s魔貨）" % Core.js_str(fee) if fee else "募集を出す（ただ）", func(): act(G.coreOp("postRecruit", [])), LIST_W, 40, 15)
+	b.disabled = locked() or pending or s.maka < fee
 	var t := text(row, state_text, 15, BODY_W - LIST_W - 16)
 	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 

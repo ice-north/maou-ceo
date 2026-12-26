@@ -136,7 +136,7 @@ static func inOpenLand(p) -> bool:
 	return p != null and (Core.truthy(state.map.get("open")) or inHome(p))
 
 # テスト用：外の土地を、また雲の下にもどす（openFrontier の逆）。外の土地に店・鉱山・まねっこがあるときは、もどさない。
-# その月は雲のまま。次の月をしめたとき、売上が届いていれば もう一度 会話 frontier から開く
+# その月は雲のまま。次の月をしめたとき、称号が届いていれば もう一度 会話 frontier から開く
 static func closeFrontier() -> Dictionary:
 	var m: Dictionary = state.map
 	if not Core.truthy(m.get("open")):
@@ -3139,7 +3139,7 @@ static func advanceMonth() -> void:
 	state.settlement = {"month": completed}
 	if Core.recruitOpen(state):
 		addLog("社員の募集に、%d人の応募がありました。「社員」の画面で会えます（今月だけ）。" % Core.candidatePool(state).size())
-	# テストで雲にもどした月のあとは、売上が届けば もう一度 会話 frontier から開く
+	# テストで雲にもどした月のあとは、称号が届いていれば もう一度 会話 frontier から開く
 	if not Core.truthy(state.map.get("open")):
 		state.talksSeen.erase("frontier")
 	state.marketOpen = false

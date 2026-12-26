@@ -778,11 +778,11 @@ func growth_checks() -> void:
 
 # 本社：屋敷に建てかえると、客と上限が15％ふえ、けがの休みが1か月短くなる（ユーザー指示 2026-12-25）
 func castle_checks() -> void:
-	var s := {"castle": 0, "maka": 600.0, "lord": {"rank": 1}, "talksSeen": [], "dungeons": [], "settlement": null, "outcome": ""}
+	var s := {"castle": 0, "maka": 600.0, "lord": {"rank": 2}, "talksSeen": [], "dungeons": [], "settlement": null, "outcome": ""}
 	check(not Core.buildCastle(s).ok, "相談の会話の前は、建てかえられない")
 	s.talksSeen.append("manorPlan")
-	check(not Core.buildCastle(s).ok and s.maka == 600.0, "「魔物の親分」になる前は、建てかえられない")
-	s.lord.rank = 2
+	check(not Core.buildCastle(s).ok and s.maka == 600.0, "「魔物の首領」になる前は、建てかえられない")
+	s.lord.rank = 3
 	s.maka = 499.0
 	check(not Core.buildCastle(s).ok, "魔貨が足りないと、建てかえられない")
 	s.maka = 600.0
@@ -795,7 +795,7 @@ func castle_checks() -> void:
 	check(Core.restMonths(s, 2) == 1 and Core.restMonths(s, 1) == 1, "けがの休みは2か月→1か月。1か月より短くはならない")
 	s.maka = 9999.0
 	check(not Core.buildCastle(s).ok and s.maka == 9999.0, "2度は建たない（お金もへらない）")
-	check(Core.rival({"seed": 7, "turn": 130}).rank == 4, "ゾルガは、10年たっても「魔王候補」で止まる")
+	check(Core.rival({"seed": 7, "turn": 130}).rank == 8, "ゾルガは、10年たっても「魔王候補」で止まる")
 
 # 生還者の宿：けがをして帰った人だけが泊まり、宿代はゴールドで入る（ユーザー指示 2026-12-25）
 func inn_checks() -> void:
@@ -814,7 +814,7 @@ func inn_checks() -> void:
 	var by_id := {}
 	for t in Story.talks():
 		by_id[t.id] = t
-	var race := {"seed": 7, "turn": 15, "talksSeen": ["rivalPass"], "talkLog": {"turn": 15, "ids": ["rivalPass"]}, "lord": {"rank": 5}, "dungeons": []}
+	var race := {"seed": 7, "turn": 15, "talksSeen": ["rivalPass"], "talkLog": {"turn": 15, "ids": ["rivalPass"]}, "lord": {"rank": 9}, "dungeons": []}
 	check(not by_id["rivalSpy"].when.call(race), "追いこした月には、お忍びの話は出ない")
 	race.turn = 16
 	check(by_id["rivalSpy"].when.call(race) and not by_id["rivalOffer"].when.call(race), "次の月に、お忍びの話だけが出る")
@@ -1482,7 +1482,7 @@ func ten_year_checks() -> void:
 		G.state.turn = month + 1
 		if won:
 			G.state.cumulativeProfit = 5000
-			G.state.lord.rank = 5
+			G.state.lord.rank = 9
 			for i in Core.scenarios[id].stores:
 				if i >= G.state.dungeons.size():
 					var d: Dictionary = G.state.dungeons[0].duplicate(true)
@@ -1612,11 +1612,9 @@ func frontier_checks() -> void:
 	check(m.outer.resources.size() == G.OUTER_RESOURCES and m.outer.ruins.size() == G.OUTER_RUINS, "外の土地に資源%d・廃墟%d" % [m.outer.resources.size(), m.outer.ruins.size()])
 	check(m.lands.all(func(land): return land.all(func(p): return G.inHome(p) == G.inHome(land[0]))), "最初の土地と外の土地は海でへだてられている（陸が両方にまたがらない）")
 	var lairs: Array = Core.rival(s).lairs.map(func(l): return l.id)
-	check(not Core.frontierReady(s) and Core.monthSales(s) == 0, "店がないうちは外の土地は開かない")
-	var sold := {"dungeons": [{"last": {"revenue": Core.FRONTIER_SALES - 1}}], "map": {"open": false}}
-	check(not Core.frontierReady(sold), "売上が%d魔貨にとどかなければ開かない" % Core.FRONTIER_SALES)
-	sold.dungeons.append({"last": {"revenue": 1}})
-	check(Core.frontierReady(sold), "店の売上の合計が%d魔貨にとどくと開く" % Core.FRONTIER_SALES)
+	check(not Core.frontierReady(s), "はじめは外の土地は開かない")
+	check(not Core.frontierReady({"lord": {"rank": 3}, "map": {"open": false}}), "「魔物の首領」では、まだ開かない")
+	check(Core.frontierReady({"lord": {"rank": 4}, "map": {"open": false}}) and Core.ranks[4].name == "魔界の開拓者", "「魔界の開拓者」になると開く")
 	# 雲の下には建てられない（資源のそばの鉱山で、街からいちばん遠い所）
 	var far: Dictionary = m.outer.resources[0]
 	for r in m.outer.resources:
@@ -1654,7 +1652,7 @@ func frontier_checks() -> void:
 	check(not G.closeFrontier().ok, "雲の下のときは、もう一度はかくせない")
 	check(s.talksSeen.has("frontier"), "かくした月は、会話 frontier をまた出さない")
 	G.advanceMonth()
-	check(not s.talksSeen.has("frontier") and m.open == false, "次の月をしめると、売上が届けば会話からまた開けるようになる")
+	check(not s.talksSeen.has("frontier") and m.open == false, "次の月をしめると、称号が届いていれば会話からまた開けるようになる")
 	G.state = keep
 
 func race_checks() -> void:
@@ -1777,18 +1775,22 @@ func rank_checks() -> void:
 	var d := {"id": "d1", "opened": true, "rating": 4.2, "garrison": {"slime:lv1": 300}, "bossId": null, "subBossId": null, "managerId": null, "keeperId": null}
 	var s := {"lord": {"power": 999, "rank": 0}, "people": [], "dungeons": [d], "depts": {}, "general": [], "cumulativeProfit": 999, "stats": {"visitors": 100, "souls": 10}}
 	s.lord.power = 99999
-	check(Core.rankFor(s) == 5, "条件がそろえば魔王")
+	check(Core.rankFor(s) == 9, "条件がそろえば魔王")
 	s.stats.souls = 60
-	check(Core.rankFor(s) == 3, "倒しすぎ（60%%）だと魔将まで（%d）" % Core.rankFor(s))
+	check(Core.rankFor(s) == 6, "倒しすぎ（60%%）だと魔将まで（%d）" % Core.rankFor(s))
 	s.stats.souls = 0
-	check(Core.rankFor(s) == 3, "まったく倒さないと魔将まで")
+	check(Core.rankFor(s) == 6, "まったく倒さないと魔将まで")
 	s.stats.souls = 10
 	d.rating = 3.0
-	check(Core.rankFor(s) == 1, "評判が★3だと ダンジョンの主まで")
+	check(Core.rankFor(s) == 2, "評判が★3だと ダンジョンの主まで")
 	d.rating = 4.2
 	s.cumulativeProfit = 100
-	check(Core.rankFor(s) == 2, "もうけが少ないと 魔物の親分まで")
-	check(Core.rankNeeds(s, 5).any(func(n): return n.id == "profit" and not n.ok), "足りない条件が分かる")
+	check(Core.rankFor(s) == 4, "もうけが少ないと 魔界の開拓者まで")
+	# 10にふやしても、前の6つと同じ魔力の所では 効き目が同じ
+	check([0, 1, 3, 5, 7, 9].map(func(r): return Core.rankStep(r)) == [0.0, 1.0, 2.0, 3.0, 4.0, 5.0], "称号の効き目の合計は、前と同じ")
+	check(Core.recruitFee({"lord": {"rank": 0}}) == Core.RECRUIT_FEE and Core.recruitFee({"lord": {"rank": 1}}) == 0, "「うわさの魔族」から、募集はただ")
+	check(Core.candidateCount({"lord": {"rank": 4}}) == 3 and Core.candidateCount({"lord": {"rank": 5}}) == 4, "「エリート魔族」から、応募は4人")
+	check(Core.rankNeeds(s, 9).any(func(n): return n.id == "profit" and not n.ok), "足りない条件が分かる")
 	s.lord.power = 0
 	check(Core.growthPreview(s).size() > 0, "取り込むと近づくものが分かる")
 

@@ -250,9 +250,9 @@ const ICON_TRENDS := {"sign": "trend_sign", "rumor": "trend_rumor", "boom": "tre
 const ICON_GRADES := {"S": "grade_s", "A": "grade_a", "B": "grade_b", "C": "grade_c", "D": "grade_d"}
 const ICON_PDCA := ["step_make", "step_try", "step_find", "step_fix"]  # つくる・ためす・みつける・なおす
 
-# 称号（0〜5段目）のアイコン
+# 称号（0〜9段目）のアイコン。絵は6枚なので、2つの称号で1枚を使う（称号の名前は いつも字でも出す）
 static func rank_icon(rank: int) -> String:
-	return "rank_%d" % (clampi(rank, 0, 5) + 1)
+	return "rank_%d" % ((clampi(rank, 0, 9) + 1) / 2 + 1)
 
 static func icon(name: String) -> Texture2D:
 	return tex("icons/" + name) if name != "" else null
