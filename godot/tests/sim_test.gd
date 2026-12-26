@@ -835,8 +835,52 @@ func castle_checks() -> void:
 	check(Core.visitorCap(d, Core.castleFactor(s)) == Core.js_round(Core.visitorCap(d) * 1.15), "入れる上限も15％ふえる")
 	check(Core.restMonths(s, 2) == 1 and Core.restMonths(s, 1) == 1, "けがの休みは2か月→1か月。1か月より短くはならない")
 	s.maka = 9999.0
-	check(not Core.buildCastle(s).ok and s.maka == 9999.0, "2度は建たない（お金もへらない）")
+	check(not Core.buildCastle(s).ok and s.maka == 9999.0, "2度は建たない（お金もへらない）。城は、相談の会話のあと")
+	s.talksSeen.append("castlePlan")
+	s.gold = 399
+	s.lord.rank = 5
+	check(not Core.buildCastle(s).ok, "「魔将」になる前は、城は建てられない")
+	s.lord.rank = 6
+	check(not Core.buildCastle(s).ok and s.maka == 9999.0 and s.gold == 399, "ゴールドが足りないと、城は建てられない（お金もへらない）")
+	s.gold = 450
+	check(Core.buildCastle(s).ok and s.maka == 8999.0 and s.gold == 50 and s.castle == 2 and absf(Core.castleFactor(s) - 1.3) < 0.0001, "1000魔貨と400ゴールドで城になり、合わせて30％ふえる")
+	check(s.throne.level == 9 and Core.validThrone(s), "玉座の間ができて、ヴェルはLv9のボスになれる")
+	check(not Core.buildCastle(s).ok and s.gold == 50, "城のつぎは、まだない")
+	throne_checks()
 	check(Core.rival({"seed": 7, "turn": 130}).rank == 8, "ゾルガは、10年たっても「魔王候補」で止まる")
+
+# 玉座の間：ヴェルを1つの店のボスに置く
+func throne_checks() -> void:
+	var saved = G.state
+	G.state = G.initialState(1000)
+	var s: Dictionary = G.state
+	var c: Dictionary = s.map.cities[0]
+	for id in ["a", "b"]:
+		s.dungeons.append(G.newDungeon({"id": id, "name": id, "x": c.x + 150, "y": c.y, "terrain": "plain", "size": 1}))
+	var d: Dictionary = s.dungeons[0]
+	d.chest.coins = 10
+	d.bossId = s.people[0].id
+	check(not Core.assign(s, Core.LORD_ID, "a", "boss").ok, "城がないうちは、ヴェルをボスに置けない")
+	s.castle = 2
+	s.throne = Core.newThrone(s)
+	var level: int = G.guestLevelWith(d, 6.0)
+	check(Core.assign(s, Core.LORD_ID, "a", "boss").ok and d.bossId == Core.LORD_ID and Core.assignment(s, s.people[0].id) == null, "ヴェルがボスになり、前のボスは待機する")
+	check(d.bossState.name == "ヴェル" and Core.salary(s, d) == 0 and Core.bossPower(Core.person(s, d.bossId)) > Core.bossPower(s.people[0]), "ヴェルは給料がいらず、はじめの社員より強い")
+	check(G.guestLevelWith(d, 6.0) == level + Core.LORD_LURE and G.guestLevelWith(s.dungeons[1], 6.0) == G.guestLevelWith(s.dungeons[1], 6.0), "ヴェルの店だけ、客のLvが上がる")
+	check(Core.assign(s, Core.LORD_ID, "b", "boss").ok and d.bossId == null and s.dungeons[1].bossId == Core.LORD_ID, "座れる店は1つだけ")
+	for role in ["clerk", "subBoss", "host"]:
+		check(not Core.assign(s, Core.LORD_ID, "a", role).ok, "ヴェルは %s にはなれない" % role)
+	check(not Core.assign(s, Core.LORD_ID, null, "pr").ok and not Core.assign(s, Core.LORD_ID, null, "general").ok, "部署と総務部にも入れない")
+	check(s.dungeons[1].bossId == Core.LORD_ID, "ことわられても、席はそのまま")
+	check(not Core.train(s, Core.LORD_ID).ok, "ヴェルは研修を受けない")
+	s.throne.injury = 1
+	check(not Core.throneHere(s, s.dungeons[1]) and G.guestLevelWith(s.dungeons[1], 6.0) == level, "けがで休む月は、客のLvも元にもどる")
+	s.throne.injury = 0
+	s.lord.rank = 7
+	Core.derive(s)
+	check(s.throne.level == 10 and s.dungeons[1].bossState.level == 10, "称号が上がると、ヴェルも強くなる")
+	check(Core.assign(s, Core.LORD_ID, null, null).ok and s.dungeons[1].bossId == null, "休ませることもできる")
+	G.state = saved
 
 # 生還者の宿：けがをして帰った人だけが泊まり、宿代はゴールドで入る（ユーザー指示 2026-12-25）
 func inn_checks() -> void:

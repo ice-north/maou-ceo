@@ -359,6 +359,11 @@ static func talks() -> Array:
 	# 本社の建てかえ：「魔物の首領」になったら相談、建てたら はじめての部屋の話
 	out.append(_t("manorPlan", func(s): return seen.call(s, "merchant") and s.lord.rank >= int(Core.CASTLES[1].rank)))
 	out.append(_t("manor", func(s): return Core.castleLevel(s) >= 1, {"scene": true, "kind": "event"}))
+	# 城：「魔将」になったら相談、建てたら玉座の話、ヴェルがボスを務めた月と、けがをした月
+	out.append(_t("castlePlan", func(s): return seen.call(s, "manor") and s.lord.rank >= int(Core.CASTLES[2].rank)))
+	out.append(_t("castle", func(s): return s.get("throne") != null, {"scene": true, "kind": "event"}))
+	out.append(_t("velBoss", func(s): return s.get("throne") != null and s.throne.months >= 1 and not s.throne.injury, {"kind": "event"}))
+	out.append(_t("velDown", func(s): return s.get("throne") != null and s.throne.injury > 0, {"kind": "event"}))
 	# 3つのお金：12か月目から（ゴールドが入る商売をはじめたら、その前でも）
 	out.append(_t("fx", func(s): return seen.call(s, "merchant") and (s.turn >= Core.FX.from or Core.or0(s.get("gold")) > 0)))
 	out.append(_t("workshop", func(s): return seen.call(s, "prDept") and seen.call(s, "comfort") and opened.call(s)))

@@ -120,7 +120,12 @@ static func is_int(v) -> bool:
 static func locked(s: Dictionary) -> bool:
 	return truthy(s.get("outcome")) or truthy(s.get("settlement"))
 
+# ヴェルは社員名簿（people）に入れない。城の「玉座の間」ができると s.throne に入り、ボスにだけ置ける（company_staff.gd の newThrone）
+const LORD_ID := "vel"
+
 static func person(s: Dictionary, id):
+	if id is String and id == LORD_ID:
+		return s.get("throne")
 	for p in s.people:
 		if p.id == id:
 			return p

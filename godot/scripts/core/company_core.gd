@@ -32,6 +32,7 @@ static func newCompany(s: Dictionary) -> Dictionary:
 	s.gold = 0
 	s.fx = emptyFx()
 	s.castle = 0
+	s.throne = null
 	s.exam = null
 	s.copycats = []
 	s.trip = null
@@ -341,7 +342,7 @@ static func valid(s: Dictionary) -> bool:
 		return false
 	if not (s.get("remodeled") is bool) or not is_int(s.get("surveyMonth")) or s.surveyMonth < 0 or s.surveyMonth > s.turn or not is_int(s.get("incognitoMonth")) or s.incognitoMonth < 0 or s.incognitoMonth > s.turn or not validUnlocks(s.get("unlocks")) or not validForge(s.get("forge")):
 		return false
-	if not (s.get("dungeons") is Array) or not validNamed(s) or not validTownShop(s.get("townShop")) or not is_int(s.get("gold")) or s.gold < 0 or s.gold > 1000000000 or not validFx(s) or not validCastle(s) or not validExam(s) or not validCopycats(s):
+	if not (s.get("dungeons") is Array) or not validNamed(s) or not validTownShop(s.get("townShop")) or not is_int(s.get("gold")) or s.gold < 0 or s.gold > 1000000000 or not validFx(s) or not validCastle(s) or not validThrone(s) or not validExam(s) or not validCopycats(s):
 		return false
 	var c = s.get("crafted")
 	if not (c is Array) or c.size() > 8 or not _unique(c) or not c.all(func(id): return craftItem(id) != null) or not (s.get("saleDraft") is Dictionary):
@@ -376,7 +377,7 @@ static func valid(s: Dictionary) -> bool:
 		for r in ROLES:
 			var v = d[r + "Id"]
 			if v != null:
-				if not ids.has(v) or used.has(v):
+				if not (ids.has(v) or r == "boss" and v is String and v == LORD_ID and s.throne != null) or used.has(v):
 					return false
 				used[v] = true
 	var depts = s.get("depts")

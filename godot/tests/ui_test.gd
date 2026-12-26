@@ -1379,6 +1379,41 @@ func _init() -> void:
 					await process_frame
 					check(G.state.castle == 1 and G.state.maka == 200 and G.validCompany(G.state), "押すと500魔貨で屋敷になる")
 					check(find_any(game.view, "いま：屋敷") and find_button(game.view, "建てかえる") == null, "屋敷になると、画面が変わる")
+					# 城：相談の会話のあと建てて、玉座の間でヴェルをボスにする
+					var keep_gold: int = G.state.gold
+					var keep_boss = G.state.dungeons[0].bossId
+					G.state.talksSeen.append("castlePlan")
+					G.state.lord.rank = 6
+					G.state.maka = 1200
+					G.state.gold = 100
+					game.view.rebuild()
+					await process_frame
+					check(find_button(game.view, "城に建てかえる").disabled, "ゴールドが足りないと、城のボタンは押せない")
+					G.state.gold = 400
+					game.view.rebuild()
+					await process_frame
+					find_button(game.view, "城に建てかえる").pressed.emit()
+					await process_frame
+					check(G.state.castle == 2 and G.state.maka == 200 and G.state.gold == 0 and G.validCompany(G.state), "1000魔貨と400ゴールドで城になる")
+					find_button(game.view, "%s（いま：" % G.state.dungeons[0].name).pressed.emit()
+					await process_frame
+					var yes: Button = find_button(game.view, "はい")
+					if yes != null:
+						yes.pressed.emit()
+						await process_frame
+					check(G.state.dungeons[0].bossId == Core.LORD_ID and find_button(game.view, "%s（いま：ヴェル" % G.state.dungeons[0].name) != null, "玉座の間で、ヴェルを店のボスにできる")
+					find_button(game.view, "休む").pressed.emit()
+					await process_frame
+					yes = find_button(game.view, "はい")
+					if yes != null:
+						yes.pressed.emit()
+						await process_frame
+					check(G.state.dungeons[0].bossId == null, "「休む」で、席をはなれる")
+					G.state.throne = null
+					G.state.gold = keep_gold
+					G.state.dungeons[0].bossId = keep_boss
+					Core.derive(G.state)
+					G.state.talksSeen.erase("castlePlan")
 				game._close_view()
 				await process_frame
 				G.state.castle = 0

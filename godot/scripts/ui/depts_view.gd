@@ -86,16 +86,56 @@ func _castle_card(box: VBoxContainer) -> void:
 	var c := card(box)
 	small(c, "いま：%s" % now.name, 20, UI.GOLD)
 	text(c, now.hint, 15, 820)
+	if s.throne != null:
+		_throne_card(box)
 	var nxt = Core.nextCastle(s)
-	if nxt == null:
+	if nxt == null or not Core.castleReady(s):
 		return
 	var n := card(box)
 	small(n, "つぎ：%s" % nxt.name, 20, UI.GOLD)
 	text(n, nxt.hint, 15, 820)
 	var rank_ok: bool = int(s.lord.rank) >= int(nxt.rank)
-	text(n, "%s 称号「%s」　%s %s魔貨（手元 %s）" % ["○" if rank_ok else "×", Core.ranks[nxt.rank].name, "○" if s.maka >= nxt.maka else "×", Core.js_str(nxt.maka), Core.js_str(Core.js_round(s.maka))], 15, 820)
-	var b := UI.primary(btn(n, "%sに建てかえる（%s魔貨）" % [nxt.name, Core.js_str(nxt.maka)], func(): act(G.coreOp("buildCastle", [])), 300))
-	b.disabled = locked() or not rank_ok or s.maka < nxt.maka
+	var need := "%s 称号「%s」　%s %s魔貨（手元 %s）" % ["○" if rank_ok else "×", Core.ranks[nxt.rank].name, "○" if s.maka >= nxt.maka else "×", Core.js_str(nxt.maka), Core.js_str(Core.js_round(s.maka))]
+	var price := "%s魔貨" % Core.js_str(nxt.maka)
+	if nxt.gold:
+		need += "　%s %sゴールド（手元 %s。両替所でかえられる）" % ["○" if s.gold >= nxt.gold else "×", Core.js_str(nxt.gold), Core.js_str(s.gold)]
+		price += "＋%sゴールド" % Core.js_str(nxt.gold)
+	text(n, need, 15, 820)
+	var b := UI.primary(btn(n, "%sに建てかえる（%s）" % [nxt.name, price], func(): act(G.coreOp("buildCastle", [])), 400))
+	b.disabled = locked() or not rank_ok or s.maka < nxt.maka or s.gold < nxt.gold
+
+# 玉座の間：ヴェルをボスに置く店をえらぶ
+func _throne_card(box: VBoxContainer) -> void:
+	var s: Dictionary = G.state
+	var t: Dictionary = s.throne
+	var c := card(box)
+	small(c, "玉座の間：ヴェル Lv%d" % int(t.level), 20, UI.GOLD)
+	text(c, "ボスになる店をえらぼう。給料はいらない。店の客は Lv+%d になるので、魔物も強くしよう。見習い（サブボス）は、ヴェルを見て早く育つ。" % Core.LORD_LURE, 15, 820)
+	var job = Core.assignment(s, Core.LORD_ID)
+	var here: String = job.dungeon.id if job != null else ""
+	var r := row(c, 6)
+	choice(r, "休む", here == "", _seat.bind(null), 0, 38, 15)
+	for d in s.dungeons:
+		var boss = Core.person(s, d.bossId)
+		choice(r, "%s（いま：%s）" % [d.name, "ヴェル" if d.id == here else "%s Lv%d" % [boss.name, int(boss.level)] if boss != null else "ボスなし"], d.id == here, _seat.bind(d.id), 0, 38, 15)
+	small(c, "けがで休み中。あと%dか月（店は代わりの魔族が開ける）" % int(t.injury) if t.injury else "ボスを務めた月：%dか月" % int(t.months), 14, UI.BAD if t.injury else UI.MUTED)
+
+func _seat(id) -> void:
+	var s: Dictionary = G.state
+	var job = Core.assignment(s, Core.LORD_ID)
+	var now = job.dungeon.id if job != null else null
+	if locked() or Core.js_str(now) == Core.js_str(id):
+		return
+	var go := func(): act(G.coreOp("assign", [Core.LORD_ID, id, "boss" if id != null else null]))
+	var lines: Array = []
+	if id != null and Core.person(s, Core.find_dungeon(s, id).bossId) != null:
+		lines.append("いまのボスの%sは待機になります。" % Core.person(s, Core.find_dungeon(s, id).bossId).name)
+	if job != null and job.dungeon.opened:
+		lines.append("%sはボスがいなくなり、つぎのボスを決めるまで休業します。" % job.dungeon.name)
+	if lines.is_empty():
+		go.call()
+	else:
+		ask("%s\nヴェルの席をかえますか？" % "\n".join(lines), go)
 
 # ===== 総務部 =====
 func _general_card(box: VBoxContainer) -> void:

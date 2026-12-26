@@ -426,6 +426,36 @@ func _init() -> void:
 	for p in G.state.people:
 		p.gain = Core.emptyGain()
 		p.trainTurn = 0
+	# 版61：城の玉座の間（throne）がふえる
+	check(G.state.throne == null, "新しいゲームに、玉座の間はない")
+	G.state.throne = Core.newThrone(G.state)
+	check(not G.validCompany(G.state), "城がないのに玉座の間があるのはだめ")
+	G.state.castle = 2
+	check(G.validCompany(G.state), "城には玉座の間がある")
+	if G.state.dungeons.size():
+		var seat61: Dictionary = G.state.dungeons[0]
+		var keep61 = seat61.bossId
+		seat61.bossId = Core.LORD_ID
+		check(G.validCompany(G.state), "ヴェルはボスになれる")
+		var back61 = Storage.decode(var_to_bytes({"version": Storage.VERSION, "state": G.state}), G.validCompany)
+		check(back61 != null and back61.state.throne == G.state.throne, "ヴェルがボスのまま、保存して読める")
+		var clerk61 = seat61.clerkId
+		seat61.bossId = keep61
+		seat61.clerkId = Core.LORD_ID
+		check(not G.validCompany(G.state), "ヴェルは店番にはなれない")
+		seat61.clerkId = clerk61
+	for wrong in [["level", 99], ["injury", -1], ["wage", 5], ["months", 0.5], ["name", "だれか"]]:
+		var keep_v = G.state.throne[wrong[0]]
+		G.state.throne[wrong[0]] = wrong[1]
+		check(not G.validCompany(G.state), "おかしな玉座の間はだめ（%s）" % [wrong])
+		G.state.throne[wrong[0]] = keep_v
+	G.state.throne = null
+	check(not G.validCompany(G.state), "城に玉座の間がないのはだめ")
+	G.state.castle = 0
+	G.state.erase("throne")
+	var moved61 = Storage.decode(var_to_bytes({"version": 60, "state": G.state}), G.validCompany)
+	check(moved61 != null and moved61.state.throne == null, "version 60 のセーブは、玉座の間がないとして読める")
+	G.state.throne = null
 	# 版51：本社の段階（castle）がふえる
 	check(G.state.castle == 0, "新しいゲームの本社は小屋")
 	for wrong in [null, -1, Core.CASTLES.size(), 0.5]:

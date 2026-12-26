@@ -697,8 +697,19 @@ func month_start(m: int) -> void:
 			G.coreOp("surveyTown", [s.turn])
 	# 本社：余ったお金で建てかえる
 	var house = Core.nextCastle(s)
-	if house != null and s.maka >= house.maka + 150:
+	if house != null and s.lord.rank >= house.rank and s.maka >= house.maka + 150:
+		var short := int(house.gold) - int(s.gold)
+		if short > 0 and s.maka >= house.maka + 150 + short * G.goldPrice() * 1.1:
+			G.exchange("maka", "gold", int(ceil(short * G.goldPrice() * 1.1)))
 		G.coreOp("buildCastle", [])
+	# 玉座の間：いちばん強い宝の店（客がいちばん強い店）のボスになる
+	if s.throne != null and not args.has("nothrone"):
+		var seat = null
+		for d in s.dungeons:
+			if d.opened and (seat == null or Core.chestLure(d) > Core.chestLure(seat)):
+				seat = d
+		if seat != null and Core.assignment(s, Core.LORD_ID) == null and not s.throne.injury:
+			Core.assign(s, Core.LORD_ID, seat.id, "boss")
 	# 研究：魔物の種類（素材）・建設（魔貨）
 	if s.material >= G.monsterTypeResearchCost() + 60 and s.research.monsterTypes < 4 + (3 if m > 12 else 0):
 		G.researchMonsters("type")

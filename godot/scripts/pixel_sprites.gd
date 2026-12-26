@@ -18,11 +18,11 @@ const ADVENTURER := {"normal": "adv_explorer", "warrior": "adv_warrior", "mage":
 const BOSS := {"大スライム": "boss_slime", "ゴブリン": "boss_goblin", "鬼族": "boss_oni", "死霊族": "boss_undead", "竜族": "boss_dragon",
 	# あとから足した種族は、ユーザーが描いた絵（ART）
 	"インプ": "boss_imp", "ハーピー": "boss_harpy", "ダークエルフ": "boss_darkelf", "ドワーフ": "boss_dwarf", "ウェアウルフ": "boss_werewolf", "ミノタウロス": "boss_minotaur",
-	"魔女": "boss_witch", "セイレーン": "boss_siren", "ヴァンパイア": "boss_vampire", "サキュバス": "boss_succubus", "亡霊騎士": "boss_ghostknight", "リッチ": "boss_lich"}
+	"魔女": "boss_witch", "セイレーン": "boss_siren", "ヴァンパイア": "boss_vampire", "サキュバス": "boss_succubus", "亡霊騎士": "boss_ghostknight", "リッチ": "boss_lich", "魔王の一族": "boss_vel"}
 # ユーザーが描いたドット絵（art/unit_<id>.png、128×128）。コードで描く絵の代わりに使う。歩くコマはなく、left は横の反転
 const ART := {"boss_imp": "unit_boss_imp", "boss_harpy": "unit_boss_harpy", "boss_darkelf": "unit_boss_darkelf", "boss_dwarf": "unit_boss_dwarf",
 	"boss_werewolf": "unit_boss_werewolf", "boss_minotaur": "unit_boss_minotaur", "boss_witch": "unit_boss_witch", "boss_siren": "unit_boss_siren",
-	"boss_vampire": "unit_boss_vampire", "boss_succubus": "unit_boss_succubus", "boss_ghostknight": "unit_boss_ghostknight", "boss_lich": "unit_boss_lich",
+	"boss_vampire": "unit_boss_vampire", "boss_succubus": "unit_boss_succubus", "boss_ghostknight": "unit_boss_ghostknight", "boss_lich": "unit_boss_lich", "boss_vel": "unit_boss_vel",
 	"adv_thief": "unit_adv_thief"}
 const GEMS := {"none": "#7d7686", "normal": "#8fb0c8", "silver": "#dfe3ee", "gold": "#e2b64a", "rainbow": "#c27ad6"}
 

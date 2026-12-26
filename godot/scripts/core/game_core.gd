@@ -1312,7 +1312,7 @@ static func guestLevelWith(d: Dictionary, lure: float) -> int:
 	var route = cityAccess(d.x, d.y)
 	var effect = state.get("monthEffect")
 	var ev_level: float = effect.level if effect is Dictionary and effect.get("level") else 0
-	return maxi(1, int(js_round(Core.lureLevel(lure) + (1 if route != null and route.city.capital else 0) + (1 if route != null and Core.townLevel(state, route.city.id) == 2 else 0) + (landRank(route.city).level if route != null else 0) + ev_level + Core.deptEffect(state, "pr").level + Core.roomDanger(d).levelBonus)))
+	return maxi(1, int(js_round(Core.lureLevel(lure) + (1 if route != null and route.city.capital else 0) + (1 if route != null and Core.townLevel(state, route.city.id) == 2 else 0) + (landRank(route.city).level if route != null else 0) + ev_level + Core.deptEffect(state, "pr").level + Core.roomDanger(d).levelBonus + (Core.LORD_LURE if Core.throneHere(state, d) else 0))))
 
 # 魔物が客のLvに合っているか：weak＝力が落ちる、over＝強すぎて客が奥へ行く前に逃げる、fit＝ちょうどいい。
 # 相手にできるLvが客のLvの1〜3倍のとき、ヴィータがいちばん取れて費用も安い（測った数は docs/spec-dungeon.md）
@@ -2698,6 +2698,8 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		reason.append("冒険者がボスを倒した！ %sがけがをして、%dか月 休む（店は代わりの魔族が開ける）" % ["ボス" if not injured else "代わりの" + String(cover.name) if cover != null else "代わりのボス", Core.restMonths(state, BOSS_DOWN_MONTHS)])
 	elif sim.bossDown:
 		reason.append("強い冒険者にボスが倒されかけた！ 開店したばかりなので、なんとか持ちこたえた")
+	if open and not injured and boss.get("id") == Core.LORD_ID:
+		boss.months += 1
 	# 休んだ月をかぞえる（店は代わりが開けるので、建物はいたまない）
 	if injured:
 		boss.absence += 1
@@ -3119,7 +3121,7 @@ static func advanceMonth() -> void:
 	var active := {}
 	for d in state.dungeons:
 		active[d.bossId] = true
-	for p in state.people:
+	for p in state.people + ([state.throne] if state.get("throne") != null else []):
 		if not active.has(p.id) and p.injury > 0 and not _hurt_now.has(p.id):
 			p.injury -= 1
 	_hurt_now = {}

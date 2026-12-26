@@ -619,6 +619,8 @@ static func hire(s: Dictionary, index) -> Dictionary:
 static func assign(s: Dictionary, id, dungeonId, role) -> Dictionary:
 	if locked(s) or person(s, id) == null:
 		return {"ok": false, "message": "今は任命できません。"}
+	if id is String and id == LORD_ID and truthy(role) and (role != "boss" or not truthy(dungeonId)):
+		return {"ok": false, "message": "ヴェルが つける役職は、ボスだけです。"}
 	if tripAway(s, id):
 		return {"ok": false, "message": "%sは探索に出ています。帰ってきてから任命しよう。" % person(s, id).name}
 	var target: Variant = find_dungeon(s, dungeonId) if truthy(dungeonId) else null
@@ -806,7 +808,7 @@ static func train(s: Dictionary, id) -> Dictionary:
 		return {"ok": false, "message": "%sは探索に出ています。" % p.name}
 	if p != null and p.trainTurn == s.turn:
 		return {"ok": false, "message": "%sは今月もう研修を受けました。" % p.name}
-	if locked(s) or p == null or p.level >= 10 or s.maka < trainCost(p):
+	if locked(s) or p == null or p.id == LORD_ID or p.level >= 10 or s.maka < trainCost(p):
 		return {"ok": false, "message": "研修の費用かレベル上限を確認してください。"}
 	s.maka -= trainCost(p)
 	p.trainTurn = s.turn
@@ -961,6 +963,40 @@ static func castleFactor(s: Dictionary) -> float:
 static func restMonths(s: Dictionary, months: int) -> int:
 	return maxi(1, months - int(CASTLES[castleLevel(s)].rest))
 
+# つぎの段階を建てられるようになる会話を見たか
+static func castleReady(s: Dictionary) -> bool:
+	var c = nextCastle(s)
+	return c != null and s.talksSeen.has(c.talk)
+
+# ----- 玉座の間（ユーザーの決定 2026-12-25、実装 2026-12-26）：城ができると、ヴェルを1つの店のボスに置ける -----
+# Lvは称号で決まる（育たない・研修もない）。月給は0。客を強くする（LORD_LURE）。けがの休みは社員と同じ。
+const THRONE_CASTLE := 2
+const THRONE_LEVEL := 3  # 称号の番号に足すと、ヴェルのLv（魔将9・大魔将10・魔王候補11・魔王12）
+const LORD_LURE := 1  # ヴェルがボスの店は、客のLvがこれだけ上がる
+static func throneLevel(s: Dictionary) -> int:
+	return int(s.lord.rank) + THRONE_LEVEL
+
+static func newThrone(s: Dictionary) -> Dictionary:
+	return {"id": LORD_ID, "who": "", "name": "ヴェル", "race": "魔王の一族", "level": throneLevel(s), "xp": 0, "injury": 0, "absence": 0, "wage": 0, "likes": "boss", "licenses": [],
+		"stats": {"str": 9, "wis": 6, "cha": 6, "dex": 6, "agi": 6}, "months": 0}
+
+# ヴェルがボスとして出ている店か（けがで休む月は、うわさも止まる）
+static func throneHere(s: Dictionary, d: Dictionary) -> bool:
+	return d.get("bossId") is String and d.bossId == LORD_ID and s.get("throne") != null and not truthy(s.throne.injury)
+
+static func validThrone(s: Dictionary) -> bool:
+	if not s.has("throne"):
+		return false
+	var t = s.throne
+	if s.castle < THRONE_CASTLE or t == null:
+		return s.castle < THRONE_CASTLE and t == null
+	if not (t is Dictionary) or not is_int(t.get("injury")) or t.injury < 0 or t.injury > 12 or not is_int(t.get("absence")) or t.absence < 0 or not is_int(t.get("months")) or t.months < 0:
+		return false
+	var want := newThrone(s)
+	for k in ["injury", "absence", "months"]:
+		want[k] = t[k]
+	return t == want
+
 # つぎの段階（なければ null）
 static func nextCastle(s: Dictionary):
 	var n := castleLevel(s) + 1
@@ -968,14 +1004,20 @@ static func nextCastle(s: Dictionary):
 
 static func buildCastle(s: Dictionary) -> Dictionary:
 	var c = nextCastle(s)
-	if locked(s) or c == null or not castleKnown(s):
+	if locked(s) or c == null or not castleReady(s):
 		return {"ok": false, "message": "今は本社を建てかえられません。"}
 	if int(s.lord.rank) < int(c.rank):
 		return {"ok": false, "message": "%sを建てるには、称号「%s」が必要です。" % [c.name, ranks[c.rank].name]}
 	if s.maka < c.maka:
 		return {"ok": false, "message": "%sを建てるには%s魔貨が必要です。" % [c.name, js_str(c.maka)]}
+	if or0(s.get("gold")) < c.gold:
+		return {"ok": false, "message": "%sを建てるには%sゴールドが必要です。両替所で用意しよう。" % [c.name, js_str(c.gold)]}
 	s.maka -= c.maka
+	if c.gold:
+		s.gold = int(s.gold) - int(c.gold)
 	s.castle = castleLevel(s) + 1
+	if s.castle == THRONE_CASTLE:
+		s.throne = newThrone(s)
 	return {"ok": true, "message": "本社を「%s」に建てかえた！" % c.name}
 
 # ヴィータを取り込むと何が近づくか（両替所で見せる）：次に雇える種族・ボスのLvの上限・次の称号
@@ -998,10 +1040,12 @@ static func growthPreview(s: Dictionary) -> Array:
 
 static func updateRank(s: Dictionary) -> int:
 	s.lord.rank = maxi(int(s.lord.rank), rankFor(s))
+	if s.get("throne") != null:
+		s.throne.level = throneLevel(s)
 	return s.lord.rank
 
 static func derive(s: Dictionary) -> void:
+	updateRank(s)
 	for d in s.dungeons:
 		var p = person(s, d.get("bossId"))
 		d.bossState = p if p != null else {"name": "ボス不在", "level": 1, "xp": 0, "injury": 0, "absence": 0}
-	updateRank(s)
