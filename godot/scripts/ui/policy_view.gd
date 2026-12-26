@@ -24,7 +24,7 @@ func build(box: VBoxContainer) -> void:
 		small(c, before[id], 14, UI.MUTED)
 		small(c, "とどけば、格付けの点 +%d" % Rating.BONUS, 15, UI.GOOD)
 		UI.primary(btn(c, "「%s」にする" % p.name, _pick.bind(id), 318, 46, 17))
-	hint(box, "えらべるのは、年のはじめの3か月だけ。進みぐあいは、地図の上の帯に出る。")
+	hint(box, "えらべるのは、年のはじめの3か月だけ。進みぐあいは、「目標」で見られる。")
 
 func _pick(id: String) -> void:
 	var r := Core.setPolicy(G.state, id)

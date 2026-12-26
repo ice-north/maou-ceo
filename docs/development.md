@@ -21,6 +21,7 @@ CLAUDE.md と README.md から移した、開発する人（AI）向けの文書
 | `godot/scripts/dungeon_sim.gd` | 冒険者のシミュレーション（月の結果・予想・巡回観察の共通の元） |
 | `godot/scripts/patrol_core.gd` | 巡回観察の再生計画 |
 | `godot/scripts/pixel_sprites.gd` | ドット絵（動くシートの切り出しと、コードで描くキャラ） |
+| `godot/tools/units/make_gold_icon.py` | ゴールド（人間のお金）のアイコンを描く |
 | `godot/tools/units/make_bosses.py` | ボスの動くシートを、ユーザーのポーズ表から作る（`docs/spec-ui.md`） |
 | `godot/tools/map_tone.py` | ユーザーの地図の絵（`tools/map_drafts/`）を、いまの地図になじませて `art/` へ書く |
 | `godot/tools/units/make_units.py`・`make_tiles.py`・`make_moods.py`・`make_plan.py` | 冒険者・村人・魔物の動くシートと、社員の技のマスの絵と、気持ちの吹き出しの絵と、図面のしるしの絵を作る道具（Python・numpy・Pillow。直したら `pngquant` をかける） |

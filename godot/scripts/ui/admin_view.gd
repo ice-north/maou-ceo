@@ -4,6 +4,7 @@ extends "res://scripts/ui/dialog_view.gd"
 
 signal relocate(id: String)
 
+const Rating = preload("res://scripts/core/company_rating.gd")
 const PathChoice = preload("res://scripts/ui/path_choice.gd")
 const ExamShow = preload("res://scripts/ui/exam_show.gd")
 const ROLES := Core.ROLE_NAMES
@@ -548,8 +549,24 @@ func _goals(box: VBoxContainer) -> void:
 	var rank: Dictionary = Core.ranks[config.rank]
 	heading(box, config.name, 20)
 	text(box, "めやすは%s。すぎても続けられます（ゲームは10年まで）。達成すると、すぐ次の目標へ進めます。" % Core.yearsText(config.months))
-	var lines := "・営業した店舗 %s / %s\n・このチャレンジのもうけ %s / %s\n・あと払い %s / ０魔貨\n・称号「%s」：%s" % [Core.js_str(goal.stores), Core.js_str(config.stores), Core.js_str(goal.profit), Core.js_str(config.profit), Core.js_str(s.debt), rank.name, "達成" if goal.rank else "　".join(Core.rankNeeds(s, int(config.rank)).map(func(x): return "%s%s %s / %s" % ["○" if x.ok else "×", x.label, x.now, x.need]))]
-	text(box, lines, 16)
+	# 目標：右の3つがそろうと達成。進みぐあいを線で出す
+	var line := hbox(box, 12)
+	_goal_card(line, "営業した店舗", "ui_open_shops", "%s / %s" % [Core.js_str(goal.stores), Core.js_str(config.stores)], float(goal.stores) / maxf(1, config.stores), goal.stores >= config.stores)
+	_goal_card(line, "もうけ", "ui_profit", "%s / %s" % [Core.js_str(goal.profit), Core.js_str(config.profit)], float(goal.profit) / maxf(1, config.profit), goal.profit >= config.profit)
+	_goal_card(line, "称号「%s」" % rank.name, UI.rank_icon(config.rank), "達成" if goal.rank else "いまは「%s」" % Core.ranks[s.lord.rank].name, float(s.lord.rank) / maxf(1, config.rank), goal.rank)
+	if s.debt > 0:
+		text(box, "[color=#ef7a6a]あと払いが %s魔貨 のこっている。0にすると達成できる[/color]" % Core.js_str(s.debt), 16)
+	var others: Array = []
+	if s.books.policy != null:
+		var plan = Rating.policyState(Core.interimReport(s, G.price_fn()))
+		others.append(["今年の方針「%s」" % plan.name, Rating.POLICIES[plan.id].icon, plan.text.replace("/", " / "), clampf(plan.now / plan.goal, 0, 1), plan.ok])
+	if s.talksSeen.has("rivalAppear"):
+		var rv := Core.rival(s)
+		others.append(["ライバル %s" % rv.name, "ui_rival", rv.rankName, -1.0, s.lord.rank > rv.rank])
+	if others.size():
+		var line2 := hbox(box, 12)
+		for o in others:
+			_goal_card(line2, o[0], o[1], o[2], o[3], o[4])
 	hint(box, "配下＝ダンジョンに置いた魔物の数＋店に任命した社員1人につき10（待機中の社員は数えません）。上の称号には、店の評判・会社のもうけ・倒れる割合のちょうどよさ（3〜30%）もいります")
 	text(box, "次の目標では、前の目標を達成したあとからのもうけを数えます。")
 	if Core.truthy(s.outcome) and str(s.outcome).contains("目標達成") and config.id != "master":
@@ -559,6 +576,23 @@ func _goals(box: VBoxContainer) -> void:
 		var r := row(box, 6)
 		for sc in Core.scenarios.values():
 			choice(r, "%s（めやす%s）" % [sc.name, Core.yearsText(sc.months)], config.id == sc.id, func(): G.state.scenarioId = sc.id; G.state.scenarioProfitStart = G.state.cumulativeProfit; act({"ok": true, "message": "チャレンジを選びました。"}), 0, 40)
+
+func _goal_card(line: Control, name_: String, icon: String, value: String, rate: float, done: bool) -> void:
+	var c := card(line, 355)
+	var h := hbox(c, 10)
+	UI.icon_rect(h, icon, 36)
+	var v := vbox(h, 270, 2)
+	small(v, name_, 15, UI.MUTED)
+	small(v, value + ("　○" if done else ""), 20, UI.GOOD if done else UI.TEXT)
+	if rate >= 0:
+		var back := ColorRect.new()
+		back.color = Color(0, 0, 0, 0.55)
+		back.custom_minimum_size = Vector2(325, 6)
+		c.add_child(back)
+		var bar := ColorRect.new()
+		bar.color = UI.GOOD if done else UI.LINE
+		bar.size = Vector2(325 * clampf(1.0 if done else rate, 0, 1), 6)
+		back.add_child(bar)
 
 # ===== セーブ：ひとつ前のセーブを読む =====
 func _saves(box: VBoxContainer) -> void:

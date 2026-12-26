@@ -39,7 +39,6 @@ const MINE_MATERIAL_GUIDE := 46    # Math.round(42 * 1.1)
 
 var map: Control
 var status_box: Control
-var goal_box: Control
 var policy_btn: Button
 var check_btn: Button
 var month_btn: Button
@@ -97,32 +96,29 @@ func _ready() -> void:
 	# 地図は画面いっぱい。上下の帯を その上に重ねる
 	map = MapView.new()
 	map.size = size
-	map.pad_top = 100
+	map.pad_top = 70
 	map.pad_bottom = 112
 	add_child(map)
 	map.picked.connect(_on_pick)
 	map.clicked_point.connect(_on_build_point)
 	map.hovered_point.connect(_on_hover)
 	# 上の帯
-	var top := UI.panel(self, Rect2(0, 0, 1280, 98), _band(4))
+	var top := UI.panel(self, Rect2(0, 0, 1280, 68), _band(4))
 	status_box = Control.new()
 	status_box.position = Vector2(10, 7)
 	top.add_child(status_box)
-	goal_box = Control.new()
-	goal_box.position = Vector2(12, 66)
-	top.add_child(goal_box)
 	month_btn = UI.set_icon(UI.primary(UI.button(top, "１か月進める", Rect2(1042, 7, 170, 54), _on_month, 19)), "btn_next_month", 30)
 	var menu_btn := UI.set_icon(UI.button(top, "", Rect2(1220, 7, 50, 54), _toggle_menu, 22), "btn_menu", 34)
 	menu_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	menu_btn.tooltip_text = "メニュー"
 	menu_btn.set_meta("pad_text", "☰")  # ゲームパッドのスタートボタン・B で押す所（pad.gd）
 	for i in 3:
-		var b := UI.set_icon(UI.button(self, "", Rect2(16, 114 + i * 48, 42, 42), _map_tool.bind(i), 20), ["btn_zoom_in", "btn_zoom_out", "btn_fit"][i], 30)
+		var b := UI.set_icon(UI.button(self, "", Rect2(16, 84 + i * 48, 42, 42), _map_tool.bind(i), 20), ["btn_zoom_in", "btn_zoom_out", "btn_fit"][i], 30)
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.tooltip_text = ["地図を拡大", "地図を縮小", "全体を見る"][i]
 	# いまだけできること：年のはじめの方針と、月ごとの帳簿チェック（できないときは出さない）
-	policy_btn = UI.set_icon(UI.button(self, "方針を決める", Rect2(16, 264, 160, 42), open_view.bind("policy"), 15), "ui_goal", 26)
-	check_btn = UI.set_icon(UI.button(self, "帳簿チェック", Rect2(16, 312, 160, 42), open_view.bind("check"), 15), "qual_bookkeeping", 26)
+	policy_btn = UI.set_icon(UI.button(self, "方針を決める", Rect2(16, 234, 160, 42), open_view.bind("policy"), 15), "ui_goal", 26)
+	check_btn = UI.set_icon(UI.button(self, "帳簿チェック", Rect2(16, 282, 160, 42), open_view.bind("check"), 15), "qual_bookkeeping", 26)
 	tip = Label.new()
 	tip.visible = false
 	tip.add_theme_font_size_override("font_size", 14)
@@ -212,7 +208,8 @@ func _process(delta: float) -> void:
 func refresh(save := true) -> void:
 	G.prepareCompany()
 	_status()
-	_goals()
+	policy_btn.visible = false
+	check_btn.visible = false
 	var task := nextCompanyTask()
 	guide_text.text = task.text
 	guide_btn.text = task.label
@@ -238,6 +235,7 @@ func refresh(save := true) -> void:
 		_open_drawer("build")
 	elif drawer != null:
 		_open_drawer(drawer_name, true)
+	_side_buttons()
 	_layout_commands()
 	_detail()
 	_modal()
@@ -274,93 +272,52 @@ func refresh(save := true) -> void:
 	if save:
 		G.persistCompany()
 
-func _next_goal_short(s: Dictionary) -> String:
-	var goal := Core.goals(s)
-	if goal.won:
-		return "目標達成！"
-	if goal.stores < goal.config.stores:
-		return "店あと%d" % int(goal.config.stores - goal.stores)
-	if goal.profit < goal.config.profit:
-		return "利益あと%s" % Core.js_str(ceil(goal.config.profit - goal.profit))
-	if not goal.rank:
-		return "称号 %s" % Core.ranks[int(goal.config.rank)].name
-	if s.debt > 0:
-		return "あと払い0へ"
-	return "もう少し！"
-
+# 上の帯：いま・3つのお金・称号。目標は「目標」の画面（admin_view の goals）で見る（ユーザー指示 2026-12-26）
+const STATUS_W := [156, 196, 200, 204, 246]
 func _status() -> void:
 	UI.clear(status_box)
 	var s: Dictionary = G.state
 	var items := [
 		["いま・月末の確認" if s.settlement != null else "いま", "終わり" if Core.truthy(s.outcome) and Core.nextScenario(s) == "" else "%sか月目" % Core.js_str(s.settlement.month if s.settlement != null else s.turn), "ui_month"],
-		["現金", "%s魔貨" % Core.js_str(s.maka), "ui_money"],
 		["ヴィータ", Core.js_str(s.vita), UI.ICON_VITA],
+		["魔貨", Core.js_str(s.maka), "ui_money"],
+		["ゴールド", Core.js_str(s.gold), "ui_gold"],
 		["称号", Core.ranks[s.lord.rank].name, UI.rank_icon(s.lord.rank)],
-		["次の目標まで", _next_goal_short(s), "ui_goal"],
 	]
 	var x := 0.0
 	for i in items.size():
-		var w: float = [166, 210, 190, 216, 220][i]
-		var plate := UI.ornate(Color("#140c1f"), Color("#241733"), Color("#8d7249") if i == 1 else Color("#54426a"), 1.2, 6)
+		var w: float = STATUS_W[i]
+		var plate := UI.ornate(Color("#140c1f"), Color("#241733"), Color("#8d7249") if i == 2 else Color("#54426a"), 1.2, 6)
 		var p := UI.panel(status_box, Rect2(x, 0, w, 54), plate)
 		x += w + 6
 		UI.icon_rect(p, items[i][2], 42, Vector2(6, 6))
 		UI.label(p, items[i][0], Vector2(54, 4), 13, UI.MUTED)
-		var v := UI.label(p, items[i][1], Vector2(54, 20), [21, 24, 24, 20, 20][i], UI.GOLD if i == 1 else UI.TEXT)
+		var v := UI.label(p, items[i][1], Vector2(54, 20), [21, 24, 24, 24, 20][i], UI.GOLD if i == 2 else UI.TEXT)
 		v.clip_text = true
 		v.size = Vector2(w - 58, 32)
-		if i == 2 and int(s.vita) > 0:
-			var sv := UI.label(p, "約%s魔貨" % Core.js_str(int(G.unsoldVitaCash())), Vector2(116, 4), 13, UI.MUTED)
-			sv.tooltip_text = "いま売ると約%s魔貨（売るまでは現金ではない）" % Core.js_str(int(G.unsoldVitaCash()))
-		if i == 1 and int(s.gold) > 0:  # 人間のお金は、現金の箱の右上に小さく
-			UI.label(p, "ゴールド %s" % Core.js_str(s.gold), Vector2(108, 4), 13, UI.MUTED)
-		if i == 3:  # 魔力は 称号の箱の右上に小さく
-			UI.icon_rect(p, "ui_magic", 18, Vector2(140, 4))
-			var pw := UI.label(p, Core.js_str(s.lord.power), Vector2(161, 4), 13, UI.MUTED)
-			pw.tooltip_text = "魔力"
-			pw.mouse_filter = Control.MOUSE_FILTER_PASS
+		if i == 1 and int(s.vita) > 0:
+			_status_note(p, w, "約%s魔貨" % Core.js_str(int(G.unsoldVitaCash())), "いま売ると約%s魔貨（売るまでは現金ではない）" % Core.js_str(int(G.unsoldVitaCash())))
+		if i == 2 and s.debt > 0:  # あと払いは、あるときだけ
+			_status_note(p, w, "あと払い %s" % Core.js_str(s.debt), "まだ払っていないお金", Color("#ef7a6a"))
+		if i == 3 and int(s.gold) > 0:
+			_status_note(p, w, "約%s魔貨" % Core.js_str(int(G.goldPrice(int(s.turn)) * s.gold)), "人間のお金。いまのねだんで約%s魔貨" % Core.js_str(int(G.goldPrice(int(s.turn)) * s.gold)))
+		if i == 4:
+			_status_note(p, w, "魔力 %s" % Core.js_str(s.lord.power), "称号を上げる力")
 
-func _goals() -> void:
-	UI.clear(goal_box)
-	policy_btn.visible = G.state.settlement == null and Core.policyOpen(G.state)
-	check_btn.visible = G.state.talksSeen.has("bookCheck") and Quiz.ready(G.state)
-	check_btn.position.y = 312 if policy_btn.visible else 264
-	var goal := Core.goals(G.state)
-	# 数でかぞえる目標は、下に進みぐあいの線を出す（4つめ＝0〜1）。称号は、いまの称号がいくつめか
-	var cf: Dictionary = goal.config
-	var chips := [["もくひょう" if not Core.truthy(G.state.outcome) else "目標達成" if str(G.state.outcome).contains("目標達成") else "おしまい", cf.name, false, "ui_goal", -1.0],
-		["営業した店", "%s/%s" % [Core.js_str(goal.stores), Core.js_str(cf.stores)], goal.stores >= cf.stores, "ui_open_shops", float(goal.stores) / maxf(1, cf.stores)],
-		["もうけ", "%s/%s" % [Core.js_str(goal.profit), Core.js_str(cf.profit)], goal.profit >= cf.profit, "ui_profit", float(goal.profit) / maxf(1, cf.profit)],
-		["称号", Core.ranks[cf.rank].name, goal.rank, UI.rank_icon(cf.rank), float(G.state.lord.rank) / maxf(1, cf.rank)]]
-	if G.state.talksSeen.has("rivalAppear"):
-		var rv := Core.rival(G.state)
-		chips.append(["ライバル", "%s・%s" % [rv.name, rv.rankName], G.state.lord.rank > rv.rank, "ui_rival", -1.0])
-	if G.state.debt > 0:
-		chips.append(["あと払い", Core.js_str(G.state.debt), false, "ui_pay_later", -1.0])
-	if G.state.books.policy != null:
-		var plan = Rating.policyState(Core.interimReport(G.state, G.price_fn()))
-		chips.append(["方針", "%s %s" % [plan.name, plan.text.trim_suffix("魔貨")], plan.ok, Rating.POLICIES[plan.id].icon, clampf(plan.now / plan.goal, 0, 1)])
-	chips.append(["めやす", Core.yearsText(cf.months), false, "ui_deadline", -1.0])
-	var x := 0.0
-	for c in chips:
-		var text := "%s %s" % [c[0], c[1]]
-		var tw := UI.theme().default_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
-		if x + 24 + tw > 1256:  # 入りきらない物（いちばん後ろの「めやす」）は出さない
-			break
-		UI.icon_rect(goal_box, c[3], 20, Vector2(x, 1))
-		var l := UI.label(goal_box, text, Vector2(x + 24, 0), 14, UI.GOOD if c[2] else UI.GOLD if x == 0 else UI.TEXT)
-		l.size.x = tw + 4
-		if c[4] >= 0:
-			var back := ColorRect.new()
-			back.color = Color(0, 0, 0, 0.55)
-			back.position = Vector2(x + 24, 21)
-			back.size = Vector2(tw, 4)
-			goal_box.add_child(back)
-			var bar := ColorRect.new()
-			bar.color = UI.GOOD if c[2] else UI.LINE
-			bar.size = Vector2(tw * clampf(1.0 if c[2] else c[4], 0, 1), 4)
-			back.add_child(bar)
-		x += tw + 48
+# 箱の右上の小さな字（右にそろえる）
+func _status_note(p: Control, w: float, text: String, tip_text: String, color := UI.MUTED) -> void:
+	var l := UI.label(p, text, Vector2(100, 4), 13, color)
+	l.size.x = w - 108
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	l.tooltip_text = tip_text
+	l.mouse_filter = Control.MOUSE_FILTER_PASS
+
+# 地図の左の、いまだけできることのボタン
+func _side_buttons() -> void:
+	# 小窓（建設・記録など）が左に出ている間は、かさなるので出さない
+	policy_btn.visible = drawer == null and G.state.settlement == null and Core.policyOpen(G.state)
+	check_btn.visible = drawer == null and G.state.talksSeen.has("bookCheck") and Quiz.ready(G.state)
+	check_btn.position.y = 282 if policy_btn.visible else 234
 
 # ===== 次にやること（management.js の nextCompanyTask） =====
 func nextCompanyTask() -> Dictionary:
@@ -747,6 +704,7 @@ func _guest_text(w: Vector2, kind: String, size: int) -> String:
 
 # ===== 地図の上の小窓：建設・研究・記録 =====
 func _open_drawer(name: String, keep := false) -> void:
+	call_deferred("_side_buttons")
 	if drawer != null:
 		drawer.queue_free()
 		drawer = null
@@ -759,7 +717,7 @@ func _open_drawer(name: String, keep := false) -> void:
 	if name == "build" and G.state.build.armed:
 		_build_armed_bar()
 		return
-	drawer = UI.panel(self, Rect2(72, 112, 420, 424 if name == "build" and Core.firstBuild(G.state) else 456), UI.semi_panel_style(0.90))
+	drawer = UI.panel(self, Rect2(72, 82, 420, 454 if name == "build" and Core.firstBuild(G.state) else 486), UI.semi_panel_style(0.90))
 	drawer.z_index = 25
 	var title: String = {"build": "建設", "research": "研究・パワーアップ", "log": "できごとの記録"}[name]
 	UI.label(drawer, title, Vector2(16, 12), 20, UI.GOLD)
@@ -868,7 +826,7 @@ func _build_drawer() -> void:
 
 func _build_armed_bar() -> void:
 	var s: Dictionary = G.state
-	drawer = UI.panel(self, Rect2(72, 122, 420, 108), UI.semi_panel_style(0.90))
+	drawer = UI.panel(self, Rect2(72, 82, 420, 108), UI.semi_panel_style(0.90))
 	drawer.z_index = 25
 	var what := "素材を掘る工場" if s.build.type == "mine" else "魔物飼育場" if s.build.type == "farm" else "魔導薬局" if s.build.type == "pharmacy" else "%s・%s" % [Core.dungeonKinds[s.build.kind].name, "廃墟の大きさ" if s.build.kind == "ruin" else Core.size_info(s.build.size).get("name", "")]
 	UI.label(drawer, "建設：" + what, Vector2(16, 10), 18, UI.GOLD, 388)
@@ -987,7 +945,7 @@ func _detail() -> void:
 	var shop: bool = sel.type == "dungeon"
 	var wide := DETAIL_W + 36 if shop else 466.0
 	map.show_beside(item, 1262 - wide)
-	detail = UI.panel(self, Rect2(1262 - wide, 118, wide, 470))
+	detail = UI.panel(self, Rect2(1262 - wide, 88, wide, 500))
 	if shop:
 		_name_head(item)
 	else:
@@ -995,7 +953,7 @@ func _detail() -> void:
 	UI.button(detail, "とじる", Rect2(wide - 90, 10, 78, 32), func(): renaming = ""; G.state.selected = null; refresh(false), 18)
 	var scroll := DragScroll.new()
 	scroll.position = Vector2(14, 52)
-	scroll.size = Vector2(wide - 20, 410)
+	scroll.size = Vector2(wide - 20, 440)
 	if shop:
 		var x := 14.0
 		for t in DETAIL_TABS:
@@ -1005,7 +963,7 @@ func _detail() -> void:
 			tb.button_pressed = detail_tab == t[0]
 			x += tw + 4
 		scroll.position.y = 92
-		scroll.size.y = 370
+		scroll.size.y = 400
 	detail.add_child(scroll)
 	detail_scroll = scroll
 	scroll.set_deferred("scroll_vertical", keep)
@@ -1911,7 +1869,6 @@ func _market(box: VBoxContainer) -> void:
 		_btn(box, "けっかにもどる", func(): G.state.marketOpen = false; G.state.reportOpen = true; refresh(false), 0, 44)
 
 # 3つのお金の両替（ユーザー指示 2026-12-25）：なにを・なにに・いくつ をえらぶと、結果が出て、押すとかえる
-const FX_ICONS := {"maka": "ui_money", "vita": "soul_normal", "gold": "vel_coin"}
 var fx_from := "maka"
 var fx_to := "gold"
 var fx_amount := "half"

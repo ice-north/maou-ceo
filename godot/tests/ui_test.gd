@@ -316,7 +316,11 @@ func _init() -> void:
 	check(find_any(game.view, "ためる年") and game.policy_btn.visible, "発表会のあと、今年の方針をえらぶ画面へ行ける")
 	find_button(game.view, "「ためる年」").pressed.emit()
 	await process_frame
-	check(game.view == null and G.state.books.policy.id == "cash" and not game.policy_btn.visible and find_any(game.goal_box, "ためる年"), "方針を決めると、上の帯に進みぐあいが出る")
+	check(game.view == null and G.state.books.policy.id == "cash" and not game.policy_btn.visible and true, "方針を決めると、地図にもどる")
+	game.open_view("admin", "goals")
+	await process_frame
+	check(find_any(game.view, "ためる年") and find_any(game.view, "営業した店舗"), "目標の画面に、目標と方針の進みぐあいが出る")
+	game._close_view()
 	game.open_view("rating", G.state.books.reports.size() - 1)
 	await process_frame
 	game.view.skip()
@@ -1057,7 +1061,7 @@ func _init() -> void:
 				for k in table:
 					if UI.icon(table[k]) == null:
 						no_icon.append(table[k])
-			for nm in ["ui_month", "ui_money", "ui_materials", "ui_monsters", "ui_title", "ui_magic", "ui_soul_rate", "ui_goal", "ui_open_shops", "ui_profit", "ui_rival", "ui_pay_later", "ui_deadline", "ui_star", "ui_star_small", "status_injured", "status_waiting",
+			for nm in ["ui_month", "ui_money", "ui_gold", "ui_materials", "ui_monsters", "ui_title", "ui_magic", "ui_soul_rate", "ui_goal", "ui_open_shops", "ui_profit", "ui_rival", "ui_pay_later", "ui_deadline", "ui_star", "ui_star_small", "status_injured", "status_waiting",
 				"rank_1", "rank_2", "rank_3", "rank_4", "rank_5", "rank_6", "ui_theme", "ui_raid", "ui_copycat", "ui_subsidiary", "ui_awareness", "ui_satisfaction",
 				"ui_named", "ui_agree", "score_balance", "score_boss_safe", "tool_erase", "view_all", "view_flow", "view_comfort", "check_ok", "check_warn", "forge_pit",
 				"btn_next_month", "btn_menu", "btn_zoom_in", "btn_zoom_out", "btn_fit"] + UI.ICON_PDCA:
@@ -1139,7 +1143,7 @@ func _init() -> void:
 			for id in game.commands:
 				game.commands[id].visible = was_visible[id]
 			game._layout_commands()
-			check(game.status_box.find_children("*", "TextureRect", true, false).size() >= 6, "上の帯の箱にアイコンがある")
+			check(game.status_box.find_children("*", "TextureRect", true, false).size() >= 5, "上の帯の箱にアイコンがある")
 			av.tab = "list"
 			av.rebuild()
 			await process_frame

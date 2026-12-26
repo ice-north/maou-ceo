@@ -119,6 +119,7 @@ const TIPS := {
 	"ui_magic": "魔力",
 	"ui_materials": "素材",
 	"ui_money": "お金（魔貨）",
+	"ui_gold": "人間のお金（ゴールド）",
 	"ui_monsters": "手持ちの魔物",
 	"ui_month": "いま（月）",
 	"ui_named": "ネームド冒険者",
