@@ -1052,7 +1052,9 @@ static func templateRooms(s: Dictionary, id, which := "loop") -> Dictionary:
 		return {"ok": false, "message": "廃墟の形は変えられません。"}
 	var cost := SIMPLE_TEMPLATE_COST if which == "simple" else TEMPLATE_COST
 	var g := simpleRooms() if which == "simple" else defaultRooms()
-	var dig := digCount(d.rooms, g) * DIG_COST
+	var cells := digCount(d.rooms, g)
+	var free := mini(cells, freeDigs(s, d))
+	var dig := (cells - free) * DIG_COST
 	if s.material < cost:
 		return {"ok": false, "message": "%sには素材%dが必要です。" % [TEMPLATE_NAMES[which], cost]}
 	if s.maka < dig:
@@ -1060,6 +1062,7 @@ static func templateRooms(s: Dictionary, id, which := "loop") -> Dictionary:
 	markRemodel(s)
 	s.material -= cost
 	s.maka -= dig
+	_useDigs(s, d, free)
 	# おてほんは はじめの階だけ。次の階から先はそのまま（ボスは はじめの階へ。はじめの階の階段がなくなるので、その出口は床になる）
 	var lower: Array = roomsOf(d).slice(GRID_CELLS).map(func(v): return "path" if v == "boss" else v)
 	if lower.has("landing"):
@@ -1067,6 +1070,21 @@ static func templateRooms(s: Dictionary, id, which := "loop") -> Dictionary:
 	d.rooms = g.map(func(v): return "path" if v != "" and not partUnlocked(s, v) else v) + lower
 	d.trapKinds = {}
 	return {"ok": true, "dig": dig, "message": "%sを%sの形にした（掘るのに%d魔貨）。ここから自分なりに作りかえよう。" % [d.name, TEMPLATE_NAMES[which], dig]}
+
+# ゴーレムのいる店で、今月 あと何マス ただで掘れるか（d.golem＝{turn, n}：その月に ただで掘った数）
+static func freeDigs(s: Dictionary, d: Dictionary) -> int:
+	var h = load("res://scripts/core/company_staff.gd")
+	if h.raceHelper(s, d, "ゴーレム") == null:
+		return 0
+	return maxi(0, int(h.GOLEM_DIG) - (int(d.golem.n) if int(d.golem.turn) == int(s.turn) else 0))
+
+static func _useDigs(s: Dictionary, d: Dictionary, n: int) -> void:
+	if n == 0 or n < 0 and int(d.golem.turn) != int(s.turn):
+		return
+	d.golem = {"turn": int(s.turn), "n": maxi(0, (int(d.golem.n) if int(d.golem.turn) == int(s.turn) else 0) + n)}
+
+static func validGolem(s: Dictionary, g) -> bool:
+	return g is Dictionary and g.size() == 2 and is_int(g.get("turn")) and g.turn >= 0 and g.turn <= s.turn and is_int(g.get("n")) and g.n >= 0 and g.n <= 10
 
 # 新しく掘るマスの数（壁だった所に何かを置く数）
 static func digCount(old: Array, new: Array) -> int:
@@ -1143,7 +1161,7 @@ static func placeProblem(s: Dictionary, id, index, part: String, kind := TRAP_BA
 	var cost: int = roomParts[part].cost if part != "" else 0
 	if s.material < cost:
 		return "%sには素材%dが必要です。" % [roomParts[part].name, cost]
-	if g[index] == "" and part != "" and s.maka < DIG_COST:
+	if g[index] == "" and part != "" and s.maka < DIG_COST and freeDigs(s, d) <= 0:
 		return "掘るには、1マス%d魔貨いります。お金が足りません。" % DIG_COST
 	return ""
 
@@ -1202,7 +1220,8 @@ static func placeRoom(s: Dictionary, id, index, part: String, kind := TRAP_BASE)
 	if g[index] == part:
 		return {"ok": true, "changed": false, "message": ""}
 	var cost: int = roomParts[part].cost if part != "" else 0
-	var dig: int = DIG_COST if g[index] == "" and part != "" else 0
+	var free := 1 if g[index] == "" and part != "" and freeDigs(s, d) > 0 else 0
+	var dig: int = DIG_COST if g[index] == "" and part != "" and not free else 0
 	# 階段は1つの階に1つ。なくす・動かすと、次の階の出口も床にもどる
 	for i in ([index, stairsOn(g, index / GRID_CELLS)] if part == "stairs" else [index]):
 		if stairMate(g, i) > i:
@@ -1218,6 +1237,7 @@ static func placeRoom(s: Dictionary, id, index, part: String, kind := TRAP_BASE)
 		d.rocks = d.rocks.filter(func(i): return int(i) != index + GRID_CELLS)
 	s.material -= cost
 	s.maka -= dig
+	_useDigs(s, d, free)
 	d.rooms = g
 	pruneTrapKinds(d)
 	if part == "trap":
@@ -1248,6 +1268,7 @@ static func undoRooms(s: Dictionary, id, rooms, refund, money = 0, kinds = null)
 		for i in rooms.size():
 			if (rooms[i] != "") != (d.rooms[i] != ""):
 				return {"ok": false, "message": "もどせませんでした。"}
+	_useDigs(s, d, int(money) / DIG_COST - digCount(rooms, d.rooms))  # ただで掘った分も、もとにもどす
 	d.rooms = rooms.duplicate()
 	if kinds != null:
 		d.trapKinds = kinds.duplicate()

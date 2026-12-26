@@ -85,6 +85,7 @@ func _init() -> void:
 	growth_checks()
 	copycat_checks()
 	race_checks()
+	race_help_checks()
 	city_name_checks()
 	job_checks()
 	frontier_checks()
@@ -601,7 +602,7 @@ func roster_checks() -> void:
 	s.lord.power = 99999
 	var seen := {}
 	var last: Array = []
-	for t in range(1, 60):
+	for t in range(1, 100):
 		s.turn = t
 		var ids: Array = Core.candidatePool(s).map(func(c): return c.who)
 		if ids.size() != Core.CANDIDATE_COUNT or ids.any(func(id): return last.has(id) or id in ["poyon", "zukku", "meia"]):
@@ -1902,11 +1903,60 @@ func frontier_checks() -> void:
 	check(not s.talksSeen.has("frontier") and m.open == false, "次の月をしめると、称号が届いていれば会話からまた開けるようになる")
 	G.state = keep
 
+# 種族のわざ（ゴーレム・オーク・ミイラ・ネクロマンサー）
+func race_help_checks() -> void:
+	var keep: Dictionary = G.state
+	G.state = G.initialState(1000)
+	var s: Dictionary = G.state
+	s.introSeen = true
+	G.firstStore()
+	var d: Dictionary = s.dungeons[0]
+	for who in ["iwao", "dongo", "toto", "yomi"]:
+		s.people.append(Core.makePerson(s, Core.applicant(who)))
+	var id := func(race): return s.people.filter(func(p): return p.race == race)[0].id
+	d.kind = "cave"
+	d.rocks = []
+	s.maka = 100
+	check(Core.freeDigs(s, d) == 0, "ゴーレムがいない店は、掘るのにお金がいる")
+	d.managerId = id.call("ゴーレム")
+	check(Core.freeDigs(s, d) == 10, "ゴーレムがいる店は、10マスまで ただ")
+	d.rooms = Core.emptyRooms()
+	var before: Array = d.rooms.duplicate()
+	var spot: Array = range(before.size()).filter(func(i): return Core.placeProblem(s, d.id, i, "path") == "")
+	for i in 12:
+		check(G.coreOp("placeRoom", [d.id, spot[i], "path"]).ok, "掘れる")
+	check(s.maka == 98 and Core.freeDigs(s, d) == 0 and G.validCompany(s), "12マス掘ると、2マス分だけはらう（%s）" % s.maka)
+	check(G.coreOp("undoRooms", [d.id, before, 0, 2]).ok and s.maka == 100 and Core.freeDigs(s, d) == 10, "もとにもどすと、お金と ただの分がもどる")
+	d.golem = {"turn": int(s.turn), "n": 10}
+	s.turn += 1
+	check(Core.freeDigs(s, d) == 10, "次の月は、また10マス")
+	s.maka = 0
+	check(Core.placeProblem(s, d.id, spot[0], "path") == "", "お金がなくても、ただの分は掘れる")
+	Core.person(s, d.managerId).injury = 1
+	check(Core.freeDigs(s, d) == 0, "けがの間は、ただにならない")
+	d.golem = {"turn": 99, "n": 0}
+	check(not G.validCompany(s), "おかしな掘った数の保存はだめ")
+	d.golem = {"turn": 0, "n": 0}
+	check(Core.shopRest(s, d, "x", 3) == 3, "オークがいない店")
+	d.managerId = id.call("オーク")
+	check(Core.shopRest(s, d, "x", 3) == 2 and Core.shopRest(s, d, "x", 1) == 1 and Core.shopRest(s, d, d.managerId, 3) == 3, "オークがいると1か月早い。1か月は休む。自分のけがには効かない")
+	# 取りもどす数は、ならすと2割で、なくなった数をこえない
+	var got := 0
+	for t in 400:
+		s.turn = t + 1
+		var r := Core.savedItems(s, d, {"a": 3, "b": 1}, 0.2, "x")
+		got += int(r.get("a", 0)) + int(r.get("b", 0))
+		if int(r.get("a", 0)) > 3 or int(r.get("b", 0)) > 1:
+			check(false, "取りもどしすぎ")
+	check(absf(got / 1600.0 - 0.2) < 0.02, "ならすと2割（%.3f）" % (got / 1600.0))
+	check(Core.savedItems(s, d, {}, 0.2, "x").is_empty(), "なくなっていなければ、もどらない")
+	G.state = keep
+
 func race_checks() -> void:
 	var races: Array = []
 	for c in Core.candidates:
 		races.append(c.race)
-	check(races.size() == 17, "採用できる種族は17（%d）" % races.size())
+	check(races.size() == 24, "採用できる種族は24（%d）" % races.size())
 	var tiers := {}
 	for c in Core.candidates:
 		tiers[c.power] = true

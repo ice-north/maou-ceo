@@ -67,10 +67,10 @@ static func _r(v: float, k: float) -> float:
 # あとから足した種族の部の働き（deptSkills の名前と同じ中身）。
 # 宣伝部・経理部・調査部は [もと, Lvごと] の値に置きかえる（"exact" は先読み・予報を正確に）。魔物管理部は足し算（あとで上限・下限にとめる）
 const RACE_PERKS := {
-	"pr": {"インプ": {"rumor": [1.3, 0]}, "ハーピー": {"visitors": [1.05, 0.01]}, "セイレーン": {"visitors": [1.08, 0.01]}, "サキュバス": {"visitors": [1.06, 0.01], "rumor": [1.5, 0]}},
-	"finance": {"ドワーフ": {"upkeep": [0.93, -0.01]}, "魔女": {"exact": true}, "ヴァンパイア": {"soul": [1.04, 0.01]}, "リッチ": {"soul": [1.04, 0.01], "exact": true}},
-	"intel": {"ハーピー": {"threat": [0.9, -0.01]}, "ウェアウルフ": {"threat": [0.88, -0.01]}, "ダークエルフ": {"threat": [0.84, -0.01], "exact": true}, "亡霊騎士": {"threat": [0.86, -0.01]}},
-	"monster": {"インプ": {"buy": -0.05}, "ウェアウルフ": {"power": 0.04, "refill": 0.1}, "ミノタウロス": {"power": 0.08, "loss": 0.1}, "亡霊騎士": {"refill": 0.2}, "ヴァンパイア": {"power": 0.05}},
+	"pr": {"インプ": {"rumor": [1.3, 0]}, "ハーピー": {"visitors": [1.05, 0.01]}, "セイレーン": {"visitors": [1.08, 0.01]}, "サキュバス": {"visitors": [1.06, 0.01], "rumor": [1.5, 0]}, "ケットシー": {"visitors": [1.05, 0.01]}, "雪女": {"visitors": [1.05, 0.01]}, "アルラウネ": {"rumor": [1.3, 0]}},
+	"finance": {"ドワーフ": {"upkeep": [0.93, -0.01]}, "魔女": {"exact": true}, "ヴァンパイア": {"soul": [1.04, 0.01]}, "リッチ": {"soul": [1.04, 0.01], "exact": true}, "ケットシー": {"soul": [1.03, 0.01]}, "ゴーレム": {"upkeep": [0.95, -0.01]}, "ミイラ": {"soul": [1.03, 0.01]}},
+	"intel": {"ハーピー": {"threat": [0.9, -0.01]}, "ウェアウルフ": {"threat": [0.88, -0.01]}, "ダークエルフ": {"threat": [0.84, -0.01], "exact": true}, "亡霊騎士": {"threat": [0.86, -0.01]}, "雪女": {"threat": [0.9, -0.01]}, "ネクロマンサー": {"threat": [0.87, -0.01]}},
+	"monster": {"インプ": {"buy": -0.05}, "ウェアウルフ": {"power": 0.04, "refill": 0.1}, "ミノタウロス": {"power": 0.08, "loss": 0.1}, "亡霊騎士": {"refill": 0.2}, "ヴァンパイア": {"power": 0.05}, "ゴーレム": {"loss": -0.08}, "オーク": {"power": 0.04, "refill": 0.1}, "アルラウネ": {"loss": -0.08}, "ネクロマンサー": {"refill": 0.2}},
 }
 static func _race_perk(e: Dictionary, dept: String, race, lv: float) -> void:
 	var perk: Dictionary = RACE_PERKS.get(dept, {}).get(race, {})
@@ -190,6 +190,51 @@ static func hasTrait(p, id: String) -> bool:
 # その店の役職のだれかが 長所・短所 id を持っているか
 static func staffHas(s: Dictionary, d: Dictionary, id: String) -> bool:
 	return ROLES.any(func(r): return hasTrait(person(s, d.get(r + "Id")), id))
+
+# 種族のわざ：その店で役についているだけで効く（ユーザーの決定 2026-12-26。けがで休んでいる間は効かない）
+const RACE_HELP := {
+	"ゴーレム": "店にいると、毎月10マスまで ただで掘れる",
+	"オーク": "店の仲間のけがが、1か月早くなおる",
+	"ミイラ": "店の宝を、持ち帰られにくい（2割へる）",
+	"ネクロマンサー": "店でやられた魔物の2割が、次の月にもどる",
+}
+const GOLEM_DIG := 10
+const MUMMY_GUARD := 0.2
+const NECRO_RAISE := 0.2
+
+# その店の役職の中で、わざが使える種族 race の人（いなければ null）。except＝かぞえない人
+static func raceHelper(s: Dictionary, d: Dictionary, race: String, except = null):
+	for r in ROLES:
+		var id = d.get(r + "Id")
+		if id == null or id == except:
+			continue
+		var p = person(s, id)
+		if p != null and p.get("race") == race and not truthy(p.get("injury")):
+			return p
+	return null
+
+# へった物 items（種類→数）のうち、割合 rate だけ取りもどす数。はしたは種と月で決める。たくさんへった種類から
+static func savedItems(s: Dictionary, d: Dictionary, items: Dictionary, rate: float, tag: String) -> Dictionary:
+	var left := {}
+	var total := 0
+	for k in items:
+		if int(items[k]) > 0:
+			left[k] = int(items[k])
+			total += int(items[k])
+	var n := int(floor(total * rate + float(hashText("%s|%s|%s|%s" % [tag, js_str(s.seed), js_str(s.turn), d.id]) % 1000) / 1000.0))
+	var out := {}
+	for i in mini(n, total):
+		var best = null
+		for k in left:
+			if left[k] > 0 and (best == null or left[k] > left[best]):
+				best = k
+		left[best] -= 1
+		out[best] = int(out.get(best, 0)) + 1
+	return out
+
+# けがで休む月数。同じ店に元気なオークがいると、1か月早くなおる（1か月は休む）
+static func shopRest(s: Dictionary, d: Dictionary, id, months: int) -> int:
+	return maxi(1, restMonths(s, months) - (1 if raceHelper(s, d, "オーク", id) != null else 0))
 
 static func rosterStats(who: String) -> Dictionary:
 	var r: Dictionary = ROSTER[who]

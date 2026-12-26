@@ -220,7 +220,7 @@ func _init() -> void:
 	await shot("14b_patrol_iso", 4)
 	# ボスの絵（あとから足した12種族はユーザーの絵）。全種族、巡回の実際の大きさで
 	var boss_race = game.overlay.input.get("bossRace", "")
-	for race in ["インプ", "ハーピー", "ダークエルフ", "ドワーフ", "ウェアウルフ", "ミノタウロス", "魔女", "セイレーン", "ヴァンパイア", "サキュバス", "亡霊騎士", "リッチ"]:
+	for race in ["インプ", "ハーピー", "ダークエルフ", "ドワーフ", "ウェアウルフ", "ミノタウロス", "魔女", "セイレーン", "ヴァンパイア", "サキュバス", "亡霊騎士", "リッチ", "ゴーレム", "オーク", "ミイラ", "ネクロマンサー", "アルラウネ", "ケットシー", "雪女"]:
 		game.overlay.input["bossRace"] = race
 		await shot("14c_boss_%s" % race, 2)
 	game.overlay._toggle_mode()

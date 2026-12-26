@@ -10,7 +10,8 @@ const Core = preload("res://scripts/core/company_core.gd")
 # 種族 → 絵の名前（art/id_<名前>.png・face_<名前>.png）
 const RACE_FACES := {"大スライム": "slime", "ゴブリン": "goblin", "鬼族": "oni", "死霊族": "shiryo", "竜族": "dragon",
 	"インプ": "imp", "ハーピー": "harpy", "ドワーフ": "dwarf", "ウェアウルフ": "werewolf", "ダークエルフ": "darkelf", "ミノタウロス": "minotaur",
-	"魔女": "witch", "セイレーン": "siren", "ヴァンパイア": "vampire", "サキュバス": "succubus", "亡霊騎士": "ghostknight", "リッチ": "lich"}
+	"魔女": "witch", "セイレーン": "siren", "ヴァンパイア": "vampire", "サキュバス": "succubus", "亡霊騎士": "ghostknight", "リッチ": "lich",
+	"ゴーレム": "golem", "オーク": "orc", "ミイラ": "mummy", "ネクロマンサー": "necromancer", "アルラウネ": "alraune", "ケットシー": "catsith", "雪女": "yukionna"}
 
 const PAPER := Color("#e9dcbc")  # 少し黄ばんだ古い紙の色
 const INK := Color("#2a1d14")
@@ -37,6 +38,13 @@ const SCHOOLS := {
 	"サキュバス": ["夢の国 ゆめみ学校", "夜の町 ダンス教室"],
 	"亡霊騎士": ["さびれた城 騎士の学校", "古戦場 剣の修行場"],
 	"リッチ": ["死者の塔 秘術の学院", "地下墓所 古い呪文の塾"],
+	"ゴーレム": ["石切り場 命令の聞き方教室", "古い城壁 門番学校"],
+	"オーク": ["荒れ野 戦士の道場", "もみほぐしの里 整体塾"],
+	"ミイラ": ["砂の王国 王家の学問所", "ピラミッド 寝かた教室"],
+	"ネクロマンサー": ["月夜の墓地 目ざましの塾", "骨の塔 術師学校"],
+	"アルラウネ": ["花の谷 日なた学校", "深い森 根っこ塾"],
+	"ケットシー": ["猫の王国 商いの学校", "屋根の上 夜の集会"],
+	"雪女": ["氷の城 行儀見習い", "雪の峠 吹雪の塾"],
 }
 const JOBS := {
 	"大スライム": ["沼のそうじ係", "洞くつのしずく番", "井戸の見はり"],
@@ -56,6 +64,13 @@ const JOBS := {
 	"サキュバス": ["夢見の相談係", "夜の酒場の看板娘"],
 	"亡霊騎士": ["お城の近衛兵", "古い砦の守り"],
 	"リッチ": ["死者の塔の図書係", "古い呪文の研究"],
+	"ゴーレム": ["城門の門番", "橋のささえ役"],
+	"オーク": ["旅の戦士", "戦士のけがの手当て係"],
+	"ミイラ": ["王家の宝の番人", "ピラミッドの案内係"],
+	"ネクロマンサー": ["墓地の見回り", "骨の犬の世話係"],
+	"アルラウネ": ["花畑の番人", "森の薬草係"],
+	"ケットシー": ["商店のまねき猫", "旅の荷物の護衛"],
+	"雪女": ["氷室の番人", "雪山の宿の仲居"],
 }
 const MOTIVES := {
 	"boss": "ダンジョンのいちばん奥で、強い冒険者をむかえうちたいです。",
@@ -361,6 +376,10 @@ static func build(parent: Control, p: Dictionary, candidate: bool, width := 620.
 			var tl := _label(mc, "%s：%s（%s）" % [q[0], Core.TRAITS[q[1]].name, Core.TRAITS[q[1]].hint], 14, q[2])
 			tl.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 			tl.custom_minimum_size = Vector2(line_w, 0)
+	if Core.RACE_HELP.has(p.race):
+		var hl := _label(mc, "わざ：%s" % Core.RACE_HELP[p.race], 14, Color("#2b4a7a"))
+		hl.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+		hl.custom_minimum_size = Vector2(line_w, 0)
 	if not candidate and p.get("injury"):
 		_label(mc, "いま、けがをしています（あと%sか月）。" % Core.js_str(p.injury), 14, Color("#9a3020"))
 	return paper

@@ -228,6 +228,8 @@ func _candidates(box: VBoxContainer) -> void:
 		var taken := Core.hireTaken(s, i)
 		var who: Dictionary = Core.ROSTER[c.who]
 		var note: String = who.note + ("\n紹介なので採用費が半分・道をえらべる" if c.kind == "story" else "\n長所 %s／短所 %s" % [Core.TRAITS[who.good].name, Core.TRAITS[who.bad].name] if who.good != "" else "\n%s" % ("資格：%s" % Core.LICENSES[c.license].name if c.license != null else "くせがなく、あつかいやすい"))
+		if who.good == "" and c.license == null and Core.RACE_HELP.has(c.race):
+			note = "%s\nわざ：%s" % [who.note, Core.RACE_HELP[c.race]]
 		var lines := "%s（%s Lv%s）%s\n%s\n採用%s魔貨・月給%s魔貨　好き：%s" % [c.name, c.race, Core.js_str(c.level), "・入社ずみ" if taken else "", note, Core.js_str(c.cost), Core.js_str(c.wage), Core.likeName(c.likes)]
 		var b := choice(r, lines, hire_pick == i, func(): hire_pick = i; rebuild(), LIST_W, 106 if pool.size() <= 3 else 78, 13)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT

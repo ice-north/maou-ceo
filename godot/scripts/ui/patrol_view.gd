@@ -31,7 +31,8 @@ var bbox := Rect2i()
 
 const BOSS_ART := {"slime": "unit_boss_slime", "goblin": "unit_boss_goblin", "oni": "unit_boss_oni", "shiryo": "unit_boss_undead", "dragon": "unit_boss_dragon",
 	"imp": "unit_boss_imp", "harpy": "unit_boss_harpy", "darkelf": "unit_boss_darkelf", "dwarf": "unit_boss_dwarf", "werewolf": "unit_boss_werewolf", "minotaur": "unit_boss_minotaur",
-	"witch": "unit_boss_witch", "siren": "unit_boss_siren", "vampire": "unit_boss_vampire", "succubus": "unit_boss_succubus", "ghostknight": "unit_boss_ghostknight", "lich": "unit_boss_lich", "vel": "unit_boss_vel"}
+	"witch": "unit_boss_witch", "siren": "unit_boss_siren", "vampire": "unit_boss_vampire", "succubus": "unit_boss_succubus", "ghostknight": "unit_boss_ghostknight", "lich": "unit_boss_lich",
+	"golem": "unit_boss_golem", "orc": "unit_boss_orc", "mummy": "unit_boss_mummy", "necromancer": "unit_boss_necromancer", "alraune": "unit_boss_alraune", "catsith": "unit_boss_catsith", "yukionna": "unit_boss_yukionna", "vel": "unit_boss_vel"}
 const MONSTER_ART := {"slime": "unit_slime", "bat": "unit_bat", "snake": "unit_snake", "zombie": "unit_zombie", "skeleton": "unit_skeleton"}
 const BOSS_SIZE := 1.5  # ボスの絵は1コマ96（冒険者は64）。同じ細かさのドットに見える大きさ
 const PS = preload("res://scripts/pixel_sprites.gd")
@@ -41,7 +42,8 @@ const FM = preload("res://scripts/fight_motion.gd")
 const RACE_KEYS := {"大スライム": "slime", "ゴブリン": "goblin", "鬼族": "oni", "死霊族": "shiryo", "竜族": "dragon",
 	# あとから足した種族は、ユーザーが描いた絵
 	"インプ": "imp", "ハーピー": "harpy", "ダークエルフ": "darkelf", "ドワーフ": "dwarf", "ウェアウルフ": "werewolf", "ミノタウロス": "minotaur",
-	"魔女": "witch", "セイレーン": "siren", "ヴァンパイア": "vampire", "サキュバス": "succubus", "亡霊騎士": "ghostknight", "リッチ": "lich", "魔王の一族": "vel"}
+	"魔女": "witch", "セイレーン": "siren", "ヴァンパイア": "vampire", "サキュバス": "succubus", "亡霊騎士": "ghostknight", "リッチ": "lich",
+	"ゴーレム": "golem", "オーク": "orc", "ミイラ": "mummy", "ネクロマンサー": "necromancer", "アルラウネ": "alraune", "ケットシー": "catsith", "雪女": "yukionna", "魔王の一族": "vel"}
 
 # ===== 斜め（等角投影）=====（patrol-view.js の drawPatrolIso の書き写し）
 # データ・足取り・魔物の道すじは方眼のまま、表示だけ斜めにする。セーブには書かない

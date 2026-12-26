@@ -486,6 +486,13 @@ func _init() -> void:
 		var moved63 = Storage.decode(var_to_bytes({"version": 62, "state": G.state}), G.validCompany)
 		check(moved63 != null and moved63.state.books.has(k), "version 62 のセーブは、%s を足して読める" % k)
 	G.state.books = keep63
+	# 版65：ゴーレムが ただで掘った数
+	var old64: Dictionary = G.state.duplicate(true)
+	for x in old64.dungeons:
+		x.erase("golem")
+	check(old64.dungeons.is_empty() or not G.validCompany(old64), "golem のない店の保存はだめ")
+	var moved65 = Storage.decode(var_to_bytes({"version": 64, "state": old64}), G.validCompany)
+	check(moved65 != null and moved65.state.dungeons.all(func(x): return x.golem == {"turn": 0, "n": 0}), "version 64 のセーブは、golem を足して読める")
 	# 版51：本社の段階（castle）がふえる
 	check(G.state.castle == 0, "新しいゲームの本社は小屋")
 	for wrong in [null, -1, Core.CASTLES.size(), 0.5]:

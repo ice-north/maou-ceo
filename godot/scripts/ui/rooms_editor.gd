@@ -292,7 +292,7 @@ func _tool_group(g: Array, y: int) -> int:
 func _cmd_buttons(y: int) -> void:
 	var dn := d()
 	var ruin: bool = dn.kind == "ruin"
-	var cmds := [["simple", "おてほん一本道（%d魔貨）" % [Core.digCount(Core.roomsOf(dn), Core.simpleRooms()) * Core.DIG_COST]], ["loop", "おてほん回り道（%d魔貨）" % [Core.digCount(Core.roomsOf(dn), Core.defaultRooms()) * Core.DIG_COST]], ["reset", "全部うめる"], ["below", G.workLabel("digBelow", [dungeon_id], "階をふやす（素材%d）" % int(Core.belowQuote(dn) if Core.belowQuote(dn) != null else 0))], ["wide", "入口を広げる（素材%d）" % Core.ENTRANCE_COST]]
+	var cmds := [["simple", "おてほん一本道（%d魔貨）" % [maxi(0, Core.digCount(Core.roomsOf(dn), Core.simpleRooms()) - Core.freeDigs(G.state, dn)) * Core.DIG_COST]], ["loop", "おてほん回り道（%d魔貨）" % [maxi(0, Core.digCount(Core.roomsOf(dn), Core.defaultRooms()) - Core.freeDigs(G.state, dn)) * Core.DIG_COST]], ["reset", "全部うめる"], ["below", G.workLabel("digBelow", [dungeon_id], "階をふやす（素材%d）" % int(Core.belowQuote(dn) if Core.belowQuote(dn) != null else 0))], ["wide", "入口を広げる（素材%d）" % Core.ENTRANCE_COST]]
 	for c in cmds:
 		if ruin and c[0] != "wide":
 			continue
@@ -360,7 +360,8 @@ func _show_card() -> void:
 		short = ("この向きにだけ通れて、もどれない扉。" if tool.begins_with("gate") else "この向きにだけ進める道。") + "もう一度ボタンを押すと、向きがかわる"
 	if tool == "trap":
 		short = "%s：%s" % [Core.TRAP_KINDS[trap_kind].name, Core.TRAP_KINDS[trap_kind].hint]
-	var price := "1マス%d魔貨" % Core.DIG_COST if tool == "path" else "素材%d" % part.cost if int(part.get("cost", 0)) else "ただ"
+	var free := Core.freeDigs(G.state, d())
+	var price := "ただ（あと%dマス）" % free if tool == "path" and free > 0 else "1マス%d魔貨" % Core.DIG_COST if tool == "path" else "素材%d" % part.cost if int(part.get("cost", 0)) else "ただ"
 	card_icon.texture = UI.icon("tool_erase") if tool == "" else UI.tex(UI.plan_art(tool))
 	card_text.text = "[color=#f3dca0][b]%s[/b][/color]　[color=#c8b8a0]%s[/color]\n%s" % ["けす" if tool == "" else "掘る" if tool == "path" else part.name, price, UI.esc(short)]
 	card_text.tooltip_text = full
@@ -572,7 +573,7 @@ func _hover(c: int) -> void:
 	if talk != null and Sim.RUMOR_BAD.has(talk[0]):
 		what += "　うわさ：%s" % ("%d%%の広まり" % int(talk[1]) if talk[0] == v else "まだ%sがあると思われている" % Core.roomParts[talk[0]].name)
 	what += _fork_text(c)
-	var act := "けす" if tool == "" else "掘る（%d魔貨）" % Core.DIG_COST if tool == "path" and v == "" else "%sを置く" % Core.roomParts[tool].name if tool != "path" else "床にもどす"
+	var act := "けす" if tool == "" else ("掘る（ただ）" if Core.freeDigs(G.state, dn) > 0 else "掘る（%d魔貨）" % Core.DIG_COST) if tool == "path" and v == "" else "%sを置く" % Core.roomParts[tool].name if tool != "path" else "床にもどす"
 	hint.text = what + ("" if v == tool and tool != "trap" else "　→　押すと、" + act if problem == "" else "　→　" + problem)
 
 # ===== 予想 =====

@@ -88,7 +88,7 @@ Nintendo Switch 2・Steam 向けに、画面は1920×1080（16:9）の固定（�
 
 ## ボスの絵と、地図の町・ダンジョンの絵
 
-- ボス17種族は `art/sheet_boss_<種族>.png`（1コマ96×96・横7コマ＝歩く4・ふりかぶる・うつ・いたい、縦3段＝正面・うしろ・右）。ユーザーのポーズ表 `tools/units/poses/pose_<種族>.png` から `tools/units/make_bosses.py` が作る（手で直さず、ポーズ表を差しかえて流す）。冒険者（64×64）とドットの細かさをそろえるため、画面では1.5倍で描く（`patrol_view.gd` の `BOSS_SIZE`）。
+- ボス24種族は `art/sheet_boss_<種族>.png`（1コマ96×96・横7コマ＝歩く4・ふりかぶる・うつ・いたい、縦3段＝正面・うしろ・右）。ユーザーのポーズ表 `tools/units/poses/pose_<種族>.png` から `tools/units/make_bosses.py` が作る（手で直さず、ポーズ表を差しかえて流す）。冒険者（64×64）とドットの細かさをそろえるため、画面では1.5倍で描く（`patrol_view.gd` の `BOSS_SIZE`）。
 - 世界地図の町は `map_town_<種類>`（port・mine・magic・temple）、ゾルガのねぐらは `map_zolga`、育ったダンジョンは `map_cave2`・`map_cave3` など（`map_view.gd` の `cityArt`・`dungeonArt`）。段階は「大きさ」と「階の数」の多いほう（3まで。見た目だけで、もうけには関係しない）。絵が `art/` になければ、いつもの絵で出す。
 - その11枚は、小さくても見分けられるように、ユーザーがわざと単純に描いた物（`tools/map_drafts/`）。`tools/map_tone.py` が、黒ふちを細く・くすませ・質感と影をつけて地図になじませる。町とゾルガは紫を使わない（紫は自分の店の色）。
 - 地図の絵 `map_*.png` は `.import` を `mipmaps/generate=true` にし、`map_view.gd` は `UI.SMOOTH` で描く。どちらかが欠けると、小さく出したときカクカクする。

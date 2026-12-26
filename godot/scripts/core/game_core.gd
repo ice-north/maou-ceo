@@ -954,7 +954,7 @@ static func newDungeon(fields: Dictionary) -> Dictionary:
 	var d := {
 		"garrison": {}, "bossId": null, "subBossId": null, "managerId": null, "keeperId": null, "clerkId": null, "hostId": null, "inn": Core.emptyInn(), "tonic": "", "stallPrice": "normal",
 		"chest": Core.emptyChest(), "retreat": "safe", "dropPolicy": "sell", "integrity": 3, "operatingMonths": 0,
-		"rating": Core.REVIEW_START, "scores": [], "threat": 0, "awareness": 45, "buzz": Core.emptyBuzz(), "kind": "cave", "ruinId": null, "rooms": Core.emptyRooms(), "rocks": [], "entranceWide": false, "trapRate": Core.emptyTrapRate(), "trapKinds": {}, "opened": false, "lastWalk": [], "rumors": {}, "patrons": [], "patronMap": {}, "patronNews": [],
+		"rating": Core.REVIEW_START, "scores": [], "threat": 0, "awareness": 45, "buzz": Core.emptyBuzz(), "golem": {"turn": 0, "n": 0}, "kind": "cave", "ruinId": null, "rooms": Core.emptyRooms(), "rocks": [], "entranceWide": false, "trapRate": Core.emptyTrapRate(), "trapKinds": {}, "opened": false, "lastWalk": [], "rumors": {}, "patrons": [], "patronMap": {}, "patronNews": [],
 		"reviews": [], "story": {"visitors": 0, "souls": 0, "escaped": 0, "loot": 0, "months": 0},
 		"last": {"visitors": 0, "souls": 0, "avgLevel": 0, "revenue": 0, "cost": 0, "profit": 0, "margin": 0, "raidLoss": 0, "bossReached": 0, "bossDown": 0, "upkeep": 0, "taken": Core.emptyChest()},
 	}
@@ -2571,7 +2571,9 @@ static func _forecastMonth(d: Dictionary) -> Dictionary:
 	var stall := Core.stallMonth(state, d, sim)
 	r.inn = Core.innMonth(state, d, sim)
 	r.revenue = vita * Core.VITA.base + float(r.drops) + stall.sales + r.inn.gold
-	r.expense = monthUpkeep(d, near.d if near != null else 800.0) + float(r.monsterLoss) * monster_cost + Core.chestCost(Core.chestUsed(d.chest, sim.chestLeft)) + stall.cost
+	var loss_cost := float(r.monsterLoss) * monster_cost * (1 - (Core.NECRO_RAISE if Core.raceHelper(state, d, "ネクロマンサー") != null else 0.0))
+	var loot_cost: float = Core.chestCost(Core.chestUsed(d.chest, sim.chestLeft)) * (1 - (Core.MUMMY_GUARD if Core.raceHelper(state, d, "ミイラ") != null else 0.0))
+	r.expense = monthUpkeep(d, near.d if near != null else 800.0) + loss_cost + loot_cost + stall.cost
 	return r
 
 # 店の1か月の維持費・運搬費と給料（建物がこわれていれば0）
@@ -2651,6 +2653,15 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var treasure_taken: int = sim.treasureTaken
 	for k in taken:
 		d.chest[k] = int(Core.or0(d.chest[k])) - int(taken[k])
+	# ミイラのわざ：持ち出される宝を取りかえす（ミミックは宝ではないので かぞえない）
+	var saved_loot := {}
+	if Core.raceHelper(state, d, "ミイラ") != null:
+		var goods := taken.duplicate()
+		goods.erase("mimic")
+		saved_loot = Core.savedItems(state, d, goods, Core.MUMMY_GUARD, "mummy")
+	for k in saved_loot:
+		d.chest[k] = int(d.chest[k]) + saved_loot[k]
+		taken[k] = int(taken[k]) - saved_loot[k]
 	var mimic_cost: float = Core.or0(taken.get("mimic")) * Core.chestItems.mimic.cost
 	if taken.has("mimic"):
 		taken.mimic = 0
@@ -2673,6 +2684,14 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 			lost_keys[key] = lost
 		consumed_cost += lost * monsterCost(key)
 		remaining -= lost
+	# ネクロマンサーのわざ：やられた魔物の一部が、同じ種類のまま もどる
+	var raised := {}
+	if losses and Core.raceHelper(state, d, "ネクロマンサー") != null:
+		raised = Core.savedItems(state, d, lost_keys, Core.NECRO_RAISE, "necro")
+	for key in raised:
+		d.garrison[key] += raised[key]
+		lost_keys[key] -= raised[key]
+		consumed_cost -= raised[key] * monsterCost(key)
 	# 魔物管理部：やられた魔物を、倉庫の手持ちから自動でうめる
 	var refilled := 0
 	if keeper.refill > 0:
@@ -2695,6 +2714,10 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		reason.append("魔物管理部のおかげで、やられる魔物が減った")
 	if losses and keeper.loss > 1:
 		reason.append("魔物管理部のきびしい訓練で魔物は強いが、やられる魔物がふえた")
+	if raised:
+		reason.append("%sの術で、やられた魔物が%d匹 起き上がった" % [Core.raceHelper(state, d, "ネクロマンサー").name, raised.values().reduce(func(a, b): return a + b, 0)])
+	if saved_loot:
+		reason.append("%sが、持ち出される宝を%d個 取りかえした" % [Core.raceHelper(state, d, "ミイラ").name, saved_loot.values().reduce(func(a, b): return a + b, 0)])
 	if refilled:
 		reason.append("魔物管理部のおかげで、やられた魔物を手持ちから%d匹うめた" % refilled)
 	elif losses and keeper.refill > 0:
@@ -2708,7 +2731,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		# けがをするのは、その月にボスを務めた魔族（臨時の代役はけがの記録なし）
 		var hurt = cover.person if injured and cover != null else boss if not injured else null
 		if hurt != null:
-			hurt.injury = maxi(int(hurt.injury), 1 if d.retreat == "safe" else Core.restMonths(state, 2))
+			hurt.injury = maxi(int(hurt.injury), 1 if d.retreat == "safe" else Core.shopRest(state, d, hurt.id, 2))
 			_hurt_now[hurt.id] = true
 		var tg := totalGarrison(d)
 		var risk_loss := minf(tg, ceil(tg * (0.15 if d.retreat == "safe" else 0.4)))
@@ -2734,7 +2757,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	if boss_down:
 		var downed = boss if not injured else cover.person if cover != null else null
 		if downed != null:
-			downed.injury = maxi(int(downed.injury), Core.restMonths(state, BOSS_DOWN_MONTHS))
+			downed.injury = maxi(int(downed.injury), Core.shopRest(state, d, downed.id, BOSS_DOWN_MONTHS))
 			_hurt_now[downed.id] = true
 		reason.append("冒険者がボスを倒した！ %sがけがをして、%dか月 休む（店は代わりの魔族が開ける）" % ["ボス" if not injured else "代わりの" + String(cover.name) if cover != null else "代わりのボス", Core.restMonths(state, BOSS_DOWN_MONTHS)])
 	elif sim.bossDown:
@@ -3722,7 +3745,7 @@ static func validCompany(s) -> bool:
 		var rv = d.get("scores")
 		if not (rv is Array) or rv.size() > Core.REVIEW_MAX or not rv.all(func(v): return _vnum(v, 1, 5)) or absf(float(d.rating) - Core.reviewAverage(rv)) > 0.001:
 			return false
-		return _vint(d.get("integrity"), 0, 3) and Core.validBuzz(d.get("buzz")) and Core.STALL_PRICES.has(d.get("stallPrice")) and ["safe", "hold"].has(d.get("retreat")) and Core.DROP_POLICIES.has(d.get("dropPolicy")) and (d.get("dropPolicy") != "shop" or (s.get("townShop") is Dictionary and s.townShop.get("built") == true)) and _vint(d.get("operatingMonths")) and Sim.valid_walk(d.get("lastWalk")) and Sim.validRumors(d.get("rumors")) and Core.validPatrons(d)
+		return _vint(d.get("integrity"), 0, 3) and Core.validBuzz(d.get("buzz")) and Core.validGolem(s, d.get("golem")) and Core.STALL_PRICES.has(d.get("stallPrice")) and ["safe", "hold"].has(d.get("retreat")) and Core.DROP_POLICIES.has(d.get("dropPolicy")) and (d.get("dropPolicy") != "shop" or (s.get("townShop") is Dictionary and s.townShop.get("built") == true)) and _vint(d.get("operatingMonths")) and Sim.valid_walk(d.get("lastWalk")) and Sim.validRumors(d.get("rumors")) and Core.validPatrons(d)
 	if not _vlist(s.get("dungeons"), dungeon_ok):
 		return false
 	if not _vlist(s.get("mines"), func(m): return facility.call(m) and _vint(m.get("yield")) and _vint(m.get("total"))):

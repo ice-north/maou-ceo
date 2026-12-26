@@ -4,7 +4,7 @@ extends RefCounted
 # 読みなおしても同じ数にもどるバイト列にする。整数と小数の区別も残る）。置き場所は storage（get_item・set_item・remove_item を持つもの）。
 
 const Staff = preload("res://scripts/core/staff_roster.gd")
-const VERSION := 64
+const VERSION := 65
 # 画面の開閉や操作中の値、正本から作り直せる値は保存しない
 const TRANSIENT := ["adminOpen", "marketOpen", "resourcesOpen", "eventOpen", "scoreOpen", "reportOpen", "vitaValue"]
 
@@ -319,8 +319,19 @@ static func migrate64(saved):
 				d.merge({"buzz": {"waves": [], "last": {}}})
 	return {"version": 64, "state": s}
 
+# 64→65：ゴーレムが ただで掘った数
+static func migrate65(saved):
+	if not (saved is Dictionary) or not (saved.get("version") is int) or saved.version != 64 or not (saved.get("state") is Dictionary):
+		return saved
+	var s: Dictionary = saved.state.duplicate(true)
+	if s.get("dungeons") is Array:
+		for d in s.dungeons:
+			if d is Dictionary:
+				d.merge({"golem": {"turn": 0, "n": 0}})
+	return {"version": 65, "state": s}
+
 static func decode(raw, validate: Callable):
-	var saved = migrate64(migrate63(migrate62(migrate61(migrate60(migrate59(migrate58(migrate57(migrate56(migrate55(migrate54(migrate53(migrate52(migrate51(migrate50(migrate49(migrate48(migrate47(migrate46(migrate45(migrate44(migrate43(migrate42(migrate(_parse(raw)))))))))))))))))))))))))
+	var saved = migrate65(migrate64(migrate63(migrate62(migrate61(migrate60(migrate59(migrate58(migrate57(migrate56(migrate55(migrate54(migrate53(migrate52(migrate51(migrate50(migrate49(migrate48(migrate47(migrate46(migrate45(migrate44(migrate43(migrate42(migrate(_parse(raw))))))))))))))))))))))))))
 	if saved is Dictionary and saved.get("version") is int and saved.version == VERSION and saved.get("state") is Dictionary and validate.call(saved.state):
 		return saved
 	return null
