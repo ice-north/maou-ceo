@@ -82,6 +82,7 @@ const ED_USED_IDS = [
   "open",
   "prDept",
   "strongGuests",
+  "tooStrong",
   "raid",
   "rankRumor",
   "rankPioneer",

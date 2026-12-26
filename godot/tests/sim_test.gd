@@ -88,6 +88,7 @@ func _init() -> void:
 	city_name_checks()
 	job_checks()
 	frontier_checks()
+	estimate_checks()
 	siting_checks()
 	city_kind_checks()
 	recruit_checks()
@@ -775,6 +776,46 @@ func growth_checks() -> void:
 	check(idle.level == 3 and idle.xp == Core.xpNeed(idle), "上限のあいだは、経験がたまって待つ")
 	s.lord.power = 99999
 	check(Core.addXp(s, idle, 1) == 1 and idle.level == 4, "魔力が上がると、すぐに育つ")
+
+# 建てる前の見こみと、魔物が客に合うか
+func estimate_checks() -> void:
+	var saved = G.state
+	G.state = G.initialState(1000)
+	var c: Dictionary = G.state.map.cities[0]
+	var p = null
+	for a in 32:
+		var q := {"x": c.x + 180 * cos(a * TAU / 32), "y": c.y + 180 * sin(a * TAU / 32)}
+		if p == null and G.isLand(q) and G.cityAccess(q.x, q.y) != null:
+			p = q
+	var e = G.siteEstimate(p.x, p.y, "cave", 1)
+	var d := G.newDungeon({"id": "d", "name": "x", "x": p.x, "y": p.y, "terrain": G.terrainAt(p.x, p.y), "size": 1})
+	d.chest.coins = 10
+	d.operatingMonths = 9
+	G.state.dungeons = [d]
+	d.rooms = Core.defaultRooms()
+	d.bossId = G.state.people[0].id
+	d.garrison = {"slime:lv1": 10}
+	d.opened = true
+	G.prepareCompany()
+	var f: Dictionary = G.forecastMonth(d)
+	check(e.level == G.adventurerLevel(d) and absf(e.visitors - f.visitors) <= maxf(3.0, f.visitors * 0.25), "建てる前の見こみ（%d人・Lv%d）は、建てたあとの予想（%d人・Lv%d）に近い" % [e.visitors, e.level, f.visitors, G.adventurerLevel(d)])
+	check(e.best > e.level, "いい宝だと、強い客が来る見こみ")
+	check(G.monsterFit("slime:lv1", 2) == "fit" and G.monsterFit("gargoyle:lv1", 2) == "over" and G.monsterFit("slime:lv1", 9) == "weak", "合う・強すぎ・弱い")
+	check(G.overMonsters(d).is_empty(), "はじめの店のスライムは、強すぎない")
+	d.garrison = {"slime:lv1": 5, "gargoyle:lv1": 3}
+	check(G.overMonsters(d) == ["gargoyle:lv1"], "強すぎる魔物だけが分かる")
+	d.garrison = {"gargoyle:lv1": 10}
+	G.state.turn = 30
+	var strong := 0.0
+	var plain := 0.0
+	for n in 6:
+		G.state.turn = 30 + n
+		d.garrison = {"gargoyle:lv1": 10}
+		strong += G.forecastMonth(d).vita
+		d.garrison = {"slime:lv1": 10}
+		plain += G.forecastMonth(d).vita
+	check(strong < plain, "強すぎる魔物だと、ヴィータがへる（%d < %d）" % [strong, plain])
+	G.state = saved
 
 # 本社：屋敷に建てかえると、客と上限が15％ふえ、けがの休みが1か月短くなる（ユーザー指示 2026-12-25）
 func castle_checks() -> void:

@@ -993,6 +993,19 @@ static func dungeonDemand(x: float, y: float, terrain: String, lure: float, rati
 	var access := clampf(1 - maxf(0, near.d - 140) / 430, 0.05, 1)
 	return (12 + populationAt(x, y) * 0.25 + lure * 0.45) * access * TERRAIN[terrain].visitors * (rating / 3) * Core.townFactor(state, near.city.id) * landRank(near.city).people
 
+# 今月 その店に来たい客の数（中の作りの効き目と、入れる上限の前）
+static func visitDemand(d: Dictionary, near) -> float:
+	return dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * Core.sizePull(d) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.copyFactor(state, d) * Core.trendVisit(state, d) * Core.rankVisitFactor(state)
+
+# 建てる場所の見こみ：安い宝（古びた銀貨）で開いたときに来る人数とLv、いちばんいい宝（秘宝）のときのLv。街につながらない所は null
+static func siteEstimate(x: float, y: float, kind: String, size: int):
+	var near = cityAccess(x, y)
+	if near == null:
+		return null
+	var d := newDungeon({"id": "site", "name": "", "x": x, "y": y, "terrain": terrainAt(x, y), "kind": kind, "size": size})
+	d.chest.coins = 10
+	return {"visitors": mini(Core.visitorCap(d, capUp(d)), int(js_round(visitDemand(d, near)))), "level": guestLevelWith(d, Core.chestItems.coins.lure), "best": guestLevelWith(d, Core.chestItems.relic.lure)}
+
 # 店の客の上限にかける倍率：本社の段と、いちばん近い街のにぎわい
 static func capUp(d: Dictionary) -> float:
 	var near = cityAccess(d.x, d.y)
@@ -1292,10 +1305,28 @@ static func adventurerLevel(d: Dictionary) -> int:
 
 # 初心者の時期の上限をかけない、本当のLv
 static func _guest_level(d: Dictionary) -> int:
+	return guestLevelWith(d, Core.chestLure(d))
+
+# その店に、魅力が lure の宝を置いたときに来る客のLv
+static func guestLevelWith(d: Dictionary, lure: float) -> int:
 	var route = cityAccess(d.x, d.y)
 	var effect = state.get("monthEffect")
 	var ev_level: float = effect.level if effect is Dictionary and effect.get("level") else 0
-	return maxi(1, int(js_round(Core.lureLevel(Core.chestLure(d)) + (1 if route != null and route.city.capital else 0) + (1 if route != null and Core.townLevel(state, route.city.id) == 2 else 0) + (landRank(route.city).level if route != null else 0) + ev_level + Core.deptEffect(state, "pr").level + Core.roomDanger(d).levelBonus)))
+	return maxi(1, int(js_round(Core.lureLevel(lure) + (1 if route != null and route.city.capital else 0) + (1 if route != null and Core.townLevel(state, route.city.id) == 2 else 0) + (landRank(route.city).level if route != null else 0) + ev_level + Core.deptEffect(state, "pr").level + Core.roomDanger(d).levelBonus)))
+
+# 魔物が客のLvに合っているか：weak＝力が落ちる、over＝強すぎて客が奥へ行く前に逃げる、fit＝ちょうどいい。
+# 相手にできるLvが客のLvの1〜3倍のとき、ヴィータがいちばん取れて費用も安い（測った数は docs/spec-dungeon.md）
+const MONSTER_OVER := 3.0
+static func monsterFit(key: String, level: int) -> String:
+	var reach := Core.monsterReach(monsterPower(key))
+	return "weak" if reach < level else "over" if reach > level * MONSTER_OVER else "fit"
+
+# 店に置いてある、客には強すぎる魔物
+static func overMonsters(d: Dictionary) -> Array:
+	if not Core.chestGoods(d):
+		return []
+	var level := testerLevel if testerLevel > 0 else _guest_level(d)
+	return d.garrison.keys().filter(func(k): return d.garrison[k] > 0 and monsterFit(k, level) == "over")
 
 # 守りの見通し（仕入れの画面・注意・自動プレイ）：この宝で来る客のLvと、要る守り・いまの守り・力が足りない魔物。
 # 初心者の時期（開店から3か月は客が弱い）は、そのあとのLvで見る（soon＝あと何か月で来るか）
@@ -2476,7 +2507,7 @@ static func _forecastMonth(d: Dictionary) -> Dictionary:
 	var open: bool = near != null and has_boss and d.integrity > 0 and garrison > 0 and Core.chestGoods(d) > 0 and rooms.ok
 	var visitors := 0
 	if open:
-		visitors = mini(Core.visitorCap(d, capUp(d)), int(js_round(dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * Core.sizePull(d) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.copyFactor(state, d) * Core.trendVisit(state, d) * Core.rankVisitFactor(state) * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor)))
+		visitors = mini(Core.visitorCap(d, capUp(d)), int(js_round(visitDemand(d, near) * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor)))
 	var level := adventurerLevel(d)
 	var p := dungeonPowers(d, level)
 	var sim := Sim.run(simInput(d, visitors, level, "preview|%s|%s" % [d.id, js_str(state.turn)]))
@@ -2561,7 +2592,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var has_boss := Core.person(state, d.bossId) != null
 	var rooms := Core.roomStats(d)
 	var open: bool = d.opened and near != null and has_boss and d.integrity > 0 and garrison > 0 and Core.chestGoods(d) > 0 and rooms.ok
-	var demand: float = dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * Core.sizePull(d) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.copyFactor(state, d) * Core.trendVisit(state, d) * Core.rankVisitFactor(state)
+	var demand: float = visitDemand(d, near)
 	var visitors := 0
 	if open:
 		visitors = mini(Core.visitorCap(d, capUp(d)), int(js_round(demand * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor * (0.9 + _rand(random) * 0.2))))

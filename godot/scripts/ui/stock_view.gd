@@ -59,17 +59,26 @@ func _monsters(box: VBoxContainer, side: Control) -> void:
 		monster = keys[0]
 	text(box, "[color=#f3dca0][b]１ 魔物をえらぶ[/b][/color]　[color=#b9aacd]店で冒険者と戦う。倒されると減るので、買いたす[/color]", 15, LEFT_W)
 	_defence(box)
-	var guest: int = G.defenceOutlook(d()).level
+	var guest := _guest()
+	_fit_line(box, guest)
 	var marked: bool = s.turn >= Core.MONSTER_MARKET_FROM
 	var grid := _grid(box)
 	for key in keys:
 		var id: String = G.parseMonsterKey(key).monster.id
 		var mark := _mark(G.monsterMarket(key)) if marked else ""
 		var here := int(d().garrison.get(key, 0))
-		var b := _pick(grid, UI.ICON_MONSTERS.get(id, ""), G.monsterLabel(key), "1匹 %d魔貨%s" % [G.monsterBuyPrice(key), "　" + mark if mark != "" else ""], "Lv%dの客まで%s" % [Core.monsterReach(G.monsterPower(key)), "・いま%d匹" % here if here else ""], monster == key, func(): monster = key; mq = 0; rebuild())
+		var b := _pick(grid, UI.ICON_MONSTERS.get(id, ""), G.monsterLabel(key), "1匹 %d魔貨%s" % [G.monsterBuyPrice(key), "　" + mark if mark != "" else ""], "Lv%dの客まで" % Core.monsterReach(G.monsterPower(key)), monster == key, func(): monster = key; mq = 0; rebuild())
 		b.tooltip_text = str(Core.monsterRoles[id])
-		if Core.monsterReach(G.monsterPower(key)) < guest:
+		var fit := G.monsterFit(key, guest)
+		if fit == "weak":
 			b.get_child(b.get_child_count() - 1).add_theme_color_override("font_color", UI.BAD)
+		if here:
+			var have := UI.label(b, "%d匹" % here, Vector2(170, 9), 13, UI.TEXT, 46)
+			have.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			have.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var badge := UI.label(b, FIT_MARK[fit][0], Vector2(166, 56), 13, FIT_MARK[fit][1], 50)
+		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var more: Array = G.MONSTERS.slice(s.research.monsterTypes)
 	if more.size():
 		hint(box, "研究でふえる魔物：%s" % "・".join(more.map(func(m): return m.name)), LEFT_W)
@@ -115,7 +124,7 @@ func _chest(box: VBoxContainer, side: Control) -> void:
 	for id in Core.CHEST_IDS:
 		var t: Dictionary = Core.chestItems[id]
 		var n := int(Core.or0(d().chest.get(id)))
-		_pick(grid, UI.ICON_CHEST.get(id, ""), t.name, "1個 素材%s" % Core.js_str(t.cost), ("Lv%dの客が来る" % int(G.js_round(Core.lureLevel(t.lure))) if not t.get("mimic", false) else "") + ("・%d個" % n if n and not t.get("mimic", false) else "いま%d個" % n if n else ""), item == id, func(): item = id; tq = 0; rebuild()).tooltip_text = t.hint
+		_pick(grid, UI.ICON_CHEST.get(id, ""), t.name, "1個 素材%s" % Core.js_str(t.cost), ("Lv%dの客が来る" % G.guestLevelWith(d(), t.lure) if not t.get("mimic", false) else "") + ("・%d個" % n if n and not t.get("mimic", false) else "いま%d個" % n if n else ""), item == id, func(): item = id; tq = 0; rebuild()).tooltip_text = t.hint
 	text(box, "いまの中身：[b]%s[/b]" % Core.chestText(d().chest), 15, LEFT_W)
 	var need: Array = G.chestNeed(d())
 	if need[0] > 0:
@@ -138,12 +147,24 @@ func _chest(box: VBoxContainer, side: Control) -> void:
 	if short and not locked():
 		UI.button(side, "素材のお店へ", Rect2(20, 428, 368, 34), func(): go.emit("resources"), 14)
 
+# この店の客のLv（宝がまだないときは、古びた銀貨を入れたときで見る）
+func _guest() -> int:
+	return G.defenceOutlook(d()).level if Core.chestGoods(d()) else G.guestLevelWith(d(), Core.chestItems.coins.lure)
+
+# 魔物の札の右下のしるし：この店の客に合うか
+const FIT_MARK := {"fit": ["◎合う", UI.GOOD], "over": ["強すぎ", Color("#ffb35c")], "weak": ["弱い", UI.BAD]}
+
+# えらんだ魔物が、この店の客に合うか（強すぎても弱すぎても損をするわけ）
+func _fit_line(box: VBoxContainer, guest: int) -> void:
+	var tail := {"fit": "[color=#7fd38a]ちょうどいい強さです[/color]", "over": "[color=#ffb35c]強すぎます。奥へ行く前に逃げます[/color]", "weak": "[color=#ef7a6a]弱いです。口コミが下がります[/color]"}
+	text(box, "%sLv[b]%d[/b]の客に、%sは %s" % ["" if Core.chestGoods(d()) else "（安い宝なら）", guest, G.monsterLabel(monster), tail[G.monsterFit(monster, guest)]], 15, LEFT_W)
+
 # 客のLvと守り（宝を上げたら、魔物も強くする）
 func _defence(box: VBoxContainer) -> void:
 	var o := G.defenceOutlook(d())
 	if not Core.chestGoods(d()):
 		return
-	var tail := "[color=#7fd38a]足りている[/color]" if o.ok else "[color=#ef7a6a]%s[/color]" % ("弱い魔物が多い。強い魔物に入れかえよう" if o.weak.size() else "足りない。魔物を増やそう")
+	var tail := "[color=#ffb35c]強すぎる魔物がいて、客が逃げやすい[/color]" if o.ok and G.overMonsters(d()).size() else "[color=#7fd38a]足りている[/color]" if o.ok else "[color=#ef7a6a]%s[/color]" % ("弱い魔物が多い。強い魔物に入れかえよう" if o.weak.size() else "足りない。魔物を増やそう")
 	text(box, "%s [b]Lv%d[/b]　守り [b]%d[/b]／要る守り [b]%d[/b]　%s" % ["この宝で、%dか月後に来る客" % o.soon if o.soon else "この宝で来る客", o.level, int(floor(o.have)), o.need, tail], 15, LEFT_W)
 
 # ===== 右の下：つぎにやること =====

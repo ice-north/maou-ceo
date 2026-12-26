@@ -701,10 +701,9 @@ func _site_text(w: Vector2) -> String:
 		var ruin = G.ruinNear(pt)
 		if ruin == null:
 			return "廃墟をえらぼう（地図の灰色の建物）"
-		return "%s（廃墟）\n大きさ：%s\n直すのに必要な素材：%d / 持っている素材：%s" % [ruin.name, Core.dungeonSizes[Core.js_str(ruin.size)].name, cost, Core.js_str(G.state.material)]
+		return "%s（廃墟）\n大きさ：%s\n%s\n直すのに必要な素材：%d / 持っている素材：%s" % [ruin.name, Core.dungeonSizes[Core.js_str(ruin.size)].name, _guest_text(Vector2(ruin.x, ruin.y), "ruin", int(ruin.size)), cost, Core.js_str(G.state.material)]
 	var terrain: String = G.terrainAt(w.x, w.y)
 	var near = G.cityAccess(w.x, w.y)
-	var visitors := G.js_round(G.dungeonDemand(w.x, w.y, terrain, Core.chestItems.coins.lure, 3, near))
 	var pop: float = G.populationAt(w.x, w.y)
 	var risk := "低"
 	if near != null and near.d < 90:
@@ -714,8 +713,18 @@ func _site_text(w: Vector2) -> String:
 	elif pop > 42:
 		risk = "中"
 	var verdict := G.siteGradeText(G.siteGrade(near.d if near != null else null), near != null)
-	return "%s\n%sの候補\n地形：%s　人口：%s　討伐される危険：%s\n%s\n来訪の目安：%s（安い宝を置いた場合）\n必要な素材：%d / 持っている素材：%s" % [verdict, Core.dungeonKinds[b.kind].name, G.TERRAIN[terrain].name, "高" if pop > 55 else "中" if pop > 22 else "低", risk,
-		"つながる街：%s（%s）　%s\nむずかしさ：%s" % [near.city.name, G.cityKindName(near.city), G.crowdText(near.city), G.landText(near.city)] if near != null else "注意：街から陸の道がありません", "なし" if near == null else "多" if visitors > 20 else "中" if visitors > 9 else "少", cost, Core.js_str(G.state.material)]
+	return "%s\n%sの候補\n地形：%s　人口：%s　討伐される危険：%s\n%s\n%s\n必要な素材：%d / 持っている素材：%s" % [verdict, Core.dungeonKinds[b.kind].name, G.TERRAIN[terrain].name, "高" if pop > 55 else "中" if pop > 22 else "低", risk,
+		"つながる街：%s（%s）　%s\nむずかしさ：%s" % [near.city.name, G.cityKindName(near.city), G.crowdText(near.city), G.landText(near.city)] if near != null else "注意：街から陸の道がありません", _guest_text(w, b.kind, int(b.size)), cost, Core.js_str(G.state.material)]
+
+# 建てる前の見こみ：来る人数とLv、合う魔物（いま仕入れられるものから）
+func _guest_text(w: Vector2, kind: String, size: int) -> String:
+	var e = G.siteEstimate(w.x, w.y, kind, size)
+	if e == null:
+		return "来る客の見こみ：なし"
+	var fit: Array = G.monsterRanks().filter(func(k): return G.monsterFit(k, e.level) == "fit")
+	var later: Array = G.monsterRanksOf(G.MONSTERS.size(), G.MAX_MONSTER_LEVEL).filter(func(k): return G.monsterFit(k, e.level) == "fit")
+	var names := "・".join(fit.slice(0, 3).map(func(k): return G.monsterLabel(k))) + (" など" if fit.size() > 3 else "")
+	return "来る客の見こみ：1か月に約%d人・Lv%dくらい（安い宝のとき）\n合う魔物：%s\nいちばんいい宝を置くと：Lv%dくらい" % [e.visitors, e.level, names if fit.size() else "まだいない（研究で「%s」から）" % G.monsterLabel(later[0]) if later.size() else "まだいない", e.best]
 
 # ===== 地図の上の小窓：建設・研究・記録 =====
 func _open_drawer(name: String, keep := false) -> void:
