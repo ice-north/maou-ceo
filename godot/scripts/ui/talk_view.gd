@@ -20,6 +20,7 @@ var done_label := "経営をつづける"
 var state: Dictionary = {}
 var index := 0
 
+const WHOLE_W := 200.0  # 全画面の場面での、背の低い人物の体のはば（ユーザー指示 2026-12-27：340 は大きすぎ）
 var _bg_name = null
 var _bg: Control
 var _actors := {}  # side → TextureRect
@@ -370,11 +371,18 @@ func _show() -> void:
 				t.texture = null
 				continue
 			t.texture = portrait(last.who, last.get("face", "normal"))
-			# 背の低い人物は、枠にかくれないように 足もとを枠の上のふちまで上げる
-			t.position.y = 30.0
+			# 背の低い人物（ポヨン）は、となりの人物より小さく、足もとを枠の上のふちにのせる
+			if not t.has_meta("home"):
+				t.set_meta("home", Rect2(t.position, t.size))
+			var home: Rect2 = t.get_meta("home")
+			t.size = home.size
+			t.position = Vector2(home.position.x, 30.0)
 			var body = Story.CAST[last.who].get("whole")
 			if body != null and t.texture != null:
-				t.position.y = _box.position.y + 6 - t.size.x * t.texture.get_height() / t.texture.get_width() * body[1]
+				var w: float = WHOLE_W / body[2]
+				var h: float = w * t.texture.get_height() / t.texture.get_width()
+				t.size = Vector2(w, h)
+				t.position = Vector2(home.get_center().x - w * body[0], _box.position.y + 6 - h * body[1])
 			t.modulate = Color.WHITE if last.who == who else Color(0.55, 0.55, 0.62)
 	else:
 		_next.text = "▷"
