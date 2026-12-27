@@ -237,7 +237,7 @@ static func dept_pick(v, box: Control, dept: String) -> void:
 			for x in Core.CRAFT_SOUL_LEVELS:
 				if x != "none" and p.level + Core.statBonus(p, "dex") >= Core.CRAFT_SOUL_LEVELS[x]:
 					soul_top = x
-			detail = "作れる形：%s　きたえる：%s　こめる魂：%s" % [shapes, forge if forge != "" else "なし", "%sまで" % Core.craftSouls[soul_top].name if soul_top != null else "まだ こめられない"]
+			detail = "作れる形：%s　きたえる：%s　こめる量：%s" % [shapes, forge if forge != "" else "なし", "%sまで" % Core.craftSouls[soul_top].name if soul_top != null else "まだ こめられない"]
 		var here: bool = job != null and job.role == dept and job.get("dungeon") == null
 		var c: VBoxContainer = v.card(box)
 		var r: HBoxContainer = v.hbox(c, 14)
