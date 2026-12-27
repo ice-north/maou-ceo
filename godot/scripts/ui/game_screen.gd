@@ -19,6 +19,7 @@ const PathChoice = preload("res://scripts/ui/path_choice.gd")
 const DragScroll = preload("res://scripts/ui/drag_scroll.gd")
 const TalkView = preload("res://scripts/ui/talk_view.gd")
 const Resume = preload("res://scripts/ui/resume.gd")
+const Ledger = preload("res://scripts/ui/ledger.gd")
 const AdminView = preload("res://scripts/ui/admin_view.gd")
 const DeptsView = preload("res://scripts/ui/depts_view.gd")
 const WorkshopView = preload("res://scripts/ui/workshop_view.gd")
@@ -1741,7 +1742,7 @@ func _modal() -> void:
 	modal.color = Color(0, 0, 0, 0.55)
 	modal.size = size
 	add_child(modal)
-	var p := UI.panel(modal, Rect2(220, 40, 840, 640))
+	var p := UI.panel(modal, Rect2(220, 40, 840, 640), Ledger.new() if key == "report" else null)
 	var title := ""
 	if event != null:
 		title = event.title
@@ -1783,6 +1784,7 @@ func _modal() -> void:
 		_report(box)
 		if s.settlement != null:
 			_report_foot(p)
+		Ledger.on_paper(p)
 
 # 魔導掲示板：ミルカの報告・はやりの説明・今月の書きこみ
 func _sns(box: VBoxContainer) -> void:
@@ -2096,78 +2098,6 @@ func _adv_bb(job: String, type: String) -> String:
 func _market_mark(rate: float) -> String:
 	return "▲高い" if rate >= 1.1 else "▼安い" if rate <= 0.9 else "ふつう"
 
-# 月のけっかの4枚の札：左から順に数え上げる。押すと すぐ全部出る
-class ReportTiles extends HBoxContainer:
-	var items: Array = []  # [{title, target, prefix, suffix, is_float, sub, bad, se}]
-	var step_idx := 0
-	var step_t := 0.0
-	var speed_mul := 1.0
-	var finished := false
-	var _texts: Array = []
-	const STEP_DUR := 0.55
-
-	func _ready() -> void:
-		add_theme_constant_override("separation", 8)
-		for i in items.size():
-			var card := PanelContainer.new()
-			var sb := UI.box(Color("#1d1329"), UI.DIM_LINE, 1, 6)
-			sb.content_margin_left = 12
-			sb.content_margin_right = 8
-			sb.content_margin_top = 5
-			sb.content_margin_bottom = 6
-			card.add_theme_stylebox_override("panel", sb)
-			card.custom_minimum_size = Vector2(190, 0)
-			card.mouse_filter = Control.MOUSE_FILTER_PASS
-			add_child(card)
-			var t := RichTextLabel.new()
-			t.bbcode_enabled = true
-			t.texture_filter = UI.SMOOTH
-			UI.hook_tips(t)
-			t.fit_content = true
-			t.scroll_active = false
-			t.mouse_filter = Control.MOUSE_FILTER_PASS
-			t.custom_minimum_size.x = 170
-			t.add_theme_font_size_override("normal_font_size", 13)
-			card.add_child(t)
-			_texts.append(t)
-		if finished:
-			step_idx = items.size()
-		_render(0)
-
-	func _gui_input(event: InputEvent) -> void:
-		var mb := event as InputEventMouseButton
-		if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and not finished:
-			accept_event()
-			skip()
-
-	func skip() -> void:
-		finished = true
-		step_idx = items.size()
-		_render(0)
-
-	func _process(delta: float) -> void:
-		if finished:
-			return
-		step_t += delta * speed_mul
-		var from := step_idx
-		if step_t >= STEP_DUR:
-			UI.AudioMgr.play_se(self, str(items[step_idx].get("se", "month")))
-			step_idx += 1
-			step_t = 0.0
-			finished = step_idx >= items.size()
-		_render(from)
-
-	func _render(from: int) -> void:
-		for i in range(from, items.size()):
-			var it: Dictionary = items[i]
-			var num := "…"
-			if i <= step_idx:
-				var ratio := 1.0 if i < step_idx or finished else clampf(step_t / STEP_DUR, 0.0, 1.0)
-				var val: float = float(it.target) * ratio
-				num = ("%.1f" % val) if it.get("is_float", false) else Core.js_str(it.target) if ratio >= 1.0 else "%d" % int(round(val))
-				num = "%s%s%s" % [it.get("prefix", ""), num, it.get("suffix", "")]
-			_texts[i].text = "[color=#b9aacd]%s[/color]\n[font_size=21][color=%s]%s[/color][/font_size]\n[color=#b9aacd]%s[/color]" % [it.title, "#ef7a6a" if it.get("bad", false) else "#f3dca0", num, it.sub]
-
 func _report(box: VBoxContainer) -> void:
 	box.add_theme_constant_override("separation", 7)  # 「成長」の行が出る月も、スクロールなしでおさめる
 	var s: Dictionary = G.state
@@ -2188,15 +2118,17 @@ func _report(box: VBoxContainer) -> void:
 			star_n += 1
 	var star_val := avg_star / star_n if star_n > 0 else float(Core.REVIEW_START)
 	_voice(box)
-	# 現金 → もうけ → ヴィータ → 口コミ の4枚の札（同じ数字を ほかの所にくり返さない）
+	# 現金 → もうけ → ヴィータ → 口コミ の表（同じ数字を ほかの所にくり返さない）
 	var cur_m := int(s.settlement.month) if s.settlement != null else int(s.turn - 1)
-	var tiles := ReportTiles.new()
+	var tiles := Ledger.Rows.new()
 	tiles.items = [
-		{"title": "1. 現金", "target": float(cash.get("closing", s.maka)), "suffix": "魔貨", "sub": "先月比 %s魔貨" % _signed(change), "bad": change < 0},
-		{"title": "2. もうけ", "target": profit, "prefix": "+" if profit > 0 else "", "suffix": "魔貨", "sub": "黒字" if profit >= 0 else "赤字", "bad": profit < 0},
-		{"title": "3. ヴィータ", "target": soul_count, "prefix": UI.icon_bb(UI.ICON_VITA, 22), "sub": "今月+%s / 売れば約%s魔貨" % [Core.js_str(vita_gained), Core.js_str(int(G.unsoldVitaCash()))], "se": "soul"},
-		{"title": "4. 口コミ", "target": star_val, "prefix": UI.star_bb(), "is_float": true, "sub": _buzz_line(s) if star_n > 0 and _buzz_line(s) != "" else "公開中の店 %d軒" % star_n if star_n > 0 else "まだ公開前", "bad": star_n > 0 and star_val < 2.5, "se": "review"},
+		{"title": "現金", "target": float(cash.get("closing", s.maka)), "suffix": "魔貨", "sub": ("[color=#a8241a]先月比 %s魔貨[/color]" if change < 0 else "先月比 %s魔貨") % _signed(change)},
+		{"title": "もうけ", "target": profit, "prefix": "+" if profit > 0 else "", "suffix": "魔貨", "sub": "", "bad": profit < 0},
+		{"title": "ヴィータ", "target": soul_count, "prefix": UI.icon_bb(UI.ICON_VITA, 22), "sub": "今月+%s / 売れば約%s魔貨" % [Core.js_str(vita_gained), Core.js_str(int(G.unsoldVitaCash()))], "se": "soul"},
+		{"title": "口コミ", "target": star_val, "prefix": UI.star_bb(), "is_float": true, "sub": Ledger.ink(_buzz_line(s)) if star_n > 0 and _buzz_line(s) != "" else "公開中の店 %d軒" % star_n if star_n > 0 else "まだ公開前", "bad": star_n > 0 and star_val < 2.5, "se": "review"},
 	]
+	if s.monthReport.size():
+		tiles.stamp = "黒字" if profit >= 0 else "赤字"
 	tiles.speed_mul = 1.0 if cur_m <= 1 else 2.5
 	tiles.finished = report_anim_month == cur_m
 	report_anim_month = cur_m
@@ -2262,7 +2194,7 @@ func _report_shop(box: Control, r: Dictionary, d, n: int) -> void:
 	row.add_theme_constant_override("separation", 8)
 	box.add_child(row)
 	var walk: bool = d != null and r.visitors and d.lastWalk.size()
-	var head := _text(row, "[color=#f3dca0][b]%s[/b][/color]　来た人 %s・帰った人 %s・倒した人 %s　もうけ [color=%s]%s[/color]" % [UI.esc(r.name), Core.js_str(r.visitors), Core.js_str(r.escaped), Core.js_str(r.souls), "#ef7a6a" if r.profit < 0 else "#7fd38a", _signed(r.profit)], 15)
+	var head := _text(row, "[color=#f3dca0][b]%s[/b][/color]　来た人 %s・帰った人 %s・倒した人 %s%s" % [UI.esc(r.name), Core.js_str(r.visitors), Core.js_str(r.escaped), Core.js_str(r.souls), "　もうけ [color=%s]%s[/color]" % ["#ef7a6a" if r.profit < 0 else "#7fd38a", _signed(r.profit)] if n == 1 else ""], 15)  # 店が1つなら、もうけは上の表と同じ
 	head.custom_minimum_size.x = 784 - (158 if walk else 0)
 	head.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	if walk:
@@ -2289,7 +2221,7 @@ func _report_foot(p: Control) -> void:
 		else:
 			G.finishSettlement()
 		refresh()
-	UI.primary(UI.button(p, "支払いを確認して\n月末を終える" if shortage else "月末を終える", Rect2(604, 570, 216, 54), finish.bind(false), 16))
+	UI.primary(UI.button(p, "支払いを確認して\n月末を終える" if shortage else "月末を終える", Rect2(604, 570, 216, 54), finish.bind(false), 15 if shortage else 16))
 	if G.marketReady():
 		UI.button(p, "ヴィータを売る", Rect2(456, 570, 140, 54), func(): G.state.marketOpen = true; refresh(false), 15)
 		if shortage and G.unsoldVitaCash() > 0:
@@ -2438,6 +2370,8 @@ func _report_advice(s: Dictionary, profit: float, change: float, souls: int) -> 
 		# わけは上のカードに出ているので、ここは「まず何をするか」だけ
 		var cards: Array = G.resultWhy(shop) if shop != null else []
 		if cards.size() and cards[0].tone == "bad":
+			if s.monthReport.size() == 1:
+				return ""  # 店が1つなら、すぐ上の わけの札と同じ
 			return "[color=#ffb08a]%sは、まず「%s」から直そう。[/color]" % [UI.esc(worst.name), UI.esc(cards[0].fix)]
 		var why := G.lossAdvice(worst)
 		if why == "":

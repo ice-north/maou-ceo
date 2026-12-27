@@ -7,6 +7,7 @@ const Storage = preload("res://scripts/core/company_storage.gd")
 const Story = preload("res://scripts/story/story.gd")
 const UI = preload("res://scripts/ui/ui.gd")
 const PatrolViewScene = preload("res://scripts/ui/patrol_view.gd")
+const Ledger = preload("res://scripts/ui/ledger.gd")
 
 var failures := 0
 var passed := 0
@@ -940,8 +941,12 @@ func _init() -> void:
 		game.report_detail = false
 		game.refresh(false)
 		await process_frame
-		check(find_any(game, "1. 現金") and find_any(game, "2. もうけ") and find_any(game, "3. ヴィータ") and find_any(game, "4. 口コミ"), "月の結果は、現金・利益・魂の在庫・口コミを先に出す")
+		check(["現金", "もうけ", "ヴィータ", "口コミ"].all(func(t): return find_any(game, t)), "月の結果は、現金・利益・魂の在庫・口コミを先に出す")
 		check(not find_any(game, "黒字です。") and not find_any(game, "支払いの準備OK"), "月の結果で、カードと同じことを くり返さない")
+		check(game.modal.get_child(0).get_theme_stylebox("panel") is Ledger, "月の結果は、帳簿の紙の見た目")
+		var rows: Control = game.modal.find_children("*", "Control", true, false).filter(func(n): return n is Ledger.Rows)[0]
+		rows.skip()
+		check(rows._stamp == null or rows._stamp.visible, "数え終わったら、黒字・赤字のはんこが押される")
 		check(not find_any(game, "会社全体の魔貨の増減"), "くわしい内訳は、はじめはとじている")
 		var db := find_button(game, "くわしい内訳を見る")
 		check(db != null, "「くわしい内訳を見る」がある")
