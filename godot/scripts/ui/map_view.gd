@@ -307,6 +307,7 @@ func _sea_tick(delta: float) -> void:
 	if cloud_fade > 0:
 		cloud_fade = maxf(0, cloud_fade - delta / CLOUD_FADE_TIME)
 		queue_redraw()
+	_watch_stores(delta)
 	if not Motion.reduced:  # 「動き：すくなめ」：船も冒険者も、その場で止まる
 		anim_t += delta
 	_sea_wait -= delta
@@ -835,7 +836,13 @@ func _draw() -> void:
 				var on: bool = sel is Dictionary and sel.get("id") == it.id
 				_ground_ellipse(Vector2(x, g), 30, Color(1, 0.82, 0.45, 0.4 if on else 0.18))
 				var dart := dungeonArt(it)
-				_sprite(dart, x, g + 6, (150 if it.kind == "castle" else 112 if it.kind == "tower" else 100) * far, -1.0, Color(1.3, 1.2, 1.3) if dart in OLD_ART else NEW_TINT)
+				var dw := (150 if it.kind == "castle" else 112 if it.kind == "tower" else 100) * far
+				var up := clampf(rising.get(it.id, RISE) / RISE, 0, 1)
+				_sprite(dart, x, g + 6, dw, -1.0, Color(1.3, 1.2, 1.3) if dart in OLD_ART else NEW_TINT, 1.0 - pow(1.0 - up, 2))
+				if up < 1:  # 土けむり
+					for j in 9:
+						var q := fposmod(up * 2.2 + j * 0.37, 1.0)
+						draw_circle(Vector2(x + (j - 4) * dw * 0.11, g + 2 - q * dw * 0.16), dw * (0.05 + 0.06 * q), Color(0.78, 0.68, 0.55, 0.6 * (1 - q) * minf(1.0, (1 - up) * 4)))
 	_draw_clouds()
 	_draw_cloud_sign(k)
 	_draw_trip()
@@ -1120,7 +1127,7 @@ func _ground_ellipse(c: Vector2, r: float, color: Color) -> void:
 	draw_colored_polygon(pts, color)
 
 # 地図の絵：足もと（foot）が絵の下のはしの真ん中。w×h の箱に、絵の形をたもって下ぞろえ
-func _sprite(name: String, x: float, foot: float, w: float, h := -1.0, tint := Color.WHITE) -> void:
+func _sprite(name: String, x: float, foot: float, w: float, h := -1.0, tint := Color.WHITE, shown := 1.0) -> void:
 	var t: Texture2D = art.get(name)
 	if t == null:
 		return
@@ -1131,6 +1138,9 @@ func _sprite(name: String, x: float, foot: float, w: float, h := -1.0, tint := C
 	var dw := ts.x * k
 	var dh := ts.y * k
 	var top := foot - h * 0.985 + (h - dh)
+	if shown < 1.0:  # 下から shown の割合だけ（組み上がる途中）
+		draw_texture_rect_region(t, Rect2(x - dw / 2, top + dh * (1 - shown), dw, dh * shown), Rect2(0, ts.y * (1 - shown), ts.x, ts.y * shown), tint)
+		return
 	draw_texture_rect(t, Rect2(x - dw / 2, top, dw, dh), false, tint)
 
 static func _pick(m: Dictionary, n: int) -> int:
@@ -1218,6 +1228,83 @@ func _draw_walkers(ci: Control) -> void:
 					ci.draw_circle(pos + Vector2(w * 0.2, -w * 0.3), w * 0.13, Color(1, 0.8, 0.3, 0.35 * alpha))
 					ci.draw_circle(pos + Vector2(w * 0.2, -w * 0.3), w * 0.07, Color(1, 0.88, 0.45, alpha))
 
+# ===== 店ができる・ひらく（ユーザー指示 2026-12-27）。地図が見えるまで待ってから動く =====
+const RISE := 0.9          # 建物が下から組み上がる秒
+const OPEN_TIME := 3.4     # 「開店」の看板と、はじめの客
+var stores_seen = null     # {店のid: 公開しているか}。null＝まだ見ていない（ロードした店は動かさない）
+var rising := {}           # {店のid: 組み上がりはじめてからの秒}
+var openings := {}         # {店のid: 公開してからの秒}
+var route_pts := {}        # {店のid: 街からの道}
+
+func raise_store(id) -> void:
+	if not Motion.reduced:
+		rising[id] = 0.0
+
+func _watch_stores(delta: float) -> void:
+	if not map_ready:
+		return
+	for box in [[rising, RISE], [openings, OPEN_TIME]]:
+		for id in box[0].keys():
+			box[0][id] += minf(delta, 0.05)
+			if box[0][id] >= box[1]:
+				box[0].erase(id)
+				queue_redraw()
+	var was = stores_seen
+	stores_seen = {}
+	for d in G.state.dungeons:
+		stores_seen[d.id] = d.opened
+		if was == null or Motion.reduced:
+			continue
+		if not was.has(d.id):
+			raise_store(d.id)
+		elif d.opened and not was[d.id]:
+			openings[d.id] = 0.0
+	if rising.size():
+		queue_redraw()
+	if openings.size():
+		_sea_wait = 0.0  # この間だけ、なめらかに描く
+
+func _draw_openings(ci: Control) -> void:
+	var big := clampf(0.75 / (fit() * float(G.state.view.scale)), 1.0, 2.2)
+	for d in G.state.dungeons:
+		if not openings.has(d.id):
+			continue
+		var t: float = openings[d.id]
+		var at := Vector2(d.x, screen_y(d.y))
+		var k := clampf(t / 0.7, 0, 1)
+		if k < 1:  # 光の輪が1つひろがる
+			var ring := PackedVector2Array()
+			for a in 41:
+				ring.append(at + Vector2(cos(a / 40.0 * TAU), sin(a / 40.0 * TAU) * TILT) * (24 + 90 * big * sqrt(k)))
+			ci.draw_polyline(ring, Color(1, 0.86, 0.48, 1 - k), 5 * big, true)
+		var fade := clampf((OPEN_TIME - t) / 0.4, 0, 1)
+		var drop := 0.0  # 看板が上から落ちて、2回はねる
+		for h in [[0.0, 0.28, 60.0], [0.28, 0.5, 14.0], [0.5, 0.62, 4.0]]:
+			if t >= h[0] and t < h[1]:
+				var u: float = (t - h[0]) / (h[1] - h[0])
+				drop = h[2] * (1 - u * u) if h[0] == 0.0 else h[2] * 4 * u * (1 - u)
+		var c := at + Vector2(0, -96 - 38 * big - drop * big)
+		var s := Vector2(92, 40) * big
+		ci.draw_rect(Rect2(c - s / 2 + Vector2(3, 4) * big, s), Color(0, 0, 0, 0.4 * fade))
+		ci.draw_rect(Rect2(c - s / 2, s), Color(Color("#7a4a22"), fade))
+		ci.draw_rect(Rect2(c - s / 2, s).grow(-3 * big), Color(Color("#f3dca0"), fade))
+		var f: Font = UI.font if UI.font != null else get_theme_default_font()
+		var fs := int(26 * big)
+		ci.draw_string(f, c + Vector2(-s.x / 2, fs * 0.36), "開店", HORIZONTAL_ALIGNMENT_CENTER, s.x, fs, Color(Color("#5a2c10"), fade))
+		# はじめの客が、店の近くの道を歩いてくる
+		var pts: PackedVector2Array = route_pts.get(d.id, PackedVector2Array())
+		if t > 0.5 and pts.size() > 1:
+			var w := _walk_size()
+			var go := (1.0 - clampf((t - 0.5) / (OPEN_TIME - 0.7), 0, 1)) * 130.0 * big + 16
+			var i := pts.size() - 1
+			while i > 1 and go > pts[i].distance_to(pts[i - 1]):
+				go -= pts[i].distance_to(pts[i - 1])
+				i -= 1
+			var dir := pts[i] - pts[i - 1]
+			var pos := pts[i] - dir.normalized() * minf(go, dir.length())
+			ci.draw_circle(pos, w * 0.17, Color(0, 0, 0, 0.35 * fade))
+			ci.draw_texture_rect(PS.texture(WALK_ART[0], PS.facing(dir.x, dir.y), int(t * 6) % 4), Rect2(pos - Vector2(w / 2, w * 0.86), Vector2(w, w)), false, Color(1.15, 1.15, 1.15, minf(1.0, (t - 0.5) * 4) * fade))
+
 # 公開中の店の口の、ゆっくり明るくなる紫の光
 static var _glow: GradientTexture2D
 func _draw_glow(ci: Control) -> void:
@@ -1270,6 +1357,7 @@ func _draw_sea_fx() -> void:
 	_draw_glow(ci)
 	_draw_buzz(ci)
 	_draw_walkers(ci)
+	_draw_openings(ci)
 	var w = life.get("whirl")
 	if w != null:
 		var c := Vector2(w.x, screen_y(w.y))
@@ -1348,6 +1436,7 @@ func _draw_population() -> void:
 # 冒険者が歩く道（街からダンジョンまで、来る人が多いと太い）
 func _draw_routes() -> void:
 	walk_paths = []
+	route_pts = {}
 	for d in G.state.dungeons:
 		var near = G.cityAccess(d.x, d.y)
 		if near == null:
@@ -1355,6 +1444,7 @@ func _draw_routes() -> void:
 		var pts := PackedVector2Array()
 		for p in near.points:
 			pts.append(Vector2(p.x, screen_y(p.y)))
+		route_pts[d.id] = pts
 		var v: float = d.last.get("visitors", 0)
 		if d.opened and pts.size() > 1:
 			var walk = _walk_path(d, pts)

@@ -8,6 +8,8 @@ extends Control
 signal closed
 
 const UI = preload("res://scripts/ui/ui.gd")
+const Motion = preload("res://scripts/ui/motion.gd")
+const RankCard = preload("res://scripts/ui/rank_card.gd")
 const Breath = preload("res://scripts/ui/breath.gd")
 const Story = preload("res://scripts/story/story.gd")
 const Core = preload("res://scripts/core/company_core.gd")
@@ -17,6 +19,8 @@ const TextView = preload("res://scripts/ui/story_text_view.gd")
 var lines: Array = []
 var scene := true
 var chapter := ""
+var rank_up := 0  # 称号が上がった場面：はじめに札が裏返る（rank_card.gd）
+var rank_card: Control = null
 var done_label := "経営をつづける"
 var state: Dictionary = {}
 var index := 0
@@ -50,6 +54,14 @@ func _ready() -> void:
 	else:
 		_build_bust()
 	_show()
+	if scene and rank_up > 0 and not Motion.reduced:
+		_box.visible = false
+		rank_card = RankCard.new(rank_up)
+		rank_card.done.connect(func():
+			rank_card = null
+			_box.visible = true
+			_show())  # 札のあとで、はじめの文を出しなおす
+		add_child(rank_card)
 
 # 文字を出しきって読んでいるあいだに、次の行の字と絵を用意しておく（押したときに待たないように）。
 # 裏のスレッドでは読まない（機械によっては読みこみが止まってしまうため）
@@ -473,6 +485,11 @@ func _go_back() -> void:
 		_show()
 
 func _unhandled_input(event: InputEvent) -> void:
+	if rank_card != null:  # 札を見せている間は、どのボタンでも とばす
+		if event.is_pressed() and not event.is_echo():
+			get_viewport().set_input_as_handled()
+			rank_card.finish()
+		return
 	if event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_right"):
 		get_viewport().set_input_as_handled()
 		_go_next()

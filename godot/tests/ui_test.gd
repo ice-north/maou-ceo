@@ -164,6 +164,57 @@ func works_checks(game: Control) -> void:
 	var shown_reach: Array = reach_rows.call()
 	check(shown_reach.size() == 1 and shown_reach[0].was == 5 and shown_reach[0].now == 7, "中を変えた月は、10人のうち何人かを前といまで見せる")
 	game._close_modal()
+	# 効き目の動き：上の表のあとで、ふえた人だけが1人ずつ色づく
+	var rows_like = load("res://scripts/ui/ledger.gd").Rows.new()
+	rows_like.finished = false
+	var rr: Control = Reach.new(47, 71)
+	rr.after = rows_like
+	root.add_child(rr)
+	check(rr.lit == 5, "はじめは、前と同じ人数")
+	rr._process(0.05)
+	check(rr.t == 0.0, "上の表を書きおわるまで待つ")
+	rows_like.finished = true
+	for i in 60:
+		rr._process(0.05)
+	check(rr.lit == 7 and rr.t < 0, "書きおわると、いまの人数になって止まる")
+	var seen_row: Control = Reach.new(71, 47)
+	root.add_child(seen_row)
+	check(seen_row.lit == 5 and not seen_row.is_processing(), "もう見た月は、動かない")
+	for n in [rr, seen_row, rows_like]:
+		n.free()
+	# 店ができる・ひらく
+	var opened_was: bool = d.opened
+	game.map.rising.clear()  # 前のたしかめで建てた店の動きが、まだ残っていることがある
+	game.map.openings.clear()
+	game.map.stores_seen = null
+	game.map._watch_stores(0.05)
+	check(game.map.rising.is_empty() and game.map.openings.is_empty(), "ロードした店は動かない")
+	game.map.stores_seen = {d.id: false}
+	d.opened = true
+	game.map._watch_stores(0.05)
+	check(game.map.openings.has(d.id), "公開すると、開店の看板が出る")
+	for i in 80:
+		game.map._watch_stores(0.05)
+	check(game.map.openings.is_empty(), "看板は、しばらくで消える")
+	game.map.stores_seen = {}
+	game.map._watch_stores(0.05)
+	check(game.map.rising.has(d.id), "新しい店は、下から組み上がる")
+	game.map.rising.clear()
+	d.opened = opened_was
+	game.map._watch_stores(0.05)
+	game.map.openings.clear()
+	# 称号アップの札：終わると（押しても）会話が出る
+	var tv = load("res://scripts/ui/talk_view.gd").new()
+	tv.state = s
+	tv.scene = true
+	tv.rank_up = 1
+	tv.lines = Story.talkLines(Story.talks().filter(func(x): return x.id == "rankRumor")[0], s)
+	game.add_child(tv)
+	check(tv.rank_card != null and not tv._box.visible, "称号が上がった場面は、札から始まる")
+	tv.rank_card.finish()
+	check(tv.rank_card == null and tv._box.visible and tv.index == 0, "札のあとで、はじめの文が出る")
+	tv.free()
+	await process_frame
 	# ピンチで逃げた人の落とし物：はじめの半年は、その瞬間から巡回が開く
 	var walk_was = d.lastWalk
 	var turn_was: int = int(s.turn)

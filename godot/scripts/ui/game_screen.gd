@@ -2192,7 +2192,9 @@ func _report(box: VBoxContainer) -> void:
 	for i in s.monthReport.size():
 		_report_shop(box, s.monthReport[i], s.dungeons[i] if i < s.dungeons.size() else null, 2 if s.monthReport.size() == 1 and reach != i else 1, reach == i)
 		if reach == i:
-			box.add_child(ReachRow.new(s.monthReport[i].reachWas, s.monthReport[i].reachNow))
+			var row := ReachRow.new(s.monthReport[i].reachWas, s.monthReport[i].reachNow)
+			row.after = null if tiles.finished else tiles  # 上の表を書きおわってから、ふえた人が色づく
+			box.add_child(row)
 	for t in _raise_lines(s):
 		_text(box, t, 14)
 	if s.tripLast != null and int(s.tripLast.turn) == cur_m:
@@ -2463,6 +2465,7 @@ func _update_talk() -> void:
 	var v := TalkView.new()
 	v.state = s
 	v.scene = t.scene
+	v.rank_up = int(t.get("rank", 0))
 	if t.id == "prologue":
 		v.lines = Story.storyLines("prologue")
 		v.done_label = "ダンジョン経営をはじめる"
@@ -2485,6 +2488,7 @@ func _on_talk_closed(t: Dictionary) -> void:
 	if t.id == "prologue":
 		G.state.introSeen = true
 		if G.firstStore():  # ミルカが見つけておいた洞くつ（場所えらびは2店目で教える）
+			map.raise_store(G.state.dungeons[0].id)
 			map.queue_redraw()
 	elif Story.finishTalk(G.state, t):
 		if not t.has("who"):
