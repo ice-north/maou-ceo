@@ -11,7 +11,7 @@ const SLIME_NAME = "ポヨン";
 const CAST = {
   lord: { get name() { return lordName(); }, side: "left", faces: ["normal", "happy", "determined", "surprised", "troubled"], bust: [0.54, 0.03] },
   secretary: { name: SECRETARY_NAME, side: "right", faces: ["normal", "smile", "explain", "worried", "surprised", "proud"], bust: [0.40, 0.055] },
-  slime: { name: SLIME_NAME, side: "right", faces: ["normal", "happy", "surprised"] },
+  slime: { name: SLIME_NAME, side: "right", faces: ["normal", "happy", "surprised", "troubled"] },
   // ゲームの中で出会う人たち（右側に立つ）
   soul_merchant: { name: "両替商", side: "right", faces: ["normal"], bust: [0.49, 0.2] },
   bank_officer: { name: "リブラ", side: "right", faces: ["normal"], bust: [0.45, 0.075] },
@@ -19,6 +19,8 @@ const CAST = {
   regular_adventurer: { name: "常連の冒険者", side: "right", faces: ["normal"], bust: [0.45, 0.06] },
   // 正体をかくした声（台本の「？？？：」）。名前の札は「？？？」で、立ち絵は出さない（その側に立っていた人も消える）。
   //   「誰だ！？」のあとで本当の名前（ミルカ：）にすると、そこで姿が現れる
+  rookie: { name: "新米の冒険者", side: "right", faces: ["normal"] },
+  sister: { name: "新米の妹", side: "right", faces: ["normal"] },
   unknown: { name: "？？？", side: "right", faces: ["normal"], hidden: true },
   // ゾルガ・サキュバス・ハーピーは顔が右向きなので左、魔女は左向きなので右に置く
   zolga: { name: "ゾルガ", side: "left", faces: ["normal", "laugh", "angry", "surprised", "troubled"], bust: [0.5, 0.04] },
@@ -44,11 +46,13 @@ const ART_FILES = new Set([
   "bg_forest", "bg_cave", "bg_ruins", "bg_town", "bg_office",
   "zolga_normal", "zolga_laugh", "zolga_angry", "zolga_surprised", "zolga_troubled",
   "succubus_normal", "harpy_normal", "witch_normal",
-  "slime_normal", "goblin_normal", "oni_normal", "shiryo_normal", "dragon_normal",
+  "slime_normal", "slime_happy", "slime_surprised", "slime_troubled", "rookie_normal", "sister_normal",
+  "cg_castle", "cg_exit_light", "cg_night_ledger", "cg_zorutaro", "cg_poyon_pat", "bg_manor", "bg_inn",
+  "goblin_normal", "oni_normal", "shiryo_normal", "dragon_normal",
   "face_slime", "face_goblin", "face_oni", "face_shiryo", "face_dragon",
 ].map((name) => `art/${name}.png`));
 // 会話の背景（台本の「背景：森」）。「夜」はタイトルと同じ夜の風景
-const BACKGROUNDS = { "森": "forest", "洞くつ": "cave", "廃墟": "ruins", "街": "town", "事務所": "office", "夜": "night", "玉座の間": "throne", "にぎやかな店": "dungeon_open", "ひかえ室": "backyard", "出会いの絵": "cg_meet", "はじめての客の絵": "cg_first_guest", "ゾルガの絵": "cg_zolga", "コインの絵": "cg_heir", "魔王誕生の絵": "cg_maou" };
+const BACKGROUNDS = { "森": "forest", "洞くつ": "cave", "廃墟": "ruins", "街": "town", "事務所": "office", "夜": "night", "玉座の間": "throne", "にぎやかな店": "dungeon_open", "ひかえ室": "backyard", "出会いの絵": "cg_meet", "はじめての客の絵": "cg_first_guest", "ゾルガの絵": "cg_zolga", "コインの絵": "cg_heir", "魔王誕生の絵": "cg_maou", "魔王城の絵": "cg_castle", "出口の明かりの絵": "cg_exit_light", "夜の帳簿の絵": "cg_night_ledger", "ゾルタロウの絵": "cg_zorutaro", "なでる手の絵": "cg_poyon_pat", "屋敷": "manor", "宿": "inn" };
 // 主人公は称号で姿が変わる（はぐれ魔族・ダンジョンの主 → 1、魔物の親分・魔将 → 2、魔王候補・魔王 → 3）
 function lordStage() { const rank = state.lord?.rank || 0; return rank >= 4 ? 3 : rank >= 2 ? 2 : 1; }
 function artCandidates(who, face) {

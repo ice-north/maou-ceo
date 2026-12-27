@@ -17,7 +17,7 @@ def city(v, r, g, b, x, y):  # 首都 → 黒紫の石に、紫の明かり
 def stone(v, r, g, b, x, y):  # 塔の床と壁 → 赤い石。金のかざりは残す
     if r > 150 and r > b * 1.5: return (r, g, b)
     return (c(v * 330 + 14), c(v * 105 + 6), c(v * 135 + 14))
-recolor("map_capital", "map_maou", city)
+# map_maou は、とどいた絵（第6弾）を使う
 for n in ["room_floor", "iso_floor", "iso_face", "iso_top"]:
     recolor(n + "_tower", n + "_castle", stone)
 for k in "01":  # 部屋のすみの かざりは、塔と同じ

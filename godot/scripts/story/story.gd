@@ -17,11 +17,13 @@ const SLIME_NAME := "ポヨン"
 const CAST := {
 	"lord": {"name": LORD_NAME, "side": "left", "faces": ["normal", "happy", "determined", "surprised", "troubled"], "bust": [0.54, 0.03]},
 	"secretary": {"name": SECRETARY_NAME, "side": "right", "faces": ["normal", "smile", "explain", "worried", "surprised", "proud"], "bust": [0.40, 0.055]},
-	"slime": {"name": SLIME_NAME, "side": "right", "faces": ["normal", "happy", "surprised"], "whole": [0.51, 0.79, 0.735]},  # 背が低いので全身を見せる：絵の中の体の まん中（横）・下のはし・はば
+	"slime": {"name": SLIME_NAME, "side": "right", "faces": ["normal", "happy", "surprised", "troubled"], "whole": [0.51, 0.79, 0.735]},  # 背が低いので全身を見せる：絵の中の体の まん中（横）・下のはし・はば
 	"soul_merchant": {"name": "両替商", "side": "right", "faces": ["normal"], "bust": [0.49, 0.2]},
 	"bank_officer": {"name": "リブラ", "side": "right", "faces": ["normal"], "bust": [0.45, 0.075]},
 	"hero_captain": {"name": "討伐隊長", "side": "right", "faces": ["normal"], "bust": [0.43, 0.06]},
 	"regular_adventurer": {"name": "常連の冒険者", "side": "right", "faces": ["normal"], "bust": [0.45, 0.06]},
+	"rookie": {"name": "新米の冒険者", "side": "right", "faces": ["normal"], "bust": [0.42, 0.03]},
+	"sister": {"name": "新米の妹", "side": "right", "faces": ["normal"], "bust": [0.42, 0.03]},
 	"unknown": {"name": "？？？", "side": "right", "faces": ["normal"], "hidden": true},
 	# ゾルガ・サキュバス・ハーピーは顔が右向きなので左、魔女は左向きなので右に置く
 	"zolga": {"name": "ゾルガ", "side": "left", "faces": ["normal", "laugh", "angry", "surprised", "troubled"], "bust": [0.5, 0.04]},
@@ -39,7 +41,7 @@ const CAST := {
 	"akane": {"name": "アカネ", "side": "right", "faces": ["normal"], "photo": true},
 }
 # 「○○の絵」は名場面の1枚絵（art/cg_○.png）。出ている間は、立ち絵を出さない
-const BACKGROUNDS := {"森": "forest", "洞くつ": "cave", "廃墟": "ruins", "街": "town", "事務所": "office", "夜": "night", "玉座の間": "throne", "にぎやかな店": "dungeon_open", "ひかえ室": "backyard", "出会いの絵": "cg_meet", "はじめての客の絵": "cg_first_guest", "ゾルガの絵": "cg_zolga", "コインの絵": "cg_heir", "魔王誕生の絵": "cg_maou"}
+const BACKGROUNDS := {"森": "forest", "洞くつ": "cave", "廃墟": "ruins", "街": "town", "事務所": "office", "夜": "night", "玉座の間": "throne", "にぎやかな店": "dungeon_open", "ひかえ室": "backyard", "出会いの絵": "cg_meet", "はじめての客の絵": "cg_first_guest", "ゾルガの絵": "cg_zolga", "コインの絵": "cg_heir", "魔王誕生の絵": "cg_maou", "魔王城の絵": "cg_castle", "出口の明かりの絵": "cg_exit_light", "夜の帳簿の絵": "cg_night_ledger", "ゾルタロウの絵": "cg_zorutaro", "なでる手の絵": "cg_poyon_pat", "屋敷": "manor", "宿": "inn"}
 const FACE_WORDS := {"ふつう": ["normal"], "えがお": ["happy", "smile"], "けつい": ["determined"], "おどろき": ["surprised"], "こまり": ["troubled"], "せつめい": ["explain"], "しんぱい": ["worried"], "とくい": ["proud"], "わらい": ["laugh"], "いかり": ["angry"]}
 const RANK_TALKS := ["rankRumor", "rankLord", "rankBoss", "rankPioneer", "rankElite", "rankGeneral", "rankArch", "rankHeir", "rankMaou"]
 
@@ -388,8 +390,8 @@ static func talks() -> Array:
 	out.append(_t("explore", func(s): return seen.call(s, "secondStore") and s.people.size() >= 3))
 	# 建てたあとの物語（赤いマフラーの新米と妹。宿 → 温泉・薬局 → 飼育場）
 	var before := func(s, id): return seen.call(s, id) and not (int(s.talkLog.turn) == int(s.turn) and s.talkLog.ids.has(id))  # 先月までに見た（案内と続きが同じ月にならない）
-	out.append(_t("innAfter", func(s): return before.call(s, "inn") and s.dungeons.any(func(d): return Core.hasInn(d) and Core.or0(d.last.get("innGuests")) >= 5), {"kind": "story"}))
-	out.append(_t("spaAfter", func(s): return before.call(s, "innAfter") and before.call(s, "spa") and s.dungeons.any(func(d): return d.inn.spa and Core.or0(d.last.get("innGuests")) >= 5), {"kind": "story"}))
+	out.append(_t("innAfter", func(s): return before.call(s, "inn") and s.dungeons.any(func(d): return Core.hasInn(d) and Core.or0(d.last.get("innGuests")) >= 5), {"scene": true, "kind": "story"}))
+	out.append(_t("spaAfter", func(s): return before.call(s, "innAfter") and before.call(s, "spa") and s.dungeons.any(func(d): return d.inn.spa and Core.or0(d.last.get("innGuests")) >= 5), {"scene": true, "kind": "story"}))
 	out.append(_t("pharmacyAfter", func(s): return before.call(s, "innAfter") and before.call(s, "pharmacy") and Core.hasPharmacy(s) and s.dungeons.any(func(d): return Core.or0(d.last.get("stallSold")) >= 1), {"kind": "story"}))
 	out.append(_t("farmAfter", func(s): return before.call(s, "pharmacyAfter") and before.call(s, "farm") and s.farms.any(func(f): return f.last.count > 0), {"kind": "story"}))
 	out.append(_t("townGrew", func(s): return s.dungeons.size() > 0 and s.towns.keys().any(func(id): return Core.townLevel(s, id) >= 1), {"kind": "event"}))
