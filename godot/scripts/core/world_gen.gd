@@ -100,6 +100,43 @@ const HOME_ISLES := 5
 # 最初の土地の大陸どうしの近さ（きょり÷半径の和。1で ふちがふれる。小さいほど深く重なる）
 const HOME_TOUCH := 0.78
 const OUTER_ISLES := 14
+# 最初の土地の大陸を、枠のまん中へ寄せる。枠の近くにできると、海岸が枠の線でまっすぐ切れて、島が四角く見える（ユーザー指示 2026-12-28）
+const HOME_INSET := 150.0  # 枠から、大陸のふちまであける広さ
+static func _center_home(blobs: Array, hr: Rect2) -> void:
+	var lo := Vector2(INF, INF)
+	var hi := -lo
+	var half: Array = []  # 大陸ごとの、よことたての半分の長さ（かたむきも入れて）
+	for b in blobs:
+		var c := M.js_cos(b.angle)
+		var s := M.js_sin(b.angle)
+		var h := Vector2(js_hypot(b.rx * c, b.ry * s), js_hypot(b.rx * s, b.ry * c))
+		half.append(h)
+		lo = Vector2(minf(lo.x, b.x - h.x), minf(lo.y, b.y - h.y))
+		hi = Vector2(maxf(hi.x, b.x + h.x), maxf(hi.y, b.y + h.y))
+	var mid := hr.get_center()
+	var room := hr.size / 2 - Vector2(HOME_INSET, HOME_INSET)
+	for i in blobs.size():
+		var b: Dictionary = blobs[i]
+		var rx := maxf(0.0, room.x - half[i].x)
+		var ry := maxf(0.0, room.y - half[i].y)
+		b.x = mid.x + clampf(b.x - (lo.x + hi.x) / 2, -rx, rx)
+		b.y = mid.y + clampf(b.y - (lo.y + hi.y) / 2, -ry, ry)
+
+# 世界の形の作り方の番号（state.map.shape）。1＝2026-12-27 まで（枠の近くにも大陸ができた）、2＝まん中へ寄せる。
+# 前のセーブは島の形を中に持っているので、山や森も前の作り方のまま計算する（そろえないと、街が沼や海に入る）
+const SHAPE := 2
+static var old_shapes := {}  # 作り方が1の種
+static func use_shape(seed: int, shape: int) -> void:
+	if (shape == 1) == old_shapes.has(seed):
+		return
+	if shape == 1:
+		old_shapes[seed] = true
+	else:
+		old_shapes.erase(seed)
+	plans = {}
+	_last_plan_key = ""
+	_last_w = -1
+
 static var plans := {}
 static var _last_plan_key := ""
 static var _last_plan: Dictionary
@@ -128,6 +165,7 @@ static func plan(seed: int, W: int, H: int) -> Dictionary:
 	var hx := hr.position.x
 	var hy := hr.position.y
 	var blobs: Array = []
+	var old := old_shapes.has(seed)
 	var place := func(sz: Array, outer: bool) -> void:
 		var rx: float = sz[0]
 		var ry: float = sz[1]
@@ -163,9 +201,13 @@ static func plan(seed: int, W: int, H: int) -> Dictionary:
 			# 外の土地の大陸は、細い海の帯に沿って長くのびる向き（左右の帯ではたて、上下の帯ではよこ）
 			var side := absf(best.x - hr.get_center().x) / hr.size.x > absf(best.y - hr.get_center().y) / hr.size.y
 			angle = (PI / 2 if side else 0.0) + (angle - PI / 2) * 0.2
+		elif not old:
+			angle = (angle - PI / 2) * 0.5  # 最初の土地は横長なので、大陸も横向きに近く（たてに長いと、枠に切られる）
 		blobs.append({"x": best.x, "y": best.y, "rx": rx * k, "ry": ry * k, "angle": angle, "weight": 1.0, "home": not outer})
 	for sz in HOME_SIZES:
 		place.call(sz, false)
+	if not old:
+		_center_home(blobs, hr)
 	for sz in OUTER_SIZES:
 		place.call(sz, true)
 	var isle := func(outer: bool) -> void:
@@ -185,7 +227,7 @@ static func plan(seed: int, W: int, H: int) -> Dictionary:
 				var a := r.next() * TAU
 				bx = hb.x + M.js_cos(a) * hb.rx * 0.85
 				by = hb.y + M.js_sin(a) * hb.ry * 0.85
-				if not Rect2(hx + 120, hy + 110, HOME_W - 240, HOME_H - 220).has_point(Vector2(bx, by)):
+				if not (Rect2(hx + 120, hy + 110, HOME_W - 240, HOME_H - 220) if old else hr.grow(-(rx2 + 90))).has_point(Vector2(bx, by)):
 					continue
 			var ry2: float = rx2 * (0.6 + r.next() * 0.4)
 			blobs.append({"x": bx, "y": by, "rx": rx2, "ry": ry2, "angle": r.next() * PI, "weight": 0.75})

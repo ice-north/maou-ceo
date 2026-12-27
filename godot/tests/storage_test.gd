@@ -3,6 +3,7 @@ extends SceneTree
 # 使い方：godot --headless --path godot --script res://tests/storage_test.gd
 
 const G = preload("res://scripts/core/game_core.gd")
+const WG = preload("res://scripts/core/world_gen.gd")
 const Storage = preload("res://scripts/core/company_storage.gd")
 const Core = preload("res://scripts/core/company_core.gd")
 
@@ -500,6 +501,27 @@ func _init() -> void:
 	check(old65.dungeons.is_empty() or not G.validCompany(old65), "ranRooms のない店の保存はだめ")
 	var moved66 = Storage.decode(var_to_bytes({"version": 65, "state": old65}), G.validCompany)
 	check(moved66 != null and moved66.state.dungeons.all(func(x): return x.ranRooms == {}), "version 65 のセーブは、ranRooms を足して読める")
+	# 版67：世界の形の作り方。前のセーブは、前の作り方のまま
+	var old66: Dictionary = G.state.duplicate(true)
+	check(old66.map.shape == WG.SHAPE, "新しい世界は、いまの作り方")
+	old66.map.erase("shape")
+	check(not G.validCompany(old66), "shape のない地図の保存はだめ")
+	var moved67 = Storage.decode(var_to_bytes({"version": 66, "state": old66}), G.validCompany)
+	check(moved67 != null and moved67.state.map.shape == 1, "version 66 のセーブは、前の作り方として読める")
+	var probe := func(sd: int) -> Array:
+		var out := []
+		for i in 60:
+			out.append(WG.elevation(1700 + i * 37, 1500 + (i * 131) % 700, sd, G.WORLD_W, G.WORLD_H))
+		return out
+	var e_new: Array = probe.call(55446)
+	WG.use_shape(55446, 1)
+	var e_old: Array = probe.call(55446)
+	WG.use_shape(55446, WG.SHAPE)
+	check(e_new != e_old and probe.call(55446) == e_new, "作り方の番号で形が変わり、もどせる")
+	# 最初の土地の大陸は、枠からはなれている（海岸が枠の線でまっすぐ切れない）
+	for sd in [7932, 55446, 95041, 102960, 110879]:
+		for b in WG.plan(sd, G.WORLD_W, G.WORLD_H).blobs.filter(func(x): return x.get("home", false)):
+			check(WG.home_margin(b.x, b.y, G.WORLD_W, G.WORLD_H) > 400, "大陸のまん中は、枠から遠い（種%d）" % sd)
 	check(Core.validRanRooms({"5": "path"}) and not Core.validRanRooms({"5": "nazo"}) and not Core.validRanRooms({"-1": "path"}) and not Core.validRanRooms({"05": "path"}) and not Core.validRanRooms({5: "path"}) and not Core.validRanRooms(null), "おかしな形の記録はだめ")
 	# 版51：本社の段階（castle）がふえる
 	check(G.state.castle == 0, "新しいゲームの本社は小屋")

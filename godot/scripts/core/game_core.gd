@@ -155,6 +155,7 @@ static func closeFrontier() -> Dictionary:
 
 static func generateMap(seed: int) -> Dictionary:
 	var rng := mulberry32(seed)
+	WG.use_shape(seed, WG.SHAPE)
 	var lands := WG.lands(seed, WORLD_W, WORLD_H)
 	var hr := homeRect()
 	var hx := hr.position.x
@@ -313,7 +314,7 @@ static func generateMap(seed: int) -> Dictionary:
 	# 外の土地の街・資源・廃墟は、開くまで outer にしまっておく（地図にも出ず、客も来ない）
 	var shown := func(x) -> bool: return not Core.truthy(x.get("outer"))
 	var hidden := func(x) -> bool: return Core.truthy(x.get("outer"))
-	return {"seed": seed, "lands": lands, "cities": cities.filter(shown), "resources": resources.filter(shown), "terrainMarks": marks, "ruins": ruins.filter(shown),
+	return {"seed": seed, "shape": WG.SHAPE, "lands": lands, "cities": cities.filter(shown), "resources": resources.filter(shown), "terrainMarks": marks, "ruins": ruins.filter(shown),
 		"open": false, "outer": {"cities": cities.filter(hidden), "resources": resources.filter(hidden), "ruins": ruins.filter(hidden)}}
 
 # まだダンジョンにしていない廃墟のうち、点の近くにあるもの
@@ -3742,6 +3743,8 @@ static func validCompany(s) -> bool:
 	var map = s.get("map")
 	if not (map is Dictionary) or not _vlist(map.get("lands"), func(p): return _vlist(p, func(q): return _vpoint(q), 1000) and p.size() >= 3, 100) or map.lands.is_empty():
 		return false
+	if not _vint(map.get("shape"), 1, WG.SHAPE):
+		return false
 	var city_ok := func(c): return _vpoint(c) and _vtext(c.get("id")) and _vtext(c.get("name")) and _vnum(c.get("size"))
 	var resource_ok := func(x): return _vpoint(x) and ["ore", "mana"].has(x.get("type")) and _vnum(x.get("power"))
 	var ruin_ok := func(x): return _vpoint(x) and x.get("id") is String and Core.re_test("^ruin-\\d+$", x.id) and _vtext(x.get("name")) and _vint(x.get("size"), 1, Core.MAX_SIZE)
@@ -3936,6 +3939,7 @@ static func loadCompany(manual := false, backup := false) -> bool:
 	candidate.adminOpen = false
 	candidate.reportOpen = Core.truthy(candidate.settlement)
 	state = candidate
+	WG.use_shape(int(state.seed), int(state.map.shape))
 	prepareCompany()
 	syncVita()
 	return true
