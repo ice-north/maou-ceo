@@ -97,6 +97,11 @@ func _ready() -> void:
 	for w in drops:
 		if w.big and (star.is_empty() or w.t < star.t):
 			star = w
+	var rep: Dictionary = input.get("report", {})
+	vita_all = 0 if ghost else int(rep.get("vita", 0))
+	vitas = PatrolCore.vitaSpots(plan, vita_all, int(rep.get("vitaKill", 0)))
+	if vitas.size():
+		plan.duration += VITA_RISE + VITA_FLY - 1.0  # 最後の1つが とどくまで
 	time = maxf(0.0, scene_at)
 	_side_by_side()
 	var bg := ColorRect.new()
@@ -192,6 +197,7 @@ func _ready() -> void:
 	for dict in [UI.ADV_ART, BOSS_ART, MONSTER_ART]:
 		for k in dict:
 			tex[dict[k]] = UI.tex(dict[k])
+	tex["vita"] = UI.icon(UI.ICON_VITA)
 	for k in DROP_NAMES:
 		tex["drop_" + k] = UI.icon("treasure_" + k)
 	for k in PROPS:
@@ -356,7 +362,7 @@ func _process(delta: float) -> void:
 		var esc: int = int(rep.get("escaped", c.escaped))
 		var def: int = int(rep.get("souls", c.defeated))
 		var drops: int = int(rep.get("drops", 0))
-		log_label.text = "【結果】来た人：%d人 ／ 帰った人：%d人 ／ 倒れた人：%d人\nヴィータ：%d ／ 落とし物：%d魔貨 ／ 宝の持ち帰り：%d個\n次の手を決めるため、「とじる」で戻れます。" % [vis, esc, def, int(rep.get("vita", 0)), drops, c.looters]
+		log_label.text = "【結果】来た人：%d人 ／ 帰った人：%d人 ／ 倒れた人：%d人\n落とし物：%d魔貨 ／ 宝の持ち帰り：%d個\n次の手を決めるため、「とじる」で戻れます。" % [vis, esc, def, drops, c.looters]
 	elif done.size() != shown_log:
 		shown_log = done.size()
 		var lines: Array = []
@@ -610,6 +616,8 @@ func _draw_board() -> void:
 			Mood.draw(board, pos + Vector2(0, -20 * s), maxf(26, 22 * s), Mood.at(a, time))
 
 # 頭の上のひとこと（まん中ぞろえ。長くても切れない）
+	_draw_vita(func(w): return _vita_from(w, center, func(q): return q), FLAT_UNIT * 1.4 * s)
+
 func _say(at: Vector2, text: String, fs: int, chain: bool) -> void:
 	var font := UI.theme().default_font
 	var from := at - Vector2(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x / 2, 0)
@@ -635,9 +643,11 @@ func _chain_bubble(v: Dictionary) -> String:
 # ===== 山場：ピンチで逃げる人が、落とし物を落とす瞬間（ユーザー指示 2026-12-27） =====
 const DROP_NAMES := {"iron_sword": "剣", "secret_orb": "秘宝の玉", "potion": "霊薬", "silver_coin": "銀貨のふくろ"}
 const SCENE_BEFORE := 1.0  # 落とす何秒前から、ゆっくりにするか（巡回の時計で）
-const SCENE_AFTER := 0.7
-const SCENE_PACE := 0.35
-const DROP_FALL := 0.5     # 手をはなれて、床に落ちつくまで
+const SCENE_AFTER := 0.8
+const SCENE_PACE := 0.35   # 落とす直前
+const POP_PACE := 0.8      # 落としたあと（ポンとはねる所は、もたつかせない）
+const DROP_FALL := 0.75    # ポンととび出して、床に落ちつくまで
+const HOPS := [[0.0, 0.42, 1.15], [0.42, 0.64, 0.32], [0.64, 0.75, 0.1]]  # はね方 [始まり, 終わり, 高さ]
 const OOPS := 0.8           # 落とした人のひとこと
 const DROP_SAY := 1.6      # 名前を出している秒
 var drops: Array = []      # PatrolCore.dropSpots
@@ -648,13 +658,23 @@ func _in_scene() -> bool:
 
 # 「速い」をえらんだ人には、ゆっくりにしない
 func _scene_pace() -> float:
-	return SCENE_PACE if _in_scene() and speed <= 1.0 else 1.0
+	if not _in_scene() or speed > 1.0:
+		return 1.0
+	return SCENE_PACE if time < star.t else POP_PACE
 
 # 落とし物1つ。at＝床の場所、unit＝人の絵の横はば
 func _draw_drop(w: Dictionary, at: Vector2, unit: float) -> void:
 	var dt: float = time - w.t
-	var k := clampf(dt / DROP_FALL, 0, 1)
-	var up := (1.0 - k) * (0.45 + 1.4 * k) * unit if k < 1 else 0.0
+	var up := 0.0
+	for h in HOPS:
+		if dt >= h[0] and dt < h[1] and not Motion.reduced:
+			var k: float = (dt - h[0]) / (h[1] - h[0])
+			up = 4.0 * k * (1.0 - k) * h[2] * unit * (1.0 if w.big else 0.6)
+	if dt < 0.35 and not Motion.reduced:  # とび出した所の、ポンという けむり
+		var q: float = dt / 0.35
+		for j in 7:
+			var an := j / 7.0 * PI * 2
+			board.draw_circle(at + Vector2(cos(an), sin(an) * 0.6) * unit * (0.15 + 0.45 * q) - Vector2(0, unit * 0.25), unit * 0.11 * (1.0 - q) * (1.0 if w.big else 0.6), Color(1, 0.96, 0.84, 0.9 * (1.0 - q)))
 	var t: Texture2D = tex.get("drop_" + w.item)
 	var s: float = unit * (0.95 if w.big else 0.4)
 	board.draw_set_transform(at, 0, Vector2(1, 0.4))
@@ -675,6 +695,61 @@ func _draw_drop(w: Dictionary, at: Vector2, unit: float) -> void:
 			var an := j / 6.0 * PI * 2 + 0.3
 			var dir := Vector2(cos(an), sin(an) * 0.6)
 			board.draw_line(at + dir * s * (0.5 + p * 0.5) - Vector2(0, s * 0.4), at + dir * s * (0.65 + p * 0.7) - Vector2(0, s * 0.4), Color(1, 0.88, 0.5, 1 - p), 2.0)
+
+# ===== ヴィータ：けがをした所から少し、倒れた所から大きく うかび、右上の数に すいこまれる（ユーザー指示 2026-12-27） =====
+const VITA_RISE := 0.9     # ふわっと うかぶ秒
+const VITA_FLY := 0.7      # 数へ すいこまれる秒
+var vitas: Array = []      # PatrolCore.vitaSpots
+var vita_all := 0          # この月の本当の数。見終わると、ここまでふえる
+
+func _vita_box() -> Rect2:
+	return Rect2(board.size.x - 172, 10, 162, 40)
+
+# うかび出た時の、その人の場所（うかんでからは人を追わない）
+func _vita_from(w: Dictionary, to_pos: Callable, to_screen: Callable) -> Vector2:
+	var a: Dictionary = plan.adventurers[w.who]
+	var v := _visit_at(a, minf(w.t, a.end), to_pos)
+	return to_screen.call(v.pos if not v.is_empty() else to_pos.call(int(a.visits[-1].cell)))
+
+func _vita_shown() -> int:
+	if time >= plan.duration:
+		return vita_all
+	var n := 0
+	for w in vitas:
+		if time >= w.t + (0.0 if Motion.reduced else VITA_RISE + VITA_FLY):
+			n += int(w.n)
+	return n
+
+# at：人の番号 → いまの画面の場所（足もと）。unit＝人の絵の横はば
+func _draw_vita(at: Callable, unit: float) -> void:
+	if vitas.is_empty():
+		return
+	var box := _vita_box()
+	var goal := box.position + Vector2(22, 20)
+	var t: Texture2D = tex.get("vita")
+	var hit := 0.0
+	for w in vitas:
+		var dt: float = time - w.t
+		var late: float = dt - VITA_RISE - VITA_FLY
+		if late >= 0 and late < 0.25:
+			hit = maxf(hit, 1.0 - late / 0.25)
+		if dt < 0 or late >= 0 or Motion.reduced or t == null:
+			continue
+		var s: float = clampf(unit * (0.9 if w.big else 0.42), 14, 60)
+		var from: Vector2 = at.call(w) - Vector2(0, unit * 0.6)
+		var up := clampf(dt / VITA_RISE, 0, 1)
+		var pos := from + Vector2(sin(dt * 5.0 + w.who) * unit * 0.12, -unit * 0.9 * (1.0 - (1.0 - up) * (1.0 - up)))
+		var fly := clampf((dt - VITA_RISE) / VITA_FLY, 0, 1)
+		pos = pos.lerp(goal, fly * fly)
+		s = lerpf(s, 22.0, fly * fly)
+		board.draw_texture_rect(glow_tex, Rect2(pos - Vector2(s, s), Vector2(s, s) * 2), false, Color(0.45, 0.75, 1.0, 0.7 * minf(1.0, dt * 5)))
+		board.draw_texture_rect(t, Rect2(pos - Vector2(s, s) / 2, Vector2(s, s)), false, Color(1, 1, 1, minf(1.0, dt * 5)))
+	var font := UI.theme().default_font
+	board.draw_style_box(UI.box(Color(0.08, 0.05, 0.12, 0.9), Color("#c9a85a").lerp(Color("#bfe6ff"), hit), 1, 6), box)
+	if t != null:
+		board.draw_texture_rect(t, Rect2(goal - Vector2(13, 13), Vector2(26, 26)), false)
+	board.draw_string(font, box.position + Vector2(40, 26), "ヴィータ", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UI.MUTED)
+	board.draw_string(font, box.position + Vector2(96, 28), str(_vita_shown()), HORIZONTAL_ALIGNMENT_RIGHT, 56, 20, UI.TEXT.lerp(Color("#bfe6ff"), hit))
 
 func _drop_label(w: Dictionary, at: Vector2, unit: float) -> void:
 	if w.big and time >= w.t + DROP_FALL and time < w.t + DROP_FALL + DROP_SAY:
@@ -966,11 +1041,10 @@ func _draw_iso() -> void:
 		if v.is_empty():
 			continue
 		var g: Vector2 = v.pos
-		if v.dead:  # 倒れた冒険者はヴィータの光になってのぼる
-			var p := clampf((time - a.end) / 2.0, 0, 1)
+		if v.dead:  # 倒れた冒険者は うすくなって消え、ヴィータがうかぶ（_draw_vita）
+			var p := clampf((time - a.end) / 0.8, 0, 1)
 			items.append([g.x + g.y, false, func():
-				var q := iso_point(g.x, g.y)
-				board.draw_circle(q + Vector2(((i % 3) - 1) * size, -size - p * 60 * z), maxf(3, size * 0.45), Color(190 / 255.0, 140 / 255.0, 1, 1 - p))])
+				_sprite(UI.ADV_ART.get(a.get("job", "normal"), "unit_adv_explorer"), iso_point(g.x, g.y), size * 3.6, false, 1.0 - p, "down", Color(1, 1, 1), 6, false)])
 			continue
 		var in_fight: bool = v.staying and FM.is_fight(v.visit)
 		var ap: Dictionary = FM.adv_pose(v.visit, time) if v.staying else {}
@@ -1219,6 +1293,7 @@ func _draw_iso() -> void:
 		var fs := int(maxf(12, size * 0.8))
 		board.draw_string_outline(font, q + Vector2(-60, size * 0.5), label, HORIZONTAL_ALIGNMENT_CENTER, 120, fs, 5, Color("#140c1c"))
 		board.draw_string(font, q + Vector2(-60, size * 0.5), label, HORIZONTAL_ALIGNMENT_CENTER, 120, fs, Color("#fff3d8"))
+	_draw_vita(func(w): return _vita_from(w, func(c): return gcell(c), func(g): return iso_point(g.x, g.y)), size * 3.6)
 	if shifts.size() > 1:  # 階の名前は、それぞれの階のいちばん奥の上に
 		for f in shifts.size():
 			var top := Vector2(0, 1e9)

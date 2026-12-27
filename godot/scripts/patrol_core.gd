@@ -821,3 +821,47 @@ static func dropSpots(p: Dictionary) -> Array:
 		if v != null:
 			out.append({"t": float(v.arrive), "cell": int(v.cell), "who": i, "big": big, "item": DROP_ITEMS.get(a.get("job", "normal"), "iron_sword") if big else "silver_coin"})
 	return out
+
+# ヴィータがうかび出る所（見せるだけ）：[{t, who, big, n}]。けがをしたとき（少し）と、倒れたとき（大きい）。
+# n はその月の本当の数（total、うち倒した上乗せが kill）を、見えている人に わりふったもの。足すと total になる
+const HURT_SHOW := 0.03  # これより小さいけが（毒の1歩など）は、つぎのけがに まとめる
+static func vitaSpots(p: Dictionary, total: int, kill: int) -> Array:
+	var out: Array = []
+	if total <= 0:
+		return out
+	for i in p.adventurers.size():
+		var a: Dictionary = p.adventurers[i]
+		var pool := 0.0
+		for v in a.visits:
+			pool += maxf(0.0, float(v.hpBefore) - float(v.hpAfter))
+			if pool >= HURT_SHOW:
+				out.append({"t": float(v.leave), "who": i, "big": false, "w": pool, "n": 0})
+				pool = 0.0
+		if a.fate == "defeated":
+			out.append({"t": float(a.end), "who": i, "big": true, "w": 1.0, "n": 0})
+	out = _stable_sort(out, func(x): return x.t)
+	var bigs: Array = out.filter(func(x): return x.big)
+	var smalls: Array = out.filter(func(x): return not x.big)
+	var k := clampi(kill, 0, total)
+	if bigs.is_empty():
+		k = 0
+	elif smalls.is_empty():
+		k = total
+	for g in [[bigs, k], [smalls, total - k]]:
+		var sum := 0.0
+		for x in g[0]:
+			sum += x.w
+		var acc := 0.0
+		var given := 0
+		for x in g[0]:
+			acc += x.w
+			var upto: int = g[1] if x == g[0][-1] else roundi(g[1] * acc / sum)
+			x.n = upto - given
+			given = upto
+	# 倒れる直前のけがのぶんは、大きい1つに まとめる
+	for x in bigs:
+		for y in smalls:
+			if y.who == x.who and y.t > x.t - 0.5:
+				x.n += y.n
+				y.n = 0
+	return out.filter(func(x): return x.n > 0)

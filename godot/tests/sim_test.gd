@@ -1854,6 +1854,15 @@ func first_store_checks() -> void:
 		return range(n).map(func(i): return {"cell": i, "arrive": float(i), "flee": i >= flee_from})
 	var spots := PatrolCore.dropSpots({"adventurers": [{"fate": "escaped", "job": "mage", "visits": vis.call(12, 4)}, {"fate": "escaped", "job": "mage", "visits": vis.call(12, 99)}, {"fate": "defeated", "visits": vis.call(12, 99)}, {"fate": "escaped", "visits": vis.call(12, 10)}]})
 	check(spots.size() == 3 and spots[0].big and spots[0].cell == 7 and spots[0].item == "secret_orb" and not spots[1].big and spots[1].item == "silver_coin" and spots[1].cell == 8 and not spots[2].big, "落とし物の場所と品（%s）" % [spots])
+	# ヴィータのうかぶ所：けがは少し、倒れたら大きい。足すと その月の数になる
+	var hv := func(hps: Array) -> Array:
+		return range(hps.size() - 1).map(func(i): return {"cell": i, "leave": float(i + 1), "hpBefore": hps[i], "hpAfter": hps[i + 1]})
+	var folk := {"adventurers": [{"fate": "escaped", "end": 9.0, "visits": hv.call([1.0, 0.6, 0.6, 0.59, 0.9, 0.5])}, {"fate": "defeated", "end": 3.0, "visits": hv.call([1.0, 0.7, 0.4, 0.0])}, {"fate": "escaped", "end": 5.0, "visits": hv.call([1.0, 1.0])}]}
+	var orbs := PatrolCore.vitaSpots(folk, 23, 6)
+	check(orbs.reduce(func(n, x): return n + x.n, 0) == 23 and orbs.all(func(x): return x.who != 2) and orbs.filter(func(x): return x.big).size() == 1 and orbs.filter(func(x): return x.big)[0].n > 6, "ヴィータは、けがと倒れた所から出て、合計が合う（%s）" % [orbs])
+	check(range(1, orbs.size()).all(func(i): return orbs[i].t >= orbs[i - 1].t) and PatrolCore.vitaSpots(folk, 0, 0).is_empty(), "時刻の順。0の月は出ない")
+	folk.adventurers[1].fate = "escaped"
+	check(PatrolCore.vitaSpots(folk, 23, 6).reduce(func(n, x): return n + x.n, 0) == 23, "倒れた人が見えていない月も、合計は合う")
 	# 中を変えた効き目：先月の形と、同じ客でくらべる
 	G.state = G.initialState(1000)
 	G.firstStore()

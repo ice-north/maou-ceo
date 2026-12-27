@@ -171,8 +171,9 @@ func works_checks(game: Control) -> void:
 	var home: Array = line.duplicate()
 	home.reverse()
 	check(line.size() == 10, "落とし物の場面：歩ける床がある")
-	var run := {"type": PatrolViewScene.Sim.TYPES.keys()[0], "job": "warrior", "trait": "usual", "level": 1, "outcome": "satisfied", "loot": null, "steps": line.map(func(c): return [c, "look", 40, 0]), "back": home.slice(1)}
+	var run := {"type": PatrolViewScene.Sim.TYPES.keys()[0], "job": "warrior", "trait": "usual", "level": 1, "outcome": "satisfied", "loot": null, "steps": line.map(func(c): return [c, "look", 100 - 6 * line.find(c), 0]), "back": home.slice(1)}
 	d.lastWalk = [run]
+	s.monthReport[0].merge({"vita": 9, "vitaKill": 2, "drops": 7}, true)
 	s.settlement = {"month": 4}
 	check(not game._flee_scene(), "逃げた人がいない月は、場面は開かない")
 	run.outcome = "pinch"
@@ -189,6 +190,16 @@ func works_checks(game: Control) -> void:
 	check(pv._scene_pace() == 1.0, "「速い」なら、ゆっくりにしない")
 	pv._toggle_mode()
 	await process_frame
+	check(pv.vitas.size() > 1 and pv.vita_all == 9, "けがをした所から、ヴィータがうかぶ")
+	pv.time = 0.0
+	check(pv._vita_shown() == 0, "ヴィータの数は0から")
+	pv.time = pv.vitas[0].t + pv.VITA_RISE + pv.VITA_FLY + 0.01
+	check(pv._vita_shown() >= pv.vitas[0].n, "とどいたら、数がふえる")
+	pv.time = pv.plan.duration
+	pv.paused = false
+	await process_frame
+	await process_frame
+	check(pv._vita_shown() == 9 and "落とし物：7魔貨" in pv.log_label.text, "見終わると、その月の本当の数になる（%s）" % pv.log_label.text)
 	s.settlement = null
 	s.reportOpen = false
 	game.report_wait = false

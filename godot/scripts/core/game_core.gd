@@ -3960,4 +3960,5 @@ static func patrolInput(d: Dictionary, report: Dictionary, walk = null) -> Dicti
 	var w = walk if Core.truthy(walk) else report.get("walk")
 	return {"rooms": Core.roomsOf(d), "roomCols": area.cols, "roomRows": area.rows, "roomWidth": Core.GRID_W, "lit": Core.roomComfort(d).lit, "walk": w if Core.truthy(w) else [],
 		"garrison": garrison, "monsterTotal": monsterTotal, "monsterLoss": Core.or0(loss), "rocks": d.get("rocks", []), "trapKinds": Core.trapKindsOf(d), "bossName": boss.name if boss != null else null, "bossLevel": boss.level if boss != null else null, "bossRace": boss.race if boss != null else null, "clerkRace": "" if Core.stallInput(state, d).is_empty() else str(Core.person(state, d.clerkId).race), "kind": d.kind,
+		"report": report,  # 巡回の「結果」の行と、うかび出るヴィータの数
 		"actual": {"visitors": report.get("visitors"), "souls": report.get("souls"), "escaped": Core.or0(report.get("escaped")), "treasureTaken": taken, "monsterLoss": Core.or0(loss), "satisfied": Core.or0(report.get("satisfied")), "pinch": Core.or0(report.get("pinch")), "stressed": Core.or0(report.get("stressed")), "bored": Core.or0(report.get("bored"))}}
