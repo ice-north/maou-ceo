@@ -21,6 +21,7 @@ var state: Dictionary = {}
 var index := 0
 
 const WHOLE_W := 200.0  # 全画面の場面での、背の低い人物の体のはば（ユーザー指示 2026-12-27：340 は大きすぎ）
+const WHOLE_SINK := 62.0  # 足もとが枠の後ろに入る深さ
 var _bg_name = null
 var _bg: Control
 var _actors := {}  # side → TextureRect
@@ -371,7 +372,7 @@ func _show() -> void:
 				t.texture = null
 				continue
 			t.texture = portrait(last.who, last.get("face", "normal"))
-			# 背の低い人物（ポヨン）は、となりの人物より小さく、足もとを枠の上のふちにのせる
+			# 背の低い人物（ポヨン）は、となりの人物より小さく。床に立って見えるよう、足もとは枠の後ろに入れる（顔はかくさない）
 			if not t.has_meta("home"):
 				t.set_meta("home", Rect2(t.position, t.size))
 			var home: Rect2 = t.get_meta("home")
@@ -382,7 +383,7 @@ func _show() -> void:
 				var w: float = WHOLE_W / body[2]
 				var h: float = w * t.texture.get_height() / t.texture.get_width()
 				t.size = Vector2(w, h)
-				t.position = Vector2(home.get_center().x - w * body[0], _box.position.y + 6 - h * body[1])
+				t.position = Vector2(home.get_center().x - w * body[0], _box.position.y + WHOLE_SINK - h * body[1])
 			t.modulate = Color.WHITE if last.who == who else Color(0.55, 0.55, 0.62)
 	else:
 		_next.text = "▷"
