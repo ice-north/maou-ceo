@@ -12,6 +12,8 @@ const Core = preload("res://scripts/core/company_core.gd")
 const WG = preload("res://scripts/core/world_gen.gd")
 const M = preload("res://scripts/core/js_math.gd")
 const UI = preload("res://scripts/ui/ui.gd")
+const PS = preload("res://scripts/pixel_sprites.gd")
+const Motion = preload("res://scripts/ui/motion.gd")
 
 const TILT := 0.62
 const CLIFF := 12.0
@@ -55,7 +57,7 @@ func _ready() -> void:
 	top_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(top_fx)
-	for n in ["map_mountain1", "map_mountain2", "map_mountain3", "map_tree1", "map_tree2", "map_tree3", "map_town", "map_capital", "map_cave", "map_tower", "map_ruin_dungeon", "map_ruin", "map_mine", "map_ore", "map_mana", "map_serpent", "map_compass"] + WALK_ART:
+	for n in ["map_mountain1", "map_mountain2", "map_mountain3", "map_tree1", "map_tree2", "map_tree3", "map_town", "map_capital", "map_cave", "map_tower", "map_ruin_dungeon", "map_ruin", "map_mine", "map_ore", "map_mana", "map_serpent", "map_compass"]:
 		art[n] = UI.tex(n)
 	# あとから足した絵（町の種類・ゾルガのねぐら・育ったダンジョン）。まだない絵は、いつもの絵で出す
 	for n in ["map_maou", "map_farm", "map_pharmacy", "map_zolga", "map_town_port", "map_town_mine", "map_town_magic", "map_town_temple", "map_cave2", "map_cave3", "map_tower2", "map_tower3", "map_ruin_dungeon2", "map_ruin_dungeon3"]:
@@ -305,7 +307,8 @@ func _sea_tick(delta: float) -> void:
 	if cloud_fade > 0:
 		cloud_fade = maxf(0, cloud_fade - delta / CLOUD_FADE_TIME)
 		queue_redraw()
-	anim_t += delta
+	if not Motion.reduced:  # 「動き：すくなめ」：船も冒険者も、その場で止まる
+		anim_t += delta
 	_sea_wait -= delta
 	if _sea_wait > 0:
 		return
@@ -1163,38 +1166,57 @@ func _draw_compass() -> void:
 		draw_string_outline(f, p - Vector2(12, 0), e[0], HORIZONTAL_ALIGNMENT_CENTER, 24, 17, 3, Color(0, 0, 0, 0.85))
 		draw_string(f, p - Vector2(12, 0), e[0], HORIZONTAL_ALIGNMENT_CENTER, 24, 17, e[3])
 
-# 街道を行き来する冒険者（にぎわいの絵。月の計算とは関係ない）：公開中の店へ、先月の客の数に合わせて2〜6人。半分は宝を持って帰る
-var walk_paths: Array = []  # [{pts, n}]（地図を描き直すたびに作る）
-const WALK_ART := ["unit_adv_explorer", "unit_adv_warrior", "unit_adv_treasure", "unit_adv_thief"]
-const WALK_SPEED := 26.0
+# 街道を行き来する冒険者（月の計算とは関係ない。先月の数を見せるだけ）：公開中の店へ、先月の客5人につき1人が歩く。
+# 帰りに歩くのは、生きて帰った割合だけ。宝を持ち帰った人は、金の光を持つ。だれも来なかった店には、だれも歩かない
+var walk_paths: Array = []  # [{pts, lens（ここまでの長さ）, id, go, home, rich}]（地図を描き直すたびに作る）
+const WALK_ART := ["adv_explorer", "adv_warrior", "adv_mage", "adv_thief", "adv_priest"]
+const WALK_SPEED := 30.0
+const WALK_PER := 5.0   # 歩く1人が、客の何人ぶんか
+const WALK_MAX := 12
+const WALK_EDGE := 34.0 # 街と店の絵にかくれる所は歩かない（端で うすくなる）
+
+# 歩く人の大きさ（世界の長さ）。引いて見ても、画面で26ドットより小さくしない
+func _walk_size() -> float:
+	return maxf(40.0, 26.0 / (fit() * float(G.state.view.scale)))
+
+func _walk_path(d: Dictionary, pts: PackedVector2Array):
+	var n := Core.or0(d.last.get("visitors"))
+	var lens := PackedFloat32Array([0.0])
+	for i in range(1, pts.size()):
+		lens.append(lens[i - 1] + pts[i].distance_to(pts[i - 1]))
+	if n <= 0 or lens[-1] < 1:
+		return null
+	var back := clampf(Core.or0(d.last.get("escaped")) / n, 0, 1)
+	var room := maxi(1, int(lens[-1] / (_walk_size() * 0.8)))  # 短い道に、つめこまない
+	var go := mini(clampi(ceili(n / WALK_PER), 1, WALK_MAX), room)
+	var home := roundi(go * back)
+	return {"pts": pts, "lens": lens, "id": str(d.id), "go": go, "home": home, "rich": mini(home, ceili(go * clampf(Core.or0(d.last.get("treasureTaken")) / n, 0, 1)))}
+
 func _draw_walkers(ci: Control) -> void:
-	for w in walk_paths:
-		var total := 0.0
-		for i in range(1, w.pts.size()):
-			total += w.pts[i].distance_to(w.pts[i - 1])
-		if total < 1:
-			continue
-		for i in w.n:
-			var go := fposmod(anim_t * WALK_SPEED / total + float(i) * 2.0 / w.n + i * 0.07, 2.0)
-			var home := go > 1.0
-			var left := (2.0 - go if home else go) * total
-			for k in range(1, w.pts.size()):
-				var a: Vector2 = w.pts[k - 1]
-				var b: Vector2 = w.pts[k]
-				var len := a.distance_to(b)
-				if left > len and k < w.pts.size() - 1:
-					left -= len
-					continue
-				var at := a.lerp(b, clampf(left / maxf(0.01, len), 0, 1))
-				at.y -= absf(sin(anim_t * 7 + i)) * 2.0
-				var back := (b.x < a.x) != home
-				ci.draw_circle(at + Vector2(0, 1), 6, Color(0, 0, 0, 0.28))
-				ci.draw_set_transform_matrix(_view_matrix() * Transform2D(0, Vector2(-1 if back else 1, 1), 0, at))
-				ci.draw_texture_rect(art[WALK_ART[i % WALK_ART.size()]], Rect2(-23, -43, 46, 46), false, Color(1.2, 1.2, 1.2))
-				if home:
-					ci.draw_circle(Vector2(-11, -13), 5, Color("#ffd45e"))
-				ci.draw_set_transform_matrix(_view_matrix())
-				break
+	var w := _walk_size()
+	for p in walk_paths:
+		var total: float = p.lens[-1]
+		var edge := minf(WALK_EDGE * clampf(0.42 / (fit() * float(G.state.view.scale)), 1.0, 1.8), total * 0.28)
+		var span := total - edge * 2
+		var seed_n := absi(hash(p.id))
+		for way in 2:  # 帰る人（奥の側）→ 行く人（手前の側）
+			var home := way == 0
+			var n: int = p.home if home else p.go
+			for i in n:
+				var u := fposmod(anim_t * WALK_SPEED / span + (i + (0.5 if home else 0.0) + 0.15 * fposmod(sin(i * 12.9 + way), 1.0)) / n, 1.0)
+				var at := edge + (1.0 - u if home else u) * span
+				var k := clampi(p.lens.bsearch(at), 1, p.pts.size() - 1)
+				var a: Vector2 = p.pts[k - 1]
+				var b: Vector2 = p.pts[k]
+				var pos := a.lerp(b, clampf((at - p.lens[k - 1]) / maxf(0.01, p.lens[k] - p.lens[k - 1]), 0, 1)) + Vector2(0, w * (-0.2 if home else 0.16))
+				var dir := (a - b) if home else (b - a)
+				var alpha := clampf(minf(u, 1.0 - u) * span / 12.0, 0, 1)
+				ci.draw_circle(pos, w * 0.17, Color(0, 0, 0, 0.35 * alpha))
+				var step := int(anim_t * 6.0 + i * 1.7) % 4
+				ci.draw_texture_rect(PS.texture(WALK_ART[(seed_n + i * 2 + way) % WALK_ART.size()], PS.facing(dir.x, dir.y), step), Rect2(pos - Vector2(w / 2, w * 0.86), Vector2(w, w)), false, Color(1.15, 1.15, 1.15, alpha))
+				if home and i < p.rich:
+					ci.draw_circle(pos + Vector2(w * 0.2, -w * 0.3), w * 0.13, Color(1, 0.8, 0.3, 0.35 * alpha))
+					ci.draw_circle(pos + Vector2(w * 0.2, -w * 0.3), w * 0.07, Color(1, 0.88, 0.45, alpha))
 
 # 公開中の店の口の、ゆっくり明るくなる紫の光
 static var _glow: GradientTexture2D
@@ -1335,7 +1357,9 @@ func _draw_routes() -> void:
 			pts.append(Vector2(p.x, screen_y(p.y)))
 		var v: float = d.last.get("visitors", 0)
 		if d.opened and pts.size() > 1:
-			walk_paths.append({"pts": pts, "n": clampi(int(ceil(v / 12.0)), 2, 6)})
+			var walk = _walk_path(d, pts)
+			if walk != null:
+				walk_paths.append(walk)
 		var w := 3.0 if v > 24 else 2.0 if v > 10 else 1.3
 		draw_polyline(pts, Color("#ffd17a"), w, true)
 		if pts.size() > 1:

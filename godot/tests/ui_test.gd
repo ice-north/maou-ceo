@@ -481,6 +481,14 @@ func _init() -> void:
 	check(not mo.month(7, true, false) and mo.sky == mo.NIGHT and not mo.busy(), "「動き：すくなめ」なら、待たない")
 	mo.month(int(G.state.turn), false, false)
 	check(game.map.modulate == Color.WHITE, "昼の地図は、もとの色")
+	# 街道を歩く冒険者：先月の数を見せる
+	var long_road := PackedVector2Array([Vector2.ZERO, Vector2(4000, 0)])
+	var walk_of := func(last: Dictionary): return game.map._walk_path({"id": "walk", "last": last}, long_road)
+	check(walk_of.call({"visitors": 0}) == null, "先月だれも来なかった店へは、だれも歩かない")
+	var busy: Dictionary = walk_of.call({"visitors": 40, "escaped": 30, "treasureTaken": 10})
+	var calm: Dictionary = walk_of.call({"visitors": 8, "escaped": 0, "treasureTaken": 0})
+	check(busy.go == 8 and calm.go == 2, "はやる店ほど、たくさん歩く")
+	check(busy.home == 6 and busy.rich == 2 and calm.home == 0, "帰りに歩くのは、生きて帰った割合。宝の光は、持ち帰った割合")
 	G.state.maka = mo_from
 	game.refresh(false)
 	check(not mo._count.has("maka"), "「すくなめ」なら、数はすぐ変わる")
