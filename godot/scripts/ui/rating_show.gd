@@ -29,6 +29,7 @@ var busy := true
 var cells: Array = []
 var panel: Panel
 var result_box: Control
+var stamp: Control
 var speech: RichTextLabel
 var done_btn: Button
 var books_btn: Button
@@ -118,14 +119,16 @@ func _card(i: int) -> void:
 
 func _result() -> void:
 	var col: Color = COLORS[rating.grade]
-	var stamp := Ledger.Stamp.new()
+	stamp = Ledger.Stamp.new()
 	stamp.text = rating.grade
 	stamp.color = col
 	stamp.r = 60.0
 	stamp.fs = 70
 	stamp.size = Vector2(130, 130)
 	stamp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	result_box.add_child(stamp)
+	stamp.position = result_box.position
+	stamp.visible = false
+	panel.add_child(stamp)  # まわりの字がうかぶ前に、先にポンと押す
 	var gain := UI.rich(result_box, Rect2(146, 0, 294, 130), 16)
 	gain.scroll_active = false
 	gain.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -177,7 +180,9 @@ func _process(dt: float) -> void:
 	else:
 		if result_box.modulate.a == 0.0:
 			_verdict()
-		result_box.modulate.a = clampf(clock / STAMP_TIME, 0.01, 1.0)
+			stamp.visible = true
+			stamp.press()
+		result_box.modulate.a = clampf((clock - 0.25) / (STAMP_TIME - 0.25), 0.01, 1.0)
 		if clock >= STAMP_TIME:
 			busy = false
 			books_btn.disabled = false

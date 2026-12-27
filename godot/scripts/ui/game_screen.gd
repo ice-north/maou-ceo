@@ -19,6 +19,7 @@ const PathChoice = preload("res://scripts/ui/path_choice.gd")
 const DragScroll = preload("res://scripts/ui/drag_scroll.gd")
 const TalkView = preload("res://scripts/ui/talk_view.gd")
 const Resume = preload("res://scripts/ui/resume.gd")
+const Motion = preload("res://scripts/ui/motion.gd")
 const Ledger = preload("res://scripts/ui/ledger.gd")
 const AdminView = preload("res://scripts/ui/admin_view.gd")
 const DeptsView = preload("res://scripts/ui/depts_view.gd")
@@ -43,6 +44,8 @@ const MINE_MATERIAL_GUIDE := 46    # Math.round(42 * 1.1)
 
 var map: Control
 var status_box: Control
+var motion: Control  # 月が進む空の色と、お金の数え上げ（motion.gd）
+var _month_text := ""
 var policy_btn: Button
 var works_panel: Control
 var quiet: Control  # しずかな月の短いけっか
@@ -109,11 +112,19 @@ func _ready() -> void:
 	map.picked.connect(_on_pick)
 	map.clicked_point.connect(_on_build_point)
 	map.hovered_point.connect(_on_hover)
+	motion = Motion.new()
+	motion.map = map
+	motion.size = size
+	add_child(motion)
 	# 上の帯
 	var top := UI.panel(self, Rect2(0, 0, 1280, 68), _band(4))
 	status_box = Control.new()
 	status_box.position = Vector2(10, 7)
 	top.add_child(status_box)
+	motion.bar = Control.new()
+	motion.bar.position = status_box.position
+	motion.bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(motion.bar)
 	month_btn = UI.set_icon(UI.primary(UI.button(top, "１か月進める", Rect2(1042, 7, 170, 54), _on_month, 19)), "btn_next_month", 30)
 	var menu_btn := UI.set_icon(UI.button(top, "", Rect2(1220, 7, 50, 54), _toggle_menu, 22), "btn_menu", 34)
 	menu_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -210,6 +221,7 @@ func _guide_mood(task: Dictionary) -> String:
 func _process(delta: float) -> void:
 	# 地図をかくす画面（社員と会社などの小窓・中を作る・巡回観察・全画面の会話）が出ている間は、海の動きを止める
 	map.fx_paused = view != null or overlay != null or (talk_view != null and talk_view.get("scene") == true)
+	motion.paused = map.fx_paused or modal_key == "report"  # けっかを見おわってから、上の帯の数がうごく
 	if toast.visible:
 		toast_time -= delta
 		if toast_time <= 0:
@@ -251,6 +263,10 @@ func refresh(save := true) -> void:
 	_layout_commands()
 	_detail()
 	_modal()
+	# 月末に入ったら、日がくれてから けっかを出す
+	var covered: bool = overlay != null or view != null or (talk_view != null and talk_view.scene)
+	if motion.month(int(G.state.turn), G.state.settlement != null, covered) and modal_key == "report":
+		motion.reveal_after(modal)
 	_quiet_strip()
 	_check_books()
 	_check_works()
@@ -309,6 +325,13 @@ func _status() -> void:
 		var v := UI.label(p, items[i][1], Vector2(54, 20), [21, 24, 24, 24, 20][i], UI.GOLD if i == 2 else UI.TEXT)
 		v.clip_text = true
 		v.size = Vector2(w - 58, 32)
+		if i == 0:
+			if _month_text != "" and _month_text != items[0][1] and "か月目" in items[0][1]:
+				motion.flip_page(Rect2(x - w - 6 + 4, 4, w - 8, 46), _month_text)
+			_month_text = items[0][1]
+		elif i <= 3:
+			var key: String = ["vita", "maka", "gold"][i - 1]
+			motion.money(key, float(s[key]), v, x - 6 - w / 2)
 		if i == 1 and int(s.vita) > 0:
 			_status_note(p, w, "約%s魔貨" % Core.js_str(int(G.unsoldVitaCash())), "いま売ると約%s魔貨（売るまでは現金ではない）" % Core.js_str(int(G.unsoldVitaCash())))
 		if i == 2 and s.debt > 0:  # あと払いは、あるときだけ
@@ -609,12 +632,13 @@ func _toggle_menu() -> void:
 		["文字速度：%s" % _text_speed_label(), func(): _cycle_text_speed(); _toggle_menu(); _toggle_menu()],
 		["BGM：%s" % UI.AudioMgr.label_vol(UI.AudioMgr.bgm_vol), func(): UI.AudioMgr.cycle_bgm(self); _toggle_menu(); _toggle_menu()],
 		["効果音：%s" % UI.AudioMgr.label_vol(UI.AudioMgr.se_vol), func(): UI.AudioMgr.cycle_se(self); _toggle_menu(); _toggle_menu()],
+		["動き：%s" % ("すくなめ" if Motion.reduced else "ふつう"), func(): Motion.reduced = not Motion.reduced; refresh(false); _toggle_menu(); _toggle_menu()],
 		["はじめから", _restart],
 		["タイトルへ", func(): to_title.emit()],
 		["テスト用", _open_test_panel],
 	]
 	for i in items.size():
-		UI.button(menu, items[i][0], Rect2(14, 14 + i * 58, 168, 48), items[i][1], 15)
+		UI.button(menu, items[i][0], Rect2(14, 14 + i * 52, 168, 45), items[i][1], 15)
 
 # ===== テスト用の操作パネル（開発中の確かめ用。外の土地の雲を晴らす・もどす） =====
 func _open_test_panel() -> void:
@@ -2131,6 +2155,7 @@ func _report(box: VBoxContainer) -> void:
 		tiles.stamp = "黒字" if profit >= 0 else "赤字"
 	tiles.speed_mul = 1.0 if cur_m <= 1 else 2.5
 	tiles.finished = report_anim_month == cur_m
+	tiles.step_t = 0.0 if Motion.reduced else -Motion.DUSK * tiles.speed_mul  # 日がくれて、小窓が出てから書きはじめる
 	report_anim_month = cur_m
 	box.add_child(tiles)
 	# 店ごと：来た人とヴィータの1行と、「なぜこうなった？」のわけ

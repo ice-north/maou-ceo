@@ -3,6 +3,7 @@ extends StyleBox
 # 革の表紙に紙のページ。黒い字で書き、マイナスは赤いインクで書く（赤字）。表示だけで、状態は変えない。
 # この StyleBox が ページの下じき、Rows が 罫線の表、on_paper が 中身の色を紙の上の色に直す。
 
+const Motion = preload("res://scripts/ui/motion.gd")
 const UI = preload("res://scripts/ui/ui.gd")
 const Core = preload("res://scripts/core/company_core.gd")
 const PAPER := Color("#ecdfc0")
@@ -105,6 +106,7 @@ class Rows extends Control:
 	var _nums: Array = []
 	var _subs: Array = []
 	var _stamp: Control
+	var _quiet := false
 
 	func _ready() -> void:
 		custom_minimum_size = Vector2(W, ROW_H * items.size() + 4)
@@ -127,6 +129,9 @@ class Rows extends Control:
 			add_child(_stamp)
 		if finished:
 			step_idx = items.size()
+		if _stamp != null:
+			_stamp.visible = false
+		_quiet = finished  # 前に見た月は、もう押してある
 		_render(0)
 
 	func _cell(r: Rect2, fs: int) -> RichTextLabel:
@@ -192,17 +197,49 @@ class Rows extends Control:
 			_nums[i].text = "[color=#a8241a]%s[/color]" % num if it.get("bad", false) else num
 			_subs[i].text = it.sub if i < step_idx or finished else ""
 		if _stamp != null:
-			_stamp.visible = finished or step_idx > stamp_at
+			var on := finished or step_idx > stamp_at
+			if on and not _stamp.visible and is_inside_tree() and not _quiet:
+				_stamp.press()
+			_stamp.visible = on
 
-# はんこ：少しかたむいた丸いはん
+# はんこ：少しかたむいた丸いはん。press() で、上からポンと押す（はじめは濃いインクで、少しにじんで落ちつく）
 class Stamp extends Control:
 	var text := ""
 	var color := Color.BLACK
 	var r := 32.0
 	var fs := 22
+	const FALL := 0.13
+	const DRY := 0.7
+	var t := -1.0  # 押しはじめてからの秒（-1＝もう押してある）
+	func press() -> void:
+		if not Motion.reduced:
+			t = 0.0
+		queue_redraw()
+	func _process(dt: float) -> void:
+		if t < 0:
+			return
+		t += minf(dt, 0.04)
+		if t > FALL + DRY:
+			t = -1.0
+		queue_redraw()
 	func _draw() -> void:
 		var c := Color(color, 0.72)
-		draw_set_transform(size / 2, -0.16)
+		if t >= 0 and t < FALL:  # おりてくる
+			var k := t / FALL
+			c.a = 0.35 * k
+			draw_set_transform(size / 2, -0.16 - 0.12 * (1 - k), Vector2.ONE * lerpf(1.7, 1.0, k * k))
+		elif t >= FALL:  # 押したあと：インクがにじんで、かわく
+			var k := (t - FALL) / DRY
+			c.a = lerpf(1.0, 0.72, k)
+			draw_set_transform(size / 2, -0.16)
+			var ink := Color(color, 0.3 * (1 - k))
+			draw_arc(Vector2.ZERO, r * (1.04 + 0.1 * sqrt(k)), 0, TAU, 64, ink, r * 0.12, true)
+			for i in 9:  # はねたインク（場所は決まっている）
+				var a := i * 2.4
+				var far := r * (1.1 + 0.05 * (i * 5 % 7))
+				draw_circle(Vector2(cos(a), sin(a)) * far, r * (0.025 + 0.012 * (i % 3)), Color(color, 0.6 * (1 - k)))
+		else:
+			draw_set_transform(size / 2, -0.16)
 		draw_arc(Vector2.ZERO, r, 0, TAU, 64, c, r * 0.09, true)
 		draw_arc(Vector2.ZERO, r * 0.85, 0, TAU, 64, c, maxf(1, r * 0.03), true)
 		var f := get_theme_default_font()

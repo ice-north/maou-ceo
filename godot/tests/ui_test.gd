@@ -427,6 +427,37 @@ func _init() -> void:
 	find_button(game.view, "おわる").pressed.emit()
 	await process_frame
 	check(game.view == null, "「おわる」で地図にもどる")
+	# 動き：お金は前の数から数え、月末は夜になってから けっかが出る。「すくなめ」なら すぐ
+	var mo: Control = game.motion
+	var mo_from: float = G.state.maka
+	mo._shown.maka = mo_from
+	G.state.maka = mo_from + 120
+	game.refresh(false)
+	check(mo._count.has("maka") and mo._labels.maka.label.text == Core.js_str(mo_from), "ふえたお金は、前の数から数えはじめる")
+	mo._process(0.1)
+	check(find_any(mo.bar, "+120"), "ふえた分が「+120」と出る")
+	mo._process(1.0)
+	check(not mo._count.has("maka") and mo._labels.maka.label.text == Core.js_str(mo_from + 120), "数え終わると、いまの数になる")
+	mo._last_turn = 5
+	mo._was_closing = false
+	check(mo.month(6, true, false), "月末に入ると、日がくれる")
+	var win := Control.new()
+	game.add_child(win)
+	mo.reveal_after(win)
+	check(win.modulate.a == 0.0 and mo.veil != null, "けっかは、夜になるまで待つ")
+	mo.skip()
+	check(mo.veil == null and mo.sky == mo.NIGHT and not mo.busy(), "クリックで、待ち時間をとばせる")
+	mo.month(6, false, false)
+	check(mo.busy(), "月末を終えると、朝になる")
+	mo.reduced = true
+	check(not mo.month(7, true, false) and mo.sky == mo.NIGHT and not mo.busy(), "「動き：すくなめ」なら、待たない")
+	mo.month(int(G.state.turn), false, false)
+	check(game.map.modulate == Color.WHITE, "昼の地図は、もとの色")
+	G.state.maka = mo_from
+	game.refresh(false)
+	check(not mo._count.has("maka"), "「すくなめ」なら、数はすぐ変わる")
+	mo.reduced = false
+	win.queue_free()
 	# 帳簿チェック：地図のボタン → 答える → 解説 → おわる
 	var seen_check: Array = G.state.talksSeen.duplicate()
 	if not G.state.talksSeen.has("bookCheck"):
