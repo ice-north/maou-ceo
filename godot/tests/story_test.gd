@@ -51,6 +51,8 @@ func _init() -> void:
 	for who in ["goblin", "witch"]:
 		for f in Story.CAST[who].faces:
 			check("%s の表情 %s の絵がある" % [who, f], ResourceLoader.exists("res://art/%s_%s.png" % [who, f]))
+	var no_art: Array = Story.CAST.keys().filter(func(w): return Story.CAST[w].has("art") and not ResourceLoader.exists("res://art/%s_normal.png" % Story.CAST[w].art))
+	check("立ち絵のある社員の絵が全部ある", no_art.is_empty(), str(no_art))
 	var js := read("res://tools/scenario-editor/story-view.js")
 	var no_js: Array = Story.BACKGROUNDS.keys().filter(func(k): return not js.contains('"%s": "%s"' % [k, Story.BACKGROUNDS[k]]))
 	check("台本エディターの背景の一覧が、ゲームと同じ", no_js.is_empty(), str(no_js))

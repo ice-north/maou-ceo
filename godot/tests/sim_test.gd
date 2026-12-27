@@ -689,6 +689,38 @@ func roster_checks() -> void:
 		check(not jt.when.call(js2), "%sは、探索のあいだは待つ" % jid)
 		var talkers: Array = St.storyLines(jid).map(func(l): return l.get("who", ""))
 		check([m[0], "lord", "secretary"].all(func(w): return talkers.has(w)), "%sに本人とヴェルとミルカが出る" % jid)
+	# はたらきはじめてからの会話：入社の会話を見た次の月から、その人の仕事が役に立った月に出る
+	for who in St.WORK_TALKS:
+		var ws: Dictionary = G.initialState(1000)
+		var wid: String = St.workTalk(who)
+		var wt: Dictionary = St.talks().filter(func(t): return t.id == wid)[0]
+		ws.turn = 8
+		ws.talksSeen = ["firstGuests"]
+		var wp: Dictionary = Core.makePerson(ws, Core.applicant(who))
+		ws.people.append(wp)
+		G.state = ws
+		G.firstStore()
+		var wd: Dictionary = ws.dungeons[0]
+		wd.opened = true
+		wd.managerId = wp.id
+		wd.golem = {"turn": 7, "n": 3}
+		wd.inn = {"built": true, "price": "normal", "spa": true, "herb": false}
+		wd.last.merge({"visitors": 9, "monsterLoss": 2, "innGuests": 3}, true)
+		check(not wt.when.call(ws), "%sは、入社の会話の前には出ない" % wid)
+		ws.talksSeen.append(St.joinTalk(who))
+		ws.talkLog = {"turn": 8, "ids": [St.joinTalk(who)]}
+		check(not wt.when.call(ws), "%sは、入社の会話と同じ月には出ない" % wid)
+		ws.turn = 9
+		check(wt.when.call(ws) and wt.scene, "%sは、次の月に全画面で出る" % wid)
+		wp.injury = 1
+		check(not wt.when.call(ws), "%sは、けがのあいだは待つ" % wid)
+		wp.injury = 0
+		wd.golem = {"turn": 0, "n": 0}
+		wd.inn = Core.emptyInn()
+		wd.last.merge({"visitors": 0, "monsterLoss": 0, "innGuests": 0}, true)
+		check(not wt.when.call(ws), "%sは、仕事が役に立つまで出ない" % wid)
+		var said: Array = St.storyLines(wid).map(func(l): return l.get("who", ""))
+		check([who, "lord", "secretary"].all(func(w): return said.has(w)), "%sに本人とヴェルとミルカが出る" % wid)
 	G.state = keep
 
 # 三番勝負：見こみと本当の合格の割合が合う。応援は1回だけ。落ちても経験が入り、次は受かりやすい（ユーザー指示 2026-12-26）

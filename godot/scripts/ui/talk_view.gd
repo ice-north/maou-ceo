@@ -90,7 +90,8 @@ func portrait_path(who: String, face: String) -> String:
 			names.append("lord%d_normal" % stage)
 		names.append_array(["lord_" + face, "lord_normal", "lord"])
 	else:
-		names.append_array([who + "_" + face, who + "_normal", who])
+		var art: String = Story.CAST.get(who, {}).get("art", who)
+		names.append_array([art + "_" + face, art + "_normal", art])
 	for n in names:
 		var p := "res://art/%s.png" % n
 		if ResourceLoader.exists(p):

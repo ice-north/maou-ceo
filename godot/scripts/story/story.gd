@@ -24,6 +24,7 @@ const CAST := {
 	"regular_adventurer": {"name": "常連の冒険者", "side": "right", "faces": ["normal"], "bust": [0.45, 0.06]},
 	"rookie": {"name": "新米の冒険者", "side": "right", "faces": ["normal"], "bust": [0.42, 0.03]},
 	"sister": {"name": "新米の妹", "side": "right", "faces": ["normal"], "bust": [0.42, 0.03]},
+	"guest": {"name": "冒険者", "side": "left", "faces": ["normal"], "hidden": true},  # 店に来た客の声（姿はなし。右の社員が消えないように、左）
 	"unknown": {"name": "？？？", "side": "right", "faces": ["normal"], "hidden": true},
 	# ゾルガ・サキュバス・ハーピーは顔が右向きなので左、魔女は左向きなので右に置く
 	"zolga": {"name": "ゾルガ", "side": "left", "faces": ["normal", "laugh", "angry", "surprised", "troubled"], "bust": [0.5, 0.04]},
@@ -39,6 +40,13 @@ const CAST := {
 	"haneko": {"name": "ハネコ", "side": "right", "faces": ["normal"], "photo": true},
 	"ruga": {"name": "ルガ", "side": "right", "faces": ["normal"], "photo": true},
 	"akane": {"name": "アカネ", "side": "right", "faces": ["normal"], "photo": true},
+	# 立ち絵のある社員（art＝絵のファイルの頭の名前。種族で名づけてある）
+	"iwao": {"name": "イワオ", "side": "right", "faces": ["normal"], "art": "golem", "bust": [0.42, 0.02]},
+	"mike": {"name": "ミケ", "side": "right", "faces": ["normal"], "art": "catsith", "bust": [0.36, 0.0]},
+	"dongo": {"name": "ドンゴ", "side": "right", "faces": ["normal"], "art": "orc", "bust": [0.42, 0.01]},
+	"toto": {"name": "トト", "side": "right", "faces": ["normal"], "art": "mummy", "bust": [0.42, 0.01]},
+	"yomi": {"name": "ヨミ", "side": "right", "faces": ["normal"], "art": "necromancer", "bust": [0.42, 0.01]},
+	"koyuki": {"name": "コユキ", "side": "right", "faces": ["normal"], "art": "yukionna", "bust": [0.44, 0.08]},
 }
 # 「○○の絵」は名場面の1枚絵（art/cg_○.png）。出ている間は、立ち絵を出さない
 const BACKGROUNDS := {"森": "forest", "洞くつ": "cave", "廃墟": "ruins", "街": "town", "事務所": "office", "夜": "night", "玉座の間": "throne", "にぎやかな店": "dungeon_open", "ひかえ室": "backyard", "出会いの絵": "cg_meet", "はじめての客の絵": "cg_first_guest", "ゾルガの絵": "cg_zolga", "コインの絵": "cg_heir", "魔王誕生の絵": "cg_maou", "魔王城の絵": "cg_castle", "出口の明かりの絵": "cg_exit_light", "夜の帳簿の絵": "cg_night_ledger", "ゾルタロウの絵": "cg_zorutaro", "なでる手の絵": "cg_poyon_pat", "屋敷": "manor", "宿": "inn"}
@@ -321,9 +329,30 @@ const CHATS := [
 # その人が社員にいるときだけ出る小ばなし
 const CHAT_NEEDS := {"chatHalfDay": "slime", "chatPassword": "slime", "chatGoal": "slime", "chatOneCoin": "slime", "chatOldest": "witch", "chatTidy": "goblin"}
 # 入社したときの会話がある人（人物表の id と、先に見ておく会話）
-const JOIN_TALKS := [["zerii", ""], ["pikku", ""], ["kiki", ""], ["nokojii", ""], ["haneko", ""], ["ruga", ""], ["akane", "rivalAppear"]]
+const JOIN_TALKS := [["zerii", ""], ["pikku", ""], ["kiki", ""], ["nokojii", ""], ["haneko", ""], ["ruga", ""], ["akane", "rivalAppear"],
+	["iwao", ""], ["mike", ""], ["dongo", ""], ["toto", ""], ["yomi", ""], ["koyuki", ""]]
+# はたらきはじめてからの会話がある人。入社の会話を見た次の月から、わざや仕事が役に立った月に出る（全画面）
+const WORK_TALKS := ["iwao", "mike", "dongo", "toto", "yomi", "koyuki"]
 static func joinTalk(who: String) -> String:
 	return "join" + who.capitalize()
+
+static func workTalk(who: String) -> String:
+	return "work" + who.capitalize()
+
+# その人が、会話になるような仕事をしたか
+static func workDone(s: Dictionary, who: String) -> bool:
+	var found: Array = s.people.filter(func(p): return p.who == who)
+	if found.is_empty() or int(found[0].injury) > 0 or _on_trip(s, found[0]):
+		return false
+	var id = found[0].id
+	var shops: Array = s.dungeons.filter(func(d): return d.opened and Core.ROLES.any(func(r): return d.get(r + "Id") == id))  # 役についている店
+	match who:
+		"iwao": return shops.any(func(d): return int(d.golem.turn) > 0 and int(d.golem.n) > 0)  # ただで掘った
+		"mike": return Core.assignment(s, id) != null and s.dungeons.any(func(d): return Core.or0(d.last.get("visitors")) >= 5)
+		"dongo", "toto": return shops.any(func(d): return Core.or0(d.last.get("visitors")) >= 5)
+		"yomi": return shops.any(func(d): return Core.or0(d.last.get("monsterLoss")) > 0)
+		"koyuki": return s.dungeons.any(func(d): return Core.hasInn(d) and d.inn.spa and Core.or0(d.last.get("innGuests")) >= 1)
+	return false
 
 static func _on_trip(s: Dictionary, p: Dictionary) -> bool:
 	return s.get("trip") != null and s.trip.who.has(p.id)
@@ -394,6 +423,8 @@ static func talks() -> Array:
 	out.append(_t("spaAfter", func(s): return before.call(s, "innAfter") and before.call(s, "spa") and s.dungeons.any(func(d): return d.inn.spa and Core.or0(d.last.get("innGuests")) >= 5), {"scene": true, "kind": "story"}))
 	out.append(_t("pharmacyAfter", func(s): return before.call(s, "innAfter") and before.call(s, "pharmacy") and Core.hasPharmacy(s) and s.dungeons.any(func(d): return Core.or0(d.last.get("stallSold")) >= 1), {"kind": "story"}))
 	out.append(_t("farmAfter", func(s): return before.call(s, "pharmacyAfter") and before.call(s, "farm") and s.farms.any(func(f): return f.last.count > 0), {"kind": "story"}))
+	for who in WORK_TALKS:
+		out.append(_t(workTalk(who), func(s): return before.call(s, joinTalk(who)) and workDone(s, who), {"scene": true, "kind": "story"}))
 	out.append(_t("townGrew", func(s): return s.dungeons.size() > 0 and s.towns.keys().any(func(id): return Core.townLevel(s, id) >= 1), {"kind": "event"}))
 	out.append(_t("sns", func(s): return seen.call(s, "firstGuests") and s.turn >= Core.TREND_FROM and opened.call(s), {"scene": true}))
 	out.append(_t("improve", func(s): return seen.call(s, "review") and s.turn >= 5 and opened.call(s)))

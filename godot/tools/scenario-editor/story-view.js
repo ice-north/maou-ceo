@@ -21,6 +21,7 @@ const CAST = {
   //   「誰だ！？」のあとで本当の名前（ミルカ：）にすると、そこで姿が現れる
   rookie: { name: "新米の冒険者", side: "right", faces: ["normal"] },
   sister: { name: "新米の妹", side: "right", faces: ["normal"] },
+  guest: { name: "冒険者", side: "left", faces: ["normal"], hidden: true },
   unknown: { name: "？？？", side: "right", faces: ["normal"], hidden: true },
   // ゾルガ・サキュバス・ハーピーは顔が右向きなので左、魔女は左向きなので右に置く
   zolga: { name: "ゾルガ", side: "left", faces: ["normal", "laugh", "angry", "surprised", "troubled"], bust: [0.5, 0.04] },
@@ -36,6 +37,13 @@ const CAST = {
   haneko: { name: "ハネコ", side: "right", faces: ["normal"] },
   ruga: { name: "ルガ", side: "right", faces: ["normal"] },
   akane: { name: "アカネ", side: "right", faces: ["normal"] },
+  // 立ち絵のある社員（art＝絵のファイルの頭の名前）
+  iwao: { name: "イワオ", side: "right", faces: ["normal"], art: "golem", bust: [0.42, 0.02] },
+  mike: { name: "ミケ", side: "right", faces: ["normal"], art: "catsith", bust: [0.36, 0.0] },
+  dongo: { name: "ドンゴ", side: "right", faces: ["normal"], art: "orc", bust: [0.42, 0.01] },
+  toto: { name: "トト", side: "right", faces: ["normal"], art: "mummy", bust: [0.42, 0.01] },
+  yomi: { name: "ヨミ", side: "right", faces: ["normal"], art: "necromancer", bust: [0.42, 0.01] },
+  koyuki: { name: "コユキ", side: "right", faces: ["normal"], art: "yukionna", bust: [0.44, 0.08] },
 };
 // art フォルダにある立ち絵（ここにある名前は最初に読む。ない名前は候補を順にためす）。絵を足したら、ここにも足す
 const ART_FILES = new Set([
@@ -46,7 +54,7 @@ const ART_FILES = new Set([
   "bg_forest", "bg_cave", "bg_ruins", "bg_town", "bg_office",
   "zolga_normal", "zolga_laugh", "zolga_angry", "zolga_surprised", "zolga_troubled",
   "succubus_normal", "harpy_normal", "witch_normal",
-  "slime_normal", "slime_happy", "slime_surprised", "slime_troubled", "rookie_normal", "sister_normal",
+  "slime_normal", "slime_happy", "slime_surprised", "slime_troubled", "rookie_normal", "sister_normal", "golem_normal", "catsith_normal", "orc_normal", "mummy_normal", "necromancer_normal", "yukionna_normal",
   "cg_castle", "cg_exit_light", "cg_night_ledger", "cg_zorutaro", "cg_poyon_pat", "bg_manor", "bg_inn",
   "goblin_normal", "oni_normal", "shiryo_normal", "dragon_normal",
   "face_slime", "face_goblin", "face_oni", "face_shiryo", "face_dragon",
@@ -62,7 +70,8 @@ function artCandidates(who, face) {
     for (let stage = lordStage(); stage >= 1; stage--) { add(`lord${stage}_${face}`); if (face !== "normal") add(`lord${stage}_normal`); }
     add(`lord_${face}`); add("lord_normal"); add("lord");
   } else {
-    add(`${who}_${face}`); if (face !== "normal") add(`${who}_normal`); add(who);
+    const art = CAST[who]?.art || who;
+    add(`${art}_${face}`); if (face !== "normal") add(`${art}_normal`); add(art);
   }
   // あるとわかっている絵を先に（読めない候補を何度もためさない）
   const list = [...new Set(files)];
