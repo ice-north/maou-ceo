@@ -39,7 +39,7 @@ const CAST := {
 	"haneko": {"name": "ハネコ", "side": "right", "faces": ["normal"], "photo": true},
 	"ruga": {"name": "ルガ", "side": "right", "faces": ["normal"], "photo": true},
 	"akane": {"name": "アカネ", "side": "right", "faces": ["normal"], "photo": true},
-	# 立ち絵のある社員（art＝絵のファイルの頭の名前。種族で名づけてある。small＝全画面で小さめに出す・short＝背が低い（頭の高さを下げる）・flip＝左右を返す）
+	# 立ち絵のある社員（art＝絵のファイルの頭の名前。種族で名づけてある。small＝全画面で小さめに出す・short＝背が低い（頭の高さを下げる）・flip＝左右を返す・ghost＝霊体。体のこさ（後ろがすける））
 	"pikku": {"name": "ピック", "side": "right", "faces": ["normal"], "art": "imp", "bust": [0.4, 0.02], "small": 0.78},
 	"sora": {"name": "ソラ", "side": "right", "faces": ["normal"], "art": "harpy", "bust": [0.5, 0.04], "flip": true},
 	"gantsu": {"name": "ガンツ", "side": "right", "faces": ["normal"], "art": "dwarf", "bust": [0.4, 0.04], "short": 0.78},
@@ -48,7 +48,7 @@ const CAST := {
 	"silva": {"name": "シルヴァ", "side": "right", "faces": ["normal"], "art": "darkelf", "bust": [0.46, 0.03]},
 	"bull": {"name": "ブル", "side": "right", "faces": ["normal"], "art": "minotaur", "bust": [0.38, 0.0]},
 	"rore": {"name": "ローレ", "side": "right", "faces": ["normal"], "art": "siren", "bust": [0.43, 0.02]},
-	"nero": {"name": "ネロ", "side": "right", "faces": ["normal"], "art": "shiryo", "bust": [0.55, 0.03]},
+	"nero": {"name": "ネロ", "side": "right", "faces": ["normal"], "art": "shiryo", "bust": [0.55, 0.03], "ghost": 0.75},
 	"vlad": {"name": "ヴラド", "side": "right", "faces": ["normal"], "art": "vampire", "bust": [0.45, 0.03]},
 	"lilim": {"name": "リリム", "side": "right", "faces": ["normal"], "art": "succubus", "bust": [0.42, 0.05], "flip": true},
 	"bald": {"name": "バルド", "side": "right", "faces": ["normal"], "art": "ghostknight", "bust": [0.5, 0.01]},

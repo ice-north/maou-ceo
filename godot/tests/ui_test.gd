@@ -446,6 +446,13 @@ func _init() -> void:
 	breath_view.index = 1
 	breath_view._show()
 	check(breath_view._actors.left.material == null, "「すくなめ」なら、立ち絵も止まる")
+	breath_view.lines = [{"who": "nero", "text": "はい。"}, {"who": "secretary", "text": "ひゃあ。"}]
+	breath_view.index = 0
+	breath_view._show()
+	check(breath_view._actors.right.modulate.a < 1.0, "霊体のネロは、後ろがすける")
+	breath_view.index = 1
+	breath_view._show()
+	check(breath_view._actors.right.modulate.a == 1.0, "次に話す人は、すけない")
 	game.motion.reduced = false
 	breath_view.queue_free()
 	# 動き：お金は前の数から数え、月末は夜になってから けっかが出る。「すくなめ」なら すぐ

@@ -396,6 +396,7 @@ func _show() -> void:
 				t.position = Vector2(home.get_center().x - t.size.x / 2, 30.0 + home.size.y - t.size.y)
 			t.flip_h = Story.CAST[last.who].get("flip", false)
 			t.modulate = Color.WHITE if last.who == who else Color(0.55, 0.55, 0.62)
+			t.modulate.a = Story.CAST[last.who].get("ghost", 1.0)  # 霊体は、後ろがすける
 			Breath.apply(t, Story.CAST[last.who].get("art", last.who), last.who == who)  # 話している人だけ、息をする
 	else:
 		_next.text = "▷"
@@ -404,6 +405,7 @@ func _show() -> void:
 		if speaker != null and not speaker.get("hidden", false):
 			art = portrait(who, line.get("face", "normal"))
 		_bust_art.texture = art
+		_bust_art.modulate.a = speaker.get("ghost", 1.0)
 		Breath.apply(_bust_art, "" if art == null else speaker.get("art", who), true)
 		_photo.visible = speaker != null and speaker.get("photo", false)
 		if _photo.visible:  # 人物表の社員：証明写真を、額に入れて枠の横に
