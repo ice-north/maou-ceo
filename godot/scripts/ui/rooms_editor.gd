@@ -640,15 +640,18 @@ func _refresh() -> void:
 	hp_line.show_curve(forecast.summary.curve, before.curve if before != null and before.has("curve") else {}, _hp_note(forecast.summary.curve, f.sim))
 	var text := ""
 	# 最初の15分：ミルカの案内は1画面に1文だけ
+	var milca := false  # ミルカが話している間は「次の一手」を出さない（言うことは1つだけ）
 	var onboarding: bool = not dn.opened and int(dn.operatingMonths) == 0 and G.state.dungeons.size() == 1
 	if onboarding:
+		milca = not tried
 		if not treasure_moved and not tried:
 			text += "[color=#ffe37a][b]ミルカ：宝を奥に置いてみよう[/b][/color]\n\n"
 		elif not tried:
 			text += "[color=#7fd38a][b]ミルカ：いいですね！「シミュレーション」で人の動きを見よう[/b][/color]\n\n"
 	# 1. 次の一手（大きく1つだけ）
 	var move := G.nextMove(dn)
-	text += "[color=#ffd98a][font_size=19][b]次の一手[/b][/font_size][/color]\n[font_size=15][b]%s[/b][/font_size]\n\n" % UI.esc(move.title)
+	if not milca:
+		text += "[color=#ffd98a][font_size=19][b]次の一手[/b][/font_size][/color]\n[font_size=15][b]%s[/b][/font_size]\n\n" % UI.esc(move.title)
 	# 2. 予想（倒す割合・口コミ★・来る人 の3つだけ。1項目1行）
 	text += "[color=#f3dca0][b]予想[/b][/color]\n"
 	text += "・倒す割合：[b]%d%%[/b]（%s）\n" % [kill_pct, m.label]
@@ -663,7 +666,8 @@ func _refresh() -> void:
 	if int(f.sim.lost) > 0:
 		text += "・帰りに迷う人：[b]%d%%[/b]（人の流れの「？」）\n" % roundi(float(f.sim.lost) * 100 / vis)
 	text += _chain_text(f.sim, false)
-	if f.warning != "":
+	var said: bool = not milca and (not G.totalGarrison(dn) or not Core.chestGoods(dn) or not Core.roomStats(dn).ok)  # 「次の一手」が同じことを言っている
+	if f.warning != "" and not said:
 		text += "[color=#f3c070]%s[/color]\n" % UI.esc(f.warning)
 	# 5.3 改善の記録（直したら、予想がどう変わったか）
 	if before != null and before.has("star"):
@@ -675,7 +679,7 @@ func _refresh() -> void:
 		text += _trap_rate_text(dn)
 	if show_points:
 		text += _chain_text(f.sim, true)
-		text += "\n[color=#f3dca0][b]形の評価[/b][/color]　%s（%s点・来る人×%.2f）　むずかしさ [b]%s[/b]（%s点）\n" % [UI.stars_bb(int(rating.stars), 18), Core.js_str(rating.score), float(rating.visitorFactor), danger.label, Core.js_str(danger.score)]
+		text += "\n[color=#f3dca0][b]形の評価[/b][/color]　%s（%s点・来る人×%.2f）\n" % [UI.stars_bb(int(rating.stars), 18), Core.js_str(rating.score), float(rating.visitorFactor)]
 		for part in rating.parts:
 			text += _meter(part.label, part.points, part.max)
 		var tips: Array = rating.tips.filter(func(t): return not _locked_words(t))

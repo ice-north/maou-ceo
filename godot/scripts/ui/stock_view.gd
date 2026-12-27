@@ -206,9 +206,9 @@ func _pick(grid: Control, icon: String, name: String, price: String, now: String
 	var b := choice(grid, "", on, on_press, 224, 84)
 	b.set_meta("pad_text", name)
 	UI.icon_rect(b, icon, 48, Vector2(10, 18))
-	UI.label(b, name, Vector2(68, 8), 16, UI.TEXT)
-	UI.label(b, price, Vector2(68, 33), 14, UI.GOLD)
-	UI.label(b, now, Vector2(68, 56), 13, UI.GOOD)
+	UI.label(b, name, Vector2(68, 8), 16, UI.GOLD)
+	UI.label(b, price, Vector2(68, 33), 14, UI.TEXT)
+	UI.label(b, now, Vector2(68, 56), 13, UI.TEXT)
 	for c in b.get_children():
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return b

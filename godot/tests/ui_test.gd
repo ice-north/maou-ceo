@@ -664,7 +664,14 @@ func _init() -> void:
 	check(not G.state.books.pl.get("other", 0), "中を作っても、合わない分は出ない")
 	# いちばん効く次の一手を1つ大きく出し、点数の棒は「点数のうちわけを見る」で開く
 	ed._refresh()
-	check(ed.info.text.contains("次の一手"), "中を作る画面に「次の一手」が出る")
+	# 「すること」を言うのは1つだけ：ミルカが話している間は「次の一手」を出さず、ためしたあとは「次の一手」が出る
+	check(ed.info.text.contains("ミルカ：") != ed.info.text.contains("次の一手"), "ミルカの案内と「次の一手」は、どちらか1つだけ出る")
+	var was_tried: bool = ed.tried
+	ed.tried = true
+	ed._refresh()
+	check(ed.info.text.contains("次の一手") and not ed.info.text.contains("ミルカ："), "ためしたあとは「次の一手」が出る")
+	ed.tried = was_tried
+	ed._refresh()
 	check(not ed.info.text.contains("細い道と広い所"), "点数の棒は、はじめはとじている")
 	ed._issue_clicked("points")
 	check(ed.show_points and ed.info.text.contains("詳しい情報・住みごこちをとじる"), "「詳しく見る」で詳細が開く")
@@ -933,7 +940,8 @@ func _init() -> void:
 		game.report_detail = false
 		game.refresh(false)
 		await process_frame
-		check(find_any(game, "1. 現金") and find_any(game, "2. もうけ") and find_any(game, "3. ヴィータ") and find_any(game, "4. 口コミ") and find_any(game, "5. 次の一手"), "月の結果は、現金・利益・魂の在庫・口コミ・次の一手を先に出す")
+		check(find_any(game, "1. 現金") and find_any(game, "2. もうけ") and find_any(game, "3. ヴィータ") and find_any(game, "4. 口コミ"), "月の結果は、現金・利益・魂の在庫・口コミを先に出す")
+		check(not find_any(game, "黒字です。") and not find_any(game, "支払いの準備OK"), "月の結果で、カードと同じことを くり返さない")
 		check(not find_any(game, "会社全体の魔貨の増減"), "くわしい内訳は、はじめはとじている")
 		var db := find_button(game, "くわしい内訳を見る")
 		check(db != null, "「くわしい内訳を見る」がある")

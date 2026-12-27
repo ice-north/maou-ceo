@@ -1275,8 +1275,7 @@ func _detail_main(box: VBoxContainer, d: Dictionary) -> void:
 	var route = G.cityAccess(d.x, d.y)
 	var rooms := Core.roomStats(d)
 	var garrison := G.totalGarrison(d)
-	var line: String = "「店」で修理しよう" if not d.integrity else "街から陸の道がない" if route == null else "社員名簿でボスを決めよう" if not Core.truthy(d.bossId) else rooms.problem if not rooms.ok else "魔物を置こう" if not garrison else "宝箱に宝を入れよう" if not Core.chestGoods(d) else "準備OK！ 公開しよう" if not d.opened else "営業中"
-	var ready: bool = d.integrity and route != null and Core.truthy(d.bossId) and rooms.ok and garrison and Core.chestGoods(d)
+	var line: String = "「店」で修理しよう" if not d.integrity else "街から陸の道がない" if route == null else "社員名簿でボスを決めよう" if not Core.truthy(d.bossId) else rooms.problem if not rooms.ok else ""  # 魔物・宝・公開は、金のボタンが言うので書かない
 	var top_h := HBoxContainer.new()
 	top_h.add_theme_constant_override("separation", 12)
 	box.add_child(top_h)
@@ -1294,7 +1293,8 @@ func _detail_main(box: VBoxContainer, d: Dictionary) -> void:
 	var fc_net := fc_rev - fc_exp
 	var alerts := _detail_alerts(d)
 	_text(right_v, "%s%.1f　ボス %s\n%s認知度 %s　%s満足度 %s\n来月の予想 [color=%s][b]%+d魔貨[/b][/color]%s" % [UI.star_bb(), float(d.rating), boss.name if boss.has("name") else "なし", UI.icon_bb("ui_awareness", 18), Core.js_str(G.js_round(d.awareness)), UI.icon_bb("ui_satisfaction", 18), Core.js_str(d.last.get("satisfaction", "―")) if d.last.get("visitors", 0) else "―", "#7fd38a" if fc_net >= 0 else "#ef7a6a", fc_net, "\n[color=#ffb08a]%s[/color]" % "・".join(alerts) if alerts.size() else ""], 14)
-	_text(box, "[color=%s][b]%s[/b][/color]" % ["#7fd38a" if ready else "#f3c070", line], 15)
+	if line != "":
+		_text(box, "[color=#f3c070][b]%s[/b][/color]" % line, 15)
 	# 大きな4つのボタン（足りない所を目立たせる）
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -1324,7 +1324,7 @@ func _detail_main(box: VBoxContainer, d: Dictionary) -> void:
 		ob.disabled = not all_ok or _locked()
 		return
 	var why := G.resultWhy(d)
-	if why.size():
+	if why.size() and garrison and Core.chestGoods(d):  # 魔物や宝がないときは、金のボタンが わけを言っている
 		var c: Dictionary = why[0]
 		var wrow := _row(box)
 		_text(wrow, "%s[b]%s[/b]　[color=%s]%s[/color]" % [UI.icon_bb(c.icon, 20), UI.esc(c.result), "#ffb08a" if c.tone == "bad" else "#7fd38a", UI.esc(c.why)], 14).custom_minimum_size.x = DETAIL_W - 130
@@ -2212,8 +2212,10 @@ func _report(box: VBoxContainer) -> void:
 		_text(box, "[color=#8ec8ff][b]探索：[/b][/color]%s" % UI.esc(s.tripLast.text), 14)
 	for t in s.townNews:
 		_text(box, "[color=#ffd98a][b]町：[/b][/color]%s" % UI.esc(t), 14)
-	# 次の一手（1つだけ）
-	_text(box, "[color=#f3dca0][b]5. 次の一手[/b][/color]　" + _report_advice(s, profit, change, soul_count), 15)
+	# 次の一手（1つだけ。言うことがない月は出さない）
+	var next_step := _report_advice(s, profit, change, soul_count)
+	if next_step != "":
+		_text(box, "[color=#f3dca0][b]次の一手[/b][/color]　" + next_step, 15)
 	# 今月の判断（現金・称号・翌月の客が目に見えて変わる大きさ）
 	if s.settlement != null or quiet_turn == int(s.turn):
 		_monthly_choice(box, s, soul_count)
@@ -2279,7 +2281,7 @@ func _report_shop(box: Control, r: Dictionary, d, n: int) -> void:
 func _report_foot(p: Control) -> void:
 	var s: Dictionary = G.state
 	var shortage := maxi(0, int(s.debt - s.maka))
-	var line := UI.label(p, "あと払い %s − 手持ちから %s ＝ 残り %d魔貨" % [Core.js_str(s.debt), Core.js_str(mini(s.maka, s.debt)), shortage] if s.debt else "支払いの準備OK", Vector2(20, 566), 14, UI.BAD if shortage else UI.GOOD, 200)
+	var line := UI.label(p, "あと払い %s − 手持ちから %s ＝ 残り %d魔貨" % [Core.js_str(s.debt), Core.js_str(mini(s.maka, s.debt)), shortage] if s.debt else "", Vector2(20, 566), 14, UI.BAD if shortage else UI.GOOD, 200)
 	line.tooltip_text = ("ヴィータを売ると、残りの支払いを減らせます。" if G.marketReady() else "落とし物のお金で、少しずつ返していこう。") if shortage else "この月を終えられます。"
 	var finish := func(auto: bool) -> void:
 		if auto:
@@ -2436,18 +2438,18 @@ func _report_advice(s: Dictionary, profit: float, change: float, souls: int) -> 
 		# わけは上のカードに出ているので、ここは「まず何をするか」だけ
 		var cards: Array = G.resultWhy(shop) if shop != null else []
 		if cards.size() and cards[0].tone == "bad":
-			return "[color=#ffb08a][b]今月は赤字です。[/b]%sは、まず「%s」から直そう。[/color]" % [UI.esc(worst.name), UI.esc(cards[0].fix)]
+			return "[color=#ffb08a]%sは、まず「%s」から直そう。[/color]" % [UI.esc(worst.name), UI.esc(cards[0].fix)]
 		var why := G.lossAdvice(worst)
 		if why == "":
 			why = "冒険者がまだ来ていない店があり、維持費と給料だけがかかりました。次は魔物と宝をそろえて公開しよう"
-		return "[color=#ffb08a][b]今月は赤字です。[/b]%s：%s[/color]" % [worst.name, why]
+		return "[color=#ffb08a]%s：%s[/color]" % [worst.name, why]
 	# 黒字でも現金がない：利益は出ているのに、手元の魔貨が来月の支払いのめやすより少ない
 	var fixed: float = Core.fixedCosts(s)
 	if fixed > 0 and float(s.maka) < fixed:
 		return "[color=#ffb08a][b]黒字ですが、現金が足りません。[/b]手元は%s魔貨、来月の維持費・給料は約%s魔貨。%s[/color]" % [Core.js_str(s.maka), Core.js_str(G.js_round(fixed)), "ヴィータを売れば約%s魔貨になります（売らずに相場が上がるのを待つと、給料が払えないかも）。" % Core.js_str(int(G.unsoldVitaCash())) if souls > 0 else "ヴィータもないので、使うお金をへらそう。払えない分は あと払い（借り）になります。"]
 	if change < 0 and souls > 0:
 		return "[color=#b9aacd]もうけは出ていますが、ヴィータを売っていないので現金はへりました（売っていないヴィータ 約%s魔貨ぶん）。お金が要るときは売ろう（取り込むとヴェルが育ちます）。[/color]" % Core.js_str(int(G.unsoldVitaCash()))
-	return "[color=#7fd38a]黒字です。[/color][color=#b9aacd]現金・もうけ・ヴィータの3つを見て、次の月の手を決めよう。[/color]"
+	return ""  # 黒字で、こまったこともない月
 
 # ===== 会話：はじまりの物語・全画面の場面・地図の下の案内 =====
 # 上から順に条件がそろった1つを出す。月末の確認中・建設の場所えらび・小窓を開いているあいだは、月末に出してよい場面だけ（場所えらびのあいだは、そのための会話 armedTalk も）。

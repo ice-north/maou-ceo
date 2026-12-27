@@ -28,7 +28,7 @@ func show_state() -> void:
 		var b := UI.button(self, "", Rect2(8, y, SIZE.x - 16, 62), func(): picked.emit())
 		b.tooltip_text = "%s：%s" % [Core.WORK_LANES[lane].name, "%s（あと%dか月）" % [j.title, j.left] if j != null else Core.WORK_LANES[lane].idle] + ("\n次の予約：%s" % next.title if next != null else "")
 		UI.icon_rect(b, WorksView.LANE_ICONS[lane], 30, Vector2(8, 16))
-		_line(b, j.title if j != null else "%s：なし" % Core.WORK_LANES[lane].name, Vector2(44, 3 if j != null and next != null else 9), SIZE.x - 70, 14, UI.TEXT if j != null else UI.MUTED)
+		_line(b, j.title if j != null else "%s：なし" % Core.WORK_LANES[lane].name, Vector2(44, 3 if j != null and next != null else 20 if j == null and next == null else 9), SIZE.x - 70, 14, UI.TEXT if j != null else UI.MUTED)
 		if j != null:
 			var p: Control = WorksView.pips(j, 88, 9)
 			var py := 21.0 if next != null else 31.0
@@ -38,7 +38,10 @@ func show_state() -> void:
 			b.add_child(p)
 			_line(b, "あと%dか月" % j.left, Vector2(138, py - 1), 86, 14, UI.GOLD)
 		else:
-			_line(b, "次：%s" % next.title if next != null else "押して、始める", Vector2(44, 31), SIZE.x - 70, 14, UI.GOLD)
+			if next != null:
+				_line(b, "次：%s" % next.title, Vector2(44, 31), SIZE.x - 70, 14, UI.GOLD)
+			else:
+				_line(b, "＋", Vector2(SIZE.x - 48, 15), 28, 22, UI.GOLD)  # あいている列：押すと始められる
 		y += 66
 	var close := Core.monthsToClose(int(s.turn))
 	_line(self, "決算発表会まで あと%dか月" % close if close else "決算発表会は、今月のおわり", Vector2(16, y + 2), SIZE.x - 30, 14, UI.MUTED)

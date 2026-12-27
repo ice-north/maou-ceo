@@ -10,7 +10,7 @@ const TRAITS := {
 	"finder": {"name": "発見上手", "hint": "探索で、大成功しやすい"},
 	"frugal": {"name": "節約上手", "hint": "はたらく店の維持費が1割へる"},
 	"teach": {"name": "教え上手", "hint": "同じ店の社員が、2割早く育つ"},
-	"ready": {"name": "即戦力", "hint": "はじめからLvが高い"},
+	"ready": {"name": "ベテラン", "hint": "はじめからLvが高い"},
 	"star": {"name": "人気者", "hint": "みりょくが、とても高い"},
 	"late_bloom": {"name": "大器", "hint": "Lvが上がると、能力値がよく伸びる"},
 	"weak": {"name": "戦い下手", "hint": "ボスにすると弱い"},
@@ -19,7 +19,7 @@ const TRAITS := {
 	"late": {"name": "おくれやすい", "hint": "探索の帰りが、1か月おくれることがある"},
 	"pricey": {"name": "月給が高い", "hint": "月給が1多い"},
 }
-const READY_LEVEL := 2    # 即戦力：はじめのLvの上乗せ
+const READY_LEVEL := 2    # ベテラン：はじめのLvの上乗せ
 const GREEN_STAT := -1    # はじめ弱い：能力値ぜんぶ
 const QUICK_XP := 1.3
 const SLOW_XP := 0.7
