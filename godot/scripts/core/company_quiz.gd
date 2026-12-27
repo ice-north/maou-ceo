@@ -90,7 +90,7 @@ static func _gap(m: Dictionary):
 # いちばん大きい費用
 static func _cost(m: Dictionary):
 	var keys: Array = m.lines.keys().filter(func(k): return m.lines[k] < 0 and (D.bookAccounts[k].pl == "cost" or D.bookAccounts[k].pl == "sga"))
-	keys.sort_custom(func(a, b): return m.lines[a] < m.lines[b] or (m.lines[a] == m.lines[b] and a < b))
+	keys.sort_custom(func(a, b): return m.lines[a] < m.lines[b] or (m.lines[a] == m.lines[b] and str(a) < str(b)))
 	if keys.size() < 3 or m.lines[keys[0]] > m.lines[keys[1]] * 1.1:
 		return null
 	return {"id": "Cost", "text": "先月、いちばん大きかった費用は どれ？", "options": keys.slice(0, 3).map(func(k): return D.bookAccounts[k].name), "note": "%s魔貨" % Base.js_str(-m.lines[keys[0]])}

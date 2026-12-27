@@ -139,6 +139,7 @@ func _ready() -> void:
 	works_panel.position = Vector2(16, 340)
 	add_child(works_panel)
 	works_panel.picked.connect(open_view.bind("works"))
+	works_panel.done.connect(_check_works)
 	policy_btn = UI.set_icon(UI.button(self, "方針を決める", Rect2(16, 234, 160, 42), open_view.bind("policy"), 15), "ui_goal", 26)
 	check_btn = UI.set_icon(UI.button(self, "帳簿チェック", Rect2(16, 282, 160, 42), open_view.bind("check"), 15), "qual_bookkeeping", 26)
 	tip = Label.new()
@@ -222,6 +223,7 @@ func _process(delta: float) -> void:
 	# 地図をかくす画面（社員と会社などの小窓・中を作る・巡回観察・全画面の会話）が出ている間は、海の動きを止める
 	map.fx_paused = view != null or overlay != null or (talk_view != null and talk_view.get("scene") == true)
 	motion.paused = map.fx_paused or modal_key == "report"  # けっかを見おわってから、上の帯の数がうごく
+	works_panel.paused = motion.paused
 	if toast.visible:
 		toast_time -= delta
 		if toast_time <= 0:
@@ -522,6 +524,9 @@ func _on_command(id: String) -> void:
 
 func _on_month() -> void:
 	if Core.truthy(G.state.outcome):
+		return
+	if works_panel.veil != null:  # できあがりを見せている途中
+		works_panel.skip()
 		return
 	if G.state.settlement != null:
 		G.state.marketOpen = false
@@ -2624,6 +2629,9 @@ func _check_works() -> void:
 	if G.state.settlement != null or view != null or overlay != null or modal != null or Core.truthy(G.state.outcome) or G.state.works.news.is_empty():
 		return
 	if Story.pendingTalk(G.state) != null:
+		return
+	if works_panel.finishing():  # 目もりがうまるのを見てから
+		works_panel.hold()
 		return
 	if G.state.exam != null:
 		(func():

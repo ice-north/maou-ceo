@@ -92,6 +92,10 @@ static func pips(job: Dictionary, w: float, h := 12.0) -> Control:
 		var one := (w - 4.0 * (n - 1)) / n
 		for i in n:
 			var r := Rect2(i * (one + 4), 4, one, h)
-			c.draw_rect(r, UI.GOLD if i < n - int(job.left) else Color(0, 0, 0, 0.45))
+			c.draw_rect(r, Color(0, 0, 0, 0.45))
+			var k := clampf(job.get("fill", n - int(job.left)) - i, 0, 1)  # fill＝帯の動きで、のびている途中（works_panel.gd）
+			if k > 0:
+				var lit: float = job.get("flash", 0.0) if i >= int(job.get("from", 0)) else 0.0
+				c.draw_rect(Rect2(r.position, Vector2(one * k, h)), UI.GOLD.lerp(Color.WHITE, lit * 0.8))
 			c.draw_rect(r, UI.LINE, false, 1.0))
 	return c

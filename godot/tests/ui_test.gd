@@ -486,6 +486,55 @@ func _init() -> void:
 	check(not mo._count.has("maka"), "「すくなめ」なら、数はすぐ変わる")
 	mo.reduced = false
 	win.queue_free()
+	# 動き：月が進むと、工事・研究・人の目もりがのびる。できあがりは、うまってから お祝いへ
+	var wst: Dictionary = G.state
+	var wk_keep := [wst.works, wst.turn, wst.trip, G.state.settlement, wst.talkLog]
+	var wk: Control = game.works_panel
+	wst.works = Core.emptyWorks()
+	wst.trip = null
+	wst.settlement = null
+	wst.turn = maxi(int(wst.turn), 14)
+	wst.works.study.now = {"op": "research", "args": ["type"], "title": "ためしの研究", "months": 2, "end": int(wst.turn) + 2}
+	wk.visible = true
+	wk.show_state()
+	check(wk._moves.is_empty(), "始めた月は、目もりは動かない")
+	wst.turn += 1
+	wk.show_state()
+	check(wk._moves.has("study") and not wk.finishing() and wk._moves.study.label.text == "あと2か月", "月が進むと、目もりがのびはじめる")
+	wk.sig = 0
+	wk.show_state()
+	check(wk._moves.study.label.text == "あと2か月", "とちゅうで描き直しても、字は先に変わらない")
+	wk.paused = true
+	wk._process(0.05)
+	check(wk._moves.study.job.fill == 0.0, "地図が見えていない間は、待つ")
+	wk.paused = false
+	for i in 9:
+		wk._process(0.05)
+	check(wk._moves.study.job.fill == 1.0 and wk._moves.study.label.text == "あと1か月", "のびきると、のこりの月が変わる")
+	for i in 9:
+		wk._process(0.05)
+	check(wk._moves.is_empty(), "動きは1秒以内に終わる")
+	wst.works.study.now = null
+	wst.works.news = [{"lane": "study", "title": "ためしの研究", "text": "できた", "ok": true}]
+	wk.show_state()
+	check(wk.finishing(), "できあがった仕事は、最後の目もりがうまる")
+	wk.hold()
+	wk.skip()
+	check(wk.veil == null and not wk.finishing(), "クリックで、とばせる")
+	wst.works.news = []
+	wst.works.study.now = {"op": "research", "args": ["type"], "title": "ためしの研究", "months": 2, "end": int(wst.turn) + 2}
+	wk.show_state()
+	wst.turn += 1
+	mo.reduced = true
+	wk.show_state()
+	check(wk._moves.is_empty(), "「すくなめ」なら、すぐ変わる")
+	mo.reduced = false
+	wst.works = wk_keep[0]
+	wst.turn = wk_keep[1]
+	wst.trip = wk_keep[2]
+	wst.settlement = wk_keep[3]
+	wst.talkLog = wk_keep[4]
+	game.refresh(false)
 	# 帳簿チェック：地図のボタン → 答える → 解説 → おわる
 	var seen_check: Array = G.state.talksSeen.duplicate()
 	if not G.state.talksSeen.has("bookCheck"):
