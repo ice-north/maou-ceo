@@ -47,6 +47,13 @@ const CAST := {
 	"garan": {"name": "ガラン", "side": "right", "faces": ["normal"], "art": "oni", "bust": [0.38, 0.02]},
 	"silva": {"name": "シルヴァ", "side": "right", "faces": ["normal"], "art": "darkelf", "bust": [0.46, 0.03]},
 	"bull": {"name": "ブル", "side": "right", "faces": ["normal"], "art": "minotaur", "bust": [0.38, 0.0]},
+	"rore": {"name": "ローレ", "side": "right", "faces": ["normal"], "art": "siren", "bust": [0.43, 0.02]},
+	"nero": {"name": "ネロ", "side": "right", "faces": ["normal"], "art": "shiryo", "bust": [0.55, 0.03]},
+	"vlad": {"name": "ヴラド", "side": "right", "faces": ["normal"], "art": "vampire", "bust": [0.45, 0.03]},
+	"lilim": {"name": "リリム", "side": "right", "faces": ["normal"], "art": "succubus", "bust": [0.42, 0.05], "flip": true},
+	"bald": {"name": "バルド", "side": "right", "faces": ["normal"], "art": "ghostknight", "bust": [0.5, 0.01]},
+	"nox": {"name": "ノクス", "side": "right", "faces": ["normal"], "art": "lich", "bust": [0.53, 0.04]},
+	"valg": {"name": "ヴァルグ", "side": "right", "faces": ["normal"], "art": "dragon", "bust": [0.33, 0.02]},
 	"iwao": {"name": "イワオ", "side": "right", "faces": ["normal"], "art": "golem", "bust": [0.42, 0.02]},
 	"mike": {"name": "ミケ", "side": "right", "faces": ["normal"], "art": "catsith", "bust": [0.36, 0.0]},
 	"dongo": {"name": "ドンゴ", "side": "right", "faces": ["normal"], "art": "orc", "bust": [0.42, 0.01]},
@@ -337,9 +344,11 @@ const CHAT_NEEDS := {"chatHalfDay": "slime", "chatPassword": "slime", "chatGoal"
 # 入社したときの会話がある人（人物表の id と、先に見ておく会話）
 const JOIN_TALKS := [["zerii", ""], ["pikku", ""], ["kiki", ""], ["nokojii", ""], ["haneko", ""], ["ruga", ""], ["akane", "rivalAppear"],
 	["sora", ""], ["gantsu", ""], ["garo", ""], ["garan", ""], ["silva", ""], ["bull", ""],
+	["rore", ""], ["nero", ""], ["vlad", ""], ["lilim", ""], ["bald", ""], ["nox", ""], ["valg", ""],
 	["iwao", ""], ["mike", ""], ["dongo", ""], ["toto", ""], ["yomi", ""], ["koyuki", ""]]
 # はたらきはじめてからの会話がある人。入社の会話を見た次の月から、わざや仕事が役に立った月に出る（全画面）
 const WORK_TALKS := ["pikku", "sora", "gantsu", "garo", "garan", "silva", "bull",
+	"rore", "nero", "vlad", "lilim", "bald", "nox", "valg",
 	"iwao", "mike", "dongo", "toto", "yomi", "koyuki"]
 static func joinTalk(who: String) -> String:
 	return "join" + who.capitalize()
@@ -356,10 +365,14 @@ static func workDone(s: Dictionary, who: String) -> bool:
 	var shops: Array = s.dungeons.filter(func(d): return d.opened and Core.ROLES.any(func(r): return d.get(r + "Id") == id))  # 役についている店
 	match who:
 		"iwao": return shops.any(func(d): return int(d.golem.turn) > 0 and int(d.golem.n) > 0)  # ただで掘った
-		"pikku", "silva", "mike": return Core.assignment(s, id) != null and s.dungeons.any(func(d): return Core.or0(d.last.get("visitors")) >= 5)
+		"lilim": return int(s.lord.rank) < RANK_TALKS.size() and Core.assignment(s, id) != null and s.dungeons.any(func(d): return Core.or0(d.last.get("visitors")) >= 5)  # 最終話の前だけ
+		"nero": return s.depts.get("finance") == id and Core.truthy(s.books.get("monthly"))  # 経理部で、月の帳簿ができた
+		"nox": return Core.assignment(s, id) != null and (Core.or0(s.research.get("dept")) > 0 or int(s.research.monsterTypes) > 1 or int(s.research.monsterLevel) > 1)  # 研究を終えた
+		"vlad": return s.dungeons.any(func(d): return d.opened and id in [d.bossId, d.get("subBossId")] and Core.or0(d.last.get("visitors")) >= 5)
+		"pikku", "silva", "mike", "rore": return Core.assignment(s, id) != null and s.dungeons.any(func(d): return Core.or0(d.last.get("visitors")) >= 5)
 		"sora": return Core.assignment(s, id) != null and s.dungeons.any(func(d): return Core.or0(d.last.get("escaped")) >= 3)
 		"gantsu": return s.depts.get("craft") == id and s.crafted.size() > 0  # 製作部で宝を作った
-		"garo", "garan", "bull", "dongo", "toto": return shops.any(func(d): return Core.or0(d.last.get("visitors")) >= 5)
+		"garo", "garan", "bull", "dongo", "toto", "bald", "valg": return shops.any(func(d): return Core.or0(d.last.get("visitors")) >= 5)
 		"yomi": return shops.any(func(d): return Core.or0(d.last.get("monsterLoss")) > 0)
 		"koyuki": return s.dungeons.any(func(d): return Core.hasInn(d) and d.inn.spa and Core.or0(d.last.get("innGuests")) >= 1)
 	return false
