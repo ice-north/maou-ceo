@@ -446,32 +446,6 @@ func _init() -> void:
 	breath_view.index = 1
 	breath_view._show()
 	check(breath_view._actors.left.material == null, "「すくなめ」なら、立ち絵も止まる")
-	# 気持ちの動き：1回だけ動いて、もとの場所にもどる
-	game.motion.reduced = false
-	var Feel = load("res://scripts/ui/feeling.gd")
-	var feel_lines: Array = [{"who": "lord", "face": "troubled", "text": "あ"}, {"who": "secretary", "face": "surprised", "text": "い"}, {"who": "lord", "face": "troubled", "text": "う"}, {"who": "bald", "face": "normal", "move": "shake", "text": "え"}]
-	check(range(4).map(func(i): return Feel.of(feel_lines, i)) == ["sink", "hop", "", "shake"], "こまりは変わったときだけ しずみ、おどろきは はね、台本の動きも使える")
-	breath_view.lines = feel_lines
-	breath_view.index = 1
-	breath_view._show()
-	var feel_art: Control = breath_view._actors.right
-	var feel_home: Vector2 = feel_art.position
-	feel_art.get_meta("feeling").custom_step(0.08)
-	check(feel_art.position.y < feel_home.y and feel_art.position.y >= feel_home.y - 14, "おどろくと、小さくはねる")
-	feel_art.get_meta("feeling").custom_step(0.6)
-	check(feel_art.position == feel_home, "はねたあとは、もとの場所")
-	breath_view.index = 3
-	breath_view._show()
-	breath_view.index = 1
-	breath_view._show()
-	breath_view.index = 2
-	breath_view._show()
-	check(feel_art.position == feel_home and breath_view._actors.left.position.y == 30.0, "すぐ次へ進めても、ずれたままにならない")
-	game.motion.reduced = true
-	breath_view.index = 1
-	breath_view._show()
-	check(not feel_art.has_meta("feeling"), "「すくなめ」なら、はねない")
-	game.motion.reduced = false
 	breath_view.lines = [{"who": "nero", "text": "はい。"}, {"who": "secretary", "text": "ひゃあ。"}]
 	breath_view.index = 0
 	breath_view._show()

@@ -30,12 +30,6 @@ function edParse(source) {
   });
   return doc;
 }
-// 「しんぱい・ふるえる」を、表情と動きに分ける・もどす
-function edMarks(mark) {
-  const w = (mark || "").split("・").map((x) => x.trim()).filter(Boolean);
-  return { face: w.filter((x) => !MOVE_WORDS[x]).pop() || "ふつう", move: w.find((x) => MOVE_WORDS[x]) || "" };
-}
-function edMark(face, move) { return [face === "ふつう" ? "" : face, move].filter(Boolean).join("・"); }
 function edLineText(l) {
   if (l.kind === "memo") return `※${l.text}`;
   if (l.kind === "bg") return `背景：${l.place}`;
@@ -153,8 +147,7 @@ if (typeof document !== "undefined") (function () {
     if (l.kind === "say" || l.kind === "narr") {
       html += `<p class="edPickLabel">話す人</p><div class="edChips">${speakers.map((p) => `<button class="${l.kind === "say" && l.who === p.name ? "on" : ""}" data-ed="who" data-v="${esc(p.name)}">${esc(p.name)}</button>`).join("")}<button class="${l.kind === "narr" ? "on" : ""}" data-ed="who" data-v="ナレーション">ナレーション</button></div>`;
       const p = l.kind === "say" && speakers.find((x) => x.name === l.who);
-      if (p) html += `<p class="edPickLabel">表情</p><div class="edChips">${p.faces.map((f) => `<button class="${edMarks(l.face).face === f ? "on" : ""}" data-ed="face" data-v="${f}">${f}</button>`).join("")}</div>`
-        + `<p class="edPickLabel">動き</p><div class="edChips">${["", ...Object.keys(MOVE_WORDS)].map((w) => `<button class="${edMarks(l.face).move === w ? "on" : ""}" data-ed="move" data-v="${w}">${w || "おまかせ"}</button>`).join("")}</div>`;
+      if (p) html += `<p class="edPickLabel">表情</p><div class="edChips">${p.faces.map((f) => `<button class="${(l.face || "ふつう") === f ? "on" : ""}" data-ed="face" data-v="${f}">${f}</button>`).join("")}</div>`;
       html += `<p class="edPickLabel">文字の道具</p><div class="edChips"><button data-ed="ruby">ふりがな《》</button><button data-ed="br">ここで改行／</button><button data-ed="space">全角空白</button></div>
         <p class="edTip">ふりがな：漢字をえらんでから押す。　Ctrl+Enter：同じ人の次の行を足す。　Ctrl+S：保存。</p>`;
     } else if (l.kind === "bg") {
@@ -311,11 +304,10 @@ if (typeof document !== "undefined") (function () {
     if (!l) return;
     if (a === "who") {
       if (v === "ナレーション") s.lines[ed.line] = { kind: "narr", text: l.text };
-      else s.lines[ed.line] = { kind: "say", who: v, face: l.kind === "say" && speakers.find((p) => p.name === v)?.faces.includes(edMarks(l.face).face) ? l.face : "", text: l.text };
+      else s.lines[ed.line] = { kind: "say", who: v, face: l.kind === "say" && speakers.find((p) => p.name === v)?.faces.includes(l.face) ? l.face : "", text: l.text };
       changed(); focusLine(); return;
     }
-    if (a === "face") { l.face = edMark(v, edMarks(l.face).move); changed(); focusLine(); return; }
-    if (a === "move") { l.face = edMark(edMarks(l.face).face, v); changed(); focusLine(); return; }
+    if (a === "face") { l.face = v === "ふつう" ? "" : v; changed(); focusLine(); return; }
     if (a === "place") { l.place = v; changed(); return; }
     if (a === "ruby" || a === "br" || a === "space") insertAt(a);
   }

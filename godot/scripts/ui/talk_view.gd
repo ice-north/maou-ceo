@@ -9,7 +9,6 @@ signal closed
 
 const UI = preload("res://scripts/ui/ui.gd")
 const Breath = preload("res://scripts/ui/breath.gd")
-const Feeling = preload("res://scripts/ui/feeling.gd")
 const Story = preload("res://scripts/story/story.gd")
 const Core = preload("res://scripts/core/company_core.gd")
 const Resume = preload("res://scripts/ui/resume.gd")
@@ -370,7 +369,6 @@ func _show() -> void:
 				if w != "" and Story.CAST[w].side == side:
 					last = lines[i]
 					break
-			Feeling.stop(t)
 			if last == null or str(line.get("bg", "")).begins_with("cg_") or Story.CAST[last.who].get("hidden", false):
 				t.texture = null
 				Breath.apply(t, "", false)
@@ -400,7 +398,6 @@ func _show() -> void:
 			t.modulate = Color.WHITE if last.who == who else Color(0.55, 0.55, 0.62)
 			t.modulate.a = Story.CAST[last.who].get("ghost", 1.0)  # 霊体は、後ろがすける
 			Breath.apply(t, Story.CAST[last.who].get("art", last.who), last.who == who)  # 話している人だけ、息をする
-			Feeling.play(t, Feeling.of(lines, index) if last.who == who else "")
 	else:
 		_next.text = "▷"
 		_next.tooltip_text = "わかった" if end else "つぎへ"
@@ -427,7 +424,6 @@ func _show() -> void:
 				h = w * art.get_height() / art.get_width()
 				_bust_art.size = Vector2(w, h)
 				_bust_art.position = Vector2(130 - w * body[0], _bust.size.y - 18 - h * body[1])
-			Feeling.play(_bust_art, Feeling.of(lines, index), 0.65)
 		_place(speaker)
 
 # 案内の枠と人物の置き場所。話し手が代わっても枠は動かさない。

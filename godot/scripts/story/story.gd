@@ -64,8 +64,6 @@ const CAST := {
 # 「○○の絵」は名場面の1枚絵（art/cg_○.png）。出ている間は、立ち絵を出さない
 const BACKGROUNDS := {"森": "forest", "洞くつ": "cave", "廃墟": "ruins", "街": "town", "事務所": "office", "夜": "night", "玉座の間": "throne", "にぎやかな店": "dungeon_open", "ひかえ室": "backyard", "出会いの絵": "cg_meet", "はじめての客の絵": "cg_first_guest", "ゾルガの絵": "cg_zolga", "コインの絵": "cg_heir", "魔王誕生の絵": "cg_maou", "魔王城の絵": "cg_castle", "出口の明かりの絵": "cg_exit_light", "夜の帳簿の絵": "cg_night_ledger", "ゾルタロウの絵": "cg_zorutaro", "なでる手の絵": "cg_poyon_pat", "屋敷": "manor", "宿": "inn"}
 const FACE_WORDS := {"ふつう": ["normal"], "えがお": ["happy", "smile"], "けつい": ["determined"], "おどろき": ["surprised"], "こまり": ["troubled"], "せつめい": ["explain"], "しんぱい": ["worried"], "とくい": ["proud"], "わらい": ["laugh"], "いかり": ["angry"]}
-# 表情のあとに書ける動き（ui/feeling.gd）。「バルド（ふるえる）」「ミルカ（しんぱい・ふるえる）」
-const MOVE_WORDS := {"はねる": "hop", "ふるえる": "shake", "しずむ": "sink"}
 const RANK_TALKS := ["rankRumor", "rankLord", "rankBoss", "rankPioneer", "rankElite", "rankGeneral", "rankArch", "rankHeir", "rankMaou"]
 
 static var STORY := {}
@@ -155,13 +153,7 @@ static func parseStory(source: String, errors: Array) -> Dictionary:
 			errors.append("%s：「名前：せりふ」の形になっていません" % at)
 			continue
 		var name := js_trim(m.get_string(1))
-		var face_word := "ふつう"
-		var move := ""
-		for word in m.get_string(2).split("・", false):
-			if MOVE_WORDS.has(js_trim(word)):
-				move = MOVE_WORDS[js_trim(word)]
-			else:
-				face_word = js_trim(word)
+		var face_word := js_trim(m.get_string(2)) if m.get_string(2) != "" else "ふつう"
 		var text := storyRuby(js_trim(m.get_string(3))).replace("／", "\n")
 		if name == "ナレーション":
 			current.lines.append({"text": text, "bg": current.bg})
@@ -179,8 +171,6 @@ static func parseStory(source: String, errors: Array) -> Dictionary:
 			errors.append("%s：%sに「%s」の表情はありません" % [at, name, face_word])
 			continue
 		current.lines.append({"who": who, "face": face, "text": text, "bg": current.bg})
-		if move != "":
-			current.lines[-1].move = move
 	return scenes
 
 static func load_story() -> void:

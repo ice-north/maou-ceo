@@ -112,8 +112,6 @@ function portraitHTML(who, face, klass) {
 
 // 台本（story-text.js の STORY_TEXT）を読む。まちがった行は飛ばして STORY_ERRORS に残す（ゲームは止めない）
 const FACE_WORDS = { "ふつう": ["normal"], "えがお": ["happy", "smile"], "けつい": ["determined"], "おどろき": ["surprised"], "こまり": ["troubled"], "せつめい": ["explain"], "しんぱい": ["worried"], "とくい": ["proud"], "わらい": ["laugh"], "いかり": ["angry"] };
-// 表情のあとに書ける動き（ゲームだけで動く。試し見では止まったまま）
-const MOVE_WORDS = { "はねる": "hop", "ふるえる": "shake", "しずむ": "sink" };
 const STORY_ERRORS = [];
 function storyRuby(text) {
   return text.replace(/｜([^｜《》]+)《([^》]+)》/g, "<ruby>$1<rt>$2</rt></ruby>").replace(/([一-龠々〆ヵヶ]+)《([^》]+)》/g, "<ruby>$1<rt>$2</rt></ruby>");
@@ -144,13 +142,13 @@ function parseStory(source, errors = STORY_ERRORS) {
     }
     const m = line.match(/^([^：:（(]+)(?:[（(]([^）)]*)[）)])?[：:](.+)$/);
     if (!m) { errors.push(`${at}：「名前：せりふ」の形になっていません`); return; }
-    const name = m[1].trim(), marks = (m[2] || "").split("・").map((w) => w.trim()).filter(Boolean), faceWord = marks.filter((w) => !MOVE_WORDS[w]).pop() || "ふつう", move = marks.find((w) => MOVE_WORDS[w]), text = storyRuby(m[3].trim()).replace(/／/g, "\n");
+    const name = m[1].trim(), faceWord = (m[2] || "ふつう").trim(), text = storyRuby(m[3].trim()).replace(/／/g, "\n");
     if (name === "ナレーション") { current.lines.push({ text, bg: current.bg }); return; }
     const who = speakers[name];
     if (!who) { errors.push(`${at}：「${name}」という人はいません（${Object.keys(speakers).join("・")}・ナレーション）`); return; }
     const face = (FACE_WORDS[faceWord] || []).find((f) => CAST[who].faces.includes(f));
     if (!face) { errors.push(`${at}：${name}に「${faceWord}」の表情はありません`); return; }
-    current.lines.push({ who, face, text, bg: current.bg, ...(move ? { move: MOVE_WORDS[move] } : {}) });
+    current.lines.push({ who, face, text, bg: current.bg });
   });
   return scenes;
 }
