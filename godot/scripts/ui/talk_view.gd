@@ -384,6 +384,15 @@ func _show() -> void:
 				var h: float = w * t.texture.get_height() / t.texture.get_width()
 				t.size = Vector2(w, h)
 				t.position = Vector2(home.get_center().x - w * body[0], _box.position.y + WHOLE_SINK - h * body[1])
+			var small: float = Story.CAST[last.who].get("small", 1.0)
+			if small < 1.0:  # 小さい魔族：下にそろえて縮める
+				t.size = home.size * small
+				t.position = Vector2(home.get_center().x - t.size.x / 2, _box.position.y + 130 - t.size.y * 0.95)
+			var short: float = Story.CAST[last.who].get("short", 1.0)
+			if short < 1.0:  # 背の低い人物：絵の下のはしは そのまま、頭の高さを下げる
+				t.size = home.size * short
+				t.position = Vector2(home.get_center().x - t.size.x / 2, 30.0 + home.size.y - t.size.y)
+			t.flip_h = Story.CAST[last.who].get("flip", false)
 			t.modulate = Color.WHITE if last.who == who else Color(0.55, 0.55, 0.62)
 	else:
 		_next.text = "▷"
@@ -397,10 +406,12 @@ func _show() -> void:
 			_photo.texture = Resume.photo_tex(Core.ROSTER[who].race, who)
 		if art != null:
 			var bust: Array = speaker.get("bust", [0.5, 0.05])
-			var w := 420.0
+			var short: float = speaker.get("short", 1.0)  # 背の低い人物は、小さく低く
+			var w := 420.0 * short
 			var h := w * art.get_height() / art.get_width()
 			_bust_art.size = Vector2(w, h)
-			_bust_art.position = Vector2(130 - w * bust[0], 10 - h * bust[1])
+			_bust_art.flip_h = speaker.get("flip", false)
+			_bust_art.position = Vector2(130 - w * bust[0], 10 + (1.0 - short) * 200 - h * bust[1])
 			var body = speaker.get("whole")
 			if body != null:  # 全身が入る大きさにして、足もとを枠の下のふちにそろえる
 				w = 244.0 / body[2]

@@ -34,13 +34,19 @@ const CAST := {
 	"witch": {"name": "魔女", "side": "right", "faces": ["normal", "happy", "surprised", "troubled"], "bust": [0.45, 0.05]},
 	# 人物表の社員（staff_roster.gd の id。立ち絵がないので、証明写真を出す。案内の枠の会話だけで使う）
 	"zerii": {"name": "ゼリィ", "side": "right", "faces": ["normal"], "photo": true},
-	"pikku": {"name": "ピック", "side": "right", "faces": ["normal"], "photo": true},
 	"kiki": {"name": "キキ", "side": "right", "faces": ["normal"], "photo": true},
 	"nokojii": {"name": "ノコじい", "side": "right", "faces": ["normal"], "photo": true},
 	"haneko": {"name": "ハネコ", "side": "right", "faces": ["normal"], "photo": true},
 	"ruga": {"name": "ルガ", "side": "right", "faces": ["normal"], "photo": true},
 	"akane": {"name": "アカネ", "side": "right", "faces": ["normal"], "photo": true},
-	# 立ち絵のある社員（art＝絵のファイルの頭の名前。種族で名づけてある）
+	# 立ち絵のある社員（art＝絵のファイルの頭の名前。種族で名づけてある。small＝全画面で小さめに出す・short＝背が低い（頭の高さを下げる）・flip＝左右を返す）
+	"pikku": {"name": "ピック", "side": "right", "faces": ["normal"], "art": "imp", "bust": [0.4, 0.02], "small": 0.78},
+	"sora": {"name": "ソラ", "side": "right", "faces": ["normal"], "art": "harpy", "bust": [0.5, 0.04], "flip": true},
+	"gantsu": {"name": "ガンツ", "side": "right", "faces": ["normal"], "art": "dwarf", "bust": [0.4, 0.04], "short": 0.78},
+	"garo": {"name": "ガロ", "side": "right", "faces": ["normal"], "art": "werewolf", "bust": [0.33, 0.01]},
+	"garan": {"name": "ガラン", "side": "right", "faces": ["normal"], "art": "oni", "bust": [0.38, 0.02]},
+	"silva": {"name": "シルヴァ", "side": "right", "faces": ["normal"], "art": "darkelf", "bust": [0.46, 0.03]},
+	"bull": {"name": "ブル", "side": "right", "faces": ["normal"], "art": "minotaur", "bust": [0.38, 0.0]},
 	"iwao": {"name": "イワオ", "side": "right", "faces": ["normal"], "art": "golem", "bust": [0.42, 0.02]},
 	"mike": {"name": "ミケ", "side": "right", "faces": ["normal"], "art": "catsith", "bust": [0.36, 0.0]},
 	"dongo": {"name": "ドンゴ", "side": "right", "faces": ["normal"], "art": "orc", "bust": [0.42, 0.01]},
@@ -330,9 +336,11 @@ const CHATS := [
 const CHAT_NEEDS := {"chatHalfDay": "slime", "chatPassword": "slime", "chatGoal": "slime", "chatOneCoin": "slime", "chatOldest": "witch", "chatTidy": "goblin"}
 # 入社したときの会話がある人（人物表の id と、先に見ておく会話）
 const JOIN_TALKS := [["zerii", ""], ["pikku", ""], ["kiki", ""], ["nokojii", ""], ["haneko", ""], ["ruga", ""], ["akane", "rivalAppear"],
+	["sora", ""], ["gantsu", ""], ["garo", ""], ["garan", ""], ["silva", ""], ["bull", ""],
 	["iwao", ""], ["mike", ""], ["dongo", ""], ["toto", ""], ["yomi", ""], ["koyuki", ""]]
 # はたらきはじめてからの会話がある人。入社の会話を見た次の月から、わざや仕事が役に立った月に出る（全画面）
-const WORK_TALKS := ["iwao", "mike", "dongo", "toto", "yomi", "koyuki"]
+const WORK_TALKS := ["pikku", "sora", "gantsu", "garo", "garan", "silva", "bull",
+	"iwao", "mike", "dongo", "toto", "yomi", "koyuki"]
 static func joinTalk(who: String) -> String:
 	return "join" + who.capitalize()
 
@@ -348,8 +356,10 @@ static func workDone(s: Dictionary, who: String) -> bool:
 	var shops: Array = s.dungeons.filter(func(d): return d.opened and Core.ROLES.any(func(r): return d.get(r + "Id") == id))  # 役についている店
 	match who:
 		"iwao": return shops.any(func(d): return int(d.golem.turn) > 0 and int(d.golem.n) > 0)  # ただで掘った
-		"mike": return Core.assignment(s, id) != null and s.dungeons.any(func(d): return Core.or0(d.last.get("visitors")) >= 5)
-		"dongo", "toto": return shops.any(func(d): return Core.or0(d.last.get("visitors")) >= 5)
+		"pikku", "silva", "mike": return Core.assignment(s, id) != null and s.dungeons.any(func(d): return Core.or0(d.last.get("visitors")) >= 5)
+		"sora": return Core.assignment(s, id) != null and s.dungeons.any(func(d): return Core.or0(d.last.get("escaped")) >= 3)
+		"gantsu": return s.depts.get("craft") == id and s.crafted.size() > 0  # 製作部で宝を作った
+		"garo", "garan", "bull", "dongo", "toto": return shops.any(func(d): return Core.or0(d.last.get("visitors")) >= 5)
 		"yomi": return shops.any(func(d): return Core.or0(d.last.get("monsterLoss")) > 0)
 		"koyuki": return s.dungeons.any(func(d): return Core.hasInn(d) and d.inn.spa and Core.or0(d.last.get("innGuests")) >= 1)
 	return false

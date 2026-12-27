@@ -705,7 +705,11 @@ func roster_checks() -> void:
 		wd.managerId = wp.id
 		wd.golem = {"turn": 7, "n": 3}
 		wd.inn = {"built": true, "price": "normal", "spa": true, "herb": false}
-		wd.last.merge({"visitors": 9, "monsterLoss": 2, "innGuests": 3}, true)
+		wd.last.merge({"visitors": 9, "monsterLoss": 2, "innGuests": 3, "escaped": 6}, true)
+		if who == "gantsu":  # 製作部で宝を作った
+			wd.managerId = null
+			ws.depts.craft = wp.id
+			ws.crafted.append({})
 		check(not wt.when.call(ws), "%sは、入社の会話の前には出ない" % wid)
 		ws.talksSeen.append(St.joinTalk(who))
 		ws.talkLog = {"turn": 8, "ids": [St.joinTalk(who)]}
@@ -717,7 +721,8 @@ func roster_checks() -> void:
 		wp.injury = 0
 		wd.golem = {"turn": 0, "n": 0}
 		wd.inn = Core.emptyInn()
-		wd.last.merge({"visitors": 0, "monsterLoss": 0, "innGuests": 0}, true)
+		wd.last.merge({"visitors": 0, "monsterLoss": 0, "innGuests": 0, "escaped": 0}, true)
+		ws.crafted.clear()
 		check(not wt.when.call(ws), "%sは、仕事が役に立つまで出ない" % wid)
 		var said: Array = St.storyLines(wid).map(func(l): return l.get("who", ""))
 		check([who, "lord", "secretary"].all(func(w): return said.has(w)), "%sに本人とヴェルとミルカが出る" % wid)
