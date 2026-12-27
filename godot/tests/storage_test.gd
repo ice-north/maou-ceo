@@ -493,6 +493,14 @@ func _init() -> void:
 	check(old64.dungeons.is_empty() or not G.validCompany(old64), "golem のない店の保存はだめ")
 	var moved65 = Storage.decode(var_to_bytes({"version": 64, "state": old64}), G.validCompany)
 	check(moved65 != null and moved65.state.dungeons.all(func(x): return x.golem == {"turn": 0, "n": 0}), "version 64 のセーブは、golem を足して読める")
+	# 版66：先月 営業した形
+	var old65: Dictionary = G.state.duplicate(true)
+	for x in old65.dungeons:
+		x.erase("ranRooms")
+	check(old65.dungeons.is_empty() or not G.validCompany(old65), "ranRooms のない店の保存はだめ")
+	var moved66 = Storage.decode(var_to_bytes({"version": 65, "state": old65}), G.validCompany)
+	check(moved66 != null and moved66.state.dungeons.all(func(x): return x.ranRooms == {}), "version 65 のセーブは、ranRooms を足して読める")
+	check(Core.validRanRooms({"5": "path"}) and not Core.validRanRooms({"5": "nazo"}) and not Core.validRanRooms({"-1": "path"}) and not Core.validRanRooms({"05": "path"}) and not Core.validRanRooms({5: "path"}) and not Core.validRanRooms(null), "おかしな形の記録はだめ")
 	# 版51：本社の段階（castle）がふえる
 	check(G.state.castle == 0, "新しいゲームの本社は小屋")
 	for wrong in [null, -1, Core.CASTLES.size(), 0.5]:

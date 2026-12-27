@@ -20,6 +20,7 @@ const DragScroll = preload("res://scripts/ui/drag_scroll.gd")
 const TalkView = preload("res://scripts/ui/talk_view.gd")
 const Resume = preload("res://scripts/ui/resume.gd")
 const Motion = preload("res://scripts/ui/motion.gd")
+const ReachRow = preload("res://scripts/ui/reach_row.gd")
 const Ledger = preload("res://scripts/ui/ledger.gd")
 const AdminView = preload("res://scripts/ui/admin_view.gd")
 const DeptsView = preload("res://scripts/ui/depts_view.gd")
@@ -559,6 +560,8 @@ func _quiet_month(rank_before: int) -> bool:
 		return false
 	var month := int(s.settlement.month)
 	if int(s.lord.rank) > rank_before or Core.closingMonth(s, month) or Story.settlementTalk(s) != null or (s.tripLast != null and int(s.tripLast.turn) == month) or s.townNews.size():
+		return false
+	if G.reachTop(s.monthReport) >= 0:  # 中を変えた効き目を見せる
 		return false
 	var profit := -float(Core.deptWage(s))
 	for i in s.monthReport.size():
@@ -2166,8 +2169,11 @@ func _report(box: VBoxContainer) -> void:
 	# 店ごと：来た人とヴィータの1行と、「なぜこうなった？」のわけ
 	if not s.monthReport.size():
 		_text(box, "営業したダンジョンはありません。")
+	var reach := G.reachTop(s.monthReport)
 	for i in s.monthReport.size():
-		_report_shop(box, s.monthReport[i], s.dungeons[i] if i < s.dungeons.size() else null, 2 if s.monthReport.size() == 1 else 1)
+		_report_shop(box, s.monthReport[i], s.dungeons[i] if i < s.dungeons.size() else null, 2 if s.monthReport.size() == 1 and reach != i else 1, reach == i)
+		if reach == i:
+			box.add_child(ReachRow.new(s.monthReport[i].reachWas, s.monthReport[i].reachNow))
 	for t in _raise_lines(s):
 		_text(box, t, 14)
 	if s.tripLast != null and int(s.tripLast.turn) == cur_m:
@@ -2218,8 +2224,8 @@ func _report(box: VBoxContainer) -> void:
 		_text(sec, UI.esc(r.reason), 14)
 		_text(sec, "[color=#b9aacd]くわしい数字：ヴィータのねうち %s ＋ 落とし物 %s%s − かかった費用 %s = もうけ %s（売上のうち、もうけの割合 %s%%）\n費用のうちわけ：魔物の買い直し %s ／ 持ち帰られた宝 %s ／ 維持費・給料 %s　冒険者の平均 Lv%s[/color]" % [Core.js_str(r.get("revenue", 0)), Core.js_str(r.get("drops", 0)), _stall_part(r), Core.js_str(r.get("cost", 0)), Core.js_str(r.profit), Core.js_str(r.get("margin", 0)), Core.js_str(r.get("monsterCost", "―")), Core.js_str(r.get("treasureCost", "―")), Core.js_str(r.get("upkeep", "―")), Core.js_str(r.get("avgLevel", "―"))], 14)
 
-# 店1つの けっか：来た人の数と、わけのカード（おもい順に n 枚。直しに行くのは月末を終えてから、店の「先月」で）
-func _report_shop(box: Control, r: Dictionary, d, n: int) -> void:
+# 店1つの けっか：来た人の数と、わけのカード（おもい順に n 枚。only_bad：中を変えた効き目の絵が出る月は、「この形をつづける」を出さない。直しに行くのは月末を終えてから、店の「先月」で）
+func _report_shop(box: Control, r: Dictionary, d, n: int, only_bad := false) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	box.add_child(row)
@@ -2231,7 +2237,7 @@ func _report_shop(box: Control, r: Dictionary, d, n: int) -> void:
 		_btn(row, "この月の巡回を見る", func(): open_patrol(d, r, "%sの巡回：%sか月目" % [d.name, Core.js_str(G.state.turn - 1)], d.lastWalk), 150, 32).add_theme_font_size_override("font_size", 14)
 	if d == null:
 		return
-	for c in G.resultWhy(d).slice(0, n):
+	for c in G.resultWhy(d).filter(func(x): return not only_bad or x.tone == "bad").slice(0, n):
 		var shown: Dictionary = c.duplicate()
 		shown.go = ""
 		_why_card(box, d, shown, 784)

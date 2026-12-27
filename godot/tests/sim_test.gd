@@ -1849,6 +1849,27 @@ func first_store_checks() -> void:
 	deep.rooms[Core._at(5, 6)] = "path"
 	deep.rooms[Core._at(13, 8)] = "treasure"
 	check(not G.chestShallow(deep), "宝箱をボスの部屋へ動かすと、手前ではなくなる")
+	# 中を変えた効き目：先月の形と、同じ客でくらべる
+	G.state = G.initialState(1000)
+	G.firstStore()
+	var rs: Dictionary = G.state.dungeons[0]
+	G.buyMonsters("slime:lv1", 5)
+	G.deployMonsters(rs, "slime:lv1", 5)
+	G.coreOp("fillChest", [rs.id, "coins", 3])
+	check(G.reachChange(rs, 2).is_empty(), "まだ営業していない店は、くらべる形がない")
+	rs.ranRooms = Core.packRooms(rs.rooms)
+	check(Core.unpackRooms(rs.ranRooms, rs.rooms.size()) == rs.rooms, "先月の形は、もとの形にもどせる")
+	check(G.reachChange(rs, 2).is_empty(), "形が同じなら、くらべない")
+	G.coreOp("placeRoom", [rs.id, 5 + 6 * Core.GRID_W, "path"])
+	G.coreOp("placeRoom", [rs.id, 13 + 8 * Core.GRID_W, "treasure"])
+	var before_state := var_to_bytes(rs)
+	var reach := G.reachChange(rs, 2)
+	check(reach.size() == 2 and reach.reachNow >= reach.reachWas + 15 and reach == G.reachChange(rs, 2), "宝を奥へ動かすと、ボスの部屋まで来る人がふえる。何度でも同じ（%s）" % [reach])
+	check(var_to_bytes(rs) == before_state, "くらべても、店は変わらない")
+	check(G.reachTop([{}, {"reachWas": 40, "reachNow": 55}, {"reachWas": 70, "reachNow": 40}]) == 2 and G.reachTop([{}]) == -1, "報告に出すのは、いちばん変わった1店")
+	G.openDungeon(rs)
+	G.advanceMonth()
+	check(rs.last.get("reachNow") != null and G.state.monthReport[0].get("reachNow") == rs.last.reachNow and rs.ranRooms == Core.packRooms(rs.rooms) and G.validCompany(G.state), "営業した月の報告にのり、その形を覚える")
 	s.introSeen = true
 	var ids: Array = []
 	var take := func() -> void:

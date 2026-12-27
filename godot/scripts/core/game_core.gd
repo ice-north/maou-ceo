@@ -954,7 +954,7 @@ static func newDungeon(fields: Dictionary) -> Dictionary:
 	var d := {
 		"garrison": {}, "bossId": null, "subBossId": null, "managerId": null, "keeperId": null, "clerkId": null, "hostId": null, "inn": Core.emptyInn(), "tonic": "", "stallPrice": "normal",
 		"chest": Core.emptyChest(), "retreat": "safe", "dropPolicy": "sell", "integrity": 3, "operatingMonths": 0,
-		"rating": Core.REVIEW_START, "scores": [], "threat": 0, "awareness": 45, "buzz": Core.emptyBuzz(), "golem": {"turn": 0, "n": 0}, "kind": "cave", "ruinId": null, "rooms": Core.emptyRooms(), "rocks": [], "entranceWide": false, "trapRate": Core.emptyTrapRate(), "trapKinds": {}, "opened": false, "lastWalk": [], "rumors": {}, "patrons": [], "patronMap": {}, "patronNews": [],
+		"rating": Core.REVIEW_START, "scores": [], "threat": 0, "awareness": 45, "buzz": Core.emptyBuzz(), "golem": {"turn": 0, "n": 0}, "kind": "cave", "ruinId": null, "rooms": Core.emptyRooms(), "rocks": [], "entranceWide": false, "trapRate": Core.emptyTrapRate(), "trapKinds": {}, "ranRooms": {}, "opened": false, "lastWalk": [], "rumors": {}, "patrons": [], "patronMap": {}, "patronNews": [],
 		"reviews": [], "story": {"visitors": 0, "souls": 0, "escaped": 0, "loot": 0, "months": 0},
 		"last": {"visitors": 0, "souls": 0, "avgLevel": 0, "revenue": 0, "cost": 0, "profit": 0, "margin": 0, "raidLoss": 0, "bossReached": 0, "bossDown": 0, "upkeep": 0, "taken": Core.emptyChest()},
 	}
@@ -1402,6 +1402,43 @@ static func regularShare(d: Dictionary) -> float:
 	var last: Dictionary = d.get("last", {})
 	var n := int(last.get("visitors", 0))
 	return minf(REGULAR_MAX, REGULAR_RATE * float(last.get("satisfied", 0)) / n) if n > 0 else 0.0
+
+# 中を変えた効き目：先月の形といまの形を、同じ客（人数・Lv・持ち物・運）に歩かせて、ボスの部屋まで来た人の割合をくらべる。
+# 月の計算には使わない（見せるだけ）。REACH_SHOW より小さい差は、ゆれと見分けられないので出さない。階をふやした月は、道がまるごと変わるのでくらべない
+const REACH_GUESTS := 40
+const REACH_RUNS := 3
+const REACH_SHOW := 10
+static func reachChange(d: Dictionary, level: int) -> Dictionary:
+	var now: Array = Core.roomsOf(d)
+	if d.ranRooms.is_empty() or d.ranRooms == Core.packRooms(now):
+		return {}
+	var was: Array = Core.unpackRooms(d.ranRooms, now.size())
+	if was.count("stairs") != now.count("stairs"):
+		return {}
+	var a := reachRate(d, was, level)
+	var b := reachRate(d, now, level)
+	return {"reachWas": a, "reachNow": b} if absi(b - a) >= REACH_SHOW else {}
+
+# 報告に絵で出す店（いちばん大きく変わった1つ。なければ -1）
+static func reachTop(reports: Array) -> int:
+	var top := -1
+	var best := 0
+	for i in reports.size():
+		var gap := absi(int(reports[i].get("reachNow", 0)) - int(reports[i].get("reachWas", 0)))
+		if gap > best:
+			best = gap
+			top = i
+	return top
+
+static func reachRate(d: Dictionary, rooms: Array, level: int) -> int:
+	var shop := d.duplicate()
+	shop.merge({"rooms": rooms, "rumors": {}, "patrons": [], "last": {}}, true)  # うわさと常連は、形のちがいではないので入れない
+	var side := Core.bossSide(rooms)
+	var n := 0
+	for k in REACH_RUNS:
+		for a in Sim.run(simInput(shop, REACH_GUESTS, maxi(1, level), "reach%d" % k)).adventurers:
+			n += int(a.steps.any(func(q): return side.has(int(q.cell))))
+	return int(js_round(100.0 * n / (REACH_GUESTS * REACH_RUNS)))
 
 # いまある しかけのうち、街に場所を知られているもの：{all: しかけの数, known: [マス…]（広まり RUMOR_LOUD 以上）, old: 動かしたのに まだ信じられている所の数}
 const RUMOR_LOUD := 50
@@ -2644,6 +2681,9 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var effects: Dictionary = powers.effects
 	var power: float = powers.total
 	var sim := Sim.run(simInput(d, visitors, maxi(1, level), int(floor(_rand(random) * 4294967296))))
+	var reach := reachChange(d, level) if visitors else {}  # 宝や魔物がへる前に、同じ持ち物でくらべる
+	if visitors:
+		d.ranRooms = Core.packRooms(Core.roomsOf(d))
 	# 点検の道具（tools/siting_report.gd）が見る、店ごとの今月の冒険者の内訳（保存しない。ゲームの動きは変えない）
 	lastSims[str(d.id)] = {"byJob": sim.byJob, "byType": sim.byType, "levels": sim.adventurers.map(func(a): return a.level), "visitors": sim.visitors}
 	var killed: int = sim.counts.defeated
@@ -2979,6 +3019,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	for k in sim.tools:
 		d.last["tool_" + k] = int(sim.tools[k])
 	d.last.merge({"awareness": d.awareness, "refilled": refilled, "chestRefill": refill.count, "rareValue": refill.rareValue + drop_use.goods, "reason": _cap_text(" / ".join(reason)) if reason.size() else "冒険者と魔物の強さがちょうどいい"})
+	d.last.merge(reach)
 	d.lastWalk = Sim.sample(sim)
 	if visitors:
 		d.rumors = Sim.spreadRumor(d.rumors, Core.roomsOf(d), sim.told)
@@ -3740,7 +3781,7 @@ static func validCompany(s) -> bool:
 		if not Core.truthy(d.get("last")) or not (d.last is Dictionary) or not _vreport(d.last, ["reason"]):
 			return false
 		# 評価は直近50人の口コミ（★1〜5）の平均
-		if not Core.validTrapRate(d.get("trapRate")) or not Core.validTrapKinds(d.get("trapKinds")):
+		if not Core.validTrapRate(d.get("trapRate")) or not Core.validTrapKinds(d.get("trapKinds")) or not Core.validRanRooms(d.get("ranRooms")):
 			return false
 		var rv = d.get("scores")
 		if not (rv is Array) or rv.size() > Core.REVIEW_MAX or not rv.all(func(v): return _vnum(v, 1, 5)) or absf(float(d.rating) - Core.reviewAverage(rv)) > 0.001:

@@ -521,6 +521,46 @@ static func postMonsters(d: Dictionary) -> Dictionary:
 	return out
 
 # 入口からの道のり（マス数）とつながりを調べる
+# ===== 中を変えた効き目（docs/contest-plan.md の、最初の5分）=====
+# 先月 営業した形 d.ranRooms（何か置いてあるマスだけ：{"マス": パーツ}）。まだ営業していない店は空
+static func packRooms(g: Array) -> Dictionary:
+	var out := {}
+	for i in g.size():
+		if g[i] != "":
+			out[str(i)] = g[i]
+	return out
+
+static func unpackRooms(p: Dictionary, size: int) -> Array:
+	var g: Array = []
+	g.resize(size)
+	g.fill("")
+	for k in p:
+		if int(k) < size:
+			g[int(k)] = p[k]
+	return g
+
+static func validRanRooms(p) -> bool:
+	return p is Dictionary and p.keys().all(func(k): return k is String and k.is_valid_int() and int(k) >= 0 and int(k) < GRID_CELLS * FLOOR_MAX and str(int(k)) == k and p[k] is String and p[k] != "" and roomParts.has(p[k]))
+
+# ボスの部屋：ボスから歩いて BOSS_SIDE 歩までのマス
+const BOSS_SIDE := 2
+static func bossSide(g: Array) -> Dictionary:
+	var boss := g.find("boss")
+	if boss < 0:
+		return {}
+	var open := func(i: int) -> bool: return walkable(g[i])
+	var near := {boss: 0}
+	var queue: Array = [boss]
+	while queue.size():
+		var i: int = queue.pop_front()
+		if near[i] >= BOSS_SIDE:
+			continue
+		for n in gridNear(i, open):
+			if n / GRID_CELLS == i / GRID_CELLS and not near.has(n):
+				near[n] = near[i] + 1
+				queue.append(n)
+	return near
+
 static func roomStats(d: Dictionary) -> Dictionary:
 	var g := roomsOf(d)
 	var a := roomArea(d)

@@ -153,6 +153,17 @@ func works_checks(game: Control) -> void:
 		await process_frame
 		check(game.modal_key == "report", "「くわしく」で、いつものけっかが開く")
 		game._close_modal()
+	# 中を変えた効き目：前といまを、人の絵で並べる。変わらない月は出ない
+	var Reach = load("res://scripts/ui/reach_row.gd")
+	var reach_rows := func(): return game.find_children("*", "Control", true, false).filter(func(n): return n.get_script() == Reach)
+	check(reach_rows.call().is_empty(), "中を変えていない月は、効き目の絵が出ない")
+	rep.merge({"reachWas": 47, "reachNow": 71})
+	s.reportOpen = true
+	game.refresh(false)
+	await process_frame
+	var shown_reach: Array = reach_rows.call()
+	check(shown_reach.size() == 1 and shown_reach[0].was == 5 and shown_reach[0].now == 7, "中を変えた月は、10人のうち何人かを前といまで見せる")
+	game._close_modal()
 	game.quiet_turn = -1
 	game._close_view()
 	for k in keep:
