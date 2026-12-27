@@ -9,6 +9,7 @@ signal open_books(index: int)
 signal open_policy
 
 const UI = preload("res://scripts/ui/ui.gd")
+const Ledger = preload("res://scripts/ui/ledger.gd")  # 月末の報告と同じ、紙の帳簿の見た目
 const G = preload("res://scripts/core/game_core.gd")
 const Core = preload("res://scripts/core/company_core.gd")
 const Rating = preload("res://scripts/core/company_rating.gd")
@@ -17,7 +18,7 @@ const FILL_TIME := 1.1       # ゲージがのびる秒
 const REST_TIME := 0.5       # つぎの点までの間
 const STAMP_TIME := 0.7      # 格付けがうかび上がる秒
 const BAR_W := 330.0
-const COLORS := {"S": Color("#ffd76a"), "A": Color("#7fd38a"), "B": Color("#8ec8ff"), "C": Color("#c9b9dd")}
+const COLORS := {"S": Color("#9a6500"), "A": Color("#2c6433"), "B": Color("#24507f"), "C": Color("#6b5440")}  # はんこの色
 
 var index := 0               # 何番目の決算書か
 var report: Dictionary
@@ -51,7 +52,7 @@ func _ready() -> void:
 	dim.size = size
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dim)
-	panel = UI.panel(self, Rect2(60, 26, 1160, 668))
+	panel = UI.panel(self, Rect2(60, 26, 1160, 668), Ledger.new())
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UI.label(panel, "第%s期　決算発表会" % Core.js_str(report.year), Vector2(28, 16), 28, UI.GOLD)
 	UI.label(panel, "%s〜%sか月目　売上 %s魔貨・もうけ %s魔貨" % [Core.js_str(report.from), Core.js_str(report.to), G.bookNumber(report.pl.sales), G.bookNumber(report.pl.net)], Vector2(360, 26), 17, UI.MUTED)
@@ -84,9 +85,10 @@ func _ready() -> void:
 	result_box.modulate.a = 0.0
 	panel.add_child(result_box)
 	_result()
+	Ledger.on_paper(panel)
 
 func _say(who: String, id: String) -> void:
-	speech.text = _line(who, id)
+	speech.text = Ledger.ink(_line(who, id))
 
 func _line(who: String, id: String) -> String:
 	return "[color=#f3dca0][b]%s[/b][/color]　%s" % [who, UI.esc(Story.plain(str(Story.storyLines(id)[0].text))).replace("\n", "\n　　　　")]
@@ -99,13 +101,13 @@ func _card(i: int) -> void:
 	UI.label(card, "（%s）" % a.term, Vector2(18, 40), 13, UI.MUTED)
 	UI.label(card, a.ask, Vector2(250, 12), 16)
 	var back := ColorRect.new()
-	back.color = Color("#120b1c")
+	back.color = Color("#d8c79d")
 	back.position = Vector2(250, 54)
 	back.size = Vector2(BAR_W, 22)
 	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(back)
 	var bar := ColorRect.new()
-	bar.color = UI.GOLD
+	bar.color = Color("#b98a2e")
 	bar.position = back.position
 	bar.size = Vector2(0, 22)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -116,11 +118,14 @@ func _card(i: int) -> void:
 
 func _result() -> void:
 	var col: Color = COLORS[rating.grade]
-	var stamp := UI.panel(result_box, Rect2(0, 0, 130, 130), UI.box(Color("#241a34"), col, 4, 65))
+	var stamp := Ledger.Stamp.new()
+	stamp.text = rating.grade
+	stamp.color = col
+	stamp.r = 60.0
+	stamp.fs = 70
+	stamp.size = Vector2(130, 130)
 	stamp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var g := UI.label(stamp, rating.grade, Vector2(0, 14), 76, col)
-	g.size.x = 130
-	g.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	result_box.add_child(stamp)
 	var gain := UI.rich(result_box, Rect2(146, 0, 294, 130), 16)
 	gain.scroll_active = false
 	gain.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -163,7 +168,9 @@ func _process(dt: float) -> void:
 		if clock >= FILL_TIME and c.mark.text == "":
 			c.value.text = a.text
 			c.mark.text = a.mark
-			c.bar.color = Color("#7fd38a") if a.score >= 80 else UI.GOLD if a.score >= 50 else Color("#ef7a6a")
+			c.bar.color = Color("#4f8f52") if a.score >= 80 else Color("#b98a2e") if a.score >= 50 else Color("#b8382c")
+			if a.text.begins_with("-") or a.text.begins_with("▲"):  # マイナスは赤いインク
+				c.value.add_theme_color_override("font_color", Ledger.RED)
 		if clock >= FILL_TIME + REST_TIME:
 			step += 1
 			clock = 0.0
@@ -180,7 +187,7 @@ func _process(dt: float) -> void:
 func _verdict() -> void:
 	_say("リブラ", "rating" + rating.grade)
 	var tip := "ratingTip" + str(rating.weak).capitalize()
-	speech.text += "\n" + _line("ミルカ", tip)
+	speech.text += "\n" + Ledger.ink(_line("ミルカ", tip))
 
 func _gui_input(event: InputEvent) -> void:
 	if busy and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:

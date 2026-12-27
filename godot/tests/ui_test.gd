@@ -396,6 +396,14 @@ func _init() -> void:
 	find_button(game.view, "決算書を見る").pressed.emit()
 	await process_frame
 	check(find_any(game.view, "売上総利益") and find_button(game.view, "格付け") != null, "発表会から決算書へ行ける")
+	for k in ["pl", "bs", "cf", "journal"]:  # 紙の帳簿の見た目。中身が よこに はみ出さない
+		game.view._on_tab(k)
+		await process_frame
+		await process_frame
+		var bw: float = game.view._scroll.get_child(0).size.x
+		check(game.view.panel.get_theme_stylebox("panel") is Ledger and bw <= game.view._scroll.size.x, "決算書（%s）は帳簿の紙で、よこに おさまる（%d）" % [k, bw])
+	game.view._on_tab("pl")
+	await process_frame
 	find_button(game.view, "格付け").pressed.emit()
 	await process_frame
 	game.view.skip()

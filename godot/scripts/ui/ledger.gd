@@ -1,5 +1,5 @@
 extends StyleBox
-# 月末の報告の「帳簿」の見た目（ユーザー指示 2026-12-27。どの画面も同じ紫の板にしない）。
+# 月末の報告・決算書・決算発表会の「帳簿」の見た目（ユーザー指示 2026-12-27。どの画面も同じ紫の板にしない）。
 # 革の表紙に紙のページ。黒い字で書き、マイナスは赤いインクで書く（赤字）。表示だけで、状態は変えない。
 # この StyleBox が ページの下じき、Rows が 罫線の表、on_paper が 中身の色を紙の上の色に直す。
 
@@ -36,7 +36,10 @@ static func ink(bb: String) -> String:
 	return bb
 
 static func _btn_box(bg: Color, line: Color) -> StyleBoxFlat:
-	return UI.box(bg, line, 1, 4)
+	var sb := UI.box(bg, line, 1, 4)
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	return sb
 
 # 中身を紙の上の色に直す（くみ立てたあとに1回。金のボタンはそのまま）
 static func on_paper(n: Node) -> void:
@@ -48,8 +51,9 @@ static func on_paper(n: Node) -> void:
 			c.add_theme_color_override("default_color", INK)
 			c.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
 		elif c is Label:
-			var key: String = "#" + c.get_theme_color("font_color").to_html(false)
-			c.add_theme_color_override("font_color", INKS.get(key, INK))
+			var was: Color = c.get_theme_color("font_color")
+			if was.get_luminance() > 0.42:  # もとから濃い字は、そのまま
+				c.add_theme_color_override("font_color", INKS.get("#" + was.to_html(false), INK))
 			c.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
 		elif c is Button:
 			if not c.has_theme_stylebox_override("normal"):
@@ -59,9 +63,14 @@ static func on_paper(n: Node) -> void:
 				c.add_theme_stylebox_override("disabled", _btn_box(Color("#dfd2b2"), Color("#b8a680")))
 				for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 					c.add_theme_color_override(k, INK)
+				if c.toggle_mode:  # えらんでいる見出し：こい色のふせん
+					for k in ["pressed", "hover_pressed"]:
+						c.add_theme_stylebox_override(k, _btn_box(HEAD, Color("#4a2a1c")))
+					for k in ["font_pressed_color", "font_hover_pressed_color"]:
+						c.add_theme_color_override(k, LIGHT)
 				c.add_theme_color_override("font_disabled_color", Color("#8d7b5e"))
 				c.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
-		elif c is PanelContainer and c.has_theme_stylebox_override("panel"):
+		elif (c is PanelContainer or c is Panel) and c.has_theme_stylebox_override("panel"):
 			var sb = c.get_theme_stylebox("panel")
 			if sb is StyleBoxFlat:
 				var l: Color = sb.border_color
@@ -189,11 +198,13 @@ class Rows extends Control:
 class Stamp extends Control:
 	var text := ""
 	var color := Color.BLACK
+	var r := 32.0
+	var fs := 22
 	func _draw() -> void:
 		var c := Color(color, 0.72)
 		draw_set_transform(size / 2, -0.16)
-		draw_arc(Vector2.ZERO, 32, 0, TAU, 48, c, 3, true)
-		draw_arc(Vector2.ZERO, 27, 0, TAU, 48, c, 1, true)
+		draw_arc(Vector2.ZERO, r, 0, TAU, 64, c, r * 0.09, true)
+		draw_arc(Vector2.ZERO, r * 0.85, 0, TAU, 64, c, maxf(1, r * 0.03), true)
 		var f := get_theme_default_font()
-		var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
-		draw_string(f, Vector2(-w / 2, 8), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, c)
+		var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		draw_string(f, Vector2(-w / 2, fs * 0.36), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c)

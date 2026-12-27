@@ -4,6 +4,7 @@ extends "res://scripts/ui/dialog_view.gd"
 
 signal show_rating(index: int)
 
+const Ledger = preload("res://scripts/ui/ledger.gd")
 const Rating = preload("res://scripts/core/company_rating.gd")
 const Story = preload("res://scripts/story/story.gd")
 const PL_ORDER := {"sales": ["soulGain", "mine", "farmGain", "stallSales", "innSales"], "cost": ["monsterUse", "farmFeed", "treasureUse", "stallCost"], "sga": ["upkeep", "salary", "ad", "train", "hire", "research", "repair", "move", "depreciation", "goodwill", "shopOpen", "trip", "tonic", "innOpen", "castle"], "other": ["drops", "shopSales", "fx", "goldFx", "swapFx", "prize", "gift", "rareFind", "dividend", "event", "disposal", "other"]}
@@ -27,6 +28,13 @@ static func num(v) -> String:
 
 static func acc_name(k: String) -> String:
 	return Core.bookAccounts[k].name if Core.bookAccounts.has(k) else k
+
+# 月末の報告と同じ、紙の帳簿の見た目（ledger.gd）
+func rebuild() -> void:
+	super()
+	if _content != null:
+		panel.add_theme_stylebox_override("panel", Ledger.new())
+		Ledger.on_paper(_content)
 
 func before_build() -> void:
 	tabs = [["pl", "損益計算書"], ["bs", "貸借対照表"], ["cf", "キャッシュフロー"], ["journal", "仕訳帳"], ["notes", "豆知識"]]
@@ -74,21 +82,31 @@ func build(box: VBoxContainer) -> void:
 	var rated = null if r.get("interim") else Rating.rate(r)
 	if rated != null:
 		btn(top, "格付け %s（発表会をもう一度）" % rated.grade, func(): show_rating.emit(int(period)), 0, 34)
-	var sum := hbox(box, 12)
-	var cash_diff: float = float(r.cf.close) - float(r.cf.open) - float(r.pl.net)
-	for it in [["現金（いま）", r.cf.close], ["今期の利益", r.pl.net], ["現金の増減 − 利益", cash_diff], ["純資産", r.close.equity]]:
-		var c := card(sum, 220)
-		small(c, it[0], 13, UI.MUTED)
-		small(c, num(it[1]), 22, UI.BAD if it[1] < 0 else UI.GOLD)
+	for it in [["現金", r.cf.close], ["利益", r.pl.net], ["純資産", r.close.equity]]:  # いちばん見たい3つは、年のならびの右に1行で
+		var c := hbox(top, 6)
+		c.custom_minimum_size = Vector2(0, 34)
+		small(c, "　" + it[0], 14, UI.MUTED)
+		small(c, num(it[1]), 20, UI.BAD if it[1] < 0 else UI.TEXT)
 	hint(box, "%s　（単位：魔貨）" % LEADS[tab])
 	match tab:
-		"pl": _pl(box, r)
+		"pl", "cf":  # 表の右に、ひとこと
+			var two := hbox(box, 16)
+			var left := vbox(two, 700, 0)
+			var right := vbox(two, 374, 10)
+			_say(right, r, 374)
+			if tab == "pl":
+				_pl(left, right, r)
+			else:
+				_cf(left, r)
+			return
 		"bs": _bs(box, r)
-		"cf": _cf(box, r)
 		"journal": _journal(box, r)
-	var c := card(box)
+	_say(box, r, BODY_W)
+
+func _say(box: Control, r: Dictionary, w: float) -> void:
+	var c := card(box, w)
 	small(c, "ミルカのひとこと", 15, UI.GOLD)
-	text(c, "\n".join(advice(r).map(func(t): return "・" + t)), 15, 1060)
+	text(c, "\n".join(advice(r).map(func(t): return "・" + t)), 15, w - 30)
 
 # ===== 表 =====
 var _grid: GridContainer
@@ -108,7 +126,23 @@ func _table(box: Control, cols := 2, w := 700.0) -> GridContainer:
 	_grid.add_theme_constant_override("h_separation", 24)
 	_grid.add_theme_constant_override("v_separation", 3)
 	p.add_child(_grid)
+	_grid.draw.connect(_rules.bind(_grid))
+	_grid.sort_children.connect(_grid.queue_redraw)
 	return _grid
+
+# 帳簿の罫線：1行ごとに細い線、合計の上は濃い線、いちばん下の合計の下は二重線
+func _rules(g: GridContainer) -> void:
+	for i in range(0, g.get_child_count(), g.columns):
+		var c: Control = g.get_child(i)
+		var y := c.position.y + c.size.y + 1.5
+		var kind: String = c.get_meta("kind", "")
+		if kind in ["sum", "total", "grand"]:
+			g.draw_line(Vector2(0, c.position.y - 1.5), Vector2(g.size.x, c.position.y - 1.5), Color("#7d6340"), 1)
+		if kind == "grand":
+			g.draw_line(Vector2(0, y), Vector2(g.size.x, y), Color("#7d6340"), 1)
+			g.draw_line(Vector2(0, y + 3), Vector2(g.size.x, y + 3), Color("#7d6340"), 1)
+		else:
+			g.draw_line(Vector2(0, y), Vector2(g.size.x, y), Color(0.65, 0.55, 0.41, 0.45), 1)
 
 func _cell(s: String, kind := "", right := false, w := 0.0) -> Label:
 	var l := Label.new()
@@ -123,10 +157,12 @@ func _cell(s: String, kind := "", right := false, w := 0.0) -> Label:
 		size = 16
 	elif kind == "grand":
 		size = 17
-		col = Color("#7a2a10")
 	elif kind == "memo":
 		size = 13
 		col = Color("#7a6548")
+	if right and s.begins_with("▲"):  # マイナスは赤いインク
+		col = Ledger.RED
+	l.set_meta("kind", kind)
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", col)
 	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))  # 明るい紙の上の濃い字：影をつけると二重に見える
@@ -146,7 +182,7 @@ func _rows(lines: Dictionary, keys: Array, sign := 1) -> void:
 		if lines.get(k):
 			_row2(acc_name(k), lines[k] * sign)
 
-func _pl(box: VBoxContainer, r: Dictionary) -> void:
+func _pl(box: VBoxContainer, side: Control, r: Dictionary) -> void:
 	var l: Dictionary = r.pl.lines
 	var p: Dictionary = r.pl
 	_table(box)
@@ -165,7 +201,8 @@ func _pl(box: VBoxContainer, r: Dictionary) -> void:
 	_rows(l, PL_ORDER.other)
 	_row2("営業外・特別の損益　合計", p.other, "sum")
 	_row2("当期純利益", p.net, "grand")
-	hint(box, "ヴィータの取り込み（ヴェルの魔力に）%s魔貨は、もうけから出したもの（費用ではない）なので、利益のたくわえから引きます。" % num(r.absorb))
+	if r.absorb:
+		hint(side, "ヴィータの取り込み（ヴェルの魔力に）%s魔貨は、もうけから出したもの（費用ではない）なので、利益のたくわえから引きます。" % num(r.absorb), 374)
 
 func _bs(box: VBoxContainer, r: Dictionary) -> void:
 	var o: Dictionary = r.open
@@ -221,7 +258,6 @@ func _cf(box: VBoxContainer, r: Dictionary) -> void:
 	_row2("現金の増減", r.cf.change, "total")
 	_row2("期首の現金", r.cf.open)
 	_row2("期末の現金", r.cf.close, "grand")
-	hint(box, "もうけ（当期純利益 %s）と、お金のふえ方（%s）はちがいます。ヴィータや魔物を持っているあいだは、もうけでもお金にはなっていません。" % [num(r.pl.net), num(r.cf.change)])
 
 static func monster_name(id: String) -> String:
 	for m in G.MONSTERS:
