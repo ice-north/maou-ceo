@@ -427,6 +427,27 @@ func _init() -> void:
 	find_button(game.view, "おわる").pressed.emit()
 	await process_frame
 	check(game.view == null, "「おわる」で地図にもどる")
+	# 立ち絵：話している人だけが息をする。「すくなめ」なら止まった絵
+	var breath_view: Control = load("res://scripts/ui/talk_view.gd").new()
+	breath_view.state = G.state
+	breath_view.scene = true
+	breath_view.lines = [{"who": "secretary", "text": "はい。", "bg": "office"}, {"who": "lord", "text": "うむ。"}, {"who": "bank_officer", "text": "ええ。"}]
+	game.add_child(breath_view)
+	await create_timer(0.5).timeout
+	var power := func(side: String): return breath_view._actors[side].material.get_shader_parameter("power")
+	check(power.call("right") == 1.0, "話しているミルカは、息をする")
+	breath_view._go_next()
+	await create_timer(0.5).timeout
+	check(breath_view.index == 1 and power.call("left") == 1.0 and power.call("right") == 0.0, "ヴェルが話すと、ミルカは止まる")
+	breath_view.index = 2
+	breath_view._show()
+	check(breath_view._actors.right.material == null, "表にない人物は、止まった絵のまま")
+	game.motion.reduced = true
+	breath_view.index = 1
+	breath_view._show()
+	check(breath_view._actors.left.material == null, "「すくなめ」なら、立ち絵も止まる")
+	game.motion.reduced = false
+	breath_view.queue_free()
 	# 動き：お金は前の数から数え、月末は夜になってから けっかが出る。「すくなめ」なら すぐ
 	var mo: Control = game.motion
 	var mo_from: float = G.state.maka

@@ -8,6 +8,7 @@ extends Control
 signal closed
 
 const UI = preload("res://scripts/ui/ui.gd")
+const Breath = preload("res://scripts/ui/breath.gd")
 const Story = preload("res://scripts/story/story.gd")
 const Core = preload("res://scripts/core/company_core.gd")
 const Resume = preload("res://scripts/ui/resume.gd")
@@ -370,6 +371,7 @@ func _show() -> void:
 					break
 			if last == null or str(line.get("bg", "")).begins_with("cg_") or Story.CAST[last.who].get("hidden", false):
 				t.texture = null
+				Breath.apply(t, "", false)
 				continue
 			t.texture = portrait(last.who, last.get("face", "normal"))
 			# 背の低い人物（ポヨン）は、となりの人物より小さく。床に立って見えるよう、足もとは枠の後ろに入れる（顔はかくさない）
@@ -394,6 +396,7 @@ func _show() -> void:
 				t.position = Vector2(home.get_center().x - t.size.x / 2, 30.0 + home.size.y - t.size.y)
 			t.flip_h = Story.CAST[last.who].get("flip", false)
 			t.modulate = Color.WHITE if last.who == who else Color(0.55, 0.55, 0.62)
+			Breath.apply(t, Story.CAST[last.who].get("art", last.who), last.who == who)  # 話している人だけ、息をする
 	else:
 		_next.text = "▷"
 		_next.tooltip_text = "わかった" if end else "つぎへ"
@@ -401,6 +404,7 @@ func _show() -> void:
 		if speaker != null and not speaker.get("hidden", false):
 			art = portrait(who, line.get("face", "normal"))
 		_bust_art.texture = art
+		Breath.apply(_bust_art, "" if art == null else speaker.get("art", who), true)
 		_photo.visible = speaker != null and speaker.get("photo", false)
 		if _photo.visible:  # 人物表の社員：証明写真を、額に入れて枠の横に
 			_photo.texture = Resume.photo_tex(Core.ROSTER[who].race, who)
