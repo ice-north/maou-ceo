@@ -164,6 +164,42 @@ func works_checks(game: Control) -> void:
 	var shown_reach: Array = reach_rows.call()
 	check(shown_reach.size() == 1 and shown_reach[0].was == 5 and shown_reach[0].now == 7, "中を変えた月は、10人のうち何人かを前といまで見せる")
 	game._close_modal()
+	# ピンチで逃げた人の落とし物：はじめの半年は、その瞬間から巡回が開く
+	var walk_was = d.lastWalk
+	var turn_was: int = int(s.turn)
+	var run: Dictionary = {}
+	for w in (d.lastWalk if d.lastWalk is Array else []):
+		if w.outcome != "defeated" and w.back.size() > 6 and run.is_empty():
+			run = w.duplicate(true)
+	check(not run.is_empty(), "落とし物の場面：帰った人の記録がある")
+	if not run.is_empty():
+		run.outcome = "satisfied"
+		d.lastWalk = [run]
+		s.settlement = {"month": 4}
+		check(not game._flee_scene(), "逃げた人がいない月は、場面は開かない")
+		run.outcome = "pinch"
+		d.lastWalk = [run]
+		check(game._flee_scene() and game.overlay is PatrolViewScene, "逃げた人がいた月は、巡回が開く")
+		var pv = game.overlay
+		check(pv.first and not pv.star.is_empty() and absf(pv.time - maxf(0.0, pv.star.t - game.SCENE_LEAD)) < 0.5, "落とし物を落とす少し前から見せる")
+		check(pv.events.any(func(e): return "を落としていった" in e.text and e.t == pv.star.t), "できごとの文にも出る")
+		pv.speed = 1.0
+		pv.time = pv.star.t
+		check(pv._scene_pace() < 1.0, "落とす瞬間だけ、ゆっくり")
+		await process_frame
+		pv.speed = 2.0
+		check(pv._scene_pace() == 1.0, "「速い」なら、ゆっくりにしない")
+		pv._toggle_mode()
+		await process_frame
+		s.settlement = null
+		s.reportOpen = false
+		game.report_wait = false
+		game._close_overlay()
+		s.settlement = {"month": game.QUIET_FROM}
+		check(not game._flee_scene(), "半年をすぎたら、自分からは開かない")
+		s.settlement = null
+	d.lastWalk = walk_was
+	s.turn = turn_was
 	game.quiet_turn = -1
 	game._close_view()
 	for k in keep:

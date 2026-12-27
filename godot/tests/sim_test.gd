@@ -1849,6 +1849,11 @@ func first_store_checks() -> void:
 	deep.rooms[Core._at(5, 6)] = "path"
 	deep.rooms[Core._at(13, 8)] = "treasure"
 	check(not G.chestShallow(deep), "宝箱をボスの部屋へ動かすと、手前ではなくなる")
+	# 落とし物を落とす所：逃げる人は走りだしてすぐ、ふつうに帰る人は入口の近く。倒れた人は落とさない
+	var vis := func(n: int, flee_from: int) -> Array:
+		return range(n).map(func(i): return {"cell": i, "arrive": float(i), "flee": i >= flee_from})
+	var spots := PatrolCore.dropSpots({"adventurers": [{"fate": "escaped", "job": "mage", "visits": vis.call(12, 4)}, {"fate": "escaped", "job": "mage", "visits": vis.call(12, 99)}, {"fate": "defeated", "visits": vis.call(12, 99)}, {"fate": "escaped", "visits": vis.call(12, 10)}]})
+	check(spots.size() == 3 and spots[0].big and spots[0].cell == 7 and spots[0].item == "secret_orb" and not spots[1].big and spots[1].item == "silver_coin" and spots[1].cell == 8 and not spots[2].big, "落とし物の場所と品（%s）" % [spots])
 	# 中を変えた効き目：先月の形と、同じ客でくらべる
 	G.state = G.initialState(1000)
 	G.firstStore()

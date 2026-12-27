@@ -10,9 +10,11 @@ const Core = preload("res://scripts/core/company_core.gd")
 const G = preload("res://scripts/core/game_core.gd")
 const Sim = preload("res://scripts/dungeon_sim.gd")
 const PatrolCore = preload("res://scripts/patrol_core.gd")
+const Motion = preload("res://scripts/ui/motion.gd")
 
 var input := {}
 var title := ""
+var scene_at := -1.0  # ここから見せる（はじめの半年の「ピンチで逃げた瞬間」。-1＝はじめから）
 var first := false  # はじめの2か月に自動で出る巡回：「とじる」が「報告を見る」になる
 var plan := {}
 var time := 0.0
@@ -91,6 +93,11 @@ var drag_at = null
 func _ready() -> void:
 	plan = PatrolCore.plan(input)
 	gims = gim_spots(plan)
+	drops = PatrolCore.dropSpots(plan)
+	for w in drops:
+		if w.big and (star.is_empty() or w.t < star.t):
+			star = w
+	time = maxf(0.0, scene_at)
 	_side_by_side()
 	var bg := ColorRect.new()
 	bg.color = Color(0, 0, 0, 0.7)
@@ -185,6 +192,8 @@ func _ready() -> void:
 	for dict in [UI.ADV_ART, BOSS_ART, MONSTER_ART]:
 		for k in dict:
 			tex[dict[k]] = UI.tex(dict[k])
+	for k in DROP_NAMES:
+		tex["drop_" + k] = UI.icon("treasure_" + k)
 	for k in PROPS:
 		tex[PROPS[k][0]] = UI.tex(PROPS[k][0])
 	_fit()
@@ -317,7 +326,7 @@ func _room_center(room_id) -> Vector2:
 
 func _process(delta: float) -> void:
 	if not paused:
-		time += delta * speed
+		time += delta * speed * _scene_pace()
 		if time > plan.duration:
 			time = plan.duration
 	if mode == "iso" and follow:
@@ -360,6 +369,10 @@ const LEAVE := {"satisfied": "満足して帰っていった（いい口コミ�
 # 巡回のできごと（patrol-view.js の patrolEvents）。{t, text, kind, count}
 static func patrol_events(p: Dictionary) -> Array:
 	var events: Array = []
+	var lost := {}  # ピンチで逃げる人の落とし物（人の番号 → 落とす所）
+	for w in PatrolCore.dropSpots(p):
+		if w.big:
+			lost[p.adventurers[w.who].id] = w
 	var name := func(id) -> String:
 		var sid := str(id)
 		if sid == "boss": return "ボス%s" % p.boss.name if p.boss != null else "ボス"
@@ -464,6 +477,7 @@ static func patrol_events(p: Dictionary) -> Array:
 					events.append({"t": v.leave, "text": "%sが宝箱から%sを見つけた！" % [label, info.name if info is Dictionary else "宝"], "kind": "loot" if Core.truthy(a.get("loot")) else null})
 				"empty": events.append({"t": v.leave, "text": "%sが宝箱を開けたら、からっぽだった" % label})
 			if opp == "mimic" and fight: events.append({"t": v.arrive, "text": "宝箱がミミックだった！ %sがびっくり" % label})
+		if lost.has(a.id): events.append({"t": lost[a.id].t, "text": "%sが あわてて逃げながら、%sを落としていった！" % [label, DROP_NAMES[lost[a.id].item]]})
 		if a.fate == "escaped": events.append({"t": a.end, "text": "%sが%s" % [label, "無理をせずに引き返した" if a.visits.any(func(v): return v.get("think", "") == "wary") else LEAVE.get(a.reason, "帰った")], "kind": "escaped"})
 	# 時刻の順（同じ時刻は元の順のまま）
 	for i in events.size():
@@ -538,6 +552,11 @@ func _draw_board() -> void:
 		if f != null:
 			FM.draw_slash(board, pos, 36 * s, -1, bp)
 			FM.draw_impact(board, pos + Vector2(0, -18 * s), 36 * s, bp)
+	if not ghost:
+		for w in drops:
+			if time >= w.t and int(w.cell) / Core.GRID_CELLS == flat_floor:
+				_draw_drop(w, center(int(w.cell)), FLAT_UNIT * 1.4 * s)
+				_drop_label(w, center(int(w.cell)), FLAT_UNIT * 1.4 * s)
 	# 冒険者
 	for a in plan.adventurers:
 		var v := _visit_at(a, time)
@@ -613,6 +632,59 @@ func _chain_bubble(v: Dictionary) -> String:
 	return Core.CHAIN_INFO[v.visit.chains[0]].name + "！"
 
 # あわてて逃げる人の汗（2つのしずくが落ちる）
+# ===== 山場：ピンチで逃げる人が、落とし物を落とす瞬間（ユーザー指示 2026-12-27） =====
+const DROP_NAMES := {"iron_sword": "剣", "secret_orb": "秘宝の玉", "potion": "霊薬", "silver_coin": "銀貨のふくろ"}
+const SCENE_BEFORE := 1.0  # 落とす何秒前から、ゆっくりにするか（巡回の時計で）
+const SCENE_AFTER := 0.7
+const SCENE_PACE := 0.35
+const DROP_FALL := 0.5     # 手をはなれて、床に落ちつくまで
+const OOPS := 0.8           # 落とした人のひとこと
+const DROP_SAY := 1.6      # 名前を出している秒
+var drops: Array = []      # PatrolCore.dropSpots
+var star := {}             # いちばん先の「ピンチの落とし物」。ここだけ ゆっくり見せる
+
+func _in_scene() -> bool:
+	return not star.is_empty() and not ghost and not Motion.reduced and time >= star.t - SCENE_BEFORE and time <= star.t + SCENE_AFTER
+
+# 「速い」をえらんだ人には、ゆっくりにしない
+func _scene_pace() -> float:
+	return SCENE_PACE if _in_scene() and speed <= 1.0 else 1.0
+
+# 落とし物1つ。at＝床の場所、unit＝人の絵の横はば
+func _draw_drop(w: Dictionary, at: Vector2, unit: float) -> void:
+	var dt: float = time - w.t
+	var k := clampf(dt / DROP_FALL, 0, 1)
+	var up := (1.0 - k) * (0.45 + 1.4 * k) * unit if k < 1 else 0.0
+	var t: Texture2D = tex.get("drop_" + w.item)
+	var s: float = unit * (0.95 if w.big else 0.4)
+	board.draw_set_transform(at, 0, Vector2(1, 0.4))
+	board.draw_circle(Vector2.ZERO, s * 0.42, Color(0, 0, 0, 0.4))
+	board.draw_set_transform(Vector2.ZERO)
+	if t != null:
+		var r := Rect2(at + Vector2(-s / 2, -s * 0.8 - up), Vector2(s, s))
+		if w.big:  # 床にまぎれないように ふちどる。落ちてすぐは金の光
+			var shine := clampf((DROP_FALL + DROP_SAY - dt) / 0.4, 0, 1)
+			if shine > 0:
+				board.draw_texture_rect(glow_tex, r.grow(s * 0.45), false, Color(1, 0.78, 0.35, 0.75 * shine))
+			for o in [Vector2(-1.5, 0), Vector2(1.5, 0), Vector2(0, -1.5), Vector2(0, 1.5)]:
+				board.draw_texture_rect(t, Rect2(r.position + o, r.size), false, Color(0, 0, 0, 0.8))
+		board.draw_texture_rect(t, r, false, Color(1.35, 1.35, 1.35) if w.big else Color.WHITE)
+	if w.big and dt > DROP_FALL and dt < DROP_FALL + 0.6:  # 落ちた所で、1度だけ光る
+		var p: float = (dt - DROP_FALL) / 0.6
+		for j in 6:
+			var an := j / 6.0 * PI * 2 + 0.3
+			var dir := Vector2(cos(an), sin(an) * 0.6)
+			board.draw_line(at + dir * s * (0.5 + p * 0.5) - Vector2(0, s * 0.4), at + dir * s * (0.65 + p * 0.7) - Vector2(0, s * 0.4), Color(1, 0.88, 0.5, 1 - p), 2.0)
+
+func _drop_label(w: Dictionary, at: Vector2, unit: float) -> void:
+	if w.big and time >= w.t + DROP_FALL and time < w.t + DROP_FALL + DROP_SAY:
+		var fs := int(maxf(13, unit * 0.24))
+		var text := "落とし物：" + str(DROP_NAMES[w.item])
+		var font := UI.theme().default_font
+		var from := at + Vector2(-font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x / 2, fs * 1.4)
+		board.draw_string_outline(font, from, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color("#140c1c"))
+		board.draw_string(font, from, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.GOLD)
+
 func _sweat(p: Vector2, s: float) -> void:
 	for k in 2:
 		var ph := fmod(time * 2.5 + k * 0.5, 1.0)
@@ -819,7 +891,7 @@ func _zoom(factor: float, at = null) -> void:
 func _iso_follow(dt: float) -> void:
 	var sum := Vector2.ZERO
 	var n := 0
-	for a in plan.adventurers:
+	for a in ([plan.adventurers[star.who]] if _in_scene() else plan.adventurers):
 		var v := _visit_at(a, time, gcell)
 		if v.is_empty() or v.dead:
 			continue
@@ -950,7 +1022,8 @@ func _draw_iso() -> void:
 		items.append([g.x + g.y, false, func():
 			var q := iso_point(g.x, g.y)
 			var hop := -absf(sin(time * 11 + i)) * 2 * z if moving else 0.0
-			var pos := q + Vector2((ap.dx * span + FM.shake(ap, time, z)) if not ap.is_empty() else 0.0, hop)
+			var fleeing: bool = v.has("visit") and v.visit.get("flee", false)
+			var pos := q + Vector2((ap.dx * span + FM.shake(ap, time, z)) if not ap.is_empty() else sin(time * 22 + i) * 1.5 * z if fleeing else 0.0, hop)
 			step_phase = i * 1.3
 			_sprite(UI.ADV_ART.get(a.get("job", "normal"), "unit_adv_explorer"), pos, size * 3.6, flip, 1.0, dir, FM.modulate(ap) if not ap.is_empty() else Color(1, 1, 1), int(ap.get("frame", 0)) if not ap.is_empty() else 5 if cut.get("lunge", 0.0) > 0.3 else 0, moving)
 			if not cut.is_empty():
@@ -963,6 +1036,8 @@ func _draw_iso() -> void:
 			if carrying:
 				board.draw_circle(pos + Vector2(-size * 0.8, -size * 0.6), size * 0.32, Color("#e4b33d"))
 			_hp_bar(pos.x, pos.y - size * 3.3, size * 2.2, hp, maxf(3, size * 0.3), _sick(v))
+			if fleeing:
+				_sweat(pos + Vector2(size * 0.9, -size * 2.6), size / 11.0)
 			if str(a.get("patron", "")) != "":  # 常連は、足もとに名前
 				var fs := int(maxf(12, size * 0.7))
 				var at := pos + Vector2(-font.get_string_size(a.patron, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x / 2, fs + 2)
@@ -1050,6 +1125,12 @@ func _draw_iso() -> void:
 			board.draw_string_outline(font, pos + Vector2(-60, size * 1.3 + fs), label, HORIZONTAL_ALIGNMENT_CENTER, 120, fs, 4, Color("#140c1c"))
 			board.draw_string(font, pos + Vector2(-60, size * 1.3 + fs), label, HORIZONTAL_ALIGNMENT_CENTER, 120, fs, Color("#fff3d8"))
 			pass])
+	# 落とし物（床に残る）
+	if not ghost:
+		for w in drops:
+			if time >= w.t:
+				var g := gcell(int(w.cell))
+				items.append([g.x + g.y - 0.3, false, func(): _draw_drop(w, iso_point(g.x, g.y), size * 3.6)])
 	# 宝箱（立てて置く）とミミック
 	var opened := _taken_chests()
 	for room in plan.map.get("treasures", []):
@@ -1114,7 +1195,15 @@ func _draw_iso() -> void:
 	items.sort_custom(func(a, b): return a[0] < b[0] or (a[0] == b[0] and a[1] and not b[1]))
 	for it in items:
 		it[2].call()
-	# 文字（入口・持ち場の魔物の数）はいちばん上に
+	# 文字（落とし物・入口・持ち場の魔物の数）はいちばん上に
+	if not ghost:
+		for w in drops:
+			var g := gcell(int(w.cell))
+			_drop_label(w, iso_point(g.x, g.y), size * 3.6)
+		if not star.is_empty() and time >= star.t and time < star.t + OOPS:
+			var v: Dictionary = states[int(star.who)]
+			if not v.is_empty():
+				_say(iso_point(v.pos.x, v.pos.y) + Vector2(0, -size * 4.6), "あっ、しまった！", int(maxf(14, size)), false)
 	var named := false
 	for r in plan.map.rooms:
 		if r.kind != "entrance" and not (ghost and r.kind == "boss"):

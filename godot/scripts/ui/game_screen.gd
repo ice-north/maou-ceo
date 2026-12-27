@@ -544,7 +544,7 @@ func _on_month() -> void:
 		UI.AudioMgr.play_se(self, "review")
 	else:
 		UI.AudioMgr.play_se(self, "month")
-	if _first_patrol():
+	if _first_patrol() or _flee_scene():
 		return
 	if _quiet_month(rank_before):
 		G.state.reportOpen = false
@@ -607,6 +607,25 @@ func _first_patrol() -> bool:
 			open_patrol(d, s.monthReport[i], "%sの巡回：%sか月目" % [d.name, Core.js_str(s.settlement.month)], d.lastWalk)
 			refresh()
 			return true
+	return false
+
+# はじめの半年は、ピンチで逃げた人がいた月に、落とし物を落とす瞬間から巡回を見せる（すぐ「報告を見る」でとばせる）
+const SCENE_LEAD := 2.2  # 落とす何秒前から見せるか
+func _flee_scene() -> bool:
+	var s: Dictionary = G.state
+	if s.settlement == null or int(s.settlement.month) >= QUIET_FROM or Motion.reduced:
+		return false
+	for i in s.monthReport.size():
+		var d = s.dungeons[i] if i < s.dungeons.size() else null
+		if d == null or int(s.monthReport[i].get("visitors", 0)) <= 0:
+			continue
+		var spots := Patrol.PatrolCore.dropSpots(Patrol.PatrolCore.plan(G.patrolInput(d, s.monthReport[i], d.lastWalk))).filter(func(w): return w.big)
+		if spots.is_empty():
+			continue
+		report_wait = true
+		open_patrol(d, s.monthReport[i], "%s：ピンチで逃げた冒険者" % d.name, d.lastWalk, spots.map(func(w): return w.t).min() - SCENE_LEAD)
+		refresh()
+		return true
 	return false
 
 func _map_tool(i: int) -> void:
@@ -2499,13 +2518,14 @@ func open_rooms(d) -> void:
 	overlay = r
 	add_child(r)
 
-func open_patrol(d: Dictionary, report: Dictionary, title: String, walk = null) -> void:
+func open_patrol(d: Dictionary, report: Dictionary, title: String, walk = null, scene_at := -1.0) -> void:
 	_close_overlay()
 	UI.AudioMgr.play_bgm(self, "dungeon")
 	var p := Patrol.new()
 	p.input = G.patrolInput(d, report, walk)
 	p.title = title
 	p.first = report_wait
+	p.scene_at = scene_at
 	p.size = size
 	p.closed.connect(func(): _close_overlay(); UI.AudioMgr.play_bgm(self, "map"); refresh(false))
 	overlay = p

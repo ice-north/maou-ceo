@@ -800,3 +800,24 @@ static func unitHp(p: Dictionary, id: String, time: float) -> float:
 			continue
 		hp = maxf(0.15, hp - (0.3 if f.lost else 0.12) * q)
 	return hp
+
+# 落とし物を落とす所（見せるだけ。金額は月の計算で決まる）：[{t, cell, who（plan.adventurers の番号）, big, item}]
+# 生きて帰る人は みんな、帰り道の終わりに小さな銀貨を落とす。ピンチで走って逃げる人（big）は、逃げだしてすぐ、職業の持ち物を落とす
+const DROP_ITEMS := {"normal": "iron_sword", "warrior": "iron_sword", "mage": "secret_orb", "priest": "potion", "thief": "silver_coin"}
+const DROP_RUN := 3  # 走りだして何歩目で落とすか（道が短ければ、まん中）
+static func dropSpots(p: Dictionary) -> Array:
+	var out: Array = []
+	for i in p.adventurers.size():
+		var a: Dictionary = p.adventurers[i]
+		if a.fate != "escaped":
+			continue
+		var run: Array = a.visits.filter(func(v): return v.get("flee", false))
+		var big := run.size() > 2
+		var v = null
+		if big:
+			v = run[mini(DROP_RUN, run.size() / 2)]
+		elif a.visits.size() > 5:
+			v = a.visits[a.visits.size() - 3 - i % 3]
+		if v != null:
+			out.append({"t": float(v.arrive), "cell": int(v.cell), "who": i, "big": big, "item": DROP_ITEMS.get(a.get("job", "normal"), "iron_sword") if big else "silver_coin"})
+	return out
