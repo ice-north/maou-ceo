@@ -78,7 +78,7 @@ static func theme() -> Theme:
 	th.set_color("font_hover_color", "Button", Color.WHITE)
 	th.set_color("font_pressed_color", "Button", GOLD)
 	th.set_color("font_hover_pressed_color", "Button", GOLD)
-	th.set_color("font_disabled_color", "Button", Color("#6d6080"))
+	th.set_color("font_disabled_color", "Button", Color("#94879f"))  # 押せなくても、読める明るさ
 	th.set_color("default_color", "RichTextLabel", TEXT)
 	th.set_color("font_shadow_color", "RichTextLabel", Color(0, 0, 0, 0.72))
 	th.set_constant("shadow_offset_x", "RichTextLabel", 1)
@@ -199,7 +199,15 @@ static func primary(b: Button) -> Button:
 	b.add_theme_color_override("font_color", Color("#2a1a08"))
 	b.add_theme_color_override("font_hover_color", Color("#2a1a08"))
 	b.add_theme_color_override("font_pressed_color", Color("#2a1a08"))
-	b.add_theme_color_override("font_disabled_color", Color("#9a8a70"))
+	b.add_theme_color_override("font_focus_color", Color("#2a1a08"))
+	b.add_theme_color_override("font_disabled_color", Color("#b7a688"))
+	return b
+
+# もどせない操作のボタン（けす・はじめから）
+static func danger(b: Button) -> Button:
+	b.add_theme_stylebox_override("normal", ornate(Color("#5a2230"), Color("#34121c"), Color("#b0535a"), 1.6, 6))
+	b.add_theme_stylebox_override("hover", ornate(Color("#7a2c3c"), Color("#4a1a26"), Color("#ef7a6a"), 2, 6))
+	b.add_theme_color_override("font_color", Color("#ffd9d2"))
 	return b
 
 static func rich(parent: Node, r: Rect2, size := 15) -> RichTextLabel:
@@ -371,8 +379,9 @@ static func confirm(parent: Node, text: String, yes_label: String, on_yes: Calla
 	parent.add_child(veil)
 	var p := panel(veil, Rect2(390, 250, 500, 220))
 	label(p, text, Vector2(28, 26), 18, TEXT, 444)
-	var no := button(p, "やめる", Rect2(60, 146, 170, 50), func(): veil.queue_free(), 17)
-	primary(button(p, yes_label, Rect2(270, 146, 170, 50), func():
+	# 消える操作の確かめ：金（すすめる色）は「やめる」。消えるほうは赤
+	var no := primary(button(p, "やめる", Rect2(60, 146, 170, 50), func(): veil.queue_free(), 17))
+	danger(button(p, yes_label, Rect2(270, 146, 170, 50), func():
 		veil.queue_free()
 		on_yes.call(), 17))
 	no.grab_focus()

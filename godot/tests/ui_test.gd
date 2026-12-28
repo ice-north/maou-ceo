@@ -1146,6 +1146,7 @@ func _init() -> void:
 		check(G.state.get("eventOpen", false) and G.state.turn == turn, "できごとのある月は、先に小窓が出る")
 		var close_b := find_button(game.modal, "とじる")
 		check(close_b != null, "できごとの小窓は とじられる")
+		check(close_b.get_parent().size.y < 400, "できごとは、中身に合った大きさの紙で出る")
 		if close_b != null:
 			close_b.pressed.emit()
 			check(not G.state.get("eventOpen", false) and G.pendingStoryEvent() != null and G.state.turn == turn, "とじても できごとは残り、月は進まない")
@@ -1554,6 +1555,7 @@ func _init() -> void:
 				await process_frame
 				var vs: Button = find_button(game.modal, "10売る") if game.modal != null else null
 				check(vs != null and not vs.disabled, "両替所に「10売る」が出る")
+				check(find_text(game.modal, "売る") and find_text(game.modal, "取り込む") and not find_text(game.modal, "あと払い"), "売る・取り込むの札が出て、ふつうの月に あと払い0は書かない")
 				if vs != null:
 					var cash0: float = G.state.maka + G.state.debt
 					var expect_v: int = G.vitaCash(10)

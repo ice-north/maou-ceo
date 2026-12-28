@@ -158,7 +158,7 @@ func _treasure(box: VBoxContainer) -> void:
 	var skill: Dictionary = Core.craftSkill(head.race)
 	var cols := hbox(box, 20)
 	var left := vbox(cols, 600, 8)
-	small(left, "１ 形", 16, UI.GOLD)
+	small(left, "１ 形", 14, UI.GOLD)
 	var r := row(left, 6)
 	for id in Core.craftShapes:
 		var f: Dictionary = Core.craftShapes[id]
@@ -178,9 +178,7 @@ func _treasure(box: VBoxContainer) -> void:
 		var need: int = int(Core.CRAFT_SOUL_LEVELS[id])
 		var ok: bool = head.level >= need
 		var note := "担当Lv%dから" % need if not ok else "こめない" if id == "none" else "力×%s" % Core.js_str(p.power)
-		var b := choice(r, "%s\n%s" % [p.name, note], soul == id, func(): soul = id; rebuild(), 140, 56, 13)
-		if id != "none":
-			UI.set_icon(b, UI.ICON_VITA, 28)
+		var b := choice(r, "%s\n%s" % [p.name, note], soul == id, func(): soul = id; rebuild(), 111, 56, 13)
 		if not ok:
 			b.modulate = Color(1, 1, 1, 0.55)
 	small(left, "３ 色　見た目と名前だけ", 14, UI.GOLD)
@@ -200,12 +198,13 @@ func _treasure(box: VBoxContainer) -> void:
 	# 右：できあがり
 	var right := vbox(cols, 480, 8)
 	var show := Panel.new()
-	show.custom_minimum_size = Vector2(110, 110)
+	show.custom_minimum_size = Vector2(110, 96)
 	show.add_theme_stylebox_override("panel", UI.box(Color("#120b1b"), UI.DIM_LINE, 1, 8))
 	right.add_child(show)
-	icon(show, shape, soul, color, 100).position = Vector2(5, 5)
-	small(right, item.name, 20, UI.GOLD)
-	small(right, "自作の宝%s" % ("・体力が少しもどる" if item.get("heal") else ""), 13, UI.MUTED)
+	icon(show, shape, soul, color, 84).position = Vector2(16, 6)
+	UI.label(show, item.name, Vector2(120, 22 if item.get("heal") else 32), 22, UI.GOLD, 350)
+	if item.get("heal"):
+		UI.label(show, "体力が少しもどる", Vector2(120, 56), 14, UI.TEXT, 350)
 	_stat(right, "呼ぶ力", item.lure, 60, plain.lure)
 	_stat(right, "楽しさ", item.joy, 50, plain.joy)
 	_stat(right, "評判", item.fame, 20, plain.fame)

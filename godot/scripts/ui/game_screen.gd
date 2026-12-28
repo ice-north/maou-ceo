@@ -192,12 +192,13 @@ func _ready() -> void:
 	toast.size = Vector2(760, 0)
 	toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toast.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	toast.add_theme_font_size_override("font_size", 17)
 	var sb := UI.panel_style(true)
 	sb.content_margin_left = 16
 	sb.content_margin_right = 16
-	sb.content_margin_top = 12
-	sb.content_margin_bottom = 12
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 10
 	toast.add_theme_stylebox_override("normal", sb)
 	toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toast.visible = false
@@ -293,11 +294,14 @@ func refresh(save := true) -> void:
 		toast_time = 4.0
 	# 店の詳細を開いているときは、お知らせを地図の左がわに寄せる（詳細を隠さない）
 	# 左の引き出し（建設など）を開いているときは、右がわに寄せる
-	toast.position.x = 18.0 if detail != null else 510.0 if drawer != null else 260.0
-	toast.size.x = 640.0 if detail != null else 760.0
+	toast.position.x = 72.0 if detail != null else 510.0 if drawer != null else 260.0
+	toast.size.x = 586.0 if detail != null else 760.0
 	# 会話の案内が出ているあいだは、地図の上のほうへ（会話の枠と重ねない）
 	var guiding: bool = talk_view != null and not talk_view.scene
-	toast.position.y = 128.0 if guiding else 540.0
+	# 店の詳細を開いているあいだも、上のほうへ（左下の「進行中」をかくさない）
+	toast.size.y = 0.0
+	toast.size.y = toast.get_minimum_size().y
+	toast.position.y = 128.0 if guiding else 82.0 if detail != null else 596.0 - toast.size.y
 	if guiding:
 		talk_view.set_aside(detail != null)
 	if modal != null:
@@ -361,6 +365,11 @@ func _side_buttons() -> void:
 	works_panel.visible = drawer == null and int(G.state.turn) >= Core.WORKS_FROM and G.state.dungeons.size() > 0
 	if works_panel.visible:
 		works_panel.show_state()
+	map.covers = [Rect2(16, 84, 42, 138)]
+	for c in [policy_btn, check_btn, works_panel, drawer, detail]:
+		if c != null and is_instance_valid(c) and not c.is_queued_for_deletion() and c.visible:
+			map.covers.append(Rect2(c.position, c.size))
+	map.queue_redraw()
 
 # ===== 次にやること（management.js の nextCompanyTask） =====
 func nextCompanyTask() -> Dictionary:
@@ -813,8 +822,8 @@ func _site_text(w: Vector2) -> String:
 		risk = "中"
 	var verdict := G.siteGradeText(G.siteGrade(near.d if near != null else null), near != null)
 	var price := "建てる費用は、はらってあります" if b.kind == "castle" and b.relocateId == null else "必要な素材：%d / 持っている素材：%s" % [cost, Core.js_str(G.state.material)]
-	return "%s\n%sの候補\n地形：%s　人口：%s　討伐される危険：%s\n%s\n%s\n%s" % [verdict, Core.dungeonKinds[b.kind].name, G.TERRAIN[terrain].name, "高" if pop > 55 else "中" if pop > 22 else "低", risk,
-		"つながる街：%s（%s）　%s\nむずかしさ：%s" % [near.city.name, G.cityKindName(near.city), G.crowdText(near.city), G.landText(near.city)] if near != null else "注意：街から陸の道がありません", _guest_text(w, b.kind, int(b.size)), price]
+	return "%s\n地形：%s　人口：%s　討伐される危険：%s\n%s\n%s\n%s" % [verdict, G.TERRAIN[terrain].name, "高" if pop > 55 else "中" if pop > 22 else "低", risk,
+		"つながる街：%s（%s）　%s%s" % [near.city.name, G.cityKindName(near.city), G.crowdText(near.city), "\nむずかしさ：" + G.landText(near.city) if Core.truthy(G.state.map.get("open")) else ""] if near != null else "注意：街から陸の道がありません", _guest_text(w, b.kind, int(b.size)), price]
 
 # 建てる前の見こみ：来る人数とLv、合う魔物（いま仕入れられるものから）
 func _guest_text(w: Vector2, kind: String, size: int) -> String:
@@ -980,7 +989,6 @@ func _arm_build() -> void:
 	G.state.build.relocateId = null
 	G.state.build.armed = true
 	G.state.selected = null
-	G.addLog("陸地を押すと、そこに建ちます。")
 	refresh(false)
 
 func _cost_range(size, kind: String) -> String:
@@ -1393,7 +1401,7 @@ func _detail_main(box: VBoxContainer, d: Dictionary) -> void:
 		_text(wrow, "%s[b]%s[/b]　[color=%s]%s[/color]" % [UI.icon_bb(c.icon, 20), UI.esc(c.result), "#ffb08a" if c.tone == "bad" else "#7fd38a", UI.esc(c.why)], 14).custom_minimum_size.x = DETAIL_W - 130
 		_btn(wrow, "なぜ？", func(): last_numbers = false; _set_detail_tab("last"), 110, 34)
 	var role := Core.storeRole(d)
-	_text(box, "%s[color=#f3dca0]%s[/color]" % [UI.icon_bb(UI.ICON_ROLES.get(role.id, ""), 22), role.name], 14).tooltip_text = role.hint
+	_text(box, "%s店の役割：[color=#f3dca0]%s[/color]" % [UI.icon_bb(UI.ICON_ROLES.get(role.id, ""), 22), role.name], 14).tooltip_text = role.hint
 
 # 見のがすと困ること（まとめに1行で出し、くわしくは それぞれのタブ）
 func _detail_alerts(d: Dictionary) -> Array:
@@ -1442,9 +1450,7 @@ func _detail_guests(box: VBoxContainer, d: Dictionary) -> void:
 	else:
 		_text(box, "[color=#ef7a6a]街から陸の道がない[/color]", 14)
 	if G.deptOpen("pr"):
-		_btn(_row(box), "宣伝する（認知度 %s）" % Core.js_str(G.js_round(d.awareness)), func(): open_view("depts", "pr"), 200, 32)
-	else:
-		_text(box, "%s認知度 %s" % [UI.icon_bb("ui_awareness", 18), Core.js_str(G.js_round(d.awareness))], 14).tooltip_text = "高いほど冒険者が来る。口コミと宣伝で上がる"
+		_btn(_row(box), "宣伝する", func(): open_view("depts", "pr"), 200, 32)
 	_patron_list(box, d)
 
 # 育つ常連：名前・Lv・いちばん深く行った階・いまの気持ち
@@ -1804,11 +1810,25 @@ func _modal() -> void:
 	modal.color = Color(0, 0, 0, 0.55)
 	modal.size = size
 	add_child(modal)
-	var p := UI.panel(modal, Rect2(220, 40, 840, 640), Ledger.new() if key == "report" else null)
+	if key == "event":
+		_event(event)
+		return
+	# 両替所：左に両替商が立つ（会ったあと）。窓は右へよせる
+	var clerk: bool = key == "market" and s.talksSeen.has("merchant")
+	if clerk:
+		var who := TextureRect.new()
+		who.texture = preload("res://art/soul_merchant_normal.png")
+		who.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		who.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+		who.texture_filter = UI.SMOOTH
+		who.position = Vector2(-20, 60)
+		who.size = Vector2(460, 690)
+		who.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		modal.add_child(who)
+	var low: bool = key == "market" and not G.fxOpen()  # 両替が開くまでは、中身が少ないので低い窓
+	var p := UI.panel(modal, Rect2(360 if clerk else 220, 80 if low else 40, 840, 560 if low else 640), Ledger.new() if key == "report" else null)
 	var title := ""
-	if event != null:
-		title = event.title
-	elif resources_open:
+	if resources_open:
 		title = "素材のお店・お助け便"
 	elif market_open:
 		title = "両替所 / %sか月目の相場" % Core.js_str(G.vitaMonth())
@@ -1822,7 +1842,7 @@ func _modal() -> void:
 	var scroll := DragScroll.new()
 	scroll.position = Vector2(16, 56)
 	# 月のけっかは、いちばん下にボタンを置いたまま（スクロールしなくても月末を終えられる）
-	scroll.size = Vector2(808, 500 if key == "report" and s.settlement != null else 568)
+	scroll.size = Vector2(808, 500 if key == "report" and s.settlement != null else 488 if low else 568)
 	p.add_child(scroll)
 	modal_scroll = scroll
 	scroll.set_deferred("scroll_vertical", keep)
@@ -1830,12 +1850,7 @@ func _modal() -> void:
 	box.custom_minimum_size = Vector2(784, 0)
 	box.add_theme_constant_override("separation", 10)
 	scroll.add_child(box)
-	if event != null:
-		_text(box, UI.esc(event.text), 17)
-		for i in event.choices.size():
-			# えらんでも月は進めない（JS と同じ。もう一度「１か月進める」を押す）。えらべなかったときは小窓を残す
-			_btn(box, event.choices[i], func(): G.resolveStoryEvent(i); refresh(), 0, 48)
-	elif resources_open:
+	if resources_open:
 		_resources(box)
 	elif market_open:
 		_market(box)
@@ -1847,6 +1862,23 @@ func _modal() -> void:
 		if s.settlement != null:
 			_report_foot(p)
 		Ledger.on_paper(p)
+
+# できごと：1枚の知らせの紙（文の量に合わせた大きさ。大きな窓を からっぽのまま出さない）
+func _event(event: Dictionary) -> void:
+	var paper := UI.ornate(Color("#f1e3c2"), Color("#d8c197"), Color("#8a6a35"), 2, 7)
+	paper.inner = Color(0.5, 0.36, 0.14, 0.35)
+	var p := UI.panel(modal, Rect2(330, 190, 620, 330), paper)
+	UI.label(p, event.title, Vector2(34, 26), 24, Ledger.HEAD, 440).add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+	UI.button(p, "とじる", Rect2(512, 22, 82, 36), _close_modal, 16)
+	var rule := ColorRect.new()
+	rule.color = Ledger.RULE
+	rule.position = Vector2(34, 70)
+	rule.size = Vector2(552, 1)
+	p.add_child(rule)
+	UI.label(p, event.text, Vector2(34, 86), 18, Ledger.INK, 552).add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+	for i in event.choices.size():
+		# えらんでも月は進めない（JS と同じ。もう一度「１か月進める」を押す）。えらべなかったときは小窓を残す
+		UI.button(p, event.choices[i], Rect2(34, 190 + i * 62, 552, 50), func(): G.resolveStoryEvent(i); refresh(), 17)
 
 # 魔導掲示板：ミルカの報告・はやりの説明・今月の書きこみ
 func _sns(box: VBoxContainer) -> void:
@@ -1956,13 +1988,15 @@ func _market(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
 	var shortage := maxi(0, int(s.debt - s.maka))
 	_vita_rate_board(box)
-	if not G.fxOpen() or s.debt > 0:
-		_text(box, "手元 %s魔貨 / あと払い %s魔貨 / 支払いの不足 %d魔貨" % [Core.js_str(s.maka), Core.js_str(s.debt), shortage], 17)
+	if s.debt > 0:  # ふつうの月は書かない（手元のお金は上の帯にある）
+		_text(box, "[color=#ef7a6a]あと払い %s魔貨%s[/color]" % [Core.js_str(s.debt), " / 支払いに %d魔貨 足りない" % shortage if shortage else ""], 17)
 	# 5: 売買の確認枠（クリック1回で即確定させない）
 	if market_pending != null:
 		var mp: Dictionary = market_pending
 		var mc := PanelContainer.new()
-		mc.add_theme_stylebox_override("panel", UI.box(Color("#2a1d3d"), UI.GOLD, 2, 6))
+		var ms := UI.box(Color("#2a1d3d"), UI.GOLD, 2, 6)
+		ms.set_content_margin_all(10)
+		mc.add_theme_stylebox_override("panel", ms)
 		box.add_child(mc)
 		var mv := VBoxContainer.new()
 		mv.add_theme_constant_override("separation", 6)
@@ -1987,33 +2021,40 @@ func _market(box: VBoxContainer) -> void:
 				for it in G.shortfallSalePlan().plan:
 					G.sellVita(int(it.count))}
 			refresh(false), 0, 42)
-	# 売る・取り込む（10ずつ と 全部）
-	var r := _row(box)
-	UI.icon_rect(r, UI.ICON_VITA, 32)
-	var l := Label.new()
-	l.text = "ヴィータ %s　10で %d魔貨" % [Core.js_str(have), G.vitaCash(10)]
-	l.custom_minimum_size = Vector2(250, 40)
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	r.add_child(l)
+	# 使い道は2つ：売れば現金、取り込めばヴェルが育つ。札を2枚ならべて、えらぶ
 	var sell10 := mini(10, have)
-	_btn(r, "10売る", func():
-		market_pending = {"desc": "ヴィータを%s売る（現金+%d魔貨 → 残高%d魔貨）" % [Core.js_str(sell10), G.vitaCash(sell10), int(s.maka) + G.vitaCash(sell10)], "run": func(): G.sellVita(sell10)}
-		refresh(false), 90).disabled = ended or have < 1
-	_btn(r, "全部売る", func():
-		market_pending = {"desc": "ヴィータを%sすべて売る（現金+%d魔貨 → 残高%d魔貨）" % [Core.js_str(have), G.vitaCash(have), int(s.maka) + G.vitaCash(have)], "run": func(): G.sellVita(have)}
-		refresh(false), 100).disabled = ended or have < 1
-	_btn(r, "10取り込む", func():
-		market_pending = {"desc": "ヴィータを%s取り込む（魔力+%s・現金は変わりません）" % [Core.js_str(sell10), Core.js_str(sell10)], "run": func(): G.coreOp("absorbVita", [sell10])}
-		refresh(false), 110).disabled = ended or have < 1
-	_btn(r, "全部取り込む", func():
-		market_pending = {"desc": "ヴィータを%sすべて取り込む（魔力+%s・現金は変わりません）" % [Core.js_str(have), Core.js_str(have)], "run": func(): G.coreOp("absorbVita", [have])}
-		refresh(false), 130).disabled = ended or have < 1
+	var off := ended or have < 1
+	var pairs := _row(box)
+	pairs.add_theme_constant_override("separation", 12)
+	var grow: Array = Core.growthPreview(s)
+	var cards := [
+		["売る", "ui_money", "10で %d魔貨" % G.vitaCash(10), "全部（%s）で %d魔貨" % [Core.js_str(have), G.vitaCash(have)],
+			"10売る", {"desc": "ヴィータを%s売る（現金+%d魔貨 → 残高%d魔貨）" % [Core.js_str(sell10), G.vitaCash(sell10), int(s.maka) + G.vitaCash(sell10)], "run": func(): G.sellVita(sell10)},
+			"全部売る", {"desc": "ヴィータを%sすべて売る（現金+%d魔貨 → 残高%d魔貨）" % [Core.js_str(have), G.vitaCash(have), int(s.maka) + G.vitaCash(have)], "run": func(): G.sellVita(have)}],
+		["取り込む", UI.rank_icon(s.lord.rank), "10で 魔力+10（いま %s）" % Core.js_str(s.lord.power), grow[0] if grow.size() else "もう いちばん上まで育っています",
+			"10取り込む", {"desc": "ヴィータを%s取り込む（魔力+%s・現金は変わりません）" % [Core.js_str(sell10), Core.js_str(sell10)], "run": func(): G.coreOp("absorbVita", [sell10])},
+			"全部取り込む", {"desc": "ヴィータを%sすべて取り込む（魔力+%s・現金は変わりません）" % [Core.js_str(have), Core.js_str(have)], "run": func(): G.coreOp("absorbVita", [have])}],
+	]
+	for c in cards:
+		var card := PanelContainer.new()
+		var cs := UI.box(Color("#1d1329"), UI.DIM_LINE, 1, 6)
+		cs.set_content_margin_all(12)
+		card.add_theme_stylebox_override("panel", cs)
+		card.custom_minimum_size = Vector2(386, 0)
+		pairs.add_child(card)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 6)
+		card.add_child(v)
+		var t := _text(v, "%s [color=#f3dca0][b]%s[/b][/color]　%s\n[color=#b9aacd]%s[/color]" % [UI.icon_bb(c[1], 26), c[0], c[2], c[3]], 16)
+		t.custom_minimum_size.x = 360
+		var br := _row(v)
+		for k in [4, 6]:
+			var plan: Dictionary = c[k + 1]
+			_btn(br, c[k], func(): market_pending = plan; refresh(false), 176, 42).disabled = off
 	if have < 1:
 		_text(box, "ヴィータはまだありません。冒険者が奥でこわい思いをして帰ると集まります。")
-	if G.fxOpen():
+	if G.fxOpen() and market_pending == null:  # 確かめているあいだは、ほかの両替を出さない
 		_fx_panel(box)
-	else:
-		_text(box, "[color=#b9aacd]もうけの中心は お店です。お金が足りないときに売る、が基本です。[/color]", 13)
 	if s.settlement != null:
 		_btn(box, "けっかにもどる", func(): G.state.marketOpen = false; G.state.reportOpen = true; refresh(false), 0, 44)
 
@@ -2056,7 +2097,6 @@ func _fx_panel(box: VBoxContainer) -> void:
 	elif fx_to == "vita":
 		note = "ヴィータを買えるのは 今月あと%d" % Core.vitaBuyLeft(s)
 	_text(go, "[color=#b9aacd]%s[/color]" % note, 14).custom_minimum_size = Vector2(380, 38)
-	_text(box, "[color=#b9aacd]安いときに買い、上がったら かえると得。ニュースは波のはじまりの合図ですが、ときどき はずれます。[/color]", 13)
 
 func _fx_pick(side: int, cur: String) -> void:
 	var old := fx_from if side == 0 else fx_to
@@ -2122,10 +2162,7 @@ func _vita_rate_board(box: VBoxContainer) -> void:
 			var ago: int = month - int(n.month)
 			say = "%s %s\n[color=#b9aacd]「%s」[/color]" % ["今月" if ago == 0 else "%dか月前" % ago, _news_way(n), n.text]
 		_text(v, say, 13).custom_minimum_size = Vector2(w - 16, 58)
-	_text(box, "[color=#b9aacd]▲▼は先月とくらべて、点線はいつものねだん。%s[/color]" % _fx_outlook(), 13)
-	# 売れば現金、取り込めば成長（改善指示1-3）：取り込むと何が近づくかを見せる
-	var grow: Array = Core.growthPreview(G.state)
-	_text(box, "[color=#8fd3ff][b]取り込む＝ヴェルの成長[/b]　魔力%s：%s[/color]" % [Core.js_str(G.state.lord.power), ("・".join(grow) if not three else grow[0]) if grow.size() else "もう いちばん上まで育った"], 14)
+	_text(box, "[color=#b9aacd]点線はいつものねだん。%s%s[/color]" % ["ニュースは、ときどき はずれます。" if three else "▲▼は先月とくらべた数。", _fx_outlook()], 13)
 
 # 経理部の見通し：来月のねだん（担当Lv3か魔商簿記で数字、それより下は向きだけ）
 func _fx_outlook() -> String:

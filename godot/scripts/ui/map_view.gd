@@ -171,6 +171,7 @@ func _is_open() -> bool:
 # 地図は画面いっぱいに描き、上下の帯が重なる。帯にかくれない所（はじめの見え方・拡大のまん中に使う）
 var pad_top := 0.0
 var pad_bottom := 0.0
+var covers: Array = []  # 地図の上にのっているボタンや小窓（画面での位置）
 func _seen() -> Rect2:
 	return Rect2(0, pad_top, size.x, size.y - pad_top - pad_bottom)
 
@@ -1087,6 +1088,9 @@ func _draw_cloud_sign(k: float) -> void:
 	var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h)).x
 	var hr: Rect2 = G.homeRect()
 	var at := Vector2(hr.get_center().x - w / 2, (hr.end.y + CLOUD_SEEN * 0.5) * TILT)
+	var seen := _view_matrix() * Rect2(at.x - h * 0.9, at.y - h * 1.1, w + h * 1.8, h * 1.6)
+	if covers.any(func(r): return r.intersects(seen)):  # 小窓の下で、文がとちゅうで切れるなら出さない
+		return
 	_plate(self, Rect2(at.x - h * 0.9, at.y - h * 1.1, w + h * 1.8, h * 1.6), 0)
 	draw_string(f, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h), UI.GOLD)
 
@@ -1497,6 +1501,8 @@ func _draw_labels(ci: Control) -> void:
 			boxes.append(tag.box)
 	for ship in life.get("ships", []):
 		boxes.append(Rect2(ship.x - 24, screen_y(ship.y) - 34, 48, 44))
+	for r in covers:  # 左のボタンや小窓の下には、名前を置かない
+		boxes.append(_view_matrix().affine_inverse() * r)
 	for m in G.state.mines:
 		boxes.append(Rect2(m.x - 14, screen_y(m.y) - 27, 28, 32))
 	for f in G.state.farms + G.state.pharmacies:
@@ -1537,7 +1543,7 @@ func _draw_labels(ci: Control) -> void:
 	for item in items:
 		item.size = maxf(item.size, [19.0, 17.0, 14.0, 16.0, 19.0][item.rank] / zoom)
 	var f: Font = UI.font if UI.font != null else get_theme_default_font()
-	var shown := _view_matrix().affine_inverse() * Rect2(Vector2.ZERO, size)  # いま見えている所。はみ出る置き場所は、なるべくえらばない
+	var shown := _view_matrix().affine_inverse() * Rect2(0, pad_top + 8, size.x, size.y - pad_top - pad_bottom - 16)  # いま見えている所。はみ出る置き場所は、なるべくえらばない
 	for item in items:
 		var h: float = item.size
 		var tw: float = f.get_string_size(item.text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h)).x

@@ -87,12 +87,15 @@ func build(box: VBoxContainer) -> void:
 		c.custom_minimum_size = Vector2(0, 34)
 		small(c, "　" + it[0], 14, UI.MUTED)
 		small(c, num(it[1]), 20, UI.BAD if it[1] < 0 else UI.TEXT)
-	hint(box, "%s　（単位：魔貨）" % LEADS[tab])
+	var lead := "%s　（単位：魔貨）" % LEADS[tab]
+	if not tab in ["pl", "cf"]:
+		hint(box, lead)
 	match tab:
 		"pl", "cf":  # 表の右に、ひとこと
 			var two := hbox(box, 16)
 			var left := vbox(two, 700, 0)
 			var right := vbox(two, 374, 10)
+			hint(right, lead, 374)
 			_say(right, r, 374)
 			if tab == "pl":
 				_pl(left, right, r)
@@ -186,6 +189,10 @@ func _pl(box: VBoxContainer, side: Control, r: Dictionary) -> void:
 	var l: Dictionary = r.pl.lines
 	var p: Dictionary = r.pl
 	_table(box)
+	var pad: StyleBox = _grid.get_parent().get_theme_stylebox("panel")
+	pad.content_margin_top = 4
+	pad.content_margin_bottom = 6
+	_grid.add_theme_constant_override("v_separation", 0)  # いちばん下の「当期純利益」まで1画面に出す
 	_row2("Ⅰ　売上高", null, "head")
 	_rows(l, PL_ORDER.sales)
 	_row2("売上高　合計", p.sales, "sum")
@@ -392,7 +399,7 @@ static func advice(r: Dictionary) -> Array:
 	var own: int = G.js_round(c.equity / c.assets * 100) if c.assets > 0 else 0
 	var tips: Array = []
 	if p.net >= 0:
-		tips.append("黒字です！ 売上のうち%d%%がもうけになりました。" % margin)
+		tips.append("黒字です！ 売上のうち%d%%がもうけになりました。" % margin if p.operating > 0 and margin <= 100 else "黒字です！ 本業のほかのお金（落とし物など）に助けられました。")
 	else:
 		var worst := "upkeep"
 		var low := 0.0

@@ -23,7 +23,7 @@ var expand_pick := {}         # ダンジョンid → 広げる大きさ
 var resume_id = null          # 社員リストで履歴書を見ている社員のid
 const LIST_W := 314.0         # 左の名前の一覧の幅
 const RESUME_W := 760.0       # 右の見開きの履歴書の大きさ（小窓の中にスクロールなしで収まる）
-const RESUME_H := 488.0
+const RESUME_H := 466.0
 
 func before_build() -> void:
 	title = "社員と会社"
@@ -244,7 +244,6 @@ func _candidates(box: VBoxContainer) -> void:
 		var remain := int(s.maka) - cost_i
 		ask("%s（%s Lv%s）を採用します。\n払う額：%d魔貨（月給%s魔貨）／残る現金：%d魔貨\n※採用は取り消せません。よろしいですか？" % [sel_c.name, sel_c.race, Core.js_str(sel_c.level), cost_i, Core.js_str(sel_c.wage), remain], func(): act(G.coreOp("hire", [hire_pick]))), LIST_W, 50, 15))
 	hb.disabled = locked() or hire_pick < 0 or not can_afford
-	hint(r, "配置の目安：ボス＝店を強化（けがに注意）／経理＝ヴィータの売値↑／宣伝＝認知↑・口コミ守り／製作＝宝とワナ強化", LIST_W)
 	if hire_pick >= 0:
 		Resume.build(desk, pool[hire_pick], true, RESUME_W, true, RESUME_H)
 
@@ -297,7 +296,8 @@ func _person_row(box: VBoxContainer, p: Dictionary) -> void:
 	var lic := license_names(p)
 	small(info, "好きな仕事：%s%s" % [Core.likeName(p.likes), "　資格：%s" % (lic if lic != "" else "まだない") if Core.licenseReady(s) or lic != "" else ""], 13, UI.MUTED)
 	var skills: Array = Core.DEPT_IDS.filter(G.deptOpen).map(func(k): return "%s「%s」" % [Core.DEPTS[k].name, Core.deptSkill(k, p.race).name])
-	small(info, "部の得意：%s" % ("・".join(skills) if skills.size() else "部ができると、ここに出ます"), 13, UI.MUTED)
+	if skills.size():
+		small(info, "部の得意：%s" % "・".join(skills), 13, UI.MUTED)
 	var career: Array = Core.careerList(p).slice(0, 5).map(func(c): return "%s%dか月" % [Core.careerName(c[0]), c[1]])
 	if career.size():
 		small(info, "経歴：%s" % "・".join(career), 13, UI.MUTED)
@@ -472,7 +472,7 @@ func open_exam() -> void:
 # ===== 店舗一覧：広げる・移転・解体 =====
 func _facilities(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
-	text(box, "移転では社員・魔物・宝を引き継ぎます。広げられる大きさは「建設の研究」で増えます。広げても中の形はそのままです。")
+	text(box, "移転では社員・魔物・宝を引き継ぎます。広げても中の形はそのままです。")
 	var max_scale := G.maxDungeonScale()
 	for d in s.dungeons:
 		var c := card(box)

@@ -103,7 +103,8 @@ func _monsters(box: VBoxContainer, side: Control) -> void:
 	var cost := G.stockCost(monster, mq)
 	var bb := "この店の空き [b]%d匹[/b]　手持ち [b]%d匹[/b]\n" % [room, stock]
 	bb += "手持ちの%d匹を置く（お金はいらない）" % mq if buy == 0 else ("手持ちの%d匹を使い、%d匹を買う" % [stock, buy] if stock else "%d匹を買う" % buy)
-	bb += "\n魔貨 [b]%s[/b] → [b][color=%s]%s[/color][/b]" % [Core.js_str(s.maka), "#ef7a6a" if cost > s.maka else "#7fd38a", Core.js_str(s.maka - cost)]
+	if buy:
+		bb += "\n魔貨 [b]%s[/b] → [b][color=%s]%s[/color][/b]" % [Core.js_str(s.maka), "#ef7a6a" if cost > s.maka else "#7fd38a", Core.js_str(s.maka - cost)]
 	UI.rich(side, Rect2(20, 268, 368, 84), 15).text = bb
 	var why := "いまは仕入れできません" if locked() else "この店はもう満員です" if room <= 0 else "空きが足りません（あと%d匹まで）" % room if mq > room else "魔貨が足りません（あと%s）" % Core.js_str(cost - s.maka) if cost > s.maka else ""
 	_go_button(side, "買って置く（%d匹・%d魔貨）" % [mq, cost] if buy else "手持ちから置く（%d匹）" % mq, why, func():
@@ -125,12 +126,12 @@ func _chest(box: VBoxContainer, side: Control) -> void:
 		var t: Dictionary = Core.chestItems[id]
 		var n := int(Core.or0(d().chest.get(id)))
 		_pick(grid, UI.ICON_CHEST.get(id, ""), t.name, "1個 素材%s" % Core.js_str(t.cost), ("Lv%dの客が来る" % G.guestLevelWith(d(), t.lure) if not t.get("mimic", false) else "") + ("・%d個" % n if n and not t.get("mimic", false) else "いま%d個" % n if n else ""), item == id, func(): item = id; tq = 0; rebuild()).tooltip_text = t.hint
-	text(box, "いまの中身：[b]%s[/b]" % Core.chestText(d().chest), 15, LEFT_W)
+	if Core.chestGoods(d()):
+		text(box, "いまの中身：[b]%s[/b]" % Core.chestText(d().chest), 15, LEFT_W)
 	var need: Array = G.chestNeed(d())
 	if need[0] > 0:
 		text(box, "来月の予想：宝箱を開ける人 [b]約%d人[/b]　%s" % [need[0], "[color=#f3dca0]全員分には あと%d個[/color]" % need[1] if need[1] else "[color=#7fd38a]全員分ある[/color]"], 15, LEFT_W)
-	hint(box, "宝箱が1つでも、来た人それぞれが1度ずつ開けられます。宝は1個で%d人分。全員が取れると口コミが上がりますが、宝代もかかります。" % Core.CHEST_SERVE, LEFT_W)
-	hint(box, "いい宝ほど強い冒険者が来ます。ヴィータは多くとれますが、弱い魔物では守れません。先に強い魔物をそろえましょう。", LEFT_W)
+	hint(box, "宝は1個で%d人分。いい宝ほど強い冒険者が来るので、先に魔物をそろえましょう。" % Core.CHEST_SERVE, LEFT_W)
 	var it: Dictionary = Core.chestItems[item]
 	var most := int(s.material / maxf(1, it.cost))
 	if tq == 0:
@@ -138,7 +139,7 @@ func _chest(box: VBoxContainer, side: Control) -> void:
 	_side_head(side, UI.ICON_CHEST.get(item, ""), it.name, "【%s】%s" % [it.kind, it.hint])
 	_amount(side, "個", tq, [1, 3, need[1] if need[1] > 3 else 5], "作れるだけ", mini(most, 999), func(n): tq = n; rebuild())
 	var cost: float = it.cost * tq
-	UI.rich(side, Rect2(20, 268, 368, 84), 15).text = "宝は お金ではなく、素材で作ります\n素材 [b]%s[/b] → [b][color=%s]%s[/color][/b]" % [Core.js_str(s.material), "#ef7a6a" if cost > s.material else "#7fd38a", Core.js_str(s.material - cost)]
+	UI.rich(side, Rect2(20, 268, 368, 84), 15).text = "素材 [b]%s[/b] → [b][color=%s]%s[/color][/b]" % [Core.js_str(s.material), "#ef7a6a" if cost > s.material else "#7fd38a", Core.js_str(s.material - cost)]
 	var short: bool = cost > s.material
 	_go_button(side, "作って宝箱に入れる（%d個・素材%s）" % [tq, Core.js_str(cost)], "いまは仕入れできません" if locked() else "素材が足りません（あと%s）" % Core.js_str(cost - s.material) if short else "", func():
 		G.placeTreasure(d(), item, tq)
@@ -167,6 +168,10 @@ func _defence(box: VBoxContainer) -> void:
 	var tail := "[color=#ffb35c]強すぎる魔物がいて、客が逃げやすい[/color]" if o.ok and G.overMonsters(d()).size() else "[color=#7fd38a]足りている[/color]" if o.ok else "[color=#ef7a6a]%s[/color]" % ("弱い魔物が多い。強い魔物に入れかえよう" if o.weak.size() else "足りない。魔物を増やそう")
 	text(box, "%s [b]Lv%d[/b]　守り [b]%d[/b]／要る守り [b]%d[/b]　%s" % ["この宝で、%dか月後に来る客" % o.soon if o.soon else "この宝で来る客", o.level, int(floor(o.have)), o.need, tail], 15, LEFT_W)
 
+# つぎの案内がないとき（上の見出しと同じことは書かない）：線も消す
+func _no_step(side: Control) -> void:
+	side.get_child(side.get_child_count() - 1).queue_free()
+
 # ===== 右の下：つぎにやること =====
 func _next_step(side: Control) -> void:
 	var line := ColorRect.new()
@@ -179,12 +184,12 @@ func _next_step(side: Control) -> void:
 		if tab == "chest":
 			UI.button(side, "つぎ：魔物を置く", Rect2(20, 488, 368, 42), func(): _on_tab("monster"), 16)
 			return
-		UI.label(side, "この店には、まだ魔物がいません", Vector2(20, 498), 15, UI.MUTED, 368)
+		_no_step(side)
 	elif not Core.chestGoods(x):
 		if tab == "monster":
 			UI.primary(UI.button(side, "つぎ：宝箱に宝を入れる", Rect2(20, 488, 368, 42), func(): _on_tab("chest"), 16))
 			return
-		UI.label(side, "宝箱に、まだ宝がありません", Vector2(20, 498), 15, UI.MUTED, 368)
+		_no_step(side)
 	elif not x.opened and G.openChecklist(x).all(func(c): return c.ok):
 		UI.primary(UI.button(side, "準備ができた！ 店を公開する", Rect2(20, 488, 368, 42), func(): if G.openDungeon(x): go.emit("opened"), 16)).disabled = locked()
 	elif not x.opened:

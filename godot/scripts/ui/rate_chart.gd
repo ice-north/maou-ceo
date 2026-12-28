@@ -68,6 +68,7 @@ func _draw() -> void:
 	var slots := RATE_MONTHS + (0 if next == null else 1)
 	var X := func(k: int) -> float: return (6.0 + k * (W - 12.0) / (slots - 1) if all.size() > 1 else W - 6.0) * sx
 	var Y := func(v: float) -> float: return (5.0 + (hi - v) / span * (H - 10.0)) * sy
+	var dot := minf(sx, sy)  # 横に引きのばした板でも、点を大きくしない
 	draw_style_box(UI.box(BG, Color(0, 0, 0, 0), 0, 4), Rect2(Vector2.ZERO, size))
 	var by: float = Y.call(base)
 	draw_dashed_line(Vector2(2 * sx, by), Vector2((W - 2) * sx, by), BASE, 1.5, 5.0)
@@ -81,10 +82,10 @@ func _draw() -> void:
 		var a := Vector2(X.call(last), Y.call(values[last]))
 		var b := Vector2(X.call(last + 1), Y.call(next))
 		draw_dashed_line(a, b, AHEAD, 1.5, 4.0)
-		draw_circle(b, 2.6 * sx, AHEAD)
+		draw_circle(b, 2.6 * dot, AHEAD)
 	for k in values.size():
 		if k == last:
-			draw_circle(pts[k], 3.2 * sx + 1.2, NOW_RING)
-			draw_circle(pts[k], 3.2 * sx, NOW)
+			draw_circle(pts[k], 3.2 * dot + 1.2, NOW_RING)
+			draw_circle(pts[k], 3.2 * dot, NOW)
 		else:
-			draw_circle(pts[k], 1.6 * sx, LINE)
+			draw_circle(pts[k], 1.6 * dot, LINE)

@@ -78,7 +78,8 @@ func _overview(box: VBoxContainer) -> void:
 		_general_card(pane)
 	else:
 		_dept_card(pane, sel)
-	hint(box, "部の担当の月給：毎月 %s魔貨" % Core.js_str(Core.deptWage(s)))
+	if Core.deptWage(s):
+		hint(box, "部の担当の月給：毎月 %s魔貨" % Core.js_str(Core.deptWage(s)))
 
 # ===== 本社：小屋 → 屋敷 =====
 signal place_maou  # 魔王城の場所えらびへ（地図）
@@ -210,7 +211,6 @@ static func dept_head(v, box: Control, dept: String) -> void:
 	var c: VBoxContainer = v.card(box)
 	if head == null:
 		v.small(c, "担当がいません", 16, UI.GOLD)
-		v.small(c, "担当の魔族を任命すると、毎月 噂を広めてくれます。" if dept == "pr" else "%sに担当の魔族を任命すると、はたらきはじめます。" % Core.DEPTS[dept].name, 14, UI.MUTED)
 		UI.primary(v.btn(c, "担当をえらぶ", func(): v.pick = dept; v.rebuild(), 180))
 		return
 	var k: Dictionary = Core.deptSkill(dept, head.race)
@@ -291,7 +291,8 @@ func _effects(box: VBoxContainer, dept: String) -> void:
 	var head = Core.deptHead(s, dept)
 	var milka := "相談役：秘書の%s（%s）。経理部に魔商簿記を持つ魔族を置くと、ヴィータが高く売れる" % [Core.SECRETARY.name, Core.LICENSES[Core.SECRETARY.license].name] if dept == "finance" else ""
 	if head == null:
-		hint(box, "担当がいなくても、噂を流す・街の人の調査はできます。担当がいると、毎月 噂を広め、倒しすぎたときは広報で評判を守ってくれます。" if dept == "pr" else "担当がいないので、まだ はたらいていません。", 860)
+		if dept == "pr":
+			hint(box, "担当がいなくても、噂を流す・街の人の調査はできます。倒しすぎたときに評判を守るのは、担当の仕事です。", 860)
 		if milka != "":
 			hint(box, milka, 860)
 		return
