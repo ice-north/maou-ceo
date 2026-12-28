@@ -32,6 +32,7 @@ var rivers: Array = []
 var roads: Array = []
 var life := {}
 var sea_fx: Control   # うずしおと船だけを毎フレーム描き直す薄い層（地図ぜんぶは描き直さない）
+var open_fx: Control  # 開店の看板（名札より手前）
 var top_fx: Control   # 名札と画面のふちの影（船や歩く人より手前）。地図を描き直すときだけ描く
 var anim_t := 0.0
 var population: Array = []
@@ -57,6 +58,11 @@ func _ready() -> void:
 	top_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(top_fx)
+	open_fx = OpenFx.new()
+	open_fx.map = self
+	open_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	open_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(open_fx)
 	for n in ["map_mountain1", "map_mountain2", "map_mountain3", "map_tree1", "map_tree2", "map_tree3", "map_town", "map_capital", "map_cave", "map_tower", "map_ruin_dungeon", "map_ruin", "map_mine", "map_ore", "map_mana", "map_serpent", "map_compass"]:
 		art[n] = UI.tex(n)
 	# あとから足した絵（町の種類・ゾルガのねぐら・育ったダンジョン）。まだない絵は、いつもの絵で出す
@@ -119,6 +125,13 @@ class SeaFx extends Control:
 		map._sea_tick(delta)
 	func _draw() -> void:
 		map._draw_sea_fx()
+
+class OpenFx extends Control:
+	var map
+	func _draw() -> void:
+		if map.map_ready and map.openings.size():
+			draw_set_transform_matrix(map._view_matrix())
+			map._draw_openings(self)
 
 class TopFx extends Control:
 	var map
@@ -211,7 +224,7 @@ func world_at(s: Vector2) -> Vector2:
 # 裏のスレッドで作り、できたら user://map_cache に残して次からはすぐ読む。できるまでは陸を一色で描く。
 var map_ready := false
 var _thread: Thread = null
-const CACHE_VERSION := 9
+const CACHE_VERSION := 11
 
 func _cache_path() -> String:
 	return "user://map_cache/map-%d-%d-v%d.bin" % [int(G.state.map.get("seed", G.state.seed)), G.state.map.lands.size(), CACHE_VERSION]
@@ -270,7 +283,7 @@ func _build() -> Dictionary:
 	out.rivers = WG.rivers(seed, G.WORLD_W, G.WORLD_H, func(p): return G.isLand({"x": p.x, "y": p.y})).map(func(r): return _smooth(r, 2))
 	out.roads = _roads()
 	out.life = _sea_life(shore)
-	out.cloud = _cloud_image()
+	out.cloud = _cloud_image(shore)
 	out.ms = Time.get_ticks_msec() - t
 	return out
 
@@ -354,8 +367,12 @@ func _shore_field() -> Dictionary:
 			var x := (c + 0.5) * STEP
 			var y := (r + 0.5) * STEP
 			dist[r * cols + c] = 0.0 if _land_fast(raster, x, y) or _land_fast(raster, x, y - drop) else 1e9
-	var D := float(STEP)
-	var DD := STEP * sqrt(2.0)
+	return {"cols": cols, "rows": rows, "dist": _spread(dist, cols, rows, STEP)}
+
+# 0の点からのきょりを、方眼ぜんぶにうめる
+func _spread(dist: PackedFloat32Array, cols: int, rows: int, step: float) -> PackedFloat32Array:
+	var D := step
+	var DD := step * sqrt(2.0)
 	# 2回なぞって、となりのマスからのきょりで うめる（4つのとなりを、配列を作らずに直接見る。広い地図でも速いように）
 	for pass_i in 2:
 		var dr := 1 if pass_i == 0 else -1
@@ -378,7 +395,7 @@ func _shore_field() -> Dictionary:
 					if c3 >= 0 and c3 < cols:
 						best = minf(best, dist[r2 * cols + c3] + DD)
 				dist[i] = best
-	return {"cols": cols, "rows": rows, "dist": dist}
+	return dist
 
 # 陸か（G.isLand と同じ答え）。陸の方眼のまん中のマスなら方眼だけで決め、海岸のマスだけ くわしく調べる。
 # 地図の絵を作るときに何十万回も呼ぶので、ふつうの isLand より軽くしてある
@@ -634,7 +651,7 @@ func _sea_life(shore: Dictionary) -> Dictionary:
 			if home:
 				rim = WG.home_margin(px, py, G.WORLD_W, G.WORLD_H)
 			var sd := _shore_at(shore, px, py)
-			if sd > 46:
+			if sd > 46 and (not home or sd < CLOUD_COAST - 110):  # 最初の土地の海では、雲にかからない所だけ
 				open.append({"x": px, "y": py, "d": minf(sd, rim * 1.2), "rim": rim, "home": home})
 			x += 46
 		y += 46
@@ -852,7 +869,7 @@ func _draw() -> void:
 	if G.state.build.armed and G.state.build.type == "dungeon" and G.state.dungeons.is_empty():
 		var pulse := 0.55 + 0.35 * sin(Time.get_ticks_msec() * 0.005)
 		var rf := UI.theme().default_font
-		var cols_map := {"near": Color("#ff8a65"), "good": Color("#ffe37a"), "far": Color("#70c8ff")}
+		var cols_map := {"near": Color("#ff8a65"), "good": Color("#7fe3a0"), "far": Color("#d8d0e6")}
 		var tags_map := {"near": "△少し近い", "good": "◎ちょうどよい", "far": "○遠い"}
 		var inv := 1.0 / maxf(0.2, k)  # 画面での大きさをそろえる（引いて見ても読める）
 		var sites: Array = G.recommendedBuildSites()
@@ -1017,18 +1034,27 @@ const CLOUD_SEEN := 110.0  # 雲の下のあいだ、最初の土地のまわり
 const CLOUD_CELL := 16  # 雲の絵の1点が、世界の何マスぶんか
 
 # 雲の絵：世界ぜんぶの大きさ（ななめにつぶした形）。最初の土地の中はすけ、ふちはもくもくとぼかす
-func _cloud_image() -> Image:
+const CLOUD_COAST := 340.0  # 最初の土地の海は、岸からこのきょりまで見える（雲のふちを島の形にそわせる。四角い窓に見えないように）
+func _cloud_image(shore: Dictionary) -> Image:
 	var seed: int = int(G.state.map.get("seed", G.state.seed))
 	var cols := int(ceil(G.WORLD_W / float(CLOUD_CELL))) + 1
 	var rows := int(ceil(G.WORLD_H / float(CLOUD_CELL))) + 1
 	var img := Image.create(cols, rows, false, Image.FORMAT_RGBA8)
 	var hr: Rect2 = G.homeRect()
+	# 最初の土地の岸だけからのきょり（外の土地の岸を入れると、雲の下の陸の形がすける）
+	var near := PackedFloat32Array()
+	near.resize(cols * rows)
+	for r in rows:
+		for c in cols:
+			var p := Vector2(c, r) * CLOUD_CELL
+			near[r * cols + c] = 0.0 if hr.has_point(p) and _shore_at(shore, p.x, p.y) <= 0 else 1e9
+	near = _spread(near, cols, rows, CLOUD_CELL)
 	for r in rows:
 		for c in cols:
 			var x := c * float(CLOUD_CELL)
 			var y := r * float(CLOUD_CELL)
 			var m := WG.home_margin(x, y, G.WORLD_W, G.WORLD_H)
-			var out := -m if hr.has_point(Vector2(x, y)) else m
+			var out := maxf(-m if hr.has_point(Vector2(x, y)) else m, near[r * cols + c] - CLOUD_COAST)  # 枠の内と外で同じ数え方（線が残らないように）
 			var puff := WG.fbm(x / 120, y / 120, seed + 131, 3)
 			var a := clampf((out + 40 + puff * 70) / 110, 0, 1)
 			if a <= 0:
@@ -1249,6 +1275,7 @@ func _watch_stores(delta: float) -> void:
 			if box[0][id] >= box[1]:
 				box[0].erase(id)
 				queue_redraw()
+				open_fx.queue_redraw()
 	var was = stores_seen
 	stores_seen = {}
 	for d in G.state.dungeons:
@@ -1262,7 +1289,7 @@ func _watch_stores(delta: float) -> void:
 	if rising.size():
 		queue_redraw()
 	if openings.size():
-		_sea_wait = 0.0  # この間だけ、なめらかに描く
+		open_fx.queue_redraw()
 
 func _draw_openings(ci: Control) -> void:
 	var big := clampf(0.75 / (fit() * float(G.state.view.scale)), 1.0, 2.2)
@@ -1357,7 +1384,6 @@ func _draw_sea_fx() -> void:
 	_draw_glow(ci)
 	_draw_buzz(ci)
 	_draw_walkers(ci)
-	_draw_openings(ci)
 	var w = life.get("whirl")
 	if w != null:
 		var c := Vector2(w.x, screen_y(w.y))

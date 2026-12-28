@@ -171,13 +171,13 @@ func run_token(tok: String) -> void:
 				ed._paint(9 * Core.GRID_W + x, false)
 				await frames(2)
 			ed._stroke_end()
-		"deadend":  # 入口の先から下へ、行き止まりの細い道を4マス掘る（気づいた所の札を見せるため）
+		"guarded":  # ボスのうしろに1マス掘って、宝箱を置く（気づいた所の札を見せるため。「元にもどす」2回でもどる）
 			var ed2 = game().overlay
-			ed2._pick("path")
-			ed2._stroke_start()
-			for y in range(10, 14):
-				ed2._paint(y * Core.GRID_W + 2, false)
-			ed2._stroke_end()
+			for part in ["path", "treasure"]:
+				ed2._pick(part)
+				ed2._stroke_start()
+				ed2._paint(9 * Core.GRID_W + 15, false)
+				ed2._stroke_end()
 		"fork", "lost":  # 分かれ道の見本の形にする（左に宝、右に魔物の巣、上にボス。lost は入口を遠くして、帰りに迷う形）。いちばん最後の写真だけに使う
 			var g: Array = Core.emptyRooms()
 			for corner in [[2, 10], [9, 10], [16, 10], [9, 2]]:

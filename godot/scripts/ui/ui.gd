@@ -367,6 +367,7 @@ static func confirm(parent: Node, text: String, yes_label: String, on_yes: Calla
 	veil.color = Color(0, 0, 0, 0.6)
 	veil.size = Vector2(1280, 720)
 	veil.mouse_filter = Control.MOUSE_FILTER_STOP
+	veil.z_index = 60  # 会話（全画面は50）より手前
 	parent.add_child(veil)
 	var p := panel(veil, Rect2(390, 250, 500, 220))
 	label(p, text, Vector2(28, 26), 18, TEXT, 444)

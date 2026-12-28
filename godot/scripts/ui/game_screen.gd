@@ -373,7 +373,7 @@ func nextCompanyTask() -> Dictionary:
 		return {"text": "ヴィータを売るか決めて、支払いをたしかめよう", "label": "月末の確認", "action": "settlement"}
 	if s.build.armed:
 		return {"text": "地図で建てたい場所をえらぼう", "label": "場所をえらぶ", "action": "placing"}
-	if not s.mines.size() and s.material < 32:
+	if not s.dungeons.size() and not s.mines.size() and s.material < 32:  # 店ができたあとは、宝や修理に足りないときだけ言う（魔物や宝の案内をかくさない）
 		return {"text": "素材が少ないよ。お店で買うか、お助け便を使おう", "label": "素材のお店", "action": "resources"}
 	if not s.dungeons.size():
 		return {"text": "まずはダンジョンを作ろう", "label": "建設をはじめる", "action": "build"}
@@ -417,6 +417,16 @@ func nextCompanyTask() -> Dictionary:
 	var goal := Core.goals(s)
 	var next_store: int = s.dungeons.size() + 1
 	var wants_store: bool = s.tutorial.operated and not Core.workPending(s, "buildAt") and s.dungeons.size() < goal.config.stores
+	# 2店目は、会話で「社員をやとう」「2店目」を教えてから（それより前にすすめると、ボスにする社員がいなくて行き止まりになる）。
+	# 先に、ボスになる社員をさがす。自分で先に建てるのは自由
+	if wants_store and s.dungeons.size() == 1:
+		if not (s.talksSeen.has("hiring") or s.talksSeen.has("secondStore")):
+			wants_store = false
+		elif not s.people.any(func(p): return Core.assignment(s, p.id) == null):
+			if Core.recruitPending(s) and not Core.recruitOpen(s):
+				wants_store = false
+			else:
+				return {"text": "%d店舗目のボスになる社員をやとおう" % next_store, "label": "社員名簿へ", "action": "people"}
 	if wants_store and s.material >= STORE_MATERIAL_GUIDE:
 		return {"text": "目標は%s店舗。%d店舗目を建てよう" % [Core.js_str(goal.config.stores), next_store], "label": "建設をはじめる", "action": "build"}
 	if wants_store and not s.mines.size():
@@ -662,8 +672,9 @@ func _toggle_menu() -> void:
 		["動き：%s" % ("すくなめ" if Motion.reduced else "ふつう"), func(): Motion.reduced = not Motion.reduced; refresh(false); _toggle_menu(); _toggle_menu()],
 		["はじめから", _restart],
 		["タイトルへ", func(): to_title.emit()],
-		["テスト用", _open_test_panel],
 	]
+	if OS.has_feature("editor"):  # 開発中（Godot で動かすとき）だけ。書き出したゲームには出さない
+		items.append(["テスト用", _open_test_panel])
 	for i in items.size():
 		UI.button(menu, items[i][0], Rect2(14, 14 + i * 52, 168, 45), items[i][1], 15)
 
@@ -861,7 +872,7 @@ func _build_drawer() -> void:
 	if s.build.type == "dungeon":
 		if s.build.kind == "castle":
 			s.build.kind = "cave"
-		UI.label(drawer, "1 作り方をえらぶ" + ("（最初は「穴を掘る」の小から）" if first else ""), Vector2(16, y), 14, UI.GOLD)
+		UI.label(drawer, "作り方と場所のめやす" if first else "1 作り方をえらぶ", Vector2(16, y), 14, UI.GOLD)
 		y += 24
 		var free_ruins: int = s.map.ruins.filter(func(r): return not s.dungeons.any(func(d): return d.get("ruinId") == r.id)).size()
 		var kinds := ["cave", "ruin", "tower"]
@@ -871,7 +882,7 @@ func _build_drawer() -> void:
 			UI.label(drawer, "最初の店は「洞くつ・小（20×20）」で建てます。", Vector2(16, y), 14, UI.TEXT, 388)
 			y += 28
 			for site in G.recommendedBuildSites():
-				var sc := Color("#ff8a65") if site.id == "near" else (Color("#ffe37a") if site.id == "good" else Color("#70c8ff"))
+				var sc := Color("#ff8a65") if site.id == "near" else (Color("#7fe3a0") if site.id == "good" else Color("#d8d0e6"))  # 地図の色分け（赤＝近すぎ・緑＝ちょうどよい・色なし＝遠い）にそろえる
 				UI.label(drawer, "● %s（%s・%s）" % [site.label, site.city, site.jobHint], Vector2(16, y), 13, sc, 388)
 				y += 20
 				UI.label(drawer, "　%s" % site.desc, Vector2(16, y), 12, UI.MUTED, 388)
@@ -969,7 +980,7 @@ func _arm_build() -> void:
 	G.state.build.relocateId = null
 	G.state.build.armed = true
 	G.state.selected = null
-	G.addLog("建設モード: マップ上の陸地をクリックして設置してください。")
+	G.addLog("陸地を押すと、そこに建ちます。")
 	refresh(false)
 
 func _cost_range(size, kind: String) -> String:
@@ -1600,7 +1611,7 @@ func _why_card(box: Control, d: Dictionary, c: Dictionary, w := DETAIL_W) -> voi
 	res.custom_minimum_size.x = 142
 	res.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var go: bool = c.go != ""
-	var mid := _text(row, "%s\n[color=#f3dca0]→ %s[/color]" % [UI.esc(c.why), UI.esc(c.fix)], 14)
+	var mid := _text(row, UI.esc(c.why) + ("\n[color=#f3dca0]→ %s[/color]" % UI.esc(c.fix) if c.fix != "" else ""), 14)
 	mid.custom_minimum_size.x = w - 142 - 26 - (108 if go else 0)
 	mid.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	if go:

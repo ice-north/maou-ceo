@@ -1093,6 +1093,7 @@ func _init() -> void:
 	d.last = {"visitors": 0, "reason": "魔物がいないので、お休み"}
 	var closed_card: Dictionary = G.resultWhy(d)[0]
 	check(closed_card.result == "お客 0人" and closed_card.fix != "", "お客が0人の月も、わけと次の一手が出る（%s）" % [closed_card])
+	await _second_store_guide(game)
 	var picked = G.state.selected
 	game._why_go(d, {"go": "research", "cell": -1})
 	await process_frame
@@ -2040,3 +2041,40 @@ func _init() -> void:
 	else:
 		print("画面のたしかめ：すべて通りました（%d）" % passed)
 	quit(1 if failures else 0)
+
+# 2店目の案内：社員をやとう話の前は言わない → 話のあとは、まず社員 → 手のあいた社員がいたら店
+func _second_store_guide(game) -> void:
+	var keep: Dictionary = G.state
+	var s: Dictionary = keep.duplicate(true)
+	G.state = s
+	s.dungeons = s.dungeons.slice(0, 1)
+	s.people = s.people.filter(func(p): return p.id == s.dungeons[0].bossId)
+	s.talksSeen = s.talksSeen.filter(func(t): return t != "hiring" and t != "secondStore" and t != "strongGuests" and t != "chestDeep")
+	s.tutorial.operated = true
+	s.tutorial.rooms = true
+	s.tutorial.traded = true
+	s.debt = 0
+	s.material = 999.0
+	s.maka = 999.0
+	s.build.armed = false
+	s.settlement = null
+	s.hired = null
+	var d: Dictionary = s.dungeons[0]
+	d.integrity = 100
+	d.opened = true
+	d.operatingMonths = 3
+	d.awareness = 90
+	d.chest = Core.emptyChest()
+	d.chest.coins = 9
+	d.garrison = {"slime:1": 30}
+	check(not str(game.nextCompanyTask().text).contains("2店舗目"), "社員をやとう話の前は、2店目をすすめない（%s）" % game.nextCompanyTask().text)
+	s.talksSeen.append("hiring")
+	var t1: Dictionary = game.nextCompanyTask()
+	check(s.people.size() == 1 and t1.text == "2店舗目のボスになる社員をやとおう" and t1.action == "people", "2店目の前に、ボスになる社員をさがす（%s）" % t1.text)
+	var extra: Dictionary = s.people[0].duplicate(true)
+	extra.id = "person-guide"
+	s.people.append(extra)
+	var t2: Dictionary = game.nextCompanyTask()
+	check(str(t2.text).contains("2店舗目を建てよう"), "手のあいた社員がいたら、2店目をすすめる（%s）" % t2.text)
+	G.state = keep
+	await process_frame

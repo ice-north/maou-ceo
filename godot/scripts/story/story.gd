@@ -401,13 +401,15 @@ static func talks() -> Array:
 	out.append(_t("candle", func(s): return seen.call(s, "firstGuests") and s.turn >= 3, {"unlock": "light"}))
 	# 1か月に2場面だけなので、できることがふえる案内を先に、読むだけの案内をあとにする（遅れると後半のもうけが下がる）
 	out.append(_t("rivalAppear", func(s): return seen.call(s, "candle") and s.turn >= 4 and opened.call(s), {"scene": true, "kind": "story"}))
+	out.append(_t("review", func(s): return seen.call(s, "candle") and s.turn >= 4 and s.dungeons.any(func(d): return d.opened and d.get("scores", []).size() > 0)))
 	out.append(_t("nest", func(s): return Core.stepReady(s, "light"), {"unlock": "monsters"}))
+	# 社員をやとう（6か月目から）→ 2店目（7か月目から）：はじめの1年の目標（2店）に間に合うよう、ほかの案内より先
+	out.append(_t("hiring", func(s): return seen.call(s, "review") and s.turn >= 6 and s.people.size() <= 2, {"scene": true, "kind": "story"}))
+	out.append(_t("secondStore", func(s): return seen.call(s, "review") and ((seen.call(s, "hiring") and s.turn >= 7) or s.dungeons.size() >= 2)))
 	out.append(_t("comfort", func(s): return Core.stepReady(s, "monsters"), {"unlock": "comfort"}))
 	out.append(_t("goal", func(s): return seen.call(s, "rivalAppear") and s.turn <= 8, {"kind": "story"}))
 	out.append(_t("tricks", func(s): return Core.stepReady(s, "comfort"), {"unlock": "tricks"}))
-	out.append(_t("review", func(s): return seen.call(s, "candle") and s.turn >= 4 and s.dungeons.any(func(d): return d.opened and d.get("scores", []).size() > 0)))
 	out.append(_t("prDept", func(s): return seen.call(s, "merchant") and s.remodeled and opened.call(s)))
-	out.append(_t("secondStore", func(s): return seen.call(s, "review") and ((seen.call(s, "hiring") and s.turn >= 7) or s.dungeons.size() >= 2)))
 	# 副業の宿：2店目が軌道に乗り（3か月以上営業して黒字の店が2つ）、けがをして（ピンチで）逃げた客が3人以上いた月
 	out.append(_t("inn", func(s): return seen.call(s, "secondStore") and seen.call(s, "merchant") and s.dungeons.filter(func(d): return onTrack(d)).size() >= 2 and s.dungeons.any(func(d): return d.opened and Core.or0(d.last.get("pinch")) >= 3)))
 	# 本社の建てかえ：「魔物の首領」になったら相談、建てたら はじめての部屋の話
@@ -425,7 +427,6 @@ static func talks() -> Array:
 	# 3つのお金：12か月目から（ゴールドが入る商売をはじめたら、その前でも）
 	out.append(_t("fx", func(s): return seen.call(s, "merchant") and (s.turn >= Core.FX.from or Core.or0(s.get("gold")) > 0)))
 	out.append(_t("workshop", func(s): return seen.call(s, "prDept") and seen.call(s, "comfort") and opened.call(s)))
-	out.append(_t("hiring", func(s): return seen.call(s, "review") and s.turn >= 6 and s.people.size() <= 2, {"scene": true, "kind": "story"}))
 	out.append(_t("financeDept", func(s): return seen.call(s, "tricks") and seen.call(s, "merchant")))
 	out.append(_t("monsterDept", func(s):
 		var total := 0

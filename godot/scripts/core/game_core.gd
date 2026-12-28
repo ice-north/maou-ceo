@@ -2137,7 +2137,7 @@ static func resultWhy(d: Dictionary) -> Array:
 	var profit = last.get("profit", 0)
 	var pres := "もうけ %s%s" % ["+" if profit > 0 else "", js_str(profit)]
 	if profit < 0:
-		var items := [["魔物の買い直し", Core.or0(last.get("monsterCost")), "安い魔物にするか、宝を安く", "monster"], ["持ち帰られた宝", Core.or0(last.get("treasureCost")), "宝を安くする", "chest"], ["維持費・給料", Core.or0(last.get("upkeep")), "宣伝で客をふやす" if deptOpen("pr") else "満足度を上げて客をふやす", "pr" if deptOpen("pr") else ""]]
+		var items := [["魔物の買い直し", Core.or0(last.get("monsterCost")), "安い魔物にするか、宝を安く", "monster"], ["持ち帰られた宝", Core.or0(last.get("treasureCost")), "宝を安くする" if Core.chestLure(d) > Core.itemInfo("coins").lure else "宝を奥に置いて、戦う客をふやす" if chestShallow(d) else "魔物をふやしてヴィータを集める", "chest" if Core.chestLure(d) > Core.itemInfo("coins").lure else "rooms" if chestShallow(d) else "monster"], ["維持費・給料", Core.or0(last.get("upkeep")), "宣伝で客をふやす" if deptOpen("pr") else "満足度を上げて客をふやす", "pr" if deptOpen("pr") else ""]]
 		var top: Array = items[0]
 		for it in items:
 			if it[1] > top[1]:
@@ -2155,7 +2155,13 @@ static func resultWhy(d: Dictionary) -> Array:
 	add.call(40 if v.bad else 20, "bad" if v.bad else "good", "ui_awareness", "お客 %d人" % n, v.why, v.fix, v.go)
 	var idx: Array = range(cards.size())
 	idx.sort_custom(func(a, b): return cards[a].weight > cards[b].weight if cards[a].weight != cards[b].weight else a < b)
-	return idx.slice(0, WHY_MAX).map(func(i): return cards[i])
+	var out: Array = idx.slice(0, WHY_MAX).map(func(i): return cards[i])
+	# 直す所がある月に「この形をつづける」と並べない（言うことが食いちがう）。良かったことだけを書く
+	if out.any(func(c): return c.tone == "bad"):
+		for c in out:
+			if c.tone == "good":
+				c.fix = ""
+	return out
 
 # お休みだったわけ：[わけ, つぎの一手, 行き先]
 static func _why_closed(d: Dictionary) -> Array:
