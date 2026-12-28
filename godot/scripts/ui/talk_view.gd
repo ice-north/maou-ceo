@@ -417,7 +417,7 @@ func _show() -> void:
 		if speaker != null and not speaker.get("hidden", false):
 			art = portrait(who, line.get("face", "normal"))
 		_bust_art.texture = art
-		_bust_art.modulate.a = speaker.get("ghost", 1.0)
+		_bust_art.modulate.a = 1.0 if speaker == null else speaker.get("ghost", 1.0)
 		Breath.apply(_bust_art, "" if art == null else speaker.get("art", who), true)
 		_photo.visible = speaker != null and speaker.get("photo", false)
 		if _photo.visible:  # 人物表の社員：証明写真を、額に入れて枠の横に

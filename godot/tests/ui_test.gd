@@ -1202,6 +1202,13 @@ func _init() -> void:
 	tv.set_aside(true)
 	var free_right: float = 1262.0 - game.DETAIL_W - 36.0
 	check(tv._box.get_global_rect().end.x <= free_right and tv._bust.get_global_rect().end.x <= free_right, "案内の枠と人物が、店の詳細に重ならない")
+	# 地の文（話す人がいない行）でも、終わりまで描ける（写真も人物も残らず、枠の位置も合う）
+	tv.lines = [{"who": "nokojii", "face": "normal", "text": "てすと"}, {"who": "", "text": "てすと"}]
+	tv._show()
+	var had_photo: bool = tv._photo.visible
+	tv.index = 1
+	tv._show()
+	check(had_photo and not tv._photo.visible and tv._bust_art.texture == null, "地の文では、前に話した人の写真が残らない")
 	tv.free()
 	# 長い画面：棒は出さず、ドラッグで動く。下に続きがあるときだけ「つづき」が出る
 	# 資格のページ：2つの組と、どの資格の札も開ける
