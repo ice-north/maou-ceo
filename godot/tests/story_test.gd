@@ -115,7 +115,7 @@ func _init() -> void:
 		for l in Story.storyLines(pair[0]):
 			if Story.fillTokens(str(l.text), vals).contains("｛"):
 				left_tok.append(pair[0])
-	check("台本の｛名前｝がすべて入れかわる", left_tok.is_empty(), str(left_tok))
+	check("台本の｛名前｝がすべて入れ変わる", left_tok.is_empty(), str(left_tok))
 	check("今月のヴィータの数字が入る", Story.fillTokens("｛ヴィータ｝・｛ダメージ｝・｛上乗せ｝", vals) == "40・30・10")
-	print("台本のたしかめ：%d 通った、%d だめ（場面 %d・ゲームが使う場面 %d）" % [ok, bad, Story.STORY.size(), used.size()])
+	print("台本の確かめ：%d 通った、%d だめ（場面 %d・ゲームが使う場面 %d）" % [ok, bad, Story.STORY.size(), used.size()])
 	quit(1 if bad > 0 else 0)

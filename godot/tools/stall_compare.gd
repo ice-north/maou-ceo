@@ -46,20 +46,20 @@ func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() > 1 and args[0] == "--out":
 		out_path = args[1]
-	var md := PackedStringArray(["# 売店くらべ（同じダンジョンで、売店の場所・ねだん・店番だけを変える）", "",
+	var md := PackedStringArray(["# 売店比べ（同じダンジョンで、売店の場所・値段・店番だけを変える）", "",
 		"`godot/tools/stall_compare.gd` で作った報告。冒険者Lv4 を%d人ずつ %d回歩かせた平均（1回＝1か月ぶん）。月収は、ヴィータ＋売店のもうけ＋落とし物−持ち出された宝に、評判（★÷3）をかけたもの。店番の給料は入れていない。" % [VISITORS, SEEDS], ""])
 	var head := "| %s | 売れた | 高くてやめた | 売り切れ | こわくて買えない | 売店のもうけ | ヴィータ | 死亡率 | ★ | 月収 |"
 	var bar := "|---|---|---|---|---|---|---|---|---|---|"
 	var n0: Array = CLERKS["ふつうの店番"]
-	md.append_array(["## 場所とねだん（ふつうの店番）", "", head % "場所・ねだん", bar, line("売店なし", run_all("なし", "normal", n0))])
+	md.append_array(["## 場所と値段（ふつうの店番）", "", head % "場所・値段", bar, line("売店なし", run_all("なし", "normal", n0))])
 	for spot in SPOTS.keys().slice(1):
 		for price in Core.STALL_PRICES:
 			md.append(line("%s・%s" % [spot, Core.STALL_PRICES[price].name], run_all(spot, price, n0)))
-	md.append_array(["", "## 店番（ワナのあと）", "", head % "店番・ねだん", bar])
+	md.append_array(["", "## 店番（ワナのあと）", "", head % "店番・値段", bar])
 	for c in CLERKS:
 		for price in Core.STALL_PRICES:
 			md.append(line("%s・%s" % [c, Core.STALL_PRICES[price].name], run_all("ワナのあと（下の道）", price, CLERKS[c])))
-	md.append_array(["", "## ただの回復の泉が近くにあると（ワナのあと）", "", head % "ねだん", bar])
+	md.append_array(["", "## ただの回復の泉が近くにあると（ワナのあと）", "", head % "値段", bar])
 	for price in Core.STALL_PRICES:
 		md.append(line(Core.STALL_PRICES[price].name, run_all("ワナのあと（下の道）", price, n0, [[7, 5, "spring"], [10, 14, "spring"]])))
 	var f := FileAccess.open(out_path, FileAccess.WRITE)

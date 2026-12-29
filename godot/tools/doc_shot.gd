@@ -26,7 +26,7 @@ var sheet_img: Image = null
 var sheet_index := 0
 var sheet_label: Label = null
 var sheet_log: PackedStringArray = []
-var last_token := "（はじめ）"
+var last_token := "（初め）"
 var rec_dir := ""  # 動きを撮っている間だけ（GIF のコマを出すフォルダー）
 var rec_next := 0  # 次のコマを撮る時刻（ミリ秒。1秒に REC_FPS コマ）
 var rec_crop := Rect2()
@@ -82,7 +82,7 @@ func rect_of(s: String) -> Rect2:
 
 func close_first_patrol() -> void:
 	if game().report_wait and game().overlay != null:
-		game().overlay.closed.emit()
+		game().skip_tour()
 
 func close_talks() -> void:
 	if game().legend != null:
@@ -127,6 +127,9 @@ func run_token(tok: String) -> void:
 		"newgame_first":  # 種 arg の新しいゲームを、ふつうの始まり（ミルカの見つけた洞くつ）で始める
 			await run_token("newgame:" + arg)
 			G.giveFirstStore = true
+		"pick_site":  # 1号店の場所：いちばん客が来そうな、光る所を押す
+			var q: Dictionary = G.firstSites()[0].pos
+			game()._on_build_point(Vector2(q.x, q.y))
 		"report_open":  # はじめの2か月に自動で出る巡回をとじて、月末の報告を開く
 			close_first_patrol()
 		"month_patrol":  # 1か月進めて、自動で出る巡回を見せたまま

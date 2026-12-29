@@ -195,7 +195,7 @@ static func staffHas(s: Dictionary, d: Dictionary, id: String) -> bool:
 const RACE_HELP := {
 	"ゴーレム": "店にいると、毎月10マスまで ただで掘れる",
 	"オーク": "店の仲間のけがが、1か月早くなおる",
-	"ミイラ": "店の宝を、持ち帰られにくい（2割へる）",
+	"ミイラ": "店の宝を、持ち帰られにくい（2割減る）",
 	"ネクロマンサー": "店でやられた魔物の2割が、次の月にもどる",
 }
 const GOLEM_DIG := 10
@@ -463,7 +463,7 @@ static func licenseReady(s: Dictionary) -> bool:
 static func canExam(s: Dictionary, p, id) -> Dictionary:
 	var L = LICENSES.get(id)
 	if p == null or L == null:
-		return {"ok": false, "message": "資格をえらんでください。"}
+		return {"ok": false, "message": "資格を選んでください。"}
 	if not licenseReady(s):
 		return {"ok": false, "message": "総務部ができると、資格の試験を受けられます。"}
 	if hasLicense(p, id):
@@ -485,7 +485,7 @@ static func beginExam(s: Dictionary, pid, id) -> Dictionary:
 	if locked(s):
 		return {"ok": false, "message": "月末を終えてから試験を受けよう。"}
 	if s.exam != null:
-		return {"ok": false, "message": "いま、べつの試験を受けています。"}
+		return {"ok": false, "message": "今、べつの試験を受けています。"}
 	var p = person(s, pid)
 	var c := canExam(s, p, id)
 	if not c.ok:
@@ -498,7 +498,7 @@ static func beginExam(s: Dictionary, pid, id) -> Dictionary:
 # ヴェルの応援：×だった勝負を、1回だけやり直す
 static func cheerExam(s: Dictionary, i: int) -> Dictionary:
 	if s.exam == null or s.exam.cheer >= 0 or i < 0 or i >= EXAM_ROUNDS.size() or examRound(s, i).win:
-		return {"ok": false, "message": "いまは応援できません。"}
+		return {"ok": false, "message": "今は応援できません。"}
 	s.exam.cheer = i
 	return {"ok": true, "message": ""}
 
@@ -578,9 +578,9 @@ static func pathReady(s: Dictionary, p) -> bool:
 static func choosePath(s: Dictionary, id, path) -> Dictionary:
 	var p = person(s, id)
 	if locked(s):
-		return {"ok": false, "message": "月末を終えてから えらぼう。"}
+		return {"ok": false, "message": "月末を終えてから 選ぼう。"}
 	if not pathReady(s, p):
-		return {"ok": false, "message": "まだ道をえらべません。"}
+		return {"ok": false, "message": "まだ道を選べません。"}
 	var info = PATHS[pathWho(s, p)].paths.get(path)
 	if info == null:
 		return {"ok": false, "message": "その道はありません。"}
@@ -588,7 +588,7 @@ static func choosePath(s: Dictionary, id, path) -> Dictionary:
 	var raised := addWage(p, PATH_WAGE)
 	p.storyTurn = s.turn
 	var part: Dictionary = roomParts[info.parts[0]]
-	return {"ok": true, "part": info.parts[0], "message": "%sは「%s」の道を歩きはじめた。ダンジョンに「%s」を置けるようになった！%s" % [p.name, info.name, String(part.name).trim_suffix(" →"), raised]}
+	return {"ok": true, "part": info.parts[0], "message": "%sは「%s」の道を歩き始めた。ダンジョンに「%s」を置けるようになった！%s" % [p.name, info.name, String(part.name).trim_suffix(" →"), raised]}
 
 # 紹介の応募（ゴブリン・魔女。男女1名ずつ＝ユーザー指示）：会話 <who>Meet のあと、その人がまだ社員でなければ、募集の応募者に かならず来る（魔力の条件なし）
 const STORY_COST := 0.5  # 紹介なので、採用費は半分（ユーザー指示。早い時期の重さをへらす）
@@ -639,11 +639,11 @@ static func hire(s: Dictionary, index) -> Dictionary:
 	var pool := candidatePool(s)
 	var spec = pool[int(index)] if is_int(index) and index >= 0 and index < pool.size() else null
 	if spec == null:
-		return {"ok": false, "message": "採用候補をえらんでください。"}
+		return {"ok": false, "message": "採用候補を選んでください。"}
 	if hireTaken(s, index):
 		return {"ok": false, "message": "%sはもう入社しました。来月また新しい候補が来ます。" % spec.name}
 	if _lord_power(s) < spec.power:
-		return {"ok": false, "message": "%sは、魔力が%sになると来てくれます（いま魔力%s）。ヴィータを取り込んで魔力を上げよう。" % [spec.race, js_str(spec.power), js_str(_lord_power(s))]}
+		return {"ok": false, "message": "%sは、魔力が%sになると来てくれます（今魔力%s）。ヴィータを取り込んで魔力を上げよう。" % [spec.race, js_str(spec.power), js_str(_lord_power(s))]}
 	if s.maka < spec.cost:
 		return {"ok": false, "message": "採用するお金が足りません。"}
 	var name: String = spec.name
@@ -848,7 +848,7 @@ static func train(s: Dictionary, id) -> Dictionary:
 	var cap := levelCap(_lord_power(s))
 	var nxt = nextLevelCap(_lord_power(s))
 	if p != null and p.level >= cap and cap < 10:
-		return {"ok": false, "message": "いまの魔力ではLv%dまでしか育てられません。魔力%sでLv%sまで育てられます。" % [cap, js_str(nxt.power), js_str(nxt.level)]}
+		return {"ok": false, "message": "今の魔力ではLv%dまでしか育てられません。魔力%sでLv%sまで育てられます。" % [cap, js_str(nxt.power), js_str(nxt.level)]}
 	if p != null and tripAway(s, p.id):
 		return {"ok": false, "message": "%sは探索に出ています。" % p.name}
 	if p != null and p.trainTurn == s.turn:

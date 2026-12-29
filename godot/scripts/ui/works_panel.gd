@@ -14,7 +14,7 @@ const SIZE := Vector2(244, 250)
 const GROW := 0.4    # 目もりがのびる秒
 const FLASH := 0.3   # のびきって光る秒
 const GAP := 0.12    # 次の列が動きはじめるまで
-const END_WORDS := {"startTrip": "もどった！", "beginExam": "おわった！"}
+const END_WORDS := {"startTrip": "もどった！", "beginExam": "終わった！"}
 var sig := 0
 var paused := false  # 地図が見えていない間は待つ
 var veil: Control    # お祝いを待つ間、クリックを受けてとばす
@@ -132,7 +132,7 @@ func _build(s: Dictionary) -> void:
 				_line(b, "＋", Vector2(SIZE.x - 48, 15), 28, 22, UI.GOLD)  # あいている列：押すと始められる
 		y += 66
 	var close := Core.monthsToClose(int(s.turn))
-	_line(self, "決算発表会まで あと%dか月" % close if close else "決算発表会は、今月のおわり", Vector2(16, y + 2), SIZE.x - 30, 14, UI.MUTED)
+	_line(self, "決算発表会まで あと%dか月" % close if close else "決算発表会は、今月の終わり", Vector2(16, y + 2), SIZE.x - 30, 14, UI.MUTED)
 
 func _line(on: Control, t: String, at: Vector2, w: float, fs: int, color: Color) -> Label:
 	var l := UI.label(on, t, at, fs, color)

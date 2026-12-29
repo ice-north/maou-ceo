@@ -117,7 +117,7 @@ func _ready() -> void:
 	legend.visible = false
 	# 色分け：人の流れ・いごこち（どちらか1つ）
 	# 拡大・縮小・全体はアイコンだけ（説明は ふきだし）、人の流れ・いごこちはアイコンと字
-	var tools := [["btn_zoom_in", func(): _zoom(1), "大きく（ホイールでも）"], ["btn_zoom_out", func(): _zoom(-1), "小さく"], ["view_all", func(): _set_cell(fit_cell), "全体を見る（まん中ボタンのドラッグでうごかす）"]]
+	var tools := [["btn_zoom_in", func(): _zoom(1), "大きく（ホイールでも）"], ["btn_zoom_out", func(): _zoom(-1), "小さく"], ["view_all", func(): _set_cell(fit_cell), "全体を見る（まん中ボタンのドラッグで動かす）"]]
 	for i in tools.size():
 		var tb := UI.tight(UI.set_icon(UI.button(mid, "", Rect2(356 + i * 34, 6, 32, 30), tools[i][1], 16), tools[i][0], 22))
 		tb.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -300,7 +300,7 @@ func _tool_group(g: Array, y: int) -> int:
 func _cmd_buttons(y: int) -> void:
 	var dn := d()
 	var ruin: bool = dn.kind == "ruin"
-	var cmds := [["simple", "おてほん一本道（%d魔貨）" % [maxi(0, Core.digCount(Core.roomsOf(dn), Core.simpleRooms()) - Core.freeDigs(G.state, dn)) * Core.DIG_COST]], ["loop", "おてほん回り道（%d魔貨）" % [maxi(0, Core.digCount(Core.roomsOf(dn), Core.defaultRooms()) - Core.freeDigs(G.state, dn)) * Core.DIG_COST]], ["reset", "全部うめる"], ["below", G.workLabel("digBelow", [dungeon_id], "階をふやす（素材%d）" % int(Core.belowQuote(dn) if Core.belowQuote(dn) != null else 0))], ["wide", "入口を広げる（素材%d）" % Core.ENTRANCE_COST]]
+	var cmds := [["simple", "おてほん一本道（%d魔貨）" % [maxi(0, Core.digCount(Core.roomsOf(dn), Core.simpleRooms()) - Core.freeDigs(G.state, dn)) * Core.DIG_COST]], ["loop", "おてほん回り道（%d魔貨）" % [maxi(0, Core.digCount(Core.roomsOf(dn), Core.defaultRooms()) - Core.freeDigs(G.state, dn)) * Core.DIG_COST]], ["reset", "全部うめる"], ["below", G.workLabel("digBelow", [dungeon_id], "階を増やす（素材%d）" % int(Core.belowQuote(dn) if Core.belowQuote(dn) != null else 0))], ["wide", "入口を広げる（素材%d）" % Core.ENTRANCE_COST]]
 	for c in cmds:
 		if ruin and c[0] != "wide":
 			continue
@@ -311,7 +311,7 @@ func _cmd_buttons(y: int) -> void:
 		var cb := UI.button(left, c[1], Rect2(14, y, 208, 34), _command.bind(c[0]), 12)
 		if c[0] == "below" and not Core.generalLicensed(G.state, Core.floorLicense()):
 			cb.disabled = true
-			cb.text = "階をふやす（%s）" % Core.LICENSES[Core.floorLicense()].name
+			cb.text = "階を増やす（%s）" % Core.LICENSES[Core.floorLicense()].name
 		y += 38
 
 const WIND_TURN := {"wind_r": "wind_d", "wind_d": "wind_l", "wind_l": "wind_u", "wind_u": "wind_r",
@@ -353,20 +353,20 @@ func _pick(id: String) -> void:
 	if trap_text_on != _trap_text_wanted() or kind_on_top != (tool == "trap"):
 		_refresh()
 	if id == "trap":
-		hint.text = "ワナ（%s）：%s。種類は右の欄でえらぶ" % [Core.TRAP_KINDS[trap_kind].name, Core.TRAP_KINDS[trap_kind].hint]
+		hint.text = "ワナ（%s）：%s。種類は右の欄で選ぶ" % [Core.TRAP_KINDS[trap_kind].name, Core.TRAP_KINDS[trap_kind].hint]
 
 const RUIN_KEY := "明るい所＝床（パーツを置ける）　こげ茶・灰色の×＝壁（廃墟はこわせない）"
 const MAP_KEY := "明るい所＝掘った床　こげ茶＝土（掘れる）　灰色の×＝かたい岩（掘れない）"
 const CARD_SHORT := {"path": "ドラッグで掘れる。1マス幅は細い道、2マス幅より広いと部屋になる", "": "掘った所を土にもどす。どのパーツのときも、右クリックでけせる",
-	"lair": "まわり6歩をうろついて戦う（赤い所）。出るのは2匹まで、のこりは控え", "guard": "魔物がまわり3マスを見回る（青い所）。宝を持って帰る人を追う", "treasure": "いくつでも置ける。冒険者は宝箱を目ざして歩く",
+	"lair": "まわり6歩をうろついて戦う（赤い所）。出るのは2匹まで、残りは控え", "guard": "魔物がまわり3マスを見回る（青い所）。宝を持って帰る人を追う", "treasure": "いくつでも置ける。冒険者は宝箱を目ざして歩く",
 	"backtrap": "帰る人にだけ動く。奥で弱った人に、もう一押し", "ambush": "行きは見えない巣。帰る人が3歩いないを通るとおそう（緑の所）",
 	"entrance": "冒険者が入ってくる所。いちばん外側のマスに1つだけ", "boss": "ボスが待つ所。1つだけ。入口から遠い奥がおすすめ",
-	"torch": "まわり3マスを明るくして、ストレスをへらす", "spring": "通った人の体力が半分もどる。ボスの部屋の手前がおすすめ", "secret": "見つけるまで壁に見える道。奥に宝をかくそう",
-	"pit": "ふむと落ちて、入口まで もどされる。ストレスがたまる", "key": "鍵の扉をあける鍵。扉より入口側に置こう", "door": "鍵を持つ人だけ通れる。冒険者は鍵をさがして歩く",
-	"bench": "ひと休みしてストレスがへる。長い道のとちゅうに", "decor": "見るとわくわくし、まわり2マスは落ちつく", "sign": "宝箱の場所が分かり、行き止まりでも おこりにくい",
+	"torch": "まわり3マスを明るくして、ストレスを減らす", "spring": "通った人の体力が半分もどる。ボスの部屋の手前がおすすめ", "secret": "見つけるまで壁に見える道。奥に宝をかくそう",
+	"pit": "ふむと落ちて、入口まで もどされる。ストレスがたまる", "key": "鍵の扉をあける鍵。扉より入口側に置こう", "door": "鍵を持つ人だけ通れる。冒険者は鍵を探して歩く",
+	"bench": "ひと休みしてストレスが減る。長い道のとちゅうに", "decor": "見るとわくわくし、まわり2マスは落ちつく", "sign": "宝箱の場所が分かり、行き止まりでも おこりにくい",
 	"tunnel": "魔物だけの道。巣や見張りとボスの部屋をつなごう", "paidspring": "弱った人が2魔貨はらって、大きく回復する泉", "photo": "帰る人が記念写真をとる。入口の近くに置こう",
 	"stall": "店番が回復薬を売る。弱った人ほど高くても買う。巣から4歩はなそう",
-	"converter": "倒れた人からヴィータを取り出す。倒れやすい所の近くに", "stairs": "次の階への階段。元気な客ほど進み、深いほどヴィータがふえる",
+	"converter": "倒れた人からヴィータを取り出す。倒れやすい所の近くに", "stairs": "次の階への階段。元気な客ほど進み、深いほどヴィータが増える",
 	"scare": "そばを通ると急に動く。おどろいた人は、すぐ先のワナに気づきにくい", "bell": "ふむと鳴り、8歩いないの巣や見張りから魔物が集まる。巣の手前に",
 	"fadelight": "行きは明るく、帰りは消える。分かれ道に置くと、帰りに迷いやすい",
 	"sticky": "足がくっつき、近くの魔物とかならず戦う。巣の手前に", "plaza": "楽しくてほっとする広場（2つまで）。巣から4歩はなそう",
@@ -378,7 +378,7 @@ func _show_card() -> void:
 	if short == "":  # 書いていないパーツは、説明のはじめの1文
 		short = full.get_slice("。", 0)
 	if WIND_TURN.has(tool):
-		short = ("この向きにだけ通れて、もどれない扉。" if tool.begins_with("gate") else "この向きにだけ進める道。") + "もう一度ボタンを押すと、向きがかわる"
+		short = ("この向きにだけ通れて、もどれない扉。" if tool.begins_with("gate") else "この向きにだけ進める道。") + "もう一度ボタンを押すと、向きが変わる"
 	if tool == "trap":
 		short = "%s：%s" % [Core.TRAP_KINDS[trap_kind].name, Core.TRAP_KINDS[trap_kind].hint]
 	var free := Core.freeDigs(G.state, d())
@@ -697,7 +697,7 @@ func _refresh() -> void:
 			text += _meter(part.label, part.points, part.max)
 		var tips: Array = rating.tips.filter(func(t): return not _locked_words(t))
 		text += ("[color=#c8b8a0]%s。[/color]\n" % UI.esc("。".join(tips.slice(0, 2)))) if tips.size() else "[color=#7fd38a]すばらしい形！[/color]\n"
-		text += "\n[color=#f3dca0][b]むずかしさ[/b][/color]　[b]%s[/b]（%s点）\n" % [danger.label, Core.js_str(danger.score)]
+		text += "\n[color=#f3dca0][b]難しさ[/b][/color]　[b]%s[/b]（%s点）\n" % [danger.label, Core.js_str(danger.score)]
 		for part in danger.parts:
 			text += _meter(part.label, part.points, part.max)
 		if ready:
@@ -717,7 +717,7 @@ static func _wish_text(sim: Dictionary) -> String:
 		var w: Array = sim.wishes[t]
 		if int(w[0]) > 0:
 			var pct := roundi(float(w[1]) * 100 / w[0])
-			parts.append("%s[color=%s][b]%d%%[/b][/color]" % [{"treasure": "宝さがし", "fighter": "腕だめし", "explorer": "探検"}[t], "#7fd38a" if pct >= 60 else "#ffd35a" if pct >= G.WISH_LOW * 100 else "#ef7a6a", pct])
+			parts.append("%s[color=%s][b]%d%%[/b][/color]" % [{"treasure": "宝探し", "fighter": "腕だめし", "explorer": "探検"}[t], "#7fd38a" if pct >= 60 else "#ffd35a" if pct >= G.WISH_LOW * 100 else "#ef7a6a", pct])
 	return "・目当てがかなう人\n　" + "　".join(parts) + "\n" if parts.size() else ""
 
 # 街に場所を知られた しかけ（1つもなければ出さない）
@@ -754,7 +754,7 @@ static func _hp_note(c: Dictionary, sim: Dictionary) -> String:
 # 連携：いまの置き方で、予想の客のうち何人に決まるか。決まっていないものの作り方は「詳しく見る」の中（todo）だけ
 func _chain_text(sim: Dictionary, todo: bool) -> String:
 	var n := maxi(1, int(sim.visitors))
-	var text := "\n[color=#f3dca0][b]連携[/b][/color]　[color=#c8b8a0]6歩いないに つづけて会わせると決まる[/color]\n"
+	var text := "\n[color=#f3dca0][b]連携[/b][/color]　[color=#c8b8a0]6歩いないに 続けて会わせると決まる[/color]\n"
 	if todo:
 		text = "\n[color=#f3dca0][b]まだ決まっていない連携[/b][/color]\n"
 	var some := false
@@ -792,7 +792,7 @@ func _trap_rate_text(dn: Dictionary) -> String:
 	if tool != "trap" and (Core.partKnown(G.state, "trap") or st.traps > 0):
 		text += _trap_kind_text(dn)
 	if text != "":
-		text = "[color=#f3dca0][b]ワナの作動率[/b][/color]　[color=#c8b8a0]見ぬかれなかったとき、うごく割合（1/5＝5回に1回）。低いほど やさしい[/color]\n" + text
+		text = "[color=#f3dca0][b]ワナの作動率[/b][/color]　[color=#c8b8a0]見ぬかれなかったとき、動く割合（1/5＝5回に1回）。低いほど やさしい[/color]\n" + text
 	return text
 
 # 置くワナの種類（えらぶとワナを持つ。置いたワナの上に置くと種類だけ かわる）
@@ -812,7 +812,7 @@ func _trap_kind_text(dn: Dictionary) -> String:
 	var rows := ""  # 1行に2つずつ（名前が行をまたがないように）
 	for n in opts.size():
 		rows += str(opts[n]) + ("" if n == opts.size() - 1 else "\n" if n % 2 else "　")
-	return "[color=#f3dca0][b]ワナの種類[/b][/color]\n%s\n[color=#c8b8a0]%s。置いたワナの上に置くと種類だけ かわる（素材なし）[/color]\n%s" % [rows, Core.TRAP_KINDS[trap_kind].hint, "" if Core.trapKindOpen(G.state, trap_kind) else "[color=#ef7a6a]%s置ける[/color]\n" % Core.trapKindWhy(trap_kind)]
+	return "[color=#f3dca0][b]ワナの種類[/b][/color]\n%s\n[color=#c8b8a0]%s。置いたワナの上に置くと種類だけ 変わる（素材なし）[/color]\n%s" % [rows, Core.TRAP_KINDS[trap_kind].hint, "" if Core.trapKindOpen(G.state, trap_kind) else "[color=#ef7a6a]%s置ける[/color]\n" % Core.trapKindWhy(trap_kind)]
 
 # シミュレーションで気づいた所。押すとそのマスに印をつけ、直すのに向いたパーツを持つ
 func _issues_text() -> String:
@@ -883,7 +883,7 @@ func show_spot(cell: int, part, text: String) -> void:
 	hint.text = text
 	grid.queue_redraw()
 
-const BEGINNER_TIP := "はじめてなら、入口→宝の部屋→ボスの部屋の小さな一本道がおすすめ。開店したばかりのダンジョンには、Lv1の初心者がやって来ます。"
+const BEGINNER_TIP := "初めてなら、入口→宝の部屋→ボスの部屋の小さな一本道がおすすめ。開店したばかりのダンジョンには、Lv1の初心者がやって来ます。"
 
 # 大きさと、作り方ごとの説明（rooms-view.js の roomsLead）
 func _lead_text(dn: Dictionary, stats: Dictionary) -> String:
@@ -927,7 +927,7 @@ func _types_text(sim: Dictionary) -> String:
 		var pct := int(Sim.js_round(float(c.satisfied) / total * 100)) if total else 0
 		var n := int(round(pct / 10.0))
 		text += "%s%s　[color=#7fd38a]%s[/color][color=#4a3a52]%s[/color]　%s\n" % ["★" if theme.id == t else "", UI.icon_bb(UI.ICON_TYPES.get(t, ""), 18) + Sim.TYPES[t].name, "■".repeat(n), "■".repeat(10 - n), "%d%%" % pct if total else "―"]
-	text += "[color=#c8b8a0]%s[/color]\n" % ("今月のお題「%s」：%s。" % [theme.name, theme.hint] if Core.truthy(theme.get("mix")) else "宝さがし＝宝箱と中身、腕だめし＝魔物の巣、探検ずき＝広い道とバイパス（行き止まりが大きらい）が好き。")
+	text += "[color=#c8b8a0]%s[/color]\n" % ("今月のお題「%s」：%s。" % [theme.name, theme.hint] if Core.truthy(theme.get("mix")) else "宝探し＝宝箱と中身、腕だめし＝魔物の巣、探検ずき＝広い道とバイパス（行き止まりが大きらい）が好き。")
 	text += _jobs_text(sim)
 	return text
 
@@ -968,11 +968,11 @@ func _comfort_text(dn: Dictionary, stats: Dictionary) -> String:
 	var text := "\n[color=#f3dca0][b]住みごこちチェック[/b][/color]\n"
 	for r in rows:
 		text += "%s %s　%s\n" % [UI.icon_bb("check_ok" if r[0] else "check_warn", 18), r[1], r[2]]
-	return text + "[color=#c8b8a0]%sの所を直すと、ストレスで帰る人がへります。「いごこち」で方眼紙の色を見よう。[/color]\n" % UI.icon_bb("check_warn", 16)
+	return text + "[color=#c8b8a0]%sの所を直すと、ストレスで帰る人が減ります。「いごこち」で方眼紙の色を見よう。[/color]\n" % UI.icon_bb("check_warn", 16)
 
 static func _cmp(name: String, diff, up_good: bool) -> String:
 	if diff == 0:
-		return "%s　かわらない\n" % name
+		return "%s　変わらない\n" % name
 	var good: bool = (diff > 0) == up_good
 	return "%s　[color=%s]%s%s[/color]\n" % [name, "#7fd38a" if good else "#ef7a6a", "▲" if diff > 0 else "▼", Core.js_str(absf(diff))]
 
@@ -1061,12 +1061,12 @@ func _issue_info(it: Dictionary) -> Dictionary:
 	match it.kind:
 		"defeated":
 			if by == "ワナ":
-				return {"title": "%sが、ここで倒れた（ワナ）" % of, "hint": "倒しすぎ。ワナをへらすか、奥に移そう。", "tool": null}
-			var p := _pick_opt([["spring", "倒しすぎ。手前に回復の泉や休けい所を置くか、魔物をへらそう。"], [null, "倒しすぎ。魔物の数をへらすか、ボスを奥に置こう。"]])
+				return {"title": "%sが、ここで倒れた（ワナ）" % of, "hint": "倒しすぎ。ワナを減らすか、奥に移そう。", "tool": null}
+			var p := _pick_opt([["spring", "倒しすぎ。手前に回復の泉や休けい所を置くか、魔物を減らそう。"], [null, "倒しすぎ。魔物の数を減らすか、ボスを奥に置こう。"]])
 			return {"title": "%sが、ここで倒れた（%s）" % [of, by], "hint": p[1], "tool": p[0]}
 		"stressed":
 			var opts := [["torch", "ここは暗くてこわいみたい。たいまつで明るくしよう。"]] if dark else []
-			opts += [["bench", "細い道を2マス幅にするか、休けい所やかざりを近くに置こう。"], ["torch", "細い道を2マス幅にするか、たいまつで明るくしよう。"], ["path", "細い道がつづいて つかれたみたい。床を2マス幅に広げて、部屋を作ろう。"]]
+			opts += [["bench", "細い道を2マス幅にするか、休けい所やかざりを近くに置こう。"], ["torch", "細い道を2マス幅にするか、たいまつで明るくしよう。"], ["path", "細い道が続いて つかれたみたい。床を2マス幅に広げて、部屋を作ろう。"]]
 			var p := _pick_opt(opts)
 			return {"title": "%sが、ここでストレスで帰った" % of, "hint": p[1], "tool": p[0]}
 		"bored":
@@ -1082,7 +1082,7 @@ func _issue_info(it: Dictionary) -> Dictionary:
 			var pc := _pick_opt([["sign", "この宝箱まで、だれも来なかった。道しるべで場所を教えるか、通り道の近くに移そう。"], ["treasure", "この宝箱まで、だれも来なかった。通り道の近くに移そう。"]])
 			return {"title": "この宝箱には、だれも来なかった", "hint": pc[1], "tool": pc[0]}
 		"bossDown":
-			var p := _pick_opt([["guard", "ボスの近くに魔物の巣や見張りを置くと、ボス戦に助けに来ます。"], ["boss", "ボスを入口から遠い奥に置こう。魔物の数をふやすのも手です。"]])
+			var p := _pick_opt([["guard", "ボスの近くに魔物の巣や見張りを置くと、ボス戦に助けに来ます。"], ["boss", "ボスを入口から遠い奥に置こう。魔物の数を増やすのも手です。"]])
 			return {"title": "ボスがたおされた（%s人に負けた）" % n, "hint": p[1], "tool": p[0]}
 	var p := _pick_opt([["sign", "入口から遠いか、行き止まりの先。道しるべや宝箱でさそおう。"], ["treasure", "入口から遠いか、行き止まりの先。宝箱を置いて さそおう。"]])
 	return {"title": "%sマスに、だれも来なかった" % n, "hint": p[1], "tool": p[0]}

@@ -89,7 +89,7 @@ func _list(box: VBoxContainer) -> void:
 	for p in s.people:
 		if Core.assignment(s, p.id) != null:
 			wage += int(p.wage)
-	text(box, "社員 %d人（はたらいている人の月給 合計%d魔貨）。名前を押すと、右に履歴書が出ます。" % [s.people.size(), wage])
+	text(box, "社員 %d人（働いている人の月給 合計%d魔貨）。名前を押すと、右に履歴書が出ます。" % [s.people.size(), wage])
 	var desk := hbox(box, 16)
 	var r := vbox(desk, LIST_W, 8)
 	for p in s.people:
@@ -140,7 +140,7 @@ func _trip(box: VBoxContainer) -> void:
 		b.disabled = why != ""
 	var foot := hbox(box, 14)
 	if trip_who.is_empty():
-		text(foot, "[color=#b9aacd]行く人をえらぶと、見こみと したくの費用が出ます。[/color]", 15, 760)
+		text(foot, "[color=#b9aacd]行く人を選ぶと、見こみと したくの費用が出ます。[/color]", 15, 760)
 	else:
 		var odds := Core.tripOdds(s, trip_place, trip_who)
 		text(foot, "見こみ：[color=#ffd98a]大成功 %d%%[/color]・成功 %d%%・[color=#ef9a8a]失敗 %d%%[/color]　　したく [b]%d魔貨[/b]（月給と手当）\n[color=#b9aacd]失敗は、手ぶらか軽いけが（1か月）。大成功は、発見か 2倍の成果。[/color]" % [roundi(odds.great * 100), 100 - roundi(odds.great * 100) - roundi(odds.miss * 100), roundi(odds.miss * 100), Core.tripCost(s, trip_place, trip_who)], 15, 760)
@@ -184,7 +184,7 @@ func _people(box: VBoxContainer) -> void:
 	_candidates(box)
 	heading(box, "社員名簿")
 	text(box, "社員 %d人。交代した社員も待機名簿に残ります。配置中の社員に月給を払います。1か月 働くと育ちます。" % s.people.size())
-	hint(box, "強い魔族は、魔王（あなた）の魔力が大きくないと来てくれません。いまの魔力%s：社員はLv%dまで育ちます%s。%s" % [Core.js_str(power), cap, "（魔力%sでLv%sまで）" % [Core.js_str(nxt.power), Core.js_str(nxt.level)] if nxt != null else "", next_text])
+	hint(box, "強い魔族は、魔王（あなた）の魔力が大きくないと来てくれません。今の魔力%s：社員はLv%dまで育ちます%s。%s" % [Core.js_str(power), cap, "（魔力%sでLv%sまで）" % [Core.js_str(nxt.power), Core.js_str(nxt.level)] if nxt != null else "", next_text])
 	for p in s.people:
 		_person_row(box, p)
 
@@ -227,7 +227,7 @@ func _candidates(box: VBoxContainer) -> void:
 		var c: Dictionary = pool[i]
 		var taken := Core.hireTaken(s, i)
 		var who: Dictionary = Core.ROSTER[c.who]
-		var note: String = who.note + ("\n紹介なので採用費が半分・道をえらべる" if c.kind == "story" else "\n長所 %s／短所 %s" % [Core.TRAITS[who.good].name, Core.TRAITS[who.bad].name] if who.good != "" else "\n%s" % ("資格：%s" % Core.LICENSES[c.license].name if c.license != null else "くせがなく、あつかいやすい"))
+		var note: String = who.note + ("\n紹介なので採用費が半分・道を選べる" if c.kind == "story" else "\n長所 %s／短所 %s" % [Core.TRAITS[who.good].name, Core.TRAITS[who.bad].name] if who.good != "" else "\n%s" % ("資格：%s" % Core.LICENSES[c.license].name if c.license != null else "くせがなく、あつかいやすい"))
 		if who.good == "" and c.license == null and Core.RACE_HELP.has(c.race):
 			note = "%s\nわざ：%s" % [who.note, Core.RACE_HELP[c.race]]
 		var lines := "%s（%s Lv%s）%s\n%s\n採用%s魔貨・月給%s魔貨　好き：%s" % [c.name, c.race, Core.js_str(c.level), "・入社ずみ" if taken else "", note, Core.js_str(c.cost), Core.js_str(c.wage), Core.likeName(c.likes)]
@@ -236,7 +236,7 @@ func _candidates(box: VBoxContainer) -> void:
 		b.disabled = taken
 	var sel_c = pool[hire_pick] if hire_pick >= 0 and hire_pick < pool.size() else null
 	var can_afford: bool = sel_c != null and s.maka >= int(sel_c.cost)
-	var hb_text := "現金が足りません（採用%s魔貨）" % Core.js_str(sel_c.cost) if sel_c != null and not can_afford else "えらんだ人を採用して待機"
+	var hb_text := "現金が足りません（採用%s魔貨）" % Core.js_str(sel_c.cost) if sel_c != null and not can_afford else "選んだ人を採用して待機"
 	var hb := UI.primary(btn(r, hb_text, func():
 		if sel_c == null:
 			return
@@ -252,7 +252,7 @@ func _recruit(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
 	var open := Core.recruitOpen(s)
 	var pending := Core.recruitPending(s)
-	var state_text := "募集を出しました。来月、応募者がやって来ます。" if pending else ("今月は応募者が来ています。来月の分の募集も出せます。" if open else "いまは応募者がいません。募集を出すと、来月 応募者が%d人やって来ます。" % Core.candidateCount(s))
+	var state_text := "募集を出しました。来月、応募者がやって来ます。" if pending else ("今月は応募者が来ています。来月の分の募集も出せます。" if open else "今は応募者がいません。募集を出すと、来月 応募者が%d人やって来ます。" % Core.candidateCount(s))
 	var row := hbox(box, 16)
 	var fee := Core.recruitFee(s)
 	var b := btn(row, "募集を出す（%s魔貨）" % Core.js_str(fee) if fee else "募集を出す（ただ）", func(): act(G.coreOp("postRecruit", [])), LIST_W, 40, 15)
@@ -340,10 +340,10 @@ func _path_line(info: VBoxContainer, p: Dictionary) -> void:
 	if path.size():
 		small(info, "道：%s（%sの道具「%s」が使える。Lvが上がるほど よくきく）" % [path.name, p.name, String(Core.roomParts[path.parts[0]].name).trim_suffix(" →")], 13, Color("#8fe8ff"))
 	elif Core.pathReady(s, p) and s.talksSeen.has(who + "Path"):
-		var b := btn(info, "進む道をえらぶ", _open_path.bind(who), 200)
+		var b := btn(info, "進む道を選ぶ", _open_path.bind(who), 200)
 		b.disabled = locked()
 	elif worry and int(p.level) < int(data.level):
-		small(info, "Lv%dになると、進む道をえらべる" % int(data.level), 13, UI.GOLD)
+		small(info, "Lv%dになると、進む道を選べる" % int(data.level), 13, UI.GOLD)
 
 func _open_path(who: String) -> void:
 	var v := PathChoice.new()
@@ -529,7 +529,7 @@ func _copycats(box: VBoxContainer) -> void:
 		return
 	small(box, "まねっこダンジョン（他社）とM&A", 18, UI.GOLD)
 	text(box, "あなたの店のまねをした他社のダンジョンです。買っていないと、まねされた店の冒険者を取られます。お金をはらって買う（M&A）と、子会社になります。子会社は毎月もうけを送ってきて、冒険者も取らなくなります。")
-	hint(box, "買う値段 ＝ 純資産（建物などのねうち）＋ のれん。のれんは「この店がこれからかせぐ力」のねだんで、月のもうけ×%dか月ぶん。のれんは目に見えないので、帳簿では%dか月かけて少しずつ費用にします（のれん償却）。" % [Core.GOODWILL_MONTHS, Core.GOODWILL_AMORT])
+	hint(box, "買う値段 ＝ 純資産（建物などのねうち）＋ のれん。のれんは「この店がこれからかせぐ力」の値段で、月のもうけ×%dか月ぶん。のれんは目に見えないので、帳簿では%dか月かけて少しずつ費用にします（のれん償却）。" % [Core.GOODWILL_MONTHS, Core.GOODWILL_AMORT])
 	for c in s.copycats:
 		var cd := card(box)
 		var from = Core.find_dungeon(s, c.from)
@@ -555,9 +555,9 @@ func _goals(box: VBoxContainer) -> void:
 	var line := hbox(box, 12)
 	_goal_card(line, "営業した店舗", "ui_open_shops", "%s / %s" % [Core.js_str(goal.stores), Core.js_str(config.stores)], float(goal.stores) / maxf(1, config.stores), goal.stores >= config.stores)
 	_goal_card(line, "もうけ", "ui_profit", "%s / %s" % [Core.js_str(goal.profit), Core.js_str(config.profit)], float(goal.profit) / maxf(1, config.profit), goal.profit >= config.profit)
-	_goal_card(line, "称号「%s」" % rank.name, UI.rank_icon(config.rank), "達成" if goal.rank else "いまは「%s」" % Core.ranks[s.lord.rank].name, float(s.lord.rank) / maxf(1, config.rank), goal.rank)
+	_goal_card(line, "称号「%s」" % rank.name, UI.rank_icon(config.rank), "達成" if goal.rank else "今は「%s」" % Core.ranks[s.lord.rank].name, float(s.lord.rank) / maxf(1, config.rank), goal.rank)
 	if s.debt > 0:
-		text(box, "[color=#ef7a6a]あと払いが %s魔貨 のこっている。0にすると達成できる[/color]" % Core.js_str(s.debt), 16)
+		text(box, "[color=#ef7a6a]あと払いが %s魔貨 残っている。0にすると達成できる[/color]" % Core.js_str(s.debt), 16)
 	var others: Array = []
 	if s.books.policy != null:
 		var plan = Rating.policyState(Core.interimReport(s, G.price_fn()))

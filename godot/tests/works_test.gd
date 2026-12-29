@@ -41,7 +41,7 @@ func ops_checks() -> void:
 	var s := fresh()
 	var d: Dictionary = s.dungeons[0]
 	G.researchMonsters("type")
-	check(s.research.monsterTypes == 2 and s.works.study.now == null, "はじめの3か月は、研究がすぐに終わる")
+	check(s.research.monsterTypes == 2 and s.works.study.now == null, "初めの3か月は、研究がすぐに終わる")
 	s.turn = 5
 	var had: int = s.material
 	var worth := equity()
@@ -63,7 +63,7 @@ func ops_checks() -> void:
 	had = s.material
 	var quote = Core.expansionQuote(d, size + 1, G.maxDungeonScale())
 	check(G.coreOp("expand", [d.id, size + 1]).ok and d.size == size and s.material == had - quote, "広げる工事は、素材をはらって始まる（店はそのまま営業）")
-	check(absf(worth - equity()) < 0.01 and Core.workAssets(s) == quote, "工事中の建物は、持ち物にかぞえる（純資産はへらない）")
+	check(absf(worth - equity()) < 0.01 and Core.workAssets(s) == quote, "工事中の建物は、持ち物に数える（純資産はへらない）")
 	check(G.coreOp("expand", [d.id, size + 2]).ok and s.works.build.next != null, "できたあとの、もう1段の広げを予約できる")
 	G.cancelWork("build", true)
 	check(s.works.build.next == null and s.material == had - quote, "予約はただでやめられる")
@@ -122,7 +122,7 @@ func money_checks() -> void:
 	check(s.works.study.now == null and s.works.study.next != null, "たまるまで待つ")
 	s.material = 900
 	G.worksMonth()
-	check(s.works.study.now != null and s.works.study.next == null and s.material < 900, "たまったら、月のはじめに始まる")
+	check(s.works.study.now != null and s.works.study.next == null and s.material < 900, "たまったら、月の初めに始まる")
 	check(Core.workMonths(s, "buildCastle", []) == 3, "屋敷は3か月")
 	s.castle = 1
 	check(Core.workMonths(s, "buildCastle", []) == 4, "城は4か月")
@@ -174,11 +174,11 @@ func buzz_checks() -> void:
 	check(Core.buzzParts(20) == [5, 9, 6] and Core.buzzParts(1).reduce(func(a, b): return a + b) == 1 and Core.buzzParts(0) == [0, 0, 0], "うわさは3か月に分かれ、合計は同じ")
 	d.awareness = 40
 	Core.addBuzz(d, "rumor", 20)
-	check(d.awareness == 45 and Core.buzzSum(Core.buzzAhead(d)[0]) == 9 and Core.buzzSum(Core.buzzAhead(d)[1]) == 6, "はじめの月は+5。来月+9、再来月+6")
+	check(d.awareness == 45 and Core.buzzSum(Core.buzzAhead(d)[0]) == 9 and Core.buzzSum(Core.buzzAhead(d)[1]) == 6, "初めの月は+5。来月+9、再来月+6")
 	Core.buzzSpread(d, Core.buzzDue(d))
 	check(d.awareness == 54 and d.buzz.last == {"rumor": 9}, "次の月に+9")
 	Core.addBuzz(d, "rumor", 20)
-	check(Core.buzzSum(Core.buzzAhead(d)[0]) == 15, "つづけると、波が重なる（6＋9）")
+	check(Core.buzzSum(Core.buzzAhead(d)[0]) == 15, "続けると、波が重なる（6＋9）")
 	Core.buzzSpread(d, Core.buzzDue(d))
 	Core.buzzSpread(d, Core.buzzDue(d))
 	check(d.awareness == 80 and d.buzz.waves.is_empty(), "3か月で、全部広まる")

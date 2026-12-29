@@ -5,7 +5,7 @@ const DungeonSim = preload("res://scripts/dungeon_sim.gd")
 
 
 # 落とし物の扱い（改善指示3、店ごと d.dropPolicy）
-const DROP_POLICIES := {"sell": {"name": "売る", "hint": "そのまま現金にする"}, "chest": {"name": "宝箱にもどす", "hint": "霊薬や銀貨にして宝箱へ。次の冒険者のえさになる（現金は入らない）"}, "return": {"name": "街に返す", "hint": "持ち主に返す。現金は入らないが、認知度が上がり、人間の警戒が下がる"}, "shop": {"name": "街の店で売る", "hint": "街の店の棚へ。毎月すこしずつ、ふつうより高く売れる（売れすぎると目立って警戒が上がる）"}}
+const DROP_POLICIES := {"sell": {"name": "売る", "hint": "そのまま現金にする"}, "chest": {"name": "宝箱にもどす", "hint": "霊薬や銀貨にして宝箱へ。次の冒険者のえさになる（現金は入らない）"}, "return": {"name": "街に返す", "hint": "持ち主に返す。現金は入らないが、認知度が上がり、人間の警戒が下がる"}, "shop": {"name": "街の店で売る", "hint": "街の店の棚へ。毎月少しずつ、ふつうより高く売れる（売れすぎると目立って警戒が上がる）"}}
 
 # 街の店（改善指示7）：人間の街に魔王軍とばれない小さな店を開き、落とし物（回収品）を売る。お金は魔貨のまま（ゴールドは まだない）。
 #   開店に cost 魔貨。落とし物の扱い「街の店で売る」にした店の落とし物は、棚（stock、魔貨ぶん）にならぶ（帳簿では商品）。
@@ -24,8 +24,8 @@ const FX := {"wave": 5, "amp": 0.3, "noise": 0.015, "newsMin": 0.1, "lie": 0.2, 
 const FX_SALT := {"vita": 3100, "gold": 3200}
 const FX_NAMES := {"maka": "魔貨", "vita": "ヴィータ", "gold": "ゴールド"}
 const FX_NEWS := {
-	"vita": {"up": ["勇者の噂で、ヴィータを求める魔族がふえている", "魔界の祭りが近く、ヴィータがよく売れそう", "錬金術師たちが、ヴィータを買い集めている", "魔王城から、ヴィータの大きな注文"],
-		"down": ["討伐隊の動きをおそれ、ヴィータを買う魔族がへっている", "商人たちが、ヴィータを売りはじめた", "聖なる祭りがはじまり、ヴィータの人気が落ちそう", "ヴィータの買いだめブームに、かげり"]},
+	"vita": {"up": ["勇者の噂で、ヴィータを求める魔族が増えている", "魔界の祭りが近く、ヴィータがよく売れそう", "錬金術師たちが、ヴィータを買い集めている", "魔王城から、ヴィータの大きな注文"],
+		"down": ["討伐隊の動きをおそれ、ヴィータを買う魔族が減っている", "商人たちが、ヴィータを売り始めた", "聖なる祭りがはじまり、ヴィータの人気が落ちそう", "ヴィータの買いだめブームに、かげり"]},
 	"gold": {"up": ["人間の国が、めぐみの大豊作", "人間の国で、新しい金山が見つかった", "平和の約束がむすばれ、人間の街がにぎわっている", "人間の王さまの結婚で、お祝いの買い物がふえそう"],
 		"down": ["人間の国で、不作のうわさ", "人間の王さまが、お金をつくりすぎている", "人間の港に嵐。船が出せない", "人間の貴族たちが、借金で大さわぎ"]}}
 
@@ -98,7 +98,7 @@ static func openTownShop(s: Dictionary) -> Dictionary:
 		return {"ok": false, "message": "街の店を開くには%s魔貨が必要です。" % js_str(TOWN_SHOP.cost)}
 	s.maka -= TOWN_SHOP.cost
 	s.townShop.built = true
-	return {"ok": true, "message": "人間の街に、小さな店を開いた。店の「逃げた冒険者の落とし物」で「街の店で売る」をえらぶと、棚にならびます。"}
+	return {"ok": true, "message": "人間の街に、小さな店を開いた。店の「逃げた冒険者の落とし物」で「街の店で売る」を選ぶと、棚に並びます。"}
 
 # 月の売り上げ（月の営業のあと）。答え：{"cash": 入った魔貨, "gain": もうけ分（売った額−棚のねうち）, "heat": 上がった警戒, "lines": ログ}
 static func townShopMonth(s: Dictionary) -> Dictionary:
@@ -278,7 +278,7 @@ static func emptyVita() -> int:
 static func validVita(v) -> bool:
 	return is_int(v) and v >= 0 and v <= 1000000000
 
-const monsterNewsTexts := {"up": ["人間の街で{m}狩りの大会。{m}が品うすに", "長雨で{m}の巣が水びたし。数がへった", "魔界の貴族が{m}を買い集めている", "{m}のえさが不作で、育つ数が少ない"], "down": ["{m}が大量発生！　あちこちの洞くつにあふれている", "{m}の新しい巣がいくつも見つかった", "豊作で{m}のえさがたっぷり。よく育った", "となりの国の魔王が{m}を売りに出した"]}
+const monsterNewsTexts := {"up": ["人間の街で{m}狩りの大会。{m}が品うすに", "長雨で{m}の巣が水びたし。数が減った", "魔界の貴族が{m}を買い集めている", "{m}のえさが不作で、育つ数が少ない"], "down": ["{m}が大量発生！　あちこちの洞くつにあふれている", "{m}の新しい巣がいくつも見つかった", "豊作で{m}のえさがたっぷり。よく育った", "となりの国の魔王が{m}を売りに出した"]}
 
 static func _kind_count(count) -> int:
 	var f: float = floor(float(count)) if typeof(count) in [TYPE_INT, TYPE_FLOAT] else 0.0
@@ -376,22 +376,22 @@ static func trendKnown(s: Dictionary) -> Dictionary:
 	var next := trend(s.get("seed"), int(s.get("turn")) + 1) if watch_intel or sneak else {}
 	return {"now": known, "next": next, "pr": watch_pr, "intel": watch_intel, "sneak": sneak, "hidden": not t.is_empty() and known.is_empty()}
 
-const SNS_USERS := ["ゆうしゃ見習いのトム", "まほう使いミナ", "たびの剣士ロウ", "宝さがしのピコ", "ぼうけん好きのサラ", "かけだしのケン", "ベテランのガルド", "吟遊詩人ルル", "めがねの学者ノア", "うで自慢のバルク", "地図屋のエマ", "回復薬つみのリリ"]
+const SNS_USERS := ["ゆうしゃ見習いのトム", "まほう使いミナ", "たびの剣士ロウ", "宝探しのピコ", "ぼうけん好きのサラ", "かけだしのケン", "ベテランのガルド", "吟遊詩人ルル", "めがねの学者ノア", "うで自慢のバルク", "地図屋のエマ", "回復薬つみのリリ"]
 const SNS_TREND_POSTS := {
 	"monster": {
 		"sign": ["{m}って、よく見るとかわいくない？", "{m}から、めずらしい物が出たかも……"],
-		"rumor": ["{m}のレアドロップ、本当に出たらしい！", "{m}がいる洞くつ、どこ？　さがしてます", "友だちが{m}をたおして自慢してくる"],
+		"rumor": ["{m}のレアドロップ、本当に出たらしい！", "{m}がいる洞くつ、どこ？　探してます", "友だちが{m}をたおして自慢してくる"],
 		"boom": ["空前の{m}ブーム！　{m}がいるダンジョンに行列", "{m}たおした！　今日も3人で行ってきた", "{m}のいる店、満員で入れなかった……", "{m}グッズ、街で売り切れ", "{m}に会いたくて、となり町から来ました", "{m}のレアドロップ、ついに出た！！"],
 		"end": ["{m}、もう飽きたかな", "{m}ブーム、終わったね"],
 	},
 	"dungeon": {
 		"sign": ["{k}のダンジョンって、なんかいいよね", "{k}、ちょっと気になってる"],
-		"rumor": ["これからは{k}の時代らしいよ", "{k}のダンジョンが、おしゃれって評判", "{k}めぐり、はじめました"],
+		"rumor": ["これからは{k}の時代らしいよ", "{k}のダンジョンが、おしゃれって評判", "{k}めぐり、始めました"],
 		"boom": ["{k}以外のダンジョンは古い！", "{k}めぐり、今週3つ目！", "{k}のダンジョン、どこも人でいっぱい", "{k}こそ本物のぼうけん", "{k}の絵はがきが、はやってる", "{k}に行かない人、いる？"],
 		"end": ["{k}、ちょっと見飽きたかも", "{k}ブームも、そろそろ終わりかな"],
 	},
 }
-const SNS_PLAIN_POSTS := ["きょうは薬草つみ。平和な一日", "新しい剣を買った！", "宿屋のシチュー、おいしかった", "雨で ぼうけんは お休み", "魔王の うわさ、こわいね……", "ギルドで仲間をさがしてます", "はじめてダンジョンに入った！　どきどき", "霊薬、もっと安くならないかな", "地図を新しく買った", "ゾルガっていう魔族、強いらしい", "宝箱から銀貨が出た", "スライムにまけた……くやしい"]
+const SNS_PLAIN_POSTS := ["今日は薬草つみ。平和な一日", "新しい剣を買った！", "宿屋のシチュー、おいしかった", "雨で ぼうけんは お休み", "魔王の うわさ、こわいね……", "ギルドで仲間を探してます", "初めてダンジョンに入った！　どきどき", "霊薬、もっと安くならないかな", "地図を新しく買った", "ゾルガっていう魔族、強いらしい", "宝箱から銀貨が出た", "スライムにまけた……くやしい"]
 
 # 魔導掲示板の書きこみ（その月）。trend：はやりの書きこみか。「同感」の数でもり上がりが分かる
 static func snsPosts(seed, month) -> Array:
@@ -422,18 +422,18 @@ static func snsPosts(seed, month) -> Array:
 #   ものたりない・ストレスで帰る → 少しわるい口コミ
 const NAMED_FROM := 6
 const NAMED := [
-	{"id": "pico", "name": "宝さがしのピコ", "level": 4, "job": "thief", "type": "treasure", "kind": "cave", "vita": 30, "fans": 1.0, "personality": "ちゃっかり者。宝の話になると目がかがやく"},
+	{"id": "pico", "name": "宝探しのピコ", "level": 4, "job": "thief", "type": "treasure", "kind": "cave", "vita": 30, "fans": 1.0, "personality": "ちゃっかり者。宝の話になると目がかがやく"},
 	{"id": "lulu", "name": "吟遊詩人ルル", "level": 5, "job": "priest", "type": "explorer", "kind": "tower", "vita": 30, "fans": 1.6, "personality": "歌でうわさを広める人気者。きれいな所が好き"},
-	{"id": "emma", "name": "地図屋のエマ", "level": 6, "job": "normal", "type": "explorer", "kind": "ruin", "vita": 120, "fans": 1.2, "personality": "まだだれも描いていない道をさがしている"},
+	{"id": "emma", "name": "地図屋のエマ", "level": 6, "job": "normal", "type": "explorer", "kind": "ruin", "vita": 120, "fans": 1.2, "personality": "まだだれも描いていない道を探している"},
 	{"id": "balk", "name": "うで自慢のバルク", "level": 7, "job": "warrior", "type": "fighter", "kind": "cave", "vita": 120, "fans": 1.0, "personality": "負けずぎらい。強い魔物ほど燃える"},
 	{"id": "noa", "name": "めがねの学者ノア", "level": 8, "job": "mage", "type": "explorer", "kind": "ruin", "vita": 120, "fans": 1.3, "personality": "しかけを見ると、しらべずにいられない"},
 	{"id": "gald", "name": "ベテランのガルド", "level": 10, "job": "warrior", "type": "fighter", "kind": "tower", "vita": 1000, "fans": 1.5, "personality": "若い冒険者のあこがれ。かれの話はみんなが聞く"},
 	# あとつぎ（heirOf）：親が倒れて伝説になったあとにだけ来る。親より1つ強く、仲間のかたきを取りに来る
-	{"id": "miko", "name": "ピコの妹分ミコ", "level": 5, "job": "thief", "type": "treasure", "kind": "cave", "vita": 30, "fans": 1.2, "heirOf": "pico", "personality": "ピコの地図を受けついだ。宝さがしの腕はピコゆずり"},
+	{"id": "miko", "name": "ピコの妹分ミコ", "level": 5, "job": "thief", "type": "treasure", "kind": "cave", "vita": 30, "fans": 1.2, "heirOf": "pico", "personality": "ピコの地図を受けついだ。宝探しの腕はピコゆずり"},
 	{"id": "ganto", "name": "バルクの弟子ガント", "level": 8, "job": "warrior", "type": "fighter", "kind": "cave", "vita": 120, "fans": 1.1, "heirOf": "balk", "personality": "師匠バルクをこえるのが夢。強い魔物を見ると止まらない"},
 	{"id": "sera", "name": "ガルドの娘セラ", "level": 10, "job": "priest", "type": "explorer", "kind": "tower", "vita": 1000, "fans": 1.6, "heirOf": "gald", "personality": "父ガルドの話を聞いて育った。みんなを守る僧侶"},
 ]
-const NAMED_FRIEND := ["はじめて", "顔なじみ", "常連", "大ファン"]
+const NAMED_FRIEND := ["初めて", "顔なじみ", "常連", "大ファン"]
 # reviews：口コミの数（ネームドの口コミはファンが多いので、何人ぶんにもなる）と、そのときの★
 const NAMED_GAIN := {"awareness": 12, "reviews": 2, "score": 5.0}
 const NAMED_LOSS := {"awareness": -12, "reviews": 4, "score": 1.0}
@@ -612,7 +612,7 @@ static func patronMonth(s: Dictionary, d: Dictionary, sim: Dictionary) -> Array:
 		if up:
 			p.level = int(p.level) + 1
 		if deeper:
-			news.append("常連の%sが、はじめて%sへ行った！（Lv%d）" % [p.name, floorName(d, floor_i), p.level])
+			news.append("常連の%sが、初めて%sへ行った！（Lv%d）" % [p.name, floorName(d, floor_i), p.level])
 		elif up:
 			news.append("常連の%sがLv%dになった" % [p.name, p.level])
 		stay.append(p)
@@ -907,7 +907,7 @@ static func canCraft(s: Dictionary, shape, soul) -> Dictionary:
 		return {"ok": false, "message": "%s（%s）は%sを作れません。%sなら作れます。" % [p.name, p.race, craftShapes.get(shape, {}).get("name", "その形"), _who("shapes", shape)]}
 	var lv := craftLevel(s)
 	if lv < CRAFT_SOUL_LEVELS[soul]:
-		return {"ok": false, "message": "%sをこめるには、担当の腕前がLv%sになる必要があります（いまLv%s。Lvと きようさで上がる）。" % [craftSouls[soul].name, js_str(CRAFT_SOUL_LEVELS[soul]), js_str(lv)]}
+		return {"ok": false, "message": "%sをこめるには、担当の腕前がLv%sになる必要があります（今Lv%s。Lvと きようさで上がる）。" % [craftSouls[soul].name, js_str(CRAFT_SOUL_LEVELS[soul]), js_str(lv)]}
 	return {"ok": true}
 
 static func canForge(s: Dictionary, part) -> Dictionary:
@@ -947,7 +947,7 @@ static func forgePart(s: Dictionary, part) -> Dictionary:
 	if locked(s):
 		return {"ok": false, "message": "月末を終えてからきたえよう。"}
 	if info == null:
-		return {"ok": false, "message": "きたえるしかけをえらぼう。"}
+		return {"ok": false, "message": "きたえるしかけを選ぼう。"}
 	if not partUnlocked(s, part):
 		return {"ok": false, "message": "%sを置けるようになってから、きたえられます。" % info.name}
 	var can := canForge(s, part)
@@ -1202,7 +1202,7 @@ static func setFarm(s: Dictionary, id, key) -> Dictionary:
 			if f.breed != key:
 				f.breed = key
 				f.grown = 0
-			return {"ok": true, "message": "%sは、%s。" % [f.name, "お休み" if key == null else "今月の月末から育ちはじめます"]}
+			return {"ok": true, "message": "%sは、%s。" % [f.name, "お休み" if key == null else "今月の月末から育ち始めます"]}
 	return {"ok": false, "message": "飼育場が見つかりません。"}
 
 # 月末：エサをやり、育ちきったら手持ちに入れる。エサが足りない月は育たない（へりはしない）

@@ -21,7 +21,7 @@ var scene := true
 var chapter := ""
 var rank_up := 0  # 称号が上がった場面：はじめに札が裏返る（rank_card.gd）
 var rank_card: Control = null
-var done_label := "経営をつづける"
+var done_label := "経営を続ける"
 var state: Dictionary = {}
 var index := 0
 
@@ -218,7 +218,7 @@ func _build_scene() -> void:
 	_back = UI.button(_box, "◁", Rect2(784, 160, 66, 38), _go_back, 20)
 	_back.tooltip_text = "もどる"
 	_next = UI.primary(UI.button(_box, "▷", Rect2(860, 160, 72, 38), _go_next, 20))
-	_next.tooltip_text = "つぎへ"
+	_next.tooltip_text = "次へ"
 
 func _make_coin_badge(parent: Control, pos: Vector2) -> Control:
 	var wrap := Panel.new()
@@ -350,7 +350,7 @@ func _build_bust() -> void:
 	_back = UI.button(_box, "◁", Rect2(486, 132, 62, 34), _go_back, 18)
 	_back.tooltip_text = "もどる"
 	_next = UI.primary(UI.button(_box, "▷", Rect2(556, 132, 66, 34), _go_next, 18))
-	_next.tooltip_text = "つぎへ"
+	_next.tooltip_text = "次へ"
 
 # ===== いまの行を出す =====
 func _show() -> void:
@@ -374,7 +374,7 @@ func _show() -> void:
 		_set_bg(line.get("bg", ""))
 		_count.text = "%d / %d" % [index + 1, lines.size()]
 		_next.text = "▷"
-		_next.tooltip_text = done_label if end else "つぎへ"
+		_next.tooltip_text = done_label if end else "次へ"
 		# 左と右に、それぞれ いちばん最後に話した人（正体をかくした声は姿を出さず、その側の人も消える）
 		for side in ["left", "right"]:
 			var t: TextureRect = _actors[side]
@@ -415,7 +415,7 @@ func _show() -> void:
 			Breath.apply(t, Story.CAST[last.who].get("art", last.who), true)  # 2人とも息をする（話していない人は暗くするだけ。ユーザー指示 2026-12-28）
 	else:
 		_next.text = "▷"
-		_next.tooltip_text = "わかった" if end else "つぎへ"
+		_next.tooltip_text = "分かった" if end else "次へ"
 		var art: Texture2D = null
 		if speaker != null and not speaker.get("hidden", false):
 			art = portrait(who, line.get("face", "normal"))

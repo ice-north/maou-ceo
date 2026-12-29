@@ -358,7 +358,7 @@ func render() -> void:
 	_boss_col(_section(cols, "ボスと魔物"))
 	_chest_col(_section(cols, "宝箱の中身"))
 	_adventurer_col(_section(cols, "冒険者"))
-	_result_section(_section(page, "うごかした結果%s" % ("（%d回目）" % run_n if result != null and not result.get("closed", false) else ""), true))
+	_result_section(_section(page, "動かした結果%s" % ("（%d回目）" % run_n if result != null and not result.get("closed", false) else ""), true))
 	_share_section(_section(page, "形の書き出し・読みこみ", true))
 	scroll.set_deferred("scroll_vertical", top)
 	save()
@@ -504,7 +504,7 @@ func _dungeon_col(box: VBoxContainer) -> void:
 	_hint(box, "作り方や大きさを変えると、中はまっさらになります。")
 	_h3(box, "開店して何か月目")
 	_stepper(box, "%dか月目" % (months + 1), func(n): months = clampi(months + n, 0, 12); dungeon().operatingMonths = months; _changed())
-	_hint(box, "はじめの3か月は、冒険者のLvに上限があり、ボスはたおされません。")
+	_hint(box, "初めの3か月は、冒険者のLvに上限があり、ボスはたおされません。")
 	var acts := HFlowContainer.new()
 	acts.add_theme_constant_override("h_separation", 8)
 	box.add_child(acts)
@@ -513,7 +513,7 @@ func _dungeon_col(box: VBoxContainer) -> void:
 	var stats := Core.roomStats(d)
 	var rating := Core.roomRating(d)
 	var danger := Core.roomDanger(d)
-	_text(box, "[color=#f3dca0]%s・形の評価 ★%s・むずかしさ %s[/color]" % ["○ 営業できる形" if stats.ok else "× %s" % stats.problem, Core.js_str(rating.stars), Core.js_str(danger.score)], 13)
+	_text(box, "[color=#f3dca0]%s・形の評価 ★%s・難しさ %s[/color]" % ["○ 営業できる形" if stats.ok else "× %s" % stats.problem, Core.js_str(rating.stars), Core.js_str(danger.score)], 13)
 
 func _boss_col(box: VBoxContainer) -> void:
 	var d: Dictionary = dungeon()
@@ -568,13 +568,13 @@ func _adventurer_col(box: VBoxContainer) -> void:
 		vis.append([n, "%d人" % n if n else "ゲームと同じ"])
 	_choices(box, vis, visitors, func(v): visitors = int(v); _changed())
 	var f := G.forecastBattle(d)
-	_hint(box, "いまの予想（40人）：満足度 %s（%s）・Lv%s\n%s" % [Core.js_str(f.satisfaction), f.mood.label, Core.js_str(f.level), f.warning])
-	_button(box, "1か月うごかす", run, 0, 34, true).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_hint(box, "今の予想（40人）：満足度 %s（%s）・Lv%s\n%s" % [Core.js_str(f.satisfaction), f.mood.label, Core.js_str(f.level), f.warning])
+	_button(box, "1か月動かす", run, 0, 34, true).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 
 func _result_section(box: VBoxContainer) -> void:
 	var w := size.x - 72
 	if result == null:
-		_hint(box, "「1か月うごかす」を押すと、ここに結果が出ます。", w)
+		_hint(box, "「1か月動かす」を押すと、ここに結果が出ます。", w)
 		return
 	if result.get("closed", false):
 		_text(box, "[color=#ff9c8a]営業できません：%s[/color]" % result.why, 14, w)

@@ -263,8 +263,8 @@ func group_table(rows: Array, title: String, key: Callable, order: Array, names:
 	return t + "\n"
 
 func report(rows: Array, seeds: int) -> String:
-	var text := "# 立地と客層の点検（%s）\n\n" % ("街の種類の客層なし・くらべる用" if G.cityBiasOff else "いまのゲーム")
-	text += "`godot/tools/siting_report.gd` で作った（ゲームの数字は変えていない）。近い街の種類（城下町・港町など）で職業の割合が変わる%s。種 %d つ・店 %d 軒。どの店も同じ作り（洞くつ・小・一本道のおてほん・宝は金貨3つ）。魔物は種類の研究を4段にして買える中でいちばん強いもので、倒れる人の予想が6〜16%%になるよう毎月 数を合わせる（はじめは%d匹）。%dか月 営業し、%d〜%dか月目をくらべた。外の土地も開いている。\n\n" % ["しくみを切って測った" if G.cityBiasOff else "しくみが入っている（倍率は game_core.gd の CITY_KINDS）", seeds, rows.size(), MONSTERS, MONTHS, MEASURE_FROM, MONTHS]
+	var text := "# 立地と客層の点検（%s）\n\n" % ("街の種類の客層なし・比べる用" if G.cityBiasOff else "今のゲーム")
+	text += "`godot/tools/siting_report.gd` で作った（ゲームの数字は変えていない）。近い街の種類（城下町・港町など）で職業の割合が変わる%s。種 %d つ・店 %d 軒。どの店も同じ作り（洞くつ・小・一本道のおてほん・宝は金貨3つ）。魔物は種類の研究を4段にして買える中でいちばん強いもので、倒れる人の予想が6〜16%%になるよう毎月 数を合わせる（初めは%d匹）。%dか月 営業し、%d〜%dか月目を比べた。外の土地も開いている。\n\n" % ["しくみを切って測った" if G.cityBiasOff else "しくみが入っている（倍率は game_core.gd の CITY_KINDS）", seeds, rows.size(), MONSTERS, MONTHS, MEASURE_FROM, MONTHS]
 	text += "「討伐隊」は1軒あたり、討伐隊に攻められた月の数（%dか月のうち）。★は最後の月の評価。\n\n" % MONTHS
 	text += group_table(rows, "街からの道のり", func(r): return r.grade, ["near", "watch", "good", "far", "none"], {"near": "145より近い", "watch": "145〜220", "good": "220〜340", "far": "340〜480", "none": "480より遠い"})
 	text += group_table(rows, "地形", func(r): return r.terrain, G.TERRAIN.keys(), G.TERRAIN.keys().reduce(func(acc, k): acc[k] = G.TERRAIN[k].name; return acc, {}))

@@ -316,7 +316,7 @@ static func rankNoteLines(s: Dictionary, n: int) -> Array:
 			{"text": "魔力%s・配下%s。経営はこのまま続けられます。" % [Core.js_str(s.lord.power), Core.js_str(Core.followers(s))]}]
 	var next: Dictionary = Core.ranks[n + 1]
 	return [{"text": "称号「%s」になった。%s。" % [rank.name, rank.bonus]},
-		{"text": "つぎの称号「%s」：%s" % [next.name, "・".join(Core.rankNeeds(s, n + 1).map(func(x): return "%s%s（いま%s）" % [x.label, x.need, x.now]))]}]
+		{"text": "次の称号「%s」：%s" % [next.name, "・".join(Core.rankNeeds(s, n + 1).map(func(x): return "%s%s（今%s）" % [x.label, x.need, x.now]))]}]
 
 static func _t(id: String, when: Callable, extra := {}) -> Dictionary:
 	var t := {"id": id, "when": when, "scene": false, "kind": "guide"}
@@ -390,8 +390,8 @@ static func talks() -> Array:
 		out.append(_t(RANK_TALKS[i], func(s): return s.lord.rank >= n and s.lord.celebrated < n, {"scene": true, "rank": n, "settlement": true, "kind": "event"}))
 	var seen := func(s, id): return s.talksSeen.has(id)
 	var opened := func(s): return s.dungeons.any(func(d): return d.opened)
-	out.append(_t("build", func(s): return not s.dungeons.size(), {"kind": "op"}))
-	out.append(_t("siting", func(s): return s.dungeons.size() <= 1 and Core.truthy(s.build.get("armed")) and s.build.get("type") == "dungeon" and s.build.get("relocateId") == null, {"armed": true, "kind": "op"}))
+	out.append(_t("build", func(s): return not s.dungeons.size() and not G.firstPicking(), {"kind": "op"}))
+	out.append(_t("siting", func(s): return s.dungeons.size() == 1 and Core.truthy(s.build.get("armed")) and s.build.get("type") == "dungeon" and s.build.get("relocateId") == null, {"armed": true, "kind": "op"}))
 	out.append(_t("built", func(s): return s.dungeons.size() > 0, {"kind": "op"}))
 	out.append(_t("open", func(s): return s.dungeons.any(func(d): return readyToOpen(d)), {"kind": "op"}))
 	# 1か月目：客が来た → 宝を奥へ。2か月目：ヴィータと両替商 → 明かり。3か月目：ゾルガ → 会社の目標
@@ -522,7 +522,7 @@ static func notes() -> Array:
 		{"id": "bokiControl", "hint": "経理部ができると読める", "when": func(s): return seen.call(s, "financeDept")},
 		{"id": "bokiCraft", "hint": "製作部で宝を3つ作ると読める", "when": func(s): return s.crafted.size() >= 3},
 		{"id": "bokiCash", "hint": "5か月目になると読める", "when": func(s): return s.turn >= 5},
-		{"id": "bokiClosing", "hint": "はじめての決算のあとに読める", "when": func(s): return seen.call(s, "books")},
+		{"id": "bokiClosing", "hint": "初めての決算のあとに読める", "when": func(s): return seen.call(s, "books")},
 		{"id": "bokiGargoyle", "hint": "ガーゴイルを研究すると読める", "when": func(s): return s.research.monsterTypes >= _monster_index("gargoyle") + 1},
 	]
 

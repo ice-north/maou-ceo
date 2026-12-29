@@ -1,5 +1,5 @@
 extends SceneTree
-# 売店の画面の写真（中を作る・店の詳細・巡回・月のけっか。確認用）。セーブは MemoryStorage。
+# 売店の画面の写真（中を作る・店の詳細・巡回・月の結果。確認用）。セーブは MemoryStorage。
 #   xvfb-run godot --path godot --script res://tests/stall_shot.gd -- <出力フォルダ>
 const G = preload("res://scripts/core/game_core.gd")
 const Core = preload("res://scripts/core/company_core.gd")
@@ -99,7 +99,7 @@ func _go() -> void:
 	game.overlay.closed.emit()
 	game._on_month()
 	if game.report_wait:
-		game.overlay.closed.emit()
+		game.skip_tour()
 	print(d.last.reason)
 	print("売れた%s 売上%s 仕入れ%s その他の損益%s" % [d.last.stallSold, d.last.stallSales, d.last.stallCost, s.books.pl.get("other", 0)])
 	await shot("r_report", 30)

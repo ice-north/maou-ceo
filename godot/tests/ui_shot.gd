@@ -190,7 +190,7 @@ func _init() -> void:
 		game._on_month()
 		if game.report_wait:
 			await shot("10b_first_patrol_%d" % i, 40)
-			game.overlay.closed.emit()
+			game.skip_tour()
 		await process_frame
 		await close_talks(game, "s%d" % i)
 		if G.state.settlement != null:
@@ -207,7 +207,7 @@ func _init() -> void:
 			game.refresh()
 	await shot("12_after")
 	d = G.state.dungeons[0]
-	# 店の詳細を下までスクロール（メーター・名前・先月のけっか・魔導掲示板）
+	# 店の詳細を下までスクロール（メーター・名前・先月の結果・魔導掲示板）
 	G.state.selected = {"type": "dungeon", "id": d.id}
 	game.refresh(false)
 	await process_frame
@@ -468,7 +468,7 @@ func _init() -> void:
 	var veil: Control = game.get_child(game.get_child_count() - 1)
 	var yes: Button = null
 	for b in veil.find_children("*", "Button", true, false):
-		if b.text == "はじめから":
+		if b.text == "初めから":
 			yes = b
 	yes.pressed.emit()
 	await process_frame

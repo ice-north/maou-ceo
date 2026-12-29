@@ -58,6 +58,7 @@ HTML 版は 2026-12-16 に Godot へ一本化して消した（git の履歴に�
 | ゲームの長さ（10年）と、魔王までにかかる月の数 | `docs/ten-year-plan.md` |
 | 社員48人の人物表（種族のわざを測った数も）と、絵のおねがい（第4弾・新しい7種族の第5弾はとどいた） | `docs/staff-roster.md`・`docs/art-request-4.md`・`docs/art-request-5.md` |
 | 絵のおねがいの文（第6弾・39枚。ぜんぶとどいて入れた） | `docs/art-request-6.md` |
+| タイトルの背景のおねがいの文（第7弾・1枚。まだとどいていない） | `docs/art-request-7.md` |
 | コンテスト入賞に向けた方針・進める順番・企画書に使ってよい数 | `docs/contest-plan.md` |
 | 機能がふえたときに気をつけること | `docs/future-notes.md` |
 | ユーザーにお願いしている絵（第3弾。とどいた絵の確認） | `docs/art-request-3.md` |

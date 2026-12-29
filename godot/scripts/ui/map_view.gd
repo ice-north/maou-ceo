@@ -869,7 +869,9 @@ func _draw() -> void:
 	_draw_works()
 	top_fx.queue_redraw()
 	# 4.1 & 7 最初のダンジョン建設中は、立地3候補（◎ちょうどよい・△少し近い・○遠い）を見失わない大きさで光らせる
-	if G.state.build.armed and G.state.build.type == "dungeon" and G.state.dungeons.is_empty():
+	if G.firstPicking():
+		_draw_first_sites(k)
+	elif G.state.build.armed and G.state.build.type == "dungeon" and G.state.dungeons.is_empty():
 		var pulse := 0.55 + 0.35 * sin(Time.get_ticks_msec() * 0.005)
 		var rf := UI.theme().default_font
 		var cols_map := {"near": Color("#ff8a65"), "good": Color("#7fe3a0"), "far": Color("#d8d0e6")}
@@ -893,11 +895,40 @@ func _draw() -> void:
 			draw_rect(br, c, false, maxf(1.5, 2.0 * inv))
 			draw_string(rf, Vector2(br.position.x, br.position.y + bh * 0.74), tag, HORIZONTAL_ALIGNMENT_CENTER, bw, fs, c)
 	# 建設中は、カーソルの所に置く場所の印
-	if G.state.build.armed and hover_world != null:
+	if G.state.build.armed and hover_world != null and not G.firstPicking():
 		var hw: Vector2 = hover_world
 		var ok: bool = G.isLand({"x": hw.x, "y": hw.y}) and G.inOpenLand({"x": hw.x, "y": hw.y})
 		_ground_ellipse(Vector2(hw.x, screen_y(hw.y)), 26, Color(1, 0.85, 0.4, 0.5) if ok else Color(1, 0.3, 0.3, 0.4))
 	draw_set_transform(Vector2.ZERO)
+
+# はじめの店：えらべる3か所を、光の柱と札で見せる（ユーザー指示 2026-12-29）。指している所は明るく
+func _draw_first_sites(k: float) -> void:
+	var pulse := 0.75 if Motion.reduced else 0.7 + 0.3 * sin(Time.get_ticks_msec() * 0.004)
+	var inv := 1.0 / maxf(0.2, k)  # 画面での大きさをそろえる
+	var f: Font = UI.theme().default_font
+	var on = G.firstSiteAt({"x": hover_world.x, "y": hover_world.y}) if hover_world != null else null
+	var gold := Color("#ffe08a")
+	draw_rect(Rect2(-G.WORLD_W, -G.WORLD_H, G.WORLD_W * 3, G.WORLD_H * 3), Color(0.03, 0.02, 0.1, 0.5), true)  # まわりを暗くして、光を目立たせる
+	for q in G.firstSites():
+		var hot := on != null and is_same(on, q)
+		var a := 1.0 if hot else pulse
+		var at := Vector2(q.pos.x, screen_y(q.pos.y))
+		_ground_ellipse(at, 54.0 * inv, Color(gold, 0.35 * a))
+		_ground_ellipse(at, 34.0 * inv, Color(gold, 0.6 * a))
+		_ground_ellipse(at, 16.0 * inv, Color(1, 0.97, 0.85, 0.85 * a))
+		var w := 26.0 * inv
+		var h := 130.0 * inv
+		var foot := Color(gold, 0.85 * a)
+		var top := Color(gold, 0.0)
+		draw_polygon(PackedVector2Array([at + Vector2(-w, 0), at + Vector2(w, 0), at + Vector2(w * 0.8, -h), at + Vector2(-w * 0.8, -h)]), PackedColorArray([foot, foot, top, top]))
+	for q in G.firstSites():  # 札は、ぜんぶの光の上に
+		var hot := on != null and is_same(on, q)
+		var at := Vector2(q.pos.x, screen_y(q.pos.y))
+		var box := Rect2(at.x - 82.0 * inv, at.y + 20.0 * inv, 164.0 * inv, 50.0 * inv)
+		draw_rect(box, Color(0.1, 0.06, 0.16, 0.92), true)
+		draw_rect(box, gold if hot else Color(gold, 0.55), false, maxf(1.0, (2.5 if hot else 1.5) * inv))
+		draw_string(f, box.position + Vector2(0, 20.0 * inv), "%s（%s）" % [q.city.name, G.cityKindName(q.city)], HORIZONTAL_ALIGNMENT_CENTER, box.size.x, int(15.0 * inv), gold)
+		draw_string(f, box.position + Vector2(0, 41.0 * inv), G.crowdText(q.city).trim_prefix("客層："), HORIZONTAL_ALIGNMENT_CENTER, box.size.x, int(14.0 * inv), Color("#f2ead8"))
 
 # 来月までに広まる うわさの数を、店の上に出す
 func _draw_buzz_tags(ci: Control) -> void:
@@ -980,7 +1011,7 @@ var site_uvs: Array = []
 
 func _site_overlay_wanted() -> bool:
 	var b: Dictionary = G.state.build
-	return Core.truthy(b.get("armed")) and b.get("type") == "dungeon" and b.get("kind") != "ruin"
+	return Core.truthy(b.get("armed")) and b.get("type") == "dungeon" and b.get("kind") != "ruin" and not G.firstPicking()
 
 func _site_texture() -> Texture2D:
 	var key := "%s|%d|%d|%s" % [str(G.state.map.get("seed", G.state.seed)), G.state.map.lands.size(), G.state.map.cities.size(), str(_is_open())]
@@ -1695,6 +1726,10 @@ func pad_sync() -> void:
 			_pins[key].queue_free()
 			_pins.erase(key)
 
+func _first_spot() -> Vector2:
+	var p: Dictionary = G.firstSites()[0].pos
+	return Vector2(p.x, p.y)
+
 func pad_siting() -> bool:
 	return Core.truthy(G.state.build.armed)
 
@@ -1702,7 +1737,7 @@ func pad_siting() -> bool:
 func pad_start() -> Vector2:
 	var at := size / 2
 	var ruin: bool = G.state.build.type == "dungeon" and G.state.build.kind == "ruin" and not G.state.map.ruins.is_empty()
-	var good = Vector2(G.state.map.ruins[0].x, G.state.map.ruins[0].y) if ruin else G.recommendedBuildPoint()
+	var good = Vector2(G.state.map.ruins[0].x, G.state.map.ruins[0].y) if ruin else _first_spot() if G.firstPicking() else G.recommendedBuildPoint()
 	if good != null:
 		at = to_screen(Vector2(good.x, screen_y(good.y)))
 	return global_position + at.clamp(Vector2(40, 40), size - Vector2(40, 40))

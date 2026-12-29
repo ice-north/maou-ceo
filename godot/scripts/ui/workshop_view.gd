@@ -227,7 +227,7 @@ func _treasure(box: VBoxContainer) -> void:
 	elif not can.ok:
 		why = "担当がLv%sになると作れる" % Core.js_str(Core.CRAFT_SOUL_LEVELS[soul]) if skill.shapes.has(shape) else "担当の魔族では作れない"
 	elif d == null:
-		why = "入れるダンジョンをえらぼう"
+		why = "入れるダンジョンを選ぼう"
 	elif limit < qty:
 		why = "ヴィータが足りない" if Core.craftVita(item) * qty > int(G.state.vita) else "素材が足りない"
 	var make := UI.primary(btn(right, why if why != "" else "作って%sの宝箱に入れる" % (d.name if d != null else ""), _make, 470, 46, 16))
@@ -241,7 +241,7 @@ func _make() -> void:
 
 func _forge(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
-	text(box, "きたえると、会社のすべてのダンジョンの しかけが強くなります。強いワナは倒れる人をふやしますが、倒しすぎると満足度が下がるので気をつけよう。")
+	text(box, "きたえると、会社のすべてのダンジョンの しかけが強くなります。強いワナは倒れる人を増やしますが、倒しすぎると満足度が下がるので気をつけよう。")
 	var cols := hbox(box, 14)
 	for id in Core.forgeParts:
 		var info: Dictionary = Core.forgeParts[id]
@@ -267,7 +267,7 @@ func _forge(box: VBoxContainer) -> void:
 			pip.custom_minimum_size = Vector2(36, 10)
 			pip.color = UI.LINE if i < lv else Color(0, 0, 0, 0.45)
 			pips.add_child(pip)
-		text(c, "いま：%s" % info.steps[lv - 1] if lv else "まだ きたえていない", 14, 320)
+		text(c, "今：%s" % info.steps[lv - 1] if lv else "まだ きたえていない", 14, 320)
 		if cost != null and open:
 			text(c, "次：%s" % info.steps[lv], 14, 320)
 		hint(c, info.hint, 320)

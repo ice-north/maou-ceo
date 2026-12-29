@@ -51,7 +51,7 @@ func _init() -> void:
 		var d := layout(rows, true)
 		var strong := run(d, 9999, "boss-wall-%d" % rows)
 		check(not strong.bossDown, "強いボスはたおされない（部屋の高さ %d）" % rows)
-		check(int(strong.treasureTaken) == 0, "ボスのうしろの宝箱は、ボスに勝たないと取れない（部屋の高さ %d・持ち帰り %s）" % [rows, str(strong.treasureTaken)])
+		check(int(strong.treasureTaken) == 0, "ボスの後ろの宝箱は、ボスに勝たないと取れない（部屋の高さ %d・持ち帰り %s）" % [rows, str(strong.treasureTaken)])
 		var chest_cell: int = d.rooms.find("treasure")
 		var sneaked := 0
 		for a in strong.adventurers:
@@ -59,11 +59,11 @@ func _init() -> void:
 				if st.cell == chest_cell:
 					sneaked += 1
 					break
-		check(sneaked == 0, "ボスのうしろの宝箱のマスに、だれも行かない（部屋の高さ %d・%d人）" % [rows, sneaked])
+		check(sneaked == 0, "ボスの後ろの宝箱のマスに、だれも行かない（部屋の高さ %d・%d人）" % [rows, sneaked])
 		var issues := Sim.issues(strong, d.rooms)
 		check(issues.any(func(it): return it.kind == "guarded" and it.cell == chest_cell), "課題に「ボスが守っている宝箱」が出る（部屋の高さ %d）" % rows)
 		var weak := run(d, 0.01, "boss-weak-%d" % rows)
-		check(weak.bossDown and int(weak.treasureTaken) > 0, "ボスがたおされたあとは、うしろの宝箱も取れる（部屋の高さ %d・たおされた %s・持ち帰り %s）" % [rows, str(weak.bossDown), str(weak.treasureTaken)])
+		check(weak.bossDown and int(weak.treasureTaken) > 0, "ボスがたおされたあとは、後ろの宝箱も取れる（部屋の高さ %d・たおされた %s・持ち帰り %s）" % [rows, str(weak.bossDown), str(weak.treasureTaken)])
 	var front := run(layout(2, false), 9999, "boss-front")
 	check(int(front.treasureTaken) > 0, "ボスの手前の宝箱は取れる（持ち帰り %s）" % str(front.treasureTaken))
 	# 階段：通り道に置いても歩ける。2つめを置くと前の階段は床になる
@@ -108,7 +108,7 @@ func _init() -> void:
 	rumor_checks()
 	way_checks()
 	lost_checks()
-	print("シミュレーションのたしかめ：%d 通った、%d だめ" % [ok, bad])
+	print("シミュレーションの確かめ：%d 通った、%d だめ" % [ok, bad])
 	quit(1 if bad > 0 else 0)
 
 # はやり（流行り）と 魔導掲示板
@@ -134,7 +134,7 @@ func trend_checks() -> void:
 			if t.kind == "monster":
 				check(t.target == Core.trend(seed, t.start).target, "1めぐりのあいだ、はやりの魔物は変わらない")
 	check(kinds.has("monster") and kinds.has("dungeon"), "魔物のはやりと、作り方のはやりがある")
-	check(targets.keys().all(func(k): return Core.MARKET_KINDS.find(k) < 3), "はじめのはやりは安い魔物（%s）" % [targets.keys()])
+	check(targets.keys().all(func(k): return Core.MARKET_KINDS.find(k) < 3), "初めのはやりは安い魔物（%s）" % [targets.keys()])
 	# ブームの魔物は高く、終わると安い
 	var boom_seed := -1
 	for seed in range(1, 200):
@@ -190,16 +190,16 @@ func trap_rate_checks() -> void:
 	var rare := base.duplicate(true)
 	rare.trapRate = {"trap": 0.2, "pit": 0.2}
 	var low := Sim.run(rare)
-	check(trap_hits(plain) > 0 and trap_hits(low) < trap_hits(plain) * 0.5, "5回に1回にすると、ワナでけがをする人がへる（%d → %d）" % [trap_hits(plain), trap_hits(low)])
+	check(trap_hits(plain) > 0 and trap_hits(low) < trap_hits(plain) * 0.5, "5回に1回にすると、ワナでけがをする人が減る（%d → %d）" % [trap_hits(plain), trap_hits(low)])
 	var danger_all: int = Core.roomDanger(d).score
 	d.trapRate = {"trap": 5, "pit": 5}
-	check(Core.roomDanger(d).score < danger_all, "作動率を下げると、むずかしさの点もへる")
+	check(Core.roomDanger(d).score < danger_all, "作動率を下げると、難しさの点も減る")
 	check(Core.validTrapRate({"trap": 1, "pit": 5}) and not Core.validTrapRate({"trap": 4, "pit": 1}) and not Core.validTrapRate({"trap": 1}), "作動率は 毎回・1/2・1/3・1/5 だけ")
 	check(Core.trapRateText(1) == "毎回" and Core.trapRateText(5) == "5回に1回", "作動率の言い方")
 
 # 評価：直近50人の口コミ（★1〜5）の平均。倒しすぎは「こわい店」の★1、広報でへる
 func review_checks() -> void:
-	check(Core.reviewAverage([]) == Core.REVIEW_START, "口コミがなければ はじめの評価")
+	check(Core.reviewAverage([]) == Core.REVIEW_START, "口コミがなければ 初めの評価")
 	var all_happy := Core.monthReviews({"satisfied": 10, "pinch": 0, "bored": 0, "stressed": 0, "defeated": 0}, 0, 0.0, "d1", 5)
 	check(all_happy.size() == 10 and Core.reviewAverage(all_happy) == 5.0, "みんな満足なら★5")
 	var mixed := Core.monthReviews({"satisfied": 2, "pinch": 2, "bored": 2, "stressed": 2, "defeated": 0}, 0, 0.0, "d1", 5)
@@ -209,7 +209,7 @@ func review_checks() -> void:
 	var harsh := Core.monthReviews({"satisfied": 2, "pinch": 0, "bored": 0, "stressed": 0, "defeated": 8}, 0, 0.0, "d1", 5)
 	check(harsh.size() == 2 + 6 and harsh.count(Core.REVIEW_SCARY) == 6, "倒しすぎた分は「こわい店」の★1（%s）" % [harsh])
 	var guarded := Core.monthReviews({"satisfied": 2, "pinch": 0, "bored": 0, "stressed": 0, "defeated": 8}, 0, Core.GUARD_MAX, "d1", 5)
-	check(guarded.count(Core.REVIEW_SCARY) < harsh.count(Core.REVIEW_SCARY), "宣伝部の広報で「こわい」口コミがへる")
+	check(guarded.count(Core.REVIEW_SCARY) < harsh.count(Core.REVIEW_SCARY), "宣伝部の広報で「こわい」口コミが減る")
 	var ok := Core.monthReviews({"satisfied": 8, "pinch": 0, "bored": 0, "stressed": 0, "defeated": 2}, 0, 0.0, "d1", 5)
 	check(not ok.has(Core.REVIEW_SCARY), "倒すのが2割くらいなら「こわい」口コミはつかない")
 	# 落とし物：ピンチで逃げた人は多く落とす。口コミの広がりは倒れる割合で変わる（1割前後がいちばん）
@@ -326,7 +326,7 @@ func named_checks() -> void:
 	co.turn = safe_month
 	var r: Dictionary = Core.goIncognito(co, co.turn)
 	check(r.ok and co.maka == 20.0 - Core.INCOGNITO.cost and co.incognitoMonth == co.turn and co.dungeons[0].threat == 10.0, "見つからなければ警戒は そのまま")
-	check(Core.trendKnown(co).sneak, "お忍びの月は、兆しと来月の見通しがわかる")
+	check(Core.trendKnown(co).sneak, "お忍びの月は、兆しと来月の見通しが分かる")
 	check(not Core.goIncognito(co, co.turn).ok, "同じ月に2回は行けない")
 	co.turn = found_month
 	co.maka = 3.0
@@ -340,7 +340,7 @@ func dig_checks() -> void:
 	var dd := {"id": "g1", "name": "テスト", "kind": "cave", "size": 1, "rooms": Core.emptyRooms(), "rocks": []}
 	var co := {"dungeons": [dd], "material": 99, "maka": 3, "talksSeen": [], "remodeled": false, "unlocks": {"start": 1}, "settlement": null, "outcome": ""}
 	var a := Core.placeRoom(co, "g1", 5 * Core.GRID_W + 5, "path")
-	check(bool(a.ok) and co.maka == 3 - Core.DIG_COST and int(a.dig) == Core.DIG_COST, "壁を掘ると%d魔貨（のこり %s）" % [Core.DIG_COST, str(co.maka)])
+	check(bool(a.ok) and co.maka == 3 - Core.DIG_COST and int(a.dig) == Core.DIG_COST, "壁を掘ると%d魔貨（残 %s）" % [Core.DIG_COST, str(co.maka)])
 	var b := Core.placeRoom(co, "g1", 5 * Core.GRID_W + 5, "treasure")
 	check(bool(b.ok) and co.maka == 3 - Core.DIG_COST and int(b.dig) == 0, "掘った床の上に置くのに魔貨はいらない")
 	var before: Array = dd.rooms.duplicate()
@@ -372,7 +372,7 @@ func stall_checks() -> void:
 	var fair := stall_run(at, {"price": 1.0, "stock": 999, "skill": 1.0})
 	var usual := stall_run(at, {"price": 3.0, "stock": 999, "skill": 1.0})
 	var rip := stall_run(at, {"price": 6.0, "stock": 999, "skill": 1.0})
-	check(fair.stall.sold > usual.stall.sold and usual.stall.sold > rip.stall.sold and rip.stall.sold > 0, "高いほど売れる数はへるが、ボッタクリでも弱った人は買う（%d・%d・%d）" % [fair.stall.sold, usual.stall.sold, rip.stall.sold])
+	check(fair.stall.sold > usual.stall.sold and usual.stall.sold > rip.stall.sold and rip.stall.sold > 0, "高いほど売れる数は減るが、ボッタクリでも弱った人は買う（%d・%d・%d）" % [fair.stall.sold, usual.stall.sold, rip.stall.sold])
 	var hp_at := func(res: Dictionary) -> float:  # 買ったときの体力の割合の平均
 		var sum := 0.0
 		var n := 0
@@ -383,7 +383,7 @@ func stall_checks() -> void:
 					n += 1
 		return sum / maxi(1, n)
 	check(hp_at.call(rip) < hp_at.call(fair), "ボッタクリで買うのは、もっと弱った人（体力 %.2f＜%.2f）" % [hp_at.call(rip), hp_at.call(fair)])
-	check(rip.stall.gouged > 0 and rip.stall.kind == 0 and fair.stall.kind > 0 and fair.stall.gouged == 0, "ボッタクリはいやがられ、良心的な店はよろこばれる")
+	check(rip.stall.gouged > 0 and rip.stall.kind == 0 and fair.stall.kind > 0 and fair.stall.gouged == 0, "ボッタクリはいやがられ、良心的な店は喜ばれる")
 	check(stall_run(at, {}).stall.sold == 0, "店番がいなければ売れない")
 	var few := stall_run(at, {"price": 1.0, "stock": 5, "skill": 1.0})
 	check(few.stall.sold == 5 and few.stall.soldOut > 0, "仕入れた数より多くは売れない")
@@ -415,11 +415,11 @@ func boost_checks(_s: Dictionary, _p: Dictionary) -> void:
 	check(Core.maxScale(co) == 1 and not bool(Core.expand(co, "d1", 2).ok), "資格がないと、小のまま")
 	one.licenses = ["architect"]
 	check(Core.maxScale(co) == 2 and not bool(Core.expand(co, "d1", 3).ok) and bool(Core.expand(co, "d1", 2).ok) and dd.size == 2, "二級迷宮建築士で、中まで広げられる")
-	check(not bool(Core.digBelow(co, "d1").ok), "二級では、階をふやせない")
+	check(not bool(Core.digBelow(co, "d1").ok), "二級では、階を増やせない")
 	one.licenses = ["architect", "architect1"]
-	check(Core.maxScale(co) == 3 and bool(Core.digBelow(co, "d1").ok) and bool(Core.expand(co, "d1", 3).ok), "一級迷宮建築士で、階をふやせて、大に広げられる")
+	check(Core.maxScale(co) == 3 and bool(Core.digBelow(co, "d1").ok) and bool(Core.expand(co, "d1", 3).ok), "一級迷宮建築士で、階を増やせて、大に広げられる")
 	co.general = []
-	check(Core.maxScale(co) == 1 and Core.floorsOf(dd) == 2 and dd.size == 3, "総務部を外れても、作った物はのこる")
+	check(Core.maxScale(co) == 1 and Core.floorsOf(dd) == 2 and dd.size == 3, "総務部を外れても、作った物は残る")
 	co.general = ["p1"]
 	var at: int = dd.rooms.find("path")
 	one.licenses = ["trapper"]
@@ -448,7 +448,7 @@ func venom_checks() -> void:
 	var bad := venom_run("poison", [], {})
 	var low := func(r: Dictionary) -> float: return r.adventurers.reduce(func(n, a): return n + float(a.low) / a.hpMax, 0.0) / r.adventurers.size()
 	check(plain.poisoned == 0 and bad.poisoned > 0, "毒のワナで毒にかかる（%d人）" % bad.poisoned)
-	check(low.call(bad) < low.call(plain), "長い道では、毒のほうが体力をへらす（%.2f＜%.2f）" % [low.call(bad), low.call(plain)])
+	check(low.call(bad) < low.call(plain), "長い道では、毒のほうが体力を減らす（%.2f＜%.2f）" % [low.call(bad), low.call(plain)])
 	var falls := 0
 	var priests := 0
 	for a in bad.adventurers:
@@ -544,7 +544,7 @@ func trip_checks() -> void:
 	Core.tripMonth(s, beasts)
 	check(s.trip == null and d.clerkId == ids[1] and not s.general.has(ids[2]) and Core.assignment(s, ids[2]) == null, "帰ると同じ席にもどり、うまっていれば待機する")
 	s.general = []
-	check(s.tripLast.turn == s.turn and s.tripLast.text != "" and Core.validTrip(s), "結果がのこる")
+	check(s.tripLast.turn == s.turn and s.tripLast.text != "" and Core.validTrip(s), "結果が残る")
 	# 結果の分かれ方と、成果
 	var seen := {}
 	for t in range(1, 160):
@@ -577,7 +577,7 @@ func trip_checks() -> void:
 	check(s.towns[near.id] == Core.TOWN_MONTH, "1つの街は、1か月に%dまで" % Core.TOWN_MONTH)
 	s.towns[near.id] = Core.TOWN_AT[1] - 1
 	check(Core.townMonth(s, [near]).size() == 1 and Core.townLevel(s, near.id) == 1 and Core.townMonth(s, [near]).is_empty(), "点がたまると、町が育つ")
-	check(absf(G.dungeonDemand(d.x, d.y, "plains", 10, 4, G.cityAccess(d.x, d.y)) - before * Core.TOWN_UP[1]) < 0.001 and G.capUp(d) == Core.TOWN_UP[1], "町が育つと、客と上限がふえる")
+	check(absf(G.dungeonDemand(d.x, d.y, "plains", 10, 4, G.cityAccess(d.x, d.y)) - before * Core.TOWN_UP[1]) < 0.001 and G.capUp(d) == Core.TOWN_UP[1], "町が育つと、客と上限が増える")
 	var lv: int = G._guest_level(d)
 	s.towns[near.id] = Core.TOWN_AT[2]
 	check(G._guest_level(d) == lv + 1, "大にぎわいの町からは、強い冒険者が来る")
@@ -612,7 +612,7 @@ func roster_checks() -> void:
 			seen[id] = true
 	check(seen.size() == Core.ROSTER.size() - 3, "物語の3人のほかは、みんな応募に来る（%d人）" % seen.size())
 	s.lord.power = 0
-	check(Core.candidatePool(s).size() == 3, "はじめから3人が応募に来る")
+	check(Core.candidatePool(s).size() == 3, "初めから3人が応募に来る")
 	# 雇う：その月は「入社ずみ」で残り、ほかの人の並びは変わらない。次の月からは来ない
 	s.maka = 9000
 	s.hired.posted = s.turn - 1
@@ -653,7 +653,7 @@ func roster_checks() -> void:
 	var cost0: float = G.monthUpkeep(d, 900)
 	d.managerId = null
 	d.keeperId = jii.id
-	check(G.monthUpkeep(d, 900) < cost0 + jii.wage - ruga.wage, "節約上手がいると、維持費がへる")
+	check(G.monthUpkeep(d, 900) < cost0 + jii.wage - ruga.wage, "節約上手がいると、維持費が減る")
 	var weak := {"level": 5, "stats": Core.PLAIN_STATS, "likes": "pr", "who": "zerii"}
 	check(absf(Core.bossPower(weak) - 0.85 * (5 + (Core.statOf(weak, "str") - 5) * 0.2)) < 0.001, "戦い下手は、ボスにすると弱い")
 	var haneko = add.call("haneko")
@@ -759,7 +759,7 @@ func exam_checks(s: Dictionary, p: Dictionary) -> void:
 		if not r.passed:
 			lost = p.tries.duplicate()
 	check(absf(wins / 15.0 - want) < 4.0, "合格の見こみ%d%%と、1500回の結果%d%%が合う" % [int(want), int(wins / 15.0)])
-	check(lost == {"boki3": 1}, "落ちた回数をおぼえる")
+	check(lost == {"boki3": 1}, "落ちた回数を覚える")
 	p.licenses = []
 	var before := Core.examChance(p, "boki1")
 	p.tries = {"boki1": 2}
@@ -813,7 +813,7 @@ func growth_checks() -> void:
 	# わざと負け続けても、得にならない：休む月は0なので、2か月（負け＋休み）は、ふつうに2か月 働くより少ない
 	check((xp.call(pupil, month.call("pupil", 20, true))) < 2 * xp.call(pupil, month.call("pupil", 20, false)), "わざと負けても得にならない")
 	Core.growMonth(s, month.call("boss", 5, false))
-	check(boss.career == {"boss": 1} and pupil.career == {"subBoss": 1} and clerk.career == {"clerk": 1} and idle.career == {}, "経歴に、働いた役職の月がのこる")
+	check(boss.career == {"boss": 1} and pupil.career == {"subBoss": 1} and clerk.career == {"clerk": 1} and idle.career == {}, "経歴に、働いた役職の月が残る")
 	check(pupil.level == 2 and pupil.gain.up == 1 and boss.xp == Core.WORK_XP + Core.BOSS_XP and idle.xp == 0, "月末に、働いた人だけ育つ")
 	# 研修：月1回まで。1回で Lv1つ分とはかぎらない
 	var maka: float = s.maka
@@ -853,7 +853,7 @@ func estimate_checks() -> void:
 	check(e.level == G.adventurerLevel(d) and absf(e.visitors - f.visitors) <= maxf(3.0, f.visitors * 0.25), "建てる前の見こみ（%d人・Lv%d）は、建てたあとの予想（%d人・Lv%d）に近い" % [e.visitors, e.level, f.visitors, G.adventurerLevel(d)])
 	check(e.best > e.level, "いい宝だと、強い客が来る見こみ")
 	check(G.monsterFit("slime:lv1", 2) == "fit" and G.monsterFit("gargoyle:lv1", 2) == "over" and G.monsterFit("slime:lv1", 9) == "weak", "合う・強すぎ・弱い")
-	check(G.overMonsters(d).is_empty(), "はじめの店のスライムは、強すぎない")
+	check(G.overMonsters(d).is_empty(), "初めの店のスライムは、強すぎない")
 	d.garrison = {"slime:lv1": 5, "gargoyle:lv1": 3}
 	check(G.overMonsters(d) == ["gargoyle:lv1"], "強すぎる魔物だけが分かる")
 	d.garrison = {"gargoyle:lv1": 10}
@@ -866,7 +866,7 @@ func estimate_checks() -> void:
 		strong += G.forecastMonth(d).vita
 		d.garrison = {"slime:lv1": 10}
 		plain += G.forecastMonth(d).vita
-	check(strong < plain, "強すぎる魔物だと、ヴィータがへる（%d < %d）" % [strong, plain])
+	check(strong < plain, "強すぎる魔物だと、ヴィータが減る（%d < %d）" % [strong, plain])
 	G.state = saved
 
 # 本社：屋敷に建てかえると、客と上限が15％ふえ、けがの休みが1か月短くなる（ユーザー指示 2026-12-25）
@@ -882,9 +882,9 @@ func castle_checks() -> void:
 	var before := Core.rankVisitFactor(s)
 	check(Core.castleFactor(s) == 1.0 and Core.restMonths(s, 2) == 2, "小屋には、効き目がない")
 	check(Core.buildCastle(s).ok and s.maka == 100.0 and s.castle == 1, "500魔貨で屋敷になる")
-	check(absf(Core.rankVisitFactor(s) / before - 1.15) < 0.0001, "屋敷で、来たい客が15％ふえる")
+	check(absf(Core.rankVisitFactor(s) / before - 1.15) < 0.0001, "屋敷で、来たい客が15％増える")
 	var d := {"size": 1, "kind": "cave"}
-	check(Core.visitorCap(d, Core.castleFactor(s)) == Core.js_round(Core.visitorCap(d) * 1.15), "入れる上限も15％ふえる")
+	check(Core.visitorCap(d, Core.castleFactor(s)) == Core.js_round(Core.visitorCap(d) * 1.15), "入れる上限も15％増える")
 	check(Core.restMonths(s, 2) == 1 and Core.restMonths(s, 1) == 1, "けがの休みは2か月→1か月。1か月より短くはならない")
 	s.maka = 9999.0
 	check(not Core.buildCastle(s).ok and s.maka == 9999.0, "2度は建たない（お金もへらない）。城は、相談の会話のあと")
@@ -895,14 +895,14 @@ func castle_checks() -> void:
 	s.lord.rank = 6
 	check(not Core.buildCastle(s).ok and s.maka == 9999.0 and s.gold == 399, "ゴールドが足りないと、城は建てられない（お金もへらない）")
 	s.gold = 450
-	check(Core.buildCastle(s).ok and s.maka == 8999.0 and s.gold == 50 and s.castle == 2 and absf(Core.castleFactor(s) - 1.3) < 0.0001, "1000魔貨と400ゴールドで城になり、合わせて30％ふえる")
+	check(Core.buildCastle(s).ok and s.maka == 8999.0 and s.gold == 50 and s.castle == 2 and absf(Core.castleFactor(s) - 1.3) < 0.0001, "1000魔貨と400ゴールドで城になり、合わせて30％増える")
 	check(s.throne.level == 9 and Core.validThrone(s), "玉座の間ができて、ヴェルはLv9のボスになれる")
 	s.talksSeen.append("maouPlan")
 	s.maka = 3000.0
 	s.gold = 1500
 	check(not Core.buildCastle(s).ok, "「魔王候補」になる前は、魔王城は建てられない")
 	s.lord.rank = 8
-	check(not Core.maouSite(s) and Core.buildCastle(s).ok and s.maka == 500.0 and s.gold == 0 and Core.maouSite(s), "2500魔貨と1500ゴールドで魔王城になり、場所をえらべる")
+	check(not Core.maouSite(s) and Core.buildCastle(s).ok and s.maka == 500.0 and s.gold == 0 and Core.maouSite(s), "2500魔貨と1500ゴールドで魔王城になり、場所を選べる")
 	check(Core.nextCastle(s) == null and not Core.buildCastle(s).ok, "魔王城のつぎはない")
 	maou_checks()
 	rating_checks()
@@ -923,8 +923,8 @@ func rating_checks() -> void:
 	check(poor.grade == "C" and poor.prize == 0, "赤字ならC。祝い金はなく、罰もない")
 	check(Rating.rate(make.call(0.0, 0.0, 0.0, 400.0, 100.0, 0.0)) == null, "1つも売れていない期は、格付けしない")
 	var half = Rating.rate(make.call(600.0, 300.0, 1000.0, 400.0, 400.0, 0.0, 6))
-	check(half.grade == good.grade and half.axes[1].value == good.axes[1].value, "期の途中は、12か月ぶんに直してくらべる")
-	check(Rating.rate(make.call(1200.0, 600.0, 200.0, 4000.0, 400.0, 0.0)).weak == "work", "元手をためすぎると、お金をはたらかせる力が下がる")
+	check(half.grade == good.grade and half.axes[1].value == good.axes[1].value, "期の途中は、12か月ぶんに直して比べる")
+	check(Rating.rate(make.call(1200.0, 600.0, 200.0, 4000.0, 400.0, 0.0)).weak == "work", "元手をためすぎると、お金を働かせる力が下がる")
 	# 決算で祝い金が1回だけ入り、帳簿と合う
 	var saved = G.state
 	G.state = G.initialState(1000)
@@ -936,8 +936,8 @@ func rating_checks() -> void:
 	var cash: float = s.maka
 	G.closeYear(12)
 	var r = Rating.rate(s.books.reports[-1])
-	check(r.prize > 0 and s.maka == cash + r.prize and s.books.pl.get("prize", 0) == r.prize and not s.books.pl.get("other", 0), "祝い金が1回だけ入り、つぎの期の帳簿にのる（%s）" % [r])
-	check(Rating.current(s) == r.grade and G.fxFee() == Rating.FEE.get(r.grade, Core.FX.fee), "格付けで、両替の手数料がかわる")
+	check(r.prize > 0 and s.maka == cash + r.prize and s.books.pl.get("prize", 0) == r.prize and not s.books.pl.get("other", 0), "祝い金が1回だけ入り、次の期の帳簿にのる（%s）" % [r])
+	check(Rating.current(s) == r.grade and G.fxFee() == Rating.FEE.get(r.grade, Core.FX.fee), "格付けで、両替の手数料が変わる")
 	check(Core.validBooks(s.books), "祝い金のある帳簿も、セーブの検証に通る")
 	check(Core.monthsToClose(9) == 3 and Core.monthsToClose(12) == 0 and Core.monthsToClose(13) == 11, "決算まで あと何か月か")
 	G.state = saved
@@ -954,14 +954,14 @@ func policy_checks() -> void:
 	var met := last.duplicate(true)
 	met.merge({"policy": {"id": "profit", "goal": 30}, "checks": 9})
 	var up = Rating.rate(met)
-	check(up.bonus == Rating.BONUS and up.checks == Rating.CHECK_MAX and up.score == base.score + 15, "方針の達成と帳簿チェックで、点がふえる（上限あり）")
+	check(up.bonus == Rating.BONUS and up.checks == Rating.CHECK_MAX and up.score == base.score + 15, "方針の達成と帳簿チェックで、点が増える（上限あり）")
 	met.policy = {"id": "grow", "goal": 1800}
 	met.checks = 0
-	check(not Rating.rate(met).policy.ok and Rating.rate(met).score == base.score, "方針にとどかなくても、点はへらない")
+	check(not Rating.rate(met).policy.ok and Rating.rate(met).score == base.score, "方針に届かなくても、点はへらない")
 	var saved = G.state
 	G.state = G.initialState(1000)
 	var s: Dictionary = G.state
-	check(not Core.policyOpen(s) and not Core.setPolicy(s, "profit").ok, "はじめての決算の前は、方針を決められない")
+	check(not Core.policyOpen(s) and not Core.setPolicy(s, "profit").ok, "初めての決算の前は、方針を決められない")
 	# 1か月ぶんの帳簿：もうけ − 魔貨の動き ＝ わけの合計
 	s.books.pl = {"soulGain": 300.0, "monsterUse": -100.0, "upkeep": -40.0, "depreciation": -20.0, "salary": -10.0}
 	s.vita += 25.0
@@ -985,7 +985,7 @@ func policy_checks() -> void:
 		elif q.id == "Cost":
 			check(q.options[q.right] == Core.bookAccounts.monsterUse.name, "いちばん大きい費用は、魔物消耗費")
 		elif q.id == "Margin":
-			check(q.options[q.right] == "約43魔貨", "のこる割合は 130÷300（%s）" % [q])
+			check(q.options[q.right] == "約43魔貨", "残る割合は 130÷300（%s）" % [q])
 	check(kinds.size() == 6, "6しゅるいの問題が出る（%s）" % [kinds.keys()])
 	m.turn = 5
 	var cash: float = s.maka
@@ -1003,7 +1003,7 @@ func policy_checks() -> void:
 	check(Core.validBooks(s.books), "方針のある帳簿も、セーブの検証に通る")
 	s.books.policy = null
 	s.turn = 16
-	check(not Core.policyOpen(s), "方針を決められるのは、年のはじめの3か月だけ")
+	check(not Core.policyOpen(s), "方針を決められるのは、年の初めの3か月だけ")
 	G.state = saved
 
 # 魔王城：地図に1つだけ建てる最後のダンジョン。ヴェルがボスで1か月守りきると、魔王の条件がそろう
@@ -1028,7 +1028,7 @@ func maou_checks() -> void:
 	s.material = 0
 	arm.call()
 	G.buildAt(spots[int(spots.size() / 2.0)])
-	check(s.dungeons.size() == 2 and Core.is_maou(s.dungeons[1]) and s.dungeons[1].size == 3 and s.dungeons[1].name == "魔王城" and Core.roomStats(s.dungeons[1]).ok, "素材なしで、いちばん広い魔王城が建つ（はじめの部屋つき）")
+	check(s.dungeons.size() == 2 and Core.is_maou(s.dungeons[1]) and s.dungeons[1].size == 3 and s.dungeons[1].name == "魔王城" and Core.roomStats(s.dungeons[1]).ok, "素材なしで、いちばん広い魔王城が建つ（初めの部屋つき）")
 	check(s.build.kind == "cave" and not Core.maouSite(s), "建てたら、建設はふつうの洞くつにもどる")
 	arm.call()
 	G.buildAt(spots[int(spots.size() / 2.0) + 3])
@@ -1045,7 +1045,7 @@ func maou_checks() -> void:
 	Core.assign(s, Core.LORD_ID, d.id, "boss")
 	d.garrison = {"gargoyle:lv3": 60}
 	d.chest.coins = 20
-	check(d.operatingMonths >= Core.BEGINNER_MONTHS and G.adventurerLevel(d) > 1, "魔王城は、はじめの月から強い客が来る")
+	check(d.operatingMonths >= Core.BEGINNER_MONTHS and G.adventurerLevel(d) > 1, "魔王城は、初めの月から強い客が来る")
 	d.opened = true
 	G.prepareCompany()
 	G.testerLevel = 1
@@ -1079,7 +1079,7 @@ func throne_checks() -> void:
 	s.throne = Core.newThrone(s)
 	var level: int = G.guestLevelWith(d, 6.0)
 	check(Core.assign(s, Core.LORD_ID, "a", "boss").ok and d.bossId == Core.LORD_ID and Core.assignment(s, s.people[0].id) == null, "ヴェルがボスになり、前のボスは待機する")
-	check(d.bossState.name == "ヴェル" and Core.salary(s, d) == 0 and Core.bossPower(Core.person(s, d.bossId)) > Core.bossPower(s.people[0]), "ヴェルは給料がいらず、はじめの社員より強い")
+	check(d.bossState.name == "ヴェル" and Core.salary(s, d) == 0 and Core.bossPower(Core.person(s, d.bossId)) > Core.bossPower(s.people[0]), "ヴェルは給料がいらず、初めの社員より強い")
 	check(G.guestLevelWith(d, 6.0) == level + Core.LORD_LURE and G.guestLevelWith(s.dungeons[1], 6.0) == G.guestLevelWith(s.dungeons[1], 6.0), "ヴェルの店だけ、客のLvが上がる")
 	check(Core.assign(s, Core.LORD_ID, "b", "boss").ok and d.bossId == null and s.dungeons[1].bossId == Core.LORD_ID, "座れる店は1つだけ")
 	for role in ["clerk", "subBoss", "host"]:
@@ -1147,7 +1147,7 @@ func inn_checks() -> void:
 	var full := Core.innMonth(s, d, crowd)
 	check(full.guests == Core.innHost(s, d).beds and full.full == 30 - full.guests, "店主が見られる人数まで泊まれる（%d人）" % full.guests)
 	host.stats.cha = 9
-	check(Core.innMonth(s, d, crowd).gold > full.gold, "みりょくのある店主なら、宿代がふえる")
+	check(Core.innMonth(s, d, crowd).gold > full.gold, "みりょくのある店主なら、宿代が増える")
 	host.injury = 1
 	check(Core.innMonth(s, d, crowd).gold == 0, "けがの店主は休む")
 	host.injury = 0
@@ -1262,9 +1262,9 @@ func farm_checks() -> void:
 	check(f.grown == 0 and f.last.hungry and s.vita == plan.feed - 1 and r.feed == 0, "エサが足りない月は育たない")
 	s.vita = plan.feed * plan.months + 3
 	for i in plan.months:
-		check(int(s.monsters.get("slime:lv1", 0)) == had, "育ちきるまでは、ふえない")
+		check(int(s.monsters.get("slime:lv1", 0)) == had, "育ちきるまでは、増えない")
 		r = Core.farmMonth(s, G.price_fn())
-	check(int(s.monsters["slime:lv1"]) == had + plan.count and s.vita == 3 and f.grown == 0 and f.last.count == plan.count and G.validCompany(s), "育つと手持ちに入り、エサの分のヴィータがへる")
+	check(int(s.monsters["slime:lv1"]) == had + plan.count and s.vita == 3 and f.grown == 0 and f.last.count == plan.count and G.validCompany(s), "育つと手持ちに入り、エサの分のヴィータが減る")
 	# 月をしめて、帳簿に「育てた魔物」と「エサ」がのり、ヴィータの獲得高はへらない
 	s.vita = 500
 	f.grown = plan.months - 1
@@ -1277,9 +1277,9 @@ func farm_checks() -> void:
 	s.settlement = null
 	f.grown = 1
 	G.setFarm(f.id, "slime:lv1")
-	check(f.grown == 1, "同じ魔物をえらび直しても、育ちはもどらない")
+	check(f.grown == 1, "同じ魔物を選び直しても、育ちはもどらない")
 	G.setFarm(f.id, null)
-	check(f.grown == 0 and f.breed == null, "休ませると、育ちははじめから")
+	check(f.grown == 0 and f.breed == null, "休ませると、育ちは初めから")
 	G.coreOp("demolish", [f.id, "farm"])
 	check(s.farms.is_empty() and G.validCompany(s), "飼育場を解体できる")
 	G.state = keep
@@ -1299,7 +1299,7 @@ func chest_checks() -> void:
 	check(count.call(full, "loot") > 10 and count.call(full, "empty") == 0 and full.chestShort == 0, "宝箱が1つでも、宝があれば開けた全員が取れる（%d人）" % count.call(full, "loot"))
 	check(Core.chestServings({"coins": 3}) == {"coins": 30} and Core.chestUsed({"coins": 3, "sword": 1}, {"coins": 19, "sword": 10}) == {"coins": 2, "sword": 0}, "宝1個で10人分。1人でも開けた宝は1個へる")
 	var few: Dictionary = go.call(3)
-	check(count.call(few, "loot") >= 3 and few.chestShort > 0 and few.chestShort == count.call(few, "empty"), "宝が3人分なら、のこりの人は からっぽ（%d人）" % few.chestShort)
+	check(count.call(few, "loot") >= 3 and few.chestShort > 0 and few.chestShort == count.call(few, "empty"), "宝が3人分なら、残りの人は からっぽ（%d人）" % few.chestShort)
 
 func keeper_checks() -> void:
 	var p := {"id": "person-1", "name": "テスト係", "level": 3, "injury": 0, "stats": {"str": 5, "wis": 5, "cha": 5, "dex": 5, "agi": 5}}
@@ -1350,7 +1350,7 @@ func copycat_checks() -> void:
 	s.maka = 200
 	var yes := Core.buyCopycat(s, "copy-1")
 	check(yes.ok and c.owned and c.bought == 10 and s.maka == 200 - Core.copyPrice(c) and c.goodwillLeft == c.goodwill, "買うと子会社になる")
-	check(Core.subsidiaryValue(s) == c.assets + c.goodwill, "子会社のねうち ＝ 純資産＋のこりの のれん")
+	check(Core.subsidiaryValue(s) == c.assets + c.goodwill, "子会社のねうち ＝ 純資産＋残りの のれん")
 	check(Core.copyFactor(s, d) == 1.0, "子会社は冒険者を取らない")
 	check(not Core.buyCopycat(s, "copy-1").ok, "二度は買えない")
 	check(Core.validCopycats(s), "買ったあとも正しい")
@@ -1361,10 +1361,10 @@ func copycat_checks() -> void:
 		var r := Core.subsidiaryMonth(s, m)
 		total += r.income
 		check(r.income >= int(c.profit * 0.7) - 1 and r.income <= int(c.profit * 1.3) + 1, "子会社のもうけは0.7〜1.3倍（%d）" % r.income)
-	check(c.goodwillLeft == 0.0 and Core.subsidiaryValue(s) == c.assets, "のれんは%dか月で償却しおわる" % Core.GOODWILL_AMORT)
+	check(c.goodwillLeft == 0.0 and Core.subsidiaryValue(s) == c.assets, "のれんは%dか月で償却し終わる" % Core.GOODWILL_AMORT)
 	check(total > 0, "子会社はもうけを送ってくる（合計%d）" % total)
 	c.goodwillLeft = c.goodwill + 1.0
-	check(not Core.validCopycats(s), "のれんの のこりが のれんより多いのはだめ")
+	check(not Core.validCopycats(s), "のれんの 残が のれんより多いのはだめ")
 	c.goodwillLeft = 0.0
 	c.owned = false
 	check(not Core.validCopycats(s), "買っていないのに買った月があるのはだめ")
@@ -1417,7 +1417,7 @@ func trap_kind_checks() -> void:
 	var r1 := Core.placeRoom(co, "k1", at, "trap", "weight")
 	check(bool(r1.ok) and dd.rooms[at] == "trap" and dd.trapKinds == {str(at): "weight"} and co.material == 94, "ワナを種類つきで置ける（素材5）: %s" % r1.message)
 	var r2 := Core.placeRoom(co, "k1", at, "trap", "seal")
-	check(bool(r2.ok) and bool(r2.changed) and dd.trapKinds[str(at)] == "seal" and co.material == 94, "置いたワナの上に置くと種類だけ かわる（素材なし）")
+	check(bool(r2.ok) and bool(r2.changed) and dd.trapKinds[str(at)] == "seal" and co.material == 94, "置いたワナの上に置くと種類だけ 変わる（素材なし）")
 	var r3 := Core.placeRoom(co, "k1", at, "trap", "arrow")
 	check(bool(r3.ok) and dd.trapKinds.is_empty() and dd.rooms[at] == "trap", "矢のワナにすると記録は消える")
 	check(not bool(Core.placeRoom(co, "k1", at, "trap", "fire").ok), "ないワナの種類は置けない")
@@ -1554,7 +1554,7 @@ func recruit_checks() -> void:
 	G.state = G.initialState(13579)
 	var s: Dictionary = G.state
 	s.maka = 200
-	check(not Core.recruitOpen(s) and not Core.recruitPending(s), "はじめは応募者がいない")
+	check(not Core.recruitOpen(s) and not Core.recruitPending(s), "初めは応募者がいない")
 	check(not bool(Core.hire(s, 0).ok), "募集を出す前は採用できない")
 	var r := Core.postRecruit(s)
 	check(bool(r.ok) and s.maka == 200 - Core.RECRUIT_FEE and Core.recruitPending(s) and not Core.recruitOpen(s), "募集を出すと採用費をはらい、今月は まだ応募者がいない")
@@ -1581,11 +1581,11 @@ func city_kind_checks() -> void:
 			c[j] = int(c.get(j, 0)) + 1
 		return c
 	var plain: Dictionary = count.call({})
-	check(plain == count.call({}), "職業のえらび方は種で決まる")
+	check(plain == count.call({}), "職業の選び方は種で決まる")
 	var mage: Dictionary = count.call({"jobs": {"mage": 3.0}, "chance": 1.0})
-	check(int(mage.get("mage", 0)) > int(plain.get("mage", 0)) * 1.5, "魔法の町の近くは魔法使いがふえる（%s → %s）" % [plain.get("mage", 0), mage.get("mage", 0)])
+	check(int(mage.get("mage", 0)) > int(plain.get("mage", 0)) * 1.5, "魔法の町の近くは魔法使いが増える（%s → %s）" % [plain.get("mage", 0), mage.get("mage", 0)])
 	var calm: Dictionary = count.call({"jobs": {}, "chance": 0.5})
-	check(int(calm.get("normal", 0)) > int(plain.get("normal", 0)) * 1.5, "村の近くはノーマルがふえる（%s → %s）" % [plain.get("normal", 0), calm.get("normal", 0)])
+	check(int(calm.get("normal", 0)) > int(plain.get("normal", 0)) * 1.5, "村の近くはノーマルが増える（%s → %s）" % [plain.get("normal", 0), calm.get("normal", 0)])
 	var keep: Dictionary = G.state
 	G.state = G.initialState(24680)
 	var home: Dictionary = G.cityKinds().duplicate()
@@ -1609,11 +1609,11 @@ func city_kind_checks() -> void:
 		check(got.size() == 3 and not got.has(0), "種%dの外の土地に、3つの段がそろう（%s）" % [sd, got.keys()])
 	G.state = G.initialState(24680)
 	Core.openFrontier(G.state)
-	check(G.state.map.cities.filter(func(c): return Core.truthy(c.get("outer"))).all(func(c): return lands_before[c.id] == [G.landOf(c).name, G.landOf(c).rank]), "外の土地が開いても、むずかしさは変わらない")
+	check(G.state.map.cities.filter(func(c): return Core.truthy(c.get("outer"))).all(func(c): return lands_before[c.id] == [G.landOf(c).name, G.landOf(c).rank]), "外の土地が開いても、難しさは変わらない")
 	for c in G.state.map.cities:
 		var near0 := {"d": 150.0, "city": c}
 		var easy := {"d": 150.0, "city": {"id": "none"}}
-		check(absf(G.dungeonDemand(c.x, c.y, "plains", 20, 3, near0) - G.dungeonDemand(c.x, c.y, "plains", 20, 3, easy) * G.landRank(c).people) < 0.001, "むずかしい土地ほど、客が多い")
+		check(absf(G.dungeonDemand(c.x, c.y, "plains", 20, 3, near0) - G.dungeonDemand(c.x, c.y, "plains", 20, 3, easy) * G.landRank(c).people) < 0.001, "難しい土地ほど、客が多い")
 	var hard: Dictionary = G.state.map.cities.filter(func(c): return G.landOf(c).rank == 3)[0]
 	for a in 32:
 		var hp := {"x": hard.x + 150 * cos(a * TAU / 32), "y": hard.y + 150 * sin(a * TAU / 32)}
@@ -1627,7 +1627,7 @@ func city_kind_checks() -> void:
 			var lv0 := G.adventurerLevel(hd)
 			hard.outer = true
 			G._land_map = null
-			check(lv3 == lv0 + 3 or G.landOf(hard).rank != 3, "超むずかしい土地は、客のLvが3高い（%d→%d）" % [lv0, lv3])
+			check(lv3 == lv0 + 3 or G.landOf(hard).rank != 3, "超難しい土地は、客のLvが3高い（%d→%d）" % [lv0, lv3])
 			break
 	Core.openFrontier(G.state)
 	var changed := 0
@@ -1678,18 +1678,21 @@ func siting_checks() -> void:
 	check(counts.has("good") and counts.has("near"), "最初の土地には、ちょうどよい所と近すぎる所がある")
 	check(is_same(G.siteField(), f), "立地の目安は、地図が同じあいだ作り直さない")
 	var talk = Story.armedTalk(s)
-	check(talk == null, "建設の場所えらびの前は、えらび方の会話は出ない")
+	check(talk == null, "建設の場所選びの前は、選び方の会話は出ない")
 	s.introSeen = true
 	s.build.armed = true
 	s.build.type = "dungeon"
+	check(Story.armedTalk(s) == null, "1店目の場所えらびでは、えらび方の会話は出ない")
+	s.dungeons.append({})
 	talk = Story.armedTalk(s)
-	check(talk != null and talk.id == "siting", "はじめての場所えらびで、えらび方の会話が出る")
+	check(talk != null and talk.id == "siting", "2店目の場所選びで、選び方の会話が出る")
+	s.dungeons.pop_back()
 	ten_year_checks()
 	treasure_rank_checks()
 	first_store_checks()
 	G.state = s
 	s.build.type = "mine"
-	check(Story.armedTalk(s) == null, "工場の場所えらびでは、えらび方の会話は出ない")
+	check(Story.armedTalk(s) == null, "工場の場所選びでは、選び方の会話は出ない")
 	G.state = keep
 
 # 次の階（ユーザー指示 2026-12-24）：階をふやす・階段・客が進むかどうか
@@ -1698,17 +1701,17 @@ func below_checks() -> void:
 	var dd := layout(3, false)
 	dd.merge({"id": "d1", "rocks": [], "name": "テスト", "terrain": "plains", "investedMaterials": 0, "trapKinds": {}, "garrison": {}})
 	var co := {"dungeons": [dd], "material": 999, "maka": 999, "talksSeen": [], "remodeled": false, "unlocks": {"start": 1, "light": 1, "monsters": 1, "comfort": 1, "tricks": 1}, "settlement": null, "outcome": "", "people": [{"id": "p1", "licenses": ["architect", "architect1"]}], "general": ["p1"]}
-	check(Core.belowQuote(dd) == null and not bool(Core.digBelow(co, "d1").ok), "小さい店では階をふやせない")
-	check(not bool(Core.placeRoom(co, "d1", 5 * W + 4, "stairs").ok), "階をふやすまで階段は置けない")
+	check(Core.belowQuote(dd) == null and not bool(Core.digBelow(co, "d1").ok), "小さい店では階を増やせない")
+	check(not bool(Core.placeRoom(co, "d1", 5 * W + 4, "stairs").ok), "階を増やすまで階段は置けない")
 	dd.size = 2
 	var cost: int = Core.belowQuote(dd)
 	var made := Core.digBelow(co, "d1")
-	check(bool(made.ok) and co.material == 999 - cost and Core.floorsOf(dd) == 2, "中の店で、素材をはらって階をふやせる")
+	check(bool(made.ok) and co.material == 999 - cost and Core.floorsOf(dd) == 2, "中の店で、素材をはらって階を増やせる")
 	Core.placeRoom(co, "d1", 5 * W + 4, "stairs")
 	Core.placeRoom(co, "d1", 5 * W + 6, "stairs")
 	check(dd.rooms.count("stairs") == 1 and dd.rooms.count("landing") == 1 and dd.rooms[5 * W + 4] == "path" and dd.rooms[5 * W + 6 + F] == "landing" and dd.rooms[5 * W + 4 + F] == "path", "階段は1組だけ。動かすと、出口もいっしょに動く")
 	check(not bool(Core.placeRoom(co, "d1", 5 * W + 6 + F, "path").ok) and not bool(Core.placeRoom(co, "d1", 5 * W + 9 + F, "stairs").ok), "階段の出口は、次の階では動かせない")
-	check(not bool(Core.placeRoom(co, "d1", F, "entrance").ok), "入口は、はじめの階だけ")
+	check(not bool(Core.placeRoom(co, "d1", F, "entrance").ok), "入口は、初めの階だけ")
 	# ボスを次の階へ：はじめの階から、階段だけでつながる
 	for x in range(7, 14):
 		Core.placeRoom(co, "d1", 5 * W + x + F, "path")
@@ -1750,7 +1753,7 @@ func below_checks() -> void:
 	Core.digBelow(co, "d1")
 	Core.digBelow(co, "d1")
 	check(Core.floorsOf(dd) == 4 and Core.belowQuote(dd) == null and not bool(Core.digBelow(co, "d1").ok), "階は4つまで")
-	check(dd.rooms[5 * W + 6] == "stairs" and dd.rooms[5 * W + 6 + F] == "landing", "階をふやしても、前の階の階段はのこる")
+	check(dd.rooms[5 * W + 6] == "stairs" and dd.rooms[5 * W + 6 + F] == "landing", "階を増やしても、前の階の階段は残る")
 	check(not bool(Core.placeRoom(co, "d1", 5 * W + 6 + F, "stairs").ok), "階段の出口の上に、次の階段は置けない")
 	check(not bool(Core.placeRoom(co, "d1", 5 * W + 9 + F * 3, "stairs").ok), "最後の階に階段は置けない")
 	for q in [[10, 1], [7, 2]]:
@@ -1770,7 +1773,7 @@ func below_checks() -> void:
 	twice[5 * W + 8 + F] = "stairs"
 	check(not Core.validRooms(twice) and not Core.validRooms(dd.rooms + Core.emptyRooms()), "出口のない階段・5つ目の階は正しくない")
 	Core.placeRoom(co, "d1", 5 * W + 6, "path")
-	check(dd.rooms.count("stairs") == 2 and dd.rooms.count("landing") == 2 and not bool(Core.roomStats(dd).ok), "はじめの階の階段をなくすと、その出口だけなくなり、道が切れたと分かる")
+	check(dd.rooms.count("stairs") == 2 and dd.rooms.count("landing") == 2 and not bool(Core.roomStats(dd).ok), "初めの階の階段をなくすと、その出口だけなくなり、道が切れたと分かる")
 
 # ゲームの長さ：めやすをすぎても続き、達成した月に次へ進める。10年でおしまい
 func ten_year_checks() -> void:
@@ -1835,7 +1838,15 @@ func first_store_checks() -> void:
 	for seed in [1000, 5, 777]:
 		G.state = G.initialState(seed)
 		G.prepareCompany()
-		check(G.firstStore() and G.state.dungeons.size() == 1, "ミルカの見つけた洞くつが1店目になる（種%d）" % seed)
+		G.state.introSeen = true
+		var sites := G.firstSites()
+		check(G.firstPicking() and sites.size() == 3, "1店目の場所が3つ光る（種%d・%d）" % [seed, sites.size()])
+		for q in sites:
+			var way = G.cityAccess(q.pos.x, q.pos.y)
+			check(way != null and G.siteGrade(way.d) == "good" and G.inOpenLand(q.pos) and is_same(G.firstSiteAt({"x": q.pos.x + 20, "y": q.pos.y}), q), "どこも「ちょうどよい」はなれで、近くを押せば選べる（種%d）" % seed)
+			check(sites.all(func(o): return is_same(o, q) or G.distance(o.pos, q.pos) >= G.FIRST_SITE_GAP), "光る所どうしは、はなれている（種%d）" % seed)
+		check(not G.firstStore({"x": 20, "y": 20}) and G.state.dungeons.is_empty(), "光っていない所は選べない（種%d）" % seed)
+		check(G.firstStore(sites[-1].pos if seed == 5 else null) and G.state.dungeons.size() == 1 and not G.firstPicking(), "選んだ所が1店目になる（種%d）" % seed)
 		if G.state.dungeons.is_empty():
 			continue
 		var d: Dictionary = G.state.dungeons[0]
@@ -1870,16 +1881,16 @@ func first_store_checks() -> void:
 	G.buyMonsters("slime:lv1", 5)
 	G.deployMonsters(rs, "slime:lv1", 5)
 	G.coreOp("fillChest", [rs.id, "coins", 3])
-	check(G.reachChange(rs, 2).is_empty(), "まだ営業していない店は、くらべる形がない")
+	check(G.reachChange(rs, 2).is_empty(), "まだ営業していない店は、比べる形がない")
 	rs.ranRooms = Core.packRooms(rs.rooms)
 	check(Core.unpackRooms(rs.ranRooms, rs.rooms.size()) == rs.rooms, "先月の形は、もとの形にもどせる")
-	check(G.reachChange(rs, 2).is_empty(), "形が同じなら、くらべない")
+	check(G.reachChange(rs, 2).is_empty(), "形が同じなら、比べない")
 	G.coreOp("placeRoom", [rs.id, 5 + 6 * Core.GRID_W, "path"])
 	G.coreOp("placeRoom", [rs.id, 13 + 8 * Core.GRID_W, "treasure"])
 	var before_state := var_to_bytes(rs)
 	var reach := G.reachChange(rs, 2)
-	check(reach.size() == 2 and reach.reachNow >= reach.reachWas + 15 and reach == G.reachChange(rs, 2), "宝を奥へ動かすと、ボスの部屋まで来る人がふえる。何度でも同じ（%s）" % [reach])
-	check(var_to_bytes(rs) == before_state, "くらべても、店は変わらない")
+	check(reach.size() == 2 and reach.reachNow >= reach.reachWas + 15 and reach == G.reachChange(rs, 2), "宝を奥へ動かすと、ボスの部屋まで来る人が増える。何度でも同じ（%s）" % [reach])
+	check(var_to_bytes(rs) == before_state, "比べても、店は変わらない")
 	check(G.reachTop([{}, {"reachWas": 40, "reachNow": 55}, {"reachWas": 70, "reachNow": 40}]) == 2 and G.reachTop([{}]) == -1, "報告に出すのは、いちばん変わった1店")
 	G.openDungeon(rs)
 	G.advanceMonth()
@@ -1894,7 +1905,7 @@ func first_store_checks() -> void:
 			ids.append(t.id)
 			Story.finishTalk(s, t)
 	take.call()
-	check(ids == ["built"], "はじめは、操作の案内だけが出る（%s）" % [ids])
+	check(ids == ["built"], "初めは、操作の案内だけが出る（%s）" % [ids])
 	d0.opened = true
 	d0.last = {"visitors": 20}
 	s.turn = 2
@@ -1939,14 +1950,14 @@ func frontier_checks() -> void:
 	G.state = G.initialState(12345)
 	var s: Dictionary = G.state
 	var m: Dictionary = s.map
-	check(m.open == false and m.cities.size() == G.HOME_CITIES and m.outer.cities.size() == G.OUTER_CITIES, "はじめは最初の土地の街%dだけ（外の土地に%d）" % [m.cities.size(), m.outer.cities.size()])
+	check(m.open == false and m.cities.size() == G.HOME_CITIES and m.outer.cities.size() == G.OUTER_CITIES, "初めは最初の土地の街%dだけ（外の土地に%d）" % [m.cities.size(), m.outer.cities.size()])
 	check(m.cities.filter(func(c): return Core.truthy(c.get("capital"))).size() == 2 and m.outer.cities.filter(func(c): return Core.truthy(c.get("capital"))).size() == 2, "首都は最初の土地に2つ、外の土地にも2つ")
 	check((m.cities + m.resources + m.ruins).all(func(x): return G.inHome(x) and not Core.truthy(x.get("outer"))), "見えている街・資源・廃墟は、どれも最初の土地にある")
 	check((m.outer.cities + m.outer.resources + m.outer.ruins).all(func(x): return not G.inHome(x) and Core.truthy(x.get("outer"))), "しまってある街・資源・廃墟は、どれも外の土地にある")
 	check(m.outer.resources.size() == G.OUTER_RESOURCES and m.outer.ruins.size() == G.OUTER_RUINS, "外の土地に資源%d・廃墟%d" % [m.outer.resources.size(), m.outer.ruins.size()])
 	check(m.lands.all(func(land): return land.all(func(p): return G.inHome(p) == G.inHome(land[0]))), "最初の土地と外の土地は海でへだてられている（陸が両方にまたがらない）")
 	var lairs: Array = Core.rival(s).lairs.map(func(l): return l.id)
-	check(not Core.frontierReady(s), "はじめは外の土地は開かない")
+	check(not Core.frontierReady(s), "初めは外の土地は開かない")
 	check(not Core.frontierReady({"lord": {"rank": 3}, "map": {"open": false}}), "「魔物の首領」では、まだ開かない")
 	check(Core.frontierReady({"lord": {"rank": 4}, "map": {"open": false}}) and Core.ranks[4].name == "魔界の開拓者", "「魔界の開拓者」になると開く")
 	# 雲の下には建てられない（資源のそばの鉱山で、街からいちばん遠い所）
@@ -1967,7 +1978,7 @@ func frontier_checks() -> void:
 	var talk: Dictionary = Story.talks().filter(func(t): return t.id == "frontier")[0]
 	Story.finishTalk(s, talk)
 	check(m.open == true and m.cities.size() == G.HOME_CITIES + G.OUTER_CITIES and m.outer.cities.is_empty() and m.outer.resources.is_empty() and m.outer.ruins.is_empty(), "会話を見おえると外の土地が開き、街が地図に出る")
-	check(not Core.openFrontier(s) and m.cities.size() == G.HOME_CITIES + G.OUTER_CITIES, "外の土地は二度は開かない（街がふえない）")
+	check(not Core.openFrontier(s) and m.cities.size() == G.HOME_CITIES + G.OUTER_CITIES, "外の土地は二度は開かない（街が増えない）")
 	check(not Core.frontierReady(s), "開いたあとは、もう会話の条件にならない")
 	check(Core.rival(s).lairs.map(func(l): return l.id) == lairs, "外の土地が開いても、ゾルガのねぐらは動かない")
 	check(G.inOpenLand(far), "開いたあとは外の土地にも建てられる")
@@ -2229,7 +2240,7 @@ func dull_checks() -> void:
 		g4[spot] = "converter"
 		var conv: Dictionary = run3.call(g4)
 		var per := func(r: Dictionary) -> float: return float(r.carry.steps) / maxi(1, int(r.counts.defeated))
-		check(not conv.carry.outside and per.call(conv) < per.call(no_conv), "ボスのそばの変換器で運ぶ歩数がへる（%.1f → %.1f）" % [per.call(no_conv), per.call(conv)])
+		check(not conv.carry.outside and per.call(conv) < per.call(no_conv), "ボスのそばの変換器で運ぶ歩数が減る（%.1f → %.1f）" % [per.call(no_conv), per.call(conv)])
 		# 奥で倒れた人のヴィータ（配置くらべの案3）：入口から DEEP_SOUL_STEPS 歩より奥で倒れ、質が下がらずに運べた魂は、ときどき1段よくなる。
 		# おてほんのボス（入口から14歩）では上がらず、ボスを奥（18歩）へ動かすと上がる
 		check(int(conv.carry.upgraded) == 0, "入口から近いボスで倒れても、ヴィータは増えない")
@@ -2242,7 +2253,7 @@ func dull_checks() -> void:
 		var ch5 := {"coins": 40}
 		# 魔物は弱く、ボスは強く（倒れるのは ほとんどボスの前＝入口から18歩）
 		var deep: Dictionary = Sim.run({"rooms": g5, "cols": 20, "rows": 20, "comfort": Core.roomComfort({"kind": "tower", "size": 1, "rooms": g5, "entranceWide": true}), "visitors": 120, "level": 2, "monsterPower": 3, "bossPower": 90, "chest": ch5, "items": Core.chestItemsFor(ch5), "forge": {}, "seed": "carry", "dark": false, "mix": null})
-		check(int(deep.carry.upgraded) > 0 and int(deep.carry.upgraded) + int(deep.carry.decayed) <= int(deep.carry.carried), "奥で倒れた人のヴィータがふえる（%d/%d人）" % [int(deep.carry.upgraded), int(deep.carry.carried)])
+		check(int(deep.carry.upgraded) > 0 and int(deep.carry.upgraded) + int(deep.carry.decayed) <= int(deep.carry.carried), "奥で倒れた人のヴィータが増える（%d/%d人）" % [int(deep.carry.upgraded), int(deep.carry.carried)])
 	# 勘定科目の札（試作）：札がなければ結果は同じ。従業員の札を魔物の近くに置くと、倒れる人がふえる
 	var cg: Array = g3.duplicate()
 	var cbase: Dictionary = run3.call(cg)
@@ -2253,7 +2264,7 @@ func dull_checks() -> void:
 	cin.cards = {str(lair_i): "staff"}
 	var cstaff: Dictionary = Sim.run(cin)
 	var hurt := func(r: Dictionary) -> float: return r.adventurers.reduce(func(n, a): return n + a.steps[a.steps.size() - 1].hp, 0.0)
-	print("札の点検：のこり体力の合計 %.1f → %.1f、帰り方 %s → %s" % [hurt.call(cbase), hurt.call(cstaff), cbase.counts, cstaff.counts])
+	print("札の点検：残体力の合計 %.1f → %.1f、帰り方 %s → %s" % [hurt.call(cbase), hurt.call(cstaff), cbase.counts, cstaff.counts])
 	check(not is_equal_approx(hurt.call(cstaff), hurt.call(cbase)), "従業員の札を巣に置くと、戦いの結果が変わる")
 	cin.cards = {str(cg.find("entrance")): "debt"}
 	check(Sim.run(cin).counts == cbase.counts, "負債の札は歩き方には効かない")
@@ -2295,7 +2306,7 @@ func dull_checks() -> void:
 				g5[i] = "paidspring"
 		if near_e >= 0:
 			g5[near_e] = "photo"
-		check(Core.roomStats({"kind": "tower", "size": 1, "rooms": g5, "entranceWide": true}).ok, "泉をならべても道はつながる")
+		check(Core.roomStats({"kind": "tower", "size": 1, "rooms": g5, "entranceWide": true}).ok, "泉を並べても道はつながる")
 		var r5: Dictionary = run3.call(g5)
 		check(float(r5.springFees) > 0 and int(float(r5.springFees) / Sim.PAID_SPRING_FEE) <= int(r5.visitors), "有料の回復泉で料金が入る（%s魔貨）" % r5.springFees)
 		check(near_e >= 0 and int(r5.photos) > 0 and int(r5.photos) <= int(r5.visitors) - int(r5.counts.defeated), "出口の記念撮影で、生きて帰る人が写真をとる（%d人）" % int(r5.photos))
@@ -2304,7 +2315,7 @@ func dull_checks() -> void:
 	check(Core.dropCash({"dropPolicy": "sell"}, 15.0) == 15.0 and Core.dropCash({"dropPolicy": "return"}, 15.0) == 0.0 and Core.dropCash({"dropPolicy": "chest"}, 17.0) == 2.0, "予想の落とし物の現金も、店の扱いにあわせる")
 	check(String(Core.roomParts.photo.get("short", "")) == "写真" and String(Core.roomParts.paidspring.get("short", "")) == "有料泉", "長いパーツ名には3列用の短い名前がある")
 	var seen_rv := Core.monthReviews({"satisfied": 4, "pinch": 0, "bored": 0, "stressed": 0, "defeated": 0}, 0, 0.0, "d1", 1, 0, 2)
-	check(seen_rv.count(Core.REVIEW_SEEN) == 2 and seen_rv.size() == 4, "運ばれる仲間を見た人の口コミは★2（人数はかわらない）")
+	check(seen_rv.count(Core.REVIEW_SEEN) == 2 and seen_rv.size() == 4, "運ばれる仲間を見た人の口コミは★2（人数は変わらない）")
 	var rv := Core.monthReviews({"satisfied": 0, "pinch": 3, "bored": 0, "stressed": 0, "defeated": 0}, 0, 0.0, "d1", 1, 2)
 	check(rv.count(Core.REVIEW_EARLY) == 2, "いきなり襲われて逃げた人の口コミは★2")
 
@@ -2337,7 +2348,7 @@ func vita_checks() -> void:
 	check(lo > 0 and hi > lo, "ヴィータの相場は月ごとに動く（%.3f〜%.3f）" % [lo, hi])
 	fx_checks()
 	check(Core.craftVita(Core.craftItem(Core.craftId("ring", "gold", "red"))) == int(Core.VITA_TIER.gold) and Core.craftVita(Core.craftItem(Core.craftId("ring", "none", "red"))) == 0, "自作の宝は、こめたヴィータの量を使う")
-	check(Core.validVita(0) and Core.validVita(1200) and not Core.validVita(-1) and not Core.validVita("x"), "ヴィータの数のたしかめ")
+	check(Core.validVita(0) and Core.validVita(1200) and not Core.validVita(-1) and not Core.validVita("x"), "ヴィータの数の確かめ")
 
 # 3つのお金：ニュースは波のはじまりに出て、だいたい当たる。同じ月に行き来しても ふえない
 func fx_checks() -> void:
@@ -2371,7 +2382,7 @@ func fx_checks() -> void:
 						n = G.fxQuote(path[i], path[i + 1], n)
 					if n > amount:
 						bad_loop = "%s %d→%d" % [path, amount, n]
-	check(bad_loop == "", "同じ月に両替をくり返しても、ふえない %s" % bad_loop)
+	check(bad_loop == "", "同じ月に両替をくり返しても、増えない %s" % bad_loop)
 	G.state.turn = 14
 	G.state.maka = 1000
 	G.state.vita = 0
@@ -2421,7 +2432,7 @@ func mood_checks() -> void:
 	var bright := PatrolCore.moodCounts(mood_plan(long_way, "tower"))
 	check(not bright.has("dark"), "明るいダンジョンなら「暗い」は出ない（%s）" % str(bright))
 	var roomy := PatrolCore.moodCounts(mood_plan(long_way + [[5, 9, 3, 3, "path"], [12, 9, 3, 3, "path"]], "tower"))
-	check(roomy.get("room", 0) > 0 and roomy.get("long", 0) < bright.get("long", 0), "とちゅうに部屋があると「新しい部屋」が出て「長い細道」がへる（%s → %s）" % [str(bright), str(roomy)])
+	check(roomy.get("room", 0) > 0 and roomy.get("long", 0) < bright.get("long", 0), "とちゅうに部屋があると「新しい部屋」が出て「長い細道」が減る（%s → %s）" % [str(bright), str(roomy)])
 	var fork := PatrolCore.moodCounts(mood_plan(long_way + [[8, 5, 1, 5, "path"], [12, 11, 1, 5, "path"]], "tower"))
 	check(fork.get("deadend", 0) > 0, "行き止まりがあると「行き止まり」が出る（%s）" % str(fork))
 	var p := mood_plan(long_way)
@@ -2452,23 +2463,23 @@ func path_checks() -> void:
 	check(int(tool_run([[7, 9, "warp"]]).tools.warp) == 0, "魔法陣が1つだけなら、とばない")
 	check(int(tool_run([[8, 5, "wind_r"], [8, 13, "wind_l"]]).againstWind) == 0, "ぐるっと回れる風の道なら、逆らって帰る人はいない")
 	var shut := tool_run([[8, 5, "wind_r"], [8, 13, "wind_r"]])
-	check(int(shut.againstWind) > 0 and int(shut.counts.stressed) > int(plain.counts.stressed), "帰り道のない風の道は、つかれて帰る人がふえる")
+	check(int(shut.againstWind) > 0 and int(shut.counts.stressed) > int(plain.counts.stressed), "帰り道のない風の道は、つかれて帰る人が増える")
 	mood_checks()
 	motion_checks()
 	# 道えらび
 	G.state = G.initialState(5)
 	var s: Dictionary = G.state
 	var po = Core.storyPerson(s, "slime")
-	check(po != null and Core.pathWho(s, po) == "slime" and po.path == "", "ポヨンは はじめ道をえらんでいない")
-	check(not Core.partKnown(s, "sticky"), "道をえらぶ前は、ねばねば床を置けない")
+	check(po != null and Core.pathWho(s, po) == "slime" and po.path == "", "ポヨンは 初め道を選んでいない")
+	check(not Core.partKnown(s, "sticky"), "道を選ぶ前は、ねばねば床を置けない")
 	po.level = 3
-	check(not Core.choosePath(s, po.id, "guard").ok, "悩みの会話を見る前は、道をえらべない")
+	check(not Core.choosePath(s, po.id, "guard").ok, "悩みの会話を見る前は、道を選べない")
 	s.talksSeen.append("slimeWorry")
-	check(not Core.choosePath(s, po.id, "wind").ok, "ほかの人の道はえらべない")
+	check(not Core.choosePath(s, po.id, "wind").ok, "ほかの人の道は選べない")
 	var wage0: float = po.wage
-	check(Core.choosePath(s, po.id, "guard").ok and Core.partKnown(s, "sticky") and not Core.partKnown(s, "plaza"), "えらんだ道の道具だけが置ける")
-	check(po.wage == wage0 + 1, "道をえらぶと、月給が1上がる")
-	check(not Core.choosePath(s, po.id, "host").ok, "道はえらびなおせない")
+	check(Core.choosePath(s, po.id, "guard").ok and Core.partKnown(s, "sticky") and not Core.partKnown(s, "plaza"), "選んだ道の道具だけが置ける")
+	check(po.wage == wage0 + 1, "道を選ぶと、月給が1上がる")
+	check(not Core.choosePath(s, po.id, "host").ok, "道は選びなおせない")
 	# 月給：Lvが上がるときの上がり方は、採用候補の月給とそろう
 	for c in Core.candidates:
 		check(Core.levelWage(c.level) == int(c.wage), "Lv%dの月給の目やすが、採用候補とそろう（%s）" % [int(c.level), c.race])
@@ -2497,7 +2508,7 @@ func path_checks() -> void:
 		if not Core.takeExam(s, tr.id, want).get("passed", false):
 			continue
 		got += 1
-		check(tr.wage == 3, "はじめての資格で月給が3に、2つ目からは3のまま（%d回目の合格）" % got)
+		check(tr.wage == 3, "初めての資格で月給が3に、2つ目からは3のまま（%d回目の合格）" % got)
 	check(got == 2 and tr.licenses.size() == 2 and Core.topLicenses(tr) == [tr.licenses[1]], "資格はいくつも持てる（見せるのは上の級だけ）")
 	boost_checks(s, tr)
 	exam_checks(s, tr)
@@ -2673,11 +2684,11 @@ func home_checks() -> void:
 		return w.map.lairs.reduce(func(acc, c): return acc + w.post_power(c), 0.0)
 	var p1: float = power.call({8 * W + 10: "lair"}, 16)
 	var p2: float = power.call({8 * W + 10: "lair", 11 * W + 10: "lair"}, 16)
-	check(p2 >= p1 * 2 and is_equal_approx(p1, power.call({8 * W + 10: "lair"}, 40)), "むかえうつ強さは巣の数でふえ、1つの巣に魔物を足してもふえない（%.0f → %.0f）" % [p1, p2])
-	check(int(two.wary) > int(few.wary), "巣が2つ見えると、引き返す人がふえる（%d → %d）" % [int(few.wary), int(two.wary)])
+	check(p2 >= p1 * 2 and is_equal_approx(p1, power.call({8 * W + 10: "lair"}, 40)), "むかえうつ強さは巣の数で増え、1つの巣に魔物を足しても増えない（%.0f → %.0f）" % [p1, p2])
+	check(int(two.wary) > int(few.wary), "巣が2つ見えると、引き返す人が増える（%d → %d）" % [int(few.wary), int(two.wary)])
 	var one: Dictionary = go.call(nest, {"monsterPower": 5.0, "monsterCount": 1})
 	check(int(one.emptied) == 1 and int(many.emptied) == 0, "控えがいない巣は とちゅうで空になる")
-	check(int(go.call(nest, {"monsterPower": 5.0, "monsterCount": 1, "subPower": 5.0}).wins) > 0, "魔物がやられても、サブボスの力はのこる")
+	check(int(go.call(nest, {"monsterPower": 5.0, "monsterCount": 1, "subPower": 5.0}).wins) > 0, "魔物がやられても、サブボスの力は残る")
 	# 帰りのワナ：行きには動かず、帰りに動く。それだけでは だれも倒れない
 	var plain: Dictionary = go.call(g, {"monsterPower": 0.0, "monsterCount": 0})
 	var bt: Dictionary = go.call(put.call({9 * W + 5: "backtrap", 9 * W + 6: "backtrap", 9 * W + 7: "backtrap"}), {"monsterPower": 0.0, "monsterCount": 0})
@@ -2689,7 +2700,7 @@ func home_checks() -> void:
 			if a.steps[i].event == "hometrap" and i <= int(a.turn):
 				early += 1
 	check(early == 0, "行きの人には動かない")
-	check(Core.vitaFromSim(bt).hurt > Core.vitaFromSim(plain).hurt * 1.3, "帰りのワナでヴィータがふえる")
+	check(Core.vitaFromSim(bt).hurt > Core.vitaFromSim(plain).hurt * 1.3, "帰りのワナでヴィータが増える")
 	check(int(go.call(put.call({9 * W + 5: "backtrap"}), {"monsterPower": 0.0, "monsterCount": 0, "trapRate": {"trap": 0.0, "pit": 1.0}}).homeTraps) == 0, "作動率が0なら、帰りのワナも動かない")
 	# 伏兵の巣：行きは戦わず、見えもしない。帰りにおそう
 	var am: Dictionary = go.call(put.call({10 * W + 10: "ambush"}), {})
@@ -2733,7 +2744,7 @@ func home_checks() -> void:
 			for f in p.fights.get(m.id, []):
 				fight_n += 1
 				check(PatrolCore.monsterOut(m, (f.arrive + f.leave) / 2.0), "戦っている伏兵は見える")
-	check(hidden == 20 and fight_n > 0, "はじめ、伏兵はみんな かくれている（%d・戦い%d）" % [hidden, fight_n])
+	check(hidden == 20 and fight_n > 0, "初め、伏兵はみんな かくれている（%d・戦い%d）" % [hidden, fight_n])
 
 # かんたんなしかけ4つ（ユーザー指示 2026-12-24）：1マス置くだけで動く
 func gimmick_checks() -> void:
@@ -2784,7 +2795,7 @@ func gimmick_checks() -> void:
 	var door: Dictionary = go.call(put.call({10 * W + 10: "gate_r", 8 * W + 10: "gate_l"}), {})
 	check(int(door.gims.shut) > 40 and int(door.againstWind) == 0, "扉を通っても、別の道で帰れる（%d人）" % int(door.gims.shut))
 	check(door.adventurers.all(func(a): return a.outcome == "defeated" or (a.back + a.steps.slice(int(a.turn) + 1).map(func(st): return st.cell)).all(func(c): return int(c) != 10 * W + 10)), "帰りに、入ってきた扉は通らない")
-	check(int(door.lost) > int(none.lost), "帰りが知らない道になり、迷う人がふえる（%d → %d）" % [int(none.lost), int(door.lost)])
+	check(int(door.lost) > int(none.lost), "帰りが知らない道になり、迷う人が増える（%d → %d）" % [int(none.lost), int(door.lost)])
 	# 帰りに消えるあかり：行きは たいまつと同じ明るさ、帰りは暗い
 	var fork := {10 * W + 9: "torch", 6 * W + 10: "path", 7 * W + 10: "path", 9 * W + 10: "path", 5 * W + 10: "path", 4 * W + 10: "path"}
 	var lit: Array = put.call(fork)
@@ -2793,10 +2804,10 @@ func gimmick_checks() -> void:
 	var c1 := Core.roomComfort({"kind": "cave", "size": 1, "rooms": lit, "entranceWide": false})
 	var c2 := Core.roomComfort({"kind": "cave", "size": 1, "rooms": fade, "entranceWide": false})
 	check(c1.lit == c2.lit and str(c1.stress) == str(c2.stress) and c1.fade.is_empty(), "行きの明るさと つかれは、たいまつと同じ")
-	check(c2.fade[10 * W + 9] and c2.fade[9 * W + 10] and not c2.fade[11 * W + 4] and not c2.fade[10 * W + 1], "帰りに暗くなるのは、ほかの火がとどかない所だけ")
+	check(c2.fade[10 * W + 9] and c2.fade[9 * W + 10] and not c2.fade[11 * W + 4] and not c2.fade[10 * W + 1], "帰りに暗くなるのは、ほかの火が届かない所だけ")
 	var l1: Dictionary = go.call(lit, {"monsterPower": 5.0})
 	var l2: Dictionary = go.call(fade, {"monsterPower": 5.0})
-	check(int(l2.gims.fade) > 40 and int(l2.lost) > int(l1.lost), "帰りにあかりが消えて、迷う人がふえる（%d → %d）" % [int(l1.lost), int(l2.lost)])
+	check(int(l2.gims.fade) > 40 and int(l2.lost) > int(l1.lost), "帰りにあかりが消えて、迷う人が増える（%d → %d）" % [int(l1.lost), int(l2.lost)])
 	for res in [boo, bell, door, l2]:
 		var walk := Sim.sample(res)
 		check(Sim.valid_walk(JSON.parse_string(JSON.stringify(walk))), "しかけの入った足取りも保存できる形")
@@ -2837,12 +2848,12 @@ func risk_checks() -> void:
 		return w
 	var full: float = walker.call("usual", 40.0).risk()
 	var half: float = walker.call("usual", 20.0).risk()
-	check(full < half and half < 1, "体力がへるほど、あぶないと感じる（%.2f → %.2f）" % [full, half])
+	check(full < half and half < 1, "体力が減るほど、危ないと感じる（%.2f → %.2f）" % [full, half])
 	var u: Sim.Walker = walker.call("usual", 20.0)
 	check(walker.call("coward", 20.0).patience(10.0, "", false) < u.patience(10.0, "", false) and u.patience(10.0, "", false) < walker.call("brave", 20.0).patience(10.0, "", false), "臆病はがまんが少なく、勇敢は多い")
-	check(u.patience(10.0, "", true) > u.patience(10.0, "", false) and u.patience(10.0, "coins", false) < u.patience(10.0, "", false), "宝が見えると がまんがふえ、宝を持つと「宝があるらしい」分だけ へる")
+	check(u.patience(10.0, "", true) > u.patience(10.0, "", false) and u.patience(10.0, "coins", false) < u.patience(10.0, "", false), "宝が見えると がまんが増え、宝を持つと「宝があるらしい」分だけ 減る")
 	var scared: Sim.Walker = walker.call("usual", 20.0)
-	check(scared.give_up(10.0, "") and scared.steps[0].event == "wary", "あぶなければ、自分で引き返す")
+	check(scared.give_up(10.0, "") and scared.steps[0].event == "wary", "危なければ、自分で引き返す")
 	var lured: Sim.Walker = walker.call("usual", 22.0)
 	lured.known_chests = {9 * W + 12: true}
 	var not_lured: Sim.Walker = walker.call("usual", 22.0)
@@ -2858,7 +2869,7 @@ func risk_checks() -> void:
 		return Sim.run({"rooms": rooms, "cols": 20, "rows": 20, "comfort": Core.roomComfort(d), "visitors": 120, "level": 3, "monsterPower": 40.0, "monsterCount": 12, "bossPower": 0, "chest": chest, "items": Core.chestItemsFor(chest), "forge": {}, "seed": "risk", "dark": false, "mix": null})
 	var front: Dictionary = run.call({9 * W + 2: "lair", 9 * W + 4: "lair"})
 	var deep: Dictionary = run.call({8 * W + 12: "lair", 10 * W + 12: "lair"})
-	check(int(front.wary) > 0 and int(front.sour) > int(deep.sour), "入口に大勢だと、楽しむ前に引き返す人がふえる（%d人・奥なら%d人）" % [int(front.sour), int(deep.sour)])
+	check(int(front.wary) > 0 and int(front.sour) > int(deep.sour), "入口に大勢だと、楽しむ前に引き返す人が増える（%d人・奥なら%d人）" % [int(front.sour), int(deep.sour)])
 	var gain := func(r: Dictionary) -> float: return Core.vitaFromSim(r).hurt + Core.vitaFromSim(r).kill
 	check(gain.call(deep) > gain.call(front), "奥でむかえるほうが、ヴィータが集まる（%.0f・%.0f）" % [gain.call(front), gain.call(deep)])
 	for r in [front, deep]:
@@ -2886,7 +2897,7 @@ func wish_checks() -> void:
 	var usual: Array = run.call(base, 30.0)
 	var no_chest: Array = run.call(base.map(func(p): return "path" if p == "treasure" else p), 30.0)
 	var no_monster: Array = run.call(base, 0.0)
-	check(happy.call(no_chest, "treasure") < happy.call(usual, "treasure") * 0.7, "宝がないと、宝さがしは満足しない（%.2f → %.2f）" % [happy.call(usual, "treasure"), happy.call(no_chest, "treasure")])
+	check(happy.call(no_chest, "treasure") < happy.call(usual, "treasure") * 0.7, "宝がないと、宝探しは満足しない（%.2f → %.2f）" % [happy.call(usual, "treasure"), happy.call(no_chest, "treasure")])
 	check(happy.call(no_monster, "fighter") < 0.2 and happy.call(usual, "fighter") > 0.4, "魔物がいないと、腕だめしは満足しない（%.2f → %.2f）" % [happy.call(usual, "fighter"), happy.call(no_monster, "fighter")])
 	check(happy.call(no_monster, "explorer") > 0.7, "魔物がいなくても、探検ずきは見て回れば満足")
 	var part := func(tr: String, f: Callable) -> float:
@@ -2974,7 +2985,7 @@ func party_checks() -> void:
 	var w: Dictionary = go.call({}, {path_cells[0]: "warp", path_cells[1]: "warp"})
 	check(int(w.parted) > 0 and w.adventurers.any(func(a): return a.parted and a.steps.any(func(st): return st.event == "alone")), "転移の魔法陣が、組を分ける（%s人）" % w.parted)
 	var h: Dictionary = go.call({}, {path_cells[1]: "pit"})
-	check(h.adventurers.any(func(a): return a.steps.any(func(st): return st.event == "rejoin")), "落とし穴ではぐれた人は、仲間をさがして合流する")
+	check(h.adventurers.any(func(a): return a.steps.any(func(st): return st.event == "rejoin")), "落とし穴ではぐれた人は、仲間を探して合流する")
 	# 広い所では力を合わせやすい・リーダーは いちばん Lvが高い人
 	var ws: Array = [Sim.Walker.new(), Sim.Walker.new(), Sim.Walker.new()]
 	for i in 3:
@@ -3029,11 +3040,11 @@ func patron_checks() -> void:
 	month.call(jack, "satisfied", 100.0, 5)
 	check(d.patrons[0].level == 9 and d.patrons[0].tired == 1, "手ごたえがないと、Lvは上がらない")
 	var news: Array = month.call(tired, "satisfied", 100.0, Core.GRID_CELLS + 5)
-	check(d.patrons[0].level == 10 and d.patrons[0].deep == 1 and d.patrons[0].tired == 0 and news[0].contains("地下2階"), "はじめての階へ行くと、Lvが上がって、あきが消える（%s）" % [news])
+	check(d.patrons[0].level == 10 and d.patrons[0].deep == 1 and d.patrons[0].tired == 0 and news[0].contains("地下2階"), "初めての階へ行くと、Lvが上がって、あきが消える（%s）" % [news])
 	month.call(jack, "bored", 100.0, 5)
 	check(d.patrons.size() == 1 and d.patrons[0].cold == 1 and Core.patronMood(d, d.patrons[0]).tone == "bad" and Core.patronNeed(d) == 3, "楽しめない月が1回なら、まだ来る")
 	month.call(d.patrons[0], "stressed", 100.0, 5)
-	check(d.patrons.is_empty(), "楽しめない月が2回つづくと、もう来ない")
+	check(d.patrons.is_empty(), "楽しめない月が2回続くと、もう来ない")
 	month.call(jack, "defeated", 0.0, 5, true)
 	check(d.patrons.size() == 1 and d.patrons[0].level == 9, "仲間に助けられた常連は、また来る")
 	news = month.call(jack, "defeated", 0.0, 5)
@@ -3085,7 +3096,7 @@ func rumor_checks() -> void:
 	var known: Dictionary = go.call(g, {"rumors": all, "regulars": 1.0})
 	check(int(known.regulars) == 90 and hits.call(known, "trap") == 0 and hits.call(known, "hometrap") == 0 and hits.call(known, "knew:trap") > 60, "うわさを知りつくした常連は、ワナにかからない")
 	var some: Dictionary = go.call(g, {"rumors": all, "regulars": 0.0})
-	check(hits.call(some, "trap") > 0 and hits.call(some, "trap") < hits.call(fresh, "trap"), "はじめての人は、一部だけが知っている（%d → %d）" % [hits.call(fresh, "trap"), hits.call(some, "trap")])
+	check(hits.call(some, "trap") > 0 and hits.call(some, "trap") < hits.call(fresh, "trap"), "初めての人は、一部だけが知っている（%d → %d）" % [hits.call(fresh, "trap"), hits.call(some, "trap")])
 	var moved: Array = g.duplicate()
 	moved[5 * W + 4] = "path"
 	moved[5 * W + 6] = "trap"
@@ -3160,7 +3171,7 @@ func lost_checks() -> void:
 	check(straight.size() > 20 and straight.all(func(h): return h.path.has(8 * W + 11) and not h.path.has(8 * W + 5)), "歩いた道だけで帰る（知らない近道は使わない。迷わなかった %d人）" % straight.size())
 	check(plain.any(func(h): return h.wrong.size() > 0), "分かれ道で、ちがう道へ入る人がいる")
 	check(home.call(true, 3).path.has(8 * W + 5), "常連は、近道を知っている")
-	check(plain.all(func(h): return h.path[h.path.size() - 1] == 14 * W + 6), "迷っても、さいごは出口に着く")
+	check(plain.all(func(h): return h.path[h.path.size() - 1] == 14 * W + 6), "迷っても、最後は出口に着く")
 	var linked := func(a: Dictionary) -> bool:
 		var line: Array = [a.steps[a.turn].cell] + a.steps.slice(int(a.turn) + 1).map(func(st): return st.cell) + a.back
 		for k in line.size() - 1:
@@ -3177,7 +3188,7 @@ func lost_checks() -> void:
 	var many: Dictionary = Sim.run(input.call(g, {"visitors": 2400, "chest": {"coins": 2400}, "solo": true}))
 	check(by.call(many, func(a): return a.type == "explorer") < by.call(many, func(a): return a.type != "explorer") * 0.7, "探検ずきは迷いにくい（%d%%・ほか%d%%）" % [roundi(by.call(many, func(a): return a.type == "explorer") * 100), roundi(by.call(many, func(a): return a.type != "explorer") * 100)])
 	var regs: Dictionary = Sim.run(input.call(g, {"visitors": 2400, "chest": {"coins": 2400}, "solo": true, "regulars": 1.0}))
-	check(int(regs.lost) * 2 < int(many.lost), "常連は迷いにくい（%d人・はじめて%d人）" % [int(regs.lost), int(many.lost)])
+	check(int(regs.lost) * 2 < int(many.lost), "常連は迷いにくい（%d人・初めて%d人）" % [int(regs.lost), int(many.lost)])
 	var lit: Array = g.duplicate()
 	lit[3 * W + 5] = "torch"
 	lit[3 * W + 7] = "torch"
@@ -3227,18 +3238,18 @@ func way_checks() -> void:
 	check(same.forks.has(left) and same.forks.has(right) and absf(share.call(same, left) - 0.5) < 0.1 and same.wayWhy.is_empty(), "同じ見た目の2本の道は、半分ずつ（左%d%%）" % roundi(share.call(same, left) * 100))
 	var split: Dictionary = go.call({L: "treasure", R: "lair"})
 	var many: Dictionary = go.call({L: "treasure", R: "lair"}, {"visitors": 2400})  # 240人だと腕だめしが60人ほどしかいず、±6%ゆれる
-	check(share.call(many, left, "treasure") > 0.8 and share.call(many, right, "fighter") > 0.55, "宝さがしは宝が見える道へ（%d%%）、腕だめしは魔物の道へ（%d%%）" % [roundi(share.call(many, left, "treasure") * 100), roundi(share.call(many, right, "fighter") * 100)])
-	check(int(split.wayWhy.get("loot", 0)) > 0 and int(split.wayWhy.get("fight", 0)) > 0 and int(split.wayWhy.get("safe", 0)) > 0, "えらんだわけが分かる（%s）" % [split.wayWhy])
+	check(share.call(many, left, "treasure") > 0.8 and share.call(many, right, "fighter") > 0.55, "宝探しは宝が見える道へ（%d%%）、腕だめしは魔物の道へ（%d%%）" % [roundi(share.call(many, left, "treasure") * 100), roundi(share.call(many, right, "fighter") * 100)])
+	check(int(split.wayWhy.get("loot", 0)) > 0 and int(split.wayWhy.get("fight", 0)) > 0 and int(split.wayWhy.get("safe", 0)) > 0, "選んだわけが分かる（%s）" % [split.wayWhy])
 	check(split.adventurers.any(func(a): return a.steps.any(func(st): return st.event == "waygood")), "見こみどおりの物が見つかると喜ぶ")
 	check(Sim.valid_walk(Sim.sample(split)), "分かれ道のできごとも、残す足取りの検証を通る")
 	var light: Dictionary = go.call({L: "treasure", R: "treasure", 11 * W + 6: "torch"})
 	check(share.call(light, left) > 0.55, "明るい道がえらばれやすい（%d%%）" % roundi(share.call(light, left) * 100))
 	var trap: Dictionary = {L: "treasure", R: "treasure", 11 * W + 6: "trap"}
 	var told: Dictionary = go.call(trap, {"rumors": {str(11 * W + 6): ["trap", 100]}, "regulars": 1.0})
-	check(absf(share.call(go.call(trap), left) - 0.5) < 0.1 and share.call(told, left) < 0.35, "知らないワナは道えらびに出ない。うわさで知っていると さける（%d%%）" % roundi(share.call(told, left) * 100))
+	check(absf(share.call(go.call(trap), left) - 0.5) < 0.1 and share.call(told, left) < 0.35, "知らないワナは道選びに出ない。うわさで知っていると さける（%d%%）" % roundi(share.call(told, left) * 100))
 	var hidden: Dictionary = go.call({L: "treasure", R: "treasure", 11 * W + 3 + W: "ambush"})
-	check(absf(share.call(hidden, left) - 0.5) < 0.1, "伏兵の巣は見えないので、道えらびに出ない")
-	check(go.call({L: "treasure", R: "lair"}, {"dark": true}).forks.is_empty() and go.call({L: "treasure", R: "lair"}, {"noWays": true}).forks.is_empty(), "まっ暗なときは、のぞいてえらべない")
+	check(absf(share.call(hidden, left) - 0.5) < 0.1, "伏兵の巣は見えないので、道選びに出ない")
+	check(go.call({L: "treasure", R: "lair"}, {"dark": true}).forks.is_empty() and go.call({L: "treasure", R: "lair"}, {"noWays": true}).forks.is_empty(), "まっ暗なときは、のぞいて選べない")
 	var one: Array = base.duplicate()
 	for x in [12, 13, 14, 15]:
 		one[11 * W + x] = ""

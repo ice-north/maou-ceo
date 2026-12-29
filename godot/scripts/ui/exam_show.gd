@@ -66,7 +66,7 @@ func _ready() -> void:
 	note.scroll_active = false
 	cheer = UI.button(panel, "ヴェルが応援する（1回だけ）", Rect2(250, 572, 300, 48), _on_cheer, 17)
 	cheer.visible = false
-	go = UI.primary(UI.button(panel, "はじめる", Rect2(580, 572, 230, 48), _on_go, 18))
+	go = UI.primary(UI.button(panel, "始める", Rect2(580, 572, 230, 48), _on_go, 18))
 
 func _round_card(i: int, ask: String) -> void:
 	var r: Dictionary = Core.EXAM_ROUNDS[i]
@@ -155,7 +155,7 @@ func _round_done() -> void:
 	var can: bool = not r.win and G.state.exam.cheer < 0
 	cheer.visible = can
 	go.visible = true
-	go.text = "合格発表を見る" if step == 2 else "つぎの勝負へ"
+	go.text = "合格発表を見る" if step == 2 else "次の勝負へ"
 	if can:
 		note.text = "[color=#ffcf8a]×が出ました。応援すると、この勝負だけ やり直せます。あとの勝負に とっておくこともできます。[/color]"
 	elif not r.cheered:
@@ -226,5 +226,5 @@ func _board_done() -> void:
 	big.size.x = 832
 	big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	note.text = UI.esc(result.message)
-	go.text = "おわる"
+	go.text = "終わる"
 	go.visible = true

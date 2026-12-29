@@ -3,6 +3,7 @@ extends Control
 # 冒険者・魔物・ボスの頭の上に緑の体力のバー、できごとの吹き出し。速さ×1・×2、一時停止、はじめから。
 
 signal closed
+signal skipped  # 見まわりを、のこりの店もまとめてとばす
 
 const UI = preload("res://scripts/ui/ui.gd")
 const Mood = preload("res://scripts/mood_bubble.gd")
@@ -11,14 +12,23 @@ const G = preload("res://scripts/core/game_core.gd")
 const Sim = preload("res://scripts/dungeon_sim.gd")
 const PatrolCore = preload("res://scripts/patrol_core.gd")
 const Motion = preload("res://scripts/ui/motion.gd")
+const Ledger = preload("res://scripts/ui/ledger.gd")
 
 var input := {}
 var title := ""
-var scene_at := -1.0  # ここから見せる（はじめの半年の「ピンチで逃げた瞬間」。-1＝はじめから）
-var first := false  # はじめの2か月に自動で出る巡回：「とじる」が「報告を見る」になる
+# 月を進めたあとの見まわり（ユーザー指示 2026-12-29）：全員が帰ると、その店の成績を出す。とじると次の店か、月末へ
+var first := false
+var store := {}  # 成績を出す店
+var more := 0  # このあとに見せる店の数
+var card: Control = null
+static var last_speed := 1.0  # えらんだ速さは、次の店・次の月でも同じ
 var plan := {}
 var time := 0.0
-var speed := 1.0
+var speed := 1.0:
+	set(v):
+		speed = v
+		if first:
+			last_speed = v
 var paused := false
 var board: Control
 var sheet: GridView  # 2Dの下じき：中を作る画面と同じ図面
@@ -102,7 +112,8 @@ func _ready() -> void:
 	vitas = PatrolCore.vitaSpots(plan, vita_all, int(rep.get("vitaKill", 0)))
 	if vitas.size():
 		plan.duration += VITA_RISE + VITA_FLY - 1.0  # 最後の1つが とどくまで
-	time = maxf(0.0, scene_at)
+	if first:
+		speed = last_speed
 	_side_by_side()
 	var bg := ColorRect.new()
 	bg.color = Color(0, 0, 0, 0.7)
@@ -110,22 +121,23 @@ func _ready() -> void:
 	add_child(bg)
 	var p := UI.panel(self, Rect2(40, 16, 1200, 688))
 	UI.label(p, title, Vector2(18, 12), 20, UI.GOLD)
-	var close_b := UI.button(p, "報告を見る" if first else "とじる", Rect2(1090, 10, 96, 36), func(): closed.emit(), 14 if first else 16)
-	if first:
-		UI.primary(close_b)
+	var close_b := UI.button(p, "全部とばす" if first else "とじる", Rect2(1090, 10, 96, 36), func(): (skipped if first else closed).emit(), 14 if first else 16)
+	close_b.tooltip_text = "のこりの店も見ないで、月末へ進みます" if first else ""
 	var tools := [
 		["一時停止", func(): paused = not paused, 92],
 		["遅い", func(): speed = 0.6; paused = false, 68],
 		["普通", func(): speed = 1.0; paused = false, 68],
 		["速い", func(): speed = 2.0; paused = false, 68],
+		["最速", func(): speed = 5.0; paused = false, 68],
 		["気づいた所を見る", func(): closed.emit(), 146] if ghost else ["結果まで進める", func(): time = plan.duration; paused = false, 146],
-		["はじめから", func(): time = 0.0; paused = false; shown_log = -1, 96],
+		["初めから", func(): time = 0.0; paused = false; shown_log = -1, 96],
 	]
-	var tx := 490.0
+	var tx := 416.0
 	for i in tools.size():
 		var tb := UI.button(p, tools[i][0], Rect2(tx, 10, tools[i][2], 36), tools[i][1], 14)
-		if i == 4:
+		if i == 5:
 			UI.primary(tb)
+			tb.set_meta("pad_default", first)
 		tx += tools[i][2] + 6
 	# 2Dは、作る画面と同じ図面の上を人が歩く（壁の正面は出さない）
 	var under := Control.new()
@@ -362,8 +374,15 @@ func _process(delta: float) -> void:
 		var esc: int = int(rep.get("escaped", c.escaped))
 		var def: int = int(rep.get("souls", c.defeated))
 		var drops: int = int(rep.get("drops", 0))
+		if first:
+			_result_card()
+			return
 		log_label.text = "【結果】来た人：%d人 ／ 帰った人：%d人 ／ 倒れた人：%d人\n落とし物：%d魔貨 ／ 宝の持ち帰り：%d個\n次の手を決めるため、「とじる」で戻れます。" % [vis, esc, def, drops, c.looters]
-	elif done.size() != shown_log:
+		return
+	if card != null:  # 「はじめから」で見なおす
+		card.queue_free()
+		card = null
+	if done.size() != shown_log:
 		shown_log = done.size()
 		var lines: Array = []
 		for k in range(done.size() - 1, maxi(-1, done.size() - 4), -1):
@@ -415,17 +434,17 @@ static func patrol_events(p: Dictionary) -> Array:
 				if note == "hunt": events.append({"t": v.arrive, "text": "弱った%sを、見張りの魔物がねらってきた！" % label})
 				if note == "call": events.append({"t": v.arrive, "text": "魔物たちが抜け道を通って、ボスを守りに来た！" if opp == "boss" else "魔物が仲間を呼んだ！ 近くの魔物が助けに来た"})
 			match str(v.get("think", "")) if not v.get("echo", false) else "":
-				"wayloot": events.append({"t": v.leave, "text": "分かれ道で、%sは宝が見える方の道をえらんだ" % label})
-				"wayfight": events.append({"t": v.leave, "text": "分かれ道で、%sは戦える相手がいる道をえらんだ" % label})
-				"waysafe": events.append({"t": v.leave, "text": "分かれ道で、%sは魔物のいない道をえらんだ" % label})
-				"waylight": events.append({"t": v.leave, "text": "分かれ道で、%sは明るい方の道をえらんだ" % label})
-				"waydim": events.append({"t": v.leave, "text": "分かれ道で、%sは暗い方の道をえらんだ" % label})
-				"wayrest": events.append({"t": v.leave, "text": "分かれ道で、%sは休めそうな道をえらんだ" % label})
-				"waynarrow": events.append({"t": v.leave, "text": "分かれ道で、%sは細い道の先が気になって、そちらをえらんだ" % label})
-				"wayrumor": events.append({"t": v.leave, "text": "分かれ道で、%sはうわさのワナをさけて、別の道をえらんだ" % label})
-				"waygood": events.append({"t": v.leave, "text": "%s「この道で正解！」　さがしていた物が見つかった" % label})
-				"wary": events.append({"t": v.leave, "text": "%s「これ以上はあぶない。帰ろう」" % label})
-				"tempt": events.append({"t": v.leave, "text": "%sは、あぶないと思いながらも宝につられて進んだ" % label})
+				"wayloot": events.append({"t": v.leave, "text": "分かれ道で、%sは宝が見える方の道を選んだ" % label})
+				"wayfight": events.append({"t": v.leave, "text": "分かれ道で、%sは戦える相手がいる道を選んだ" % label})
+				"waysafe": events.append({"t": v.leave, "text": "分かれ道で、%sは魔物のいない道を選んだ" % label})
+				"waylight": events.append({"t": v.leave, "text": "分かれ道で、%sは明るい方の道を選んだ" % label})
+				"waydim": events.append({"t": v.leave, "text": "分かれ道で、%sは暗い方の道を選んだ" % label})
+				"wayrest": events.append({"t": v.leave, "text": "分かれ道で、%sは休めそうな道を選んだ" % label})
+				"waynarrow": events.append({"t": v.leave, "text": "分かれ道で、%sは細い道の先が気になって、そちらを選んだ" % label})
+				"wayrumor": events.append({"t": v.leave, "text": "分かれ道で、%sはうわさのワナをさけて、別の道を選んだ" % label})
+				"waygood": events.append({"t": v.leave, "text": "%s「この道で正解！」　探していた物が見つかった" % label})
+				"wary": events.append({"t": v.leave, "text": "%s「これ以上は危ない。帰ろう」" % label})
+				"tempt": events.append({"t": v.leave, "text": "%sは、危ないと思いながらも宝につられて進んだ" % label})
 				"shut": events.append({"t": v.leave, "text": "%sが一方通行の扉を通った。もう もどれない" % label})
 				"lost": events.append({"t": v.leave, "text": "帰り道で、%sが道に迷った！" % label})
 				"seekrest": events.append({"t": v.leave, "text": "%sは、見えている休む所へ寄ることにした" % label})
@@ -450,7 +469,7 @@ static func patrol_events(p: Dictionary) -> Array:
 				"clash": events.append({"t": v.leave, "text": "%sが、おそってきた%sをふりはらって進んだ" % [label, name.call(opp)]})
 				"fall": events.append({"t": v.leave, "text": "%sが%sにやられて倒れた！ヴィータになる" % [label, name.call(opp)], "kind": "defeated"})
 				"secret": events.append({"t": v.leave, "text": "%sが隠し扉を見つけた！" % label})
-				"locked": events.append({"t": v.leave, "text": "%sは鍵のかかった扉を見つけた。鍵をさがそう" % label})
+				"locked": events.append({"t": v.leave, "text": "%sは鍵のかかった扉を見つけた。鍵を探そう" % label})
 				"key": events.append({"t": v.leave, "text": "%sが鍵を手に入れた" % label})
 				"door": events.append({"t": v.leave, "text": "%sが鍵で扉を開けた" % label})
 				"pit": events.append({"t": v.leave, "text": "%sが落とし穴に落ちて、入口まで もどされた！" % label})
@@ -464,7 +483,7 @@ static func patrol_events(p: Dictionary) -> Array:
 				"buy": events.append({"t": v.leave, "text": "%sが売店で回復薬を買って、元気になった" % label})
 				"gouged": events.append({"t": v.leave, "text": "%s「高い！ でも、背に腹はかえられない…」売店の回復薬を買った" % label})
 				"cure": events.append({"t": v.leave, "text": "%sが売店で解毒薬を買って、毒がなおった" % label})
-				"pricey": events.append({"t": v.leave, "text": "%sは回復薬のねだんを見て、あきらめた" % label})
+				"pricey": events.append({"t": v.leave, "text": "%sは回復薬の値段を見て、あきらめた" % label})
 				"scared": events.append({"t": v.leave, "text": "%sは魔物の気配がこわくて、広場で楽しめなかった" % label})
 				"song": events.append({"t": v.leave, "text": "%sが、からくり舞台で足を止めた" % label})
 				"mirage": events.append({"t": v.leave, "text": "宝箱が、けむりになって消えた！ %sがぽかんとしている" % label})
@@ -476,7 +495,7 @@ static func patrol_events(p: Dictionary) -> Array:
 				"sign": events.append({"t": v.leave, "text": "%sが道しるべを読んだ" % label})
 				"dark": events.append({"t": v.leave, "text": "%s「暗くて何も見えないや……」" % label})
 				"heal": events.append({"t": v.leave, "text": "%sが回復の泉でひと休みした" % label})
-				"trap": events.append({"t": v.leave, "text": ("%sが毒のワナにかかった！ 歩くたびに体力がへる" if v.get("venom", false) else "%sがしびれ薬のワナにかかった！ 足が動かない" if v.get("numb", false) else "%sがワナにかかった！") % label})
+				"trap": events.append({"t": v.leave, "text": ("%sが毒のワナにかかった！ 歩くたびに体力が減る" if v.get("venom", false) else "%sがしびれ薬のワナにかかった！ 足が動かない" if v.get("numb", false) else "%sがワナにかかった！") % label})
 				"hometrap": events.append({"t": v.leave, "text": "帰り道で、%sが帰りのワナにかかった！" % label})
 				"loot":
 					var info = Core.itemInfo(opp)
@@ -495,7 +514,46 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
 	if k != null and k.pressed and k.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()  # 下の画面（中を作る）までとじないように
+		if first and time < plan.duration:  # 見まわり：まず結果まで進み、もう一度で次へ
+			time = plan.duration
+			paused = false
+			return
 		closed.emit()
+
+# 全員が帰ったあとの、この店の成績（帳簿の紙）。数字は月末の報告と同じ記録
+func _result_card() -> void:
+	if card != null:
+		return
+	log_label.text = ""
+	var r: Dictionary = input.get("report", {})
+	card = UI.panel(self, Rect2(330, 178, 620, 346), Ledger.new())
+	UI.label(card, "%sの成績" % store.get("name", ""), Vector2(32, 24), 22, UI.GOLD, 556)
+	var profit := float(r.get("profit", 0))
+	var cells := [["お客", "%d人" % int(r.get("visitors", 0))], ["ヴィータ", "+%d" % int(r.get("vita", 0))],
+		["もうけ", "%s%s魔貨" % ["+" if profit > 0 else "", Core.js_str(r.get("profit", 0))]], ["口コミ", "★%.1f" % float(store.get("rating", 0))]]
+	for i in cells.size():
+		var x := 32 + i * 142
+		UI.label(card, cells[i][0], Vector2(x, 70), 14, UI.MUTED, 136)
+		UI.label(card, cells[i][1], Vector2(x, 90), 24, UI.BAD if i == 2 and profit < 0 else UI.TEXT, 140)
+	UI.label(card, "帰った人 %d人　倒れた人 %d人" % [int(r.get("escaped", 0)), int(r.get("souls", 0))], Vector2(32, 134), 15, UI.TEXT, 556)
+	var rule := ColorRect.new()
+	rule.color = Ledger.RULE
+	rule.position = Vector2(32, 168)
+	rule.size = Vector2(556, 1)
+	card.add_child(rule)
+	var why: Array = G.resultWhy(store) if store.size() else []
+	if why.size():
+		var c: Dictionary = why[0]
+		UI.icon_rect(card, c.icon, 40, Vector2(32, 184))
+		UI.label(card, "%s：%s" % [c.result, c.why], Vector2(84, 182), 16, UI.TEXT, 504)
+		UI.label(card, "→ %s" % c.fix, Vector2(84, 212), 16, UI.GOLD, 504)
+	UI.button(card, "もう一度見る", Rect2(32, 276, 150, 42), func(): time = 0.0; paused = false; shown_log = -1, 15)
+	var go := UI.button(card, "次の店へ" if more > 0 else "月末へ", Rect2(348, 270, 240, 48), func(): closed.emit(), 18)
+	Ledger.on_paper(card)
+	UI.primary(go).set_meta("pad_default", true)
+	if not Motion.reduced:
+		card.modulate.a = 0.0
+		create_tween().tween_property(card, "modulate:a", 1.0, 0.25)
 
 func _draw_board() -> void:
 	if mode == "iso":

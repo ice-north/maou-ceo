@@ -14,7 +14,7 @@ func _ready() -> void:
 	horizontal_scroll_mode = SCROLL_MODE_DISABLED
 	vertical_scroll_mode = SCROLL_MODE_SHOW_NEVER
 	_mark = Label.new()
-	_mark.text = "▼ つづき"
+	_mark.text = "▼ 続き"
 	_mark.add_theme_font_size_override("font_size", 13)
 	_mark.add_theme_color_override("font_color", UI.GOLD)
 	var sb := UI.box(Color(0.1, 0.06, 0.16, 0.95), UI.LINE, 1, 8)

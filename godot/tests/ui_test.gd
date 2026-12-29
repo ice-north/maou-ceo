@@ -22,6 +22,10 @@ func check(ok: bool, what: String) -> void:
 		printerr("ちがう：" + what)
 
 # 文字が text で始まるボタンをさがす（子・孫まで）
+# 1行の文字（Label）をさがす
+func find_label(node: Node, text: String) -> bool:
+	return node != null and node.find_children("*", "Label", true, false).any(func(c): return c.text.contains(text))
+
 func find_text(node: Node, text: String) -> bool:
 	if node == null:
 		return false
@@ -112,7 +116,7 @@ func works_checks(game: Control) -> void:
 		check(s.works.study.next == null, "予約をやめられる")
 	find_button(game.view, "やめる").pressed.emit()
 	await process_frame
-	check(game.view._confirm != null and s.works.study.now != null, "進んでいる仕事は、たしかめてからやめる")
+	check(game.view._confirm != null and s.works.study.now != null, "進んでいる仕事は、確かめてからやめる")
 	game.view._close_confirm()
 	s.turn += 2
 	G.worksMonth()
@@ -124,7 +128,7 @@ func works_checks(game: Control) -> void:
 	game._check_works()
 	await process_frame
 	await process_frame
-	check(s.research.monsterTypes == 2 and (Story.pendingTalk(s) != null or game.view != null and game.view.title.begins_with("できあがり")), "できた月は、お祝いと次をえらぶ画面が開く")
+	check(s.research.monsterTypes == 2 and (Story.pendingTalk(s) != null or game.view != null and game.view.title.begins_with("できあがり")), "できた月は、お祝いと次を選ぶ画面が開く")
 	if game.view != null:
 		game.view.close()
 	await process_frame
@@ -139,7 +143,7 @@ func works_checks(game: Control) -> void:
 	game.refresh(false)
 	await process_frame
 	check(find_text(game.detail, "うわさの広がり"), "店の「お客」に、うわさの広がりが出る")
-	# しずかな月の短いけっか → くわしく
+	# しずかな月の短い結果 → くわしく
 	s.selected = null
 	var rep: Dictionary = d.last.duplicate(true)
 	rep.merge({"name": d.name, "visitors": 5, "profit": 20, "vita": 3, "escaped": 5, "reason": ""}, true)
@@ -147,11 +151,11 @@ func works_checks(game: Control) -> void:
 	game.quiet_turn = int(s.turn)
 	game.refresh(false)
 	await process_frame
-	check(game.quiet != null, "しずかな月は、短いけっかが出る")
+	check(game.quiet != null, "しずかな月は、短い結果が出る")
 	if game.quiet != null:
 		find_button(game.quiet, "くわしく").pressed.emit()
 		await process_frame
-		check(game.modal_key == "report", "「くわしく」で、いつものけっかが開く")
+		check(game.modal_key == "report", "「くわしく」で、いつもの結果が開く")
 		game._close_modal()
 	# 中を変えた効き目：前といまを、人の絵で並べる。変わらない月は出ない
 	var Reach = load("res://scripts/ui/reach_row.gd")
@@ -170,13 +174,13 @@ func works_checks(game: Control) -> void:
 	var rr: Control = Reach.new(47, 71)
 	rr.after = rows_like
 	root.add_child(rr)
-	check(rr.lit == 5, "はじめは、前と同じ人数")
+	check(rr.lit == 5, "初めは、前と同じ人数")
 	rr._process(0.05)
-	check(rr.t == 0.0, "上の表を書きおわるまで待つ")
+	check(rr.t == 0.0, "上の表を書き終わるまで待つ")
 	rows_like.finished = true
 	for i in 60:
 		rr._process(0.05)
-	check(rr.lit == 7 and rr.t < 0, "書きおわると、いまの人数になって止まる")
+	check(rr.lit == 7 and rr.t < 0, "書き終わると、今の人数になって止まる")
 	var seen_row: Control = Reach.new(71, 47)
 	root.add_child(seen_row)
 	check(seen_row.lit == 5 and not seen_row.is_processing(), "もう見た月は、動かない")
@@ -212,10 +216,10 @@ func works_checks(game: Control) -> void:
 	game.add_child(tv)
 	check(tv.rank_card != null and not tv._box.visible, "称号が上がった場面は、札から始まる")
 	tv.rank_card.finish()
-	check(tv.rank_card == null and tv._box.visible and tv.index == 0, "札のあとで、はじめの文が出る")
+	check(tv.rank_card == null and tv._box.visible and tv.index == 0, "札のあとで、初めの文が出る")
 	tv.free()
 	await process_frame
-	# ピンチで逃げた人の落とし物：はじめの半年は、その瞬間から巡回が開く
+	# 月を進めたあとの見まわり：客が来た店を順に見せ、全員が帰ると成績が出る
 	var walk_was = d.lastWalk
 	var turn_was: int = int(s.turn)
 	var line: Array = range(d.rooms.size()).filter(func(i): return d.rooms[i] != "").slice(0, 10)
@@ -226,12 +230,15 @@ func works_checks(game: Control) -> void:
 	d.lastWalk = [run]
 	s.monthReport[0].merge({"vita": 9, "vitaKill": 2, "drops": 7}, true)
 	s.settlement = {"month": 4}
-	check(not game._flee_scene(), "逃げた人がいない月は、場面は開かない")
 	run.outcome = "pinch"
 	d.lastWalk = [run]
-	check(game._flee_scene() and game.overlay is PatrolViewScene, "逃げた人がいた月は、巡回が開く")
+	var people_was = s.monthReport[0].get("visitors", 0)
+	s.monthReport[0].visitors = 0
+	check(not game._month_tour(0) and not game.report_wait, "客が来なかった月は、見まわりは出ない")
+	s.monthReport[0].visitors = maxi(1, int(people_was))
+	check(game._month_tour(0) and game.overlay is PatrolViewScene and game.report_wait, "客が来た店の動きが開く")
 	var pv = game.overlay
-	check(pv.first and not pv.star.is_empty() and absf(pv.time - maxf(0.0, pv.star.t - game.SCENE_LEAD)) < 0.5, "落とし物を落とす少し前から見せる")
+	check(pv.first and not pv.star.is_empty() and pv.time < 0.5 and pv.card == null, "見まわりは、はじめから見せる")
 	check(pv.events.any(func(e): return "を落としていった" in e.text and e.t == pv.star.t), "できごとの文にも出る")
 	pv.speed = 1.0
 	pv.time = pv.star.t
@@ -245,19 +252,33 @@ func works_checks(game: Control) -> void:
 	pv.time = 0.0
 	check(pv._vita_shown() == 0, "ヴィータの数は0から")
 	pv.time = pv.vitas[0].t + pv.VITA_RISE + pv.VITA_FLY + 0.01
-	check(pv._vita_shown() >= pv.vitas[0].n, "とどいたら、数がふえる")
+	check(pv._vita_shown() >= pv.vitas[0].n, "届いたら、数が増える")
 	pv.time = pv.plan.duration
 	pv.paused = false
 	await process_frame
 	await process_frame
-	check(pv._vita_shown() == 9 and "落とし物：7魔貨" in pv.log_label.text, "見終わると、その月の本当の数になる（%s）" % pv.log_label.text)
+	check(pv._vita_shown() == 9 and pv.card != null and find_label(pv.card, "%sの成績" % d.name), "全員が帰ると、その店の成績が出る")
+	find_button(pv.card, "もう一度見る").pressed.emit()
+	await process_frame
+	await process_frame
+	check(pv.card == null and pv.time < 1.0, "「もう一度見る」で、はじめから見なおせる")
+	find_button(pv, "最速").pressed.emit()
+	check(PatrolViewScene.last_speed == pv.speed and pv.speed > 2.0, "選んだ速さは、次の店でも同じ")
+	pv.speed = 1.0
+	# 2つの店：成績のあと、次の店へ。「全部とばす」で、のこりを見ないで月末へ
+	game.tour = [0]
+	game.overlay.closed.emit()
+	await process_frame
+	check(game.overlay is PatrolViewScene and game.overlay != pv and game.overlay.first and game.tour.is_empty(), "とじると、次の店の動きに移る")
+	game.tour = [0]
+	find_button(game.overlay, "全部とばす").pressed.emit()
+	await process_frame
+	check(game.overlay == null and game.tour.is_empty() and not game.report_wait and s.settlement != null, "「全部とばす」で、見まわりが終わる")
 	s.settlement = null
 	s.reportOpen = false
 	game.report_wait = false
 	game._close_overlay()
-	s.settlement = {"month": game.QUIET_FROM}
-	check(not game._flee_scene(), "半年をすぎたら、自分からは開かない")
-	s.settlement = null
+	s.monthReport[0].visitors = people_was
 	d.lastWalk = walk_was
 	s.turn = turn_was
 	game.quiet_turn = -1
@@ -330,18 +351,18 @@ func pad_checks(app) -> void:
 	app.show_title()
 	await process_frame
 	await joy(app, JOY_BUTTON_A)
-	check(pad.mode == pad.Mode.FOCUS and pad_text(app) == "はじめる", "パッド：最初のひと押しで「はじめる」をえらぶ（%s）" % pad_text(app))
+	check(pad.mode == pad.Mode.FOCUS and pad_text(app) == "始める", "パッド：最初のひと押しで「始める」を選ぶ（%s）" % pad_text(app))
 	await joy(app, JOY_BUTTON_A)
 	await wait_button(app, "もどる")
 	await process_frame
 	await process_frame
-	check(find_button(app.screen, "セーブ") == null and find_button(app.screen, "もどる") != null, "パッド：A でセーブえらびへ")
-	check(pad_text(app) in ["つづける", "新しく始める"], "パッド：セーブえらびで枠のボタンをえらんでいる（%s）" % pad_text(app))
+	check(find_button(app.screen, "セーブ") == null and find_button(app.screen, "もどる") != null, "パッド：A でセーブ選びへ")
+	check(pad_text(app) in ["続ける", "新しく始める"], "パッド：セーブ選びで枠のボタンを選んでいる（%s）" % pad_text(app))
 	var first = pad.selected
 	await joy(app, JOY_BUTTON_DPAD_DOWN)
-	check(pad.selected != first and pad_text(app) in ["つづける", "新しく始める"], "パッド：下で次の枠へ")
+	check(pad.selected != first and pad_text(app) in ["続ける", "新しく始める"], "パッド：下で次の枠へ")
 	await joy(app, JOY_BUTTON_B)
-	check(find_button(app.screen, "はじめる") != null, "パッド：B でタイトルにもどる")
+	check(find_button(app.screen, "始める") != null, "パッド：B でタイトルにもどる")
 	await joy(app, JOY_BUTTON_A)
 	await wait_button(app, "もどる")
 	await process_frame
@@ -368,7 +389,7 @@ func pad_checks(app) -> void:
 		await joy(app, JOY_BUTTON_A)
 		await joy(app, JOY_BUTTON_A)
 		check(game.talk_view != null and game.talk_view.index > at, "パッド：A で会話が進む")
-		check(pad.selected == game.talk_view._box and pad.selected.has_meta("pad_plain"), "パッド：会話の枠には、えらんでいる金のわくを重ねない")
+		check(pad.selected == game.talk_view._box and pad.selected.has_meta("pad_plain"), "パッド：会話の枠には、選んでいる金のわくを重ねない")
 		for n in 400:
 			if game.talk_view == null or not game.talk_view.scene:
 				break
@@ -377,20 +398,20 @@ func pad_checks(app) -> void:
 	await close_talks(game)
 	await process_frame
 	await process_frame
-	check(pad.selected == game.guide_btn, "パッド：経営の画面では「つぎにやること」のボタンをえらぶ（%s）" % pad_text(app))
+	check(pad.selected == game.guide_btn, "パッド：経営の画面では「次にやること」のボタンを選ぶ（%s）" % pad_text(app))
 	# 押せる物は、どれも手前にあって かくれていない
 	var names: Array = pad.targets().map(func(t): return pad._text_of(t.n))
-	check(names.has("☰") and names.has("１か月進める") and names.has("建設"), "パッド：上の帯と下のコマンドにとどく")
+	check(names.has("☰") and names.has("１か月進める") and names.has("建設"), "パッド：上の帯と下のコマンドに届く")
 	# 小窓：開くと小窓の中だけをえらべる。B でとじる
 	game.open_view("score")
 	await process_frame
 	await process_frame
-	check(game.view != null and game.view.is_ancestor_of(pad.selected), "パッド：小窓を開くと、小窓の中をえらぶ")
+	check(game.view != null and game.view.is_ancestor_of(pad.selected), "パッド：小窓を開くと、小窓の中を選ぶ")
 	names = pad.targets().map(func(t): return str(t.n.get("text")))
-	check(not names.has("１か月進める") and names.has("とじる"), "パッド：小窓のうしろのボタンは えらべない")
+	check(not names.has("１か月進める") and names.has("とじる"), "パッド：小窓の後ろのボタンは 選べない")
 	await joy(app, JOY_BUTTON_B)
 	check(game.view == null, "パッド：B で小窓がとじる")
-	check(pad.selected == game.guide_btn, "パッド：小窓をとじたら「つぎにやること」にもどる（うしろの「１か月進める」をえらばない。%s）" % pad_text(app))
+	check(pad.selected == game.guide_btn, "パッド：小窓をとじたら「次にやること」にもどる（後ろの「１か月進める」をえらばない。%s）" % pad_text(app))
 	# ☰メニュー：＋で開き、B でとじる
 	await joy(app, JOY_BUTTON_START)
 	check(game.menu != null, "パッド：＋でメニューが開く")
@@ -398,7 +419,7 @@ func pad_checks(app) -> void:
 	check(game.menu == null, "パッド：B でメニューがとじる")
 	# 建設の小窓：A で開き、B でとじる
 	await joy(app, JOY_BUTTON_A)
-	check(game.drawer != null, "パッド：「つぎにやること」を A で押すと建設の小窓が開く（えらんでいる：%s・会話 %s）" % [pad_text(app), game.talk_id])
+	check(game.drawer != null, "パッド：「次にやること」を A で押すと建設の小窓が開く（選んでいる：%s・会話 %s）" % [pad_text(app), game.talk_id])
 	await joy(app, JOY_BUTTON_B)
 	check(game.drawer == null, "パッド：B で建設の小窓がとじる")
 	# 左スティック：十字キーと同じように えらぶ。矢印のカーソルは出ない（ユーザー指示 2026-12-28）
@@ -414,11 +435,11 @@ func pad_checks(app) -> void:
 	await process_frame
 	await process_frame
 	if game.talk_view != null:
-		check(pad.mode == pad.Mode.FOCUS, "パッド：場所えらびの会話が出ている間は、矢印を出さない")
+		check(pad.mode == pad.Mode.FOCUS, "パッド：場所選びの会話が出ている間は、矢印を出さない")
 	await close_talks(game)
 	for n in 3:
 		await process_frame
-	check(pad.mode == pad.Mode.POINTER, "パッド：場所えらびでは、矢印が ひとりでに出る")
+	check(pad.mode == pad.Mode.POINTER, "パッド：場所選びでは、矢印が 一人でに出る")
 	var at0: Vector2 = pad.pointer
 	stick(app, JOY_AXIS_LEFT_X, 1.0)
 	for n in 6:
@@ -429,7 +450,7 @@ func pad_checks(app) -> void:
 	await joy(app, JOY_BUTTON_A)
 	for n in 3:
 		await process_frame
-	check(G.state.dungeons.size() == 1 and pad.mode == pad.Mode.FOCUS, "パッド：はじめに矢印が出た所で A を押すと建ち、矢印が消える（店 %d）" % G.state.dungeons.size())
+	check(G.state.dungeons.size() == 1 and pad.mode == pad.Mode.FOCUS, "パッド：初めに矢印が出た所で A を押すと建ち、矢印が消える（店 %d）" % G.state.dungeons.size())
 	await close_talks(game)
 	game._open_drawer("")
 	G.state.selected = null
@@ -441,13 +462,13 @@ func pad_checks(app) -> void:
 		for t in pad.targets():
 			if pad._text_of(t.n) == str(G.state.dungeons[0].name) and t.n.has_meta("pad_point"):
 				pin = t.n
-		check(pin != null, "パッド：地図の店を えらべる")
+		check(pin != null, "パッド：地図の店を 選べる")
 		if pin != null:
 			pad._select(pin)
 			await joy(app, JOY_BUTTON_A)
 			await process_frame
-			check(not game.tip.visible, "パッド：店をえらんだあと、地図のふきだしが残らない")
-			check(game.detail != null and game.detail.is_ancestor_of(pad.selected), "パッド：店を A で押すと、詳細の中をえらぶ（%s）" % pad_text(app))
+			check(not game.tip.visible, "パッド：店を選んだあと、地図のふきだしが残らない")
+			check(game.detail != null and game.detail.is_ancestor_of(pad.selected), "パッド：店を A で押すと、詳細の中を選ぶ（%s）" % pad_text(app))
 			await joy(app, JOY_BUTTON_B)
 			check(game.detail == null, "パッド：B で詳細がとじる")
 
@@ -470,13 +491,13 @@ func pad_checks(app) -> void:
 	ed._pick("entrance")
 	pad._set_mode(pad.Mode.FOCUS)
 	await process_frame
-	check(pad.selected == grid, "パッド：中を作る画面では、はじめに方眼紙をえらぶ")
+	check(pad.selected == grid, "パッド：中を作る画面では、初めに方眼紙を選ぶ")
 	grid.cursor = (area.rows - 1) * Core.GRID_W + 2
 	await joy(app, JOY_BUTTON_DPAD_RIGHT)
-	check(grid.cursor % Core.GRID_W == 3, "パッド：十字キーで1マスうごく")
+	check(grid.cursor % Core.GRID_W == 3, "パッド：十字キーで1マス動く")
 	var before: Array = d.rooms.duplicate()
 	await joy(app, JOY_BUTTON_A)
-	check(d.rooms != before, "パッド：マスをえらんで A で置ける（%s）" % ed.hint.text)
+	check(d.rooms != before, "パッド：マスを選んで A で置ける（%s）" % ed.hint.text)
 	await joy(app, JOY_BUTTON_Y)
 	check(d.rooms == before, "パッド：Y で元にもどす")
 	# A を押したまま うごかすと、続けて掘れる
@@ -498,12 +519,12 @@ func pad_checks(app) -> void:
 		if pressed:
 			await joy(app, JOY_BUTTON_DPAD_RIGHT)
 			await joy(app, JOY_BUTTON_DPAD_RIGHT)
-	check(range(free, free + 3).all(func(i): return d.rooms[i] == "path"), "パッド：A を押したまま うごかすと、3マス続けて掘れる")
+	check(range(free, free + 3).all(func(i): return d.rooms[i] == "path"), "パッド：A を押したまま 動かすと、3マス続けて掘れる")
 	await joy(app, JOY_BUTTON_X)
 	check(d.rooms[free + 2] == "", "パッド：X で けす")
 	var tool0: String = ed.tool
 	await joy(app, JOY_BUTTON_RIGHT_SHOULDER)
-	check(ed.tool != tool0, "パッド：R で つぎのパーツ（%s）" % ed.tool)
+	check(ed.tool != tool0, "パッド：R で 次のパーツ（%s）" % ed.tool)
 	await joy(app, JOY_BUTTON_LEFT_SHOULDER)
 	check(ed.tool == tool0, "パッド：L で まえのパーツ")
 	# 右の欄の文の中の、押せる所
@@ -521,7 +542,7 @@ func _init() -> void:
 	G.worksFast = true  # 数か月かかる仕事は works_checks で見る。ほかは、すぐにできあがる流れで見る
 	# テストのとちゅうでスクリプトがまちがうと、終わらずに止まってしまう。時間切れで「だめ」として終える
 	create_timer(240).timeout.connect(func():
-		printerr("画面のたしかめ：時間切れ（とちゅうで止まった。上の SCRIPT ERROR を見る）")
+		printerr("画面の確かめ：時間切れ（とちゅうで止まった。上の SCRIPT ERROR を見る）")
 		quit(1))
 	G.storage = Storage.MemoryStorage.new()
 	var app = load("res://scenes/main.tscn").instantiate()
@@ -530,7 +551,7 @@ func _init() -> void:
 	# セーブえらびの左上「テスター」で、ダンジョンのテスターが開く（開発中だけのボタン）
 	app.screen._show_slots()
 	var tb := find_button(app.screen, "テスター")
-	check(tb != null, "セーブえらびに テスターの入口がある")
+	check(tb != null, "セーブ選びに テスターの入口がある")
 	if tb != null:
 		tb.pressed.emit()
 		await process_frame
@@ -541,10 +562,21 @@ func _init() -> void:
 	var game = app.screen
 	await close_talks(game)
 
-	# はじまりの物語のあと、ミルカの見つけた洞くつが もうできている
-	check(G.state.dungeons.size() == 1 and G.state.selected == null, "はじまりの物語のあと、1店目ができている")
-	check(game.guide_btn.text == "魔物を置く", "はじめの「つぎにやること」は、魔物を置く（%s）" % game.guide_btn.text)
-	# はじめの月：巡回が先に出て、「報告を見る」で月末の報告が開く
+	# はじまりの物語のあと、地図の光る所から1店目の場所をえらぶ
+	check(G.firstPicking() and G.state.dungeons.is_empty() and G.state.build.armed and game.talk_view == null, "はじまりの物語のあと、1店目の場所を選ぶ")
+	check(find_label(game.drawer, "1号店の場所を選ぼう") and find_button(game.drawer, "建設をやめる") == null and game.month_btn.disabled, "場所を選ぶまで、月は進めない")
+	check(G.firstSites().size() >= 2 and game.map._first_spot() == Vector2(G.firstSites()[0].pos.x, G.firstSites()[0].pos.y), "選べる所が2つより多く光る")
+	game._on_build_point(Vector2(50, 50))
+	check(G.state.dungeons.is_empty() and G.state.build.armed, "光っていない所には建たない")
+	var spot: Dictionary = G.firstSites()[1].pos
+	check(game._site_text(Vector2(spot.x + 10, spot.y)).contains("の近く"), "光る所を指すと、近くの町と客が分かる")
+	game._on_build_point(Vector2(spot.x + 10, spot.y))
+	check(G.state.dungeons.size() == 1 and G.state.dungeons[0].x == spot.x and G.state.selected == null and not game.month_btn.disabled, "選んだ所に、1店目ができる")
+	await process_frame
+	check(game.talk_id == "built", "建つと、ミルカの案内が出る（%s）" % game.talk_id)
+	await close_talks(game)
+	check(game.guide_btn.text == "魔物を置く", "初めの「次にやること」は、魔物を置く（%s）" % game.guide_btn.text)
+	# はじめの月：見まわりが先に出て、成績のあと月末の報告が開く
 	var d1: Dictionary = G.state.dungeons[0]
 	G.buyMonsters("slime:lv1", 5)
 	G.deployMonsters(d1, "slime:lv1", 5)
@@ -557,17 +589,20 @@ func _init() -> void:
 	game._on_month()
 	await process_frame
 	check(game.overlay != null and game.modal_key == "" and G.state.settlement != null, "1か月目は、報告の前に巡回が出る")
-	var see := find_button(game.overlay, "報告を見る") if game.overlay != null else null
-	check(see != null, "巡回に「報告を見る」がある")
+	find_button(game.overlay, "結果まで進める").pressed.emit()
+	await process_frame
+	await process_frame
+	var see := find_button(game.overlay, "月末へ")
+	check(see != null, "成績に「月末へ」がある")
 	if see != null:
 		see.pressed.emit()
 		await process_frame
-		check(game.overlay == null and game.modal_key == "report", "「報告を見る」で、月末の報告が開く")
+		check(game.overlay == null and game.modal_key == "report", "「月末へ」で、月末の報告が開く")
 	find_button(game, "月末を終える").pressed.emit()
 	await process_frame
 	check(game.talk_view != null and game.talk_id == "firstGuests", "そのあと第1話が出る（%s）" % game.talk_id)
 	await close_talks(game)
-	check(game.guide_text.text.contains("宝箱を、奥の") and game.guide_btn.text == "中を作る", "「つぎにやること」が、宝を奥へ動かすことをすすめる（%s）" % game.guide_text.text)
+	check(game.guide_text.text.contains("宝箱を、奥の") and game.guide_btn.text == "中を作る", "「次にやること」が、宝を奥へ動かすことをすすめる（%s）" % game.guide_text.text)
 	# 決算書の「豆知識」：読める題を押すと、中身が出る
 	game.open_view("books")
 	game.view._on_tab("notes")
@@ -586,7 +621,7 @@ func _init() -> void:
 	game.refresh(false)
 	await process_frame
 	await process_frame
-	check(game.view != null and game.view.has_method("skip") and game.view.busy and game.view.done_btn.disabled, "決算をしたら、決算発表会がひらく")
+	check(game.view != null and game.view.has_method("skip") and game.view.busy and game.view.done_btn.disabled, "決算をしたら、決算発表会が開く")
 	game.view.skip()
 	check(not game.view.busy and game.view.cells.all(func(c): return c.mark.text != "" and c.value.text != "") and game.view.speech.text.contains("リブラ"), "3つの点と格付けが出る")
 	find_button(game.view, "決算書を見る").pressed.emit()
@@ -609,7 +644,7 @@ func _init() -> void:
 	game.view.skip()
 	find_button(game.view, "方針を決める").pressed.emit()
 	await process_frame
-	check(find_any(game.view, "ためる年") and game.policy_btn.visible, "発表会のあと、今年の方針をえらぶ画面へ行ける")
+	check(find_any(game.view, "ためる年") and game.policy_btn.visible, "発表会のあと、今年の方針を選ぶ画面へ行ける")
 	find_button(game.view, "「ためる年」").pressed.emit()
 	await process_frame
 	check(game.view == null and G.state.books.policy.id == "cash" and not game.policy_btn.visible and true, "方針を決めると、地図にもどる")
@@ -620,9 +655,9 @@ func _init() -> void:
 	game.open_view("rating", G.state.books.reports.size() - 1)
 	await process_frame
 	game.view.skip()
-	find_button(game.view, "おわる").pressed.emit()
+	find_button(game.view, "終わる").pressed.emit()
 	await process_frame
-	check(game.view == null, "「おわる」で地図にもどる")
+	check(game.view == null, "「終わる」で地図にもどる")
 	# 立ち絵：話していない人も息をする。「すくなめ」なら止まった絵
 	var breath_view: Control = load("res://scripts/ui/talk_view.gd").new()
 	breath_view.state = G.state
@@ -651,24 +686,24 @@ func _init() -> void:
 	check(breath_view._actors.right.modulate.a == 1.0, "次に話す人は、すけない")
 	game.motion.reduced = false
 	breath_view.queue_free()
-	# 動き：お金は前の数から数え、月末は夜になってから けっかが出る。「すくなめ」なら すぐ
+	# 動き：お金は前の数から数え、月末は夜になってから 結果が出る。「すくなめ」なら すぐ
 	var mo: Control = game.motion
 	var mo_from: float = G.state.maka
 	mo._shown.maka = mo_from
 	G.state.maka = mo_from + 120
 	game.refresh(false)
-	check(mo._count.has("maka") and mo._labels.maka.label.text == Core.js_str(mo_from), "ふえたお金は、前の数から数えはじめる")
+	check(mo._count.has("maka") and mo._labels.maka.label.text == Core.js_str(mo_from), "増えたお金は、前の数から数え始める")
 	mo._process(0.1)
-	check(find_any(mo.bar, "+120"), "ふえた分が「+120」と出る")
+	check(find_any(mo.bar, "+120"), "増えた分が「+120」と出る")
 	mo._process(1.0)
-	check(not mo._count.has("maka") and mo._labels.maka.label.text == Core.js_str(mo_from + 120), "数え終わると、いまの数になる")
+	check(not mo._count.has("maka") and mo._labels.maka.label.text == Core.js_str(mo_from + 120), "数え終わると、今の数になる")
 	mo._last_turn = 5
 	mo._was_closing = false
 	check(mo.month(6, true, false), "月末に入ると、日がくれる")
 	var win := Control.new()
 	game.add_child(win)
 	mo.reveal_after(win)
-	check(win.modulate.a == 0.0 and mo.veil != null, "けっかは、夜になるまで待つ")
+	check(win.modulate.a == 0.0 and mo.veil != null, "結果は、夜になるまで待つ")
 	mo.skip()
 	check(mo.veil == null and mo.sky == mo.NIGHT and not mo.busy(), "クリックで、待ち時間をとばせる")
 	mo.month(6, false, false)
@@ -704,7 +739,7 @@ func _init() -> void:
 	check(wk._moves.is_empty(), "始めた月は、目もりは動かない")
 	wst.turn += 1
 	wk.show_state()
-	check(wk._moves.has("study") and not wk.finishing() and wk._moves.study.label.text == "あと2か月", "月が進むと、目もりがのびはじめる")
+	check(wk._moves.has("study") and not wk.finishing() and wk._moves.study.label.text == "あと2か月", "月が進むと、目もりがのび始める")
 	wk.sig = 0
 	wk.show_state()
 	check(wk._moves.study.label.text == "あと2か月", "とちゅうで描き直しても、字は先に変わらない")
@@ -714,7 +749,7 @@ func _init() -> void:
 	wk.paused = false
 	for i in 9:
 		wk._process(0.05)
-	check(wk._moves.study.job.fill == 1.0 and wk._moves.study.label.text == "あと1か月", "のびきると、のこりの月が変わる")
+	check(wk._moves.study.job.fill == 1.0 and wk._moves.study.label.text == "あと1か月", "のびきると、残りの月が変わる")
 	for i in 9:
 		wk._process(0.05)
 	check(wk._moves.is_empty(), "動きは1秒以内に終わる")
@@ -752,8 +787,8 @@ func _init() -> void:
 	var right_mark: String = ["ア", "イ", "ウ"][game.view.quiz.right]
 	find_button(game.view, right_mark).pressed.emit()
 	await process_frame
-	check(G.state.books.checks == 1 and find_any(game.view, "この期の正解：1問") and not game.check_btn.visible, "答えると解説が出て、今月ぶんはおわる")
-	find_button(game.view, "おわる").pressed.emit()
+	check(G.state.books.checks == 1 and find_any(game.view, "この期の正解：1問") and not game.check_btn.visible, "答えると解説が出て、今月ぶんは終わる")
+	find_button(game.view, "終わる").pressed.emit()
 	await process_frame
 	check(game.view == null, "帳簿チェックをとじる")
 	G.state.talksSeen = seen_check
@@ -772,16 +807,16 @@ func _init() -> void:
 
 	# 建てる
 	game._on_guide()
-	find_button(game, "場所をえらぶ").pressed.emit()
-	check(G.state.build.armed and game.drawer.size.y < 150, "場所をえらぶ間は 建設の小窓が小さな帯になる（地図をかくさない）")
+	find_button(game, "場所を選ぶ").pressed.emit()
+	check(G.state.build.armed and game.drawer.size.y < 150, "場所を選ぶ間は 建設の小窓が小さな帯になる（地図をかくさない）")
 	await process_frame
-	check(game.talk_view != null and game.talk_id == "siting", "はじめて場所をえらぶと、建てる場所のえらび方の会話が出る")
-	check(game.map._site_overlay_wanted() and game.map._site_texture() != null, "場所をえらぶあいだ、地図に立地の色が出る")
+	check(game.talk_view == null, "えらび方の会話は、2店目で出る")
+	check(game.map._site_overlay_wanted() and game.map._site_texture() != null, "場所を選ぶあいだ、地図に立地の色が出る")
 	var c0: Dictionary = G.state.map.cities[0]
 	check(game._site_text(Vector2(c0.x, c0.y)).begins_with("× 街に近すぎ"), "街のすぐそばの札には「× 街に近すぎ」と出る")
 	check(game._site_text(Vector2(c0.x, c0.y)).contains("）　客層："), "場所の札に、つながる街の種類と客層が出る")
 	find_button(game, "建設をやめる").pressed.emit()
-	check(not G.state.build.armed and game.drawer_name == "build" and find_button(game, "場所をえらぶ") != null, "建設をやめると 建設の小窓にもどる")
+	check(not G.state.build.armed and game.drawer_name == "build" and find_button(game, "場所を選ぶ") != null, "建設をやめると 建設の小窓にもどる")
 	game._arm_build()
 	var city: Dictionary = G.state.map.cities[0]
 	for r in range(40, 200, 10):
@@ -801,7 +836,7 @@ func _init() -> void:
 	game._open_drawer("build")
 	game.refresh(false)
 	var mid := find_button(game.drawer, "中 ")
-	check(mid != null and not mid.disabled, "迷宮建築士がいると「中」をえらべる")
+	check(mid != null and not mid.disabled, "迷宮建築士がいると「中」を選べる")
 	if mid != null:
 		mid.pressed.emit()
 		check(int(G.state.build.size) == 2, "「中」を押すと大きさが中になる")
@@ -833,7 +868,7 @@ func _init() -> void:
 	find_button(game.detail, "魔物を買って置く").pressed.emit()
 	await process_frame
 	var stock_v = game.view
-	check(stock_v != null and stock_v.tab == "monster" and find_any(stock_v, "１ 魔物をえらぶ"), "詳細の「魔物を買って置く」で仕入れが開く")
+	check(stock_v != null and stock_v.tab == "monster" and find_any(stock_v, "１ 魔物を選ぶ"), "詳細の「魔物を買って置く」で仕入れが開く")
 	G.state.monsters[stock_v.monster] = 2
 	find_button(stock_v, "5匹").pressed.emit()
 	await process_frame
@@ -846,7 +881,7 @@ func _init() -> void:
 	stock_v.rebuild()
 	await process_frame
 	check(stock_v.buy_btn.disabled and stock_v.buy_btn.text.contains("魔貨が足りません"), "お金がないと押せず、わけがボタンに出る")
-	find_button(stock_v, "つぎ：宝箱に宝を入れる").pressed.emit()
+	find_button(stock_v, "次：宝箱に宝を入れる").pressed.emit()
 	await process_frame
 	check(stock_v.tab == "chest", "「つぎ」で宝箱へ進む")
 	stock_v.buy_btn.pressed.emit()
@@ -900,11 +935,11 @@ func _init() -> void:
 	ed._pick("wind_r")
 	var w0: String = ed.tool
 	ed._pick(ed.tool)
-	check(w0 == "wind_r" and ed.tool == "wind_d" and ed.grid.tool == "wind_d", "風の道は、もう一度押すと向きがかわる")
+	check(w0 == "wind_r" and ed.tool == "wind_d" and ed.grid.tool == "wind_d", "風の道は、もう一度押すと向きが変わる")
 	ed._pick("gate_r")
 	var g0: String = ed.tool
 	ed._pick(ed.tool)
-	check(g0 == "gate_r" and ed.tool == "gate_d" and ed.wind == "wind_d", "一方通行の扉も、もう一度押すと向きがかわる（風の道の向きは そのまま）")
+	check(g0 == "gate_r" and ed.tool == "gate_d" and ed.wind == "wind_d", "一方通行の扉も、もう一度押すと向きが変わる（風の道の向きは そのまま）")
 	ed._pick("gate_u")
 	ed._pick("treasure")
 	ed._stroke_start()
@@ -954,16 +989,16 @@ func _init() -> void:
 	G.state.material += 500
 	ed.tab = ed.TAB_CMDS
 	ed._tools()
-	var more: Array = ed.left.find_children("*", "Button", true, false).filter(func(b): return b.text.begins_with("階をふやす"))
-	check(more.size() == 1, "中の店には「階をふやす」ボタンが出る")
+	var more: Array = ed.left.find_children("*", "Button", true, false).filter(func(b): return b.text.begins_with("階を増やす"))
+	check(more.size() == 1, "中の店には「階を増やす」ボタンが出る")
 	if more.size():
 		more[0].pressed.emit()
-	check(Core.floorsOf(d) == 2 and ed.tool == "stairs" and ed.floor_btns[1].visible, "階をふやすと、階段を持って、階のボタンが出る")
+	check(Core.floorsOf(d) == 2 and ed.tool == "stairs" and ed.floor_btns[1].visible, "階を増やすと、階段を持って、階のボタンが出る")
 	ed.floor_btns[1].pressed.emit()
 	check(ed.grid.floor_i == 1 and ed.grid.cell_at(Vector2(1, 1)) == Core.GRID_CELLS, "次の階を見せて、そのマスを指せる")
 	ed._command("below")
 	ed._command("below")
-	check(Core.floorsOf(d) == 4 and ed.grid.floor_i == 2 and ed.floor_btns.all(func(b): return b.visible) and Core.belowQuote(d) == null, "4つの階まで作れて、ボタンも4つならぶ")
+	check(Core.floorsOf(d) == 4 and ed.grid.floor_i == 2 and ed.floor_btns.all(func(b): return b.visible) and Core.belowQuote(d) == null, "4つの階まで作れて、ボタンも4つ並ぶ")
 	G.state.people[0].licenses = keep_arch[0]
 	G.state.general = keep_arch[1]
 	ed.floor_btns[3].pressed.emit()
@@ -993,7 +1028,7 @@ func _init() -> void:
 	check(ed.info.text.contains("次の一手") and not ed.info.text.contains("ミルカ："), "ためしたあとは「次の一手」が出る")
 	ed.tried = was_tried
 	ed._refresh()
-	check(not ed.info.text.contains("細い道と広い所"), "点数の棒は、はじめはとじている")
+	check(not ed.info.text.contains("細い道と広い所"), "点数の棒は、初めはとじている")
 	ed._issue_clicked("points")
 	check(ed.show_points and ed.info.text.contains("詳しい情報・住みごこちをとじる"), "「詳しく見る」で詳細が開く")
 	ed._issue_clicked("points")
@@ -1007,7 +1042,7 @@ func _init() -> void:
 	ed._pick("trap")
 	check(ed.info.text.contains("ワナの種類") and ed.info.text.contains("[url=tkind:weight]"), "中を作る画面の右の欄に、ワナの種類が出る")
 	ed._issue_clicked("tkind:weight")
-	check(ed.tool == "trap" and ed.trap_kind == "weight" and ed.hint.text.contains("重りの床"), "ワナの種類をえらぶと、そのワナを持つ（%s）" % ed.hint.text)
+	check(ed.tool == "trap" and ed.trap_kind == "weight" and ed.hint.text.contains("重りの床"), "ワナの種類を選ぶと、そのワナを持つ（%s）" % ed.hint.text)
 	var floor_at: int = d.rooms.find("path")
 	G.state.material += 20
 	ed._stroke_start()
@@ -1018,7 +1053,7 @@ func _init() -> void:
 	ed._stroke_start()
 	ed._paint(floor_at, false)
 	ed._stroke_end()
-	check(Core.trapKindAt(d, floor_at) == "double", "置いたワナの上に置くと、種類だけ かわる")
+	check(Core.trapKindAt(d, floor_at) == "double", "置いたワナの上に置くと、種類だけ 変わる")
 	ed._undo()
 	check(Core.trapKindAt(d, floor_at) == "weight", "元にもどすと、ワナの種類ももどる")
 	ed._undo()
@@ -1046,14 +1081,14 @@ func _init() -> void:
 	ed.forecast = {"result": {"forks": {"10-11": {"treasure": [8, 10], "fighter": [1, 4]}}}}
 	ed.lens = "flow"
 	ed._hover(11)
-	check(ed.legend.text.contains("宝さがし80%") and ed.legend.text.contains("腕だめし25%"), "分かれ道の口を指すと、好みごとの割合が出る（%s）" % ed.legend.text)
+	check(ed.legend.text.contains("宝探し80%") and ed.legend.text.contains("腕だめし25%"), "分かれ道の口を指すと、好みごとの割合が出る（%s）" % ed.legend.text)
 	ed._hover(12)
 	check(ed.legend.text == ed.FLOW_LEGEND, "ほかの所では、いつもの説明にもどる")
 	check(is_equal_approx(ed.grid.forkShare({"treasure": [8, 10], "fighter": [1, 4]}), 9.0 / 14), "矢印の割合は、みんなの合計")
 	ed.lens = ""
 	ed._sync_lens()
 	ed._refresh()
-	check(d.rooms == fork_rooms, "見ただけでは形はかわらない")
+	check(d.rooms == fork_rooms, "見ただけでは形は変わらない")
 	G.state.unlocks = keep_unlocks
 	G.state.general = keep_general
 	G.state.people[0].licenses = keep_lic
@@ -1061,7 +1096,7 @@ func _init() -> void:
 	ed._refresh()
 	# 図面：指したマスに置けるかどうかを、押す前に見せる。えらんだパーツの説明がカードに出る
 	ed._pick("path")
-	check(ed.card_text.text.contains("掘る") and ed.card_text.text.contains("魔貨"), "えらんだパーツの名前とねだんがカードに出る")
+	check(ed.card_text.text.contains("掘る") and ed.card_text.text.contains("魔貨"), "選んだパーツの名前と値段がカードに出る")
 	var rock := int(d.rocks[0])
 	var shape: Array = d.rooms.duplicate()
 	ed._hover(rock)
@@ -1071,7 +1106,7 @@ func _init() -> void:
 	ed._pick("entrance")
 	ed._hover(wall)
 	check(ed.grid.bad and ed.hint.text.contains("外側"), "入口は外側にしか置けないと分かる（%s）" % ed.hint.text)
-	check(d.rooms == shape, "指しただけでは形はかわらない")
+	check(d.rooms == shape, "指しただけでは形は変わらない")
 	ed._hover(-1)
 	check(not ed.grid.bad and ed.hint.text.contains("土（掘れる）"), "方眼紙の外では、色の見方が出る")
 	for id in Core.roomParts:
@@ -1136,9 +1171,9 @@ func _init() -> void:
 	find_button(game.detail, "守り").pressed.emit()
 	game.refresh()
 	await process_frame
-	check(game.detail_tab == "guard" and find_button(game.detail, "早めに逃げる") != null, "詳細を描き直しても、えらんだタブのまま")
+	check(game.detail_tab == "guard" and find_button(game.detail, "早めに逃げる") != null, "詳細を描き直しても、選んだタブのまま")
 	game._set_detail_tab("main")
-	check(game.guide_text.get_parent().get_children().filter(func(n): return n is Label).all(func(l): return l.get_theme_color("font_shadow_color").a == 0.0), "明るい紙の上の「つぎにやること」に、黒い影がつかない（二重に見えない）")
+	check(game.guide_text.get_parent().get_children().filter(func(n): return n is Label).all(func(l): return l.get_theme_color("font_shadow_color").a == 0.0), "明るい紙の上の「次にやること」に、黒い影がつかない（二重に見えない）")
 	# 見出しの「名前を変える」：書いて「決める」で変わる。空のままでは変わらない。「やめる」で元のまま
 	var name0: String = d.name
 	find_button(game.detail, "名前を変える").pressed.emit()
@@ -1172,7 +1207,7 @@ func _init() -> void:
 	game._set_detail_tab("last")
 	check(find_text(game.detail, "なぜこうなった？") and find_text(game.detail, "18人中 9人も倒れた"), "「先月」に、結果とわけが出る")
 	find_button(game.detail, "くわしい数字").pressed.emit()
-	check(find_text(game.detail, "ヴィータのねうち") and find_button(game.detail, "わけを見る") != null, "「くわしい数字」で お金の計算に切りかわる")
+	check(find_text(game.detail, "ヴィータのねうち") and find_button(game.detail, "わけを見る") != null, "「くわしい数字」で お金の計算に切り変わる")
 	find_button(game.detail, "わけを見る").pressed.emit()
 	find_button(game.detail, "場所を見る").pressed.emit()
 	await process_frame
@@ -1186,7 +1221,7 @@ func _init() -> void:
 	var picked = G.state.selected
 	game._why_go(d, {"go": "research", "cell": -1})
 	await process_frame
-	check(game.drawer != null and game.drawer_name == "research", "「直しに行く」で、研究がひらく")
+	check(game.drawer != null and game.drawer_name == "research", "「直しに行く」で、研究が開く")
 	game._open_drawer("")
 	G.state.selected = picked
 	game.refresh(false)
@@ -1211,7 +1246,7 @@ func _init() -> void:
 		var maka_before: float = G.state.maka
 		sneak_b.pressed.emit()
 		await process_frame
-		check(G.state.incognitoMonth == G.state.turn and G.state.maka == maka_before - Core.INCOGNITO.cost, "お忍びで街へ行くと、変装のお金がへる")
+		check(G.state.incognitoMonth == G.state.turn and G.state.maka == maka_before - Core.INCOGNITO.cost, "お忍びで街へ行くと、変装のお金が減る")
 		var went_b := find_button(game.modal, "今月は街へ行った")
 		check(went_b != null and went_b.disabled, "同じ月にもう一度は行けない")
 		check(G.snsReport().any(func(l): return l.begins_with("お忍びで聞いた話")), "ミルカの報告に、お忍びで聞いた話が出る")
@@ -1224,14 +1259,14 @@ func _init() -> void:
 	var guard := 0
 	while G.pendingStoryEvent() == null and guard < 12 and not Core.truthy(G.state.outcome):
 		guard += 1
-		game._on_month()
+		run_month(game)
 		if G.state.settlement != null:
 			G.finishSettlement()
 		game.refresh(false)
 		await close_talks(game)
 	if G.pendingStoryEvent() != null:
 		var turn: int = G.state.turn
-		game._on_month()
+		run_month(game)
 		check(G.state.get("eventOpen", false) and G.state.turn == turn, "できごとのある月は、先に小窓が出る")
 		var close_b := find_button(game.modal, "とじる")
 		check(close_b != null, "できごとの小窓は とじられる")
@@ -1239,7 +1274,7 @@ func _init() -> void:
 		if close_b != null:
 			close_b.pressed.emit()
 			check(not G.state.get("eventOpen", false) and G.pendingStoryEvent() != null and G.state.turn == turn, "とじても できごとは残り、月は進まない")
-			game._on_month()
+			run_month(game)
 		var ev: Dictionary = G.pendingStoryEvent()
 		var choice := find_button(game.modal, ev.choices[1])
 		check(choice != null, "選択肢のボタンがある")
@@ -1247,16 +1282,16 @@ func _init() -> void:
 			choice.pressed.emit()
 			if G.pendingStoryEvent() != null:
 				find_button(game.modal, ev.choices[0]).pressed.emit()
-			check(G.pendingStoryEvent() == null and not G.state.get("eventOpen", false), "えらぶと できごとが終わり、小窓がとじる")
-			check(G.state.turn == turn and G.state.settlement == null, "えらんでも月は進まない")
-			game._on_month()
+			check(G.pendingStoryEvent() == null and not G.state.get("eventOpen", false), "選ぶと できごとが終わり、小窓がとじる")
+			check(G.state.turn == turn and G.state.settlement == null, "選んでも月は進まない")
+			run_month(game)
 			check(G.state.turn == turn + 1 or G.state.settlement != null, "もう一度「１か月進める」で月が進む")
 	else:
 		check(false, "できごとが出る月まで進められなかった")
 
 	# 月の結果：まず 現金・もうけ・ヴィータ の3つ。くわしい内訳は「くわしい内訳を見る」で開く
 	if G.state.settlement == null and not Core.truthy(G.state.outcome):
-		game._on_month()
+		run_month(game)
 	if G.state.settlement != null:
 		G.state.marketOpen = false
 		G.state.reportOpen = true
@@ -1269,7 +1304,7 @@ func _init() -> void:
 		var rows: Control = game.modal.find_children("*", "Control", true, false).filter(func(n): return n is Ledger.Rows)[0]
 		rows.skip()
 		check(rows._stamp == null or rows._stamp.visible, "数え終わったら、黒字・赤字のはんこが押される")
-		check(not find_any(game, "会社全体の魔貨の増減"), "くわしい内訳は、はじめはとじている")
+		check(not find_any(game, "会社全体の魔貨の増減"), "くわしい内訳は、初めはとじている")
 		var db := find_button(game, "くわしい内訳を見る")
 		check(db != null, "「くわしい内訳を見る」がある")
 		if db != null:
@@ -1281,7 +1316,7 @@ func _init() -> void:
 		await process_frame
 		var fin := find_button(game.modal, "月末を終える")
 		check(fin != null and not game.modal_scroll.is_ancestor_of(fin), "「月末を終える」は、スクロールしなくても見える所にある")
-		check(find_any(game.modal, "来た人") and not find_any(game.modal, "人事："), "店ごとの けっかと わけが出る（決まり文句は出さない）")
+		check(find_any(game.modal, "来た人") and not find_any(game.modal, "人事："), "店ごとの 結果と わけが出る（決まり文句は出さない）")
 	# 店の詳細が開いているあいだの案内は、詳細のボタンをかくさない
 	var tv = load("res://scripts/ui/talk_view.gd").new()
 	tv.scene = false
@@ -1324,14 +1359,14 @@ func _init() -> void:
 	G.state.maka = 500
 	game.open_view("admin", "trip")
 	await process_frame
-	check(find_button(game.view, "探索に出す").disabled, "人をえらぶまで、探索には出せない")
+	check(find_button(game.view, "探索に出す").disabled, "人を選ぶまで、探索には出せない")
 	for place in Core.TRIP_IDS:
 		find_button(game.view, Core.TRIP_PLACES[place].name).pressed.emit()
 		await process_frame
-		check(game.view.trip_place == place, "行き先「%s」をえらべる" % Core.TRIP_PLACES[place].name)
+		check(game.view.trip_place == place, "行き先「%s」を選べる" % Core.TRIP_PLACES[place].name)
 	find_button(game.view, "たび").pressed.emit()
 	await process_frame
-	check(game.view.trip_who == [hiker.id] and find_any(game.view, "見こみ"), "行く人をえらぶと、見こみが出る")
+	check(game.view.trip_who == [hiker.id] and find_any(game.view, "見こみ"), "行く人を選ぶと、見こみが出る")
 	find_button(game.view, "探索に出す").pressed.emit()
 	await process_frame
 	check(G.state.trip != null and G.state.trip.place == "ruin" and find_any(game.view, "探索中"), "探索に出ると、探索中の札になる")
@@ -1344,7 +1379,7 @@ func _init() -> void:
 	for i in 4:
 		await process_frame
 	var ds = game.view._scroll
-	check(ds.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_SHOW_NEVER and ds.has_more() and ds._mark.visible, "長い画面は、棒のかわりに「つづき」が出る")
+	check(ds.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_SHOW_NEVER and ds.has_more() and ds._mark.visible, "長い画面は、棒のかわりに「続き」が出る")
 	var at: Vector2 = ds.get_global_rect().position + Vector2(ds.size.x - 30, 300)
 	for step in [[0, true], [-40, null], [-120, null], [-120, false]]:
 		var iv: InputEventMouse
@@ -1375,7 +1410,7 @@ func _init() -> void:
 		# 募集：はじめは応募者がいない。「募集を出す」で採用費をはらい、次の月に応募者が来る
 		game.open_view("admin", "people")
 		await process_frame
-		check(not Core.recruitOpen(G.state) and find_any(game.view, "いまは応募者がいません") and not find_any(game.view, "今月の応募者"), "募集を出す前は、応募者がいない")
+		check(not Core.recruitOpen(G.state) and find_any(game.view, "今は応募者がいません") and not find_any(game.view, "今月の応募者"), "募集を出す前は、応募者がいない")
 		check(not G.coreOp("hire", [0]).ok, "応募者がいないと採用できない")
 		var maka_r: float = G.state.maka
 		var fee_r := Core.recruitFee(G.state)
@@ -1416,11 +1451,11 @@ func _init() -> void:
 			await process_frame
 			check(find_text(game.detail, "売店の回復薬") and find_text(game.detail, hired.name), "店のタブに、売店と店番が出る")
 			var rip := find_button(game.detail, "ボッタクリ 6魔貨")
-			check(rip != null, "回復薬のねだんのボタンがある")
+			check(rip != null, "回復薬の値段のボタンがある")
 			if rip != null:
 				rip.pressed.emit()
 				await process_frame
-			check(kshop.stallPrice == "rip" and G.validCompany(G.state), "「ボッタクリ」を押すと、ねだんが変わる")
+			check(kshop.stallPrice == "rip" and G.validCompany(G.state), "「ボッタクリ」を押すと、値段が変わる")
 			kshop.rooms[keep_floor] = "path"
 			kshop.stallPrice = "normal"
 			# 生還者の宿：建てて、店主を任命し、宿代をえらぶ。宿代はゴールドで入り、魔貨はふえない
@@ -1438,7 +1473,7 @@ func _init() -> void:
 			if ib != null:
 				ib.pressed.emit()
 				await process_frame
-			check(kshop.inn.built and G.state.maka == 500 - Core.INN.cost, "宿を建てると、お金がへる")
+			check(kshop.inn.built and G.state.maka == 500 - Core.INN.cost, "宿を建てると、お金が減る")
 			G.coreOp("assign", [hired.id, kshop.id, "host"])
 			game.refresh(false)
 			await process_frame
@@ -1482,7 +1517,7 @@ func _init() -> void:
 			game.detail_tab = keep_tab
 			G.coreOp("assign", [hired.id, kshop.id, "keeper"])
 			# 履歴書：採用の候補（えらんだ人）と、社員リストの各社員
-			check(find_any(av, "志望の動機・本人希望記入欄"), "採用・任命に、えらんだ候補の履歴書が出る")
+			check(find_any(av, "志望の動機・本人希望記入欄"), "採用・任命に、選んだ候補の履歴書が出る")
 			var no_photo: Array = []
 			for c in Core.candidates:
 				if preload("res://scripts/ui/resume.gd").photo_tex(c.race) == null:
@@ -1536,13 +1571,13 @@ func _init() -> void:
 			G.state.talksSeen.append_array(added)
 			av.rebuild()
 			await process_frame
-			var open_b = find_button(av, "進む道をえらぶ")
-			check(open_b != null, "社員名簿に「進む道をえらぶ」が出る")
+			var open_b = find_button(av, "進む道を選ぶ")
+			check(open_b != null, "社員名簿に「進む道を選ぶ」が出る")
 			if open_b != null:
 				open_b.pressed.emit()
 				await process_frame
 				var pc = av.get_children().filter(func(n): return n.get_script() == load("res://scripts/ui/path_choice.gd"))
-				check(pc.size() == 1 and pc[0].buttons.size() == 2, "道が2つならぶ")
+				check(pc.size() == 1 and pc[0].buttons.size() == 2, "道が2つ並ぶ")
 				pc[0].later.pressed.emit()
 				await process_frame
 				check(po2.path == "", "「あとで決める」なら、まだ決まらない")
@@ -1551,7 +1586,7 @@ func _init() -> void:
 				pc = av.get_children().filter(func(n): return n.get_script() == load("res://scripts/ui/path_choice.gd"))
 				pc[0].buttons[1].pressed.emit()
 				await process_frame
-				check(po2.path == "host" and Core.partKnown(G.state, "plaza") and find_any(av, "店の看板役"), "えらんだ道が決まり、名簿に出る")
+				check(po2.path == "host" and Core.partKnown(G.state, "plaza") and find_any(av, "店の看板役"), "選んだ道が決まり、名簿に出る")
 			po2.path = keep_p.path
 			po2.level = keep_p.level
 			po2.storyTurn = keep_p.storyTurn
@@ -1629,7 +1664,7 @@ func _init() -> void:
 				await check_detail_fits(game, "街の店を開いたあと")
 				game._set_detail_tab("guard")
 				var sb := find_button(game.detail, "街の店で売る")
-				check(sb != null, "店を開くと「街の店で売る」がえらべる")
+				check(sb != null, "店を開くと「街の店で売る」が選べる")
 				if sb != null:
 					sb.pressed.emit()
 					await process_frame
@@ -1672,7 +1707,7 @@ func _init() -> void:
 					if ok_a != null:
 						ok_a.pressed.emit()
 						await process_frame
-					check(G.state.vita == 20 and G.state.lord.power == pw0 + 10, "取り込むとヴェルの魔力が10ふえる")
+					check(G.state.vita == 20 and G.state.lord.power == pw0 + 10, "取り込むとヴェルの魔力が10増える")
 				G.state.marketOpen = false
 				G.state.vita = 0
 				# 3つのお金の両替：なにを・なにに・いくつ をえらんで、かえる
@@ -1691,7 +1726,7 @@ func _init() -> void:
 					if pb != null:
 						pb.pressed.emit()
 						await process_frame
-				check(game.fx_from == "gold" and game.fx_to == "maka", "ゴールドを魔貨に、がえらべる")
+				check(game.fx_from == "gold" and game.fx_to == "maka", "ゴールドを魔貨に、が選べる")
 				var expect: int = G.fxQuote("gold", "maka", 15)
 				var gb: Button = find_button(game.modal, "ゴールド 15 → 魔貨 %d にかえる" % expect)
 				check(gb != null and not gb.disabled and expect > 0, "結果を見てから押せる")
@@ -1781,12 +1816,12 @@ func _init() -> void:
 					await process_frame
 					game._open_drawer("build")
 					await process_frame
-					check(find_button(game.drawer, "場所をえらぶ").disabled and find_any(game.drawer, "魔獣飼養管理士"), "資格がないと、足りない資格が出て進めない")
+					check(find_button(game.drawer, "場所を選ぶ").disabled and find_any(game.drawer, "魔獣飼養管理士"), "資格がないと、足りない資格が出て進めない")
 					G.state.people[0].licenses = ["beastkeeper"]
 					G.state.general = [G.state.people[0].id]
 					game._open_drawer("build")
 					await process_frame
-					find_button(game.drawer, "場所をえらぶ").pressed.emit()
+					find_button(game.drawer, "場所を選ぶ").pressed.emit()
 					await process_frame
 					var others_f: Array = G.state.dungeons + G.state.mines + G.state.map.cities + G.state.copycats
 					var ftown: Dictionary = G.state.map.cities[0]
@@ -1796,7 +1831,7 @@ func _init() -> void:
 							if G.state.farms.is_empty() and G.isLand(fp) and G.inOpenLand(fp) and others_f.all(func(q): return G.distance(q, fp) >= 60):
 								game._on_build_point(Vector2(fp.x, fp.y))
 					await process_frame
-					check(G.state.farms.size() == 1 and find_any(game.detail, "育てる魔物"), "地図に建つと、詳細で育てる魔物をえらべる")
+					check(G.state.farms.size() == 1 and find_any(game.detail, "育てる魔物"), "地図に建つと、詳細で育てる魔物を選べる")
 					if G.state.farms.size():
 						var slime_b: Button = null
 						for q in game.detail.find_children("*", "Button", true, false):
@@ -1806,7 +1841,7 @@ func _init() -> void:
 						if slime_b != null:
 							slime_b.pressed.emit()
 							await process_frame
-							check(G.state.farms[0].breed == "slime:lv1" and find_any(game.detail, "を育てています"), "押すと、スライムを育てはじめる")
+							check(G.state.farms[0].breed == "slime:lv1" and find_any(game.detail, "を育てています"), "押すと、スライムを育て始める")
 						find_button(game.detail, "休ませる").pressed.emit()
 						await process_frame
 						check(G.state.farms[0].breed == null, "「休ませる」で止まる")
@@ -1820,7 +1855,7 @@ func _init() -> void:
 				await process_frame
 				game._open_drawer("build")
 				await process_frame
-				find_button(game.drawer, "場所をえらぶ").pressed.emit()
+				find_button(game.drawer, "場所を選ぶ").pressed.emit()
 				await process_frame
 				var others_p: Array = G.state.dungeons + G.state.mines + G.state.farms + G.state.map.cities + G.state.copycats
 				var ptown: Dictionary = G.state.map.cities[0]
@@ -1830,7 +1865,7 @@ func _init() -> void:
 						if G.state.pharmacies.is_empty() and G.isLand(pp) and G.inOpenLand(pp) and others_p.all(func(q): return G.distance(q, pp) >= 60):
 							game._on_build_point(Vector2(pp.x, pp.y))
 				await process_frame
-				check(G.state.pharmacies.size() == 1 and find_any(game.detail, "半分のねだん"), "魔導薬局が地図に建ち、詳細にきき目が出る")
+				check(G.state.pharmacies.size() == 1 and find_any(game.detail, "半分の値段"), "魔導薬局が地図に建ち、詳細にきき目が出る")
 				var td: Dictionary = G.state.dungeons[0]
 				var keep_t := {"opened": td.opened, "maka": G.state.maka}
 				td.opened = true
@@ -1878,7 +1913,7 @@ func _init() -> void:
 					hq.pressed.emit()
 					await process_frame
 					check(G.state.castle == 1 and G.state.maka == 200 and G.validCompany(G.state), "押すと500魔貨で屋敷になる")
-					check(find_any(game.view, "いま：屋敷") and find_button(game.view, "建てかえる") == null, "屋敷になると、画面が変わる")
+					check(find_any(game.view, "今：屋敷") and find_button(game.view, "建てかえる") == null, "屋敷になると、画面が変わる")
 					# 城：相談の会話のあと建てて、玉座の間でヴェルをボスにする
 					var keep_gold: int = G.state.gold
 					var keep_boss = G.state.dungeons[0].bossId
@@ -1895,13 +1930,13 @@ func _init() -> void:
 					find_button(game.view, "城に建てかえる").pressed.emit()
 					await process_frame
 					check(G.state.castle == 2 and G.state.maka == 200 and G.state.gold == 0 and G.validCompany(G.state), "1000魔貨と400ゴールドで城になる")
-					find_button(game.view, "%s（いま：" % G.state.dungeons[0].name).pressed.emit()
+					find_button(game.view, "%s（今：" % G.state.dungeons[0].name).pressed.emit()
 					await process_frame
 					var yes: Button = find_button(game.view, "はい")
 					if yes != null:
 						yes.pressed.emit()
 						await process_frame
-					check(G.state.dungeons[0].bossId == Core.LORD_ID and find_button(game.view, "%s（いま：ヴェル" % G.state.dungeons[0].name) != null, "玉座の間で、ヴェルを店のボスにできる")
+					check(G.state.dungeons[0].bossId == Core.LORD_ID and find_button(game.view, "%s（今：ヴェル" % G.state.dungeons[0].name) != null, "玉座の間で、ヴェルを店のボスにできる")
 					find_button(game.view, "休む").pressed.emit()
 					await process_frame
 					yes = find_button(game.view, "はい")
@@ -1919,12 +1954,12 @@ func _init() -> void:
 					find_button(game.view, "魔王城に建てかえる").pressed.emit()
 					await process_frame
 					check(G.state.castle == 3 and G.state.maka == 0 and G.state.gold == 0, "2500魔貨と1500ゴールドで魔王城になる")
-					find_button(game.view, "魔王城の場所をえらぶ").pressed.emit()
+					find_button(game.view, "魔王城の場所を選ぶ").pressed.emit()
 					await process_frame
-					check(game.view == null and G.state.build.armed and G.state.build.kind == "castle", "地図で、魔王城の場所をえらべる")
+					check(game.view == null and G.state.build.armed and G.state.build.kind == "castle", "地図で、魔王城の場所を選べる")
 					find_button(game.drawer, "建設をやめる").pressed.emit()
 					await process_frame
-					check(not G.state.build.armed and G.state.build.kind == "cave", "場所えらびは、やめられる")
+					check(not G.state.build.armed and G.state.build.kind == "cave", "場所選びは、やめられる")
 					G.state.talksSeen.erase("maouPlan")
 					G.state.throne = null
 					G.state.gold = keep_gold
@@ -1949,7 +1984,7 @@ func _init() -> void:
 			check(ref.count == int(G.js_round(4 * fx.rate)) and Core.or0(kshop.chest.get("sword")) == chest0 + ref.count and G.state.material == mat0 - ref.count * Core.chestItems.sword.cost and ref.rare == "", "持ち帰られた宝の%d%%をつめなおし、ミミックはつめない（%d個）" % [int(fx.rate * 100), ref.count])
 			check(G.validCompany(G.state), "宝箱補充係がいても正しい状態")
 			var other0: float = G.state.books.pl.get("other", 0)
-			game._on_month()
+			run_month(game)
 			check(G.state.books.pl.get("other", 0) == other0, "宝箱補充係がいる月も、帳簿の合わない分は出ない")
 			if G.state.settlement != null:
 				G.finishSettlement()
@@ -1982,7 +2017,7 @@ func _init() -> void:
 			game.open_view("admin", "facilities")
 			await process_frame
 			check(broken_text(game.view) == "", "店舗一覧に、こわれた文がない（%s）" % broken_text(game.view).c_escape())
-			check(find_button(game.view, "中 30×30マス・来たい人＋35%") != null, "広げると来たい人がふえることを、ボタンに出す")
+			check(find_button(game.view, "中 30×30マス・来たい人＋35%") != null, "広げると来たい人が増えることを、ボタンに出す")
 			await process_frame
 			var fv = game.view
 			check(find_any(fv, "のれん") and find_any(fv, "買う値段 %d魔貨" % price), "店舗一覧に、純資産・のれん・買う値段が出る")
@@ -2005,12 +2040,12 @@ func _init() -> void:
 			var div0: float = G.state.books.pl.get("dividend", 0)
 			var gw0: float = G.state.books.pl.get("goodwill", 0)
 			var oth0: float = G.state.books.pl.get("other", 0)
-			game._on_month()
+			run_month(game)
 			check(G.state.books.pl.get("dividend", 0) > div0 and G.state.books.pl.get("goodwill", 0) < gw0, "次の月、子会社のもうけ（受取配当金）と のれん償却が帳簿に出る")
 			check(G.state.books.pl.get("other", 0) == oth0, "子会社がある月も、帳簿の合わない分は出ない")
 			var month_log := ""
 			for line in G.state.log:
-				if String(line).contains("か月目のけっか"):
+				if String(line).contains("か月目の結果"):
 					month_log = line
 					break
 			check(month_log.contains("子会社の配当"), "月末のログの もうけに、子会社の配当とのれん償却をふくむと書く（%s）" % month_log)
@@ -2020,7 +2055,7 @@ func _init() -> void:
 			if G.pendingStoryEvent() != null:
 				G.resolveStoryEvent(0)
 
-	# ネームド冒険者：予定の月を営業すると、けっかが記録され、帳簿の「その他」は出ない
+	# ネームド冒険者：予定の月を営業すると、結果が記録され、帳簿の「その他」は出ない
 	if G.state.settlement != null:
 		G.finishSettlement()
 	G.state.monthEffect = null
@@ -2039,14 +2074,14 @@ func _init() -> void:
 		shop.threat = 90.0
 		var keep_last: Dictionary = shop.last
 		shop.last = keep_last.duplicate(true)
-		shop.last.merge({"visitors": 18, "souls": 9, "escaped": 9, "profit": -12, "satisfaction": 23, "vita": 9, "revenue": 2, "drops": 12, "cost": 28, "upkeep": 6, "reason": " / ".join(["満足度23", "倒しすぎて人間が警戒し、お守りでヴィータを守った（とれる量が8%へった）", "入口の近くで いきなり襲われた1人が逃げ出した（ヴィータはとれず、口コミが悪い。強い魔物は奥に置こう）", "担架で外へ3人（平均19歩）", "ピンチで逃げた4人が、あわてて装備やお金を落としていった", "せまい・くらい道でストレスがたまり、とちゅうで帰る人が多かった"])}, true)
+		shop.last.merge({"visitors": 18, "souls": 9, "escaped": 9, "profit": -12, "satisfaction": 23, "vita": 9, "revenue": 2, "drops": 12, "cost": 28, "upkeep": 6, "reason": " / ".join(["満足度23", "倒しすぎて人間が警戒し、お守りでヴィータを守った（とれる量が8%減った）", "入口の近くで いきなり襲われた1人が逃げ出した（ヴィータはとれず、口コミが悪い。強い魔物は奥に置こう）", "担架で外へ3人（平均19歩）", "ピンチで逃げた4人が、あわてて装備やお金を落としていった", "せまい・くらい道でストレスがたまり、とちゅうで帰る人が多かった"])}, true)
 		await check_detail_fits(game, "ネームド・警戒・口コミがそろった店")
 		shop.reviews = keep_rv
 		shop.threat = keep_threat
 		shop.last = keep_last
 		game.detail_tab = "guests"
 		game.refresh(false)
-		check(find_text(game.detail, "宝さがしのピコが来る"), "店の詳細に、今月来るネームド冒険者が出る")
+		check(find_text(game.detail, "宝探しのピコが来る"), "店の詳細に、今月来るネームド冒険者が出る")
 		# 育つ常連：お客のタブに名前と気持ち、まとめに知らせ
 		var keep_pat := [shop.patrons, shop.patronMap]
 		shop.patronMap = Core.patronLook(shop.rooms)
@@ -2064,9 +2099,9 @@ func _init() -> void:
 		G.state.selected = null
 		var month: int = G.state.turn
 		var other_before: float = G.state.books.pl.get("other", 0)
-		game._on_month()
-		check(G.state.named.last != null and G.state.named.last.id == "pico" and G.state.named.last.month == month, "ネームド冒険者のけっかが記録される（%s）" % [G.state.named.last])
-		check(G.state.named.plan == null or G.state.named.plan.month == G.state.turn, "予定は使いおわる")
+		run_month(game)
+		check(G.state.named.last != null and G.state.named.last.id == "pico" and G.state.named.last.month == month, "ネームド冒険者の結果が記録される（%s）" % [G.state.named.last])
+		check(G.state.named.plan == null or G.state.named.plan.month == G.state.turn, "予定は使い終わる")
 		check(G.state.books.pl.get("other", 0) == other_before, "ネームド冒険者が来ても、帳簿の合わない分は出ない")
 		check(G.validCompany(G.state), "ネームド冒険者のあとも正しい状態")
 		if G.state.settlement != null:
@@ -2135,9 +2170,9 @@ func _init() -> void:
 	await pad_key_checks(app)
 
 	if failures:
-		printerr("画面のたしかめ：%d件ちがいました（通った %d）" % [failures, passed])
+		printerr("画面の確かめ：%d件ちがいました（通った %d）" % [failures, passed])
 	else:
-		print("画面のたしかめ：すべて通りました（%d）" % passed)
+		print("画面の確かめ：すべて通りました（%d）" % passed)
 	quit(1 if failures else 0)
 
 # 2店目の案内：社員をやとう話の前は言わない → 話のあとは、まず社員 → 手のあいた社員がいたら店
@@ -2168,7 +2203,7 @@ func _second_store_guide(game) -> void:
 	check(not str(game.nextCompanyTask().text).contains("2店舗目"), "社員をやとう話の前は、2店目をすすめない（%s）" % game.nextCompanyTask().text)
 	s.talksSeen.append("hiring")
 	var t1: Dictionary = game.nextCompanyTask()
-	check(s.people.size() == 1 and t1.text == "2店舗目のボスになる社員をやとおう" and t1.action == "people", "2店目の前に、ボスになる社員をさがす（%s）" % t1.text)
+	check(s.people.size() == 1 and t1.text == "2店舗目のボスになる社員をやとおう" and t1.action == "people", "2店目の前に、ボスになる社員を探す（%s）" % t1.text)
 	var extra: Dictionary = s.people[0].duplicate(true)
 	extra.id = "person-guide"
 	s.people.append(extra)
@@ -2176,3 +2211,9 @@ func _second_store_guide(game) -> void:
 	check(str(t2.text).contains("2店舗目を建てよう"), "手のあいた社員がいたら、2店目をすすめる（%s）" % t2.text)
 	G.state = keep
 	await process_frame
+
+# 1か月進める。見まわりは、ぜんぶとばす
+func run_month(game) -> void:
+	game._on_month()
+	if game.report_wait:
+		game.skip_tour()

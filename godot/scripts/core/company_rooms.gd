@@ -191,7 +191,7 @@ const PATHS := {
 		"show": {"name": "からくり舞台の職人", "become": "みんなが足を止める、目立つものを作る", "parts": ["stage"], "how": "音楽が聞こえたお客は、宝より先に舞台へ向かう", "play": "お客を、通ってほしい方へ呼びよせられる"}}},
 	"witch": {"race": "魔女", "person": "meia", "level": 4, "wish": "一人前の魔女だとみとめられたい", "worry": "正しい魔法より、いたずらの魔法のほうが得意", "paths": {
 		"trick": {"name": "まぼろしの魔女", "become": "得意ないたずらを、店のしかけにする", "parts": ["mirage"], "how": "お客が宝箱と思って寄ってくる。さわると、けむりになる", "play": "にせの宝箱で、お客を奥へさそえる"},
-		"gate": {"name": "転移の魔女", "become": "むずかしい転移の魔法を、しあげる", "parts": ["warp"], "how": "2つ置くとつながる。入った人を、もう1つへとばす", "play": "お客を遠くへとばし、帰り道を長くできる"}}},
+		"gate": {"name": "転移の魔女", "become": "難しい転移の魔法を、しあげる", "parts": ["warp"], "how": "2つ置くとつながる。入った人を、もう1つへとばす", "play": "お客を遠くへとばし、帰り道を長くできる"}}},
 }
 const PATH_IDS := ["slime", "goblin", "witch"]
 
@@ -412,11 +412,11 @@ static func digBelow(s: Dictionary, id) -> Dictionary:
 	var d = find_dungeon(s, id)
 	var cost = belowQuote(d) if d != null else null
 	if locked(s) or d == null or cost == null:
-		return {"ok": false, "message": "今は階をふやせません。"}
+		return {"ok": false, "message": "今は階を増やせません。"}
 	if not generalLicensed(s, floorLicense()):
-		return {"ok": false, "message": "階をふやすには、総務部に「%s」が要ります。" % LICENSES[floorLicense()].name}
+		return {"ok": false, "message": "階を増やすには、総務部に「%s」が要ります。" % LICENSES[floorLicense()].name}
 	if s.material < cost:
-		return {"ok": false, "message": "階をふやすには素材%dが必要です。" % cost}
+		return {"ok": false, "message": "階を増やすには素材%dが必要です。" % cost}
 	s.material -= cost
 	d.investedMaterials += cost
 	var deep := floorsOf(d)  # これからできる階
@@ -826,7 +826,7 @@ static func setTrapRate(s: Dictionary, id, part: String, n: int) -> bool:
 # weaken＝かかったその職業の強さ（pressure）に、そのあとずっと掛ける（1回だけ）。魔封じは、けがで逃げ帰らせず、戦いで倒れやすくする
 const TRAP_KINDS := {
 	"arrow": {"name": "矢のワナ", "job": "", "hit": 1.0, "other": 1.0, "hint": "だれにでも同じように きく"},
-	"poison": {"name": "毒のワナ", "job": "", "hit": 0.5, "other": 0.5, "venom": 30, "hint": "きずは半分。そのあと30歩、歩くたびに体力がへる。毒だけでは倒れない。長い道の手前に"},
+	"poison": {"name": "毒のワナ", "job": "", "hit": 0.5, "other": 0.5, "venom": 30, "hint": "きずは半分。そのあと30歩、歩くたびに体力が減る。毒だけでは倒れない。長い道の手前に"},
 	"numb": {"name": "しびれ薬", "job": "", "hit": 0.5, "other": 0.5, "numb": 6, "needs": ["herbalist", "poisonB"], "hint": "きずは半分。6歩のあいだ足がしびれ、近くの魔物とかならず戦い、いつもより弱い。巣の手前に"},
 	"ancient": {"name": "古代のワナ", "job": "", "hit": 1.2, "other": 1.2, "noSpot": true, "find": "trap", "hint": "だれにでもよくきき、シーフにも見ぬけない。古い遺跡の探索で図面を見つけると置ける"},
 	"weight": {"name": "重りの床", "job": "warrior", "hit": 2.0, "other": 0.6, "hint": "重いよろいの戦士に よくきく"},
@@ -882,7 +882,7 @@ static func roomDanger(d: Dictionary) -> Dictionary:
 	for v in DANGER_STEPS:
 		if score >= v:
 			level_bonus += 1
-	var label := "とてもむずかしい" if score >= DANGER_STEPS[1] else "むずかしい" if score >= DANGER_STEPS[0] else "ふつう" if score >= 35 else "やさしい"
+	var label := "とても難しい" if score >= DANGER_STEPS[1] else "難しい" if score >= DANGER_STEPS[0] else "ふつう" if score >= 35 else "やさしい"
 	return {"score": score, "parts": parts, "levelBonus": level_bonus, "label": label, "visitorFactor": js_round((1 - DANGER_VISITORS * level_bonus) * 100) / 100}
 
 
@@ -1043,9 +1043,9 @@ static func roomRating(d: Dictionary) -> Dictionary:
 	if not care.ok:
 		tips.append("ボスの部屋の手前に回復の泉を置くと、評価が大きく上がる")
 	if loops < t.loops:
-		tips.append("バイパス（ぐるっと回れる道）をもう少しふやそう" if loops else "ぐるっと回れる道（バイパス）を作ると評価アップ")
+		tips.append("バイパス（ぐるっと回れる道）をもう少し増やそう" if loops else "ぐるっと回れる道（バイパス）を作ると評価アップ")
 	if stats.chests < t.chests:
-		tips.append("宝箱をふやすと評価アップ")
+		tips.append("宝箱を増やすと評価アップ")
 	if lit < 0.7:
 		tips.append("たいまつで明るくしよう")
 	if room_share < 0.3:
@@ -1175,7 +1175,7 @@ static func placeProblem(s: Dictionary, id, index, part: String, kind := TRAP_BA
 	if g[index] == part:
 		return ""
 	if part == "stairs" and floorsOf(d) < 2:
-		return "階段は、階をふやすと置けます。"
+		return "階段は、階を増やすと置けます。"
 	var here: int = index / GRID_CELLS
 	if g[index] == "landing":
 		return "ここは階段の出口。%sの階段を動かすと、いっしょに動きます。" % floorName(d, here - 1)

@@ -36,7 +36,7 @@ func _init() -> void:
 
 # ===== 月が進む =====
 # 描き直しのたびに呼ぶ。前とくらべて、月末に入った・終わった・しずかに進んだ を見分ける。
-# 月末に入ったときは true（けっかの小窓は、夜になってから出す）
+# 月末に入ったときは true（結果の小窓は、夜になってから出す）
 func month(turn: int, closing: bool, hidden: bool) -> bool:
 	var first := _last_turn < 0
 	var moved := not first and turn != _last_turn

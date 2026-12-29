@@ -234,7 +234,7 @@ func play(seed: int, scenario: String) -> int:
 	G.state.introSeen = true
 	G.state.scenarioId = scenario
 	G.prepareCompany()
-	invariants("はじめ")
+	invariants("初め")
 	var months: int = {"starter": 12, "growth": 18, "master": 24}[scenario]
 	var guard := 0
 	while not Core.truthy(G.state.outcome) and G.state.turn <= months and guard < months + 6:
@@ -245,11 +245,11 @@ func play(seed: int, scenario: String) -> int:
 			var choice := rng.randi() % 2
 			# お金が足りないなどでえらべないときは、もう一つの方（画面でも同じようにえらびなおす）
 			if not G.resolveStoryEvent(choice):
-				check(G.resolveStoryEvent(1 - choice), "%d月のできごと：どちらもえらべない" % G.state.turn)
+				check(G.resolveStoryEvent(1 - choice), "%d月のできごと：どちらも選べない" % G.state.turn)
 			invariants("できごと %d月" % G.state.turn)
 		if G.state.dungeons.is_empty():
 			build()
-			invariants("はじめて建てる")
+			invariants("初めて建てる")
 		for i in OPS_PER_MONTH:
 			# お金がないときは、まずヴィータを売る（ふつうの遊び方に近づける）
 			var name := ""
@@ -296,5 +296,5 @@ func _init() -> void:
 	# 同じ種をもう一度：同じ結果になる
 	var again := play(SEEDS[1][0], SEEDS[1][1])
 	check(again == finals[SEEDS[1][0]], "同じ種で2回遊ぶと、同じ結果になる")
-	print("自動プレイのたしかめ：%d 通った、%d だめ" % [ok, bad])
+	print("自動プレイの確かめ：%d 通った、%d だめ" % [ok, bad])
 	quit(1 if bad else 0)

@@ -12,9 +12,9 @@ const Sim = preload("res://scripts/dungeon_sim.gd")
 const DEPT_LEADS := {
 	"craft": "宝を自作し、しかけをきたえる。担当の種族で作れる物が決まる",
 	"pr": "街の人を調査し、噂を流して、ダンジョンの認知度を高める。担当がいると毎月も広めてくれる",
-	"finance": "お金とヴィータの係。来月のヴィータのねだんがわかり、担当の種族で節約や高値売りができる",
-	"intel": "討伐隊のうごきをさぐる。討伐隊の予報とヴィータのニュースを先に知らせ、人間の警戒を下げる",
-	"monster": "魔物の世話係。やられた魔物を手持ちからうめ、仕入れ値を安くする。担当の能力値で得意がかわる",
+	"finance": "お金とヴィータの係。来月のヴィータの値段が分かり、担当の種族で節約や高値売りができる",
+	"intel": "討伐隊の動きをさぐる。討伐隊の予報とヴィータのニュースを先に知らせ、人間の警戒を下げる",
+	"monster": "魔物の世話係。やられた魔物を手持ちからうめ、仕入れ値を安くする。担当の能力値で得意が変わる",
 }
 const JOBS := Core.ROLE_NAMES
 
@@ -28,7 +28,7 @@ static func any_open() -> bool:
 func before_build() -> void:
 	tabs = []
 	if pick != "":
-		title = "総務部に入れる魔族をえらぶ" if pick == "general" else "%sの担当をえらぶ" % Core.DEPTS[pick].name
+		title = "総務部に入れる魔族を選ぶ" if pick == "general" else "%sの担当を選ぶ" % Core.DEPTS[pick].name
 	elif page == "pr":
 		title = "宣伝部"
 	else:
@@ -90,22 +90,22 @@ func _castle_card(box: VBoxContainer) -> void:
 	_dept_heading(box, "castle", "本社")
 	text(box, "建てかえるたびに、会社の新しいことができる", 15, 860)
 	var c := card(box)
-	small(c, "いま：%s" % now.name, 20, UI.GOLD)
+	small(c, "今：%s" % now.name, 20, UI.GOLD)
 	text(c, now.hint, 15, 820)
 	if s.throne != null:
 		_throne_card(box)
 	if Core.castleLevel(s) >= Core.MAOU_CASTLE:
 		var m := card(box)
 		if Core.maouSite(s):
-			small(m, "魔王城の場所を、地図でえらぼう", 20, UI.GOLD)
-			UI.primary(btn(m, "魔王城の場所をえらぶ", func(): place_maou.emit(), 400)).disabled = locked()
+			small(m, "魔王城の場所を、地図で選ぼう", 20, UI.GOLD)
+			UI.primary(btn(m, "魔王城の場所を選ぶ", func(): place_maou.emit(), 400)).disabled = locked()
 		else:
 			small(m, "魔王城を守りきった月：%dか月" % int(s.throne.guard), 16, UI.GOLD if s.throne.guard else UI.MUTED)
 	var nxt = Core.nextCastle(s)
 	if nxt == null or not Core.castleReady(s):
 		return
 	var n := card(box)
-	small(n, "つぎ：%s" % nxt.name, 20, UI.GOLD)
+	small(n, "次：%s" % nxt.name, 20, UI.GOLD)
 	text(n, nxt.hint, 15, 820)
 	var rank_ok: bool = int(s.lord.rank) >= int(nxt.rank)
 	var need := "%s 称号「%s」　%s %s魔貨（手元 %s）" % ["○" if rank_ok else "×", Core.ranks[nxt.rank].name, "○" if s.maka >= nxt.maka else "×", Core.js_str(nxt.maka), Core.js_str(Core.js_round(s.maka))]
@@ -123,14 +123,14 @@ func _throne_card(box: VBoxContainer) -> void:
 	var t: Dictionary = s.throne
 	var c := card(box)
 	small(c, "玉座の間：ヴェル Lv%d" % int(t.level), 20, UI.GOLD)
-	text(c, "ボスになる店をえらぼう。給料はいらない。店の客は Lv+%d になるので、魔物も強くしよう。見習い（サブボス）は、ヴェルを見て早く育つ。" % Core.LORD_LURE, 15, 820)
+	text(c, "ボスになる店を選ぼう。給料はいらない。店の客は Lv+%d になるので、魔物も強くしよう。見習い（サブボス）は、ヴェルを見て早く育つ。" % Core.LORD_LURE, 15, 820)
 	var job = Core.assignment(s, Core.LORD_ID)
 	var here: String = job.dungeon.id if job != null else ""
 	var r := row(c, 6)
 	choice(r, "休む", here == "", _seat.bind(null), 0, 38, 15)
 	for d in s.dungeons:
 		var boss = Core.person(s, d.bossId)
-		choice(r, "%s（いま：%s）" % [d.name, "ヴェル" if d.id == here else "%s Lv%d" % [boss.name, int(boss.level)] if boss != null else "ボスなし"], d.id == here, _seat.bind(d.id), 0, 38, 15)
+		choice(r, "%s（今：%s）" % [d.name, "ヴェル" if d.id == here else "%s Lv%d" % [boss.name, int(boss.level)] if boss != null else "ボスなし"], d.id == here, _seat.bind(d.id), 0, 38, 15)
 	small(c, "けがで休み中。あと%dか月（店は代わりの魔族が開ける）" % int(t.injury) if t.injury else "ボスを務めた月：%dか月" % int(t.months), 14, UI.BAD if t.injury else UI.MUTED)
 
 func _seat(id) -> void:
@@ -142,9 +142,9 @@ func _seat(id) -> void:
 	var go := func(): act(G.coreOp("assign", [Core.LORD_ID, id, "boss" if id != null else null]))
 	var lines: Array = []
 	if id != null and Core.person(s, Core.find_dungeon(s, id).bossId) != null:
-		lines.append("いまのボスの%sは待機になります。" % Core.person(s, Core.find_dungeon(s, id).bossId).name)
+		lines.append("今のボスの%sは待機になります。" % Core.person(s, Core.find_dungeon(s, id).bossId).name)
 	if job != null and job.dungeon.opened:
-		lines.append("%sはボスがいなくなり、つぎのボスを決めるまで休業します。" % job.dungeon.name)
+		lines.append("%sはボスがいなくなり、次のボスを決めるまで休業します。" % job.dungeon.name)
 	if lines.is_empty():
 		go.call()
 	else:
@@ -155,7 +155,7 @@ func _general_card(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
 	var members := Core.generalMembers(s)
 	_dept_heading(box, "general", "総務部")
-	text(box, "資格を持つ魔族を置くと、会社でできることがふえる", 15, 860)
+	text(box, "資格を持つ魔族を置くと、会社でできることが増える", 15, 860)
 	var seats := hbox(box, 10)
 	for i in Core.GENERAL_SEATS:
 		var c := card(seats, 270, i >= members.size())
@@ -169,7 +169,7 @@ func _general_card(box: VBoxContainer) -> void:
 		small(c, lic if lic != "" else "資格なし", 14, UI.TEXT if lic != "" else UI.MUTED)
 		btn(c, "待機にもどす", func(): act(G.coreOp("assign", [p.id, null, null])), 0, 34).disabled = locked()
 	var can: Array = Core.LICENSE_IDS.filter(func(id): return not Core.LICENSES[id].get("place") and Core.generalLicensed(s, id)).map(func(id): return Core.LICENSES[id].name)
-	text(box, "いまできる：%s" % "／".join(can) if can.size() else "まだ資格を持つ魔族がいません。", 14, 860)
+	text(box, "今できる：%s" % "／".join(can) if can.size() else "まだ資格を持つ魔族がいません。", 14, 860)
 	var r := hbox(box, 8)
 	btn(r, "総務部に入れる", func(): pick = "general"; rebuild(), 200).disabled = locked() or members.size() >= Core.GENERAL_SEATS
 	UI.primary(btn(r, "資格の試験へ", func(): open_admin.emit("licenses"), 200))
@@ -211,7 +211,7 @@ static func dept_head(v, box: Control, dept: String) -> void:
 	var c: VBoxContainer = v.card(box)
 	if head == null:
 		v.small(c, "担当がいません", 16, UI.GOLD)
-		UI.primary(v.btn(c, "担当をえらぶ", func(): v.pick = dept; v.rebuild(), 180))
+		UI.primary(v.btn(c, "担当を選ぶ", func(): v.pick = dept; v.rebuild(), 180))
 		return
 	var k: Dictionary = Core.deptSkill(dept, head.race)
 	var r: HBoxContainer = v.hbox(c, 14)
@@ -277,9 +277,9 @@ func _dept_card(box: VBoxContainer, k: String) -> void:
 	dept_head(self, box, k)
 	_effects(box, k)
 	if k == "craft":
-		UI.primary(btn(box, "製作部をひらく", func(): open_workshop.emit(), 260, 44)).disabled = Core.deptHead(G.state, "craft") == null
+		UI.primary(btn(box, "製作部を開く", func(): open_workshop.emit(), 260, 44)).disabled = Core.deptHead(G.state, "craft") == null
 	elif k == "pr":
-		UI.primary(btn(box, "宣伝部をひらく（噂・調査）", func(): page = "pr"; rebuild(), 320, 44))
+		UI.primary(btn(box, "宣伝部を開く（噂・調査）", func(): page = "pr"; rebuild(), 320, 44))
 
 func _li(box: Control, items: Array) -> void:
 	if items.size():
@@ -313,11 +313,11 @@ func _effects(box: VBoxContainer, dept: String) -> void:
 			_li(box, items)
 		"finance":
 			var month := G.vitaMonth()
-			small(box, "来月のヴィータのねだん%s" % ("" if e.foresight == "exact" else "（担当Lv3か魔商簿記で数字がわかる）"), 14, UI.GOLD)
+			small(box, "来月のヴィータの値段%s" % ("" if e.foresight == "exact" else "（担当Lv3か魔商簿記で数字が分かる）"), 14, UI.GOLD)
 			var r := row(box, 18)
 			var now := G.vitaPrice(month) * 10
 			var nxt := G.vitaPrice(month + 1) * 10
-			var shown := "%.1f" % nxt if e.foresight == "exact" else "上がりそう" if nxt > now else "下がりそう" if nxt < now else "かわらない"
+			var shown := "%.1f" % nxt if e.foresight == "exact" else "上がりそう" if nxt > now else "下がりそう" if nxt < now else "変わらない"
 			var col := "#7fd38a" if nxt > now else "#ef7a6a" if nxt < now else "#efe4ff"
 			text(r, "10ヴィータ [b]%.1f魔貨[/b] → [color=%s][b]%s[/b][/color]" % [now, col, shown], 15, 400)
 			var items := []
@@ -326,14 +326,14 @@ func _effects(box: VBoxContainer, dept: String) -> void:
 			if e.drops != 1:
 				items.append("落とし物 %s" % pct(e.drops))
 			if e.soul != 1:
-				items.append("ヴィータを売るねだん %s" % pct(e.soul))
+				items.append("ヴィータを売る値段 %s" % pct(e.soul))
 			if e.get("books"):
 				items.append("%sのおかげで、ヴィータが%d%%高く売れる%s" % [Core.LICENSES[["", "boki3", "boki2", "boki1"][e.books]].name, G.js_round(Core.BOOKS_SALE[e.books] * 100), "・維持費−5%" if e.books >= 3 else ""])
 			_li(box, items)
 			_rating_preview(box, int(e.get("books", 0)))
 			hint(box, milka, 860)
 		"intel":
-			small(box, "来月の予報%s" % ("" if e.forecast == "exact" else "（担当Lv3で数字がわかる）"), 14, UI.GOLD)
+			small(box, "来月の予報%s" % ("" if e.forecast == "exact" else "（担当Lv3で数字が分かる）"), 14, UI.GOLD)
 			var lines := []
 			for d in s.dungeons:
 				if not d.opened:
@@ -374,7 +374,7 @@ func _pr_page(box: VBoxContainer) -> void:
 	var cols := hbox(box, 20)
 	var left := vbox(cols, 540, 8)
 	heading(left, "噂を流す")
-	hint(left, "ダンジョンごとに月1回。認知度 +%d が、3か月かけて広がる（+%d → +%d → +%d）。つづけると、重なって大きな波になる。" % ([G.js_round(r.gain * e.rumor)] + Core.buzzParts(r.gain * e.rumor)), 540)
+	hint(left, "ダンジョンごとに月1回。認知度 +%d が、3か月かけて広がる（+%d → +%d → +%d）。続けると、重なって大きな波になる。" % ([G.js_round(r.gain * e.rumor)] + Core.buzzParts(r.gain * e.rumor)), 540)
 	for d in s.dungeons:
 		var done: bool = d.get("rumorMonth") == s.turn
 		var full: bool = d.awareness >= 100
@@ -405,7 +405,7 @@ func _pr_page(box: VBoxContainer) -> void:
 		if not any:
 			hint(right, "公開中のダンジョンがありません。")
 	else:
-		hint(right, "街で冒険者や人びとに話を聞きます。先月 来た人の感想と、タイプごとの好みがわかります。聞いて回るうちに、公開中のダンジョンの認知度も +%s。" % Core.js_str(sv.gain), 540)
+		hint(right, "街で冒険者や人びとに話を聞きます。先月 来た人の感想と、タイプごとの好みが分かります。聞いて回るうちに、公開中のダンジョンの認知度も +%s。" % Core.js_str(sv.gain), 540)
 	btn(box, "部署にもどる", func(): page = ""; rebuild(), 180)
 
 static func survey_voices(d: Dictionary) -> Array:
@@ -428,7 +428,7 @@ static func survey_voices(d: Dictionary) -> Array:
 			if L.taken > 0:
 				voices.append("「宝を持ち帰った人が、酒場で自慢してたよ」")
 	var f := G.forecastBattle(d)
-	var want := {"treasure": "宝さがしの人「宝箱が もっと見たいな」", "fighter": "腕だめしの人「もっと魔物と戦いたい！」", "explorer": "探検ずきの人「行き止まりはいやだ。ぐるっと回れる道がいい」"}
+	var want := {"treasure": "宝探しの人「宝箱が もっと見たいな」", "fighter": "腕だめしの人「もっと魔物と戦いたい！」", "explorer": "探検ずきの人「行き止まりはいやだ。ぐるっと回れる道がいい」"}
 	var pcts: Array = []
 	for i in Sim.TYPE_IDS.size():
 		var t: String = Sim.TYPE_IDS[i]
@@ -456,13 +456,13 @@ func _rating_preview(box: Control, level: int) -> void:
 	var left := Core.monthsToClose(int(G.state.turn))
 	small(box, "決算発表会まで：%s" % ("あと%dか月" % left if left else "今月の終わり"), 14, UI.GOLD)
 	if level < 1:
-		small(box, "担当が魔商簿記を持っていると、格付けの見こみがわかる", 14, UI.MUTED)
+		small(box, "担当が魔商簿記を持っていると、格付けの見こみが分かる", 14, UI.MUTED)
 		return
 	var r = Rating.rate(Core.interimReport(G.state, G.price_fn()))
 	if r == null:
 		small(box, "まだ、この期の売上がない", 14, UI.MUTED)
 		return
-	var line := "いま決算をしたら [b][color=#f3dca0]%s[/color][/b]" % r.grade
+	var line := "今決算をしたら [b][color=#f3dca0]%s[/color][/b]" % r.grade
 	if level >= 2:
 		for i in 3:
 			line += "　%s %s" % [Rating.AXES[i].name, r.axes[i].mark]

@@ -51,7 +51,7 @@ func _init() -> void:
 	check(Storage.save(store, "k", G.state, v, false) == true and store.get_item("k-backup") == null, "同じ月の自動保存はバックアップを作らない")
 	var first = store.get_item("k")
 	G.state.turn = 2
-	check(Storage.save(store, "k", G.state, v, false) == true and store.get_item("k-backup") == first, "月がかわると前のセーブをバックアップ")
+	check(Storage.save(store, "k", G.state, v, false) == true and store.get_item("k-backup") == first, "月が変わると前のセーブをバックアップ")
 	store.set_item("k", var_to_bytes({"version": 24, "state": {}}))
 	Storage.save(store, "k", G.state, v, false)
 	check(store.get_item("k-old") == old_raw, "-old は一度だけ（上書きしない）")
@@ -71,8 +71,8 @@ func _init() -> void:
 	G.storage = Storage.MemoryStorage.new()
 	G.saveReady = false
 	G.persistCompany()
-	check(G.storage.items.is_empty(), "枠をえらぶまで保存しない")
-	check(G.chooseSlot(4) == false, "ない枠はえらべない")
+	check(G.storage.items.is_empty(), "枠を選ぶまで保存しない")
+	check(G.chooseSlot(4) == false, "ない枠は選べない")
 	check(G.chooseSlot(2, 4242) == "new" and G.state.seed == 4242, "空の枠は新しいゲーム")
 	check(G.storage.items.has(G.SAVE_KEY + "-slot2"), "枠2のキー")
 	check(G.savedStatus(false, 2) == "ok" and G.savedStatus(false, 1) == "empty", "枠ごとの状態")
@@ -180,7 +180,7 @@ func _init() -> void:
 	for p in s41.people:
 		p.erase("path")
 		p.erase("storyTurn")
-	check(Storage.inspect(var_to_bytes({"version": 41, "state": s41}), v) == "ok" and Storage.decode(var_to_bytes({"version": 41, "state": s41}), v).state.people[0].path == "", "version 41 のセーブは、まだ道をえらんでいない社員として読める")
+	check(Storage.inspect(var_to_bytes({"version": 41, "state": s41}), v) == "ok" and Storage.decode(var_to_bytes({"version": 41, "state": s41}), v).state.people[0].path == "", "version 41 のセーブは、まだ道を選んでいない社員として読める")
 	check(not v.call(s41), "道の項目がない社員は、今の形式ではだめ")
 	var s42: Dictionary = G.initialState(11)
 	check(v.call(s42), "新しいゲームの社員は正しい")
@@ -199,7 +199,7 @@ func _init() -> void:
 	var d := G.newDungeon({"id": "dungeon-1", "name": "t", "x": G.state.map.cities[0].x, "y": G.state.map.cities[0].y, "terrain": "plains", "size": 1, "kind": "cave", "ruinId": null, "investedMaterials": 0, "rooms": Core.emptyRooms(), "chest": chest})
 	G.state.dungeons = [d]
 	G.prepareCompany()
-	check(d.scores == [] and d.rating == Core.REVIEW_START, "新しいダンジョンは口コミなし・はじめの評価")
+	check(d.scores == [] and d.rating == Core.REVIEW_START, "新しいダンジョンは口コミなし・初めの評価")
 	check(G.validCompany(G.state), "口コミなしの店は正しい")
 	# 落とし物の扱い（version 35）：新しい店は「売る」。知らない値・ないときはこわれたセーブ
 	check(d.dropPolicy == "sell", "新しい店の落とし物は「売る」")
@@ -412,7 +412,7 @@ func _init() -> void:
 		q.career = {}
 	# 版52：研修を受けた月（trainTurn）と、先月の経験（gain）がふえる
 	var grower: Dictionary = G.state.people[0]
-	check(grower.trainTurn == 0 and grower.gain == Core.emptyGain(), "はじめの社員は、まだ育っていない")
+	check(grower.trainTurn == 0 and grower.gain == Core.emptyGain(), "初めの社員は、まだ育っていない")
 	for wrong in [null, {}, {"xp": -1, "up": 0, "why": ""}, {"xp": 0, "up": 0, "why": 3}]:
 		grower.gain = wrong
 		check(not G.validCompany(G.state), "おかしな成長の記録はだめ（%s）" % [wrong])
@@ -503,7 +503,7 @@ func _init() -> void:
 	check(moved66 != null and moved66.state.dungeons.all(func(x): return x.ranRooms == {}), "version 65 のセーブは、ranRooms を足して読める")
 	# 版67：世界の形の作り方。前のセーブは、前の作り方のまま
 	var old66: Dictionary = G.state.duplicate(true)
-	check(old66.map.shape == WG.SHAPE, "新しい世界は、いまの作り方")
+	check(old66.map.shape == WG.SHAPE, "新しい世界は、今の作り方")
 	old66.map.erase("shape")
 	check(not G.validCompany(old66), "shape のない地図の保存はだめ")
 	var moved67 = Storage.decode(var_to_bytes({"version": 66, "state": old66}), G.validCompany)
@@ -556,7 +556,7 @@ func _init() -> void:
 	d.inn = Core.emptyInn()
 	d.hostId = null
 	d.stallPrice = "free"
-	check(not G.validCompany(G.state), "知らない回復薬のねだんはだめ")
+	check(not G.validCompany(G.state), "知らない回復薬の値段はだめ")
 	d.erase("stallPrice")
 	d.erase("clerkId")
 	check(not G.validCompany(G.state), "売店の項目がない店は、今の形式ではだめ")
@@ -587,7 +587,7 @@ func _init() -> void:
 	d.stallPrice = "rip"
 	check(d.bossId == null or not G.validCompany(G.state), "ボスと店番の掛け持ちはだめ")
 	d.clerkId = null
-	check(G.validCompany(G.state), "ボッタクリのねだんも正しい")
+	check(G.validCompany(G.state), "ボッタクリの値段も正しい")
 	d.stallPrice = "normal"
 	Core.addReviews(d, [5.0, 4.2, 1.0])
 	check(G.validCompany(G.state) and d.rating == 3.4, "口コミの平均が評価（%s）" % d.rating)
@@ -607,11 +607,11 @@ func _init() -> void:
 	d.rating = Core.REVIEW_START
 	check(G.validCompany(G.state), "口コミをもどすと正しい")
 	# ワナの作動率：毎回・1/2・1/3・1/5 だけ
-	check(d.trapRate == {"trap": 1, "pit": 1}, "新しいダンジョンのワナは毎回うごく")
+	check(d.trapRate == {"trap": 1, "pit": 1}, "新しいダンジョンのワナは毎回動く")
 	d.trapRate = {"trap": 5, "pit": 2}
 	check(G.validCompany(G.state), "作動率を変えた店は正しい")
 	d.trapRate = {"trap": 4, "pit": 1}
-	check(not G.validCompany(G.state), "えらべない作動率はだめ")
+	check(not G.validCompany(G.state), "選べない作動率はだめ")
 	d.trapRate = {"trap": 1}
 	check(not G.validCompany(G.state), "落とし穴の作動率がないとだめ")
 	d.erase("trapRate")
@@ -654,7 +654,7 @@ func _init() -> void:
 	d.keeperId = null
 	check(G.validCompany(G.state), "宝箱補充係をもどすと正しい")
 	# まねっこダンジョン（M&A）：はじめは0。形のまちがいはだめ
-	check(G.state.copycats == [] and G.validCompany(G.state), "はじめは まねっこダンジョンがない")
+	check(G.state.copycats == [] and G.validCompany(G.state), "初めは まねっこダンジョンがない")
 	G.state.copycats.append({"id": "copy-1", "name": "まねっこ洞くつ", "x": 100.0, "y": 100.0, "kind": "cave", "size": 1, "from": d.id, "month": 1, "owned": false, "bought": 0, "profit": 8, "upkeep": 5, "assets": 40, "goodwill": 64, "goodwillLeft": 0.0, "lastIncome": 0})
 	check(G.validCompany(G.state), "まねっこダンジョンのある会社は正しい")
 	G.state.copycats[0].erase("lastIncome")
@@ -668,7 +668,7 @@ func _init() -> void:
 	G.state.copycats = []
 	# 外の土地：はじめは開いていない（open が false、outer に街・資源・廃墟）。形のまちがいはだめ。開いたあとも保存して読める
 	var mp: Dictionary = G.state.map
-	check(mp.open == false and mp.outer.cities.size() > 0 and G.validCompany(G.state), "はじめは外の土地が開いていない")
+	check(mp.open == false and mp.outer.cities.size() > 0 and G.validCompany(G.state), "初めは外の土地が開いていない")
 	mp.open = 0
 	check(not G.validCompany(G.state), "外の土地が開いたかは true か false だけ")
 	mp.open = false
@@ -692,8 +692,8 @@ func _init() -> void:
 	check(reread is Dictionary and reread.map.open == true and reread.map.cities.size() == mp.cities.size() and reread.map.outer.cities.is_empty(), "外の土地を開いたセーブを読みなおしても開いたまま")
 
 	if failures:
-		printerr("セーブのたしかめ：%d か所ちがいました（%d 通過）" % [failures, passed])
+		printerr("セーブの確かめ：%d か所ちがいました（%d 通過）" % [failures, passed])
 		quit(1)
 	else:
-		print("セーブのたしかめ：すべて通りました（%d）" % passed)
+		print("セーブの確かめ：すべて通りました（%d）" % passed)
 		quit(0)

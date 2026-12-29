@@ -10,6 +10,9 @@ const Story = preload("res://scripts/story/story.gd")
 const TextView = preload("res://scripts/ui/story_text_view.gd")
 
 const FADE := 0.7  # 絵と文が入れかわる時間
+# 背景は、ゆっくり寄る・引くをくり返す（ユーザー指示 2026-12-29。語りの画面だけ）。動きをへらす設定では止まる
+const ZOOM := 0.12  # いちばん寄ったとき、もとの絵より何割大きいか
+const ZOOM_TIME := 16.0  # 寄りきるまでの秒数（読むのがおそくても、そこで止まるだけ）
 
 var lines: Array = []
 var index := 0
@@ -18,6 +21,8 @@ var _old: TextureRect
 var _text: Control
 var _next: Label
 var _tween: Tween
+var _shots := 0  # 何枚目の絵か（1枚ごとに、寄ると引くを入れかえる）
+var _zoom: Tween
 
 func _ready() -> void:
 	size = Vector2(1280, 720)
@@ -62,6 +67,7 @@ func _ready() -> void:
 func _picture() -> TextureRect:
 	var t := TextureRect.new()
 	t.size = size
+	t.pivot_offset = size / 2
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	t.texture_filter = UI.SMOOTH
@@ -74,6 +80,7 @@ func _show() -> void:
 	var tex: Texture2D = load(Story.bgPath(str(line.bg)))
 	if tex != _art.texture:
 		_old.texture = _art.texture
+		_old.scale = _art.scale  # 前の絵は、止まった大きさのまま消えていく
 		_art.texture = tex
 		if _tween != null:
 			_tween.kill()
@@ -82,6 +89,14 @@ func _show() -> void:
 			_art.modulate.a = 0.0
 			_tween = create_tween()
 			_tween.tween_property(_art, "modulate:a", 1.0, FADE)
+			var from := 1.0 if _shots % 2 == 0 else 1.0 + ZOOM
+			_art.scale = Vector2(from, from)
+			var to := 2.0 + ZOOM - from
+			if _zoom != null:
+				_zoom.kill()
+			_zoom = create_tween()
+			_zoom.tween_property(_art, "scale", Vector2(to, to), ZOOM_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_shots += 1
 	_text.text = line.text
 	var h: float = _text.line_count() * _text.font_size * 1.85
 	_text.position = Vector2(100, 350 - h / 2)

@@ -19,7 +19,7 @@ func _say(id: String) -> String:
 
 func build(box: VBoxContainer) -> void:
 	if quiz == null:
-		text(box, "今月の問題は、おわりました。", 17)
+		text(box, "今月の問題は、終わりました。", 17)
 		return
 	var line := hbox(box, 24)
 	var face := TextureRect.new()
@@ -44,13 +44,13 @@ func build(box: VBoxContainer) -> void:
 			b.add_theme_color_override("font_disabled_color", Color("#ef7a6a"))
 			b.text += "　×"
 	if picked < 0:
-		hint(box, "正解1つで、次の格付けの点 +1（1年に %dまで）。まちがえても、へる物はない。" % Rating.CHECK_MAX)
+		hint(box, "正解1つで、次の格付けの点 +1（1年に %dまで）。まちがえても、減る物はない。" % Rating.CHECK_MAX)
 		return
 	var c := card(box, 1080)
 	text(c, "[color=#f3dca0][b]ミルカ[/b][/color]　%s" % _say("checkRight" if picked == quiz.right else "checkMiss"), 17, 1050)
 	text(c, _say("check" + quiz.id), 17, 1050)
 	small(box, "この期の正解：%d問（格付けの点 +%d）" % [G.state.books.checks, mini(G.state.books.checks, Rating.CHECK_MAX)], 15, UI.GOLD)
-	UI.primary(btn(box, "おわる", close, 200, 46, 17))
+	UI.primary(btn(box, "終わる", close, 200, 46, 17))
 
 func _pick(i: int) -> void:
 	if picked >= 0 or not Core.answerCheck(G.state, i).ok:

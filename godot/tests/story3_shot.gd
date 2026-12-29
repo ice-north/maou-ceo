@@ -112,6 +112,6 @@ func _go() -> void:
 	game.refresh()
 	game._on_month()
 	if game.report_wait:
-		game.overlay.closed.emit()
+		game.skip_tour()
 	await shot("r_report", 20)
 	quit()

@@ -113,7 +113,7 @@ const MOOD_DARK_RUN := 3
 
 # 冒険者のタイプ（お客さんの好み）
 const TYPES := {
-	"treasure": {"name": "宝さがし", "wish": "loot", "share": 0.4, "lure": 0.7, "seekLair": 0.0, "newJoy": 1.0, "winJoy": 0.8, "lootJoy": 3.0, "brave": 0.05, "deadEnd": 1.0, "find": 0.2, "spotTrap": 0.1, "spotMimic": 0.35},
+	"treasure": {"name": "宝探し", "wish": "loot", "share": 0.4, "lure": 0.7, "seekLair": 0.0, "newJoy": 1.0, "winJoy": 0.8, "lootJoy": 3.0, "brave": 0.05, "deadEnd": 1.0, "find": 0.2, "spotTrap": 0.1, "spotMimic": 0.35},
 	"fighter": {"name": "腕だめし", "wish": "win", "share": 0.25, "lure": 0.3, "seekLair": 0.6, "newJoy": 0.7, "winJoy": 1.6, "lootJoy": 0.8, "brave": 0.25, "deadEnd": 1.0, "find": 0.1, "spotTrap": 0.05, "spotMimic": 0.1},
 	"explorer": {"name": "探検ずき", "wish": "see", "share": 0.35, "lure": 0.3, "seekLair": 0.0, "newJoy": 1.8, "winJoy": 0.8, "lootJoy": 1.0, "brave": 0.08, "deadEnd": 2.5, "find": 0.45, "spotTrap": 0.4, "spotMimic": 0.1},
 }

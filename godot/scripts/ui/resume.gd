@@ -31,9 +31,9 @@ const SCHOOLS := {
 	"ドワーフ": ["地底の町 鍛冶屋学校", "鉱山の村 石工の塾"],
 	"ウェアウルフ": ["満月の森 狩りの学校", "北の山 群れのくらし"],
 	"ダークエルフ": ["夜の森 弓の学校", "地下の都 魔法の塾"],
-	"ミノタウロス": ["迷宮の町 力の道場", "牧場の村 そだち"],
+	"ミノタウロス": ["迷宮の町 力の道場", "牧場の村 育ち"],
 	"魔女": ["黒い森 魔女の学校", "ほうき通り 薬草の塾"],
-	"セイレーン": ["さんご礁 歌の学校", "うず潮の入り江 そだち"],
+	"セイレーン": ["さんご礁 歌の学校", "うず潮の入り江 育ち"],
 	"ヴァンパイア": ["古城 夜の学院", "霧の町 貴族の塾"],
 	"サキュバス": ["夢の国 ゆめみ学校", "夜の町 ダンス教室"],
 	"亡霊騎士": ["さびれた城 騎士の学校", "古戦場 剣の修行場"],
@@ -49,7 +49,7 @@ const SCHOOLS := {
 const JOBS := {
 	"大スライム": ["沼のそうじ係", "洞くつのしずく番", "井戸の見はり"],
 	"ゴブリン": ["街道の荷物はこび", "洞くつの見張り番", "市場のかぎ屋の手つだい"],
-	"鬼族": ["山の関所の門番", "鍛冶屋のふいご係", "力くらべ大会の用心棒"],
+	"鬼族": ["山の関所の門番", "鍛冶屋のふいご係", "力比べ大会の用心棒"],
 	"死霊族": ["お城の夜回り", "呪文書の図書係", "古い屋敷のるす番"],
 	"竜族": ["宝の山の番人", "空の見回り", "火山の温度係"],
 	"インプ": ["魔王城のおつかい係", "かまどの火の番"],
@@ -74,7 +74,7 @@ const JOBS := {
 }
 const MOTIVES := {
 	"boss": "ダンジョンのいちばん奥で、強い冒険者をむかえうちたいです。",
-	"craft": "手先をいかして、冒険者がよろこぶ宝を作りたいです。",
+	"craft": "手先をいかして、冒険者が喜ぶ宝を作りたいです。",
 	"pr": "街の人に、このダンジョンのよさを広めたいです。",
 	"finance": "お金の流れを見はって、会社をささえたいです。",
 	"intel": "人間の動きをいち早くつかんで、会社を守りたいです。",
@@ -303,13 +303,13 @@ static func build(parent: Control, p: Dictionary, candidate: bool, width := 620.
 	_label(hh, "学歴・職歴", 14, SUB).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var lines: Array = [
 		"%s　卒業" % _pick(SCHOOLS.get(p.race, ["魔界の学校"]), key + "|school"),
-		"%s　として はたらく" % _pick(JOBS.get(p.race, ["いろいろな仕事"]), key + "|job"),
+		"%s　として 働く" % _pick(JOBS.get(p.race, ["いろいろな仕事"]), key + "|job"),
 	]
 	if candidate:
-		lines.append("いま：仕事をさがしています")
+		lines.append("今：仕事を探しています")
 	else:
 		lines.append("魔王CEOのダンジョンカンパニー　入社")
-		lines.append("いま：%s" % _job_text(s, p))
+		lines.append("今：%s" % _job_text(s, p))
 	for ln in lines:
 		var hl := _label(_cell(hist, 0, 0, false), ln, 15)
 		hl.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
@@ -381,7 +381,7 @@ static func build(parent: Control, p: Dictionary, candidate: bool, width := 620.
 		hl.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 		hl.custom_minimum_size = Vector2(line_w, 0)
 	if not candidate and p.get("injury"):
-		_label(mc, "いま、けがをしています（あと%sか月）。" % Core.js_str(p.injury), 14, Color("#9a3020"))
+		_label(mc, "今、けがをしています（あと%sか月）。" % Core.js_str(p.injury), 14, Color("#9a3020"))
 	return paper
 
 static func _job_text(s: Dictionary, p: Dictionary) -> String:

@@ -76,13 +76,13 @@ func _run() -> void:
 	t.level = 6
 	t.theme_id = "fighter"
 	t._changed()
-	check(G.adventurerLevel(t.dungeon()) == 6, "冒険者のLvをえらべる")
-	check(Core.monthTheme(G.state).id == "fighter", "お題をえらべる")
+	check(G.adventurerLevel(t.dungeon()) == 6, "冒険者のLvを選べる")
+	check(Core.monthTheme(G.state).id == "fighter", "お題を選べる")
 	await shot(dir, "t2_tester_set")
 	# 1か月うごかす
 	t.visitors = 20
 	t.run()
-	check(t.result != null and not t.result.get("closed", false) and t.result.visitors == 20, "1か月うごかせる")
+	check(t.result != null and not t.result.get("closed", false) and t.result.visitors == 20, "1か月動かせる")
 	check(t.overlay != null, "巡回観察が開く")
 	check(t.overlay.mode == "iso", "テスターの巡回は3Dで開く")
 	check(t.overlay.tex.get("room_chest_open") != null, "2Dの開いた宝箱の絵がある")
@@ -127,13 +127,13 @@ func _run() -> void:
 		check(ed[0].info.get_parsed_text().contains("ワナの作動率"), "中を作る画面に、ワナの作動率が出る")
 		ed[0]._issue_clicked("rate:trap:5")
 		check(room.trapRate.trap == 5 and ed[0].info.get_parsed_text().contains("［1/5］"), "作動率の文字を押すと変わる")
-		check(Core.roomDanger(room).score <= before_danger, "作動率を下げると、むずかしさの点がふえない")
+		check(Core.roomDanger(room).score <= before_danger, "作動率を下げると、難しさの点が増えない")
 		await process_frame
 		var bar: VScrollBar = ed[0].info.get_v_scroll_bar()
 		bar.value = 560
 		await shot(dir, "t5b_tester_trap_rate")
 		ed[0]._issue_clicked("rate:trap:4")
-		check(room.trapRate.trap == 5, "えらべない作動率にはならない")
+		check(room.trapRate.trap == 5, "選べない作動率にはならない")
 	else:
 		check(false, "中を作る画面が見つからない")
 	t._close_overlay()

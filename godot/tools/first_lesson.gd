@@ -99,7 +99,7 @@ func _init() -> void:
 						f[2] += 40
 					fix[[moved, lv]] = f
 	for moved in up:
-		print("■ %s：1か月目より 奥まで来た人がふえた %d/%d　ヴィータがふえた %d/%d　ヴィータが1.5倍以上 %d/%d" % ["宝を奥へ動かした" if moved else "動かさない", up[moved][0], seeds, up[moved][1], seeds, up[moved][2], seeds])
+		print("■ %s：1か月目より 奥まで来た人が増えた %d/%d　ヴィータが増えた %d/%d　ヴィータが1.5倍以上 %d/%d" % ["宝を奥へ動かした" if moved else "動かさない", up[moved][0], seeds, up[moved][1], seeds, up[moved][2], seeds])
 	for k in fix:
-		print("■ 同じ客でくらべる Lv%d %s：奥まで来た %d%%　ヴィータ %.1f（40人あたり）" % [k[1], "奥" if k[0] else "手前", roundi(100.0 * fix[k][0] / fix[k][2]), fix[k][1] * 40 / fix[k][2]])
+		print("■ 同じ客で比べる Lv%d %s：奥まで来た %d%%　ヴィータ %.1f（40人あたり）" % [k[1], "奥" if k[0] else "手前", roundi(100.0 * fix[k][0] / fix[k][2]), fix[k][1] * 40 / fix[k][2]])
 	quit()

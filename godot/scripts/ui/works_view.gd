@@ -7,7 +7,7 @@ const LANE_ICONS := {"build": "research_build", "study": "research_kinds", "peop
 const COL_W := 348.0
 
 func before_build() -> void:
-	title = "できあがり！ つぎは何をする？" if G.state.works.news.size() else "進行中の仕事"
+	title = "できあがり！ 次は何をする？" if G.state.works.news.size() else "進行中の仕事"
 
 func build(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
@@ -48,7 +48,7 @@ func _lane(col: VBoxContainer, lane: String) -> void:
 	small(col, "次の候補" if now != null else "始められること", 15, UI.GOLD)
 	var ideas := G.workIdeas(lane)
 	if ideas.is_empty():
-		hint(col, "いま始められることは、ありません。", COL_W)
+		hint(col, "今始められることは、ありません。", COL_W)
 	for i in ideas:
 		var k := hbox(card(col, COL_W), 8)
 		var v := vbox(k, COL_W - 134, 2)
@@ -60,7 +60,7 @@ func _lane(col: VBoxContainer, lane: String) -> void:
 		why.max_lines_visible = 2
 		why.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		_cut(v, "%s　%s" % ["1〜2か月" if i.go == "trip" else "%dか月" % i.months, i.cost], 14, UI.GOLD if i.ready else UI.BAD)
-		var label: String = "えらぶ" if i.go != "" else "予約する" if now != null else "始める" if i.ready else "たまったら\n始める"
+		var label: String = "選ぶ" if i.go != "" else "予約する" if now != null else "始める" if i.ready else "たまったら\n始める"
 		var b := btn(k, label, _pick.bind(i), 96, 48, 14)
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		b.disabled = locked()

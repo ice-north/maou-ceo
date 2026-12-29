@@ -71,7 +71,7 @@ static func tripSpot(s: Dictionary, place: String) -> Dictionary:
 # 行けないわけ（行けるなら ""）
 static func tripBlock(s: Dictionary, p) -> String:
 	if p == null:
-		return "社員をえらんでください"
+		return "社員を選んでください"
 	if truthy(p.get("injury")):
 		return "けがでお休み"
 	var job = assignment(s, p.id)
@@ -85,7 +85,7 @@ static func startTrip(s: Dictionary, place, who: Array) -> Dictionary:
 	if s.trip != null:
 		return {"ok": false, "message": "もう探索に出ています。帰ってきてから、次の人を送ろう。"}
 	if who.is_empty() or who.size() > TRIP_WHO or not _distinct(who):
-		return {"ok": false, "message": "探索に行く社員を、1人か2人えらんでください。"}
+		return {"ok": false, "message": "探索に行く社員を、1人か2人選んでください。"}
 	for id in who:
 		var why := tripBlock(s, person(s, id))
 		if why != "":
@@ -142,7 +142,7 @@ static func tripMonth(s: Dictionary, beasts: Array) -> Array:
 			s.finds.append(P.find)
 			text += "大発見「%s」（%s）" % [TRIP_FINDS[P.find].name, TRIP_FINDS[P.find].effect]
 	elif grade == "empty":
-		text = "%sが%sから帰ってきた。今回は手ぶらだったが、道はおぼえた。" % [names, where]
+		text = "%sが%sから帰ってきた。今回は手ぶらだったが、道は覚えた。" % [names, where]
 	else:
 		var hurt = person(s, t.who[0])
 		hurt.injury = maxi(int(hurt.injury), 1)
@@ -239,12 +239,12 @@ static func townMonth(s: Dictionary, good: Array) -> Array:
 		var before := townLevel(s, c.id)
 		s.towns[c.id] = mini(TOWN_MAX, int(s.towns.get(c.id, 0)) + 1)
 		if townLevel(s, c.id) > before:
-			lines.append("%sが「%s」に育った！ お客が%d%%ふえる%s。" % [c.name, TOWN_NAMES[townLevel(s, c.id)], int(js_round((townFactor(s, c.id) - 1) * 100)), "。強い冒険者も来るようになる" if townLevel(s, c.id) == 2 else ""])
+			lines.append("%sが「%s」に育った！ お客が%d%%増える%s。" % [c.name, TOWN_NAMES[townLevel(s, c.id)], int(js_round((townFactor(s, c.id) - 1) * 100)), "。強い冒険者も来るようになる" if townLevel(s, c.id) == 2 else ""])
 	return lines
 
 static func validTowns(s: Dictionary) -> bool:
 	var t = s.get("towns")
-	var n = s.get("townNews")  # その月に育った街の文（月のけっかに出す）
+	var n = s.get("townNews")  # その月に育った街の文（月の結果に出す）
 	if not (n is Array) or n.size() > 20 or not n.all(func(x): return x is String and x.length() <= 200 and not re_test("[<>]", x)):
 		return false
 	return t is Dictionary and t.size() <= 100 and t.keys().all(func(k): return k is String and re_test("^city-\\d+$", k) and is_int(t[k]) and t[k] >= 1 and t[k] <= TOWN_MAX)

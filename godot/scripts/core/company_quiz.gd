@@ -10,7 +10,7 @@ const GAPS := {
 	"stock": ["魔物や宝を買って、まだ残っている", "前に買った魔物や宝を使った"],
 	"build": ["工事や素材に魔貨を使った", "建物が古くなった・素材を使った"],
 	"gold": ["ゴールドを、まだ両替していない", "ゴールドを魔貨に両替した"],
-	"subs": ["子会社を買った", "子会社の値打ちがへった"],
+	"subs": ["子会社を買った", "子会社の値打ちが減った"],
 	"debt": ["あと払いを返した", "あと払いにして、まだ払っていない"],
 	"absorb": ["ヴィータを取り込んだ", ""],
 }
@@ -18,7 +18,7 @@ const GAPS := {
 const CONCEPTS := [
 	{"id": "Use", "needs": "monsterUse", "text": "買った魔物が「費用」になるのは、いつ？", "options": ["倒れたとき", "買ったとき", "店に置いたとき"]},
 	{"id": "Vita", "needs": "soulGain", "text": "ヴィータが「売上」になるのは、いつ？", "options": ["冒険者からとったとき", "両替所で売ったとき", "決算のとき"]},
-	{"id": "Dep", "needs": "depreciation", "text": "「減価償却費」の魔貨は、いつ出ていった？", "options": ["建てたとき", "毎月すこしずつ", "これから出ていく"]},
+	{"id": "Dep", "needs": "depreciation", "text": "「減価償却費」の魔貨は、いつ出ていった？", "options": ["建てたとき", "毎月少しずつ", "これから出ていく"]},
 ]
 
 static func _signed(v: float) -> String:
@@ -109,4 +109,4 @@ static func _margin(m: Dictionary):
 	var third := 5 * int(round((v + flip) / 10.0))
 	if absi(third - v) < 8 or absi(third - flip) < 8:
 		third = v - 15 if v > 25 else maxi(v, flip) + 15
-	return {"id": "Margin", "text": "先月は、100魔貨 売るごとに 何魔貨 のこった？（営業利益率）", "options": ["約%d魔貨" % v, "約%d魔貨" % flip, "約%d魔貨" % third], "note": "%s ÷ %s" % [Base.js_str(t[2]), Base.js_str(t[0])]}
+	return {"id": "Margin", "text": "先月は、100魔貨 売るごとに 何魔貨 残った？（営業利益率）", "options": ["約%d魔貨" % v, "約%d魔貨" % flip, "約%d魔貨" % third], "note": "%s ÷ %s" % [Base.js_str(t[2]), Base.js_str(t[0])]}

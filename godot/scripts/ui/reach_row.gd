@@ -59,7 +59,7 @@ func _draw() -> void:
 	_group(f, 0, "前", was, Ledger.SUB)
 	var mid := Vector2(384, 42)
 	draw_colored_polygon(PackedVector2Array([mid + Vector2(-6, -7), mid + Vector2(7, 0), mid + Vector2(-6, 7)]), Ledger.HEAD)
-	_group(f, 408, "いま", lit, Ledger.INK if now >= was else Ledger.RED)
+	_group(f, 408, "今", lit, Ledger.INK if now >= was else Ledger.RED)
 
 func _group(f: Font, x: float, title: String, n: int, color: Color) -> void:
 	draw_string(f, Vector2(x, 48), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, color)

@@ -34,8 +34,8 @@ const Sim = preload("res://scripts/dungeon_sim.gd")
 const BASE := {"fill": 0.5, "fixed": 0, "strong": false, "treasure": ["coins", 3], "absorb": 0.6, "stores": 4, "kinds": ["cave"], "mines": 1, "farm": 0, "pharmacy": false, "spa": false, "herbbath": false, "tonic": false, "trip": false,
 	"reserve": 25, "rumor": false, "trap": 1, "keeper": false, "copy": false, "idle": false, "prHire": false, "aim": null, "deep": false, "grow": false, "stall": "", "inn": false, "fx": "", "full": false, "climb": false}
 const STRATEGIES := [
-	{"id": "バランス型", "note": "ほどほどに魔物と宝を置き、ヴィータは売って少し取り込む。ふえたら2つ目・3つ目を建てる。噂も流す", "rumor": true, "copy": true},
-	{"id": "倒しまくる型", "note": "定員いっぱいまで いちばん強い魔物を置き、ワナは毎回うごく", "fill": 1.0, "strong": true, "reserve": 10, "rumor": true},
+	{"id": "バランス型", "note": "ほどほどに魔物と宝を置き、ヴィータは売って少し取り込む。増えたら2つ目・3つ目を建てる。噂も流す", "rumor": true, "copy": true},
+	{"id": "倒しまくる型", "note": "定員いっぱいまで いちばん強い魔物を置き、ワナは毎回動く", "fill": 1.0, "strong": true, "reserve": 10, "rumor": true},
 	{"id": "やさしい店型", "note": "魔物は3匹だけ、宝は霊薬、ワナは5回に1回。倒さず満足させる", "fixed": 3, "treasure": ["potion", 3], "trap": 5, "rumor": true},
 	{"id": "宝重視型", "note": "いい宝（鉄の剣）を多めに入れ、宝箱補充係を置く。2つ目から廃墟か塔", "treasure": ["sword", 3], "kinds": ["ruin", "tower"], "keeper": true, "rumor": true},
 	{"id": "魔物重視型", "note": "安い魔物を定員いっぱいまで置く", "fill": 1.0, "rumor": true},
@@ -46,8 +46,8 @@ const STRATEGIES := [
 	{"id": "広げる型", "note": "奥引き込み型と同じ作りで、2つ目の店より先に、最初の店を中・大へ広げる", "aim": [0.06, 0.16], "deep": true, "rumor": true, "grow": true},
 	{"id": "宝をきらさない型", "note": "奥引き込み型と同じ作りで、来月 宝箱を開ける人の数だけ、毎月 銀貨を入れる（足りない素材は買う）", "aim": [0.06, 0.16], "deep": true, "rumor": true, "full": true},
 	{"id": "宝と魔物を強くする型", "note": "奥引き込み型と同じ作りで、強い魔物を研究し、その魔物で守れる中でいちばんいい宝を入れる", "aim": [0.06, 0.16], "deep": true, "rumor": true, "climb": true},
-	{"id": "売店型", "note": "奥引き込み型と同じ作りで、売店を置いて店番をつける（回復薬はふつうのねだん）", "aim": [0.06, 0.16], "deep": true, "rumor": true, "stall": "normal"},
-	{"id": "ボッタクリ売店型", "note": "売店型の、回復薬がボッタクリのねだん", "aim": [0.06, 0.16], "deep": true, "rumor": true, "stall": "rip"},
+	{"id": "売店型", "note": "奥引き込み型と同じ作りで、売店を置いて店番をつける（回復薬はふつうの値段）", "aim": [0.06, 0.16], "deep": true, "rumor": true, "stall": "normal"},
+	{"id": "ボッタクリ売店型", "note": "売店型の、回復薬がボッタクリの値段", "aim": [0.06, 0.16], "deep": true, "rumor": true, "stall": "rip"},
 	{"id": "飼育場型", "note": "バランス型と同じで、魔獣飼養管理士をとって魔物飼育場を建て、いちばん多く使う種類の魔物を育てる", "rumor": true, "copy": true, "farm": 1},
 	{"id": "宿屋型", "note": "奥引き込み型と同じ作りで、どの店にも生還者の宿を建てて店主をつける", "aim": [0.06, 0.16], "deep": true, "rumor": true, "inn": true},
 	{"id": "温泉型", "note": "宿屋型と同じで、温泉鑑定士をとって、どの宿にも温泉を作る", "aim": [0.06, 0.16], "deep": true, "rumor": true, "inn": true, "spa": true},
@@ -118,7 +118,7 @@ func _init() -> void:
 			if verbose:
 				print("%s 種%d：%dか月 魔貨%d 魔力%d 店%d 称号%d%s %s%s 次の称号に足りない：%s" % [st.id, seed, r.months.size(), int(r.final.get("maka", 0)), int(r.final.get("power", 0)), int(r.final.get("stores", 0)), int(r.final.get("rank", 0)), "（魔王%dか月目）" % r.maou if r.maou else "", "".join([12, 18, 24].map(func(m): return "-" if not r.milestones.has(m) else ("○" if r.milestones[m].won else "×"))), " 破産%d" % r.bankrupt if r.bankrupt else "",
 					" ".join(Core.rankNeeds(G.state, mini(Core.ranks.size() - 1, int(G.state.lord.rank) + 1)).filter(func(n): return not n.ok).map(func(n): return "%s%s/%s" % [n.label, n.now, n.need]))])
-		print("種%d おわり（%d秒）" % [seed, (Time.get_ticks_msec() - t0) / 1000])
+		print("種%d 終わり（%d秒）" % [seed, (Time.get_ticks_msec() - t0) / 1000])
 	var path := String(args.get("json", "user://autoplay.bin"))
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	f.store_buffer(var_to_bytes(results))
@@ -259,7 +259,7 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 		else:
 			zero_streak = 0
 		if zero_streak == 3:
-			note.call(m, "3か月つづけて、どの店にもだれも来ない")
+			note.call(m, "3か月続けて、どの店にもだれも来ない")
 			if not stuck:
 				stuck = m
 		if Core.truthy(s.outcome):
@@ -933,7 +933,7 @@ func report(all: Array, seeds: int) -> String:
 			pct(ms.filter(func(m): return m.profit < 0).size(), ms.size()), pct(sou, vis),
 			rating_text, num(best_profit), pct(injured, store_months), pct(covered, store_months), pct(raids, store_months)])
 	md.append("")
-	md.append("- 破産：あと払いが40魔貨に達して「経営破綻」で終わったゲームの割合。詰み：店を開けているのに、3か月つづけて どの店にもだれも来なかったゲームの割合。")
+	md.append("- 破産：あと払いが40魔貨に達して「経営破綻」で終わったゲームの割合。詰み：店を開けているのに、3か月続けて どの店にもだれも来なかったゲームの割合。")
 	md.append("- 倒す割合：来た冒険者のうち、倒れた人の割合（冒険者の死亡率）。評価★：24か月目に公開しているすべての店の評価（直近50人の口コミの平均）。ボスのけがでお休み：公開中の店×月のうち、ボスのけがで店を閉めた割合。ボスが休んで代わりが入った：ボスはけがで休み、ほかの魔族が代わりに店を開けた割合。討伐隊が来た：討伐隊がせめてきた割合（どれも公開中の店×月のうち）。")
 	md.append("")
 	# 称号
@@ -976,7 +976,7 @@ func report(all: Array, seeds: int) -> String:
 			return "-" if v.is_empty() else num(med(v))
 		md.append("| %s | %s | %s | %s | %s | %s |" % [s0.id, pct(opened_at.size(), rs.size()), rng(opened_at), sales_at.call(6), sales_at.call(12), sales_at.call(24)])
 	md.append("")
-	md.append("- 月の売上：その月の店のヴィータの獲得高（ふつうの月のねだんで魔貨に直したもの）の合計（中央）。外の土地が開くと、新しい街・資源・廃墟が地図に出る。")
+	md.append("- 月の売上：その月の店のヴィータの獲得高（ふつうの月の値段で魔貨に直したもの）の合計（中央）。外の土地が開くと、新しい街・資源・廃墟が地図に出る。")
 	md.append("")
 	# 届かなかった理由
 	md.append("## 目標に届かなかった理由（ゲームの数、重なりあり）")
@@ -1027,7 +1027,7 @@ func report(all: Array, seeds: int) -> String:
 			row.append(num(sum / by[s0.id].size()))
 		md.append("| %s | %s |" % [acc[k].name, " | ".join(row)])
 	md.append("")
-	md.append("- 帳簿（決算書）の勘定ごとの24か月の合計。＋がもうけ、−が損。ヴィータの獲得高はヴィータをふつうの月のねだんで数えたもの、為替差損益は売ったときのねだんとの差。")
+	md.append("- 帳簿（決算書）の勘定ごとの24か月の合計。＋がもうけ、−が損。ヴィータの獲得高はヴィータをふつうの月の値段で数えたもの、為替差損益は売ったときの値段との差。")
 	md.append("")
 	# 1つの店の1か月（4か月目から）：客の上限に当たっているか、客1人がいくらになるか
 	md.append("## 1つの店の1か月（4か月目から、お客が来た月の平均）")
@@ -1047,7 +1047,7 @@ func report(all: Array, seeds: int) -> String:
 			return "%.1f" % (t / rows.size())
 		md.append("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |" % [s0.id, mean.call("want"), mean.call("cap"), mean.call("vis"), pct(rows.filter(func(x): return x.vis >= x.cap * 0.97).size(), rows.size()), mean.call("rate"), mean.call("vita"), mean.call("drops"), mean.call("cost"), mean.call("profit")])
 	md.append("")
-	md.append("- 来たがった人：月のはじめの状態で計算した、上限をかける前の人数（月ごとの運はのぞく）。上限＝魔物の定員×3（小で96人）。")
+	md.append("- 来たがった人：月の初めの状態で計算した、上限をかける前の人数（月ごとの運はのぞく）。上限＝魔物の定員×3（小で96人）。")
 	md.append("")
 	# だれも来なかった店の理由
 	md.append("## だれも来なかった店の理由（店×月の数、全部の遊び方）")

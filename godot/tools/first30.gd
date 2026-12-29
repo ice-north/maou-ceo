@@ -59,7 +59,7 @@ func play(seed: int, months: int) -> void:
 		return
 	var d: Dictionary = G.state.dungeons[0]
 	var near = G.cityAccess(d.x, d.y)
-	print("  最初の洞くつ：街から%d（%s） 魔貨%d 素材%d 場所さがし%dms" % [near.d, G.siteGrade(near.d), G.state.maka, G.state.material, Time.get_ticks_msec() - t0])
+	print("  最初の洞くつ：街から%d（%s） 魔貨%d 素材%d 場所探し%dms" % [near.d, G.siteGrade(near.d), G.state.maka, G.state.material, Time.get_ticks_msec() - t0])
 	talks()
 	G.buyMonsters("slime:lv1", 5)
 	G.deployMonsters(d, "slime:lv1", 5)

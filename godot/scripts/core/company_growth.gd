@@ -34,7 +34,7 @@ static func relocate(s: Dictionary, id, location: Dictionary) -> Dictionary:
 	if d != null and d.kind == "ruin":
 		return {"ok": false, "message": "廃墟は動かせません。"}
 	if locked(s) or d == null or not truthy(location.get("reachable")) or truthy(location.get("blocked")) or not _finite(location.get("x")) or not _finite(location.get("y")) or location.x < 0 or location.x > RELOCATE_W or location.y < 0 or location.y > RELOCATE_H or not ["plains", "forest", "mountain", "swamp", "coast"].has(location.get("terrain")):
-		return {"ok": false, "message": "街から道がつながる、他の施設から離れた陸地をえらぼう。"}
+		return {"ok": false, "message": "街から道がつながる、他の施設から離れた陸地を選ぼう。"}
 	var cost = relocationQuote(d, location.terrain)
 	if s.material < cost:
 		return {"ok": false, "message": "移転には素材%sが必要です。" % js_str(cost)}
@@ -140,7 +140,7 @@ static func rankPowerFactor(s: Dictionary) -> float:
 # ヴィータを取り込む：1ヴィータで魔力が1上がる（称号は、取り込んだヴィータの合計＝魔力で上がる）
 static func absorbVita(s: Dictionary, count) -> Dictionary:
 	if truthy(s.get("outcome")) or not is_int(count) or count < 1 or count > int(s.get("vita", 0)):
-		return {"ok": false, "message": "取り込む量をたしかめよう。"}
+		return {"ok": false, "message": "取り込む量を確かめよう。"}
 	s.vita -= count
 	_sale_zero(s)
 	s.lord.power += count
@@ -320,7 +320,7 @@ static func gradeBreakdown(s: Dictionary) -> Array:
 	var balance: float = js_round(20 * satisfactionCurve(kill_share) / 100) if truthy(stats.visitors) else 0.0
 	return [{"label": "もうけ", "points": clamp_(js_round(30 * profit / full), 0, 30), "max": 30, "detail": "今回のもうけ %s（%sで満点）" % [js_str(profit), js_str(full)]},
 		{"label": "営業した店舗", "points": clamp_(js_round(20.0 * stores / config.stores), 0, 20), "max": 20, "detail": "営業した店舗 %d / 目標%s" % [stores, js_str(config.stores)]},
-		{"label": "称号", "points": clamp_(js_round(20.0 * rankStep(rank) / maxf(1, rankStep(config.rank))), 0, 20), "max": 20, "detail": "いまの称号「%s」／目標「%s」" % [ranks[rank].name, ranks[int(config.rank)].name]},
+		{"label": "称号", "points": clamp_(js_round(20.0 * rankStep(rank) / maxf(1, rankStep(config.rank))), 0, 20), "max": 20, "detail": "今の称号「%s」／目標「%s」" % [ranks[rank].name, ranks[int(config.rank)].name]},
 		{"label": "客の帰し方", "points": balance, "max": 20, "detail": "%s人中%s人を倒し、%s人が生きて帰った（倒す割合8〜18%%で満点）" % [js_str(stats.visitors), js_str(stats.visitors - stats.escaped), js_str(stats.escaped)]},
 		{"label": "ボスの安全", "points": maxf(0, 10 - 2 * stats.injuries) if stats.visitors > 0 else 0.0, "max": 10, "detail": "ボスのけが %s回（1回ごとに−2点）" % js_str(stats.injuries)}]
 

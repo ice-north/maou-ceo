@@ -58,7 +58,7 @@ func _show_title() -> void:
 	layer.add_child(logo)
 	if logo.texture == null:
 		UI.label(layer, "魔王CEOのダンジョンカンパニー", Vector2(300, 240), 48, UI.GOLD)
-	var b := UI.button(layer, "はじめる", Rect2(540, 540, 200, 56), leave, 24)
+	var b := UI.button(layer, "始める", Rect2(540, 540, 200, 56), leave, 24)
 	b.add_theme_stylebox_override("normal", UI.box(Color(0.1, 0.06, 0.14, 0.6), UI.LINE, 1, 4))
 	b.add_theme_stylebox_override("hover", UI.box(Color(0.25, 0.16, 0.3, 0.8), UI.GOLD, 2, 4))
 	b.grab_focus()
@@ -77,7 +77,7 @@ func leave() -> void:
 func _show_slots() -> void:
 	bg.modulate = Color(0.34, 0.31, 0.42)  # セーブえらびでは、字が読めるように暗くする
 	UI.clear(layer)
-	UI.label(layer, "セーブをえらぶ", Vector2(540, 70), 28, UI.GOLD)
+	UI.label(layer, "セーブを選ぶ", Vector2(540, 70), 28, UI.GOLD)
 	for i in G.SAVE_SLOTS.size():
 		var slot: int = G.SAVE_SLOTS[i]
 		var sum: Dictionary = G.slotSummary(slot)
@@ -97,7 +97,7 @@ func _show_slots() -> void:
 			_:
 				text = "読めないセーブです。新しく始めてください。"
 		UI.label(card, text, Vector2(24, 58), 18, UI.TEXT, 620)
-		var label := "つづける" if sum.status == "ok" else "新しく始める"
+		var label := "続ける" if sum.status == "ok" else "新しく始める"
 		var b := UI.primary(UI.button(card, label, Rect2(700, 44, 150, 52), _choose.bind(slot), 18))
 		if sum.status == "ok":
 			# けす（experience.js の slotDelete）：たしかめてから枠を空にする
