@@ -6,6 +6,7 @@ const Core = preload("res://scripts/core/company_core.gd")
 const Storage = preload("res://scripts/core/company_storage.gd")
 const Story = preload("res://scripts/story/story.gd")
 const UI = preload("res://scripts/ui/ui.gd")
+const TalkView = preload("res://scripts/ui/talk_view.gd")
 const PatrolViewScene = preload("res://scripts/ui/patrol_view.gd")
 const Ledger = preload("res://scripts/ui/ledger.gd")
 
@@ -425,13 +426,16 @@ func pad_checks(app) -> void:
 		return
 	# はじまりの語り：背景と文字だけ。A で進み、読みおわると物語へ
 	check(game.legend != null and game.talk_view == null, "ニューゲームは、語りの画面から始まる")
+	check(game.legend._text.voice == 0.0 and TalkView.VOICE[""] == 0.0, "語りと地の文では、文字の音は鳴らない")
 	var typer: Control = game.legend._text
+	typer.voice = 1.0
 	typer.text = "あ、い……"
 	typer._process(0.001)
 	check(typer._type_at > 0.0 and UI.AudioMgr._type_player != null and UI.AudioMgr._type_player.stream != null, "文字が出るときに、音が鳴る")
 	var typed_at: float = typer._type_at
 	typer._time = 1000.0
 	check(typer.done() and typer._type_at == typed_at, "出しおわったら、鳴らない")
+	typer.voice = 0.0
 	game.legend._show()
 	for n in 60:
 		if game.legend == null:

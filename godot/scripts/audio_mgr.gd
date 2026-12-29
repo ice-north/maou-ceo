@@ -62,7 +62,7 @@ static func _apply_volumes() -> void:
 	if _se_player != null and is_instance_valid(_se_player):
 		_se_player.volume_db = -80.0 if se_vol <= 0.001 else linear_to_db(se_vol * 0.75)
 	if _type_player != null and is_instance_valid(_type_player):
-		_type_player.volume_db = -80.0 if se_vol <= 0.001 else linear_to_db(se_vol * 0.4)
+		_type_player.volume_db = -80.0 if se_vol <= 0.001 else linear_to_db(se_vol * 0.3)
 
 static func play_bgm(host: Node, name: String) -> void:
 	_ensure(host)
