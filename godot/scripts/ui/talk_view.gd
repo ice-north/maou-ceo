@@ -46,6 +46,7 @@ var _hold := {}  # 読みこんだ絵（パス→絵。会話のあいだ持っ�
 var _warmed := -1  # 次の行の用意をすませた行の番号
 
 func _ready() -> void:
+	add_to_group("pad_first")  # ゲームパッド：場所えらびの矢印より、会話を先に
 	size = Vector2(1280, 720)
 	z_index = 50 if scene else 15
 	mouse_filter = Control.MOUSE_FILTER_STOP if scene else Control.MOUSE_FILTER_IGNORE
@@ -203,6 +204,7 @@ func _build_scene() -> void:
 	_box.size = Vector2(960, 212)
 	_box.mouse_filter = Control.MOUSE_FILTER_STOP
 	_box.gui_input.connect(_on_box_input)
+	_box.set_meta("pad_plain", true)
 	add_child(_box)
 	frame(_box, Rect2(Vector2.ZERO, _box.size), 0.72)
 	_name_tag = _name_label(_box, Vector2(44, -17))
@@ -333,6 +335,7 @@ func _build_bust() -> void:
 	_box.size = Vector2(640, 178)
 	_box.mouse_filter = Control.MOUSE_FILTER_STOP
 	_box.gui_input.connect(_on_box_input)
+	_box.set_meta("pad_plain", true)
 	panel.add_child(_box)
 	frame(_box, Rect2(Vector2.ZERO, _box.size), 0.95)  # うしろの文字がすけて重ならないように
 	_name_tag = _name_label(_box, Vector2(40, -17))
@@ -409,7 +412,7 @@ func _show() -> void:
 			t.flip_h = Story.CAST[last.who].get("flip", false)
 			t.modulate = Color.WHITE if last.who == who else Color(0.55, 0.55, 0.62)
 			t.modulate.a = Story.CAST[last.who].get("ghost", 1.0)  # 霊体は、後ろがすける
-			Breath.apply(t, Story.CAST[last.who].get("art", last.who), last.who == who)  # 話している人だけ、息をする
+			Breath.apply(t, Story.CAST[last.who].get("art", last.who), true)  # 2人とも息をする（話していない人は暗くするだけ。ユーザー指示 2026-12-28）
 	else:
 		_next.text = "▷"
 		_next.tooltip_text = "わかった" if end else "つぎへ"

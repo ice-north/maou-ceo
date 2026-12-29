@@ -18,6 +18,7 @@ static func fade_sec() -> float:
 var font_size := 22
 var color := UI.TEXT
 var shadow := true
+var centered := false  # 行ごとに まん中にそろえる（はじまりの語り opening_view.gd）
 var _chars: Array = []  # {base, ruby, pos, w, i}
 var _count := 0
 var _time := 0.0
@@ -92,6 +93,12 @@ func _layout() -> void:
 			_count += 1
 			_chars.append(it)
 			x += it.w
+	if centered:
+		var ends := {}  # 行の高さ → 右のはし
+		for c in _chars:
+			ends[c.pos.y] = c.pos.x + c.w
+		for c in _chars:
+			c.pos.x += (size.x - ends[c.pos.y]) / 2.0
 
 # いまの文が何行になるか（台本のせりふが枠におさまるかを story_test がたしかめる）
 func line_count() -> int:

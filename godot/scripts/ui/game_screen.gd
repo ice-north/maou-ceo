@@ -18,6 +18,7 @@ const Story = preload("res://scripts/story/story.gd")
 const PathChoice = preload("res://scripts/ui/path_choice.gd")
 const DragScroll = preload("res://scripts/ui/drag_scroll.gd")
 const TalkView = preload("res://scripts/ui/talk_view.gd")
+const OpeningView = preload("res://scripts/ui/opening_view.gd")
 const Resume = preload("res://scripts/ui/resume.gd")
 const Motion = preload("res://scripts/ui/motion.gd")
 const ReachRow = preload("res://scripts/ui/reach_row.gd")
@@ -223,13 +224,28 @@ func _guide_mood(task: Dictionary) -> String:
 
 func _process(delta: float) -> void:
 	# 地図をかくす画面（社員と会社などの小窓・中を作る・巡回観察・全画面の会話）が出ている間は、海の動きを止める
-	map.fx_paused = view != null or overlay != null or (talk_view != null and talk_view.get("scene") == true)
+	map.fx_paused = view != null or overlay != null or legend != null or (talk_view != null and talk_view.get("scene") == true)
 	motion.paused = map.fx_paused or modal_key == "report"  # けっかを見おわってから、上の帯の数がうごく
 	works_panel.paused = motion.paused
 	if toast.visible:
 		toast_time -= delta
 		if toast_time <= 0:
 			toast.visible = false
+
+# お知らせの帯の場所。会話が出たり とじたりしたら、すぐに動かす（会話の枠や名前の札と重ねない。ユーザー指摘 2026-12-28）
+func _place_toast() -> void:
+	# 店の詳細を開いているときは、お知らせを地図の左がわに寄せる（詳細を隠さない）
+	# 左の引き出し（建設など）を開いているときは、右がわに寄せる
+	toast.position.x = 72.0 if detail != null else 510.0 if drawer != null else 260.0
+	toast.size.x = 586.0 if detail != null else 760.0
+	# 会話の案内が出ているあいだは、地図の上のほうへ
+	var guiding: bool = talk_view != null and not talk_view.scene
+	# 店の詳細を開いているあいだも、上のほうへ（左下の「進行中」をかくさない）
+	toast.size.y = 0.0
+	toast.size.y = toast.get_minimum_size().y
+	toast.position.y = 128.0 if guiding else 82.0 if detail != null else 596.0 - toast.size.y
+	if guiding:
+		talk_view.set_aside(detail != null)
 
 # ===== 描き直し =====
 func refresh(save := true) -> void:
@@ -292,18 +308,7 @@ func refresh(save := true) -> void:
 		toast.text = last_log
 		toast.visible = view == null and modal == null and quiet == null
 		toast_time = 4.0
-	# 店の詳細を開いているときは、お知らせを地図の左がわに寄せる（詳細を隠さない）
-	# 左の引き出し（建設など）を開いているときは、右がわに寄せる
-	toast.position.x = 72.0 if detail != null else 510.0 if drawer != null else 260.0
-	toast.size.x = 586.0 if detail != null else 760.0
-	# 会話の案内が出ているあいだは、地図の上のほうへ（会話の枠と重ねない）
-	var guiding: bool = talk_view != null and not talk_view.scene
-	# 店の詳細を開いているあいだも、上のほうへ（左下の「進行中」をかくさない）
-	toast.size.y = 0.0
-	toast.size.y = toast.get_minimum_size().y
-	toast.position.y = 128.0 if guiding else 82.0 if detail != null else 596.0 - toast.size.y
-	if guiding:
-		talk_view.set_aside(detail != null)
+	_place_toast()
 	if modal != null:
 		toast.visible = false
 	if save:
@@ -1384,6 +1389,8 @@ func _detail_main(box: VBoxContainer, d: Dictionary) -> void:
 		UI.primary(sm)
 	elif not Core.chestGoods(d):
 		UI.primary(st)
+	# ゲームパッド：店をえらんだら、まず ここへ（つぎにすること）
+	(rb if not rooms.ok else sm if not garrison else st if not Core.chestGoods(d) else pb).set_meta("pad_default", true)
 	if not d.opened:
 		var list: Array = []
 		var all_ok := true
@@ -1393,6 +1400,8 @@ func _detail_main(box: VBoxContainer, d: Dictionary) -> void:
 		_text(box, "　".join(list), 13)
 		var ob := UI.primary(_btn(box, "公開する", func(): G.openDungeon(d); refresh(), 0, 44))
 		ob.disabled = not all_ok or _locked()
+		if not ob.disabled:
+			ob.set_meta("pad_default", true)
 		return
 	var why := G.resultWhy(d)
 	if why.size() and garrison and Core.chestGoods(d):  # 魔物や宝がないときは、金のボタンが わけを言っている
@@ -2496,6 +2505,12 @@ func _report_advice(s: Dictionary, profit: float, change: float, souls: int) -> 
 func _update_talk() -> void:
 	var s: Dictionary = G.state
 	var t = null
+	if s.introSeen and legend != null:  # 読みとばした（テスト・写しの道具が、はじまりを終わりにした）
+		legend.queue_free()
+		legend = null
+	if not s.introSeen and not legend_told:
+		_show_legend()
+		return
 	if not s.introSeen:
 		t = {"id": "prologue", "scene": true}
 	elif overlay == null:
@@ -2524,11 +2539,29 @@ func _update_talk() -> void:
 	talk_id = t.id
 	talk_view = v
 	add_child(v)
+	_place_toast()
+
+# ニューゲームのはじめ：世界のことを、背景と文字だけで語る（opening_view.gd。台本の legend）。読みおわると、はじまりの物語へ
+var legend_told := false
+var legend: OpeningView = null
+func _show_legend() -> void:
+	if legend != null:
+		move_child(legend, -1)
+		return
+	legend = OpeningView.new()
+	legend.lines = Story.storyLines("legend")
+	legend.closed.connect(func():
+		legend_told = true
+		legend.queue_free()
+		legend = null
+		_update_talk())
+	add_child(legend)
 
 func _close_talk_view() -> void:
 	if talk_view != null:
 		talk_view.queue_free()
 		talk_view = null
+		_place_toast()
 	talk_id = ""
 
 func _on_talk_closed(t: Dictionary) -> void:

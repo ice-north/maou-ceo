@@ -50,6 +50,7 @@ func play(seed: int, months: int) -> void:
 	total = {"pages": 0, "chars": 0}
 	if log_on:
 		print("■ 種%d\n  はじまり" % seed)
+	read("legend", "【語り】", Story.storyLines("legend"))
 	read("prologue", "【全画面】", Story.storyLines("prologue"))
 	G.state.introSeen = true
 	var t0 := Time.get_ticks_msec()

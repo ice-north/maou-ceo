@@ -6,15 +6,21 @@ extends CanvasLayer
 #   十字キー・矢印キー　えらぶ所をうごかす（押しっぱなしでくり返す）
 #   A・Enter・Space　　えらんでいる所を押す（会話は次へ）
 #   B　　　　　　　　　とじる・もどる・やめる（いちばん手前の物）
-#   左スティック　　　　指のカーソルをうごかす（地図・方眼紙など、ボタンでない所をさわる。L を押している間はゆっくり）
-#   　カーソルのとき　　A＝押す（押したままうごかすとドラッグ）、X＝右クリック（方眼紙の「けす」）
-#   右スティック上下　　スクロール（カーソルのときは その場所でホイール＝地図の拡大・縮小）
+#   左スティック　　　　十字キーと同じ（えらぶ所をうごかす）
+#   矢印のカーソル　　　地図で建てる場所をえらぶときだけ、ひとりでに出る（ユーザー指示 2026-12-28）。
+#   　　　　　　　　　　スティックか十字キーでうごかし、A で決める。L を押している間はゆっくり
+#   方眼紙（中を作る）　十字キーかスティックでマスをえらび、A で置く（押したまま うごかすと続けて掘る）、X でけす、L・R でパーツをかえる
+#   右スティック上下　　スクロール（スクロールする物がないときは、まん中でホイール＝地図の拡大・縮小）
 #   Y　　　　　　　　　元にもどす（中を作る）
 #   ＋（START）　　　　☰メニュー
 #
 # 矢印キーと Enter を自分で使う画面は、グループ pad_own_keys に入る（その間、キーボードは画面にまかせる）。
 # 画面のほうで合図を出したいときは、ボタンに meta をつける：
 #   pad_default＝開いたとき最初にえらぶ所　pad_cancel＝B で押す所　pad_click＝ボタンでないが押せる所
+#   pad_grid＝マスの集まり（grid_view.gd の pad_step・pad_rect で中をうごく）　pad_next＝押したあとに えらぶ所
+#   pad_plain＝えらんでいる金のわくを出さない（会話の枠。名前の札に重なるため。ユーザー指摘 2026-12-28）
+#   pad_links＝文の中の［url］を1つずつえらべる RichTextLabel　pad_point＝地図の上の店や街（map_view.gd の pad_sync が置く）
+# グループ：pad_points＝地図（pad_sync・pad_siting・pad_start）　pad_first＝先に読む物（会話。出ている間は矢印を出さない）
 # マウスをうごかすと、わくとカーソルは消える（マウスの操作はこれまでと同じ）。
 
 enum Mode { MOUSE, FOCUS, POINTER }
@@ -25,6 +31,9 @@ const POINTER_SPEED := 620.0
 const SLOW := 0.3
 const REPEAT_FIRST := 0.38
 const REPEAT_NEXT := 0.11
+const STICK_ON := 0.55  # 左スティックを、これより倒すと1つ動く
+const STICK_OFF := 0.35
+const NUDGE := 12.0  # 矢印のカーソルを、キーのひと押しで動かす幅
 const SCROLL_STEP := 44
 const SCROLL_EVERY := 0.06
 const CANCEL_WORDS := ["とじる", "もどる", "やめる"]
@@ -42,6 +51,9 @@ var _tip: Label
 var _axes := {}
 var _synth := false
 var _held_dir := Vector2.ZERO
+var _stick_dir := Vector2.ZERO
+var _press_at := Vector2.ZERO
+var _link := 0  # pad_links の中で、えらんでいる番号
 var _repeat := 0.0
 var _scroll_wait := 0.0
 var _mask := 0
@@ -135,44 +147,101 @@ func _button(b: int, pressed: bool) -> void:
 		return
 	match b:
 		JOY_BUTTON_A:
-			if mode == Mode.POINTER:
-				_mouse_button(pointer, MOUSE_BUTTON_LEFT, pressed)
-			elif pressed:
-				_accept()
+			_press(MOUSE_BUTTON_LEFT, pressed)
 		JOY_BUTTON_X:
-			if mode == Mode.POINTER:
-				_mouse_button(pointer, MOUSE_BUTTON_RIGHT, pressed)
+			_press(MOUSE_BUTTON_RIGHT, pressed)
 		JOY_BUTTON_B:
 			if pressed:
 				_cancel()
-		JOY_BUTTON_LEFT_SHOULDER:
-			_slow = pressed
+		JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER:
+			_slow = pressed and b == JOY_BUTTON_LEFT_SHOULDER
+			if pressed and mode == Mode.FOCUS:
+				for n in get_tree().get_nodes_in_group("pad_own_keys"):
+					if n.has_method("pad_shoulder"):
+						n.pad_shoulder(-1 if b == JOY_BUTTON_LEFT_SHOULDER else 1)
 		_:
 			if pressed and SHORTCUTS.has(b):
 				_press_text(SHORTCUTS[b])
 
+# A・X を押した・はなした。矢印のカーソルと方眼紙では、その場所をマウスで押したことにする（押したまま動かすとドラッグ）
+func _press(button: int, pressed: bool) -> void:
+	if not pressed:
+		if _mask & (1 << (button - 1)):
+			_mouse_button(_press_at, button, false)
+		return
+	if mode == Mode.POINTER:
+		_press_at = pointer
+		_mouse_button(pointer, button, true)
+	elif mode == Mode.FOCUS and _on_grid():
+		_press_at = selected.pad_rect().get_center()
+		_mouse_button(_press_at, button, true)
+	elif button == MOUSE_BUTTON_LEFT:
+		_accept()
+
+func _on_grid() -> bool:
+	return _valid(selected) and selected.has_meta("pad_grid")
+
+# 建てる場所をえらんでいる地図（なければ null）。会話が出ている間は、先に会話を読む
+func _site() -> Control:
+	for n in get_tree().get_nodes_in_group("pad_first"):
+		if (n as CanvasItem).is_visible_in_tree():
+			return null
+	for n in get_tree().get_nodes_in_group("pad_points"):
+		if (n as CanvasItem).is_visible_in_tree() and n.pad_siting():
+			return n
+	return null
+
+func _move_pointer(by: Vector2) -> void:
+	pointer = (pointer + by).clamp(Vector2.ZERO, STAGE - Vector2.ONE)
+	_press_at = pointer
+	_mouse_motion(pointer)
+
+# 左スティック：倒した向きを、十字キーと同じ1つの向きになおす
+func _read_stick(stick: Vector2) -> void:
+	var dir := _stick_dir
+	if stick.length() < STICK_OFF:
+		dir = Vector2.ZERO
+	elif stick.length() > STICK_ON:
+		dir = Vector2(signf(stick.x), 0) if absf(stick.x) >= absf(stick.y) else Vector2(0, signf(stick.y))
+	if dir == _stick_dir:
+		return
+	if _held_dir == _stick_dir:
+		_held_dir = dir
+	_stick_dir = dir
+	if dir != Vector2.ZERO:
+		_held_dir = dir
+		_repeat = REPEAT_FIRST
+		_move(dir)
+
 func _process(delta: float) -> void:
 	_time += delta
 	var stick := Vector2(_axes.get(JOY_AXIS_LEFT_X, 0.0), _axes.get(JOY_AXIS_LEFT_Y, 0.0))
-	if stick.length() > DEADZONE:
-		if mode != Mode.POINTER:
-			if mode == Mode.FOCUS and _valid(selected):
-				pointer = selected.get_global_rect().get_center()
-			_set_mode(Mode.POINTER)
-		var power := pow((stick.length() - DEADZONE) / (1.0 - DEADZONE), 1.5)
-		pointer += stick.normalized() * power * POINTER_SPEED * (SLOW if _slow else 1.0) * delta
-		pointer = pointer.clamp(Vector2.ZERO, STAGE - Vector2.ONE)
+	var site := _site() if mode != Mode.MOUSE else null
+	if site != null and mode == Mode.FOCUS:
+		pointer = site.pad_start()
+		_set_mode(Mode.POINTER)
 		_mouse_motion(pointer)
+	elif site == null and mode == Mode.POINTER:
+		_set_mode(Mode.FOCUS)
+		_keep_selection()
+	if mode == Mode.POINTER:
+		var go := _held_dir * 0.6
+		if stick.length() > DEADZONE:
+			go = stick.normalized() * pow((stick.length() - DEADZONE) / (1.0 - DEADZONE), 1.5)
+		if go != Vector2.ZERO:
+			_move_pointer(go * POINTER_SPEED * (SLOW if _slow else 1.0) * delta)
+	else:
+		_read_stick(stick)
 	var sy: float = _axes.get(JOY_AXIS_RIGHT_Y, 0.0)
 	_scroll_wait -= delta
 	if absf(sy) > DEADZONE and _scroll_wait <= 0:
 		_scroll_wait = SCROLL_EVERY
 		_scroll(1 if sy > 0 else -1)
-	if _held_dir != Vector2.ZERO:
+	if _held_dir != Vector2.ZERO and mode != Mode.POINTER:
 		_repeat -= delta
 		if _repeat <= 0:
 			_repeat = REPEAT_NEXT
-			_move(_held_dir)
+			_move(_held_dir, true)
 	if mode == Mode.FOCUS:
 		_keep_selection()
 	if mode != Mode.MOUSE:
@@ -181,11 +250,11 @@ func _process(delta: float) -> void:
 func _set_mode(m: int) -> void:
 	if mode == m:
 		return
-	if mode == Mode.POINTER and _mask != 0:
+	if _mask != 0:
 		# 押したままカーソルをやめたら、はなしたことにする
 		for b in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
 			if _mask & (1 << (b - 1)):
-				_mouse_button(pointer, b, false)
+				_mouse_button(_press_at, b, false)
 	mode = m as Mode
 	_overlay.queue_redraw()
 	if m != Mode.FOCUS:
@@ -195,6 +264,8 @@ func _set_mode(m: int) -> void:
 # 手前に来る順（あとの物ほど手前）にならべる。area＝見えていてマウスが当たる所、clip＝親のスクロールなどで切りとられる所
 func _scan() -> Array:
 	var out: Array = []
+	for n in get_tree().get_nodes_in_group("pad_points"):
+		n.pad_sync()
 	_walk(get_tree().root, Rect2(Vector2.ZERO, STAGE), null, out)
 	return out
 
@@ -210,7 +281,7 @@ func _walk(node: Node, clip: Rect2, sc: Control, out: Array) -> void:
 		if not c.visible:
 			continue
 		var r := c.get_global_rect()
-		if c.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+		if c.mouse_filter != Control.MOUSE_FILTER_IGNORE or c.has_meta("pad_point"):
 			out.append({"n": c, "rect": r, "area": r.intersection(clip), "clip": clip, "sc": sc})
 		if c.clip_contents:
 			_walk(c, clip.intersection(r), c, out)
@@ -220,8 +291,10 @@ func _walk(node: Node, clip: Rect2, sc: Control, out: Array) -> void:
 static func _clickable(n: Control) -> bool:
 	if n is BaseButton:
 		return not (n as BaseButton).disabled
-	if n.has_meta("pad_click"):
+	if n.has_meta("pad_click") or n.has_meta("pad_grid"):
 		return true
+	if n.has_meta("pad_links"):
+		return not _links(n).is_empty()
 	# ボタンでないが、押すと動く物（会話の枠など）
 	if n is ScrollBar or n is ScrollContainer or n is RichTextLabel or n is Label:
 		return false
@@ -229,6 +302,60 @@ static func _clickable(n: Control) -> bool:
 		var who: Object = c.callable.get_object()
 		if who != null and who.get_script() != null:
 			return true
+	return false
+
+# 文の中の押せる所（[url]）：[{meta, text, para}]。tip: はアイコンの説明なので とばす
+static func _links(n: Control) -> Array:
+	var out: Array = []
+	var src: String = n.get("text")
+	var tags := RegEx.create_from_string("\\[img[^\\]]*\\][^\\[]*\\[/img\\]|\\[[^\\]]*\\]")
+	for m in RegEx.create_from_string("(?s)\\[url=([^\\]]*)\\](.*?)\\[/url\\]").search_all(src):
+		if m.get_string(1).begins_with("tip:"):
+			continue
+		out.append({"meta": m.get_string(1), "text": tags.sub(m.get_string(2), "", true).strip_edges(), "para": src.left(m.get_start()).count("\n")})
+	return out
+
+# いま えらんでいる所（マス・文の中の1行なら、その部分だけ）
+func _focus_rect() -> Rect2:
+	if selected.has_meta("pad_grid"):
+		return selected.pad_rect()
+	var r := selected.get_global_rect()
+	if selected.has_meta("pad_links"):
+		var l := _links(selected)
+		if not l.is_empty():
+			var rt := selected as RichTextLabel
+			var para: int = l[clampi(_link, 0, l.size() - 1)].para
+			var y := rt.get_paragraph_offset(para)
+			var next := rt.get_paragraph_offset(para + 1) if para + 1 < rt.get_paragraph_count() else y + 24.0
+			return Rect2(r.position + Vector2(0, y - rt.get_v_scroll_bar().value), Vector2(r.size.x, maxf(20.0, next - y)))
+	return r
+
+# 中でうごける物（方眼紙・文の中）なら、その中でうごく。外へ出るなら false
+func _move_inside(dir: Vector2, again: bool) -> bool:
+	if selected.has_meta("pad_grid"):
+		if selected.pad_step(Vector2i(dir)):
+			_press_at = selected.pad_rect().get_center()
+			_mouse_motion(_press_at)
+			return true
+		return again or _mask != 0  # 押しっぱなしのまま、方眼紙の外へは出ない
+	if selected.has_meta("pad_links"):
+		var l := _links(selected)
+		if l.is_empty():
+			return false
+		_link = clampi(_link, 0, l.size() - 1)
+		var step := 1 if dir.x + dir.y > 0 else -1
+		var i := _link + step
+		while i >= 0 and i < l.size() and dir.y != 0 and l[i].para == l[_link].para:
+			i += step
+		if i < 0 or i >= l.size() or (dir.x != 0 and l[i].para != l[_link].para):
+			return false
+		_link = i
+		var rt := selected as RichTextLabel
+		var bar := rt.get_v_scroll_bar()
+		var y := rt.get_paragraph_offset(l[i].para)
+		if y < bar.value or y + 24 > bar.value + rt.size.y:
+			bar.value = y - rt.size.y / 2
+		return true
 	return false
 
 # i 番目の物の「押す場所」。ほかの物にかくれて押せないなら null
@@ -245,7 +372,7 @@ func _spot(list: Array, i: int):
 		return e.rect.get_center()
 	var p: Vector2 = e.area.get_center()
 	for j in range(i + 1, list.size()):
-		if list[j].area.has_point(p):
+		if list[j].area.has_point(p) and not list[j].n.has_meta("pad_point"):
 			return null
 	return p
 
@@ -281,9 +408,16 @@ func _valid(n) -> bool:
 
 # ===== えらぶ =====
 func _select(n: Control) -> void:
+	var was_point: bool = _valid(selected) and selected.has_meta("pad_point")
+	if n != selected:
+		_link = 0
 	selected = n
 	if n == null:
 		return
+	if n.has_meta("pad_grid"):
+		n.pad_used.emit()
+	if was_point or n.has_meta("pad_point"):  # 店のわけなどの ふきだしを、えらんでいる所に合わせる
+		_mouse_motion(n.get_global_rect().get_center())
 	_last_center = n.get_global_rect().get_center()
 	_last_text = _text_of(n)
 	_last_group = _group(n)
@@ -313,12 +447,12 @@ func _default(list: Array) -> Control:
 	if pick != null:
 		return pick
 	for t in list:
-		if not (t.n is BaseButton):
+		if not (t.n is BaseButton or t.n.has_meta("pad_point") or t.n.has_meta("pad_links")):
 			pick = t.n
 	if pick != null:
 		return pick
 	for t in list:
-		if not _is_cancel(t.n):
+		if not (_is_cancel(t.n) or t.n.has_meta("pad_point")):
 			return t.n
 	return list[0].n if list.size() else null
 
@@ -344,20 +478,26 @@ func _keep_selection() -> void:
 				best = t.n
 	_select(best if best != null else _default(ts))
 
-func _move(dir: Vector2) -> void:
+# again＝押しっぱなしのくり返し
+func _move(dir: Vector2, again := false) -> void:
+	if mode == Mode.POINTER:
+		_move_pointer(dir * NUDGE)
+		return
 	if mode != Mode.FOCUS:
 		_wake()
 		return
 	_keep_selection()
-	if not _valid(selected):
+	if not _valid(selected) or _move_inside(dir, again):
 		return
-	var from := selected.get_global_rect()
+	var from := _focus_rect()
 	var best: Control = null
 	var best_score := INF
 	for t in targets():
 		if t.n == selected:
 			continue
 		var r: Rect2 = t.rect
+		if t.n.has_meta("pad_grid"):  # 大きな方眼紙は、いちばん近いはしで くらべる
+			r = Rect2(from.get_center().clamp(r.position, r.end) - Vector2(4, 4), Vector2(8, 8))
 		var d := r.get_center() - from.get_center()
 		var along := d.dot(dir)
 		if along < 6:
@@ -401,6 +541,26 @@ func _accept() -> void:
 		_click(selected)
 
 func _click(n: Control) -> void:
+	if n.has_meta("pad_links"):
+		var l := _links(n)
+		if not l.is_empty():
+			(n as RichTextLabel).meta_clicked.emit(l[clampi(_link, 0, l.size() - 1)].meta)
+		return
+	if n.has_meta("pad_point"):  # 店をえらんだら、開いた詳細の中へうつる
+		_tap(n.get_global_rect().get_center())
+		_mouse_motion(Vector2(2, 2))  # ふきだしを残さない
+		selected = null
+		_last_center = Vector2(-1, -1)
+		return
+	if n.has_meta("pad_next"):
+		var next: Control = n.get_meta("pad_next")
+		_click_button(n)
+		if _valid(next):
+			_select(next)
+		return
+	_click_button(n)
+
+func _click_button(n: Control) -> void:
 	for t in targets():
 		if t.n == n:
 			var area: Rect2 = t.rect
@@ -532,17 +692,20 @@ func _wheel(pos: Vector2, sign: int) -> void:
 func _draw_overlay() -> void:
 	_tip.visible = false
 	if mode == Mode.FOCUS and _valid(selected):
-		var r := selected.get_global_rect()
+		var r := _focus_rect()
 		var p := selected.get_parent()
 		while p != null:
 			if p is Control and (p as Control).clip_contents:
 				r = r.intersection((p as Control).get_global_rect())
 			p = p.get_parent()
-		if r.has_area():
+		if r.has_area() and not selected.has_meta("pad_plain"):
 			var glow := 0.75 + 0.25 * sin(_time * 5.0)
 			_overlay.draw_rect(r.grow(5), Color(0, 0, 0, 0.55), false, 2.0)
 			_overlay.draw_rect(r.grow(3), Color(1.0, 0.86, 0.45, glow), false, 3.0)
 			var tip := selected.tooltip_text
+			if selected.has_meta("pad_links"):
+				var l := _links(selected)
+				tip = "" if l.is_empty() else str(l[clampi(_link, 0, l.size() - 1)].text)
 			if tip != "":
 				_tip.text = tip
 				_tip.reset_size()

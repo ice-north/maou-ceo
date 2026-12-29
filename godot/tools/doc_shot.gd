@@ -85,6 +85,8 @@ func close_first_patrol() -> void:
 		game().overlay.closed.emit()
 
 func close_talks() -> void:
+	if game().legend != null:
+		game().legend.closed.emit()
 	for n in 16:
 		var g = game()
 		if g.talk_view == null:
@@ -137,6 +139,12 @@ func run_token(tok: String) -> void:
 			var t0 := Time.get_ticks_msec()
 			while not game().map.map_ready and Time.get_ticks_msec() - t0 < 60000:
 				await process_frame
+		"legend_line":  # はじまりの語りの、arg 番目の文を出しきる
+			game().legend.index = int(arg)
+			game().legend._show()
+			game().legend._text.finish()
+		"legend_done":  # はじまりの語りを読みおえる（すぐあとに、はじまりの物語が出る）
+			game().legend.closed.emit()
 		"talk_finish":  # 出ている会話の行を、全部出しきる
 			if game().talk_view != null:
 				game().talk_view._text.finish()
@@ -146,6 +154,9 @@ func run_token(tok: String) -> void:
 				tv.index = mini(tv.index + 1, tv.lines.size() - 1)
 				tv._show()
 				tv._text.finish()
+		"talk_line":  # 会話の arg 番目の行を出す
+			game().talk_view.index = int(arg)
+			game().talk_view._show()
 		"talks":  # 出ている会話をみんな閉じる
 			await close_talks()
 		"guide":  # 下の「つぎにやること」のボタン

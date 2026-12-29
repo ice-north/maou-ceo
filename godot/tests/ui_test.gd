@@ -268,6 +268,8 @@ func works_checks(game: Control) -> void:
 	await process_frame
 
 func close_talks(game) -> void:
+	if game.legend != null:
+		game.legend.closed.emit()
 	for n in 20:
 		if game.talk_view == null:
 			return
@@ -352,6 +354,13 @@ func pad_checks(app) -> void:
 	check(game.has_method("refresh") and G.state.turn == 1, "パッド：3つ目の枠で新しいゲームが始まる")
 	if not game.has_method("refresh"):
 		return
+	# はじまりの語り：背景と文字だけ。A で進み、読みおわると物語へ
+	check(game.legend != null and game.talk_view == null, "ニューゲームは、語りの画面から始まる")
+	for n in 40:
+		if game.legend == null:
+			break
+		await joy(app, JOY_BUTTON_A)
+	check(game.legend == null and not G.state.introSeen, "パッド：A だけで 語りを読み終えられる")
 	# はじまりの物語：A で進む
 	check(game.talk_view != null and game.talk_view.scene, "パッド：はじまりの物語が出る")
 	if game.talk_view != null:
@@ -359,6 +368,7 @@ func pad_checks(app) -> void:
 		await joy(app, JOY_BUTTON_A)
 		await joy(app, JOY_BUTTON_A)
 		check(game.talk_view != null and game.talk_view.index > at, "パッド：A で会話が進む")
+		check(pad.selected == game.talk_view._box and pad.selected.has_meta("pad_plain"), "パッド：会話の枠には、えらんでいる金のわくを重ねない")
 		for n in 400:
 			if game.talk_view == null or not game.talk_view.scene:
 				break
@@ -391,16 +401,57 @@ func pad_checks(app) -> void:
 	check(game.drawer != null, "パッド：「つぎにやること」を A で押すと建設の小窓が開く（えらんでいる：%s・会話 %s）" % [pad_text(app), game.talk_id])
 	await joy(app, JOY_BUTTON_B)
 	check(game.drawer == null, "パッド：B で建設の小窓がとじる")
-	# 左スティック：カーソルが出て動く。地図の上で A を押すと、地図を押したことになる
+	# 左スティック：十字キーと同じように えらぶ。矢印のカーソルは出ない（ユーザー指示 2026-12-28）
 	stick(app, JOY_AXIS_LEFT_X, 1.0)
-	for n in 12:
+	for n in 3:
 		await process_frame
 	stick(app, JOY_AXIS_LEFT_X, 0.0)
-	check(pad.mode == pad.Mode.POINTER and pad.pointer.x > game.guide_btn.get_global_rect().get_center().x, "パッド：左スティックでカーソルが動く")
-	await joy(app, JOY_BUTTON_DPAD_UP)
-	check(pad.mode == pad.Mode.FOCUS and pad.selected != null, "パッド：十字キーで えらぶ形にもどる")
+	await process_frame
+	check(pad.mode == pad.Mode.FOCUS and pad.selected != null and pad.selected != game.guide_btn, "パッド：左スティックで となりへうつる（%s）" % pad_text(app))
+	# 建てる場所をえらぶときだけ、矢印が出る
+	game._on_guide()
+	game._arm_build()
+	await process_frame
+	await process_frame
+	if game.talk_view != null:
+		check(pad.mode == pad.Mode.FOCUS, "パッド：場所えらびの会話が出ている間は、矢印を出さない")
+	await close_talks(game)
+	for n in 3:
+		await process_frame
+	check(pad.mode == pad.Mode.POINTER, "パッド：場所えらびでは、矢印が ひとりでに出る")
+	var at0: Vector2 = pad.pointer
+	stick(app, JOY_AXIS_LEFT_X, 1.0)
+	for n in 6:
+		await process_frame
+	stick(app, JOY_AXIS_LEFT_X, 0.0)
+	check(pad.pointer.x > at0.x, "パッド：左スティックで 矢印が動く")
+	pad.pointer = at0
+	await joy(app, JOY_BUTTON_A)
+	for n in 3:
+		await process_frame
+	check(G.state.dungeons.size() == 1 and pad.mode == pad.Mode.FOCUS, "パッド：はじめに矢印が出た所で A を押すと建ち、矢印が消える（店 %d）" % G.state.dungeons.size())
+	await close_talks(game)
+	game._open_drawer("")
+	G.state.selected = null
+	game.refresh(false)
+	await process_frame
+	# 地図の店：えらんで A を押すと詳細が開き、その中へうつる。B でとじる
+	if G.state.dungeons.size() == 1:
+		var pin: Control = null
+		for t in pad.targets():
+			if pad._text_of(t.n) == str(G.state.dungeons[0].name) and t.n.has_meta("pad_point"):
+				pin = t.n
+		check(pin != null, "パッド：地図の店を えらべる")
+		if pin != null:
+			pad._select(pin)
+			await joy(app, JOY_BUTTON_A)
+			await process_frame
+			check(not game.tip.visible, "パッド：店をえらんだあと、地図のふきだしが残らない")
+			check(game.detail != null and game.detail.is_ancestor_of(pad.selected), "パッド：店を A で押すと、詳細の中をえらぶ（%s）" % pad_text(app))
+			await joy(app, JOY_BUTTON_B)
+			check(game.detail == null, "パッド：B で詳細がとじる")
 
-	# 中を作る：カーソルで方眼紙を掘れる。Y で元にもどす、B でとじる
+	# 中を作る：十字キーでマスをえらんで掘れる。Y で元にもどす、B でとじる
 	app.show_title()
 	app._on_slot(1)
 	game = app.screen
@@ -416,15 +467,53 @@ func pad_checks(app) -> void:
 	var ed = game.overlay
 	var grid: Control = ed.grid
 	var area := Core.roomArea(d)
-	var spot := grid.get_global_rect().position + Vector2(grid.CELL * 3.5, grid.CELL * (area.rows - 0.5))
 	ed._pick("entrance")
-	pad._set_mode(pad.Mode.POINTER)
-	pad.pointer = spot
+	pad._set_mode(pad.Mode.FOCUS)
+	await process_frame
+	check(pad.selected == grid, "パッド：中を作る画面では、はじめに方眼紙をえらぶ")
+	grid.cursor = (area.rows - 1) * Core.GRID_W + 2
+	await joy(app, JOY_BUTTON_DPAD_RIGHT)
+	check(grid.cursor % Core.GRID_W == 3, "パッド：十字キーで1マスうごく")
 	var before: Array = d.rooms.duplicate()
 	await joy(app, JOY_BUTTON_A)
-	check(d.rooms != before, "パッド：カーソルと A で方眼紙に置ける（%s）" % ed.hint.text)
+	check(d.rooms != before, "パッド：マスをえらんで A で置ける（%s）" % ed.hint.text)
 	await joy(app, JOY_BUTTON_Y)
 	check(d.rooms == before, "パッド：Y で元にもどす")
+	# A を押したまま うごかすと、続けて掘れる
+	ed._pick("path")
+	var free := -1
+	for c in range(0, area.rows * Core.GRID_W):
+		var line := range(c, c + 3)
+		if c % Core.GRID_W + 3 < area.cols and line.all(func(i): return d.rooms[i] == "" and not d.rocks.has(i) and not d.rocks.has(float(i))):
+			free = c
+			break
+	check(free >= 0, "パッド：掘る場所がある")
+	pad._select(grid)
+	grid.cursor = free
+	for pressed in [true, false]:
+		var hold := InputEventJoypadButton.new()
+		hold.button_index = JOY_BUTTON_A
+		hold.pressed = pressed
+		app.pad._input(hold)
+		if pressed:
+			await joy(app, JOY_BUTTON_DPAD_RIGHT)
+			await joy(app, JOY_BUTTON_DPAD_RIGHT)
+	check(range(free, free + 3).all(func(i): return d.rooms[i] == "path"), "パッド：A を押したまま うごかすと、3マス続けて掘れる")
+	await joy(app, JOY_BUTTON_X)
+	check(d.rooms[free + 2] == "", "パッド：X で けす")
+	var tool0: String = ed.tool
+	await joy(app, JOY_BUTTON_RIGHT_SHOULDER)
+	check(ed.tool != tool0, "パッド：R で つぎのパーツ（%s）" % ed.tool)
+	await joy(app, JOY_BUTTON_LEFT_SHOULDER)
+	check(ed.tool == tool0, "パッド：L で まえのパーツ")
+	# 右の欄の文の中の、押せる所
+	if pad._clickable(ed.info):
+		var was: bool = ed.show_points
+		pad._select(ed.info)
+		pad._link = pad._links(ed.info).map(func(l): return l.meta).find("points")
+		if pad._link >= 0:
+			await joy(app, JOY_BUTTON_A)
+			check(ed.show_points != was, "パッド：文の中の「詳しく見る」を A で押せる")
 	await joy(app, JOY_BUTTON_B)
 	check(game.overlay == null, "パッド：B で中を作る画面がとじる")
 
@@ -534,7 +623,7 @@ func _init() -> void:
 	find_button(game.view, "おわる").pressed.emit()
 	await process_frame
 	check(game.view == null, "「おわる」で地図にもどる")
-	# 立ち絵：話している人だけが息をする。「すくなめ」なら止まった絵
+	# 立ち絵：話していない人も息をする。「すくなめ」なら止まった絵
 	var breath_view: Control = load("res://scripts/ui/talk_view.gd").new()
 	breath_view.state = G.state
 	breath_view.scene = true
@@ -545,7 +634,7 @@ func _init() -> void:
 	check(power.call("right") == 1.0, "話しているミルカは、息をする")
 	breath_view._go_next()
 	await create_timer(0.5).timeout
-	check(breath_view.index == 1 and power.call("left") == 1.0 and power.call("right") == 0.0, "ヴェルが話すと、ミルカは止まる")
+	check(breath_view.index == 1 and power.call("left") == 1.0 and power.call("right") == 1.0, "ヴェルが話している間も、ミルカは息をする")
 	breath_view.index = 2
 	breath_view._show()
 	check(breath_view._actors.right.material == null, "表にない人物は、止まった絵のまま")

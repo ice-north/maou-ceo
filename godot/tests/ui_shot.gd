@@ -56,6 +56,12 @@ func _init() -> void:
 	var t0 := Time.get_ticks_msec()
 	while not game.map.map_ready and Time.get_ticks_msec() - t0 < 60000:
 		await process_frame
+	await shot("02b_legend", 60)
+	for k in 4:
+		game.legend.next()
+		game.legend.next()
+	await shot("02c_legend", 60)
+	game.legend.closed.emit()
 	print("map ready after %dms" % (Time.get_ticks_msec() - t0))
 	await close_talks(game, "a")
 	await shot("03_main", 4)

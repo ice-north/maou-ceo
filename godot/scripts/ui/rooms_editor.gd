@@ -102,6 +102,12 @@ func _ready() -> void:
 	grid.paint_cell.connect(_paint)
 	grid.painted.connect(_stroke_end)
 	grid.hovered.connect(_hover)
+	grid.set_meta("pad_grid", true)
+	grid.set_meta("pad_default", true)
+	grid.pad_used.connect(func():
+		if not pad_told:
+			pad_told = true
+			hint.text = "A：置く　X：けす　L・R：パーツをかえる　Y：元にもどす　B：とじる")
 	hint = UI.label(mid, "", Vector2(16, 678), 14, UI.MUTED)
 	hint.size = Vector2(632, 22)
 	hint.clip_text = true
@@ -155,6 +161,7 @@ func _ready() -> void:
 	info = UI.rich(right, Rect2(14, 252, 320, 442), 14)
 	info.meta_clicked.connect(_issue_clicked)
 	info.meta_underlined = false
+	info.set_meta("pad_links", true)
 	_tools()
 	_pick("path")
 	_sync_lens()
@@ -263,6 +270,7 @@ func _tool_group(g: Array, y: int) -> int:
 		# 名前だけを1行に、素材の数と「資格」は右上の小さな札に（「たいまつ」が「たいま／つ」と切れて、ボタンが下の行にかぶらないように）
 		var badge := "資格" if not ok else "素材%d" % cost if cost else ""
 		var b := UI.button(left, name, Rect2(14 + (i % 2) * (bw + 4), y + (i / 2) * (bh + 4), bw, bh), _pick.bind(id), 12)
+		b.set_meta("pad_next", grid)  # パッド：パーツをえらんだら、方眼紙にもどる
 		if badge != "":
 			var tag := Label.new()  # UI.label は14より小さくしないので、ここだけ自分で作る
 			tag.text = badge
@@ -308,6 +316,19 @@ func _cmd_buttons(y: int) -> void:
 
 const WIND_TURN := {"wind_r": "wind_d", "wind_d": "wind_l", "wind_l": "wind_u", "wind_u": "wind_r",
 	"gate_r": "gate_d", "gate_d": "gate_l", "gate_l": "gate_u", "gate_u": "gate_r"}
+var pad_told := false  # パッドの押しかたを、下の行に出した
+
+# ゲームパッドの L・R：つぎのパーツへ（使えるパーツだけ）
+func pad_shoulder(by: int) -> void:
+	if sim_view != null:
+		return
+	var ids: Array = []
+	for g in TOOL_GROUPS:
+		for id in g[1]:
+			if id == "" or (Core.partKnown(G.state, id) and Core.partUnlocked(G.state, id)):
+				ids.append(wind if id == "wind_r" else gate if id == "gate_r" else id)
+	_pick(ids[posmod(ids.find(tool) + by, ids.size())])
+
 func _pick(id: String) -> void:
 	if WIND_TURN.has(id):  # えらんだまま もう一度押すと、向きが右→下→左→上とまわる
 		if tool == id:
@@ -508,16 +529,8 @@ func _pan(rel: Vector2) -> void:
 func _key_cursor(k: InputEventKey) -> bool:
 	var dirs := {KEY_LEFT: Vector2i(-1, 0), KEY_RIGHT: Vector2i(1, 0), KEY_UP: Vector2i(0, -1), KEY_DOWN: Vector2i(0, 1)}
 	if dirs.has(k.keycode):
-		var c: int = grid.cursor
-		if c < 0:
-			var e: int = d().rooms.find("entrance" if grid.floor_i == 0 else "landing", grid.base())
-			c = e if e >= 0 and e / Core.GRID_CELLS == grid.floor_i else grid.base()
-		else:
-			var x := clampi(c % Core.GRID_W + dirs[k.keycode].x, 0, grid.cols - 1)
-			var y := clampi((c / Core.GRID_W) % Core.GRID_H + dirs[k.keycode].y, 0, grid.rows - 1)
-			c = grid.base() + y * Core.GRID_W + x
-		grid.cursor = c
-		_hover(c)
+		grid.pad_step(dirs[k.keycode])
+		_hover(grid.cursor)
 		grid.queue_redraw()
 		return true
 	if (k.keycode == KEY_ENTER or k.keycode == KEY_KP_ENTER or k.keycode == KEY_SPACE) and grid.cursor >= 0:

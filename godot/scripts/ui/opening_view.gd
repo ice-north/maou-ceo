@@ -1,0 +1,112 @@
+extends Control
+# ニューゲームのはじめの語り（台本の legend）。背景の絵と、まん中の文字だけ（枠・人物・名前は出さない。ユーザー指示 2026-12-28）。
+# 押すと次の文へ。文字を出している途中なら、全部出す。最後まで読むか「スキップ」で closed。
+
+signal closed
+
+const UI = preload("res://scripts/ui/ui.gd")
+const Motion = preload("res://scripts/ui/motion.gd")
+const Story = preload("res://scripts/story/story.gd")
+const TextView = preload("res://scripts/ui/story_text_view.gd")
+
+const FADE := 0.7  # 絵と文が入れかわる時間
+
+var lines: Array = []
+var index := 0
+var _art: TextureRect
+var _old: TextureRect
+var _text: Control
+var _next: Label
+var _tween: Tween
+
+func _ready() -> void:
+	size = Vector2(1280, 720)
+	z_index = 50
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	set_meta("pad_click", true)
+	set_meta("pad_default", true)
+	set_meta("pad_plain", true)  # 画面ぜんたいなので、えらんでいるわくは出さない
+	add_to_group("pad_first")
+	var black := ColorRect.new()
+	black.color = Color.BLACK
+	black.size = size
+	black.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(black)
+	_old = _picture()
+	_art = _picture()
+	# 文字のうしろだけ、ふわっと暗く
+	var shade := TextureRect.new()
+	var g := Gradient.new()
+	g.set_color(0, Color(0, 0, 0, 0.62))
+	g.set_color(1, Color(0, 0, 0, 0.25))
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.05, 0.5)
+	shade.texture = gt
+	shade.size = size
+	shade.stretch_mode = TextureRect.STRETCH_SCALE
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(shade)
+	_text = TextView.new()
+	_text.size = Vector2(1080, 200)
+	_text.font_size = 34
+	_text.centered = true
+	add_child(_text)
+	_next = UI.label(self, "▽", Vector2(620, 610), 22, UI.GOLD, 40)
+	_next.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UI.button(self, "スキップ", Rect2(1140, 24, 116, 40), func(): closed.emit(), 16)
+	_show()
+
+func _picture() -> TextureRect:
+	var t := TextureRect.new()
+	t.size = size
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	t.texture_filter = UI.SMOOTH
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(t)
+	return t
+
+func _show() -> void:
+	var line: Dictionary = lines[index]
+	var tex: Texture2D = load(Story.bgPath(str(line.bg)))
+	if tex != _art.texture:
+		_old.texture = _art.texture
+		_art.texture = tex
+		if _tween != null:
+			_tween.kill()
+		_art.modulate.a = 1.0
+		if not Motion.reduced:
+			_art.modulate.a = 0.0
+			_tween = create_tween()
+			_tween.tween_property(_art, "modulate:a", 1.0, FADE)
+	_text.text = line.text
+	var h: float = _text.line_count() * _text.font_size * 1.85
+	_text.position = Vector2(100, 350 - h / 2)
+	_next.visible = false
+
+func _process(_delta: float) -> void:
+	_next.visible = _text.done()
+
+func next() -> void:
+	if _text.finish():
+		return
+	if index >= lines.size() - 1:
+		closed.emit()
+		return
+	index += 1
+	_show()
+
+func _gui_input(event: InputEvent) -> void:
+	var mb := event as InputEventMouseButton
+	if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+		accept_event()
+		next()
+
+func _unhandled_input(event: InputEvent) -> void:
+	var k := event as InputEventKey
+	if event.is_action_pressed("ui_accept") or (k != null and k.pressed and not k.echo and k.keycode in [KEY_ENTER, KEY_SPACE, KEY_KP_ENTER, KEY_RIGHT]):
+		get_viewport().set_input_as_handled()
+		next()

@@ -28,7 +28,7 @@ func _init() -> void:
 	Story.load_story()
 	check("台本にまちがいがない", Story.STORY_ERRORS.is_empty(), str(Story.STORY_ERRORS))
 	check("台本に場面がある", Story.STORY.size() > 30, str(Story.STORY.size()))
-	var used: Array = ["prologue"]
+	var used: Array = ["legend", "prologue"]
 	for t in Story.talks():
 		used.append(t.id)
 	for n in Story.notes():
@@ -84,7 +84,7 @@ func _init() -> void:
 	# せりふが3行まで（talk_view.gd の文字の欄と同じ幅・字の大きさで並べてみる）
 	var tv := TextView.new()
 	var long: Array = []
-	var scenes: Array = [["prologue", true]]
+	var scenes: Array = [["legend", true], ["prologue", true]]
 	for t in Story.talks():
 		scenes.append([t.id, t.scene])
 	for n in Story.notes():
@@ -99,6 +99,13 @@ func _init() -> void:
 			tv.text = Story.fillTokens(str(lines[i].text), {"ヴィータ": "12345", "ダメージ": "12345", "上乗せ": "12345", "すぐ帰った": "999", "在庫": "123456", "店": "ヴェルのダンジョン10", "★": "4.5", "町": "アルトリアの港（魔法の町）", "客": "いろいろな職業の冒険者"})
 			if tv.line_count() > 3:
 				long.append("%s の %d 行目（%d行）" % [pair[0], i + 1, tv.line_count()])
+	# はじまりの語り（opening_view.gd）：話す人がいなくて、大きな字で2行まで
+	tv.size = Vector2(1080, 200)
+	tv.font_size = 34
+	for l in Story.storyLines("legend"):
+		tv.text = str(l.text)
+		check("語りは、2行までの地の文：%s" % l.text, not l.has("who") and str(l.bg) != "" and tv.line_count() <= 2)
+	check("はじまりの物語は16ページまで", Story.storyLines("prologue").size() <= 16, str(Story.storyLines("prologue").size()))
 	tv.free()
 	check("せりふが会話の枠に3行までで おさまる", long.is_empty(), str(long))
 	# ｛名前｝は、すべて数字や名前にかわる（知らない名前を書いていない）

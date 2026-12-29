@@ -2,6 +2,7 @@
 // 台本エディターはこの一覧で「ゲームで使用中」を出し、台本にないとまちがいにする。
 // story.gd に会話を足したら、ここにも足す（tests/story_test.gd が同じかを確かめる）。
 const ED_USED_IDS = [
+  "legend",
   "prologue",
   "goal",
   "slimeWish",

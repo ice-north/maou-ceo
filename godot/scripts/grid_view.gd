@@ -7,6 +7,7 @@ signal stroke_started  # ドラッグをはじめた（external のとき）
 signal paint_cell(cell: int, erase: bool)
 signal zoom_request(step: int, at: Vector2)
 signal pan_request(rel: Vector2)
+signal pad_used  # ゲームパッドで、方眼紙をえらんだ（pad.gd）
 var panning := false
 var cursor := -1  # 矢印キーでえらんでいるマス  # external のとき：マスを塗る操作を外にまかせる
 
@@ -344,6 +345,34 @@ func _draw_pops(on: CanvasItem) -> void:
 		var pos := Vector2((p.cell % GW) * CELL + CELL / 2.0 - w / 2, _row(p.cell) * CELL - k * CELL * 0.9 + CELL * 0.3)
 		on.draw_string_outline(font, pos, p.text, HORIZONTAL_ALIGNMENT_CENTER, w, fs, 4, Color(0, 0, 0, 0.8 * a))
 		on.draw_string(font, pos, p.text, HORIZONTAL_ALIGNMENT_CENTER, w, fs, Color(1.0, 0.82, 0.45, a))
+
+# カーソルを1マスうごかす（矢印キー・ゲームパッド）。はじめは入口から。はしの外へは出ず、false を返す
+func pad_step(dir: Vector2i) -> bool:
+	if cursor < 0:
+		var e := rooms.find("entrance" if floor_i == 0 else "landing", base())
+		cursor = e if e >= 0 and e / Core.GRID_CELLS == floor_i else base()
+	else:
+		var x := cursor % GW + dir.x
+		var y := _row(cursor) + dir.y
+		if x < 0 or y < 0 or x >= cols or y >= rows:
+			return false
+		cursor = base() + y * GW + x
+	# 拡大しているとき：窓の外に出たら、方眼紙のほうをずらす
+	var board := get_parent() as Control
+	var r := _cell_rect(cursor)
+	r.position += position
+	var by := Vector2.ZERO
+	for ax in 2:
+		by[ax] = maxf(0.0, -r.position[ax]) - maxf(0.0, r.end[ax] - board.size[ax])
+	if by != Vector2.ZERO:
+		pan_request.emit(by)
+	queue_redraw()
+	return true
+
+func pad_rect() -> Rect2:
+	if cursor < 0:
+		pad_step(Vector2i.ZERO)
+	return get_global_transform() * _cell_rect(cursor)
 
 func _cell_rect(i: int) -> Rect2:
 	return Rect2((i % GW) * CELL, _row(i) * CELL, CELL, CELL)

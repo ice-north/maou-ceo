@@ -46,6 +46,8 @@ var hover_world = null
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	add_to_group("pad_points")
+	mouse_exited.connect(func(): hovered_point.emit(null, Vector2.ZERO))  # 地図の外へ出たら、ふきだしを消す
 	clip_contents = true
 	texture_filter = UI.SMOOTH  # 小さく縮めてもカクカクしない（絵の .import の mipmaps/generate=true と組）
 	sea_fx = SeaFx.new()
@@ -1651,6 +1653,60 @@ func reset_view() -> void:
 	G.state.view.scale = 1
 	queue_redraw()
 
+# 地図の上の押せる所（店・工場・飼育場・薬局・街）
+func _spots() -> Array:
+	var list: Array = []
+	for d in G.state.dungeons:
+		list.append({"type": "dungeon", "id": d.id, "name": d.name, "x": d.x, "y": screen_y(d.y) - 15})
+	for m in G.state.mines:
+		list.append({"type": "mine", "id": m.id, "name": "素材を掘る工場", "x": m.x, "y": screen_y(m.y) - 10})
+	for f in G.state.farms:
+		list.append({"type": "farm", "id": f.id, "name": "魔物飼育場", "x": f.x, "y": screen_y(f.y) - 14})
+	for f in G.state.pharmacies:
+		list.append({"type": "pharmacy", "id": f.id, "name": "魔導薬局", "x": f.x, "y": screen_y(f.y) - 14})
+	for c in G.state.map.cities:
+		list.append({"type": "city", "id": c.id, "name": c.name, "x": c.x, "y": screen_y(c.y) - 8})
+	return list
+
+# ===== ゲームパッド（pad.gd。グループ pad_points） =====
+# 店や街の上に、見えない「えらぶ所」を置く（マウスには当たらない）
+var _pins := {}
+func pad_sync() -> void:
+	var live := {}
+	if not G.state.build.armed:
+		for it in _spots():
+			var p := to_screen(Vector2(it.x, it.y))
+			if not Rect2(Vector2.ZERO, size).has_point(p):
+				continue
+			var key := "%s:%s" % [it.type, it.id]
+			live[key] = true
+			if not _pins.has(key):
+				var c := Control.new()
+				c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				c.size = Vector2(52, 52)
+				c.set_meta("pad_point", true)
+				c.set_meta("pad_click", true)
+				_pins[key] = c
+				add_child(c)
+			_pins[key].set_meta("pad_text", it.name)
+			_pins[key].position = p - Vector2(26, 26)
+	for key in _pins.keys():
+		if not live.has(key):
+			_pins[key].queue_free()
+			_pins.erase(key)
+
+func pad_siting() -> bool:
+	return Core.truthy(G.state.build.armed)
+
+# 矢印のカーソルが はじめに出る所：廃墟なら廃墟、ほかは「ちょうどよい」所
+func pad_start() -> Vector2:
+	var at := size / 2
+	var ruin: bool = G.state.build.type == "dungeon" and G.state.build.kind == "ruin" and not G.state.map.ruins.is_empty()
+	var good = Vector2(G.state.map.ruins[0].x, G.state.map.ruins[0].y) if ruin else G.recommendedBuildPoint()
+	if good != null:
+		at = to_screen(Vector2(good.x, screen_y(good.y)))
+	return global_position + at.clamp(Vector2(40, 40), size - Vector2(40, 40))
+
 # クリックした所にいちばん近い施設・街（見た目の位置どうしでくらべる）
 func _click(s: Vector2) -> void:
 	var w := world_at(s)
@@ -1660,17 +1716,7 @@ func _click(s: Vector2) -> void:
 	var px := w.x
 	var py := screen_y(w.y)
 	var best = null
-	var list: Array = []
-	for d in G.state.dungeons:
-		list.append({"type": "dungeon", "id": d.id, "x": d.x, "y": screen_y(d.y) - 15})
-	for m in G.state.mines:
-		list.append({"type": "mine", "id": m.id, "x": m.x, "y": screen_y(m.y) - 10})
-	for f in G.state.farms:
-		list.append({"type": "farm", "id": f.id, "x": f.x, "y": screen_y(f.y) - 14})
-	for f in G.state.pharmacies:
-		list.append({"type": "pharmacy", "id": f.id, "x": f.x, "y": screen_y(f.y) - 14})
-	for c in G.state.map.cities:
-		list.append({"type": "city", "id": c.id, "x": c.x, "y": screen_y(c.y) - 8})
+	var list := _spots()
 	for it in list:
 		var d := Vector2(it.x - px, it.y - py).length()
 		if best == null or d < best.d:

@@ -3,7 +3,8 @@
 ファイル名	操作	待つコマ	切り抜き	倍率
 title.png		20		0.75
 slots.png	title_leave sec:2.5	4		0.75
-prologue.png	newgame_first:20261218 wait:10 talk_finish	6		0.75
+opening.png	newgame_first:20261218 wait:10 legend_line:0 sec:1	6		0.75
+prologue.png	legend_done wait:4 talk_line:8 sec:2 talk_finish	6		0.75
 map.png	talks wait:4 talks	6		1
 first_rooms.png	rooms	10		0.75
 	close	4		
