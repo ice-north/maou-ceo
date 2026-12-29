@@ -3340,7 +3340,7 @@ static func advanceMonth() -> void:
 		notes.append("子会社の配当%s魔貨・のれん償却%s魔貨" % [js_str(subs.income), js_str(subs.amort)])
 	if shop.gain:
 		notes.append("街の店のもうけ%s魔貨" % js_str(shop.gain))
-	addLog("%dか月目の 結果：もうけ%s。%s" % [completed, js_str(_sum_profit() - craft_pay + sub_net + shop.gain), "（%sをふくむ）" % "・".join(notes) if notes.size() else ""])
+	addLog("%dか月目の結果：もうけ%s。%s" % [completed, js_str(_sum_profit() - craft_pay + sub_net + shop.gain), "（%sをふくむ）" % "・".join(notes) if notes.size() else ""])
 	render()
 
 # ===== 決算の記帳（management.js の booked・bookMonth、books-view.js の closeYear） =====
