@@ -32,6 +32,7 @@ var rivers: Array = []
 var roads: Array = []
 var life := {}
 var sea_fx: Control   # うずしおと船だけを毎フレーム描き直す薄い層（地図ぜんぶは描き直さない）
+var site_fx: Control  # 建てる場所の印（1つめの光る3か所・カーソルの印）。マウスを動かしても、地図は描き直さない
 var open_fx: Control  # 開店の看板（名札より手前）
 var top_fx: Control   # 名札と画面のふちの影（船や歩く人より手前）。地図を描き直すときだけ描く
 var anim_t := 0.0
@@ -50,6 +51,11 @@ func _ready() -> void:
 	mouse_exited.connect(func(): hovered_point.emit(null, Vector2.ZERO))  # 地図の外へ出たら、ふきだしを消す
 	clip_contents = true
 	texture_filter = UI.SMOOTH  # 小さく縮めてもカクカクしない（絵の .import の mipmaps/generate=true と組）
+	site_fx = SiteFx.new()
+	site_fx.map = self
+	site_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	site_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(site_fx)
 	sea_fx = SeaFx.new()
 	sea_fx.map = self
 	sea_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -105,6 +111,31 @@ func _landmark_glow(at: Vector2, r: float) -> void:
 		_halo.height = 128
 	draw_texture_rect(_halo, Rect2(at.x - r * 1.25, at.y - r * 1.25, r * 2.5, r * 1.9), false)
 
+# 山・木・湿地を、奥から手前の順に並べておく。千こ近くあるので、店の数か場所が変わったときだけ作り直す
+var marks: Array = []   # [奥ゆき, 絵, 描く四角]
+var swamps: Array = []  # 湿地のしるしの場所
+var _marks_map = null
+var _marks_key := ""
+func _sort_marks() -> void:
+	var key := str(G.state.dungeons.map(func(d): return [d.x, d.y]))
+	if is_same(_marks_map, G.state.map) and _marks_key == key:
+		return
+	_marks_map = G.state.map
+	_marks_key = key
+	marks = []
+	swamps = []
+	for m in G.state.map.terrainMarks:
+		var g := screen_y(m.y)
+		if m.terrain == "swamp":
+			swamps.append(Vector2(m.x, g))
+		if (m.terrain != "mountain" and m.terrain != "forest") or _crowded(m):
+			continue
+		var s: float = m.scale
+		var high: bool = m.terrain == "mountain"
+		var t: Texture2D = art[_mountain_art(m) if high else _tree_art(m)]
+		marks.append([float(m.y), t, _sprite_rect(t, m.x, g + 3 * s, 36 * s, 36 * s) if high else _sprite_rect(t, m.x, g + 1, 28 * s, 28 * s)])
+	marks.sort_custom(func(a, b): return a[0] < b[0])
+
 const TOWN_HOUSES := [Vector2(-54, 8), Vector2(54, 10), Vector2(-26, 27), Vector2(30, 28)]  # 家のならぶ所（奥から手前）
 # 町の絵：種類ごとの絵があれば それ、なければ いつもの町
 func cityArt(city: Dictionary) -> String:
@@ -127,6 +158,11 @@ class SeaFx extends Control:
 		map._sea_tick(delta)
 	func _draw() -> void:
 		map._draw_sea_fx()
+
+class SiteFx extends Control:
+	var map
+	func _draw() -> void:
+		map._draw_site_fx(self)
 
 class OpenFx extends Control:
 	var map
@@ -332,11 +368,13 @@ func _sea_tick(delta: float) -> void:
 	_sea_wait = 1.0 / SEA_FPS
 	if map_ready and not life.is_empty():
 		sea_fx.queue_redraw()
+	if G.firstPicking() and not Motion.reduced:  # 光る所の明るさが、ゆっくり変わる
+		site_fx.queue_redraw()
 
 func _process(_delta: float) -> void:
 	if _thread != null and not _thread.is_alive():
 		_prepare()
-	else:
+	elif not fx_paused and Engine.get_process_frames() % 15 == 0:
 		queue_redraw()  # 「地図を描いています」の点の動き
 
 func _exit_tree() -> void:
@@ -746,11 +784,9 @@ func _draw() -> void:
 		RenderingServer.canvas_item_set_default_texture_repeat(get_canvas_item(), RenderingServer.CANVAS_ITEM_TEXTURE_REPEAT_ENABLED)
 		_tris(land[0], land[2], Color.WHITE, guv, grain())
 	# 地面に寝ているもの：湿地・海辺のしるし、川、道、冒険者の道
-	for m in G.state.map.terrainMarks:
-		var x: float = m.x
-		var yy := screen_y(m.y)
-		if m.terrain == "swamp":
-			draw_arc(Vector2(x, yy), 10, PI * 1.15, PI * 1.85, 8, Color(0.3, 0.42, 0.36, 0.7), 1.6)
+	_sort_marks()
+	for at in swamps:
+		draw_arc(at, 10, PI * 1.15, PI * 1.85, 8, Color(0.3, 0.42, 0.36, 0.7), 1.6)
 	for river in rivers:
 		var pts := PackedVector2Array()
 		for p in river:
@@ -777,9 +813,6 @@ func _draw() -> void:
 		_sprite("map_serpent", life.serpent.x - 20, screen_y(life.serpent.y) + 6, 136, 68)
 	# 立っているもの（奥から手前の順）
 	var items: Array = []
-	for m in G.state.map.terrainMarks:
-		if (m.terrain == "mountain" or m.terrain == "forest") and not _crowded(m):
-			items.append({"y": m.y, "kind": "mark", "it": m})
 	for r in G.state.map.resources:
 		items.append({"y": r.y, "kind": "res", "it": r})
 	for c in G.state.map.cities:
@@ -802,19 +835,17 @@ func _draw() -> void:
 	items.sort_custom(func(a, b): return a.y < b.y)
 	var sel = G.state.get("selected")
 	var far := clampf(0.42 / k, 1.0, 1.8)  # 世界ぜんぶを見るときは、街と店の絵を大きめに（小さすぎて見分けられない）
+	var next_mark := 0  # 山と木は並べずみ。ほかの物の順番がくるまでに、奥にある分を描く
 	for item in items:
+		while next_mark < marks.size() and marks[next_mark][0] <= item.y:
+			draw_texture_rect(marks[next_mark][1], marks[next_mark][2], false)
+			next_mark += 1
 		var it: Dictionary = item.it
 		var x: float = it.x
 		var g := screen_y(it.y)
 		if item.kind in ["city", "dungeon", "lair", "copy"]:
 			_landmark_glow(Vector2(x, g), 46.0 * (far if item.kind in ["city", "dungeon"] else 1.0))
 		match item.kind:
-			"mark":
-				var s: float = it.scale
-				if it.terrain == "mountain":
-					_sprite(_mountain_art(it), x, g + 3 * s, 36 * s)
-				else:
-					_sprite(_tree_art(it), x, g + 1, 28 * s)
 			"res":
 				_sprite("map_ore" if it.type == "ore" else "map_mana", x, g + 3, 36)
 			"city":
@@ -863,15 +894,17 @@ func _draw() -> void:
 					for j in 9:
 						var q := fposmod(up * 2.2 + j * 0.37, 1.0)
 						draw_circle(Vector2(x + (j - 4) * dw * 0.11, g + 2 - q * dw * 0.16), dw * (0.05 + 0.06 * q), Color(0.78, 0.68, 0.55, 0.6 * (1 - q) * minf(1.0, (1 - up) * 4)))
+	while next_mark < marks.size():
+		draw_texture_rect(marks[next_mark][1], marks[next_mark][2], false)
+		next_mark += 1
 	_draw_clouds()
 	_draw_cloud_sign(k)
 	_draw_trip()
 	_draw_works()
 	top_fx.queue_redraw()
+	site_fx.queue_redraw()
 	# 4.1 & 7 最初のダンジョン建設中は、立地3候補（◎ちょうどよい・△少し近い・○遠い）を見失わない大きさで光らせる
-	if G.firstPicking():
-		_draw_first_sites(k)
-	elif G.state.build.armed and G.state.build.type == "dungeon" and G.state.dungeons.is_empty():
+	if not G.firstPicking() and G.state.build.armed and G.state.build.type == "dungeon" and G.state.dungeons.is_empty():
 		var pulse := 0.55 + 0.35 * sin(Time.get_ticks_msec() * 0.005)
 		var rf := UI.theme().default_font
 		var cols_map := {"near": Color("#ff8a65"), "good": Color("#7fe3a0"), "far": Color("#d8d0e6")}
@@ -894,33 +927,40 @@ func _draw() -> void:
 			draw_rect(br, Color(0.1, 0.06, 0.16, 0.9), true)
 			draw_rect(br, c, false, maxf(1.5, 2.0 * inv))
 			draw_string(rf, Vector2(br.position.x, br.position.y + bh * 0.74), tag, HORIZONTAL_ALIGNMENT_CENTER, bw, fs, c)
-	# 建設中は、カーソルの所に置く場所の印
-	if G.state.build.armed and hover_world != null and not G.firstPicking():
-		var hw: Vector2 = hover_world
-		var ok: bool = G.isLand({"x": hw.x, "y": hw.y}) and G.inOpenLand({"x": hw.x, "y": hw.y})
-		_ground_ellipse(Vector2(hw.x, screen_y(hw.y)), 26, Color(1, 0.85, 0.4, 0.5) if ok else Color(1, 0.3, 0.3, 0.4))
 	draw_set_transform(Vector2.ZERO)
 
+# 建てる場所の印の層：光る3か所か、カーソルの所の丸
+func _draw_site_fx(ci: Control) -> void:
+	if G.state.is_empty() or not map_ready or not G.state.build.armed:
+		return
+	ci.draw_set_transform_matrix(_view_matrix())
+	if G.firstPicking():
+		_draw_first_sites(ci, fit() * float(G.state.view.scale))
+	elif hover_world != null:
+		var hw: Vector2 = hover_world
+		var ok: bool = G.isLand({"x": hw.x, "y": hw.y}) and G.inOpenLand({"x": hw.x, "y": hw.y})
+		_ground_ellipse(Vector2(hw.x, screen_y(hw.y)), 26, Color(1, 0.85, 0.4, 0.5) if ok else Color(1, 0.3, 0.3, 0.4), ci)
+
 # はじめの店：えらべる3か所を、光の柱と札で見せる（ユーザー指示 2026-12-29）。指している所は明るく
-func _draw_first_sites(k: float) -> void:
-	var pulse := 0.75 if Motion.reduced else 0.7 + 0.3 * sin(Time.get_ticks_msec() * 0.004)
+func _draw_first_sites(ci: Control, k: float) -> void:
+	var pulse := 0.9 if Motion.reduced else 0.87 + 0.13 * sin(Time.get_ticks_msec() * 0.003)
 	var inv := 1.0 / maxf(0.2, k)  # 画面での大きさをそろえる
 	var f: Font = UI.theme().default_font
 	var on = G.firstSiteAt({"x": hover_world.x, "y": hover_world.y}) if hover_world != null else null
 	var gold := Color("#ffe08a")
-	draw_rect(Rect2(-G.WORLD_W, -G.WORLD_H, G.WORLD_W * 3, G.WORLD_H * 3), Color(0.03, 0.02, 0.1, 0.5), true)  # まわりを暗くして、光を目立たせる
+	ci.draw_rect(Rect2(-G.WORLD_W, -G.WORLD_H, G.WORLD_W * 3, G.WORLD_H * 3), Color(0.03, 0.02, 0.1, 0.5), true)  # まわりを暗くして、光を目立たせる
 	for q in G.firstSites():
 		var hot := on != null and is_same(on, q)
 		var a := 1.0 if hot else pulse
 		var at := Vector2(q.pos.x, screen_y(q.pos.y))
-		_ground_ellipse(at, 54.0 * inv, Color(gold, 0.35 * a))
-		_ground_ellipse(at, 34.0 * inv, Color(gold, 0.6 * a))
-		_ground_ellipse(at, 16.0 * inv, Color(1, 0.97, 0.85, 0.85 * a))
+		_ground_ellipse(at, 54.0 * inv, Color(gold, 0.35 * a), ci)
+		_ground_ellipse(at, 34.0 * inv, Color(gold, 0.6 * a), ci)
+		_ground_ellipse(at, 16.0 * inv, Color(1, 0.97, 0.85, 0.85 * a), ci)
 		var w := 26.0 * inv
 		var h := 130.0 * inv
 		var foot := Color(gold, 0.85 * a)
 		var top := Color(gold, 0.0)
-		draw_polygon(PackedVector2Array([at + Vector2(-w, 0), at + Vector2(w, 0), at + Vector2(w * 0.8, -h), at + Vector2(-w * 0.8, -h)]), PackedColorArray([foot, foot, top, top]))
+		ci.draw_polygon(PackedVector2Array([at + Vector2(-w, 0), at + Vector2(w, 0), at + Vector2(w * 0.8, -h), at + Vector2(-w * 0.8, -h)]), PackedColorArray([foot, foot, top, top]))
 	var boxes := {}  # 札は、ぜんぶの光の上に。かさなる札は、左右へ半分ずつずらす
 	var order: Array = G.firstSites().duplicate()
 	order.sort_custom(func(p, r): return p.pos.x < r.pos.x or (p.pos.x == r.pos.x and p.i < r.i))
@@ -939,10 +979,10 @@ func _draw_first_sites(k: float) -> void:
 	for q in order:
 		var hot := on != null and is_same(on, q)
 		var box: Rect2 = boxes[q.i]
-		draw_rect(box, Color(0.1, 0.06, 0.16, 0.92), true)
-		draw_rect(box, gold if hot else Color(gold, 0.55), false, maxf(1.0, (2.5 if hot else 1.5) * inv))
-		draw_string(f, box.position + Vector2(0, 20.0 * inv), "%s（%s）" % [q.city.name, G.cityKindName(q.city)], HORIZONTAL_ALIGNMENT_CENTER, box.size.x, int(15.0 * inv), gold)
-		draw_string(f, box.position + Vector2(0, 41.0 * inv), G.crowdText(q.city).trim_prefix("客層："), HORIZONTAL_ALIGNMENT_CENTER, box.size.x, int(14.0 * inv), Color("#f2ead8"))
+		ci.draw_rect(box, Color(0.1, 0.06, 0.16, 0.92), true)
+		ci.draw_rect(box, gold if hot else Color(gold, 0.55), false, maxf(1.0, (2.5 if hot else 1.5) * inv))
+		ci.draw_string(f, box.position + Vector2(0, 20.0 * inv), "%s（%s）" % [q.city.name, G.cityKindName(q.city)], HORIZONTAL_ALIGNMENT_CENTER, box.size.x, int(15.0 * inv), gold)
+		ci.draw_string(f, box.position + Vector2(0, 41.0 * inv), G.crowdText(q.city).trim_prefix("客層："), HORIZONTAL_ALIGNMENT_CENTER, box.size.x, int(14.0 * inv), Color("#f2ead8"))
 
 # 来月までに広まる うわさの数を、店の上に出す
 func _draw_buzz_tags(ci: Control) -> void:
@@ -1196,12 +1236,18 @@ func _dashed(pts: PackedVector2Array, color: Color, width: float) -> void:
 				on = not on
 				left = 9.0 if on else 3.0
 
-func _ground_ellipse(c: Vector2, r: float, color: Color) -> void:
+func _ground_ellipse(c: Vector2, r: float, color: Color, ci: Control = self) -> void:
 	var pts := PackedVector2Array()
 	for i in 24:
 		var a := i / 24.0 * TAU
 		pts.append(c + Vector2(cos(a) * r, sin(a) * r * TILT))
-	draw_colored_polygon(pts, color)
+	ci.draw_colored_polygon(pts, color)
+
+# 足もと（foot）が絵の下のはしの真ん中になる四角。w×h の箱に、絵の形をたもって下ぞろえ
+func _sprite_rect(t: Texture2D, x: float, foot: float, w: float, h: float) -> Rect2:
+	var ts := t.get_size()
+	var k := minf(w / ts.x, h / ts.y)
+	return Rect2(x - ts.x * k / 2, foot - h * 0.985 + h - ts.y * k, ts.x * k, ts.y * k)
 
 # 地図の絵：足もと（foot）が絵の下のはしの真ん中。w×h の箱に、絵の形をたもって下ぞろえ
 func _sprite(name: String, x: float, foot: float, w: float, h := -1.0, tint := Color.WHITE, shown := 1.0) -> void:
@@ -1211,14 +1257,11 @@ func _sprite(name: String, x: float, foot: float, w: float, h := -1.0, tint := C
 	if h < 0:
 		h = w
 	var ts := t.get_size()
-	var k := minf(w / ts.x, h / ts.y)
-	var dw := ts.x * k
-	var dh := ts.y * k
-	var top := foot - h * 0.985 + (h - dh)
+	var box := _sprite_rect(t, x, foot, w, h)
 	if shown < 1.0:  # 下から shown の割合だけ（組み上がる途中）
-		draw_texture_rect_region(t, Rect2(x - dw / 2, top + dh * (1 - shown), dw, dh * shown), Rect2(0, ts.y * (1 - shown), ts.x, ts.y * shown), tint)
+		draw_texture_rect_region(t, Rect2(box.position.x, box.position.y + box.size.y * (1 - shown), box.size.x, box.size.y * shown), Rect2(0, ts.y * (1 - shown), ts.x, ts.y * shown), tint)
 		return
-	draw_texture_rect(t, Rect2(x - dw / 2, top, dw, dh), false, tint)
+	draw_texture_rect(t, box, false, tint)
 
 static func _pick(m: Dictionary, n: int) -> int:
 	return absi(int(G.js_round(m.x * 7 + m.y * 13))) % n
@@ -1494,21 +1537,28 @@ func _draw_population() -> void:
 	var key := _cache_path() + str(G.state.map.cities.size())
 	if population_key != key:
 		population_key = key
-		population = []
+		population = [PackedInt32Array(), PackedVector2Array(), PackedColorArray()]
 		var y := 45
 		while y < G.WORLD_H:
 			var x := 45
 			while x < G.WORLD_W:
 				var v := G.populationAt(x, y)
 				if v >= 6:
-					population.append([Vector2(x, y), clampf(v * 1.25, 15, 88), 0.22 if v > 70 else 0.11 if v > 28 else 0.06])
+					_add_crowd(Vector2(x, screen_y(y)), clampf(v * 1.25, 15, 88), 0.22 if v > 70 else 0.11 if v > 28 else 0.06)
 				x += 42
 			y += 42
-	for p in population:
-		var c: Vector2 = p[0]
-		draw_set_transform_matrix(_view_matrix() * Transform2D(0, Vector2(1, TILT), 0, Vector2(c.x, screen_y(c.y))))
-		draw_circle(Vector2.ZERO, p[1], Color(0.62, 0.16, 0.08, p[2] * 0.16))
-	draw_set_transform_matrix(_view_matrix())
+	if population[0].size():
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), population[0], population[1], population[2])
+
+# 人の多い所の、うすい赤の丸を1つ足す（ぜんぶまとめて1回で描く）
+func _add_crowd(at: Vector2, r: float, a: float) -> void:
+	var first: int = population[1].size()
+	var c := Color(0.62, 0.16, 0.08, a * 0.16)
+	for i in 32:
+		population[1].append(at + Vector2(cos(i / 32.0 * TAU) * r, sin(i / 32.0 * TAU) * r * TILT))
+		population[2].append(c)
+		if i > 1:
+			population[0].append_array(PackedInt32Array([first, first + i - 1, first + i]))
 
 # 冒険者が歩く道（街からダンジョンまで、来る人が多いと太い）
 func _draw_routes() -> void:
@@ -1680,7 +1730,7 @@ func _gui_input(event: InputEvent) -> void:
 		hover_world = w
 		hovered_point.emit(w, mm.position)
 		if G.state.build.armed:
-			queue_redraw()
+			site_fx.queue_redraw()
 
 func zoom(factor: float, at: Vector2) -> void:
 	var v: Dictionary = G.state.view

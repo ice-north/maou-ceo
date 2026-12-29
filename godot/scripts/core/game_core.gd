@@ -1280,7 +1280,7 @@ static func firstStore(point = null) -> bool:
 	var d: Dictionary = state.dungeons[0]
 	d.rooms = Core.starterRooms()
 	d.rocks = Core.makeRocks(d).filter(func(i): return d.rooms[i] == "")
-	addLog("%sの近くに、第1号店を建てた。" % site.city.name)
+	addLog("%sの近くに、1つめのダンジョンを建てた。" % site.city.name)
 	return true
 
 # 宝箱が手前にある（いちばん近い宝箱までの道が、ボスまでの3分の2より短い）

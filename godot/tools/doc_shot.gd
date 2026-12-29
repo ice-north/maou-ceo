@@ -127,7 +127,7 @@ func run_token(tok: String) -> void:
 		"newgame_first":  # 種 arg の新しいゲームを、ふつうの始まり（ミルカの見つけた洞くつ）で始める
 			await run_token("newgame:" + arg)
 			G.giveFirstStore = true
-		"pick_site":  # 1号店の場所：いちばん客が来そうな、光る所を押す
+		"pick_site":  # 1つめのダンジョンの場所：いちばん客が来そうな、光る所を押す
 			var q: Dictionary = G.firstSites()[0].pos
 			game()._on_build_point(Vector2(q.x, q.y))
 		"report_open":  # はじめの2か月に自動で出る巡回をとじて、月末の報告を開く

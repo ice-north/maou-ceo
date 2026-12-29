@@ -564,7 +564,7 @@ func _init() -> void:
 
 	# はじまりの物語のあと、地図の光る所から1店目の場所をえらぶ
 	check(G.firstPicking() and G.state.dungeons.is_empty() and G.state.build.armed and game.talk_view == null, "はじまりの物語のあと、1店目の場所を選ぶ")
-	check(find_label(game.drawer, "1号店の場所を選ぼう") and find_button(game.drawer, "建設をやめる") == null and game.month_btn.disabled, "場所を選ぶまで、月は進めない")
+	check(find_label(game.drawer, "1つめのダンジョンの場所を選ぼう") and find_button(game.drawer, "建設をやめる") == null and game.month_btn.disabled, "場所を選ぶまで、月は進めない")
 	check(G.firstSites().size() >= 2 and game.map._first_spot() == Vector2(G.firstSites()[0].pos.x, G.firstSites()[0].pos.y), "選べる所が2つより多く光る")
 	game._on_build_point(Vector2(50, 50))
 	check(G.state.dungeons.is_empty() and G.state.build.armed, "光っていない所には建たない")

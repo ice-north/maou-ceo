@@ -388,7 +388,7 @@ func nextCompanyTask() -> Dictionary:
 	if s.settlement != null:
 		return {"text": "ヴィータを売るか決めて、支払いを確かめよう", "label": "月末の確認", "action": "settlement"}
 	if G.firstPicking():
-		return {"text": "地図の光っている所から、1号店の場所を選ぼう", "label": "場所を選ぶ", "action": "placing"}
+		return {"text": "光っている所に、ダンジョンを建てよう", "label": "場所を選ぶ", "action": "placing"}
 	if s.build.armed:
 		return {"text": "地図で建てたい場所を選ぼう", "label": "場所を選ぶ", "action": "placing"}
 	if not s.dungeons.size() and not s.mines.size() and s.material < 32:  # 店ができたあとは、宝や修理に足りないときだけ言う（魔物や宝の案内をかくさない）
@@ -992,7 +992,7 @@ func _build_armed_bar() -> void:
 				break
 		drawer = UI.panel(self, at, UI.semi_panel_style(0.90))
 		drawer.z_index = 25
-		UI.label(drawer, "1号店の場所を選ぼう", Vector2(16, 10), 18, UI.GOLD, 388)
+		UI.label(drawer, "1つめのダンジョンの場所を選ぼう", Vector2(16, 10), 18, UI.GOLD, 388)
 		UI.label(drawer, "光っている所は、どこも店に向いています。\n近くの町で、来るお客の職業が変わります。", Vector2(16, 38), 14, UI.TEXT, 388)
 		return
 	drawer = UI.panel(self, Rect2(72, 82, 420, 108), UI.semi_panel_style(0.90))

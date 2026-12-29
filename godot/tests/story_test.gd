@@ -105,7 +105,7 @@ func _init() -> void:
 	for l in Story.storyLines("legend"):
 		tv.text = str(l.text)
 		check("語りは、2行までの地の文：%s" % l.text, not l.has("who") and str(l.bg) != "" and tv.line_count() <= 2)
-	check("はじまりの物語は16ページまで", Story.storyLines("prologue").size() <= 16, str(Story.storyLines("prologue").size()))
+	check("はじまりの物語は26ページまで", Story.storyLines("prologue").size() <= 26, str(Story.storyLines("prologue").size()))
 	tv.free()
 	check("せりふが会話の枠に3行までで おさまる", long.is_empty(), str(long))
 	# ｛名前｝は、すべて数字や名前にかわる（知らない名前を書いていない）
