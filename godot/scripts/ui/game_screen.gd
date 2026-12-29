@@ -24,6 +24,7 @@ const Motion = preload("res://scripts/ui/motion.gd")
 const ReachRow = preload("res://scripts/ui/reach_row.gd")
 const Ledger = preload("res://scripts/ui/ledger.gd")
 const AdminView = preload("res://scripts/ui/admin_view.gd")
+const DialogView = preload("res://scripts/ui/dialog_view.gd")
 const DeptsView = preload("res://scripts/ui/depts_view.gd")
 const WorkshopView = preload("res://scripts/ui/workshop_view.gd")
 const StockView = preload("res://scripts/ui/stock_view.gd")
@@ -85,6 +86,7 @@ var tip: Label
 var overlay: Control = null  # 中を作る・巡回観察（全画面）
 var talk_view: Control = null  # 会話（全画面の場面か、地図の下の案内）
 var talk_id := ""
+var view_command := ""  # いま開いている画面の、下の帯のボタン
 var view_sig := 0  # 小窓を作ったときの状態の hash（同じなら refresh で作り直さない）
 var view: Control = null  # 社員と会社・部署・製作部・決算書・成績表（地図の上の大きな小窓）
 var reports_seen := -1
@@ -285,6 +287,7 @@ func refresh(save := true) -> void:
 	_layout_commands()
 	_detail()
 	_modal()
+	_light_commands()
 	# 月末に入ったら、日がくれてから 結果を出す
 	var covered: bool = overlay != null or view != null or (talk_view != null and talk_view.scene)
 	if motion.month(int(G.state.turn), G.state.settlement != null, covered) and modal_key == "report":
@@ -401,7 +404,7 @@ func nextCompanyTask() -> Dictionary:
 		if Core.lessonStep(s, d) != "":  # 1つめのダンジョンを、ミルカと掘っているとちゅう
 			return {"text": "%sの中を掘ろう" % d.name, "label": "中を作る", "action": "rooms", "id": d.id}
 		if not Core.truthy(d.bossId):
-			return {"text": "%sにボスを任命しよう" % d.name, "label": "社員名簿へ", "action": "people", "id": d.id}
+			return {"text": "%sにボスを任命しよう" % d.name, "label": "社員名簿へ", "action": "list", "id": d.id}
 		var rooms := Core.roomStats(d)
 		if not rooms.ok:
 			return {"text": "%sの中：%s" % [d.name, rooms.problem], "label": "中を作る", "action": "rooms", "id": d.id}
@@ -446,7 +449,9 @@ func nextCompanyTask() -> Dictionary:
 			if Core.recruitPending(s) and not Core.recruitOpen(s):
 				wants_store = false
 			else:
-				return {"text": "%d店舗目のボスになる社員をやとおう" % next_store, "label": "社員名簿へ", "action": "people"}
+				if Core.recruitOpen(s):
+					return {"text": "面接に来た3人から、%d店舗目のボスをやとおう" % next_store, "label": "面接をする", "action": "people"}
+				return {"text": "%d店舗目には、ボスがもう1人 要ります。社員を募集しよう" % next_store, "label": "募集を出す", "action": "people"}
 	if wants_store and s.material >= STORE_MATERIAL_GUIDE:
 		return {"text": "目標は%s店舗。%d店舗目を建てよう" % [Core.js_str(goal.config.stores), next_store], "label": "建設を始める", "action": "build"}
 	if wants_store and not s.mines.size():
@@ -465,7 +470,7 @@ func nextCompanyTask() -> Dictionary:
 				break
 		var gap_text := "魔力は足りているよ。「%s」まで配下があと%d。配下は、配置した魔物と、店に任命した社員（1人10）です" % [next_rank.name, follower_gap]
 		if idle:
-			return {"text": gap_text, "label": "社員名簿へ", "action": "people"}
+			return {"text": gap_text, "label": "社員名簿へ", "action": "list"}
 		if roomy != null:
 			return {"text": gap_text, "label": "魔物を置く", "action": "stock", "page": "monster", "id": roomy.id}
 	if next_rank != null and s.lord.rank < goal_rank and s.lord.power >= next_rank.power and follower_gap <= 0:
@@ -517,7 +522,7 @@ func _on_guide() -> void:
 		"open":
 			G.state.selected = {"type": "dungeon", "id": task.id}
 			G.openDungeon(Core.find_dungeon(G.state, task.id))
-		"people", "facilities":
+		"people", "list", "facilities":
 			open_view("admin", task.action)
 			return
 		"pr":
@@ -527,6 +532,17 @@ func _on_guide() -> void:
 
 # ===== コマンド =====
 func _on_command(id: String) -> void:
+	if view_command == id:  # 開いている画面のボタンをもう一度押すと、地図へもどる
+		_close_view()
+		if modal != null:
+			_close_modal()
+		if drawer != null:
+			_open_drawer("")
+		refresh(false)
+		return
+	_close_view()
+	if modal != null and SHEET_MODALS.has(modal_key):  # 両替所などから、そのまま ほかの画面へ
+		_close_modal()
 	match id:
 		"build", "research", "log":
 			_open_drawer("" if drawer_name == id else id)
@@ -537,7 +553,7 @@ func _on_command(id: String) -> void:
 		"sns":
 			sns_open = true
 		"people":
-			open_view("admin", "people")
+			open_view("admin", "people" if Core.recruitOpen(G.state) or G.state.people.is_empty() else "list")
 			return
 		"facilities", "goals":
 			open_view("admin", id)
@@ -554,6 +570,8 @@ func _on_command(id: String) -> void:
 	refresh()
 
 func _on_month() -> void:
+	if view != null and view.get("sheet") == true:
+		_close_view()
 	if Core.truthy(G.state.outcome):
 		return
 	if works_panel.veil != null:  # できあがりを見せている途中
@@ -683,11 +701,12 @@ func _toggle_menu() -> void:
 		menu.queue_free()
 		menu = null
 		return
-	menu = UI.panel(self, Rect2(1074, 64, 196, 488))
+	menu = UI.panel(self, Rect2(1074, 64, 196, 540))
 	menu.z_index = 40
 	var items := [
 		["セーブ", _save],
 		["ロード", _load],
+		["前のセーブ", _open_back],
 		["文字速度：%s" % _text_speed_label(), func(): _cycle_text_speed(); _toggle_menu(); _toggle_menu()],
 		["BGM：%s" % UI.AudioMgr.label_vol(UI.AudioMgr.bgm_vol), func(): UI.AudioMgr.cycle_bgm(self); _toggle_menu(); _toggle_menu()],
 		["効果音：%s" % UI.AudioMgr.label_vol(UI.AudioMgr.se_vol), func(): UI.AudioMgr.cycle_se(self); _toggle_menu(); _toggle_menu()],
@@ -699,6 +718,30 @@ func _toggle_menu() -> void:
 		items.append(["テスト用", _open_test_panel])
 	for i in items.size():
 		UI.button(menu, items[i][0], Rect2(14, 14 + i * 52, 168, 45), items[i][1], 15)
+
+# 前のセーブ：ひとつ前の自動・手動セーブを読む
+func _open_back() -> void:
+	_toggle_menu()
+	var veil := ColorRect.new()
+	veil.color = Color(0, 0, 0, 0.6)
+	veil.size = size
+	veil.z_index = 45
+	add_child(veil)
+	var p := UI.panel(veil, Rect2(400, 190, 480, 290))
+	UI.label(p, "前のセーブを読む", Vector2(24, 16), 22, UI.GOLD)
+	UI.label(p, "いまの進み方は、その時まで もどります。", Vector2(24, 56), 16)
+	for i in 2:
+		UI.button(p, ["ひとつ前の自動セーブ", "ひとつ前の手動セーブ"][i], Rect2(24, 96 + i * 60, 432, 50), func():
+			veil.queue_free()
+			_load_back(i == 1), 17)
+	UI.button(p, "やめる", Rect2(24, 226, 432, 46), veil.queue_free, 16)
+
+func _load_back(manual: bool) -> void:
+	map.wait_paint()
+	_close_view()
+	if not G.loadCompany(manual, true):
+		G.addLog("読み込める前の セーブがありません。今の冒険はそのままです。")
+	refresh()
 
 # ===== テスト用の操作パネル（開発中の確かめ用。外の土地の雲を晴らす・もどす） =====
 func _open_test_panel() -> void:
@@ -1072,9 +1115,9 @@ func _research_drawer() -> void:
 	var info := "魔物 %s/%d ・ 建てられる大きさ %sまで（総務部の迷宮建築士できまる）" % [Core.js_str(s.research.monsterTypes), G.MONSTERS.size(), Core.dungeonSizes[str(G.maxDungeonScale())].name]
 	if G.deptOpenAny():
 		info += "\n部署の研修 %s/%s（どの部の担当も Lv＋%s の働き）" % [Core.js_str(s.research.dept), Core.js_str(Core.DEPT_RESEARCH_MAX), Core.js_str(s.research.dept)]
-	UI.label(drawer, info, Vector2(16, 56 + rows.size() * 56), 14, UI.MUTED, 388)
+	UI.label(drawer, info, Vector2(16, 62 + rows.size() * 56), 15, UI.MUTED, 388)
 	if locked:
-		UI.label(drawer, "月末の確認を 終えると 研究できます。" if s.settlement != null else "ヴィータを一度売ると、研究できるようになります。", Vector2(16, 110 + rows.size() * 56), 14, UI.BAD, 388)
+		UI.label(drawer, "月末の確認を 終えると 研究できます。" if s.settlement != null else "ヴィータを一度売ると、研究できるようになります。", Vector2(16, 340), 15, UI.BAD, 388)
 
 func _research(kind: String) -> void:
 	G.researchMonsters(kind)
@@ -1531,7 +1574,7 @@ func _detail_guard(box: VBoxContainer, d: Dictionary) -> void:
 		_text(box, "[color=#b9aacd]代わり：%s[/color]" % ["非番の" + String(cover.name) if cover.person != null and not cover.sub else "サブボスの" + String(cover.name) if cover.sub else "臨時の代役（弱い）"], 13)
 	var keeper = Core.person(G.state, d.get("keeperId"))
 	_text(box, "[color=#f3dca0][b]宝箱補充係[/b][/color]　%s" % (UI.esc(keeper.name) if keeper != null else "[color=#b9aacd]いない[/color]"), 15).tooltip_text = _plain(G.keeperText(d))
-	_btn(_row(box), "社員名簿へ", func(): open_view("admin", "people"), 260)
+	_btn(_row(box), "社員名簿へ", func(): open_view("admin", "list"), 260)
 	_text(box, "[color=#f3dca0][b]強い敵が来たら[/b][/color]", 15)
 	var prow := _row(box)
 	for opt in [["safe", "早めに逃げる", "けがは軽い。宝の半分と建物1を失う"], ["hold", "最後まで戦う", "宝と建物を守る。けがは長引く"]]:
@@ -1582,7 +1625,7 @@ func _detail_shop(box: VBoxContainer, d: Dictionary) -> void:
 			hb.button_pressed = d.stallPrice == id
 			hb.tooltip_text = info.hint
 		if clerk == null:
-			_btn(hrow, "店番を選ぶ", func(): open_view("admin", "people"), 104, 32)
+			_btn(hrow, "店番を選ぶ", func(): open_view("admin", "list"), 104, 32)
 		if not Core.innKnown(G.state):  # 宿の話のあとは、宿のぶん場所がいる（説明はボタンのふきだしに）
 			_text(box, "[color=#b9aacd]%s[/color]" % Core.STALL_PRICES[d.stallPrice].hint, 13)
 	_inn(box, d)
@@ -1634,7 +1677,7 @@ func _inn(box: VBoxContainer, d: Dictionary) -> void:
 		hb.disabled = G.workOff("buildHerbBath", why != "")
 		hb.tooltip_text = "温泉に薬を入れる。重いけがの人の宿代が %s倍になる" % Core.js_str(Core.HERB_BATH.heavy) + ("\n%s" % why if why != "" else "")
 	if p == null:
-		_btn(row, "店主を選ぶ", func(): open_view("admin", "people"), 104, 32)
+		_btn(row, "店主を選ぶ", func(): open_view("admin", "list"), 104, 32)
 
 # 先月：結果と、なぜこうなったか（結果 ← わけ → つぎの一手）。数字の細かい所は「くわしい数字」で
 func _detail_last(box: VBoxContainer, d: Dictionary) -> void:
@@ -1693,7 +1736,7 @@ func _why_go(d: Dictionary, c: Dictionary) -> void:
 			G.state.selected = null
 			_open_drawer("research")
 			refresh(false)
-		"people": open_view("admin", "people")
+		"people": open_view("admin", "list")
 		"facilities": open_view("admin", "facilities")
 		"pr": open_view("depts", "pr")
 		_: _set_detail_tab(c.go)
@@ -1845,6 +1888,55 @@ func _close_modal() -> void:
 	G.state.eventOpen = false
 	refresh(false)
 
+# 下のメニューから開く小窓のうち、上と下の帯の間いっぱいに出す物（形は dialog_view.gd の sheet と同じ）
+const SHEET_MODALS := ["market", "resources", "sns"]
+const SHEET_W := DialogView.SHEET_W
+const SHEET_H := DialogView.SHEET_H
+
+func _sheet_modal(key: String, keep: int) -> void:
+	var s: Dictionary = G.state
+	modal = ColorRect.new()
+	var at := Vector2.ZERO
+	if s.settlement != null:  # 月末のとちゅう：ほかの画面へは うつれないので、上と下の帯も暗くする
+		modal.color = Color(0, 0, 0, 0.55)
+		modal.size = size
+		at = DialogView.SHEET_RECT.position
+	else:
+		modal.color = Color(0, 0, 0, 0)
+		modal.position = DialogView.SHEET_RECT.position
+		modal.size = DialogView.SHEET_RECT.size
+	add_child(modal)
+	var p := UI.panel(modal, Rect2(at, DialogView.SHEET_RECT.size), UI.box(Color("#1b1328"), UI.DIM_LINE, 2, 0))
+	UI.icon_rect(p, UI.ICON_COMMANDS[key], 36, Vector2(18, 10))
+	UI.label(p, {"market": "両替所", "resources": "素材のお店", "sns": "魔導掲示板"}[key], Vector2(62, 11), 24, UI.GOLD)
+	if s.settlement == null:
+		UI.button(p, "とじる", Rect2(1164, 9, 96, 40), _close_modal, 17).set_meta("pad_cancel", true)
+	elif key == "market":
+		UI.primary(UI.button(p, "結果にもどる", Rect2(1080, 9, 180, 40), func(): G.state.marketOpen = false; G.state.reportOpen = true; refresh(false), 17))
+	var area := Control.new()
+	area.position = Vector2(20, DialogView.SHEET_TOP)
+	area.size = Vector2(SHEET_W, SHEET_H)
+	p.add_child(area)
+	match key:
+		"market": _market(area)
+		"resources": _resources(area)
+		"sns": _sns(area)
+	if modal_scroll != null:
+		modal_scroll.set_deferred("scroll_vertical", keep)
+
+# たてに長いときだけ動く箱
+func _scroller(parent: Control, r: Rect2, sep := 8) -> VBoxContainer:
+	var sc := DragScroll.new()
+	sc.position = r.position
+	sc.size = r.size
+	parent.add_child(sc)
+	modal_scroll = sc
+	var box := VBoxContainer.new()
+	box.custom_minimum_size = Vector2(r.size.x - 6, 0)
+	box.add_theme_constant_override("separation", sep)
+	sc.add_child(box)
+	return box
+
 func _modal() -> void:
 	var s: Dictionary = G.state
 	var event = G.pendingStoryEvent() if s.get("eventOpen", false) else null
@@ -1859,8 +1951,14 @@ func _modal() -> void:
 		modal.queue_free()
 		modal = null
 	modal_scroll = null
+	var fresh := key != modal_key
 	modal_key = key
 	if key == "":
+		return
+	if SHEET_MODALS.has(key):
+		_sheet_modal(key, keep)
+		if fresh:
+			modal.add_to_group("pad_new")
 		return
 	modal = ColorRect.new()
 	modal.color = Color(0, 0, 0, 0.55)
@@ -1869,36 +1967,14 @@ func _modal() -> void:
 	if key == "event":
 		_event(event)
 		return
-	# 両替所：左に両替商が立つ（会ったあと）。窓は右へよせる
-	var clerk: bool = key == "market" and s.talksSeen.has("merchant")
-	if clerk:
-		var who := TextureRect.new()
-		who.texture = preload("res://art/soul_merchant_normal.png")
-		who.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		who.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
-		who.texture_filter = UI.SMOOTH
-		who.position = Vector2(-20, 60)
-		who.size = Vector2(460, 690)
-		who.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		modal.add_child(who)
-	var low: bool = key == "market" and not G.fxOpen()  # 両替が開くまでは、中身が少ないので低い窓
-	var p := UI.panel(modal, Rect2(360 if clerk else 220, 80 if low else 40, 840, 560 if low else 640), Ledger.new() if key == "report" else null)
-	var title := ""
-	if resources_open:
-		title = "素材のお店・お助け便"
-	elif market_open:
-		title = "両替所 / %sか月目の相場" % Core.js_str(G.vitaMonth())
-	elif key == "sns":
-		title = "魔導掲示板 / %sか月目" % Core.js_str(s.turn)
-	else:
-		title = "%sか月目の結果" % Core.js_str(s.turn - 1)
-	UI.label(p, title, Vector2(20, 14), 22, UI.GOLD)
+	var p := UI.panel(modal, Rect2(220, 40, 840, 640), Ledger.new())
+	UI.label(p, "%sか月目の結果" % Core.js_str(s.turn - 1), Vector2(20, 14), 22, UI.GOLD)
 	if s.settlement == null:
 		UI.button(p, "とじる", Rect2(744, 12, 82, 34), _close_modal, 18)
 	var scroll := DragScroll.new()
 	scroll.position = Vector2(16, 56)
 	# 月の結果は、いちばん下にボタンを置いたまま（スクロールしなくても月末を終えられる）
-	scroll.size = Vector2(808, 500 if key == "report" and s.settlement != null else 488 if low else 568)
+	scroll.size = Vector2(808, 500 if s.settlement != null else 568)
 	p.add_child(scroll)
 	modal_scroll = scroll
 	scroll.set_deferred("scroll_vertical", keep)
@@ -1906,18 +1982,11 @@ func _modal() -> void:
 	box.custom_minimum_size = Vector2(784, 0)
 	box.add_theme_constant_override("separation", 10)
 	scroll.add_child(box)
-	if resources_open:
-		_resources(box)
-	elif market_open:
-		_market(box)
-	elif key == "sns":
-		_sns(box)
-	else:
-		UI.button(p, "くわしい内訳をとじる" if report_detail else "くわしい内訳を見る", Rect2(640 if s.settlement != null else 550, 12, 184, 34), func(): report_detail = not report_detail; refresh(false), 15)
-		_report(box)
-		if s.settlement != null:
-			_report_foot(p)
-		Ledger.on_paper(p)
+	UI.button(p, "くわしい内訳をとじる" if report_detail else "くわしい内訳を見る", Rect2(640 if s.settlement != null else 550, 12, 184, 34), func(): report_detail = not report_detail; refresh(false), 15)
+	_report(box)
+	if s.settlement != null:
+		_report_foot(p)
+	Ledger.on_paper(p)
 
 # できごと：1枚の知らせの紙（文の量に合わせた大きさ。大きな窓を からっぽのまま出さない）
 func _event(event: Dictionary) -> void:
@@ -1937,16 +2006,19 @@ func _event(event: Dictionary) -> void:
 		UI.button(p, event.choices[i], Rect2(34, 190 + i * 62, 552, 50), func(): G.resolveStoryEvent(i); refresh(), 17)
 
 # 魔導掲示板：ミルカの報告・はやりの説明・今月の書きこみ
-func _sns(box: VBoxContainer) -> void:
+func _sns(area: Control) -> void:
 	var s: Dictionary = G.state
-	_text(box, "[color=#f3dca0][b]ミルカの報告[/b][/color]\n" + "\n".join(G.snsReport().map(func(l): return UI.esc(l))), 16)
-	_text(box, "[color=#b9aacd]はやり：人間の街で、ある魔物や ダンジョンの 作り方が急に 人気になること。「兆し」→「噂」→「ブーム」→「終わり」と進みます。先に気づいて 準備した人が 得をし、ブームのあとに 買いすぎていると 損をします。[/color]", 13)
+	# 左＝ミルカの報告と お忍び、右＝今月の書きこみ
+	var left := _scroller(area, Rect2(0, 0, 440, SHEET_H - 160), 12)
+	var foot := _sheet_box(area, Rect2(0, SHEET_H - 150, 434, 150))
+	var box := _scroller(area, Rect2(464, 0, SHEET_W - 464, SHEET_H))
+	_text(left, "[color=#f3dca0][b]ミルカの報告[/b][/color]\n" + "\n".join(G.snsReport().map(func(l): return UI.esc(l))), 16)
+	_text(left, "[color=#b9aacd]はやり：人間の街で、ある魔物や ダンジョンの 作り方が急に 人気になること。「兆し」→「噂」→「ブーム」→「終わり」と進みます。先に気づいて 準備した人が 得をし、ブームのあとに 買いすぎていると 損をします。[/color]", 15)
 	# お忍び：魔王が自分で街へ（月に1回）。兆し・来月の見通し・ヴィータのねだんがわかるが、見つかると警戒が上がる
 	var went: bool = s.incognitoMonth == s.turn
 	var locked: bool = s.settlement != null or Core.truthy(s.outcome)
-	var r := _row(box)
-	_btn(r, "今月は街へ行った" if went else "お忍びで街へ（%s魔貨）" % Core.js_str(Core.INCOGNITO.cost), func(): _incognito(), 260, 44).disabled = went or locked or s.maka < Core.INCOGNITO.cost
-	_text(r, "[color=#b9aacd]変装して人間の街へ。はやりの兆し・来月の 見通し・ヴィータの 値段の動きを 聞けます。でも%d%%くらいで 見つかって、公開中の店の警戒が %d上がります。[/color]" % [int(Core.INCOGNITO.found * 100), int(Core.INCOGNITO.threat)], 13).custom_minimum_size.x = 500
+	_btn(foot, "今月は街へ行った" if went else "お忍びで街へ（%s魔貨）" % Core.js_str(Core.INCOGNITO.cost), func(): _incognito(), 0, 48).disabled = went or locked or s.maka < Core.INCOGNITO.cost
+	_text(foot, "[color=#b9aacd]変装して人間の街へ。はやりの兆し・来月の 見通し・ヴィータの 値段の動きを 聞けます。でも%d%%くらいで 見つかって、公開中の店の警戒が %d上がります。[/color]" % [int(Core.INCOGNITO.found * 100), int(Core.INCOGNITO.threat)], 15)
 	_heading(box, "今月の書きこみ")
 	# 倒したネームド冒険者は、もう書きこまない
 	var gone: Array = Core.NAMED.filter(func(n): return Core.namedMet(s, n.id).gone).map(func(n): return n.name)
@@ -1959,9 +2031,19 @@ func _sns(box: VBoxContainer) -> void:
 		cs.content_margin_bottom = 4
 		card.add_theme_stylebox_override("panel", cs)
 		box.add_child(card)
-		var t := _text(card, "[color=%s][b]%s[/b][/color]%s\n%s　%s[color=#ef8fa8]同感 %d[/color]" % ["#f3dca0" if post.get("named", false) else "#c9b8e8", UI.esc(post.user), "　%s[color=#f3dca0]ネームド[/color]" % UI.icon_bb("ui_named", 20) if post.get("named", false) and Core.isNamedName(post.user) else "", UI.esc(G.snsText(post)), UI.icon_bb("ui_agree", 18), int(post.likes)], 15)
-		t.custom_minimum_size.x = 740
+		var t := _text(card, "[color=%s][b]%s[/b][/color]%s\n%s　%s[color=#ef8fa8]同感 %d[/color]" % ["#f3dca0" if post.get("named", false) else "#c9b8e8", UI.esc(post.user), "　%s[color=#f3dca0]ネームド[/color]" % UI.icon_bb("ui_named", 20) if post.get("named", false) and Core.isNamedName(post.user) else "", UI.esc(G.snsText(post)), UI.icon_bb("ui_agree", 18), int(post.likes)], 16)
+		t.custom_minimum_size.x = SHEET_W - 464 - 30
 	_named_list(box)
+
+# 動かない箱
+func _sheet_box(parent: Control, r: Rect2, sep := 8) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.position = r.position
+	v.size = r.size
+	v.custom_minimum_size = Vector2(r.size.x, 0)
+	v.add_theme_constant_override("separation", sep)
+	parent.add_child(v)
+	return v
 
 func _shop_op(fn: String, args: Array) -> void:
 	var r: Dictionary = G.coreOp(fn, args)
@@ -2006,42 +2088,59 @@ func _undo_last_material_buy() -> void:
 	G.addLog("素材%d個の購入を 取り消しました（+%d魔貨）。" % [n, n])
 	refresh(false)
 
-func _resources(box: VBoxContainer) -> void:
+func _resources(area: Control) -> void:
 	var s: Dictionary = G.state
 	var locked: bool = s.settlement != null or Core.truthy(s.outcome)
-	_text(box, "素材１個＝１魔貨　／　現金 [b]%s魔貨[/b]　／　素材 [b]%s個[/b]" % [Core.js_str(s.maka), Core.js_str(s.material)], 17)
-	_text(box, "[color=#b9aacd]1. 個数を選ぶ（クリックだけでは購入されません）[/color]", 14)
-	var r := _row(box)
+	# 左＝いくつ買うか、右＝買うと どうなるか
+	var left := _sheet_box(area, Rect2(0, 0, 320, 300))
 	for n in [10, 20, 50, 100]:
-		var b := _btn(r, "素材 %d個（%d魔貨）" % [n, n], func(): shop_pick = n; refresh(false), 184, 44)
+		var b := UI.set_icon(_btn(left, "素材 %d個\n%d魔貨" % [n, n], func(): shop_pick = n; refresh(false), 314, 62), "ui_materials", 40)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.toggle_mode = true
 		b.button_pressed = shop_pick == n
-	# 確認枠（払う額・残る現金・取り消し可否）
-	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", UI.semi_panel_style(0.92))
-	box.add_child(card)
-	var cv := VBoxContainer.new()
-	cv.add_theme_constant_override("separation", 6)
-	card.add_child(cv)
-	var can_buy: bool = (not locked) and float(s.maka) >= shop_pick
-	var remain := int(s.maka) - shop_pick
-	_text(cv, "[color=#f3dca0][b]2. 購入内容の確認[/b][/color]　素材 [b]%d個[/b]　／　払う額：[b]%d魔貨[/b]　／　残る現金：[b]%d魔貨[/b]\n[color=#b9aacd]※購入直後は下の「取り消す」ボタンで戻せます。[/color]" % [shop_pick, shop_pick, remain], 15)
-	var act_row := _row(cv)
-	var buy_lbl := "購入する（%d魔貨）" % shop_pick if can_buy else ("精算中は購入できません" if locked else "現金が足りません（あと%d魔貨）" % (shop_pick - int(s.maka)))
-	var buy_btn := UI.primary(_btn(act_row, buy_lbl, func():
+	var p := UI.panel(area, Rect2(SHEET_W - 904, 0, 904, SHEET_H), UI.box(Color("#241a35"), UI.DIM_LINE, 1, 8))
+	UI.label(p, "素材 %d個を 買う" % shop_pick, Vector2(20, 16), 24, UI.GOLD)
+	UI.label(p, "ダンジョンや工場を建てる・宝を作る・研究する のに使います。", Vector2(20, 56), 16, UI.MUTED, 860)
+	var cost := shop_pick
+	var short: bool = float(s.maka) < cost
+	var rows := [["素材", "ui_materials", s.material, s.material + shop_pick], ["魔貨", "ui_money", s.maka, s.maka - cost]]
+	for i in 2:
+		var c := UI.panel(p, Rect2(20 + i * 290, 100, 276, 96), UI.box(Color("#1a1226"), UI.DIM_LINE, 1, 6))
+		UI.icon_rect(c, rows[i][1], 44, Vector2(14, 26))
+		UI.label(c, rows[i][0], Vector2(74, 12), 15, UI.MUTED)
+		UI.rich(c, Rect2(74, 42, 196, 36), 22).text = "%s → [b][color=%s]%s[/color][/b]" % [Core.js_str(floorf(rows[i][2])), "#ef7a6a" if i == 1 and short else "#7fd38a" if i == 0 else "#f3dca0", Core.js_str(floorf(rows[i][3]))]
+	var buy := UI.primary(UI.button(p, "精算中は 買えません" if locked else "魔貨が 足りません（あと%d）" % ceili(cost - s.maka) if short else "買う（%d魔貨）" % cost, Rect2(904 - 298, SHEET_H - 66, 280, 50), func():
 		G.buyMaterials(shop_pick)
 		last_material_buy = shop_pick
-		refresh(), 280, 46))
-	buy_btn.disabled = not can_buy
+		refresh(), 18))
+	buy.disabled = locked or short
 	if last_material_buy > 0 and not locked:
-		_btn(act_row, "直前の購入を取り消す（素材-%d・現金+%d）" % [last_material_buy, last_material_buy], _undo_last_material_buy, 320, 46)
-	_text(box, "素材が32個未満で、工場がまだないときは、１回だけ お助け便を 頼めます。")
-	var rescue_disabled: bool = Core.truthy(s.rescueUsed) or s.mines.size() > 0 or float(s.material) >= 32.0 or locked
-	var rescue_lbl := "お助け便：素材50個・スライム５匹" if not rescue_disabled else ("お助け便（使用済み）" if Core.truthy(s.rescueUsed) else "お助け便（素材32個未満で解放）")
-	_btn(box, rescue_lbl, func(): G.requestRescue(); refresh(), 0, 44).disabled = rescue_disabled
+		UI.button(p, "いまの買い物を 取り消す（素材-%d・魔貨+%d）" % [last_material_buy, last_material_buy], Rect2(18, SHEET_H - 66, 400, 50), _undo_last_material_buy, 16)
+	# お助け便：困ったときだけ出す（使えるときと、使えないわけ）
+	var needy: bool = not Core.truthy(s.rescueUsed) and s.mines.size() == 0
+	if needy:
+		UI.label(p, "お助け便：素材が32個より少なくなったら、1回だけ ただで 素材50個とスライム5匹を 頼めます。", Vector2(20, 226), 16, UI.TEXT, 860)
+		if float(s.material) < 32.0 and not locked:
+			UI.button(p, "お助け便を たのむ", Rect2(20, 262, 280, 48), func(): G.requestRescue(); refresh(), 17)
 
-func _market(box: VBoxContainer) -> void:
+func _market(area: Control) -> void:
 	var s: Dictionary = G.state
+	# 左に両替商が立つ（会ったあと）。上＝今の値段、下＝することを横にならべる（売る・取り込む・両替）
+	var left := 0.0
+	if s.talksSeen.has("merchant"):
+		left = 236.0
+		var shelf := UI.panel(area, Rect2(0, 0, 220, SHEET_H), UI.box(Color("#241a35"), UI.DIM_LINE, 1, 8))
+		shelf.clip_contents = true
+		var who := TextureRect.new()
+		who.texture = preload("res://art/soul_merchant_normal.png")
+		who.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		who.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+		who.texture_filter = UI.SMOOTH
+		who.position = Vector2(-84, -40)
+		who.size = Vector2(380, 570)
+		who.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		shelf.add_child(who)
+	var box := _scroller(area, Rect2(left, 0, SHEET_W - left, SHEET_H))
 	var shortage := maxi(0, int(s.debt - s.maka))
 	_vita_rate_board(box)
 	if s.debt > 0:  # ふつうの月は書かない（手元のお金は上の帯にある）
@@ -2057,14 +2156,15 @@ func _market(box: VBoxContainer) -> void:
 		var mv := VBoxContainer.new()
 		mv.add_theme_constant_override("separation", 6)
 		mc.add_child(mv)
-		_text(mv, "[color=#ffe37a][b]取引の確認[/b][/color]　%s\n[color=#b9aacd]※確定後は 取り消せません。[/color]" % UI.esc(mp.desc), 15)
+		_text(mv, "[color=#ffe37a][b]取引の確認[/b][/color]　%s\n[color=#b9aacd]※確定後は 取り消せません。[/color]" % UI.esc(mp.desc), 18)
 		var mr := _row(mv)
 		UI.primary(_btn(mr, "この内容で確定する", func():
 			var fn: Callable = mp.run
 			market_pending = null
 			fn.call()
-			refresh(), 220, 42))
-		_btn(mr, "やめる", func(): market_pending = null; refresh(false), 120, 42)
+			refresh(), 240, 50))
+		_btn(mr, "やめる", func(): market_pending = null; refresh(false), 130, 50)
+		return  # 確かめているあいだは、ほかの物を出さない
 	var ended: bool = Core.truthy(s.outcome)
 	var have := int(s.vita)
 	if shortage and have > 0 and not ended:
@@ -2080,11 +2180,14 @@ func _market(box: VBoxContainer) -> void:
 	# 使い道は2つ：売れば現金、取り込めばヴェルが育つ。札を2枚ならべて、えらぶ
 	var sell10 := mini(10, have)
 	var off := ended or have < 1
-	var pairs := _row(box)
+	var three: bool = G.fxOpen()
+	var pairs := HBoxContainer.new()
 	pairs.add_theme_constant_override("separation", 12)
+	box.add_child(pairs)
+	var cw: float = (box.custom_minimum_size.x - (24 if three else 12)) / (3 if three else 2)
 	var grow: Array = Core.growthPreview(s)
 	var cards := [
-		["売る", "ui_money", "10で %d魔貨" % G.vitaCash(10), "全部（%s）で %d魔貨" % [Core.js_str(have), G.vitaCash(have)],
+		["売る", "ui_money", "10で %d魔貨" % G.vitaCash(10), "全部（%s）で %d魔貨" % [Core.js_str(have), G.vitaCash(have)] if have else "ヴィータは、冒険者が奥で こわい思いをして 帰ると集まる",
 			"10売る", {"desc": "ヴィータを%s売る（現金+%d魔貨 → 残高%d魔貨）" % [Core.js_str(sell10), G.vitaCash(sell10), int(s.maka) + G.vitaCash(sell10)], "run": func(): G.sellVita(sell10)},
 			"全部売る", {"desc": "ヴィータを%sすべて売る（現金+%d魔貨 → 残高%d魔貨）" % [Core.js_str(have), G.vitaCash(have), int(s.maka) + G.vitaCash(have)], "run": func(): G.sellVita(have)}],
 		["取り込む", UI.rank_icon(s.lord.rank), "10で 魔力+10（今 %s）" % Core.js_str(s.lord.power), grow[0] if grow.size() else "もう いちばん上まで育っています",
@@ -2096,53 +2199,55 @@ func _market(box: VBoxContainer) -> void:
 		var cs := UI.box(Color("#1d1329"), UI.DIM_LINE, 1, 6)
 		cs.set_content_margin_all(12)
 		card.add_theme_stylebox_override("panel", cs)
-		card.custom_minimum_size = Vector2(386, 0)
+		card.custom_minimum_size = Vector2(cw, 0)
 		pairs.add_child(card)
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 6)
 		card.add_child(v)
-		var t := _text(v, "%s [color=#f3dca0][b]%s[/b][/color]　%s\n[color=#b9aacd]%s[/color]" % [UI.icon_bb(c[1], 26), c[0], c[2], c[3]], 16)
-		t.custom_minimum_size.x = 360
-		var br := _row(v)
+		var t := _text(v, "%s [color=#f3dca0][b]%s[/b][/color]\n%s\n[color=#b9aacd]%s[/color]" % [UI.icon_bb(c[1], 26), c[0], c[2], c[3]], 16)
+		t.custom_minimum_size = Vector2(cw - 26, 78)
 		for k in [4, 6]:
 			var plan: Dictionary = c[k + 1]
-			_btn(br, c[k], func(): market_pending = plan; refresh(false), 176, 42).disabled = off
-	if have < 1:
-		_text(box, "ヴィータは まだありません。冒険者が奥で こわい思いをして 帰ると集まります。")
-	if G.fxOpen() and market_pending == null:  # 確かめているあいだは、ほかの両替を出さない
-		_fx_panel(box)
-	if s.settlement != null:
-		_btn(box, "結果にもどる", func(): G.state.marketOpen = false; G.state.reportOpen = true; refresh(false), 0, 44)
+			_btn(v, c[k], func(): market_pending = plan; refresh(false), 0, 44).disabled = off
+	if three:
+		_fx_panel(pairs, cw)
 
 # 3つのお金の両替（ユーザー指示 2026-12-25）：なにを・なにに・いくつ をえらぶと、結果が出て、押すとかえる
 var fx_from := "maka"
 var fx_to := "gold"
 var fx_amount := "half"
 
-func _fx_panel(box: VBoxContainer) -> void:
+func _fx_panel(parent: Control, w: float) -> void:
 	var s: Dictionary = G.state
-	_text(box, "[color=#f3dca0][b]3つのお金の両替[/b][/color]　魔貨 %s ／ ヴィータ %s ／ ゴールド %s　[color=#b9aacd]手数料%d%%（ヴィータを魔貨に売るときは なし）[/color]" % [Core.js_str(floorf(s.maka)), Core.js_str(s.vita), Core.js_str(s.gold), int(G.fxFee() * 100)], 15)
+	var card := PanelContainer.new()
+	var cs := UI.box(Color("#1d1329"), UI.DIM_LINE, 1, 6)
+	cs.set_content_margin_all(12)
+	card.add_theme_stylebox_override("panel", cs)
+	card.custom_minimum_size = Vector2(w, 0)
+	parent.add_child(card)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	card.add_child(box)
+	_text(box, "[color=#f3dca0][b]お金の両替[/b][/color]　[color=#b9aacd]手数料%d%%[/color]" % int(G.fxFee() * 100), 16).custom_minimum_size.x = w - 26
+	var bw := int((w - 26 - 66 - 12) / 3)
 	for side in 2:
-		var r := _row(box)
-		var l := _text(r, "なにを" if side == 0 else "なにに", 15)
-		l.custom_minimum_size = Vector2(64, 34)
+		var r := _fx_row(box, "なにを" if side == 0 else "なにに")
 		for cur in ["maka", "vita", "gold"]:
-			var b := _btn(r, Core.FX_NAMES[cur] if side == 0 else Core.FX_NAMES[cur] + "に", _fx_pick.bind(side, cur), 112, 34)
+			var b := _btn(r, Core.FX_NAMES[cur], _fx_pick.bind(side, cur), bw, 34)
+			b.add_theme_font_size_override("font_size", 14)
 			b.toggle_mode = true
 			b.button_pressed = cur == (fx_from if side == 0 else fx_to)
-		if side == 0:
-			var l2 := _text(r, "　いくつ", 15)
-			l2.custom_minimum_size = Vector2(66, 34)
-			for a in [["10", "10"], ["100", "100"], ["half", "半分"], ["all", "全部"]]:
-				var ab := _btn(r, a[1], func(): fx_amount = a[0]; refresh(false), 54, 34)
-				ab.toggle_mode = true
-				ab.button_pressed = fx_amount == a[0]
+	var ar := _fx_row(box, "いくつ")
+	for a in [["10", "10"], ["100", "100"], ["half", "半分"], ["all", "全部"]]:
+		var ab := _btn(ar, a[1], func(): fx_amount = a[0]; refresh(false), int((w - 26 - 66 - 18) / 4), 34)
+		ab.add_theme_font_size_override("font_size", 14)
+		ab.toggle_mode = true
+		ab.button_pressed = fx_amount == a[0]
 	var most: int = G.fxMax(fx_from, fx_to)
 	var n: int = {"10": 10, "100": 100, "half": most / 2, "all": most}[fx_amount]
 	var got: int = G.fxQuote(fx_from, fx_to, n) if n <= most else 0
-	var go := _row(box)
 	var closed: bool = Core.truthy(s.outcome) or (fx_from == "maka" and s.settlement != null)
-	var b2 := _btn(go, "%s %s → %s %s にかえる" % [Core.FX_NAMES[fx_from], Core.js_str(n), Core.FX_NAMES[fx_to], Core.js_str(got)] if got > 0 else "両替できません", func(): _fx_go(n), 380, 38)
+	var b2 := _btn(box, "%s %s → %s %s" % [Core.FX_NAMES[fx_from], Core.js_str(n), Core.FX_NAMES[fx_to], Core.js_str(got)] if got > 0 else "両替できません", func(): _fx_go(n), 0, 44)
 	b2.disabled = closed or got < 1
 	UI.primary(b2)
 	var note := ""
@@ -2152,7 +2257,16 @@ func _fx_panel(box: VBoxContainer) -> void:
 		note = "%sが足りません" % Core.FX_NAMES[fx_from] if Core.vitaBuyLeft(s) > 0 or fx_to != "vita" else "ヴィータは、今月もう買えません"
 	elif fx_to == "vita":
 		note = "ヴィータを買えるのは 今月あと%d" % Core.vitaBuyLeft(s)
-	_text(go, "[color=#b9aacd]%s[/color]" % note, 14).custom_minimum_size = Vector2(380, 38)
+	_text(box, "[color=#b9aacd]%s[/color]" % note, 14).custom_minimum_size.x = w - 26
+
+func _fx_row(box: Control, name_: String) -> HBoxContainer:
+	var r := HBoxContainer.new()
+	r.add_theme_constant_override("separation", 6)
+	box.add_child(r)
+	var l := _text(r, name_, 15)
+	l.custom_minimum_size = Vector2(60, 0)
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return r
 
 func _fx_pick(side: int, cur: String) -> void:
 	var old := fx_from if side == 0 else fx_to
@@ -2191,7 +2305,7 @@ func _vita_rate_board(box: VBoxContainer) -> void:
 	if three:
 		pairs.append(["gold", "10ゴールド", "魔貨", func(m): return G.goldPrice(m) * 10, 10.0])
 		pairs.append(["cross", "10ヴィータ", "ゴールド", func(m): return G.vitaPrice(m) * 10 / G.goldPrice(m), Core.VITA.base * 10])
-	var w := 256.0 if three else 784.0
+	var w: float = (box.custom_minimum_size.x - 16) / 3 if three else box.custom_minimum_size.x
 	for p in pairs:
 		var rate: Callable = p[3]
 		var vals: Array = months.map(rate)
@@ -2579,6 +2693,9 @@ func _update_talk() -> void:
 	if t.id == "prologue":
 		v.lines = Story.storyLines("prologue")
 		v.done_label = "ダンジョン経営を始める"
+		# 森の追いかけは静かに。ヴェルが はじめて話す所から、ヴェルの曲（ユーザー指示 2026-12-29）
+		UI.AudioMgr.fade_bgm(self, 0.8)
+		v.turned.connect(func(line): if line.get("who") == "lord": UI.AudioMgr.play_bgm(self, "vel"))
 	else:
 		v.lines = Story.talkLines(t, s)
 		v.chapter = Story.sceneTitle(t.id) if t.scene else ""
@@ -2612,6 +2729,8 @@ func _close_talk_view() -> void:
 		talk_view.queue_free()
 		talk_view = null
 		_place_toast()
+		if talk_id == "prologue":
+			UI.AudioMgr.fade_bgm(self, 2.0, "map")
 	talk_id = ""
 
 func _on_talk_closed(t: Dictionary) -> void:
@@ -2742,6 +2861,7 @@ func open_view(kind: String, page = null) -> void:
 	v.closed.connect(func(): _close_view(); refresh(false))
 	view = v
 	add_child(v)
+	_light_commands()
 	view_sig = hash(G.state)  # add_child で作ったばかりなので、すぐあとの refresh では作り直さない
 	refresh(false)
 
@@ -2749,6 +2869,32 @@ func _close_view() -> void:
 	if view != null:
 		view.queue_free()
 		view = null
+	_light_commands()
+
+# 開いている画面のボタンを、下の帯で光らせる
+func _light_commands() -> void:
+	view_command = ""
+	if view != null:
+		view_command = view.command() if view.get("sheet") == true else ""
+	elif modal != null and SHEET_MODALS.has(modal_key):
+		view_command = modal_key
+	elif drawer != null:
+		view_command = drawer_name
+	for id in commands:
+		var b: Button = commands[id]
+		if id == view_command:
+			var lit := UI.box(Color("#5a3f86"), UI.GOLD, 2, 6)
+			var base := b.get_theme_stylebox("pressed")
+			for side in 4:
+				lit.set_content_margin(side, base.get_content_margin(side))
+			if not b.has_meta("plain"):
+				b.set_meta("plain", b.get_theme_stylebox("normal"))
+			b.add_theme_stylebox_override("normal", lit)
+			b.add_theme_color_override("font_color", UI.GOLD)
+		else:
+			if b.has_meta("plain"):
+				b.add_theme_stylebox_override("normal", b.get_meta("plain"))
+			b.remove_theme_color_override("font_color")
 
 # 魔王城の場所を、地図でえらぶ
 func _place_maou() -> void:

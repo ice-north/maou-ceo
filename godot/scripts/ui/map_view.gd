@@ -382,7 +382,7 @@ func _sea_tick(delta: float) -> void:
 	_sea_wait = 1.0 / SEA_FPS
 	if map_ready and not life.is_empty():
 		sea_fx.queue_redraw()
-	if G.firstPicking() and not Motion.reduced:  # 光る所の明るさが、ゆっくり変わる
+	if (G.firstPicking() or _new_store() != null) and not Motion.reduced:  # 光る所の明るさが、ゆっくり変わる
 		site_fx.queue_redraw()
 
 func _process(_delta: float) -> void:
@@ -988,15 +988,39 @@ func _draw() -> void:
 
 # 建てる場所の印の層：光る3か所か、カーソルの所の丸
 func _draw_site_fx(ci: Control) -> void:
-	if G.state.is_empty() or not map_ready or not G.state.build.armed:
+	if G.state.is_empty() or not map_ready:
 		return
 	ci.draw_set_transform_matrix(_view_matrix())
+	var fresh = _new_store()
+	if fresh != null:
+		_draw_arrow(ci, fresh)
+	if not G.state.build.armed:
+		return
 	if G.firstPicking():
 		_draw_first_sites(ci, fit() * float(G.state.view.scale))
 	elif hover_world != null:
 		var hw: Vector2 = hover_world
 		var ok: bool = G.isLand({"x": hw.x, "y": hw.y}) and G.inOpenLand({"x": hw.x, "y": hw.y})
 		_ground_ellipse(Vector2(hw.x, screen_y(hw.y)), 26, Color(1, 0.85, 0.4, 0.5) if ok else Color(1, 0.3, 0.3, 0.4), ci)
+
+# 1つめのダンジョンを建ててから公開するまで：その上に、大きな矢印を出す（ユーザー指示 2026-12-29）
+func _new_store():
+	var ds: Array = G.state.dungeons
+	return ds[0] if ds.size() == 1 and not ds[0].opened and ds[0].operatingMonths == 0 else null
+
+func _draw_arrow(ci: Control, d: Dictionary) -> void:
+	var inv := 1.0 / maxf(0.2, fit() * float(G.state.view.scale))  # 画面での大きさをそろえる
+	var wave := 0.5 if Motion.reduced else 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.005)
+	var at := Vector2(d.x, screen_y(d.y))
+	_ground_ellipse(at, 60.0 * inv, Color(1, 0.88, 0.45, 0.22 + 0.16 * wave), ci)
+	_ground_ellipse(at, 42.0 * inv, Color(1, 0.88, 0.45, 0.3 + 0.2 * wave), ci)
+	var tip := at - Vector2(0, (64.0 + 12.0 * wave) * inv)
+	var shape := PackedVector2Array()
+	for p in [Vector2(0, 0), Vector2(-26, -28), Vector2(-11, -28), Vector2(-11, -62), Vector2(11, -62), Vector2(11, -28), Vector2(26, -28)]:
+		shape.append(tip + p * inv)
+	ci.draw_colored_polygon(shape, Color("#ffd86a"))
+	shape.append(shape[0])
+	ci.draw_polyline(shape, Color("#3a2208"), 3.0 * inv, true)
 
 var told_site := -1  # ミルカがいま話している場所（会話 firstSite）。その光だけ明るくする
 # はじめの店：えらべる3か所を、光の柱と札で見せる（ユーザー指示 2026-12-29）。指している所は明るく

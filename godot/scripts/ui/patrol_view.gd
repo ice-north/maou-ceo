@@ -112,6 +112,10 @@ func _ready() -> void:
 	vitas = PatrolCore.vitaSpots(plan, vita_all, int(rep.get("vitaKill", 0)))
 	if vitas.size():
 		plan.duration += VITA_RISE + VITA_FLY - 1.0  # 最後の1つが とどくまで
+	drop_all = 0 if ghost or drops.is_empty() else int(rep.get("drops", 0))
+	if drop_all > 0:
+		gather_at = plan.duration
+		plan.duration += GATHER + 0.5
 	if first:
 		speed = last_speed
 	_side_by_side()
@@ -618,7 +622,7 @@ func _draw_board() -> void:
 			FM.draw_impact(board, pos + Vector2(0, -18 * s), 36 * s, bp)
 	if not ghost:
 		for w in drops:
-			if time >= w.t and int(w.cell) / Core.GRID_CELLS == flat_floor:
+			if time >= w.t and time < gather_at and int(w.cell) / Core.GRID_CELLS == flat_floor:
 				_draw_drop(w, center(int(w.cell)), FLAT_UNIT * 1.4 * s)
 				_drop_label(w, center(int(w.cell)), FLAT_UNIT * 1.4 * s)
 	# 冒険者
@@ -646,14 +650,14 @@ func _draw_board() -> void:
 		var cut := _swipe(_visit_at(a, time, gcell).pos, idle, int(a.id.substr(1)), 0.4) if not v.staying else {}
 		if cut.get("lunge", 0.0) > 0:
 			dir = "right" if cut.to.x >= _visit_at(a, time, gcell).pos.x else "left"
-		_sprite(UI.ADV_ART.get(a.get("job", "normal"), "unit_adv_explorer"), pos, FLAT_UNIT * s, v.flip, 0.35 if gone else 1.0, dir, FM.modulate(ap) if not ap.is_empty() else Color(1, 1, 1), 6 if gone else 5 if cut.get("lunge", 0.0) > 0.3 else int(ap.get("frame", 0)), not v.staying)
+		_sprite(UI.ADV_ART.get(a.get("job", "normal"), "unit_adv_explorer"), pos, FLAT_UNIT * s, v.flip, 0.35 if gone else 1.0, dir, FM.modulate(ap) if not ap.is_empty() else SWEAT_TINT if fleeing else Color(1, 1, 1), 6 if gone else 5 if cut.get("lunge", 0.0) > 0.3 else int(ap.get("frame", 0)), not v.staying)
 		if not cut.is_empty():
 			FM.draw_attack(board, pos, FLAT_UNIT * s, 1.0 if dir == "right" else -1.0, cut, str(a.get("job", "")))
 		if v.staying and FM.RISE.has(str(v.event)):
 			FM.draw_rise(board, pos, FLAT_UNIT * s, time, FM.RISE[str(v.event)])
 		_hp(pos, v.hp, s, _sick(v))
 		if fleeing:
-			_sweat(pos + Vector2(10 * s, -24 * s), s)
+			_sweat(pos + Vector2(0, -FLAT_UNIT * 0.62 * s), FLAT_UNIT * 1.2 * s)
 		if not ap.is_empty():
 			FM.draw_attack(board, pos, FLAT_UNIT * s, 1, ap, str(a.get("job", "")))
 			FM.draw_impact(board, pos + Vector2(0, -8 * s), FLAT_UNIT * s, ap)
@@ -675,6 +679,7 @@ func _draw_board() -> void:
 
 # 頭の上のひとこと（まん中ぞろえ。長くても切れない）
 	_draw_vita(func(w): return _vita_from(w, center, func(q): return q), FLAT_UNIT * 1.4 * s)
+	_draw_gather(func(w): return center(int(w.cell)), FLAT_UNIT * 1.4 * s)
 
 func _say(at: Vector2, text: String, fs: int, chain: bool) -> void:
 	var font := UI.theme().default_font
@@ -697,7 +702,6 @@ func _chain_bubble(v: Dictionary) -> String:
 		return ""
 	return Core.CHAIN_INFO[v.visit.chains[0]].name + "！"
 
-# あわてて逃げる人の汗（2つのしずくが落ちる）
 # ===== 山場：ピンチで逃げる人が、落とし物を落とす瞬間（ユーザー指示 2026-12-27） =====
 const DROP_NAMES := {"iron_sword": "剣", "secret_orb": "秘宝の玉", "potion": "霊薬", "silver_coin": "銀貨のふくろ"}
 const SCENE_BEFORE := 1.0  # 落とす何秒前から、ゆっくりにするか（巡回の時計で）
@@ -760,6 +764,43 @@ const VITA_FLY := 0.7      # 数へ すいこまれる秒
 var vitas: Array = []      # PatrolCore.vitaSpots
 var vita_all := 0          # この月の本当の数。見終わると、ここまでふえる
 
+# ===== 落とし物の回収：最後の客が帰ったあと、床の落とし物が右上の数へ あつまる（ユーザー指示 2026-12-29。見せるだけで、お金は月末の計算のまま） =====
+const GATHER := 1.1
+var drop_all := 0      # この月に、落とし物から入った魔貨
+var gather_at := INF
+
+func _gathered(w: Dictionary) -> float:  # 0＝床にある　1＝あつめおわった
+	return 0.0 if drop_all <= 0 else clampf((time - gather_at - 0.3 * float(int(w.who) % 4) / 4.0) / (GATHER - 0.3), 0, 1)
+
+func _drop_box() -> Rect2:
+	return Rect2(board.size.x - 212, 56 if vitas.size() else 10, 202, 40)
+
+func _draw_gather(at: Callable, unit: float) -> void:
+	if drop_all <= 0 or time < gather_at:
+		return
+	var box := _drop_box()
+	var goal := box.position + Vector2(22, 20)
+	var done := time >= gather_at + GATHER or Motion.reduced
+	if not Motion.reduced:
+		for w in drops:
+			var k := _gathered(w)
+			var t: Texture2D = tex.get("drop_" + w.item)
+			if k >= 1 or t == null:
+				continue
+			var from: Vector2 = at.call(w)
+			var pos := from.lerp(goal, k * k) - Vector2(0, sin(k * PI) * unit * 1.2)
+			var s := lerpf(unit * (0.95 if w.big else 0.4), 24.0, k * k)
+			board.draw_texture_rect(glow_tex, Rect2(pos - Vector2(s, s), Vector2(s, s) * 2), false, Color(1, 0.78, 0.35, 0.6))
+			board.draw_texture_rect(t, Rect2(pos - Vector2(s, s) / 2, Vector2(s, s)), false)
+	var font := UI.theme().default_font
+	board.draw_style_box(UI.box(Color(0.08, 0.05, 0.12, 0.9), UI.GOLD if done else Color("#c9a85a"), 2 if done else 1, 6), box)
+	var coin: Texture2D = tex.get("drop_silver_coin")
+	if coin != null:
+		board.draw_texture_rect(coin, Rect2(goal - Vector2(13, 13), Vector2(26, 26)), false)
+	board.draw_string(font, box.position + Vector2(40, 26), "落とし物", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UI.MUTED)
+	if done:
+		board.draw_string(font, box.position + Vector2(96, 28), "+%d魔貨" % drop_all, HORIZONTAL_ALIGNMENT_RIGHT, 98, 18, UI.GOLD)
+
 func _vita_box() -> Rect2:
 	return Rect2(board.size.x - 172, 10, 162, 40)
 
@@ -818,11 +859,23 @@ func _drop_label(w: Dictionary, at: Vector2, unit: float) -> void:
 		board.draw_string_outline(font, from, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color("#140c1c"))
 		board.draw_string(font, from, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.GOLD)
 
-func _sweat(p: Vector2, s: float) -> void:
-	for k in 2:
-		var ph := fmod(time * 2.5 + k * 0.5, 1.0)
-		var q := p + Vector2(k * 5 * s, ph * 10 * s)
-		board.draw_circle(q, 2.2 * s, Color(0.6, 0.85, 1.0, 1.0 - ph))
+# あわてて逃げる人の汗：頭の左右から、大きなしずくが はねる（小さくて気づきにくかった。ユーザー指示 2026-12-29）
+# p＝頭のまん中、unit＝人の絵の横はば
+const SWEAT_TINT := Color(0.8, 0.92, 1.15)  # 顔が青ざめる
+func _sweat(p: Vector2, unit: float) -> void:
+	for k in 6:
+		var side := -1.0 if k % 2 == 0 else 1.0
+		var ph := fmod(time * 1.7 + k / 6.0, 1.0)
+		var up := 0.34 * sin(ph * PI) - 0.12 * ph
+		var q := p + Vector2(side * unit * (0.2 + 0.36 * ph), -unit * (up + 0.05 * (k / 2)))
+		var r := unit * 0.085 * (1.0 - 0.35 * ph)
+		var a := 1.0 - ph * ph
+		var tail := Vector2(-side * 0.8, -1.5) * r if ph < 0.5 else Vector2(-side * 0.5, -2.0) * r
+		for w in [[1.45, Color(0.05, 0.12, 0.3, a)], [1.0, Color(0.45, 0.82, 1.0, a)]]:
+			var n: Vector2 = tail.normalized().orthogonal() * r * 0.8 * w[0]
+			board.draw_colored_polygon(PackedVector2Array([q + n, q + tail * w[0], q - n]), w[1])
+			board.draw_circle(q, r * w[0], w[1])
+		board.draw_circle(q + Vector2(-r, -r) * 0.25, r * 0.35, Color(1, 1, 1, a))
 
 # いま開いている宝箱。1人ずつ開けられるので、開けた人が はなれると また閉まる
 const CHEST_SHUT := 0.5  # はなれてから閉まるまでの秒
@@ -1157,7 +1210,7 @@ func _draw_iso() -> void:
 			var fleeing: bool = v.has("visit") and v.visit.get("flee", false)
 			var pos := q + Vector2((ap.dx * span + FM.shake(ap, time, z)) if not ap.is_empty() else sin(time * 22 + i) * 1.5 * z if fleeing else 0.0, hop)
 			step_phase = i * 1.3
-			_sprite(UI.ADV_ART.get(a.get("job", "normal"), "unit_adv_explorer"), pos, size * 3.6, flip, 1.0, dir, FM.modulate(ap) if not ap.is_empty() else Color(1, 1, 1), int(ap.get("frame", 0)) if not ap.is_empty() else 5 if cut.get("lunge", 0.0) > 0.3 else 0, moving)
+			_sprite(UI.ADV_ART.get(a.get("job", "normal"), "unit_adv_explorer"), pos, size * 3.6, flip, 1.0, dir, FM.modulate(ap) if not ap.is_empty() else SWEAT_TINT if fleeing else Color(1, 1, 1), int(ap.get("frame", 0)) if not ap.is_empty() else 5 if cut.get("lunge", 0.0) > 0.3 else 0, moving)
 			if not cut.is_empty():
 				FM.draw_attack(board, pos, size * 3.6, cut_side, cut, str(a.get("job", "")))
 			if not moving and FM.RISE.has(str(v.event)):
@@ -1169,7 +1222,7 @@ func _draw_iso() -> void:
 				board.draw_circle(pos + Vector2(-size * 0.8, -size * 0.6), size * 0.32, Color("#e4b33d"))
 			_hp_bar(pos.x, pos.y - size * 3.3, size * 2.2, hp, maxf(3, size * 0.3), _sick(v))
 			if fleeing:
-				_sweat(pos + Vector2(size * 0.9, -size * 2.6), size / 11.0)
+				_sweat(pos + Vector2(0, -size * 2.5), size * 3.6)
 			if str(a.get("patron", "")) != "":  # 常連は、足もとに名前
 				var fs := int(maxf(12, size * 0.7))
 				var at := pos + Vector2(-font.get_string_size(a.patron, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x / 2, fs + 2)
@@ -1260,7 +1313,7 @@ func _draw_iso() -> void:
 	# 落とし物（床に残る）
 	if not ghost:
 		for w in drops:
-			if time >= w.t:
+			if time >= w.t and time < gather_at:
 				var g := gcell(int(w.cell))
 				items.append([g.x + g.y - 0.3, false, func(): _draw_drop(w, iso_point(g.x, g.y), size * 3.6)])
 	# 宝箱（立てて置く）とミミック
@@ -1352,6 +1405,9 @@ func _draw_iso() -> void:
 		board.draw_string_outline(font, q + Vector2(-60, size * 0.5), label, HORIZONTAL_ALIGNMENT_CENTER, 120, fs, 5, Color("#140c1c"))
 		board.draw_string(font, q + Vector2(-60, size * 0.5), label, HORIZONTAL_ALIGNMENT_CENTER, 120, fs, Color("#fff3d8"))
 	_draw_vita(func(w): return _vita_from(w, func(c): return gcell(c), func(g): return iso_point(g.x, g.y)), size * 3.6)
+	_draw_gather(func(w):
+		var g := gcell(int(w.cell))
+		return iso_point(g.x, g.y), size * 3.6)
 	if shifts.size() > 1:  # 階の名前は、それぞれの階のいちばん奥の上に
 		for f in shifts.size():
 			var top := Vector2(0, 1e9)

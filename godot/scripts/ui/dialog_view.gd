@@ -13,8 +13,20 @@ const Core = preload("res://scripts/core/company_core.gd")
 
 const PANEL_RECT := Rect2(60, 26, 1160, 668)
 const BODY_W := 1090.0
+# 下のメニューから開く画面の、共通の形（ユーザー指示 2026-12-29「抜本的にレイアウトを」）：
+# 上の帯（お金）と下の帯（メニュー）の間を いっぱいに使う1枚の板。お金はいつも見え、下のメニューで そのまま ほかの画面へ うつれる。
+# 左＝えらぶ一覧、右＝えらんだ物を見て決める所、決めるボタンは いつも右下。字は16〜18（14より小さくしない）
+const SHEET_RECT := Rect2(0, 66, 1280, 544)
+const SHEET_TOP := 58.0     # 見出しの下
+const SHEET_W := 1240.0     # 中身のはば
+const SHEET_H := 474.0      # 中身の高さ
+const LIST_W := 320.0       # 左の一覧のはば
+const RIGHT_W := 904.0      # 右の板のはば
 
 var title := ""
+var title_icon := ""
+var sheet := false        # 下のメニューから開く画面の形
+var rect := PANEL_RECT
 var tabs: Array = []      # [[id, 名前, 押せるか], ...]
 var tab := ""
 var panel: Panel
@@ -25,13 +37,18 @@ var _log_at_open = null
 
 func _ready() -> void:
 	size = Vector2(1280, 720)
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.6)
-	dim.size = size
-	add_child(dim)
-	panel = UI.panel(self, PANEL_RECT)
+	if sheet:
+		rect = SHEET_RECT
+		add_to_group("pad_new")  # ゲームパッドは、開いたら この板の中をえらぶ（後ろのボタンも見えているため）
+		mouse_filter = Control.MOUSE_FILTER_IGNORE  # 上と下の帯は、そのまま押せる
+	else:
+		var dim := ColorRect.new()
+		dim.color = Color(0, 0, 0, 0.6)
+		dim.size = size
+		add_child(dim)
+	panel = UI.panel(self, rect, UI.box(Color("#1b1328"), UI.DIM_LINE, 2, 0) if sheet else null)
 	_content = Control.new()
-	_content.size = PANEL_RECT.size
+	_content.size = rect.size
 	panel.add_child(_content)
 	_log_at_open = G.state.log[0] if G.state.log.size() else null
 	rebuild()
@@ -57,6 +74,9 @@ func rebuild() -> void:
 	UI.clear(_content)
 	_close_confirm()
 	before_build()
+	if sheet:
+		_sheet(keep)
+		return
 	UI.label(_content, title, Vector2(20, 14), 22, UI.GOLD)
 	UI.button(_content, "とじる", Rect2(PANEL_RECT.size.x - 100, 12, 84, 34), close, 18).set_meta("pad_cancel", true)  # ゲームパッドの B で押す所（pad.gd）
 	# いちばん新しいお知らせ（地図の画面のお知らせの代わりに、見出しの横に出す）
@@ -88,6 +108,104 @@ func rebuild() -> void:
 	build(box)
 	_scroll.set_deferred("scroll_vertical", keep)
 
+func _sheet(keep: int) -> void:
+	var x := 20.0
+	if title_icon != "":
+		UI.icon_rect(_content, title_icon, 36, Vector2(18, 10))
+		x = 62.0
+	UI.label(_content, title, Vector2(x, 11), 24, UI.GOLD)
+	x = maxf(200.0, x + UI.theme().default_font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x + 28)
+	for t in tabs:
+		var w := UI.theme().default_font.get_string_size(t[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 40
+		var b := UI.button(_content, t[1], Rect2(x, 9, w, 40), _on_tab.bind(t[0]), 17)
+		b.toggle_mode = true
+		b.button_pressed = tab == t[0]
+		b.disabled = t.size() > 2 and not t[2]
+		x += w + 8
+	var close_b := UI.button(_content, "とじる", Rect2(rect.size.x - 116, 9, 96, 40), close, 17)
+	close_b.set_meta("pad_cancel", true)
+	if G.state.log.size() and G.state.log[0] != _log_at_open:
+		var note := UI.label(_content, G.state.log[0], Vector2(x + 12, 18), 16, UI.GOOD)
+		note.size = Vector2(rect.size.x - 150 - x, 26)
+		note.clip_text = true
+		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var area := Control.new()
+	area.position = Vector2(20, SHEET_TOP)
+	area.size = Vector2(SHEET_W, SHEET_H)
+	_content.add_child(area)
+	_scroll = null
+	if not build_sheet(area):
+		var box := scroller(area, Rect2(0, 0, SHEET_W, SHEET_H), 10)
+		build(box)
+	if _scroll != null:
+		_scroll.set_deferred("scroll_vertical", keep)
+	if not _has_default(area):  # ゲームパッドで、下の帯の「次にやること」でなく、この板の中をえらぶ
+		for b in area.find_children("*", "Button", true, false):
+			if not (b as Button).disabled:
+				b.set_meta("pad_default", true)
+				return
+		close_b.set_meta("pad_default", true)  # 見るだけの画面
+
+static func _has_default(n: Node) -> bool:
+	return n.has_meta("pad_default") or n.get_children().any(func(c): return _has_default(c))
+
+# 子が書きかえる：左右に分けた画面を作ったら true（false なら、たてに長い build の中身を出す）
+func build_sheet(_area: Control) -> bool:
+	return false
+
+# たてに長いときだけ動く箱。画面を作り直しても、はじめに作った箱の位置は のこる
+func scroller(parent: Control, r: Rect2, sep := 8) -> VBoxContainer:
+	var sc := DragScroll.new()
+	sc.position = r.position
+	sc.size = r.size
+	parent.add_child(sc)
+	if _scroll == null:
+		_scroll = sc
+	var box := VBoxContainer.new()
+	box.custom_minimum_size = Vector2(r.size.x - 6, 0)
+	box.add_theme_constant_override("separation", sep)
+	sc.add_child(box)
+	return box
+
+# 左の一覧の1行：絵・名前・そのようす
+func pick_row(box: Control, name_: String, state_text: String, on: bool, on_press: Callable, art: Texture2D = null, h := 66) -> Button:
+	var b := choice(box, name_ + ("\n" + state_text if state_text != "" else ""), on, on_press, int(LIST_W) - 6, h, 16)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.clip_text = true
+	b.custom_minimum_size = Vector2(LIST_W - 6, h)
+	if art != null:
+		b.icon = art
+		b.expand_icon = true
+		b.texture_filter = UI.SMOOTH
+		b.add_theme_constant_override("icon_max_width", 46)
+	if on:
+		b.set_meta("pad_default", true)
+	return b
+
+# 右の板：えらんだ物を見て、決める所
+func right_panel(area: Control) -> Panel:
+	return UI.panel(area, Rect2(SHEET_W - RIGHT_W, 0, RIGHT_W, SHEET_H), UI.box(Color("#241a35"), UI.DIM_LINE, 1, 8))
+
+# 右下の、決めるボタンの行（右はしが いちばん大事なボタン）
+func footer(parent: Control) -> HBoxContainer:
+	var r := HBoxContainer.new()
+	r.alignment = BoxContainer.ALIGNMENT_END
+	r.add_theme_constant_override("separation", 10)
+	r.position = Vector2(18, SHEET_H - 66)
+	r.size = Vector2(RIGHT_W - 36, 50)
+	parent.add_child(r)
+	return r
+
+# 右の板の中に、たてに ならべる箱
+func stack(parent: Control, r: Rect2, sep := 6) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.position = r.position
+	v.size = r.size
+	v.custom_minimum_size = Vector2(r.size.x, 0)
+	v.add_theme_constant_override("separation", sep)
+	parent.add_child(v)
+	return v
+
 func _on_tab(id: String) -> void:
 	tab = id
 	_scroll = null
@@ -114,9 +232,9 @@ func ask(text: String, on_yes: Callable) -> void:
 	_close_confirm()
 	_confirm = ColorRect.new()
 	(_confirm as ColorRect).color = Color(0, 0, 0, 0.5)
-	_confirm.size = PANEL_RECT.size
+	_confirm.size = rect.size
 	_content.add_child(_confirm)
-	var p := UI.panel(_confirm, Rect2(PANEL_RECT.size.x / 2 - 300, 200, 600, 230))
+	var p := UI.panel(_confirm, Rect2(rect.size.x / 2 - 300, 200 if not sheet else 150, 600, 230))
 	UI.label(p, text, Vector2(24, 22), 17, UI.TEXT, 552)
 	UI.button(p, "やめる", Rect2(330, 160, 120, 46), _close_confirm, 17)
 	UI.primary(UI.button(p, "はい", Rect2(460, 160, 120, 46), func(): _close_confirm(); on_yes.call(), 17))

@@ -26,6 +26,7 @@ const ED_USED_IDS = [
   "review",
   "improve",
   "hiring",
+  "drops",
   "secondStore",
   "sns",
   "copycat",

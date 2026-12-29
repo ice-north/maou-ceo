@@ -9,7 +9,8 @@ extends CanvasLayer
 #   左スティック　　　　十字キーと同じ（えらぶ所をうごかす）
 #   矢印のカーソル　　　地図で建てる場所をえらぶときだけ、ひとりでに出る（ユーザー指示 2026-12-28）。
 #   　　　　　　　　　　スティックか十字キーでうごかし、A で決める。L を押している間はゆっくり
-#   方眼紙（中を作る）　十字キーかスティックでマスをえらび、A で置く（押したまま うごかすと続けて掘る）、X でけす、L・R でパーツをかえる
+#   方眼紙（中を作る）　十字キーかスティックでマスをえらび、A で置く（押したまま うごかすと続けて掘る）、X でけす
+#   L・R（キーボードも同じ）　中を作るで、L＝左のパーツの欄へ、R＝右の欄へ とぶ。もう一度押すと方眼紙へもどる
 #   右スティック上下　　スクロール（スクロールする物がないときは、まん中でホイール＝地図の拡大・縮小）
 #   Y　　　　　　　　　元にもどす（中を作る）
 #   ＋（START）　　　　☰メニュー
@@ -20,7 +21,7 @@ extends CanvasLayer
 #   pad_grid＝マスの集まり（grid_view.gd の pad_step・pad_rect で中をうごく）　pad_next＝押したあとに えらぶ所
 #   pad_plain＝えらんでいる金のわくを出さない（会話の枠。名前の札に重なるため。ユーザー指摘 2026-12-28）
 #   pad_links＝文の中の［url］を1つずつえらべる RichTextLabel　pad_point＝地図の上の店や街（map_view.gd の pad_sync が置く）
-# グループ：pad_points＝地図（pad_sync・pad_siting・pad_start）　pad_first＝先に読む物（会話。出ている間は矢印を出さない）
+# グループ：pad_new＝いま開いた画面（1回だけ、その中をえらぶ）　pad_points＝地図（pad_sync・pad_siting・pad_start）　pad_first＝先に読む物（会話。出ている間は矢印を出さない）
 # マウスをうごかすと、わくとカーソルは消える（マウスの操作はこれまでと同じ）。
 
 enum Mode { MOUSE, FOCUS, POINTER }
@@ -109,7 +110,12 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	var k := event as InputEventKey
-	if k == null or not k.pressed or _typing() or _keys_owned():
+	if k == null or not k.pressed or _typing():
+		return
+	if (k.keycode == KEY_L or k.keycode == KEY_R) and not k.echo and not k.ctrl_pressed and _jump(-1 if k.keycode == KEY_L else 1):
+		get_viewport().set_input_as_handled()
+		return
+	if _keys_owned():
 		return
 	for a in KEY_DIRS:
 		if k.is_action(a):
@@ -127,6 +133,8 @@ func _input(event: InputEvent) -> void:
 # 矢印キーと Enter を自分で使う画面（グループ pad_own_keys。中を作るの方眼紙のカーソル）が出ている間は、
 # キーボードはその画面にまかせる（ゲームパッドはこれまでどおり pad が受け持つ）
 func _keys_owned() -> bool:
+	if mode == Mode.FOCUS and _valid(selected) and not _on_grid():  # L・R で左右の欄へとんだ：欄の中は、ほかの画面と同じにえらぶ
+		return false
 	for n in get_tree().get_nodes_in_group("pad_own_keys"):
 		if n is CanvasItem and (n as CanvasItem).is_visible_in_tree():
 			return true
@@ -155,10 +163,8 @@ func _button(b: int, pressed: bool) -> void:
 				_cancel()
 		JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER:
 			_slow = pressed and b == JOY_BUTTON_LEFT_SHOULDER
-			if pressed and mode == Mode.FOCUS:
-				for n in get_tree().get_nodes_in_group("pad_own_keys"):
-					if n.has_method("pad_shoulder"):
-						n.pad_shoulder(-1 if b == JOY_BUTTON_LEFT_SHOULDER else 1)
+			if pressed and mode != Mode.POINTER:
+				_jump(-1 if b == JOY_BUTTON_LEFT_SHOULDER else 1)
 		_:
 			if pressed and SHORTCUTS.has(b):
 				_press_text(SHORTCUTS[b])
@@ -177,6 +183,32 @@ func _press(button: int, pressed: bool) -> void:
 		_mouse_button(_press_at, button, true)
 	elif button == MOUSE_BUTTON_LEFT:
 		_accept()
+
+# L・R で左右の欄へとぶ（画面の pad_side が、欄と、はじめにえらぶ物を教える）。その欄にいるときは、方眼紙へもどる
+func _jump(side: int) -> bool:
+	for n in get_tree().get_nodes_in_group("pad_own_keys"):
+		if not n.has_method("pad_side") or not (n as CanvasItem).is_visible_in_tree():
+			continue
+		var to: Dictionary = n.pad_side(side)
+		if to.is_empty():
+			return false
+		var ts := targets().map(func(t): return t.n)
+		var pick: Control = null
+		if mode == Mode.FOCUS and _valid(selected) and to.panel.is_ancestor_of(selected):
+			pick = to.back
+		elif ts.has(to.first):
+			pick = to.first
+		else:
+			for t in ts:
+				if to.panel.is_ancestor_of(t):
+					pick = t
+					break
+		if pick == null:
+			return false
+		_set_mode(Mode.FOCUS)
+		_select(pick)
+		return true
+	return false
 
 func _on_grid() -> bool:
 	return _valid(selected) and selected.has_meta("pad_grid")
@@ -458,6 +490,12 @@ func _default(list: Array) -> Control:
 
 # えらんでいた物が消えた・かくれたら、えらび直す（画面は操作のたびに作り直されるので、同じ場所・同じ文字の物をさがす）
 func _keep_selection() -> void:
+	for n in get_tree().get_nodes_in_group("pad_new"):  # いま開いた画面（下のメニューの画面）の中へうつる
+		n.remove_from_group("pad_new")
+		var inside := targets().filter(func(t): return n.is_ancestor_of(t.n))
+		if inside.size():
+			_select(_default(inside))
+			return
 	if _valid(selected) and _clickable(selected):
 		var list := _scan()
 		for i in list.size():

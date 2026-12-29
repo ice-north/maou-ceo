@@ -61,7 +61,6 @@ func _go() -> void:
 		game._close_overlay()
 	game.open_view("admin", "people")
 	await shot("p_admin")
-	game.view._scroll.scroll_vertical = 700
 	await shot("p_admin2")
 	game.open_view("admin", "licenses")
 	await shot("p_license")

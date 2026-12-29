@@ -34,6 +34,7 @@ var gate := "gate_r"  # 一方通行の扉の、いまの向き
 var trap_kind: String = Core.TRAP_BASE
 var grid: Control
 var left: Panel
+var right_panel: Panel
 var info: RichTextLabel
 var hp_line: Control  # 体力の線（営業できる形になったら出る）
 var card_icon: TextureRect
@@ -109,7 +110,7 @@ func _ready() -> void:
 	grid.pad_used.connect(func():
 		if not pad_told:
 			pad_told = true
-			hint.text = "A：置く　X：けす　L・R：パーツをかえる　Y：元にもどす　B：とじる")
+			hint.text = "A：置く　X：けす　L：左のパーツ　R：右の欄　Y：元にもどす　B：とじる")
 	hint = UI.label(mid, "", Vector2(16, 678), 14, UI.MUTED)
 	hint.size = Vector2(632, 22)
 	hint.clip_text = true
@@ -134,7 +135,8 @@ func _ready() -> void:
 	comfort_btn = UI.tight(UI.set_icon(UI.button(mid, "いごこち", Rect2(560, 6, 96, 30), _toggle_lens.bind("comfort"), 13), "view_comfort", 20))
 	flow_btn.toggle_mode = true
 	comfort_btn.toggle_mode = true
-	var right := UI.panel(self, Rect2(924, 8, 348, 704), UI.plain_panel_style())
+	right_panel = UI.panel(self, Rect2(924, 8, 348, 704), UI.plain_panel_style())
+	var right := right_panel
 	UI.button(right, "とじる", Rect2(240, 10, 94, 36), func(): closed.emit(), 16)
 	# すすめ方：つくる→ためす→みつける→なおす
 	for i in PDCA.size():
@@ -144,6 +146,7 @@ func _ready() -> void:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		pdca_labels.append(l)
 	trial_btn = UI.primary(UI.button(right, TRIAL_NAME, Rect2(14, 56, 320, 46), _trial, 17))
+	_key_cap(trial_btn, "R", Vector2(10, 11))
 	undo_btn = UI.button(right, "元にもどす（Ctrl+Z）", Rect2(14, 108, 320, 36), _undo, 15)
 	# いまえらんでいるパーツ：絵・名前・ねだん・みじかい説明（くわしい説明は ふきだし）
 	var card := UI.panel(right, Rect2(14, 152, 320, 92), UI.box(Color("#2d1f42"), UI.DIM_LINE, 1, 4))
@@ -309,6 +312,7 @@ func _tools() -> void:
 	var s: Dictionary = G.state
 	var dn := d()
 	UI.label(left, "素材 %s　魔貨 %s" % [Core.js_str(s.material), Core.js_str(s.maka)], Vector2(14, 10), 16, UI.GOLD)
+	_key_cap(left, "L", Vector2(200, 9))
 	var groups := []
 	var rows2 := 0
 	for g in TOOL_GROUPS:
@@ -425,18 +429,25 @@ const WIND_TURN := {"wind_r": "wind_d", "wind_d": "wind_l", "wind_l": "wind_u", 
 	"gate_r": "gate_d", "gate_d": "gate_l", "gate_l": "gate_u", "gate_u": "gate_r"}
 var pad_told := false  # パッドの押しかたを、下の行に出した
 
-# ゲームパッドの L・R：つぎのパーツへ（使えるパーツだけ）
-func pad_shoulder(by: int) -> void:
+# L・R（パッドもキーボードも）：左のパーツの欄・右の欄へとぶ先（pad.gd の _jump。ユーザー指示 2026-12-29）
+func pad_side(side: int) -> Dictionary:
 	if sim_view != null or talk != null:
-		return
-	var ids: Array = []
-	for g in TOOL_GROUPS:
-		for id in g[1]:
-			if step != "" and not id in _lesson_parts():
-				continue
-			if id == "" or (Core.partKnown(G.state, id) and Core.partUnlocked(G.state, id)):
-				ids.append(wind if id == "wind_r" else gate if id == "gate_r" else id)
-	_pick(ids[posmod(ids.find(tool) + by, ids.size())])
+		return {}
+	var first: Control = trial_btn
+	if side < 0:
+		for b in left.get_children():
+			if b is Button and b.toggle_mode and b.button_pressed:
+				first = b
+	return {"panel": left if side < 0 else right_panel, "first": first, "back": grid}
+
+# 欄の角に、とぶキーの印を出す
+func _key_cap(parent: Control, text: String, at: Vector2) -> void:
+	var cap := UI.panel(parent, Rect2(at, Vector2(24, 24)), UI.box(Color("#efe6d2"), Color("#7a6340"), 1, 5))
+	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var l := UI.label(cap, text, Vector2(0, 0), 15, Color("#2a1c10"))
+	l.size = Vector2(24, 24)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
 func _pick(id: String) -> void:
 	if WIND_TURN.has(id):  # えらんだまま もう一度押すと、向きが右→下→左→上とまわる
