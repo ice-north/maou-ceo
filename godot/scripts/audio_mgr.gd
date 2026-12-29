@@ -10,6 +10,7 @@ static var _bgm_name := ""
 static var _cache := {}
 static var _fade := 1.0  # 1＝ふつう、0＝聞こえない
 static var _fade_tween: Tween = null
+static var _left := {}  # 曲の名前 → 止めた所の秒（もどったとき、つづきから鳴らす）
 const GAIN := {"vel": 1.6}  # もとの音が小さい曲を、ほかの曲と同じ大きさに
 
 static func _load_wav(name: String) -> AudioStream:
@@ -68,11 +69,13 @@ static func play_bgm(host: Node, name: String) -> void:
 		_fade_tween.kill()
 		_fade_tween = null
 	_fade = 1.0
+	if _bgm_name != "" and _bgm_player.playing:
+		_left[_bgm_name] = _bgm_player.get_playback_position()
 	_bgm_name = name
 	_bgm_player.stream = s
 	_apply_volumes()
 	if bgm_vol > 0.001:
-		_bgm_player.play()
+		_bgm_player.play(float(_left.get(name, 0.0)) if name == "vel" else 0.0)
 
 # いまの曲を だんだん小さくして止める。next があれば、そのあとに鳴らす
 static func fade_bgm(host: Node, sec := 1.5, next := "") -> void:

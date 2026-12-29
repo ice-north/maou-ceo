@@ -398,7 +398,7 @@ static func talks() -> Array:
 	# 1か月目：客が来た → 宝を奥へ。2か月目：ヴィータと両替商 → 明かり。4か月目から：口コミ・見張り・会社の目標 → 社員 → 2店目 → ゾルガ
 	out.append(_t("firstGuests", func(s): return s.turn > 1 and s.dungeons.any(func(d): return d.opened and Core.or0(d.last.get("visitors")) > 0), {"scene": true, "kind": "story"}))
 	out.append(_t("chestDeep", func(s): return seen.call(s, "firstGuests") and s.turn <= 4 and s.dungeons.any(func(d): return d.opened and G.chestShallow(d))))
-	# 落とし物：客が落とした物が、はじめて魔貨になった月のあと
+	# 落とし物：客が落とした物が、はじめてゴールドになった月のあと
 	out.append(_t("drops", func(s): return seen.call(s, "firstGuests") and s.dungeons.any(func(d): return Core.or0(d.last.get("drops")) > 0)))
 	out.append(_t("merchant", func(s): return seen.call(s, "firstGuests") and s.turn >= 3 and monthVita(s).total > 0, {"scene": true, "settlement": true, "kind": "story"}))
 	out.append(_t("candle", func(s): return seen.call(s, "firstGuests") and s.turn >= 3, {"unlock": "light"}))
@@ -429,7 +429,7 @@ static func talks() -> Array:
 	out.append(_t("maouCastle", func(s): return s.dungeons.any(Core.is_maou), {"scene": true, "kind": "event"}))
 	out.append(_t("castleGuard", func(s): return s.get("throne") != null and s.throne.guard >= 1, {"kind": "event"}))
 	# 3つのお金：12か月目から（ゴールドが入る商売をはじめたら、その前でも）
-	out.append(_t("fx", func(s): return seen.call(s, "merchant") and (s.turn >= Core.FX.from or Core.or0(s.get("gold")) > 0)))
+	out.append(_t("fx", func(s): return seen.call(s, "merchant") and (s.turn >= Core.FX.from or s.townShop.built or s.dungeons.any(func(d): return Core.hasInn(d)))))
 	out.append(_t("workshop", func(s): return seen.call(s, "prDept") and seen.call(s, "comfort") and opened.call(s)))
 	out.append(_t("financeDept", func(s): return seen.call(s, "tricks") and seen.call(s, "merchant")))
 	out.append(_t("monsterDept", func(s):
@@ -580,7 +580,7 @@ static func monthVoice(s: Dictionary):
 	return null
 
 # 画面が自分で出す場面（条件の表 talks() にはない）：場所えらびの説明（街の種類ごと）と、1つめのダンジョンを掘る案内（rooms_editor.gd）
-const SCREEN_TALKS := ["siteCastle", "sitePort", "siteMagic", "siteTemple", "siteMine", "siteVillage", "siteSame", "siteLast", "digIntro", "digPath", "digChest", "digLair", "firstBoss", "digBoss", "digDone"]
+const SCREEN_TALKS := ["siteCastle", "sitePort", "siteMagic", "siteTemple", "siteMine", "siteVillage", "siteSame", "siteLast", "digIntro", "digPath", "digChest", "digLair", "firstBoss", "digBoss", "digDone", "stockMonster", "stockChest"]
 const FULL_TALKS := ["firstBoss"]  # そのうち、全画面の場面
 
 # はじめの場所えらび：光る所を1つずつ、近くの街と客で説明する（site：何番目の場所の話か。地図で明るくする）
@@ -626,7 +626,7 @@ static func talkValues(s: Dictionary, store = null) -> Dictionary:
 	var came := 0
 	for r in s.get("monthReport", []):
 		came += int(Core.or0(r.get("visitors")))
-	var vals := {"来た人": Core.js_str(came), "ヴィータ": Core.js_str(mv.total), "ダメージ": Core.js_str(mv.hurt), "上乗せ": Core.js_str(mv.kill), "すぐ帰った": Core.js_str(mv.quick), "落とし物": Core.js_str(s.dungeons.map(func(d): return Core.or0(d.last.get("drops"))).reduce(func(a, b): return a + b, 0) if s.get("dungeons") is Array else 0), "在庫": Core.js_str(s.get("vita", 0)),
+	var vals := {"何人分": str(Core.CHEST_SERVE), "来た人": Core.js_str(came), "ヴィータ": Core.js_str(mv.total), "ダメージ": Core.js_str(mv.hurt), "上乗せ": Core.js_str(mv.kill), "すぐ帰った": Core.js_str(mv.quick), "落とし物": Core.js_str(s.dungeons.map(func(d): return Core.or0(d.last.get("drops"))).reduce(func(a, b): return a + b, 0) if s.get("dungeons") is Array else 0), "在庫": Core.js_str(s.get("vita", 0)),
 		"店": "お店", "★": "3.0", "町": "近くの村", "客": "いろいろな職業の冒険者"}
 	for who in Core.PATH_IDS:
 		var p = Core.storyPerson(s, who) if s.get("people") is Array else null

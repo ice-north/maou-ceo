@@ -206,8 +206,7 @@ func _ready() -> void:
 	toast.visible = false
 	add_child(toast)
 	last_log = G.state.log[0] if G.state.log.size() else ""
-	if G.state.introSeen:  # はじまりの物語のあいだは、ヴェルの曲（_show_legend）
-		UI.AudioMgr.play_bgm(self, "map")
+	UI.AudioMgr.play_bgm(self, "vel")  # 地図でも、はじまりの物語でも、ずっとヴェルの曲（ユーザー指示 2026-12-29）
 	refresh()
 
 # 上下の帯の板（画面のはしまで。地図がわのふちだけに金の線）
@@ -320,8 +319,8 @@ func refresh(save := true) -> void:
 	if save:
 		G.persistCompany()
 
-# 上の帯：いま・3つのお金・称号。目標は「目標」の画面（admin_view の goals）で見る（ユーザー指示 2026-12-26）
-const STATUS_W := [156, 196, 200, 204, 246]
+# 上の帯：いま・3つのお金・素材・称号。素材は、宝を作るときや建てるときに いつも見たい（ユーザー指示 2026-12-29）。目標は「目標」の画面（admin_view の goals）で見る（ユーザー指示 2026-12-26）
+const STATUS_W := [150, 172, 174, 174, 132, 194]
 func _status() -> void:
 	UI.clear(status_box)
 	var s: Dictionary = G.state
@@ -330,6 +329,7 @@ func _status() -> void:
 		["ヴィータ", Core.js_str(s.vita), UI.ICON_VITA],
 		["魔貨", Core.js_str(s.maka), "ui_money"],
 		["ゴールド", Core.js_str(s.gold), "ui_gold"],
+		["素材", Core.js_str(s.material), "ui_materials"],
 		["称号", Core.ranks[s.lord.rank].name, UI.rank_icon(s.lord.rank)],
 	]
 	var x := 0.0
@@ -340,7 +340,7 @@ func _status() -> void:
 		x += w + 6
 		UI.icon_rect(p, items[i][2], 42, Vector2(6, 6))
 		UI.label(p, items[i][0], Vector2(54, 4), 13, UI.MUTED)
-		var v := UI.label(p, items[i][1], Vector2(54, 20), [21, 24, 24, 24, 20][i], UI.GOLD if i == 2 else UI.TEXT)
+		var v := UI.label(p, items[i][1], Vector2(54, 20), [21, 24, 24, 24, 24, 20][i], UI.GOLD if i == 2 else UI.TEXT)
 		v.clip_text = true
 		v.size = Vector2(w - 58, 32)
 		if i == 0:
@@ -356,7 +356,7 @@ func _status() -> void:
 			_status_note(p, w, "あと払い %s" % Core.js_str(s.debt), "まだ払っていないお金", Color("#ef7a6a"))
 		if i == 3 and int(s.gold) > 0:
 			_status_note(p, w, "約%s魔貨" % Core.js_str(int(G.goldPrice(int(s.turn)) * s.gold)), "人間のお金。今の値段で約%s魔貨" % Core.js_str(int(G.goldPrice(int(s.turn)) * s.gold)))
-		if i == 4:
+		if i == 5:
 			_status_note(p, w, "魔力 %s" % Core.js_str(s.lord.power), "称号を上げる力")
 
 # 箱の右上の小さな字（右にそろえる）
@@ -418,7 +418,7 @@ func nextCompanyTask() -> Dictionary:
 		if Core.chestGoods(d) and not d.opened:
 			return {"text": "%sの準備ができた！ 公開すると冒険者が来るよ" % d.name, "label": "公開する", "action": "open", "id": d.id}
 		if not Core.chestGoods(d):
-			return {"text": "%sの宝箱がからっぽだよ" % d.name, "label": "素材のお店" if s.material < 4 else "宝を入れる", "action": "resources" if s.material < 4 else "stock", "page": "chest", "id": d.id}
+			return {"text": "%sの宝箱がからっぽだよ。%s" % [d.name, "素材が足りないので、お店で買おう" if s.material < 4 else "手持ちの素材%sで、宝を作れるよ" % Core.js_str(s.material)], "label": "素材のお店" if s.material < 4 else "宝を入れる", "action": "resources" if s.material < 4 else "stock", "page": "chest", "id": d.id}
 	if int(s.vita) > 0 and G.marketReady() and (not s.tutorial.traded or s.debt):
 		return {"text": "ヴィータを売ってお金にしよう（取りこむとヴェルの魔力）", "label": "ヴィータを売る", "action": "market"}
 	var first = null
@@ -660,7 +660,7 @@ func _month_tour(rank_before: int) -> bool:
 func _tour_next() -> void:
 	if tour.is_empty():
 		_close_overlay()
-		UI.AudioMgr.play_bgm(self, "map")
+		UI.AudioMgr.play_bgm(self, "vel")
 		_after_tour(tour_rank)
 		return
 	var s: Dictionary = G.state
@@ -1415,7 +1415,7 @@ class MiniDungeonMap extends Control:
 # 長い説明は ボタンのふきだし（tooltip）へ。足したら tests/ui_test.gd の「スクロールしない」を通すこと
 const DETAIL_TABS := [["main", "まとめ"], ["guests", "お客"], ["guess", "予想"], ["last", "先月"], ["voice", "口コミ"], ["guard", "守り"], ["town", "まわり"], ["shop", "店"]]
 
-const DROP_SHORT := {"sell": "そのまま現金にする", "chest": "霊薬や銀貨にして宝箱へ", "return": "認知度が上がり、警戒が下がる", "shop": "少しずつ高く売る"}  # くわしくは ふきだし（DROP_POLICIES の hint）
+const DROP_SHORT := {"sell": "ゴールドが入る", "chest": "霊薬や銀貨にして宝箱へ", "return": "認知度が上がり、警戒が下がる", "shop": "少しずつ高く売る"}  # くわしくは ふきだし（DROP_POLICIES の hint）
 const CHECK_SHORT := ["中を作る", "ボスがいる", "魔物を置く", "宝を入れる", "街から道がある"]  # G.openChecklist の順
 
 func _set_detail_tab(id: String) -> void:
@@ -1744,11 +1744,11 @@ func _why_go(d: Dictionary, c: Dictionary) -> void:
 
 # もうけの式に足す、売店の売上（売れた月だけ）
 func _stall_part(r: Dictionary) -> String:
-	return (" ＋ 売店 %s" % Core.js_str(r.stallSales) if r.get("stallSales") else "") + (" ＋ 宿 %sゴールド" % Core.js_str(r.innGold) if r.get("innGold") else "")
+	return (" ＋ 泉の料金 %s" % Core.js_str(r.fees) if r.get("fees") else "") + (" ＋ 売店 %s" % Core.js_str(r.stallSales) if r.get("stallSales") else "") + (" ＋ 宿 %sゴールド" % Core.js_str(r.innGold) if r.get("innGold") else "")
 
 # くわしい数字：お金の計算と、先月のできごと
 func _last_detail(box: Control, last: Dictionary) -> void:
-	_text(box, "もうけ [b][color=%s]%s[/color][/b] ＝ ヴィータのねうち %s ＋ 落とし物 %s%s − 費用 %s\n[color=#b9aacd]費用：魔物 %s・宝 %s・維持費と給料 %s[/color]\n%sヴィータ：ダメージで %s ＋ 倒して %s　魔物の消費 %s匹" % ["#ef7a6a" if last.profit < 0 else "#7fd38a", _signed(last.profit), Core.js_str(last.get("revenue", 0)), Core.js_str(last.get("drops", 0)), _stall_part(last), Core.js_str(last.get("cost", 0)), Core.js_str(last.get("monsterCost", "―")), Core.js_str(last.get("treasureCost", "―")), Core.js_str(last.get("upkeep", 0)), UI.icon_bb(UI.ICON_VITA, 20), Core.js_str(last.get("vitaHurt", 0)), Core.js_str(last.get("vitaKill", 0)), Core.js_str(last.get("monsterLoss", 0))], 14)
+	_text(box, "もうけ [b][color=%s]%s[/color][/b] ＝ ヴィータのねうち %s ＋ 落とし物 %sゴールド%s − 費用 %s\n[color=#b9aacd]費用：魔物 %s・宝 %s・維持費と給料 %s[/color]\n%sヴィータ：ダメージで %s ＋ 倒して %s　魔物の消費 %s匹" % ["#ef7a6a" if last.profit < 0 else "#7fd38a", _signed(last.profit), Core.js_str(last.get("revenue", 0)), Core.js_str(last.get("drops", 0)), _stall_part(last), Core.js_str(last.get("cost", 0)), Core.js_str(last.get("monsterCost", "―")), Core.js_str(last.get("treasureCost", "―")), Core.js_str(last.get("upkeep", 0)), UI.icon_bb(UI.ICON_VITA, 20), Core.js_str(last.get("vitaHurt", 0)), Core.js_str(last.get("vitaKill", 0)), Core.js_str(last.get("monsterLoss", 0))], 14)
 	# 上の数字と同じことは省き、長いときは とちゅうまで（全部は ふきだしに）
 	var why := " / ".join(Array(String(last.reason).split(" / ")).filter(func(t): return not (t.begins_with("満足度") or t.begins_with("ヴィータ") or t.begins_with("評価"))))
 	_text(box, "[color=#b9aacd]%s[/color]" % UI.esc(why if why.length() <= REASON_SHOWN else why.left(REASON_SHOWN) + "…"), 13).tooltip_text = String(last.reason).replace(" / ", "\n")
@@ -2438,7 +2438,7 @@ func _report(box: VBoxContainer) -> void:
 		_text(r0, "[color=#f3dca0][b]魔導掲示板[/b][/color]　%s" % UI.esc(lines[0]), 14).custom_minimum_size.x = 600
 		_btn(r0, "魔導掲示板を見る", func(): sns_open = true; G.state.reportOpen = false; refresh(false), 160, 38)
 	if report_detail:
-		_text(box, "[b]会社全体の魔貨の増減[/b]　手元のお金の増減 [b][color=%s]%s魔貨[/color][/b]\n月初め %s魔貨　ヴィータを売った お金・落とし物 ＋%s魔貨　買い物・運営・支払い −%s魔貨　%s %s魔貨\n[color=#b9aacd]売っていない ヴィータ：今の 値段で%s魔貨分。営業が黒字でも、ヴィータを 売るまでは お金が増えません。[/color]" % ["#ef7a6a" if change < 0 else "#7fd38a", _signed(change), Core.js_str(cash.get("opening", 0)), Core.js_str(cash.get("income", 0)), Core.js_str(cash.get("spent", 0)), "今" if s.settlement != null else "月終わり", Core.js_str(cash.get("closing", s.maka)), Core.js_str(G.unsoldVitaCash())], 15)
+		_text(box, "[b]会社全体の魔貨の増減[/b]　手元のお金の増減 [b][color=%s]%s魔貨[/color][/b]\n月初め %s魔貨　入ったお金 ＋%s魔貨　買い物・運営・支払い −%s魔貨　%s %s魔貨\n[color=#b9aacd]売っていない ヴィータ：今の 値段で%s魔貨分。営業が黒字でも、ヴィータを 売るまでは お金が増えません。[/color]" % ["#ef7a6a" if change < 0 else "#7fd38a", _signed(change), Core.js_str(cash.get("opening", 0)), Core.js_str(cash.get("income", 0)), Core.js_str(cash.get("spent", 0)), "今" if s.settlement != null else "月終わり", Core.js_str(cash.get("closing", s.maka)), Core.js_str(G.unsoldVitaCash())], 15)
 	if not report_detail:
 		return
 	for i in s.monthReport.size():
@@ -2455,14 +2455,14 @@ func _report(box: VBoxContainer) -> void:
 		if r.visitors:
 			_text(sec, "満足度 [b]%s[/b]（%s） ／ 認知度 %s" % [Core.js_str(r.get("satisfaction", "―")), Sim.mood(_last_counts(r)).label, Core.js_str(r.get("awareness", "―"))])
 			_outcome(sec, _last_counts(r), 780)
-		var drops := "帰った人の落とし物で [b]+%s魔貨[/b]。" % Core.js_str(r.drops) if r.get("drops", 0) else ""
+		var drops := "帰った人の落とし物で [b]+%sゴールド[/b]。" % Core.js_str(r.drops) if r.get("drops", 0) else ""
 		var taken := "（%s）" % Core.chestText(r.taken) if r.get("taken") is Dictionary and r.get("treasureTaken", 0) else ""
 		_text(sec, "魔物が%s匹減り、%s人が宝を持ち帰って 宝が%s個へりました%s。%s" % [Core.js_str(r.monsterLoss), Core.js_str(r.get("treasureTaken", 0)), Core.js_str(r.treasureLoss), taken, drops], 14)
 		var advice := G.lossAdvice(r)
 		if advice != "":
 			_text(sec, "[color=#ffb08a]%s[/color]" % advice, 14)
 		_text(sec, UI.esc(r.reason), 14)
-		_text(sec, "[color=#b9aacd]くわしい数字：ヴィータのねうち %s ＋ 落とし物 %s%s − かかった費用 %s = もうけ %s（売上のうち、もうけの割合 %s%%）\n費用のうちわけ：魔物の買い直し %s ／ 持ち帰られた宝 %s ／ 維持費・給料 %s　冒険者の平均 Lv%s[/color]" % [Core.js_str(r.get("revenue", 0)), Core.js_str(r.get("drops", 0)), _stall_part(r), Core.js_str(r.get("cost", 0)), Core.js_str(r.profit), Core.js_str(r.get("margin", 0)), Core.js_str(r.get("monsterCost", "―")), Core.js_str(r.get("treasureCost", "―")), Core.js_str(r.get("upkeep", "―")), Core.js_str(r.get("avgLevel", "―"))], 14)
+		_text(sec, "[color=#b9aacd]くわしい数字：ヴィータのねうち %s ＋ 落とし物 %sゴールド%s − かかった費用 %s = もうけ %s（売上のうち、もうけの割合 %s%%）\n費用のうちわけ：魔物の買い直し %s ／ 持ち帰られた宝 %s ／ 維持費・給料 %s　冒険者の平均 Lv%s[/color]" % [Core.js_str(r.get("revenue", 0)), Core.js_str(r.get("drops", 0)), _stall_part(r), Core.js_str(r.get("cost", 0)), Core.js_str(r.profit), Core.js_str(r.get("margin", 0)), Core.js_str(r.get("monsterCost", "―")), Core.js_str(r.get("treasureCost", "―")), Core.js_str(r.get("upkeep", "―")), Core.js_str(r.get("avgLevel", "―"))], 14)
 
 # 店1つの 結果：来た人の数と、わけのカード（おもい順に n 枚。only_bad：中を変えた効き目の絵が出る月は、「この形をつづける」を出さない。直しに行くのは月末を終えてから、店の「先月」で）
 func _report_shop(box: Control, r: Dictionary, d, n: int, only_bad := false) -> void:
@@ -2490,7 +2490,7 @@ func _report_foot(p: Control) -> void:
 	var s: Dictionary = G.state
 	var shortage := maxi(0, int(s.debt - s.maka))
 	var line := UI.label(p, "あと払い %s − 手持ちから %s ＝ 残り %d魔貨" % [Core.js_str(s.debt), Core.js_str(mini(s.maka, s.debt)), shortage] if s.debt else "", Vector2(20, 566), 14, UI.BAD if shortage else UI.GOOD, 200)
-	line.tooltip_text = ("ヴィータを売ると、残りの支払いを 減らせます。" if G.marketReady() else "落とし物のお金で、少しずつ返していこう。") if shortage else "この月を終えられます。"
+	line.tooltip_text = ("ヴィータを売ると、残りの支払いを 減らせます。" if G.marketReady() else "お金が入ると、先にあと払いへ回ります。") if shortage else "この月を終えられます。"
 	var finish := func(auto: bool) -> void:
 		if auto:
 			G.autoSettle()
@@ -2670,7 +2670,6 @@ func _update_talk() -> void:
 	if s.introSeen and legend != null:  # 読みとばした（テスト・写しの道具が、はじまりを終わりにした）
 		legend.queue_free()
 		legend = null
-		UI.AudioMgr.play_bgm(self, "map")
 	if not s.introSeen and not legend_told:
 		_show_legend()
 		return
@@ -2695,7 +2694,6 @@ func _update_talk() -> void:
 	if t.id == "prologue":
 		v.lines = Story.storyLines("prologue")
 		v.done_label = "ダンジョン経営を始める"
-		UI.AudioMgr.play_bgm(self, "vel")
 	else:
 		v.lines = Story.talkLines(t, s)
 		v.chapter = Story.sceneTitle(t.id) if t.scene else ""
@@ -2714,7 +2712,6 @@ func _show_legend() -> void:
 		move_child(legend, -1)
 		return
 	G.firstSites()  # 光らせる場所をさがす計算（1秒ほど）は、語りが始まる前にすませる
-	UI.AudioMgr.play_bgm(self, "vel")  # ゲームを始めたら、はじまりの物語が終わるまで ヴェルの曲（ユーザー指示 2026-12-29）
 	legend = OpeningView.new()
 	legend.lines = Story.storyLines("legend")
 	legend.closed.connect(func():
@@ -2730,8 +2727,6 @@ func _close_talk_view() -> void:
 		talk_view.queue_free()
 		talk_view = null
 		_place_toast()
-		if talk_id == "prologue":
-			UI.AudioMgr.fade_bgm(self, 2.0, "map")
 	talk_id = ""
 
 func _on_talk_closed(t: Dictionary) -> void:
@@ -2767,7 +2762,7 @@ func open_rooms(d) -> void:
 	var r := Rooms.new()
 	r.dungeon_id = d.id
 	r.size = size
-	r.closed.connect(func(): _close_overlay(); UI.AudioMgr.play_bgm(self, "map"); refresh())
+	r.closed.connect(func(): _close_overlay(); UI.AudioMgr.play_bgm(self, "vel"); refresh())
 	r.changed.connect(func(): refresh())
 	overlay = r
 	add_child(r)
@@ -2785,7 +2780,7 @@ func open_patrol(d: Dictionary, report: Dictionary, title: String, walk = null, 
 		p.more = tour.size()
 		p.skipped.connect(skip_tour)
 	p.size = size
-	p.closed.connect(_tour_next if p.first else func(): _close_overlay(); UI.AudioMgr.play_bgm(self, "map"); refresh(false))
+	p.closed.connect(_tour_next if p.first else func(): _close_overlay(); UI.AudioMgr.play_bgm(self, "vel"); refresh(false))
 	overlay = p
 	overlay_is_first = report_wait
 	add_child(p)

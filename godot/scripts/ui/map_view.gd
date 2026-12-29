@@ -892,6 +892,7 @@ func _draw() -> void:
 	items.sort_custom(func(a, b): return a.y < b.y)
 	var sel = G.state.get("selected")
 	var far := clampf(0.42 / k, 1.0, 1.8)  # 世界ぜんぶを見るときは、街と店の絵を大きめに（小さすぎて見分けられない）
+	var fresh = _new_store()
 	var next_mark := 0  # 山と木は並べずみ。ほかの物の順番がくるまでに、奥にある分を描く
 	for item in items:
 		while next_mark < marks.size() and marks[next_mark][0] <= item.y:
@@ -942,9 +943,13 @@ func _draw() -> void:
 				draw_string(cf, Vector2(x - cw / 2, g + 24), cn, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#f3dca0") if it.owned else Color("#c8cdd8"))
 			"dungeon":
 				var on: bool = sel is Dictionary and sel.get("id") == it.id
-				_ground_ellipse(Vector2(x, g), 30, Color(1, 0.82, 0.45, 0.4 if on else 0.18))
 				var dart := dungeonArt(it)
 				var dw := (150 if it.kind == "castle" else 112 if it.kind == "tower" else 100) * far
+				if is_same(it, fresh):
+					var hw := dw * 1.9
+					draw_texture_rect(_warm(), Rect2(x - hw / 2, g - dw * 0.36 - hw / 2, hw, hw), false)
+				else:
+					_ground_ellipse(Vector2(x, g), 30, Color(1, 0.82, 0.45, 0.4 if on else 0.18))
 				var up := clampf(rising.get(it.id, RISE) / RISE, 0, 1)
 				_sprite(dart, x, g + 6, dw, -1.0, Color(1.3, 1.2, 1.3) if dart in OLD_ART else NEW_TINT, 1.0 - pow(1.0 - up, 2))
 				if up < 1:  # 土けむり
@@ -1003,7 +1008,7 @@ func _draw_site_fx(ci: Control) -> void:
 		var ok: bool = G.isLand({"x": hw.x, "y": hw.y}) and G.inOpenLand({"x": hw.x, "y": hw.y})
 		_ground_ellipse(Vector2(hw.x, screen_y(hw.y)), 26, Color(1, 0.85, 0.4, 0.5) if ok else Color(1, 0.3, 0.3, 0.4), ci)
 
-# 1つめのダンジョンを建ててから公開するまで：その上に、大きな矢印を出す（ユーザー指示 2026-12-29）
+# 1つめのダンジョンを建ててから公開するまで：その上に、大きな矢印を出す。建物の後ろは ほんのり光る（_draw。輪は建物に重なるので使わない。ユーザー指示 2026-12-29）
 func _new_store():
 	var ds: Array = G.state.dungeons
 	return ds[0] if ds.size() == 1 and not ds[0].opened and ds[0].operatingMonths == 0 else null
@@ -1011,10 +1016,7 @@ func _new_store():
 func _draw_arrow(ci: Control, d: Dictionary) -> void:
 	var inv := 1.0 / maxf(0.2, fit() * float(G.state.view.scale))  # 画面での大きさをそろえる
 	var wave := 0.5 if Motion.reduced else 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.005)
-	var at := Vector2(d.x, screen_y(d.y))
-	_ground_ellipse(at, 60.0 * inv, Color(1, 0.88, 0.45, 0.22 + 0.16 * wave), ci)
-	_ground_ellipse(at, 42.0 * inv, Color(1, 0.88, 0.45, 0.3 + 0.2 * wave), ci)
-	var tip := at - Vector2(0, (64.0 + 12.0 * wave) * inv)
+	var tip := Vector2(d.x, screen_y(d.y)) - Vector2(0, (64.0 + 12.0 * wave) * inv)
 	var shape := PackedVector2Array()
 	for p in [Vector2(0, 0), Vector2(-26, -28), Vector2(-11, -28), Vector2(-11, -62), Vector2(11, -62), Vector2(11, -28), Vector2(26, -28)]:
 		shape.append(tip + p * inv)
@@ -1386,8 +1388,8 @@ func _draw_compass() -> void:
 var walk_paths: Array = []  # [{pts, lens（ここまでの長さ）, id, go, home, rich}]（地図を描き直すたびに作る）
 const WALK_ART := ["adv_explorer", "adv_warrior", "adv_mage", "adv_thief", "adv_priest"]
 const WALK_SPEED := 30.0
-const WALK_PER := 5.0   # 歩く1人が、客の何人ぶんか
-const WALK_MAX := 12
+const WALK_PER := 10.0  # 歩く1人が、客の何人ぶんか
+const WALK_MAX := 5     # 多くても まばらに（行列に見えないように。ユーザー指示 2026-12-29）
 const WALK_EDGE := 34.0 # 街と店の絵にかくれる所は歩かない（端で うすくなる）
 
 # 歩く人の大きさ（世界の長さ）。引いて見ても、画面で26ドットより小さくしない
@@ -1402,7 +1404,7 @@ func _walk_path(d: Dictionary, pts: PackedVector2Array):
 	if n <= 0 or lens[-1] < 1:
 		return null
 	var back := clampf(Core.or0(d.last.get("escaped")) / n, 0, 1)
-	var room := maxi(1, int(lens[-1] / (_walk_size() * 0.8)))  # 短い道に、つめこまない
+	var room := maxi(1, int(lens[-1] / (_walk_size() * 1.6)))  # 短い道に、つめこまない
 	var go := mini(clampi(ceili(n / WALK_PER), 1, WALK_MAX), room)
 	var home := roundi(go * back)
 	return {"pts": pts, "lens": lens, "id": str(d.id), "go": go, "home": home, "rich": mini(home, ceili(go * clampf(Core.or0(d.last.get("treasureTaken")) / n, 0, 1)))}
@@ -1418,7 +1420,13 @@ func _draw_walkers(ci: Control) -> void:
 			var home := way == 0
 			var n: int = p.home if home else p.go
 			for i in n:
-				var u := fposmod(anim_t * WALK_SPEED / span + (i + (0.5 if home else 0.0) + 0.15 * fposmod(sin(i * 12.9 + way), 1.0)) / n, 1.0)
+				# 1人ずつ、速さも、次に出てくるまでの間も ちがう（同じ間かくで ならばないように）
+				var r1 := fposmod(sin((i + 1) * 12.9 + way * 4.7 + seed_n % 97) * 437.5, 1.0)
+				var walk := span / (WALK_SPEED * (0.85 + 0.3 * r1))
+				var turn := walk + 4.0 + 9.0 * fposmod(r1 * 7.3, 1.0)
+				var u := fposmod(anim_t + fposmod(i * 0.618 + way * 0.37 + r1 * 0.2, 1.0) * turn, turn) / walk
+				if u >= 1.0:  # いまは出てこない
+					continue
 				var at := edge + (1.0 - u if home else u) * span
 				var k := clampi(p.lens.bsearch(at), 1, p.pts.size() - 1)
 				var a: Vector2 = p.pts[k - 1]
@@ -1510,6 +1518,23 @@ func _draw_openings(ci: Control) -> void:
 			var pos := pts[i] - dir.normalized() * minf(go, dir.length())
 			ci.draw_circle(pos, w * 0.17, Color(0, 0, 0, 0.35 * fade))
 			ci.draw_texture_rect(PS.texture(WALK_ART[0], PS.facing(dir.x, dir.y), int(t * 6) % 4), Rect2(pos - Vector2(w / 2, w * 0.86), Vector2(w, w)), false, Color(1.15, 1.15, 1.15, minf(1.0, (t - 0.5) * 4) * fade))
+
+# 1つめの店の後ろの、ほんのりした光
+static var _warm_tex: GradientTexture2D
+static func _warm() -> GradientTexture2D:
+	if _warm_tex == null:
+		var gr := Gradient.new()
+		gr.set_color(0, Color(1, 0.98, 0.82, 1.0))
+		gr.set_color(1, Color(1, 0.8, 0.35, 0))
+		gr.add_point(0.45, Color(1, 0.92, 0.6, 0.85))
+		_warm_tex = GradientTexture2D.new()
+		_warm_tex.gradient = gr
+		_warm_tex.width = 128
+		_warm_tex.height = 128
+		_warm_tex.fill = GradientTexture2D.FILL_RADIAL
+		_warm_tex.fill_from = Vector2(0.5, 0.5)
+		_warm_tex.fill_to = Vector2(1, 0.5)
+	return _warm_tex
 
 # 公開中の店の口の、ゆっくり明るくなる紫の光
 static var _glow: GradientTexture2D

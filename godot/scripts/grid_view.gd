@@ -5,6 +5,7 @@ signal painted  # 形が変わった（ドラッグを離したとき）
 signal hovered(cell: int)
 signal stroke_started  # ドラッグをはじめた（external のとき）
 signal paint_cell(cell: int, erase: bool)
+signal let_go(cell: int)  # ボタンを離した所（「動かす」で置く）
 signal zoom_request(step: int, at: Vector2)
 signal pan_request(rel: Vector2)
 signal pad_used  # ゲームパッドで、方眼紙をえらんだ（pad.gd）
@@ -40,6 +41,7 @@ var painting := false
 var erase := false
 var changed := false
 var hover := -1
+var carry := -1  # 「動かす」で持ち上げている物のマス
 
 var tex := {}
 
@@ -170,8 +172,11 @@ static func forkShare(e: Dictionary) -> float:
 	return float(n) / maxi(1, all)
 
 func _draw_ghost(r: Rect2) -> void:
+	if carry >= 0:
+		draw_rect(_cell_rect(carry), Color(0.05, 0.02, 0.16, 0.55))  # 持ち上げた所は、うすく
+		draw_rect(_cell_rect(carry), Color("#ffd36e"), false, 2.0)
 	if not external or tool != "path":
-		var t: Texture2D = tex.get("part_" + tool)
+		var t: Texture2D = tex.get("part_" + (rooms[carry] if carry >= 0 else tool))
 		if t != null and not bad:
 			draw_texture_rect(t, r.grow(-CELL * 0.07), false, Color(1, 1, 1, 0.7))
 	elif not bad and rooms[hover] == "":
@@ -648,6 +653,8 @@ func _gui_input(event: InputEvent) -> void:
 				_paint(cell_at(mb.position))
 			else:
 				painting = false
+				if external and tool == "move":
+					let_go.emit(cell_at(mb.position))
 				if changed:
 					painted.emit()
 			accept_event()

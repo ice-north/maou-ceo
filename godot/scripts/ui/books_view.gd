@@ -284,7 +284,9 @@ static func journal_entries(r: Dictionary) -> Array:
 	if l.get("soulGain"):
 		add.call("ヴィータ（棚卸資産）", "ヴィータの獲得高", l.soulGain, "冒険者から集めたヴィータを、いつもの値段で記帳")
 	if l.get("drops"):
-		add.call("現金", "雑収入", l.drops, "生きて帰った冒険者の落とし物（本業以外のもうけ）")
+		add.call("外貨（ゴールド）", "雑収入", l.drops, "生きて帰った冒険者の落とし物を売った（本業以外のもうけ）")
+	if l.get("fees"):
+		add.call("現金", "雑収入", l.fees, "有料の回復泉の料金と、おみやげの代金")
 	if l.get("stallSales"):
 		add.call("現金", "売店の売上", l.stallSales, "ダンジョンの売店で、弱った冒険者に回復薬を売った")
 	if l.get("innSales"):

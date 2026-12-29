@@ -84,6 +84,7 @@ const TIPS := {
 	"step_make": "つくる",
 	"step_try": "ためす",
 	"tool_erase": "けす",
+	"tool_move": "動かす",
 	"town_castle": "お城",
 	"town_magic": "魔法",
 	"town_mine": "鉱山",

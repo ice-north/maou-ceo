@@ -5,7 +5,7 @@ const DungeonSim = preload("res://scripts/dungeon_sim.gd")
 
 
 # 落とし物の扱い（改善指示3、店ごと d.dropPolicy）
-const DROP_POLICIES := {"sell": {"name": "売る", "hint": "そのまま現金にする"}, "chest": {"name": "宝箱にもどす", "hint": "霊薬や銀貨にして宝箱へ。次の冒険者のえさになる（現金は入らない）"}, "return": {"name": "街に返す", "hint": "持ち主に返す。現金は入らないが、認知度が上がり、人間の警戒が下がる"}, "shop": {"name": "街の店で売る", "hint": "街の店の棚へ。毎月少しずつ、ふつうより高く売れる（売れすぎると 目立って 警戒が上がる）"}}
+const DROP_POLICIES := {"sell": {"name": "売る", "hint": "人間の行商人に売る。ゴールドが入る"}, "chest": {"name": "宝箱にもどす", "hint": "霊薬や銀貨にして宝箱へ。次の冒険者のえさになる（ゴールドは入らない）"}, "return": {"name": "街に返す", "hint": "持ち主に返す。ゴールドは入らないが、認知度が上がり、人間の警戒が下がる"}, "shop": {"name": "街の店で売る", "hint": "街の店の棚へ。毎月少しずつ、ふつうより高く売れる（売れすぎると 目立って 警戒が上がる）"}}
 
 # 街の店（改善指示7）：人間の街に魔王軍とばれない小さな店を開き、落とし物（回収品）を売る。お金は魔貨のまま（ゴールドは まだない）。
 #   開店に cost 魔貨。落とし物の扱い「街の店で売る」にした店の落とし物は、棚（stock、魔貨ぶん）にならぶ（帳簿では商品）。
@@ -171,7 +171,7 @@ static func useDrops(d: Dictionary, value: float, shop = null) -> Dictionary:
 		shop.stock = int(shop.stock) + whole
 		out.goods = whole
 		out.cash = value - whole
-		out.text = "街の店の棚へ %d魔貨ぶん" % whole
+		out.text = "街の店の棚へ %dゴールドぶん" % whole
 	elif policy == "chest":
 		var left := value
 		# 宝箱は1種類9999個まで（入らない分は現金）

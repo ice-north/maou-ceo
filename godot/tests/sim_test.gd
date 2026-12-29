@@ -343,6 +343,21 @@ func dig_checks() -> void:
 	check(bool(a.ok) and co.maka == 3 - Core.DIG_COST and int(a.dig) == Core.DIG_COST, "壁を掘ると%d魔貨（残 %s）" % [Core.DIG_COST, str(co.maka)])
 	var b := Core.placeRoom(co, "g1", 5 * Core.GRID_W + 5, "treasure")
 	check(bool(b.ok) and co.maka == 3 - Core.DIG_COST and int(b.dig) == 0, "掘った床の上に置くのに魔貨はいらない")
+	# 「動かす」：置いた物を、ただで べつの床へ。壁・置いた物の上・入口は だめ
+	var at := 5 * Core.GRID_W + 5
+	co.maka = 9
+	Core.placeRoom(co, "g1", at + 1, "path")
+	var money: float = co.maka
+	check(Core.moveRoom(co, "g1", at, at + 1).ok and dd.rooms[at] == "path" and dd.rooms[at + 1] == "treasure" and co.maka == money and co.material == 99, "宝箱を、となりの床へ ただで動かせる")
+	check(not Core.moveRoom(co, "g1", at + 1, at + 2).ok and not Core.moveRoom(co, "g1", at, at + 1).ok and dd.rooms[at + 1] == "treasure", "土の中へは動かせない。床だけの所は持ち上げられない")
+	dd.rooms[at] = "trap"
+	dd.trapKinds = {str(at): "weight"}
+	dd.rooms[at + 1] = "path"
+	check(Core.moveRoom(co, "g1", at, at + 1).ok and Core.trapKindAt(dd, at + 1) == "weight" and Core.trapKindsOf(dd).size() == 1, "ワナは、種類も いっしょに動く")
+	dd.trapKinds = {}
+	dd.rooms[at] = "treasure"
+	dd.rooms[at + 1] = ""
+	co.maka = 3 - Core.DIG_COST
 	var before: Array = dd.rooms.duplicate()
 	co.maka = 0
 	var c := Core.placeRoom(co, "g1", 5 * Core.GRID_W + 6, "path")

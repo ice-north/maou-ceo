@@ -185,6 +185,9 @@ func run_token(tok: String) -> void:
 			game()._close_view()
 			game().open_path_choice(arg)
 		"rooms":  # 中を作る画面をひらく
+			for t in ["stockMonster", "stockChest"]:  # 仕入れの説明は、写真に かぶせない
+				if not G.state.talksSeen.has(t):
+					G.state.talksSeen.append(t)
 			game().open_rooms(d0())
 		"part":  # パーツを持つ
 			game().overlay._pick(arg)

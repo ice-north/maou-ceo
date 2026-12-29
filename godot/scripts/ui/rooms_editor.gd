@@ -18,7 +18,7 @@ const PatrolView = preload("res://scripts/ui/patrol_view.gd")
 
 const TRIAL_WALKERS := 10
 const TRIAL_NAME := "シミュレーション（%d人）" % TRIAL_WALKERS
-const TOOL_GROUPS := [["掘る", ["path", "entrance", ""]], ["置く", ["treasure", "boss", "torch", "stairs"]], ["魔物", ["lair", "guard", "ambush", "tunnel", "converter"]],
+const TOOL_GROUPS := [["掘る", ["path", "entrance", "move", ""]], ["置く", ["treasure", "boss", "torch", "stairs"]], ["魔物", ["lair", "guard", "ambush", "tunnel", "converter"]],
 	["いごこち", ["spring", "bench", "decor", "sign", "paidspring", "photo", "stall"]], ["しかけ", ["trap", "backtrap", "pit", "secret", "key", "door", "scare", "bell", "gate_r", "fadelight"]],
 	["社員の技", ["sticky", "plaza", "wind_r", "stage", "mirage", "warp"]]]
 const GRID_BOX := Vector2(632, 632)
@@ -104,6 +104,7 @@ func _ready() -> void:
 	grid.stroke_started.connect(_stroke_start)
 	grid.paint_cell.connect(_paint)
 	grid.painted.connect(_stroke_end)
+	grid.let_go.connect(_let_go)
 	grid.hovered.connect(_hover)
 	grid.set_meta("pad_grid", true)
 	grid.set_meta("pad_default", true)
@@ -316,7 +317,7 @@ func _tools() -> void:
 	var groups := []
 	var rows2 := 0
 	for g in TOOL_GROUPS:
-		var shown: Array = g[1].filter(func(id): return (id == "" or Core.partKnown(s, id)) and (step == "" or id in _lesson_parts()))
+		var shown: Array = g[1].filter(func(id): return (id in ["", "move"] or Core.partKnown(s, id)) and (step == "" or id in _lesson_parts()))
 		if not shown.is_empty():
 			groups.append([g[0], shown])
 			rows2 += (shown.size() + 1) / 2
@@ -364,10 +365,10 @@ func _tool_group(g: Array, y: int) -> int:
 	for i in shown.size():
 		var id: String = shown[i]
 		var part: Dictionary = Core.roomParts.get(id, {})
-		var name: String = "けす" if id == "" else ("掘る" if id == "path" else part.name)
+		var name: String = "けす" if id == "" else "動かす" if id == "move" else ("掘る" if id == "path" else part.name)
 		if name.length() > 5 or (name.length() == 5 and part.has("short")):
 			name = String(part.get("short", name.right(3)))  # 長い名前は短く（魔物の抜け道→抜け道、記念撮影スポット→写真）
-		var ok: bool = id == "" or Core.partUnlocked(s, id)
+		var ok: bool = id in ["", "move"] or Core.partUnlocked(s, id)
 		var cost: int = part.get("cost", 0)
 		# 名前だけを1行に、素材の数と「資格」は右上の小さな札に（「たいまつ」が「たいま／つ」と切れて、ボタンが下の行にかぶらないように）
 		var badge := "資格" if not ok else "素材%d" % cost if cost else ""
@@ -390,8 +391,8 @@ func _tool_group(g: Array, y: int) -> int:
 		b.toggle_mode = true
 		b.button_pressed = tool == id
 		b.disabled = not ok
-		b.tooltip_text = "けす：土にもどす（右クリックでも）" if id == "" else part.hint
-		var art := "icons/tool_erase" if id == "" else UI.plan_art(id)
+		b.tooltip_text = "けす：土にもどす（右クリックでも）" if id == "" else MOVE_HINT if id == "move" else part.hint
+		var art := "icons/tool_erase" if id == "" else "icons/tool_move" if id == "move" else UI.plan_art(id)
 		if art != "":
 			b.icon = UI.tex(art)
 			if art.begins_with("icons/"):
@@ -458,6 +459,7 @@ func _pick(id: String) -> void:
 		else:
 			wind = id
 	tool = id
+	grid.carry = -1
 	for g in TOOL_GROUPS.slice(1):  # 課題からパーツを持ったときも、そのタブを開く
 		if g[1].has(id.get_slice("_", 0) + "_r" if WIND_TURN.has(id) else id):
 			tab = g[0]
@@ -477,7 +479,8 @@ func _pick(id: String) -> void:
 
 const RUIN_KEY := "明るい所＝床（パーツを置ける）　こげ茶・灰色の×＝壁（廃墟はこわせない）"
 const MAP_KEY := "明るい所＝掘った床　こげ茶＝土（掘れる）　灰色の×＝かたい岩（掘れない）"
-const CARD_SHORT := {"path": "ドラッグで掘れる。1マス幅は細い道、2マス幅より 広いと部屋になる", "": "掘った所を土にもどす。どのパーツのときも、右クリックでけせる",
+const MOVE_HINT := "置いた物を押したまま 動かして、床の上で離す"
+const CARD_SHORT := {"move": MOVE_HINT, "path": "ドラッグで掘れる。1マス幅は細い道、2マス幅より 広いと部屋になる", "": "掘った所を土にもどす。どのパーツのときも、右クリックでけせる",
 	"lair": "まわり6歩を うろついて戦う（赤い所）。出るのは2匹まで、残りは控え", "guard": "魔物が まわり3マスを 見回る（青い所）。宝を持って帰る人を追う", "treasure": "いくつでも置ける。冒険者は宝箱を 目ざして歩く",
 	"backtrap": "帰る人にだけ動く。奥で弱った人に、もう一押し", "ambush": "行きは見えない巣。帰る人が 3歩いないを 通るとおそう（緑の所）",
 	"entrance": "冒険者が入ってくる所。いちばん外側の マスに1つだけ", "boss": "ボスが待つ所。1つだけ。入口から遠い奥が おすすめ",
@@ -503,15 +506,57 @@ func _show_card() -> void:
 		short = "%s：%s" % [Core.TRAP_KINDS[trap_kind].name, Core.TRAP_KINDS[trap_kind].hint]
 	var free := Core.freeDigs(G.state, d())
 	var price := "ただ（あと%dマス）" % free if tool == "path" and free > 0 else "1マス%d魔貨" % Core.DIG_COST if tool == "path" else "素材%d" % part.cost if int(part.get("cost", 0)) else "ただ"
-	card_icon.texture = UI.icon("tool_erase") if tool == "" else UI.tex(UI.plan_art(tool))
-	card_text.text = "[color=#f3dca0][b]%s[/b][/color]　[color=#c8b8a0]%s[/color]\n%s" % ["けす" if tool == "" else "掘る" if tool == "path" else part.name, price, UI.esc(short)]
+	card_icon.texture = UI.icon("tool_erase") if tool == "" else UI.icon("tool_move") if tool == "move" else UI.tex(UI.plan_art(tool))
+	card_text.text = "[color=#f3dca0][b]%s[/b][/color]　[color=#c8b8a0]%s[/color]\n%s" % ["けす" if tool == "" else "動かす" if tool == "move" else "掘る" if tool == "path" else part.name, price, UI.esc(short)]
 	card_text.tooltip_text = full
 
 # ===== 方眼紙の操作 =====
 func _stroke_start() -> void:
+	held = false
 	stroke = {"rooms": Core.roomsOf(d()).duplicate(), "kinds": Core.trapKindsOf(d()), "material": G.state.material, "maka": G.state.maka, "before": forecast.get("summary")}
 
+# 「動かす」：置いた物を押して持ち上げ、床の上で離すと そこへうつる（押して、もう一度押しても よい＝パッド・キー）
+var held := false  # いまの ひと押しで、もう持ち上げた・置いた
+
+func _move_press(c: int) -> void:
+	if held:
+		return
+	held = true
+	if grid.carry >= 0:
+		if c == grid.carry:
+			grid.carry = -1
+		else:
+			_drop_at(c)
+	elif Core.canMove(d(), c):
+		grid.carry = c
+		grid.add_fx(c, "put")
+	_hover(c)
+	grid.queue_redraw()
+
+func _let_go(c: int) -> void:
+	if grid.carry >= 0 and c >= 0 and c != grid.carry:
+		_drop_at(c)
+		_hover(c)
+
+func _drop_at(c: int) -> void:
+	var part: String = d().rooms[grid.carry]
+	var r: Dictionary = G.coreOp("moveRoom", [dungeon_id, grid.carry, c])
+	if not r.ok:
+		return
+	if part == "treasure":
+		treasure_moved = true
+	grid.carry = -1
+	grid.add_fx(c, "put")
+	grid.changed = true
+	grid.rooms = d().rooms
+	grid.trap_kinds = Core.trapKindsOf(d())
+	grid.queue_redraw()
+
 func _paint(c: int, erase: bool) -> void:
+	if tool == "move" and not erase:
+		_move_press(c)
+		return
+	grid.carry = -1
 	var part := "" if erase else tool
 	var r: Dictionary = G.coreOp("placeRoom", [dungeon_id, c, part, trap_kind if part == "trap" else Core.TRAP_BASE])
 	if not r.ok:
@@ -700,8 +745,9 @@ func _hover(c: int) -> void:
 		return
 	var dn := d()
 	var v: String = dn.rooms[c]
-	var problem := Core.placeProblem(G.state, dungeon_id, c, tool, trap_kind if tool == "trap" else Core.TRAP_BASE)
-	grid.bad = problem != ""
+	var moving := tool == "move"
+	var problem := ("" if grid.carry == c else Core.moveProblem(G.state, dungeon_id, grid.carry, c) if grid.carry >= 0 else "" if Core.canMove(dn, c) else "動かしたい物を 押してください。") if moving else Core.placeProblem(G.state, dungeon_id, c, tool, trap_kind if tool == "trap" else Core.TRAP_BASE)
+	grid.bad = problem != "" and (not moving or grid.carry >= 0)
 	var what := "かたい岩" if dn.rocks.has(c) or dn.rocks.has(float(c)) else ("土" if dn.kind != "ruin" else "壁") if v == "" else String(Core.roomParts[v].name)
 	var st = forecast.comfort.stress[c]
 	if v != "" and st != null and v != "entrance":
@@ -710,7 +756,7 @@ func _hover(c: int) -> void:
 	if talk != null and Sim.RUMOR_BAD.has(talk[0]):
 		what += "　うわさ：%s" % ("%d%%の広まり" % int(talk[1]) if talk[0] == v else "まだ%sがあると思われている" % Core.roomParts[talk[0]].name)
 	what += _fork_text(c)
-	var act := "けす" if tool == "" else ("掘る（ただ）" if Core.freeDigs(G.state, dn) > 0 else "掘る（%d魔貨）" % Core.DIG_COST) if tool == "path" and v == "" else "%sを置く" % Core.roomParts[tool].name if tool != "path" else "床にもどす"
+	var act := ("もとの所にもどす" if grid.carry == c else "ここへ動かす" if grid.carry >= 0 else "持ち上げる") if moving else "けす" if tool == "" else ("掘る（ただ）" if Core.freeDigs(G.state, dn) > 0 else "掘る（%d魔貨）" % Core.DIG_COST) if tool == "path" and v == "" else "%sを置く" % Core.roomParts[tool].name if tool != "path" else "床にもどす"
 	hint.text = what + ("" if v == tool and tool != "trap" else "　→　押すと、" + act if problem == "" else "　→　" + problem)
 
 # ===== 予想 =====

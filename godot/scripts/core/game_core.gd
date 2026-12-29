@@ -2245,7 +2245,7 @@ static func resultWhy(d: Dictionary) -> Array:
 				top = it
 		add.call(80, "bad", "ui_profit", pres, "%s %s魔貨が重い" % [top[0], js_str(top[1])], top[2], top[3])
 	else:
-		add.call(25, "good", "ui_profit", pres, "ヴィータ%s・落とし物%s魔貨" % [js_str(last.get("vita", 0)), js_str(last.get("drops", 0))], "この調子")
+		add.call(25, "good", "ui_profit", pres, "ヴィータ%s・落とし物%sゴールド" % [js_str(last.get("vita", 0)), js_str(last.get("drops", 0))], "この調子")
 	# 入口で逃げた・ヴィータがとれない
 	if text.contains("入口の近くで いきなり"):
 		add.call(70, "bad", "return_escaped", "入口で逃げた", "入ってすぐ魔物におそわれた", "強い魔物は奥に置く", "rooms", Core.roomsOf(d).find("entrance"))
@@ -2704,7 +2704,7 @@ static func _forecastMonth(d: Dictionary) -> Dictionary:
 	var loss := 0
 	if visitors:
 		loss = maxi(1, int(js_round(escaped * level / (12 + p.total / 8) * p.effects.lossFactor * toughFactor(d) * Core.deptEffect(state, "monster").loss)))
-	r.merge({"drops": js_round(Core.dropCash(d, Core.escapeDrops(sim.counts, level, int(sim.get("calm", 0))) * Core.deptEffect(state, "finance").drops) + js_round(float(sim.get("springFees", 0.0)))), "avgLevel": level, "treasureTaken": sim.treasureTaken, "taken": sim.taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "monsterLoss": minf(garrison, loss), "walk": Sim.sample(sim)})
+	r.merge({"drops": js_round(Core.dropCash(d, Core.escapeDrops(sim.counts, level, int(sim.get("calm", 0))) * Core.deptEffect(state, "finance").drops)), "fees": js_round(float(sim.get("springFees", 0.0))), "avgLevel": level, "treasureTaken": sim.treasureTaken, "taken": sim.taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "monsterLoss": minf(garrison, loss), "walk": Sim.sample(sim)})
 	# 予想のヴィータと収支（ヴィータはふつうの月のねだんで数える。費用は維持費・給料・やられる魔物・持ち出される宝）
 	var vm := Core.vitaFromSim(sim) if open else {"hurt": 0.0, "kill": 0.0}
 	var vita := int(js_round(float(vm.hurt) + float(vm.kill)))
@@ -2715,7 +2715,7 @@ static func _forecastMonth(d: Dictionary) -> Dictionary:
 	r.vita = vita
 	var stall := Core.stallMonth(state, d, sim)
 	r.inn = Core.innMonth(state, d, sim)
-	r.revenue = vita * Core.VITA.base + float(r.drops) + stall.sales + r.inn.gold
+	r.revenue = vita * Core.VITA.base + float(r.drops) + float(r.fees) + stall.sales + r.inn.gold
 	var loss_cost := float(r.monsterLoss) * monster_cost * (1 - (Core.NECRO_RAISE if Core.raceHelper(state, d, "ネクロマンサー") != null else 0.0))
 	var loot_cost: float = Core.chestCost(Core.chestUsed(d.chest, sim.chestLeft)) * (1 - (Core.MUMMY_GUARD if Core.raceHelper(state, d, "ミイラ") != null else 0.0))
 	r.expense = monthUpkeep(d, near.d if near != null else 800.0) + loss_cost + loot_cost + stall.cost
@@ -2959,9 +2959,10 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var fees: float = js_round(float(sim.get("springFees", 0.0))) if open else 0.0
 	# そのうち、ふれあい広場のおみやげの代金（社員の道の道具）
 	var tips: float = minf(fees, js_round(int(sim.tools.plaza) * Sim.PLAZA_TIP)) if open else 0.0
-	var drops: float = drop_use.cash + fees
-	if drops:
-		receiveCash(drops)
+	var drops := int(js_round(drop_use.cash))  # 落とし物は人間の物なので、売るとゴールドが入る（ユーザー指示 2026-12-29）
+	state.gold = int(state.gold) + drops
+	if fees:
+		receiveCash(fees)
 	# 売店の回復薬：売上と仕入れ（売れた分だけ仕入れる）。お金はその場で動く
 	var stall := Core.stallMonth(state, d, sim) if open else {"sales": 0.0, "cost": 0.0, "cureSales": 0.0, "cureCost": 0.0}
 	if stall.sales - stall.cost:
@@ -3115,8 +3116,8 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var treasure_cost: float = Core.chestCost(taken) + stolen_cost + mimic_cost
 	var cost: float = consumed_cost + treasure_cost + upkeep + stall.cost
 	# 宝箱・街の棚にまわした落とし物も、その月のかせぎ（帳簿の「掘り出し物」と同じ）。棚が売れたときは もうけ分だけが足される
-	var income: float = revenue + drops + drop_use.goods + stall.sales + inn.gold
-	d.last = {"visitors": visitors, "escaped": escaped, "souls": killed, "rescued": rescued, "avgLevel": level, "revenue": revenue, "vita": vita_got, "vitaKill": vita_kill_i, "vitaHurt": vita_got - vita_kill_i, "quickLeft": quick_left, "drops": drops, "cost": cost, "profit": income - cost,
+	var income: float = revenue + drops + fees + drop_use.goods + stall.sales + inn.gold
+	d.last = {"visitors": visitors, "escaped": escaped, "souls": killed, "rescued": rescued, "avgLevel": level, "revenue": revenue, "vita": vita_got, "vitaKill": vita_kill_i, "vitaHurt": vita_got - vita_kill_i, "quickLeft": quick_left, "drops": drops, "fees": fees, "cost": cost, "profit": income - cost,
 		"margin": js_round((income - cost) / income * 100) if income else 0.0, "upkeep": upkeep, "monsterCost": consumed_cost, "treasureCost": treasure_cost, "monsterLoss": garrison - totalGarrison(d),
 		"treasureLoss": loot, "treasureTaken": treasure_taken, "taken": taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "fame": fame, "raidLoss": 1 if raid else 0, "bossReached": sim.bossReached, "bossDown": 1 if boss_down else 0, "satisfaction": satisfied}
 	d.last.merge(outcomeCounts(sim.counts))
@@ -3470,7 +3471,7 @@ static func deptOpenAny() -> bool:
 
 # CompanyCore の、お金や持ち物が動く操作（JS では management.js が booked で包んでいる）
 const CORE_BOOKED := {"buyCopycat": "subsidiary", "hire": "hire", "postRecruit": "hire", "train": "train", "spreadRumor": "ad", "surveyTown": "ad", "goIncognito": "ad", "openTownShop": "shopOpen", "buildInn": "innOpen", "buildSpa": "innOpen", "buildHerbBath": "innOpen", "giveTonic": "tonic", "startTrip": "trip", "buildCastle": "castle", "shopToChest": "chest", "demolish": "disposal", "absorbVita": "absorb", "fillChest": "chest", "relocate": "move", "forgePart": "research", "beginExam": "train", "takeExam": "train"}
-const CORE_ROOMS := ["lessonRooms", "placeRoom", "templateRooms", "undoRooms", "resetRooms", "widenEntrance", "expand", "digBelow"]
+const CORE_ROOMS := ["lessonRooms", "placeRoom", "moveRoom", "templateRooms", "undoRooms", "resetRooms", "widenEntrance", "expand", "digBelow"]
 static func coreOp(fn: String, args: Array) -> Variant:
 	if Core.WORK_OPS.has(fn):
 		return startWork(fn, args)
@@ -3744,7 +3745,7 @@ static func bookMonth(before: Dictionary, souls_before: float, craft_pay := 0.0,
 	for m in state.mines:
 		mine += m.yield
 	var feed: float = float(farm.get("feed", 0)) * Core.VITA.base
-	var lines := {"soulGain": Core.balanceSheet(state, price_fn()).souls - souls_before + feed, "farmFeed": -feed, "farmGain": float(farm.get("worth", 0.0)), "trip": trip, "drops": sum.call("drops"), "mine": mine, "stallSales": sum.call("stallSales"), "stallCost": -sum.call("stallCost"), "innSales": sum.call("innGold"),
+	var lines := {"soulGain": Core.balanceSheet(state, price_fn()).souls - souls_before + feed, "farmFeed": -feed, "farmGain": float(farm.get("worth", 0.0)), "trip": trip, "drops": sum.call("drops"), "fees": sum.call("fees"), "mine": mine, "stallSales": sum.call("stallSales"), "stallCost": -sum.call("stallCost"), "innSales": sum.call("innGold"),
 		"monsterUse": -sum.call("monsterCost"), "treasureUse": -sum.call("treasureCost"), "rareFind": sum.call("rareValue"), "dividend": float(subs.get("income", 0)), "goodwill": -float(subs.get("amort", 0.0)), "upkeep": -sum.call("upkeep") - craft_pay, "shopSales": float(shop.get("gain", 0.0))}
 	var depreciation := Core.depreciate(state)
 	var after := Core.bookSnap(state, price_fn())
@@ -3755,9 +3756,9 @@ static func bookMonth(before: Dictionary, souls_before: float, craft_pay := 0.0,
 	add.call("other", js_round((after.equity - before.equity - known + depreciation) * 100) / 100)
 	var cash: float = after.cash - before.cash
 	var debt: float = after.debt - before.debt
-	var drops: float = lines.drops
-	if drops:
-		b.cf.drops = b.cf.get("drops", 0) + drops
+	var fees: float = lines.fees  # 落とし物はゴールドなので、現金の動きには入らない
+	if fees:
+		b.cf.fees = b.cf.get("fees", 0) + fees
 	# 売店：売上から仕入れを引いた お金
 	var stall: float = lines.stallSales + lines.stallCost
 	if stall:
@@ -3765,8 +3766,8 @@ static func bookMonth(before: Dictionary, souls_before: float, craft_pay := 0.0,
 	var dividend: float = lines.dividend
 	if dividend:
 		b.cf.dividend = b.cf.get("dividend", 0) + dividend
-	if cash - debt - drops - dividend - stall:
-		b.cf.upkeep = b.cf.get("upkeep", 0) + cash - debt - drops - dividend - stall
+	if cash - debt - fees - dividend - stall:
+		b.cf.upkeep = b.cf.get("upkeep", 0) + cash - debt - fees - dividend - stall
 	if debt:
 		b.cf.borrow = b.cf.get("borrow", 0) + debt
 

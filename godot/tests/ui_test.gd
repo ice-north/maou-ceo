@@ -799,8 +799,8 @@ func _init() -> void:
 	check(walk_of.call({"visitors": 0}) == null, "先月だれも来なかった店へは、だれも歩かない")
 	var busy: Dictionary = walk_of.call({"visitors": 40, "escaped": 30, "treasureTaken": 10})
 	var calm: Dictionary = walk_of.call({"visitors": 8, "escaped": 0, "treasureTaken": 0})
-	check(busy.go == 8 and calm.go == 2, "はやる店ほど、たくさん歩く")
-	check(busy.home == 6 and busy.rich == 2 and calm.home == 0, "帰りに歩くのは、生きて帰った割合。宝の光は、持ち帰った割合")
+	check(busy.go == 4 and calm.go == 1, "はやる店ほど、たくさん歩く")
+	check(busy.home == 3 and busy.rich == 1 and calm.home == 0, "帰りに歩くのは、生きて帰った割合。宝の光は、持ち帰った割合")
 	G.state.maka = mo_from
 	game.refresh(false)
 	check(not mo._count.has("maka"), "「すくなめ」なら、数はすぐ変わる")
@@ -949,6 +949,11 @@ func _init() -> void:
 	find_button(game.detail, "魔物を買って置く").pressed.emit()
 	await process_frame
 	var stock_v = game.view
+	await process_frame
+	check(stock_v.talk != null, "はじめて魔物のページを開くと、ミルカが買い方を話す")
+	stock_v.talk.get_child(0).closed.emit()
+	await process_frame
+	check(stock_v.talk == null and G.state.talksSeen.has("stockMonster"), "聞きおわると、もう出ない")
 	check(stock_v != null and stock_v.tab == "monster" and find_any(stock_v, "１ 魔物を選ぶ"), "詳細の「魔物を買って置く」で仕入れが開く")
 	G.state.monsters[stock_v.monster] = 2
 	find_button(stock_v, "5匹").pressed.emit()
@@ -965,6 +970,10 @@ func _init() -> void:
 	find_button(stock_v, "次：宝箱に宝を入れる").pressed.emit()
 	await process_frame
 	check(stock_v.tab == "chest", "「つぎ」で宝箱へ進む")
+	await process_frame
+	check(stock_v.talk != null, "はじめて宝箱のページを開くと、ミルカが宝の入れ方を話す")
+	if stock_v.talk != null:
+		stock_v.talk.get_child(0).closed.emit()
 	stock_v.buy_btn.pressed.emit()
 	await process_frame
 	check(int(d.chest.coins) == int(Core.or0(stock_keep_d.chest.get("coins"))) + 3 and G.state.material < 100, "素材で宝を作って宝箱に入れる")
@@ -1113,6 +1122,29 @@ func _init() -> void:
 	ed._issue_clicked("points")
 	check(ed.show_points and ed.info.text.contains("詳しい情報・住みごこちをとじる"), "「詳しく見る」で詳細が開く")
 	ed._issue_clicked("points")
+	# 「動かす」：宝箱を押したまま動かして、床の上で離す（もどす で元どおり）
+	ed._pick("move")
+	var mv_from: int = d.rooms.find("treasure")
+	var mv_to: int = d.rooms.find("path")
+	var mv_keep: Array = d.rooms.duplicate()
+	var mv_press := func(c: int, down: bool):
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		e.position = ed.grid.center(c)
+		ed.grid._gui_input(e)
+	mv_press.call(mv_from, true)
+	check(ed.grid.carry == mv_from, "「動かす」で押すと、宝箱を持ち上げる")
+	mv_press.call(mv_to, false)
+	check(d.rooms[mv_to] == "treasure" and d.rooms[mv_from] == "path" and ed.grid.carry == -1, "床の上で離すと、そこへうつる")
+	ed._undo()
+	check(d.rooms == mv_keep, "「もどす」で、動かす前にもどる")
+	mv_press.call(mv_from, true)
+	mv_press.call(mv_from, false)
+	mv_press.call(mv_to, true)
+	mv_press.call(mv_to, false)
+	check(d.rooms[mv_to] == "treasure", "押して、もう一度押しても動かせる（パッド）")
+	ed._undo()
 	# ワナの種類：右の欄でえらぶとワナを持ち、置くとその種類になる。置いたワナの上に置くと種類だけ かわる
 	var keep_unlocks: Dictionary = G.state.unlocks.duplicate()
 	var keep_general: Array = G.state.get("general", []).duplicate()
@@ -1632,7 +1664,7 @@ func _init() -> void:
 						no_icon.append(table[k])
 			for nm in ["ui_month", "ui_money", "ui_gold", "ui_materials", "ui_monsters", "ui_title", "ui_magic", "ui_soul_rate", "ui_goal", "ui_open_shops", "ui_profit", "ui_rival", "ui_pay_later", "ui_deadline", "ui_star", "ui_star_small", "status_injured", "status_waiting",
 				"rank_1", "rank_2", "rank_3", "rank_4", "rank_5", "rank_6", "ui_theme", "ui_raid", "ui_copycat", "ui_subsidiary", "ui_awareness", "ui_satisfaction",
-				"ui_named", "ui_agree", "score_balance", "score_boss_safe", "tool_erase", "view_all", "view_flow", "view_comfort", "check_ok", "check_warn", "forge_pit",
+				"ui_named", "ui_agree", "score_balance", "score_boss_safe", "tool_erase", "tool_move", "view_all", "view_flow", "view_comfort", "check_ok", "check_warn", "forge_pit",
 				"btn_next_month", "btn_menu", "btn_zoom_in", "btn_zoom_out", "btn_fit"] + UI.ICON_PDCA:
 				if UI.icon(nm) == null:
 					no_icon.append(nm)

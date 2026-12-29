@@ -1351,6 +1351,37 @@ static func placeRoom(s: Dictionary, id, index, part: String, kind := TRAP_BASE)
 	markRemodel(s)
 	return {"ok": true, "changed": true, "dig": dig, "message": ("%sに%sを置いた。" % [d.name, roomParts[part].name]) if part != "" else ("%sのマスを岩にもどした。" % d.name)}
 
+# 置いた物を、べつの床へ動かす（ただ。ユーザー指示 2026-12-29）。入口と階段は、置き直すと動くので ここでは動かさない
+static func canMove(d: Dictionary, from) -> bool:
+	return is_int(from) and from >= 0 and from < d.rooms.size() and not (d.rooms[int(from)] in ["", "path", "entrance", "stairs", "landing"])
+
+static func moveProblem(s: Dictionary, id, from, to) -> String:
+	var d = find_dungeon(s, id)
+	if locked(s) or d == null:
+		return "今はダンジョンの中を 変えられません。"
+	if not canMove(d, from):
+		return "動かしたい物を 押してください。"
+	if not is_int(to) or to < 0 or to >= d.rooms.size() or d.rooms[int(to)] != "path":
+		return "何もない床の上に 動かせます。"
+	return ""
+
+static func moveRoom(s: Dictionary, id, from, to) -> Dictionary:
+	var problem := moveProblem(s, id, from, to)
+	if problem != "":
+		return {"ok": false, "message": problem}
+	var d: Dictionary = find_dungeon(s, id)
+	var g: Array = roomsOf(d).duplicate()
+	var part: String = g[int(from)]
+	var kind := trapKindAt(d, int(from))
+	g[int(to)] = part
+	g[int(from)] = "path"
+	d.rooms = g
+	pruneTrapKinds(d)
+	if part == "trap":
+		_set_trap_kind(d, int(to), kind)
+	markRemodel(s)
+	return {"ok": true, "message": "%sを動かした。" % roomParts[part].name}
+
 static func _set_trap_kind(d: Dictionary, index: int, kind: String) -> void:
 	if not (d.get("trapKinds") is Dictionary):
 		d.trapKinds = {}

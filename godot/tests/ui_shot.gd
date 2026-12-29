@@ -174,6 +174,10 @@ func _init() -> void:
 	game.refresh()
 	await shot("09_detail")
 	game.open_view("stock")
+	await shot("09a0_stock_talk")
+	G.state.talksSeen.append_array(["stockMonster", "stockChest"])
+	game.view.talk.queue_free()
+	game.view.talk = null
 	await shot("09a_stock_monster")
 	G.stockMonsters(d, "slime:lv1", 5)
 	game.view._on_tab("chest")

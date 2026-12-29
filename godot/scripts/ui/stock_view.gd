@@ -6,6 +6,8 @@ extends "res://scripts/ui/dialog_view.gd"
 signal go(where: String)  # "resources"＝素材のお店、"opened"＝公開した
 
 const RateChart = preload("res://scripts/ui/rate_chart.gd")
+const Story = preload("res://scripts/story/story.gd")
+const TalkView = preload("res://scripts/ui/talk_view.gd")
 const LEFT_W := 800.0
 const SIDE := Rect2(832, 0, 408, SHEET_H)
 
@@ -16,6 +18,8 @@ var item := "coins"
 var tq := 0
 var charts := false
 var buy_btn: Button
+var talk: Control  # はじめて開いたページの、ミルカの説明（ユーザー指示 2026-12-29）
+const TALKS := {"monster": "stockMonster", "chest": "stockChest"}
 
 func _init() -> void:
 	sheet = true
@@ -63,7 +67,29 @@ func build_sheet(area: Control) -> bool:
 	else:
 		_monsters(box, side)
 	_next_step(side)
+	_explain.call_deferred()
 	return true
+
+# ページをはじめて開いたとき、買い方・置き方を ひととおり話す（1つのページにつき 1回だけ）
+func _explain() -> void:
+	var id: String = TALKS[tab]
+	if talk != null or not is_inside_tree() or not G.state.introSeen or G.state.talksSeen.has(id):
+		return
+	talk = Control.new()
+	talk.size = Vector2(1280, 720)
+	talk.z_index = 40
+	talk.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(talk)
+	talk.global_position = Vector2.ZERO
+	var v := TalkView.new()
+	v.state = G.state
+	v.scene = false  # 仕入れの画面を見せたまま話す
+	v.lines = Story.talkLines({"id": id}, G.state)
+	v.closed.connect(func():
+		Story.finishTalk(G.state, {"id": id, "kind": "op"})
+		talk.queue_free()
+		talk = null)
+	talk.add_child(v)
 
 # ===== 魔物 =====
 func _monsters(box: VBoxContainer, side: Control) -> void:

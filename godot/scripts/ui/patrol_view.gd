@@ -381,7 +381,7 @@ func _process(delta: float) -> void:
 		if first:
 			_result_card()
 			return
-		log_label.text = "【結果】来た人：%d人 ／ 帰った人：%d人 ／ 倒れた人：%d人\n落とし物：%d魔貨 ／ 宝の持ち帰り：%d個\n次の手を決めるため、「とじる」で戻れます。" % [vis, esc, def, drops, c.looters]
+		log_label.text = "【結果】来た人：%d人 ／ 帰った人：%d人 ／ 倒れた人：%d人\n落とし物：%dゴールド ／ 宝の持ち帰り：%d個\n次の手を決めるため、「とじる」で戻れます。" % [vis, esc, def, drops, c.looters]
 		return
 	if card != null:  # 「はじめから」で見なおす
 		card.queue_free()
@@ -656,6 +656,8 @@ func _draw_board() -> void:
 		if v.staying and FM.RISE.has(str(v.event)):
 			FM.draw_rise(board, pos, FLAT_UNIT * s, time, FM.RISE[str(v.event)])
 		_hp(pos, v.hp, s, _sick(v))
+		if not gone:
+			_lv_tag(pos + Vector2(-FLAT_UNIT * 0.5 * s, -FLAT_UNIT * 0.5 * s), a, 10 * s)
 		if fleeing:
 			_sweat(pos + Vector2(0, -FLAT_UNIT * 0.62 * s), FLAT_UNIT * 1.2 * s)
 		if not ap.is_empty():
@@ -766,14 +768,14 @@ var vita_all := 0          # この月の本当の数。見終わると、ここ
 
 # ===== 落とし物の回収：最後の客が帰ったあと、床の落とし物が右上の数へ あつまる（ユーザー指示 2026-12-29。見せるだけで、お金は月末の計算のまま） =====
 const GATHER := 1.1
-var drop_all := 0      # この月に、落とし物から入った魔貨
+var drop_all := 0      # この月に、落とし物を売って入ったゴールド
 var gather_at := INF
 
 func _gathered(w: Dictionary) -> float:  # 0＝床にある　1＝あつめおわった
 	return 0.0 if drop_all <= 0 else clampf((time - gather_at - 0.3 * float(int(w.who) % 4) / 4.0) / (GATHER - 0.3), 0, 1)
 
 func _drop_box() -> Rect2:
-	return Rect2(board.size.x - 212, 56 if vitas.size() else 10, 202, 40)
+	return Rect2(board.size.x - 242, 56 if vitas.size() else 10, 232, 40)
 
 func _draw_gather(at: Callable, unit: float) -> void:
 	if drop_all <= 0 or time < gather_at:
@@ -794,12 +796,12 @@ func _draw_gather(at: Callable, unit: float) -> void:
 			board.draw_texture_rect(t, Rect2(pos - Vector2(s, s) / 2, Vector2(s, s)), false)
 	var font := UI.theme().default_font
 	board.draw_style_box(UI.box(Color(0.08, 0.05, 0.12, 0.9), UI.GOLD if done else Color("#c9a85a"), 2 if done else 1, 6), box)
-	var coin: Texture2D = tex.get("drop_silver_coin")
+	var coin: Texture2D = UI.icon("ui_gold")
 	if coin != null:
 		board.draw_texture_rect(coin, Rect2(goal - Vector2(13, 13), Vector2(26, 26)), false)
 	board.draw_string(font, box.position + Vector2(40, 26), "落とし物", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UI.MUTED)
 	if done:
-		board.draw_string(font, box.position + Vector2(96, 28), "+%d魔貨" % drop_all, HORIZONTAL_ALIGNMENT_RIGHT, 98, 18, UI.GOLD)
+		board.draw_string(font, box.position + Vector2(96, 28), "+%dゴールド" % drop_all, HORIZONTAL_ALIGNMENT_RIGHT, 128, 18, UI.GOLD)
 
 func _vita_box() -> Rect2:
 	return Rect2(board.size.x - 172, 10, 162, 40)
@@ -1221,6 +1223,7 @@ func _draw_iso() -> void:
 			if carrying:
 				board.draw_circle(pos + Vector2(-size * 0.8, -size * 0.6), size * 0.32, Color("#e4b33d"))
 			_hp_bar(pos.x, pos.y - size * 3.3, size * 2.2, hp, maxf(3, size * 0.3), _sick(v))
+			_lv_tag(Vector2(pos.x - size * 1.1, pos.y - size * 3.15), a, size * 0.75)
 			if fleeing:
 				_sweat(pos + Vector2(0, -size * 2.5), size * 3.6)
 			if str(a.get("patron", "")) != "":  # 常連は、足もとに名前
@@ -1500,6 +1503,15 @@ func _draw_glow() -> void:
 				var side := fmod(k * 0.37, 1.0) * 1.6 - 0.8
 				var at := q + Vector2(side * 26 + sin(time * 0.5 + k) * 6, 24 - ph * 50) * z
 				glow.draw_rect(Rect2(at, Vector2.ONE * maxf(1.0, 1.2 * z)), Color(1.0, 0.92, 0.7, 0.55 * sin(ph * PI)))
+
+# 冒険者のLv：体力の線の左（ユーザー指示 2026-12-29）。to＝字の右はしの まん中
+func _lv_tag(to: Vector2, a: Dictionary, high: float) -> void:
+	var font := UI.theme().default_font
+	var fs := int(clampf(high, 12, 20))
+	var text := "Lv%s" % Core.js_str(a.level)
+	var at := to + Vector2(-font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x - 3, fs * 0.36)
+	board.draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color("#140c1c"))
+	board.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#f4ecd8"))
 
 func _hp_bar(cx: float, top: float, w: float, rate: float, h: float, sick := false) -> void:
 	board.draw_rect(Rect2(cx - w / 2, top, w, h), Color(0, 0, 0, 0.7))

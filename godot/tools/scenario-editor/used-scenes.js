@@ -27,6 +27,8 @@ const ED_USED_IDS = [
   "improve",
   "hiring",
   "drops",
+  "stockMonster",
+  "stockChest",
   "secondStore",
   "sns",
   "copycat",
