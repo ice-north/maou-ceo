@@ -153,10 +153,62 @@ static func closeFrontier() -> Dictionary:
 	m.open = false
 	return {"ok": true, "message": "外の土地を、雲でかくしました。"}
 
+# ===== 新しい世界を、タイトルのあいだに裏で作っておく =====
+# 世界づくりは数秒かかり、「新しく始める」を押してから作ると画面が止まる。
+# 陸の方眼など 共有の表も使うので、作っている間は ほかの所で地図の計算をしない（はじめに joinWorld を呼ぶ）
+static var _world_thread: Thread = null
+static var _world := {}  # できあがった世界 {seed, map, travel}。1回使ったら空にする
+
+static func randomSeed() -> int:
+	return int(Time.get_unix_time_from_system() * 1000) % 1000000
+
+static func prepareWorld() -> void:
+	if _world_thread != null or not _world.is_empty():
+		return
+	_world_thread = Thread.new()
+	_world_thread.start(_make_world.bind(randomSeed()))
+
+static func _make_world(seed: int) -> Dictionary:
+	var map := generateMap(seed)
+	if WG.stop:
+		return {}
+	return {"seed": seed, "map": map, "travel": _build_travel(map)}
+
+static func worldBusy() -> bool:
+	return _world_thread != null and _world_thread.is_alive()
+
+static func joinWorld() -> void:
+	if _world_thread != null:
+		_world = _world_thread.wait_to_finish()
+		_world_thread = null
+
+# つづきから遊ぶとき：作りかけの世界は すてる
+static func dropWorld() -> void:
+	WG.stop = true
+	joinWorld()
+	WG.stop = false
+
+# 新しいゲームの種。作っておいた世界があれば、その種
+static func newSeed() -> int:
+	joinWorld()
+	return _world.seed if not _world.is_empty() else randomSeed()
+
+static func _take_map(seed: int) -> Dictionary:
+	joinWorld()
+	if _world.is_empty() or _world.seed != seed:
+		return generateMap(seed)
+	var map: Dictionary = _world.map
+	_travel_map = map
+	_travel = _world.travel
+	_world = {}
+	return map
+
 static func generateMap(seed: int) -> Dictionary:
 	var rng := mulberry32(seed)
 	WG.use_shape(seed, WG.SHAPE)
 	var lands := WG.lands(seed, WORLD_W, WORLD_H)
+	if WG.stop:
+		return {}
 	var hr := homeRect()
 	var hx := hr.position.x
 	var hy := hr.position.y
@@ -288,7 +340,7 @@ static func generateMap(seed: int) -> Dictionary:
 	var busy: Array = cities + resources + ruins
 	var chances := {"mountain": 0.55, "forest": 0.75, "swamp": 0.3, "coast": 0.08, "plains": 0.12}
 	var gy := 24
-	while gy < WORLD_H:
+	while gy < WORLD_H and not WG.stop:
 		var gx := 24
 		while gx < WORLD_W:
 			var p := {"x": gx + (_rand(rng) - 0.5) * 20, "y": gy + (_rand(rng) - 0.5) * 20}
@@ -489,10 +541,10 @@ static func nearestCity(x: float, y: float):
 # ===== 街から陸の道（32マスの方眼をたどる） =====
 static var _travel_map = null
 static var _travel := {}
-static func landSegment(a, b) -> bool:
+static func landSegment(a, b, lands = null) -> bool:
 	var steps := maxi(1, int(ceil(distance(a, b) / 6)))
 	for i in steps + 1:
-		if not isLand({"x": a.x + (b.x - a.x) * i / steps, "y": a.y + (b.y - a.y) * i / steps}):
+		if not isLand({"x": a.x + (b.x - a.x) * i / steps, "y": a.y + (b.y - a.y) * i / steps}, lands):
 			return false
 	return true
 
@@ -504,6 +556,11 @@ static func travelGrid() -> Dictionary:
 			_travel.routes = {}
 			_travel.cityCount = state.map.cities.size()
 		return _travel
+	_travel_map = state.map
+	_travel = _build_travel(state.map)
+	return _travel
+
+static func _build_travel(map: Dictionary) -> Dictionary:
 	var width := int(ceil(float(WORLD_W) / TRAVEL_STEP))
 	var height := int(ceil(float(WORLD_H) / TRAVEL_STEP))
 	var points: Array = []
@@ -511,19 +568,17 @@ static func travelGrid() -> Dictionary:
 		points.append({"x": (i % width) * TRAVEL_STEP + 16, "y": (i / width) * TRAVEL_STEP + 16})
 	var land: Array = []
 	for p in points:
-		land.append(p.x < WORLD_W and p.y < WORLD_H and isLand(p))
+		land.append(p.x < WORLD_W and p.y < WORLD_H and isLand(p, map.lands))
 	var edges: Array = []
 	for i in points.size():
 		var list: Array = []
 		if land[i]:
 			for n in [-1, 1, -width, width]:
 				var j: int = i + n
-				if j >= 0 and j < points.size() and land[j] and distance(points[i], points[j]) <= TRAVEL_STEP + 1 and landSegment(points[i], points[j]):
+				if j >= 0 and j < points.size() and land[j] and distance(points[i], points[j]) <= TRAVEL_STEP + 1 and landSegment(points[i], points[j], map.lands):
 					list.append(j)
 		edges.append(list)
-	_travel_map = state.map
-	_travel = {"width": width, "height": height, "points": points, "land": land, "edges": edges, "trees": {}, "routes": {}, "cityNodes": null, "cityCount": state.map.cities.size()}
-	return _travel
+	return {"width": width, "height": height, "points": points, "land": land, "edges": edges, "trees": {}, "routes": {}, "cityNodes": null, "cityCount": map.cities.size()}
 
 static func attachToGrid(point, grid: Dictionary) -> int:
 	var col := int(floor(point.x / TRAVEL_STEP))
@@ -935,7 +990,7 @@ static func initialState(seed: int) -> Dictionary:
 		"monsters": {monsterKey(MONSTERS[0], 1): 12},
 		"research": {"monsterTypes": 1, "monsterLevel": 1, "dept": 0},
 		"dungeons": [], "mines": [], "farms": [], "pharmacies": [],
-		"map": generateMap(seed),
+		"map": _take_map(seed),
 		"build": {"type": "dungeon", "kind": "cave", "size": 1, "armed": false, "relocateId": null},
 		"view": {"x": 0, "y": 0, "scale": 1, "dragging": false, "moved": false},
 		"selected": null,
@@ -3958,11 +4013,16 @@ static func slotSummary(slot: int) -> Dictionary:
 static func chooseSlot(slot: int, seed := -1):
 	if not SAVE_SLOTS.has(slot):
 		return false
+	var saved := savedStatus(false, slot) == "ok"
+	if saved:
+		dropWorld()
+	else:
+		joinWorld()
 	saveSlot = slot
-	if savedStatus(false, slot) == "ok" and loadCompany():
+	if saved and loadCompany():
 		saveReady = true
 		return "loaded"
-	state = initialState(seed if seed >= 0 else int(Time.get_unix_time_from_system() * 1000) % 1000000)
+	state = initialState(seed if seed >= 0 else newSeed())
 	prepareCompany()
 	saveReady = true
 	persistCompany()

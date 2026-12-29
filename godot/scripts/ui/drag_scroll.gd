@@ -9,6 +9,7 @@ var _mark: Label
 var _from := -1.0  # ドラッグを始めた所の y（−1＝していない）
 var _base := 0
 var _moving := false
+var _held: BaseButton = null  # この上から押しはじめたボタン（動かしたら、押したことにしない）
 
 func _ready() -> void:
 	horizontal_scroll_mode = SCROLL_MODE_DISABLED
@@ -45,20 +46,24 @@ func _input(event: InputEvent) -> void:
 	var b := event as InputEventMouseButton
 	if b != null and b.button_index == MOUSE_BUTTON_LEFT:
 		if not b.pressed:
-			if _moving:
+			if _moving and _held == null:
 				get_viewport().set_input_as_handled()
+			_held = null
 			_from = -1.0
 			_moving = false
 		else:
-			# ボタンや文字の入力の上からは始めない。上に別の画面が出ているときも動かさない
+			# 文字の入力の上からは始めない（ボタンの上からは動かせる。一覧はボタンでうまるため）。上に別の画面が出ているときも動かさない
 			var on := get_viewport().gui_get_hovered_control()
-			if on != null and (on == self or is_ancestor_of(on)) and not (on is BaseButton or on is LineEdit or on is Range):
+			if on != null and (on == self or is_ancestor_of(on)) and not (on is LineEdit or on is Range):
+				_held = on as BaseButton
 				_from = b.position.y
 				_base = scroll_vertical
 		return
 	var m := event as InputEventMouseMotion
 	if m != null and _from >= 0:
 		if absf(m.position.y - _from) > START:
+			if not _moving and _held != null and is_instance_valid(_held):
+				_held.notification(NOTIFICATION_SCROLL_BEGIN)  # 押しかけを取り消す
 			_moving = true
 		if _moving:
 			scroll_vertical = _base - int(m.position.y - _from)

@@ -27,37 +27,41 @@ static func campaign_grade() -> Dictionary:
 # 採点の項目（gradeBreakdown の label）→ アイコン
 const SCORE_ICONS := {"もうけ": "ui_profit", "営業した店舗": "ui_open_shops", "称号": "ui_title", "客の帰し方": "score_balance", "ボスの安全": "score_boss_safe"}
 
-func before_build() -> void:
-	title = "今回の成績表"
+func _init() -> void:
+	sheet = true
+	title_icon = UI.ICON_COMMANDS.score
 
-func build(box: VBoxContainer) -> void:
+func command() -> String:
+	return "score"
+
+func before_build() -> void:
+	title = "成績表"
+
+# 左＝ランク、右＝点のわけと、つぎのヒント
+func build_sheet(area: Control) -> bool:
 	var s: Dictionary = G.state
 	var g := campaign_grade()
-	var hero := hbox(box, 24)
-	var c := card(hero, 300)
-	small(c, "あなたの魔王成績", 15, UI.MUTED)
-	var grade_row := hbox(c, 12)
+	var hero := UI.panel(area, Rect2(0, 0, LIST_W, SHEET_H), UI.box(Color("#241a35"), UI.DIM_LINE, 1, 8))
+	UI.label(hero, "あなたの魔王成績", Vector2(18, 14), 17, UI.MUTED)
 	if UI.icon(UI.ICON_GRADES.get(str(g.rank), "")) != null:  # ランクのメダル（ユーザーの絵）
-		UI.icon_rect(grade_row, UI.ICON_GRADES[str(g.rank)], 88)
-	small(grade_row, str(g.rank), 64, UI.GOLD)
-	small(c, "%s / 100点" % Core.js_str(g.score), 20)
-	var side := vbox(hero, 760, 8)
-	text(side, UI.esc(s.outcome), 17, 760)
-	text(side, "最高ランクです！" if g.rank == "S" else UI.esc(g.toS), 15, 760)
-	text(side, "称号・ごほうび：" + "・".join(g.titles), 15, 760)
-	if Core.nextScenario(s) != "":
-		UI.primary(btn(side, "今の会社で次の目標へ", func(): act(G.coreOp("continueScenario", [])), 260, 46))
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 12)
-	box.add_child(grid)
+		UI.icon_rect(hero, UI.ICON_GRADES[str(g.rank)], 150, Vector2(85, 44))
+	UI.label(hero, str(g.rank), Vector2(18, 200), 60, UI.GOLD, LIST_W - 36).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UI.label(hero, "%s / 100点" % Core.js_str(g.score), Vector2(18, 282), 22, UI.TEXT, LIST_W - 36).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UI.label(hero, "最高ランクです！" if g.rank == "S" else str(g.toS), Vector2(18, 318), 15, UI.MUTED, LIST_W - 36).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UI.label(hero, "・".join(g.titles), Vector2(18, 352), 16, UI.TEXT, LIST_W - 36)
+	var p := right_panel(area)
+	var v := stack(p, Rect2(18, 14, RIGHT_W - 36, 380), 8)
+	if str(s.outcome) != "" and Core.truthy(s.outcome):
+		text(v, UI.esc(s.outcome), 17, RIGHT_W - 36)
 	for r in g.breakdown:
-		var k := card(grid, 545)
-		var kh := hbox(k, 8)
-		UI.icon_rect(kh, SCORE_ICONS.get(r.label, ""), 26)
-		small(kh, "%s %s/%s点" % [r.label, Core.js_str(r.points), Core.js_str(r.max)], 16, UI.GOLD)
-		text(k, UI.esc(r.detail), 14, 515)
-	text(box, "来た冒険者 [b]%s人[/b]　合計のもうけ [b]%s[/b]　ボスのけが [b]%s回[/b]" % [Core.js_str(s.stats.visitors), Core.js_str(s.cumulativeProfit), Core.js_str(s.stats.injuries)], 16)
-	heading(box, "これからのヒント")
-	text(box, g.advice)
+		var line := hbox(v, 10)
+		UI.icon_rect(line, SCORE_ICONS.get(r.label, ""), 30)
+		small(line, r.label, 17, UI.GOLD).custom_minimum_size.x = 130
+		bar(line, float(r.points), float(r.max), 120)
+		small(line, "%s / %s点" % [Core.js_str(r.points), Core.js_str(r.max)], 17).custom_minimum_size.x = 100
+		text(line, UI.esc(r.detail), 15, RIGHT_W - 36 - 440)
+	text(v, "来た冒険者 [b]%s人[/b]　もうけ [b]%s[/b]　ボスのけが [b]%s回[/b]" % [Core.js_str(s.stats.visitors), Core.js_str(s.cumulativeProfit), Core.js_str(s.stats.injuries)], 16, RIGHT_W - 36)
+	text(v, "[color=#f3dca0]これからのヒント[/color]　" + g.advice, 16, RIGHT_W - 36)
+	if Core.nextScenario(s) != "":
+		UI.primary(btn(footer(p), "今の会社で次の目標へ", func(): act(G.coreOp("continueScenario", [])), 280, 50, 18))
+	return true

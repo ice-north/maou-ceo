@@ -37,12 +37,17 @@ func show_title() -> void:
 	t.chosen.connect(_on_slot)
 	t.tester.connect(show_tester)
 	_swap(t)
+	G.prepareWorld()  # 新しく始めるときに待たせないよう、世界を裏で作りはじめる（前の画面の地図が描きおわってから）
+
+func _exit_tree() -> void:
+	G.dropWorld()
 
 func _on_slot(slot: int) -> void:
 	G.chooseSlot(slot)
 	show_game()
 
 func show_game() -> void:
+	G.joinWorld()
 	var g := Game.new()
 	g.size = Vector2(1280, 720)
 	g.to_title.connect(show_title)
@@ -51,6 +56,7 @@ func show_game() -> void:
 
 # ダンジョンのテスター（物語・経営・セーブをとばす）
 func show_tester() -> void:
+	G.joinWorld()
 	var t := Tester.new()
 	t.size = Vector2(1280, 720)
 	t.to_title.connect(show_title)

@@ -6,8 +6,8 @@ extends "res://scripts/ui/dialog_view.gd"
 signal go(where: String)  # "resources"＝素材のお店、"opened"＝公開した
 
 const RateChart = preload("res://scripts/ui/rate_chart.gd")
-const LEFT_W := 690.0
-const SIDE := Rect2(732, 108, 408, 546)
+const LEFT_W := 800.0
+const SIDE := Rect2(832, 0, 408, SHEET_H)
 
 var dungeon_id := ""
 var monster := ""
@@ -16,6 +16,13 @@ var item := "coins"
 var tq := 0
 var charts := false
 var buy_btn: Button
+
+func _init() -> void:
+	sheet = true
+	title_icon = UI.ICON_COMMANDS.stock
+
+func command() -> String:
+	return "stock"
 
 func d() -> Dictionary:
 	var x = Core.find_dungeon(G.state, dungeon_id)
@@ -33,23 +40,30 @@ func setup(id = null, page := "") -> void:
 	tab = page if page != "" else ("chest" if G.totalGarrison(d()) and not Core.chestGoods(d()) else "monster")
 
 func before_build() -> void:
-	title = "仕入れ：%s" % d().name
+	title = "仕入れ"
 	tabs = [["monster", "魔物　%d / %d匹" % [G.totalGarrison(d()), G.dungeonCapacity(d())]], ["chest", "宝箱　%s個" % Core.js_str(Core.chestCount(d()))]]
 
-func build(box: VBoxContainer) -> void:
-	_scroll.size.x = LEFT_W + 12
-	box.custom_minimum_size.x = LEFT_W
-	if G.state.dungeons.size() > 1:
-		var i: int = G.state.dungeons.find(d())
-		var n: int = G.state.dungeons.size()
-		for k in [["◀ 前の店", -1, 872], ["次の店 ▶", 1, 1008]]:
-			UI.button(_content, k[0], Rect2(k[2], 58, 130, 38), func(): dungeon_id = G.state.dungeons[posmod(i + k[1], n)].id; mq = 0; tq = 0; rebuild(), 15)
-	var side := UI.panel(_content, SIDE, UI.box(Color("#1d1329"), UI.LINE, 1, 6))
+func build_sheet(area: Control) -> bool:
+	var top := 0.0
+	# 店が2つ以上あるとき：どの店に入れるかを、上のボタンでえらぶ
+	var n: int = G.state.dungeons.size()
+	if n > 1:
+		var w := minf(200.0, (LEFT_W - 6.0 * (n - 1)) / n)
+		for i in n:
+			var x: Dictionary = G.state.dungeons[i]
+			var b := UI.button(area, x.name, Rect2(i * (w + 6), 0, w, 38), func(): dungeon_id = x.id; mq = 0; tq = 0; _scroll = null; rebuild(), 15)
+			b.toggle_mode = true
+			b.button_pressed = x == d()
+			b.clip_text = true
+		top = 48.0
+	var box := scroller(area, Rect2(0, top, LEFT_W + 6, SHEET_H - top), 8)
+	var side := UI.panel(area, SIDE, UI.box(Color("#241a35"), UI.DIM_LINE, 1, 8))
 	if tab == "chest":
 		_chest(box, side)
 	else:
 		_monsters(box, side)
 	_next_step(side)
+	return true
 
 # ===== 魔物 =====
 func _monsters(box: VBoxContainer, side: Control) -> void:
@@ -73,10 +87,10 @@ func _monsters(box: VBoxContainer, side: Control) -> void:
 		if fit == "weak":
 			b.get_child(b.get_child_count() - 1).add_theme_color_override("font_color", UI.BAD)
 		if here:
-			var have := UI.label(b, "%d匹" % here, Vector2(170, 9), 13, UI.TEXT, 46)
+			var have := UI.label(b, "%d匹" % here, Vector2(204, 11), 14, UI.TEXT, 46)
 			have.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			have.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var badge := UI.label(b, FIT_MARK[fit][0], Vector2(166, 56), 13, FIT_MARK[fit][1], 50)
+		var badge := UI.label(b, FIT_MARK[fit][0], Vector2(196, 62), 14, FIT_MARK[fit][1], 56)
 		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var more: Array = G.MONSTERS.slice(s.research.monsterTypes)
@@ -103,7 +117,7 @@ func _monsters(box: VBoxContainer, side: Control) -> void:
 	var cost := G.stockCost(monster, mq)
 	_move(side, info.id, stock, buy, room)
 	if buy:
-		UI.rich(side, Rect2(20, 340, 368, 24), 14).text = "魔貨 [b]%s[/b] → [b][color=%s]%s[/color][/b]" % [Core.js_str(s.maka), "#ef7a6a" if cost > s.maka else "#7fd38a", Core.js_str(s.maka - cost)]
+		UI.rich(side, Rect2(20, 312, 368, 24), 15).text = "魔貨 [b]%s[/b] → [b][color=%s]%s[/color][/b]" % [Core.js_str(s.maka), "#ef7a6a" if cost > s.maka else "#7fd38a", Core.js_str(s.maka - cost)]
 	var why := "今は仕入れできません" if locked() else "この店はもう満員です" if room <= 0 else "空きが足りません（あと%d匹まで）" % room if mq > room else "魔貨が足りません（あと%s）" % Core.js_str(cost - s.maka) if cost > s.maka else ""
 	_go_button(side, "買って置く（%d匹・%d魔貨）" % [mq, cost] if buy else "手持ちから置く（%d匹）" % mq, why, func():
 		G.stockMonsters(d(), monster, mq)
@@ -112,7 +126,7 @@ func _monsters(box: VBoxContainer, side: Control) -> void:
 	var here := int(d().garrison.get(monster, 0))
 	if here:
 		var back := mini(mq, here)
-		UI.button(side, "%d匹を 手持ちにもどす" % back, Rect2(20, 428, 368, 34), func(): G.deployMonsters(d(), monster, back, true); mq = 0; act(null), 14).disabled = locked()
+		UI.button(side, "%d匹を 手持ちにもどす" % back, Rect2(20, 392, 368, 32), func(): G.deployMonsters(d(), monster, back, true); mq = 0; act(null), 14).disabled = locked()
 
 # 手持ち → ダンジョン（ユーザー指示 2026-12-29：文ではなく、数がどう動くかで見せる）。
 # 大きい数は「いま → 置いたあと」。買うぶんは、手持ちの下に「買う」と書く
@@ -121,7 +135,7 @@ func _move(side: Control, id: String, stock: int, buy: int, room: int) -> void:
 	var put := mq <= room and mq > 0
 	var boxes := [["手持ち", stock, maxi(0, stock - mq)], ["ダンジョン", here, here + mq]]
 	for i in 2:
-		var p := UI.panel(side, Rect2(20 + i * 206, 264, 162, 72), UI.box(Color("#140c1f"), UI.LINE if i == 1 else UI.DIM_LINE, 1, 6))
+		var p := UI.panel(side, Rect2(20 + i * 206, 236, 162, 70), UI.box(Color("#140c1f"), UI.LINE if i == 1 else UI.DIM_LINE, 1, 6))
 		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		UI.label(p, boxes[i][0], Vector2(10, 5), 13, UI.GOLD, 142)
 		UI.icon_rect(p, UI.ICON_MONSTERS.get(id, ""), 32, Vector2(8, 30))
@@ -129,8 +143,8 @@ func _move(side: Control, id: String, stock: int, buy: int, room: int) -> void:
 		var n := UI.rich(p, Rect2(46, 32, 114, 32), 18)
 		n.text = "[b]%d匹[/b]" % boxes[i][1] if same else "%d → [b][color=%s]%d匹[/color][/b]" % [boxes[i][1], "#7fd38a" if i == 1 else "#f3dca0", boxes[i][2]]
 	if buy:
-		UI.label(side, "＋%d匹 買う" % buy, Vector2(94, 269), 13, UI.GOOD, 88).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var arrow := UI.label(side, "→", Vector2(184, 280), 28, UI.GOLD, 40)
+		UI.label(side, "＋%d匹 買う" % buy, Vector2(94, 241), 13, UI.GOOD, 88).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var arrow := UI.label(side, "→", Vector2(184, 250), 28, UI.GOLD, 40)
 	arrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 # ===== 宝 =====
@@ -156,14 +170,14 @@ func _chest(box: VBoxContainer, side: Control) -> void:
 	_side_head(side, UI.ICON_CHEST.get(item, ""), it.name, "【%s】%s" % [it.kind, it.hint])
 	_amount(side, "個", tq, [1, 3, need[1] if need[1] > 3 else 5], "作れるだけ", mini(most, 999), func(n): tq = n; rebuild())
 	var cost: float = it.cost * tq
-	UI.rich(side, Rect2(20, 268, 368, 84), 15).text = "素材 [b]%s[/b] → [b][color=%s]%s[/color][/b]" % [Core.js_str(s.material), "#ef7a6a" if cost > s.material else "#7fd38a", Core.js_str(s.material - cost)]
+	UI.rich(side, Rect2(20, 246, 368, 60), 18).text = "素材 [b]%s[/b] → [b][color=%s]%s[/color][/b]" % [Core.js_str(s.material), "#ef7a6a" if cost > s.material else "#7fd38a", Core.js_str(s.material - cost)]
 	var short: bool = cost > s.material
 	_go_button(side, "作って宝箱に入れる（%d個・素材%s）" % [tq, Core.js_str(cost)], "今は仕入れできません" if locked() else "素材が足りません（あと%s）" % Core.js_str(cost - s.material) if short else "", func():
 		G.placeTreasure(d(), item, tq)
 		tq = 0
 		act(null))
 	if short and not locked():
-		UI.button(side, "素材のお店へ", Rect2(20, 428, 368, 34), func(): go.emit("resources"), 14)
+		UI.button(side, "素材のお店へ", Rect2(20, 392, 368, 32), func(): go.emit("resources"), 14)
 
 # この店の客のLv（宝がまだないときは、古びた銀貨を入れたときで見る）
 func _guest() -> int:
@@ -193,26 +207,26 @@ func _no_step(side: Control) -> void:
 func _next_step(side: Control) -> void:
 	var line := ColorRect.new()
 	line.color = UI.DIM_LINE
-	line.position = Vector2(20, 472)
+	line.position = Vector2(20, 428)
 	line.size = Vector2(368, 1)
 	side.add_child(line)
 	var x := d()
 	if not G.totalGarrison(x):
 		if tab == "chest":
-			UI.button(side, "次：魔物を置く", Rect2(20, 488, 368, 42), func(): _on_tab("monster"), 16)
+			UI.button(side, "次：魔物を置く", Rect2(20, 432, 368, 38), func(): _on_tab("monster"), 16)
 			return
 		_no_step(side)
 	elif not Core.chestGoods(x):
 		if tab == "monster":
-			UI.primary(UI.button(side, "次：宝箱に宝を入れる", Rect2(20, 488, 368, 42), func(): _on_tab("chest"), 16))
+			UI.primary(UI.button(side, "次：宝箱に宝を入れる", Rect2(20, 432, 368, 38), func(): _on_tab("chest"), 16))
 			return
 		_no_step(side)
 	elif not x.opened and G.openChecklist(x).all(func(c): return c.ok):
-		UI.primary(UI.button(side, "準備ができた！ 店を公開する", Rect2(20, 488, 368, 42), func(): if G.openDungeon(x): go.emit("opened"), 16)).disabled = locked()
+		UI.primary(UI.button(side, "準備ができた！ 店を公開する", Rect2(20, 432, 368, 38), func(): if G.openDungeon(x): go.emit("opened"), 16)).disabled = locked()
 	elif not x.opened:
-		UI.label(side, "あとは：" + "・".join(G.openChecklist(x).filter(func(c): return not c.ok).map(func(c): return c.label)), Vector2(20, 484), 14, UI.MUTED, 368)
+		UI.label(side, "あとは：" + "・".join(G.openChecklist(x).filter(func(c): return not c.ok).map(func(c): return c.label)), Vector2(20, 440), 14, UI.MUTED, 368)
 	else:
-		UI.label(side, "営業中です。減ったぶんを 買いたしましょう", Vector2(20, 498), 15, UI.MUTED, 368)
+		UI.label(side, "営業中です。減ったぶんを 買いたしましょう", Vector2(20, 440), 15, UI.MUTED, 368)
 
 # ===== 部品 =====
 func _grid(box: Control) -> GridContainer:
@@ -225,37 +239,37 @@ func _grid(box: Control) -> GridContainer:
 
 # えらぶ札：絵・名前・ねだん・いまの数。大きさは いつも同じ
 func _pick(grid: Control, icon: String, name: String, price: String, now: String, on: bool, on_press: Callable) -> Button:
-	var b := choice(grid, "", on, on_press, 224, 84)
+	var b := choice(grid, "", on, on_press, 261, 92)
 	b.set_meta("pad_text", name)
-	UI.icon_rect(b, icon, 48, Vector2(10, 18))
-	UI.label(b, name, Vector2(68, 8), 16, UI.GOLD)
-	UI.label(b, price, Vector2(68, 33), 14, UI.TEXT)
-	UI.label(b, now, Vector2(68, 56), 13, UI.TEXT)
+	UI.icon_rect(b, icon, 56, Vector2(10, 18))
+	UI.label(b, name, Vector2(78, 9), 17, UI.GOLD)
+	UI.label(b, price, Vector2(78, 36), 15, UI.TEXT)
+	UI.label(b, now, Vector2(78, 61), 15, UI.TEXT)
 	for c in b.get_children():
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return b
 
 func _side_head(side: Control, icon: String, name: String, about: String) -> void:
-	UI.icon_rect(side, icon, 64, Vector2(20, 16))
-	UI.label(side, name, Vector2(98, 34), 20, UI.GOLD)
-	UI.label(side, about, Vector2(20, 88), 14, UI.MUTED, 368)
+	UI.icon_rect(side, icon, 56, Vector2(20, 10))
+	UI.label(side, name, Vector2(90, 22), 22, UI.GOLD)
+	UI.label(side, about, Vector2(20, 72), 15, UI.MUTED, 368)
 
 func _amount(side: Control, unit: String, now: int, steps: Array, all_name: String, most: int, on_set: Callable) -> void:
-	UI.label(side, "２ 数を決める", Vector2(20, 160), 15, UI.GOLD)
-	UI.button(side, "−", Rect2(20, 184, 52, 38), func(): on_set.call(maxi(1, now - 1)), 20)
-	var l := UI.label(side, "%d%s" % [now, unit], Vector2(76, 188), 20, UI.TEXT)
+	UI.label(side, "２ 数を決める", Vector2(20, 132), 16, UI.GOLD)
+	UI.button(side, "−", Rect2(20, 158, 52, 38), func(): on_set.call(maxi(1, now - 1)), 20)
+	var l := UI.label(side, "%d%s" % [now, unit], Vector2(76, 162), 20, UI.TEXT)
 	l.size = Vector2(100, 30)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UI.button(side, "＋", Rect2(180, 184, 52, 38), func(): on_set.call(mini(999, now + 1)), 20)
-	UI.button(side, all_name, Rect2(240, 184, 148, 38), func(): on_set.call(maxi(1, most)), 15)
+	UI.button(side, "＋", Rect2(180, 158, 52, 38), func(): on_set.call(mini(999, now + 1)), 20)
+	UI.button(side, all_name, Rect2(240, 158, 148, 38), func(): on_set.call(maxi(1, most)), 15)
 	for i in steps.size():
-		var b := UI.button(side, "%d%s" % [steps[i], unit], Rect2(20 + i * 125, 228, 118, 32), func(): on_set.call(steps[i]), 14)
+		var b := UI.button(side, "%d%s" % [steps[i], unit], Rect2(20 + i * 125, 200, 118, 30), func(): on_set.call(steps[i]), 14)
 		b.toggle_mode = true
 		b.button_pressed = now == steps[i]
 
 # 大きな決定ボタン。押せないときは、わけをボタンに書く
 func _go_button(side: Control, label: String, why: String, on_press: Callable) -> void:
-	buy_btn = UI.primary(UI.button(side, label if why == "" else why, Rect2(20, 366, 368, 54), on_press, 17))
+	buy_btn = UI.primary(UI.button(side, label if why == "" else why, Rect2(20, 338, 368, 50), on_press, 17))
 	buy_btn.disabled = why != ""
 	buy_btn.set_meta("pad_default", true)
 

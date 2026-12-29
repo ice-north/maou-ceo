@@ -18,6 +18,15 @@ const DEPT_LEADS := {
 }
 const JOBS := Core.ROLE_NAMES
 
+const PANE_W := RIGHT_W - 42  # 右の板の中身のはば
+
+func _init() -> void:
+	sheet = true
+	title_icon = UI.ICON_COMMANDS.depts
+
+func command() -> String:
+	return "depts"
+
 var sel := ""         # えらんでいる部（"general" か 部のid）
 var pick := ""        # 担当をえらんでいる部（"" でなし）
 var page := ""        # 開いている部のページ（"pr"）
@@ -28,11 +37,17 @@ static func any_open() -> bool:
 func before_build() -> void:
 	tabs = []
 	if pick != "":
-		title = "総務部に入れる魔族を選ぶ" if pick == "general" else "%sの担当を選ぶ" % Core.DEPTS[pick].name
+		title = "総務部に入れる人" if pick == "general" else "%sの担当" % Core.DEPTS[pick].name
 	elif page == "pr":
 		title = "宣伝部"
 	else:
 		title = "部署"
+
+func build_sheet(area: Control) -> bool:
+	if pick == "" and page == "":
+		_overview(area)
+		return true
+	return false
 
 func build(box: VBoxContainer) -> void:
 	if pick == "general":
@@ -41,10 +56,8 @@ func build(box: VBoxContainer) -> void:
 		dept_pick(self, box, pick)
 	elif page == "pr":
 		_pr_page(box)
-	else:
-		_overview(box)
 
-func _overview(box: VBoxContainer) -> void:
+func _overview(area: Control) -> void:
 	var s: Dictionary = G.state
 	var ids: Array = (["castle"] if Core.castleKnown(s) else []) + (["general"] if Core.generalOpen(s) else []) + Core.DEPT_IDS
 	if not ids.has(sel) or (not ["general", "castle"].has(sel) and not G.deptOpen(sel)):
@@ -55,8 +68,8 @@ func _overview(box: VBoxContainer) -> void:
 				break
 		if sel == "":
 			sel = ids[0]
-	var layout := hbox(box, 14)
-	var nav := vbox(layout, 220, 6)
+	var nav := stack(area, Rect2(0, 0, LIST_W, SHEET_H), 6)
+	var rh := 62 if ids.size() < 7 else (int(SHEET_H) - 6 * (ids.size() - 1)) / ids.size()
 	for k in ids:
 		var label := ""
 		var open := true
@@ -68,10 +81,8 @@ func _overview(box: VBoxContainer) -> void:
 			open = G.deptOpen(k)
 			var head = Core.deptHead(s, k)
 			label = "%s\n%s" % [Core.DEPTS[k].name, "まだない" if not open else head.name if head != null else "担当なし"]
-		var b := UI.set_icon(choice(nav, label, sel == k, func(): sel = k; rebuild(), 220, 62 if ids.size() < 7 else 56, 15), UI.ICON_DEPTS.get(k, ""), 36)
-		b.disabled = not open
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	var pane := vbox(layout, 870, 8)
+		pick_row(nav, label.split("\n")[0], label.split("\n")[1], sel == k, func(): sel = k; _scroll = null; rebuild(), UI.icon(UI.ICON_DEPTS.get(k, "")), rh).disabled = not open
+	var pane := scroller(right_panel(area), Rect2(18, 14, RIGHT_W - 30, SHEET_H - 28), 10)
 	if sel == "castle":
 		_castle_card(pane)
 	elif sel == "general":
@@ -79,7 +90,7 @@ func _overview(box: VBoxContainer) -> void:
 	else:
 		_dept_card(pane, sel)
 	if Core.deptWage(s):
-		hint(box, "部の担当の月給：毎月 %s魔貨" % Core.js_str(Core.deptWage(s)))
+		hint(pane, "部の担当の月給：毎月 %s魔貨" % Core.js_str(Core.deptWage(s)))
 
 # ===== 本社：小屋 → 屋敷 =====
 signal place_maou  # 魔王城の場所えらびへ（地図）
@@ -88,10 +99,10 @@ func _castle_card(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
 	var now: Dictionary = Core.CASTLES[Core.castleLevel(s)]
 	_dept_heading(box, "castle", "本社")
-	text(box, "建てかえるたびに、会社の新しいことができる", 15, 860)
+	text(box, "建てかえるたびに、会社の新しいことができる", 16, PANE_W)
 	var c := card(box)
 	small(c, "今：%s" % now.name, 20, UI.GOLD)
-	text(c, now.hint, 15, 820)
+	text(c, now.hint, 16, PANE_W - 30)
 	if s.throne != null:
 		_throne_card(box)
 	if Core.castleLevel(s) >= Core.MAOU_CASTLE:
@@ -106,14 +117,14 @@ func _castle_card(box: VBoxContainer) -> void:
 		return
 	var n := card(box)
 	small(n, "次：%s" % nxt.name, 20, UI.GOLD)
-	text(n, nxt.hint, 15, 820)
+	text(n, nxt.hint, 16, PANE_W - 30)
 	var rank_ok: bool = int(s.lord.rank) >= int(nxt.rank)
 	var need := "%s 称号「%s」　%s %s魔貨（手元 %s）" % ["○" if rank_ok else "×", Core.ranks[nxt.rank].name, "○" if s.maka >= nxt.maka else "×", Core.js_str(nxt.maka), Core.js_str(Core.js_round(s.maka))]
 	var price := "%s魔貨" % Core.js_str(nxt.maka)
 	if nxt.gold:
 		need += "　%s %sゴールド（手元 %s。両替所でかえられる）" % ["○" if s.gold >= nxt.gold else "×", Core.js_str(nxt.gold), Core.js_str(s.gold)]
 		price += "＋%sゴールド" % Core.js_str(nxt.gold)
-	text(n, need, 15, 820)
+	text(n, need, 16, PANE_W - 30)
 	var b := UI.primary(btn(n, G.workLabel("buildCastle", [], "%sに建てかえる（%s）" % [nxt.name, price]), func(): act(G.coreOp("buildCastle", [])), 400))
 	b.disabled = not rank_ok or G.workOff("buildCastle", s.maka < nxt.maka or s.gold < nxt.gold)
 
@@ -123,7 +134,7 @@ func _throne_card(box: VBoxContainer) -> void:
 	var t: Dictionary = s.throne
 	var c := card(box)
 	small(c, "玉座の間：ヴェル Lv%d" % int(t.level), 20, UI.GOLD)
-	text(c, "ボスになる店を選ぼう。給料はいらない。店の客は Lv+%d になるので、魔物も強くしよう。見習い（サブボス）は、ヴェルを見て早く育つ。" % Core.LORD_LURE, 15, 820)
+	text(c, "ボスになる店を選ぼう。給料はいらない。店の客は Lv+%d になるので、魔物も強くしよう。見習い（サブボス）は、ヴェルを見て早く育つ。" % Core.LORD_LURE, 16, PANE_W - 30)
 	var job = Core.assignment(s, Core.LORD_ID)
 	var here: String = job.dungeon.id if job != null else ""
 	var r := row(c, 6)
@@ -155,7 +166,7 @@ func _general_card(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
 	var members := Core.generalMembers(s)
 	_dept_heading(box, "general", "総務部")
-	text(box, "資格を持つ魔族を置くと、会社でできることが増える", 15, 860)
+	text(box, "資格を持つ魔族を置くと、会社でできることが増える", 16, PANE_W)
 	var seats := hbox(box, 10)
 	for i in Core.GENERAL_SEATS:
 		var c := card(seats, 270, i >= members.size())
@@ -169,7 +180,7 @@ func _general_card(box: VBoxContainer) -> void:
 		small(c, lic if lic != "" else "資格なし", 14, UI.TEXT if lic != "" else UI.MUTED)
 		btn(c, "待機にもどす", func(): act(G.coreOp("assign", [p.id, null, null])), 0, 34).disabled = locked()
 	var can: Array = Core.LICENSE_IDS.filter(func(id): return not Core.LICENSES[id].get("place") and Core.generalLicensed(s, id)).map(func(id): return Core.LICENSES[id].name)
-	text(box, "今できる：%s" % "／".join(can) if can.size() else "まだ資格を持つ 魔族がいません。", 14, 860)
+	text(box, "今できる：%s" % "／".join(can) if can.size() else "まだ資格を持つ 魔族がいません。", 15, PANE_W)
 	var r := hbox(box, 8)
 	btn(r, "総務部に入れる", func(): pick = "general"; rebuild(), 200).disabled = locked() or members.size() >= Core.GENERAL_SEATS
 	UI.primary(btn(r, "資格の試験へ", func(): open_admin.emit("licenses"), 200))
@@ -273,7 +284,7 @@ func _dept_card(box: VBoxContainer, k: String) -> void:
 	if not G.deptOpen(k):
 		hint(box, "まだ ありません。会社が育つと、ミルカが作ってくれます。")
 		return
-	text(box, DEPT_LEADS[k], 15, 860)
+	text(box, DEPT_LEADS[k], 16, PANE_W)
 	dept_head(self, box, k)
 	_effects(box, k)
 	if k == "craft":
@@ -283,7 +294,7 @@ func _dept_card(box: VBoxContainer, k: String) -> void:
 
 func _li(box: Control, items: Array) -> void:
 	if items.size():
-		text(box, "\n".join(items.map(func(t): return "・" + t)), 15, 860)
+		text(box, "\n".join(items.map(func(t): return "・" + t)), 16, PANE_W)
 
 func _effects(box: VBoxContainer, dept: String) -> void:
 	var s: Dictionary = G.state
@@ -292,9 +303,9 @@ func _effects(box: VBoxContainer, dept: String) -> void:
 	var milka := "相談役：秘書の%s（%s）。経理部に 魔商簿記を 持つ魔族を置くと、ヴィータが高く売れる" % [Core.SECRETARY.name, Core.LICENSES[Core.SECRETARY.license].name] if dept == "finance" else ""
 	if head == null:
 		if dept == "pr":
-			hint(box, "担当がいなくても、噂を流す・街の 人の調査はできます。倒しすぎたときに 評判を守るのは、担当の仕事です。", 860)
+			hint(box, "担当がいなくても、噂を流す・街の 人の調査はできます。倒しすぎたときに 評判を守るのは、担当の仕事です。", PANE_W)
 		if milka != "":
-			hint(box, milka, 860)
+			hint(box, milka, PANE_W)
 		return
 	match dept:
 		"craft":
@@ -331,7 +342,7 @@ func _effects(box: VBoxContainer, dept: String) -> void:
 				items.append("%sのおかげで、ヴィータが%d%%高く売れる%s" % [Core.LICENSES[["", "boki3", "boki2", "boki1"][e.books]].name, G.js_round(Core.BOOKS_SALE[e.books] * 100), "・維持費−5%" if e.books >= 3 else ""])
 			_li(box, items)
 			_rating_preview(box, int(e.get("books", 0)))
-			hint(box, milka, 860)
+			hint(box, milka, PANE_W)
 		"intel":
 			small(box, "来月の予報%s" % ("" if e.forecast == "exact" else "（担当Lv3で数字が分かる）"), 14, UI.GOLD)
 			var lines := []
@@ -341,7 +352,7 @@ func _effects(box: VBoxContainer, dept: String) -> void:
 				var c := raid_chance(d)
 				var shown := "%d%%" % G.js_round(c * 100) if e.forecast == "exact" else "低い" if c < 0.1 else "ふつう" if c < 0.3 else "高い"
 				lines.append("%s：次の月 %s・警戒からの来やすさ [color=%s][b]%s[/b][/color]・来る冒険者 Lv%d" % [d.name, UI.icon_bb("ui_raid", 18) + "[color=#ef7a6a][b]討伐隊が来る（予告）[/b][/color]" if G.raidComing(d) else "討伐隊は来ない", "#ef7a6a" if c >= 0.3 else "#efe4ff", shown, G.adventurerLevel(d)])
-			text(box, "\n".join(lines) if lines.size() else "公開中のダンジョンがありません", 15, 860)
+			text(box, "\n".join(lines) if lines.size() else "公開中のダンジョンがありません", 16, PANE_W)
 			_li(box, ["人間の警戒 毎月 %s" % pct(e.threat), _news_preview(e)])
 		"monster":
 			var items := ["やられた魔物を、手持ちから %d%% うめる" % G.js_round(e.refill * 100)]
@@ -466,6 +477,6 @@ func _rating_preview(box: Control, level: int) -> void:
 	if level >= 2:
 		for i in 3:
 			line += "　%s %s" % [Rating.AXES[i].name, r.axes[i].mark]
-	text(box, line, 15, 860)
+	text(box, line, 16, PANE_W)
 	if level >= 3:
-		text(box, "ミルカ：%s" % UI.esc(Story.plain(str(Story.storyLines("ratingTip" + str(r.weak).capitalize())[0].text)).replace("\n", "")), 14, 860)
+		text(box, "ミルカ：%s" % UI.esc(Story.plain(str(Story.storyLines("ratingTip" + str(r.weak).capitalize())[0].text)).replace("\n", "")), 15, PANE_W)

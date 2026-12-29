@@ -395,20 +395,23 @@ static func talks() -> Array:
 	out.append(_t("siting", func(s): return s.dungeons.size() == 1 and Core.truthy(s.build.get("armed")) and s.build.get("type") == "dungeon" and s.build.get("relocateId") == null, {"armed": true, "kind": "op"}))
 	out.append(_t("built", func(s): return s.dungeons.size() > 0, {"kind": "op"}))
 	out.append(_t("open", func(s): return s.dungeons.any(func(d): return readyToOpen(d)), {"kind": "op"}))
-	# 1か月目：客が来た → 宝を奥へ。2か月目：ヴィータと両替商 → 明かり。3か月目：ゾルガ → 会社の目標
+	# 1か月目：客が来た → 宝を奥へ。2か月目：ヴィータと両替商 → 明かり。4か月目から：口コミ・見張り・会社の目標 → 社員 → 2店目 → ゾルガ
 	out.append(_t("firstGuests", func(s): return s.turn > 1 and s.dungeons.any(func(d): return d.opened and Core.or0(d.last.get("visitors")) > 0), {"scene": true, "kind": "story"}))
 	out.append(_t("chestDeep", func(s): return seen.call(s, "firstGuests") and s.turn <= 4 and s.dungeons.any(func(d): return d.opened and G.chestShallow(d))))
+	# 落とし物：客が落とした物が、はじめて魔貨になった月のあと
+	out.append(_t("drops", func(s): return seen.call(s, "firstGuests") and s.dungeons.any(func(d): return Core.or0(d.last.get("drops")) > 0)))
 	out.append(_t("merchant", func(s): return seen.call(s, "firstGuests") and s.turn >= 3 and monthVita(s).total > 0, {"scene": true, "settlement": true, "kind": "story"}))
 	out.append(_t("candle", func(s): return seen.call(s, "firstGuests") and s.turn >= 3, {"unlock": "light"}))
 	# 1か月に2場面だけなので、できることがふえる案内を先に、読むだけの案内をあとにする（遅れると後半のもうけが下がる）
-	out.append(_t("rivalAppear", func(s): return seen.call(s, "candle") and s.turn >= 4 and opened.call(s), {"scene": true, "kind": "story"}))
 	out.append(_t("review", func(s): return seen.call(s, "candle") and s.turn >= 4 and s.dungeons.any(func(d): return d.opened and d.get("scores", []).size() > 0)))
 	out.append(_t("nest", func(s): return Core.stepReady(s, "light"), {"unlock": "monsters"}))
 	# 社員をやとう（6か月目から）→ 2店目（7か月目から）：はじめの1年の目標（2店）に間に合うよう、ほかの案内より先
 	out.append(_t("hiring", func(s): return seen.call(s, "review") and s.turn >= 6 and s.people.size() <= 2, {"scene": true, "kind": "story"}))
 	out.append(_t("secondStore", func(s): return seen.call(s, "review") and ((seen.call(s, "hiring") and s.turn >= 7) or s.dungeons.size() >= 2)))
 	out.append(_t("comfort", func(s): return Core.stepReady(s, "monsters"), {"unlock": "comfort"}))
-	out.append(_t("goal", func(s): return seen.call(s, "rivalAppear") and s.turn <= 8, {"kind": "story"}))
+	out.append(_t("goal", func(s): return seen.call(s, "review") and s.turn <= 8, {"kind": "story"}))
+	# ゾルガ：会社が2店になったころ（早くて8か月目。2店目がなくても12か月目から）。前は4か月目で早すぎた（ユーザー指示 2026-12-29）
+	out.append(_t("rivalAppear", func(s): return seen.call(s, "secondStore") and opened.call(s) and ((s.turn >= 8 and s.dungeons.size() >= 2) or s.turn >= 12), {"scene": true, "kind": "story"}))
 	out.append(_t("tricks", func(s): return Core.stepReady(s, "comfort"), {"unlock": "tricks"}))
 	out.append(_t("prDept", func(s): return seen.call(s, "merchant") and s.remodeled and opened.call(s)))
 	# 副業の宿：2店目が軌道に乗り（3か月以上営業して黒字の店が2つ）、けがをして（ピンチで）逃げた客が3人以上いた月
@@ -465,7 +468,7 @@ static func talks() -> Array:
 	out.append(_t("bookCheck", func(s): return seen.call(s, "firstGuests") and s.turn >= 5 and s.books.monthly != null, {"kind": "event"}))
 	out.append(_t("closingSoon", func(s): return seen.call(s, "firstGuests") and s.turn >= 10 and s.books.reports.size() == 0, {"kind": "event"}))
 	out.append(_t("books", func(s): return s.books.reports.size() > 0, {"kind": "event"}))
-	out.append(_t("rivalPass", func(s): return seen.call(s, "rivalAppear") and s.lord.rank > Core.rival(s).rank, {"scene": true, "kind": "event"}))
+	out.append(_t("rivalPass", func(s): return seen.call(s, "rivalAppear") and not talksThisMonth(s).has("rivalAppear") and s.lord.rank > Core.rival(s).rank, {"scene": true, "kind": "event"}))
 	# ゾルガがあせる話：追いこしたあと、1か月に1つずつ（前の場面の次の月から。抜き返されても話は続く）
 	for pair in [["rivalPass", "rivalSpy"], ["rivalSpy", "rivalOffer"], ["rivalOffer", "rivalAlone"]]:
 		out.append(_t(pair[1], func(s): return seen.call(s, pair[0]) and not talksThisMonth(s).has(pair[0]), {"scene": true, "kind": "story"}))
@@ -623,7 +626,7 @@ static func talkValues(s: Dictionary, store = null) -> Dictionary:
 	var came := 0
 	for r in s.get("monthReport", []):
 		came += int(Core.or0(r.get("visitors")))
-	var vals := {"来た人": Core.js_str(came), "ヴィータ": Core.js_str(mv.total), "ダメージ": Core.js_str(mv.hurt), "上乗せ": Core.js_str(mv.kill), "すぐ帰った": Core.js_str(mv.quick), "在庫": Core.js_str(s.get("vita", 0)),
+	var vals := {"来た人": Core.js_str(came), "ヴィータ": Core.js_str(mv.total), "ダメージ": Core.js_str(mv.hurt), "上乗せ": Core.js_str(mv.kill), "すぐ帰った": Core.js_str(mv.quick), "落とし物": Core.js_str(s.dungeons.map(func(d): return Core.or0(d.last.get("drops"))).reduce(func(a, b): return a + b, 0) if s.get("dungeons") is Array else 0), "在庫": Core.js_str(s.get("vita", 0)),
 		"店": "お店", "★": "3.0", "町": "近くの村", "客": "いろいろな職業の冒険者"}
 	for who in Core.PATH_IDS:
 		var p = Core.storyPerson(s, who) if s.get("people") is Array else null

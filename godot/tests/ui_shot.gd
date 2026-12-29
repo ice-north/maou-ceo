@@ -265,7 +265,6 @@ func _init() -> void:
 	await shot("18d_admin_resume_new_race")
 	G.state.lord.power = keep_power
 	game.view.hire_pick = -1
-	game.view._scroll.scroll_vertical = 0
 	game.view.tab = "list"
 	game.view.resume_id = G.state.people[0].id
 	game.view.rebuild()
@@ -287,9 +286,9 @@ func _init() -> void:
 		G.state.turn = rt
 		if G.state.copycats.size():
 			G.state.copycats[0].month = rt
+	if G.state.copycats.size():
+		game.view.place_id = G.state.copycats[0].id
 	game.view.rebuild()
-	await process_frame
-	game.view._scroll.scroll_vertical = 100000
 	await process_frame
 	await shot("19b_admin_copycat")
 	game.view.tab = "goals"
