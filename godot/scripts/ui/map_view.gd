@@ -921,10 +921,24 @@ func _draw_first_sites(k: float) -> void:
 		var foot := Color(gold, 0.85 * a)
 		var top := Color(gold, 0.0)
 		draw_polygon(PackedVector2Array([at + Vector2(-w, 0), at + Vector2(w, 0), at + Vector2(w * 0.8, -h), at + Vector2(-w * 0.8, -h)]), PackedColorArray([foot, foot, top, top]))
-	for q in G.firstSites():  # 札は、ぜんぶの光の上に
+	var boxes := {}  # 札は、ぜんぶの光の上に。かさなる札は、左右へ半分ずつずらす
+	var order: Array = G.firstSites().duplicate()
+	order.sort_custom(func(p, r): return p.pos.x < r.pos.x or (p.pos.x == r.pos.x and p.i < r.i))
+	for q in order:
+		boxes[q.i] = Rect2(q.pos.x - 82.0 * inv, screen_y(q.pos.y) + 20.0 * inv, 164.0 * inv, 50.0 * inv)
+	for turn in 4:
+		for n in order.size():
+			for m in range(n + 1, order.size()):
+				var left: Rect2 = boxes[order[n].i]
+				var right: Rect2 = boxes[order[m].i]
+				if not left.grow(3.0 * inv).intersects(right.grow(3.0 * inv)):
+					continue
+				var push := (left.end.x + 6.5 * inv - right.position.x) / 2.0
+				boxes[order[n].i] = Rect2(left.position - Vector2(push, 0), left.size)
+				boxes[order[m].i] = Rect2(right.position + Vector2(push, 0), right.size)
+	for q in order:
 		var hot := on != null and is_same(on, q)
-		var at := Vector2(q.pos.x, screen_y(q.pos.y))
-		var box := Rect2(at.x - 82.0 * inv, at.y + 20.0 * inv, 164.0 * inv, 50.0 * inv)
+		var box: Rect2 = boxes[q.i]
 		draw_rect(box, Color(0.1, 0.06, 0.16, 0.92), true)
 		draw_rect(box, gold if hot else Color(gold, 0.55), false, maxf(1.0, (2.5 if hot else 1.5) * inv))
 		draw_string(f, box.position + Vector2(0, 20.0 * inv), "%s（%s）" % [q.city.name, G.cityKindName(q.city)], HORIZONTAL_ALIGNMENT_CENTER, box.size.x, int(15.0 * inv), gold)

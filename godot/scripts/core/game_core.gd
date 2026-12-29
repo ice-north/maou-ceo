@@ -1215,7 +1215,7 @@ static func _build_now(p) -> void:
 static var giveFirstStore := true  # 説明書の写真とテストで、ふつうの建設の流れを見るときだけ false
 static var _first_sites := {"map": null, "list": []}
 const FIRST_SITES := 3
-const FIRST_SITE_GAP := 200.0  # 光る場所どうしのはなれ（札がかさならない）
+const FIRST_SITE_GAP := 270.0  # 光る場所どうしのはなれ（札がかさならない）
 const FIRST_SITE_WANT := 0.7  # いちばん客が来そうな所の、何割までなら光らせるか
 const FIRST_SITE_REACH := 80.0  # このはなれまで押せば、その光る場所をえらんだことにする
 static func firstSites() -> Array:
