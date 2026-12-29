@@ -16,7 +16,7 @@ const WAIT := 0.25   # 表を書きおわってから
 const EACH := 0.24   # 1人の間（人数が多いときは、ぜんぶで ALL 秒におさめる）
 const ALL := 0.9
 const HOP := 0.3
-var after = null     # Ledger.Rows。null＝もう見た月（はじめから いまの形）
+var after = null     # ReportBoard。null＝もう見た月（はじめから いまの形）
 var t := -1.0        # -1＝動かない
 var lit := 0         # いま色づいている人数
 
@@ -55,7 +55,7 @@ func _process(dt: float) -> void:
 func _draw() -> void:
 	var f: Font = UI.theme().default_font
 	draw_string(f, Vector2(0, 16), "中を変えた効き目", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Ledger.HEAD)
-	draw_string(f, Vector2(136, 16), "同じ客10人のうち、ボスの部屋まで来る人", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Ledger.INK)
+	draw_string(f, Vector2(136, 16), "同じ冒険者10人のうち、ボスの部屋まで来る人", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Ledger.INK)
 	_group(f, 0, "前", was, Ledger.SUB)
 	var mid := Vector2(384, 42)
 	draw_colored_polygon(PackedVector2Array([mid + Vector2(-6, -7), mid + Vector2(7, 0), mid + Vector2(-6, 7)]), Ledger.HEAD)

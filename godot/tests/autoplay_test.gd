@@ -145,7 +145,7 @@ func random_op() -> String:
 		7:
 			var p = pick(s.people)
 			if p != null:
-				var roles: Array = ["boss", "keeper", "manager", "subBoss"]
+				var roles: Array = ["boss", "manager", "subBoss"]
 				if d != null and rng.randf() < 0.5:
 					G.coreOp("assign", [p.id, d.id, pick(roles)])
 				else:

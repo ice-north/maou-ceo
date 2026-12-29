@@ -25,19 +25,18 @@ const Sim = preload("res://scripts/dungeon_sim.gd")
 #   reserve   … 手元に残したい魔貨
 #   rumor     … 宣伝部ができたら毎月 噂を流す・街の調査をする
 #   trap      … ワナ・落とし穴の作動率（n回に1回）
-#   keeper    … 宝箱補充係を任命する
 #   copy      … まねっこダンジョンを買って子会社にする
 #   idle      … 最初のダンジョンを公開したら、あとは月を進めて精算するだけ
 #   aim       … 倒れる人の割合（予想）をこの はばに入れるよう、毎月 魔物の数を合わせる（null なら fill のまま）
 #   deep      … おてほんの入口近くの宝箱をなくし、宝は奥の箱だけにする（奥へ引き込む）
 # ---------------------------------------------------------------------------
 const BASE := {"fill": 0.5, "fixed": 0, "strong": false, "treasure": ["coins", 3], "absorb": 0.6, "stores": 4, "kinds": ["cave"], "mines": 1, "farm": 0, "pharmacy": false, "spa": false, "herbbath": false, "tonic": false, "trip": false,
-	"reserve": 25, "rumor": false, "trap": 1, "keeper": false, "copy": false, "idle": false, "prHire": false, "aim": null, "deep": false, "grow": false, "stall": "", "inn": false, "fx": "", "full": false, "climb": false}
+	"reserve": 25, "rumor": false, "trap": 1, "copy": false, "idle": false, "prHire": false, "aim": null, "deep": false, "grow": false, "stall": "", "inn": false, "fx": "", "full": false, "climb": false}
 const STRATEGIES := [
 	{"id": "バランス型", "note": "ほどほどに魔物と宝を置き、ヴィータは売って少し取り込む。増えたら2つ目・3つ目を建てる。噂も流す", "rumor": true, "copy": true},
 	{"id": "倒しまくる型", "note": "定員いっぱいまで いちばん強い魔物を置き、ワナは毎回動く", "fill": 1.0, "strong": true, "reserve": 10, "rumor": true},
 	{"id": "やさしい店型", "note": "魔物は3匹だけ、宝は霊薬、ワナは5回に1回。倒さず満足させる", "fixed": 3, "treasure": ["potion", 3], "trap": 5, "rumor": true},
-	{"id": "宝重視型", "note": "いい宝（鉄の剣）を多めに入れ、宝箱補充係を置く。2つ目から廃墟か塔", "treasure": ["sword", 3], "kinds": ["ruin", "tower"], "keeper": true, "rumor": true},
+	{"id": "宝重視型", "note": "いい宝（鉄の剣）を多めに入れる。2つ目から廃墟か塔", "treasure": ["sword", 3], "kinds": ["ruin", "tower"], "rumor": true},
 	{"id": "魔物重視型", "note": "安い魔物を定員いっぱいまで置く", "fill": 1.0, "rumor": true},
 	{"id": "宣伝重視型", "note": "宣伝部に担当を置き、毎月どの店にも噂を流し、街の調査もする", "rumor": true, "prHire": true, "reserve": 15},
 	{"id": "ヴィータを売る型", "note": "ヴィータは全部売る。取り込まない", "absorb": 0.0, "rumor": true},
@@ -691,12 +690,6 @@ func month_start(m: int) -> void:
 		restock(d)
 		refill_chest(d)
 		set_traps(d)
-		if st.keeper and d.keeperId == null:
-			var p = idle_person()
-			if p == null and s.maka > 80 + st.reserve:
-				p = hire_one(s.maka - st.reserve - 40)
-			if p != null:
-				Core.assign(s, p.id, d.id, "keeper")
 	# 宣伝部ができたら、噂・調査
 	if st.rumor and G.deptOpen("pr"):
 		for d in s.dungeons:

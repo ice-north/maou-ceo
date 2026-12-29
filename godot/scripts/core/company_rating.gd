@@ -22,7 +22,7 @@ const POLICY_IDS := ["profit", "cash", "grow"]
 const POLICIES := {
 	"profit": {"name": "もうける年", "lead": "むだな費用を減らす", "goal": "100魔貨 売って、%d魔貨 のこす", "icon": "ui_profit"},
 	"cash": {"name": "ためる年", "lead": "こまった月のために、魔貨を残す", "goal": "決算の日に、%dか月ぶんの魔貨を持つ", "icon": "ui_money"},
-	"grow": {"name": "広げる年", "lead": "店や客を増やす", "goal": "1年の売上を %d魔貨にする", "icon": "ui_open_shops"},
+	"grow": {"name": "広げる年", "lead": "店や冒険者を増やす", "goal": "1年の売上を %d魔貨にする", "icon": "ui_open_shops"},
 }
 
 # 前の決算書から決める目標（えらんだときに、数を決めておく）

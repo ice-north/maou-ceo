@@ -183,15 +183,15 @@ const MOODS := {
 }
 
 const PATHS := {
-	"slime": {"race": "大スライム", "person": "poyon", "level": 3, "wish": "店のみんなの役に立ちたい", "worry": "お客に、少しもこわがってもらえない", "paths": {
-		"guard": {"name": "守りのボス", "become": "お客を逃がさない、たのもしいボスをめざす", "parts": ["sticky"], "how": "ふんだ冒険者の足がくっつき、近くの魔物とかならず戦う", "play": "魔物とかならず戦わせる道が作れる"},
-		"host": {"name": "店の看板役", "become": "お客に会いに来てもらえる、店の顔をめざす", "parts": ["plaza"], "how": "お客が楽しみ、おみやげも買う。魔物が近いと、こわくて楽しめない", "play": "魔物のいない所で、お客をほっとさせられる"}}},
+	"slime": {"race": "大スライム", "person": "poyon", "level": 3, "wish": "店のみんなの役に立ちたい", "worry": "冒険者に、少しもこわがってもらえない", "paths": {
+		"guard": {"name": "守りのボス", "become": "冒険者を逃がさない、たのもしいボスをめざす", "parts": ["sticky"], "how": "ふんだ冒険者の足がくっつき、近くの魔物とかならず戦う", "play": "魔物とかならず戦わせる道が作れる"},
+		"host": {"name": "店の看板役", "become": "冒険者に会いに来てもらえる、店の顔をめざす", "parts": ["plaza"], "how": "冒険者が楽しみ、おみやげも買う。魔物が近いと、こわくて楽しめない", "play": "魔物のいない所で、冒険者をほっとさせられる"}}},
 	"goblin": {"race": "ゴブリン", "person": "zukku", "level": 3, "wish": "作ったものを、だれかに使ってもらいたい", "worry": "直しても、だれも気づいてくれない", "paths": {
-		"wind": {"name": "通り道の職人", "become": "目立たない所で、お客を正しい道へみちびく", "parts": ["wind_r", "wind_l", "wind_u", "wind_d"], "how": "送風機の風の 向きにだけ 進める道。帰り道を ふさがないように", "play": "一方通行の道で、行きと帰りを分けられる"},
-		"show": {"name": "からくり舞台の職人", "become": "みんなが足を止める、目立つものを作る", "parts": ["stage"], "how": "音楽が聞こえたお客は、宝より先に舞台へ向かう", "play": "お客を、通ってほしい方へ呼びよせられる"}}},
+		"wind": {"name": "通り道の職人", "become": "目立たない所で、冒険者を正しい道へみちびく", "parts": ["wind_r", "wind_l", "wind_u", "wind_d"], "how": "送風機の風の 向きにだけ 進める道。帰り道を ふさがないように", "play": "一方通行の道で、行きと帰りを分けられる"},
+		"show": {"name": "からくり舞台の職人", "become": "みんなが足を止める、目立つものを作る", "parts": ["stage"], "how": "音楽が聞こえた冒険者は、宝より先に舞台へ向かう", "play": "冒険者を、通ってほしい方へ呼びよせられる"}}},
 	"witch": {"race": "魔女", "person": "meia", "level": 4, "wish": "一人前の魔女だとみとめられたい", "worry": "正しい魔法より、いたずらの魔法のほうが得意", "paths": {
-		"trick": {"name": "まぼろしの魔女", "become": "得意ないたずらを、店のしかけにする", "parts": ["mirage"], "how": "お客が宝箱と 思って寄ってくる。さわると、けむりになる", "play": "にせの宝箱で、お客を奥へさそえる"},
-		"gate": {"name": "転移の魔女", "become": "難しい転移の魔法を、しあげる", "parts": ["warp"], "how": "2つ置くとつながる。入った人を、もう1つへとばす", "play": "お客を遠くへとばし、帰り道を長くできる"}}},
+		"trick": {"name": "まぼろしの魔女", "become": "得意ないたずらを、店のしかけにする", "parts": ["mirage"], "how": "冒険者が宝箱と 思って寄ってくる。さわると、けむりになる", "play": "にせの宝箱で、冒険者を奥へさそえる"},
+		"gate": {"name": "転移の魔女", "become": "難しい転移の魔法を、しあげる", "parts": ["warp"], "how": "2つ置くとつながる。入った人を、もう1つへとばす", "play": "冒険者を遠くへとばし、帰り道を長くできる"}}},
 }
 const PATH_IDS := ["slime", "goblin", "witch"]
 
@@ -416,6 +416,54 @@ static func lessonRooms(s: Dictionary, id) -> Dictionary:
 	d.rocks = d.rocks.filter(func(i): return g[int(i)] == "")
 	d.rooms = g
 	return {"ok": true, "message": "ミルカが 道を掘って、宝箱と 魔物の巣を 置きました。"}
+
+# ===== はじめて中を直す（ユーザー指示 2026-12-30。G.mendOn のあいだ）=====
+# 宝箱を動かすとよい所：入口からボスまでの道の3分の2より奥で、何もない床。奥の順
+static func mendSpots(d: Dictionary) -> Array:
+	var g := roomsOf(d)
+	var from := entranceOf(g)
+	var boss := g.find("boss")
+	if from < 0 or boss < 0:
+		return []
+	var open := func(i: int) -> bool: return i < GRID_CELLS and walkable(g[i])
+	var dist := {from: 0}
+	var queue: Array = [from]
+	var k := 0
+	while k < queue.size():
+		for n in gridNear(queue[k], open):
+			if not dist.has(n):
+				dist[n] = dist[queue[k]] + 1
+				queue.append(n)
+		k += 1
+	var out: Array = queue.filter(func(i): return g[i] == "path" and dist[i] * 3 >= int(dist.get(boss, 0)) * 2)
+	out.reverse()
+	return out
+
+# 手前にあって、動かすとよい宝箱
+static func mendChests(d: Dictionary) -> Array:
+	var g := roomsOf(d)
+	var trial: Dictionary = d.duplicate()
+	return range(mini(g.size(), GRID_CELLS)).filter(func(i):
+		if g[i] != "treasure":
+			return false
+		trial.rooms = g.duplicate()
+		for j in trial.rooms.size():
+			if trial.rooms[j] == "treasure" and j != i:
+				trial.rooms[j] = "path"
+		var st := roomStats(trial)
+		return st.treasureDist >= 0 and st.treasureDist * 3 < st.bossDist * 2)
+
+# 「おまかせ」：手前の宝箱を、奥から順に置く
+static func mendRooms(s: Dictionary, id) -> Dictionary:
+	var d = find_dungeon(s, id)
+	var n := 0
+	if d != null:
+		for c in mendChests(d):
+			var spots := mendSpots(d)
+			if spots.is_empty() or not moveRoom(s, id, c, spots[0]).ok:
+				break
+			n += 1
+	return {"ok": n > 0, "message": "宝箱を 奥へ動かした。" if n else "今は動かせません。"}
 
 # 廃墟の中：おてほんに、くずれた行き止まりの通路と小部屋がつく
 static func ruinRooms() -> Array:

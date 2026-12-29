@@ -214,6 +214,8 @@ func _ready() -> void:
 		for k in dict:
 			tex[dict[k]] = UI.tex(dict[k])
 	tex["vita"] = UI.icon(UI.ICON_VITA)
+	for n in ["ui_awareness", "ui_monsters", "btn_stock"]:  # 左上の数の絵（描くたびに読むと白くなる）
+		tex[n] = UI.icon(n)
 	for k in DROP_NAMES:
 		tex["drop_" + k] = UI.icon("treasure_" + k)
 	for k in PROPS:
@@ -362,26 +364,14 @@ func _process(delta: float) -> void:
 		status.text = "%.0f / %.0f 秒　%d人" % [time, plan.duration, plan.adventurers.size()]
 		log_label.text = "みんな見終わりました。「気づいた所を見る」で、直すとよい所に 札が立ちます。" if time >= plan.duration else "魔物がいないときの、ふつうの人の動きです。吹き出しは、その人の気持ちです。"
 		return
-	var c: Dictionary = plan.counts
-	# いままでのできごと：数と、新しい3つ
+	# いままでのできごと：新しい3つ（数は、左上の _draw_tally）
 	var done: Array = events.filter(func(e): return e.t <= time)
-	var count := func(k: String) -> int:
-		var n := 0
-		for e in done:
-			if e.get("kind") == k:
-				n += int(e.get("count", 1)) if e.get("count", 0) else 1
-		return n
-	status.text = "%.0f / %.0f 秒　来た %d人　帰った %d/%d　倒れた %d/%d　宝 %d/%d" % [time, plan.duration, c.defeated + c.escaped, count.call("escaped"), c.escaped, count.call("defeated"), c.defeated, count.call("loot"), c.looters]
+	status.text = "%.0f / %.0f 秒" % [time, plan.duration]
 	if time >= plan.duration and plan.duration > 0:
-		var rep: Dictionary = input.get("report", {})
-		var vis: int = int(rep.get("visitors", c.defeated + c.escaped))
-		var esc: int = int(rep.get("escaped", c.escaped))
-		var def: int = int(rep.get("souls", c.defeated))
-		var drops: int = int(rep.get("drops", 0))
 		if first:
 			_result_card()
 			return
-		log_label.text = "【結果】来た人：%d人 ／ 帰った人：%d人 ／ 倒れた人：%d人\n落とし物：%dゴールド ／ 宝の持ち帰り：%d個\n次の手を決めるため、「とじる」で戻れます。" % [vis, esc, def, drops, c.looters]
+		log_label.text = "みんな帰りました。次の手を決めるため、「とじる」で戻れます。"
 		return
 	if card != null:  # 「はじめから」で見なおす
 		card.queue_free()
@@ -533,7 +523,7 @@ func _result_card() -> void:
 	card = UI.panel(self, Rect2(330, 178, 620, 346), Ledger.new())
 	UI.label(card, "%sの成績" % store.get("name", ""), Vector2(32, 24), 22, UI.GOLD, 556)
 	var profit := float(r.get("profit", 0))
-	var cells := [["お客", "%d人" % int(r.get("visitors", 0))], ["ヴィータ", "+%d" % int(r.get("vita", 0))],
+	var cells := [["冒険者", "%d人" % int(r.get("visitors", 0))], ["ヴィータ", "+%d" % int(r.get("vita", 0))],
 		["もうけ", "%s%s魔貨" % ["+" if profit > 0 else "", Core.js_str(r.get("profit", 0))]], ["口コミ", "★%.1f" % float(store.get("rating", 0))]]
 	for i in cells.size():
 		var x := 32 + i * 142
@@ -562,7 +552,11 @@ func _result_card() -> void:
 func _draw_board() -> void:
 	if mode == "iso":
 		_draw_iso()
-		return
+	else:
+		_draw_flat()
+	_draw_tally()
+
+func _draw_flat() -> void:
 	# 下じきの図面（sheet）の上に、開いた宝箱と人物だけを描く
 	for i in _taken_chests():
 		var r := Rect2(origin + Vector2(i % Core.GRID_W, i / Core.GRID_W - flat_floor * Core.GRID_H) * cell, Vector2(cell, cell)).grow(-cell * 0.07)
@@ -759,6 +753,62 @@ func _draw_drop(w: Dictionary, at: Vector2, unit: float) -> void:
 			var an := j / 6.0 * PI * 2 + 0.3
 			var dir := Vector2(cos(an), sin(an) * 0.6)
 			board.draw_line(at + dir * s * (0.5 + p * 0.5) - Vector2(0, s * 0.4), at + dir * s * (0.65 + p * 0.7) - Vector2(0, s * 0.4), Color(1, 0.88, 0.5, 1 - p), 2.0)
+
+# ===== 左上の数：冒険者・魔物・宝物を1行ずつ（ユーザー指示 2026-12-30） =====
+# 画面を歩くのは代表の8人までなので、できごとの進みぐあいに合わせて ふやし、最後に月の本当の数になる
+func _so_far(kind: String, total: int) -> int:
+	if time >= plan.duration:
+		return total
+	var now := 0
+	var all := 0
+	for e in events:
+		if e.get("kind") == kind:
+			var n := maxi(1, int(e.get("count", 1)))
+			all += n
+			if e.t <= time:
+				now += n
+	return 0 if all == 0 else int(round(float(total) * now / all))
+
+func tally() -> Dictionary:
+	var rep: Dictionary = input.get("report", {})
+	var c: Dictionary = plan.counts
+	var esc := int(rep.get("escaped", c.escaped))
+	var fell := int(rep.get("souls", c.defeated))
+	var home := _so_far("escaped", esc)
+	var down := _so_far("defeated", fell)
+	var inside: int = plan.adventurers.filter(func(a): return a.visits.size() and a.visits[0].arrive <= time).size()
+	var came := int(round(float(esc + fell) * inside / maxi(1, plan.adventurers.size())))
+	var lost := _so_far("monster", int(Core.or0(input.get("monsterLoss"))))
+	var took := _so_far("loot", int(rep.get("treasureTaken", c.looters)))
+	return {"came": maxi(came, home + down), "home": home, "down": down,
+		"monsters": int(input.get("monstersLeft", 0)) + int(Core.or0(input.get("monsterLoss"))) - lost, "lost": lost,
+		"goods": int(input.get("goodsLeft", 0)) + int(rep.get("treasureTaken", c.looters)) - took, "took": took}
+
+const TALLY_H := 30.0
+func _draw_tally() -> void:
+	if ghost or card != null:  # 成績の紙が出たら、同じ数を ならべない
+		return
+	var n := tally()
+	var rows := [["ui_awareness", "冒険者", [["来た", "%d人" % n.came], ["帰った", "%d人" % n.home], ["倒れた", "%d人" % n.down]]],
+		["ui_monsters", "魔物", [["残り", "%d匹" % n.monsters], ["やられた", "%d匹" % n.lost]]],
+		["btn_stock", "宝物", [["残り", "%d人分" % n.goods], ["取られた", "%d人分" % n.took]]]]
+	var font := UI.theme().default_font
+	var box := Rect2(10, 10, 398, TALLY_H * rows.size() + 8)
+	board.draw_style_box(UI.box(Color(0.08, 0.05, 0.12, 0.9), Color("#c9a85a"), 1, 6), box)
+	for i in rows.size():
+		var y := box.position.y + 4 + TALLY_H * i
+		if i:
+			board.draw_line(Vector2(box.position.x + 10, y), Vector2(box.end.x - 10, y), Color(0.79, 0.66, 0.35, 0.3), 1.0)
+		var pic: Texture2D = tex.get(rows[i][0])
+		if pic != null:
+			board.draw_texture_rect(pic, Rect2(box.position.x + 10, y + 4, 22, 22), false)
+		board.draw_string(font, Vector2(box.position.x + 38, y + 21), rows[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UI.GOLD)
+		for j in rows[i][2].size():
+			var x: float = box.position.x + [98.0, 194.0, 298.0][j]
+			var cell: Array = rows[i][2][j]
+			board.draw_string(font, Vector2(x, y + 21), cell[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UI.MUTED)
+			x += font.get_string_size(cell[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 6
+			board.draw_string(font, Vector2(x, y + 21), cell[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, UI.TEXT)
 
 # ===== ヴィータ：けがをした所から少し、倒れた所から大きく うかび、右上の数に すいこまれる（ユーザー指示 2026-12-27） =====
 const VITA_RISE := 0.9     # ふわっと うかぶ秒

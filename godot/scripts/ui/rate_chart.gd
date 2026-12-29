@@ -21,13 +21,18 @@ const MK_DOWN := "#8fc3a0"
 var values: Array = []
 var base := 1.0
 var next = null
+var first_month := 0  # 左はしの点が何か月目か（0 なら横じくを出さない）
+const AXIS_H := 18.0
+const AXIS_W := 46.0  # 右はしの「か月目」
 
-static func make(vals: Array, base_value: float, next_value = null, w := 220.0, h := 70.0) -> Control:
+# h は、横じくの分を入れない高さ
+static func make(vals: Array, base_value: float, next_value = null, w := 220.0, h := 70.0, from_month := 0) -> Control:
 	var c = load("res://scripts/ui/rate_chart.gd").new()
 	c.values = vals
 	c.base = base_value
 	c.next = next_value
-	c.custom_minimum_size = Vector2(w, h)
+	c.first_month = from_month
+	c.custom_minimum_size = Vector2(w, h + (AXIS_H if from_month else 0.0))
 	return c
 
 # いまの値が いつもより高いか（[種類, ことば]）
@@ -51,6 +56,22 @@ static func months_until(now: int) -> Array:
 		out.append(m)
 	return out
 
+# 横じく：1目もりが1か月。今月の数だけ金色、まだ来ていない月は うすく（ユーザー指示 2026-12-30）
+func _axis(slots: int, area: Vector2) -> void:
+	var f: Font = UI.font if UI.font != null else UI.theme().default_font
+	var last := values.size() - 1
+	var one: float = area.x / slots
+	var wide := f.get_string_size(str(first_month + slots - 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 5
+	var skip := int(ceil(wide / one))  # せまい所では、数字を1つおきに
+	for k in slots:
+		var x: float = (6.0 + k * (W - 12.0) / (slots - 1)) * area.x / W
+		draw_line(Vector2(x, 0), Vector2(x, area.y), Color(1, 1, 1, 0.07), 1.0)
+		if (last - k) % skip:
+			continue
+		var c := UI.GOLD if k == last else UI.MUTED if k < last else Color(UI.MUTED, 0.45)
+		draw_string(f, Vector2(x - 20, area.y + 14), str(first_month + k), HORIZONTAL_ALIGNMENT_CENTER, 40, 13, c)
+	draw_string(f, Vector2(area.x, area.y + 14), "か月目", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UI.MUTED)
+
 func _draw() -> void:
 	if values.is_empty():
 		return
@@ -63,15 +84,18 @@ func _draw() -> void:
 		lo = minf(lo, v)
 		hi = maxf(hi, v)
 	var span := maxf(hi - lo, base * 0.05)
-	var sx := size.x / W
-	var sy := size.y / H
+	var area := size - (Vector2(AXIS_W, AXIS_H) if first_month else Vector2.ZERO)
+	var sx := area.x / W
+	var sy := area.y / H
 	var slots := RATE_MONTHS + (0 if next == null else 1)
-	var X := func(k: int) -> float: return (6.0 + k * (W - 12.0) / (slots - 1) if all.size() > 1 else W - 6.0) * sx
+	var X := func(k: int) -> float: return (6.0 + k * (W - 12.0) / (slots - 1) if all.size() > 1 or first_month else W - 6.0) * sx
 	var Y := func(v: float) -> float: return (5.0 + (hi - v) / span * (H - 10.0)) * sy
 	var dot := minf(sx, sy)  # 横に引きのばした板でも、点を大きくしない
-	draw_style_box(UI.box(BG, Color(0, 0, 0, 0), 0, 4), Rect2(Vector2.ZERO, size))
+	draw_style_box(UI.box(BG, Color(0, 0, 0, 0), 0, 4), Rect2(Vector2.ZERO, Vector2(size.x, area.y)))
+	if first_month:
+		_axis(slots, area)
 	var by: float = Y.call(base)
-	draw_dashed_line(Vector2(2 * sx, by), Vector2((W - 2) * sx, by), BASE, 1.5, 5.0)
+	draw_dashed_line(Vector2(2 * sx, by), Vector2(size.x - 2 * sx, by), BASE, 1.5, 5.0)
 	var pts := PackedVector2Array()
 	for k in values.size():
 		pts.append(Vector2(X.call(k), Y.call(values[k])))

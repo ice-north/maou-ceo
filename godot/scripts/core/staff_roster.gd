@@ -5,7 +5,7 @@ extends RefCounted
 #   good・bad＝長所・短所（TRAITS）、mod＝種族の能力値（raceStats）との差
 
 const TRAITS := {
-	"charm": {"name": "客うけ", "hint": "店番か宿の店主にすると、口コミが上がる"},
+	"charm": {"name": "もてなし上手", "hint": "店番か宿の店主にすると、口コミが上がる"},
 	"quick": {"name": "のみこみ早い", "hint": "経験が3割 早くたまる"},
 	"finder": {"name": "発見上手", "hint": "探索で、大成功しやすい"},
 	"frugal": {"name": "節約上手", "hint": "働く店の維持費が1割減る"},
@@ -28,7 +28,7 @@ const WEAK_BOSS := 0.85
 const FRUGAL := 0.9
 const FINDER := 0.1       # 発見上手：大成功の見こみに足す
 const LATE_TENTHS := 3    # おくれやすい：10のうち、この回数おくれる
-const CHARM := 0.1        # 客うけ：来た人のうち、口コミの★が少し上がる人の割合
+const CHARM := 0.1        # もてなし上手：来た人のうち、口コミの★が少し上がる人の割合
 
 const ROSTER := {
 	"poyon": {"name": "ポヨン", "race": "大スライム", "photo": "slime", "likes": "boss", "license": "", "good": "", "bad": "", "mod": {}, "note": "むじゃきで、人なつっこい"},

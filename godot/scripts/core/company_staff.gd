@@ -548,8 +548,8 @@ static func makePerson(s: Dictionary, spec: Dictionary) -> Dictionary:
 	return {"id": id, "who": who, "name": spec.name, "race": spec.get("race") if truthy(spec.get("race")) else "魔族", "level": level if truthy(level) else 1, "xp": or0(spec.get("xp")), "injury": or0(spec.get("injury")), "absence": or0(spec.get("absence")), "wage": wage if truthy(wage) else 1,
 		"stats": spec.stats if truthy(spec.get("stats")) else rollStats(spec.get("race"), null), "licenses": [spec.license] if truthy(spec.get("license")) else [], "examTurn": 0, "likes": spec.likes if LIKE_IDS.has(spec.get("likes")) else "boss", "path": "", "storyTurn": int(or0(s.get("turn"))), "trainTurn": 0, "gain": emptyGain(), "tries": {}, "career": {}}
 
-const ROLES := ["boss", "subBoss", "manager", "keeper", "clerk", "host"]
-const ROLE_NAMES := {"boss": "ボス", "subBoss": "サブボス", "manager": "管理官", "keeper": "宝箱補充係", "clerk": "店番", "host": "宿の店主"}
+const ROLES := ["boss", "subBoss", "manager", "clerk", "host"]
+const ROLE_NAMES := {"boss": "ボス", "subBoss": "サブボス", "manager": "管理官", "clerk": "店番", "host": "宿の店主"}
 # 探索に出ているか（company_trip.gd）
 static func tripAway(s: Dictionary, id) -> bool:
 	return s.get("trip") is Dictionary and s.trip.who.has(id)
@@ -802,7 +802,7 @@ static func workXp(s: Dictionary, p: Dictionary, work: Dictionary) -> Dictionary
 		var tough := clampf((float(w.level) - p.level) * TOUGH_XP, 0, TOUGH_XP_MAX)
 		if tough >= 1:
 			n += tough
-			why.append("強い客と戦った")
+			why.append("強い冒険者と戦った")
 		if w.hurt:
 			n += LOSS_XP
 			why.append("くやしい経験")

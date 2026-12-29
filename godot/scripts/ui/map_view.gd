@@ -192,7 +192,7 @@ func _draw_top() -> void:
 		_vignette.fill_to = Vector2(1.08, 0.5)
 	top_fx.draw_texture_rect(_vignette, Rect2(Vector2.ZERO, size), false)
 	top_fx.draw_set_transform_matrix(_view_matrix())
-	if not (G.state.build.armed and G.state.build.type == "dungeon" and G.state.dungeons.is_empty()):  # はじめの場所えらびは、立地の印だけを見せる
+	if not (G.state.build.armed and G.state.build.type == "dungeon" and G.state.dungeons.is_empty()) and not ruin_picking():  # はじめの場所と 廃墟えらびは、候補の印だけを見せる
 		_draw_labels(top_fx)
 		_draw_buzz_tags(top_fx)
 
@@ -376,13 +376,15 @@ func _sea_tick(delta: float) -> void:
 	_watch_stores(delta)
 	if not Motion.reduced:  # 「動き：すくなめ」：船も冒険者も、その場で止まる
 		anim_t += delta
+	if (G.firstPicking() or ruin_picking()) and not Motion.reduced:  # 場所えらびの光は、毎コマなめらかに（海の12コマだと かくかくする）
+		site_fx.queue_redraw()
 	_sea_wait -= delta
 	if _sea_wait > 0:
 		return
 	_sea_wait = 1.0 / SEA_FPS
 	if map_ready and not life.is_empty():
 		sea_fx.queue_redraw()
-	if (G.firstPicking() or _new_store() != null) and not Motion.reduced:  # 光る所の明るさが、ゆっくり変わる
+	if _new_store() != null and not Motion.reduced:  # 光る所の明るさが、ゆっくり変わる
 		site_fx.queue_redraw()
 
 func _process(_delta: float) -> void:
@@ -976,8 +978,7 @@ func _draw() -> void:
 		for site in sites:  # 光の輪を先に全部（となりの札にかからない）
 			var gc: Color = cols_map.get(site.id, Color("#ffe37a"))
 			var gp := Vector2(site.pos.x, screen_y(site.pos.y))
-			_ground_ellipse(gp, (46.0 + 10.0 * pulse) * inv, Color(gc.r, gc.g, gc.b, 0.28 * pulse))
-			_ground_ellipse(gp, 28.0 * inv, Color(gc.r, gc.g, gc.b, 0.72 * pulse))
+			_ground_light(self, gp, 74.0 * inv, Color(gc, pulse))
 		for site in sites:
 			var c: Color = cols_map.get(site.id, Color("#ffe37a"))
 			var tag: String = tags_map.get(site.id, site.label)
@@ -1003,6 +1004,11 @@ func _draw_site_fx(ci: Control) -> void:
 		return
 	if G.firstPicking():
 		_draw_first_sites(ci, fit() * float(G.state.view.scale))
+	elif ruin_picking():
+		var at = ruin_at(hover_world) if hover_world != null else null
+		var sites := _ruin_sites()
+		var near: Array = sites.filter(func(q): return at != null and q.ruin.id == at.id)
+		_draw_sites(ci, fit() * float(G.state.view.scale), sites, near[0] if near.size() else null)
 	elif hover_world != null:
 		var hw: Vector2 = hover_world
 		var ok: bool = G.isLand({"x": hw.x, "y": hw.y}) and G.inOpenLand({"x": hw.x, "y": hw.y})
@@ -1024,32 +1030,71 @@ func _draw_arrow(ci: Control, d: Dictionary) -> void:
 	shape.append(shape[0])
 	ci.draw_polyline(shape, Color("#3a2208"), 3.0 * inv, true)
 
+# 廃墟をダンジョンにする場所えらび：まだ使っていない廃墟だけを光らせる（ユーザー指示 2026-12-30）
+func ruin_picking() -> bool:
+	var b: Dictionary = G.state.build
+	return Core.truthy(b.get("armed")) and b.get("type") == "dungeon" and b.get("kind") == "ruin" and b.get("relocateId") == null
+
+func free_ruins() -> Array:
+	return G.state.map.ruins.filter(func(r): return not G.state.dungeons.any(func(d): return d.get("ruinId") == r.id))
+
+func _ruin_sites() -> Array:
+	var out: Array = []
+	for r in free_ruins():
+		var near = G.cityAccess(r.x, r.y)
+		if G.inOpenLand(r):
+			out.append({"pos": {"x": r.x, "y": r.y}, "ruin": r, "city": near.city if near != null else null, "i": out.size()})
+	return out
+
+# 指した所の廃墟（建物の絵のどこを押してもえらべる）
+func ruin_at(w: Vector2):
+	var inv := 1.0 / maxf(0.2, fit() * float(G.state.view.scale))
+	var best = null
+	var best_d := maxf(46.0, 44.0 * inv)
+	for q in _ruin_sites():
+		var far := Vector2(q.pos.x - w.x, screen_y(q.pos.y) - 22.0 - screen_y(w.y)).length()
+		if far < best_d:
+			best_d = far
+			best = q.ruin
+	return best
+
 var told_site := -1  # ミルカがいま話している場所（会話 firstSite）。その光だけ明るくする
 # はじめの店：えらべる3か所を、光の柱と札で見せる（ユーザー指示 2026-12-29）。指している所は明るく
 func _draw_first_sites(ci: Control, k: float) -> void:
-	var pulse := 0.9 if Motion.reduced else 0.87 + 0.13 * sin(Time.get_ticks_msec() * 0.003)
-	var inv := 1.0 / maxf(0.2, k)  # 画面での大きさをそろえる
-	var f: Font = UI.theme().default_font
 	var on = G.firstSiteAt({"x": hover_world.x, "y": hover_world.y}) if hover_world != null else null
-	var gold := Color("#ffe08a")
-	ci.draw_rect(Rect2(-G.WORLD_W, -G.WORLD_H, G.WORLD_W * 3, G.WORLD_H * 3), Color(0.03, 0.02, 0.1, 0.5), true)  # まわりを暗くして、光を目立たせる
-	var sites := G.firstSites()
+	var sites: Array = G.firstSites()
 	if on == null and told_site >= 0 and told_site < sites.size():
 		on = sites[told_site]
+	_draw_sites(ci, k, sites, on)
+
+# 候補の光と札。廃墟の候補は、建物の絵も 光の上に描き直す
+func _draw_sites(ci: Control, k: float, sites: Array, on) -> void:
+	var now := 0.0 if Motion.reduced else Time.get_ticks_msec() * 0.001
+	var pulse := 0.9 if Motion.reduced else 0.87 + 0.13 * sin(now * 1.8)
+	var inv := 1.0 / maxf(0.2, k)  # 画面での大きさをそろえる
+	var f: Font = UI.theme().default_font
+	var gold := Color("#ffe08a")
+	ci.draw_rect(Rect2(-G.WORLD_W, -G.WORLD_H, G.WORLD_W * 3, G.WORLD_H * 3), Color(0.03, 0.02, 0.1, 0.5), true)  # まわりを暗くして、光を目立たせる
 	for q in sites:
 		var hot := on != null and is_same(on, q)
-		var a := 1.0 if hot else pulse * (0.45 if told_site >= 0 else 1.0)
+		var a := 1.0 if hot else pulse * (0.5 if told_site >= 0 else 0.85)
 		var at := Vector2(q.pos.x, screen_y(q.pos.y))
-		_ground_ellipse(at, 54.0 * inv, Color(gold, 0.35 * a), ci)
-		_ground_ellipse(at, 34.0 * inv, Color(gold, 0.6 * a), ci)
-		_ground_ellipse(at, 16.0 * inv, Color(1, 0.97, 0.85, 0.85 * a), ci)
-		var w := 26.0 * inv
-		var h := 130.0 * inv
-		var foot := Color(gold, 0.85 * a)
-		var top := Color(gold, 0.0)
-		ci.draw_polygon(PackedVector2Array([at + Vector2(-w, 0), at + Vector2(w, 0), at + Vector2(w * 0.8, -h), at + Vector2(-w * 0.8, -h)]), PackedColorArray([foot, foot, top, top]))
+		_ground_light(ci, at, 96.0 * inv, Color(1, 0.76, 0.32, 0.75 * a))
+		_ground_light(ci, at, 40.0 * inv, Color(1, 0.96, 0.8, a))
+		_draw_beam(ci, at, 62.0 * inv, 190.0 * inv, Color(1, 0.8, 0.4, 0.6 * a))
+		_draw_beam(ci, at, 24.0 * inv, 160.0 * inv, Color(1, 0.96, 0.82, 0.8 * a))
+		for i in 7:  # 光のつぶが、ゆっくりのぼって消える
+			var go := fposmod(now * 0.16 + i / 7.0 + q.i * 0.37, 1.0)
+			var x := sin(i * 2.4 + q.i) * 22.0 + sin(now * 0.8 + i * 1.7) * 3.0
+			var s := (3.4 + i % 3) * inv
+			ci.draw_texture_rect(_soft_dot(), Rect2(at + Vector2(x * inv - s, -go * 130.0 * inv - s), Vector2(s, s) * 2.0), false, Color(1, 0.95, 0.75, sin(go * PI) * a))
+		if q.has("ruin"):
+			var pic: Texture2D = UI.tex("map_ruin")
+			var pw := maxf(64.0, 58.0 * inv)
+			var ph := pw * pic.get_height() / pic.get_width()
+			ci.draw_texture_rect(pic, Rect2(at.x - pw / 2, at.y + pw * 0.08 - ph, pw, ph), false, Color(1.5, 1.4, 1.25) if hot else Color(1.25, 1.2, 1.1))
 	var boxes := {}  # 札は、ぜんぶの光の上に。かさなる札は、左右へ半分ずつずらす
-	var order: Array = G.firstSites().duplicate()
+	var order: Array = sites.duplicate()
 	order.sort_custom(func(p, r): return p.pos.x < r.pos.x or (p.pos.x == r.pos.x and p.i < r.i))
 	for q in order:
 		boxes[q.i] = Rect2(q.pos.x - 82.0 * inv, screen_y(q.pos.y) + 20.0 * inv, 164.0 * inv, 50.0 * inv)
@@ -1068,8 +1113,8 @@ func _draw_first_sites(ci: Control, k: float) -> void:
 		var box: Rect2 = boxes[q.i]
 		ci.draw_rect(box, Color(0.1, 0.06, 0.16, 0.92), true)
 		ci.draw_rect(box, gold if hot else Color(gold, 0.55), false, maxf(1.0, (2.5 if hot else 1.5) * inv))
-		ci.draw_string(f, box.position + Vector2(0, 20.0 * inv), "%s（%s）" % [q.city.name, G.cityKindName(q.city)], HORIZONTAL_ALIGNMENT_CENTER, box.size.x, int(15.0 * inv), gold)
-		ci.draw_string(f, box.position + Vector2(0, 41.0 * inv), G.crowdText(q.city).trim_prefix("客層："), HORIZONTAL_ALIGNMENT_CENTER, box.size.x, int(14.0 * inv), Color("#f2ead8"))
+		ci.draw_string(f, box.position + Vector2(0, 20.0 * inv), q.ruin.name if q.has("ruin") else "%s（%s）" % [q.city.name, G.cityKindName(q.city)], HORIZONTAL_ALIGNMENT_CENTER, box.size.x, int(15.0 * inv), gold)
+		ci.draw_string(f, box.position + Vector2(0, 41.0 * inv), ("街から道がない" if q.city == null else G.crowdText(q.city).trim_prefix("冒険者：")), HORIZONTAL_ALIGNMENT_CENTER, box.size.x, int(14.0 * inv), Color("#f2ead8"))
 
 # 来月までに広まる うわさの数を、店の上に出す
 func _draw_buzz_tags(ci: Control) -> void:
@@ -1519,6 +1564,38 @@ func _draw_openings(ci: Control) -> void:
 			ci.draw_circle(pos, w * 0.17, Color(0, 0, 0, 0.35 * fade))
 			ci.draw_texture_rect(PS.texture(WALK_ART[0], PS.facing(dir.x, dir.y), int(t * 6) % 4), Rect2(pos - Vector2(w / 2, w * 0.86), Vector2(w, w)), false, Color(1.15, 1.15, 1.15, minf(1.0, (t - 0.5) * 4) * fade))
 
+# ふちが なめらかに消える、白い丸い光（色は描くときにつける）
+static var _soft_dot_tex: ImageTexture
+static func _soft_dot() -> ImageTexture:
+	if _soft_dot_tex == null:
+		_soft_dot_tex = _soft_tex(96, 96, func(x: float, y: float) -> float:
+			var d := minf(1.0, sqrt(x * x + y * y))
+			return pow(1.0 - d * d, 2.0))
+	return _soft_dot_tex
+
+# 上と左右へ なめらかに消える、光の柱（足もとは丸くとける）
+static var _beam_tex: ImageTexture
+static func _beam() -> ImageTexture:
+	if _beam_tex == null:
+		_beam_tex = _soft_tex(64, 192, func(x: float, y: float) -> float:
+			var up := (1.0 - y) / 2.0  # 0＝足もと、1＝上のはし
+			var side := pow(maxf(0.0, 1.0 - x * x), 2.5)
+			return side * pow(1.0 - up, 1.6) * smoothstep(0.0, 0.1 + 0.02 * (1.0 - side), up))
+	return _beam_tex
+
+static func _soft_tex(w: int, h: int, alpha: Callable) -> ImageTexture:
+	var im := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in h:
+		for x in w:
+			im.set_pixel(x, y, Color(1, 1, 1, clampf(alpha.call((x + 0.5) / w * 2.0 - 1.0, (y + 0.5) / h * 2.0 - 1.0), 0.0, 1.0)))
+	return ImageTexture.create_from_image(im)
+
+func _ground_light(ci: Control, at: Vector2, r: float, color: Color) -> void:  # 地面にねかせた光
+	ci.draw_texture_rect(_soft_dot(), Rect2(at - Vector2(r, r * TILT), Vector2(r, r * TILT) * 2.0), false, color)
+
+func _draw_beam(ci: Control, at: Vector2, w: float, h: float, color: Color) -> void:  # 足もと（at）から立つ光
+	ci.draw_texture_rect(_beam(), Rect2(at - Vector2(w, h * 0.95), Vector2(w * 2.0, h)), false, color)
+
 # 1つめの店の後ろの、ほんのりした光
 static var _warm_tex: GradientTexture2D
 static func _warm() -> GradientTexture2D:
@@ -1716,16 +1793,16 @@ func _draw_labels(ci: Control) -> void:
 		boxes.append(Rect2(f.x - 30, screen_y(f.y) - 40, 60, 46))
 	for r in G.state.map.resources:
 		boxes.append(Rect2(r.x - 12, screen_y(r.y) - 23, 24, 26))
-	var free_ruins: Array = G.state.map.ruins.filter(func(r): return not G.state.dungeons.any(func(d): return d.get("ruinId") == r.id))
-	for r in free_ruins:
-		boxes.append(Rect2(r.x - 23, screen_y(r.y) - 35, 46, 38))
+	var ruins := free_ruins()
+	for r in ruins:
+		boxes.append(Rect2(r.x - 32, screen_y(r.y) - 52, 64, 57))
 	var items: Array = []
 	for c in G.state.map.cities:
 		if cloud_fade > 0 and Core.truthy(c.get("outer")):  # 雲が晴れきってから、外の街の名前を出す
 			continue
 		var cap := Core.truthy(c.get("capital"))
 		items.append({"text": c.name, "x": c.x, "y": screen_y(c.y), "size": 36 if cap else 30, "color": Color("#ffe08a") if cap else Color("#fff4ce"), "rank": 0 if cap else 1, "gap": 58 if cap else 44, "top": 68 if cap else 50})
-	for r in free_ruins if fit() * float(G.state.view.scale) > 0.42 else []:  # 引いて見るときは、廃墟の名前を出さない（名札でうまるため）
+	for r in ruins if fit() * float(G.state.view.scale) > 0.42 else []:  # 引いて見るときは、廃墟の名前を出さない（名札でうまるため）
 		items.append({"text": "%s（廃墟）" % r.name, "x": r.x, "y": screen_y(r.y), "size": 22, "color": Color("#f4ecd8"), "rank": 2, "gap": 26, "top": 36})
 	for d in G.state.dungeons:
 		var stars: int = G.starCount(d)

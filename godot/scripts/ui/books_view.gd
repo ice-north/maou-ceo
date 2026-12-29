@@ -302,13 +302,13 @@ static func journal_entries(r: Dictionary) -> Array:
 	if l.get("monsterUse"):
 		add.call("魔物消耗費", "魔物在庫", l.monsterUse, "戦って減った魔物（在庫から費用へ）")
 	if l.get("treasureUse"):
-		add.call("宝の持ち出し（売上原価）", "商品（宝箱の中身）", l.treasureUse, "冒険者が持ち帰った宝（お客さんに渡した商品の原価）")
+		add.call("宝の持ち出し（売上原価）", "商品（宝箱の中身）", l.treasureUse, "冒険者が持ち帰った宝（渡した商品の原価）")
 	if l.get("dividend"):
 		add.call("現金", "受取配当金", l.dividend, "子会社が送ってきた、その月のもうけ")
 	if l.get("goodwill"):
 		add.call("のれん償却", "子会社株式", l.goodwill, "買ったときの のれん（かせぐ力の値段）を、%dか月かけて少しずつ費用にする" % Core.GOODWILL_AMORT)
 	if l.get("rareFind"):
-		add.call("商品（宝箱の中身）", "掘り出し物（受贈益）", l.rareFind, "宝箱補充係が見つけた冒険者の落とし物を、宝箱に入れた")
+		add.call("商品（宝箱の中身）", "掘り出し物（受贈益）", l.rareFind, "冒険者の落とし物を、宝箱に入れた")
 	if l.get("upkeep"):
 		add.call("維持費・運搬費", "現金・借入金" if r.cf.fin > 0 else "現金", l.upkeep, "ダンジョンの維持費と社員の給料")
 	for k in ["ad", "train", "hire", "research", "repair", "move"]:

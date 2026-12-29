@@ -15,7 +15,7 @@ const TRIP_IDS := ["rock", "forest", "town", "ruin"]
 const TRIP_FINDS := {
 	"vein": {"name": "鉱脈の地図", "effect": "毎月 素材+6"},
 	"nest": {"name": "けもの道の地図", "effect": "毎月 スライムが2匹 ついて来る"},
-	"tavern": {"name": "顔なじみの酒場", "effect": "毎月 どの店も認知度+1"},
+	"tavern": {"name": "顔なじみの酒場", "effect": "毎月 どの店も知名度+1"},
 	"trap": {"name": "古代のワナの図面", "effect": "シーフにも見ぬけない「古代のワナ」を置ける"},
 }
 const TRIP_WHO := 2
@@ -239,7 +239,7 @@ static func townMonth(s: Dictionary, good: Array) -> Array:
 		var before := townLevel(s, c.id)
 		s.towns[c.id] = mini(TOWN_MAX, int(s.towns.get(c.id, 0)) + 1)
 		if townLevel(s, c.id) > before:
-			lines.append("%sが「%s」に育った！ お客が%d%%増える%s。" % [c.name, TOWN_NAMES[townLevel(s, c.id)], int(js_round((townFactor(s, c.id) - 1) * 100)), "。強い冒険者も 来るようになる" if townLevel(s, c.id) == 2 else ""])
+			lines.append("%sが「%s」に育った！ 冒険者が%d%%増える%s。" % [c.name, TOWN_NAMES[townLevel(s, c.id)], int(js_round((townFactor(s, c.id) - 1) * 100)), "。強い冒険者も 来るようになる" if townLevel(s, c.id) == 2 else ""])
 	return lines
 
 static func validTowns(s: Dictionary) -> bool:

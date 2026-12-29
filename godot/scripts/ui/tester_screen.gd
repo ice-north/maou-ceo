@@ -248,7 +248,7 @@ func run() -> void:
 	run_n += 1
 	var sim := Sim.run(G.simInput(d, vis, lv, "tester|%d|%d" % [run_n, Time.get_ticks_msec()]))
 	var souls: int = sim.counts.defeated
-	var report := {"forecast": true, "visitors": vis, "souls": souls, "escaped": vis - souls, "bossReached": sim.bossReached, "bossDown": 1 if Core.truthy(sim.bossDown) else 0, "satisfied": sim.counts.satisfied, "pinch": sim.counts.pinch, "stressed": sim.counts.stressed, "bored": sim.counts.bored, "avgLevel": lv, "treasureTaken": sim.treasureTaken, "taken": sim.taken, "monsterLoss": 0, "walk": Sim.sample(sim)}
+	var report := {"forecast": true, "visitors": vis, "souls": souls, "escaped": vis - souls, "bossReached": sim.bossReached, "bossDown": 1 if Core.truthy(sim.bossDown) else 0, "satisfied": sim.counts.satisfied, "pinch": sim.counts.pinch, "stressed": sim.counts.stressed, "bored": sim.counts.bored, "avgLevel": lv, "treasureTaken": sim.treasureTaken, "taken": sim.taken, "monsterLoss": 0, "goodsLeft": Core.goodsServings(sim.chestLeft), "walk": Sim.sample(sim)}
 	var vm := Core.vitaFromSim(sim)
 	report.vita = int(G.js_round(float(vm.hurt) + float(vm.kill)))
 	result = {"sim": sim, "report": report, "level": lv, "mood": Sim.mood(sim.counts), "issues": Sim.issues(sim, d.rooms), "visitors": vis}

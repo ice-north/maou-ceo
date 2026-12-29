@@ -76,7 +76,6 @@ func _init() -> void:
 	trap_rate_checks()
 	trap_kind_checks()
 	dig_checks()
-	keeper_checks()
 	stall_checks()
 	chest_checks()
 	inn_checks()
@@ -253,7 +252,7 @@ func named_checks() -> void:
 	for i in 30:
 		Core.applyNamed(s, d, "gald", "defeated")
 		Core.applyNamed(s, d, "lulu", "satisfied")
-	check(d.rating >= 1 and d.rating <= 5 and d.awareness >= 0 and d.awareness <= 100, "人気と認知度は はばの中")
+	check(d.rating >= 1 and d.rating <= 5 and d.awareness >= 0 and d.awareness <= 100, "人気と知名度は はばの中")
 	check(Core.namedMet(s, "lulu").friend == Core.NAMED_FRIEND.size() - 1, "なかよし度は大ファンで止まる")
 	for m in range(Core.NAMED_FROM, 80):
 		s.turn = m
@@ -372,7 +371,6 @@ func dig_checks() -> void:
 	co.maka = 1
 	check(not bool(Core.templateRooms(co, "g1", "simple").ok), "お金が足りないと、おてほんは使えない")
 
-# 宝箱補充係：すばやさでつめなおす割合、きようさで掘り出し物。素材が足りない分はつめない。来た人がいない月は掘り出し物なし
 # 売店（ユーザー指示 2026-12-23）：弱った人ほど高くても買う・店番と仕入れ・泉があると売れない・巣のそばは売れない
 func stall_run(cells: Array, stall: Dictionary) -> Dictionary:
 	var g: Array = preload("res://tools/layout_compare.gd").layouts(1000)["奥引き込み"].duplicate()
@@ -663,11 +661,10 @@ func roster_checks() -> void:
 	var work := {"d-r": {"open": true, "level": 1, "hurt": false, "safe": 0, "fighter": ""}}
 	d.clerkId = kiki.id
 	var alone: int = Core.workXp(s, kiki, work).xp
-	d.keeperId = ruga.id
+	d.managerId = ruga.id
 	check(alone == Core.js_round(Core.WORK_XP * 1.3) and Core.workXp(s, kiki, work).xp > alone and Core.workXp(s, ruga, work).xp == Core.js_round(Core.WORK_XP * 0.7), "のみこみ早い・育ちにくい・教え上手")
 	var cost0: float = G.monthUpkeep(d, 900)
-	d.managerId = null
-	d.keeperId = jii.id
+	d.managerId = jii.id
 	check(G.monthUpkeep(d, 900) < cost0 + jii.wage - ruga.wage, "節約上手がいると、維持費が減る")
 	var weak := {"level": 5, "stats": Core.PLAIN_STATS, "likes": "pr", "who": "zerii"}
 	check(absf(Core.bossPower(weak) - 0.85 * (5 + (Core.statOf(weak, "str") - 5) * 0.2)) < 0.001, "戦い下手は、ボスにすると弱い")
@@ -1316,41 +1313,6 @@ func chest_checks() -> void:
 	var few: Dictionary = go.call(3)
 	check(count.call(few, "loot") >= 3 and few.chestShort > 0 and few.chestShort == count.call(few, "empty"), "宝が3人分なら、残りの人は からっぽ（%d人）" % few.chestShort)
 
-func keeper_checks() -> void:
-	var p := {"id": "person-1", "name": "テスト係", "level": 3, "injury": 0, "stats": {"str": 5, "wis": 5, "cha": 5, "dex": 5, "agi": 5}}
-	var d := {"id": "k1", "keeperId": null, "chest": Core.emptyChest()}
-	var s := {"seed": 7, "turn": 3, "people": [p], "dungeons": [d], "material": 100}
-	check(Core.keeperEffect(s, d).rate == 0 and Core.keeperRefill(s, d, {"sword": 5}, 10).count == 0, "係がいなければ、つめなおさない")
-	d.keeperId = "person-1"
-	var fx := Core.keeperEffect(s, d)
-	check(fx.rate >= Core.KEEPER_RATE_MIN and fx.rate <= 1.0 and fx.rare > 0 and fx.rare <= Core.KEEPER_RARE_MAX, "つめなおす割合と掘り出し物の見こみ（%s・%s）" % [fx.rate, fx.rare])
-	p.stats.agi = 9
-	check(Core.keeperEffect(s, d).rate > fx.rate, "すばやいほど、たくさんつめなおす")
-	p.stats.dex = 9
-	check(Core.keeperEffect(s, d).rare > fx.rare, "きようなほど、掘り出し物を見つけやすい")
-	p.injury = 1
-	check(Core.keeperEffect(s, d).rate == 0, "けがの係は働かない")
-	p.injury = 0
-	var r := Core.keeperRefill(s, d, {"coins": 10, "mimic": 3}, 0)
-	check(r.count > 0 and d.chest.coins == r.count and d.chest.mimic == 0 and s.material == 100 - r.count * Core.chestItems.coins.cost, "銀貨をつめなおし、ミミックはつめない（%d個）" % r.count)
-	s.material = Core.chestItems.sword.cost
-	var r2 := Core.keeperRefill(s, d, {"sword": 3}, 0)
-	check(r2.count == 1 and r2.short > 0 and s.material == 0, "素材が足りない分はつめない（%d個・足りない%d）" % [r2.count, r2.short])
-	var rare := 0
-	var rare0 := 0
-	for m in 200:
-		s.turn = m
-		s.material = 0
-		if Core.keeperRefill(s, d, {}, 10).rare != "":
-			rare += 1
-		if Core.keeperRefill(s, d, {}, 0).rare != "":
-			rare0 += 1
-	check(rare > 0 and rare < 200 * (Core.KEEPER_RARE_MAX + 0.08), "掘り出し物はときどき（200か月で%d回）" % rare)
-	check(rare0 == 0, "冒険者が来ない月は、掘り出し物はない")
-	var goods: int = Core.chestGoods(d)
-	var pk := Core.keeperRefill(s, d, {}, 10, 20)
-	check(pk.picked > 0 and Core.chestGoods(d) >= goods + pk.picked and pk.rareValue > 0, "ピンチで逃げた人の落とし物を、係がひろって宝箱にもどす（%d個）" % pk.picked)
-
 # M&A：まねっこは冒険者を取り、買うと子会社になって もうけを送り、のれんを償却する
 func copycat_checks() -> void:
 	var c := {"id": "copy-1", "name": "まねっこ洞くつ", "x": 100.0, "y": 100.0, "kind": "cave", "size": 1, "from": "d1", "month": 9, "owned": false, "bought": 0,
@@ -1660,7 +1622,7 @@ func city_kind_checks() -> void:
 	G.state = again
 	check(G.cityKinds() == first, "同じ種なら、街の種類も同じ")
 	var c0: Dictionary = G.state.map.cities[0]
-	check(G.crowdText(c0).begins_with("客層：") and G.crowdText(null) == "", "客層の文")
+	check(G.crowdText(c0).begins_with("冒険者：") and G.crowdText(null) == "", "客層の文")
 	var d := {"x": c0.x + 200.0, "y": c0.y}
 	var bias := G.jobBias(d)
 	var route = G.cityAccess(d.x, d.y)
@@ -1895,6 +1857,14 @@ func first_store_checks() -> void:
 	deep.rooms[Core._at(5, 6)] = "path"
 	deep.rooms[Core._at(13, 8)] = "treasure"
 	check(not G.chestShallow(deep), "宝箱をボスの部屋へ動かすと、手前ではなくなる")
+	var fixed: Dictionary = d0.duplicate(true)
+	check(Core.mendChests(d0) == [Core._at(5, 6)] and Core.mendSpots(d0).size() > 3 and Core.mendChests(deep).is_empty(), "直す宝箱と、動かす先が分かる")
+	check(G.coreOp("mendRooms", [d0.id]).ok and not G.chestShallow(d0) and Core.roomStats(d0).ok and d0.rooms.count("treasure") == fixed.rooms.count("treasure") and not G.coreOp("mendRooms", [d0.id]).ok, "おまかせで、宝箱が奥へ動く（1回だけ）")
+	d0.ranRooms = Core.packRooms(fixed.rooms)
+	var gain := G.reachChange(d0, 1)
+	check(int(gain.get("reachNow", 0)) > int(gain.get("reachWas", 0)), "動かすと、ボスの部屋まで来る人がふえる（%s）" % [gain])
+	d0.rooms = fixed.rooms
+	d0.ranRooms = fixed.ranRooms
 	# 落とし物を落とす所：逃げる人は走りだしてすぐ、ふつうに帰る人は入口の近く。倒れた人は落とさない
 	var vis := func(n: int, flee_from: int) -> Array:
 		return range(n).map(func(i): return {"cell": i, "arrive": float(i), "flee": i >= flee_from})
@@ -2201,7 +2171,7 @@ func stand_in_checks() -> void:
 
 # 称号：魔力と配下のほかに、上の称号は 店の評判・会社のもうけ・倒れる割合のちょうどよさ がいる
 func rank_checks() -> void:
-	var d := {"id": "d1", "opened": true, "rating": 4.2, "garrison": {"slime:lv1": 300}, "bossId": null, "subBossId": null, "managerId": null, "keeperId": null}
+	var d := {"id": "d1", "opened": true, "rating": 4.2, "garrison": {"slime:lv1": 300}, "bossId": null, "subBossId": null, "managerId": null}
 	var s := {"lord": {"power": 999, "rank": 0}, "people": [], "dungeons": [d], "depts": {}, "general": [], "cumulativeProfit": 999, "stats": {"visitors": 100, "souls": 10}}
 	s.lord.power = 99999
 	check(Core.rankFor(s) == 8, "魔王城を守りきるまでは、魔王候補まで")

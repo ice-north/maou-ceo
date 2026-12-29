@@ -172,7 +172,11 @@ func _ready() -> void:
 	_pick("path")
 	_sync_lens()
 	_refresh()
+	mend = G.mendOn(d())
+	if mend:
+		_pick("move")
 	_sync_lesson()
+	_sync_mend()
 	if step == "dig" and d().rooms.filter(func(v): return v != "").size() == 1:
 		_say("digIntro")
 
@@ -201,6 +205,64 @@ func _sync_lesson() -> void:
 	elif step == "" and Core.roomStats(d()).ok:
 		_say("digDone")
 
+# ===== はじめて中を直す：手前の宝箱を、奥の光る床へ（会話 chestDeep のあと。ユーザー指示 2026-12-30）=====
+var mend := false
+
+func _sync_mend() -> void:
+	if not mend:
+		return
+	if lesson_box != null:
+		lesson_box.queue_free()
+		lesson_box = null
+	mend = G.mendOn(d())
+	info.visible = not mend
+	if mend:
+		hp_line.visible = false
+	grid.guide_floor = mend
+	grid.guide = [] if not mend else Core.mendSpots(d()) if grid.carry >= 0 else Core.mendChests(d())
+	grid.queue_redraw()
+	if not mend:
+		if not G.chestShallow(d()):
+			_say("mendDone")
+		return
+	_lesson_face()
+	var said := UI.rich(lesson_box, Rect2(92, 2, 228, 136), 16)
+	said.scroll_active = false
+	said.text = str(Story.storyLines("mendMove")[0].text)
+	UI.button(lesson_box, "ミルカに まかせる", Rect2(0, 150, 320, 42), _mend_auto, 16).tooltip_text = "手前の宝箱を、奥のボスの近くへ動かす"
+	UI.button(lesson_box, "自分で 好きに直す", Rect2(0, 200, 320, 42), _mend_skip, 16).tooltip_text = "案内をしまって、いつもの画面にする"
+
+func _mend_auto() -> void:
+	var prev: Array = Core.roomsOf(d()).duplicate()
+	if G.coreOp("mendRooms", [dungeon_id]).ok:
+		grid.carry = -1
+		_remember(prev, 0)
+		_after_change()
+
+func _mend_skip() -> void:
+	mend = false
+	lesson_box.queue_free()
+	lesson_box = null
+	info.visible = true
+	grid.guide = []
+	grid.guide_floor = false
+	grid.queue_redraw()
+	_refresh()
+
+# 右の欄の、ミルカの顔と、することの入れ物
+func _lesson_face() -> void:
+	lesson_box = Control.new()
+	lesson_box.position = Vector2(14, 256)
+	lesson_box.size = Vector2(320, 440)
+	info.get_parent().add_child(lesson_box)
+	var face := TextureRect.new()
+	face.texture = UI.tex("face_secretary_normal")
+	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	face.texture_filter = UI.SMOOTH
+	face.size = Vector2(84, 84)
+	lesson_box.add_child(face)
+
 func _draw_lesson() -> void:
 	if lesson_box != null:
 		lesson_box.queue_free()
@@ -210,19 +272,9 @@ func _draw_lesson() -> void:
 		b.visible = step == ""
 	if step == "":
 		return
-	lesson_box = Control.new()
-	lesson_box.position = Vector2(14, 256)
-	lesson_box.size = Vector2(320, 440)
-	info.get_parent().add_child(lesson_box)
+	_lesson_face()
 	var ids: Array = LESSON_PARTS.keys()
 	var at := ids.find(step) if step != "talk" else 3
-	var face := TextureRect.new()
-	face.texture = UI.tex("face_secretary_normal")
-	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	face.texture_filter = UI.SMOOTH
-	face.size = Vector2(84, 84)
-	lesson_box.add_child(face)
 	if LESSON_LINES.has(step):
 		var said := UI.rich(lesson_box, Rect2(92, 2, 228, 136), 16)
 		said.scroll_active = false
@@ -266,7 +318,7 @@ func _talk_done(id: String) -> void:
 		Story.finishTalk(G.state, {"id": id, "kind": "op"})
 		history.clear()  # ボスの会話より前の形には もどさない
 		_after_change()
-	elif id == "digDone":
+	elif id in ["digDone", "mendDone"]:
 		closed.emit()
 
 # 見せる階をかえる
@@ -489,7 +541,7 @@ const CARD_SHORT := {"move": MOVE_HINT, "path": "ドラッグで掘れる。1マ
 	"bench": "ひと休みして ストレスが減る。長い道のとちゅうに", "decor": "見るとわくわくし、まわり2マスは落ちつく", "sign": "宝箱の場所が分かり、行き止まりでも おこりにくい",
 	"tunnel": "魔物だけの道。巣や見張りと ボスの部屋を つなごう", "paidspring": "弱った人が2魔貨はらって、大きく回復する泉", "photo": "帰る人が記念写真をとる。入口の近くに置こう",
 	"stall": "店番が回復薬を売る。弱った人ほど 高くても買う。巣から4歩はなそう",
-	"converter": "倒れた人から ヴィータを 取り出す。倒れやすい所の近くに", "stairs": "次の階への階段。元気な客ほど進み、深いほど ヴィータが増える",
+	"converter": "倒れた人から ヴィータを 取り出す。倒れやすい所の近くに", "stairs": "次の階への階段。元気な冒険者ほど進み、深いほど ヴィータが増える",
 	"scare": "そばを通ると急に動く。おどろいた人は、すぐ先のワナに 気づきにくい", "bell": "ふむと鳴り、8歩いないの巣や 見張りから 魔物が集まる。巣の手前に",
 	"fadelight": "行きは明るく、帰りは消える。分かれ道に置くと、帰りに迷いやすい",
 	"sticky": "足がくっつき、近くの 魔物とかならず戦う。巣の手前に", "plaza": "楽しくてほっとする広場（2つまで）。巣から4歩はなそう",
@@ -525,11 +577,13 @@ func _move_press(c: int) -> void:
 	if grid.carry >= 0:
 		if c == grid.carry:
 			grid.carry = -1
+			_sync_mend()
 		else:
 			_drop_at(c)
 	elif Core.canMove(d(), c):
 		grid.carry = c
 		grid.add_fx(c, "put")
+		_sync_mend()
 	_hover(c)
 	grid.queue_redraw()
 
@@ -733,6 +787,7 @@ func _after_change() -> void:
 	_tools()
 	_show_card()
 	_refresh()
+	_sync_mend()
 	changed.emit()
 
 func _hover(c: int) -> void:
@@ -856,7 +911,7 @@ func _refresh() -> void:
 	if before != null and before.has("star"):
 		text += "\n[color=#7fd38a][b]直した結果[/b][/color]\n口コミ %s%.1f → [b]%.1f[/b] ／ 倒す割合 %d%% → [b]%d%%[/b]\n" % [UI.star_bb(), float(before.star), after_star, int(before.kill_pct), kill_pct]
 	# 4. 詳しく見る（開いたときだけ、形の評価・住みごこち・客の好みを出す）
-	text += "\n[url=points][color=#b9aacd][b]%s[/b][/color][/url]\n" % ("▲ 詳しい情報・住みごこちをとじる" if show_points else "▼ 詳しく見る（形の評価・住みごこち・客の好み）")
+	text += "\n[url=points][color=#b9aacd][b]%s[/b][/color][/url]\n" % ("▲ 詳しい情報・住みごこちをとじる" if show_points else "▼ 詳しく見る（形の評価・住みごこち・冒険者の好み）")
 	trap_text_on = _trap_text_wanted()
 	if trap_text_on:
 		text += _trap_rate_text(dn)
@@ -910,7 +965,7 @@ static func _rumor_text(dn: Dictionary) -> String:
 	return out
 
 func _place_info(line: bool) -> void:
-	hp_line.visible = line and step == ""
+	hp_line.visible = line and step == "" and not mend
 	info.position.y = 392 if line else 252
 	info.size.y = 694 - info.position.y
 
@@ -1066,7 +1121,7 @@ func _lead_text(dn: Dictionary, stats: Dictionary) -> String:
 	if dn.kind == "ruin":
 		lead = "廃墟は壁が こわせないので、新しく掘ることは できません。床の上のパーツだけ 置きかえられます。" + common
 	elif dn.kind == "castle":
-		lead = "魔王城は、最後のダンジョンです。岩がなく、いちばん広く、中はぜんぶ明るいので、好きな形に組めます。いちばん強い客が来ます。ヴェルは2回まで 立ち上がるので、1か月に3人に 負かされないように、研究で強い魔物を そろえよう。" + common
+		lead = "魔王城は、最後のダンジョンです。岩がなく、いちばん広く、中はぜんぶ明るいので、好きな形に組めます。いちばん強い冒険者が来ます。ヴェルは2回まで 立ち上がるので、1か月に3人に 負かされないように、研究で強い魔物を そろえよう。" + common
 	elif dn.kind == "tower":
 		lead = "塔は岩がなく、好きな形に組めます。中はぜんぶ明るく、豪華なので 冒険者が 見て回るのを 楽しみます。入口から ボスの部屋まで つなげて、宝箱も置こう（ドラッグで まとめて作れる）。" + common
 	else:
@@ -1088,7 +1143,7 @@ func _locked_words(text: String) -> bool:
 # お客さんの好み：タイプごとに満足して帰った割合（roomsTypesHTML）
 func _types_text(sim: Dictionary) -> String:
 	var theme: Dictionary = Core.monthTheme(G.state)
-	var text := "\n[color=#f3dca0][b]お客さんの好み[/b][/color]（満足して帰った割合）\n"
+	var text := "\n[color=#f3dca0][b]冒険者の好み[/b][/color]（満足して帰った割合）\n"
 	for t in Sim.TYPE_IDS:
 		var c: Dictionary = sim.byType[t]
 		var total := 0

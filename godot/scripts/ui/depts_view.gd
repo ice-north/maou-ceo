@@ -11,7 +11,7 @@ const Story = preload("res://scripts/story/story.gd")
 const Sim = preload("res://scripts/dungeon_sim.gd")
 const DEPT_LEADS := {
 	"craft": "宝を自作し、しかけをきたえる。担当の種族で 作れる物が決まる",
-	"pr": "街の人を調査し、噂を流して、ダンジョンの認知度を高める。担当がいると 毎月も 広めてくれる",
+	"pr": "街の人を調査し、噂を流して、ダンジョンの知名度を高める。担当がいると 毎月も 広めてくれる",
 	"finance": "お金とヴィータの係。来月のヴィータの 値段が分かり、担当の種族で 節約や 高値売りができる",
 	"intel": "討伐隊の動きをさぐる。討伐隊の予報と ヴィータのニュースを 先に知らせ、人間の警戒を下げる",
 	"monster": "魔物の世話係。やられた魔物を 手持ちからうめ、仕入れ値を安くする。担当の能力値で 得意が変わる",
@@ -134,7 +134,7 @@ func _throne_card(box: VBoxContainer) -> void:
 	var t: Dictionary = s.throne
 	var c := card(box)
 	small(c, "玉座の間：ヴェル Lv%d" % int(t.level), 20, UI.GOLD)
-	text(c, "ボスになる店を選ぼう。給料はいらない。店の客は Lv+%d になるので、魔物も強くしよう。見習い（サブボス）は、ヴェルを見て早く育つ。" % Core.LORD_LURE, 16, PANE_W - 30)
+	text(c, "ボスになる店を選ぼう。給料はいらない。店の冒険者は Lv+%d になるので、魔物も強くしよう。見習い（サブボス）は、ヴェルを見て早く育つ。" % Core.LORD_LURE, 16, PANE_W - 30)
 	var job = Core.assignment(s, Core.LORD_ID)
 	var here: String = job.dungeon.id if job != null else ""
 	var r := row(c, 6)
@@ -313,7 +313,7 @@ func _effects(box: VBoxContainer, dept: String) -> void:
 			var forge: String = "・".join(k.forge.map(func(x): return Core.forgeParts[x].name))
 			_li(box, ["作れる形：%s" % "・".join(k.shapes.map(func(x): return Core.craftShapes[x].name)), "きたえる：%s" % (forge if forge != "" else "なし")])
 		"pr":
-			var items := ["毎月、公開中のダンジョンの認知度 +%s" % Core.js_str(e.auto)]
+			var items := ["毎月、公開中のダンジョンの知名度 +%s" % Core.js_str(e.auto)]
 			if e.visitors != 1:
 				items.append("来る冒険者 %s" % pct(e.visitors))
 			if e.level:
@@ -385,7 +385,7 @@ func _pr_page(box: VBoxContainer) -> void:
 	var cols := hbox(box, 20)
 	var left := vbox(cols, 540, 8)
 	heading(left, "噂を流す")
-	hint(left, "ダンジョンごとに月1回。認知度 +%d が、3か月かけて広がる（+%d → +%d → +%d）。続けると、重なって大きな波になる。" % ([G.js_round(r.gain * e.rumor)] + Core.buzzParts(r.gain * e.rumor)), 540)
+	hint(left, "ダンジョンごとに月1回。知名度 +%d が、3か月かけて広がる（+%d → +%d → +%d）。続けると、重なって大きな波になる。" % ([G.js_round(r.gain * e.rumor)] + Core.buzzParts(r.gain * e.rumor)), 540)
 	for d in s.dungeons:
 		var done: bool = d.get("rumorMonth") == s.turn
 		var full: bool = d.awareness >= 100
@@ -416,7 +416,7 @@ func _pr_page(box: VBoxContainer) -> void:
 		if not any:
 			hint(right, "公開中のダンジョンが ありません。")
 	else:
-		hint(right, "街で冒険者や 人びとに 話を聞きます。先月 来た人の感想と、タイプごとの好みが 分かります。聞いて回るうちに、公開中のダンジョンの認知度も +%s。" % Core.js_str(sv.gain), 540)
+		hint(right, "街で冒険者や 人びとに 話を聞きます。先月 来た人の感想と、タイプごとの好みが 分かります。聞いて回るうちに、公開中のダンジョンの知名度も +%s。" % Core.js_str(sv.gain), 540)
 	btn(box, "部署にもどる", func(): page = ""; rebuild(), 180)
 
 static func survey_voices(d: Dictionary) -> Array:

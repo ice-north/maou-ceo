@@ -643,16 +643,16 @@ func _init() -> void:
 	G.state.hired.erase("posted")
 	check(not G.validCompany(G.state), "募集の記録がないとだめ")
 	G.state.hired.posted = 0
-	# 宝箱補充係：店の役職。いない人や、ほかの役職と掛け持ちはだめ
-	check(d.has("keeperId") and d.keeperId == null and G.validCompany(G.state), "新しいダンジョンの宝箱補充係はいない")
-	d.keeperId = "person-999"
-	check(not G.validCompany(G.state), "いない社員を宝箱補充係にはできない")
-	d.keeperId = d.bossId
-	check(d.bossId == null or not G.validCompany(G.state), "ボスと宝箱補充係の掛け持ちはだめ")
-	d.erase("keeperId")
-	check(not G.validCompany(G.state), "宝箱補充係の記録がないとだめ")
-	d.keeperId = null
-	check(G.validCompany(G.state), "宝箱補充係をもどすと正しい")
+	# 店番：店の役職。いない人や、ほかの役職と掛け持ちはだめ
+	check(d.has("clerkId") and d.clerkId == null and G.validCompany(G.state), "新しいダンジョンの店番はいない")
+	d.clerkId = "person-999"
+	check(not G.validCompany(G.state), "いない社員を店番にはできない")
+	d.clerkId = d.bossId
+	check(d.bossId == null or not G.validCompany(G.state), "ボスと店番の掛け持ちはだめ")
+	d.erase("clerkId")
+	check(not G.validCompany(G.state), "店番の記録がないとだめ")
+	d.clerkId = null
+	check(G.validCompany(G.state), "店番をもどすと正しい")
 	# まねっこダンジョン（M&A）：はじめは0。形のまちがいはだめ
 	check(G.state.copycats == [] and G.validCompany(G.state), "初めは まねっこダンジョンがない")
 	G.state.copycats.append({"id": "copy-1", "name": "まねっこ洞くつ", "x": 100.0, "y": 100.0, "kind": "cave", "size": 1, "from": d.id, "month": 1, "owned": false, "bought": 0, "profit": 8, "upkeep": 5, "assets": 40, "goodwill": 64, "goodwillLeft": 0.0, "lastIncome": 0})

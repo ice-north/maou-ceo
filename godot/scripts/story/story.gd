@@ -64,7 +64,7 @@ const CAST := {
 	"koyuki": {"name": "コユキ", "side": "right", "faces": ["normal"], "art": "yukionna", "bust": [0.44, 0.08]},
 }
 # 「○○の絵」は名場面の1枚絵（art/cg_○.png）。出ている間は、立ち絵を出さない
-const BACKGROUNDS := {"森": "forest", "洞くつ": "cave", "廃墟": "ruins", "街": "town", "事務所": "office", "夜": "night", "玉座の間": "throne", "にぎやかな店": "dungeon_open", "ひかえ室": "backyard", "出会いの絵": "cg_meet", "はじめての客の絵": "cg_first_guest", "ゾルガの絵": "cg_zolga", "コインの絵": "cg_heir", "魔王誕生の絵": "cg_maou", "魔王城の絵": "cg_castle", "出口の明かりの絵": "cg_exit_light", "夜の帳簿の絵": "cg_night_ledger", "ゾルタロウの絵": "cg_zorutaro", "なでる手の絵": "cg_poyon_pat", "屋敷": "manor", "宿": "inn", "夜のオフィス": "memory"}
+const BACKGROUNDS := {"森": "forest", "洞くつ": "cave", "廃墟": "ruins", "街": "town", "事務所": "office", "夜": "night", "玉座の間": "throne", "にぎやかな店": "dungeon_open", "ひかえ室": "backyard", "出会いの絵": "cg_meet", "はじめての冒険者の絵": "cg_first_guest", "ゾルガの絵": "cg_zolga", "コインの絵": "cg_heir", "魔王誕生の絵": "cg_maou", "魔王城の絵": "cg_castle", "出口の明かりの絵": "cg_exit_light", "夜の帳簿の絵": "cg_night_ledger", "ゾルタロウの絵": "cg_zorutaro", "なでる手の絵": "cg_poyon_pat", "屋敷": "manor", "宿": "inn", "夜のオフィス": "memory"}
 const PAST_BG := "memory"  # この背景の間は、思い出の人物（CAST の past）だけを出す
 const FACE_WORDS := {"ふつう": ["normal"], "えがお": ["happy", "smile"], "けつい": ["determined"], "おどろき": ["surprised"], "こまり": ["troubled"], "せつめい": ["explain"], "しんぱい": ["worried"], "とくい": ["proud"], "わらい": ["laugh"], "いかり": ["angry"]}
 const RANK_TALKS := ["rankRumor", "rankLord", "rankBoss", "rankPioneer", "rankElite", "rankGeneral", "rankArch", "rankHeir", "rankMaou"]
@@ -277,6 +277,39 @@ static func phrases(text: String) -> Array:
 		out.append(group)
 	return out
 
+# 地図の「次にやること」など、短い案内を、ことばの切れ目で折る（「うわ／さの魔族」のように切らない）。
+# wide：文字の並び → はば。「」の中と、取り込む・立て直す などの ひとつながりは切らない。返すのは行の配列
+const PARTICLES := "をにはがのもとでへや"
+static func fold(text: String, width: float, wide: Callable) -> Array:
+	var out: Array = []
+	for part in text.split("\n"):
+		var words: Array = []
+		var inside := 0
+		for g in phrases(part):
+			var w: String = "".join(PackedStringArray(g))
+			var last: String = words[-1] if words.size() else ""
+			var tied: bool = last.length() == 2 and charKind(last[0]) == "kanji" and charKind(last[1]) == "hira" and not PARTICLES.contains(last[1])
+			if words.size() and (inside > 0 or tied):
+				words[-1] = last + w
+			else:
+				words.append(w)
+			inside = maxi(0, inside + w.count("「") - w.count("」"))
+		var line := ""
+		for i in words.size():
+			var w: String = words[i]
+			if line != "" and wide.call((line + w).strip_edges()) > width:
+				out.append(line.strip_edges())
+				line = ""
+			line += w
+			# 文の終わりで、のこりが1行に入るなら、そこで折る（1行に全部入るときは折らない）
+			var rest := "".join(PackedStringArray(words.slice(i + 1))).strip_edges()
+			if (w.strip_edges().ends_with("。") or w.strip_edges().ends_with("！")) and rest != "" and wide.call(rest) <= width and wide.call((line + rest).strip_edges()) > width:
+				out.append(line.strip_edges())
+				line = ""
+		if line.strip_edges() != "":
+			out.append(line.strip_edges())
+	return out
+
 # ふりがなを外したふつうの文字（小さな札などに）
 static func plain(text: String) -> String:
 	return _rx("<rt>.*?</rt>").sub(text, "", true).replace("<ruby>", "").replace("</ruby>", "")
@@ -330,6 +363,13 @@ static func _t(id: String, when: Callable, extra := {}) -> Dictionary:
 const ON_TRACK_MONTHS := 3
 static func onTrack(d: Dictionary) -> bool:
 	return bool(d.opened) and int(Core.or0(d.get("operatingMonths"))) >= ON_TRACK_MONTHS and float(Core.or0(d.last.get("profit"))) > 0
+
+# 中を直して、ボスの部屋まで来る人がふえた店（先月。なければ null）
+static func mended(s: Dictionary):
+	for d in s.dungeons:
+		if int(d.last.get("reachNow", 0)) > int(d.last.get("reachWas", 0)):
+			return d
+	return null
 
 # 会話は1か月に2場面まで（多すぎて読むだけになっていたため。2026-12-24）。残りは次の月へ回る。
 #   kind："guide"＝案内／"story"＝物語（2つ目は、先に見たのとちがうほうを先に出す）
@@ -400,11 +440,14 @@ static func talks() -> Array:
 	out.append(_t("open", func(s): return s.dungeons.any(func(d): return readyToOpen(d)), {"kind": "op"}))
 	# 1か月目：客が来た → 宝を奥へ。2か月目：ヴィータと両替商 → 明かり。4か月目から：口コミ・見張り・会社の目標 → 社員 → 2店目 → ゾルガ
 	out.append(_t("firstGuests", func(s): return s.turn > 1 and s.dungeons.any(func(d): return d.opened and Core.or0(d.last.get("visitors")) > 0), {"scene": true, "kind": "story"}))
-	out.append(_t("chestDeep", func(s): return seen.call(s, "firstGuests") and s.turn <= 4 and s.dungeons.any(func(d): return d.opened and G.chestShallow(d))))
+	out.append(_t("chestDeep", func(s): return seen.call(s, "firstGuests") and s.turn <= 4 and s.dungeons.any(func(d): return d.opened and G.chestShallow(d) and Core.mendSpots(d).size() > 0)))
+	# 直した次の月：奥まで来る人がふえたのを、数で見せる
+	out.append(_t("mendResult", func(s): return seen.call(s, "chestDeep") and s.turn <= 6 and mended(s) != null, {"kind": "event"}))
 	# 落とし物：客が落とした物が、はじめてゴールドになった月のあと
 	out.append(_t("drops", func(s): return seen.call(s, "firstGuests") and s.dungeons.any(func(d): return Core.or0(d.last.get("drops")) > 0)))
 	out.append(_t("merchant", func(s): return seen.call(s, "firstGuests") and s.turn >= 3 and monthVita(s).total > 0, {"scene": true, "settlement": true, "kind": "story"}))
-	out.append(_t("candle", func(s): return seen.call(s, "firstGuests") and s.turn >= 3, {"unlock": "light"}))
+	# 宝がもう奥にある店では、宝の話のかわりに、2か月目に出る（1つめの成功のすぐあとに、かならず 中を直す話がある）
+	out.append(_t("candle", func(s): return seen.call(s, "firstGuests") and (s.turn >= 3 or not (seen.call(s, "chestDeep") or s.dungeons.any(func(d): return d.opened and G.chestShallow(d)))), {"unlock": "light"}))
 	# 1か月に2場面だけなので、できることがふえる案内を先に、読むだけの案内をあとにする（遅れると後半のもうけが下がる）
 	out.append(_t("review", func(s): return seen.call(s, "candle") and s.turn >= 4 and s.dungeons.any(func(d): return d.opened and d.get("scores", []).size() > 0)))
 	out.append(_t("nest", func(s): return Core.stepReady(s, "light"), {"unlock": "monsters"}))
@@ -583,7 +626,7 @@ static func monthVoice(s: Dictionary):
 	return null
 
 # 画面が自分で出す場面（条件の表 talks() にはない）：場所えらびの説明（街の種類ごと）と、1つめのダンジョンを掘る案内（rooms_editor.gd）
-const SCREEN_TALKS := ["siteCastle", "sitePort", "siteMagic", "siteTemple", "siteMine", "siteVillage", "siteSame", "siteLast", "digIntro", "digPath", "digChest", "digLair", "firstBoss", "digBoss", "digDone", "stockMonster", "stockChest"]
+const SCREEN_TALKS := ["siteCastle", "sitePort", "siteMagic", "siteTemple", "siteMine", "siteVillage", "siteSame", "siteLast", "digIntro", "digPath", "digChest", "digLair", "mendMove", "mendDone", "firstBoss", "digBoss", "digDone", "stockMonster", "stockChest"]
 const FULL_TALKS := ["firstBoss"]  # そのうち、全画面の場面
 
 # はじめの場所えらび：光る所を1つずつ、近くの街と客で説明する（site：何番目の場所の話か。地図で明るくする）
@@ -596,7 +639,7 @@ static func firstSiteLines() -> Array:
 		var id := "siteSame" if told.has(kind) else "site" + kind.capitalize()
 		told.append(kind)
 		for l in storyLines(id).duplicate(true):
-			l.text = fillTokens(str(l.text), {"町": sites[i].city.name, "客": G.CITY_KINDS[kind].more})
+			l.text = fillTokens(str(l.text), {"町": sites[i].city.name, "来る人": G.CITY_KINDS[kind].more})
 			l["site"] = i
 			out.append(l)
 	return out + storyLines("siteLast").duplicate(true)
@@ -630,7 +673,10 @@ static func talkValues(s: Dictionary, store = null) -> Dictionary:
 	for r in s.get("monthReport", []):
 		came += int(Core.or0(r.get("visitors")))
 	var vals := {"何人分": str(Core.CHEST_SERVE), "来た人": Core.js_str(came), "ヴィータ": Core.js_str(mv.total), "ダメージ": Core.js_str(mv.hurt), "上乗せ": Core.js_str(mv.kill), "すぐ帰った": Core.js_str(mv.quick), "落とし物": Core.js_str(s.dungeons.map(func(d): return Core.or0(d.last.get("drops"))).reduce(func(a, b): return a + b, 0) if s.get("dungeons") is Array else 0), "在庫": Core.js_str(s.get("vita", 0)),
-		"店": "お店", "★": "3.0", "町": "近くの村", "客": "いろいろな職業の冒険者"}
+		"店": "お店", "★": "3.0", "町": "近くの村", "来る人": "いろいろな職業の冒険者"}
+	var better = mended(s) if s.get("dungeons") is Array else null
+	vals["直す前"] = str(int(round(better.last.reachWas / 10.0))) if better != null else "2"
+	vals["直した後"] = str(int(round(better.last.reachNow / 10.0))) if better != null else "5"
 	for who in Core.PATH_IDS:
 		var p = Core.storyPerson(s, who) if s.get("people") is Array else null
 		vals[CAST[who].name + "名"] = str(p.name) if p != null else CAST[who].name
@@ -651,7 +697,7 @@ static func talkValues(s: Dictionary, store = null) -> Dictionary:
 			if best != null:
 				var kind := str(best.get("kind", "village"))
 				vals["町"] = "%s（%s）" % [str(best.get("name", "街")), CITY_GUESTS[kind][0] if CITY_GUESTS.has(kind) else "村"]
-				vals["客"] = CITY_GUESTS[kind][1] if CITY_GUESTS.has(kind) else "いろいろな職業の冒険者"
+				vals["来る人"] = CITY_GUESTS[kind][1] if CITY_GUESTS.has(kind) else "いろいろな職業の冒険者"
 	return vals
 
 static func fillTokens(text: String, vals: Dictionary) -> String:

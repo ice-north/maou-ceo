@@ -107,7 +107,7 @@ func _monsters(box: VBoxContainer, side: Control) -> void:
 		var id: String = G.parseMonsterKey(key).monster.id
 		var mark := _mark(G.monsterMarket(key)) if marked else ""
 		var here := int(d().garrison.get(key, 0))
-		var b := _pick(grid, UI.ICON_MONSTERS.get(id, ""), G.monsterLabel(key), "1匹 %d魔貨%s" % [G.monsterBuyPrice(key), "　" + mark if mark != "" else ""], "Lv%dの客まで" % Core.monsterReach(G.monsterPower(key)), monster == key, func(): monster = key; mq = 0; rebuild())
+		var b := _pick(grid, UI.ICON_MONSTERS.get(id, ""), G.monsterLabel(key), "1匹 %d魔貨%s" % [G.monsterBuyPrice(key), "　" + mark if mark != "" else ""], "Lv%dの冒険者まで" % Core.monsterReach(G.monsterPower(key)), monster == key, func(): monster = key; mq = 0; rebuild())
 		b.tooltip_text = str(Core.monsterRoles[id])
 		var fit := G.monsterFit(key, guest)
 		if fit == "weak":
@@ -182,7 +182,7 @@ func _chest(box: VBoxContainer, side: Control) -> void:
 	for id in Core.CHEST_IDS:
 		var t: Dictionary = Core.chestItems[id]
 		var n := int(Core.or0(d().chest.get(id)))
-		_pick(grid, UI.ICON_CHEST.get(id, ""), t.name, "1個 素材%s" % Core.js_str(t.cost), ("Lv%dの客が来る" % G.guestLevelWith(d(), t.lure) if not t.get("mimic", false) else "") + ("・%d個" % n if n and not t.get("mimic", false) else "今%d個" % n if n else ""), item == id, func(): item = id; tq = 0; rebuild()).tooltip_text = t.hint
+		_pick(grid, UI.ICON_CHEST.get(id, ""), t.name, "1個 素材%s" % Core.js_str(t.cost), ("Lv%dの冒険者が来る" % G.guestLevelWith(d(), t.lure) if not t.get("mimic", false) else "") + ("・%d個" % n if n and not t.get("mimic", false) else "今%d個" % n if n else ""), item == id, func(): item = id; tq = 0; rebuild()).tooltip_text = t.hint
 	if Core.chestGoods(d()):
 		text(box, "今の中身：[b]%s[/b]" % Core.chestText(d().chest), 15, LEFT_W)
 	var need: Array = G.chestNeed(d())
@@ -215,15 +215,15 @@ const FIT_MARK := {"fit": ["◎合う", UI.GOOD], "over": ["強すぎ", Color("#
 # えらんだ魔物が、この店の客に合うか（強すぎても弱すぎても損をするわけ）
 func _fit_line(box: VBoxContainer, guest: int) -> void:
 	var tail := {"fit": "[color=#7fd38a]ちょうどいい強さです[/color]", "over": "[color=#ffb35c]強すぎます。奥へ行く前に逃げます[/color]", "weak": "[color=#ef7a6a]弱いです。口コミが下がります[/color]"}
-	text(box, "%sLv[b]%d[/b]の客に、%sは %s" % ["" if Core.chestGoods(d()) else "（安い宝なら）", guest, G.monsterLabel(monster), tail[G.monsterFit(monster, guest)]], 15, LEFT_W)
+	text(box, "%sLv[b]%d[/b]の冒険者に、%sは %s" % ["" if Core.chestGoods(d()) else "（安い宝なら）", guest, G.monsterLabel(monster), tail[G.monsterFit(monster, guest)]], 15, LEFT_W)
 
 # 客のLvと守り（宝を上げたら、魔物も強くする）
 func _defence(box: VBoxContainer) -> void:
 	var o := G.defenceOutlook(d())
 	if not Core.chestGoods(d()):
 		return
-	var tail := "[color=#ffb35c]強すぎる魔物がいて、客が逃げやすい[/color]" if o.ok and G.overMonsters(d()).size() else "[color=#7fd38a]足りている[/color]" if o.ok else "[color=#ef7a6a]%s[/color]" % ("弱い魔物が多い。強い魔物に入れかえよう" if o.weak.size() else "足りない。魔物を増やそう")
-	text(box, "%s [b]Lv%d[/b]　守り [b]%d[/b]／要る守り [b]%d[/b]　%s" % ["この宝で、%dか月後に来る客" % o.soon if o.soon else "この宝で来る客", o.level, int(floor(o.have)), o.need, tail], 15, LEFT_W)
+	var tail := "[color=#ffb35c]強すぎる魔物がいて、冒険者が逃げやすい[/color]" if o.ok and G.overMonsters(d()).size() else "[color=#7fd38a]足りている[/color]" if o.ok else "[color=#ef7a6a]%s[/color]" % ("弱い魔物が多い。強い魔物に入れかえよう" if o.weak.size() else "足りない。魔物を増やそう")
+	text(box, "%s [b]Lv%d[/b]　守り [b]%d[/b]／要る守り [b]%d[/b]　%s" % ["この宝で、%dか月後に来る冒険者" % o.soon if o.soon else "この宝で来る冒険者", o.level, int(floor(o.have)), o.need, tail], 15, LEFT_W)
 
 # つぎの案内がないとき（上の見出しと同じことは書かない）：線も消す
 func _no_step(side: Control) -> void:
@@ -358,6 +358,6 @@ func _charts(box: VBoxContainer) -> void:
 		card.add_child(v)
 		var t := text(v, "%s%s [b][color=#f3dca0]×%.2f[/color][/b]\n[color=#b9aacd]Lv1 いつも%s → 今%d魔貨[/color]" % [UI.icon_bb(UI.ICON_MONSTERS.get(id, ""), 20), _monster_name(id), rate.call(s.turn), Core.js_str(cost), G.monsterBuyPrice("%s:lv1" % id)], 12)
 		t.custom_minimum_size.x = 200
-		v.add_child(RateChart.make(vals, cost, rate.call(s.turn + 1) * cost if head != null else null, 200, 44))
+		v.add_child(RateChart.make(vals, cost, rate.call(s.turn + 1) * cost if head != null else null, 200, 44, RateChart.months_until(s.turn)[0]))
 		var t2 := text(v, RateChart.level_bb(vals, cost, true), 12)
 		t2.custom_minimum_size.x = 200

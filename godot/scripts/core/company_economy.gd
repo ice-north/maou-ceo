@@ -1,11 +1,11 @@
 extends "res://scripts/core/company_staff.gd"
 const DungeonSim = preload("res://scripts/dungeon_sim.gd")
-# 経営の判断（4段目）：ヴィータ・相場・流行り・ネームド冒険者・評価と口コミ・宝箱・宝箱補充係・製作部・しかけ・魔物の力。
+# 経営の判断（4段目）：ヴィータ・相場・流行り・ネームド冒険者・評価と口コミ・宝箱・製作部・しかけ・魔物の力。
 
 
 
 # 落とし物の扱い（改善指示3、店ごと d.dropPolicy）
-const DROP_POLICIES := {"sell": {"name": "売る", "hint": "人間の行商人に売る。ゴールドが入る"}, "chest": {"name": "宝箱にもどす", "hint": "霊薬や銀貨にして宝箱へ。次の冒険者のえさになる（ゴールドは入らない）"}, "return": {"name": "街に返す", "hint": "持ち主に返す。ゴールドは入らないが、認知度が上がり、人間の警戒が下がる"}, "shop": {"name": "街の店で売る", "hint": "街の店の棚へ。毎月少しずつ、ふつうより高く売れる（売れすぎると 目立って 警戒が上がる）"}}
+const DROP_POLICIES := {"sell": {"name": "売る", "hint": "人間の行商人に売る。ゴールドが入る"}, "chest": {"name": "宝箱にもどす", "hint": "霊薬や銀貨にして宝箱へ。次の冒険者のえさになる（ゴールドは入らない）"}, "return": {"name": "街に返す", "hint": "持ち主に返す。ゴールドは入らないが、知名度が上がり、人間の警戒が下がる"}, "shop": {"name": "街の店で売る", "hint": "街の店の棚へ。毎月少しずつ、ふつうより高く売れる（売れすぎると 目立って 警戒が上がる）"}}
 
 # 街の店（改善指示7）：人間の街に魔王軍とばれない小さな店を開き、落とし物（回収品）を売る。お金は魔貨のまま（ゴールドは まだない）。
 #   開店に cost 魔貨。落とし物の扱い「街の店で売る」にした店の落とし物は、棚（stock、魔貨ぶん）にならぶ（帳簿では商品）。
@@ -144,7 +144,7 @@ static func shopToChest(s: Dictionary, id) -> Dictionary:
 	d.chest.coins = int(d.chest.get("coins", 0)) + coins
 	s.townShop.stock = left
 	return {"ok": true, "message": "売れ残りを %sの宝箱にもどした（霊薬%d個・銀貨%d枚）。" % [d.name, potions, coins]}
-const DROP_RETURN_AWARE := 0.25  # 返した落とし物1魔貨ぶんにつき認知度（上限 DROP_RETURN_AWARE_MAX）
+const DROP_RETURN_AWARE := 0.25  # 返した落とし物1魔貨ぶんにつき知名度（上限 DROP_RETURN_AWARE_MAX）
 const DROP_RETURN_AWARE_MAX := 8.0
 const DROP_RETURN_CALM := 0.15   # 1魔貨ぶんにつき警戒が下がる（上限 DROP_RETURN_CALM_MAX）
 const DROP_RETURN_CALM_MAX := 6.0
@@ -417,8 +417,8 @@ static func snsPosts(seed, month) -> Array:
 
 # ----- ネームド冒険者（名前のある冒険者） -----
 # たまに1人、どこかの店に来る（その月のはじめに決まり、魔導掲示板と店の詳細で分かる）。中の形を歩いた結果で決まる：
-#   倒す → たくさんのヴィータ。でも口コミが落ちる（評価と認知度が下がる）。その人はもう来ない
-#   満足して帰る → 魔導掲示板で宣伝してくれる（認知度・評価が上がる）。なかよしの度合いが上がる
+#   倒す → たくさんのヴィータ。でも口コミが落ちる（評価と知名度が下がる）。その人はもう来ない
+#   満足して帰る → 魔導掲示板で宣伝してくれる（知名度・評価が上がる）。なかよしの度合いが上がる
 #   ものたりない・ストレスで帰る → 少しわるい口コミ
 const NAMED_FROM := 6
 const NAMED := [
@@ -770,6 +770,14 @@ static func chestServings(chest: Dictionary) -> Dictionary:
 	for k in chest:
 		out[k] = int(or0(chest[k])) * CHEST_SERVE
 	return out
+
+# 宝の人数分の合計（ミミックは宝ではないので かぞえない）
+static func goodsServings(left: Dictionary) -> int:
+	var n := 0
+	for k in left:
+		if not itemInfo(k).get("mimic", false):
+			n += int(or0(left[k]))
+	return n
 
 # 使った個数（left：のこった人数分）。1人でも開けた宝は1個ぶんなくなる
 static func chestUsed(chest: Dictionary, left: Dictionary) -> Dictionary:
@@ -1250,7 +1258,7 @@ static func buildInn(s: Dictionary, id) -> Dictionary:
 		return {"ok": false, "message": "宿を建てるには %s魔貨が必要です。" % js_str(INN.cost)}
 	s.maka -= INN.cost
 	d.inn.built = true
-	return {"ok": true, "message": "%sのそばに「生還者の宿」を建てた。店主を任命すると、けがをして 帰った客が 泊まります。" % d.name}
+	return {"ok": true, "message": "%sのそばに「生還者の宿」を建てた。店主を任命すると、けがをして 帰った冒険者が 泊まります。" % d.name}
 
 # 温泉を作れないわけ（作れるなら ""）
 static func spaProblem(s: Dictionary, d: Dictionary) -> String:
@@ -1271,7 +1279,7 @@ static func buildSpa(s: Dictionary, id) -> Dictionary:
 		return {"ok": false, "message": why + "。"}
 	s.maka -= SPA.cost
 	d.inn.spa = true
-	return {"ok": true, "message": "%sの宿に、温泉がわいた。もっと軽いけがの 客も泊まり、宿代も上がります。" % d.name}
+	return {"ok": true, "message": "%sの宿に、温泉がわいた。もっと軽いけがの 冒険者も泊まり、宿代も上がります。" % d.name}
 
 # 薬湯（ユーザーの決定 2026-12-27）：温泉に薬を入れる。重いけがの人の宿代が HERB_BATH.heavy 倍。魔導薬師と温泉鑑定士が総務部にいると作れる。保存は d.inn.herb（版57）
 const HERB_BATH := {"cost": 30, "heavy": 1.5}
@@ -1293,7 +1301,7 @@ static func buildHerbBath(s: Dictionary, id) -> Dictionary:
 		return {"ok": false, "message": why + "。"}
 	s.maka -= HERB_BATH.cost
 	d.inn.herb = true
-	return {"ok": true, "message": "%sの温泉が、薬湯になった。重いけがの客が、高い宿代で泊まります。" % d.name}
+	return {"ok": true, "message": "%sの温泉が、薬湯になった。重いけがの冒険者が、高い宿代で泊まります。" % d.name}
 
 static func innUpkeep(d: Dictionary) -> int:
 	return (INN.upkeep + (SPA.upkeep if d.inn.spa else 0)) if hasInn(d) else 0
@@ -1334,56 +1342,6 @@ static func innMonth(s: Dictionary, d: Dictionary, sim: Dictionary) -> Dictionar
 	out.gold = int(js_round(sum * host.skill * INN_PRICES[d.inn.price].mul * (SPA.fee if d.inn.spa else 1.0)))
 	out.gouged = out.guests if rip else 0
 	out.relaxed = out.guests if d.inn.spa and not rip else 0
-	return out
-
-# 宝箱補充係（店の役職。プレイヤーが任命する）：月の営業のあと、持ち帰られた宝を素材でつめなおす。
-# rate＝つめなおす割合（すばやさ・Lv）、rare＝冒険者の落とした掘り出し物（魔剣か秘宝）を見つける見こみ（きようさ・Lv）
-const KEEPER_RATE_MIN := 0.3
-const KEEPER_RARE_MAX := 0.25
-static func keeperEffect(s: Dictionary, d: Dictionary) -> Dictionary:
-	var p = person(s, d.get("keeperId"))
-	if p == null or truthy(p.get("injury")):
-		return {"rate": 0.0, "rare": 0.0, "name": ""}
-	var rate := clamp_(0.4 + 0.1 * (statOf(p, "agi") - 5) + 0.03 * p.level, KEEPER_RATE_MIN, 1.0)
-	var rare := clamp_(0.06 + 0.03 * (statOf(p, "dex") - 5) + 0.01 * p.level, 0.02, KEEPER_RARE_MAX)
-	return {"rate": js_round(rate * 100) / 100.0, "rare": js_round(rare * 100) / 100.0, "name": p.name}
-
-# taken：この月に持ち帰られた宝。自作の宝とミミックはつめなおさない（自作は製作部で作る）。素材が足りない分はつめない
-# dropped：ピンチで逃げた冒険者の数。あわてて落としていった装備（霊薬・鉄の剣）を、係が KEEPER_PICKUP×rate の割合でひろって宝箱にもどす（改善指示3。次の冒険者の餌になる）
-const KEEPER_PICKUP := 0.25
-static func keeperRefill(s: Dictionary, d: Dictionary, taken: Dictionary, visitors: int, dropped := 0) -> Dictionary:
-	var fx := keeperEffect(s, d)
-	var out := {"refilled": emptyChest(), "count": 0, "material": 0.0, "short": 0, "rare": "", "rareValue": 0.0, "picked": 0}
-	if fx.rate <= 0:
-		return out
-	for item in CHEST_IDS:
-		if item == "mimic":
-			continue
-		var want := int(js_round(or0(taken.get(item)) * fx.rate))
-		var cost: float = chestItems[item].cost
-		var n := mini(want, int(floor(s.material / cost)))
-		n = mini(n, 9999 - int(or0(d.chest.get(item))))
-		if n > 0:
-			s.material -= cost * n
-			d.chest[item] = or0(d.chest.get(item)) + n
-			out.refilled[item] = n
-			out.count += n
-			out.material += cost * n
-		out.short += maxi(0, want - n)
-	var key := hashText(str(d.id))
-	var pick := int(floor(dropped * fx.rate * KEEPER_PICKUP + 1e-9))
-	for i in pick:
-		var gear: String = "sword" if hash01(s.seed, s.turn, 5300 + key % 1000 + i) < 0.3 else "potion"
-		if or0(d.chest.get(gear)) < 9999:
-			d.chest[gear] = or0(d.chest.get(gear)) + 1
-			out.picked += 1
-			out.rareValue += float(chestItems[gear].cost)
-	if visitors > 0 and hash01(s.seed, s.turn, 5100 + key % 1000) < fx.rare:
-		var item: String = "blade" if hash01(s.seed, s.turn, 5200 + key % 1000) < 0.7 else "relic"
-		if or0(d.chest.get(item)) < 9999:
-			d.chest[item] = or0(d.chest.get(item)) + 1
-			out.rare = item
-			out.rareValue += float(chestItems[item].cost)
 	return out
 
 # 職業ごとの苦手な魔物（その職業の相手のときだけ力が上がる。上がり方は DungeonSim.FOE_POWER。数は仮）

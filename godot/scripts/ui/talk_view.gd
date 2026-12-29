@@ -45,6 +45,10 @@ var _bust: Control
 var _photo: TextureRect  # 証明写真（人物表の社員）
 var _bust_art: TextureRect
 var _panel: Control
+const GUIDE := Vector2(760, 232)        # 地図の下の案内の枠
+const GUIDE_ASIDE := Vector2(640, 208)  # 店の詳細が開いているとき
+var _frame: Array = []
+var _close: Button
 var _aside := false  # 店の詳細が開いているとき：地図の左がわに寄せる
 var _coin_badge: Control = null
 var _hold := {}  # 読みこんだ絵（パス→絵。会話のあいだ持っておく）
@@ -122,7 +126,7 @@ func portrait_path(who: String, face: String) -> String:
 # 9スライスの枠（art/frame_talk.png：424px の絵のふちから96px を、画面では48px で。まわり6px は外にはみ出す）
 # 絵の中は半分すけている。back は下にしく暗さ：地図の下の案内は 1（うしろの地図や文字がすけないように）、
 # 全画面の場面は うすく（ユーザー指示：会話の枠を半透明に）
-static func frame(parent: Control, r: Rect2, back_alpha := 1.0) -> void:
+static func frame(parent: Control, r: Rect2, back_alpha := 1.0) -> Array:
 	var back := Panel.new()
 	back.position = r.position + Vector2(4, 4)
 	back.size = r.size - Vector2(8, 8)
@@ -133,7 +137,7 @@ static func frame(parent: Control, r: Rect2, back_alpha := 1.0) -> void:
 	if tex == null:
 		var p := UI.panel(parent, r, UI.box(Color(0.08, 0.05, 0.14, 0.96), UI.LINE, 2, 6))
 		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		return
+		return [back, p]
 	var n := NinePatchRect.new()
 	n.texture = tex
 	n.patch_margin_left = 96
@@ -146,6 +150,7 @@ static func frame(parent: Control, r: Rect2, back_alpha := 1.0) -> void:
 	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	n.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	parent.add_child(n)
+	return [back, n]
 
 func _name_label(parent: Control, pos: Vector2) -> Label:
 	var l := Label.new()
@@ -377,26 +382,37 @@ func _build_bust() -> void:
 	_bust.add_child(_photo)
 	# 会話ウインドウの位置と大きさは固定（話し手が左右どちらでも動かさない）
 	_box = Control.new()
-	_box.position = Vector2(216, 20)
-	_box.size = Vector2(640, 178)
+	_box.size = GUIDE
 	_box.mouse_filter = Control.MOUSE_FILTER_STOP
 	_box.gui_input.connect(_on_box_input)
 	_box.set_meta("pad_plain", true)
 	panel.add_child(_box)
-	frame(_box, Rect2(Vector2.ZERO, _box.size), 0.95)  # うしろの文字がすけて重ならないように
+	_frame = frame(_box, Rect2(Vector2.ZERO, _box.size), 0.97)  # うしろの文字がすけて重ならないように
 	_name_tag = _name_label(_box, Vector2(40, -17))
-	_coin_badge = _make_coin_badge(_box, Vector2(534, -44))
+	_coin_badge = _make_coin_badge(_box, Vector2(GUIDE.x - 106, -44))
 	_text = TextView.new()
-	_text.position = Vector2(26, 18)
-	_text.size = Vector2(588, 108)
-	_text.font_size = 19
 	_box.add_child(_text)
-	var close_b := UI.button(_box, "とじる", Rect2(26, 132, 92, 34), func(): closed.emit(), 14)
+	var close_b := UI.button(_box, "とじる", Rect2(0, 0, 100, 36), func(): closed.emit(), 15)
+	_close = close_b
 	close_b.tooltip_text = "会話をとじる"
-	_back = UI.button(_box, "◁", Rect2(486, 132, 62, 34), _go_back, 18)
+	_back = UI.button(_box, "◁", Rect2(0, 0, 66, 36), _go_back, 18)
 	_back.tooltip_text = "もどる"
-	_next = UI.primary(UI.button(_box, "▷", Rect2(556, 132, 66, 34), _go_next, 18))
+	_next = UI.primary(UI.button(_box, "▷", Rect2(0, 0, 72, 36), _go_next, 18))
 	_next.tooltip_text = "次へ"
+
+# 枠の大きさに合わせて、文とボタンを置く。ボタンは、すみの金の飾りに重ねない（ユーザー指示 2026-12-30）
+func _fit_box(to: Vector2, fs: int) -> void:
+	_box.size = to
+	_frame[0].size = to - Vector2(8, 8)
+	_frame[1].size = (to + Vector2(12, 12)) * (2 if _frame[1] is NinePatchRect else 1)
+	_coin_badge.position.x = to.x - 106
+	_text.position = Vector2(38, 20)
+	_text.size = Vector2(to.x - 72, to.y - 88)
+	_text.font_size = fs
+	var y := to.y - 62
+	_close.position = Vector2(38, y)
+	_next.position = Vector2(to.x - 38 - _next.size.x, y)
+	_back.position = Vector2(_next.position.x - 8 - _back.size.x, y)
 
 # ===== いまの行を出す =====
 func _show() -> void:
@@ -502,15 +518,16 @@ func set_aside(on: bool) -> void:
 
 func _place(speaker) -> void:
 	_panel.position = Vector2(8, 396) if _aside else Vector2(104, 516)
-	_box.position.x = 0 if _aside else 216
+	_fit_box(GUIDE_ASIDE if _aside else GUIDE, 19 if _aside else 22)
+	_box.position = Vector2(0, 198 - _box.size.y) if _aside else Vector2(156, 198 - _box.size.y)
 	_bust.size.y = 204 if _aside else 320  # 寄せたときは肩まで（上のお知らせに重ねない）
 	_photo.size = Vector2(138, 184) if _aside else Vector2(177, 236)
 	_photo.position = Vector2((_bust.size.x - _photo.size.x) / 2, _bust.size.y - 18 - _photo.size.y)
 	var left: bool = speaker == null or speaker.side == "left"
 	if _aside:
-		_bust.position = Vector2(20 if left else 370, 20 - _bust.size.y)
+		_bust.position = Vector2(20 if left else 370, _box.position.y - _bust.size.y)
 	else:
-		_bust.position = Vector2(-24 if left else 836, 204 + 12 - _bust.size.y)
+		_bust.position = Vector2(-84 if left else 896, 204 + 12 - _bust.size.y)
 
 # 全画面の場面では、枠の外（背景や人物）を押しても 全文を出す・次へ進む
 func _gui_input(event: InputEvent) -> void:

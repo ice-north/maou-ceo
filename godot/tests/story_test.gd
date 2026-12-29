@@ -8,6 +8,7 @@ extends SceneTree
 #   ・ゲームが使うせりふが、会話の枠に3行までで おさまる（全画面の場面も、地図の下の案内も）
 # 使い方：godot --headless --path godot --script res://tests/story_test.gd
 const Story = preload("res://scripts/story/story.gd")
+const TalkView = preload("res://scripts/ui/talk_view.gd")
 const TextView = preload("res://scripts/ui/story_text_view.gd")
 
 var ok := 0
@@ -94,14 +95,21 @@ func _init() -> void:
 		scenes.append([id, id in Story.FULL_TALKS])
 	for pair in scenes:
 		var full: bool = pair[1]
-		tv.size = Vector2(884, 140) if full else Vector2(608, 108)
-		tv.font_size = 25 if full else 19
+		tv.size = Vector2(884, 140) if full else TalkView.GUIDE - Vector2(72, 88)
+		tv.font_size = 25 if full else 22
 		var lines: Array = Story.storyLines(pair[0])
 		for i in lines.size():
 			# ｛店｝などは、いちばん長くなりそうな値を入れてはかる
-			tv.text = Story.fillTokens(str(lines[i].text), {"ヴィータ": "12345", "ダメージ": "12345", "上乗せ": "12345", "すぐ帰った": "999", "在庫": "123456", "店": "ヴェルのダンジョン10", "★": "4.5", "町": "アルトリアの港（魔法の町）", "客": "いろいろな職業の冒険者"})
+			tv.text = Story.fillTokens(str(lines[i].text), {"ヴィータ": "12345", "ダメージ": "12345", "上乗せ": "12345", "すぐ帰った": "999", "在庫": "123456", "店": "ヴェルのダンジョン10", "★": "4.5", "町": "アルトリアの港（魔法の町）", "来る人": "いろいろな職業の冒険者"})
 			if tv.line_count() > 3:
 				long.append("%s の %d 行目（%d行）" % [pair[0], i + 1, tv.line_count()])
+			if not full:  # 店の詳細が開いていて、枠が小さいとき
+				tv.size = TalkView.GUIDE_ASIDE - Vector2(72, 88)
+				tv.font_size = 19
+				if tv.line_count() > 3:
+					long.append("%s の %d 行目（小さい枠で%d行）" % [pair[0], i + 1, tv.line_count()])
+				tv.size = TalkView.GUIDE - Vector2(72, 88)
+				tv.font_size = 22
 	# はじまりの語り（opening_view.gd）：話す人がいなくて、大きな字で2行まで
 	tv.size = Vector2(1080, 200)
 	tv.font_size = 34

@@ -325,7 +325,7 @@ func card(box: Control, width := 0.0, dim := false) -> VBoxContainer:
 	p.add_child(v)
 	return v
 
-# 横の棒（能力値・認知度など）
+# 横の棒（能力値・知名度など）
 func bar(parent: Control, value: float, max_v: float, w := 80.0, color := Color("#d6b26a")) -> Control:
 	var c := Control.new()
 	c.custom_minimum_size = Vector2(w, 12)

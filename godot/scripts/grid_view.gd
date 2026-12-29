@@ -32,6 +32,7 @@ func _row(i: int) -> int:
 var rooms: Array = []
 # ワナの種類（マスの番号→種類。矢のワナは書かない）。ワナのマスに小さな印をつける
 var trap_kinds: Dictionary = {}
+var guide_floor := false  # 床の上のマスも光らせる（宝箱を動かす案内）
 var guide: Array = []  # 光らせるマス
 const TRAP_MARKS := {"poison": ["毒", Color("#6fae2c")], "weight": ["重", Color("#c8683c")], "seal": ["封", Color("#5a78e0")], "curse": ["呪", Color("#9a4cc8")], "double": ["二", Color("#3c9a5a")]}
 var rumors: Dictionary = {}  # 街のうわさ（d.rumors）。中を作る画面で、しかけのマスに目の印をつける
@@ -207,7 +208,7 @@ func _draw() -> void:
 			if comfort.has("lit") and not comfort.lit[i]:
 				draw_rect(r, Color(0.05, 0.02, 0.16, 0.5))
 	for i in guide:  # ミルカの見本の道（1つめのダンジョンを掘る案内）
-		if rooms[i] == "":
+		if rooms[i] == "" or guide_floor:
 			var gr := Rect2((i % GW) * CELL, (i / GW) * CELL, CELL, CELL)
 			draw_rect(gr, Color(1, 0.85, 0.4, 0.26))
 			draw_rect(gr.grow(-1.5), Color(1, 0.88, 0.5, 0.75), false, 1.5)

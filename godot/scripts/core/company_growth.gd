@@ -1,5 +1,5 @@
 extends "res://scripts/core/company_economy.gd"
-# 経営の判断（5段目）：ダンジョンを広げる・動かす・こわす・称号・ライバル・今月のお題・満足度・認知度・噂・チャレンジと成績・M&A。
+# 経営の判断（5段目）：ダンジョンを広げる・動かす・こわす・称号・ライバル・今月のお題・満足度・知名度・噂・チャレンジと成績・M&A。
 
 # ----- ダンジョンを広げる・動かす・こわす -----
 static func expand(s: Dictionary, id, size) -> Dictionary:
@@ -148,7 +148,7 @@ static func absorbVita(s: Dictionary, count) -> Dictionary:
 	updateRank(s)
 	return {"ok": true, "power": count, "rankUp": s.lord.rank > before, "message": "ヴィータを%s取り込み、魔力が%s上がった。" % [js_str(count), js_str(count)]}
 
-# ----- 満足度・認知度・噂 -----
+# ----- 満足度・知名度・噂 -----
 # 客の帰し方の点（改善指示1-2：死亡率1割前後が満点。安全すぎても、倒しすぎても下がる）
 const curve := [[0, 30], [0.05, 80], [0.08, 100], [0.18, 100], [0.3, 70], [0.5, 25], [0.8, 0]]
 const DROP_BASE_RATE := 0.39  # 落とし物はサブの収入（ユーザー指示 2026-12-23：メインはヴィータの回収）。前は0.60
@@ -190,6 +190,11 @@ static func _aw(d: Dictionary) -> float:
 	var a = d.get("awareness")
 	return float(a) if a != null else 70.0
 
+# 知名度の呼び名（0〜100。高いほど、近くの街から来る人がふえる）
+const FAME := [[0, "ほぼ無名"], [25, "町のうわさ"], [50, "知られた店"], [75, "有名な店"], [95, "だれもが知る店"]]
+static func fameName(d: Dictionary) -> String:
+	return FAME.filter(func(f): return _aw(d) >= f[0])[-1][1]
+
 static func awarenessFactor(d: Dictionary) -> float:
 	return 0.55 + clamp_(_aw(d), 0, 100) / 100 * 0.65
 
@@ -219,7 +224,7 @@ static func spreadRumor(s: Dictionary, id, turn) -> Dictionary:
 	s.maka -= rumor.cost
 	var p := _buzz(d, "rumor", rumor.gain * deptEffect(s, "pr").rumor)
 	d.rumorMonth = turn
-	return {"ok": true, "message": "%sの噂を街に流した。認知度は 今月+%d → 来月+%d → 再来月+%d と広がっていく。" % [d.name, p[0], p[1], p[2]]}
+	return {"ok": true, "message": "%sの噂を街に流した。知名度は 今月+%d → 来月+%d → 再来月+%d と広がっていく。" % [d.name, p[0], p[1], p[2]]}
 
 static func surveyTown(s: Dictionary, turn) -> Dictionary:
 	if locked(s):
@@ -321,7 +326,7 @@ static func gradeBreakdown(s: Dictionary) -> Array:
 	return [{"label": "もうけ", "points": clamp_(js_round(30 * profit / full), 0, 30), "max": 30, "detail": "今回のもうけ %s（%sで満点）" % [js_str(profit), js_str(full)]},
 		{"label": "営業した店舗", "points": clamp_(js_round(20.0 * stores / config.stores), 0, 20), "max": 20, "detail": "営業した店舗 %d / 目標%s" % [stores, js_str(config.stores)]},
 		{"label": "称号", "points": clamp_(js_round(20.0 * rankStep(rank) / maxf(1, rankStep(config.rank))), 0, 20), "max": 20, "detail": "今の称号「%s」／目標「%s」" % [ranks[rank].name, ranks[int(config.rank)].name]},
-		{"label": "客の帰し方", "points": balance, "max": 20, "detail": "%s人中%s人を倒し、%s人が生きて帰った（倒す割合8〜18%%で満点）" % [js_str(stats.visitors), js_str(stats.visitors - stats.escaped), js_str(stats.escaped)]},
+		{"label": "冒険者の帰し方", "points": balance, "max": 20, "detail": "%s人中%s人を倒し、%s人が生きて帰った（倒す割合8〜18%%で満点）" % [js_str(stats.visitors), js_str(stats.visitors - stats.escaped), js_str(stats.escaped)]},
 		{"label": "ボスの安全", "points": maxf(0, 10 - 2 * stats.injuries) if stats.visitors > 0 else 0.0, "max": 10, "detail": "ボスのけが %s回（1回ごとに−2点）" % js_str(stats.injuries)}]
 
 static func gradeRank(breakdown: Array) -> Dictionary:
@@ -329,12 +334,12 @@ static func gradeRank(breakdown: Array) -> Dictionary:
 	var balance := 0.0
 	for r in breakdown:
 		score += r.points
-		if r.label == "客の帰し方":
+		if r.label == "冒険者の帰し方":
 			balance = r.points
 	var rank := "S" if score >= GRADE_S.score and balance >= GRADE_S.balance else "A" if score >= 65 else "B" if score >= 45 else "C"
 	var to_s := ""
 	if rank != "S":
-		to_s = ("Sランクまであと%s点" % js_str(GRADE_S.score - score)) if score < GRADE_S.score else ("Sランクには「客の帰し方」%s点以上がいる" % js_str(GRADE_S.balance))
+		to_s = ("Sランクまであと%s点" % js_str(GRADE_S.score - score)) if score < GRADE_S.score else ("Sランクには「冒険者の帰し方」%s点以上がいる" % js_str(GRADE_S.balance))
 	return {"score": score, "rank": rank, "toS": to_s}
 
 # ===================================================================
