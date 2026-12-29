@@ -235,7 +235,7 @@ func _make_coin_badge(parent: Control, pos: Vector2) -> Control:
 	wrap.visible = false
 	var ic := TextureRect.new()
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE  # 大きさより先に決める（あとだと絵の元の大きさのまま広がる）
-	ic.texture = UI.icon("treasure_silver_coin")
+	ic.texture = UI.tex("vel_coin")
 	ic.position = Vector2(6, 8)
 	ic.size = Vector2(40, 40)
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
