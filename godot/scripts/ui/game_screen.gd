@@ -397,7 +397,7 @@ func nextCompanyTask() -> Dictionary:
 		return {"text": "まずはダンジョンを作ろう", "label": "建設を始める", "action": "build"}
 	for d in s.dungeons:
 		if G.cityAccess(d.x, d.y) == null:
-			return {"text": "%sには街からの道がありません。移転か解体で立て直そう" % d.name, "label": "場所を変える", "action": "facilities", "id": d.id}
+			return {"text": "%sには街からの 道がありません。移転か解体で立て直そう" % d.name, "label": "場所を変える", "action": "facilities", "id": d.id}
 		if not Core.truthy(d.bossId):
 			return {"text": "%sにボスを任命しよう" % d.name, "label": "社員名簿へ", "action": "people", "id": d.id}
 		var rooms := Core.roomStats(d)
@@ -449,7 +449,7 @@ func nextCompanyTask() -> Dictionary:
 		return {"text": "目標は%s店舗。%d店舗目を建てよう" % [Core.js_str(goal.config.stores), next_store], "label": "建設を始める", "action": "build"}
 	if wants_store and not s.mines.size():
 		if s.material >= MINE_MATERIAL_GUIDE:
-			return {"text": "%d店舗目には素材が約%dいるよ。先に素材を掘る工場を建てよう" % [next_store, STORE_MATERIAL_GUIDE], "label": "工場を建てる", "action": "buildMine"}
+			return {"text": "%d店舗目には 素材が約%dいるよ。先に素材を 掘る工場を 建てよう" % [next_store, STORE_MATERIAL_GUIDE], "label": "工場を建てる", "action": "buildMine"}
 		return {"text": "%d店舗目の前に、工場を建てる素材（約%d）をお店で買おう" % [next_store, MINE_MATERIAL_GUIDE], "label": "素材のお店", "action": "resources"}
 	var goal_rank: int = Core.scenario(s).rank
 	var next_rank = Core.ranks[s.lord.rank + 1] if s.lord.rank + 1 < Core.ranks.size() else null
@@ -476,14 +476,14 @@ func nextCompanyTask() -> Dictionary:
 		return {"text": "ヴィータを取り込んで魔力を%sにすると「%s」に近づくよ" % [Core.js_str(next_rank.power), next_rank.name], "label": "ヴィータを取り込む", "action": "market"}
 	for d in s.dungeons:
 		if d.awareness < 40 and d.get("rumorMonth") != s.turn and s.maka >= Core.rumor.cost + 10 and G.deptOpen("pr"):
-			return {"text": "%sはまだ知られていないよ。宣伝部で噂を流して客を呼ぼう" % d.name, "label": "宣伝部へ", "action": "pr"}
+			return {"text": "%sはまだ 知られていないよ。宣伝部で噂を 流して客を呼ぼう" % d.name, "label": "宣伝部へ", "action": "pr"}
 		if d.awareness < 40 and d.get("rumorMonth") != s.turn and s.maka >= Core.rumor.cost + 10:
 			break
 	for d in s.dungeons:
 		if G.raidComing(d):
 			return {"text": "%sに 来月、討伐隊が来そう！ 魔物を足して備えよう" % d.name, "label": "店を見る", "action": "dungeon", "id": d.id}
 	if wants_store:
-		return {"text": "%d店舗目の素材をためよう（今%s／目安%d）。工場が毎月掘ってくれます" % [next_store, Core.js_str(s.material), STORE_MATERIAL_GUIDE], "label": "１か月進める", "action": "month"}
+		return {"text": "%d店舗目の 素材をためよう（今%s／目安%d）。工場が 毎月掘ってくれます" % [next_store, Core.js_str(s.material), STORE_MATERIAL_GUIDE], "label": "１か月進める", "action": "month"}
 	return {"text": "準備OK！ １か月進めて冒険者を待とう", "label": "１か月進める", "action": "month"}
 
 func _on_guide() -> void:
@@ -751,9 +751,9 @@ func _save() -> void:
 func _load() -> void:
 	_toggle_menu()
 	if G.loadCompany(true):
-		G.addLog("手動セーブを読み込みました。")
+		G.addLog("手動セーブを 読み込みました。")
 	else:
-		G.addLog("手動セーブはまだありません。")
+		G.addLog("手動セーブは まだありません。")
 	refresh()
 
 # ===== 地図 =====
@@ -773,7 +773,7 @@ func _on_build_point(p: Vector2) -> void:
 			tip.visible = false
 			map.raise_store(G.state.dungeons[0].id)
 		else:
-			G.addLog("地図の光っている所を選びましょう。")
+			G.addLog("地図の光っている所を 選びましょう。")
 		refresh()
 		return
 	var before: int = G.state.dungeons.size() + G.state.mines.size() + G.state.farms.size() + G.state.pharmacies.size()
@@ -940,7 +940,7 @@ func _build_drawer() -> void:
 			UI.label(drawer, "2 大きさを選ぶ", Vector2(16, y), 14, UI.GOLD)
 			y += 24
 			if s.build.kind == "ruin":
-				UI.label(drawer, "%s。大きさは廃墟ごとに決まっています。" % Core.dungeonKinds.ruin.hint, Vector2(16, y), 14, UI.MUTED, 388)
+				UI.label(drawer, "%s。大きさは 廃墟ごとに 決まっています。" % Core.dungeonKinds.ruin.hint, Vector2(16, y), 14, UI.MUTED, 388)
 				y += 56
 			else:
 				for size in [1, 2, 3]:
@@ -954,7 +954,7 @@ func _build_drawer() -> void:
 			UI.label(drawer, "3 地図で場所を選ぶ（建てたあと：中を作る → 魔物と宝 → 公開）", Vector2(16, y), 14, UI.GOLD, 388)
 			y += 50
 	if s.build.type == "farm":
-		UI.label(drawer, "ヴィータをエサにして、魔物を育てる所です。仕入れの手助けで、Lv1の魔物が少しずつ増えます。", Vector2(16, y), 15, UI.TEXT, 388)
+		UI.label(drawer, "ヴィータをエサにして、魔物を育てる所です。仕入れの手助けで、Lv1の魔物が 少しずつ増えます。", Vector2(16, y), 15, UI.TEXT, 388)
 		y += 50
 		UI.label(drawer, "土地ごとに、よく育つ魔物", Vector2(16, y), 14, UI.GOLD)
 		y += 24
@@ -963,7 +963,7 @@ func _build_drawer() -> void:
 			y += 22
 		y += 10
 	if s.build.type == "pharmacy":
-		UI.label(drawer, "売店の薬を作る所です。会社に1つ建てると、売店のある店ぜんぶにききます。", Vector2(16, y), 15, UI.TEXT, 388)
+		UI.label(drawer, "売店の薬を作る所です。会社に1つ建てると、売店のある 店ぜんぶに ききます。", Vector2(16, y), 15, UI.TEXT, 388)
 		y += 54
 		for line in ["回復薬と解毒薬の仕入れが、半分の値段になる", "どの店番でも、解毒薬を売れる", "解毒薬は、毒のワナにかかった客が買う"]:
 			UI.label(drawer, "・" + line, Vector2(16, y), 14, UI.TEXT, 388)
@@ -993,7 +993,7 @@ func _build_armed_bar() -> void:
 		drawer = UI.panel(self, at, UI.semi_panel_style(0.90))
 		drawer.z_index = 25
 		UI.label(drawer, "1つめのダンジョンの場所を選ぼう", Vector2(16, 10), 18, UI.GOLD, 388)
-		UI.label(drawer, "光っている所は、どこも店に向いています。\n近くの町で、来るお客の職業が変わります。", Vector2(16, 38), 14, UI.TEXT, 388)
+		UI.label(drawer, "光っている所は、どこも店に向いています。\n近くの町で、来るお客の職業が 変わります。", Vector2(16, 38), 14, UI.TEXT, 388)
 		return
 	drawer = UI.panel(self, Rect2(72, 82, 420, 108), UI.semi_panel_style(0.90))
 	drawer.z_index = 25
@@ -1058,7 +1058,7 @@ func _research_drawer() -> void:
 		info += "\n部署の研修 %s/%s（どの部の担当も Lv＋%s の働き）" % [Core.js_str(s.research.dept), Core.js_str(Core.DEPT_RESEARCH_MAX), Core.js_str(s.research.dept)]
 	UI.label(drawer, info, Vector2(16, 56 + rows.size() * 56), 14, UI.MUTED, 388)
 	if locked:
-		UI.label(drawer, "月末の確認を終えると研究できます。" if s.settlement != null else "ヴィータを一度売ると、研究できるようになります。", Vector2(16, 110 + rows.size() * 56), 14, UI.BAD, 388)
+		UI.label(drawer, "月末の確認を 終えると 研究できます。" if s.settlement != null else "ヴィータを一度売ると、研究できるようになります。", Vector2(16, 110 + rows.size() * 56), 14, UI.BAD, 388)
 
 func _research(kind: String) -> void:
 	G.researchMonsters(kind)
@@ -1148,7 +1148,7 @@ func _detail() -> void:
 		"farm": _farm_detail(box, item)
 		"pharmacy": _pharmacy_detail(box)
 		"mine": _text(box, "月産の素材 [b]%s[/b]\n地形 %s\nこれまでに掘った素材 %s\n\n毎月、素材を生産します。ダンジョンの拡張と宝の設置の土台です。" % [Core.js_str(item.yield), G.TERRAIN[item.terrain].name, Core.js_str(item.total)])
-		"city": _text(box, _town_line(item) + _land_bb(item) + "%s[b]%s[/b]　%s\n人口圧 [b]%s[/b]\n規模 %s\n警戒 %s\n\n街の近くは来訪者が多い反面、ダンジョンが駆逐されやすくなります。近くに建てると、この街の客層の冒険者が来ます。" % [_city_bb(item), G.cityKindName(item), _crowd_bb(item), Core.js_str(G.populationAt(item.x, item.y)), Core.js_str(item.size), "高" if Core.truthy(item.get("capital")) else "中"])
+		"city": _text(box, _town_line(item) + _land_bb(item) + "%s[b]%s[/b]　%s\n人口圧 [b]%s[/b]\n規模 %s\n警戒 %s\n\n街の近くは 来訪者が多い反面、ダンジョンが 駆逐されやすくなります。近くに建てると、この街の客層の 冒険者が来ます。" % [_city_bb(item), G.cityKindName(item), _crowd_bb(item), Core.js_str(G.populationAt(item.x, item.y)), Core.js_str(item.size), "高" if Core.truthy(item.get("capital")) else "中"])
 
 # 土地の名前と むずかしさ（G.LAND_RANKS）
 func _land_bb(city) -> String:
@@ -1158,7 +1158,7 @@ func _land_bb(city) -> String:
 func _town_line(c: Dictionary) -> String:
 	var lv := Core.townLevel(G.state, c.id)
 	var n := int(G.state.towns.get(c.id, 0))
-	return "[color=#ffd98a][b]%s[/b][/color]　%s\n[color=#b9aacd]ここから近い店の口コミが★%s以上の月ごとに、町が育つ。[/color]\n\n" % [Core.TOWN_NAMES[lv], "いちばん大きく育った" if lv == 2 else "次の段まで %d / %d" % [n, Core.TOWN_AT[lv + 1]], Core.js_str(Core.TOWN_STAR)]
+	return "[color=#ffd98a][b]%s[/b][/color]　%s\n[color=#b9aacd]ここから 近い店の口コミが★%s以上の月ごとに、町が育つ。[/color]\n\n" % [Core.TOWN_NAMES[lv], "いちばん大きく育った" if lv == 2 else "次の段まで %d / %d" % [n, Core.TOWN_AT[lv + 1]], Core.js_str(Core.TOWN_STAR)]
 
 # 魔導薬局：きき目と、先月 売店で売れた薬
 func _pharmacy_detail(box: Control) -> void:
@@ -1173,7 +1173,7 @@ func _pharmacy_detail(box: Control) -> void:
 		_text(row, UI.esc(d.name) + "[color=#b9aacd]%s[/color]" % sold, 14).custom_minimum_size.x = 266
 		var b := _btn(row, {"": "強壮薬 %d魔貨" % Core.tonicCost(d), "on": "今月は元気", "tired": "つかれている"}[d.tonic], func(): _shop_op("giveTonic", [d.id]), 150, 32)
 		b.disabled = _locked() or why != "" or d.tonic != "" or G.state.maka < Core.tonicCost(d)
-	_text(box, "[color=#b9aacd]解毒薬は、毒のワナにかかった人が買います。毒のワナの先に、売店を置こう。[/color]", 14)
+	_text(box, "[color=#b9aacd]解毒薬は、毒のワナに かかった人が 買います。毒のワナの先に、売店を置こう。[/color]", 14)
 
 # その土地でよく育つ魔物の名前
 static func _farm_home(terrain: String) -> String:
@@ -1190,7 +1190,7 @@ func _farm_detail(box: Control, f: Dictionary) -> void:
 		_text(box, "[b]%s[/b] を育てています　[color=#f3dca0]あと%dか月[/color]で %d匹\n毎月のエサ：%sヴィータ %d%s" % [G.monsterLabel(f.breed), left, plan.count, UI.icon_bb(UI.ICON_VITA, 18), plan.feed, "　[color=#ff9a8a]先月はエサが足りなかった[/color]" if f.last.hungry else ""])
 		_text(box, "同じ数を買うと 今%d魔貨 ／ エサは約%d魔貨ぶん" % [G.monsterBuyPrice(f.breed) * plan.count, G.js_round(plan.feed * plan.months * Core.VITA.base)], 14)
 	else:
-		_text(box, "育てる魔物を選ぼう。毎月ヴィータをエサにして育ち、育つと手持ちに入ります。")
+		_text(box, "育てる魔物を選ぼう。毎月ヴィータを エサにして育ち、育つと手持ちに入ります。")
 	_text(box, "[color=#f3dca0][b]育てる魔物[/b][/color]　ここは%s。よく育つ：%s" % [G.TERRAIN[f.terrain].name, _farm_home(f.terrain)], 14)
 	var grid := GridContainer.new()
 	grid.columns = 3
@@ -1210,7 +1210,7 @@ func _farm_detail(box: Control, f: Dictionary) -> void:
 		b.toggle_mode = true
 		b.button_pressed = now == m.id
 		b.disabled = locked
-	_text(box, "育つのは Lv1 だけで、数も少しです。強い魔物や、足りない分は仕入れましょう。", 14)
+	_text(box, "育つのは Lv1 だけで、数も少しです。強い魔物や、足りない分は 仕入れましょう。", 14)
 	var foot := _row(box)
 	_btn(foot, "休ませる", func(): G.setFarm(f.id, null); refresh(), 110, 32).disabled = locked or f.breed == null
 	_text(foot, "変えると、初めから育て直し（これまで%s匹）" % Core.js_str(f.total), 13).custom_minimum_size.x = 300
@@ -1307,7 +1307,7 @@ func _threat(box: Control, d: Dictionary) -> void:
 		why.append("%s人倒した +%s" % [Core.js_str(t.kills), Core.js_str(G.js_round(t.killHeat))])
 	var how := "倒す人を減らす" if t.kills > 0 else "コウモリ・ゴーストを置く" if t.heat >= 1 else "毎月 3割ずつ下がる"
 	var level := "低い" if t.threat < 12 else "高い" if t.chance >= 0.1 else "ふつう"
-	_text(box, "%s人間の警戒 [b]%s[/b]（%s）\n%s[color=#f3dca0]→ %s[/color]" % [UI.icon_bb("ui_raid", 20), Core.js_str(G.js_round(t.threat)), level, "わけ：%s\n" % "・".join(why) if why.size() else "", how], 14).tooltip_text = "高くなると人間の討伐隊が来ることがある。毎月3割ずつ下がる。\n下げるには：倒す人を減らす・コウモリやゴーストを置く・調査部に担当を置く・次の店は街から はなす"
+	_text(box, "%s人間の警戒 [b]%s[/b]（%s）\n%s[color=#f3dca0]→ %s[/color]" % [UI.icon_bb("ui_raid", 20), Core.js_str(G.js_round(t.threat)), level, "わけ：%s\n" % "・".join(why) if why.size() else "", how], 14).tooltip_text = "高くなると 人間の討伐隊が 来ることがある。毎月3割ずつ下がる。\n下げるには ：倒す人を 減らす・コウモリや ゴーストを 置く・調査部に 担当を 置く・次の店は 街から はなす"
 
 func _heading(box: Control, text: String) -> void:
 	var l := Label.new()
@@ -1497,7 +1497,7 @@ func _detail_guests(box: VBoxContainer, d: Dictionary) -> void:
 func _patron_list(box: Control, d: Dictionary) -> void:
 	if d.patrons.is_empty():
 		return
-	_text(box, "[color=#f3dca0][b]常連[/b][/color]　[color=#b9aacd]来るたびに強くなる[/color]", 15).tooltip_text = "手ごたえのある戦いをするか、初めての階へ行くと、Lvが上がる。強い常連ほどヴィータが多い。でも、魔物やボスも倒しやすい。倒れると、もう来ない"
+	_text(box, "[color=#f3dca0][b]常連[/b][/color]　[color=#b9aacd]来るたびに強くなる[/color]", 15).tooltip_text = "手ごたえのある 戦いをするか、初めての階へ行くと、Lvが上がる。強い常連ほど ヴィータが多い。でも、魔物やボスも倒しやすい。倒れると、もう来ない"
 	for p in d.patrons:
 		var mood := Core.patronMood(d, p)
 		var floor_text := "　最深 %s" % Core.floorName(d, int(p.deep)) if Core.floorsOf(d) > 1 else ""
@@ -1579,10 +1579,10 @@ func _detail_shop(box: VBoxContainer, d: Dictionary) -> void:
 		var shop_ready: bool = int(G.state.turn) >= 13 or G.state.dungeons.size() >= 2
 		var sb := _btn(srow, "人間の街に店を開く（%s魔貨）" % Core.js_str(Core.TOWN_SHOP.cost), func(): _shop_op("openTownShop", []), 280)
 		sb.disabled = _locked() or not shop_ready or G.state.maka < Core.TOWN_SHOP.cost
-		_text(box, "[color=#b9aacd]%s[/color]" % ("ふつうの%s倍で売れる" % Core.js_str(Core.TOWN_SHOP.markup) if shop_ready else "店が2つになるか、13か月目から"), 13).tooltip_text = "落とし物を毎月少しずつ売る。売り上げはゴールドで入り、両替所で魔貨にかえる。\n売れすぎると目立って、警戒が上がる。"
+		_text(box, "[color=#b9aacd]%s[/color]" % ("ふつうの%s倍で売れる" % Core.js_str(Core.TOWN_SHOP.markup) if shop_ready else "店が2つになるか、13か月目から"), 13).tooltip_text = "落とし物を 毎月少しずつ売る。売り上げは ゴールドで入り、両替所で魔貨にかえる。\n売れすぎると目立って、警戒が上がる。"
 	else:
 		_btn(srow, "売れ残りをこの店の宝箱へ", func(): _shop_op("shopToChest", [d.id]), 250, 32).disabled = _locked() or shop.stock < int(Core.chestItems.coins.cost)
-		_text(box, "棚 %s魔貨ぶん　先月の売り上げ %s　ゴールド %s" % [Core.js_str(shop.stock), Core.js_str(shop.lastSold), Core.js_str(G.state.gold)], 14).tooltip_text = "ゴールドは両替所で魔貨にかえる。1か月に%s魔貨ぶんをこえて売れると、目立って警戒が上がる" % Core.js_str(Core.TOWN_SHOP.loud)
+		_text(box, "棚 %s魔貨ぶん　先月の売り上げ %s　ゴールド %s" % [Core.js_str(shop.stock), Core.js_str(shop.lastSold), Core.js_str(G.state.gold)], 14).tooltip_text = "ゴールドは 両替所で 魔貨にかえる。1か月に %s魔貨ぶんを こえて売れると、目立って警戒が上がる" % Core.js_str(Core.TOWN_SHOP.loud)
 
 # 生還者の宿：けがをして帰った客が泊まる副業
 func _inn(box: VBoxContainer, d: Dictionary) -> void:
@@ -1593,7 +1593,7 @@ func _inn(box: VBoxContainer, d: Dictionary) -> void:
 		var brow := _row(box)
 		var ib := _btn(brow, G.workLabel("buildInn", [d.id], "宿を建てる（%s魔貨）" % Core.js_str(Core.INN.cost)), func(): _shop_op("buildInn", [d.id]), 270)
 		ib.disabled = not d.opened or G.workOff("buildInn", G.state.maka < Core.INN.cost)
-		ib.tooltip_text = "逃げられても、倒さずに帰しても、もうかる。倒れた人と元気な人は泊まらない。\n宿代は人間のお金（ゴールド）で入り、両替所で魔貨にかえる。社員を1人、店主にする。"
+		ib.tooltip_text = "逃げられても、倒さずに帰しても、もうかる。倒れた人と 元気な人は 泊まらない。\n宿代は人間のお金（ゴールド）で入り、両替所で魔貨にかえる。社員を1人、店主にする。"
 		return
 	var p = Core.person(G.state, d.hostId)
 	var host := Core.innHost(G.state, d)
@@ -1611,12 +1611,12 @@ func _inn(box: VBoxContainer, d: Dictionary) -> void:
 		var why := Core.spaProblem(G.state, d)
 		var sb := _btn(row, G.workLabel("buildSpa", [d.id], "温泉 %s" % Core.js_str(Core.SPA.cost)), func(): _shop_op("buildSpa", [d.id]), 116, 32)
 		sb.disabled = G.workOff("buildSpa", why != "")
-		sb.tooltip_text = "宿に温泉を作る。もっと軽いけがの人も泊まり、宿代が%s倍になる。\n「ふつう」の宿代なら、泊まった人の口コミも上がる" % Core.js_str(Core.SPA.fee) + ("\n%s" % why if why != "" else "")
+		sb.tooltip_text = "宿に温泉を作る。もっと軽いけがの 人も泊まり、宿代が%s倍になる。\n「ふつう」の宿代なら、泊まった人の 口コミも上がる" % Core.js_str(Core.SPA.fee) + ("\n%s" % why if why != "" else "")
 	elif p != null and not d.inn.herb:
 		var why := Core.herbBathProblem(G.state, d)
 		var hb := _btn(row, G.workLabel("buildHerbBath", [d.id], "薬湯 %s" % Core.js_str(Core.HERB_BATH.cost)), func(): _shop_op("buildHerbBath", [d.id]), 116, 32)
 		hb.disabled = G.workOff("buildHerbBath", why != "")
-		hb.tooltip_text = "温泉に薬を入れる。重いけがの人の宿代が%s倍になる" % Core.js_str(Core.HERB_BATH.heavy) + ("\n%s" % why if why != "" else "")
+		hb.tooltip_text = "温泉に薬を入れる。重いけがの人の宿代が %s倍になる" % Core.js_str(Core.HERB_BATH.heavy) + ("\n%s" % why if why != "" else "")
 	if p == null:
 		_btn(row, "店主を選ぶ", func(): open_view("admin", "people"), 104, 32)
 
@@ -1786,7 +1786,7 @@ func _named_note(box: Control, d: Dictionary) -> void:
 	if n == null:
 		return
 	var m := Core.namedMet(G.state, n.id)
-	_text(box, "%s[color=#f3dca0][b]今月、%sが来る！[/b][/color]　Lv%d・%s\n倒す → ヴィータ%s、でも評判が下がる\n満足させる → 宣伝してくれる" % [UI.icon_bb("ui_named", 22), n.name, n.level, _adv_bb(n.job, n.type), Core.js_str(n.vita)], 14).tooltip_text = "%s\n%sが好き（なかよし度：%s）\n倒すと「こわい店」の★1が%d件・認知度%s、もう来ない。\n満足して帰すと、★5の口コミと認知度が上がる。" % [n.personality, "%sのダンジョン" % Core.dungeonKinds[n.kind].name, Core.NAMED_FRIEND[m.friend], int(Core.NAMED_LOSS.reviews), Core.js_str(Core.NAMED_LOSS.awareness)]
+	_text(box, "%s[color=#f3dca0][b]今月、%sが来る！[/b][/color]　Lv%d・%s\n倒す → ヴィータ%s、でも評判が下がる\n満足させる → 宣伝してくれる" % [UI.icon_bb("ui_named", 22), n.name, n.level, _adv_bb(n.job, n.type), Core.js_str(n.vita)], 14).tooltip_text = "%s\n%sが好き（なかよし度：%s）\n倒すと「こわい店」の★1が%d件・認知度%s、もう来ない。\n満足して帰すと、★5の口コミと 認知度が上がる。" % [n.personality, "%sのダンジョン" % Core.dungeonKinds[n.kind].name, Core.NAMED_FRIEND[m.friend], int(Core.NAMED_LOSS.reviews), Core.js_str(Core.NAMED_LOSS.awareness)]
 
 # はやり（魔導掲示板）がこの店に効いているとき。知らないはやり（兆しで宣伝部がいない）は出さない
 func _trend_note(box: Control, d: Dictionary) -> void:
@@ -1924,13 +1924,13 @@ func _event(event: Dictionary) -> void:
 func _sns(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
 	_text(box, "[color=#f3dca0][b]ミルカの報告[/b][/color]\n" + "\n".join(G.snsReport().map(func(l): return UI.esc(l))), 16)
-	_text(box, "[color=#b9aacd]はやり：人間の街で、ある魔物やダンジョンの作り方が急に人気になること。「兆し」→「噂」→「ブーム」→「終わり」と進みます。先に気づいて準備した人が得をし、ブームのあとに買いすぎていると損をします。[/color]", 13)
+	_text(box, "[color=#b9aacd]はやり：人間の街で、ある魔物や ダンジョンの 作り方が急に 人気になること。「兆し」→「噂」→「ブーム」→「終わり」と進みます。先に気づいて 準備した人が 得をし、ブームのあとに 買いすぎていると 損をします。[/color]", 13)
 	# お忍び：魔王が自分で街へ（月に1回）。兆し・来月の見通し・ヴィータのねだんがわかるが、見つかると警戒が上がる
 	var went: bool = s.incognitoMonth == s.turn
 	var locked: bool = s.settlement != null or Core.truthy(s.outcome)
 	var r := _row(box)
 	_btn(r, "今月は街へ行った" if went else "お忍びで街へ（%s魔貨）" % Core.js_str(Core.INCOGNITO.cost), func(): _incognito(), 260, 44).disabled = went or locked or s.maka < Core.INCOGNITO.cost
-	_text(r, "[color=#b9aacd]変装して人間の街へ。はやりの兆し・来月の見通し・ヴィータの値段の動きを聞けます。でも%d%%くらいで見つかって、公開中の店の警戒が%d上がります。[/color]" % [int(Core.INCOGNITO.found * 100), int(Core.INCOGNITO.threat)], 13).custom_minimum_size.x = 500
+	_text(r, "[color=#b9aacd]変装して人間の街へ。はやりの兆し・来月の 見通し・ヴィータの 値段の動きを 聞けます。でも%d%%くらいで 見つかって、公開中の店の警戒が %d上がります。[/color]" % [int(Core.INCOGNITO.found * 100), int(Core.INCOGNITO.threat)], 13).custom_minimum_size.x = 500
 	_heading(box, "今月の書きこみ")
 	# 倒したネームド冒険者は、もう書きこまない
 	var gone: Array = Core.NAMED.filter(func(n): return Core.namedMet(s, n.id).gone).map(func(n): return n.name)
@@ -1972,7 +1972,7 @@ func _named_list(box: VBoxContainer) -> void:
 		if m.gone:
 			# 伝説：墓標と、あとつぎ（いれば）
 			var heir = Core.namedHeir(n.id)
-			more = "\n[color=#c9b8e8]街の外れに%sの墓標が立ち、冒険者たちが花をそなえている。%s[/color]" % [n.name, "あとをついで %s（Lv%d）が冒険を始めたらしい。" % [heir.name, heir.level] if heir != null else ""]
+			more = "\n[color=#c9b8e8]街の外れに %sの墓標が立ち、冒険者たちが花を そなえている。%s[/color]" % [n.name, "あとをついで %s（Lv%d）が冒険を始めたらしい。" % [heir.name, heir.level] if heir != null else ""]
 		_text(box, "[color=#f3dca0][b]%s[/b][/color]　Lv%d・%s・%sのダンジョンが好き　%s\n[color=#b9aacd]%s[/color]%s" % [n.name, n.level, _adv_bb(n.job, n.type), Core.dungeonKinds[n.kind].name, rel, n.personality, more], 14)
 
 func _undo_last_material_buy() -> void:
@@ -1987,7 +1987,7 @@ func _undo_last_material_buy() -> void:
 	G.state.material -= n
 	G.state.maka += n
 	last_material_buy = 0
-	G.addLog("素材%d個の購入を取り消しました（+%d魔貨）。" % [n, n])
+	G.addLog("素材%d個の購入を 取り消しました（+%d魔貨）。" % [n, n])
 	refresh(false)
 
 func _resources(box: VBoxContainer) -> void:
@@ -2019,7 +2019,7 @@ func _resources(box: VBoxContainer) -> void:
 	buy_btn.disabled = not can_buy
 	if last_material_buy > 0 and not locked:
 		_btn(act_row, "直前の購入を取り消す（素材-%d・現金+%d）" % [last_material_buy, last_material_buy], _undo_last_material_buy, 320, 46)
-	_text(box, "素材が32個未満で、工場がまだないときは、１回だけお助け便を頼めます。")
+	_text(box, "素材が32個未満で、工場がまだないときは、１回だけ お助け便を 頼めます。")
 	var rescue_disabled: bool = Core.truthy(s.rescueUsed) or s.mines.size() > 0 or float(s.material) >= 32.0 or locked
 	var rescue_lbl := "お助け便：素材50個・スライム５匹" if not rescue_disabled else ("お助け便（使用済み）" if Core.truthy(s.rescueUsed) else "お助け便（素材32個未満で解放）")
 	_btn(box, rescue_lbl, func(): G.requestRescue(); refresh(), 0, 44).disabled = rescue_disabled
@@ -2041,7 +2041,7 @@ func _market(box: VBoxContainer) -> void:
 		var mv := VBoxContainer.new()
 		mv.add_theme_constant_override("separation", 6)
 		mc.add_child(mv)
-		_text(mv, "[color=#ffe37a][b]取引の確認[/b][/color]　%s\n[color=#b9aacd]※確定後は取り消せません。[/color]" % UI.esc(mp.desc), 15)
+		_text(mv, "[color=#ffe37a][b]取引の確認[/b][/color]　%s\n[color=#b9aacd]※確定後は 取り消せません。[/color]" % UI.esc(mp.desc), 15)
 		var mr := _row(mv)
 		UI.primary(_btn(mr, "この内容で確定する", func():
 			var fn: Callable = mp.run
@@ -2092,7 +2092,7 @@ func _market(box: VBoxContainer) -> void:
 			var plan: Dictionary = c[k + 1]
 			_btn(br, c[k], func(): market_pending = plan; refresh(false), 176, 42).disabled = off
 	if have < 1:
-		_text(box, "ヴィータはまだありません。冒険者が奥でこわい思いをして帰ると集まります。")
+		_text(box, "ヴィータは まだありません。冒険者が奥で こわい思いをして 帰ると集まります。")
 	if G.fxOpen() and market_pending == null:  # 確かめているあいだは、ほかの両替を出さない
 		_fx_panel(box)
 	if s.settlement != null:
@@ -2197,7 +2197,7 @@ func _vita_rate_board(box: VBoxContainer) -> void:
 		t.custom_minimum_size = Vector2(w - 16, 44)
 		v.add_child(RateChart.make(vals, p[4], null, w - 16, 72))
 		var n = Core.fxLastNews(p[0], G.state.seed, month) if p[0] != "cross" else null
-		var say := "[color=#b9aacd]左の2つの、かけひき。\nヴィータが強いほど上がる[/color]" if p[0] == "cross" else "[color=#b9aacd]大きなニュースはありません[/color]"
+		var say := "[color=#b9aacd]左の2つの、かけひき。\nヴィータが 強いほど上がる[/color]" if p[0] == "cross" else "[color=#b9aacd]大きなニュースはありません[/color]"
 		if n != null:
 			var ago: int = month - int(n.month)
 			say = "%s %s\n[color=#b9aacd]「%s」[/color]" % ["今月" if ago == 0 else "%dか月前" % ago, _news_way(n), n.text]
@@ -2208,7 +2208,7 @@ func _vita_rate_board(box: VBoxContainer) -> void:
 func _fx_outlook() -> String:
 	var e: Dictionary = Core.deptEffect(G.state, "finance")
 	if not G.deptOpen("finance") or Core.deptHead(G.state, "finance") == null:
-		return "経理部に担当がいると、来月の見通しが分かります。"
+		return "経理部に担当がいると、来月の見通しが 分かります。"
 	var m := G.vitaMonth()
 	var out: Array = []
 	for c in [["ヴィータ", G.vitaPrice(m) * 10, G.vitaPrice(m + 1) * 10], ["ゴールド", G.goldPrice(m) * 10, G.goldPrice(m + 1) * 10]] if G.fxOpen() else [["ヴィータ", G.vitaPrice(m) * 10, G.vitaPrice(m + 1) * 10]]:
@@ -2275,7 +2275,7 @@ func _report(box: VBoxContainer) -> void:
 	box.add_child(tiles)
 	# 店ごと：来た人とヴィータの1行と、「なぜこうなった？」のわけ
 	if not s.monthReport.size():
-		_text(box, "営業したダンジョンはありません。")
+		_text(box, "営業した ダンジョンは ありません。")
 	var reach := G.reachTop(s.monthReport)
 	for i in s.monthReport.size():
 		_report_shop(box, s.monthReport[i], s.dungeons[i] if i < s.dungeons.size() else null, 2 if s.monthReport.size() == 1 and reach != i else 1, reach == i)
@@ -2307,7 +2307,7 @@ func _report(box: VBoxContainer) -> void:
 		_text(r0, "[color=#f3dca0][b]魔導掲示板[/b][/color]　%s" % UI.esc(lines[0]), 14).custom_minimum_size.x = 600
 		_btn(r0, "魔導掲示板を見る", func(): sns_open = true; G.state.reportOpen = false; refresh(false), 160, 38)
 	if report_detail:
-		_text(box, "[b]会社全体の魔貨の増減[/b]　手元のお金の増減 [b][color=%s]%s魔貨[/color][/b]\n月初め %s魔貨　ヴィータを売ったお金・落とし物 ＋%s魔貨　買い物・運営・支払い −%s魔貨　%s %s魔貨\n[color=#b9aacd]売っていないヴィータ：今の値段で%s魔貨分。営業が黒字でも、ヴィータを売るまではお金が増えません。[/color]" % ["#ef7a6a" if change < 0 else "#7fd38a", _signed(change), Core.js_str(cash.get("opening", 0)), Core.js_str(cash.get("income", 0)), Core.js_str(cash.get("spent", 0)), "今" if s.settlement != null else "月終わり", Core.js_str(cash.get("closing", s.maka)), Core.js_str(G.unsoldVitaCash())], 15)
+		_text(box, "[b]会社全体の魔貨の増減[/b]　手元のお金の増減 [b][color=%s]%s魔貨[/color][/b]\n月初め %s魔貨　ヴィータを売った お金・落とし物 ＋%s魔貨　買い物・運営・支払い −%s魔貨　%s %s魔貨\n[color=#b9aacd]売っていない ヴィータ：今の 値段で%s魔貨分。営業が黒字でも、ヴィータを 売るまでは お金が増えません。[/color]" % ["#ef7a6a" if change < 0 else "#7fd38a", _signed(change), Core.js_str(cash.get("opening", 0)), Core.js_str(cash.get("income", 0)), Core.js_str(cash.get("spent", 0)), "今" if s.settlement != null else "月終わり", Core.js_str(cash.get("closing", s.maka)), Core.js_str(G.unsoldVitaCash())], 15)
 	if not report_detail:
 		return
 	for i in s.monthReport.size():
@@ -2359,7 +2359,7 @@ func _report_foot(p: Control) -> void:
 	var s: Dictionary = G.state
 	var shortage := maxi(0, int(s.debt - s.maka))
 	var line := UI.label(p, "あと払い %s − 手持ちから %s ＝ 残り %d魔貨" % [Core.js_str(s.debt), Core.js_str(mini(s.maka, s.debt)), shortage] if s.debt else "", Vector2(20, 566), 14, UI.BAD if shortage else UI.GOOD, 200)
-	line.tooltip_text = ("ヴィータを売ると、残りの支払いを減らせます。" if G.marketReady() else "落とし物のお金で、少しずつ返していこう。") if shortage else "この月を終えられます。"
+	line.tooltip_text = ("ヴィータを売ると、残りの支払いを 減らせます。" if G.marketReady() else "落とし物のお金で、少しずつ返していこう。") if shortage else "この月を終えられます。"
 	var finish := func(auto: bool) -> void:
 		if auto:
 			G.autoSettle()
@@ -2444,11 +2444,11 @@ func _monthly_choice(box: VBoxContainer, s: Dictionary, soul_count: int) -> void
 			if c > 0:
 				G.coreOp("absorbVita", [c])
 			monthly_choice_turn = m
-			monthly_choice_msg = "ヴィータを%sすべて取り込み、魔力+%sで称号へ大きく近づいた。" % [Core.js_str(c), Core.js_str(c)]
+			monthly_choice_msg = "ヴィータを %sすべて取り込み、魔力+%sで称号へ 大きく近づいた。" % [Core.js_str(c), Core.js_str(c)]
 			refresh(), 290, 40)
 		_btn(row, "見送る", func():
 			monthly_choice_turn = m
-			monthly_choice_msg = "ヴィータは取っておき、来月の相場を待つことにした。"
+			monthly_choice_msg = "ヴィータは取っておき、来月の相場を 待つことにした。"
 			refresh(false), 100, 40)
 	elif s.dungeons.size() > 0 and m % 3 == 2:
 		var d0: Dictionary = s.dungeons[0]
@@ -2468,7 +2468,7 @@ func _monthly_choice(box: VBoxContainer, s: Dictionary, soul_count: int) -> void
 			b1.tooltip_text = "素材が12足りません"
 		_btn(row, "現金と素材を残す（次の店・採用に備える）", func():
 			monthly_choice_turn = m
-			monthly_choice_msg = "手元を残し、次の店や社員採用に備えることにした。"
+			monthly_choice_msg = "手元を残し、次の店や社員採用に 備えることにした。"
 			refresh(false), 360, 40)
 	else:
 		_text(v, "[color=#f3dca0][b]ミルカの今月の判断[/b][/color]　来月の店づくりで、ヴィータと口コミのどちらを優先しますか？", 14).custom_minimum_size.x = 760
@@ -2477,7 +2477,7 @@ func _monthly_choice(box: VBoxContainer, s: Dictionary, soul_count: int) -> void
 			if G.state.maka >= 12:
 				G.buyMonsters("slime:lv1", 6)
 				monthly_choice_turn = m
-				monthly_choice_msg = "スライムを6匹仕入れ、来月のヴィータ集めに備えた。"
+				monthly_choice_msg = "スライムを6匹仕入れ、来月のヴィータ集めに 備えた。"
 			refresh(), 290, 40)
 		b_buy.disabled = s.maka < 12
 		if b_buy.disabled:
@@ -2503,7 +2503,7 @@ func _monthly_choice(box: VBoxContainer, s: Dictionary, soul_count: int) -> void
 # 月の結果のひとこと：赤字ならなぜか・次に何をするか。黒字でお金がへったときは、ヴィータを売っていないから
 func _report_advice(s: Dictionary, profit: float, change: float, souls: int) -> String:
 	if not s.monthReport.size():
-		return "[color=#b9aacd]まだ営業した店がありません。店を公開すると、冒険者が来ます。[/color]"
+		return "[color=#b9aacd]まだ営業した 店がありません。店を公開すると、冒険者が来ます。[/color]"
 	if profit < 0:
 		var worst = null
 		var shop = null
@@ -2520,14 +2520,14 @@ func _report_advice(s: Dictionary, profit: float, change: float, souls: int) -> 
 			return "[color=#ffb08a]%sは、まず「%s」から直そう。[/color]" % [UI.esc(worst.name), UI.esc(cards[0].fix)]
 		var why := G.lossAdvice(worst)
 		if why == "":
-			why = "冒険者がまだ来ていない店があり、維持費と給料だけがかかりました。次は魔物と宝をそろえて公開しよう"
+			why = "冒険者が まだ来ていない 店があり、維持費と給料だけが かかりました。次は魔物と宝を そろえて 公開しよう"
 		return "[color=#ffb08a]%s：%s[/color]" % [worst.name, why]
 	# 黒字でも現金がない：利益は出ているのに、手元の魔貨が来月の支払いのめやすより少ない
 	var fixed: float = Core.fixedCosts(s)
 	if fixed > 0 and float(s.maka) < fixed:
-		return "[color=#ffb08a][b]黒字ですが、現金が足りません。[/b]手元は%s魔貨、来月の維持費・給料は約%s魔貨。%s[/color]" % [Core.js_str(s.maka), Core.js_str(G.js_round(fixed)), "ヴィータを売れば約%s魔貨になります（売らずに相場が上がるのを待つと、給料が払えないかも）。" % Core.js_str(int(G.unsoldVitaCash())) if souls > 0 else "ヴィータもないので、使うお金を減らそう。払えない分は あと払い（借り）になります。"]
+		return "[color=#ffb08a][b]黒字ですが、現金が足りません。[/b]手元は%s魔貨、来月の維持費・給料は約%s魔貨。%s[/color]" % [Core.js_str(s.maka), Core.js_str(G.js_round(fixed)), "ヴィータを売れば 約%s魔貨になります（売らずに相場が 上がるのを待つと、給料が払えないかも）。" % Core.js_str(int(G.unsoldVitaCash())) if souls > 0 else "ヴィータもないので、使うお金を減らそう。払えない分は あと払い（借り）になります。"]
 	if change < 0 and souls > 0:
-		return "[color=#b9aacd]もうけは出ていますが、ヴィータを売っていないので現金は減りました（売っていないヴィータ 約%s魔貨ぶん）。お金が要るときは売ろう（取り込むとヴェルが育ちます）。[/color]" % Core.js_str(int(G.unsoldVitaCash()))
+		return "[color=#b9aacd]もうけは出ていますが、ヴィータを 売っていないので 現金は減りました（売っていないヴィータ 約%s魔貨ぶん）。お金が要るときは売ろう（取り込むと ヴェルが育ちます）。[/color]" % Core.js_str(int(G.unsoldVitaCash()))
 	return ""  # 黒字で、こまったこともない月
 
 # ===== 会話：はじまりの物語・全画面の場面・地図の下の案内 =====
@@ -2602,7 +2602,7 @@ func _on_talk_closed(t: Dictionary) -> void:
 		G.state.introSeen = true
 	elif Story.finishTalk(G.state, t):
 		if not t.has("who"):
-			G.addLog("ミルカの案内で、使えるパーツが増えました。")
+			G.addLog("ミルカの案内で、使えるパーツが 増えました。")
 	if t.get("choose", false):
 		open_path_choice(t.who)
 		return
@@ -2752,7 +2752,7 @@ func _begin_relocation(id: String) -> void:
 	_close_view()
 	G.state.selected = null
 	G.state.build = {"type": "dungeon", "kind": d.kind, "size": d.size, "armed": true, "relocateId": id}
-	G.addLog("移転先を地図で選ぼう。素材の費用はカーソルの横に出ます。")
+	G.addLog("移転先を地図で選ぼう。素材の費用は カーソルの横に 出ます。")
 	refresh()
 
 # 決算をしたら、決算発表会を開く（1つも売れなかった期は決算書だけ）（books-view.js の closeYear）

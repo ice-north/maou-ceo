@@ -157,7 +157,7 @@ func _round_done() -> void:
 	go.visible = true
 	go.text = "合格発表を見る" if step == 2 else "次の勝負へ"
 	if can:
-		note.text = "[color=#ffcf8a]×が出ました。応援すると、この勝負だけ やり直せます。あとの勝負に とっておくこともできます。[/color]"
+		note.text = "[color=#ffcf8a]×が出ました。応援すると、この勝負だけ やり直せます。あとの勝負に とっておくことも できます。[/color]"
 	elif not r.cheered:
 		note.text = ""
 

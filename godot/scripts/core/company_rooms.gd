@@ -187,10 +187,10 @@ const PATHS := {
 		"guard": {"name": "守りのボス", "become": "お客を逃がさない、たのもしいボスをめざす", "parts": ["sticky"], "how": "ふんだ冒険者の足がくっつき、近くの魔物とかならず戦う", "play": "魔物とかならず戦わせる道が作れる"},
 		"host": {"name": "店の看板役", "become": "お客に会いに来てもらえる、店の顔をめざす", "parts": ["plaza"], "how": "お客が楽しみ、おみやげも買う。魔物が近いと、こわくて楽しめない", "play": "魔物のいない所で、お客をほっとさせられる"}}},
 	"goblin": {"race": "ゴブリン", "person": "zukku", "level": 3, "wish": "作ったものを、だれかに使ってもらいたい", "worry": "直しても、だれも気づいてくれない", "paths": {
-		"wind": {"name": "通り道の職人", "become": "目立たない所で、お客を正しい道へみちびく", "parts": ["wind_r", "wind_l", "wind_u", "wind_d"], "how": "送風機の風の向きにだけ進める道。帰り道をふさがないように", "play": "一方通行の道で、行きと帰りを分けられる"},
+		"wind": {"name": "通り道の職人", "become": "目立たない所で、お客を正しい道へみちびく", "parts": ["wind_r", "wind_l", "wind_u", "wind_d"], "how": "送風機の風の 向きにだけ 進める道。帰り道を ふさがないように", "play": "一方通行の道で、行きと帰りを分けられる"},
 		"show": {"name": "からくり舞台の職人", "become": "みんなが足を止める、目立つものを作る", "parts": ["stage"], "how": "音楽が聞こえたお客は、宝より先に舞台へ向かう", "play": "お客を、通ってほしい方へ呼びよせられる"}}},
 	"witch": {"race": "魔女", "person": "meia", "level": 4, "wish": "一人前の魔女だとみとめられたい", "worry": "正しい魔法より、いたずらの魔法のほうが得意", "paths": {
-		"trick": {"name": "まぼろしの魔女", "become": "得意ないたずらを、店のしかけにする", "parts": ["mirage"], "how": "お客が宝箱と思って寄ってくる。さわると、けむりになる", "play": "にせの宝箱で、お客を奥へさそえる"},
+		"trick": {"name": "まぼろしの魔女", "become": "得意ないたずらを、店のしかけにする", "parts": ["mirage"], "how": "お客が宝箱と 思って寄ってくる。さわると、けむりになる", "play": "にせの宝箱で、お客を奥へさそえる"},
 		"gate": {"name": "転移の魔女", "become": "難しい転移の魔法を、しあげる", "parts": ["warp"], "how": "2つ置くとつながる。入った人を、もう1つへとばす", "play": "お客を遠くへとばし、帰り道を長くできる"}}},
 }
 const PATH_IDS := ["slime", "goblin", "witch"]
@@ -416,7 +416,7 @@ static func digBelow(s: Dictionary, id) -> Dictionary:
 	if not generalLicensed(s, floorLicense()):
 		return {"ok": false, "message": "階を増やすには、総務部に「%s」が要ります。" % LICENSES[floorLicense()].name}
 	if s.material < cost:
-		return {"ok": false, "message": "階を増やすには素材%dが必要です。" % cost}
+		return {"ok": false, "message": "階を増やすには 素材%dが必要です。" % cost}
 	s.material -= cost
 	d.investedMaterials += cost
 	var deep := floorsOf(d)  # これからできる階
@@ -827,8 +827,8 @@ static func setTrapRate(s: Dictionary, id, part: String, n: int) -> bool:
 const TRAP_KINDS := {
 	"arrow": {"name": "矢のワナ", "job": "", "hit": 1.0, "other": 1.0, "hint": "だれにでも同じように きく"},
 	"poison": {"name": "毒のワナ", "job": "", "hit": 0.5, "other": 0.5, "venom": 30, "hint": "きずは半分。そのあと30歩、歩くたびに体力が減る。毒だけでは倒れない。長い道の手前に"},
-	"numb": {"name": "しびれ薬", "job": "", "hit": 0.5, "other": 0.5, "numb": 6, "needs": ["herbalist", "poisonB"], "hint": "きずは半分。6歩のあいだ足がしびれ、近くの魔物とかならず戦い、いつもより弱い。巣の手前に"},
-	"ancient": {"name": "古代のワナ", "job": "", "hit": 1.2, "other": 1.2, "noSpot": true, "find": "trap", "hint": "だれにでもよくきき、シーフにも見ぬけない。古い遺跡の探索で図面を見つけると置ける"},
+	"numb": {"name": "しびれ薬", "job": "", "hit": 0.5, "other": 0.5, "numb": 6, "needs": ["herbalist", "poisonB"], "hint": "きずは半分。6歩のあいだ足がしびれ、近くの 魔物とかならず戦い、いつもより弱い。巣の手前に"},
+	"ancient": {"name": "古代のワナ", "job": "", "hit": 1.2, "other": 1.2, "noSpot": true, "find": "trap", "hint": "だれにでもよくきき、シーフにも見ぬけない。古い遺跡の探索で 図面を 見つけると置ける"},
 	"weight": {"name": "重りの床", "job": "warrior", "hit": 2.0, "other": 0.6, "hint": "重いよろいの戦士に よくきく"},
 	"seal": {"name": "魔封じの床", "job": "mage", "hit": 1.0, "other": 0.6, "weaken": 0.6, "hint": "魔法使いの呪文を封じ、そのあとの戦いで弱くする"},
 	"curse": {"name": "呪いの札", "job": "priest", "hit": 2.0, "other": 0.6, "hint": "僧侶に よくきく"},
@@ -1049,11 +1049,11 @@ static func roomRating(d: Dictionary) -> Dictionary:
 	if lit < 0.7:
 		tips.append("たいまつで明るくしよう")
 	if room_share < 0.3:
-		tips.append("細い道ばかり。床を2マス幅に広げて部屋を作ろう")
+		tips.append("細い道ばかり。床を2マス幅に 広げて 部屋を作ろう")
 	if room_share > 0.75:
-		tips.append("広い所ばかり。1マス幅の細い道でつなごう")
+		tips.append("広い所ばかり。1マス幅の細い 道でつなごう")
 	if longest > t.corridor:
-		tips.append("長すぎる細い道がある（%dマス）。とちゅうを2マス幅に広げて部屋を作ろう" % longest)
+		tips.append("長すぎる細い道がある（%dマス）。とちゅうを2マス幅に 広げて 部屋を作ろう" % longest)
 	if biggest > BIG_ROOM:
 		tips.append("広すぎる部屋がある（%dマス）。分けよう" % biggest)
 	return {"score": score, "stars": stars, "parts": parts, "tips": tips, "care": care, "loops": loops, "chests": stats.chests, "longest": longest, "biggest": biggest, "lit": lit, "roomShare": room_share, "visitorFactor": js_round((0.8 + 0.4 * score / 100.0) * 100) / 100}
@@ -1062,11 +1062,11 @@ static func roomRating(d: Dictionary) -> Dictionary:
 static func widenEntrance(s: Dictionary, id) -> Dictionary:
 	var d = find_dungeon(s, id)
 	if locked(s) or d == null:
-		return {"ok": false, "message": "今は入口を広げられません。"}
+		return {"ok": false, "message": "今は入口を 広げられません。"}
 	if truthy(d.entranceWide):
-		return {"ok": false, "message": "入口はもう広くなっています。"}
+		return {"ok": false, "message": "入口はもう 広くなっています。"}
 	if s.material < ENTRANCE_COST:
-		return {"ok": false, "message": "入口を広げるには素材%dが必要です。" % ENTRANCE_COST}
+		return {"ok": false, "message": "入口を広げるには 素材%dが必要です。" % ENTRANCE_COST}
 	s.material -= ENTRANCE_COST
 	d.entranceWide = true
 	return {"ok": true, "message": "%sの入口を広げた。入りやすくなり、来る人が少し増えます。" % d.name}
@@ -1074,12 +1074,12 @@ static func widenEntrance(s: Dictionary, id) -> Dictionary:
 static func resetRooms(s: Dictionary, id) -> Dictionary:
 	var d = find_dungeon(s, id)
 	if locked(s) or d == null:
-		return {"ok": false, "message": "今はダンジョンの中を変えられません。"}
+		return {"ok": false, "message": "今はダンジョンの中を 変えられません。"}
 	if d.kind == "ruin":
-		return {"ok": false, "message": "廃墟の形は変えられません。"}
+		return {"ok": false, "message": "廃墟の形は 変えられません。"}
 	d.rooms = emptyRooms(floorsOf(d))
 	d.trapKinds = {}
-	return {"ok": true, "message": "%sの中を真っ黒な方眼紙にもどした。" % d.name}
+	return {"ok": true, "message": "%sの中を真っ黒な 方眼紙にもどした。" % d.name}
 
 
 const TEMPLATE_NAMES := {"simple": "一本道のおてほん", "loop": "バイパスつきおてほん"}
@@ -1087,9 +1087,9 @@ const TEMPLATE_NAMES := {"simple": "一本道のおてほん", "loop": "バイ�
 static func templateRooms(s: Dictionary, id, which := "loop") -> Dictionary:
 	var d = find_dungeon(s, id)
 	if locked(s) or d == null or not TEMPLATE_NAMES.has(which):
-		return {"ok": false, "message": "今はダンジョンの中を変えられません。"}
+		return {"ok": false, "message": "今はダンジョンの中を 変えられません。"}
 	if d.kind == "ruin":
-		return {"ok": false, "message": "廃墟の形は変えられません。"}
+		return {"ok": false, "message": "廃墟の形は 変えられません。"}
 	var cost := SIMPLE_TEMPLATE_COST if which == "simple" else TEMPLATE_COST
 	var g := simpleRooms() if which == "simple" else defaultRooms()
 	var cells := digCount(d.rooms, g)
@@ -1098,7 +1098,7 @@ static func templateRooms(s: Dictionary, id, which := "loop") -> Dictionary:
 	if s.material < cost:
 		return {"ok": false, "message": "%sには素材%dが必要です。" % [TEMPLATE_NAMES[which], cost]}
 	if s.maka < dig:
-		return {"ok": false, "message": "%sには、掘るお金が%d魔貨いります（1マス%d魔貨）。" % [TEMPLATE_NAMES[which], dig, DIG_COST]}
+		return {"ok": false, "message": "%sには、掘るお金が %d魔貨いります（1マス%d魔貨）。" % [TEMPLATE_NAMES[which], dig, DIG_COST]}
 	markRemodel(s)
 	s.material -= cost
 	s.maka -= dig
@@ -1109,7 +1109,7 @@ static func templateRooms(s: Dictionary, id, which := "loop") -> Dictionary:
 		lower[lower.find("landing")] = "path" if lower.find("landing") < GRID_CELLS else "landing"
 	d.rooms = g.map(func(v): return "path" if v != "" and not partUnlocked(s, v) else v) + lower
 	d.trapKinds = {}
-	return {"ok": true, "dig": dig, "message": "%sを%sの形にした（掘るのに%d魔貨）。ここから自分なりに作りかえよう。" % [d.name, TEMPLATE_NAMES[which], dig]}
+	return {"ok": true, "dig": dig, "message": "%sを%sの形にした（掘るのに%d魔貨）。ここから 自分なりに 作りかえよう。" % [d.name, TEMPLATE_NAMES[which], dig]}
 
 # ゴーレムのいる店で、今月 あと何マス ただで掘れるか（d.golem＝{turn, n}：その月に ただで掘った数）
 static func freeDigs(s: Dictionary, d: Dictionary) -> int:
@@ -1156,10 +1156,10 @@ static func torchCount(d: Dictionary) -> int:
 static func placeProblem(s: Dictionary, id, index, part: String, kind := TRAP_BASE) -> String:
 	var d = find_dungeon(s, id)
 	if locked(s) or d == null:
-		return "今はダンジョンの中を変えられません。"
+		return "今はダンジョンの中を 変えられません。"
 	var a := roomArea(d)
 	if not is_int(index) or index < 0 or index >= d.rooms.size() or int(index) % GRID_W >= a.cols or (int(index) / GRID_W) % GRID_H >= a.rows:
-		return "そこはまだ掘れません。ダンジョンを大きくすると使えます。"
+		return "そこはまだ掘れません。ダンジョンを 大きくすると 使えます。"
 	index = int(index)
 	if part != "" and not roomParts.has(part):
 		return "そのパーツはありません。"
@@ -1168,7 +1168,7 @@ static func placeProblem(s: Dictionary, id, index, part: String, kind := TRAP_BA
 	if not partUnlocked(s, part):
 		return "%sは、まだ使えません。" % roomParts[part].name
 	if not TRAP_KINDS.has(kind):
-		return "そのワナの種類はありません。"
+		return "そのワナの 種類はありません。"
 	var g: Array = roomsOf(d)
 	if part == "trap" and not trapKindOpen(s, kind) and not (g[index] == "trap" and trapKindAt(d, index) == kind):
 		return "%sは、%s置けます。" % [TRAP_KINDS[kind].name, trapKindWhy(kind)]
@@ -1182,19 +1182,19 @@ static func placeProblem(s: Dictionary, id, index, part: String, kind := TRAP_BA
 	if part == "stairs" and here == floorsOf(d) - 1:
 		return "ここは最後の階。階段は%sに置こう。" % floorName(d, here - 1)
 	if part == "stairs" and g[index + GRID_CELLS] in ["boss", "stairs"]:
-		return "%sの同じ場所に%sがあります。よけて置こう。" % [floorName(d, here + 1), "ボスの部屋" if g[index + GRID_CELLS] == "boss" else "次の階段"]
+		return "%sの同じ場所に %sがあります。よけて置こう。" % [floorName(d, here + 1), "ボスの部屋" if g[index + GRID_CELLS] == "boss" else "次の階段"]
 	if part in ["torch", "fadelight"] and not (g[index] in ["torch", "fadelight"]) and torchCount(d) >= torchLimit(d):
-		return "あかりは最大%d本までです（油代がかさみ、魔物やワナも避けられやすくなります）。" % torchLimit(d)
+		return "あかりは 最大%d本までです（油代がかさみ、魔物やワナも 避けられやすくなります）。" % torchLimit(d)
 	if part != "" and roomParts[part].has("limit") and g.count(part) >= int(roomParts[part].limit):
 		return "%sは、1つの店に%dつまでです。" % [roomParts[part].name, int(roomParts[part].limit)]
 	if d.rocks.has(index) or d.rocks.has(float(index)):
-		return "かたい岩があって掘れません。よけて掘ろう。"
+		return "かたい岩が あって掘れません。よけて掘ろう。"
 	if d.kind == "ruin" and (g[index] == "" or part == ""):
-		return "廃墟の壁はこわせず、新しく掘ることもできません。床の上の内装だけ変えられます。"
+		return "廃墟の壁はこわせず、新しく掘ることも できません。床の上の内装だけ 変えられます。"
 	if g[index] == "entrance":
 		return "入口は消せません。別のふちに入口を置くと、そこへ動きます。"
 	if part == "entrance" and not onEdge(index, a.cols, a.rows):
-		return "入口は、使える広さのいちばん外側のマスに置こう。"
+		return "入口は、使える広さの いちばん外側の マスに置こう。"
 	var gone := homeProblem(g, index, part)
 	if gone != "":
 		return gone
@@ -1243,8 +1243,8 @@ static func homeProblem(g: Array, index: int, part: String) -> String:
 	if bad == 0 or bad <= strandedCells(g):
 		return ""
 	if gates.has(part):
-		return "ここに置くと、入った人が帰れません。先に、奥から入口へもどる別の道を掘ろう。"
-	return "一方通行の扉があるので、ここを変えると、入った人が帰れなくなります。"
+		return "ここに置くと、入った人が帰れません。先に、奥から 入口へもどる 別の道を掘ろう。"
+	return "一方通行の扉があるので、ここを変えると、入った人が 帰れなくなります。"
 
 static func placeRoom(s: Dictionary, id, index, part: String, kind := TRAP_BASE) -> Dictionary:
 	var problem := placeProblem(s, id, index, part, kind)
@@ -1297,7 +1297,7 @@ static func _set_trap_kind(d: Dictionary, index: int, kind: String) -> void:
 static func undoRooms(s: Dictionary, id, rooms, refund, money = 0, kinds = null) -> Dictionary:
 	var d = find_dungeon(s, id)
 	if locked(s) or d == null:
-		return {"ok": false, "message": "今はダンジョンの中を変えられません。"}
+		return {"ok": false, "message": "今はダンジョンの中を 変えられません。"}
 	if (kinds != null and not validTrapKinds(kinds)) or not validRooms(rooms) or rooms.size() != d.rooms.size() or not is_int(refund) or refund < 0 or refund > 9999 or not is_int(money) or money < 0 or money > digCount(rooms, d.rooms) * DIG_COST:
 		return {"ok": false, "message": "もどせませんでした。"}
 	var trial: Dictionary = d.duplicate()
@@ -1320,4 +1320,4 @@ static func undoRooms(s: Dictionary, id, rooms, refund, money = 0, kinds = null)
 		back.append("素材%d" % refund)
 	if money:
 		back.append("%d魔貨" % money)
-	return {"ok": true, "message": ("%sをひとつ前の形にもどした（%sがもどった）。" % [d.name, "と".join(back)]) if back else ("%sをひとつ前の形にもどした。" % d.name)}
+	return {"ok": true, "message": ("%sをひとつ前の 形にもどした（%sがもどった）。" % [d.name, "と".join(back)]) if back else ("%sをひとつ前の 形にもどした。" % d.name)}

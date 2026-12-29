@@ -5,7 +5,7 @@ const DungeonSim = preload("res://scripts/dungeon_sim.gd")
 
 
 # 落とし物の扱い（改善指示3、店ごと d.dropPolicy）
-const DROP_POLICIES := {"sell": {"name": "売る", "hint": "そのまま現金にする"}, "chest": {"name": "宝箱にもどす", "hint": "霊薬や銀貨にして宝箱へ。次の冒険者のえさになる（現金は入らない）"}, "return": {"name": "街に返す", "hint": "持ち主に返す。現金は入らないが、認知度が上がり、人間の警戒が下がる"}, "shop": {"name": "街の店で売る", "hint": "街の店の棚へ。毎月少しずつ、ふつうより高く売れる（売れすぎると目立って警戒が上がる）"}}
+const DROP_POLICIES := {"sell": {"name": "売る", "hint": "そのまま現金にする"}, "chest": {"name": "宝箱にもどす", "hint": "霊薬や銀貨にして宝箱へ。次の冒険者のえさになる（現金は入らない）"}, "return": {"name": "街に返す", "hint": "持ち主に返す。現金は入らないが、認知度が上がり、人間の警戒が下がる"}, "shop": {"name": "街の店で売る", "hint": "街の店の棚へ。毎月少しずつ、ふつうより高く売れる（売れすぎると 目立って 警戒が上がる）"}}
 
 # 街の店（改善指示7）：人間の街に魔王軍とばれない小さな店を開き、落とし物（回収品）を売る。お金は魔貨のまま（ゴールドは まだない）。
 #   開店に cost 魔貨。落とし物の扱い「街の店で売る」にした店の落とし物は、棚（stock、魔貨ぶん）にならぶ（帳簿では商品）。
@@ -95,7 +95,7 @@ static func openTownShop(s: Dictionary) -> Dictionary:
 	if s.townShop.built:
 		return {"ok": false, "message": "街の店は もう開いています。"}
 	if s.maka < TOWN_SHOP.cost:
-		return {"ok": false, "message": "街の店を開くには%s魔貨が必要です。" % js_str(TOWN_SHOP.cost)}
+		return {"ok": false, "message": "街の店を開くには %s魔貨が必要です。" % js_str(TOWN_SHOP.cost)}
 	s.maka -= TOWN_SHOP.cost
 	s.townShop.built = true
 	return {"ok": true, "message": "人間の街に、小さな店を開いた。店の「逃げた冒険者の落とし物」で「街の店で売る」を選ぶと、棚に並びます。"}
@@ -119,7 +119,7 @@ static func townShopMonth(s: Dictionary) -> Dictionary:
 		for d in s.dungeons:
 			if truthy(d.get("opened")):
 				d.threat = clampf(float(d.threat) + out.heat, 0, 100)
-	out.lines.append("街の店で回収品が%sゴールドで売れた（棚のこり %s魔貨ぶん）。%s" % [js_str(out.gold), js_str(t.stock), "繁盛しすぎて目立ち、公開中の店の警戒が%s上がった。" % js_str(out.heat) if out.heat else ""])
+	out.lines.append("街の店で回収品が %sゴールドで 売れた（棚のこり %s魔貨ぶん）。%s" % [js_str(out.gold), js_str(t.stock), "繁盛しすぎて目立ち、公開中の店の警戒が %s上がった。" % js_str(out.heat) if out.heat else ""])
 	return out
 
 # 売れ残りを店の宝箱へ（霊薬と銀貨にする。はんぱは棚に残る）
@@ -143,7 +143,7 @@ static func shopToChest(s: Dictionary, id) -> Dictionary:
 	d.chest.potion = int(d.chest.get("potion", 0)) + potions
 	d.chest.coins = int(d.chest.get("coins", 0)) + coins
 	s.townShop.stock = left
-	return {"ok": true, "message": "売れ残りを%sの宝箱にもどした（霊薬%d個・銀貨%d枚）。" % [d.name, potions, coins]}
+	return {"ok": true, "message": "売れ残りを %sの宝箱にもどした（霊薬%d個・銀貨%d枚）。" % [d.name, potions, coins]}
 const DROP_RETURN_AWARE := 0.25  # 返した落とし物1魔貨ぶんにつき認知度（上限 DROP_RETURN_AWARE_MAX）
 const DROP_RETURN_AWARE_MAX := 8.0
 const DROP_RETURN_CALM := 0.15   # 1魔貨ぶんにつき警戒が下がる（上限 DROP_RETURN_CALM_MAX）
@@ -278,7 +278,7 @@ static func emptyVita() -> int:
 static func validVita(v) -> bool:
 	return is_int(v) and v >= 0 and v <= 1000000000
 
-const monsterNewsTexts := {"up": ["人間の街で{m}狩りの大会。{m}が品うすに", "長雨で{m}の巣が水びたし。数が減った", "魔界の貴族が{m}を買い集めている", "{m}のえさが不作で、育つ数が少ない"], "down": ["{m}が大量発生！　あちこちの洞くつにあふれている", "{m}の新しい巣がいくつも見つかった", "豊作で{m}のえさがたっぷり。よく育った", "となりの国の魔王が{m}を売りに出した"]}
+const monsterNewsTexts := {"up": ["人間の街で{m}狩りの大会。{m}が品うすに", "長雨で {m}の巣が 水びたし。数が減った", "魔界の貴族が{m}を買い集めている", "{m}のえさが不作で、育つ数が少ない"], "down": ["{m}が大量発生！　あちこちの洞くつにあふれている", "{m}の新しい巣がいくつも見つかった", "豊作で {m}のえさが たっぷり。よく育った", "となりの国の魔王が{m}を売りに出した"]}
 
 static func _kind_count(count) -> int:
 	var f: float = floor(float(count)) if typeof(count) in [TYPE_INT, TYPE_FLOAT] else 0.0
@@ -422,16 +422,16 @@ static func snsPosts(seed, month) -> Array:
 #   ものたりない・ストレスで帰る → 少しわるい口コミ
 const NAMED_FROM := 6
 const NAMED := [
-	{"id": "pico", "name": "宝探しのピコ", "level": 4, "job": "thief", "type": "treasure", "kind": "cave", "vita": 30, "fans": 1.0, "personality": "ちゃっかり者。宝の話になると目がかがやく"},
-	{"id": "lulu", "name": "吟遊詩人ルル", "level": 5, "job": "priest", "type": "explorer", "kind": "tower", "vita": 30, "fans": 1.6, "personality": "歌でうわさを広める人気者。きれいな所が好き"},
+	{"id": "pico", "name": "宝探しのピコ", "level": 4, "job": "thief", "type": "treasure", "kind": "cave", "vita": 30, "fans": 1.0, "personality": "ちゃっかり者。宝の話になると 目がかがやく"},
+	{"id": "lulu", "name": "吟遊詩人ルル", "level": 5, "job": "priest", "type": "explorer", "kind": "tower", "vita": 30, "fans": 1.6, "personality": "歌でうわさを 広める人気者。きれいな所が好き"},
 	{"id": "emma", "name": "地図屋のエマ", "level": 6, "job": "normal", "type": "explorer", "kind": "ruin", "vita": 120, "fans": 1.2, "personality": "まだだれも描いていない道を探している"},
 	{"id": "balk", "name": "うで自慢のバルク", "level": 7, "job": "warrior", "type": "fighter", "kind": "cave", "vita": 120, "fans": 1.0, "personality": "負けずぎらい。強い魔物ほど燃える"},
 	{"id": "noa", "name": "めがねの学者ノア", "level": 8, "job": "mage", "type": "explorer", "kind": "ruin", "vita": 120, "fans": 1.3, "personality": "しかけを見ると、しらべずにいられない"},
 	{"id": "gald", "name": "ベテランのガルド", "level": 10, "job": "warrior", "type": "fighter", "kind": "tower", "vita": 1000, "fans": 1.5, "personality": "若い冒険者のあこがれ。かれの話はみんなが聞く"},
 	# あとつぎ（heirOf）：親が倒れて伝説になったあとにだけ来る。親より1つ強く、仲間のかたきを取りに来る
 	{"id": "miko", "name": "ピコの妹分ミコ", "level": 5, "job": "thief", "type": "treasure", "kind": "cave", "vita": 30, "fans": 1.2, "heirOf": "pico", "personality": "ピコの地図を受けついだ。宝探しの腕はピコゆずり"},
-	{"id": "ganto", "name": "バルクの弟子ガント", "level": 8, "job": "warrior", "type": "fighter", "kind": "cave", "vita": 120, "fans": 1.1, "heirOf": "balk", "personality": "師匠バルクをこえるのが夢。強い魔物を見ると止まらない"},
-	{"id": "sera", "name": "ガルドの娘セラ", "level": 10, "job": "priest", "type": "explorer", "kind": "tower", "vita": 1000, "fans": 1.6, "heirOf": "gald", "personality": "父ガルドの話を聞いて育った。みんなを守る僧侶"},
+	{"id": "ganto", "name": "バルクの弟子ガント", "level": 8, "job": "warrior", "type": "fighter", "kind": "cave", "vita": 120, "fans": 1.1, "heirOf": "balk", "personality": "師匠バルクを こえるのが夢。強い魔物を 見ると止まらない"},
+	{"id": "sera", "name": "ガルドの娘セラ", "level": 10, "job": "priest", "type": "explorer", "kind": "tower", "vita": 1000, "fans": 1.6, "heirOf": "gald", "personality": "父ガルドの話を 聞いて育った。みんなを守る僧侶"},
 ]
 const NAMED_FRIEND := ["初めて", "顔なじみ", "常連", "大ファン"]
 # reviews：口コミの数（ネームドの口コミはファンが多いので、何人ぶんにもなる）と、そのときの★
@@ -835,7 +835,7 @@ static func fillChest(s: Dictionary, id, item, quantity) -> Dictionary:
 	if locked(s) or d == null:
 		return {"ok": false, "message": "今は宝を入れられません。"}
 	if t == null or not is_int(quantity) or quantity < 1 or quantity > 999:
-		return {"ok": false, "message": "宝の種類か数がおかしいです。"}
+		return {"ok": false, "message": "宝の種類か数が おかしいです。"}
 	var crafted: bool = t.get("crafted", false)
 	if crafted:
 		var can := canCraft(s, t.shape, t.soul)
@@ -844,14 +844,14 @@ static func fillChest(s: Dictionary, id, item, quantity) -> Dictionary:
 	var material: float = t.material if crafted else t.cost
 	var need_vita: int = craftVita(t) * quantity
 	if s.material < material * quantity:
-		return {"ok": false, "message": "宝の製作素材が足りません。"}
+		return {"ok": false, "message": "宝の製作素材が 足りません。"}
 	if need_vita > int(s.get("vita", 0)):
 		return {"ok": false, "message": "ヴィータが足りません（あと%s）。" % js_str(need_vita - int(s.get("vita", 0)))}
 	for k in d.chest.keys():
 		if k != item and not truthy(d.chest[k]) and not chestItems.has(k):
 			d.chest.erase(k)
 	if not d.chest.has(item) and d.chest.size() >= CHEST_IDS.size() + 24:
-		return {"ok": false, "message": "宝箱に入れる種類が多すぎます。"}
+		return {"ok": false, "message": "宝箱に 入れる種類が 多すぎます。"}
 	if or0(d.chest.get(item)) + quantity > 9999:
 		return {"ok": false, "message": "宝箱がいっぱいです。"}
 	s.material -= material * quantity
@@ -865,9 +865,9 @@ static func fillChest(s: Dictionary, id, item, quantity) -> Dictionary:
 	var head = craftHead(s) if crafted else null
 	var wage_before: float = or0(head.wage) if head != null else 0.0
 	var up: bool = crafted and craftGrow(s, quantity)
-	var raised := "月給は%s魔貨に上がります。" % js_str(head.wage) if up and head.wage > wage_before else ""
+	var raised := "月給は%s魔貨に 上がります。" % js_str(head.wage) if up and head.wage > wage_before else ""
 	# JS では宝を作らないとき levelUp がない（undefined）
-	return {"ok": true, "levelUp": up if crafted else null, "message": "%sの宝箱に%sを%s個入れた。%s" % [d.name, ("自作の宝「%s」" % t.name) if crafted else t.name, js_str(quantity), ("%sの腕が上がった（Lv%s）！%s" % [head.name, js_str(head.level), raised]) if up else ""]}
+	return {"ok": true, "levelUp": up if crafted else null, "message": "%sの宝箱に %sを%s個入れた。%s" % [d.name, ("自作の宝「%s」" % t.name) if crafted else t.name, js_str(quantity), ("%sの腕が上がった（Lv%s）！%s" % [head.name, js_str(head.level), raised]) if up else ""]}
 
 static func takeFromChest(d: Dictionary, n) -> Dictionary:
 	var taken := emptyChest()
@@ -901,19 +901,19 @@ static func _who(field: String, value) -> String:
 static func canCraft(s: Dictionary, shape, soul) -> Dictionary:
 	var p = craftHead(s)
 	if p == null:
-		return {"ok": false, "message": "製作部に担当の魔族を任命しよう。"}
+		return {"ok": false, "message": "製作部に 担当の魔族を 任命しよう。"}
 	var k := craftSkill(p.race)
 	if not k.shapes.has(shape):
 		return {"ok": false, "message": "%s（%s）は%sを作れません。%sなら作れます。" % [p.name, p.race, craftShapes.get(shape, {}).get("name", "その形"), _who("shapes", shape)]}
 	var lv := craftLevel(s)
 	if lv < CRAFT_SOUL_LEVELS[soul]:
-		return {"ok": false, "message": "%sをこめるには、担当の腕前がLv%sになる必要があります（今Lv%s。Lvと きようさで上がる）。" % [craftSouls[soul].name, js_str(CRAFT_SOUL_LEVELS[soul]), js_str(lv)]}
+		return {"ok": false, "message": "%sをこめるには、担当の腕前が Lv%sになる 必要があります（今Lv%s。Lvと きようさで上がる）。" % [craftSouls[soul].name, js_str(CRAFT_SOUL_LEVELS[soul]), js_str(lv)]}
 	return {"ok": true}
 
 static func canForge(s: Dictionary, part) -> Dictionary:
 	var p = craftHead(s)
 	if p == null:
-		return {"ok": false, "message": "製作部に担当の魔族を任命しよう。"}
+		return {"ok": false, "message": "製作部に 担当の魔族を 任命しよう。"}
 	if not craftSkill(p.race).forge.has(part):
 		return {"ok": false, "message": "%s（%s）は%sをきたえられません。%sならきたえられます。" % [p.name, p.race, forgeParts[part].name, _who("forge", part)]}
 	return {"ok": true}
@@ -945,7 +945,7 @@ static func forgePart(s: Dictionary, part) -> Dictionary:
 	var cost = forgeQuote(s, part)
 	var info = forgeParts.get(part)
 	if locked(s):
-		return {"ok": false, "message": "月末を終えてからきたえよう。"}
+		return {"ok": false, "message": "月末を終えてから きたえよう。"}
 	if info == null:
 		return {"ok": false, "message": "きたえるしかけを選ぼう。"}
 	if not partUnlocked(s, part):
@@ -955,11 +955,11 @@ static func forgePart(s: Dictionary, part) -> Dictionary:
 		return can
 	if s.forge[part] < FORGE_MAX and s.forge[part] >= forgeLicenseMax(s, part):
 		var need = forgeLicenseNeed(part, s.forge[part] + 1)
-		return {"ok": false, "message": "%sを%s段目にきたえるには、総務部に「%s」を持つ魔族が必要です。" % [info.name, js_str(s.forge[part] + 1), LICENSES[need].name]}
+		return {"ok": false, "message": "%sを%s段目に きたえるには、総務部に「%s」を持つ魔族が必要です。" % [info.name, js_str(s.forge[part] + 1), LICENSES[need].name]}
 	if cost == null:
 		return {"ok": false, "message": "%sはもう いちばん強いです。" % info.name}
 	if s.material < cost.material or int(s.get("vita", 0)) < cost.vita:
-		return {"ok": false, "message": "素材%sとヴィータ%sが必要です。" % [js_str(cost.material), js_str(cost.vita)]}
+		return {"ok": false, "message": "素材%sと ヴィータ%sが 必要です。" % [js_str(cost.material), js_str(cost.vita)]}
 	s.material -= cost.material
 	s.vita -= int(cost.vita)
 	_sale_zero(s)
@@ -1053,7 +1053,7 @@ static func reviewPreview(d: Dictionary, list: Array) -> float:
 #   だれがいくらで買うかは DungeonSim（体力が減った人ほど高くても買う）。仕入れの数は店番のすばやさ、売る力はかわいさ（cha）とLv
 const STALL_PRICES := {"fair": {"name": "良心的", "price": 1.0, "hint": "少しのけがでも買う。口コミが上がるが、もうけは少なく、売り切れやすい"},
 	"normal": {"name": "ふつう", "price": 3.0, "hint": "体力が7割くらいまでへった人が買う"},
-	"rip": {"name": "ボッタクリ", "price": 6.0, "hint": "体力が半分くらいまでへった人が、しぶしぶ買う。口コミが下がる"}}
+	"rip": {"name": "ボッタクリ", "price": 6.0, "hint": "体力が 半分くらいまで へった人が、しぶしぶ買う。口コミが下がる"}}
 const HERB_COST := 0.5
 const CURE_COST := 1.0  # 解毒薬1つの仕入れ（ねだんは回復薬と同じ）
 # 魔導薬局（ユーザーの決定 2026-12-27：地図に建てる）：会社に1つ。売店の薬の仕入れが PHARMACY.buy 倍になり、どの店番でも解毒薬を売れる。
@@ -1122,15 +1122,15 @@ static func tonicProblem(s: Dictionary) -> String:
 static func giveTonic(s: Dictionary, id) -> Dictionary:
 	var d = find_dungeon(s, id)
 	if locked(s) or d == null or not d.opened or d.tonic != "":
-		return {"ok": false, "message": "今は強壮薬を飲ませられません。"}
+		return {"ok": false, "message": "今は強壮薬を 飲ませられません。"}
 	var why := tonicProblem(s)
 	if why != "":
 		return {"ok": false, "message": why + "。"}
 	if s.maka < tonicCost(d):
-		return {"ok": false, "message": "強壮薬には%s魔貨が必要です。" % js_str(tonicCost(d))}
+		return {"ok": false, "message": "強壮薬には %s魔貨が必要です。" % js_str(tonicCost(d))}
 	s.maka -= tonicCost(d)
 	d.tonic = "on"
-	return {"ok": true, "message": "%sの魔物が強壮薬を飲んだ。今月は強いけれど、来月はつかれて弱くなります。" % d.name}
+	return {"ok": true, "message": "%sの魔物が 強壮薬を飲んだ。今月は強いけれど、来月はつかれて 弱くなります。" % d.name}
 
 # 月末：飲んだ店は つかれ、つかれた店は もとにもどる
 static func tonicMonth(s: Dictionary) -> void:
@@ -1142,8 +1142,8 @@ const INN_HURT := 0.7
 #   温泉鑑定士が総務部にいると作れる（いなくなっても、作った温泉はのこる）。保存は d.inn.spa（版56）
 const SPA := {"cost": 40, "upkeep": 1, "hurt": 0.85, "fee": 1.25}
 const INN_WARDS := [{"id": "heavy", "name": "重いけが", "below": 0.3, "fee": 1.0}, {"id": "mid", "name": "けが", "below": 0.5, "fee": 0.6}, {"id": "light", "name": "軽いけが", "below": INN_HURT, "fee": 0.3}]
-const INN_PRICES := {"normal": {"name": "ふつう", "mul": 1.0, "hint": "けがをして帰った人が泊まる。けがが重いほど、宿代が高い"},
-	"rip": {"name": "ボッタクリ", "mul": 1.8, "hint": "宿代は1.8倍。軽いけがの人は泊まらず、泊まった人の口コミが下がる"}}
+const INN_PRICES := {"normal": {"name": "ふつう", "mul": 1.0, "hint": "けがをして 帰った人が泊まる。けがが重いほど、宿代が高い"},
+	"rip": {"name": "ボッタクリ", "mul": 1.8, "hint": "宿代は1.8倍。軽いけがの人は泊まらず、泊まった人の 口コミが下がる"}}
 
 static func emptyInn() -> Dictionary:
 	return {"built": false, "price": "normal", "spa": false, "herb": false}
@@ -1245,12 +1245,12 @@ static func buildInn(s: Dictionary, id) -> Dictionary:
 	if d.inn.built:
 		return {"ok": false, "message": "この店の宿は もう建っています。"}
 	if not d.opened:
-		return {"ok": false, "message": "先にダンジョンを公開しよう。"}
+		return {"ok": false, "message": "先にダンジョンを 公開しよう。"}
 	if s.maka < INN.cost:
-		return {"ok": false, "message": "宿を建てるには%s魔貨が必要です。" % js_str(INN.cost)}
+		return {"ok": false, "message": "宿を建てるには %s魔貨が必要です。" % js_str(INN.cost)}
 	s.maka -= INN.cost
 	d.inn.built = true
-	return {"ok": true, "message": "%sのそばに「生還者の宿」を建てた。店主を任命すると、けがをして帰った客が泊まります。" % d.name}
+	return {"ok": true, "message": "%sのそばに「生還者の宿」を建てた。店主を任命すると、けがをして 帰った客が 泊まります。" % d.name}
 
 # 温泉を作れないわけ（作れるなら ""）
 static func spaProblem(s: Dictionary, d: Dictionary) -> String:
@@ -1271,7 +1271,7 @@ static func buildSpa(s: Dictionary, id) -> Dictionary:
 		return {"ok": false, "message": why + "。"}
 	s.maka -= SPA.cost
 	d.inn.spa = true
-	return {"ok": true, "message": "%sの宿に、温泉がわいた。もっと軽いけがの客も泊まり、宿代も上がります。" % d.name}
+	return {"ok": true, "message": "%sの宿に、温泉がわいた。もっと軽いけがの 客も泊まり、宿代も上がります。" % d.name}
 
 # 薬湯（ユーザーの決定 2026-12-27）：温泉に薬を入れる。重いけがの人の宿代が HERB_BATH.heavy 倍。魔導薬師と温泉鑑定士が総務部にいると作れる。保存は d.inn.herb（版57）
 const HERB_BATH := {"cost": 30, "heavy": 1.5}

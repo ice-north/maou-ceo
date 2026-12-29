@@ -21,7 +21,7 @@ func build(box: VBoxContainer) -> void:
 	var cols := hbox(box, 14)
 	for lane in Core.WORK_LANES:
 		_lane(vbox(cols, COL_W, 8), lane)
-	hint(box, "1つの列で進められるのは、1つだけ。次の1つを予約しておくと、終わった月にそのまま始まります。")
+	hint(box, "1つの列で 進められるのは、1つだけ。次の1つを 予約しておくと、終わった月に そのまま始まります。")
 
 func _lane(col: VBoxContainer, lane: String) -> void:
 	var s: Dictionary = G.state

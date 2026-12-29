@@ -10,11 +10,11 @@ const Rating = preload("res://scripts/core/company_rating.gd")
 const Story = preload("res://scripts/story/story.gd")
 const Sim = preload("res://scripts/dungeon_sim.gd")
 const DEPT_LEADS := {
-	"craft": "宝を自作し、しかけをきたえる。担当の種族で作れる物が決まる",
-	"pr": "街の人を調査し、噂を流して、ダンジョンの認知度を高める。担当がいると毎月も広めてくれる",
-	"finance": "お金とヴィータの係。来月のヴィータの値段が分かり、担当の種族で節約や高値売りができる",
-	"intel": "討伐隊の動きをさぐる。討伐隊の予報とヴィータのニュースを先に知らせ、人間の警戒を下げる",
-	"monster": "魔物の世話係。やられた魔物を手持ちからうめ、仕入れ値を安くする。担当の能力値で得意が変わる",
+	"craft": "宝を自作し、しかけをきたえる。担当の種族で 作れる物が決まる",
+	"pr": "街の人を調査し、噂を流して、ダンジョンの認知度を高める。担当がいると 毎月も 広めてくれる",
+	"finance": "お金とヴィータの係。来月のヴィータの 値段が分かり、担当の種族で 節約や 高値売りができる",
+	"intel": "討伐隊の動きをさぐる。討伐隊の予報と ヴィータのニュースを 先に知らせ、人間の警戒を下げる",
+	"monster": "魔物の世話係。やられた魔物を 手持ちからうめ、仕入れ値を安くする。担当の能力値で 得意が変わる",
 }
 const JOBS := Core.ROLE_NAMES
 
@@ -131,7 +131,7 @@ func _throne_card(box: VBoxContainer) -> void:
 	for d in s.dungeons:
 		var boss = Core.person(s, d.bossId)
 		choice(r, "%s（今：%s）" % [d.name, "ヴェル" if d.id == here else "%s Lv%d" % [boss.name, int(boss.level)] if boss != null else "ボスなし"], d.id == here, _seat.bind(d.id), 0, 38, 15)
-	small(c, "けがで休み中。あと%dか月（店は代わりの魔族が開ける）" % int(t.injury) if t.injury else "ボスを務めた月：%dか月" % int(t.months), 14, UI.BAD if t.injury else UI.MUTED)
+	small(c, "けがで休み中。あと%dか月（店は代わりの 魔族が開ける）" % int(t.injury) if t.injury else "ボスを務めた月：%dか月" % int(t.months), 14, UI.BAD if t.injury else UI.MUTED)
 
 func _seat(id) -> void:
 	var s: Dictionary = G.state
@@ -142,9 +142,9 @@ func _seat(id) -> void:
 	var go := func(): act(G.coreOp("assign", [Core.LORD_ID, id, "boss" if id != null else null]))
 	var lines: Array = []
 	if id != null and Core.person(s, Core.find_dungeon(s, id).bossId) != null:
-		lines.append("今のボスの%sは待機になります。" % Core.person(s, Core.find_dungeon(s, id).bossId).name)
+		lines.append("今のボスの%sは 待機になります。" % Core.person(s, Core.find_dungeon(s, id).bossId).name)
 	if job != null and job.dungeon.opened:
-		lines.append("%sはボスがいなくなり、次のボスを決めるまで休業します。" % job.dungeon.name)
+		lines.append("%sはボスがいなくなり、次のボスを 決めるまで 休業します。" % job.dungeon.name)
 	if lines.is_empty():
 		go.call()
 	else:
@@ -169,14 +169,14 @@ func _general_card(box: VBoxContainer) -> void:
 		small(c, lic if lic != "" else "資格なし", 14, UI.TEXT if lic != "" else UI.MUTED)
 		btn(c, "待機にもどす", func(): act(G.coreOp("assign", [p.id, null, null])), 0, 34).disabled = locked()
 	var can: Array = Core.LICENSE_IDS.filter(func(id): return not Core.LICENSES[id].get("place") and Core.generalLicensed(s, id)).map(func(id): return Core.LICENSES[id].name)
-	text(box, "今できる：%s" % "／".join(can) if can.size() else "まだ資格を持つ魔族がいません。", 14, 860)
+	text(box, "今できる：%s" % "／".join(can) if can.size() else "まだ資格を持つ 魔族がいません。", 14, 860)
 	var r := hbox(box, 8)
 	btn(r, "総務部に入れる", func(): pick = "general"; rebuild(), 200).disabled = locked() or members.size() >= Core.GENERAL_SEATS
 	UI.primary(btn(r, "資格の試験へ", func(): open_admin.emit("licenses"), 200))
 
 func _general_pick(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
-	text(box, "総務部の席は%dつ。資格は「社員と会社」の「資格」で試験を受けると持てます。ほかの役職から移すと、その役職は空きます。" % Core.GENERAL_SEATS)
+	text(box, "総務部の席は%dつ。資格は「社員と会社」の「資格」で試験を 受けると持てます。ほかの役職から移すと、その役職は空きます。" % Core.GENERAL_SEATS)
 	var any := false
 	for p in s.people:
 		if s.general.has(p.id):
@@ -190,7 +190,7 @@ func _general_pick(box: VBoxContainer) -> void:
 		var job = Core.assignment(s, p.id)
 		btn(r, "ここから移す" if job != null else "総務部に入れる", func(): _assign(p.id, "general"), 200).disabled = locked()
 	if not any:
-		text(box, "総務部に入れられる社員がいません。")
+		text(box, "総務部に 入れられる 社員がいません。")
 	btn(box, "もどる", func(): pick = ""; rebuild(), 140)
 
 func _assign(id, dept: String) -> void:
@@ -224,7 +224,7 @@ static func dept_head(v, box: Control, dept: String) -> void:
 # 担当えらび：社員ごとに、その部での得意を出す
 static func dept_pick(v, box: Control, dept: String) -> void:
 	var s: Dictionary = G.state
-	var lead := "担当の魔族の種族で、作れる形と きたえられるしかけが決まります。レベルが上がると、たくさんのヴィータをこめられます（Lv1で10・Lv3で30・Lv5で120・Lv7で1000）。宝を作るほど、担当の腕が上がります。" if dept == "craft" else "担当の魔族の種族で、得意なことがちがいます。レベルと能力値が高いほど、よく効きます。"
+	var lead := "担当の魔族の種族で、作れる形と きたえられるしかけが 決まります。レベルが上がると、たくさんのヴィータを こめられます（Lv1で10・Lv3で30・Lv5で120・Lv7で1000）。宝を作るほど、担当の腕が上がります。" if dept == "craft" else "担当の魔族の種族で、得意なことがちがいます。レベルと能力値が 高いほど、よく効きます。"
 	v.text(box, lead + "ほかの役職から移すと、その役職は空きます。担当には毎月 月給を払います。")
 	for p in s.people:
 		var job = Core.assignment(s, p.id)
@@ -289,10 +289,10 @@ func _effects(box: VBoxContainer, dept: String) -> void:
 	var s: Dictionary = G.state
 	var e: Dictionary = Core.deptEffect(s, dept)
 	var head = Core.deptHead(s, dept)
-	var milka := "相談役：秘書の%s（%s）。経理部に魔商簿記を持つ魔族を置くと、ヴィータが高く売れる" % [Core.SECRETARY.name, Core.LICENSES[Core.SECRETARY.license].name] if dept == "finance" else ""
+	var milka := "相談役：秘書の%s（%s）。経理部に 魔商簿記を 持つ魔族を置くと、ヴィータが高く売れる" % [Core.SECRETARY.name, Core.LICENSES[Core.SECRETARY.license].name] if dept == "finance" else ""
 	if head == null:
 		if dept == "pr":
-			hint(box, "担当がいなくても、噂を流す・街の人の調査はできます。倒しすぎたときに評判を守るのは、担当の仕事です。", 860)
+			hint(box, "担当がいなくても、噂を流す・街の 人の調査はできます。倒しすぎたときに 評判を守るのは、担当の仕事です。", 860)
 		if milka != "":
 			hint(box, milka, 860)
 		return
@@ -354,7 +354,7 @@ func _effects(box: VBoxContainer, dept: String) -> void:
 			if e.get("keeper"):
 				items.append("魔獣飼養管理士の資格で、補充と仕入れがさらによい")
 			_li(box, items)
-			hint(box, "うめるには、倉庫に同じ魔物の手持ちが要ります。")
+			hint(box, "うめるには、倉庫に同じ 魔物の手持ちが 要ります。")
 
 func _news_preview(e: Dictionary) -> String:
 	var out: Array = []
@@ -403,9 +403,9 @@ func _pr_page(box: VBoxContainer) -> void:
 			small(c, d.name, 15, UI.GOLD)
 			text(c, "\n".join(survey_voices(d).map(func(v): return UI.esc(v))), 14, 500)
 		if not any:
-			hint(right, "公開中のダンジョンがありません。")
+			hint(right, "公開中のダンジョンが ありません。")
 	else:
-		hint(right, "街で冒険者や人びとに話を聞きます。先月 来た人の感想と、タイプごとの好みが分かります。聞いて回るうちに、公開中のダンジョンの認知度も +%s。" % Core.js_str(sv.gain), 540)
+		hint(right, "街で冒険者や 人びとに 話を聞きます。先月 来た人の感想と、タイプごとの好みが 分かります。聞いて回るうちに、公開中のダンジョンの認知度も +%s。" % Core.js_str(sv.gain), 540)
 	btn(box, "部署にもどる", func(): page = ""; rebuild(), 180)
 
 static func survey_voices(d: Dictionary) -> Array:

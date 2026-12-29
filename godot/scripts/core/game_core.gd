@@ -143,7 +143,7 @@ static func closeFrontier() -> Dictionary:
 	if not Core.truthy(m.get("open")):
 		return {"ok": false, "message": "外の土地は、もう雲の下です。"}
 	if (state.dungeons + state.mines + state.farms + state.pharmacies + state.copycats).any(func(f): return not inHome(f)):
-		return {"ok": false, "message": "外の土地に店・鉱山・まねっこダンジョンがあるので、雲でかくせません。"}
+		return {"ok": false, "message": "外の土地に 店・鉱山・まねっこダンジョンが あるので、雲でかくせません。"}
 	var outer := func(x) -> bool: return Core.truthy(x.get("outer"))
 	var home := func(x) -> bool: return not Core.truthy(x.get("outer"))
 	m.outer = {"cities": m.cities.filter(outer), "resources": m.resources.filter(outer), "ruins": m.ruins.filter(outer)}
@@ -1042,7 +1042,7 @@ static func _original_build_at(point) -> void:
 		addLog(Core.pharmacyProblem(state) + "。")
 		return
 	if state.build.type == "dungeon" and state.build.kind == "castle" and not Core.maouSite(state):
-		addLog("魔王城は、本社を建てかえると1つだけ建てられます。")
+		addLog("魔王城は、本社を 建てかえると 1つだけ 建てられます。")
 		return
 	var cost := buildCostAt(point.x, point.y)
 	if state.material < cost:
@@ -1068,7 +1068,7 @@ static func _original_build_at(point) -> void:
 		state.nextId += 1
 		state.pharmacies.append(shop)
 		state.selected = {"type": "pharmacy", "id": shop.id}
-		addLog("魔導薬局を建設。売店の薬の仕入れが安くなり、どの店番でも解毒薬を売れます。")
+		addLog("魔導薬局を建設。売店の薬の仕入れが 安くなり、どの店番でも 解毒薬を売れます。")
 	else:
 		var boss_id = null
 		if state.dungeons.is_empty():
@@ -1098,9 +1098,9 @@ static func _original_build_at(point) -> void:
 		state.selected = {"type": "dungeon", "id": dungeon.id}
 		state.build.kind = "cave" if dungeon.kind == "castle" else state.build.kind
 		if ruin != null:
-			addLog("%sを直してダンジョンにした。中の形は昔のまま残っています。魔物と宝を置いて「公開する」を押せば営業できます。" % ruin.name)
+			addLog("%sを直して ダンジョンにした。中の形は昔のまま 残っています。魔物と宝を置いて「公開する」を押せば営業できます。" % ruin.name)
 		else:
-			addLog("%s（%s）を建設。中を整えて、魔物と宝を置き「公開する」を押すと営業を始められます。" % [dungeon.name, Core.dungeonKinds[dungeon.kind].name] if not Core.is_maou(dungeon) else "魔王城が建った！ 中を作って、強い魔物と宝を置き、ヴェルをボスにして「公開する」を押そう。")
+			addLog("%s（%s）を建設。中を整えて、魔物と宝を置き「公開する」を押すと営業を 始められます。" % [dungeon.name, Core.dungeonKinds[dungeon.kind].name] if not Core.is_maou(dungeon) else "魔王城が建った！ 中を作って、強い魔物と宝を置き、ヴェルをボスにして「公開する」を押そう。")
 	state.build.armed = false
 
 # 4.1 最初の建設で比較する立地3候補（街に近い・ちょうどよい・遠い）と近い街の客層
@@ -1183,12 +1183,12 @@ static func _build_at(p) -> void:
 		addLog("雲の向こうの土地には、まだ行けません。")
 		return
 	if p != null and isLand(p) and state.build.type == "dungeon" and cityAccess(p.x, p.y) == null:
-		addLog("街からの道が見つかりません。別の陸地を選ぼう。")
+		addLog("街からの道が 見つかりません。別の陸地を選ぼう。")
 		return
 	if p != null:
 		for f in state.dungeons + state.mines + state.farms + state.pharmacies + state.map.cities + state.copycats + Core.workSites(state):
 			if distance(p, f) < 55:
-				addLog("施設や街から55以上離してください。")
+				addLog("施設や街から 55以上 離してください。")
 				return
 	var before: int = state.dungeons.size()
 	_original_build_at(p)
@@ -1280,7 +1280,7 @@ static func firstStore(point = null) -> bool:
 	var d: Dictionary = state.dungeons[0]
 	d.rooms = Core.starterRooms()
 	d.rocks = Core.makeRocks(d).filter(func(i): return d.rooms[i] == "")
-	addLog("%sの近くに、1つめのダンジョンを建てた。" % site.city.name)
+	addLog("%sの近くに、1つめのダンジョンを 建てた。" % site.city.name)
 	return true
 
 # 宝箱が手前にある（いちばん近い宝箱までの道が、ボスまでの3分の2より短い）
@@ -1309,7 +1309,7 @@ static func _research_monsters(kind: String) -> void:
 		state.material -= cost
 		var unlocked: Dictionary = MONSTERS[state.research.monsterTypes]
 		state.research.monsterTypes += 1
-		addLog("魔物種類研究が完了。%sLv1を仕入れられるようになりました。" % unlocked.name)
+		addLog("魔物種類研究が完了。%sLv1を 仕入れられるようになりました。" % unlocked.name)
 		return
 	if kind == "level":
 		var cost := monsterLevelResearchCost()
@@ -1317,7 +1317,7 @@ static func _research_monsters(kind: String) -> void:
 			return
 		state.material -= cost
 		state.research.monsterLevel += 1
-		addLog("魔物Lv研究が完了。Lv%dの仕入れが解禁されました。" % state.research.monsterLevel)
+		addLog("魔物Lv研究が完了。Lv%dの仕入れが 解禁されました。" % state.research.monsterLevel)
 
 static func researchMonsters(kind: String) -> void:
 	var r := startWork("research", [kind])
@@ -1329,13 +1329,13 @@ static func _research_now(kind: String) -> void:
 
 # ===== 冒険者・できごと（experience.js） =====
 const STORY_EVENTS := [
-	{"id": "merchant", "title": "宝の行商人がやってきた", "text": "古びた銀貨を３個、６魔貨で売ってくれるそうです。", "choices": ["６魔貨で買う", "今回は見送る"]},
-	{"id": "festival", "title": "街で冒険ブーム！", "text": "チラシをまくと、次の１か月は来訪者が25%増えます。魔物と宝の消費も増えるかもしれません。", "choices": ["５魔貨でチラシをまく", "いつもどおり営業する"]},
-	{"id": "veteran", "title": "強い冒険者が出発した", "text": "迎え入れると、次の１か月は冒険者の予想Lvが２上がります。目立たず営業するなら強者は避けられますが、来訪者が半分になります。", "choices": ["挑戦を受ける", "来訪者を半分にして目立たず営業する"]},
-	{"id": "lostChild", "title": "迷子の子どもがやってきた", "text": "森で迷った人間の子どもが、ダンジョンにまよいこんだ。こわがらせずに帰せば、いい噂になるかもしれない。", "choices": ["出口まで送ってあげる（認知度+10）", "宝を１個おみやげに持たせる（認知度+20、宝−1）"]},
-	{"id": "oldMap", "title": "先代魔王の古い地図", "text": "先代の魔王が残した、ぼろぼろの地図を見つけた。まだ力が少し残っているようだ。", "choices": ["地図の力を取り込む（魔力+8）", "素材にかえる（素材+40）"]},
+	{"id": "merchant", "title": "宝の行商人がやってきた", "text": "古びた銀貨を３個、６魔貨で 売ってくれるそうです。", "choices": ["６魔貨で買う", "今回は見送る"]},
+	{"id": "festival", "title": "街で冒険ブーム！", "text": "チラシをまくと、次の１か月は 来訪者が 25%増えます。魔物と宝の消費も 増えるかもしれません。", "choices": ["５魔貨でチラシをまく", "いつもどおり営業する"]},
+	{"id": "veteran", "title": "強い冒険者が出発した", "text": "迎え入れると、次の１か月は 冒険者の予想Lvが ２上がります。目立たず 営業するなら強者は 避けられますが、来訪者が半分になります。", "choices": ["挑戦を受ける", "来訪者を半分にして目立たず営業する"]},
+	{"id": "lostChild", "title": "迷子の子どもがやってきた", "text": "森で迷った 人間の子どもが、ダンジョンに まよいこんだ。こわがらせずに帰せば、いい噂に なるかもしれない。", "choices": ["出口まで送ってあげる（認知度+10）", "宝を１個おみやげに持たせる（認知度+20、宝−1）"]},
+	{"id": "oldMap", "title": "先代魔王の古い地図", "text": "先代の魔王が残した、ぼろぼろの地図を 見つけた。まだ力が少し 残っているようだ。", "choices": ["地図の力を取り込む（魔力+8）", "素材にかえる（素材+40）"]},
 	{"id": "rival", "title": "ライバル魔物があらわれた！", "text": "近くの洞窟の魔物が「次の魔王はおれだ！」と言いふらしている。負けていられない。", "choices": ["負けじと噂を流す（10魔貨・全店の認知度+8）", "気にせず経営に集中する"]},
-	{"id": "bargain", "title": "素材の大安売り", "text": "人間の商人が、あまった素材を安く売っている。", "choices": ["20魔貨で素材を40買う", "今回は見送る"]},
+	{"id": "bargain", "title": "素材の大安売り", "text": "人間の商人が、あまった素材を 安く売っている。", "choices": ["20魔貨で素材を40買う", "今回は見送る"]},
 ]
 
 static func storyEventOrder(seed: int) -> Array:
@@ -1573,15 +1573,15 @@ static func _forecastBattle(d: Dictionary) -> Dictionary:
 	elif level * 3 > p.total:
 		warning = "冒険者が強すぎて、ボスがけがをしそう。%s" % ("もっと強い魔物に入れかえよう" if defenceOutlook(d).weak.size() else "魔物を増やそう")
 	elif mood.cause == "stressed" and mood.score < 70:
-		warning = "せまい・くらい道でストレスがたまっています。細い道を2マス幅に広げる・%s入口を広げよう" % ("たいまつ・" if Core.partUnlocked(state, "torch") else "")
+		warning = "せまい・くらい 道でストレスが たまっています。細い道を 2マス幅に 広げる・%s入口を 広げよう" % ("たいまつ・" if Core.partUnlocked(state, "torch") else "")
 	elif mood.cause == "bored" and mood.score < 70 and Core.chestLure(d) < 9:
-		warning = "宝箱の中身が地味で、ものたりないようです。装備や霊薬を入れてみよう"
+		warning = "宝箱の中身が地味で、ものたりないようです。装備や霊薬を 入れてみよう"
 	elif mood.cause == "bored" and mood.score < 70:
-		warning = "見る所や手ごたえが少なく、ものたりないようです。%s部屋を足そう" % ("魔物の巣や" if Core.partUnlocked(state, "lair") else "宝箱や")
+		warning = "見る所や 手ごたえが少なく、ものたりないようです。%s部屋を足そう" % ("魔物の巣や" if Core.partUnlocked(state, "lair") else "宝箱や")
 	elif mood.score >= 70:
 		warning = "ちょうどいい！ 戦って、楽しんで、ほどよく帰ってくれそうです"
 	else:
-		warning = "もう少し。帰り方のバランスを見てみよう"
+		warning = "もう少し。帰り方のバランスを 見てみよう"
 	return {"level": level, "power": p.total, "pressure": pressure, "rate": shares.defeated, "counts": sim.counts, "shares": shares, "mood": mood, "satisfaction": mood.score, "warning": warning, "sim": sim}
 
 # 中を作る画面の「いちばん効く次の一手」（改善指示1-5）：いまの形と予想から、直すとよく効くものを1つだけえらぶ。
@@ -1590,9 +1590,9 @@ static func _forecastBattle(d: Dictionary) -> Dictionary:
 const WISH_MIN := 4
 const WISH_LOW := 0.35
 const WISH_ADVICE := {
-	"treasure": ["宝探しの人が、宝を手に入れられずに帰っています。", "宝箱が見える所を通るようにするか、宝の数を増やしましょう。", "treasure"],
-	"fighter": ["腕だめしの人が、魔物と戦えずに帰っています。", "道の途中に、弱めの魔物の巣を足しましょう。", "lair"],
-	"explorer": ["探検ずきの人が、見て回れずに帰っています。", "手前の魔物を減らすか、休む所を足して、奥まで歩けるようにしましょう。", "path"]}
+	"treasure": ["宝探しの人が、宝を手に 入れられずに 帰っています。", "宝箱が見える所を 通るようにするか、宝の数を増やしましょう。", "treasure"],
+	"fighter": ["腕だめしの人が、魔物と戦えずに 帰っています。", "道の途中に、弱めの魔物の巣を 足しましょう。", "lair"],
+	"explorer": ["探検ずきの人が、見て回れずに 帰っています。", "手前の魔物を減らすか、休む所を足して、奥まで 歩けるようにしましょう。", "path"]}
 static func wishMissed(sim: Dictionary) -> String:
 	var worst := ""
 	var low := WISH_LOW
@@ -1609,41 +1609,41 @@ static func nextMove(d: Dictionary) -> Dictionary:
 	if not st.ok:
 		return {"title": "まず道をつなごう", "why": st.problem, "part": "path"}
 	if not totalGarrison(d):
-		return {"title": "魔物を置こう", "why": "魔物がいないと営業できません。魔物の巣を奥に置き、魔物を入れよう。", "part": "lair"}
+		return {"title": "魔物を置こう", "why": "魔物がいないと 営業できません。魔物の巣を奥に置き、魔物を入れよう。", "part": "lair"}
 	if not Core.chestGoods(d):
-		return {"title": "宝箱に宝を入れよう", "why": "宝を目ざして冒険者が来ます。", "part": ""}
+		return {"title": "宝箱に宝を入れよう", "why": "宝を目ざして 冒険者が来ます。", "part": ""}
 	if st.treasureDist >= 0 and st.bossDist > 0 and st.treasureDist * 3 < st.bossDist:
-		return {"title": "宝物が入口に近すぎます。奥に移すと引き込めます", "why": "宝を取った冒険者は満足してすぐ帰ります。奥に置くと、深く入って戦い、帰り道で疲れます。", "part": "treasure"}
+		return {"title": "宝物が入口に近すぎます。奥に移すと引き込めます", "why": "宝を取った冒険者は 満足して すぐ帰ります。奥に置くと、深く入って戦い、帰り道で疲れます。", "part": "treasure"}
 	var f := forecastBattle(d)
 	var kind := Core.thrillKind(float(f.rate))
 	var vis: int = maxi(1, int(f.sim.visitors))
 	var early_share := float(int(f.sim.get("earlyFled", 0)) + int(f.sim.get("sour", 0))) / float(vis)
 	var pinch_share := float(f.sim.counts.pinch) / float(vis)
 	if kind == "scary":
-		return {"title": "倒れすぎています。魔物を1つ減らすか、帰り道を広げましょう。", "why": "こわい店は口コミが下がり、街の警戒も上がります。倒す割合は8〜18%が目安です。", "part": "lair"}
+		return {"title": "倒れすぎています。魔物を1つ減らすか、帰り道を広げましょう。", "why": "こわい店は 口コミが下がり、街の警戒も上がります。倒す割合は8〜18%が目安です。", "part": "lair"}
 	if early_share >= 0.2:
-		return {"title": "入口で逃げています。強い魔物を奥へ移しましょう。", "why": "入口付近がきついと奥まで進まず、ヴィータも口コミも落ちます。", "part": "lair"}
+		return {"title": "入口で逃げています。強い魔物を奥へ 移しましょう。", "why": "入口付近が きついと 奥まで進まず、ヴィータも 口コミも落ちます。", "part": "lair"}
 	if int(f.sim.treasureTaken) == 0 and f.mood.score < 75:
-		return {"title": "宝まで届いていません。道の途中に宝箱か部屋を足しましょう。", "why": "途中に目印がないと、宝に届く前に引き返します。", "part": "treasure"}
+		return {"title": "宝まで届いていません。道の途中に 宝箱か部屋を 足しましょう。", "why": "途中に目印がないと、宝に届く前に 引き返します。", "part": "treasure"}
 	var miss := wishMissed(f.sim)
 	if miss != "":
 		return {"title": WISH_ADVICE[miss][0], "why": WISH_ADVICE[miss][1], "part": WISH_ADVICE[miss][2]}
 	var talk := rumorState(d)
 	if talk.known.size() and talk.known.size() * 2 >= talk.all:
-		return {"title": "しかけの場所を、街で知られています。動かしましょう。", "why": "生きて帰った人が話しています。動かすと、うわさを信じた人が油断してかかります。", "part": String(d.rooms[talk.known[0]])}
+		return {"title": "しかけの場所を、街で知られています。動かしましょう。", "why": "生きて帰った人が 話しています。動かすと、うわさを 信じた人が 油断してかかります。", "part": String(d.rooms[talk.known[0]])}
 	if f.mood.cause == "stressed" and f.mood.score < 70:
-		return {"title": "せまい・くらい道で疲れています。道を2マス幅に広げましょう。" if not Core.partUnlocked(state, "torch") else "せまい・くらい道で疲れています。道を広げるか、たいまつを置きましょう。", "why": "ストレスで帰る人が減ると、奥まで進んでくれます。", "part": "torch"}
+		return {"title": "せまい・くらい 道で疲れています。道を2マス幅に 広げましょう。" if not Core.partUnlocked(state, "torch") else "せまい・くらい 道で疲れています。道を広げるか、たいまつを置きましょう。", "why": "ストレスで 帰る人が減ると、奥まで進んでくれます。", "part": "torch"}
 	if f.mood.cause == "bored" and f.mood.score < 70:
-		return {"title": "変化のない道が長いです。部屋か、かざりを足しましょう。" if Core.partUnlocked(state, "decor") else "変化のない道が長いです。道の途中に宝箱か部屋を足しましょう。", "why": "変化のない道が長いと、途中で帰って口コミが下がります。", "part": "decor" if Core.partUnlocked(state, "decor") else "treasure"}
+		return {"title": "変化のない道が長いです。部屋か、かざりを足しましょう。" if Core.partUnlocked(state, "decor") else "変化のない道が長いです。道の途中に 宝箱か部屋を 足しましょう。", "why": "変化のない道が長いと、途中で帰って 口コミが 下がります。", "part": "decor" if Core.partUnlocked(state, "decor") else "treasure"}
 	if float(f.rate) > 0 and Core.partUnlocked(state, "converter") and not d.rooms.has("converter"):
-		return {"title": "倒れる場所の近くにヴィータ変換器を置きましょう。", "why": "運ぶ距離が短いほどヴィータが減らず、口コミも下がりません。", "part": "converter"}
+		return {"title": "倒れる場所の近くに ヴィータ変換器を 置きましょう。", "why": "運ぶ距離が 短いほど ヴィータが減らず、口コミも下がりません。", "part": "converter"}
 	if kind == "dull" or (pinch_share < 0.08 and float(f.rate) < 0.08):
-		return {"title": "元気なまま帰しています。帰りのワナで、もう一押ししましょう。" if Core.partUnlocked(state, "backtrap") else "帰り道が安全すぎます。伏兵の巣で、もう一押ししましょう。" if Core.partUnlocked(state, "ambush") else "帰り道が安全すぎます。奥の帰り道に魔物を足しましょう。", "why": "帰りにピンチになると落とし物を落とし、8〜18%倒れると口コミも伸びます。", "part": "backtrap" if Core.partUnlocked(state, "backtrap") else "ambush" if Core.partUnlocked(state, "ambush") else "lair"}
+		return {"title": "元気なまま帰しています。帰りのワナで、もう一押ししましょう。" if Core.partUnlocked(state, "backtrap") else "帰り道が安全すぎます。伏兵の巣で、もう一押ししましょう。" if Core.partUnlocked(state, "ambush") else "帰り道が安全すぎます。奥の帰り道に 魔物を 足しましょう。", "why": "帰りに ピンチになると 落とし物を落とし、8〜18%倒れると 口コミも伸びます。", "part": "backtrap" if Core.partUnlocked(state, "backtrap") else "ambush" if Core.partUnlocked(state, "ambush") else "lair"}
 	var posts: int = st.lairs + st.guards + st.ambushes
 	if int(f.sim.emptied) > 0:
-		return {"title": "とちゅうで魔物がいなくなる巣があります。魔物を増やしましょう。", "why": "1つの巣から出るのは2匹まで。残りは控えで、やられると次が出ます。", "part": ""}
+		return {"title": "とちゅうで魔物が いなくなる 巣があります。魔物を増やしましょう。", "why": "1つの巣から 出るのは2匹まで。残りは控えで、やられると次が出ます。", "part": ""}
 	if posts > 0 and totalGarrison(d) / posts > NEST_FULL and float(f.rate) < 0.12:
-		return {"title": "控えの魔物があまっています。奥に巣を増やしましょう。", "why": "1つの巣から出るのは2匹まで。巣を増やすと、いちどに戦う魔物が増えます。", "part": "lair"}
+		return {"title": "控えの魔物が あまっています。奥に巣を増やしましょう。", "why": "1つの巣から 出るのは2匹まで。巣を増やすと、いちどに戦う 魔物が増えます。", "part": "lair"}
 	var r := Core.roomRating(d)
 	var gap = null
 	for part in r.parts:
@@ -1683,10 +1683,10 @@ static func recordExperience(d: Dictionary, report: Dictionary) -> void:
 	var kill_rate: float = float(report.souls) / maxf(1, report.visitors)
 	if kill_rate > 0.72:
 		stars = 1
-		text = "難しすぎる！ 仲間がたくさん倒れてしまった。"
+		text = "難しすぎる！ 仲間がたくさん 倒れてしまった。"
 	elif share.call("stressed") > 0.35:
 		stars = 2
-		text = "道がせまくて暗くて、つかれた……。もっと歩きやすいといいのに。"
+		text = "道がせまくて暗くて、つかれた……。もっと 歩きやすいといいのに。"
 	elif share.call("bored") > 0.4:
 		stars = 2
 		text = "見る所が少なくて、ものたりなかった。"
@@ -1695,13 +1695,13 @@ static func recordExperience(d: Dictionary, report: Dictionary) -> void:
 		text = "宝を探したけど、持ち帰れなかった。でも冒険は楽しかった。"
 	elif share.call("pinch") > 0.45:
 		stars = 4
-		text = "危なかった！ ぎりぎりで逃げ帰ったけど、ドキドキした。"
+		text = "危なかった！ ぎりぎりで 逃げ帰ったけど、ドキドキした。"
 	elif report.avgLevel >= 10:
 		stars = 5
 		text = "手ごわい魔物と勝負！ 苦労したぶん、宝がうれしい。"
 	elif share.call("satisfied") > 0.55:
 		stars = 5
-		text = "ほどよく戦えて宝も見つかった。また来たい！"
+		text = "ほどよく戦えて 宝も見つかった。また来たい！"
 	# いい宝を持ち帰った人は、自慢の口コミを書く。ミミックにだまされた人はこわかったと書く
 	var best = null
 	var rt = report.get("taken")
@@ -1713,10 +1713,10 @@ static func recordExperience(d: Dictionary, report: Dictionary) -> void:
 	if best != null and stars >= 2 and kill_rate <= 0.72:
 		var item = Core.itemInfo(best)
 		stars = maxi(stars, 5 if item.fame >= 3 else 4)
-		text = "めずらしい「%s」を手に入れた！ どこにも売っていない宝だ。" % item.name if item.get("crafted") else "%sを手に入れた！ みんなに自慢しよう。" % item.name
+		text = "めずらしい「%s」を手に入れた！ どこにも 売っていない宝だ。" % item.name if item.get("crafted") else "%sを手に入れた！ みんなに自慢しよう。" % item.name
 	elif report.get("mimics", 0) > 0 and stars >= 3:
 		stars = 3
-		text = "宝箱だと思ったらミミックだった！ びっくりしたけど、話のたねになった。"
+		text = "宝箱だと思ったら ミミックだった！ びっくりしたけど、話のたねになった。"
 	d.reviews.push_front({"month": state.turn, "level": report.avgLevel, "stars": stars, "text": text})
 	d.reviews = d.reviews.slice(0, 8)
 
@@ -1750,7 +1750,7 @@ static func _resolve_story_event(index: int) -> bool:
 			quiet = d
 	if event.id == "lostChild":
 		if quiet == null:
-			addLog("まだダンジョンがないので、子どもを街まで送り届けた。")
+			addLog("まだダンジョンが ないので、子どもを街まで 送り届けた。")
 		elif index == 1:
 			var dd = null
 			for d in state.dungeons:
@@ -1758,7 +1758,7 @@ static func _resolve_story_event(index: int) -> bool:
 					dd = d
 					break
 			if dd == null:
-				addLog("おみやげにする宝がありません。出口まで送ってあげよう。")
+				addLog("おみやげにする 宝がありません。出口まで送ってあげよう。")
 				return false
 			Core.takeFromChest(dd, 1)
 			dd.awareness = minf(100, _awareness(dd) + 20)
@@ -1772,25 +1772,25 @@ static func _resolve_story_event(index: int) -> bool:
 			state.material += 40
 	if event.id == "rival" and index == 0:
 		if state.maka < 10:
-			addLog("お金が足りないので、もう一つの選択肢を選ぼう。")
+			addLog("お金が足りないので、もう一つの 選択肢を選ぼう。")
 			return false
 		state.maka -= 10
 		for d in state.dungeons:
 			Core.addBuzz(d, "rumor", 8)
 	if event.id == "bargain" and index == 0:
 		if state.maka < 20:
-			addLog("お金が足りないので、もう一つの選択肢を選ぼう。")
+			addLog("お金が足りないので、もう一つの 選択肢を選ぼう。")
 			return false
 		state.maka -= 20
 		state.material += 40
 	if index == 0 and ["merchant", "festival"].has(event.id):
 		var cost := 6 if event.id == "merchant" else 5
 		if state.maka < cost:
-			addLog("お金が足りないので、もう一つの選択肢を選ぼう。")
+			addLog("お金が足りないので、もう一つの 選択肢を選ぼう。")
 			return false
 		if event.id == "merchant":
 			if state.dungeons.is_empty():
-				addLog("銀貨を入れられるダンジョンがありません。今回は見送ろう。")
+				addLog("銀貨を入れられる ダンジョンが ありません。今回は見送ろう。")
 				return false
 			state.dungeons[0].chest.coins += 3
 		state.maka -= cost
@@ -1981,15 +1981,15 @@ static func snsReport() -> Array:
 	var out: Array = []
 	var name := trendName(now)
 	if now.is_empty():
-		out.append("今は大きなはやりは見当たりません。" if not k.hidden else "魔導掲示板は、いつもどおりに見えます。")
+		out.append("今は大きなはやりは 見当たりません。" if not k.hidden else "魔導掲示板は、いつもどおりに見えます。")
 	elif now.phase == "sign":
-		out.append("宣伝部より：%sの書きこみが、少し増えています。はやりの「兆し」かもしれません。今のうちに準備すると得をするかも。" % name)
+		out.append("宣伝部より ：%sの書きこみが、少し増えています。はやりの「兆し」かもしれません。今のうちに 準備すると 得をするかも。" % name)
 	elif now.phase == "rumor":
-		out.append("%sの「噂」が広がっています。このまま広がると、ブームになるかもしれません。" % name)
+		out.append("%sの「噂」が広がっています。このまま広がると、ブームに なるかもしれません。" % name)
 	elif now.phase == "boom":
 		out.append("空前の%sブームです！　%s。" % [name, trendEffectText(now)])
 	else:
-		out.append("%sブームが終わりました。値段も人気も下がっています。持ちすぎに気をつけて。%s。" % [name, trendEffectText(now)])
+		out.append("%sブームが終わりました。値段も人気も 下がっています。持ちすぎに気をつけて。%s。" % [name, trendEffectText(now)])
 	if now.has("phase") and now.phase in ["sign", "rumor"]:
 		out.append("今の効き目：%s。" % trendEffectText(now))
 	var plan = state.named.plan
@@ -1997,18 +1997,18 @@ static func snsReport() -> Array:
 		var n = Core.namedInfo(plan.id)
 		var d = dungeonById(plan.dungeonId)
 		if n != null and d != null:
-			out.append("ネームド冒険者の%s（Lv%d・%s）が、今月 %sに来るようです。倒せばヴィータ%s。でも口コミが落ちます。満足させて帰せば、魔導掲示板で宣伝してくれます。" % [n.name, n.level, "%s・%s" % [Sim.JOBS[n.job].short, Sim.TYPES[n.type].name], d.name, js_str(n.vita)])
+			out.append("ネームド冒険者の%s（Lv%d・%s）が、今月 %sに来るようです。倒せばヴィータ%s。でも口コミが落ちます。満足させて帰せば、魔導掲示板で 宣伝してくれます。" % [n.name, n.level, "%s・%s" % [Sim.JOBS[n.job].short, Sim.TYPES[n.type].name], d.name, js_str(n.vita)])
 	if k.intel or k.sneak:
 		var nx: Dictionary = k.next
 		out.append("%s：来月は %s。" % ["調査部の見通し" if k.intel else "お忍びで聞いた話", "大きなはやりはなさそう" if nx.is_empty() else "%sが「%s」" % [trendName(nx), nx.name]])
 	if k.sneak:
-		out.append("お忍びで聞いた話：来月のヴィータの値段は %s。" % vitaOutlook())
+		out.append("お忍びで 聞いた話：来月の ヴィータの値段は %s。" % vitaOutlook())
 	elif not k.pr and not k.intel:
-		out.append("宣伝部に担当がいると小さな兆しに、調査部に担当がいると来月の見通しに気づけます。")
+		out.append("宣伝部に 担当がいると 小さな兆しに、調査部に 担当がいると 来月の見通しに 気づけます。")
 	elif not k.pr:
-		out.append("宣伝部に担当がいると、小さな兆しにも気づけます。")
+		out.append("宣伝部に担当がいると、小さな兆しにも 気づけます。")
 	elif not k.intel:
-		out.append("調査部に担当がいると、来月の見通しも分かります。")
+		out.append("調査部に担当がいると、来月の見通しも 分かります。")
 	return out
 
 # 来月のヴィータのねだん（今月とくらべて）：上がりそう・下がりそう・あまり変わらない
@@ -2036,7 +2036,7 @@ static func _sell_vita(count) -> bool:
 	var payment := receiveCash(cash)
 	state.tutorial.traded = true
 	syncVita()
-	addLog("ヴィータを%s売って%s魔貨。あと払いを%s魔貨清算しました。" % [js_str(count), js_str(cash), js_str(payment)])
+	addLog("ヴィータを%s売って%s魔貨。あと払いを %s魔貨清算しました。" % [js_str(count), js_str(cash), js_str(payment)])
 	return true
 
 # お金でヴィータを買う（今月のねだん＋手数料。1か月の上限まで）
@@ -2045,7 +2045,7 @@ static func _buy_vita(count) -> bool:
 		return false
 	var cost := vitaCost(count)
 	if cost > state.maka:
-		addLog("ヴィータを買うお金が足りません。")
+		addLog("ヴィータを 買うお金が 足りません。")
 		return false
 	state.maka -= cost
 	state.vita += count
@@ -2063,10 +2063,10 @@ static func _exchange_gold(amount: int) -> Dictionary:
 		return {"ok": false, "message": "両替できません。"}
 	var got := fxQuote("gold", "maka", amount)
 	if got < 1:
-		return {"ok": false, "message": "その枚数では1魔貨にもなりません。"}
+		return {"ok": false, "message": "その枚数では 1魔貨にもなりません。"}
 	state.gold -= amount
 	receiveCash(got)
-	return {"ok": true, "message": "%sゴールドを%s魔貨にかえた（手数料%d%%）。" % [js_str(amount), js_str(got), int(fxFee() * 100)]}
+	return {"ok": true, "message": "%sゴールドを %s魔貨にかえた（手数料%d%%）。" % [js_str(amount), js_str(got), int(fxFee() * 100)]}
 
 static func sellVita(count) -> bool:
 	return booked_call("fx", func(): return _sell_vita(count))
@@ -2075,7 +2075,7 @@ static func buyVita(count) -> bool:
 	return booked_call("fx", func(): return _buy_vita(count))
 
 # 月の報告の「常連の冒険者」：d.lastWalk でいちばんLvの高い人の帰り方（management.js の regularHTML）
-const REGULAR_FATE := {"satisfied": "満足して帰った。「また来るよ」", "pinch": "ぎりぎりで逃げ帰った。「スリル満点だったな」", "stressed": "へとへとで帰った。「次はもっと明るくしてくれ」", "bored": "ものたりなそうに帰った。「もう少し見どころがほしいな」", "defeated": "……今月は、帰ってこなかった"}
+const REGULAR_FATE := {"satisfied": "満足して帰った。「また来るよ」", "pinch": "ぎりぎりで逃げ帰った。「スリル満点だったな」", "stressed": "へとへとで帰った。「次はもっと 明るくしてくれ」", "bored": "ものたりなそうに帰った。「もう少し 見どころがほしいな」", "defeated": "……今月は、帰ってこなかった"}
 const OUTCOME_SHORT := {"satisfied": "満足", "pinch": "ピンチ", "stressed": "ストレス", "bored": "ものたりない", "defeated": "倒れた"}
 static func regularText(d, report: Dictionary) -> String:
 	if d == null or not report.get("visitors", 0) or not (d.get("lastWalk") is Array) or not d.lastWalk.size():
@@ -2103,8 +2103,8 @@ static func lossAdvice(r) -> String:
 	if not (r is Dictionary) or r.get("profit", 0) >= 0 or not r.get("visitors", 0) or r.get("monsterCost") == null:
 		return ""
 	var items := [
-		{"name": "やられた魔物の買い直し", "value": r.monsterCost, "tip": "冒険者に魔物がたくさんやられています。強い魔物を少し混ぜるか、宝を安くして冒険者のLvを下げよう"},
-		{"name": "持ち帰られた宝", "value": r.treasureCost, "tip": "宝がたくさん持ち出されています。安い宝にするか、魔物を足して倒す割合を少し上げよう"},
+		{"name": "やられた魔物の買い直し", "value": r.monsterCost, "tip": "冒険者に魔物が たくさんやられています。強い魔物を少し混ぜるか、宝を安くして 冒険者のLvを 下げよう"},
+		{"name": "持ち帰られた宝", "value": r.treasureCost, "tip": "宝がたくさん 持ち出されています。安い宝にするか、魔物を足して 倒す割合を 少し上げよう"},
 		{"name": "維持費・給料", "value": r.upkeep, "tip": "店の維持費や給料が、今の客の数には重めです。噂を流して客を増やそう"},
 	]
 	# 大きい順（同じなら元の順。JS の安定ソート）
@@ -2112,7 +2112,7 @@ static func lossAdvice(r) -> String:
 	order.sort_custom(func(a, b): return items[a].value > items[b].value if items[a].value != items[b].value else a < b)
 	var top: Dictionary = items[order[0]]
 	var few: bool = float(r.souls) / r.visitors < Core.sweetZone.low
-	return "赤字のわけ：いちばん大きい費用は「%s」（%s魔貨）。%s" % [top.name, js_str(top.value), "奥まで進む人が少なく、ヴィータが足りません。宝箱を奥に置いて引きこみ、こわい思いをさせて帰そう" if few else top.tip]
+	return "赤字のわけ：いちばん 大きい費用は「%s」（%s魔貨）。%s" % [top.name, js_str(top.value), "奥まで進む人が少なく、ヴィータが足りません。宝箱を奥に 置いて引きこみ、こわい思いを させて帰そう" if few else top.tip]
 
 # 店の詳細「先月」の「なぜこうなった？」：結果・わけ・つぎの一手を、大事な順に WHY_MAX こまで。
 # 数字は先月の記録（d.last・d.lastWalk）から。「お客」のわけだけは、いまの来やすさから（保存しない。ゲームの動きは変えない）
@@ -2273,7 +2273,7 @@ static func dungeonIdentity(d: Dictionary) -> String:
 static func renameDungeon(d: Dictionary, name: String) -> bool:
 	name = name.strip_edges()
 	if name == "" or name.length() > 24 or name.contains("<") or name.contains(">") or name.contains("\"") or name.contains("&"):
-		addLog("名前は１〜24文字で、文字と数字を使ってください。")
+		addLog("名前は１〜24文字で、文字と数字を 使ってください。")
 		return false
 	d.name = name
 	addLog("%sという名前にしました。" % name)
@@ -2320,15 +2320,15 @@ static func spawnCopycat() -> void:
 	var assets := int(js_round(Core.constructionCost(terrainAt(spot.x, spot.y), size, best.kind) * 0.6))
 	s.copycats.append({"id": "copy-%d" % (n + 1), "name": COPY_NAMES[n % COPY_NAMES.size()], "x": spot.x, "y": spot.y, "kind": best.kind, "size": size, "from": best.id,
 		"month": t, "owned": false, "bought": 0, "profit": profit, "upkeep": int(js_round(3 + size * 2)), "assets": assets, "goodwill": profit * Core.GOODWILL_MONTHS, "goodwillLeft": 0.0, "lastIncome": 0})
-	addLog("%sのそばに、まねをした他社のダンジョン「%s」ができた。冒険者を取られています（店舗一覧で買える）。" % [best.name, COPY_NAMES[n % COPY_NAMES.size()]])
+	addLog("%sのそばに、まねをした 他社のダンジョン「%s」ができた。冒険者を取られています（店舗一覧で買える）。" % [best.name, COPY_NAMES[n % COPY_NAMES.size()]])
 
 # 店の詳細の一行：まねっこに客を取られているか、子会社か
 static func copyNoteText(d: Dictionary) -> String:
 	for c in state.copycats:
 		if c.from == d.id:
 			if c.owned:
-				return "子会社の「%s」は、この店のまねをしていた店。今は仲間です（先月のもうけ%d魔貨）" % [c.name, c.lastIncome]
-			return "まねっこの「%s」に冒険者を取られている（来る人×%.2f）。店舗一覧で%d魔貨で買うと、子会社になって取られなくなる" % [c.name, Core.COPY_STEAL, Core.copyPrice(c)]
+				return "子会社の「%s」は、この店の まねをしていた店。今は仲間です（先月のもうけ%d魔貨）" % [c.name, c.lastIncome]
+			return "まねっこの「%s」に冒険者を取られている（来る人×%.2f）。店舗一覧で%d魔貨で買うと、子会社になって 取られなくなる" % [c.name, Core.COPY_STEAL, Core.copyPrice(c)]
 	return ""
 
 # ゾルガのねぐらの地図の置き場所（game.js の rivalLairSpots）。街のそばの陸で、ダンジョンやほかのねぐらとはなす
@@ -2387,7 +2387,7 @@ static func _finish_settlement() -> void:
 	state.cashOpening = state.maka
 	state.cashSalesOpening = state.cashSales
 	if state.debt >= 40:
-		state.outcome = "経営破綻：あと払いが40魔貨に達しました。"
+		state.outcome = "経営破綻：あと払いが 40魔貨に 達しました。"
 	else:
 		# 目標は、達成した月にすぐクリア。めやすの月をすぎても続き、10年（LIMIT_MONTHS）でおしまい
 		var goal := Core.goals(state)
@@ -2396,7 +2396,7 @@ static func _finish_settlement() -> void:
 			if goal.config.id == "master":
 				booksCloseMonth = month
 		elif month >= Core.LIMIT_MONTHS:
-			state.outcome = "チャレンジ終了：10年がたちました。「%s」の目標を確かめ、次に挑戦しよう。" % goal.config.name
+			state.outcome = "チャレンジ終了：10年が たちました。「%s」の目標を確かめ、次に挑戦しよう。" % goal.config.name
 	if Core.monthsToClose(month) == 3:
 		addLog("魔界銀行：決算発表会まで、あと3か月です。")
 	state.settlement = null
@@ -2446,7 +2446,7 @@ static func _buy_materials(count) -> bool:
 	if Core.truthy(state.outcome) or state.settlement != null or not Core.is_int(count) or count < 1 or count > 999:
 		return false
 	if state.maka < count:
-		addLog("素材を買うお金が足りません。")
+		addLog("素材を買うお金が 足りません。")
 		return false
 	state.maka -= count
 	state.material += count
@@ -2463,7 +2463,7 @@ static func _request_rescue() -> bool:
 	state.material += 50
 	var key := monsterKey(MONSTERS[0], 1)
 	state.monsters[key] = state.monsters.get(key, 0) + 5
-	addLog("魔界からお助け便！ 素材50個とスライム５匹をもらいました。１回だけ使えます。")
+	addLog("魔界からお助け便！ 素材50個と スライム５匹を もらいました。１回だけ使えます。")
 	return true
 
 static func requestRescue() -> bool:
@@ -2487,7 +2487,7 @@ static func openDungeon(d) -> bool:
 			addLog("%sはまだ公開できません：%s" % [d.name, c.label])
 			return false
 	d.opened = true
-	addLog("%sを公開しました！ 来月から冒険者がやって来ます。" % d.name)
+	addLog("%sを公開しました！ 来月から冒険者が やって来ます。" % d.name)
 	return true
 
 # はやりの名前（魔物の名前・ダンジョンの作り方の名前）と、魔導掲示板の文
@@ -2551,7 +2551,7 @@ static func _deploy_monsters(d, key: String, quantity, withdraw := false) -> boo
 		return false
 	var available = d.garrison.get(key, 0) if withdraw else state.monsters.get(key, 0)
 	if quantity > available or (not withdraw and totalGarrison(d) + quantity > dungeonCapacity(d)):
-		addLog("数量が在庫または配置上限を超えています。")
+		addLog("数量が在庫または 配置上限を 超えています。")
 		return false
 	var delta = -quantity if withdraw else quantity
 	state.monsters[key] = state.monsters.get(key, 0) - delta
@@ -2827,7 +2827,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 			stolen_cost = Core.chestCost(stolen_items)
 			loot += stolen
 			d.integrity = maxi(0, d.integrity - 1)
-			reason.append("早めに逃げてボスを守った。でも宝を%d個とられ、建物が少しこわれた" % stolen)
+			reason.append("早めに逃げて ボスを守った。でも宝を%d個とられ、建物が少しこわれた" % stolen)
 		else:
 			reason.append("最後まで戦って、宝と建物を守った")
 	var months_open: int = int(d.operatingMonths) if d.get("operatingMonths") else 0
@@ -2943,7 +2943,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		if quick_left * 3 >= visitors and visitors >= 3:
 			reason.append("%d人はダメージを受けずに帰り、ヴィータはとれなかった（奥でこわい思いをさせると集まる）" % quick_left)
 		if int(sim.get("earlyFled", 0)) > 0:
-			reason.append("入口の近くで いきなり襲われた%d人が逃げ出した（ヴィータはとれず、口コミが悪い。強い魔物は奥に置こう）" % int(sim.earlyFled))
+			reason.append("入口の近くで いきなり 襲われた%d人が 逃げ出した（ヴィータはとれず、口コミが悪い。強い魔物は奥に置こう）" % int(sim.earlyFled))
 		if killed > 0:
 			var carry_txt := "担架で%sへ%d人（平均%d歩）" % ["外" if carry.get("outside", true) else "ヴィータ変換器", int(carry.get("carried", killed)), int(js_round(float(carry.get("steps", 0)) / killed))]
 			if int(carry.get("seen", 0)):
@@ -2965,7 +2965,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		if chain_txt.size():
 			reason.append("連携が決まった：" + "・".join(chain_txt))
 		if int(sim.wary) > 0:
-			reason.append("%d人が「これ以上は危ない」と考えて引き返した%s" % [int(sim.wary), "（うち%d人は楽しむ前だったので口コミが悪い。入口の近くの魔物を減らそう）" % int(sim.sour) if int(sim.sour) else ""])
+			reason.append("%d人が「これ以上は危ない」と考えて引き返した%s" % [int(sim.wary), "（うち%d人は 楽しむ前だったので 口コミが悪い。入口の近くの魔物を 減らそう）" % int(sim.sour) if int(sim.sour) else ""])
 		if int(sim.parties) > 0:
 			var team_txt: Array = []
 			for k in [["covers", "戦士がかばう"], ["healed", "僧侶が仲間を回復"], ["parted", "仲間からはぐれる"]]:
@@ -3019,7 +3019,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	if injured and not open:
 		reason.append("ボスの%sはけがで休養中（%s）" % [boss.name, "あと%dか月" % int(boss.injury) if boss.injury > 0 else "来月から復帰"])
 	elif injured and cover != null:
-		reason.append("ボスの%sはけがで休養中（%s）。%sが代わりにボスを務めた%s" % [boss.name, "あと%dか月" % int(boss.injury) if boss.injury > 0 else "来月から復帰", "非番の%s" % cover.name if cover.person != null and not cover.sub else "サブボスの%s" % cover.name if cover.sub else "臨時の代役", "（代役は弱いので、非番の魔族を雇っておくと安心）" if cover.person == null else ""])
+		reason.append("ボスの%sはけがで休養中（%s）。%sが代わりに ボスを務めた%s" % [boss.name, "あと%dか月" % int(boss.injury) if boss.injury > 0 else "来月から復帰", "非番の%s" % cover.name if cover.person != null and not cover.sub else "サブボスの%s" % cover.name if cover.sub else "臨時の代役", "（代役は弱いので、非番の魔族を雇っておくと安心）" if cover.person == null else ""])
 	if raid_notice and not raid:
 		reason.append("討伐隊は来るはずだったが、店を開けていなかったので来なかった")
 	if distance_to_city > 380:
@@ -3089,11 +3089,11 @@ static func stallReasons(d: Dictionary, sim: Dictionary, stall: Dictionary) -> A
 	var out: Array = []
 	var st: Dictionary = sim.stall
 	if st.sold:
-		out.append("売店で回復薬が%d個売れた（売上%s・仕入れ%s魔貨）%s" % [int(st.sold), js_str(stall.sales - stall.cureSales), js_str(stall.cost - stall.cureCost), "。足もとを見られた人の口コミが下がった" if st.gouged else "。「親切な店だ」と口コミが上がった" if st.kind else ""])
+		out.append("売店で回復薬が%d個売れた（売上%s・仕入れ%s魔貨）%s" % [int(st.sold), js_str(stall.sales - stall.cureSales), js_str(stall.cost - stall.cureCost), "。足もとを見られた 人の口コミが 下がった" if st.gouged else "。「親切な店だ」と口コミが上がった" if st.kind else ""])
 	if st.cures:
 		out.append("解毒薬が%d個売れた（売上%s・仕入れ%s魔貨）" % [int(st.cures), js_str(stall.cureSales), js_str(stall.cureCost)])
 	elif sim.get("poisoned", 0) and Core.stallInput(state, d).get("cure", 0.0) <= 0:
-		out.append("毒にかかった人が%d人いた。魔導薬局を建てるか、店番が「%s」なら、解毒薬を売れた" % [int(sim.poisoned), Core.LICENSES.herbalist.name])
+		out.append("毒にかかった人が %d人いた。魔導薬局を建てるか、店番が「%s」なら、解毒薬を売れた" % [int(sim.poisoned), Core.LICENSES.herbalist.name])
 	if st.soldOut:
 		out.append("回復薬が売り切れて、%d人が買えなかった（値段を上げると、本当に困っている人に届く）" % int(st.soldOut))
 	if st.refused * 2 > st.sold and st.refused >= 3:
@@ -3101,7 +3101,7 @@ static func stallReasons(d: Dictionary, sim: Dictionary, stall: Dictionary) -> A
 	if st.scared:
 		out.append("売店のそばに魔物がいて、%d人がこわくて買い物できなかった（巣から4歩はなそう）" % int(st.scared))
 	if out.is_empty():
-		out.append("売店には、弱った人が来なかった（元気なお客は回復薬を買わない。魔物やワナのあとに置こう）")
+		out.append("売店には、弱った人が来なかった（元気なお客は 回復薬を買わない。魔物やワナの あとに置こう）")
 	return out
 
 # 店の詳細の「宝箱補充係」の一行（だれか・効き目・先月つめなおした数）
@@ -3203,12 +3203,12 @@ static func resolveNamed() -> void:
 static func namedResultText(n: Dictionary, result: String, fx: Dictionary) -> String:
 	var t := "ネームド冒険者の%s（Lv%d）が%s" % [n.name, n.level, NAMED_RESULT_TEXT[result]]
 	if result == "defeated":
-		return t + "。ヴィータが%s手に入ったが、うわさが広まって 評価%s・認知度%s" % [js_str(n.vita), js_str(fx.rating), js_str(fx.awareness)]
+		return t + "。ヴィータが %s手に入ったが、うわさが広まって 評価%s・認知度%s" % [js_str(n.vita), js_str(fx.rating), js_str(fx.awareness)]
 	if result in ["satisfied", "pinch"]:
-		return t + "。魔導掲示板で宣伝してくれた（評価+%s・認知度+%s）" % [js_str(fx.rating), js_str(fx.awareness)]
+		return t + "。魔導掲示板で 宣伝してくれた（評価+%s・認知度+%s）" % [js_str(fx.rating), js_str(fx.awareness)]
 	if result == "closed":
 		return t
-	return t + "。魔導掲示板に少しわるい口コミ（認知度%s）" % js_str(fx.awareness)
+	return t + "。魔導掲示板に 少しわるい口コミ（認知度%s）" % js_str(fx.awareness)
 
 static func _sum_profit() -> float:
 	var n := 0.0
@@ -3263,7 +3263,7 @@ static func advanceMonth() -> void:
 		for d in state.dungeons:
 			if hunts.has(d.id):
 				d.awareness = minf(100, _awareness(d) + Core.ROLE_SYNERGY)
-		addLog("やさしい店で腕を上げた冒険者が、本気の店をめざしている（本気の店の認知度＋%s）。" % js_str(Core.ROLE_SYNERGY))
+		addLog("やさしい店で腕を 上げた冒険者が、本気の店をめざしている（本気の店の認知度＋%s）。" % js_str(Core.ROLE_SYNERGY))
 	if craft_pay:
 		var paid := minf(state.maka, craft_pay)
 		state.maka -= paid
@@ -3340,7 +3340,7 @@ static func advanceMonth() -> void:
 		notes.append("子会社の配当%s魔貨・のれん償却%s魔貨" % [js_str(subs.income), js_str(subs.amort)])
 	if shop.gain:
 		notes.append("街の店のもうけ%s魔貨" % js_str(shop.gain))
-	addLog("%dか月目の結果：もうけ%s。%s" % [completed, js_str(_sum_profit() - craft_pay + sub_net + shop.gain), "（%sをふくむ）" % "・".join(notes) if notes.size() else ""])
+	addLog("%dか月目の 結果：もうけ%s。%s" % [completed, js_str(_sum_profit() - craft_pay + sub_net + shop.gain), "（%sをふくむ）" % "・".join(notes) if notes.size() else ""])
 	render()
 
 # ===== 決算の記帳（management.js の booked・bookMonth、books-view.js の closeYear） =====
@@ -3437,7 +3437,7 @@ static func _work_do(op: String, args: Array) -> Dictionary:
 		var was: Dictionary = state.research.duplicate()
 		_research_now(args[0])
 		var ok: bool = was != state.research
-		return {"ok": ok, "message": state.log[0] if ok else "素材が足りないか、もう研究することがありません。"}
+		return {"ok": ok, "message": state.log[0] if ok else "素材が足りないか、もう研究することが ありません。"}
 	return _core_now(op, args)
 
 # 会社のうつしの上で ためす（決まりは本物と同じ）。rich＝お金の足りなさは見ない。after＝先に進んでいる仕事ができたあとで
@@ -3486,7 +3486,7 @@ static func _work_try(op: String, args: Array, rich: bool, after = null) -> Dict
 # 仕事を始める。列がうまっていたら、次の1つとして予約する。はじめの3か月は、すぐにできあがる
 static func startWork(op: String, args: Array) -> Dictionary:
 	if state.settlement != null or Core.truthy(state.outcome):
-		return {"ok": false, "message": "月末を終えてから始めよう。"}
+		return {"ok": false, "message": "月末を終えてから 始めよう。"}
 	if worksNow():
 		return _work_do(op, args)
 	var L: Dictionary = state.works[Core.WORK_OPS[op].lane]
@@ -3570,7 +3570,7 @@ static func workIdeas(lane: String) -> Array:
 			list.append(["research", ["dept"], "どの部の担当も、Lvが1上がったのと同じ働きをする", ""])
 		"people":
 			if Core.tripOpen(s) and s.trip == null:
-				list.append(["startTrip", ["rock", []], "素材やゴールドを持ち帰る。大発見もある", "trip"])
+				list.append(["startTrip", ["rock", []], "素材やゴールドを 持ち帰る。大発見もある", "trip"])
 			var takes: Array = []
 			for id in Core.LICENSES:
 				if s.people.any(func(p): return Core.hasLicense(p, id)):
@@ -3922,7 +3922,7 @@ static func persistCompany(manual := false) -> void:
 		return
 	var ok = Storage.save(_storage(), slotKey() + ("-manual" if manual else ""), state, _validator(), manual)
 	if ok == null:
-		addLog("保存できませんでした。保存先を確認してください。")
+		addLog("保存できませんでした。保存先を 確認してください。")
 	elif manual:
 		addLog("手動セーブしました。")
 

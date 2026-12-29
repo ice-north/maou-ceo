@@ -2070,11 +2070,11 @@ func _init() -> void:
 		var keep_threat = shop.threat
 		shop.reviews = []
 		for k in 8:
-			shop.reviews.append({"month": 12, "level": 8, "stars": 1 + k % 5, "text": "宝箱の中身がよくて、魔物との戦いもどきどきした。帰り道が少し長くてつかれたけれど、また来たい。"})
+			shop.reviews.append({"month": 12, "level": 8, "stars": 1 + k % 5, "text": "宝箱の中身がよくて、魔物との戦いも どきどきした。帰り道が少し 長くてつかれたけれど、また来たい。"})
 		shop.threat = 90.0
 		var keep_last: Dictionary = shop.last
 		shop.last = keep_last.duplicate(true)
-		shop.last.merge({"visitors": 18, "souls": 9, "escaped": 9, "profit": -12, "satisfaction": 23, "vita": 9, "revenue": 2, "drops": 12, "cost": 28, "upkeep": 6, "reason": " / ".join(["満足度23", "倒しすぎて人間が警戒し、お守りでヴィータを守った（とれる量が8%減った）", "入口の近くで いきなり襲われた1人が逃げ出した（ヴィータはとれず、口コミが悪い。強い魔物は奥に置こう）", "担架で外へ3人（平均19歩）", "ピンチで逃げた4人が、あわてて装備やお金を落としていった", "せまい・くらい道でストレスがたまり、とちゅうで帰る人が多かった"])}, true)
+		shop.last.merge({"visitors": 18, "souls": 9, "escaped": 9, "profit": -12, "satisfaction": 23, "vita": 9, "revenue": 2, "drops": 12, "cost": 28, "upkeep": 6, "reason": " / ".join(["満足度23", "倒しすぎて人間が警戒し、お守りでヴィータを守った（とれる量が8%減った）", "入口の近くで いきなり 襲われた1人が 逃げ出した（ヴィータはとれず、口コミが悪い。強い魔物は奥に置こう）", "担架で外へ3人（平均19歩）", "ピンチで逃げた4人が、あわてて装備やお金を落としていった", "せまい・くらい道でストレスがたまり、とちゅうで帰る人が多かった"])}, true)
 		await check_detail_fits(game, "ネームド・警戒・口コミがそろった店")
 		shop.reviews = keep_rv
 		shop.threat = keep_threat

@@ -87,10 +87,10 @@ func _go() -> void:
 	d.inn = {"built": true, "price": "rip", "spa": true, "herb": false}
 	d.reviews = []
 	for k in 8:
-		d.reviews.append({"month": 12, "level": 8, "stars": 1 + k % 5, "text": "宝箱の中身がよくて、魔物との戦いもどきどきした。帰り道が少し長くてつかれたけれど、また来たい。"})
+		d.reviews.append({"month": 12, "level": 8, "stars": 1 + k % 5, "text": "宝箱の中身がよくて、魔物との戦いも どきどきした。帰り道が少し 長くてつかれたけれど、また来たい。"})
 	Core.addReviews(d, [5.0, 4.2, 2.6])
 	d.last = {"visitors": 18, "souls": 9, "escaped": 9, "satisfied": 2, "pinch": 3, "stressed": 2, "bored": 2, "profit": -12, "margin": 0, "satisfaction": 23, "vita": 9, "vitaHurt": 5, "vitaKill": 4, "revenue": 2, "drops": 12, "cost": 28, "upkeep": 6, "monsterLoss": 6, "treasureTaken": 1,
-		"reason": " / ".join(["満足度23（ストレスが多い）", "倒しすぎて人間が警戒し、お守りでヴィータを守った（とれる量が8%減った）", "入口の近くで いきなり襲われた1人が逃げ出した（ヴィータはとれず、口コミが悪い。強い魔物は奥に置こう）", "担架で外へ3人（平均19歩）", "ピンチで逃げた4人が、あわてて装備やお金を落としていった", "せまい・くらい道でストレスがたまり、とちゅうで帰る人が多かった"])}
+		"reason": " / ".join(["満足度23（ストレスが多い）", "倒しすぎて人間が警戒し、お守りでヴィータを守った（とれる量が8%減った）", "入口の近くで いきなり 襲われた1人が 逃げ出した（ヴィータはとれず、口コミが悪い。強い魔物は奥に置こう）", "担架で外へ3人（平均19歩）", "ピンチで逃げた4人が、あわてて装備やお金を落としていった", "せまい・くらい道でストレスがたまり、とちゅうで帰る人が多かった"])}
 	game.last_numbers = true
 	game.refresh(false)
 	await fits(game, "くわしい数字")

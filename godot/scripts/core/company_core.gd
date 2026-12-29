@@ -217,7 +217,7 @@ static func policyOpen(s: Dictionary) -> bool:
 
 static func setPolicy(s: Dictionary, id) -> Dictionary:
 	if not policyOpen(s) or not Rating.POLICY_IDS.has(id):
-		return {"ok": false, "message": "今は方針を決められません。"}
+		return {"ok": false, "message": "今は方針を 決められません。"}
 	s.books.policy = {"id": id, "goal": Rating.policyGoal(id, s.books.reports[-1])}
 	return {"ok": true, "message": "今年の方針を「%s」に決めました。" % Rating.POLICIES[id].name}
 

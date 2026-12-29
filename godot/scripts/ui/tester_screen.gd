@@ -296,7 +296,7 @@ func _rebuild(kind: String, size_id: int) -> void:
 		build(kind, size_id)
 		_changed()
 		return
-	_ask("中をまっさらにして作りなおします。よいですか？", func(): build(kind, size_id); _changed())
+	_ask("中をまっさらにして 作りなおします。よいですか？", func(): build(kind, size_id); _changed())
 
 func _changed() -> void:
 	_apply_overrides()
@@ -373,7 +373,7 @@ func _head(page: VBoxContainer) -> void:
 	t.add_theme_color_override("font_color", UI.GOLD)
 	h.add_child(t)
 	var p := Label.new()
-	p.text = "物語・経営・セーブをとばして、中を作ることと、冒険者を歩かせることだけを試せます。ゲームのセーブは変わりません。"
+	p.text = "物語・経営・セーブを とばして、中を作ることと、冒険者を 歩かせることだけを 試せます。ゲームのセーブは 変わりません。"
 	p.add_theme_font_size_override("font_size", 13)
 	p.add_theme_color_override("font_color", UI.MUTED)
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -501,10 +501,10 @@ func _dungeon_col(box: VBoxContainer) -> void:
 		_choices(box, sizes, d.size, func(v):
 			if int(v) != int(d.size):
 				_rebuild(d.kind, int(v)))
-	_hint(box, "作り方や大きさを変えると、中はまっさらになります。")
+	_hint(box, "作り方や大きさを 変えると、中はまっさらになります。")
 	_h3(box, "開店して何か月目")
 	_stepper(box, "%dか月目" % (months + 1), func(n): months = clampi(months + n, 0, 12); dungeon().operatingMonths = months; _changed())
-	_hint(box, "初めの3か月は、冒険者のLvに上限があり、ボスはたおされません。")
+	_hint(box, "初めの3か月は、冒険者のLvに 上限があり、ボスはたおされません。")
 	var acts := HFlowContainer.new()
 	acts.add_theme_constant_override("h_separation", 8)
 	box.add_child(acts)
@@ -596,7 +596,7 @@ func _share_section(box: VBoxContainer) -> void:
 	share = TextEdit.new()
 	share.custom_minimum_size = Vector2(size.x - 72, 64)
 	share.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
-	share.placeholder_text = "「書き出す」を押すと、ここに形が出ます。ほかの人の形をはりつけて「読みこむ」こともできます。"
+	share.placeholder_text = "「書き出す」を押すと、ここに形が出ます。ほかの人の形を はりつけて「読みこむ」こともできます。"
 	share.add_theme_font_size_override("font_size", 12)
 	share.text = share_text
 	box.add_child(share)
@@ -611,7 +611,7 @@ func _share_section(box: VBoxContainer) -> void:
 	_button(acts, "読みこむ", func():
 		share_text = share.text
 		if not import_data(JSON.parse_string(share.text) if share.text.strip_edges() != "" else null):
-			_set_note("読みこめませんでした。書き出した文字をそのまま、はりつけてください。")
+			_set_note("読みこめませんでした。書き出した文字を そのまま、はりつけてください。")
 			return
 		note = "読みこみました。"
 		_changed(), 0, 30)

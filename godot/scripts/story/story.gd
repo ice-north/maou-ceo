@@ -312,8 +312,8 @@ static func _monster_index(id: String) -> int:
 static func rankNoteLines(s: Dictionary, n: int) -> Array:
 	var rank: Dictionary = Core.ranks[n]
 	if n + 1 >= Core.ranks.size():
-		return [{"text": "来た冒険者%s人のうち、%s人が生きて帰り、%s人が倒れて、ヴィータがあなたの力になった。" % [Core.js_str(s.stats.visitors), Core.js_str(s.stats.escaped), Core.js_str(s.stats.souls)]},
-			{"text": "魔力%s・配下%s。経営はこのまま続けられます。" % [Core.js_str(s.lord.power), Core.js_str(Core.followers(s))]}]
+		return [{"text": "来た冒険者%s人のうち、%s人が生きて帰り、%s人が倒れて、ヴィータが あなたの力になった。" % [Core.js_str(s.stats.visitors), Core.js_str(s.stats.escaped), Core.js_str(s.stats.souls)]},
+			{"text": "魔力%s・配下%s。経営はこのまま 続けられます。" % [Core.js_str(s.lord.power), Core.js_str(Core.followers(s))]}]
 	var next: Dictionary = Core.ranks[n + 1]
 	return [{"text": "称号「%s」になった。%s。" % [rank.name, rank.bonus]},
 		{"text": "次の称号「%s」：%s" % [next.name, "・".join(Core.rankNeeds(s, n + 1).map(func(x): return "%s%s（今%s）" % [x.label, x.need, x.now]))]}]

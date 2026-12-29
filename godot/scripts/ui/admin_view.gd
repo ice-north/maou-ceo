@@ -108,7 +108,7 @@ func _list(box: VBoxContainer) -> void:
 # ===== 探索（company_trip.gd）：行き先をえらぶ → 行く人をえらぶ → 出かける =====
 func _trip(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
-	text(box, "社員を1人か2人、外の世界へ送ります。行っているあいだ席は空き、帰ると、空いていれば同じ席にもどります。")
+	text(box, "社員を1人か2人、外の世界へ送ります。行っている あいだ席は空き、帰ると、空いていれば 同じ席にもどります。")
 	if s.tripLast != null:
 		text(box, "[color=#f3dca0][b]前の探索[/b][/color]　%s" % UI.esc(s.tripLast.text))
 	if s.trip != null:
@@ -118,7 +118,7 @@ func _trip(box: VBoxContainer) -> void:
 			photo(r, Core.person(s, id), 84)
 		var info := vbox(r, 700, 6)
 		small(info, "%sは「%s」を探索中" % [Core.tripNames(s, s.trip.who), Core.tripSpot(s, s.trip.place).name], 18, UI.GOLD)
-		small(info, "あと%dか月で帰ってきます。" % s.trip.left, 15)
+		small(info, "あと%dか月で 帰ってきます。" % s.trip.left, 15)
 		_trip_finds(box)
 		return
 	trip_who = trip_who.filter(func(id): return Core.tripBlock(s, Core.person(s, id)) == "")
@@ -183,8 +183,8 @@ func _people(box: VBoxContainer) -> void:
 	var next_text := _next_races_text()
 	_candidates(box)
 	heading(box, "社員名簿")
-	text(box, "社員 %d人。交代した社員も待機名簿に残ります。配置中の社員に月給を払います。1か月 働くと育ちます。" % s.people.size())
-	hint(box, "強い魔族は、魔王（あなた）の魔力が大きくないと来てくれません。今の魔力%s：社員はLv%dまで育ちます%s。%s" % [Core.js_str(power), cap, "（魔力%sでLv%sまで）" % [Core.js_str(nxt.power), Core.js_str(nxt.level)] if nxt != null else "", next_text])
+	text(box, "社員 %d人。交代した社員も 待機名簿に 残ります。配置中の社員に 月給を払います。1か月 働くと育ちます。" % s.people.size())
+	hint(box, "強い魔族は、魔王（あなた）の魔力が 大きくないと 来てくれません。今の魔力%s：社員は Lv%dまで 育ちます%s。%s" % [Core.js_str(power), cap, "（魔力%sでLv%sまで）" % [Core.js_str(nxt.power), Core.js_str(nxt.level)] if nxt != null else "", next_text])
 	for p in s.people:
 		_person_row(box, p)
 
@@ -199,7 +199,7 @@ func _next_races_text() -> String:
 	for c in Core.candidates:
 		if c.power == next_power:
 			next_races.append(c.race)
-	return "魔力%sで%sも来るようになります。" % [Core.js_str(next_power), "・".join(next_races)] if next_races.size() else ""
+	return "魔力%sで%sも 来るようになります。" % [Core.js_str(next_power), "・".join(next_races)] if next_races.size() else ""
 
 # 応募者：左に候補のボタンと採用のボタン、右にえらんだ候補の履歴書（見開き）。開いてすぐ全部見えるように、募集の行のすぐ下に置く
 func _candidates(box: VBoxContainer) -> void:
@@ -252,7 +252,7 @@ func _recruit(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
 	var open := Core.recruitOpen(s)
 	var pending := Core.recruitPending(s)
-	var state_text := "募集を出しました。来月、応募者がやって来ます。" if pending else ("今月は応募者が来ています。来月の分の募集も出せます。" if open else "今は応募者がいません。募集を出すと、来月 応募者が%d人やって来ます。" % Core.candidateCount(s))
+	var state_text := "募集を出しました。来月、応募者がやって来ます。" if pending else ("今月は応募者が 来ています。来月の分の募集も 出せます。" if open else "今は応募者がいません。募集を出すと、来月 応募者が %d人やって来ます。" % Core.candidateCount(s))
 	var row := hbox(box, 16)
 	var fee := Core.recruitFee(s)
 	var b := btn(row, "募集を出す（%s魔貨）" % Core.js_str(fee) if fee else "募集を出す（ただ）", func(): act(G.coreOp("postRecruit", [])), LIST_W, 40, 15)
@@ -368,7 +368,7 @@ func _assign(id) -> void:
 		dungeon_id = parts[0]
 		role = parts[1]
 	if value == cur:
-		act({"ok": true, "message": "すでにその役職に任命されています。"})
+		act({"ok": true, "message": "すでにその役職に 任命されています。"})
 		return
 	var previous = null
 	if role == "general":
@@ -382,7 +382,7 @@ func _assign(id) -> void:
 		assign_pick.erase(id)
 		act(G.coreOp("assign", [id, dungeon_id, role]))
 	if cur != "wait" or (previous != null and previous != id):
-		ask("社員の配置を変えます。前任者は待機し、育ったレベルは残ります。ボスが不在になる店は休業します。よろしいですか？", go)
+		ask("社員の配置を変えます。前任者は待機し、育ったレベルは残ります。ボスが 不在になる店は 休業します。よろしいですか？", go)
 	else:
 		go.call()
 
@@ -395,7 +395,7 @@ static func license_group(id: String) -> String:
 
 func _licenses(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
-	text(box, "試験は、筆記（かしこさ）・実技（資格の能力）・面接（みりょく）の三番勝負。2つ○なら合格です。×のとき、ヴェルが1回だけ応援できます。受験は1人 月1回。資格はいくつでも取れますが、使えるのは、その資格に合う仕事（ダンジョンの資格は総務部）をしているときだけです。")
+	text(box, "試験は、筆記（かしこさ）・実技（資格の能力）・面接（みりょく）の三番勝負。2つ○なら合格です。×のとき、ヴェルが1回だけ 応援できます。受験は1人 月1回。資格はいくつでも 取れますが、使えるのは、その資格に合う仕事（ダンジョンの資格は総務部）をしているときだけです。")
 	# 資格の多い社員（手放せない人材）。ミルカの1級もここに
 	var rich: Array = s.people.filter(func(p): return p.licenses.size() > 0)
 	rich.sort_custom(func(a, b): return a.licenses.size() > b.licenses.size() if a.licenses.size() != b.licenses.size() else s.people.find(a) < s.people.find(b))
@@ -472,7 +472,7 @@ func open_exam() -> void:
 # ===== 店舗一覧：広げる・移転・解体 =====
 func _facilities(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
-	text(box, "移転では社員・魔物・宝を引き継ぎます。広げても中の形はそのままです。")
+	text(box, "移転では 社員・魔物・宝を 引き継ぎます。広げても中の形は そのままです。")
 	var max_scale := G.maxDungeonScale()
 	for d in s.dungeons:
 		var c := card(box)
@@ -498,25 +498,25 @@ func _facilities(box: VBoxContainer) -> void:
 				b.disabled = n > max_scale
 			size = pick
 		var quote = Core.expansionQuote(d, size, max_scale)
-		hint(c, ("いちばん大きいダンジョンです。" if d.size >= Core.MAX_SIZE else "廃墟は広げられません。" if d.kind == "ruin" else "総務部に「%s」がいると、もっと大きくできます。" % Core.LICENSES[Core.sizeLicense(int(d.size) + 1)].name) if quote == null else "必要な素材 %s / 手持ち %s" % [Core.js_str(quote), Core.js_str(s.material)])
+		hint(c, ("いちばん大きい ダンジョンです。" if d.size >= Core.MAX_SIZE else "廃墟は広げられません。" if d.kind == "ruin" else "総務部に「%s」がいると、もっと大きくできます。" % Core.LICENSES[Core.sizeLicense(int(d.size) + 1)].name) if quote == null else "必要な素材 %s / 手持ち %s" % [Core.js_str(quote), Core.js_str(s.material)])
 		var ar := hbox(c, 8)
 		btn(ar, G.workLabel("expand", [d.id, size], "選んだ大きさに広げる"), func(): act(G.coreOp("expand", [d.id, size])), 260).disabled = quote == null or G.workOff("expand", s.material < quote)
 		btn(ar, "廃墟は動かせない" if d.kind == "ruin" else "移転する", func(): relocate.emit(d.id), 170).disabled = locked() or d.kind == "ruin"
-		btn(ar, "解体・素材回収", func(): ask("%sを解体します。素材%sを回収し、社員と魔物は手持ちに戻ります。建物は消えます。%sよろしいですか？" % [d.name, Core.js_str(Core.demolitionQuote(d)), "魔王城は、ただで建て直せます。" if Core.is_maou(d) else ""], func(): act(G.coreOp("demolish", [d.id, "dungeon"]))), 170).disabled = locked()
+		btn(ar, "解体・素材回収", func(): ask("%sを解体します。素材%sを回収し、社員と魔物は 手持ちに戻ります。建物は消えます。%sよろしいですか？" % [d.name, Core.js_str(Core.demolitionQuote(d)), "魔王城は、ただで建て直せます。" if Core.is_maou(d) else ""], func(): act(G.coreOp("demolish", [d.id, "dungeon"]))), 170).disabled = locked()
 	for m in s.mines:
 		var c := card(box)
 		small(c, m.name, 18, UI.GOLD)
 		small(c, "毎月の素材 %s個" % Core.js_str(m.yield), 14)
-		btn(c, "工場を解体する", func(): ask("%sを解体します。素材%sを回収し、社員と魔物は手持ちに戻ります。建物は消えます。よろしいですか？" % [m.name, Core.js_str(Core.demolitionQuote(m))], func(): act(G.coreOp("demolish", [m.id, "mine"]))), 170).disabled = locked()
+		btn(c, "工場を解体する", func(): ask("%sを解体します。素材%sを回収し、社員と魔物は 手持ちに戻ります。建物は消えます。よろしいですか？" % [m.name, Core.js_str(Core.demolitionQuote(m))], func(): act(G.coreOp("demolish", [m.id, "mine"]))), 170).disabled = locked()
 	for f in s.farms:
 		var c := card(box)
 		small(c, f.name, 18, UI.GOLD)
 		small(c, "お休み中" if f.breed == null else "%sを育てている" % G.monsterLabel(f.breed), 14)
-		btn(c, "飼育場を解体する", func(): ask("%sを解体します。素材%sを回収します。育てている途中の魔物はいなくなります。よろしいですか？" % [f.name, Core.js_str(Core.demolitionQuote(f))], func(): act(G.coreOp("demolish", [f.id, "farm"]))), 170).disabled = locked()
+		btn(c, "飼育場を解体する", func(): ask("%sを解体します。素材%sを回収します。育てている 途中の魔物は いなくなります。よろしいですか？" % [f.name, Core.js_str(Core.demolitionQuote(f))], func(): act(G.coreOp("demolish", [f.id, "farm"]))), 170).disabled = locked()
 	for f in s.pharmacies:
 		var c := card(box)
 		small(c, f.name, 18, UI.GOLD)
-		small(c, "売店の薬の仕入れが半分。どの店番でも解毒薬を売れる", 14)
+		small(c, "売店の薬の仕入れが半分。どの店番でも 解毒薬を売れる", 14)
 		btn(c, "薬局を解体する", func(): ask("%sを解体します。素材%sを回収します。よろしいですか？" % [f.name, Core.js_str(Core.demolitionQuote(f))], func(): act(G.coreOp("demolish", [f.id, "pharmacy"]))), 170).disabled = locked()
 	if not s.dungeons.size() and not s.mines.size():
 		hint(box, "まだ店がありません。")
@@ -528,8 +528,8 @@ func _copycats(box: VBoxContainer) -> void:
 	if s.copycats.is_empty():
 		return
 	small(box, "まねっこダンジョン（他社）とM&A", 18, UI.GOLD)
-	text(box, "あなたの店のまねをした他社のダンジョンです。買っていないと、まねされた店の冒険者を取られます。お金をはらって買う（M&A）と、子会社になります。子会社は毎月もうけを送ってきて、冒険者も取らなくなります。")
-	hint(box, "買う値段 ＝ 純資産（建物などのねうち）＋ のれん。のれんは「この店がこれからかせぐ力」の値段で、月のもうけ×%dか月ぶん。のれんは目に見えないので、帳簿では%dか月かけて少しずつ費用にします（のれん償却）。" % [Core.GOODWILL_MONTHS, Core.GOODWILL_AMORT])
+	text(box, "あなたの店の まねをした他社の ダンジョンです。買っていないと、まねされた 店の冒険者を 取られます。お金をはらって買う（M&A）と、子会社になります。子会社は 毎月もうけを 送ってきて、冒険者も 取らなくなります。")
+	hint(box, "買う値段 ＝ 純資産（建物などのねうち）＋ のれん。のれんは「この店が これからかせぐ力」の値段で、月のもうけ×%dか月ぶん。のれんは目に 見えないので、帳簿では %dか月かけて 少しずつ 費用にします（のれん償却）。" % [Core.GOODWILL_MONTHS, Core.GOODWILL_AMORT])
 	for c in s.copycats:
 		var cd := card(box)
 		var from = Core.find_dungeon(s, c.from)
@@ -569,8 +569,8 @@ func _goals(box: VBoxContainer) -> void:
 		var line2 := hbox(box, 12)
 		for o in others:
 			_goal_card(line2, o[0], o[1], o[2], o[3], o[4])
-	hint(box, "配下＝ダンジョンに置いた魔物の数＋店に任命した社員1人につき10（待機中の社員は数えません）。上の称号には、店の評判・会社のもうけ・倒れる割合のちょうどよさ（3〜30%）もいります")
-	text(box, "次の目標では、前の目標を達成したあとからのもうけを数えます。")
+	hint(box, "配下＝ダンジョンに置いた魔物の数＋店に任命した社員1人につき10（待機中の社員は 数えません）。上の称号には、店の評判・会社の もうけ・倒れる 割合のちょうどよさ（3〜30%）もいります")
+	text(box, "次の目標では、前の目標を 達成した あとからのもうけを 数えます。")
 	if Core.truthy(s.outcome) and str(s.outcome).contains("目標達成") and config.id != "master":
 		UI.primary(btn(box, "今の会社で次の目標へ", func(): act(G.coreOp("continueScenario", [])), 0, 44))
 	if s.turn == 1 and not s.dungeons.size() and not s.mines.size():
@@ -598,12 +598,12 @@ func _goal_card(line: Control, name_: String, icon: String, value: String, rate:
 
 # ===== セーブ：ひとつ前のセーブを読む =====
 func _saves(box: VBoxContainer) -> void:
-	text(box, "前のセーブを読むと、今の進行はその時点へ戻ります。")
+	text(box, "前のセーブを読むと、今の進行は その時点へ 戻ります。")
 	var r := hbox(box, 10)
 	btn(r, "ひとつ前の自動セーブを読む", func(): _backup(false), 280, 44)
 	btn(r, "ひとつ前の手動セーブを読む", func(): _backup(true), 280, 44)
 
 func _backup(manual: bool) -> void:
 	if not G.loadCompany(manual, true):
-		G.addLog("読み込める前のセーブがありません。今の冒険はそのままです。")
+		G.addLog("読み込める前の セーブがありません。今の冒険はそのままです。")
 	changed.emit()

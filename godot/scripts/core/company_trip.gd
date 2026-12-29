@@ -85,14 +85,14 @@ static func startTrip(s: Dictionary, place, who: Array) -> Dictionary:
 	if s.trip != null:
 		return {"ok": false, "message": "もう探索に出ています。帰ってきてから、次の人を送ろう。"}
 	if who.is_empty() or who.size() > TRIP_WHO or not _distinct(who):
-		return {"ok": false, "message": "探索に行く社員を、1人か2人選んでください。"}
+		return {"ok": false, "message": "探索に行く社員を、1人か 2人選んでください。"}
 	for id in who:
 		var why := tripBlock(s, person(s, id))
 		if why != "":
 			return {"ok": false, "message": "%s。" % why}
 	var cost := tripCost(s, place, who)
 	if s.maka < cost:
-		return {"ok": false, "message": "探索のしたくには%s魔貨が必要です。" % js_str(cost)}
+		return {"ok": false, "message": "探索のしたくには %s魔貨が必要です。" % js_str(cost)}
 	s.maka -= cost
 	var back := {}
 	for id in who:
@@ -239,7 +239,7 @@ static func townMonth(s: Dictionary, good: Array) -> Array:
 		var before := townLevel(s, c.id)
 		s.towns[c.id] = mini(TOWN_MAX, int(s.towns.get(c.id, 0)) + 1)
 		if townLevel(s, c.id) > before:
-			lines.append("%sが「%s」に育った！ お客が%d%%増える%s。" % [c.name, TOWN_NAMES[townLevel(s, c.id)], int(js_round((townFactor(s, c.id) - 1) * 100)), "。強い冒険者も来るようになる" if townLevel(s, c.id) == 2 else ""])
+			lines.append("%sが「%s」に育った！ お客が%d%%増える%s。" % [c.name, TOWN_NAMES[townLevel(s, c.id)], int(js_round((townFactor(s, c.id) - 1) * 100)), "。強い冒険者も 来るようになる" if townLevel(s, c.id) == 2 else ""])
 	return lines
 
 static func validTowns(s: Dictionary) -> bool:

@@ -209,7 +209,7 @@ func _pl(box: VBoxContainer, side: Control, r: Dictionary) -> void:
 	_row2("営業外・特別の損益　合計", p.other, "sum")
 	_row2("当期純利益", p.net, "grand")
 	if r.absorb:
-		hint(side, "ヴィータの取り込み（ヴェルの魔力に）%s魔貨は、もうけから出したもの（費用ではない）なので、利益のたくわえから引きます。" % num(r.absorb), 374)
+		hint(side, "ヴィータの取り込み（ヴェルの魔力に）%s魔貨は、もうけから出したもの（費用ではない）なので、利益のたくわえから 引きます。" % num(r.absorb), 374)
 
 func _bs(box: VBoxContainer, r: Dictionary) -> void:
 	var o: Dictionary = r.open
@@ -240,8 +240,8 @@ func _bs(box: VBoxContainer, r: Dictionary) -> void:
 	bs_row.call("利益のたくわえ（利益剰余金）", "retained")
 	bs_row.call("純資産　合計", "equity", "sum")
 	bs_row.call("負債・純資産　合計", [o.debt + o.equity, c.debt + c.equity], "grand")
-	hint(box, "ヴィータは在庫（資産）ですが、人間に返す約束の借り（負債）でもあります。ヴェルが魔王になったら、集めたヴィータは人間に返ります。期末の在庫ぶん %s魔貨は、いつか返すもの。今は約束なので、表の合計には入れていません（簿外の負債）。" % num(c.souls))
-	hint(box, "左（資産）と右（負債＋純資産）の合計は、いつも同じになります（貸借一致）。「棚卸資産」「在庫」「商品」は、売ったり使ったりするために持っている物のこと。長く働く魔物は、動物園の動物と同じく「備品」に振り替える考え方もあります。")
+	hint(box, "ヴィータは在庫（資産）ですが、人間に返す約束の借り（負債）でもあります。ヴェルが魔王になったら、集めたヴィータは 人間に返ります。期末の在庫ぶん %s魔貨は、いつか返すもの。今は約束なので、表の合計には 入れていません（簿外の負債）。" % num(c.souls))
+	hint(box, "左（資産）と右（負債＋純資産）の合計は、いつも同じになります（貸借一致）。「棚卸資産」「在庫」「商品」は、売ったり 使ったりするために 持っている物のこと。長く働く魔物は、動物園の動物と同じく「備品」に振り替える 考え方もあります。")
 
 func _cf(box: VBoxContainer, r: Dictionary) -> void:
 	var l: Dictionary = r.cf.lines
@@ -378,10 +378,10 @@ func _journal(box: VBoxContainer, r: Dictionary) -> void:
 			for i in 3:
 				_cell("", "memo")
 	if not list.size():
-		_cell("この期の取引はまだありません。")
+		_cell("この期の取引は まだありません。")
 		for i in 3:
 			_cell("")
-	hint(box, "簿記では、ひとつの取引を左（借方：増えた物・使った費用）と右（貸方：減った物・もうけ・借り）の両方に、同じ金額で書きます。")
+	hint(box, "簿記では、ひとつの取引を左（借方：増えた物・使った費用）と右（貸方：減った 物・もうけ・借り）の両方に、同じ金額で書きます。")
 
 static func _comma(n: int) -> String:
 	var s := str(absi(n))
@@ -399,7 +399,7 @@ static func advice(r: Dictionary) -> Array:
 	var own: int = G.js_round(c.equity / c.assets * 100) if c.assets > 0 else 0
 	var tips: Array = []
 	if p.net >= 0:
-		tips.append("黒字です！ 売上のうち%d%%がもうけになりました。" % margin if p.operating > 0 and margin <= 100 else "黒字です！ 本業のほかのお金（落とし物など）に助けられました。")
+		tips.append("黒字です！ 売上のうち%d%%が もうけになりました。" % margin if p.operating > 0 and margin <= 100 else "黒字です！ 本業のほかのお金（落とし物など）に助けられました。")
 	else:
 		var worst := "upkeep"
 		var low := 0.0
@@ -410,7 +410,7 @@ static func advice(r: Dictionary) -> Array:
 		tips.append("赤字です。費用（とくに%s）を見直そう。" % acc_name(worst))
 	tips.append("持ち物のうち、自分のもの（純資産）は%d%%。%s" % [own, "借りが少なく、じょうぶな会社です。" if own >= 70 else "あと払いが多めです。早めに返そう。"])
 	if r.cf.change < p.net:
-		tips.append("もうけほどお金は増えていません。ヴィータを売るとお金になります。")
+		tips.append("もうけほどお金は 増えていません。ヴィータを売ると お金になります。")
 	# 簿記のひとこと（台本の bokiTips から、月ごとに1つ）
 	var memo: Array = Story.storyLines("bokiTips")
 	if memo.size():

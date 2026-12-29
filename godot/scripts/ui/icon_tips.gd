@@ -71,7 +71,7 @@ const TIPS := {
 	"role_usual": "店の役割：ふつうの店",
 	"score_balance": "客の帰し方",
 	"score_boss_safe": "ボスの安全",
-	"soul_normal": "ヴィータ\n人間の生命力。奥でこわい思いをして帰った人から集まり、倒すとさらに多い。両替所で売ると魔貨、取り込むとヴェルの魔力になる",
+	"soul_normal": "ヴィータ\n人間の生命力。奥でこわい 思いをして 帰った人から 集まり、倒すとさらに多い。両替所で売ると魔貨、取り込むと ヴェルの魔力になる",
 	"stat_charm": "みりょく",
 	"stat_dexterity": "きようさ",
 	"stat_intelligence": "かしこさ",

@@ -88,7 +88,7 @@ func _monsters(box: VBoxContainer, side: Control) -> void:
 		if charts:
 			_charts(box)
 	else:
-		hint(box, "魔物の値段は、%sか月目から月ごとに上がり下がりします（相場）。" % Core.js_str(Core.MONSTER_MARKET_FROM), LEFT_W)
+		hint(box, "魔物の値段は、%sか月目から 月ごとに 上がり下がりします（相場）。" % Core.js_str(Core.MONSTER_MARKET_FROM), LEFT_W)
 	# 右：数と、買って置くボタン
 	var info: Dictionary = G.parseMonsterKey(monster).monster
 	var price := G.monsterBuyPrice(monster)
@@ -136,7 +136,7 @@ func _move(side: Control, id: String, stock: int, buy: int, room: int) -> void:
 # ===== 宝 =====
 func _chest(box: VBoxContainer, side: Control) -> void:
 	var s: Dictionary = G.state
-	text(box, "[color=#f3dca0][b]１ 宝を選ぶ[/b][/color]　[color=#b9aacd]素材で作って、宝箱に入れる。冒険者は宝を目あてに来る[/color]", 15, LEFT_W)
+	text(box, "[color=#f3dca0][b]１ 宝を選ぶ[/b][/color]　[color=#b9aacd]素材で作って、宝箱に入れる。冒険者は宝を 目あてに来る[/color]", 15, LEFT_W)
 	_defence(box)
 	var grid := _grid(box)
 	for id in Core.CHEST_IDS:
@@ -148,7 +148,7 @@ func _chest(box: VBoxContainer, side: Control) -> void:
 	var need: Array = G.chestNeed(d())
 	if need[0] > 0:
 		text(box, "来月の予想：宝箱を開ける人 [b]約%d人[/b]　%s" % [need[0], "[color=#f3dca0]全員分には あと%d個[/color]" % need[1] if need[1] else "[color=#7fd38a]全員分ある[/color]"], 15, LEFT_W)
-	hint(box, "宝は1個で%d人分。いい宝ほど強い冒険者が来るので、先に魔物をそろえましょう。" % Core.CHEST_SERVE, LEFT_W)
+	hint(box, "宝は1個で%d人分。いい宝ほど 強い冒険者が 来るので、先に魔物を そろえましょう。" % Core.CHEST_SERVE, LEFT_W)
 	var it: Dictionary = Core.chestItems[item]
 	var most := int(s.material / maxf(1, it.cost))
 	if tq == 0:
@@ -212,7 +212,7 @@ func _next_step(side: Control) -> void:
 	elif not x.opened:
 		UI.label(side, "あとは：" + "・".join(G.openChecklist(x).filter(func(c): return not c.ok).map(func(c): return c.label)), Vector2(20, 484), 14, UI.MUTED, 368)
 	else:
-		UI.label(side, "営業中です。減ったぶんを買いたしましょう", Vector2(20, 498), 15, UI.MUTED, 368)
+		UI.label(side, "営業中です。減ったぶんを 買いたしましょう", Vector2(20, 498), 15, UI.MUTED, 368)
 
 # ===== 部品 =====
 func _grid(box: Control) -> GridContainer:

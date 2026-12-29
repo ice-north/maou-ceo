@@ -356,7 +356,7 @@ func _process(delta: float) -> void:
 		glow.queue_redraw()
 	if ghost:
 		status.text = "%.0f / %.0f 秒　%d人" % [time, plan.duration, plan.adventurers.size()]
-		log_label.text = "みんな見終わりました。「気づいた所を見る」で、直すとよい所に札が立ちます。" if time >= plan.duration else "魔物がいないときの、ふつうの人の動きです。吹き出しは、その人の気持ちです。"
+		log_label.text = "みんな見終わりました。「気づいた所を見る」で、直すとよい所に 札が立ちます。" if time >= plan.duration else "魔物がいないときの、ふつうの人の動きです。吹き出しは、その人の気持ちです。"
 		return
 	var c: Dictionary = plan.counts
 	# いままでのできごと：数と、新しい3つ
@@ -445,7 +445,7 @@ static func patrol_events(p: Dictionary) -> Array:
 				"waygood": events.append({"t": v.leave, "text": "%s「この道で正解！」　探していた物が見つかった" % label})
 				"wary": events.append({"t": v.leave, "text": "%s「これ以上は危ない。帰ろう」" % label})
 				"tempt": events.append({"t": v.leave, "text": "%sは、危ないと思いながらも宝につられて進んだ" % label})
-				"shut": events.append({"t": v.leave, "text": "%sが一方通行の扉を通った。もう もどれない" % label})
+				"shut": events.append({"t": v.leave, "text": "%sが一方通行の 扉を通った。もう もどれない" % label})
 				"lost": events.append({"t": v.leave, "text": "帰り道で、%sが道に迷った！" % label})
 				"seekrest": events.append({"t": v.leave, "text": "%sは、見えている休む所へ寄ることにした" % label})
 				"duped": events.append({"t": v.leave, "text": "%s「うわさと ちがう！」　油断して、うわさにないワナに かかった" % label})
@@ -469,7 +469,7 @@ static func patrol_events(p: Dictionary) -> Array:
 				"clash": events.append({"t": v.leave, "text": "%sが、おそってきた%sをふりはらって進んだ" % [label, name.call(opp)]})
 				"fall": events.append({"t": v.leave, "text": "%sが%sにやられて倒れた！ヴィータになる" % [label, name.call(opp)], "kind": "defeated"})
 				"secret": events.append({"t": v.leave, "text": "%sが隠し扉を見つけた！" % label})
-				"locked": events.append({"t": v.leave, "text": "%sは鍵のかかった扉を見つけた。鍵を探そう" % label})
+				"locked": events.append({"t": v.leave, "text": "%sは鍵のかかった 扉を見つけた。鍵を探そう" % label})
 				"key": events.append({"t": v.leave, "text": "%sが鍵を手に入れた" % label})
 				"door": events.append({"t": v.leave, "text": "%sが鍵で扉を開けた" % label})
 				"pit": events.append({"t": v.leave, "text": "%sが落とし穴に落ちて、入口まで もどされた！" % label})

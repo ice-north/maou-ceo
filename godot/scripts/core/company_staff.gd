@@ -165,13 +165,13 @@ static func researchDept(s: Dictionary) -> Dictionary:
 	if not _dept_any_open(s):
 		return {"ok": false, "message": "部ができると、部署の研修ができます。"}
 	if or0(s.research.get("dept")) >= DEPT_RESEARCH_MAX:
-		return {"ok": false, "message": "部署の研修はもう完了しています。"}
+		return {"ok": false, "message": "部署の研修は もう完了しています。"}
 	var cost := deptResearchCost(s)
 	if s.maka < cost:
-		return {"ok": false, "message": "部署の研修には%s魔貨が必要です。" % js_str(cost)}
+		return {"ok": false, "message": "部署の研修には %s魔貨が必要です。" % js_str(cost)}
 	s.maka -= cost
 	s.research.dept = or0(s.research.get("dept")) + 1
-	return {"ok": true, "message": "部署の研修をした。どの部の担当も、Lvが%s上がったのと同じ働きをする。" % js_str(s.research.dept)}
+	return {"ok": true, "message": "部署の研修をした。どの部の担当も、Lvが %s上がったのと 同じ働きをする。" % js_str(s.research.dept)}
 
 # ----- 能力値 -----
 const PLAIN_STATS := {"str": 4, "wis": 4, "cha": 4, "dex": 4, "agi": 4}
@@ -465,27 +465,27 @@ static func canExam(s: Dictionary, p, id) -> Dictionary:
 	if p == null or L == null:
 		return {"ok": false, "message": "資格を選んでください。"}
 	if not licenseReady(s):
-		return {"ok": false, "message": "総務部ができると、資格の試験を受けられます。"}
+		return {"ok": false, "message": "総務部ができると、資格の試験を 受けられます。"}
 	if hasLicense(p, id):
-		return {"ok": false, "message": "%sは%sをもう持っています。" % [p.name, L.name]}
+		return {"ok": false, "message": "%sは%sを もう持っています。" % [p.name, L.name]}
 	if L.has("needs") and not hasLicense(p, L.needs):
-		return {"ok": false, "message": "%sは、%sを持っていると受けられます。" % [L.name, LICENSES[L.needs].name]}
+		return {"ok": false, "message": "%sは、%sを持っていると 受けられます。" % [L.name, LICENSES[L.needs].name]}
 	if p.get("examTurn") == s.turn:
-		return {"ok": false, "message": "%sは今月もう試験を受けました。来月また受けられます。" % p.name}
+		return {"ok": false, "message": "%sは今月もう試験を 受けました。来月また受けられます。" % p.name}
 	if tripAway(s, p.id):
 		return {"ok": false, "message": "%sは探索に出ています。" % p.name}
 	if truthy(p.get("injury")):
 		return {"ok": false, "message": "%sはけがでお休み中です。" % p.name}
 	if s.maka < L.fee:
-		return {"ok": false, "message": "受験料%s魔貨が足りません。" % js_str(L.fee)}
+		return {"ok": false, "message": "受験料%s魔貨が 足りません。" % js_str(L.fee)}
 	return {"ok": true}
 
 # 受験料を払って、試験を始める（結果は finishExam で決まる）
 static func beginExam(s: Dictionary, pid, id) -> Dictionary:
 	if locked(s):
-		return {"ok": false, "message": "月末を終えてから試験を受けよう。"}
+		return {"ok": false, "message": "月末を終えてから 試験を受けよう。"}
 	if s.exam != null:
-		return {"ok": false, "message": "今、べつの試験を受けています。"}
+		return {"ok": false, "message": "今、べつの試験を 受けています。"}
 	var p = person(s, pid)
 	var c := canExam(s, p, id)
 	if not c.ok:
@@ -616,12 +616,12 @@ static func recruitPending(s: Dictionary) -> bool:
 
 static func postRecruit(s: Dictionary) -> Dictionary:
 	if locked(s):
-		return {"ok": false, "message": "月末を終えてから募集を出そう。"}
+		return {"ok": false, "message": "月末を終えてから 募集を出そう。"}
 	if recruitPending(s):
-		return {"ok": false, "message": "今月はもう募集を出しました。来月、応募者が来ます。"}
+		return {"ok": false, "message": "今月はもう募集を 出しました。来月、応募者が来ます。"}
 	var fee := recruitFee(s)
 	if s.maka < fee:
-		return {"ok": false, "message": "募集を出すには%s魔貨いります。" % js_str(fee)}
+		return {"ok": false, "message": "募集を出すには %s魔貨いります。" % js_str(fee)}
 	s.maka -= fee
 	s.hired.posted = s.turn
 	return {"ok": true, "message": "社員の募集を出しました（%s）。来月、応募者がやって来ます。" % ("%s魔貨" % js_str(fee) if fee else "ただ")}
@@ -633,19 +633,19 @@ static func hireTaken(s: Dictionary, index) -> bool:
 
 static func hire(s: Dictionary, index) -> Dictionary:
 	if locked(s):
-		return {"ok": false, "message": "月末を終えてから採用しよう。"}
+		return {"ok": false, "message": "月末を終えてから 採用しよう。"}
 	if not recruitOpen(s):
 		return {"ok": false, "message": "応募者がいません。まず募集を出すと、次の月に応募者が来ます。"}
 	var pool := candidatePool(s)
 	var spec = pool[int(index)] if is_int(index) and index >= 0 and index < pool.size() else null
 	if spec == null:
-		return {"ok": false, "message": "採用候補を選んでください。"}
+		return {"ok": false, "message": "採用候補を 選んでください。"}
 	if hireTaken(s, index):
-		return {"ok": false, "message": "%sはもう入社しました。来月また新しい候補が来ます。" % spec.name}
+		return {"ok": false, "message": "%sはもう入社しました。来月また新しい 候補が来ます。" % spec.name}
 	if _lord_power(s) < spec.power:
-		return {"ok": false, "message": "%sは、魔力が%sになると来てくれます（今魔力%s）。ヴィータを取り込んで魔力を上げよう。" % [spec.race, js_str(spec.power), js_str(_lord_power(s))]}
+		return {"ok": false, "message": "%sは、魔力が%sになると 来てくれます（今魔力%s）。ヴィータを 取り込んで 魔力を上げよう。" % [spec.race, js_str(spec.power), js_str(_lord_power(s))]}
 	if s.maka < spec.cost:
-		return {"ok": false, "message": "採用するお金が足りません。"}
+		return {"ok": false, "message": "採用するお金が 足りません。"}
 	var name: String = spec.name
 	for q in s.people:
 		if q.name == spec.name:
@@ -667,20 +667,20 @@ static func assign(s: Dictionary, id, dungeonId, role) -> Dictionary:
 	if id is String and id == LORD_ID and truthy(role) and (role != "boss" or not truthy(dungeonId)):
 		return {"ok": false, "message": "ヴェルが つける役職は、ボスだけです。"}
 	if tripAway(s, id):
-		return {"ok": false, "message": "%sは探索に出ています。帰ってきてから任命しよう。" % person(s, id).name}
+		return {"ok": false, "message": "%sは探索に出ています。帰ってきてから 任命しよう。" % person(s, id).name}
 	var target: Variant = find_dungeon(s, dungeonId) if truthy(dungeonId) else null
 	var dept = role if not truthy(dungeonId) and DEPT_IDS.has(role) else null
 	var general: bool = not truthy(dungeonId) and role == "general"
 	if general and not generalOpen(s):
 		return {"ok": false, "message": "総務部はまだありません。"}
 	if general and not s.general.has(id) and s.general.size() >= GENERAL_SEATS:
-		return {"ok": false, "message": "総務部の席は%dつまでです。だれかを待機にもどそう。" % GENERAL_SEATS}
+		return {"ok": false, "message": "総務部の席は %dつまでです。だれかを待機にもどそう。" % GENERAL_SEATS}
 	if general and s.general.has(id):
 		return {"ok": true, "message": "すでに総務部にいます。"}
 	if truthy(dungeonId) and (target == null or not ROLES.has(role)):
-		return {"ok": false, "message": "任命先を確認してください。"}
+		return {"ok": false, "message": "任命先を 確認してください。"}
 	if target != null and role == "host" and not (target.get("inn") is Dictionary and target.inn.built):
-		return {"ok": false, "message": "先に、そのダンジョンのそばに宿を建てよう。"}
+		return {"ok": false, "message": "先に、そのダンジョンの そばに宿を 建てよう。"}
 	for d in s.dungeons:
 		for r in ROLES:
 			if d.get(r + "Id") == id:
@@ -699,7 +699,7 @@ static func assign(s: Dictionary, id, dungeonId, role) -> Dictionary:
 	var nm: String = person(s, id).name
 	var msg: String
 	if target != null: msg = "%sを%sに任命しました。前任者は待機しています。" % [nm, target.name]
-	elif dept != null: msg = "%sを%sの担当に任命しました。前の担当は待機しています。" % [nm, DEPTS[dept].name]
+	elif dept != null: msg = "%sを%sの担当に 任命しました。前の担当は 待機しています。" % [nm, DEPTS[dept].name]
 	elif general: msg = "%sを総務部に入れました。" % nm
 	else: msg = "%sは待機になりました。" % nm
 	return {"ok": true, "message": msg}
@@ -719,7 +719,7 @@ static func addWage(p: Dictionary, n: int) -> String:
 	if n <= 0:
 		return ""
 	p.wage += n
-	return "月給は%s魔貨に上がります。" % js_str(p.wage)
+	return "月給は%s魔貨に 上がります。" % js_str(p.wage)
 
 # Lvを1つ上げたあとに よぶ
 static func raiseForLevel(p: Dictionary) -> String:
@@ -848,18 +848,18 @@ static func train(s: Dictionary, id) -> Dictionary:
 	var cap := levelCap(_lord_power(s))
 	var nxt = nextLevelCap(_lord_power(s))
 	if p != null and p.level >= cap and cap < 10:
-		return {"ok": false, "message": "今の魔力ではLv%dまでしか育てられません。魔力%sでLv%sまで育てられます。" % [cap, js_str(nxt.power), js_str(nxt.level)]}
+		return {"ok": false, "message": "今の魔力では Lv%dまでしか 育てられません。魔力%sで Lv%sまで 育てられます。" % [cap, js_str(nxt.power), js_str(nxt.level)]}
 	if p != null and tripAway(s, p.id):
 		return {"ok": false, "message": "%sは探索に出ています。" % p.name}
 	if p != null and p.trainTurn == s.turn:
-		return {"ok": false, "message": "%sは今月もう研修を受けました。" % p.name}
+		return {"ok": false, "message": "%sは今月もう研修を 受けました。" % p.name}
 	if locked(s) or p == null or p.id == LORD_ID or p.level >= 10 or s.maka < trainCost(p):
-		return {"ok": false, "message": "研修の費用かレベル上限を確認してください。"}
+		return {"ok": false, "message": "研修の費用か レベル上限を 確認してください。"}
 	s.maka -= trainCost(p)
 	p.trainTurn = s.turn
 	var wage: float = p.wage
 	if addXp(s, p, TRAIN_XP):
-		return {"ok": true, "message": "%sが研修でLv%sになりました。%s" % [p.name, js_str(p.level), "月給は%s魔貨に上がります。" % js_str(p.wage) if p.wage > wage else ""]}
+		return {"ok": true, "message": "%sが研修で Lv%sになりました。%s" % [p.name, js_str(p.level), "月給は%s魔貨に 上がります。" % js_str(p.wage) if p.wage > wage else ""]}
 	return {"ok": true, "message": "%sが研修を受けました（経験+%d。あと%dでLv%d）。" % [p.name, TRAIN_XP, xpNeed(p) - int(p.xp), int(p.level) + 1]}
 
 static func salary(s: Dictionary, d: Dictionary) -> float:
@@ -1058,13 +1058,13 @@ static func nextCastle(s: Dictionary):
 static func buildCastle(s: Dictionary) -> Dictionary:
 	var c = nextCastle(s)
 	if locked(s) or c == null or not castleReady(s):
-		return {"ok": false, "message": "今は本社を建てかえられません。"}
+		return {"ok": false, "message": "今は本社を 建てかえられません。"}
 	if int(s.lord.rank) < int(c.rank):
 		return {"ok": false, "message": "%sを建てるには、称号「%s」が必要です。" % [c.name, ranks[c.rank].name]}
 	if s.maka < c.maka:
-		return {"ok": false, "message": "%sを建てるには%s魔貨が必要です。" % [c.name, js_str(c.maka)]}
+		return {"ok": false, "message": "%sを建てるには %s魔貨が必要です。" % [c.name, js_str(c.maka)]}
 	if or0(s.get("gold")) < c.gold:
-		return {"ok": false, "message": "%sを建てるには%sゴールドが必要です。両替所で用意しよう。" % [c.name, js_str(c.gold)]}
+		return {"ok": false, "message": "%sを建てるには %sゴールドが 必要です。両替所で用意しよう。" % [c.name, js_str(c.gold)]}
 	s.maka -= c.maka
 	if c.gold:
 		s.gold = int(s.gold) - int(c.gold)

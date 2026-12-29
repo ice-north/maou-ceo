@@ -7,7 +7,7 @@ static func expand(s: Dictionary, id, size) -> Dictionary:
 	var limit := maxScale(s)
 	var cost = expansionQuote(d, size, limit) if d != null else null
 	if locked(s) or d == null or cost == null or s.material < cost:
-		return {"ok": false, "message": "総務部の迷宮建築士と、必要な素材を確認してください。"}
+		return {"ok": false, "message": "総務部の迷宮建築士と、必要な素材を 確認してください。"}
 	s.material -= cost
 	d.investedMaterials += cost
 	var old_size = d.size
@@ -20,7 +20,7 @@ static func expand(s: Dictionary, id, size) -> Dictionary:
 		all.sort_custom(func(a, b): return a < b)
 		d.rocks = all
 	var info := size_info(size)
-	return {"ok": true, "message": "%sを%s（%s×%sマス）に広げました。中の形・社員・魔物・宝はそのままです。" % [d.name, info.name, js_str(info.cells), js_str(info.cells)]}
+	return {"ok": true, "message": "%sを%s（%s×%sマス）に広げました。中の形・社員・魔物・宝は そのままです。" % [d.name, info.name, js_str(info.cells), js_str(info.cells)]}
 
 static func _finite(v) -> bool:
 	return typeof(v) in [TYPE_INT, TYPE_FLOAT] and is_finite(v)
@@ -34,10 +34,10 @@ static func relocate(s: Dictionary, id, location: Dictionary) -> Dictionary:
 	if d != null and d.kind == "ruin":
 		return {"ok": false, "message": "廃墟は動かせません。"}
 	if locked(s) or d == null or not truthy(location.get("reachable")) or truthy(location.get("blocked")) or not _finite(location.get("x")) or not _finite(location.get("y")) or location.x < 0 or location.x > RELOCATE_W or location.y < 0 or location.y > RELOCATE_H or not ["plains", "forest", "mountain", "swamp", "coast"].has(location.get("terrain")):
-		return {"ok": false, "message": "街から道がつながる、他の施設から離れた陸地を選ぼう。"}
+		return {"ok": false, "message": "街から道がつながる、他の施設から 離れた陸地を 選ぼう。"}
 	var cost = relocationQuote(d, location.terrain)
 	if s.material < cost:
-		return {"ok": false, "message": "移転には素材%sが必要です。" % js_str(cost)}
+		return {"ok": false, "message": "移転には 素材%sが必要です。" % js_str(cost)}
 	s.material -= cost
 	d.x = location.x
 	d.y = location.y
@@ -54,7 +54,7 @@ static func relocate(s: Dictionary, id, location: Dictionary) -> Dictionary:
 		g[key] -= returned
 		s.monsters[key] = or0(s.monsters.get(key)) + returned
 		overflow -= returned
-	return {"ok": true, "message": "%sを移転しました。社員・宝を引き継ぎ、入りきらない魔物は手持ちへ戻りました。" % d.name}
+	return {"ok": true, "message": "%sを移転しました。社員・宝を引き継ぎ、入りきらない 魔物は手持ちへ 戻りました。" % d.name}
 
 static func demolitionQuote(d: Dictionary) -> float:
 	return floor(or0(d.get("investedMaterials")) / 2) + (chestCost(d.chest) if truthy(d.get("chest")) else 0.0)
@@ -211,11 +211,11 @@ static func spreadRumor(s: Dictionary, id, turn) -> Dictionary:
 	if not s.talksSeen.has(DEPTS.pr.talk):
 		return {"ok": false, "message": "宣伝部ができると、噂を流せます。"}
 	if d.get("rumorMonth") == turn:
-		return {"ok": false, "message": "今月はもう噂を流しました。"}
+		return {"ok": false, "message": "今月はもう噂を 流しました。"}
 	if s.maka < rumor.cost:
-		return {"ok": false, "message": "噂を流すには%s魔貨が必要です。" % js_str(rumor.cost)}
+		return {"ok": false, "message": "噂を流すには %s魔貨が必要です。" % js_str(rumor.cost)}
 	if _aw(d) >= 100:
-		return {"ok": false, "message": "もう十分に知られています。"}
+		return {"ok": false, "message": "もう十分に 知られています。"}
 	s.maka -= rumor.cost
 	var p := _buzz(d, "rumor", rumor.gain * deptEffect(s, "pr").rumor)
 	d.rumorMonth = turn
@@ -227,9 +227,9 @@ static func surveyTown(s: Dictionary, turn) -> Dictionary:
 	if not s.talksSeen.has(DEPTS.pr.talk):
 		return {"ok": false, "message": "宣伝部ができると、街の人を調査できます。"}
 	if s.surveyMonth == turn:
-		return {"ok": false, "message": "今月はもう街の人を調査しました。"}
+		return {"ok": false, "message": "今月は もう街の人を 調査しました。"}
 	if s.maka < survey.cost:
-		return {"ok": false, "message": "調査には%s魔貨が必要です。" % js_str(survey.cost)}
+		return {"ok": false, "message": "調査には %s魔貨が必要です。" % js_str(survey.cost)}
 	s.maka -= survey.cost
 	s.surveyMonth = turn
 	for d in s.dungeons:
@@ -249,17 +249,17 @@ static func goIncognito(s: Dictionary, turn) -> Dictionary:
 	if locked(s):
 		return {"ok": false, "message": "今は出かけられません。"}
 	if s.incognitoMonth == turn:
-		return {"ok": false, "message": "今月はもう街へ行きました。"}
+		return {"ok": false, "message": "今月はもう街へ 行きました。"}
 	if s.maka < INCOGNITO.cost:
-		return {"ok": false, "message": "変装の用意に%s魔貨が必要です。" % js_str(INCOGNITO.cost)}
+		return {"ok": false, "message": "変装の用意に %s魔貨が必要です。" % js_str(INCOGNITO.cost)}
 	s.maka -= INCOGNITO.cost
 	s.incognitoMonth = turn
 	if not incognitoFound(s, turn):
-		return {"ok": true, "message": "だれにも気づかれずに、街の噂を聞いてきた。魔導掲示板に、はやりの兆しと来月の見通しが出ています。"}
+		return {"ok": true, "message": "だれにも気づかれずに、街の噂を聞いてきた。魔導掲示板に、はやりの兆しと 来月の見通しが 出ています。"}
 	for d in s.dungeons:
 		if truthy(d.get("opened")):
 			d.threat = clampf(float(d.threat) + INCOGNITO.threat, 0, 100)
-	return {"ok": true, "message": "噂は聞けたが、帰りぎわに見つかってしまった！　「魔王が街に来た」と さわぎになり、公開中の店の警戒が%s上がった。" % js_str(INCOGNITO.threat)}
+	return {"ok": true, "message": "噂は聞けたが、帰りぎわに 見つかってしまった！　「魔王が街に来た」と さわぎになり、公開中の店の警戒が %s上がった。" % js_str(INCOGNITO.threat)}
 
 static func roleSynergy(s: Dictionary) -> Array:
 	var open: Array = s.dungeons.filter(func(d): return truthy(d.get("opened")) and or0(d.get("integrity")) > 0)
@@ -301,7 +301,7 @@ static func nextScenario(s: Dictionary) -> String:
 static func continueScenario(s: Dictionary) -> Dictionary:
 	var nxt := nextScenario(s)
 	if nxt == "" or truthy(s.get("settlement")):
-		return {"ok": false, "message": "目標を達成すると次のチャレンジへ進めます。"}
+		return {"ok": false, "message": "目標を達成すると 次のチャレンジへ 進めます。"}
 	s.scenarioId = nxt
 	s.scenarioProfitStart = s.cumulativeProfit
 	s.outcome = ""
@@ -385,7 +385,7 @@ static func buyCopycat(s: Dictionary, id) -> Dictionary:
 		return {"ok": false, "message": "%sは、もう子会社です。" % c.name}
 	var price := copyPrice(c)
 	if s.maka < price:
-		return {"ok": false, "message": "%sを買うには%d魔貨いります（あと%s魔貨）。" % [c.name, price, js_str(price - s.maka)]}
+		return {"ok": false, "message": "%sを買うには %d魔貨いります（あと%s魔貨）。" % [c.name, price, js_str(price - s.maka)]}
 	s.maka -= price
 	c.owned = true
 	c.bought = s.turn

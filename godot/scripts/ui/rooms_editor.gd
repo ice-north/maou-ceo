@@ -156,7 +156,7 @@ func _ready() -> void:
 	hp_line = HpLine.new()
 	hp_line.position = Vector2(14, 252)
 	hp_line.size = Vector2(320, 132)
-	hp_line.tooltip_text = "予想の冒険者の体力。左半分が行き、右半分が帰り。奥まで元気に歩かせ、奥と帰り道で赤い所の近くまでへらすと、ヴィータがたくさん集まる。灰色の線は直す前"
+	hp_line.tooltip_text = "予想の冒険者の体力。左半分が行き、右半分が帰り。奥まで元気に歩かせ、奥と帰り道で 赤い所の近くまで へらすと、ヴィータが たくさん集まる。灰色の線は直す前"
 	right.add_child(hp_line)
 	info = UI.rich(right, Rect2(14, 252, 320, 442), 14)
 	info.meta_clicked.connect(_issue_clicked)
@@ -357,20 +357,20 @@ func _pick(id: String) -> void:
 
 const RUIN_KEY := "明るい所＝床（パーツを置ける）　こげ茶・灰色の×＝壁（廃墟はこわせない）"
 const MAP_KEY := "明るい所＝掘った床　こげ茶＝土（掘れる）　灰色の×＝かたい岩（掘れない）"
-const CARD_SHORT := {"path": "ドラッグで掘れる。1マス幅は細い道、2マス幅より広いと部屋になる", "": "掘った所を土にもどす。どのパーツのときも、右クリックでけせる",
-	"lair": "まわり6歩をうろついて戦う（赤い所）。出るのは2匹まで、残りは控え", "guard": "魔物がまわり3マスを見回る（青い所）。宝を持って帰る人を追う", "treasure": "いくつでも置ける。冒険者は宝箱を目ざして歩く",
-	"backtrap": "帰る人にだけ動く。奥で弱った人に、もう一押し", "ambush": "行きは見えない巣。帰る人が3歩いないを通るとおそう（緑の所）",
-	"entrance": "冒険者が入ってくる所。いちばん外側のマスに1つだけ", "boss": "ボスが待つ所。1つだけ。入口から遠い奥がおすすめ",
-	"torch": "まわり3マスを明るくして、ストレスを減らす", "spring": "通った人の体力が半分もどる。ボスの部屋の手前がおすすめ", "secret": "見つけるまで壁に見える道。奥に宝をかくそう",
+const CARD_SHORT := {"path": "ドラッグで掘れる。1マス幅は細い道、2マス幅より 広いと部屋になる", "": "掘った所を土にもどす。どのパーツのときも、右クリックでけせる",
+	"lair": "まわり6歩を うろついて戦う（赤い所）。出るのは2匹まで、残りは控え", "guard": "魔物が まわり3マスを 見回る（青い所）。宝を持って帰る人を追う", "treasure": "いくつでも置ける。冒険者は宝箱を 目ざして歩く",
+	"backtrap": "帰る人にだけ動く。奥で弱った人に、もう一押し", "ambush": "行きは見えない巣。帰る人が 3歩いないを 通るとおそう（緑の所）",
+	"entrance": "冒険者が入ってくる所。いちばん外側の マスに1つだけ", "boss": "ボスが待つ所。1つだけ。入口から遠い奥が おすすめ",
+	"torch": "まわり3マスを明るくして、ストレスを減らす", "spring": "通った人の体力が 半分もどる。ボスの部屋の手前が おすすめ", "secret": "見つけるまで 壁に見える道。奥に宝をかくそう",
 	"pit": "ふむと落ちて、入口まで もどされる。ストレスがたまる", "key": "鍵の扉をあける鍵。扉より入口側に置こう", "door": "鍵を持つ人だけ通れる。冒険者は鍵を探して歩く",
-	"bench": "ひと休みしてストレスが減る。長い道のとちゅうに", "decor": "見るとわくわくし、まわり2マスは落ちつく", "sign": "宝箱の場所が分かり、行き止まりでも おこりにくい",
-	"tunnel": "魔物だけの道。巣や見張りとボスの部屋をつなごう", "paidspring": "弱った人が2魔貨はらって、大きく回復する泉", "photo": "帰る人が記念写真をとる。入口の近くに置こう",
-	"stall": "店番が回復薬を売る。弱った人ほど高くても買う。巣から4歩はなそう",
-	"converter": "倒れた人からヴィータを取り出す。倒れやすい所の近くに", "stairs": "次の階への階段。元気な客ほど進み、深いほどヴィータが増える",
-	"scare": "そばを通ると急に動く。おどろいた人は、すぐ先のワナに気づきにくい", "bell": "ふむと鳴り、8歩いないの巣や見張りから魔物が集まる。巣の手前に",
+	"bench": "ひと休みして ストレスが減る。長い道のとちゅうに", "decor": "見るとわくわくし、まわり2マスは落ちつく", "sign": "宝箱の場所が分かり、行き止まりでも おこりにくい",
+	"tunnel": "魔物だけの道。巣や見張りと ボスの部屋を つなごう", "paidspring": "弱った人が2魔貨はらって、大きく回復する泉", "photo": "帰る人が記念写真をとる。入口の近くに置こう",
+	"stall": "店番が回復薬を売る。弱った人ほど 高くても買う。巣から4歩はなそう",
+	"converter": "倒れた人から ヴィータを 取り出す。倒れやすい所の近くに", "stairs": "次の階への階段。元気な客ほど進み、深いほど ヴィータが増える",
+	"scare": "そばを通ると急に動く。おどろいた人は、すぐ先のワナに 気づきにくい", "bell": "ふむと鳴り、8歩いないの巣や 見張りから 魔物が集まる。巣の手前に",
 	"fadelight": "行きは明るく、帰りは消える。分かれ道に置くと、帰りに迷いやすい",
-	"sticky": "足がくっつき、近くの魔物とかならず戦う。巣の手前に", "plaza": "楽しくてほっとする広場（2つまで）。巣から4歩はなそう",
-	"stage": "音楽がきこえた人が集まってくる。見せたい所に置こう", "mirage": "にせの宝箱。追いかけた人が、がっかりする", "warp": "2つ置くと、片方からもう片方へとばされる"}
+	"sticky": "足がくっつき、近くの 魔物とかならず戦う。巣の手前に", "plaza": "楽しくてほっとする広場（2つまで）。巣から4歩はなそう",
+	"stage": "音楽が きこえた人が 集まってくる。見せたい所に置こう", "mirage": "にせの宝箱。追いかけた人が、がっかりする", "warp": "2つ置くと、片方からもう片方へとばされる"}
 func _show_card() -> void:
 	var part: Dictionary = Core.roomParts.get(tool, {})
 	var full: String = part.get("hint", "")
@@ -620,7 +620,7 @@ func _refresh() -> void:
 	var stats := Core.roomStats(dn)
 	var can_walk := G.canGhostWalk(dn)
 	trial_btn.disabled = not can_walk
-	trial_btn.tooltip_text = "魔物のいないダンジョンを、ふつうの人が%d人歩きます。どこを通るか見てみよう" % TRIAL_WALKERS if can_walk else "入口を置いて、道を掘ると見られます"
+	trial_btn.tooltip_text = "魔物のいない ダンジョンを、ふつうの人が %d人歩きます。どこを通るか見てみよう" % TRIAL_WALKERS if can_walk else "入口を置いて、道を掘ると見られます"
 	_sync_pdca()
 	_place_info(stats.ok and G.totalGarrison(dn) > 0)
 	if not stats.ok:
@@ -772,7 +772,7 @@ func _chain_text(sim: Dictionary, todo: bool) -> String:
 	if not some:
 		text = ""
 	if not todo and int(sim.againstWind) > 0:
-		text += "[color=#ef7a6a][b]帰り道がない！[/b] %d%%の人が風や扉にさからって帰り、口コミが下がる。ぐるっと回れる道にしよう[/color]\n" % int(Sim.js_round(float(sim.againstWind) * 100.0 / n))
+		text += "[color=#ef7a6a][b]帰り道がない！[/b] %d%%の人が 風や扉に さからって帰り、口コミが下がる。ぐるっと回れる 道にしよう[/color]\n" % int(Sim.js_round(float(sim.againstWind) * 100.0 / n))
 	return text
 
 # ワナ・落とし穴の作動率（見ぬかれなかったとき、n回に1回うごく）。知っているパーツか、置いてあるときだけ出す
@@ -812,7 +812,7 @@ func _trap_kind_text(dn: Dictionary) -> String:
 	var rows := ""  # 1行に2つずつ（名前が行をまたがないように）
 	for n in opts.size():
 		rows += str(opts[n]) + ("" if n == opts.size() - 1 else "\n" if n % 2 else "　")
-	return "[color=#f3dca0][b]ワナの種類[/b][/color]\n%s\n[color=#c8b8a0]%s。置いたワナの上に置くと種類だけ 変わる（素材なし）[/color]\n%s" % [rows, Core.TRAP_KINDS[trap_kind].hint, "" if Core.trapKindOpen(G.state, trap_kind) else "[color=#ef7a6a]%s置ける[/color]\n" % Core.trapKindWhy(trap_kind)]
+	return "[color=#f3dca0][b]ワナの種類[/b][/color]\n%s\n[color=#c8b8a0]%s。置いたワナの上に 置くと種類だけ 変わる（素材なし）[/color]\n%s" % [rows, Core.TRAP_KINDS[trap_kind].hint, "" if Core.trapKindOpen(G.state, trap_kind) else "[color=#ef7a6a]%s置ける[/color]\n" % Core.trapKindWhy(trap_kind)]
 
 # シミュレーションで気づいた所。押すとそのマスに印をつけ、直すのに向いたパーツを持つ
 func _issues_text() -> String:
@@ -883,7 +883,7 @@ func show_spot(cell: int, part, text: String) -> void:
 	hint.text = text
 	grid.queue_redraw()
 
-const BEGINNER_TIP := "初めてなら、入口→宝の部屋→ボスの部屋の小さな一本道がおすすめ。開店したばかりのダンジョンには、Lv1の初心者がやって来ます。"
+const BEGINNER_TIP := "初めてなら、入口→宝の部屋→ボスの部屋の 小さな一本道が おすすめ。開店したばかりの ダンジョンには、Lv1の初心者が やって来ます。"
 
 # 大きさと、作り方ごとの説明（rooms-view.js の roomsLead）
 func _lead_text(dn: Dictionary, stats: Dictionary) -> String:
@@ -891,18 +891,18 @@ func _lead_text(dn: Dictionary, stats: Dictionary) -> String:
 	for id in ["secret", "pit", "key", "guard"]:
 		if _open(id):
 			tricks.append(Core.roomParts[id].name)
-	var common := "冒険者は入口から流れこみ、まだ見ていない所と宝箱を目ざして歩きます。%sぐるっと回れる道（バイパス）・たくさんの宝箱%sは評価が上がり、長すぎる通路や広すぎる部屋は下がります。" % ["%sで、冒険者の歩き方を変えられます。" % "・".join(tricks) if tricks.size() else "", "・明るい道" if _open("torch") else ""]
+	var common := "冒険者は 入口から流れこみ、まだ見ていない所と 宝箱を目ざして 歩きます。%sぐるっと回れる道（バイパス）・たくさんの宝箱%sは 評価が上がり、長すぎる通路や 広すぎる部屋は 下がります。" % ["%sで、冒険者の歩き方を 変えられます。" % "・".join(tricks) if tricks.size() else "", "・明るい道" if _open("torch") else ""]
 	var lead := ""
 	if dn.kind == "ruin":
-		lead = "廃墟は壁がこわせないので、新しく掘ることはできません。床の上のパーツだけ置きかえられます。" + common
+		lead = "廃墟は壁が こわせないので、新しく掘ることは できません。床の上のパーツだけ 置きかえられます。" + common
 	elif dn.kind == "castle":
-		lead = "魔王城は、最後のダンジョンです。岩がなく、いちばん広く、中はぜんぶ明るいので、好きな形に組めます。いちばん強い客が来ます。ヴェルは2回まで立ち上がるので、1か月に3人に負かされないように、研究で強い魔物をそろえよう。" + common
+		lead = "魔王城は、最後のダンジョンです。岩がなく、いちばん広く、中はぜんぶ明るいので、好きな形に組めます。いちばん強い客が来ます。ヴェルは2回まで 立ち上がるので、1か月に3人に 負かされないように、研究で強い魔物を そろえよう。" + common
 	elif dn.kind == "tower":
-		lead = "塔は岩がなく、好きな形に組めます。中はぜんぶ明るく、豪華なので冒険者が見て回るのを楽しみます。入口からボスの部屋までつなげて、宝箱も置こう（ドラッグでまとめて作れる）。" + common
+		lead = "塔は岩がなく、好きな形に組めます。中はぜんぶ明るく、豪華なので 冒険者が 見て回るのを 楽しみます。入口から ボスの部屋まで つなげて、宝箱も置こう（ドラッグで まとめて作れる）。" + common
 	else:
-		lead = "洞くつは暗いので、%s灰色のかたい岩は掘れないので、よけて「掘る」で道を作ろう。1マス幅は通路、広く掘れば部屋になる（ドラッグでまとめて掘れる）。入口からボスの部屋までつなげて、宝箱も置こう。%s" % ["たいまつで明るくしよう。" if _open("torch") else "暗いと冒険者はストレスを感じます。", common]
+		lead = "洞くつは暗いので、%s灰色のかたい岩は 掘れないので、よけて「掘る」で道を作ろう。1マス幅は通路、広く掘れば部屋になる（ドラッグで まとめて掘れる）。入口から ボスの部屋まで つなげて、宝箱も置こう。%s" % ["たいまつで明るくしよう。" if _open("torch") else "暗いと冒険者は ストレスを 感じます。", common]
 	var area := Core.roomArea(dn)
-	return "\n[color=#9d90b4]大きさ「%s」%s×%sマス。広げると右と下に増えます。素材 %s\n%s[/color]\n" % [Core.dungeonSizes[Core.js_str(dn.size)].name, Core.js_str(area.cols), Core.js_str(area.rows), Core.js_str(G.state.material), lead]
+	return "\n[color=#9d90b4]大きさ「%s」%s×%sマス。広げると 右と下に増えます。素材 %s\n%s[/color]\n" % [Core.dungeonSizes[Core.js_str(dn.size)].name, Core.js_str(area.cols), Core.js_str(area.rows), Core.js_str(G.state.material), lead]
 
 static func _meter(label: String, points, mx) -> String:
 	var n := int(round(10.0 * float(points) / maxf(1, float(mx))))
@@ -968,7 +968,7 @@ func _comfort_text(dn: Dictionary, stats: Dictionary) -> String:
 	var text := "\n[color=#f3dca0][b]住みごこちチェック[/b][/color]\n"
 	for r in rows:
 		text += "%s %s　%s\n" % [UI.icon_bb("check_ok" if r[0] else "check_warn", 18), r[1], r[2]]
-	return text + "[color=#c8b8a0]%sの所を直すと、ストレスで帰る人が減ります。「いごこち」で方眼紙の色を見よう。[/color]\n" % UI.icon_bb("check_warn", 16)
+	return text + "[color=#c8b8a0]%sの所を直すと、ストレスで 帰る人が減ります。「いごこち」で方眼紙の色を見よう。[/color]\n" % UI.icon_bb("check_warn", 16)
 
 static func _cmp(name: String, diff, up_good: bool) -> String:
 	if diff == 0:
@@ -1030,7 +1030,7 @@ func _trial_done() -> void:
 	info.scroll_to_line(0)
 	_sync_lens()
 	_sync_pdca()
-	hint.text = "気づいた所に番号の札を立てました。右の文を押すと、その場所へ飛びます。" if issues.size() else "動きに、こまった所はありません。"
+	hint.text = "気づいた所に 番号の札を 立てました。右の文を押すと、その場所へ飛びます。" if issues.size() else "動きに、こまった所はありません。"
 	grid.queue_redraw()
 
 # rooms-view.js の issueText：まだ使えないパーツはすすめない（使えるものの中から、いちばん向いたものを持つ）
@@ -1062,27 +1062,27 @@ func _issue_info(it: Dictionary) -> Dictionary:
 		"defeated":
 			if by == "ワナ":
 				return {"title": "%sが、ここで倒れた（ワナ）" % of, "hint": "倒しすぎ。ワナを減らすか、奥に移そう。", "tool": null}
-			var p := _pick_opt([["spring", "倒しすぎ。手前に回復の泉や休けい所を置くか、魔物を減らそう。"], [null, "倒しすぎ。魔物の数を減らすか、ボスを奥に置こう。"]])
+			var p := _pick_opt([["spring", "倒しすぎ。手前に回復の泉や 休けい所を置くか、魔物を減らそう。"], [null, "倒しすぎ。魔物の数を減らすか、ボスを奥に置こう。"]])
 			return {"title": "%sが、ここで倒れた（%s）" % [of, by], "hint": p[1], "tool": p[0]}
 		"stressed":
-			var opts := [["torch", "ここは暗くてこわいみたい。たいまつで明るくしよう。"]] if dark else []
-			opts += [["bench", "細い道を2マス幅にするか、休けい所やかざりを近くに置こう。"], ["torch", "細い道を2マス幅にするか、たいまつで明るくしよう。"], ["path", "細い道が続いて つかれたみたい。床を2マス幅に広げて、部屋を作ろう。"]]
+			var opts := [["torch", "ここは暗くて こわいみたい。たいまつで明るくしよう。"]] if dark else []
+			opts += [["bench", "細い道を 2マス幅にするか、休けい所やかざりを 近くに置こう。"], ["torch", "細い道を 2マス幅にするか、たいまつで明るくしよう。"], ["path", "細い道が続いて つかれたみたい。床を2マス幅に広げて、部屋を作ろう。"]]
 			var p := _pick_opt(opts)
 			return {"title": "%sが、ここでストレスで帰った" % of, "hint": p[1], "tool": p[0]}
 		"bored":
-			return {"title": "%sが、ここで「ものたりない」と帰った" % of, "hint": "この先に見どころを。宝箱・魔物の巣・新しい部屋を足そう。" if _open("lair") else "この先に見どころを。宝箱や新しい部屋を足そう。", "tool": "treasure"}
+			return {"title": "%sが、ここで「ものたりない」と帰った" % of, "hint": "この先に見どころを。宝箱・魔物の 巣・新しい 部屋を足そう。" if _open("lair") else "この先に見どころを。宝箱や新しい 部屋を足そう。", "tool": "treasure"}
 		"deadEnd":
-			var p := _pick_opt([["sign", "道しるべを置くか、ぐるっと回れる道につなげよう。"], ["path", "行き止まりの先を、ほかの道とつなげて ぐるっと回れるようにしよう。"]])
+			var p := _pick_opt([["sign", "道しるべを置くか、ぐるっと回れる道に つなげよう。"], ["path", "行き止まりの先を、ほかの道とつなげて ぐるっと 回れるようにしよう。"]])
 			return {"title": "%sが、行き止まりでがっかり" % of, "hint": p[1], "tool": p[0]}
 		"trap":
 			return {"title": "%sが、ワナにかかった" % of, "hint": "ワナはドキドキするけど、多いとストレス。ちょうどよい数に。", "tool": null}
 		"guarded":
-			return {"title": "ボスが守っている宝箱（ボスに勝つ人だけのもの）", "hint": "ボスの部屋の中や向こうの宝箱は、ボスに勝つ人しか取れません。宝箱をボスの手前に移すか、べつの道から行けるようにしよう。", "tool": "treasure"}
+			return {"title": "ボスが守っている宝箱（ボスに勝つ人だけのもの）", "hint": "ボスの部屋の中や 向こうの宝箱は、ボスに勝つ人しか 取れません。宝箱を ボスの手前に 移すか、べつの道から 行けるようにしよう。", "tool": "treasure"}
 		"lonelyChest":
-			var pc := _pick_opt([["sign", "この宝箱まで、だれも来なかった。道しるべで場所を教えるか、通り道の近くに移そう。"], ["treasure", "この宝箱まで、だれも来なかった。通り道の近くに移そう。"]])
+			var pc := _pick_opt([["sign", "この宝箱まで、だれも来なかった。道しるべで 場所を教えるか、通り道の近くに移そう。"], ["treasure", "この宝箱まで、だれも来なかった。通り道の近くに移そう。"]])
 			return {"title": "この宝箱には、だれも来なかった", "hint": pc[1], "tool": pc[0]}
 		"bossDown":
-			var p := _pick_opt([["guard", "ボスの近くに魔物の巣や見張りを置くと、ボス戦に助けに来ます。"], ["boss", "ボスを入口から遠い奥に置こう。魔物の数を増やすのも手です。"]])
+			var p := _pick_opt([["guard", "ボスの近くに 魔物の巣や 見張りを置くと、ボス戦に助けに来ます。"], ["boss", "ボスを入口から 遠い奥に置こう。魔物の数を 増やすのも手です。"]])
 			return {"title": "ボスがたおされた（%s人に負けた）" % n, "hint": p[1], "tool": p[0]}
-	var p := _pick_opt([["sign", "入口から遠いか、行き止まりの先。道しるべや宝箱でさそおう。"], ["treasure", "入口から遠いか、行き止まりの先。宝箱を置いて さそおう。"]])
+	var p := _pick_opt([["sign", "入口から遠いか、行き止まりの先。道しるべや 宝箱でさそおう。"], ["treasure", "入口から遠いか、行き止まりの先。宝箱を置いて さそおう。"]])
 	return {"title": "%sマスに、だれも来なかった" % n, "hint": p[1], "tool": p[0]}

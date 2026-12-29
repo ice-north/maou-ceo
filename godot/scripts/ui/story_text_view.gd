@@ -87,6 +87,8 @@ func _layout() -> void:
 		if x > 0 and x + w > size.x:
 			x = 0
 			y += line_h
+			if items[0].base == " ":  # 区切りの空きで折り返したら、行の頭には空きを出さない
+				items[0].w = 0.0
 		for it in items:
 			it.pos = Vector2(x, y)
 			it.i = _count

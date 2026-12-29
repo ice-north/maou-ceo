@@ -73,11 +73,11 @@ const JOBS := {
 	"雪女": ["氷室の番人", "雪山の宿の仲居"],
 }
 const MOTIVES := {
-	"boss": "ダンジョンのいちばん奥で、強い冒険者をむかえうちたいです。",
-	"craft": "手先をいかして、冒険者が喜ぶ宝を作りたいです。",
-	"pr": "街の人に、このダンジョンのよさを広めたいです。",
+	"boss": "ダンジョンの いちばん奥で、強い冒険者を むかえうちたいです。",
+	"craft": "手先をいかして、冒険者が喜ぶ宝を 作りたいです。",
+	"pr": "街の人に、このダンジョンの よさを 広めたいです。",
 	"finance": "お金の流れを見はって、会社をささえたいです。",
-	"intel": "人間の動きをいち早くつかんで、会社を守りたいです。",
+	"intel": "人間の動きを いち早くつかんで、会社を守りたいです。",
 	"monster": "魔物たちの世話をして、強く育てたいです。",
 }
 
@@ -365,7 +365,7 @@ static func build(parent: Control, p: Dictionary, candidate: bool, width := 620.
 	mc.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var who: String = str(p.get("who", ""))
 	var said := lineOf(who)
-	var ml := _label(mc, said if said != "" else "%sとくに%sには自信があります。" % [MOTIVES.get(p.likes, ""), Core.STATS[_top_stat(p)].name], 16)
+	var ml := _label(mc, said if said != "" else "%sとくに%sには 自信があります。" % [MOTIVES.get(p.likes, ""), Core.STATS[_top_stat(p)].name], 16)
 	ml.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 	ml.custom_minimum_size = Vector2(line_w, 0)
 	var hope := _label(mc, "希望の仕事：%s（つくと、働きLv+1）" % Core.likeName(p.likes), 14, SUB)

@@ -53,14 +53,18 @@ func _show_title() -> void:
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	logo.position = Vector2(280, 60)
-	logo.size = Vector2(720, 304)
+	# ロゴと「始める」を1つのまとまりにして、画面のまん中に置く（絵の外がわ 65 ほどは、やわらかい影のための余白）
+	logo.position = Vector2(120, 47)
+	logo.size = Vector2(1040, 547)
 	layer.add_child(logo)
 	if logo.texture == null:
 		UI.label(layer, "魔王CEOのダンジョンカンパニー", Vector2(300, 240), 48, UI.GOLD)
-	var b := UI.button(layer, "始める", Rect2(540, 540, 200, 56), leave, 24)
-	b.add_theme_stylebox_override("normal", UI.box(Color(0.1, 0.06, 0.14, 0.6), UI.LINE, 1, 4))
-	b.add_theme_stylebox_override("hover", UI.box(Color(0.25, 0.16, 0.3, 0.8), UI.GOLD, 2, 4))
+	var b := UI.button(layer, "始める", Rect2(530, 550, 220, 52), leave, 22)
+	b.add_theme_stylebox_override("normal", _start_style(Color(0.05, 0.04, 0.07, 0.86), Color("#a88a52"), 1))
+	for n in ["hover", "focus", "pressed"]:
+		b.add_theme_stylebox_override(n, _start_style(Color(0.13, 0.09, 0.12, 0.94), UI.GOLD, 2))
+	for n in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
+		b.add_theme_color_override(n, Color("#f0dca8"))
 	b.grab_focus()
 
 # 「はじめる」：コウモリの大群が画面をうめて黒くなり、セーブえらびへ（二度押しは止める）
@@ -93,7 +97,7 @@ func _show_slots() -> void:
 			"empty":
 				text = "まだ何もありません。新しく始めます。"
 			"old":
-				text = "前の版のセーブです。新しく始めてください（前のセーブは別の場所に残します）。"
+				text = "前の版のセーブです。新しく始めてください（前のセーブは 別の場所に 残します）。"
 			_:
 				text = "読めないセーブです。新しく始めてください。"
 		UI.label(card, text, Vector2(24, 58), 18, UI.TEXT, 620)
@@ -111,6 +115,13 @@ func _show_slots() -> void:
 	# ダンジョンのテスターの入口（ユーザー指示：セーブの画面の左上）。開発中（Godot のエディターで動かすとき）だけ出し、書き出したゲームには出さない
 	if OS.has_feature("editor"):
 		UI.button(layer, "テスター", Rect2(40, 24, 140, 44), func(): tester.emit(), 18)
+
+# 「始める」：ロゴの板と同じ、黒い金属と金のふち。うしろに、ロゴと同じやわらかい影
+func _start_style(fill: Color, line: Color, w: int) -> StyleBoxFlat:
+	var sb := UI.box(fill, line, w, 3)
+	sb.shadow_color = Color(0.02, 0.01, 0.05, 0.55)
+	sb.shadow_size = 16
+	return sb
 
 func _card_style() -> StyleBoxFlat:
 	var sb := UI.box(Color(0.09, 0.06, 0.1, 0.92), Color("#a88a52"), 2, 6)

@@ -241,7 +241,7 @@ func _make() -> void:
 
 func _forge(box: VBoxContainer) -> void:
 	var s: Dictionary = G.state
-	text(box, "きたえると、会社のすべてのダンジョンの しかけが強くなります。強いワナは倒れる人を増やしますが、倒しすぎると満足度が下がるので気をつけよう。")
+	text(box, "きたえると、会社のすべての ダンジョンの しかけが強くなります。強いワナは 倒れる人を 増やしますが、倒しすぎると 満足度が 下がるので気を つけよう。")
 	var cols := hbox(box, 14)
 	for id in Core.forgeParts:
 		var info: Dictionary = Core.forgeParts[id]
