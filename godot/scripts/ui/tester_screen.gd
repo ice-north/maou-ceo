@@ -69,7 +69,7 @@ func company() -> void:
 	for t in Story.talks():
 		if not s.talksSeen.has(t.id):
 			s.talksSeen.append(t.id)
-	for id in Story.RANK_TALKS:
+	for id in Story.RANK_TALKS + ["improve"]:
 		if not s.talksSeen.has(id):
 			s.talksSeen.append(id)
 	for st in Core.PART_STEPS:

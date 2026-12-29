@@ -31,7 +31,7 @@ detail.png	lens:comfort close select talks talks	8		1
 stock_monster.png	view:stock	8		1
 stock_chest.png	tab:chest	8		1
 ready.png	view_close stock talks talks open_shop talks	8		1
-report.png	month wait:4 talks wait:4 talks	8		1
+report.png	month wait:4 talks wait:4 talks sec:6	8		1
 after.png	settle talks refill event_pick talks	8		0.75
 patrol.png	patrol wait:10 patrol_time:12	6		1
 	close	4		

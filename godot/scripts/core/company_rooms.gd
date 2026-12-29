@@ -284,9 +284,6 @@ static func unlockStep(s: Dictionary, id: String) -> bool:
 	s.unlocks[id] = s.turn
 	return true
 
-static func darkDungeon(s: Dictionary, d: Dictionary) -> bool:
-	return not partUnlocked(s, "torch") and not d.kind in ["tower", "castle"]
-
 static func stepReady(s: Dictionary, prev: String) -> bool:
 	if not truthy(s.unlocks.get(prev)) or not (s.turn > s.unlocks[prev]):
 		return false

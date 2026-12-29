@@ -663,8 +663,10 @@ func roster_checks() -> void:
 	var alone: int = Core.workXp(s, kiki, work).xp
 	d.managerId = ruga.id
 	check(alone == Core.js_round(Core.WORK_XP * 1.3) and Core.workXp(s, kiki, work).xp > alone and Core.workXp(s, ruga, work).xp == Core.js_round(Core.WORK_XP * 0.7), "のみこみ早い・育ちにくい・教え上手")
+	d.managerId = null  # 店長の うでの差と まぜないように、副ボスでくらべる
+	d.subBossId = ruga.id
 	var cost0: float = G.monthUpkeep(d, 900)
-	d.managerId = jii.id
+	d.subBossId = jii.id
 	check(G.monthUpkeep(d, 900) < cost0 + jii.wage - ruga.wage, "節約上手がいると、維持費が減る")
 	var weak := {"level": 5, "stats": Core.PLAIN_STATS, "likes": "pr", "who": "zerii"}
 	check(absf(Core.bossPower(weak) - 0.85 * (5 + (Core.statOf(weak, "str") - 5) * 0.2)) < 0.001, "戦い下手は、ボスにすると弱い")
@@ -1923,6 +1925,20 @@ func first_store_checks() -> void:
 		take.call()
 		var capped := ids.filter(func(id): return Story._kind(id) in ["guide", "story"])
 		check(capped.size() <= Story.TALKS_A_MONTH and not ids.any(func(id): return String(id).begins_with("boki")), "会話は1か月に 2場面まで。豆知識は自動で出ない（%dか月目 %s）" % [turn, ids])
+	# 順番（2026-12-30）：説明する月と、使える月・始まる月がそろう。発表会を知ってから練習。短いお知らせは月2つに入れない
+	var ord: Dictionary = s.duplicate(true)
+	ord.talksSeen = ["firstGuests"]
+	ord.books.monthly = {"turn": 9}
+	var when := func(id, turn) -> bool:
+		ord.turn = turn
+		return Story.talks().filter(func(t): return t.id == id)[0].when.call(ord)
+	check(not when.call("market", Core.MONSTER_MARKET_FROM - 1) and when.call("market", Core.MONSTER_MARKET_FROM) and not when.call("sns", Core.TREND_FROM - 1) and when.call("sns", Core.TREND_FROM), "相場とはやりは、始まる月に説明する")
+	check(not when.call("bookCheck", 10) and when.call("closingSoon", 9), "練習は、発表会のお知らせを見てから")
+	ord.talkLog = {"turn": 9, "ids": []}
+	ord.turn = 9
+	Story.finishTalk(ord, Story.talks().filter(func(t): return t.id == "closingSoon")[0])
+	check(ord.talkLog.ids.is_empty() and not when.call("bookCheck", 9) and when.call("bookCheck", 10), "短いお知らせは 月2つの数に入れない。練習は次の月から")
+	check(not when.call("prDept", 10) and not when.call("goblinMeet", 10), "宣伝部と紹介の人は、社員をやとう話のあと")
 	# ひまな月の小ばなし：ほかの会話がない月にだけ、1つずつ
 	var calm: Dictionary = s.duplicate(true)
 	calm.talksSeen = Story.talks().filter(func(t): return t.kind != "chat").map(func(t): return t.id)

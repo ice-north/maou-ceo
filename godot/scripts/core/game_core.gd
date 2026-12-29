@@ -1504,7 +1504,7 @@ static func dungeonPowers(d: Dictionary, level) -> Dictionary:
 static func simInput(d: Dictionary, visitors, level, seed) -> Dictionary:
 	var area := Core.roomArea(d)
 	var p := dungeonPowers(d, level)
-	return {"rooms": Core.roomsOf(d), "cols": area.cols, "rows": area.rows, "comfort": Core.roomComfort(d), "visitors": visitors, "level": level, "monsterPower": p.monster, "subPower": p.sub, "monsterCount": totalGarrison(d), "bossPower": p.boss, "chest": Core.chestServings(d.chest), "items": Core.chestItemsFor(d.chest), "forge": state.forge, "trapRate": {"trap": Core.trapChance(d, "trap"), "pit": Core.trapChance(d, "pit")}, "trapKinds": trapKindInput(d), "toolLv": Core.toolLevels(state), "seed": seed, "dark": Core.darkDungeon(state, d), "mix": Core.monthTheme(state).get("mix"), "jobBias": jobBias(d),
+	return {"rooms": Core.roomsOf(d), "cols": area.cols, "rows": area.rows, "comfort": Core.roomComfort(d), "visitors": visitors, "level": level, "monsterPower": p.monster, "subPower": p.sub, "monsterCount": totalGarrison(d), "bossPower": p.boss, "chest": Core.chestServings(d.chest), "items": Core.chestItemsFor(d.chest), "forge": state.forge, "trapRate": {"trap": Core.trapChance(d, "trap"), "pit": Core.trapChance(d, "pit")}, "trapKinds": trapKindInput(d), "toolLv": Core.toolLevels(state), "seed": seed, "dark": false, "mix": Core.monthTheme(state).get("mix"), "jobBias": jobBias(d),
 		"undead": float(p.effects.undead) * float(p.effects.power) / maxf(0.001, p.monster), "ghost": float(p.effects.ghost) * float(p.effects.power) / maxf(0.001, p.monster),
 		"foe": foeInput(p), "rumors": d.get("rumors", {}), "regulars": regularShare(d), "patrons": Core.patronInput(d), "stall": Core.stallInput(state, d), "bossLives": Core.MAOU_LIVES if Core.is_maou(d) and Core.throneHere(state, d) else 1}
 
@@ -1601,7 +1601,7 @@ static func ghostWalk(d: Dictionary, n: int, round := 0) -> Dictionary:
 	var area := Core.roomArea(bare)
 	var chest := {"coins": n * maxi(1, bare.rooms.count("treasure"))}
 	return Sim.run({"rooms": bare.rooms, "cols": area.cols, "rows": area.rows, "comfort": Core.roomComfort(bare), "visitors": n, "level": adventurerLevel(d), "monsterPower": 0, "bossPower": 0,
-		"chest": chest, "items": Core.chestItemsFor(chest), "toolLv": Core.toolLevels(state), "seed": "ghost|%s|%s|%d" % [d.id, js_str(state.turn), round], "dark": Core.darkDungeon(state, d), "mix": Core.monthTheme(state).get("mix"), "job": "normal", "citizen": true})
+		"chest": chest, "items": Core.chestItemsFor(chest), "toolLv": Core.toolLevels(state), "seed": "ghost|%s|%s|%d" % [d.id, js_str(state.turn), round], "dark": false, "mix": Core.monthTheme(state).get("mix"), "job": "normal", "citizen": true})
 
 # シミュレーションで気づいた所：動線のことだけ（つかれて帰った・行き止まり・だれも来ない所と宝箱）と、ボスに勝たないと取れない宝箱
 static func ghostIssues(sim: Dictionary, d: Dictionary) -> Array:

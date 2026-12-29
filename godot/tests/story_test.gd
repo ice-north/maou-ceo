@@ -131,5 +131,28 @@ func _init() -> void:
 				left_tok.append(pair[0])
 	check("台本の｛名前｝がすべて入れ変わる", left_tok.is_empty(), str(left_tok))
 	check("今月のヴィータの数字が入る", Story.fillTokens("｛ヴィータ｝・｛ダメージ｝・｛上乗せ｝", vals) == "40・30・10")
+	# 画面と台本で使う字が、ぜんぶフォントにある（ないと、パソコンごとに別のフォントの形になる。tools/font_symbols.py）
+	var font: Font = load("res://fonts/ShipporiMinchoB1-Bold.woff2")
+	var no_glyph := {}
+	for path in _files("res://scripts") + ["res://story/story_text.txt"]:
+		var seen_chars := {}
+		for l in read(path).split("\n"):
+			if l.contains("JS_SPACES") or (path.ends_with(".gd") and l.strip_edges().begins_with("#")):
+				continue
+			for i in l.length():
+				seen_chars[l.unicode_at(i)] = true
+		for c in seen_chars:
+			if c > 32 and c != 0x200b and not font.has_char(c):
+				no_glyph[String.chr(c)] = path.get_file()
+	check("使う字が、ぜんぶフォントにある", no_glyph.is_empty(), str(no_glyph))
 	print("台本の確かめ：%d 通った、%d だめ（場面 %d・ゲームが使う場面 %d）" % [ok, bad, Story.STORY.size(), used.size()])
 	quit(1 if bad > 0 else 0)
+
+func _files(dir: String) -> Array:
+	var out: Array = []
+	for f in DirAccess.get_files_at(dir):
+		if f.get_extension() == "gd":
+			out.append(dir + "/" + f)
+	for d in DirAccess.get_directories_at(dir):
+		out += _files(dir + "/" + d)
+	return out

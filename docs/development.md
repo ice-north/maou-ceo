@@ -29,7 +29,7 @@ CLAUDE.md と README.md から移した、開発する人（AI）向けの文書
 | `godot/scripts/story/story.gd` | 台本の読み方と会話の出る条件 |
 | `godot/scripts/ui/` | 画面（タイトル・地図の経営画面・中を作る・巡回観察・会話・社員と会社・部署・製作部・決算書・成績表・テスター） |
 | `godot/story/` | 台本と下書き（txt） |
-| `godot/art/`・`godot/fonts/` | 絵とフォント（しっぽり明朝 B1、SIL OFL） |
+| `godot/art/`・`godot/fonts/` | 絵とフォント（しっぽり明朝 B1、SIL OFL。使う字だけをぬき出し、元にない記号 ◁▷▶☰✓ などを描き足してある。作り直しは `tools/font_symbols.py`） |
 | `godot/tools/scenario-editor/` | 台本エディター（ブラウザーで開く道具。ゲームは読まない） |
 | `godot/tests/` | テスト |
 | `scenario.md` | あらすじ・人物・伏線・場面の出る条件のノート |

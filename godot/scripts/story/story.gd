@@ -442,24 +442,28 @@ static func talks() -> Array:
 	out.append(_t("firstGuests", func(s): return s.turn > 1 and s.dungeons.any(func(d): return d.opened and Core.or0(d.last.get("visitors")) > 0), {"scene": true, "kind": "story"}))
 	out.append(_t("chestDeep", func(s): return seen.call(s, "firstGuests") and s.turn <= 4 and s.dungeons.any(func(d): return d.opened and G.chestShallow(d) and Core.mendSpots(d).size() > 0)))
 	# 直した次の月：奥まで来る人がふえたのを、数で見せる
-	out.append(_t("mendResult", func(s): return seen.call(s, "chestDeep") and s.turn <= 6 and mended(s) != null, {"kind": "event"}))
-	# 落とし物：客が落とした物が、はじめてゴールドになった月のあと
-	out.append(_t("drops", func(s): return seen.call(s, "firstGuests") and s.dungeons.any(func(d): return Core.or0(d.last.get("drops")) > 0)))
+	out.append(_t("mendResult", func(s): return seen.call(s, "chestDeep") and s.turn <= 6 and mended(s) != null, {"kind": "event", "free": true}))
 	out.append(_t("merchant", func(s): return seen.call(s, "firstGuests") and s.turn >= 3 and monthVita(s).total > 0, {"scene": true, "settlement": true, "kind": "story"}))
+	# 落とし物：冒険者が落とした物が、ゴールドになった月のあと。両替所が開いてから（ゴールドを替える所が、もうある）
+	out.append(_t("drops", func(s): return seen.call(s, "merchant") and s.dungeons.any(func(d): return Core.or0(d.last.get("drops")) > 0), {"kind": "event", "free": true}))
 	# 宝がもう奥にある店では、宝の話のかわりに、2か月目に出る（1つめの成功のすぐあとに、かならず 中を直す話がある）
 	out.append(_t("candle", func(s): return seen.call(s, "firstGuests") and (s.turn >= 3 or not (seen.call(s, "chestDeep") or s.dungeons.any(func(d): return d.opened and G.chestShallow(d)))), {"unlock": "light"}))
 	# 1か月に2場面だけなので、できることがふえる案内を先に、読むだけの案内をあとにする（遅れると後半のもうけが下がる）
 	out.append(_t("review", func(s): return seen.call(s, "candle") and s.turn >= 4 and s.dungeons.any(func(d): return d.opened and d.get("scores", []).size() > 0)))
+	# 目標（1年でお店を2つ）は、社員と2店目の話より先
+	out.append(_t("goal", func(s): return seen.call(s, "review") and s.turn <= 8, {"kind": "story"}))
 	out.append(_t("nest", func(s): return Core.stepReady(s, "light"), {"unlock": "monsters"}))
 	# 社員をやとう（6か月目から）→ 2店目（7か月目から）：はじめの1年の目標（2店）に間に合うよう、ほかの案内より先
 	out.append(_t("hiring", func(s): return seen.call(s, "review") and s.turn >= 6 and s.people.size() <= 2, {"scene": true, "kind": "story"}))
 	out.append(_t("secondStore", func(s): return seen.call(s, "review") and ((seen.call(s, "hiring") and s.turn >= 7) or s.dungeons.size() >= 2)))
 	out.append(_t("comfort", func(s): return Core.stepReady(s, "monsters"), {"unlock": "comfort"}))
-	out.append(_t("goal", func(s): return seen.call(s, "review") and s.turn <= 8, {"kind": "story"}))
 	# ゾルガ：会社が2店になったころ（早くて8か月目。2店目がなくても12か月目から）。前は4か月目で早すぎた（ユーザー指示 2026-12-29）
 	out.append(_t("rivalAppear", func(s): return seen.call(s, "secondStore") and opened.call(s) and ((s.turn >= 8 and s.dungeons.size() >= 2) or s.turn >= 12), {"scene": true, "kind": "story"}))
 	out.append(_t("tricks", func(s): return Core.stepReady(s, "comfort"), {"unlock": "tricks"}))
-	out.append(_t("prDept", func(s): return seen.call(s, "merchant") and s.remodeled and opened.call(s)))
+	# 宣伝部：担当にする社員が要るので、「社員をやとう」のあと
+	out.append(_t("prDept", func(s): return seen.call(s, "merchant") and seen.call(s, "hiring") and s.remodeled and opened.call(s)))
+	# 調査部：討伐隊に来られたあと、早めに手が打てるように
+	out.append(_t("intelDept", func(s): return seen.call(s, "raid") or (seen.call(s, "financeDept") and s.turn >= 8)))
 	# 副業の宿：2店目が軌道に乗り（3か月以上営業して黒字の店が2つ）、けがをして（ピンチで）逃げた客が3人以上いた月
 	out.append(_t("inn", func(s): return seen.call(s, "secondStore") and seen.call(s, "merchant") and s.dungeons.filter(func(d): return onTrack(d)).size() >= 2 and s.dungeons.any(func(d): return d.opened and Core.or0(d.last.get("pinch")) >= 3)))
 	# 本社の建てかえ：「魔物の首領」になったら相談、建てたら はじめての部屋の話
@@ -500,19 +504,17 @@ static func talks() -> Array:
 	for who in WORK_TALKS:
 		out.append(_t(workTalk(who), func(s): return before.call(s, joinTalk(who)) and workDone(s, who), {"scene": true, "kind": "story"}))
 	out.append(_t("townGrew", func(s): return s.dungeons.size() > 0 and s.towns.keys().any(func(id): return Core.townLevel(s, id) >= 1), {"kind": "event"}))
-	out.append(_t("sns", func(s): return seen.call(s, "firstGuests") and s.turn >= Core.TREND_FROM and opened.call(s), {"scene": true}))
-	out.append(_t("improve", func(s): return seen.call(s, "review") and s.turn >= 5 and opened.call(s)))
-	out.append(_t("intelDept", func(s): return seen.call(s, "raid") or (seen.call(s, "financeDept") and s.turn >= 8)))
-	out.append(_t("market", func(s): return seen.call(s, "firstGuests") and s.turn >= Core.MONSTER_MARKET_FROM and opened.call(s), {"scene": true}))
-	out.append(_t("sitingResult", func(s): return newStore(s) != null))
+	out.append(_t("sns", func(s): return seen.call(s, "firstGuests") and s.turn >= Core.TREND_FROM and opened.call(s), {"scene": true, "kind": "event"}))
+	out.append(_t("market", func(s): return seen.call(s, "firstGuests") and s.turn >= Core.MONSTER_MARKET_FROM and opened.call(s), {"scene": true, "kind": "event"}))
+	out.append(_t("sitingResult", func(s): return newStore(s) != null, {"kind": "event", "free": true}))
 	# 宝で来る客に、いまの魔物では足りないとき（初心者の時期が終わる前に知らせる）
 	out.append(_t("strongGuests", func(s): return seen.call(s, "firstGuests") and s.turn >= 3 and s.dungeons.any(func(d): return d.opened and G.totalGarrison(d) > 0 and Core.chestGoods(d) > 0 and not G.defenceOutlook(d).ok), {"kind": "event"}))
 	out.append(_t("tooStrong", func(s): return seen.call(s, "firstGuests") and s.dungeons.any(func(d): return d.opened and Core.or0(d.last.get("visitors")) > 0 and G.overMonsters(d).size() > 0), {"kind": "event"}))
 	out.append(_t("raid", func(s): return s.dungeons.any(func(d): return Core.or0(d.last.get("raidLoss")) > 0), {"kind": "event"}))
 	out.append(_t("bank", func(s): return s.debt > 0, {"kind": "event"}))
-	out.append(_t("workStart", func(s): return seen.call(s, "firstGuests") and s.turn >= Core.WORKS_FROM, {"kind": "event"}))
-	out.append(_t("bookCheck", func(s): return seen.call(s, "firstGuests") and s.turn >= 5 and s.books.monthly != null, {"kind": "event"}))
-	out.append(_t("closingSoon", func(s): return seen.call(s, "firstGuests") and s.turn >= 10 and s.books.reports.size() == 0, {"kind": "event"}))
+	out.append(_t("workStart", func(s): return seen.call(s, "firstGuests") and s.turn >= Core.WORKS_FROM, {"kind": "event", "free": true}))
+	out.append(_t("bookCheck", func(s): return seen.call(s, "closingSoon") and s.turn >= 10 and s.books.monthly != null, {"kind": "event", "free": true}))
+	out.append(_t("closingSoon", func(s): return seen.call(s, "firstGuests") and s.turn >= 9 and s.books.reports.size() == 0, {"kind": "event", "free": true}))
 	out.append(_t("books", func(s): return s.books.reports.size() > 0, {"kind": "event"}))
 	out.append(_t("rivalPass", func(s): return seen.call(s, "rivalAppear") and not talksThisMonth(s).has("rivalAppear") and s.lord.rank > Core.rival(s).rank, {"scene": true, "kind": "event"}))
 	# ゾルガがあせる話：追いこしたあと、1か月に1つずつ（前の場面の次の月から。抜き返されても話は続く）
@@ -523,7 +525,7 @@ static func talks() -> Array:
 	# 社員3人の物語（試作）：紹介 → 望み → 悩み → 道えらび → 道具が はじめて役に立った月
 	#   同じ人の場面は月をあける（storyTurn）。道えらびの場面をとじると、2つの道から1つをえらぶ（choose）
 	for m in [["goblin", 4, ""], ["witch", 7, "goblinMeet"]]:
-		out.append(_t(m[0] + "Meet", func(s): return seen.call(s, "candle") and opened.call(s) and s.turn >= m[1] and (m[2] == "" or seen.call(s, m[2]) or Core.storyPerson(s, "goblin") != null) and Core.storyPerson(s, m[0]) == null, {"kind": "story"}))
+		out.append(_t(m[0] + "Meet", func(s): return seen.call(s, "candle") and seen.call(s, "hiring") and opened.call(s) and s.turn >= m[1] and (m[2] == "" or seen.call(s, m[2]) or Core.storyPerson(s, "goblin") != null) and Core.storyPerson(s, m[0]) == null, {"kind": "story"}))
 	for who in Core.PATH_IDS:
 		out.append(_t(who + "Wish", func(s): return seen.call(s, "candle") and s.turn >= 3 and _story_gap(s, who), {"who": who, "kind": "story"}))
 		out.append(_t(who + "Worry", func(s): return seen.call(s, who + "Wish") and _story_gap(s, who) and Core.assignment(s, Core.storyPerson(s, who).id) != null, {"who": who, "scene": true, "kind": "story"}))
@@ -626,7 +628,7 @@ static func monthVoice(s: Dictionary):
 	return null
 
 # 画面が自分で出す場面（条件の表 talks() にはない）：場所えらびの説明（街の種類ごと）と、1つめのダンジョンを掘る案内（rooms_editor.gd）
-const SCREEN_TALKS := ["siteCastle", "sitePort", "siteMagic", "siteTemple", "siteMine", "siteVillage", "siteSame", "siteLast", "digIntro", "digPath", "digChest", "digLair", "mendMove", "mendDone", "firstBoss", "digBoss", "digDone", "stockMonster", "stockChest"]
+const SCREEN_TALKS := ["siteCastle", "sitePort", "siteMagic", "siteTemple", "siteMine", "siteVillage", "siteSame", "siteLast", "digIntro", "digPath", "digChest", "digLair", "mendMove", "mendDone", "improve", "firstBoss", "digBoss", "digDone", "stockMonster", "stockChest"]
 const FULL_TALKS := ["firstBoss"]  # そのうち、全画面の場面
 
 # はじめの場所えらび：光る所を1つずつ、近くの街と客で説明する（site：何番目の場所の話か。地図で明るくする）
@@ -675,6 +677,8 @@ static func talkValues(s: Dictionary, store = null) -> Dictionary:
 	var vals := {"何人分": str(Core.CHEST_SERVE), "来た人": Core.js_str(came), "ヴィータ": Core.js_str(mv.total), "ダメージ": Core.js_str(mv.hurt), "上乗せ": Core.js_str(mv.kill), "すぐ帰った": Core.js_str(mv.quick), "落とし物": Core.js_str(s.dungeons.map(func(d): return Core.or0(d.last.get("drops"))).reduce(func(a, b): return a + b, 0) if s.get("dungeons") is Array else 0), "在庫": Core.js_str(s.get("vita", 0)),
 		"店": "お店", "★": "3.0", "町": "近くの村", "来る人": "いろいろな職業の冒険者"}
 	var better = mended(s) if s.get("dungeons") is Array else null
+	var to_close := Core.monthsToClose(int(s.get("turn", 1)))
+	vals["発表会まで"] = "今月の終わり" if to_close == 0 else "あと%dか月" % to_close
 	vals["直す前"] = str(int(round(better.last.reachWas / 10.0))) if better != null else "2"
 	vals["直した後"] = str(int(round(better.last.reachNow / 10.0))) if better != null else "5"
 	for who in Core.PATH_IDS:
@@ -767,7 +771,7 @@ static func finishTalk(s: Dictionary, talk: Dictionary) -> bool:
 	if s.talksSeen.has(talk.id):
 		return false
 	s.talksSeen.append(talk.id)
-	if talk.get("kind", "guide") != "op":
+	if talk.get("kind", "guide") != "op" and not talk.get("free", false):  # free：短いお知らせ。月2つの数に入れない
 		if int(s.talkLog.turn) != int(s.turn):
 			s.talkLog = {"turn": s.turn, "ids": []}
 		s.talkLog.ids.append(talk.id)

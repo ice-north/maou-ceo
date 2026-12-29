@@ -306,9 +306,9 @@ static func monsterNewsFactor(seed, month, id, count) -> float:
 	return f
 
 # ----- 流行り（人間の街の はやりすたり）と魔導掲示板 -----
-# 種と月だけで決まり、保存しない。5か月目から6か月で1めぐり：兆し → 噂 → ブーム（2か月）→ 終わり → しずか。
+# 種と月だけで決まり、保存しない。11か月目から6か月で1めぐり：兆し → 噂 → ブーム（2か月）→ 終わり → しずか。
 # ねらわれるのは魔物1種類（仕入れ値と、その魔物を置いた店の来る人が動く）か、ダンジョンの作り方1つ（その作り方の店の来る人が動く）。
-const TREND_FROM := 5
+const TREND_FROM := 11  # 会話 sns（魔導掲示板）が出る月と同じ
 const TREND_CYCLE := ["sign", "rumor", "boom", "boom", "end", "calm"]
 const TREND_PHASES := {
 	"sign": {"name": "兆し", "price": 1.05, "visit": 1.0, "posts": 1},

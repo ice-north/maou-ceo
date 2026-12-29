@@ -91,8 +91,12 @@ func close_talks() -> void:
 		var g = game()
 		if g.talk_view == null:
 			return
+		var id: String = g.talk_id
 		g.talk_view.closed.emit()
 		await process_frame
+		if id in ["chestDeep", "candle"] and g.overlay != null:  # 会話のあとに開く「中を作る」はとじて、次の写真へ
+			g.overlay.closed.emit()
+			await process_frame
 
 func build_near_city() -> void:
 	var city: Dictionary = G.state.map.cities[0]

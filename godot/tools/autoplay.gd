@@ -304,6 +304,8 @@ func talks() -> void:
 		var t = Story.settlementTalk(s) if s.settlement != null else Story.pendingTalk(s)
 		if t == null:
 			return
+		if args.has("talks"):
+			print("会話 %d %s %s %d" % [int(s.turn), t.id, t.kind, int(s.seed)])
 		Story.finishTalk(s, t)
 
 # 建てる場所：街から道がつながり、街から115以上はなれ、ほかの施設からはなれた所のうち、人がいちばん来そうな所

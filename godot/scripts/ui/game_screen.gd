@@ -146,7 +146,7 @@ func _ready() -> void:
 	works_panel.picked.connect(open_view.bind("works"))
 	works_panel.done.connect(_check_works)
 	policy_btn = UI.set_icon(UI.button(self, "方針を決める", Rect2(16, 234, 160, 42), open_view.bind("policy"), 15), "ui_goal", 26)
-	check_btn = UI.set_icon(UI.button(self, "帳簿チェック", Rect2(16, 282, 160, 42), open_view.bind("check"), 15), "qual_bookkeeping", 26)
+	check_btn = UI.set_icon(UI.button(self, "発表会の練習", Rect2(16, 282, 160, 42), open_view.bind("check"), 15), "qual_bookkeeping", 26)
 	tip = Label.new()
 	tip.visible = false
 	tip.add_theme_font_size_override("font_size", 14)
@@ -316,7 +316,8 @@ func refresh(save := true) -> void:
 	map.queue_redraw()
 	if G.state.log.size() and G.state.log[0] != last_log:
 		last_log = G.state.log[0]
-		toast.text = last_log
+		# 1行に入らない長いお知らせは、（ ）の前で行をかえる（ことばの途中で切れないように）
+		toast.text = last_log if last_log.length() <= 40 else last_log.replace("（", "\n（")
 		toast.visible = view == null and modal == null and quiet == null
 		toast_time = 4.0
 	_place_toast()
@@ -357,21 +358,25 @@ func _status() -> void:
 			var key: String = ["vita", "maka", "gold"][i - 1]
 			motion.money(key, float(s[key]), v, x - 6 - w / 2)
 		if i == 1 and int(s.vita) > 0:
-			_status_note(p, w, "約%s魔貨" % Core.js_str(int(G.unsoldVitaCash())), "今売ると約%s魔貨（売るまでは現金ではない）" % Core.js_str(int(G.unsoldVitaCash())))
+			_status_note(p, w, Core.js_str(int(G.unsoldVitaCash())), "今売ると約%s魔貨（売るまでは現金ではない）" % Core.js_str(int(G.unsoldVitaCash())), UI.MUTED, true)
 		if i == 2 and s.debt > 0:  # あと払いは、あるときだけ
 			_status_note(p, w, "あと払い %s" % Core.js_str(s.debt), "まだ払っていないお金", Color("#ef7a6a"))
 		if i == 3 and int(s.gold) > 0:
-			_status_note(p, w, "約%s魔貨" % Core.js_str(int(G.goldPrice(int(s.turn)) * s.gold)), "人間のお金。今の値段で約%s魔貨" % Core.js_str(int(G.goldPrice(int(s.turn)) * s.gold)))
+			_status_note(p, w, Core.js_str(int(G.goldPrice(int(s.turn)) * s.gold)), "人間のお金。今の値段で約%s魔貨" % Core.js_str(int(G.goldPrice(int(s.turn)) * s.gold)), UI.MUTED, true)
 		if i == 5:
 			_status_note(p, w, "魔力 %s" % Core.js_str(s.lord.power), "称号を上げる力")
 
-# 箱の右上の小さな字（右にそろえる）
-func _status_note(p: Control, w: float, text: String, tip_text: String, color := UI.MUTED) -> void:
+# 箱の右上の小さな字（右にそろえる）。coin：魔貨にした値段は、字のかわりに小さな金貨の絵をつける（「約171魔貨」と書くと、見出しに重なる）
+func _status_note(p: Control, w: float, text: String, tip_text: String, color := UI.MUTED, coin := false) -> void:
 	var l := UI.label(p, text, Vector2(100, 4), 13, color)
 	l.size.x = w - 108
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	l.tooltip_text = tip_text
 	l.mouse_filter = Control.MOUSE_FILTER_PASS
+	if coin:
+		var tw: float = l.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		l.size.x = w - 104
+		UI.icon_rect(p, "ui_money", 13, Vector2(w - 4 - tw - 14, 7))
 
 # 地図の左の、いまだけできることのボタン
 func _side_buttons() -> void:
@@ -2821,12 +2826,19 @@ func _on_talk_closed(t: Dictionary) -> void:
 		open_path_choice(t.who)
 		return
 	# はじめての成功のあとの「中を直しましょう」：話したら、そのまま中を作る画面へ（ユーザー指示 2026-12-30）
-	if t.id == "chestDeep" or (t.id == "candle" and G.state.turn == 2):
+	# 明かりの案内のあとも同じ：「たいまつ」を持って、中を作る画面へ（説明と、置けるようになる月をそろえた）
+	if t.id == "chestDeep" or t.id == "candle":
 		for d in G.state.dungeons:
-			if d.opened and (t.id == "candle" or G.mendOn(d)):
+			if d.opened and (d.kind == "cave" if t.id == "candle" else G.mendOn(d)):
 				open_rooms(d)
+				if t.id == "candle":
+					if overlay.mend:  # 宝箱を動かす案内と、まぜない
+						overlay._mend_skip()
+					overlay._pick("torch")
 				break
 	refresh()
+	if t.id == "bookCheck" and Quiz.ready(G.state):  # 話したら、そのまま1問目
+		open_view("check")
 	if t.id == "built" and Core.lessonStep(G.state, G.state.dungeons[0]) != "":  # 建てたら、そのまま中を掘る
 		open_rooms(G.state.dungeons[0])
 

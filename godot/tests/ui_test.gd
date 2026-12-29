@@ -632,6 +632,7 @@ func _init() -> void:
 	var app = load("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
 	await process_frame
+	root.size = Vector2i(1280, 720)  # 画面なしでは窓が 64×64 になり、字の高さが 2倍くらいに計算される
 	# セーブえらびの左上「テスター」で、ダンジョンのテスターが開く（開発中だけのボタン）
 	app.screen._show_slots()
 	var tb := find_button(app.screen, "テスター")
@@ -919,10 +920,39 @@ func _init() -> void:
 	var right_mark: String = ["ア", "イ", "ウ"][game.view.quiz.right]
 	find_button(game.view, right_mark).pressed.emit()
 	await process_frame
-	check(G.state.books.checks == 1 and find_any(game.view, "この期の正解：1問") and not game.check_btn.visible, "答えると解説が出て、今月ぶんは終わる")
-	find_button(game.view, "終わる").pressed.emit()
+	check(G.state.books.checks == 1 and find_any(game.view, "ヴェル") and find_any(game.view, "発表会まで あと") and game.view.find_children("*", "Control", true, false).any(func(n): return n.has_method("press")) and not game.check_btn.visible, "答えると解説が出て、今月ぶんは終わる")
+	find_button(game.view, "帳簿をとじる").pressed.emit()
 	await process_frame
 	check(game.view == null, "帳簿チェックをとじる")
+	# 順番（2026-12-30）：明かりの話のあと「たいまつ」を持って中を作る画面へ・練習の話のあと1問目へ・はじめての札で直し方の話
+	var cave: Array = G.state.dungeons.filter(func(x): return x.opened and x.kind == "cave")
+	check(cave.size() > 0, "明かりの話を確かめる洞くつがある")
+	if cave.size():
+		var keep_un: Dictionary = G.state.unlocks.duplicate()
+		G.state.unlocks.erase("light")
+		G.state.talksSeen.erase("candle")
+		check(not Core.partKnown(G.state, "torch"), "説明の前は、たいまつを置けない")
+		game._on_talk_closed({"id": "candle", "kind": "guide", "unlock": "light"})
+		await process_frame
+		check(Core.partKnown(G.state, "torch") and game.overlay != null and game.overlay.get("tool") == "torch" and not game.overlay.mend, "明かりの話のあと、たいまつを持って中を作る画面が開く")
+		var led = game.overlay
+		G.state.talksSeen.erase("improve")
+		if G.state.introSeen:
+			led.pending_issues = G.ghostIssues(G.ghostWalk(led.d(), 10, 0), led.d())
+			led._trial_done()
+			check((led.talk != null) == (led.issues.size() > 0), "札が立ったら、その場で直し方の話が出る（札 %d）" % led.issues.size())
+			if led.talk != null:
+				led._talk_done("improve")
+		check(led.talk == null, "話をとじると、方眼紙にもどる")
+		led.closed.emit()
+		await process_frame
+		G.state.unlocks = keep_un
+	G.state.books.checked = 0
+	G.state.talksSeen.erase("bookCheck")
+	game._on_talk_closed({"id": "bookCheck", "kind": "event", "free": true})
+	await process_frame
+	check(game.view != null and game.view.get("quiz") != null and not int(G.state.talkLog.turn) == -1, "練習の話のあと、そのまま1問目が開く")
+	game._close_view()
 	G.state.talksSeen = seen_check
 	G.state.books = keep_books
 	for k in keep_cash:
@@ -1519,7 +1549,7 @@ func _init() -> void:
 	tv.lines = [{"who": "secretary", "face": "normal", "text": "てすと"}]
 	game.add_child(tv)
 	check(tv._text.font_size == 22 and tv._box.get_global_rect().end.y <= 720 and tv._box.get_global_rect().position.x >= 0, "地図の下の会話は、大きな字で、画面におさまる")
-	check([tv._close, tv._back, tv._next].all(func(b): return b.position.x >= 36 and b.position.x + b.size.x <= tv._box.size.x - 36 and b.position.y + b.size.y <= tv._box.size.y - 24 and b.position.y >= tv._text.position.y + tv._text.size.y), "会話のボタンは、文や すみの飾りに重ならない")
+	check([tv._close, tv._back, tv._next].all(func(b): return b.position.x >= 36 and b.position.x + b.size.x <= tv._box.size.x - 36 and b.position.y + b.size.y <= tv._box.size.y - 24 and b.position.y >= tv._text.position.y + tv._text.size.y), "会話のボタンは、文や すみの飾りに重ならない（%s）" % [[tv._box.size, tv._text.get_rect(), tv._close.get_rect(), tv._back.get_rect(), tv._next.get_rect()]])
 	tv.set_aside(true)
 	var free_right: float = 1262.0 - game.DETAIL_W - 36.0
 	check(tv._box.get_global_rect().end.x <= free_right and tv._bust.get_global_rect().end.x <= free_right, "案内の枠と人物が、店の詳細に重ならない")

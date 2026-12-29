@@ -318,6 +318,8 @@ func _talk_done(id: String) -> void:
 		Story.finishTalk(G.state, {"id": id, "kind": "op"})
 		history.clear()  # ボスの会話より前の形には もどさない
 		_after_change()
+	elif id == "improve":
+		Story.finishTalk(G.state, {"id": id, "kind": "op"})
 	elif id in ["digDone", "mendDone"]:
 		closed.emit()
 
@@ -1257,6 +1259,9 @@ func _trial_done() -> void:
 	_sync_pdca()
 	hint.text = "気づいた所に 番号の札を 立てました。右の文を押すと、その場所へ飛びます。" if issues.size() else "動きに、こまった所はありません。"
 	grid.queue_redraw()
+	# はじめて札が立ったときに、その場で直し方を話す（前は15か月目すぎの会話で、おそすぎた）
+	if issues.size() and G.state.introSeen and not G.state.talksSeen.has("improve"):
+		_say("improve")
 
 # rooms-view.js の issueText：まだ使えないパーツはすすめない（使えるものの中から、いちばん向いたものを持つ）
 func _open(id) -> bool:

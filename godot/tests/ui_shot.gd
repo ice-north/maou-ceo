@@ -32,6 +32,10 @@ func close_talks(game, tag: String) -> void:
 			await shot("talk_%s_%s_b" % [tag, id], 3)
 		game.talk_view.closed.emit()
 		await process_frame
+		if id in ["chestDeep", "candle"] and game.overlay != null:  # 会話のあとに開く「中を作る」は、写真の順がくずれるのでとじる
+			await shot("talk_%s_%s_c" % [tag, id], 6)
+			game.overlay.closed.emit()
+			await process_frame
 	print("会話 ", talk_shots.keys())
 
 func _init() -> void:

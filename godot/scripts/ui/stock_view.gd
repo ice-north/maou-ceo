@@ -120,7 +120,7 @@ func _monsters(box: VBoxContainer, side: Control) -> void:
 		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var more: Array = G.MONSTERS.slice(s.research.monsterTypes)
-	if more.size():
+	if more.size() and not charts:  # グラフを見るあいだは しまって、グラフを画面におさめる
 		hint(box, "研究で増える魔物：%s" % "・".join(more.map(func(m): return m.name)), LEFT_W)
 	if marked:
 		_news(box)
