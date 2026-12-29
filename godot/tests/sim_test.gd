@@ -1682,7 +1682,10 @@ func siting_checks() -> void:
 	s.introSeen = true
 	s.build.armed = true
 	s.build.type = "dungeon"
-	check(Story.armedTalk(s) == null, "1店目の場所えらびでは、えらび方の会話は出ない")
+	talk = Story.armedTalk(s)
+	check(talk != null and talk.id == "firstSite", "1店目の場所えらびでは、光る場所の説明が出る")
+	s.talksSeen.append("firstSite")
+	check(Story.armedTalk(s) == null, "説明は1回だけ。2店目用の選び方の会話は出ない")
 	s.dungeons.append({})
 	talk = Story.armedTalk(s)
 	check(talk != null and talk.id == "siting", "2店目の場所選びで、選び方の会話が出る")
