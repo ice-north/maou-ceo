@@ -206,7 +206,8 @@ func _ready() -> void:
 	toast.visible = false
 	add_child(toast)
 	last_log = G.state.log[0] if G.state.log.size() else ""
-	UI.AudioMgr.play_bgm(self, "map")
+	if G.state.introSeen:  # はじまりの物語のあいだは、ヴェルの曲（_show_legend）
+		UI.AudioMgr.play_bgm(self, "map")
 	refresh()
 
 # 上下の帯の板（画面のはしまで。地図がわのふちだけに金の線）
@@ -2669,6 +2670,7 @@ func _update_talk() -> void:
 	if s.introSeen and legend != null:  # 読みとばした（テスト・写しの道具が、はじまりを終わりにした）
 		legend.queue_free()
 		legend = null
+		UI.AudioMgr.play_bgm(self, "map")
 	if not s.introSeen and not legend_told:
 		_show_legend()
 		return
@@ -2693,9 +2695,7 @@ func _update_talk() -> void:
 	if t.id == "prologue":
 		v.lines = Story.storyLines("prologue")
 		v.done_label = "ダンジョン経営を始める"
-		# 森の追いかけは静かに。ヴェルが はじめて話す所から、ヴェルの曲（ユーザー指示 2026-12-29）
-		UI.AudioMgr.fade_bgm(self, 0.8)
-		v.turned.connect(func(line): if line.get("who") == "lord": UI.AudioMgr.play_bgm(self, "vel"))
+		UI.AudioMgr.play_bgm(self, "vel")
 	else:
 		v.lines = Story.talkLines(t, s)
 		v.chapter = Story.sceneTitle(t.id) if t.scene else ""
@@ -2714,6 +2714,7 @@ func _show_legend() -> void:
 		move_child(legend, -1)
 		return
 	G.firstSites()  # 光らせる場所をさがす計算（1秒ほど）は、語りが始まる前にすませる
+	UI.AudioMgr.play_bgm(self, "vel")  # ゲームを始めたら、はじまりの物語が終わるまで ヴェルの曲（ユーザー指示 2026-12-29）
 	legend = OpeningView.new()
 	legend.lines = Story.storyLines("legend")
 	legend.closed.connect(func():
