@@ -129,5 +129,14 @@ func _card_style() -> StyleBoxFlat:
 	sb.shadow_size = 10
 	return sb
 
+# 裏で作っている世界が まだなら、できるまで ひとこと出して待つ（画面は止めない）
 func _choose(slot: int) -> void:
+	if leaving:
+		return
+	leaving = true
+	if G.worldBusy() and G.savedStatus(false, slot) != "ok":
+		UI.clear(layer)
+		UI.label(layer, "世界を 作っています…", Vector2(0, 340), 24, UI.GOLD, 1280).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		while G.worldBusy():
+			await get_tree().process_frame
 	chosen.emit(slot)

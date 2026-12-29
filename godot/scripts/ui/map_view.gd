@@ -314,11 +314,25 @@ func _prepare() -> void:
 	_thread.start(_build)
 	set_process(true)
 
+# 行を分けて、いくつかのスレッドで同時に計算する（part は「はじめの行・おわりの行」を受けて、その分の結果を返す）。
+# 返すのは、上の行からの順にならべた結果
+static func _by_rows(rows: int, part: Callable) -> Array:
+	var n := clampi(OS.get_processor_count() - 1, 1, 6)
+	var threads: Array = []
+	for i in range(1, n):
+		var th := Thread.new()
+		th.start(part.bind(rows * i / n, rows * (i + 1) / n))
+		threads.append(th)
+	var out: Array = [part.call(0, rows / n)]
+	for th in threads:
+		out.append(th.wait_to_finish())
+	return out
+
 func _build() -> Dictionary:
 	var t := Time.get_ticks_msec()
 	var shore := _shore_field()
 	var seed: int = int(G.state.map.get("seed", G.state.seed))
-	var out := {"version": CACHE_VERSION, "sea": _sea_image(shore), "land": _terrain_image()}
+	var out := {"version": CACHE_VERSION, "sea": _sea_image(shore), "land": _terrain_image(shore.land)}
 	out.rivers = WG.rivers(seed, G.WORLD_W, G.WORLD_H, func(p): return G.isLand({"x": p.x, "y": p.y})).map(func(r): return _smooth(r, 2))
 	out.roads = _roads()
 	out.life = _sea_life(shore)
@@ -378,6 +392,10 @@ func _process(_delta: float) -> void:
 		queue_redraw()  # 「地図を描いています」の点の動き
 
 func _exit_tree() -> void:
+	wait_paint()
+
+# 裏で地図を描いている間は G.state を読んでいる。state を入れかえる前に、かならず呼ぶ（呼ばないと落ちる）
+func wait_paint() -> void:
 	if _thread != null:
 		_thread.wait_to_finish()
 		_thread = null
@@ -395,20 +413,40 @@ func _smooth(points: Array, rounds := 2) -> Array:
 		pts = out
 	return pts
 
+# 方眼（STEP）のマスのまん中が陸か（1が陸）。dy は たてのずらし。
+# 何十万回も見るので、陸の方眼の表は はじめに取り出し、海岸のマスだけ くわしく調べる
+func _land_mask(cols: int, rows: int, dy: float) -> PackedByteArray:
+	var raster: Dictionary = G.landRaster(G.state.map.lands)
+	var cell: PackedInt32Array = raster.cell
+	var width: int = raster.cols
+	var out := PackedByteArray()
+	out.resize(cols * rows)
+	for r in rows:
+		var y := (r + 0.5) * STEP + dy
+		if y < 0 or y >= G.WORLD_H:
+			continue
+		var line := int(y / G.LAND_CELL) * width
+		for c in cols:
+			var x := (c + 0.5) * STEP
+			if x >= G.WORLD_W:
+				break
+			var v := cell[line + int(x / G.LAND_CELL)]
+			if v > 0 or (v < 0 and G.isLand({"x": x, "y": y})):
+				out[r * cols + c] = 1
+	return out
+
 # 陸までのきょり（海のマスごと。8pxの方眼、chamfer 法）
 func _shore_field() -> Dictionary:
 	var cols := int(ceil(G.WORLD_W / float(STEP)))
 	var rows := int(ceil(G.WORLD_H / float(STEP)))
 	var dist := PackedFloat32Array()
-	dist.resize(cols * rows)
 	var drop := CLIFF / TILT
-	var raster: Dictionary = G.landRaster(G.state.map.lands)
-	for r in rows:
-		for c in cols:
-			var x := (c + 0.5) * STEP
-			var y := (r + 0.5) * STEP
-			dist[r * cols + c] = 0.0 if _land_fast(raster, x, y) or _land_fast(raster, x, y - drop) else 1e9
-	return {"cols": cols, "rows": rows, "dist": _spread(dist, cols, rows, STEP)}
+	dist.resize(cols * rows)
+	var land := _land_mask(cols, rows, 0)
+	var below := _land_mask(cols, rows, -drop)
+	for i in cols * rows:
+		dist[i] = 0.0 if land[i] or below[i] else 1e9
+	return {"cols": cols, "rows": rows, "land": land, "dist": _spread(dist, cols, rows, STEP)}
 
 # 0の点からのきょりを、方眼ぜんぶにうめる
 func _spread(dist: PackedFloat32Array, cols: int, rows: int, step: float) -> PackedFloat32Array:
@@ -438,16 +476,6 @@ func _spread(dist: PackedFloat32Array, cols: int, rows: int, step: float) -> Pac
 				dist[i] = best
 	return dist
 
-# 陸か（G.isLand と同じ答え）。陸の方眼のまん中のマスなら方眼だけで決め、海岸のマスだけ くわしく調べる。
-# 地図の絵を作るときに何十万回も呼ぶので、ふつうの isLand より軽くしてある
-static func _land_fast(raster: Dictionary, x: float, y: float) -> bool:
-	if x < 0 or y < 0 or x >= G.WORLD_W or y >= G.WORLD_H:
-		return G.isLand({"x": x, "y": y})
-	var v: int = raster.cell[int(y / G.LAND_CELL) * int(raster.cols) + int(x / G.LAND_CELL)]
-	if v >= 0:
-		return v > 0
-	return G.isLand({"x": x, "y": y})
-
 func _shore_at(shore: Dictionary, x: float, y: float) -> float:
 	var r := clampi(int(floor(y / STEP)), 0, shore.rows - 1)
 	var c := clampi(int(floor(x / STEP)), 0, shore.cols - 1)
@@ -460,32 +488,40 @@ func _sea_image(shore: Dictionary) -> Image:
 	var seed: int = int(G.state.map.get("seed", G.state.seed))
 	var img := Image.create(cols, rows, false, Image.FORMAT_RGB8)
 	var stops := [[0, Color8(112, 198, 192)], [16, Color8(70, 168, 180)], [48, Color8(44, 128, 160)], [110, Color8(30, 92, 134)], [210, Color8(22, 68, 110)], [340, SEA_OUTSIDE]]
-	for r in rows:
-		for c in cols:
-			var d: float = shore.dist[mini(r * 2, shore.rows - 1) * shore.cols + mini(c * 2, shore.cols - 1)]
-			if d == 0:
-				img.set_pixel(c, r, Color8(78, 116, 112))
-				continue
-			var x := (c + 0.5) * STEP * 2
-			var y := (r + 0.5) * STEP * 2
-			# 岸から遠い深い海は、いちばん深い色に決まっているので、高さをはからない（外の土地のぶん広いので速くする）
-			var depth := 1e9
-			if d < 366:
-				var floor_e := WG.elevation(x, y, seed, G.WORLD_W, G.WORLD_H)
-				depth = maxf(0, d * (1 + maxf(0, -floor_e) * 0.6) + WG.fbm(x / 90, y / 90, seed + 91, 3) * 26)
-			var color: Color = stops[stops.size() - 1][1]
-			for k in stops.size():
-				if stops[k][0] > depth:
-					color = stops[0][1] if k == 0 else (stops[k - 1][1] as Color).lerp(stops[k][1], (depth - stops[k - 1][0]) / float(stops[k][0] - stops[k - 1][0]))
-					break
-			var shimmer := 1 + WG.fbm(x / 26, y / 18, seed + 97, 2) * 0.07
-			var edge := clampf(minf(minf(x, y), minf(G.WORLD_W - x, G.WORLD_H - y)) / 140, 0, 1)
-			var lit := Color(color.r * shimmer, color.g * shimmer, color.b * shimmer)
-			img.set_pixel(c, r, SEA_OUTSIDE.lerp(lit, edge * edge * (3 - 2 * edge)))
+	var draw := func(from: int, to: int) -> Image:
+		var strip := Image.create(cols, maxi(1, to - from), false, Image.FORMAT_RGB8)
+		for r in range(from, to):
+			for c in cols:
+				var d: float = shore.dist[mini(r * 2, shore.rows - 1) * shore.cols + mini(c * 2, shore.cols - 1)]
+				if d == 0:
+					strip.set_pixel(c, r - from, Color8(78, 116, 112))
+					continue
+				var x := (c + 0.5) * STEP * 2
+				var y := (r + 0.5) * STEP * 2
+				# 岸から遠い深い海は、いちばん深い色に決まっているので、高さをはからない（外の土地のぶん広いので速くする）
+				var depth := 1e9
+				if d < 366:
+					var floor_e := WG.elevation(x, y, seed, G.WORLD_W, G.WORLD_H)
+					depth = maxf(0, d * (1 + maxf(0, -floor_e) * 0.6) + WG.fbm(x / 90, y / 90, seed + 91, 3) * 26)
+				var color: Color = stops[stops.size() - 1][1]
+				for k in stops.size():
+					if stops[k][0] > depth:
+						color = stops[0][1] if k == 0 else (stops[k - 1][1] as Color).lerp(stops[k][1], (depth - stops[k - 1][0]) / float(stops[k][0] - stops[k - 1][0]))
+						break
+				var shimmer := 1 + WG.fbm(x / 26, y / 18, seed + 97, 2) * 0.07
+				var edge := clampf(minf(minf(x, y), minf(G.WORLD_W - x, G.WORLD_H - y)) / 140, 0, 1)
+				var lit := Color(color.r * shimmer, color.g * shimmer, color.b * shimmer)
+				strip.set_pixel(c, r - from, SEA_OUTSIDE.lerp(lit, edge * edge * (3 - 2 * edge)))
+		return strip
+	var top := 0
+	for strip in _by_rows(rows, draw):
+		if top < rows:
+			img.blit_rect(strip, Rect2i(0, 0, cols, strip.get_height()), Vector2i(0, top))
+		top += strip.get_height()
 	return img
 
 # 地面の色（平地・森・山・湿地・砂浜）と光の当たり方
-func _terrain_image() -> Image:
+func _terrain_image(land: PackedByteArray) -> Image:
 	var cols := int(ceil(G.WORLD_W / float(STEP)))
 	var rows := int(ceil(G.WORLD_H / float(STEP)))
 	var seed: int = int(G.state.map.get("seed", G.state.seed))
@@ -495,19 +531,28 @@ func _terrain_image() -> Image:
 	var cw := (cols + 4) / 2 + 1
 	var ch := (rows + 4) / 2 + 1
 	var coarse := PackedFloat32Array()
-	coarse.resize(cw * ch)
 	var raster: Dictionary = G.landRaster(G.state.map.lands)
-	for r in ch:
-		for c in cw:
-			var cx := (c * 2 - 1 + 0.5) * STEP
-			var cy := (r * 2 - 1 + 0.5) * STEP
-			# 陸から遠い海は色をぬらないので、高さをはからない
-			var near_land := false
-			for o in [Vector2(0, 0), Vector2(-24, -24), Vector2(24, -24), Vector2(-24, 24), Vector2(24, 24)]:
-				if _land_fast(raster, cx + o.x, cy + o.y):
-					near_land = true
-					break
-			coarse[r * cw + c] = WG.elevation(cx, cy, seed, G.WORLD_W, G.WORLD_H) if near_land else -0.6
+	for part in _by_rows(ch, func(from: int, to: int) -> PackedFloat32Array:
+		var mask := land  # 外の変数は1つずつ手元に取り出す（スレッドどうしの取り合いで遅くなる）
+		var out := PackedFloat32Array()
+		out.resize(cw * (to - from))
+		for r in range(from, to):
+			for c in cw:
+				var cx := (c * 2 - 1 + 0.5) * STEP
+				var cy := (r * 2 - 1 + 0.5) * STEP
+				# 陸から遠い海は色をぬらないので、高さをはからない
+				var near_land := false
+				var gc := c * 2 - 1
+				var gr := r * 2 - 1
+				for k in 5:  # まん中と、ななめ4つ（3マス＝24先）
+					var lc := gc + (0 if k == 0 else -3 if k % 2 else 3)
+					var lr := gr + (0 if k == 0 else -3 if k < 3 else 3)
+					if lc >= 0 and lr >= 0 and lc < cols and lr < rows and mask[lr * cols + lc]:
+						near_land = true
+						break
+				out[(r - from) * cw + c] = WG.elevation(cx, cy, seed, G.WORLD_W, G.WORLD_H) if near_land else -0.6
+		return out):
+		coarse.append_array(part)
 	var elev := PackedFloat32Array()
 	elev.resize(W * (rows + 2))
 	for r in rows + 2:
@@ -524,24 +569,36 @@ func _terrain_image() -> Image:
 	var colors := {"plains": [124, 148, 82], "forest": [58, 96, 60], "mountain": [134, 122, 100], "swamp": [80, 100, 78], "coast": [138, 150, 94]}
 	# 地形の色だけ先にぬって、さかいをぼかす（ます目の かくかくを消す）。光と影は そのあとでかける
 	var shades := PackedFloat32Array()
-	shades.resize(cols * rows)
-	shades.fill(1.0)
-	for r in rows:
-		for c in cols:
-			var x := (c + 0.5) * STEP
-			var y := (r + 0.5) * STEP
-			if not _land_fast(raster, x, y):
-				img.set_pixel(c, r, Color8(170, 156, 118))
-				continue
-			var e := elev[(r + 1) * W + c + 1]
-			var sea: float = G.seaDistance(x, y)
-			var col: Array = colors.coast if sea < 32 else colors[WG.classify(e, x, y, seed)]
-			if sea < 11:
-				col = [170, 156, 118]
-			var shade := (elev[r * W + c] - elev[(r + 2) * W + c + 2]) * 9
-			var k := clampf(1 + shade + WG.fbm(x / 40, y / 40, seed + 71, 2) * 0.06, 0.7, 1.3)
-			shades[r * cols + c] = k
-			img.set_pixel(c, r, Color8(col[0], col[1], col[2]))
+	var paint := PackedByteArray()
+	for part in _by_rows(rows, func(from: int, to: int) -> Array:
+		var mask := land
+		var high := elev
+		var sea_dist: PackedFloat32Array = raster.dist
+		var sea_cols: int = raster.cols
+		var tone := PackedFloat32Array()
+		tone.resize(cols * (to - from))
+		tone.fill(1.0)
+		var rgb := PackedByteArray()
+		rgb.resize(cols * (to - from) * 3)
+		for r in range(from, to):
+			for c in cols:
+				var x := (c + 0.5) * STEP
+				var y := (r + 0.5) * STEP
+				var i := (r - from) * cols + c
+				var col: Array = [170, 156, 118]
+				if mask[r * cols + c]:
+					var sea := sea_dist[int(y / G.LAND_CELL) * sea_cols + int(x / G.LAND_CELL)]
+					if sea >= 11:
+						col = colors.coast if sea < 32 else colors[WG.classify(high[(r + 1) * W + c + 1], x, y, seed)]
+					var shade := (high[r * W + c] - high[(r + 2) * W + c + 2]) * 9
+					tone[i] = clampf(1 + shade + WG.fbm(x / 40, y / 40, seed + 71, 2) * 0.06, 0.7, 1.3)
+				rgb[i * 3] = col[0]
+				rgb[i * 3 + 1] = col[1]
+				rgb[i * 3 + 2] = col[2]
+		return [tone, rgb]):
+		shades.append_array(part[0])
+		paint.append_array(part[1])
+	img = Image.create_from_data(cols, rows, false, Image.FORMAT_RGB8, paint)
 	img.resize(cols / 3, rows / 3, Image.INTERPOLATE_BILINEAR)
 	img.resize(cols, rows, Image.INTERPOLATE_CUBIC)
 	for r in rows:

@@ -43,13 +43,51 @@ static func valueNoise(x: float, y: float, seed: int) -> float:
 	var d := hash3(ix + 1, iy + 1, seed)
 	return (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) * 2 - 1
 
+# valueNoise を octaves 回 重ねる。世界づくりと地図の絵で何百万回も通るので、valueNoise と hash3 を呼ばずに中に書く（答えは同じ）
 static func fbm(x: float, y: float, seed: int, octaves := 5) -> float:
 	var sum := 0.0
 	var amp := 0.5
 	var freq := 1.0
 	var norm := 0.0
+	var h := 0
 	for i in octaves:
-		sum += valueNoise(x * freq, y * freq, seed + i * 101) * amp
+		var px := x * freq
+		var py := y * freq
+		var fx := floorf(px)
+		var fy := floorf(py)
+		var ix := int(fx)
+		var iy := int(fy)
+		fx = px - fx
+		fy = py - fy
+		var u := fx * fx * (3 - 2 * fx)
+		var v := fy * fy * (3 - 2 * fy)
+		var k := ix & 0xFFFFFFFF
+		var xa := (k * 0x67b1 + (((k * 0x1656) & 0xFFFF) << 16)) & 0xFFFFFFFF
+		k = (ix + 1) & 0xFFFFFFFF
+		var xb := (k * 0x67b1 + (((k * 0x1656) & 0xFFFF) << 16)) & 0xFFFFFFFF
+		k = iy & 0xFFFFFFFF
+		var ya := (k * 0xeb2f + (((k * 0x27d4) & 0xFFFF) << 16)) & 0xFFFFFFFF
+		k = (iy + 1) & 0xFFFFFFFF
+		var yb := (k * 0xeb2f + (((k * 0x27d4) & 0xFFFF) << 16)) & 0xFFFFFFFF
+		k = (seed + i * 101) & 0xFFFFFFFF
+		var sc := (k * 0xc781 + (((k * 0x55fd) & 0xFFFF) << 16)) & 0xFFFFFFFF
+		h = xa ^ ya ^ sc
+		h ^= h >> 13
+		h = (h * 0x9f61 + (((h * 0x4bf1) & 0xFFFF) << 16)) & 0xFFFFFFFF
+		var a := float(h ^ (h >> 16)) / 4294967296.0
+		h = xb ^ ya ^ sc
+		h ^= h >> 13
+		h = (h * 0x9f61 + (((h * 0x4bf1) & 0xFFFF) << 16)) & 0xFFFFFFFF
+		var b := float(h ^ (h >> 16)) / 4294967296.0
+		h = xa ^ yb ^ sc
+		h ^= h >> 13
+		h = (h * 0x9f61 + (((h * 0x4bf1) & 0xFFFF) << 16)) & 0xFFFFFFFF
+		var c := float(h ^ (h >> 16)) / 4294967296.0
+		h = xb ^ yb ^ sc
+		h ^= h >> 13
+		h = (h * 0x9f61 + (((h * 0x4bf1) & 0xFFFF) << 16)) & 0xFFFFFFFF
+		var d := float(h ^ (h >> 16)) / 4294967296.0
+		sum += ((a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) * 2 - 1) * amp
 		norm += amp
 		amp *= 0.5
 		freq *= 2.03
@@ -427,6 +465,7 @@ static func simplify(points: Array, eps: float) -> Array:
 	var second := _dp(points.slice(far) + [p0], eps)
 	return first.slice(0, first.size() - 1) + second.slice(0, second.size() - 1)
 
+static var stop := false  # 裏の世界づくりをやめる合図（つづきから遊ぶときに待たせない）
 # 陸の形（多角形の配列）。湖（穴）と小さすぎる島は除く
 static func lands(seed: int, W: int, H: int) -> Array:
 	var cols := W / STEP + 1
@@ -449,6 +488,8 @@ static func lands(seed: int, W: int, H: int) -> Array:
 		var v := elevation(i * STEP, j * STEP, seed, W, H, false)
 		values[k] = -1e-6 if absf(v) < 1e-6 else v
 	for j in range(0, rows, 4):
+		if stop:
+			return []
 		for i in range(0, cols, 4):
 			at.call(i, j)
 	for level in [[2, 0.45], [1, 0.22]]:
@@ -456,6 +497,8 @@ static func lands(seed: int, W: int, H: int) -> Array:
 		var near: float = level[1]
 		var big := st * 2
 		for j in range(0, rows, st):
+			if stop:
+				return []
 			for i in range(0, cols, st):
 				if done[j * cols + i]:
 					continue
@@ -482,6 +525,8 @@ static func lands(seed: int, W: int, H: int) -> Array:
 		for i in cols:
 			if not done[row + i]:
 				at.call(i, j)
+	if stop:
+		return []
 	var loops := contours(values, cols, rows, STEP)
 	if loops.is_empty():
 		return []

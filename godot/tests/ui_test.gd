@@ -597,6 +597,17 @@ func _init() -> void:
 		find_button(app.screen, "タイトルへ").pressed.emit()
 		await process_frame
 	app._on_slot(1)
+	# 地図を裏で描いている最中に「初めから」：落ちずに、別の世界の新しい画面になる
+	var first_game = app.screen
+	await process_frame
+	var first_seed = G.state.seed
+	first_game._toggle_menu()
+	first_game._restart()
+	await process_frame  # とじたメニューの同じ名前のボタンが消えるのを待つ
+	find_button(first_game, "初めから").pressed.emit()
+	for n in 6:
+		await process_frame
+	check(app.screen != first_game and G.state.seed != first_seed and G.state.turn == 1, "「初めから」で、別の世界の新しいゲームになる")
 	var game = app.screen
 	await close_talks(game)
 

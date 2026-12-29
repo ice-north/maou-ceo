@@ -739,11 +739,24 @@ func _test_close_frontier() -> void:
 # はじめから（game.js の resetBtn）：同じセーブ枠で新しいゲームにする。手動セーブは残る
 func _restart() -> void:
 	_toggle_menu()
-	UI.confirm(self, "今の冒険をやめて、初めから遊びますか？\n手動セーブは残ります。", "初めから", func():
-		G.state = G.initialState(int(Time.get_unix_time_from_system() * 1000) % 1000000)
-		G.prepareCompany()
-		G.persistCompany()
-		restarted.emit())
+	UI.confirm(self, "今の冒険をやめて、初めから遊びますか？\n手動セーブは残ります。", "初めから", _new_world)
+
+# 途中で待つので、ボタンの関数（押した窓といっしょに消える）の中には書かない
+func _new_world() -> void:
+	# 世界づくりのあいだ数秒止まるので、先に ひとこと出してから作る
+	var veil := ColorRect.new()
+	veil.color = Color(0.03, 0.02, 0.06)
+	veil.z_index = 70
+	veil.size = Vector2(1280, 720)
+	add_child(veil)
+	UI.label(veil, "世界を 作っています…", Vector2(0, 340), 24, UI.GOLD, 1280).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for n in 2:
+		await get_tree().process_frame
+	map.wait_paint()
+	G.state = G.initialState(G.newSeed())
+	G.prepareCompany()
+	G.persistCompany()
+	restarted.emit()
 
 func _save() -> void:
 	G.persistCompany(true)
@@ -751,6 +764,7 @@ func _save() -> void:
 	refresh(false)
 
 func _load() -> void:
+	map.wait_paint()
 	_toggle_menu()
 	if G.loadCompany(true):
 		G.addLog("手動セーブを 読み込みました。")
