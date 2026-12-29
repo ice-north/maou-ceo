@@ -425,7 +425,15 @@ func pad_checks(app) -> void:
 		return
 	# はじまりの語り：背景と文字だけ。A で進み、読みおわると物語へ
 	check(game.legend != null and game.talk_view == null, "ニューゲームは、語りの画面から始まる")
-	for n in 40:
+	var typer: Control = game.legend._text
+	typer.text = "あ、い……"
+	typer._process(0.001)
+	check(typer._type_at > 0.0 and UI.AudioMgr._type_player != null and UI.AudioMgr._type_player.stream != null, "文字が出るときに、音が鳴る")
+	var typed_at: float = typer._type_at
+	typer._time = 1000.0
+	check(typer.done() and typer._type_at == typed_at, "出しおわったら、鳴らない")
+	game.legend._show()
+	for n in 60:
 		if game.legend == null:
 			break
 		await joy(app, JOY_BUTTON_A)

@@ -2188,7 +2188,7 @@ func _market(area: Control) -> void:
 	var cw: float = (box.custom_minimum_size.x - (24 if three else 12)) / (3 if three else 2)
 	var grow: Array = Core.growthPreview(s)
 	var cards := [
-		["売る", "ui_money", "10で %d魔貨" % G.vitaCash(10), "全部（%s）で %d魔貨" % [Core.js_str(have), G.vitaCash(have)] if have else "ヴィータは、冒険者が奥で こわい思いをして 帰ると集まる",
+		["売る", "ui_money", "10で %d魔貨" % G.vitaCash(10), "全部（%s）で %d魔貨" % [Core.js_str(have), G.vitaCash(have)] if have else "ヴィータは、冒険者が奥で 戦って、弱って帰ると 集まる",
 			"10売る", {"desc": "ヴィータを%s売る（現金+%d魔貨 → 残高%d魔貨）" % [Core.js_str(sell10), G.vitaCash(sell10), int(s.maka) + G.vitaCash(sell10)], "run": func(): G.sellVita(sell10)},
 			"全部売る", {"desc": "ヴィータを%sすべて売る（現金+%d魔貨 → 残高%d魔貨）" % [Core.js_str(have), G.vitaCash(have), int(s.maka) + G.vitaCash(have)], "run": func(): G.sellVita(have)}],
 		["取り込む", UI.rank_icon(s.lord.rank), "10で 魔力+10（今 %s）" % Core.js_str(s.lord.power), grow[0] if grow.size() else "もう いちばん上まで育っています",

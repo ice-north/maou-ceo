@@ -2182,7 +2182,7 @@ static func lossAdvice(r) -> String:
 	order.sort_custom(func(a, b): return items[a].value > items[b].value if items[a].value != items[b].value else a < b)
 	var top: Dictionary = items[order[0]]
 	var few: bool = float(r.souls) / r.visitors < Core.sweetZone.low
-	return "赤字のわけ：いちばん 大きい費用は「%s」（%s魔貨）。%s" % [top.name, js_str(top.value), "奥まで進む人が少なく、ヴィータが足りません。宝箱を奥に 置いて引きこみ、こわい思いを させて帰そう" if few else top.tip]
+	return "赤字のわけ：いちばん 大きい費用は「%s」（%s魔貨）。%s" % [top.name, js_str(top.value), "奥まで進む人が少なく、ヴィータが足りません。宝箱を奥に 置いて引きこみ、戦わせよう" if few else top.tip]
 
 # 店の詳細「先月」の「なぜこうなった？」：結果・わけ・つぎの一手を、大事な順に WHY_MAX こまで。
 # 数字は先月の記録（d.last・d.lastWalk）から。「お客」のわけだけは、いまの来やすさから（保存しない。ゲームの動きは変えない）
@@ -3012,7 +3012,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		if float(vm.warn) < 1.0:
 			reason.append("倒しすぎて人間が警戒し、お守りでヴィータを守った（とれる量が%d%%減った）" % int(js_round((1.0 - float(vm.warn)) * 100)))
 		if quick_left * 3 >= visitors and visitors >= 3:
-			reason.append("%d人はダメージを受けずに帰り、ヴィータはとれなかった（奥でこわい思いをさせると集まる）" % quick_left)
+			reason.append("%d人はダメージを受けずに帰り、ヴィータはとれなかった（奥で戦わせると集まる）" % quick_left)
 		if int(sim.get("earlyFled", 0)) > 0:
 			reason.append("入口の近くで いきなり 襲われた%d人が 逃げ出した（ヴィータはとれず、口コミが悪い。強い魔物は奥に置こう）" % int(sim.earlyFled))
 		if killed > 0:

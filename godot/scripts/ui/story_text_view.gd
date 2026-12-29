@@ -18,6 +18,12 @@ static func fade_sec() -> float:
 var font_size := 22
 var color := UI.TEXT
 var shadow := true
+var pace := 1.0  # 文字を出すおそさ（2なら、1文字の間が2倍）
+var voice := 0.0  # 文字を出す音の高さ（0＝鳴らさない）
+const TYPE_GAP := 0.07  # 「ポ」と「ポ」の間（秒）。1文字ごとだと細かすぎて、音がつながる
+const SILENT := " 　、。…！？!?「」（）・ー"
+var _typed := 0  # 音を見おわった文字の数
+var _type_at := 0.0  # 次に鳴らせる時刻
 var centered := false  # 行ごとに まん中にそろえる（はじまりの語り opening_view.gd）
 var _chars: Array = []  # {base, ruby, pos, w, i}
 var _count := 0
@@ -26,6 +32,8 @@ var text := "":
 	set(v):
 		text = v
 		_time = 1e6 if speed_mode == "instant" else 0.0
+		_typed = 0
+		_type_at = 0.0
 		_layout()
 		queue_redraw()
 
@@ -33,8 +41,11 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	resized.connect(_layout)
 
+func _step() -> float:
+	return step_sec() * pace
+
 func done() -> bool:
-	return _time >= _count * step_sec() + fade_sec()
+	return _time >= _count * _step() + fade_sec()
 
 # 出している途中なら全部を出す（押したときに先へ進まない）。出しきっていれば false
 func finish() -> bool:
@@ -47,7 +58,21 @@ func finish() -> bool:
 func _process(delta: float) -> void:
 	if not done():
 		_time += delta
+		_sound()
 		queue_redraw()
+
+# 新しく出た字に合わせて「ポ」。読点や「……」では鳴らさないので、せりふの間も聞こえる
+func _sound() -> void:
+	if voice <= 0.0:
+		return
+	var upto := mini(_count, int(_time / maxf(0.0001, _step())) + 1)
+	var spoke := false
+	while _typed < upto:
+		spoke = spoke or not SILENT.contains(str(_chars[_typed].base))
+		_typed += 1
+	if spoke and _time >= _type_at:
+		_type_at = _time + TYPE_GAP
+		UI.AudioMgr.play_type(self, voice * (1.0 + 0.03 * ((_typed * 7) % 3 - 1)))
 
 func _width(t: String, s: int) -> float:
 	return UI.theme().default_font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, s).x
@@ -112,7 +137,7 @@ func line_count() -> int:
 func _draw() -> void:
 	var font: Font = UI.theme().default_font
 	var ruby_size := int(font_size * 0.5)
-	var st := step_sec()
+	var st := _step()
 	var ft := fade_sec()
 	for c in _chars:
 		var a := 1.0 if st <= 0.0 else clampf((_time - c.i * st) / ft, 0, 1)

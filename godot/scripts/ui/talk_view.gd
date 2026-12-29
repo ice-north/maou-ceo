@@ -29,6 +29,8 @@ var index := 0
 
 const WHOLE_W := 200.0  # 全画面の場面での、背の低い人物の体のはば（ユーザー指示 2026-12-27：340 は大きすぎ）
 const WHOLE_SINK := 62.0  # 足もとが枠の後ろに入る深さ
+# 文字を出す音の高さ（人物ごと。ないときは 1.0、地の文は低め）
+const VOICE := {"": 0.8, "lord": 0.86, "secretary": 1.2, "slime": 1.45, "soul_merchant": 0.68, "zolga": 0.74, "hero_captain": 0.78, "sister": 1.3}
 var _bg_name = null
 var _bg: Control
 var _shade: TextureRect  # 下のほうを暗くする
@@ -403,6 +405,7 @@ func _show() -> void:
 	var who: String = line.get("who", "")
 	var speaker = Story.CAST.get(who) if who != "" else null
 	var end := index == lines.size() - 1
+	_text.voice = float(VOICE.get(who, 1.0))
 	_text.text = line.text
 	_text.color = Color("#e4dcff") if speaker == null else UI.TEXT
 	_name_tag.visible = speaker != null

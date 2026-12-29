@@ -58,6 +58,8 @@ func _ready() -> void:
 	_text.size = Vector2(1080, 200)
 	_text.font_size = 34
 	_text.centered = true
+	_text.pace = 2.2  # 語りは、ゆっくり（ユーザー指示 2026-12-29）
+	_text.voice = 0.8
 	add_child(_text)
 	_next = UI.label(self, "▽", Vector2(620, 610), 22, UI.GOLD, 40)
 	_next.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

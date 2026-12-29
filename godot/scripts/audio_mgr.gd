@@ -6,6 +6,7 @@ static var bgm_vol := 0.5
 static var se_vol := 0.7
 static var _bgm_player: AudioStreamPlayer = null
 static var _se_player: AudioStreamPlayer = null
+static var _type_player: AudioStreamPlayer = null  # 文字を出す音（ほかの効果音を切らないように、べつに持つ）
 static var _bgm_name := ""
 static var _cache := {}
 static var _fade := 1.0  # 1＝ふつう、0＝聞こえない
@@ -48,6 +49,11 @@ static func _ensure(host: Node) -> void:
 		_se_player = AudioStreamPlayer.new()
 		_se_player.name = "MaouSE"
 		tree.root.add_child(_se_player)
+	if _type_player == null or not is_instance_valid(_type_player):
+		_type_player = AudioStreamPlayer.new()
+		_type_player.name = "MaouType"
+		_type_player.max_polyphony = 3
+		tree.root.add_child(_type_player)
 	_apply_volumes()
 
 static func _apply_volumes() -> void:
@@ -55,6 +61,8 @@ static func _apply_volumes() -> void:
 		_bgm_player.volume_db = -80.0 if bgm_vol * _fade <= 0.001 else linear_to_db(bgm_vol * 0.45 * float(GAIN.get(_bgm_name, 1.0)) * _fade)
 	if _se_player != null and is_instance_valid(_se_player):
 		_se_player.volume_db = -80.0 if se_vol <= 0.001 else linear_to_db(se_vol * 0.75)
+	if _type_player != null and is_instance_valid(_type_player):
+		_type_player.volume_db = -80.0 if se_vol <= 0.001 else linear_to_db(se_vol * 0.4)
 
 static func play_bgm(host: Node, name: String) -> void:
 	_ensure(host)
@@ -104,6 +112,15 @@ static func play_se(host: Node, name: String) -> void:
 	_se_player.stream = s
 	_apply_volumes()
 	_se_player.play()
+
+# 会話の文字が出る音「ポ」1つ（ユーザー指示 2026-12-29）。pitch＝声の高さ（人物ごと）
+static func play_type(host: Node, pitch: float) -> void:
+	_ensure(host)
+	if _type_player == null or not is_instance_valid(_type_player) or se_vol <= 0.001:
+		return
+	_type_player.stream = _load_wav("se_type")
+	_type_player.pitch_scale = pitch
+	_type_player.play()
 
 static func cycle_bgm(host: Node) -> void:
 	bgm_vol = 0.0 if bgm_vol >= 0.9 else (1.0 if bgm_vol >= 0.4 else 0.5)
