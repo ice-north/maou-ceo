@@ -92,7 +92,7 @@ static func kana(s: String) -> String:
 static func _pick(list: Array, key: String) -> String:
 	return list[Core.hashText(key) % list.size()]
 
-# 写真の絵（証明写真 → 顔の絵 → なし）
+# 写真の絵（証明写真 → なし）
 static func photo_tex(race: String, who := "") -> Texture2D:
 	var own: Texture2D = UI.tex("id_" + Core.ROSTER[who].photo) if Core.ROSTER.has(who) else null
 	if own != null:
@@ -100,8 +100,7 @@ static func photo_tex(race: String, who := "") -> Texture2D:
 	var key: String = RACE_FACES.get(race, "")
 	if key == "":
 		return null
-	var t := UI.tex("id_" + key)
-	return t if t != null else UI.tex("face_" + key)
+	return UI.tex("id_" + key)
 
 # 自己紹介（story/staff_lines.txt の「名前：せりふ」）
 const LINES_PATH := "res://story/staff_lines.txt"

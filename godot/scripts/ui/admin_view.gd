@@ -87,7 +87,7 @@ func photo_box(parent: Control, race_key: String, letter: String, s := 96) -> vo
 	holder.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	holder.add_theme_stylebox_override("panel", UI.box(Color("#2c2440"), UI.DIM_LINE, 2, 6))
 	parent.add_child(holder)
-	var t: Texture2D = (UI.tex("id_" + race_key) if UI.tex("id_" + race_key) != null else UI.tex("face_" + race_key)) if race_key != "" else null
+	var t: Texture2D = UI.tex("id_" + race_key) if race_key != "" else null
 	if t != null:
 		var r := TextureRect.new()
 		r.texture = t

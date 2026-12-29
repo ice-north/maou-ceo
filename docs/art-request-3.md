@@ -15,7 +15,7 @@
 
 小さく出しても見分けられるように、わざと単純に描いてもらった絵。そのままのせると地図から浮くので、
 `godot/tools/map_tone.py` で、黒ふちを細く・色を少しくすませ・岩の質感と影をつけて なじませた。**描き直しは要らない。**
-くらべた写真：`docs/art-check/map_compare.png`。もとの絵は `godot/tools/map_drafts/`。
+もとの絵は `godot/tools/map_drafts/`。
 
 ほかに、できれば（いそがない）：`pose_imp`・`pose_slime` の「いたがる」が、笑った顔に見えます。目をぎゅっとつぶった顔だと、もっと伝わります。
 

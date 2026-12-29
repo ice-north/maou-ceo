@@ -71,7 +71,6 @@ const ART_FILES = new Set([
   "slime_normal", "slime_happy", "slime_surprised", "slime_troubled", "rookie_normal", "sister_normal", "imp_normal", "dwarf_normal", "werewolf_normal", "darkelf_normal", "minotaur_normal", "siren_normal", "vampire_normal", "ghostknight_normal", "lich_normal", "golem_normal", "catsith_normal", "orc_normal", "mummy_normal", "necromancer_normal", "yukionna_normal",
   "cg_castle", "cg_exit_light", "cg_night_ledger", "cg_zorutaro", "cg_poyon_pat", "bg_manor", "bg_inn",
   "goblin_normal", "oni_normal", "shiryo_normal", "dragon_normal",
-  "face_slime", "face_goblin", "face_oni", "face_shiryo", "face_dragon",
 ].map((name) => `art/${name}.png`));
 // 会話の背景（台本の「背景：森」）。「夜」はタイトルと同じ夜の風景
 const BACKGROUNDS = { "森": "forest", "洞くつ": "cave", "廃墟": "ruins", "街": "town", "事務所": "office", "夜": "night", "玉座の間": "throne", "にぎやかな店": "dungeon_open", "ひかえ室": "backyard", "出会いの絵": "cg_meet", "はじめての客の絵": "cg_first_guest", "ゾルガの絵": "cg_zolga", "コインの絵": "cg_heir", "魔王誕生の絵": "cg_maou", "魔王城の絵": "cg_castle", "出口の明かりの絵": "cg_exit_light", "夜の帳簿の絵": "cg_night_ledger", "ゾルタロウの絵": "cg_zorutaro", "なでる手の絵": "cg_poyon_pat", "屋敷": "manor", "宿": "inn", "夜のオフィス": "memory" };

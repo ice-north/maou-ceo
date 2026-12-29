@@ -26,8 +26,6 @@ CLAUDE.md と README.md から移した、開発する人（AI）向けの文書
 | `godot/tools/map_tone.py` | ユーザーの地図の絵（`tools/map_drafts/`）を、いまの地図になじませて `art/` へ書く |
 | `godot/tools/units/make_units.py`・`make_tiles.py`・`make_moods.py`・`make_plan.py` | 冒険者・村人・魔物の動くシートと、社員の技のマスの絵と、気持ちの吹き出しの絵と、図面のしるしの絵を作る道具（Python・numpy・Pillow。直したら `pngquant` をかける） |
 | `godot/tools/iso_art.py` | 3D（斜め）のダンジョンの絵 `art/iso_*.png`（床・壁・立体の置き物・火）を作る。見せるのは `scripts/ui/iso_ground.gd` と `patrol_view.gd` |
-| `godot/tests/mood_shot.gd` | 気持ちの吹き出しと、中を作る画面の図面の写真（確認用。`plan` をつけると図面だけ） |
-| `godot/tests/story3_shot.gd` | 社員3人の道・道具・月末のひとことの画面の写真（確認用） |
 | `godot/scripts/story/story.gd` | 台本の読み方と会話の出る条件 |
 | `godot/scripts/ui/` | 画面（タイトル・地図の経営画面・中を作る・巡回観察・会話・社員と会社・部署・製作部・決算書・成績表・テスター） |
 | `godot/story/` | 台本と下書き（txt） |
@@ -36,7 +34,6 @@ CLAUDE.md と README.md から移した、開発する人（AI）向けの文書
 | `godot/tests/` | テスト |
 | `scenario.md` | あらすじ・人物・伏線・場面の出る条件のノート |
 | `maou-ceo-kikakusho.md` | 企画の原案（将来の構想をふくむ） |
-| `contest-review.md` | コンテストに向けたレビュー（HTML 版のころに書いたもの） |
 | `docs/spec-*.md`・`docs/features.md` | 仕様（ダンジョン・会社・市場・画面・物語）と、できていることの一覧 |
 | `docs/manual/` | 遊ぶ人向けの説明書（絵つき）。絵は `screens.tsv`・`marks.tsv` の表どおりに `godot/tools/doc_shots.sh`（`tools/doc_shot.gd`）が撮る。取りこぼしは `godot/tools/manual_sync.sh` で見る |
 | `docs/pv/` | PV（宣伝の動画）の絵コンテと表（`shots.tsv`）。`godot/tools/pv.sh`（`tools/pv_shot.gd`）が表どおりに録画して mp4 にする |
@@ -47,7 +44,7 @@ CLAUDE.md と README.md から移した、開発する人（AI）向けの文書
 | `godot/tools/walker_report.gd` | 冒険者の動きの点検（性格・好みごとに、引き返す・宝・ボス・満足の割合。`-- snake` か `-- fork`） |
 | `godot/tools/home_compare.gd` | 巣とワナの置き方くらべ（一本道 snake・分かれ道 fork。`godot --headless --path godot --script res://tools/home_compare.gd -- fork 16`） |
 | `godot/tools/layout_compare.gd`・`tools/layout-compare.md` | 配置くらべ（適当配置・入口固め・奥引き込み を同じ部品でくらべる。`godot --headless --path godot --script res://tools/layout_compare.gd`） |
-| `godot/tools/stall_compare.gd`・`tools/stall-compare.md` | 売店くらべ（場所・ねだん・店番。1分ほど。`-- --out ../tools/stall-compare.md`）。画面の写真は `godot/tests/stall_shot.gd` |
+| `godot/tools/stall_compare.gd`・`tools/stall-compare.md` | 売店くらべ（場所・ねだん・店番。1分ほど。`-- --out ../tools/stall-compare.md`）。|
 | `godot/tools/first30.gd` | 最初の30分しらべ（案内どおりに進めたとき、何か月目にどの会話が何ページ出るか・冒険者に何が起きるかを数える。15秒ほど）。結果と案は `docs/first30-plan.md` |
 | `godot/tools/chest_compare.gd` | 宝箱くらべ（宝箱の数と中の宝の数で、取れた人・からっぽだった人を数える。30秒ほど）。24か月の会社全体は `tools/chest-autoplay.md` |
 | `godot/tools/card_proto.gd`・`tools/card-proto.md`・`tools/card-proto.png` | 勘定科目の札の試作（ゲーム本体には入っていない）。札の置き場所くらべ。`godot --headless --path godot --script res://tools/card_proto.gd -- --out ../tools/card-proto.md --board /tmp/cards.json`、絵は `python3 godot/tools/card_proto_pic.py /tmp/cards.json tools/card-proto.png` |
@@ -55,7 +52,6 @@ CLAUDE.md と README.md から移した、開発する人（AI）向けの文書
 | `tools/autoplay-findings.md` | 自動プレイの結果を読んで分かったこと（気になる所・HTML 版とのくらべ） |
 | `tools/income-review-2026-12-23.md` | 収入の調整の前の数字（お客の上限・1店の1か月・遊び方ごとのもうけ・直し方の案） |
 | `tools/balance-review-2026-12-19.md` | 改善指示書のあとのバランス総点検（HTML 版・改善前・PR 21 後・いまの4つをくらべる） |
-| `tools/autoplay-report-html.md` | HTML 版のころの自動プレイの結果（くらべるために残してある） |
 
 ## テストの回し方
 
@@ -107,7 +103,7 @@ xvfb-run -a godot --path . --resolution 1280x720 --script res://tests/ui_shot.gd
 
 ## 次の作業候補と既知の制約
 
-0. コンテスト応募に向けた課題は `contest-review.md`（HTML 版のころのレビュー）。Godot 版でまだのこと：効果音とBGM（指示があってから）・コントローラーの操作の仕上げ（しくみは `pad.gd` にある。地図や方眼紙で十字キーでとなりへとぶ動き・「A：決定　B：もどる」の案内はまだ）・両替所の数を入れて売る操作（いまは1個・全部・不足分のボタン）・海の波のしるしの動き・書き出し（Windows／Steam など。ユーザーが言うまでしない）。
+0. コンテスト応募に向けた課題は `docs/contest-plan.md`。Godot 版でまだのこと：効果音とBGM（指示があってから）・コントローラーの操作の仕上げ（しくみは `pad.gd` にある。地図や方眼紙で十字キーでとなりへとぶ動き・「A：決定　B：もどる」の案内はまだ）・両替所の数を入れて売る操作（いまは1個・全部・不足分のボタン）・海の波のしるしの動き・書き出し（Windows／Steam など。ユーザーが言うまでしない）。
 1. 長い遊び（3年目・10年目の目標）を通常UI操作で通しプレイし、複数シードで詰みや極端な収益を調べる。
 2. 目標の月（1年・3年・10年）は めやす。達成した月に次へ進み、利益目標はその目標がはじまってからの増分。
 3. 採点の利益はステージ単位だが、生還者・負傷などは会社の累計。集計単位を変更する際は表示と保存形式のversionを整合させる。

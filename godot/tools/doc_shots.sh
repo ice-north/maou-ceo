@@ -50,4 +50,25 @@ done
 if [ ${#EXTRA[@]} -eq 0 ] && command -v pngquant >/dev/null 2>&1; then
 	pngquant --quality=75-95 --speed 1 --strip --skip-if-larger --force --ext .png "$OUT"/*.png || true
 fi
+# 見た目がほとんど変わっていない絵は、前の絵にもどす（撮り直すたびに全部の絵が履歴にたまり、リポジトリが重くなるため）
+if [ ${#EXTRA[@]} -eq 0 ] && command -v compare >/dev/null 2>&1; then
+	OLD="$(mktemp)"
+	same=0
+	for f in "$OUT"/*.png; do
+		rel="docs/manual/images/$(basename "$f")"
+		git cat-file -e "HEAD:$rel" 2>/dev/null || continue
+		git show "HEAD:$rel" >"$OLD"
+		diff="$(compare -metric AE -fuzz 6% "png:$OLD" "$f" null: 2>&1 | awk '{printf "%d", $1}' || true)"
+		if [ "${diff:-999999}" -lt 2000 ]; then
+			git checkout -q HEAD -- "$rel"
+			same=$((same + 1))
+		fi
+	done
+	rm -f "$OLD"
+	# 動く絵は、同じ場面の写真が変わっていなければ もどす
+	if git diff --quiet HEAD -- docs/manual/images/trial.png; then
+		git checkout -q HEAD -- docs/manual/images/trial.gif
+	fi
+	echo "変わっていない絵 $same 枚は、前のまま"
+fi
 echo "絵のフォルダー：$OUT"

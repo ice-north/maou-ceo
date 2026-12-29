@@ -7,7 +7,7 @@
 
 | いつ | 何の後か | 記録 |
 |---|---|---|
-| 2026-12-16 | HTML 版のころ（PR 10） | `tools/autoplay-report-html.md` |
+| 2026-12-16 | HTML 版のころ（PR 10） | （消した。git の履歴にある） |
 | 2026-12-17 | Godot 版のはじめての点検（改善の前） | `tools/autoplay-findings.md`・git の d2a7bcb |
 | 2026-12-18 | 改善指示書 1-1〜5 の後（PR 21） | git の cc1bf35 |
 | **2026-12-19** | **いまの main（PR 21 の後に、立地と客層・職業との相性・魔封じの床）** | `tools/autoplay-report.md` |

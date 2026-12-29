@@ -1674,7 +1674,7 @@ func _init() -> void:
 				for k in table:
 					if UI.icon(table[k]) == null:
 						no_icon.append(table[k])
-			for nm in ["ui_month", "ui_money", "ui_gold", "ui_materials", "ui_monsters", "ui_title", "ui_magic", "ui_soul_rate", "ui_goal", "ui_open_shops", "ui_profit", "ui_rival", "ui_pay_later", "ui_deadline", "ui_star", "ui_star_small", "status_injured", "status_waiting",
+			for nm in ["ui_month", "ui_money", "ui_gold", "ui_materials", "ui_monsters", "ui_title", "ui_goal", "ui_open_shops", "ui_profit", "ui_rival", "ui_star", "ui_star_small",
 				"rank_1", "rank_2", "rank_3", "rank_4", "rank_5", "rank_6", "ui_theme", "ui_raid", "ui_copycat", "ui_subsidiary", "ui_awareness", "ui_satisfaction",
 				"ui_named", "ui_agree", "score_balance", "score_boss_safe", "tool_erase", "tool_move", "view_all", "view_flow", "view_comfort", "check_ok", "check_warn", "forge_pit",
 				"btn_next_month", "btn_menu", "btn_zoom_in", "btn_zoom_out", "btn_fit"] + UI.ICON_PDCA:

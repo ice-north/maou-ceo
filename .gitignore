@@ -9,3 +9,5 @@
 node_modules/
 # 説明書の動く絵を撮るときの、作業用のコマ
 docs/manual/images/.rec_*/
+# Python が作るキャッシュ
+__pycache__/

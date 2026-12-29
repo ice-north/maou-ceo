@@ -9,14 +9,10 @@ contact_dark.png / contact_light.png は確認用の一覧です。
 - ui_materials.png 素材
 - ui_monsters.png 手持ちの魔物
 - ui_title.png 称号
-- ui_magic.png 魔力
-- ui_soul_rate.png 魂のねうち
 - ui_goal.png 目標
 - ui_open_shops.png 営業した店
 - ui_profit.png もうけ
 - ui_rival.png ライバル
-- ui_pay_later.png あと払い
-- ui_deadline.png 期限
 - btn_build.png 建設
 - btn_soul_exchange.png 魂の両替所
 - btn_board.png 魔導掲示板
@@ -68,8 +64,6 @@ contact_dark.png / contact_light.png は確認用の一覧です。
 - qual_monster_keeper.png 魔物管理者
 - qual_poison.png 毒物取扱者
 - qual_bookkeeping.png 魔商簿記
-- status_injured.png けが
-- status_waiting.png 待機中
 
 ## D. 地図
 - town_castle.png お城
