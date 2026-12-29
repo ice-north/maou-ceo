@@ -1265,7 +1265,8 @@ static func firstSiteAt(p):
 	return best
 
 # えらんだ場所（なければ、いちばん客が来そうな所）に、ふつうの建設費で洞くつを建てる。道は はじめから少し掘ってある
-static func firstStore(point = null) -> bool:
+# lesson：中は入口だけで、ボスもまだいない（中を作る画面で、ミルカと掘る。Core.lessonStep）
+static func firstStore(point = null, lesson := false) -> bool:
 	if not giveFirstStore or state.dungeons.size() or firstSites().is_empty():
 		return false
 	var site = firstSites()[0] if point == null else firstSiteAt(point)
@@ -1280,8 +1281,22 @@ static func firstStore(point = null) -> bool:
 	var d: Dictionary = state.dungeons[0]
 	d.rooms = Core.starterRooms()
 	d.rocks = Core.makeRocks(d).filter(func(i): return d.rooms[i] == "")
+	if lesson:
+		var way := Core.entranceOf(d.rooms)
+		d.rooms = Core.emptyRooms()
+		d.rooms[way] = "entrance"
+		d.bossId = null
 	addLog("%sの近くに、1つめのダンジョンを 建てた。" % site.city.name)
 	return true
+
+# 会話 firstBoss のあと：手のあいている社員（ポヨン）が、1つめのダンジョンのボスになる
+static func firstBoss() -> void:
+	if state.dungeons.size() != 1 or state.dungeons[0].bossId != null:
+		return
+	for p in state.people:
+		if Core.assignment(state, p.id) == null:
+			state.dungeons[0].bossId = p.id
+			return
 
 # 宝箱が手前にある（いちばん近い宝箱までの道が、ボスまでの3分の2より短い）
 static func chestShallow(d: Dictionary) -> bool:
@@ -3400,7 +3415,7 @@ static func deptOpenAny() -> bool:
 
 # CompanyCore の、お金や持ち物が動く操作（JS では management.js が booked で包んでいる）
 const CORE_BOOKED := {"buyCopycat": "subsidiary", "hire": "hire", "postRecruit": "hire", "train": "train", "spreadRumor": "ad", "surveyTown": "ad", "goIncognito": "ad", "openTownShop": "shopOpen", "buildInn": "innOpen", "buildSpa": "innOpen", "buildHerbBath": "innOpen", "giveTonic": "tonic", "startTrip": "trip", "buildCastle": "castle", "shopToChest": "chest", "demolish": "disposal", "absorbVita": "absorb", "fillChest": "chest", "relocate": "move", "forgePart": "research", "beginExam": "train", "takeExam": "train"}
-const CORE_ROOMS := ["placeRoom", "templateRooms", "undoRooms", "resetRooms", "widenEntrance", "expand", "digBelow"]
+const CORE_ROOMS := ["lessonRooms", "placeRoom", "templateRooms", "undoRooms", "resetRooms", "widenEntrance", "expand", "digBelow"]
 static func coreOp(fn: String, args: Array) -> Variant:
 	if Core.WORK_OPS.has(fn):
 		return startWork(fn, args)

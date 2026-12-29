@@ -355,6 +355,68 @@ static func starterRooms() -> Array:
 	_fill(g, 9, 9, 11, 9, "path"); _fill(g, 12, 8, 14, 10, "path"); g[_at(12, 8)] = "torch"; g[_at(14, 9)] = "boss"
 	return g
 
+# ===== 1つめのダンジョンを、ミルカと掘る（ユーザー指示 2026-12-29）=====
+# いまの段：dig（道）→ chest（宝箱）→ lair（魔物の巣）→ talk（ボスの会話 firstBoss）→ boss（ボスの部屋）→ ""（おわり）。
+# 保存はしない。店の形・ボスがいるか・会話を見たか から決まるので、とちゅうで やめても続きから始まる。
+# はじめから中ができている店（ボスつきで建つ。テストや自動プレイ）では、いつも ""
+const LESSON_FREE := 60  # このマス数までは、掘るお金がかからない
+const LESSON_LONG := 10  # 入口からこの歩数までのびたら、道はできた
+static func lessonStep(s: Dictionary, d) -> String:
+	var seen: Array = s.get("talksSeen", [])
+	if d == null or not seen.has("built") or s.dungeons.size() != 1 or d.opened or int(d.operatingMonths) > 0 or truthy(s.outcome):
+		return ""
+	if seen.has("firstBoss"):
+		return "" if d.bossId == null or roomStats(d).ok else "boss"
+	if d.bossId != null:
+		return ""
+	var g := roomsOf(d)
+	var far := 0
+	var dist := {}
+	var queue: Array = []
+	if entranceOf(g) >= 0:
+		queue = [entranceOf(g)]
+		dist[queue[0]] = 0
+	var a := roomArea(d)
+	var open := func(i: int) -> bool: return i < g.size() and i % GRID_W < a.cols and (i / GRID_W) % GRID_H < a.rows and walkable(g[i])
+	var k := 0
+	while k < queue.size():
+		for n in gridNear(queue[k], open):
+			if not dist.has(n):
+				dist[n] = dist[queue[k]] + 1
+				far = maxi(far, dist[n])
+				queue.append(n)
+		k += 1
+	if far < LESSON_LONG:
+		return "dig"
+	if not queue.any(func(i): return g[i] == "treasure"):
+		return "chest"
+	if not queue.any(func(i): return g[i] == "lair"):
+		return "lair"
+	return "talk"
+
+# 1つめのダンジョンを掘りおわるまで（建ってすぐの会話 built のあいだも）は、月を進めない
+static func lessonOn(s: Dictionary) -> bool:
+	if s.dungeons.size() != 1:
+		return false
+	var d: Dictionary = s.dungeons[0]
+	return lessonStep(s, d) != "" or (d.bossId == null and not d.opened and int(s.turn) == 1 and not s.talksSeen.has("built"))
+
+# はじめの見本のうち、まだ掘っていないマス（方眼紙で光らせる）
+static func lessonGuide(d: Dictionary) -> Array:
+	var want := starterRooms()
+	return range(GRID_CELLS).filter(func(i): return want[i] != "" and d.rooms[i] == "")
+
+# 「おまかせ」：見本の形に掘る（ボスの部屋だけは、自分で決める）
+static func lessonRooms(s: Dictionary, id) -> Dictionary:
+	var d = find_dungeon(s, id)
+	if not lessonStep(s, d) in ["dig", "chest", "lair"]:
+		return {"ok": false, "message": "今は使えません。"}
+	var g := starterRooms()
+	g[g.find("boss")] = "path"
+	d.rocks = d.rocks.filter(func(i): return g[int(i)] == "")
+	d.rooms = g
+	return {"ok": true, "message": "ミルカが 道を掘って、宝箱と 魔物の巣を 置きました。"}
+
 # 廃墟の中：おてほんに、くずれた行き止まりの通路と小部屋がつく
 static func ruinRooms() -> Array:
 	var g := defaultRooms()
@@ -1113,12 +1175,16 @@ static func templateRooms(s: Dictionary, id, which := "loop") -> Dictionary:
 
 # ゴーレムのいる店で、今月 あと何マス ただで掘れるか（d.golem＝{turn, n}：その月に ただで掘った数）
 static func freeDigs(s: Dictionary, d: Dictionary) -> int:
+	if lessonStep(s, d) != "":
+		return maxi(0, LESSON_FREE - d.rooms.filter(func(v): return v != "").size())
 	var h = load("res://scripts/core/company_staff.gd")
 	if h.raceHelper(s, d, "ゴーレム") == null:
 		return 0
 	return maxi(0, int(h.GOLEM_DIG) - (int(d.golem.n) if int(d.golem.turn) == int(s.turn) else 0))
 
 static func _useDigs(s: Dictionary, d: Dictionary, n: int) -> void:
+	if lessonStep(s, d) != "":
+		return
 	if n == 0 or n < 0 and int(d.golem.turn) != int(s.turn):
 		return
 	d.golem = {"turn": int(s.turn), "n": maxi(0, (int(d.golem.n) if int(d.golem.turn) == int(s.turn) else 0) + n)}

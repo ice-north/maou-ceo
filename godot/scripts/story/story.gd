@@ -391,6 +391,7 @@ static func talks() -> Array:
 	var seen := func(s, id): return s.talksSeen.has(id)
 	var opened := func(s): return s.dungeons.any(func(d): return d.opened)
 	out.append(_t("build", func(s): return not s.dungeons.size() and not G.firstPicking(), {"kind": "op"}))
+	out.append(_t("firstSite", func(_s): return G.firstPicking(), {"armed": true, "kind": "op"}))
 	out.append(_t("siting", func(s): return s.dungeons.size() == 1 and Core.truthy(s.build.get("armed")) and s.build.get("type") == "dungeon" and s.build.get("relocateId") == null, {"armed": true, "kind": "op"}))
 	out.append(_t("built", func(s): return s.dungeons.size() > 0, {"kind": "op"}))
 	out.append(_t("open", func(s): return s.dungeons.any(func(d): return readyToOpen(d)), {"kind": "op"}))
@@ -575,7 +576,28 @@ static func monthVoice(s: Dictionary):
 			return {"who": e[0], "face": line.get("face", "normal"), "name": e[1].name, "text": fillTokens(plain(line.text), {"人数": str(toolGuests(s, e[1]))}).replace("\n", "")}
 	return null
 
+# 画面が自分で出す場面（条件の表 talks() にはない）：場所えらびの説明（街の種類ごと）と、1つめのダンジョンを掘る案内（rooms_editor.gd）
+const SCREEN_TALKS := ["siteCastle", "sitePort", "siteMagic", "siteTemple", "siteMine", "siteVillage", "siteSame", "siteLast", "digIntro", "digPath", "digChest", "digLair", "firstBoss", "digBoss", "digDone"]
+const FULL_TALKS := ["firstBoss"]  # そのうち、全画面の場面
+
+# はじめの場所えらび：光る所を1つずつ、近くの街と客で説明する（site：何番目の場所の話か。地図で明るくする）
+static func firstSiteLines() -> Array:
+	var out: Array = storyLines("firstSite").duplicate(true)
+	var told: Array = []
+	var sites := G.firstSites()
+	for i in sites.size():
+		var kind := G.cityKind(sites[i].city)
+		var id := "siteSame" if told.has(kind) else "site" + kind.capitalize()
+		told.append(kind)
+		for l in storyLines(id).duplicate(true):
+			l.text = fillTokens(str(l.text), {"町": sites[i].city.name, "客": G.CITY_KINDS[kind].more})
+			l["site"] = i
+			out.append(l)
+	return out + storyLines("siteLast").duplicate(true)
+
 static func talkLines(talk: Dictionary, s: Dictionary) -> Array:
+	if talk.id == "firstSite":
+		return firstSiteLines()
 	var lines: Array = storyLines(talk.id).duplicate(true)
 	var vals := talkValues(s, newStore(s) if talk.id == "sitingResult" else null)
 	for l in lines:
@@ -706,6 +728,8 @@ static func finishTalk(s: Dictionary, talk: Dictionary) -> bool:
 		opened = Core.unlockStep(s, talk.unlock)
 	if talk.has("rank"):
 		s.lord.celebrated = maxi(int(s.lord.celebrated), int(talk.rank))
+	if talk.id == "firstBoss":
+		G.firstBoss()
 	if talk.id == "frontier":
 		Core.openFrontier(s)
 	if talk.id == "merchant" and s.settlement != null:

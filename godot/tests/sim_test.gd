@@ -1854,6 +1854,23 @@ func first_store_checks() -> void:
 		check(near != null and G.siteGrade(near.d) == "good" and G.inOpenLand(d), "その場所は「ちょうどよい」はなれ（種%d）" % seed)
 		check(d.bossId != null and Core.roomStats(d).ok and G.chestShallow(d) and d.rocks.all(func(i): return d.rooms[i] == ""), "ボスがいて道がつながり、宝箱は手前。岩と重ならない（種%d）" % seed)
 		check(not G.firstStore() and G.validCompany(G.state), "2度は建たず、状態は正しい（種%d）" % seed)
+	# ミルカと掘る（lesson）：入口だけ → おまかせ → ボスの会話 → ボスの部屋
+	G.state = G.initialState(1000)
+	G.prepareCompany()
+	G.state.introSeen = true
+	G.firstStore(null, true)
+	var ld: Dictionary = G.state.dungeons[0]
+	check(ld.bossId == null and Core.lessonStep(G.state, ld) == "", "案内 built を見るまでは、始まらない")
+	G.state.talksSeen.append("built")
+	check(Core.lessonStep(G.state, ld) == "dig" and Core.freeDigs(G.state, ld) == Core.LESSON_FREE - 1 and Core.lessonGuide(ld).all(func(i): return not ld.rocks.has(i)), "道から掘る。見本の道は、岩と重ならない")
+	check(G.coreOp("lessonRooms", [ld.id]).ok and Core.lessonStep(G.state, ld) == "talk" and not ld.rooms.has("boss") and not G.coreOp("lessonRooms", [ld.id]).ok, "おまかせで、ボスの部屋のほかが できる")
+	Story.finishTalk(G.state, {"id": "firstBoss", "kind": "op"})
+	check(ld.bossId != null and Core.lessonStep(G.state, ld) == "boss", "会話のあと、ボスの部屋を置く")
+	check(G.coreOp("placeRoom", [ld.id, Core._at(14, 9), "boss"]).ok and Core.lessonStep(G.state, ld) == "" and Core.freeDigs(G.state, ld) == 0 and G.validCompany(G.state), "ボスの部屋を置いたら おわり")
+	G.state = G.initialState(777)
+	G.prepareCompany()
+	G.state.introSeen = true
+	G.firstStore()
 	var s: Dictionary = G.state
 	var d0: Dictionary = s.dungeons[0]
 	var deep: Dictionary = d0.duplicate(true)

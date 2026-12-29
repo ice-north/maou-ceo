@@ -297,6 +297,44 @@ func close_talks(game) -> void:
 		game.talk_view.closed.emit()
 		await process_frame
 
+# 1つめのダンジョンを、ミルカの案内で掘る：道 → 宝箱 → 魔物の巣 → ボスの会話 → ボスの部屋 → 地図
+func first_dig(game) -> void:
+	var e = game.overlay
+	check(e != null and e.step == "dig" and e.talk != null, "建てたら、中を掘る画面と ミルカの説明が出る")
+	if e == null:
+		return
+	var d: Dictionary = G.state.dungeons[0]
+	check(d.bossId == null and d.rooms.filter(func(v): return v != "").size() == 1, "はじめは、入口だけ")
+	e.talk.get_child(0).closed.emit()
+	await process_frame
+	var had: float = G.state.maka
+	var put := func(part: String, cells: Array):
+		e._pick(part)
+		e._stroke_start()
+		for c in cells:
+			e._paint(c, false)
+		e._stroke_end()
+	check(e.grid.guide.size() > 20 and find_button(e, "ボス") == null and find_button(e, "宝箱") == null, "道の見本が光り、まだ使わないパーツは出ない")
+	put.call("path", [Core._at(1, 9), Core._at(2, 9)])
+	check(e.step == "dig", "短い道では、まだ次へ進まない")
+	e._undo()
+	put.call("path", e.grid.guide.duplicate())
+	check(e.step == "chest" and G.state.maka == had, "道が奥までのびると宝箱へ。はじめの分は、お金がかからない")
+	put.call("treasure", [Core._at(5, 6)])
+	check(e.step == "lair", "宝箱を置くと、魔物の巣へ")
+	put.call("lair", [Core._at(9, 12)])
+	check(e.step == "talk" and e.talk != null and d.bossId == null, "巣を置くと、ボスの会話が出る")
+	check(G.validCompany(G.state), "とちゅうの形でも、セーブできる")
+	e.talk.get_child(0).closed.emit()
+	await process_frame
+	check(e.step == "boss" and Core.person(G.state, d.bossId).name == "ポヨン" and find_button(e, "ボス") != null, "会話のあと、ポヨンがボスになり、部屋を置く")
+	put.call("boss", [Core._at(14, 9)])
+	check(e.step == "" and e.talk != null and Core.roomStats(d).ok and Core.freeDigs(G.state, d) == 0, "ボスの部屋を置くと、中が できあがる")
+	e.talk.get_child(0).closed.emit()
+	await process_frame
+	check(game.overlay == null, "説明のあと、地図にもどる")
+	await close_talks(game)
+
 # ゲームパッドのボタンを押して、はなす（pad.gd にじかにわたす）
 # タイトルの「はじめる」はコウモリの大群が画面をうめてからセーブえらびへ進むので、出てくるまで待つ
 func wait_button(app, text: String, frames := 600) -> void:
@@ -563,7 +601,9 @@ func _init() -> void:
 	await close_talks(game)
 
 	# はじまりの物語のあと、地図の光る所から1店目の場所をえらぶ
-	check(G.firstPicking() and G.state.dungeons.is_empty() and G.state.build.armed and game.talk_view == null, "はじまりの物語のあと、1店目の場所を選ぶ")
+	check(G.firstPicking() and G.state.dungeons.is_empty() and G.state.build.armed and game.talk_view == null and G.state.talksSeen.has("firstSite"), "はじまりの物語のあと、場所の説明を聞いて、1店目の場所を選ぶ")
+	var told: Array = Story.talkLines({"id": "firstSite"}, G.state)
+	check(range(G.firstSites().size()).all(func(i): return told.any(func(l): return l.get("site", -1) == i and l.text.contains(G.firstSites()[i].city.name))), "ミルカが、光る場所を1つずつ話す")
 	check(find_label(game.drawer, "1つめのダンジョンの場所を選ぼう") and find_button(game.drawer, "建設をやめる") == null and game.month_btn.disabled, "場所を選ぶまで、月は進めない")
 	check(G.firstSites().size() >= 2 and game.map._first_spot() == Vector2(G.firstSites()[0].pos.x, G.firstSites()[0].pos.y), "選べる所が2つより多く光る")
 	game._on_build_point(Vector2(50, 50))
@@ -571,10 +611,13 @@ func _init() -> void:
 	var spot: Dictionary = G.firstSites()[1].pos
 	check(game._site_text(Vector2(spot.x + 10, spot.y)).contains("の近く"), "光る所を指すと、近くの町と客が分かる")
 	game._on_build_point(Vector2(spot.x + 10, spot.y))
-	check(G.state.dungeons.size() == 1 and G.state.dungeons[0].x == spot.x and G.state.selected == null and not game.month_btn.disabled, "選んだ所に、1店目ができる")
+	check(G.state.dungeons.size() == 1 and G.state.dungeons[0].x == spot.x and G.state.selected == null, "選んだ所に、1店目ができる")
 	await process_frame
 	check(game.talk_id == "built", "建つと、ミルカの案内が出る（%s）" % game.talk_id)
+	check(game.month_btn.disabled, "中ができるまで、月は進めない")
 	await close_talks(game)
+	await first_dig(game)
+	check(not game.month_btn.disabled, "中ができたら、月を進められる")
 	check(game.guide_btn.text == "魔物を置く", "初めの「次にやること」は、魔物を置く（%s）" % game.guide_btn.text)
 	# はじめの月：見まわりが先に出て、成績のあと月末の報告が開く
 	var d1: Dictionary = G.state.dungeons[0]

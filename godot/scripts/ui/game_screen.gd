@@ -260,7 +260,7 @@ func refresh(save := true) -> void:
 	guide_btn.text = task.label
 	guide_face.texture = UI.tex(_guide_mood(task))
 	guide_btn.disabled = ["done", "placing"].has(task.action)
-	month_btn.disabled = Core.truthy(G.state.outcome) or G.firstPicking()
+	month_btn.disabled = Core.truthy(G.state.outcome) or G.firstPicking() or Core.lessonOn(G.state)
 	month_btn.text = "月末の確認" if G.state.settlement != null else "１か月進める"
 	var has_shop: bool = G.state.dungeons.size() > 0
 	var opened_any: bool = G.state.dungeons.any(func(d): return d.opened)
@@ -398,6 +398,8 @@ func nextCompanyTask() -> Dictionary:
 	for d in s.dungeons:
 		if G.cityAccess(d.x, d.y) == null:
 			return {"text": "%sには街からの 道がありません。移転か解体で立て直そう" % d.name, "label": "場所を変える", "action": "facilities", "id": d.id}
+		if Core.lessonStep(s, d) != "":  # 1つめのダンジョンを、ミルカと掘っているとちゅう
+			return {"text": "%sの中を掘ろう" % d.name, "label": "中を作る", "action": "rooms", "id": d.id}
 		if not Core.truthy(d.bossId):
 			return {"text": "%sにボスを任命しよう" % d.name, "label": "社員名簿へ", "action": "people", "id": d.id}
 		var rooms := Core.roomStats(d)
@@ -768,7 +770,7 @@ func _on_pick(kind: String, id: String) -> void:
 
 func _on_build_point(p: Vector2) -> void:
 	if G.firstPicking():
-		if G.firstStore({"x": p.x, "y": p.y}):
+		if G.firstStore({"x": p.x, "y": p.y}, true):
 			_open_drawer("")
 			tip.visible = false
 			map.raise_store(G.state.dungeons[0].id)
@@ -2567,6 +2569,7 @@ func _update_talk() -> void:
 		v.lines = Story.talkLines(t, s)
 		v.chapter = Story.sceneTitle(t.id) if t.scene else ""
 	v.closed.connect(_on_talk_closed.bind(t))
+	v.turned.connect(func(line): map.told_site = int(line.get("site", -1)))
 	talk_id = t.id
 	talk_view = v
 	add_child(v)
@@ -2590,6 +2593,7 @@ func _show_legend() -> void:
 	add_child(legend)
 
 func _close_talk_view() -> void:
+	map.told_site = -1
 	if talk_view != null:
 		talk_view.queue_free()
 		talk_view = null
@@ -2607,6 +2611,8 @@ func _on_talk_closed(t: Dictionary) -> void:
 		open_path_choice(t.who)
 		return
 	refresh()
+	if t.id == "built" and Core.lessonStep(G.state, G.state.dungeons[0]) != "":  # 建てたら、そのまま中を掘る
+		open_rooms(G.state.dungeons[0])
 
 # 道えらび（会話のあと）。えらぶか「あとで決める」と、もとの地図へもどる
 func open_path_choice(who: String) -> void:

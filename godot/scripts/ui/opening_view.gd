@@ -6,10 +6,10 @@ signal closed
 
 const UI = preload("res://scripts/ui/ui.gd")
 const Motion = preload("res://scripts/ui/motion.gd")
+const Wipe = preload("res://scripts/ui/wipe.gd")
 const Story = preload("res://scripts/story/story.gd")
 const TextView = preload("res://scripts/ui/story_text_view.gd")
 
-const FADE := 0.7  # 絵と文が入れかわる時間
 # 背景は、ゆっくり寄る・引くをくり返す（ユーザー指示 2026-12-29。語りの画面だけ）。動きをへらす設定では止まる
 const ZOOM := 0.12  # いちばん寄ったとき、もとの絵より何割大きいか
 const ZOOM_TIME := 16.0  # 寄りきるまでの秒数（読むのがおそくても、そこで止まるだけ）
@@ -80,15 +80,13 @@ func _show() -> void:
 	var tex: Texture2D = load(Story.bgPath(str(line.bg)))
 	if tex != _art.texture:
 		_old.texture = _art.texture
-		_old.scale = _art.scale  # 前の絵は、止まった大きさのまま消えていく
+		_old.scale = _art.scale  # 前の絵は、止まった大きさのまま、新しい絵にかくれていく
 		_art.texture = tex
 		if _tween != null:
 			_tween.kill()
-		_art.modulate.a = 1.0
+		_art.material = null
 		if not Motion.reduced:
-			_art.modulate.a = 0.0
-			_tween = create_tween()
-			_tween.tween_property(_art, "modulate:a", 1.0, FADE)
+			_tween = Wipe.run(self, [_art])
 			var from := 1.0 if _shots % 2 == 0 else 1.0 + ZOOM
 			_art.scale = Vector2(from, from)
 			var to := 2.0 + ZOOM - from

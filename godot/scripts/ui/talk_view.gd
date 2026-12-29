@@ -6,9 +6,11 @@ extends Control
 # 進めるときは背景と人物を作り直さず、絵と文字だけを差しかえる（画面がゆれないように）。
 
 signal closed
+signal turned(line: Dictionary)  # 行がかわった
 
 const UI = preload("res://scripts/ui/ui.gd")
 const Motion = preload("res://scripts/ui/motion.gd")
+const Wipe = preload("res://scripts/ui/wipe.gd")
 const RankCard = preload("res://scripts/ui/rank_card.gd")
 const Breath = preload("res://scripts/ui/breath.gd")
 const Story = preload("res://scripts/story/story.gd")
@@ -29,6 +31,7 @@ const WHOLE_W := 200.0  # 全画面の場面での、背の低い人物の体の
 const WHOLE_SINK := 62.0  # 足もとが枠の後ろに入る深さ
 var _bg_name = null
 var _bg: Control
+var _shade: TextureRect  # 下のほうを暗くする
 var _actors := {}  # side → TextureRect
 var _box: Control
 var _name_tag: Label
@@ -169,6 +172,7 @@ func _build_scene() -> void:
 	_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_bg)
 	var shade := TextureRect.new()
+	_shade = shade
 	var g := Gradient.new()
 	g.set_color(0, Color(0, 0, 0, 0.05))
 	g.set_color(1, Color(0, 0, 0, 0.6))
@@ -244,35 +248,75 @@ func _make_coin_badge(parent: Control, pos: Vector2) -> Control:
 func _set_bg(name) -> void:
 	if _bg_name != null and _bg_name == name:
 		return
+	var cg := str(name).begins_with("cg_")
+	var wiping := cg and _bg_name != null and not Motion.reduced  # 名場面の絵は、いまの場面の上に ワイプで入る
 	_bg_name = name
+	_end_curtain()
+	_hold_frame(cg, Wipe.TIME if wiping else 0.0)
+	if wiping:
+		_raise_curtain(_tex_path(Story.bgPath(name)))
+		return
 	UI.clear(_bg)
-	_hold_frame(str(name).begins_with("cg_"))
 	var bp := Story.bgPath("night" if str(name) == "" else str(name))  # 背景を書かない場面は夜
 	var tex: Texture2D = _tex_path(bp) if ResourceLoader.exists(bp) else null
 	if tex != null:
-		var t := TextureRect.new()
-		t.texture = tex
-		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		t.size = size
-		t.texture_filter = UI.SMOOTH
-		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_bg.add_child(t)
+		_bg.add_child(_full(tex))
 	else:
 		var night := NightSky.new()
 		night.size = size
 		_bg.add_child(night)
 
+func _full(tex: Texture2D) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = tex
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	t.size = size
+	t.texture_filter = UI.SMOOTH
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return t
+
+# 名場面の絵が、背景と人物の上に 左から右へ入る。入りきったら、背景をその絵にかえて、人物を消す
+var _curtain: Control = null
+var _curtain_tween: Tween
+func _raise_curtain(tex: Texture2D) -> void:
+	_curtain = Control.new()
+	_curtain.size = size
+	_curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var art := _full(tex)
+	var dark := _shade.duplicate() as TextureRect
+	_curtain.add_child(art)
+	_curtain.add_child(dark)
+	add_child(_curtain)
+	move_child(_curtain, _actors.right.get_index() + 1)
+	_curtain_tween = Wipe.run(self, [art, dark], func():
+		_end_curtain()
+		UI.clear(_bg)
+		_bg.add_child(_full(tex))
+		_clear_actors())
+
+func _end_curtain() -> void:
+	if _curtain == null:
+		return
+	_curtain_tween.kill()
+	_curtain.queue_free()
+	_curtain = null
+
+func _clear_actors() -> void:
+	for t in _actors.values():
+		t.texture = null
+		Breath.apply(t, "", false)
+
 # 名場面の絵が出たときは、はじめに絵だけを見せてから、会話の枠をうかび上がらせる（その間も、押せば進む）
 const CG_LOOK := 1.3
 var _look: Tween
-func _hold_frame(on: bool) -> void:
+func _hold_frame(on: bool, wait: float) -> void:
 	if _look != null:
 		_look.kill()
 	_box.modulate.a = 0.0 if on else 1.0
 	if on:
 		_look = create_tween()
-		_look.tween_interval(CG_LOOK)
+		_look.tween_interval(wait + CG_LOOK)
 		_look.tween_property(_box, "modulate:a", 1.0, 0.35)
 
 # 夜の風景（背景の絵が見つからないときの代わり）
@@ -370,13 +414,14 @@ func _show() -> void:
 		var t_raw := str(line.text)
 		_coin_badge.visible = t_raw.contains("コイン") or t_raw.contains("硬貨")
 	_back.visible = index > 0
+	turned.emit(line)
 	if scene:
 		_set_bg(line.get("bg", ""))
 		_count.text = "%d / %d" % [index + 1, lines.size()]
 		_next.text = "▷"
 		_next.tooltip_text = done_label if end else "次へ"
 		# 左と右に、それぞれ いちばん最後に話した人（正体をかくした声は姿を出さず、その側の人も消える）
-		for side in ["left", "right"]:
+		for side in ([] if _curtain != null else ["left", "right"]):  # 絵が入ってくる間は、前の人物のまま
 			var t: TextureRect = _actors[side]
 			var last = null
 			for i in range(index, -1, -1):

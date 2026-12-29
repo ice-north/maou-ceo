@@ -33,6 +33,7 @@ func _init() -> void:
 		used.append(t.id)
 	for n in Story.notes():
 		used.append(n.id)
+	used.append_array(Story.SCREEN_TALKS)
 	var missing: Array = used.filter(func(id): return not Story.STORY.has(id))
 	check("ゲームが使う場面がすべて台本にある", missing.is_empty(), str(missing))
 	# 会話と出る条件の一覧（docs/talk-events.md）に、台本の場面がすべてのっている
@@ -89,6 +90,8 @@ func _init() -> void:
 		scenes.append([t.id, t.scene])
 	for n in Story.notes():
 		scenes.append([n.id, false])
+	for id in Story.SCREEN_TALKS:
+		scenes.append([id, id in Story.FULL_TALKS])
 	for pair in scenes:
 		var full: bool = pair[1]
 		tv.size = Vector2(884, 140) if full else Vector2(608, 108)

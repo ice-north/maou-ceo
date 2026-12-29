@@ -130,6 +130,17 @@ func run_token(tok: String) -> void:
 		"pick_site":  # 1つめのダンジョンの場所：いちばん客が来そうな、光る所を押す
 			var q: Dictionary = G.firstSites()[0].pos
 			game()._on_build_point(Vector2(q.x, q.y))
+		"lesson_done":  # 1つめのダンジョンを、ミルカにまかせて掘り、ボスの部屋を置く
+			var le = game().overlay
+			le._lesson_auto()
+			le.talk.get_child(0).closed.emit()
+			await process_frame
+			le._pick("boss")
+			le._stroke_start(); le._paint(9 * Core.GRID_W + 14, false); le._stroke_end()
+			le.talk.get_child(0).closed.emit()
+			await process_frame
+		"lesson_talk_done":  # 掘る前の説明をとじる
+			game().overlay.talk.get_child(0).closed.emit()
 		"report_open":  # はじめの2か月に自動で出る巡回をとじて、月末の報告を開く
 			close_first_patrol()
 		"month_patrol":  # 1か月進めて、自動で出る巡回を見せたまま
@@ -160,6 +171,8 @@ func run_token(tok: String) -> void:
 		"talk_line":  # 会話の arg 番目の行を出す
 			game().talk_view.index = int(arg)
 			game().talk_view._show()
+		"talks_story":  # いま出ている会話を1つだけ閉じる
+			game().talk_view.closed.emit()
 		"talks":  # 出ている会話をみんな閉じる
 			await close_talks()
 		"guide":  # 下の「つぎにやること」のボタン

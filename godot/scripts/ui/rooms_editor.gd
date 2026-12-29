@@ -11,6 +11,8 @@ const Core = preload("res://scripts/core/company_core.gd")
 const Sim = preload("res://scripts/dungeon_sim.gd")
 const GridView = preload("res://scripts/grid_view.gd")
 const HpLine = preload("res://scripts/ui/hp_line.gd")
+const TalkView = preload("res://scripts/ui/talk_view.gd")
+const Story = preload("res://scripts/story/story.gd")
 const PatrolCore = preload("res://scripts/patrol_core.gd")
 const PatrolView = preload("res://scripts/ui/patrol_view.gd")
 
@@ -166,6 +168,102 @@ func _ready() -> void:
 	_pick("path")
 	_sync_lens()
 	_refresh()
+	_sync_lesson()
+	if step == "dig" and d().rooms.filter(func(v): return v != "").size() == 1:
+		_say("digIntro")
+
+# ===== 1つめのダンジョンを、ミルカと掘る（Core.lessonStep。ユーザー指示 2026-12-29）=====
+# 右の欄に、いますること を1つだけ出す。左のパーツも、要るものだけにする
+var step := ""
+var talk: Control = null
+var lesson_box: Control
+const LESSON_LINES := {"dig": "digPath", "chest": "digChest", "lair": "digLair", "boss": "digBoss"}
+const LESSON_PARTS := {"dig": "path", "chest": "treasure", "lair": "lair", "boss": "boss"}
+const LESSON_NAMES := ["道を掘る", "宝箱を置く", "魔物の巣を置く", "ボスの部屋を置く"]
+
+func _sync_lesson() -> void:
+	var was := step
+	step = Core.lessonStep(G.state, d())
+	if step == "" and was == "":
+		return
+	grid.guide = Core.lessonGuide(d()) if step in ["dig", "chest", "lair"] else []
+	grid.queue_redraw()
+	if step != was:
+		_tools()
+		_refresh()
+	_draw_lesson()
+	if step == "talk":
+		_say("firstBoss")
+	elif step == "" and Core.roomStats(d()).ok:
+		_say("digDone")
+
+func _draw_lesson() -> void:
+	if lesson_box != null:
+		lesson_box.queue_free()
+		lesson_box = null
+	info.visible = step == ""
+	for b in [flow_btn, comfort_btn]:  # 掘りおわるまでは使わない
+		b.visible = step == ""
+	if step == "":
+		return
+	lesson_box = Control.new()
+	lesson_box.position = Vector2(14, 256)
+	lesson_box.size = Vector2(320, 440)
+	info.get_parent().add_child(lesson_box)
+	var ids: Array = LESSON_PARTS.keys()
+	var at := ids.find(step) if step != "talk" else 3
+	var face := TextureRect.new()
+	face.texture = UI.tex("face_secretary_normal")
+	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	face.texture_filter = UI.SMOOTH
+	face.size = Vector2(84, 84)
+	lesson_box.add_child(face)
+	if LESSON_LINES.has(step):
+		var said := UI.rich(lesson_box, Rect2(92, 2, 228, 136), 16)
+		said.scroll_active = false
+		said.text = str(Story.storyLines(LESSON_LINES[step])[0].text)
+	for i in LESSON_NAMES.size():
+		var l := UI.label(lesson_box, "%s　%s" % ["✓" if i < at else str(i + 1), LESSON_NAMES[i]], Vector2(12, 150 + i * 34), 17, UI.GOLD if i == at else Color("#8fbf8a") if i < at else UI.MUTED)
+		l.size.x = 300
+	if step == "boss" and d().rooms.has("boss"):
+		UI.label(lesson_box, "ボスの部屋まで、道をつなげよう", Vector2(12, 294), 15, Color("#f3c070"))
+	if at < 3:
+		UI.button(lesson_box, "ミルカに まかせる", Rect2(0, 330, 320, 42), _lesson_auto, 16).tooltip_text = "光っている形に掘って、宝箱と魔物の巣も置く"
+
+func _lesson_auto() -> void:
+	var prev: Array = Core.roomsOf(d()).duplicate()
+	if G.coreOp("lessonRooms", [dungeon_id]).ok:
+		_remember(prev, 0)
+		_after_change()
+
+# 会話を、この画面の上に出す（出ているあいだは、下の方眼紙にさわれない）
+func _say(id: String) -> void:
+	if talk != null:
+		return
+	talk = Control.new()
+	talk.size = size
+	talk.z_index = 40
+	talk.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(talk)
+	var v := TalkView.new()
+	v.state = G.state
+	v.scene = id in Story.FULL_TALKS
+	v.lines = Story.storyLines(id)
+	v.closed.connect(_talk_done.bind(id))
+	talk.add_child(v)
+	remove_from_group("pad_own_keys")
+
+func _talk_done(id: String) -> void:
+	talk.queue_free()
+	talk = null
+	add_to_group("pad_own_keys")
+	if id == "firstBoss":
+		Story.finishTalk(G.state, {"id": id, "kind": "op"})
+		history.clear()  # ボスの会話より前の形には もどさない
+		_after_change()
+	elif id == "digDone":
+		closed.emit()
 
 # 見せる階をかえる
 func show_floor(i: int) -> void:
@@ -214,7 +312,7 @@ func _tools() -> void:
 	var groups := []
 	var rows2 := 0
 	for g in TOOL_GROUPS:
-		var shown: Array = g[1].filter(func(id): return id == "" or Core.partKnown(s, id))
+		var shown: Array = g[1].filter(func(id): return (id == "" or Core.partKnown(s, id)) and (step == "" or id in _lesson_parts()))
 		if not shown.is_empty():
 			groups.append([g[0], shown])
 			rows2 += (shown.size() + 1) / 2
@@ -281,6 +379,8 @@ func _tool_group(g: Array, y: int) -> int:
 			b.add_child(tag)
 			tag.position = Vector2(0, 0)
 			tag.size = Vector2(bw - 5, 14)
+		if step != "" and LESSON_PARTS.get(step) == id and tool != id:  # つぎに持つパーツ
+			UI.primary(b)
 		b.clip_text = false
 		b.autowrap_mode = TextServer.AUTOWRAP_OFF
 		b.toggle_mode = true
@@ -298,6 +398,8 @@ func _tool_group(g: Array, y: int) -> int:
 
 # おてほん・全部うめる・入口を広げる
 func _cmd_buttons(y: int) -> void:
+	if step != "":
+		return
 	var dn := d()
 	var ruin: bool = dn.kind == "ruin"
 	var cmds := [["simple", "おてほん一本道（%d魔貨）" % [maxi(0, Core.digCount(Core.roomsOf(dn), Core.simpleRooms()) - Core.freeDigs(G.state, dn)) * Core.DIG_COST]], ["loop", "おてほん回り道（%d魔貨）" % [maxi(0, Core.digCount(Core.roomsOf(dn), Core.defaultRooms()) - Core.freeDigs(G.state, dn)) * Core.DIG_COST]], ["reset", "全部うめる"], ["below", G.workLabel("digBelow", [dungeon_id], "階を増やす（素材%d）" % int(Core.belowQuote(dn) if Core.belowQuote(dn) != null else 0))], ["wide", "入口を広げる（素材%d）" % Core.ENTRANCE_COST]]
@@ -314,17 +416,24 @@ func _cmd_buttons(y: int) -> void:
 			cb.text = "階を増やす（%s）" % Core.LICENSES[Core.floorLicense()].name
 		y += 38
 
+# 案内のあいだ、左に出すパーツ（もう使った物と、いま使う物）
+func _lesson_parts() -> Array:
+	var ids: Array = LESSON_PARTS.keys()
+	return [""] + LESSON_PARTS.values().slice(0, (ids.find(step) if step != "talk" else 2) + 1)
+
 const WIND_TURN := {"wind_r": "wind_d", "wind_d": "wind_l", "wind_l": "wind_u", "wind_u": "wind_r",
 	"gate_r": "gate_d", "gate_d": "gate_l", "gate_l": "gate_u", "gate_u": "gate_r"}
 var pad_told := false  # パッドの押しかたを、下の行に出した
 
 # ゲームパッドの L・R：つぎのパーツへ（使えるパーツだけ）
 func pad_shoulder(by: int) -> void:
-	if sim_view != null:
+	if sim_view != null or talk != null:
 		return
 	var ids: Array = []
 	for g in TOOL_GROUPS:
 		for id in g[1]:
+			if step != "" and not id in _lesson_parts():
+				continue
 			if id == "" or (Core.partKnown(G.state, id) and Core.partUnlocked(G.state, id)):
 				ids.append(wind if id == "wind_r" else gate if id == "gate_r" else id)
 	_pick(ids[posmod(ids.find(tool) + by, ids.size())])
@@ -546,6 +655,8 @@ func _key_cursor(k: InputEventKey) -> bool:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
+	if talk != null:
+		return
 	if sim_view != null:  # 見る画面が上にあるあいだは、方眼紙のキーを使わない
 		if k != null and k.pressed and k.keycode == KEY_ESCAPE:
 			get_viewport().set_input_as_handled()
@@ -562,7 +673,9 @@ func _after_change() -> void:
 	before = history[history.size() - 1].before if history.size() else null
 	issues_stale = issues.size() > 0
 	grid.focus = -1
+	_sync_lesson()
 	_tools()
+	_show_card()
 	_refresh()
 	changed.emit()
 
@@ -619,7 +732,7 @@ func _refresh() -> void:
 	undo_btn.disabled = history.is_empty()
 	var stats := Core.roomStats(dn)
 	var can_walk := G.canGhostWalk(dn)
-	trial_btn.disabled = not can_walk
+	trial_btn.disabled = not can_walk or step != ""
 	trial_btn.tooltip_text = "魔物のいない ダンジョンを、ふつうの人が %d人歩きます。どこを通るか見てみよう" % TRIAL_WALKERS if can_walk else "入口を置いて、道を掘ると見られます"
 	_sync_pdca()
 	_place_info(stats.ok and G.totalGarrison(dn) > 0)
@@ -740,7 +853,7 @@ static func _rumor_text(dn: Dictionary) -> String:
 	return out
 
 func _place_info(line: bool) -> void:
-	hp_line.visible = line
+	hp_line.visible = line and step == ""
 	info.position.y = 392 if line else 252
 	info.size.y = 694 - info.position.y
 

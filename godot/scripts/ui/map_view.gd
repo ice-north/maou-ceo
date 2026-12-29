@@ -941,6 +941,7 @@ func _draw_site_fx(ci: Control) -> void:
 		var ok: bool = G.isLand({"x": hw.x, "y": hw.y}) and G.inOpenLand({"x": hw.x, "y": hw.y})
 		_ground_ellipse(Vector2(hw.x, screen_y(hw.y)), 26, Color(1, 0.85, 0.4, 0.5) if ok else Color(1, 0.3, 0.3, 0.4), ci)
 
+var told_site := -1  # ミルカがいま話している場所（会話 firstSite）。その光だけ明るくする
 # はじめの店：えらべる3か所を、光の柱と札で見せる（ユーザー指示 2026-12-29）。指している所は明るく
 func _draw_first_sites(ci: Control, k: float) -> void:
 	var pulse := 0.9 if Motion.reduced else 0.87 + 0.13 * sin(Time.get_ticks_msec() * 0.003)
@@ -949,9 +950,12 @@ func _draw_first_sites(ci: Control, k: float) -> void:
 	var on = G.firstSiteAt({"x": hover_world.x, "y": hover_world.y}) if hover_world != null else null
 	var gold := Color("#ffe08a")
 	ci.draw_rect(Rect2(-G.WORLD_W, -G.WORLD_H, G.WORLD_W * 3, G.WORLD_H * 3), Color(0.03, 0.02, 0.1, 0.5), true)  # まわりを暗くして、光を目立たせる
-	for q in G.firstSites():
+	var sites := G.firstSites()
+	if on == null and told_site >= 0 and told_site < sites.size():
+		on = sites[told_site]
+	for q in sites:
 		var hot := on != null and is_same(on, q)
-		var a := 1.0 if hot else pulse
+		var a := 1.0 if hot else pulse * (0.45 if told_site >= 0 else 1.0)
 		var at := Vector2(q.pos.x, screen_y(q.pos.y))
 		_ground_ellipse(at, 54.0 * inv, Color(gold, 0.35 * a), ci)
 		_ground_ellipse(at, 34.0 * inv, Color(gold, 0.6 * a), ci)
