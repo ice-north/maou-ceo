@@ -108,6 +108,9 @@ func _init() -> void:
 	for l in Story.storyLines("legend"):
 		tv.text = str(l.text)
 		check("語りは、2行までの地の文：%s" % l.text, not l.has("who") and str(l.bg) != "" and tv.line_count() <= 2)
+	# 思い出の人物は、思い出の背景（光る窓の町）でだけ話す
+	var past: Array = Story.storyLines("rankMaou").filter(func(l): return Story.CAST.get(l.get("who", ""), {}).get("past", false))
+	check("会社員のミルカは、光る窓の町でだけ話す", past.size() > 0 and past.all(func(l): return l.bg == Story.PAST_BG))
 	check("はじまりの物語は42ページまで", Story.storyLines("prologue").size() <= 42, str(Story.storyLines("prologue").size()))
 	tv.free()
 	check("せりふが会話の枠に3行までで おさまる", long.is_empty(), str(long))

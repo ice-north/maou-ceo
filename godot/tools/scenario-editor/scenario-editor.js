@@ -45,7 +45,7 @@ function edSerialize(doc) {
 }
 // 話す人と、その人が使える表情の言葉（story-view.js の CAST と FACE_WORDS から）
 function edSpeakers() {
-  return Object.entries(CAST).map(([id, c]) => ({ id, name: id === "lord" ? LORD_NAME : c.name, faces: Object.keys(FACE_WORDS).filter((w) => FACE_WORDS[w].some((f) => c.faces.includes(f))) }));
+  return Object.entries(CAST).map(([id, c]) => ({ id, name: id === "lord" ? LORD_NAME : c.script || c.name, faces: Object.keys(FACE_WORDS).filter((w) => FACE_WORDS[w].some((f) => c.faces.includes(f))) }));
 }
 // ゲームが使っている場面の名前（変えたり消したりすると、ゲームで会話が出なくなる）
 function edUsedIds() { return new Set(typeof ED_USED_IDS !== "undefined" ? ED_USED_IDS : []); }

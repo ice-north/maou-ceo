@@ -17,6 +17,8 @@ const SLIME_NAME := "ポヨン"
 const CAST := {
 	"lord": {"name": LORD_NAME, "side": "left", "faces": ["normal", "happy", "determined", "surprised", "troubled"], "bust": [0.54, 0.03]},
 	"secretary": {"name": SECRETARY_NAME, "side": "right", "faces": ["normal", "smile", "explain", "worried", "surprised", "proud"], "bust": [0.40, 0.055]},
+	# 思い出の中のミルカ（最終話だけ）。台本では script の名前で書き、画面の名札は「ミルカ」
+	"secretary_past": {"name": SECRETARY_NAME, "script": "会社員のミルカ", "side": "right", "faces": ["normal"], "art": "secretary_modern", "past": true},
 	"slime": {"name": SLIME_NAME, "side": "right", "faces": ["normal", "happy", "surprised", "troubled"], "whole": [0.51, 0.79, 0.735]},  # 背が低いので全身を見せる：絵の中の体の まん中（横）・下のはし・はば
 	"soul_merchant": {"name": "両替商", "side": "right", "faces": ["normal"], "bust": [0.49, 0.2]},
 	"bank_officer": {"name": "リブラ", "side": "right", "faces": ["normal"], "bust": [0.45, 0.075]},
@@ -62,7 +64,8 @@ const CAST := {
 	"koyuki": {"name": "コユキ", "side": "right", "faces": ["normal"], "art": "yukionna", "bust": [0.44, 0.08]},
 }
 # 「○○の絵」は名場面の1枚絵（art/cg_○.png）。出ている間は、立ち絵を出さない
-const BACKGROUNDS := {"森": "forest", "洞くつ": "cave", "廃墟": "ruins", "街": "town", "事務所": "office", "夜": "night", "玉座の間": "throne", "にぎやかな店": "dungeon_open", "ひかえ室": "backyard", "出会いの絵": "cg_meet", "はじめての客の絵": "cg_first_guest", "ゾルガの絵": "cg_zolga", "コインの絵": "cg_heir", "魔王誕生の絵": "cg_maou", "魔王城の絵": "cg_castle", "出口の明かりの絵": "cg_exit_light", "夜の帳簿の絵": "cg_night_ledger", "ゾルタロウの絵": "cg_zorutaro", "なでる手の絵": "cg_poyon_pat", "屋敷": "manor", "宿": "inn"}
+const BACKGROUNDS := {"森": "forest", "洞くつ": "cave", "廃墟": "ruins", "街": "town", "事務所": "office", "夜": "night", "玉座の間": "throne", "にぎやかな店": "dungeon_open", "ひかえ室": "backyard", "出会いの絵": "cg_meet", "はじめての客の絵": "cg_first_guest", "ゾルガの絵": "cg_zolga", "コインの絵": "cg_heir", "魔王誕生の絵": "cg_maou", "魔王城の絵": "cg_castle", "出口の明かりの絵": "cg_exit_light", "夜の帳簿の絵": "cg_night_ledger", "ゾルタロウの絵": "cg_zorutaro", "なでる手の絵": "cg_poyon_pat", "屋敷": "manor", "宿": "inn", "光る窓の町": "memory"}
+const PAST_BG := "memory"  # この背景の間は、思い出の人物（CAST の past）だけを出す
 const FACE_WORDS := {"ふつう": ["normal"], "えがお": ["happy", "smile"], "けつい": ["determined"], "おどろき": ["surprised"], "こまり": ["troubled"], "せつめい": ["explain"], "しんぱい": ["worried"], "とくい": ["proud"], "わらい": ["laugh"], "いかり": ["angry"]}
 const RANK_TALKS := ["rankRumor", "rankLord", "rankBoss", "rankPioneer", "rankElite", "rankGeneral", "rankArch", "rankHeir", "rankMaou"]
 
@@ -112,7 +115,7 @@ static func parseStory(source: String, errors: Array) -> Dictionary:
 	var scenes := {}
 	var speakers := {}
 	for who in CAST:
-		speakers[LORD_NAME if who == "lord" else CAST[who].name] = who
+		speakers[LORD_NAME if who == "lord" else CAST[who].get("script", CAST[who].name)] = who
 	speakers["???"] = "unknown"
 	var names := ""
 	for k in speakers:

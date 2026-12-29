@@ -11,6 +11,7 @@ const SLIME_NAME = "ポヨン";
 const CAST = {
   lord: { get name() { return lordName(); }, side: "left", faces: ["normal", "happy", "determined", "surprised", "troubled"], bust: [0.54, 0.03] },
   secretary: { name: SECRETARY_NAME, side: "right", faces: ["normal", "smile", "explain", "worried", "surprised", "proud"], bust: [0.40, 0.055] },
+  secretary_past: { name: SECRETARY_NAME, script: "会社員のミルカ", side: "right", faces: ["normal"], art: "secretary_modern", past: true },  // 思い出の中のミルカ（最終話だけ）
   slime: { name: SLIME_NAME, side: "right", faces: ["normal", "happy", "surprised", "troubled"] },
   // ゲームの中で出会う人たち（右側に立つ）
   soul_merchant: { name: "両替商", side: "right", faces: ["normal"], bust: [0.49, 0.2] },
@@ -73,7 +74,7 @@ const ART_FILES = new Set([
   "face_slime", "face_goblin", "face_oni", "face_shiryo", "face_dragon",
 ].map((name) => `art/${name}.png`));
 // 会話の背景（台本の「背景：森」）。「夜」はタイトルと同じ夜の風景
-const BACKGROUNDS = { "森": "forest", "洞くつ": "cave", "廃墟": "ruins", "街": "town", "事務所": "office", "夜": "night", "玉座の間": "throne", "にぎやかな店": "dungeon_open", "ひかえ室": "backyard", "出会いの絵": "cg_meet", "はじめての客の絵": "cg_first_guest", "ゾルガの絵": "cg_zolga", "コインの絵": "cg_heir", "魔王誕生の絵": "cg_maou", "魔王城の絵": "cg_castle", "出口の明かりの絵": "cg_exit_light", "夜の帳簿の絵": "cg_night_ledger", "ゾルタロウの絵": "cg_zorutaro", "なでる手の絵": "cg_poyon_pat", "屋敷": "manor", "宿": "inn" };
+const BACKGROUNDS = { "森": "forest", "洞くつ": "cave", "廃墟": "ruins", "街": "town", "事務所": "office", "夜": "night", "玉座の間": "throne", "にぎやかな店": "dungeon_open", "ひかえ室": "backyard", "出会いの絵": "cg_meet", "はじめての客の絵": "cg_first_guest", "ゾルガの絵": "cg_zolga", "コインの絵": "cg_heir", "魔王誕生の絵": "cg_maou", "魔王城の絵": "cg_castle", "出口の明かりの絵": "cg_exit_light", "夜の帳簿の絵": "cg_night_ledger", "ゾルタロウの絵": "cg_zorutaro", "なでる手の絵": "cg_poyon_pat", "屋敷": "manor", "宿": "inn", "光る窓の町": "memory" };
 // 主人公は称号で姿が変わる（はぐれ魔族・ダンジョンの主 → 1、魔物の親分・魔将 → 2、魔王候補・魔王 → 3）
 function lordStage() { const rank = state.lord?.rank || 0; return rank >= 4 ? 3 : rank >= 2 ? 2 : 1; }
 function artCandidates(who, face) {
@@ -118,7 +119,7 @@ function storyRuby(text) {
 }
 function parseStory(source, errors = STORY_ERRORS) {
   const scenes = {}, speakers = {};
-  for (const [who, c] of Object.entries(CAST)) speakers[who === "lord" ? LORD_NAME : c.name] = who;
+  for (const [who, c] of Object.entries(CAST)) speakers[who === "lord" ? LORD_NAME : c.script || c.name] = who;
   speakers["???"] = "unknown";
   let current = null;
   source.split(/\r?\n/).forEach((raw, i) => {
@@ -172,7 +173,7 @@ function storyStageHTML(script, index, act = PROLOGUE_ACT, chapter = "") {
   const seen = script.slice(0, index + 1);
   const last = (who) => [...seen].reverse().find((l) => l.who === who);
   // 左と右に、それぞれいちばん最後に話した人が立つ（右は秘書や、ゲームで出会う人たち）
-  const lastOnSide = (side) => [...seen].reverse().find((l) => l.who && CAST[l.who].side === side)?.who;
+  const lastOnSide = (side) => [...seen].reverse().find((l) => l.who && CAST[l.who].side === side && !!CAST[l.who].past === (line.bg === "memory"))?.who;
   const actors = ["left", "right"].map(lastOnSide).filter((who) => who && !CAST[who].hidden).map((who) => {
     const face = last(who).face || "normal";
     return `<div class="storyActor side-${CAST[who].side} ${line.who === who ? "speaking" : "listening"}">${portraitHTML(who, face, "storyArt")}</div>`;

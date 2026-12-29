@@ -30,7 +30,7 @@ var index := 0
 const WHOLE_W := 200.0  # 全画面の場面での、背の低い人物の体のはば（ユーザー指示 2026-12-27：340 は大きすぎ）
 const WHOLE_SINK := 62.0  # 足もとが枠の後ろに入る深さ
 # 文字を出す音の高さ（人物ごと。ないときは 1.0。話す人のいない地の文は鳴らさない＝会話だけ。ユーザー指示 2026-12-29）
-const VOICE := {"": 0.0, "lord": 0.86, "secretary": 1.2, "slime": 1.45, "soul_merchant": 0.68, "zolga": 0.74, "hero_captain": 0.78, "sister": 1.3}
+const VOICE := {"": 0.0, "lord": 0.86, "secretary": 1.2, "secretary_past": 1.1, "slime": 1.45, "soul_merchant": 0.68, "zolga": 0.74, "hero_captain": 0.78, "sister": 1.3}
 var _bg_name = null
 var _bg: Control
 var _shade: TextureRect  # 下のほうを暗くする
@@ -416,6 +416,8 @@ func _show() -> void:
 	if _coin_badge != null:
 		var t_raw := str(line.text)
 		_coin_badge.visible = t_raw.contains("コイン") or t_raw.contains("硬貨")
+		if scene:  # 名札が右にあるときは、そのとなりへよける
+			_coin_badge.position.x = _name_tag.position.x - 104 if speaker != null and speaker.side == "right" else 854.0
 	_back.visible = index > 0
 	turned.emit(line)
 	if scene:
@@ -429,7 +431,7 @@ func _show() -> void:
 			var last = null
 			for i in range(index, -1, -1):
 				var w: String = lines[i].get("who", "")
-				if w != "" and Story.CAST[w].side == side:
+				if w != "" and Story.CAST[w].side == side and Story.CAST[w].get("past", false) == (line.get("bg", "") == Story.PAST_BG):
 					last = lines[i]
 					break
 			if last == null or str(line.get("bg", "")).begins_with("cg_") or Story.CAST[last.who].get("hidden", false):
