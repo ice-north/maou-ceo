@@ -378,7 +378,7 @@ const TALKS_A_MONTH := 2
 #         "chat"＝ひまな月の小ばなし（ユーザー指示 2026-12-24「イベントがないときは、これを消費していく」）。
 #                 今月まだ1つも会話が出ず、ほかに出せる会話もないときだけ、1つ出る。順番はゲームごとに変わる
 const CHATS := [
-	"chatReceipt", "chatStamp", "chatMeeting", "chatNight", "chatHalfDay", "chatCommute", "chatHealth", "chatFamily", "chatStock", "chatSunkCost",
+	"chatReceipt", "chatStamp", "chatMeeting", "chatNight", "chatHalfDay", "chatCommute", "chatHealth", "chatFamily", "chatNaming", "chatStock", "chatSunkCost",
 	"chatContract", "chatPassword", "chatMotto", "chatMirror", "chatGoal", "chatCursed", "chatOldest", "chatDragon", "chatProphet", "chatResume",
 	"chatCape", "chatOnline", "chatSurvey", "chatTidy", "chatLunch", "chatVampire", "chatCard", "chatTimeStop", "chatOneCoin", "chatStairs"
 ]

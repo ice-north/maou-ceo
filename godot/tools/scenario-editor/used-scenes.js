@@ -186,6 +186,7 @@ const ED_USED_IDS = [
   "chatCommute",
   "chatHealth",
   "chatFamily",
+  "chatNaming",
   "chatStock",
   "chatSunkCost",
   "chatContract",
