@@ -46,6 +46,7 @@ func _draw() -> void:
 		draw_circle(Vector2(w.x + sin(t + w.y * 0.02) * 8, w.y), w.r, Color(0.6, 0.85, 1, a))
 
 func _show_title() -> void:
+	_title_song.call_deferred()  # 起動したすぐは、まだ音のノードを足せない
 	bg.modulate = Color.WHITE
 	UI.clear(layer)
 	var logo := TextureRect.new()
@@ -72,13 +73,20 @@ func leave() -> void:
 	if leaving:
 		return
 	leaving = true
+	UI.AudioMgr.fade_bgm(self, 1.1)  # コウモリが画面をうめる間に、曲も消える
 	var veil: Control = preload("res://scripts/ui/title_bats.gd").new()
 	veil.done.connect(func() -> void:
 		leaving = false
 		_show_slots())
 	add_child(veil)
 
+# タイトルの曲（ユーザー指示 2026-12-30）
+func _title_song() -> void:
+	if is_inside_tree():
+		UI.AudioMgr.change_bgm(self, "title")
+
 func _show_slots() -> void:
+	UI.AudioMgr.play_bgm(self, "slots")  # セーブえらびの曲（ユーザー指示 2026-12-30）。遊びはじめると、ヴェルの曲にかわる
 	bg.modulate = Color(0.34, 0.31, 0.42)  # セーブえらびでは、字が読めるように暗くする
 	UI.clear(layer)
 	UI.label(layer, "セーブを選ぶ", Vector2(540, 70), 28, UI.GOLD)
@@ -114,7 +122,7 @@ func _show_slots() -> void:
 	UI.button(layer, "もどる", Rect2(40, 650, 120, 44), _show_title)
 	# ダンジョンのテスターの入口（ユーザー指示：セーブの画面の左上）。開発中（Godot のエディターで動かすとき）だけ出し、書き出したゲームには出さない
 	if OS.has_feature("editor"):
-		UI.button(layer, "テスター", Rect2(40, 24, 140, 44), func(): tester.emit(), 18)
+		UI.button(layer, "テスター", Rect2(40, 24, 140, 44), func(): UI.AudioMgr.fade_if(self, "slots"); tester.emit(), 18)
 
 # 「始める」：ロゴの板と同じ、黒い金属と金のふち。うしろに、ロゴと同じやわらかい影
 func _start_style(fill: Color, line: Color, w: int) -> StyleBoxFlat:

@@ -1,6 +1,6 @@
 extends RefCounted
 # 効果音とBGMの管理（段階7.1）。音量設定（0% / 50% / 100%）をメニューから変更できる。
-# 音源は godot/audio/ の中。WAV は自作のプログラムで合成した音、bgm_vel.mp3 はユーザーが用意した曲（docs/ai-disclosure.md）。
+# 音源は godot/audio/ の中。WAV は自作のプログラムで合成した音、bgm_title.mp3・bgm_slots.mp3・bgm_vel.mp3 はユーザーが用意した曲（docs/ai-disclosure.md）。
 
 static var bgm_vol := 0.5
 static var se_vol := 0.7
@@ -12,7 +12,7 @@ static var _cache := {}
 static var _fade := 1.0  # 1＝ふつう、0＝聞こえない
 static var _fade_tween: Tween = null
 static var _left := {}  # 曲の名前 → 止めた所の秒（もどったとき、つづきから鳴らす）
-const GAIN := {"vel": 1.6}  # もとの音が小さい曲を、ほかの曲と同じ大きさに
+const GAIN := {"vel": 1.6, "slots": 0.75, "title": 0.75}  # もとの音の大きさがちがう曲を、ほかの曲と同じ大きさに
 
 static func _load_wav(name: String) -> AudioStream:
 	if _cache.has(name):
@@ -84,6 +84,18 @@ static func play_bgm(host: Node, name: String) -> void:
 	_apply_volumes()
 	if bgm_vol > 0.001:
 		_bgm_player.play(float(_left.get(name, 0.0)) if name == "vel" else 0.0)
+
+# その曲が鳴っているときだけ、小さくして止める
+static func fade_if(host: Node, name: String, sec := 0.8) -> void:
+	if _bgm_name == name:
+		fade_bgm(host, sec)
+
+# ほかの曲が鳴っていたら、小さくしてから次の曲へ
+static func change_bgm(host: Node, name: String, sec := 0.6) -> void:
+	if _bgm_player != null and is_instance_valid(_bgm_player) and _bgm_player.playing and _bgm_name != name:
+		fade_bgm(host, sec, name)
+	else:
+		play_bgm(host, name)
 
 # いまの曲を だんだん小さくして止める。next があれば、そのあとに鳴らす
 static func fade_bgm(host: Node, sec := 1.5, next := "") -> void:

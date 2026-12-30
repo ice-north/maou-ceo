@@ -633,9 +633,12 @@ func _init() -> void:
 	root.add_child(app)
 	await process_frame
 	root.size = Vector2i(1280, 720)  # 画面なしでは窓が 64×64 になり、字の高さが 2倍くらいに計算される
+	await process_frame
+	check(UI.AudioMgr._bgm_name == "title" and UI.AudioMgr._bgm_player.playing, "タイトルで、曲が鳴る")
 	# セーブえらびの左上「テスター」で、ダンジョンのテスターが開く（開発中だけのボタン）
 	app.screen._show_slots()
 	var tb := find_button(app.screen, "テスター")
+	check(UI.AudioMgr._bgm_name == "slots" and UI.AudioMgr._bgm_player.stream is AudioStreamMP3 and UI.AudioMgr._bgm_player.stream.loop, "セーブえらびで、曲がくり返し鳴る")
 	check(tb != null, "セーブ選びに テスターの入口がある")
 	if tb != null:
 		tb.pressed.emit()
@@ -646,6 +649,7 @@ func _init() -> void:
 	app._on_slot(1)
 	# 地図を裏で描いている最中に「初めから」：落ちずに、別の世界の新しい画面になる
 	var first_game = app.screen
+	check(UI.AudioMgr._bgm_name == "vel", "遊びはじめると、ヴェルの曲にかわる")
 	await process_frame
 	var first_seed = G.state.seed
 	first_game._toggle_menu()
