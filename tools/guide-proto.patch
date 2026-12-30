@@ -140,21 +140,97 @@
  	d.lastWalk = Sim.sample(sim)
  	if visitors:
  		d.rumors = Sim.spreadRumor(d.rumors, Core.roomsOf(d), sim.told)
+--- a/godot/scripts/core/company_economy.gd
++++ b/godot/scripts/core/company_economy.gd
+@@ -223,6 +223,13 @@
+ 	var stay := clampf(float(a.get("stepCount", 0)) / VITA_RULE.stay, 0, 1)
+ 	return vitaFloor(a) * deep * (1 - VITA_RULE.staySpan + VITA_RULE.staySpan * stay)
+ 
++# 試作：もうけの山と 満足の山をずらす
++static var econ := false
++static var eBase := 0.15    # 無傷に近い人からも とれるぶん
++static var eHurt := 1.55    # 追いつめたぶん
++static var ePow := 1.6
++static var eWarn := 0.30    # 警戒が始まる、倒れた人の割合
++static var eSlow := 0.3     # 評判が、今月の平均へ近づく割合
+ static func vitaFear(a: Dictionary) -> float:
+ 	var rich := vitaRich(a)
+ 	if rich <= 0:
+@@ -230,7 +237,7 @@
+ 	var hurt := 1.0 if a.get("outcome") == "defeated" else clampf(1.0 - float(a.get("low", 1)) / maxf(1, float(a.get("hpMax", 1))), 0, 1)
+ 	if hurt <= 0:
+ 		return 0.0
+-	return vitaLevel(float(a.get("level", 1))) * VITA_RULE.survive * rich * (VITA_RULE.hurtBase + hurt)
++	return vitaLevel(float(a.get("level", 1))) * VITA_RULE.survive * rich * ((eBase + eHurt * pow(hurt, ePow)) if econ else (VITA_RULE.hurtBase + hurt))
+ 
+ # 客のLvとヴィータ：Lv4からは、1つ上がるごとに8%ずつ上乗せ（強い客を守りきるほど もうかる。ユーザーの決定 2026-12-24）
+ static func vitaLevel(l: float) -> float:
+@@ -241,6 +248,8 @@
+ 
+ # 倒しすぎの警戒：その月に倒れた人の割合が warnFrom（18%）をこえると、人間が警戒してお守りでヴィータを守る（とれる量が減る）
+ static func vitaWarn(kill_rate: float) -> float:
++	if econ:
++		return maxf(VITA_RULE.warnFloor, 1.0 - maxf(0.0, kill_rate - eWarn) * VITA_RULE.warnSlope)
+ 	if kill_rate <= VITA_RULE.warnFrom:
+ 		return 1.0
+ 	return maxf(VITA_RULE.warnFloor, 1.0 - (kill_rate - VITA_RULE.warnFrom) * VITA_RULE.warnSlope)
+@@ -1048,6 +1057,11 @@
+ static func addReviews(d: Dictionary, list: Array) -> void:
+ 	var all: Array = d.scores + list
+ 	d.scores = all.slice(maxi(0, all.size() - REVIEW_MAX))
++	if econ and list.size() >= 5:
++		var was: float = float(d.get("fameR", d.rating))
++		d.fameR = was + (reviewAverage(list) - was) * eSlow
++		d.rating = js_round(d.fameR * 10) / 10.0
++		return
+ 	d.rating = reviewAverage(d.scores)
+ 
+ # 口コミを足したら評価がいくつになるか（予想）
 --- /dev/null	2026-12-27 03:49:10.358908058 +0000
 +++ b/godot/fz.gd
-@@ -0,0 +1,50 @@
+@@ -0,0 +1,80 @@
 +extends "res://tools/autoplay.gd"
 +var moved := 0
++var style := "usual"
++var mode := {}
++var log_mode := [0, 0]
++const AIMS := {"usual": [0.06, 0.16], "squeeze": [0.24, 0.32], "gentle": [0.02, 0.07]}
++# 遊び方：しぼる・ふつう・喜ばせる・切りかえる（評判が下がったら ゆるめ、もどったら しぼる）
++func restock(d: Dictionary) -> void:
++	var now := style
++	if style == "switch":
++		now = mode.get(d.id, "gentle")
++		if now == "gentle" and float(d.rating) >= float(args.get("hi", 4.4)): now = "squeeze"
++		elif now == "squeeze" and float(d.rating) <= float(args.get("lo", 3.8)): now = "gentle"
++		if mode.has(d.id) and mode[d.id] != now: log_mode[0] += 1
++		mode[d.id] = now
++	st.aim = AIMS[now]
++	super.restock(d)
++	# ゆるめる：多すぎる魔物は手持ちにもどす（いつもの自動プレイは、へらさない）
++	var over := int(G.totalGarrison(d)) - int(aim_target.get(d.id, 999))
++	for key in d.garrison.keys():
++		var k := mini(over, int(d.garrison[key]))
++		if k > 0 and G.deployMonsters(d, key, k, true): over -= k
 +func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 +	G.guideOn = args.has("guide")
 +	if args.has("need"): G.guideNeed = float(args.need)
 +	if args.has("easy"): G.guideEasy = float(args.easy)
 +	if args.has("shock"): G.guideShock = float(args.shock)
++	Core.econ = args.has("econ")
++	if args.has("eBase"): Core.eBase = float(args.eBase)
++	if args.has("eHurt"): Core.eHurt = float(args.eHurt)
++	if args.has("ePow"): Core.ePow = float(args.ePow)
++	if args.has("eWarn"): Core.eWarn = float(args.eWarn)
++	if args.has("eSlow"): Core.eSlow = float(args.eSlow)
++	mode = {}
++	log_mode = [0, 0]
++	style = String(args.get("style", "usual"))
 +	G.guideLog = []
 +	moved = 0
 +	var r := super.play(seed, strategy, base)
 +	r["log"] = G.guideLog.duplicate()
 +	r["moved"] = moved
++	r["switched"] = log_mode[0]
 +	return r
 +# 本が出た店だけ、のっている巣・見張りを 4マス以上はなれた床へ動かす
 +func dodge(d: Dictionary) -> void:
@@ -193,3 +269,63 @@
 +			refill_chest(d)
 +	if s.material < 30 and s.maka > 60 + st.reserve:
 +		G.buyMaterials(30)
+--- /dev/null	2026-12-27 03:49:10.358908058 +0000
++++ b/godot/lay.gd
+@@ -0,0 +1,57 @@
++extends "res://tools/layout_compare.gd"
++const V := {
++	"おてほん(奥)": [],
++	"やさしい:巣1つ+泉2": [[12, 10, "path"], [13, 11, "spring"], [9, 13, "spring"]],
++	"やさしい:宝を道ばたに": [[11, 17, "path"], [10, 5, "treasure"], [12, 10, "path"], [13, 11, "spring"]],
++	"しぼる:帰りのワナ2": [[10, 14, "backtrap"], [10, 5, "backtrap"]],
++	"しぼる:帰りの伏兵2": [[10, 14, "ambush"], [8, 5, "ambush"]],
++	"しぼる:帰りのワナ+伏兵": [[10, 14, "backtrap"], [10, 5, "ambush"], [8, 13, "ambush"]],
++	"しぼる:ワナ4+休けいなし": [[10, 14, "trap"], [13, 7, "trap"], [10, 5, "trap"], [8, 13, "trap"], [9, 5, "path"], [9, 13, "path"]],
++	"しぼる:全部": [[10, 14, "backtrap"], [10, 5, "ambush"], [8, 13, "ambush"], [13, 7, "trap"], [9, 16, "trap"], [9, 5, "path"], [9, 13, "path"]],
++	"見せて:宝1つだけ最奥": [[13, 12, "path"], [9, 16, "lair"]],
++}
++static func layouts(seed: int) -> Dictionary:
++	var deep: Array = super.layouts(seed)["奥引き込み"]
++	var out := {}
++	for n in V:
++		var g := deep.duplicate()
++		for e in V[n]:
++			g[at(e[0], e[1])] = e[2]
++		out[n] = g
++	return out
++func measure(n: String, p: float) -> Dictionary:
++	var s := {"n": 0, "k": 0, "rev": 0.0, "nr": 0, "old": 0.0, "new": 0.0, "tre": 0.0, "hurt": 0.0, "r2": 0.0, "w": 0, "o": {}}
++	for k in SEEDS:
++		var g: Array = layouts(1)[n]
++		var d := {"kind": "cave", "size": 3, "rooms": g, "entranceWide": false}
++		var chest := {"coins": 6, "potion": 3, "sword": 2}
++		var sim := Sim.run({"rooms": g, "cols": 20, "rows": 20, "comfort": Core.roomComfort(d), "visitors": VISITORS, "level": LEVEL, "monsterPower": p, "bossPower": BOSS_POWER, "chest": chest, "items": Core.chestItemsFor(chest), "forge": {}, "seed": "layout|%d" % k, "dark": false, "mix": null, "toolLv": TOOL_LV})
++		s.n += VISITORS; s.k += int(sim.counts.defeated)
++		for o in sim.counts: s.o[o] = s.o.get(o, 0) + int(sim.counts[o])
++		for a in sim.adventurers: s.hurt += 1.0 if a.outcome == "defeated" else 1.0 - float(a.low) / float(a.hpMax)
++		var drops: float = Core.escapeDrops(sim.counts, LEVEL, int(sim.calm)) + float(sim.springFees) - Core.chestCost(sim.taken)
++		for e in [false, true]:
++			Core.econ = e
++			var vm := Core.vitaFromSim(sim)
++			s["new" if e else "old"] += (float(vm.hurt) + float(vm.kill)) * Core.VITA.base + drops
++		Core.econ = false
++		for a in sim.adventurers:
++			if a.outcome == "defeated": continue
++			var h: float = 1.0 - float(a.low) / float(a.hpMax)
++			var v2 := 5.0 if a.outcome == "satisfied" else 3.0 if a.outcome == "pinch" else 2.0 if a.outcome == "bored" else 1.0
++			v2 += 0.0 if a.wish else -1.2
++			s.r2 += clampf(v2, 1, 5)
++			s.w += 1 if a.wish else 0
++		for v in Core.monthReviews(sim.counts, int(sim.treasureTaken), 0.0, n, k, int(sim.earlyFled) + int(sim.sour), int(sim.carry.seen), int(sim.photos)):
++			s.rev += v; s.nr += 1
++	return s
++func _init() -> void:
++	var part := int(OS.get_cmdline_user_args()[0])
++	for n in V:
++		if V.keys().find(n) % 4 != part: continue
++		for p in [12.0, 20.0, 30.0, 45.0]:
++			var s := measure(n, p)
++			var back: int = s.n - s.k
++			var r2: float = s.r2 / back
++			print("行 %-22s 強%d 倒%d%% けが%.2f 目当て%d%% | いま ★%.2f 月%d →長い目%d | 試作 ★%.2f 月%d →長い目%d" % [n, p, 100.0 * s.k / s.n, s.hurt / s.n, 100 * s.w / back, s.rev / s.nr, s.old / SEEDS, s.old / SEEDS * s.rev / s.nr / 3, r2, s.new / SEEDS, s.new / SEEDS * r2 / 3])
++	quit()
