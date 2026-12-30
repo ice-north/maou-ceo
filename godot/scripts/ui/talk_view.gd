@@ -408,8 +408,8 @@ func _fit_box(to: Vector2, fs: int) -> void:
 	_frame[1].size = (to + Vector2(12, 12)) * (2 if _frame[1] is NinePatchRect else 1)
 	_coin_badge.position.x = to.x - 106
 	_text.position = Vector2(38, 20)
+	_text.font_size = fs  # 大きさより先に決める（大きさが変わると、この字の大きさで並べ直す）
 	_text.size = Vector2(to.x - 72, to.y - 88)
-	_text.font_size = fs
 	var y := to.y - 62
 	_close.position = Vector2(38, y)
 	_next.position = Vector2(to.x - 38 - _next.size.x, y)

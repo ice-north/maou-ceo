@@ -16,7 +16,7 @@
 | 動く所 | PC（1920×1080。マウス・キーボード・ゲームパッド） |
 | 作った道具 | Godot 4.4 |
 
-![お客が歩くようすを、ななめ上から見る](docs/manual/images/patrol.png)
+![冒険者が歩くようすを、ななめ上から見る](docs/manual/images/patrol.png)
 
 ## 2. 遊びの循環
 

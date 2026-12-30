@@ -6,6 +6,7 @@ extends RefCounted
 const UI = preload("res://scripts/ui/ui.gd")
 const G = preload("res://scripts/core/game_core.gd")
 const Core = preload("res://scripts/core/company_core.gd")
+const Story = preload("res://scripts/story/story.gd")
 
 # 種族 → 絵の名前（art/id_<名前>.png・face_<名前>.png）
 const RACE_FACES := {"大スライム": "slime", "ゴブリン": "goblin", "鬼族": "oni", "死霊族": "shiryo", "竜族": "dragon",
@@ -125,6 +126,13 @@ static func _label(parent: Control, s: String, size := 15, color := INK) -> Labe
 	parent.add_child(l)
 	return l
 
+# ことばの切れ目で折る（「つ／い」のように切らない）
+static func _fold(l: Label, w: float) -> void:
+	var font := l.get_theme_font("font")
+	var fs := l.get_theme_font_size("font_size")
+	l.text = "\n".join(PackedStringArray(Story.fold(l.text, w, func(s: String): return font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)))
+	l.custom_minimum_size = Vector2(w, 0)
+
 # 罫線でかこんだ欄。中の VBox を返す
 static func _cell(parent: Control, w := 0.0, h := 0.0, top_line := true) -> VBoxContainer:
 	var p := PanelContainer.new()
@@ -235,7 +243,7 @@ static func build(parent: Control, p: Dictionary, candidate: bool, width := 620.
 		fold.color = Color(RULE, 0.5)
 		fold.custom_minimum_size = Vector2(1, 0)
 		row.add_child(fold)
-		pb = _vbox(row, 10)
+		pb = _vbox(row, 6)  # 右は文が長い人がいるので、すきまをつめる
 		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		line_w = (width - 44 - 25) / 2.0 - 24
 		photo_w = 96.0
@@ -335,7 +343,7 @@ static func build(parent: Control, p: Dictionary, candidate: bool, width := 620.
 	var srow := GridContainer.new()
 	srow.columns = 2 if not spread else 1
 	srow.add_theme_constant_override("h_separation", 28)
-	srow.add_theme_constant_override("v_separation", 4)
+	srow.add_theme_constant_override("v_separation", 4 if not spread else 0)
 	sc.add_child(srow)
 	for k in Core.STAT_IDS:
 		var v: int = int(Core.statOf(p, k))
@@ -365,20 +373,16 @@ static func build(parent: Control, p: Dictionary, candidate: bool, width := 620.
 	var who: String = str(p.get("who", ""))
 	var said := lineOf(who)
 	var ml := _label(mc, said if said != "" else "%sとくに%sには 自信があります。" % [MOTIVES.get(p.likes, ""), Core.STATS[_top_stat(p)].name], 16)
-	ml.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-	ml.custom_minimum_size = Vector2(line_w, 0)
+	_fold(ml, line_w)
 	var hope := _label(mc, "希望の仕事：%s（つくと、働きLv+1）" % Core.likeName(p.likes), 14, SUB)
-	hope.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-	hope.custom_minimum_size = Vector2(line_w, 0)
+	_fold(hope, line_w)
 	if Core.ROSTER.has(who) and Core.ROSTER[who].good != "":
 		for q in [["長所", Core.ROSTER[who].good, Color("#2f6b3a")], ["短所", Core.ROSTER[who].bad, Color("#9a3020")]]:
 			var tl := _label(mc, "%s：%s（%s）" % [q[0], Core.TRAITS[q[1]].name, Core.TRAITS[q[1]].hint], 14, q[2])
-			tl.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-			tl.custom_minimum_size = Vector2(line_w, 0)
+			_fold(tl, line_w)
 	if Core.RACE_HELP.has(p.race):
 		var hl := _label(mc, "わざ：%s" % Core.RACE_HELP[p.race], 14, Color("#2b4a7a"))
-		hl.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-		hl.custom_minimum_size = Vector2(line_w, 0)
+		_fold(hl, line_w)
 	if not candidate and p.get("injury"):
 		_label(mc, "今、けがをしています（あと%sか月）。" % Core.js_str(p.injury), 14, Color("#9a3020"))
 	return paper

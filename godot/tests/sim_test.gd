@@ -1937,7 +1937,7 @@ func first_store_checks() -> void:
 	ord.talkLog = {"turn": 9, "ids": []}
 	ord.turn = 9
 	Story.finishTalk(ord, Story.talks().filter(func(t): return t.id == "closingSoon")[0])
-	check(ord.talkLog.ids.is_empty() and not when.call("bookCheck", 9) and when.call("bookCheck", 10), "短いお知らせは 月2つの数に入れない。練習は次の月から")
+	check(ord.talkLog.ids.is_empty() and not when.call("bookCheck", 9) and when.call("bookCheck", 10) and not when.call("bookCheck", 13) and when.call("bookCheck", 22), "短いお知らせは 月2つの数に入れない。練習は次の月から")
 	check(not when.call("prDept", 10) and not when.call("goblinMeet", 10), "宣伝部と紹介の人は、社員をやとう話のあと")
 	# ひまな月の小ばなし：ほかの会話がない月にだけ、1つずつ
 	var calm: Dictionary = s.duplicate(true)
@@ -3277,4 +3277,4 @@ func way_checks() -> void:
 	one[L] = "treasure"
 	var single: Dictionary = go.call({}, {"rooms": one, "comfort": Core.roomComfort({"kind": "cave", "size": 3, "rooms": one, "entranceWide": false})})
 	check(single.forks.is_empty(), "道が1本なら、分かれ道にならない")
-	check(Core.wayText({"loot": 3, "fight": 9, "light": 5}) == "魔物のいる道を9人・明るい道を5人" and Core.wayText({}) == "", "えらばれた道を多い順に書く")
+	check(Core.wayText({"loot": 3, "fight": 9, "light": 5}) == "魔物のいる道を9回・明るい道を5回" and Core.wayText({}) == "", "えらばれた道を多い順に書く")

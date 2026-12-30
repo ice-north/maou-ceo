@@ -240,6 +240,15 @@ func _process(delta: float) -> void:
 		if toast_time <= 0:
 			toast.visible = false
 
+# 1行に入らない長いお知らせは、文の切れ目（。のあと）か、うしろの（ ）の前で行をかえる
+static func _toast_lines(s: String) -> String:
+	if s.length() <= 40:
+		return s
+	var at := s.find("。") + 1
+	if at < 8 or at >= s.length() or s.length() - at > 40:
+		at = s.rfind("（")
+	return s if at < 8 else s.substr(0, at) + "\n" + s.substr(at)
+
 # お知らせの帯の場所。会話が出たり とじたりしたら、すぐに動かす（会話の枠や名前の札と重ねない。ユーザー指摘 2026-12-28）
 func _place_toast() -> void:
 	# 店の詳細を開いているときは、お知らせを地図の左がわに寄せる（詳細を隠さない）
@@ -251,7 +260,7 @@ func _place_toast() -> void:
 	# 店の詳細を開いているあいだも、上のほうへ（左下の「進行中」をかくさない）
 	toast.size.y = 0.0
 	toast.size.y = toast.get_minimum_size().y
-	toast.position.y = 128.0 if guiding else 82.0 if detail != null else 596.0 - toast.size.y
+	toast.position.y = 82.0 if detail != null else 128.0 if guiding else 596.0 - toast.size.y
 	if guiding:
 		talk_view.set_aside(detail != null)
 		_cover_talk()
@@ -320,8 +329,7 @@ func refresh(save := true) -> void:
 	map.queue_redraw()
 	if G.state.log.size() and G.state.log[0] != last_log:
 		last_log = G.state.log[0]
-		# 1行に入らない長いお知らせは、（ ）の前で行をかえる（ことばの途中で切れないように）
-		toast.text = last_log if last_log.length() <= 40 else last_log.replace("（", "\n（")
+		toast.text = _toast_lines(last_log)
 		toast.visible = view == null and modal == null and quiet == null
 		toast_time = 4.0
 	_place_toast()

@@ -1595,6 +1595,9 @@ func _init() -> void:
 	check(tv._text.font_size == 22 and tv._box.get_global_rect().end.y <= 720 and tv._box.get_global_rect().position.x >= 0, "地図の下の会話は、大きな字で、画面におさまる")
 	check([tv._close, tv._back, tv._next].all(func(b): return b.position.x >= 36 and b.position.x + b.size.x <= tv._box.size.x - 36 and b.position.y + b.size.y <= tv._box.size.y - 24 and b.position.y >= tv._text.position.y + tv._text.size.y), "会話のボタンは、文や すみの飾りに重ならない（%s）" % [[tv._box.size, tv._text.get_rect(), tv._close.get_rect(), tv._back.get_rect(), tv._next.get_rect()]])
 	tv.set_aside(true)
+	var glyph_at: Array = tv._text._chars.map(func(c): return c.pos)
+	tv._text._layout()
+	check(glyph_at == tv._text._chars.map(func(c): return c.pos), "会話の枠を寄せると、字の間隔も新しい大きさに合う")
 	var free_right: float = 1262.0 - game.DETAIL_W - 36.0
 	check(tv._box.get_global_rect().end.x <= free_right and tv._bust.get_global_rect().end.x <= free_right, "案内の枠と人物が、店の詳細に重ならない")
 	# 地の文（話す人がいない行）でも、終わりまで描ける（写真も人物も残らず、枠の位置も合う）

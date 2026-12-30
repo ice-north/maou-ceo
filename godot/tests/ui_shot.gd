@@ -58,7 +58,6 @@ func _init() -> void:
 	G.giveFirstStore = false
 	app._on_slot(1)
 	var game = app.screen
-	await shot("03a_loading", 4)
 	var t0 := Time.get_ticks_msec()
 	while not game.map.map_ready and Time.get_ticks_msec() - t0 < 60000:
 		await process_frame

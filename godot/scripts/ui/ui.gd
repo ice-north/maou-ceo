@@ -223,7 +223,35 @@ static func rich(parent: Node, r: Rect2, size := 15) -> RichTextLabel:
 	t.texture_filter = SMOOTH
 	hook_tips(t)
 	parent.add_child(t)
+	_no_bar(t)
 	return t
+
+# 長い文：棒は出さず、ホイールかドラッグで動かす（画面の決まり）。下に続きがあるときだけ「▼ 続き」を出す（drag_scroll.gd と同じ形）
+static func _no_bar(t: RichTextLabel) -> void:
+	var bar := t.get_v_scroll_bar()
+	bar.modulate.a = 0.0
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mark := Label.new()
+	mark.text = "▼ 続き"
+	mark.add_theme_font_size_override("font_size", 13)
+	mark.add_theme_color_override("font_color", GOLD)
+	var sb := box(Color(0.1, 0.06, 0.16, 0.95), LINE, 1, 8)
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	mark.add_theme_stylebox_override("normal", sb)
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mark.visible = false
+	t.add_child(mark)
+	var show_mark := func():
+		mark.visible = t.scroll_active and bar.max_value - bar.page - bar.value > 6
+		mark.reset_size()
+		mark.position = Vector2((t.size.x - mark.size.x) / 2, t.size.y - mark.size.y)
+	bar.value_changed.connect(func(_v): show_mark.call())
+	bar.changed.connect(show_mark)
+	t.gui_input.connect(func(e: InputEvent):
+		var m := e as InputEventMouseMotion
+		if m != null and m.button_mask & MOUSE_BUTTON_MASK_LEFT:
+			bar.value -= m.relative.y)
 
 static func clear(node: Node) -> void:
 	for c in node.get_children():
