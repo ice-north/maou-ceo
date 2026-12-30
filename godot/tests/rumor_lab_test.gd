@@ -36,12 +36,31 @@ func go() -> void:
 	ok("宝の話が出る", a.tales.has("loot") and L.guests(a).size() > L.guests(L.fresh(3)).size())
 	# だれも帰らなければ、うわさは冷めて消える
 	var c := L.fresh(1)
+	var none := {"where": {}, "scared": {}, "happy": [0, 0], "healed": 0, "dull": 0}
 	c.tales = {"loot": {"heat": 1, "cell": L.slot_cells()[6], "item": "coins", "n": 1}}
-	L._talk(c, {"fooled": 0, "taken": 0, "rooms": L.rooms(c)}, {}, {}, [0, 0])
-	ok("話す人がいないと消える", c.tales.is_empty())
+	L._talk(c, {"fooled": 0, "taken": 0, "home": 0, "rooms": L.rooms(c)}, none)
+	ok("話す人がいないと消える", c.tales.is_empty() and c.fame == 7)
 	# うそだと言われたら、宝の話は しばらく出ない
-	L._talk(c, {"fooled": 5, "taken": 2, "rooms": L.rooms(c)}, {}, {}, [0, 0])
-	ok("がせ", c.bust == 2 and not c.tales.has("loot"))
+	L._talk(c, {"fooled": 5, "taken": 2, "home": 7, "rooms": L.rooms(c)}, none)
+	ok("がせ", c.tales.has("lie") and not c.tales.has("loot"))
+	# うわさは5つまで。大きい順
+	L._talk(c, {"fooled": 5, "taken": 4, "home": 30, "rooms": L.rooms(c)}, {"where": {}, "scared": {L.slot_cells()[7]: 9}, "happy": [12, 0], "healed": 3, "dull": 6})
+	ok("5つまで・大きい順", c.tales.size() == 5 and c.tales.values()[0].heat == 3 and c.tales.values()[4].heat == 1)
+	# 知名度が高く、しかけが3か月 同じなら攻略記事。半分変えれば消える
+	c = L.fresh(1)
+	c.slots = ["lair", "path", "path", "trap", "path", "path", "treasure", "path", "path"]
+	c.fame = 80
+	for m in 3:
+		ok("3か月目に出る %d" % m, c.article.is_empty())
+		L._talk(c, {"fooled": 0, "taken": 0, "home": 20, "rooms": L.rooms(c)}, none)
+	ok("攻略記事", c.article.cells == [0, 3])
+	ok("記事を読んでくる", L.guests(c).filter(func(g): return g.get("read", false) and g.known.size() == 2).size() > 5)
+	c.slots[0] = "path"
+	c.slots[1] = "lair"
+	ok("新しい所は 強くなる", L.guests(c).any(func(g): return g.get("sure", false) and g.mul[L.slot_cells()[1]] == L.SHOCK))
+	L._talk(c, {"fooled": 0, "taken": 0, "home": 20, "rooms": L.rooms(c)}, none)
+	ok("記事が古くなる", c.article.is_empty())
+	c = L.fresh(1)
 	# 道の話のあとで しかけをふやすと、うそになる
 	c.tales = {"road": {"heat": 3, "side": 0, "slots": c.slots.duplicate(), "n": 9}}
 	ok("まだ本当", not L.road_lie(c))
@@ -79,6 +98,11 @@ func go() -> void:
 			v.s.item = "coins"
 			v._show()
 			await shot("4_lie")
+		if m == 7:
+			v.s.fame = 90
+			v.s.article = {"slots": v.s.slots.duplicate(), "cells": [0, 2, 5]}
+			v._show()
+			await shot("8_article")
 		ok("店を開ける %d" % m, press(v, "店を開ける") and v.phase == "walk")
 		if m == 3:
 			v.clock = 9.0
@@ -87,8 +111,8 @@ func go() -> void:
 		ok("とばす", press(v, "とばす") and v.phase == "inn")
 		for q in v.voices():
 			ok("せりふは3行まで", q.text.split("\n").size() <= 3)
-		if m in [0, 1, 3]:
-			await shot("%d_inn%d" % [6 + m, m])
+		if m in [0, 1, 3, 7]:
+			await shot("inn%d" % m)
 		if m == 1:
 			press(v, "帳簿を見る")
 			await shot("7_book")

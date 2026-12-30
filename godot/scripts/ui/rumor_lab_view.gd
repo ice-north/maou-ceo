@@ -75,6 +75,9 @@ func _head(text: String, sub: String) -> void:
 # ---- 中を変える ----
 func _make() -> void:
 	var sub := "うわさは まだない。生きて帰った人が 話しはじめる。" if s.month == 1 else "うわさを そのまま使うか、うそにするか。"
+	if not s.article.is_empty():
+		var left: int = int(ceil(s.article.cells.size() / 2.0)) - L._stale(s)
+		sub = "攻略記事が 出ている。「記事」の しかけは 効きにくい。" + ("あと %dか所 変えれば、記事は 古くなる。" % left if left > 0 else "来月には、この記事は もう古い。")
 	_head("%dか月目　中を変える" % s.month, sub)
 	for i in L.PARTS.size():
 		var p: String = L.PARTS[i]
@@ -86,7 +89,7 @@ func _make() -> void:
 	UI.label(layer, "宝箱の中身", Vector2(RIGHT, 398), 17, UI.GOLD)
 	UI.label(layer, "魔物", Vector2(RIGHT, 494), 17, UI.GOLD)
 	for i in 3:
-		_choice(L.ITEM_NAMES[L.ITEMS[i]], ITEM_ICONS[L.ITEMS[i]], "1つ取られると %d" % L.ITEM_COST[L.ITEMS[i]], Rect2(RIGHT + i * 178, 426, 170, 58), s.item == L.ITEMS[i], func(): s.item = L.ITEMS[i]; _show())
+		_choice(L.ITEM_NAMES[L.ITEMS[i]], ITEM_ICONS[L.ITEMS[i]], "1つ取られると %d" % L.ITEM_COST[L.ITEMS[i]], Rect2(RIGHT + i * 178, 424, 170, 58), s.item == L.ITEMS[i], func(): s.item = L.ITEMS[i]; _show())
 		_choice(L.FOE_NAMES[L.FOES[i]], "mon_" + L.FOES[i], "1か所 月%d" % L.FOE_COST[L.FOES[i]], Rect2(RIGHT + i * 178, 522, 170, 58), s.foe == L.FOES[i], func(): s.foe = L.FOES[i]; _show())
 	UI.label(layer, "手持ち %d魔貨" % s.money, Vector2(28, 660), 21)
 	UI.label(layer, "今月かかる %d" % L.upkeep(s), Vector2(250, 662), 18)
@@ -135,40 +138,43 @@ func is_lie(id: String) -> bool:
 
 func tale_text(id: String, t: Dictionary) -> Array:
 	match id:
+		"lie": return ["「あの店の話は うそだ！」", "人がへる。宝の話も 信じてもらえない"]
+		"spring": return ["「泉で 生き返ったよ」", "安心して、近くの人が ふえる"]
+		"dull": return ["「行っても 何もない」", "近くの人が へる"]
 		"loot": return ["「%sが 出たぞ！」" % L.ITEM_NAMES[t.item], "宝さがしが 集まる。強い人も まじる"]
 		"fear": return ["「あそこは 命が あぶない」", "腕だめしが来て、ほかの人は よけて通る"]
 	return ["「%sなら よく知ってる」" % SIDES[t.side], "多くの人が 通る。前からの しかけは 効きにくい"]
 
 func _tales(tales: Dictionary, live: bool) -> void:
 	UI.label(layer, "街に 流れている うわさ" if live else "来月の うわさ", Vector2(RIGHT, 84), 18, UI.GOLD)
-	var y := 114.0
-	for id in ["loot", "fear", "road"]:
+	UI.label(layer, "知名度 %d" % (r.fame if phase == "walk" else s.fame), Vector2(RIGHT + 420, 84), 18)
+	var y := 112.0
+	for i in L.TOP:
 		var p := ColorRect.new()
 		p.position = Vector2(RIGHT, y)
-		p.size = Vector2(528, 84)
-		p.color = PAPER if tales.has(id) else Color(1, 1, 1, 0.05)
+		p.size = Vector2(528, 51)
+		p.color = PAPER if i < tales.size() else Color(1, 1, 1, 0.05)
 		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		layer.add_child(p)
-		var nm: String = {"loot": "宝の話", "fear": "怖い話", "road": "道の話"}[id]
-		if tales.has(id):
-			var t: Dictionary = tales[id]
-			var words := tale_text(id, t)
-			plain(UI.label(p, nm, Vector2(14, 8), 15), BROWN)
-			plain(UI.label(p, "●".repeat(t.heat) + "○".repeat(3 - t.heat), Vector2(14, 34), 18), RED)
-			plain(UI.label(p, words[0], Vector2(92, 8), 20))
-			plain(UI.label(p, words[1], Vector2(100, 46), 15), BROWN)
-			if live and is_lie(id):
-				var tag := ColorRect.new()
-				tag.color = RED
-				tag.position = Vector2(424, 8)
-				tag.size = Vector2(92, 28)
-				p.add_child(tag)
-				plain(UI.label(tag, "今はうそ", Vector2(12, 1), 17), Color("#fff3d8"))
-		else:
-			UI.label(p, nm, Vector2(14, 28), 15, UI.MUTED)
-			var none := "うそだと ばれて、しばらく 信じてもらえない" if id == "loot" and s.bust > 0 else "まだ だれも 話していない"
-			UI.label(p, none, Vector2(100, 28), 15, UI.MUTED)
-		y += 92
+		y += 55
+		if i >= tales.size():
+			continue
+		var id: String = tales.keys()[i]
+		var t: Dictionary = tales[id]
+		var words := tale_text(id, t)
+		plain(UI.label(p, "良い話" if L.GOOD[id] else "悪い話", Vector2(12, 3), 15), Color("#2f6b3a") if L.GOOD[id] else RED)
+		plain(UI.label(p, "●".repeat(t.heat) + "○".repeat(3 - t.heat), Vector2(12, 25), 15), BROWN)
+		plain(UI.label(p, words[0], Vector2(78, 2), 18))
+		plain(UI.label(p, words[1], Vector2(86, 28), 14), BROWN)
+		if live and is_lie(id):
+			var tag := ColorRect.new()
+			tag.color = RED
+			tag.position = Vector2(430, 11)
+			tag.size = Vector2(88, 28)
+			p.add_child(tag)
+			plain(UI.label(tag, "今はうそ", Vector2(10, 1), 17), Color("#fff3d8"))
+	if tales.is_empty():
+		UI.label(layer, "まだ だれも 話していない", Vector2(RIGHT + 14, 126), 15, UI.MUTED)
 
 # ---- 冒険者が歩く ----
 func open_shop() -> void:
@@ -224,11 +230,14 @@ func voices() -> Array:
 	var way: int = t.road.side if t.has("road") and t.road.n > 0 else -1
 	var rules := [
 		["%sなんて\nどこにも なかった！\nあの話は うそだ！" % prize, func(e): return e.fooled],
-		["話と ちがったぞ！\nあんな所に\n しかけは なかった！".replace("\n ", "\n"), func(e): return e.has("duped")],
+		["記事と ちがったぞ！\nあんな所に\nしかけは なかった！", func(e): return e.has("duped") and e.read],
+		["話と ちがったぞ！\nあんな所に\n しかけは なかった！".replace("\n ", "\n"), func(e): return e.has("duped") and not e.read],
 		["見ろよ、%s！\nあの話は\n本当だったんだ！" % L.ITEM_NAMES[s.item] if prize == L.ITEM_NAMES[s.item] else "見ろよ、%s！\nあのダンジョンで\n見つけたんだ！" % L.ITEM_NAMES[s.item], func(e): return e.loot != ""],
 		["あの %sは\nやばい……。\n死ぬかと 思った。" % (spot.call(fear_c) if fear_c >= 0 else ""), func(e): return fear_c >= 0 and e.cell == fear_c and e.hurt >= 0.5],
 		["%sを聞いて\n来てみたけど、\n早すぎたみたい……。" % (prize + "の話"), func(e): return e.why == "rash" and e.hurt >= 0.4 and e.loot == ""],
+		["攻略記事のとおりに\n進んだら、\n楽勝だったよ。", func(e): return e.read and not e.has("duped") and e.hurt < 0.4],
 		["%sなら\nもう 覚えたよ。\nしかけの 場所もね。" % (SIDES[way] if way >= 0 else ""), func(e): return way >= 0 and e.side == way and e.hurt < 0.5 and e.outcome in ["satisfied", "pinch"]],
+		["あの泉のおかげで\n助かった。\n友だちにも 教えよう。", func(e): return e.has("healed") and t.has("spring")],
 		["手ごたえが ないな。\nもっと 強いのは\nいないのか？", func(e): return e.type == "fighter" and e.hurt < 0.25],
 		["ぐるっと回って、\nもう 終わり？\n少し 物足りないな。", func(e): return e.type == "explorer" and e.hurt < 0.5]]
 	var used := {}
@@ -260,7 +269,7 @@ func _inn() -> void:
 			more.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_tales(r.after, false)
 	if book:
-		var text := "ヴィータ　＋%d\n取られた宝（%d個）　−%d\n店と魔物　−%d\n作り変え　−%d" % [r.vita, r.taken, r.lost, r.pay, r.fix]
+		var text := "ヴィータ　＋%d\n取られた宝（%d個）　−%d\n店と魔物　−%d\n作り変え　−%d\n利益率　%d％" % [r.vita, r.taken, r.lost, r.pay, r.fix, r.rate]
 		if r.warn < 1:
 			text += "\n倒しすぎで 警戒された（ヴィータ %d％）" % int(r.warn * 100)
 		UI.label(layer, text, Vector2(RIGHT + 8, 408), 18, UI.TEXT, 500)
@@ -283,10 +292,11 @@ func _end() -> void:
 		UI.label(layer, "来た %d人" % e.come, Vector2(150, y), 17)
 		UI.label(layer, "もうけ %s%d" % ["＋" if e.profit >= 0 else "−", absi(e.profit)], Vector2(270, y), 17, UI.TEXT if e.profit >= 0 else Color("#ff9a86"))
 		var words: Array = []
-		for id in ["loot", "fear", "road"]:
-			if e.tales.has(id):
-				words.append("%s%s" % [tale_text(id, e.tales[id])[0], "●".repeat(e.tales[id].heat)])
-		UI.label(layer, "　".join(words) if words.size() else "うわさは 消えた", Vector2(420, y), 15, Color("#ffe9b8"), 840)
+		for id in e.tales.keys().slice(0, 3):
+			words.append("%s%s" % [tale_text(id, e.tales[id])[0], "●".repeat(e.tales[id].heat)])
+		UI.label(layer, "　".join(words) if words.size() else "うわさは 消えた", Vector2(530, y), 15, Color("#ffe9b8"), 740)
+		if e.article:
+			UI.label(layer, "攻略記事", Vector2(410, y), 16, UI.GOLD)
 		y += 41
 	UI.primary(UI.button(layer, "もう一度 はじめから", Rect2(1016, 646, 240, 54), again, 19))
 
@@ -357,6 +367,13 @@ func _draw() -> void:
 	draw_string(UI.font, at(6 * L.W) + Vector2(2, -14), "入口", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, UI.TEXT)
 	for k in 2:
 		draw_string(UI.font, at((0 if k == 0 else 12) * L.W + 5) + Vector2(0, 28), SIDES[k], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, UI.MUTED)
+	var art: Dictionary = s.article if phase == "make" else r.article
+	if not art.is_empty():
+		for k in art.cells:
+			if s.slots[k] == art.slots[k]:
+				var p := at(cells[k]) + Vector2(-6, CELL - 6)
+				draw_rect(Rect2(p, Vector2(CELL + 12, 19)), UI.GOLD)
+				draw_string(UI.font, p + Vector2(9, 15), "記事", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, INK)
 	# うわさの札：その話が指している所
 	for id in ["loot", "fear"]:
 		if tales.has(id):
