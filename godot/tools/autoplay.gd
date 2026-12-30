@@ -270,6 +270,9 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 			milestones[String(goal.config.id)] = milestone(s, goal, m)
 			if not Core.continueScenario(s).ok:
 				break
+		if Core.maouNow(s) and String(Core.scenario(s).id) == "master":  # 魔王になったら最終話。そのあとは期限なしなので、ここで終わる
+			milestones["master"] = milestone(s, Core.goals(s), m)
+			break
 		if m >= months_max:
 			break
 		talks()

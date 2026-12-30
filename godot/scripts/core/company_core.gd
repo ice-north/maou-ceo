@@ -281,7 +281,7 @@ static func monthsToClose(turn: int) -> int:
 	return (BOOK_YEAR - turn % BOOK_YEAR) % BOOK_YEAR
 
 static func closingMonth(s: Dictionary, month) -> bool:
-	return int(month) % BOOK_YEAR == 0 or month == LIMIT_MONTHS
+	return int(month) % BOOK_YEAR == 0
 
 static func _num(v) -> bool:
 	return _finite(v) and absf(v) <= 1e9

@@ -63,5 +63,5 @@ func build_sheet(area: Control) -> bool:
 	text(v, "来た冒険者 [b]%s人[/b]　もうけ [b]%s[/b]　ボスのけが [b]%s回[/b]" % [Core.js_str(s.stats.visitors), Core.js_str(s.cumulativeProfit), Core.js_str(s.stats.injuries)], 16, RIGHT_W - 36)
 	text(v, "[color=#f3dca0]これからのヒント[/color]　" + g.advice, 16, RIGHT_W - 36)
 	if Core.nextScenario(s) != "":
-		UI.primary(btn(footer(p), "今の会社で次の目標へ", func(): act(G.coreOp("continueScenario", [])), 280, 50, 18))
+		UI.primary(btn(footer(p), "今の会社を続ける" if Core.nextScenario(s) == "endless" else "今の会社で次の目標へ", func(): act(G.coreOp("continueScenario", [])), 280, 50, 18))
 	return true

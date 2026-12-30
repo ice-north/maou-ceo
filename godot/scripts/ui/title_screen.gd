@@ -108,7 +108,9 @@ func _show_slots() -> void:
 		match sum.status:
 			"ok":
 				text = "%sか月目　魔貨 %s　店 %s　%s" % [Core.js_str(sum.turn), Core.js_str(sum.maka), Core.js_str(sum.stores), sum.rank]
-				if Core.truthy(sum.get("outcome")):
+				if sum.get("cleared", false) and not str(sum.outcome).begins_with("経営破綻"):
+					text += "\nクリアずみ"
+				elif Core.truthy(sum.get("outcome")):
 					text += "\n目標達成" if str(sum.outcome).contains("目標達成") else "\nおしまい"
 			"empty":
 				text = "まだ何もありません。新しく始めます。"

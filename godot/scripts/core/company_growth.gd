@@ -290,7 +290,7 @@ static func goals(s: Dictionary) -> Dictionary:
 	var profit: float = s.cumulativeProfit - or0(s.get("scenarioProfitStart"))
 	var l = s.get("lord")
 	var rank: bool = (or0(l.get("rank")) if l is Dictionary else 0.0) >= config.rank
-	return {"config": config, "stores": stores, "profit": profit, "rank": rank, "won": stores >= config.stores and profit >= config.profit and rank and s.debt == 0}
+	return {"config": config, "stores": stores, "profit": profit, "rank": rank, "won": config.id != "endless" and stores >= config.stores and profit >= config.profit and rank and s.debt == 0}
 
 # 期限を「◯年目」で言う（12か月 → 1年目）
 static func yearsText(months: int) -> String:
@@ -301,7 +301,7 @@ static func nextScenario(s: Dictionary) -> String:
 	var outcome = s.get("outcome")
 	if not (outcome is String and outcome.contains("目標達成")):
 		return ""
-	return {"starter": "growth", "growth": "master"}.get(s.scenarioId, "")
+	return {"starter": "growth", "growth": "master", "master": "endless"}.get(s.scenarioId, "")
 
 static func continueScenario(s: Dictionary) -> Dictionary:
 	var nxt := nextScenario(s)
@@ -312,6 +312,18 @@ static func continueScenario(s: Dictionary) -> Dictionary:
 	s.outcome = ""
 	s.scoreOpen = false
 	return {"ok": true, "message": "%sへ！ 今の会社を引き継ぎます。" % scenarios[nxt].name}
+
+# 魔王になった会社か（称号は下がらない）。期限も、目標達成の区切りも、もうない
+static func maouNow(s: Dictionary) -> bool:
+	return s.scenarioId == "endless" or int(s.lord.rank) >= ranks.size() - 1
+
+# 最終話を見おわったあと：同じ会社のまま、期限のない「魔王の会社」へ（ユーザー指示 2026-12-30）
+static func startEndless(s: Dictionary) -> void:
+	s.scenarioId = "endless"
+	s.scenarioProfitStart = s.cumulativeProfit
+	if not str(s.get("outcome")).begins_with("経営破綻"):
+		s.outcome = ""
+		s.scoreOpen = false
 
 static func gradeBreakdown(s: Dictionary) -> Array:
 	var stats: Dictionary = s.stats

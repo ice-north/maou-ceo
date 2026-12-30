@@ -991,6 +991,42 @@ func _init() -> void:
 		G.state[k] = keep_cash[k]
 	game.refresh(false)
 
+	# 最終話のあと：クリアのセーブ → タイトル → 続ける → ミルカの説明 → 同じ会社の地図（ユーザー指示 2026-12-30）
+	app.show_title()
+	G.chooseSlot(3, 0)
+	G.state.introSeen = true
+	G.firstStore()
+	app.show_game()
+	game = app.screen
+	G.state.lord.rank = 9
+	G.state.lord.power = 25000
+	G.state.lord.celebrated = 8
+	G.state.scenarioId = "master"
+	var clear_slot: int = G.saveSlot
+	var clear_stores: int = G.state.dungeons.size()
+	game._on_talk_closed({"id": "rankMaou", "kind": "event", "scene": true, "rank": 9})
+	await process_frame
+	check(game.overlay != null and find_button(game.overlay, "セーブする") != null and find_button(game.overlay, "タイトルへ") == null and game.talk_view == null, "最終話を見おわると、クリアのセーブが出る")
+	find_button(game.overlay, "セーブする").pressed.emit()
+	await process_frame
+	check(G.savedStatus() == "ok" and G.savedStatus(true) == "ok" and G.slotSummary(clear_slot).get("cleared", false), "クリアした会社をセーブできる（%s）" % G.savedStatus())
+	check(find_button(game.overlay, "このまま続ける") != null, "そのまま続けることもできる")
+	find_button(game.overlay, "タイトルへ").pressed.emit()
+	await process_frame
+	check(app.screen != game, "タイトルへもどる")
+	app._on_slot(clear_slot)
+	game = app.screen
+	await process_frame
+	check(game.talk_id == "afterMaou" and game.talk_view.scene, "続きを始めると、ミルカの説明から（%s）" % game.talk_id)
+	game.talk_view.closed.emit()
+	await process_frame
+	check(game.talk_id != "afterMaou" and G.state.dungeons.size() == clear_stores and G.state.outcome == "" and not G.state.scenarioId == "master", "同じ会社の続きを遊べる")
+	game.open_view("admin", "goals")
+	await process_frame
+	check(find_any(game.view, "魔王の会社") and find_any(game.view, "魔王になってからの 合計"), "目標の画面は、いまの数だけを見せる")
+	game._close_view()
+	G.deleteSlot(clear_slot)  # あとのパッドの確かめが、からの枠を使う
+
 	# 自分で建てる流れ（1店目がないとき・2店目の前も同じ）は、新しいゲームでたしかめる
 	G.giveFirstStore = false
 	app.show_title()

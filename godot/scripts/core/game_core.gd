@@ -1802,7 +1802,7 @@ static func recordExperience(d: Dictionary, report: Dictionary) -> void:
 	d.reviews = d.reviews.slice(0, 8)
 
 static func pendingStoryEvent():
-	if Core.truthy(state.outcome) or state.settlement != null or int(state.turn) % 3 != 2 or state.turn > Core.LIMIT_MONTHS:
+	if Core.truthy(state.outcome) or state.settlement != null or int(state.turn) % 3 != 2 or state.turn > Core.MAX_MONTHS:
 		return null
 	for e in state.eventHistory:
 		if e.month == state.turn:
@@ -2448,7 +2448,7 @@ static func _finish_settlement() -> void:
 		return
 	var after_payment := maxf(0, state.debt - state.maka)
 	var soul_cash := unsoldVitaCash() + fxQuote("gold", "maka", int(state.gold))
-	if soul_cash > 0 and marketReady() and after_payment > 0 and (after_payment >= 40 or state.settlement.month == Core.LIMIT_MONTHS):
+	if soul_cash > 0 and marketReady() and after_payment > 0 and (after_payment >= 40 or (state.settlement.month == Core.LIMIT_MONTHS and not Core.maouNow(state))):
 		state.marketOpen = true
 		state.reportOpen = false
 		addLog("まだ売れるヴィータ（またはゴールド）があるよ。先に魔貨にかえて、あと払いを減らそう。")
@@ -2472,10 +2472,11 @@ static func _finish_settlement() -> void:
 	else:
 		# 目標は、達成した月にすぐクリア。めやすの月をすぎても続き、10年（LIMIT_MONTHS）でおしまい
 		var goal := Core.goals(state)
-		if goal.won:
+		if Core.maouNow(state):  # 魔王になったら区切らない。最終話 → クリアのセーブ → そのまま続く
+			if month >= Core.MAX_MONTHS:
+				state.outcome = "おしまい：会社ができて 100年が たちました。"
+		elif goal.won:
 			state.outcome = "目標達成！「%s」を %sでクリアしました。" % [goal.config.name, Core.yearsText(month)]
-			if goal.config.id == "master":
-				booksCloseMonth = month
 		elif month >= Core.LIMIT_MONTHS:
 			state.outcome = "チャレンジ終了：10年が たちました。「%s」の目標を確かめ、次に挑戦しよう。" % goal.config.name
 	if Core.monthsToClose(month) == 3:
@@ -3828,7 +3829,7 @@ static func _vreport(r: Dictionary, texts: Array) -> bool:
 	return true
 
 static func validCompany(s) -> bool:
-	if not (s is Dictionary) or not _vint(s.get("seed")) or not _vint(s.get("turn"), 1, Core.LIMIT_MONTHS + 1) or not _vint(s.get("maka")) or not _vint(s.get("material")) or not _vcounts(s.get("monsters")):
+	if not (s is Dictionary) or not _vint(s.get("seed")) or not _vint(s.get("turn"), 1, Core.MAX_MONTHS + 1) or not _vint(s.get("maka")) or not _vint(s.get("material")) or not _vcounts(s.get("monsters")):
 		return false
 	var r = s.get("research")
 	if not (r is Dictionary) or not _vint(r.get("monsterTypes"), 1, MONSTERS.size()) or not _vint(r.get("monsterLevel"), 1, MAX_MONSTER_LEVEL) or not _vint(r.get("dept"), 0, Core.DEPT_RESEARCH_MAX) or r.size() != 3:
@@ -3905,7 +3906,7 @@ static func validCompany(s) -> bool:
 	if not s.has("settlement"):
 		return false
 	var st = s.settlement
-	if st != null and (not (st is Dictionary) or not _vint(st.get("month"), 1, Core.LIMIT_MONTHS) or s.turn != st.month + 1):
+	if st != null and (not (st is Dictionary) or not _vint(st.get("month"), 1, Core.MAX_MONTHS) or s.turn != st.month + 1):
 		return false
 	var tu = s.get("tutorial")
 	if not (tu is Dictionary) or not ["built", "deployed", "treasure", "traded", "operated", "rooms"].all(func(k): return tu.get(k) is bool):
@@ -3922,7 +3923,7 @@ static func validCompany(s) -> bool:
 		if not _vtext(id) or not _vint(s.saleDraft[id]):
 			return false
 	var lc = s.get("lastCashReport")
-	if Core.truthy(lc) and (not (lc is Dictionary) or not _vint(lc.get("month"), 1, Core.LIMIT_MONTHS) or not ["opening", "income", "spent", "closing"].all(func(k): return _vint(lc.get(k))) or not _vnum(lc.get("change"), -1e9)):
+	if Core.truthy(lc) and (not (lc is Dictionary) or not _vint(lc.get("month"), 1, Core.MAX_MONTHS) or not ["opening", "income", "spent", "closing"].all(func(k): return _vint(lc.get(k))) or not _vnum(lc.get("change"), -1e9)):
 		return false
 	return validExperience(s) and Core.valid(s)
 
@@ -3932,10 +3933,10 @@ static func validExperience(s: Dictionary) -> bool:
 	if not (stats is Dictionary) or not ["visitors", "souls", "escaped", "losses", "loot", "raids", "injuries", "profitableMonths"].all(func(k): return integer.call(stats.get(k))):
 		return false
 	var h = s.get("eventHistory")
-	if not (h is Array) or h.size() > Core.LIMIT_MONTHS / 2:
+	if not (h is Array) or h.size() > Core.MAX_MONTHS / 2:
 		return false
 	for e in h:
-		if not (e is Dictionary) or not integer.call(e.get("month")) or e.month > Core.LIMIT_MONTHS or not STORY_EVENTS.any(func(t): return t.id == e.get("id")) or not Core.has_val([0, 1], e.get("choice")):
+		if not (e is Dictionary) or not integer.call(e.get("month")) or e.month > Core.MAX_MONTHS or not STORY_EVENTS.any(func(t): return t.id == e.get("id")) or not Core.has_val([0, 1], e.get("choice")):
 			return false
 	if not s.has("monthEffect"):
 		return false
@@ -3979,14 +3980,15 @@ static func slotKey(slot := -1) -> String:
 		slot = saveSlot
 	return SAVE_KEY if slot == 1 else "%s-slot%d" % [SAVE_KEY, slot]
 
-static func persistCompany(manual := false) -> void:
+static func persistCompany(manual := false) -> bool:
 	if not saveReady:
-		return
+		return false
 	var ok = Storage.save(_storage(), slotKey() + ("-manual" if manual else ""), state, _validator(), manual)
 	if ok == null:
 		addLog("保存できませんでした。保存先を 確認してください。")
 	elif manual:
 		addLog("手動セーブしました。")
+	return ok != null
 
 # セーブの状態：empty / old（前の版）/ broken / ok
 static func savedStatus(manual := false, slot := -1) -> String:
@@ -3999,7 +4001,7 @@ static func slotSummary(slot: int) -> Dictionary:
 		return {"slot": slot, "status": status}
 	var saved = Storage.load(_storage(), slotKey(slot), _validator())
 	var rank = Core.ranks[saved.lord.rank].name if saved.lord.rank < Core.ranks.size() else ""
-	return {"slot": slot, "status": status, "turn": saved.turn, "maka": saved.maka, "power": saved.lord.power, "stores": saved.dungeons.size(), "outcome": saved.outcome, "rank": rank}
+	return {"slot": slot, "status": status, "turn": saved.turn, "maka": saved.maka, "power": saved.lord.power, "stores": saved.dungeons.size(), "outcome": saved.outcome, "rank": rank, "cleared": saved.scenarioId == "endless"}
 
 # 枠をえらぶ：セーブがあれば読み込み、なければ新しいゲーム（はじめの物語から）
 static func chooseSlot(slot: int, seed := -1):

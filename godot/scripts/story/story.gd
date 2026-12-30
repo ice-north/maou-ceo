@@ -428,9 +428,11 @@ static func talks() -> Array:
 	if _talks.size():
 		return _talks
 	var out: Array = []
+	out.append(_t("afterMaou", func(s): return s.scenarioId == "endless", {"scene": true, "kind": "event", "free": true}))  # 続きは、かならずこの説明から（ほかの出来事より先）
 	for i in RANK_TALKS.size():
 		var n := i + 1
-		out.append(_t(RANK_TALKS[i], func(s): return s.lord.rank >= n and s.lord.celebrated < n, {"scene": true, "rank": n, "settlement": true, "kind": "event"}))
+		var last := n == RANK_TALKS.size()  # 最終話は、月末の支払いがすんでから（見おわると、クリアのセーブになる）
+		out.append(_t(RANK_TALKS[i], func(s): return s.lord.rank >= n and s.lord.celebrated < n and not (last and Core.truthy(s.outcome) and not str(s.outcome).contains("目標達成")), {"scene": true, "rank": n, "settlement": not last, "kind": "event"}))
 	var seen := func(s, id): return s.talksSeen.has(id)
 	var opened := func(s): return s.dungeons.any(func(d): return d.opened)
 	out.append(_t("build", func(s): return not s.dungeons.size() and not G.firstPicking(), {"kind": "op"}))
@@ -784,6 +786,8 @@ static func finishTalk(s: Dictionary, talk: Dictionary) -> bool:
 		opened = Core.unlockStep(s, talk.unlock)
 	if talk.has("rank"):
 		s.lord.celebrated = maxi(int(s.lord.celebrated), int(talk.rank))
+	if talk.id == RANK_TALKS[-1]:
+		Core.startEndless(s)
 	if talk.id == "firstBoss":
 		G.firstBoss()
 	if talk.id == "frontier":

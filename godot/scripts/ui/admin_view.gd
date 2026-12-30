@@ -626,22 +626,28 @@ func _goals(area: Control) -> void:
 	var goal := Core.goals(s)
 	var config: Dictionary = goal.config
 	var rank: Dictionary = Core.ranks[config.rank]
+	var endless: bool = config.id == "endless"  # 魔王になったあと：目標は ぜんぶ達成ずみ。いまの数だけ見せる
 	UI.label(area, config.name, Vector2(0, 0), 26, UI.TEXT)
-	var by := UI.label(area, "めやす %s（いま %dか月目）" % [Core.yearsText(config.months), s.turn], Vector2(SHEET_W - 500, 6), 17, UI.MUTED)
+	var by := UI.label(area, "%s・%dか月目" % [Core.yearsText(s.turn), s.turn] if endless else "めやす %s（いま %dか月目）" % [Core.yearsText(config.months), s.turn], Vector2(SHEET_W - 500, 6), 17, UI.MUTED)
 	by.size.x = 500
 	by.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var cards := [
 		["営業した店舗", "ui_open_shops", "%s / %s" % [Core.js_str(goal.stores), Core.js_str(config.stores)], float(goal.stores) / maxf(1, config.stores), goal.stores >= config.stores, "店を建てて、開ける"],
 		["もうけ", "ui_profit", "%s / %s" % [Core.js_str(goal.profit), Core.js_str(config.profit)], float(goal.profit) / maxf(1, config.profit), goal.profit >= config.profit, "この目標が はじまってからの 合計"],
 		["称号「%s」" % rank.name, UI.rank_icon(config.rank), Core.ranks[s.lord.rank].name, float(s.lord.rank) / maxf(1, config.rank), goal.rank, "ヴィータを取りこみ、魔物と社員をふやす"]]
+	if endless:
+		cards = [["営業した店舗", "ui_open_shops", "%s店" % Core.js_str(goal.stores), 1.0, false, "まだ増やせる"],
+			["もうけ", "ui_profit", "%s魔貨" % Core.js_str(goal.profit), 1.0, false, "魔王になってからの 合計"],
+			["称号", UI.rank_icon(config.rank), rank.name, 1.0, false, "いちばん上の称号"]]
 	for i in cards.size():
 		var c: Array = cards[i]
 		var p := UI.panel(area, Rect2(i * 418, 48, 404, 190), UI.box(Color("#241a35"), UI.GOOD if c[4] else UI.DIM_LINE, 2 if c[4] else 1, 8))
 		UI.icon_rect(p, c[1], 60, Vector2(18, 18))
 		UI.label(p, c[0], Vector2(92, 18), 17, UI.MUTED)
 		UI.label(p, c[2] + ("　達成" if c[4] else ""), Vector2(92, 42), 26, UI.GOOD if c[4] else UI.TEXT, 300)
-		_line(p, Rect2(18, 100, 368, 12), 1.0 if c[4] else c[3], c[4])
-		UI.label(p, c[5], Vector2(18, 128), 16, UI.MUTED, 368)
+		if not endless:
+			_line(p, Rect2(18, 100, 368, 12), 1.0 if c[4] else c[3], c[4])
+		UI.label(p, c[5], Vector2(18, 108 if endless else 128), 16, UI.MUTED, 368)
 	var others: Array = []
 	if s.books.policy != null:
 		var plan = Rating.policyState(Core.interimReport(s, G.price_fn()))
@@ -658,15 +664,15 @@ func _goals(area: Control) -> void:
 		UI.label(area, "あと払いが %s魔貨 残っている。0にすると達成できる" % Core.js_str(s.debt), Vector2(0, 356), 18, UI.BAD)
 	elif s.turn == 1 and not s.dungeons.size() and not s.mines.size():
 		UI.label(area, "最初の目標を 選べます", Vector2(0, 356), 16, UI.GOLD)
-	else:
+	elif not endless:
 		UI.label(area, "称号には 魔力のほかに、配下も要ります。配下 ＝ 店に置いた魔物の数 ＋ 店で働く社員×10。\n上の称号では、店の評判・もうけ・倒しすぎないこと（倒れる人 3〜30%）も見られます。", Vector2(0, 356), 16, UI.MUTED, SHEET_W)
 	if s.turn == 1 and not s.dungeons.size() and not s.mines.size():
 		var r := hbox(area, 8)
 		r.position = Vector2(0, 384)
-		for sc in Core.scenarios.values():
+		for sc in Core.scenarios.values().filter(func(c): return c.id != "endless"):
 			choice(r, "%s（めやす%s）" % [sc.name, Core.yearsText(sc.months)], config.id == sc.id, func(): G.state.scenarioId = sc.id; G.state.scenarioProfitStart = G.state.cumulativeProfit; act({"ok": true, "message": "チャレンジを選びました。"}), 0, 46, 16)
-	if Core.truthy(s.outcome) and str(s.outcome).contains("目標達成") and config.id != "master":
-		UI.primary(UI.button(area, "次の目標へ", Rect2(SHEET_W - 260, SHEET_H - 58, 260, 52), func(): act(G.coreOp("continueScenario", [])), 19))
+	if Core.truthy(s.outcome) and str(s.outcome).contains("目標達成") and Core.nextScenario(s) != "":
+		UI.primary(UI.button(area, "続ける" if config.id == "master" else "次の目標へ", Rect2(SHEET_W - 260, SHEET_H - 58, 260, 52), func(): act(G.coreOp("continueScenario", [])), 19))
 
 func _line(parent: Control, r: Rect2, rate: float, done: bool) -> void:
 	var back := ColorRect.new()

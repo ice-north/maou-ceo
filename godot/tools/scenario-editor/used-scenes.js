@@ -155,6 +155,7 @@ const ED_USED_IDS = [
   "rankHeir",
   "rankLord",
   "rankMaou",
+  "afterMaou",
   "rivalAppear",
   "rivalPass",
   "rivalSpy",

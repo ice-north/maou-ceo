@@ -1766,7 +1766,7 @@ func ten_year_checks() -> void:
 		G.state.turn = month + 1
 		if won:
 			G.state.cumulativeProfit = 5000
-			G.state.lord.rank = 9
+			G.state.lord.rank = Core.scenarios[id].rank
 			for i in Core.scenarios[id].stores:
 				if i >= G.state.dungeons.size():
 					var d: Dictionary = G.state.dungeons[0].duplicate(true)
@@ -1779,7 +1779,51 @@ func ten_year_checks() -> void:
 	check(end_month.call(12, false) == "" and end_month.call(50, false) == "", "めやすの月をすぎても終わらない")
 	check(end_month.call(7, true).contains("目標達成") and Core.nextScenario(G.state) == "growth", "達成した月に、次の目標へ進める")
 	check(bool(Core.continueScenario(G.state).ok) and G.state.scenarioId == "growth" and not Core.truthy(G.state.outcome), "次の目標へ進むと続きができる")
-	check(end_month.call(60, true, "master").contains("目標達成") and Core.nextScenario(G.state) == "", "最後の目標を達成したらクリア")
+	# 魔王になったら：区切りは最終話だけ。見おわると、同じ会社のまま期限なしで続く（ユーザー指示 2026-12-30）
+	var last_talk: Dictionary = Story.talks().filter(func(t): return t.id == "rankMaou")[0]
+	for month in [60, Core.LIMIT_MONTHS]:
+		check(end_month.call(month, true, "master") == "" and G.state.settlement == null and last_talk.when.call(G.state), "%dか月目に魔王になっても、おしまいにせず最終話を出す" % month)
+	var kept := {"maka": G.state.maka, "stores": G.state.dungeons.size(), "people": G.state.people.size()}
+	G.state.introSeen = true
+	Story.finishTalk(G.state, last_talk)
+	check(G.state.scenarioId == "endless" and G.state.outcome == "" and G.state.maka == kept.maka and G.state.dungeons.size() == kept.stores and G.state.people.size() == kept.people, "最終話のあとも、お金・店・社員はそのまま")
+	check(Story.pendingTalk(G.state).id == "afterMaou", "続きは、ミルカの説明から始まる")
+	Story.finishTalk(G.state, Story.pendingTalk(G.state))
+	var again = Story.pendingTalk(G.state)
+	check(again == null or again.id != "afterMaou", "ミルカの説明は1回だけ")
+	G.state.settlement = {"month": 150}
+	G.state.turn = 151
+	G._finish_settlement()
+	check(G.state.outcome == "" and Core.goals(G.state).won == false, "10年をすぎても、おしまいにならない")
+	G.booksCloseMonth = null  # 上で 精算の中身だけを直に呼んだ分が、帳簿の記録に残っている
+	G.booksMonthEnd = 0
+	G.state = G.initialState(1000)
+	G.firstStore()
+	G.state.introSeen = true
+	G.state.lord.rank = 9
+	G.state.lord.power = 25000
+	G.state.lord.celebrated = 9
+	G.state.maka = 5000
+	G.state.cashOpening = 5000
+	G.state.turn = 119
+	Core.startEndless(G.state)
+	G.openDungeon(G.state.dungeons[0])
+	for i in 5:
+		var ev = G.pendingStoryEvent()
+		if ev != null:
+			G.state.eventHistory.append({"month": G.state.turn, "id": ev.id, "choice": 0})
+		G.advanceMonth()
+		check(G._validator().call(G.state), "%dか月目のセーブも読める" % G.state.turn)
+		G.finishSettlement()
+	check(G.state.turn == 124 and G.state.outcome == "" and G.state.settlement == null and G._validator().call(G.state), "10年の終わりをまたいで、月を進められる（%d・%s）" % [G.state.turn, G.state.outcome])
+	G.state.debt = 60
+	G.state.maka = 0
+	G.state.vita = 0
+	G.state.gold = 0
+	G.state.settlement = {"month": 124}
+	G.state.turn = 125
+	G._finish_settlement()
+	check(str(G.state.outcome).begins_with("経営破綻"), "魔王になっても、あと払いが たまれば つぶれる")
 	check(end_month.call(Core.LIMIT_MONTHS, false, "master").contains("10年"), "10年でおしまい")
 	G.state = G.initialState(1000)
 	G.prepareCompany()

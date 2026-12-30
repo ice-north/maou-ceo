@@ -30,6 +30,7 @@ const DeptsView = preload("res://scripts/ui/depts_view.gd")
 const WorkshopView = preload("res://scripts/ui/workshop_view.gd")
 const StockView = preload("res://scripts/ui/stock_view.gd")
 const BooksView = preload("res://scripts/ui/books_view.gd")
+const ClearView = preload("res://scripts/ui/clear_view.gd")
 const PolicyView = preload("res://scripts/ui/policy_view.gd")
 const CheckView = preload("res://scripts/ui/check_view.gd")
 const WorksView = preload("res://scripts/ui/works_view.gd")
@@ -424,6 +425,8 @@ func _cover_talk() -> void:
 func nextCompanyTask() -> Dictionary:
 	var s: Dictionary = G.state
 	if Core.truthy(s.outcome):
+		if Core.nextScenario(s) == "endless":
+			return {"text": "目標は ぜんぶ達成！ 会社は、このまま続けられます", "label": "続ける", "action": "nextGoal"}
 		if Core.nextScenario(s) != "":
 			return {"text": "目標達成！ 会社はそのまま、「%s」へ進もう" % Core.scenarios[Core.nextScenario(s)].name, "label": "次の目標へ", "action": "nextGoal"}
 		return {"text": s.outcome, "label": "おしまい", "action": "done"}
@@ -2875,6 +2878,9 @@ func _on_talk_closed(t: Dictionary) -> void:
 	elif Story.finishTalk(G.state, t):
 		if not t.has("who"):
 			G.addLog("ミルカの案内で、使えるパーツが 増えました。")
+	if t.id == Story.RANK_TALKS[-1]:  # 最終話を見おわった：クリアのセーブ
+		_open_clear()
+		return
 	if t.get("choose", false):
 		open_path_choice(t.who)
 		return
@@ -2894,6 +2900,15 @@ func _on_talk_closed(t: Dictionary) -> void:
 		open_view("check")
 	if t.id == "built" and Core.lessonStep(G.state, G.state.dungeons[0]) != "":  # 建てたら、そのまま中を掘る
 		open_rooms(G.state.dungeons[0])
+
+# 最終話のあと：クリアした会社をセーブして、タイトルへもどるか、そのまま続ける（つぎに始めると afterMaou の会話から）
+func _open_clear() -> void:
+	_close_overlay()
+	var v := ClearView.new()
+	v.to_title.connect(func(): _close_overlay(); to_title.emit())
+	v.closed.connect(func(): _close_overlay(); refresh())
+	overlay = v
+	add_child(v)
 
 # 道えらび（会話のあと）。えらぶか「あとで決める」と、もとの地図へもどる
 func open_path_choice(who: String) -> void:
