@@ -86,23 +86,50 @@ func _make() -> void:
 			b.add_theme_stylebox_override("normal", UI.box(Color("#6b4a1e"), UI.GOLD, 2, 5))
 	UI.label(layer, NOTES[tool], Vector2(RIGHT, 600), 16, UI.TEXT, 528)
 	_tales(s.tales, true)
-	UI.label(layer, "宝箱の中身", Vector2(RIGHT, 398), 17, UI.GOLD)
+	var n := L.chest_count(s)
+	UI.label(layer, "宝箱の中身", Vector2(RIGHT, 396), 17, UI.GOLD)
+	UI.label(layer, "%d個 入り。どの1つも %s％ で当たる" % [n, _pct(100.0 / n)] if n else "からっぽ", Vector2(RIGHT + 110, 398), 15, UI.TEXT, 418)
 	UI.label(layer, "魔物", Vector2(RIGHT, 494), 17, UI.GOLD)
 	for i in 3:
-		_choice(L.ITEM_NAMES[L.ITEMS[i]], ITEM_ICONS[L.ITEMS[i]], "1つ取られると %d" % L.ITEM_COST[L.ITEMS[i]], Rect2(RIGHT + i * 178, 424, 170, 58), s.item == L.ITEMS[i], func(): s.item = L.ITEMS[i]; _show())
+		_chest(i, Rect2(RIGHT + i * 178, 424, 170, 58))
 		_choice(L.FOE_NAMES[L.FOES[i]], "mon_" + L.FOES[i], "1か所 月%d" % L.FOE_COST[L.FOES[i]], Rect2(RIGHT + i * 178, 522, 170, 58), s.foe == L.FOES[i], func(): s.foe = L.FOES[i]; _show())
 	UI.label(layer, "手持ち %d魔貨" % s.money, Vector2(28, 660), 21)
 	UI.label(layer, "今月かかる %d" % L.upkeep(s), Vector2(250, 662), 18)
 	var fix := L.change_cost(was, s)
 	if fix:
 		UI.label(layer, "作り変え %d" % fix, Vector2(410, 662), 18)
-	if ["slots", "item", "foe"].any(func(k): return s[k] != was[k]):
-		UI.button(layer, "もとにもどす", Rect2(560, 652, 140, 44), func(): s.slots = was.slots.duplicate(); s.item = was.item; s.foe = was.foe; _show(), 16)
+	if ["slots", "chest", "foe"].any(func(k): return s[k] != was[k]):
+		UI.button(layer, "もとにもどす", Rect2(560, 652, 140, 44), func(): s.slots = was.slots.duplicate(); s.chest = was.chest.duplicate(); s.foe = was.foe; _show(), 16)
 	UI.primary(UI.button(layer, "店を開ける", Rect2(1016, 646, 240, 54), open_shop, 20))
 
-const NOTES := {"path": "置いた物を どける。", "treasure": "帰る人が 1人1つ 持っていく。中身は 店で1種類。", "lair": "戦って 追いつめる。追いつめるほど ヴィータが出る。",
+const NOTES := {"path": "置いた物を どける。", "treasure": "帰る人が 1人1つ 持っていく。中身は くじ引き。", "lair": "戦って 追いつめる。追いつめるほど ヴィータが出る。",
 	"trap": "知らない人だけが かかる。", "ambush": "帰り道の人を おそう。", "spring": "元気にする。もっと奥まで 進めるように なる。"}
 const ITEM_ICONS := {"coins": "treasure_silver_coin", "sword": "treasure_magic_sword", "relic": "treasure_secret_orb"}
+
+static func _pct(x: float) -> String:
+	return ("%.1f" % x).trim_suffix(".0")
+
+# 宝1種類の札：入れた数と、それが当たる割合
+func _chest(i: int, rect: Rect2) -> void:
+	var id: String = L.ITEMS[i]
+	var p := Panel.new()
+	p.position = rect.position
+	p.size = rect.size
+	p.add_theme_stylebox_override("panel", UI.box(Color("#2a1f38"), Color("#8d7249"), 1, 5))
+	layer.add_child(p)
+	UI.icon_rect(p, ITEM_ICONS[id], 30, Vector2(4, 14))
+	UI.label(p, "%s %d魔貨" % [L.ITEM_NAMES[id], L.ITEM_COST[id]], Vector2(36, 4), 13)
+	UI.label(p, "%d個" % s.chest[id], Vector2(36, 30), 15)
+	UI.label(p, "%s％" % _pct(100.0 * s.chest[id] / maxi(1, L.chest_count(s))), Vector2(69, 31), 13, UI.GOLD if s.chest[id] else UI.MUTED)
+	var less := UI.tight(UI.button(p, "−", Rect2(rect.size.x - 64, 24, 29, 30), add_chest.bind(id, -1), 18))
+	less.disabled = s.chest[id] <= 0
+	var more := UI.tight(UI.button(p, "＋", Rect2(rect.size.x - 33, 24, 29, 30), add_chest.bind(id, 1), 18))
+	more.disabled = L.chest_count(s) >= L.CHEST_MAX
+
+func add_chest(id: String, n: int) -> void:
+	if s.chest[id] + n >= 0 and L.chest_count(s) + n <= L.CHEST_MAX:
+		s.chest[id] += n
+		_show()
 
 func _choice(name_: String, icon: String, note: String, rect: Rect2, on: bool, f: Callable) -> void:
 	var b := UI.button(layer, "", rect, f, 16)
@@ -133,7 +160,7 @@ func _gui_input(e: InputEvent) -> void:
 func is_lie(id: String) -> bool:
 	if id == "loot":
 		var cells := L.slot_cells()
-		return s.slots[cells.find(s.tales.loot.cell)] != "treasure" or L.value(s.item) < L.value(s.tales.loot.item)
+		return s.slots[cells.find(s.tales.loot.cell)] != "treasure" or L.best_in(s) < L.value(s.tales.loot.item)
 	return id == "road" and L.road_lie(s)
 
 func tale_text(id: String, t: Dictionary) -> Array:
@@ -179,7 +206,7 @@ func _tales(tales: Dictionary, live: bool) -> void:
 # ---- 冒険者が歩く ----
 func open_shop() -> void:
 	r = L.play(s, was)
-	was = {"slots": s.slots.duplicate(), "item": s.item, "foe": s.foe}
+	was = {"slots": s.slots.duplicate(), "chest": s.chest.duplicate(), "foe": s.foe}
 	walkers = []
 	for i in r.list.size():
 		var e: Dictionary = r.list[i]
@@ -228,11 +255,16 @@ func voices() -> Array:
 	var prize: String = L.ITEM_NAMES[r.before.loot.item] if r.before.has("loot") else ""
 	var fear_c: int = t.fear.cell if t.has("fear") and t.fear.n > 0 else -1
 	var way: int = t.road.side if t.has("road") and t.road.n > 0 else -1
+	var won := ""  # 今月 出た いちばん良い当たり
+	for k in L.ITEMS:
+		won = k if r.got[k] > 0 else won
+	var won_name: String = L.ITEM_NAMES.get(won, "宝")
 	var rules := [
 		["%sなんて\nどこにも なかった！\nあの話は うそだ！" % prize, func(e): return e.fooled],
 		["記事と ちがったぞ！\nあんな所に\nしかけは なかった！", func(e): return e.has("duped") and e.read],
 		["話と ちがったぞ！\nあんな所に\n しかけは なかった！".replace("\n ", "\n"), func(e): return e.has("duped") and not e.read],
-		["見ろよ、%s！\nあの話は\n本当だったんだ！" % L.ITEM_NAMES[s.item] if prize == L.ITEM_NAMES[s.item] else "見ろよ、%s！\nあのダンジョンで\n見つけたんだ！" % L.ITEM_NAMES[s.item], func(e): return e.loot != ""],
+		["見ろよ、%s！\n%s" % [won_name, "あの話は\n本当だったんだ！" if prize == won_name else "あのダンジョンで\n引き当てたんだ！"], func(e): return won != "" and e.loot == won],
+		["また 銀貨か……。\n次こそ %sを\n引き当てるぞ！" % L.ITEM_NAMES[L.ITEMS[maxi(0, L.best_in(s))]], func(e): return e.loot == "coins" and L.best_in(s) > 0 and not e.fooled],
 		["あの %sは\nやばい……。\n死ぬかと 思った。" % (spot.call(fear_c) if fear_c >= 0 else ""), func(e): return fear_c >= 0 and e.cell == fear_c and e.hurt >= 0.5],
 		["%sを聞いて\n来てみたけど、\n早すぎたみたい……。" % (prize + "の話"), func(e): return e.why == "rash" and e.hurt >= 0.4 and e.loot == ""],
 		["攻略記事のとおりに\n進んだら、\n楽勝だったよ。", func(e): return e.read and not e.has("duped") and e.hurt < 0.4],
@@ -269,7 +301,7 @@ func _inn() -> void:
 			more.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_tales(r.after, false)
 	if book:
-		var text := "ヴィータ　＋%d\n取られた宝（%d個）　−%d\n店と魔物　−%d\n作り変え　−%d\n利益率　%d％" % [r.vita, r.taken, r.lost, r.pay, r.fix, r.rate]
+		var text := "ヴィータ　＋%d\n取られた宝（%s）　−%d\n店と魔物　−%d\n作り変え　−%d\n利益率　%d％" % [r.vita, "・".join(L.ITEMS.filter(func(k): return r.got[k] > 0).map(func(k): return "%s%d" % [L.ITEM_NAMES[k], r.got[k]])) if r.taken else "なし", r.lost, r.pay, r.fix, r.rate]
 		if r.warn < 1:
 			text += "\n倒しすぎで 警戒された（ヴィータ %d％）" % int(r.warn * 100)
 		UI.label(layer, text, Vector2(RIGHT + 8, 408), 18, UI.TEXT, 500)
@@ -356,7 +388,7 @@ func _draw() -> void:
 			draw_rect(Rect2(p, Vector2(CELL, CELL)).grow(-2), Color(UI.GOLD, 0.75 if was.slots[i] == part else 1.0), false, 1.5 if was.slots[i] == part else 3.0)
 		var icon := ""
 		match part:
-			"treasure": icon = ITEM_ICONS[s.item]
+			"treasure": icon = ITEM_ICONS[L.ITEMS[maxi(0, L.best_in(s))]]
 			"lair", "ambush": icon = "mon_" + s.foe
 			"trap": icon = "trap_arrow"
 		if icon != "":

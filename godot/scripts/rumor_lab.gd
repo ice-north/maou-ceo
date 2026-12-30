@@ -34,7 +34,7 @@ const VITA_RATE := 2.6  # ヴィータ → 魔貨
 const ITEMS := ["coins", "sword", "relic"]
 const ITEM_NAMES := {"coins": "銀貨", "sword": "魔法の剣", "relic": "秘宝"}
 const ITEM_COST := {"coins": 2, "sword": 9, "relic": 60}   # 1つ持ち帰られるごと
-const ITEM_STOCK := {"coins": 12, "sword": 5, "relic": 2}  # 1か月に入れておく数
+const CHEST_MAX := 20  # 宝箱に入れておける数。毎月、この数にもどす
 const ITEM_TALK := {"coins": 1, "sword": 2, "relic": 4}    # 1つ持ち帰ると、何人ぶんの話になるか
 const ITEM_LEVEL := {"coins": 3, "sword": 7, "relic": 10}  # その話を聞いて来る人の強さ
 const FOES := ["slime", "zombie", "gargoyle"]
@@ -59,7 +59,7 @@ const READERS := 0.85  # 記事が出ているとき、読んでから来る人
 const BAD := ["trap", "ambush", "lair"]
 
 static func fresh(seed := 1) -> Dictionary:
-	return {"seed": seed, "month": 1, "money": START, "slots": ["path", "path", "path", "path", "path", "path", "treasure", "lair", "path"], "item": "coins", "foe": "slime",
+	return {"seed": seed, "month": 1, "money": START, "slots": ["path", "path", "path", "path", "path", "path", "treasure", "lair", "path"], "chest": {"coins": 10, "sword": 0, "relic": 0}, "foe": "slime",
 		"tales": {}, "fame": 10, "article": {}, "same": 0, "seen": [], "log": []}
 
 static func slot_cells() -> Array:
@@ -170,6 +170,16 @@ static func road_lie(s: Dictionary) -> bool:
 			return true
 	return false
 
+# 宝箱に入っている いちばん良い物（からなら -1）
+static func best_in(s: Dictionary) -> int:
+	var n := -1
+	for k in ITEMS:
+		n = value(k) if s.chest[k] > 0 else n
+	return n
+
+static func chest_count(s: Dictionary) -> int:
+	return s.chest.coins + s.chest.sword + s.chest.relic
+
 static func value(id: String) -> int:
 	return ITEMS.find(id)
 
@@ -186,13 +196,18 @@ static func play(s: Dictionary, was: Dictionary) -> Dictionary:
 	var g := rooms(s)
 	var lairs: int = s.slots.count("lair")
 	var stock := {}
-	stock[s.item] = ITEM_STOCK[s.item]
+	var goods := {}
+	for k in ITEMS:
+		if s.chest[k] > 0:  # くじ引き：入っている1つ1つが同じ確率。引かれた物は なくなる
+			stock[k] = int(s.chest[k])
+			goods[k] = {"name": ITEM_NAMES[k], "lure": 6, "joy": [2, 5, 9][value(k)], "cost": 0, "fame": 0}
 	var sim: Dictionary = Sim.run({"rooms": g, "cols": COLS, "rows": ROWS, "comfort": Core.roomComfort({"kind": "cave", "size": 3, "rooms": g}), "visitors": gs.size(), "level": 3,
-		"monsterPower": FOE_POWER[s.foe] * maxf(1, lairs + 0.5 * s.slots.count("ambush")), "bossPower": 0.0, "chest": stock, "items": {s.item: {"name": ITEM_NAMES[s.item], "lure": 6, "joy": [2, 5, 9][value(s.item)], "cost": 0, "fame": 0}},
+		"monsterPower": FOE_POWER[s.foe] * maxf(1, lairs + 0.5 * s.slots.count("ambush")), "bossPower": 0.0, "chest": stock, "items": goods,
 		"forge": {}, "seed": "rumor|%d|%d" % [s.seed, s.month], "dark": false, "mix": null, "toolLv": {}, "guests": gs})
 	var home := 0
 	var vita := 0.0
 	var taken := 0
+	var got_n := {"coins": 0, "sword": 0, "relic": 0}
 	var fooled := 0
 	var where := {}
 	var scared := {}
@@ -226,9 +241,10 @@ static func play(s: Dictionary, was: Dictionary) -> Dictionary:
 		home += 1
 		if a.loot != "":
 			taken += 1
+			got_n[a.loot] += 1
 			where[got] = where.get(got, 0) + 1
 		var hoped := int(q.get("chest", -1))
-		if hoped >= 0 and s.tales.has("loot") and ((a.loot != "" and value(a.loot) < value(s.tales.loot.item)) or (a.loot == "" and g[hoped] != "treasure" and a.steps.any(func(st): return int(st.cell) == hoped))):
+		if hoped >= 0 and s.tales.has("loot") and ((a.loot != "" and best_in(s) < value(s.tales.loot.item)) or (a.loot == "" and g[hoped] != "treasure" and a.steps.any(func(st): return int(st.cell) == hoped))):
 			e.fooled = true
 			fooled += 1
 		healed += 1 if e.has("healed") else 0
@@ -249,8 +265,10 @@ static func play(s: Dictionary, was: Dictionary) -> Dictionary:
 	var pay := upkeep(s)
 	var fix := change_cost(was, s)
 	var gain := int(round(vita * warn))
-	var lost: int = taken * ITEM_COST[s.item]
-	var r := {"month": s.month, "come": gs.size(), "home": home, "down": down, "taken": taken, "fooled": fooled, "vita": gain, "pay": pay, "fix": fix, "lost": lost, "profit": gain - pay - fix - lost, "list": list, "rooms": g, "before": s.tales.duplicate(true), "article": s.article.duplicate(true), "fame": s.fame, "rate": 0, "lie": road_lie(s), "warn": warn}
+	var lost := 0
+	for k in ITEMS:
+		lost += got_n[k] * ITEM_COST[k]
+	var r := {"month": s.month, "come": gs.size(), "home": home, "down": down, "taken": taken, "got": got_n, "fooled": fooled, "vita": gain, "pay": pay, "fix": fix, "lost": lost, "profit": gain - pay - fix - lost, "list": list, "rooms": g, "before": s.tales.duplicate(true), "article": s.article.duplicate(true), "fame": s.fame, "rate": 0, "lie": road_lie(s), "warn": warn}
 	s.money += r.profit
 	r.rate = int(round(100.0 * r.profit / maxi(1, gain)))
 	_talk(s, r, {"where": where, "scared": scared, "happy": happy, "healed": healed, "dull": dull})
@@ -287,7 +305,13 @@ static func _talk(s: Dictionary, r: Dictionary, told: Dictionary) -> void:
 	var busted: bool = r.fooled >= 3 and r.fooled * 2 >= r.taken
 	_keep(t, old, "lie", 3 if busted else 0, {"n": r.fooled})
 	if not t.has("lie"):  # うそだと言われている間は、宝の話は 信じてもらえない
-		_keep(t, old, "loot", _heat(r.taken * ITEM_TALK[s.item], [1, 4, 8]), {"cell": _top(told.where), "item": s.item, "n": r.taken})
+		# いちばん良い当たりの名前で広まる。大きさは、持ち帰った人みんなの話の合計
+		var talk := 0
+		var prize := ""
+		for k in ITEMS:
+			talk += r.got[k] * ITEM_TALK[k]
+			prize = k if r.got[k] > 0 else prize
+		_keep(t, old, "loot", _heat(talk, [1, 4, 8]), {"cell": _top(told.where), "item": prize, "n": r.taken})
 	var c := _top(told.scared)
 	var n: int = told.scared.get(c, 0)
 	_keep(t, old, "fear", _heat(n, [2, 5, 9]), {"cell": c, "foe": s.foe, "part": r.rooms[c] if c >= 0 else "", "n": n})
