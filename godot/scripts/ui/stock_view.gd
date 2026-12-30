@@ -248,7 +248,7 @@ func _next_step(side: Control) -> void:
 			return
 		_no_step(side)
 	elif not x.opened and G.openChecklist(x).all(func(c): return c.ok):
-		UI.primary(UI.button(side, "準備ができた！ 店を公開する", Rect2(20, 432, 368, 38), func(): if G.openDungeon(x): go.emit("opened"), 16)).disabled = locked()
+		UI.primary(UI.button(side, "準備ができた！ 店を公開する", Rect2(20, 432, 368, 38), func(): go.emit("open:%s" % x.id), 16)).disabled = locked()
 	elif not x.opened:
 		UI.label(side, "あとは：" + "・".join(G.openChecklist(x).filter(func(c): return not c.ok).map(func(c): return c.label)), Vector2(20, 440), 14, UI.MUTED, 368)
 	else:

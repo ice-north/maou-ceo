@@ -728,6 +728,25 @@ func _init() -> void:
 	await close_talks(game)
 	check(game.guide_btn.text == "公開する", "準備ができたら「公開する」（%s）" % game.guide_btn.text)
 	game._on_guide()
+	await process_frame
+	# 看板に名前を書いてから公開する（ユーザー指示 2026-12-30）
+	var sign = game.overlay
+	check(sign != null and sign.edit.text == d1.name and not d1.opened, "はじめて公開するときは、看板に名前を書く")
+	find_button(sign, "やめる").pressed.emit()
+	await process_frame
+	check(game.overlay == null and not d1.opened and G.unnamed(d1), "「やめる」なら、公開しない")
+	game._on_guide()
+	await process_frame
+	sign = game.overlay
+	sign.edit.text = "  "
+	find_button(sign, "この名前で公開する").pressed.emit()
+	check(game.overlay == sign and not d1.opened and sign._warn.text != "", "空の名前では公開しない")
+	find_button(sign, "名前の案").pressed.emit()
+	var idea: String = sign.edit.text
+	check(idea.length() > 0 and G.nameIdeas(d1).has(idea) and G.nameIdeas(d1).all(func(n): return G.nameOk(n) and n.length() <= 14), "名前の案を出せる（%s）" % str(G.nameIdeas(d1)))
+	find_button(sign, "この名前で公開する").pressed.emit()
+	await process_frame
+	check(d1.opened and d1.name == idea and not G.unnamed(d1) and game.overlay == null, "付けた名前で公開する")
 	await close_talks(game)
 	game._on_month()
 	await process_frame

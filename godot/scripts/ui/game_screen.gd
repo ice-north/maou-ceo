@@ -30,6 +30,7 @@ const DeptsView = preload("res://scripts/ui/depts_view.gd")
 const WorkshopView = preload("res://scripts/ui/workshop_view.gd")
 const StockView = preload("res://scripts/ui/stock_view.gd")
 const BooksView = preload("res://scripts/ui/books_view.gd")
+const NameSign = preload("res://scripts/ui/name_sign.gd")
 const ClearView = preload("res://scripts/ui/clear_view.gd")
 const PolicyView = preload("res://scripts/ui/policy_view.gd")
 const CheckView = preload("res://scripts/ui/check_view.gd")
@@ -563,7 +564,7 @@ func _on_guide() -> void:
 			return
 		"open":
 			G.state.selected = {"type": "dungeon", "id": task.id}
-			G.openDungeon(Core.find_dungeon(G.state, task.id))
+			_ask_open(Core.find_dungeon(G.state, task.id))
 		"people", "list", "facilities":
 			open_view("admin", task.action)
 			return
@@ -1364,6 +1365,26 @@ func _farm_detail(box: Control, f: Dictionary) -> void:
 	_btn(foot, "休ませる", func(): G.setFarm(f.id, null); refresh(), 110, 32).disabled = locked or f.breed == null
 	_text(foot, "変えると、初めから育て直し（これまで%s匹）" % Core.js_str(f.total), 13).custom_minimum_size.x = 300
 
+# 公開する。まだ名前を付けていない店は、先に看板へ名前を書く（name_sign.gd）
+func _ask_open(d) -> void:
+	if d == null:
+		return
+	if not G.unnamed(d) or _locked() or not G.openChecklist(d).all(func(c): return c.ok):
+		G.openDungeon(d)
+		return
+	_close_overlay()
+	var v := NameSign.new()
+	v.dungeon = d
+	v.closed.connect(func(): _close_overlay(); refresh(false))
+	v.named.connect(func(t):
+		if t != d.name:
+			G.renameDungeon(d, t)
+		_close_overlay()
+		G.openDungeon(d)
+		refresh())
+	overlay = v
+	add_child(v)
+
 # ダンジョンの見出し：名前と「名前を変える」。押すと、その場で書きかえる（Enter でも決まる）
 func _name_head(d: Dictionary) -> void:
 	if renaming != str(d.id):
@@ -1373,7 +1394,7 @@ func _name_head(d: Dictionary) -> void:
 		return
 	var edit := LineEdit.new()
 	edit.text = d.name
-	edit.max_length = 24
+	edit.max_length = G.NAME_MAX
 	edit.position = Vector2(14, 8)
 	edit.size = Vector2(326, 36)
 	edit.add_theme_font_size_override("font_size", 15)
@@ -1586,7 +1607,7 @@ func _detail_main(box: VBoxContainer, d: Dictionary) -> void:
 			list.append("%s%s" % ["[color=#7fd38a]✓[/color]" if c.ok else "・", CHECK_SHORT[list.size()]])
 			all_ok = all_ok and c.ok
 		_text(box, "　".join(list), 13)
-		var ob := UI.primary(_btn(box, "公開する", func(): G.openDungeon(d); refresh(), 0, 44))
+		var ob := UI.primary(_btn(box, "公開する", func(): _ask_open(d); refresh(), 0, 44))
 		ob.disabled = not all_ok or _locked()
 		if not ob.disabled:
 			ob.set_meta("pad_default", true)
@@ -2995,6 +3016,8 @@ func open_view(kind: String, page = null) -> void:
 				_close_view()
 				if where == "resources":
 					_open_modal("resources")
+				if where.begins_with("open:"):
+					_ask_open(Core.find_dungeon(G.state, where.trim_prefix("open:")))
 				refresh())
 		"books":
 			v = BooksView.new()

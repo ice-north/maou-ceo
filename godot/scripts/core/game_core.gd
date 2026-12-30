@@ -2351,9 +2351,35 @@ static func dungeonIdentity(d: Dictionary) -> String:
 	return "冒険者が腕を試すダンジョン"
 
 # 名前をつける（management.js の rename）
+const NAME_MAX := 24
+static func nameOk(name: String) -> bool:
+	name = name.strip_edges()
+	return name != "" and name.length() <= NAME_MAX and not ["<", ">", "\"", "&"].any(func(c): return name.contains(c))
+
+# まだ はじめの名前（第1ダンジョン）のままか：公開するときに、看板の名前をたずねる
+static func unnamed(d: Dictionary) -> bool:
+	return Core.re_test("^第\\d+ダンジョン$", str(d.name))
+
+# 名前の案（いちばん近い街と、つくりの種類から）。ほかの店と同じ名前は出さない
+const NAME_HEADS := ["はじまりの", "まよいの", "ひみつの", "ささやきの", "ねむらない", "ほしふる", "帰りたくない", "残業なしの"]
+const NAME_TAILS := {"cave": "洞くつ", "tower": "塔", "ruin": "迷宮", "castle": "魔王城"}
+static func nameIdeas(d: Dictionary) -> Array:
+	var tail: String = NAME_TAILS.get(d.kind, "ダンジョン")
+	var out: Array = []
+	var near = null
+	for c in state.map.cities:
+		if near == null or Vector2(c.x - d.x, c.y - d.y).length() < Vector2(near.x - d.x, near.y - d.y).length():
+			near = c
+	if near != null:
+		out.append("%sの%s" % [near.name, tail])
+	var from := posmod(hash(str(d.id)) + int(state.seed), NAME_HEADS.size())
+	for i in NAME_HEADS.size():
+		out.append(NAME_HEADS[(from + i) % NAME_HEADS.size()] + tail)
+	return out.filter(func(n): return not state.dungeons.any(func(o): return o.name == n))
+
 static func renameDungeon(d: Dictionary, name: String) -> bool:
 	name = name.strip_edges()
-	if name == "" or name.length() > 24 or name.contains("<") or name.contains(">") or name.contains("\"") or name.contains("&"):
+	if not nameOk(name):
 		addLog("名前は１〜24文字で、文字と数字を 使ってください。")
 		return false
 	d.name = name
