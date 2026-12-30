@@ -1,0 +1,277 @@
+extends RefCounted
+# うわさの試作（ユーザー指示 2026-12-30「うわさの試作を作って」）。本体のゲーム・セーブとは つながっていない。
+# 1つの店を12か月。生きて帰った人の話だけが うわさになり、次の月に来る人・強さ・通る道が変わる。
+# 冒険者の歩き方は本物（dungeon_sim.gd）。ここの数は、試作のための仮の数
+const Sim = preload("res://scripts/dungeon_sim.gd")
+const Core = preload("res://scripts/core/company_core.gd")
+const W := 50
+const COLS := 18
+const ROWS := 13
+const MONTHS := 12
+const START := 200
+
+# 上の道と下の道が、奥の部屋で出会う。番号の所だけ 中身を変えられる
+const MAP := [
+	"..................",
+	".........###......",
+	"....###0##1##2###.",
+	"....#....###....#.",
+	"....#..........###",
+	"...###.........###",
+	"E##8##.........#6#",
+	"...###.........#7#",
+	"....#..........###",
+	"....#....###....#.",
+	"....###3##4##5###.",
+	".........###......",
+	".................."]
+const PARTS := ["path", "treasure", "lair", "trap", "ambush", "spring"]
+const PART_NAMES := {"path": "なにもなし", "treasure": "宝箱", "lair": "魔物", "trap": "ワナ", "ambush": "待ちぶせ", "spring": "泉"}
+const PART_COST := {"path": 0, "treasure": 0, "lair": 0, "trap": 3, "ambush": 4, "spring": 4}  # 月ごと
+const CHANGE := 12  # 1か所 作り変えるごと
+const RENT := 24
+const VITA_RATE := 2.6  # ヴィータ → 魔貨
+const ITEMS := ["coins", "sword", "relic"]
+const ITEM_NAMES := {"coins": "銀貨", "sword": "魔法の剣", "relic": "秘宝"}
+const ITEM_COST := {"coins": 2, "sword": 9, "relic": 60}   # 1つ持ち帰られるごと
+const ITEM_STOCK := {"coins": 12, "sword": 5, "relic": 2}  # 1か月に入れておく数
+const ITEM_TALK := {"coins": 1, "sword": 2, "relic": 4}    # 1つ持ち帰ると、何人ぶんの話になるか
+const ITEM_LEVEL := {"coins": 3, "sword": 7, "relic": 10}  # その話を聞いて来る人の強さ
+const FOES := ["slime", "zombie", "gargoyle"]
+const FOE_NAMES := {"slime": "スライム", "zombie": "ゾンビ", "gargoyle": "ガーゴイル"}
+const FOE_POWER := {"slime": 11.0, "zombie": 24.0, "gargoyle": 44.0}
+const FOE_COST := {"slime": 4, "zombie": 11, "gargoyle": 24}
+const FOE_CALL := {"slime": 4, "zombie": 7, "gargoyle": 10}  # 怖い話を聞いて来る 腕だめしの強さ
+const LOCALS := 14
+const LOOT_CALL := [0, 5, 10, 16]
+const FEAR_CALL := [0, 3, 6, 9]
+const KNOWN := 0.45   # 道の話を聞いた人には、前からいる魔物が 弱くなる
+const SHOCK := 1.35   # 話とちがう所の魔物は、強くなる
+const BAD := ["trap", "ambush", "lair"]
+
+static func fresh(seed := 1) -> Dictionary:
+	return {"seed": seed, "month": 1, "money": START, "slots": ["path", "path", "path", "path", "path", "path", "treasure", "lair", "path"], "item": "coins", "foe": "slime",
+		"tales": {}, "bust": 0, "log": []}
+
+static func slot_cells() -> Array:
+	var out: Array = []
+	out.resize(9)
+	for y in ROWS:
+		for x in COLS:
+			if MAP[y][x].is_valid_int():
+				out[int(MAP[y][x])] = y * W + x
+	return out
+
+static func rooms(s: Dictionary) -> Array:
+	var g: Array = []
+	g.resize(Sim.CELLS)
+	g.fill("")
+	for y in ROWS:
+		for x in COLS:
+			var c: String = MAP[y][x]
+			if c == "E":
+				g[y * W + x] = "entrance"
+			elif c != ".":
+				g[y * W + x] = s.slots[int(c)] if c.is_valid_int() else "path"
+	return g
+
+# 0＝上の道・1＝下の道・-1＝どちらでもない
+static func side(c: int) -> int:
+	var x := c % W
+	var y := c / W
+	if x < 4 or x > 16 or (x > 14 and y > 3 and y < 9):
+		return -1
+	return 0 if y < 5 else 1 if y > 7 else -1
+
+static func upkeep(s: Dictionary) -> int:
+	var n := RENT
+	for p in s.slots:
+		n += PART_COST[p] + (FOE_COST[s.foe] if p == "lair" else 0) + (FOE_COST[s.foe] / 2 if p == "ambush" else 0)
+	return n
+
+static func change_cost(was: Dictionary, s: Dictionary) -> int:
+	if s.month == 1:
+		return 0  # 開店前の1回目は ただ
+	var n := 0
+	for i in 9:
+		n += CHANGE if was.slots[i] != s.slots[i] else 0
+	return n
+
+# 来月 来る人（1人ずつ、どのうわさを聞いたか）
+static func guests(s: Dictionary) -> Array:
+	var rng := Sim.Rng.new(Sim.hash_text("rumor|%d|%d" % [s.seed, s.month]))
+	var t: Dictionary = s.tales
+	var loot: int = t.loot.heat if t.has("loot") else 0
+	var fear: int = t.fear.heat if t.has("fear") else 0
+	var road: int = t.road.heat if t.has("road") else 0
+	var out: Array = []
+	for i in int(round(LOCALS * (1 - 0.14 * fear))) + road * 2:
+		out.append({"why": "near", "type": "treasure" if rng.next() < 0.4 else "explorer" if rng.next() < 0.6 else "fighter", "level": 2 + int(rng.next() * 3), "trait": "coward" if rng.next() < 0.15 else "usual"})
+	for i in LOOT_CALL[loot]:
+		var strong := rng.next() < 0.7
+		out.append({"why": "loot" if strong else "rash", "type": "treasure", "level": maxi(1, ITEM_LEVEL[t.loot.item] - 1 + int(rng.next() * 3)) if strong else 2, "trait": "greedy" if rng.next() < 0.4 else "usual", "chest": t.loot.cell})
+	for i in FEAR_CALL[fear]:
+		out.append({"why": "fear", "type": "fighter", "level": FOE_CALL[t.fear.foe] - 1 + int(rng.next() * 3), "trait": "brave"})
+	# 道の話：信じた人は その道へ行き、安心しきっている。怖い話：腕だめしは向かい、ほかの人はさける
+	var mouths := [3 * W + 4, 9 * W + 4]
+	var lie := road_lie(s)
+	var cells := slot_cells()
+	for g in out:
+		g.ways = {mouths[0]: 0.0, mouths[1]: 0.0}
+		g.told = ""
+		if fear and side(t.fear.cell) >= 0 and rng.next() < 0.3 + 0.2 * fear:
+			g.ways[mouths[side(t.fear.cell)]] += 2.0 if g.type == "fighter" else -2.0
+			g.told = "fear"
+		if road and g.type != "explorer" and g.told == "" and rng.next() < 0.35 + 0.2 * road:
+			g.ways[mouths[t.road.side]] += 2.6
+			g.told = "road"
+			g.sure = lie
+			g.known = []
+			g.mul = {}
+			for k in 9:
+				if s.slots[k] in BAD:
+					var same: bool = s.slots[k] == t.road.slots[k]
+					g.mul[cells[k]] = KNOWN if same else SHOCK
+					if same:
+						g.known.append(cells[k])
+	for i in range(out.size() - 1, 0, -1):
+		var j := int(rng.next() * (i + 1))
+		var x = out[i]
+		out[i] = out[j]
+		out[j] = x
+	return out
+
+# 「この道は安全」の話が、うそになったか（話が出たあとで、その道に危ない物をふやした）
+static func road_lie(s: Dictionary) -> bool:
+	if not s.tales.has("road"):
+		return false
+	for i in 9:
+		if s.slots[i] in BAD and s.slots[i] != s.tales.road.slots[i] and (i > 5 or i / 3 == s.tales.road.side):
+			return true
+	return false
+
+static func value(id: String) -> int:
+	return ITEMS.find(id)
+
+# 1人が落とすヴィータ（魔貨にして）。追いつめるほど大きくふえる
+static func worth(a: Dictionary) -> float:
+	var rich := Core.vitaRich(a)
+	var dead: bool = a.outcome == "defeated"
+	var hurt := 1.0 if dead else clampf(1.0 - float(a.low) / maxf(1, float(a.hpMax)), 0, 1)
+	return Core.vitaLevel(float(a.level)) * rich * (0.12 + 1.5 * pow(hurt, 1.6) + (0.5 if dead else 0.0)) * VITA_RATE
+
+# 1か月うごかす。was＝作り変える前（お金の計算）。s を進めて、結果を返す
+static func play(s: Dictionary, was: Dictionary) -> Dictionary:
+	var gs := guests(s)
+	var g := rooms(s)
+	var lairs: int = s.slots.count("lair")
+	var stock := {}
+	stock[s.item] = ITEM_STOCK[s.item]
+	var sim: Dictionary = Sim.run({"rooms": g, "cols": COLS, "rows": ROWS, "comfort": Core.roomComfort({"kind": "cave", "size": 3, "rooms": g}), "visitors": gs.size(), "level": 3,
+		"monsterPower": FOE_POWER[s.foe] * maxf(1, lairs + 0.5 * s.slots.count("ambush")), "bossPower": 0.0, "chest": stock, "items": {s.item: {"name": ITEM_NAMES[s.item], "lure": 6, "joy": [2, 5, 9][value(s.item)], "cost": 0, "fame": 0}},
+		"forge": {}, "seed": "rumor|%d|%d" % [s.seed, s.month], "dark": false, "mix": null, "toolLv": {}, "guests": gs})
+	var home := 0
+	var vita := 0.0
+	var taken := 0
+	var fooled := 0
+	var where := {}
+	var scared := {}
+	var happy := [0, 0]
+	var list: Array = []
+	var cells := slot_cells()
+	for i in sim.adventurers.size():
+		var a: Dictionary = sim.adventurers[i]
+		var q: Dictionary = gs[i]
+		vita += worth(a)
+		var e := {"id": i, "why": q.why, "told": q.told, "type": a.type, "job": a.job, "trait": a.trait, "level": a.level, "outcome": a.outcome, "loot": a.loot, "side": -1, "fooled": false, "hurt": 1.0 - float(a.low) / float(a.hpMax), "cell": -1, "steps": a.steps, "back": a.back}
+		var best := INF
+		var got := -1
+		for st in a.steps:
+			if e.side < 0:
+				e.side = side(int(st.cell))
+			if float(st.hp) < best:
+				best = float(st.hp)
+				e.cell = int(st.cell)
+			if st.event == "loot":
+				got = int(st.cell)
+			if st.event == "duped":
+				e.duped = true
+		list.append(e)
+		if a.outcome == "defeated":
+			continue
+		home += 1
+		if a.loot != "":
+			taken += 1
+			where[got] = where.get(got, 0) + 1
+		var hoped := int(q.get("chest", -1))
+		if hoped >= 0 and ((a.loot != "" and value(a.loot) < value(s.tales.loot.item)) or (a.loot == "" and g[hoped] != "treasure" and a.steps.any(func(st): return int(st.cell) == hoped))):
+			e.fooled = true
+			fooled += 1
+		if e.hurt >= 0.5:
+			var near := -1
+			for c in cells:
+				if g[c] in BAD and (near < 0 or _far(c, e.cell) < _far(near, e.cell)):
+					near = c
+			if near >= 0:
+				e.cell = near
+				scared[near] = scared.get(near, 0) + 1
+		elif e.side >= 0 and a.outcome in ["satisfied", "pinch"]:
+			happy[e.side] += 1
+	var down: int = gs.size() - home
+	var warn := maxf(0.4, 1.0 - maxf(0.0, float(down) / maxi(1, gs.size()) - 0.3) * 1.6)
+	var pay := upkeep(s)
+	var fix := change_cost(was, s)
+	var gain := int(round(vita * warn))
+	var lost: int = taken * ITEM_COST[s.item]
+	var r := {"month": s.month, "come": gs.size(), "home": home, "down": down, "taken": taken, "fooled": fooled, "vita": gain, "pay": pay, "fix": fix, "lost": lost, "profit": gain - pay - fix - lost, "list": list, "rooms": g, "before": s.tales.duplicate(true), "lie": road_lie(s), "warn": warn}
+	s.money += r.profit
+	_talk(s, r, where, scared, happy)
+	r.after = s.tales.duplicate(true)
+	s.log.append({"month": s.month, "come": r.come, "home": home, "down": down, "profit": r.profit, "tales": r.after})
+	s.month += 1
+	return r
+
+static func _far(a: int, b: int) -> int:
+	return absi(a % W - b % W) + absi(a / W - b / W)
+
+static func _heat(n: int, steps: Array) -> int:
+	return steps.filter(func(k): return n >= k).size()
+
+static func _top(d: Dictionary) -> int:
+	var best := -1
+	for c in d:
+		if best < 0 or d[c] > d[best]:
+			best = c
+	return best
+
+# 帰った人の話 → 来月のうわさ。話す人がいなければ、1つずつ冷めて消える
+static func _talk(s: Dictionary, r: Dictionary, where: Dictionary, scared: Dictionary, happy: Array) -> void:
+	var old: Dictionary = s.tales
+	var t := {}
+	s.bust = maxi(0, s.bust - 1)
+	r.busted = r.fooled >= 3 and r.fooled * 2 >= r.taken
+	if r.busted:
+		s.bust = 2  # がせだと言われたら、しばらく宝の話は信じてもらえない
+	elif s.bust == 0:
+		var h := _heat(r.taken * ITEM_TALK[s.item], [1, 4, 8])
+		var was: int = old.loot.heat - 1 if old.has("loot") else 0
+		if h > 0 and h >= was:
+			t.loot = {"heat": h, "cell": _top(where), "item": s.item, "n": r.taken}
+		elif was > 0:
+			t.loot = old.loot.merged({"heat": was, "n": 0}, true)
+	var c := _top(scared)
+	var n: int = scared.get(c, 0)
+	var fh := _heat(n, [2, 5, 9])
+	var fw: int = old.fear.heat - 1 if old.has("fear") else 0
+	if fh > 0 and fh >= fw:
+		t.fear = {"heat": fh, "cell": c, "foe": s.foe, "part": r.rooms[c], "n": n}
+	elif fw > 0:
+		t.fear = old.fear.merged({"heat": fw, "n": 0}, true)
+	var sd := 0 if happy[0] >= happy[1] else 1
+	var rh := _heat(happy[sd], [3, 7, 12]) if happy[sd] > happy[1 - sd] else 0
+	var rw: int = old.road.heat - 1 if old.has("road") else 0
+	if rh > 0 and rh >= rw:
+		t.road = {"heat": rh, "side": sd, "slots": s.slots.duplicate(), "n": happy[sd]}
+	elif rw > 0:
+		t.road = old.road.merged({"heat": rw, "n": 0}, true)
+	s.tales = t

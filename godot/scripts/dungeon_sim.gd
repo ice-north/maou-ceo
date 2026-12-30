@@ -1271,7 +1271,7 @@ class Walker:
 		met_posts[post] = true
 		if map.allies.get(post, 0):
 			step("call")
-		if not fight(power, opponent):
+		if not fight(power * float(guest.get("mul", {}).get(post, 1.0)), opponent):
 			return false
 		if fled_now:
 			return true
@@ -1364,12 +1364,18 @@ class Walker:
 	func aims_down() -> bool:
 		return patron.size() > 0 and map.stairs[cell / CELLS] >= 0
 
+	var guest := {}  # うわさの試作：{type, level, trait, ways:{道の口のマス: えらびやすさ}, chest: 宝があると信じているマス, sure: 安全だと信じているか, known: [知っている しかけのマス], mul: {マス: そこの魔物の強さの倍率}}
 	var heard := {}  # うわさで場所を知っている しかけ
 	var duped := false  # 古いうわさを信じている
 	var told := {}  # 生きて帰ったら街で話す場所
 
 	# 街のうわさを聞いてくる（この人だけの乱数。月の乱数の順は変えない）
 	func hear_rumor(id: int) -> void:
+		if int(guest.get("chest", -1)) >= 0:
+			known_chests[int(guest.chest)] = true
+		duped = duped or bool(guest.get("sure", false))
+		for c in guest.get("known", []):
+			heard[c] = true
 		var rumors: Dictionary = input.get("rumors", {})
 		if input.get("citizen", false):
 			return
@@ -1423,6 +1429,9 @@ class Walker:
 			for t in WAY_THINGS:
 				sum += float(v[t]) * way_like(t)
 			return sum)
+		if guest.has("ways"):
+			for k in open.size():
+				score[k] += float(guest.ways.get(open[k], 0.0))
 		for x in score:
 			top = maxf(top, x)
 		var w: Array = score.map(func(x): return JsMath.js_exp((x - top) * WAY_SHARP))
@@ -1566,9 +1575,15 @@ class Walker:
 			like = TYPES[type]
 			level = int(patron.level)
 			job_id = patron.job
+		# うわさの試作（rumor_lab.gd）：聞いたうわさが ちがう人を、1人ずつ渡せる。渡さなければ 何も変わらない
+		if id < input.get("guests", []).size():
+			guest = input.guests[id]
+			type = guest.type
+			like = TYPES[type]
+			level = int(guest.level)
 		job = JOBS[job_id]
 		job_key = job_id
-		trait_id = patron.trait if patron.size() else pick_trait(job_seed, id)
+		trait_id = patron.trait if patron.size() else str(guest.trait) if guest.get("trait", "") != "" else pick_trait(job_seed, id)
 		var tinfo: Dictionary = TRAITS[trait_id]
 		pinch_line = float(tinfo.pinch)
 		nerve = pick_nerve(job_seed, id, trait_id)

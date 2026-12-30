@@ -67,6 +67,7 @@ ui_shot() {  # ui_shot <写真のフォルダー>
 
 gd 120 story_test
 gd 120 works_test
+gd 120 rumor_lab_test
 gd 300 storage_test
 gd 600 sim_test  # たしかめる数が多い。GitHub の機械では2分をこえる
 gd 300 autoplay_test

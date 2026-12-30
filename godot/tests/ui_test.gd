@@ -675,6 +675,12 @@ func _init() -> void:
 		check(app.screen.get_script() == load("res://scripts/ui/tester_screen.gd"), "テスターの入口を押すと テスターが開く")
 		find_button(app.screen, "タイトルへ").pressed.emit()
 		await process_frame
+		app.screen._show_slots()
+		find_button(app.screen, "うわさの試作").pressed.emit()
+		await process_frame
+		check(app.screen.get_script() == load("res://scripts/ui/rumor_lab_view.gd"), "うわさの試作の入口を押すと 試作が開く")
+		find_button(app.screen, "やめる").pressed.emit()
+		await process_frame
 	app._on_slot(1)
 	# 地図を裏で描いている最中に「初めから」：落ちずに、別の世界の新しい画面になる
 	var first_game = app.screen
