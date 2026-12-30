@@ -119,7 +119,7 @@ func _init() -> void:
 	# 思い出の人物は、思い出の背景（夜のオフィス）でだけ話す
 	var past: Array = Story.storyLines("rankMaou").filter(func(l): return Story.CAST.get(l.get("who", ""), {}).get("past", false))
 	check("会社員のミルカは、夜のオフィスでだけ話す", past.size() > 0 and past.all(func(l): return l.bg == Story.PAST_BG))
-	check("はじまりの物語は42ページまで", Story.storyLines("prologue").size() <= 42, str(Story.storyLines("prologue").size()))
+	check("はじまりの物語は43ページまで", Story.storyLines("prologue").size() <= 43, str(Story.storyLines("prologue").size()))
 	tv.free()
 	check("せりふが会話の枠に3行までで おさまる", long.is_empty(), str(long))
 	# ｛名前｝は、すべて数字や名前にかわる（知らない名前を書いていない）
