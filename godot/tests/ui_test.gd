@@ -279,6 +279,8 @@ func works_checks(game: Control) -> void:
 	await process_frame
 	check(game.overlay is PatrolViewScene and game.overlay != pv and game.overlay.first and game.tour.is_empty(), "とじると、次の店の動きに移る")
 	game.tour = [0]
+	await create_timer(0.6).timeout
+	check(UI.AudioMgr._bgm_name == "patrol" and UI.AudioMgr._bgm_player.playing, "冒険者が探索しているときの曲が鳴る")
 	find_button(game.overlay, "全部とばす").pressed.emit()
 	await process_frame
 	check(game.overlay == null and game.tour.is_empty() and not game.report_wait and s.settlement != null, "「全部とばす」で、見まわりが終わる")

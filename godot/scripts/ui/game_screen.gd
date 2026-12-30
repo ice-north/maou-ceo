@@ -681,7 +681,7 @@ func _month_tour(rank_before: int) -> bool:
 func _tour_next() -> void:
 	if tour.is_empty():
 		_close_overlay()
-		UI.AudioMgr.play_bgm(self, "vel")
+		UI.AudioMgr.change_bgm(self, "vel", 0.4)
 		_after_tour(tour_rank)
 		return
 	var s: Dictionary = G.state
@@ -2869,7 +2869,7 @@ func open_rooms(d) -> void:
 func open_patrol(d: Dictionary, report: Dictionary, title: String, walk = null, touring := false) -> void:
 	_close_overlay()  # ここで report_wait がおりるので、見まわりの印は このあとで立てる
 	report_wait = touring
-	UI.AudioMgr.play_bgm(self, "dungeon")
+	UI.AudioMgr.change_bgm(self, "patrol", 0.4)  # 冒険者が探索しているときの曲（ユーザー指示 2026-12-30）
 	var p := Patrol.new()
 	p.input = G.patrolInput(d, report, walk)
 	p.title = title
@@ -2879,7 +2879,7 @@ func open_patrol(d: Dictionary, report: Dictionary, title: String, walk = null, 
 		p.more = tour.size()
 		p.skipped.connect(skip_tour)
 	p.size = size
-	p.closed.connect(_tour_next if p.first else func(): _close_overlay(); UI.AudioMgr.play_bgm(self, "vel"); refresh(false))
+	p.closed.connect(_tour_next if p.first else func(): _close_overlay(); UI.AudioMgr.change_bgm(self, "vel", 0.4); refresh(false))
 	overlay = p
 	overlay_is_first = report_wait
 	add_child(p)
