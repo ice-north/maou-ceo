@@ -55,6 +55,7 @@ HTML 版は 2026-12-16 に Godot へ一本化して消した（git の履歴に�
 | 最初の30分の作り直し（測った数と案） | `docs/first30-plan.md` |
 | 宝と魔物を強くすると もうかるようにした数（測った数・残っていること） | `docs/treasure-ladder-plan.md` |
 | 次の階（地下2階〜4階）を入れて測った数 | `docs/below-floor.md` |
+| 「底が浅くないか」を測った数（手を止めた会社・置き方の差） | `docs/depth-check.md` |
 | ゲームの長さ（10年）と、魔王までにかかる月の数 | `docs/ten-year-plan.md` |
 | 社員48人の人物表（種族のわざを測った数も）と、絵のおねがい（第4弾・新しい7種族の第5弾はとどいた） | `docs/staff-roster.md`・`docs/art-request-4.md`・`docs/art-request-5.md` |
 | 絵のおねがいの文（第6弾・39枚。ぜんぶとどいて入れた） | `docs/art-request-6.md` |
