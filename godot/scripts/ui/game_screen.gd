@@ -19,6 +19,7 @@ const PathChoice = preload("res://scripts/ui/path_choice.gd")
 const DragScroll = preload("res://scripts/ui/drag_scroll.gd")
 const TalkView = preload("res://scripts/ui/talk_view.gd")
 const OpeningView = preload("res://scripts/ui/opening_view.gd")
+const MapOpen = preload("res://scripts/ui/map_open.gd")
 const Resume = preload("res://scripts/ui/resume.gd")
 const Motion = preload("res://scripts/ui/motion.gd")
 const ReachRow = preload("res://scripts/ui/reach_row.gd")
@@ -130,8 +131,8 @@ func _ready() -> void:
 	motion.bar.position = status_box.position
 	motion.bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(motion.bar)
-	month_btn = UI.set_icon(UI.primary(UI.button(top, "１か月進める", Rect2(1042, 7, 170, 54), _on_month, 19)), "btn_next_month", 30)
-	var menu_btn := UI.set_icon(UI.button(top, "", Rect2(1220, 7, 50, 54), _toggle_menu, 22), "btn_menu", 34)
+	month_btn = UI.set_icon(UI.primary(UI.button(top, "１か月進める", Rect2(1048, 7, STATUS_W, 54), _on_month, 19)), "btn_next_month", 30)
+	var menu_btn := UI.set_icon(UI.button(top, "", Rect2(1221, 7, 50, 54), _toggle_menu, 22), "btn_menu", 34)
 	menu_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	menu_btn.tooltip_text = "メニュー"
 	menu_btn.set_meta("pad_text", "☰")  # ゲームパッドのスタートボタン・B で押す所（pad.gd）
@@ -329,7 +330,8 @@ func refresh(save := true) -> void:
 		G.persistCompany()
 
 # 上の帯：いま・3つのお金・素材・称号。素材は、宝を作るときや建てるときに いつも見たい（ユーザー指示 2026-12-29）。目標は「目標」の画面（admin_view の goals）で見る（ユーザー指示 2026-12-26）
-const STATUS_W := [150, 172, 174, 174, 132, 194]
+# 箱は「１か月進める」まで、みんな同じ幅（ユーザー指示 2026-12-30）
+const STATUS_W := 167.0
 func _status() -> void:
 	UI.clear(status_box)
 	var s: Dictionary = G.state
@@ -343,7 +345,7 @@ func _status() -> void:
 	]
 	var x := 0.0
 	for i in items.size():
-		var w: float = STATUS_W[i]
+		var w := STATUS_W
 		var plate := UI.ornate(Color("#140c1f"), Color("#241733"), Color("#8d7249") if i == 2 else Color("#54426a"), 1.2, 6)
 		var p := UI.panel(status_box, Rect2(x, 0, w, 54), plate)
 		x += w + 6
@@ -352,6 +354,7 @@ func _status() -> void:
 		var v := UI.label(p, items[i][1], Vector2(54, 20), [21, 24, 24, 24, 24, 20][i], UI.GOLD if i == 2 else UI.TEXT)
 		v.clip_text = true
 		v.size = Vector2(w - 58, 32)
+		_fit(v)
 		if i == 0:
 			if _month_text != "" and _month_text != items[0][1] and "か月目" in items[0][1]:
 				motion.flip_page(Rect2(x - w - 6 + 4, 4, w - 8, 46), _month_text)
@@ -368,16 +371,23 @@ func _status() -> void:
 		if i == 5:
 			_status_note(p, w, "魔力 %s" % Core.js_str(s.lord.power), "称号を上げる力")
 
+# 幅に入らない長い名前・大きな数は、入るまで字を小さくする
+func _fit(l: Label) -> void:
+	var px := l.get_theme_font_size("font_size")
+	while px > 14 and l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > l.size.x:
+		px -= 1
+	l.add_theme_font_size_override("font_size", px)
+
 # 箱の右上の小さな字（右にそろえる）。coin：魔貨にした値段は、字のかわりに小さな金貨の絵をつける（「約171魔貨」と書くと、見出しに重なる）
 func _status_note(p: Control, w: float, text: String, tip_text: String, color := UI.MUTED, coin := false) -> void:
-	var l := UI.label(p, text, Vector2(100, 4), 13, color)
-	l.size.x = w - 108
+	var l := UI.label(p, text, Vector2(84, 4), 13, color)
+	l.size.x = w - 92
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	l.tooltip_text = tip_text
 	l.mouse_filter = Control.MOUSE_FILTER_PASS
 	if coin:
 		var tw: float = l.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-		l.size.x = w - 104
+		l.size.x = w - 88
 		UI.icon_rect(p, "ui_money", 13, Vector2(w - 4 - tw - 14, 7))
 
 # 地図の左の、いまだけできることのボタン
@@ -2790,6 +2800,9 @@ func _update_talk() -> void:
 	talk_id = t.id
 	talk_view = v
 	add_child(v)
+	if map_open != null:
+		v.visible = false
+		v.process_mode = Node.PROCESS_MODE_DISABLED
 	_place_toast()
 
 # ニューゲームのはじめ：世界のことを、背景と文字だけで語る（opening_view.gd。台本の legend）。読みおわると、はじまりの物語へ
@@ -2820,7 +2833,26 @@ func _close_talk_view() -> void:
 		_place_toast()
 	talk_id = ""
 
+# はじまりの物語から地図へ：物語の画面をのこしたまま暗くして、地図をひらく（map_open.gd）。次の会話は、ひらき終わってから出す
+var map_open: MapOpen = null
+func _open_map() -> void:
+	var old := talk_view
+	talk_view = null
+	old.process_mode = Node.PROCESS_MODE_DISABLED
+	map_open = MapOpen.new()
+	map_open.map = map
+	map_open.dark.connect(old.queue_free)
+	map_open.done.connect(func():
+		map_open.queue_free()
+		map_open = null
+		if talk_view != null:
+			talk_view.visible = true
+			talk_view.process_mode = Node.PROCESS_MODE_INHERIT)
+	add_child(map_open)
+
 func _on_talk_closed(t: Dictionary) -> void:
+	if t.id == "prologue" and talk_view != null and not Motion.reduced:
+		_open_map()
 	_close_talk_view()
 	if t.id == "prologue":
 		G.state.introSeen = true

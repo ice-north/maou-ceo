@@ -484,7 +484,10 @@ func _show() -> void:
 		_next.tooltip_text = "分かった" if end else "次へ"
 		var art: Texture2D = null
 		if speaker != null and not speaker.get("hidden", false):
-			art = portrait(who, line.get("face", "normal"))
+			var face: String = line.get("face", "normal")
+			if who == "secretary" and face == "explain":  # 指をさす手が、せまい枠で切れてしまう（ユーザー指示 2026-12-30）
+				face = "normal"
+			art = portrait(who, face)
 		_bust_art.texture = art
 		_bust_art.modulate.a = 1.0 if speaker == null else speaker.get("ghost", 1.0)
 		Breath.apply(_bust_art, "" if art == null else speaker.get("art", who), true)

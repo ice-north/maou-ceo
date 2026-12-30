@@ -305,6 +305,8 @@ func close_talks(game) -> void:
 		if game.talk_view == null:
 			return
 		game.talk_view.closed.emit()
+		if game.map_open != null:  # 物語から地図へ ひらく動きは、待たない
+			game.map_open.finish()
 		await process_frame
 
 # 1つめのダンジョンを、ミルカの案内で掘る：道 → 宝箱 → 魔物の巣 → ボスの会話 → ボスの部屋 → 地図
@@ -474,6 +476,17 @@ func pad_checks(app) -> void:
 				break
 			await joy(app, JOY_BUTTON_A)
 		check(G.state.introSeen, "パッド：A だけで はじまりの物語を読み終えられる")
+		# 物語 → 地図：暗くなって、地図がひらいてから、次の会話が出る
+		check(game.map_open != null and game.talk_view != null and not game.talk_view.visible, "物語のあとは、地図がひらくまで 次の会話を出さない")
+		for n in 900:
+			if game.map_open == null:
+				break
+			await process_frame
+			OS.delay_msec(5)
+		check(game.map_open == null and game.talk_view != null and game.talk_view.visible, "地図がひらくと、次の会話が出る")
+		game.talk_view.lines[game.talk_view.index].face = "explain"
+		game.talk_view._show()
+		check(game.talk_view._bust_art.texture == game.talk_view.portrait("secretary", "normal"), "地図の会話のミルカは、手が枠で切れない絵を使う")
 	await close_talks(game)
 	await process_frame
 	await process_frame
@@ -1877,6 +1890,7 @@ func _init() -> void:
 				game.commands[id].visible = was_visible[id]
 			game._layout_commands()
 			check(game.status_box.find_children("*", "TextureRect", true, false).size() >= 5, "上の帯の箱にアイコンがある")
+			check(game.status_box.get_children().all(func(c): return c.size.x == game.month_btn.size.x), "上の帯の箱は、どれも同じ幅")
 			# 名簿：左に名前、右に仕事。「履歴書を見る」で、右が履歴書にかわる
 			av.resume_id = null
 			av.rebuild()

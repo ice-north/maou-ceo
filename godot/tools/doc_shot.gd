@@ -93,6 +93,8 @@ func close_talks() -> void:
 			return
 		var id: String = g.talk_id
 		g.talk_view.closed.emit()
+		if g.map_open != null:
+			g.map_open.finish()
 		await process_frame
 		if id in ["chestDeep", "candle"] and g.overlay != null:  # 会話のあとに開く「中を作る」はとじて、次の写真へ
 			g.overlay.closed.emit()
@@ -177,6 +179,8 @@ func run_token(tok: String) -> void:
 			game().talk_view._show()
 		"talks_story":  # いま出ている会話を1つだけ閉じる
 			game().talk_view.closed.emit()
+			if game().map_open != null:
+				game().map_open.finish()
 		"talks":  # 出ている会話をみんな閉じる
 			await close_talks()
 		"guide":  # 下の「つぎにやること」のボタン
