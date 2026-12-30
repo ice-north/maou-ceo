@@ -329,3 +329,166 @@
 +			var r2: float = s.r2 / back
 +			print("行 %-22s 強%d 倒%d%% けが%.2f 目当て%d%% | いま ★%.2f 月%d →長い目%d | 試作 ★%.2f 月%d →長い目%d" % [n, p, 100.0 * s.k / s.n, s.hurt / s.n, 100 * s.w / back, s.rev / s.nr, s.old / SEEDS, s.old / SEEDS * s.rev / s.nr / 3, r2, s.new / SEEDS, s.new / SEEDS * r2 / 3])
 +	quit()
+--- /dev/null	2026-12-27 03:49:10.358908058 +0000
++++ b/godot/voices.gd
+@@ -0,0 +1,59 @@
++extends "res://lay.gd"
++# 見本：帰ってきた冒険者の話（ほんものの歩いた記録から）
++const UI = preload("res://scripts/ui/ui.gd")
++const NAMES := ["ロッテ", "ハンス", "ティナ", "ジャック", "モニカ", "オットー", "ニーナ", "カール", "リーザ", "ダン"]
++# 声の決まり：[id, 好み（空は だれでも）, 当てはまるか, 文, 地図の印のマス]
++static func first(a: Dictionary, ev: String) -> int:
++	for q in a.steps:
++		if q.event == ev: return int(q.cell)
++	return -1
++static func steps_to(a: Dictionary, ev: String) -> int:
++	for i in a.steps.size():
++		if a.steps[i].event == ev: return i
++	return 999
++static func rules() -> Array:
++	return [
++		["near", func(a): return a.loot != "" and steps_to(a, "loot") <= 24, "入ってすぐ\n宝があった！\nこんなに楽で\nいいのかな？", func(a): return first(a, "loot")],
++		["far", func(a): return a.type == "treasure" and a.loot != "" and steps_to(a, "loot") > 24, "宝はあったよ。\nでも遠すぎる！\nもっと手前に\n置いてよ。", func(a): return first(a, "loot")],
++		["strong", func(a): return a.type != "explorer" and a.outcome == "pinch" and a.loot == "", "あそこの魔物、\n強すぎるって！\n宝も見ずに\n逃げてきた。", func(a): return first(a, "win")],
++		["weak", func(a): return a.type == "fighter" and a.outcome == "satisfied", "いい勝負だった。\nもっと強いのは\nいないのか？", func(a): return first(a, "win")],
++		["short", func(a): return a.type == "explorer" and a.outcome == "satisfied", "もう 全部\n見ちゃったかも。\n新しい道は\nできないの？", func(a): return int(a.steps[-1].cell) if a.turn == null else -2],
++		["scared", func(a): return a.trait == "coward" and a.outcome == "pinch", "あそこは\nぜったい何かいる。\n近づかないほうが\nいいよ……。", func(a): return int(a.steps[-1].cell)],
++	]
++func _init() -> void:
++	go.call_deferred()
++func go() -> void:
++	var g: Array = layouts(1)[OS.get_cmdline_user_args()[0]]
++	var d := {"kind": "cave", "size": 3, "rooms": g, "entranceWide": false}
++	var chest := {"coins": 6, "potion": 3, "sword": 2}
++	var sim := Sim.run({"rooms": g, "cols": 20, "rows": 20, "comfort": Core.roomComfort(d), "visitors": 35, "level": 4, "monsterPower": 20.0, "bossPower": 5.0, "chest": chest, "items": Core.chestItemsFor(chest), "forge": {}, "seed": "voice|1", "dark": false, "mix": null, "toolLv": TOOL_LV})
++	var vm := Core.vitaFromSim(sim)
++	var home: Array = sim.adventurers.filter(func(a): return a.outcome != "defeated")
++	var seen := {}
++	for a in home:
++		for q in a.steps: seen[int(q.cell)] = seen.get(int(q.cell), 0) + 1
++	var picks: Array = []
++	var used := {}
++	for r in rules():
++		var hit: Array = home.filter(r[1])
++		print(r[0], " ", hit.size())
++		if hit.is_empty(): continue
++		var who = null
++		for a in hit:
++			if not used.has(a.id) and (who == null or picks.any(func(p): return p.who.job == who.job)): who = a
++		used[who.id] = true
++		picks.append({"who": who, "n": hit.size(), "text": r[2], "cell": int(r[3].call(who)), "id": r[0]})
++	picks.sort_custom(func(a, b): return a.n > b.n)
++	picks = picks.slice(0, 4)
++	for p in picks:
++		var near := 99
++		for c in g.size():
++			if g[c] in ["lair", "ambush", "boss", "trap"]: near = mini(near, absi(c % 50 - p.cell % 50) + absi(c / 50 - p.cell / 50))
++		print(p.id, " いちばん近い危ない所まで ", near, "マス  宝まで", steps_to(p.who, "loot"), "歩")
++	print(sim.counts, " ヴィータ", int(vm.hurt + vm.kill), " ", picks.map(func(p): return [p.id, p.n, p.who.type, p.who.job, p.cell]))
++	var v: Control = load("res://voice_view.gd").new()
++	v.data = {"picks": picks, "seen": seen, "rooms": g, "names": NAMES, "come": 35, "down": int(sim.counts.defeated), "vita": int(vm.hurt + vm.kill)}
++	root.add_child(v)
++	for n in 12: await process_frame
++	root.get_texture().get_image().save_png("/tmp/claude-0/s/426283918801/scratchpad/" + OS.get_cmdline_user_args()[1] + ".png")
++	quit()
+--- /dev/null	2026-12-27 03:49:10.358908058 +0000
++++ b/godot/voice_view.gd
+@@ -0,0 +1,98 @@
++extends Control
++# 見本：宿屋で聞く「冒険者の言い分」。左に帰った人たち、右に その人たちが覚えている地図
++const UI = preload("res://scripts/ui/ui.gd")
++const INK := Color("#3a2413")
++const PAPER := Color("#efe0ba")
++const SHEET := {"normal": "explorer", "warrior": "warrior", "mage": "mage", "priest": "priest", "thief": "thief"}
++const MAP := Rect2(884, 92, 356, 470)
++const COL := 208.0
++const LEFT := 34.0
++const SAY_Y := 150.0
++const SAY_H := 176.0
++const FEET := 604.0
++var data := {}
++var bg := ImageTexture.create_from_image(Image.load_from_file("/home/user/maou-ceo/godot/art/bg_inn.png"))
++func _ready() -> void:
++	theme = UI.theme()
++	size = Vector2(1280, 720)
++	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
++	UI.label(self, "その夜の 宿屋", Vector2(36, 28), 30, UI.GOLD)
++	UI.label(self, "ヴェルとミルカは、冒険者の話に こっそり耳をかたむけた。", Vector2(38, 76), 17, UI.TEXT, 800)
++	for i in data.picks.size():
++		var p: Dictionary = data.picks[i]
++		var x: float = LEFT + i * COL
++		var l := UI.label(self, p.text, Vector2(x + 14, SAY_Y + 38), 18, INK, COL - 34)
++		l.add_theme_constant_override("line_spacing", 5)
++		plain(l)
++		var tr := TextureRect.new()
++		var at := AtlasTexture.new()
++		at.atlas = load("res://art/sheet_adv_%s.png" % SHEET[p.who.job])
++		at.region = Rect2(0, 0, 64, 64)
++		tr.texture = at
++		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
++		tr.position = Vector2(x + 2, FEET - 196)
++		tr.size = Vector2(192, 192)
++		tr.stretch_mode = TextureRect.STRETCH_SCALE
++		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
++		add_child(tr)
++		var t: String = {"treasure": "宝さがし", "fighter": "腕だめし", "explorer": "探検ずき"}[p.who.type]
++		plain(UI.label(self, "%s・%s" % [data.names[i], t], Vector2(x + 42, SAY_Y + 9), 15, Color("#7a4a22")))
++		if p.n > 1:
++			var c := UI.label(self, "ほか%d人も うなずく" % (p.n - 1), Vector2(x, SAY_Y + SAY_H + 22), 15, Color("#ffe9b8"), COL - 12)
++			c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
++	plain(UI.label(self, "冒険者が 覚えている地図", Vector2(MAP.position.x + 24, MAP.position.y + 18), 18, Color("#7a4a22")))
++	UI.label(self, "今月", Vector2(40, 652), 16, UI.MUTED)
++	UI.label(self, "来た %d人" % data.come, Vector2(96, 648), 20)
++	UI.label(self, "帰らなかった %d人" % data.down, Vector2(216, 648), 20)
++	UI.label(self, "集まったヴィータ %d" % data.vita, Vector2(424, 648), 20)
++	UI.button(self, "帳簿を見る", Rect2(820, 638, 170, 50), func(): pass, 18)
++	UI.primary(UI.button(self, "どう変えるか 考える", Rect2(1006, 638, 236, 50), func(): pass, 18))
++static func plain(l: Label) -> void:
++	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
++	l.add_theme_constant_override("outline_size", 0)
++func badge(c: Vector2, i: int) -> void:
++	draw_circle(c, 13, Color("#a8321f"))
++	draw_string(UI.font, c + Vector2(-5, 6), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("#fff3d8"))
++func _draw() -> void:
++	draw_texture_rect(bg, Rect2(Vector2.ZERO, size), false, Color(0.72, 0.68, 0.7))
++	draw_rect(Rect2(0, 0, 1280, 112), Color(0.05, 0.02, 0.03, 0.5))
++	draw_rect(Rect2(0, 622, 1280, 98), Color(0.05, 0.02, 0.03, 0.82))
++	for i in data.picks.size():
++		var x: float = LEFT + i * COL
++		var r := Rect2(x, SAY_Y, COL - 12, SAY_H)
++		draw_rect(Rect2(r.position + Vector2(4, 6), r.size), Color(0, 0, 0, 0.35))
++		draw_rect(r, PAPER)
++		draw_colored_polygon(PackedVector2Array([Vector2(x + 84, r.end.y - 1), Vector2(x + 108, r.end.y - 1), Vector2(x + 96, r.end.y + 18)]), PAPER)
++		badge(r.position + Vector2(24, 21), i)
++		draw_set_transform(Vector2(x + 96, FEET - 8), 0, Vector2(1, 0.25))
++		draw_circle(Vector2.ZERO, 62, Color(0, 0, 0, 0.45))
++		draw_set_transform(Vector2.ZERO)
++	# 羊皮紙の地図：帰った人が歩いた所だけ
++	draw_set_transform(MAP.get_center(), deg_to_rad(1.4))
++	var m := Rect2(-MAP.size / 2, MAP.size)
++	draw_rect(Rect2(m.position + Vector2(6, 9), m.size), Color(0, 0, 0, 0.45))
++	draw_rect(m, Color("#e4cd97"))
++	draw_rect(m.grow(-7), Color("#8a5a2b", 0.55), false, 1.5)
++	var ks: Array = data.seen.keys()
++	var x0: int = ks.map(func(c): return c % 50).min()
++	var x1: int = ks.map(func(c): return c % 50).max()
++	var y0: int = ks.map(func(c): return c / 50).min()
++	var y1: int = ks.map(func(c): return c / 50).max()
++	var s := minf(308.0 / (x1 - x0 + 1), 380.0 / (y1 - y0 + 1))
++	var o := Vector2(-s * (x1 - x0 + 1) / 2, -s * (y1 - y0 + 1) / 2 + 10)
++	var top: float = data.seen.values().max()
++	for c in ks:
++		var p := o + Vector2(c % 50 - x0, c / 50 - y0) * s
++		draw_rect(Rect2(p, Vector2(s, s)).grow(0.4), Color("#b98d52").lerp(Color("#6d4220"), clampf(sqrt(data.seen[c] / top), 0, 1)))
++	var put := {}
++	for i in data.picks.size():
++		var c: int = data.picks[i].cell
++		if c < 0: continue
++		var p := o + Vector2(c % 50 - x0 + 0.5, c / 50 - y0 + 0.5) * s
++		p += Vector2(25, 0) * put.get(c, 0)
++		put[c] = put.get(c, 0) + 1
++		badge(p, i)
++	var e: int = data.rooms.find("entrance")
++	if data.seen.has(e):
++		draw_string(UI.font, o + Vector2(e % 50 - x0, e / 50 - y0) * s + Vector2(-4, -8), "入口", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, INK)
++	draw_set_transform(Vector2.ZERO)
