@@ -55,6 +55,7 @@ var _hold := {}  # 読みこんだ絵（パス→絵。会話のあいだ持っ�
 var _warmed := -1  # 次の行の用意をすませた行の番号
 
 func _ready() -> void:
+	add_to_group("talks")  # 出ている間は、左下のミルカをしまう（game_screen.gd）
 	add_to_group("pad_first")  # ゲームパッド：場所えらびの矢印より、会話を先に
 	size = Vector2(1280, 720)
 	z_index = 50 if scene else 15

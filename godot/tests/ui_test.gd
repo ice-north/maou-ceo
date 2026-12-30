@@ -1064,13 +1064,25 @@ func _init() -> void:
 	var stock_v = game.view
 	await process_frame
 	check(stock_v.talk != null, "はじめて魔物のページを開くと、ミルカが買い方を話す")
+	check(not game.guide_face.visible, "仕入れの会話の間は、左下のミルカをしまう")
 	stock_v.talk.get_child(0).closed.emit()
 	await process_frame
 	check(stock_v.talk == null and G.state.talksSeen.has("stockMonster"), "聞きおわると、もう出ない")
 	check(stock_v != null and stock_v.tab == "monster" and find_any(stock_v, "１ 魔物を選ぶ"), "詳細の「魔物を買って置く」で仕入れが開く")
 	G.state.monsters[stock_v.monster] = 2
-	find_button(stock_v, "5匹").pressed.emit()
+	stock_v.rebuild()
 	await process_frame
+	check(stock_v.mq == 5 and game.guide_face.visible and game.guide_face.position.y >= 608, "会話がおわると、左下のミルカは 帯の中に全部入る")
+	find_button(stock_v, "＋5").pressed.emit()
+	await process_frame
+	find_button(stock_v, "＋1").pressed.emit()
+	await process_frame
+	check(stock_v.mq == 11, "数えらび：＋5・＋1は、いまの数に足す（%d）" % stock_v.mq)
+	find_button(stock_v, "−5").pressed.emit()
+	await process_frame
+	find_button(stock_v, "−1").pressed.emit()
+	await process_frame
+	check(stock_v.mq == 5, "数えらび：−5・−1は、いまの数から引く（%d）" % stock_v.mq)
 	var stock_price: int = G.monsterBuyPrice(stock_v.monster)
 	var stock_kind: String = stock_v.monster
 	stock_v.buy_btn.pressed.emit()
@@ -1091,7 +1103,7 @@ func _init() -> void:
 	await process_frame
 	check(int(d.chest.coins) == int(Core.or0(stock_keep_d.chest.get("coins"))) + 3 and G.state.material < 100, "素材で宝を作って宝箱に入れる")
 	var chest_need: Array = G.chestNeed(d)
-	check(chest_need[0] > 0 and find_any(stock_v, "宝箱を開ける人") and (chest_need[1] <= 3 or find_button(stock_v, "%d個" % chest_need[1]) != null), "来月 宝箱を開ける人の数と、足りない数のボタンが出る（%s）" % [chest_need])
+	check(chest_need[0] > 0 and find_any(stock_v, "宝箱を開ける人") and (chest_need[1] <= 1 or chest_need[1] >= int(G.state.material / Core.chestItems[stock_v.item].cost) or find_button(stock_v, "全員分 %d個" % chest_need[1]) != null), "来月 宝箱を開ける人の数と、足りない数のボタンが出る（%s）" % [chest_need])
 	var chest_keep: Dictionary = d.chest
 	d.chest = Core.emptyChest()
 	check(G.chestNeed(d)[0] > 0 and G.chestNeed(d)[1] == int(ceil(G.chestNeed(d)[0] / 10.0)), "宝箱がからっぽでも、要る数が分かる")

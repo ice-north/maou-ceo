@@ -234,6 +234,7 @@ func _process(delta: float) -> void:
 	map.fx_paused = view != null or overlay != null or legend != null or (talk_view != null and talk_view.get("scene") == true)
 	motion.paused = map.fx_paused or modal_key == "report"  # 結果を見おわってから、上の帯の数がうごく
 	works_panel.paused = motion.paused
+	_guide_shown()
 	if toast.visible:
 		toast_time -= delta
 		if toast_time <= 0:
@@ -2759,8 +2760,15 @@ func _guide_say(text: String) -> void:
 	guide_text.text = "\n".join(PackedStringArray(lines))
 
 func _guide_shown() -> void:
-	guide_face.visible = talk_view == null
-	guide_paper.visible = talk_view == null
+	# 会話の間は しまう（仕入れ・中を作る画面の会話も。ミルカが2人にならないように）
+	var talking := talk_view != null or get_tree().get_nodes_in_group("talks").any(func(v): return not v.is_queued_for_deletion())
+	guide_face.visible = not talking
+	guide_paper.visible = not talking
+	# 大きな画面（仕入れなど）の間は、顔を下の帯に入る大きさにする（板で頭が切れないように。ユーザー指摘 2026-12-30）
+	var r := Rect2(16, 610, 93, 110) if view != null else Rect2(2, 578, 120, 142)
+	if guide_face.size != r.size:
+		guide_face.position = r.position
+		guide_face.size = r.size
 
 func _update_talk() -> void:
 	var s: Dictionary = G.state

@@ -138,7 +138,7 @@ func _monsters(box: VBoxContainer, side: Control) -> void:
 	if mq == 0:
 		mq = clampi(5, 1, maxi(1, most))
 	_side_head(side, UI.ICON_MONSTERS.get(info.id, ""), G.monsterLabel(monster), str(Core.monsterRoles[info.id]) + ("\n" + Core.monsterFoeText(info.id) if Core.monsterFoeText(info.id) != "" else ""))
-	_amount(side, "匹", mq, [1, 5, 10], "置けるだけ", most, func(n): mq = n; rebuild())
+	_amount(side, "匹", mq, "置けるだけ", most, func(n): mq = n; rebuild())
 	var buy := maxi(0, mq - stock)
 	var cost := G.stockCost(monster, mq)
 	_move(side, info.id, stock, buy, room)
@@ -194,7 +194,7 @@ func _chest(box: VBoxContainer, side: Control) -> void:
 	if tq == 0:
 		tq = clampi(3, 1, maxi(1, most))
 	_side_head(side, UI.ICON_CHEST.get(item, ""), it.name, "【%s】%s" % [it.kind, it.hint])
-	_amount(side, "個", tq, [1, 3, need[1] if need[1] > 3 else 5], "作れるだけ", mini(most, 999), func(n): tq = n; rebuild())
+	_amount(side, "個", tq, "作れるだけ", mini(most, 999), func(n): tq = n; rebuild(), need[1])
 	var cost: float = it.cost * tq
 	UI.rich(side, Rect2(20, 246, 368, 60), 18).text = "素材 [b]%s[/b] → [b][color=%s]%s[/color][/b]" % [Core.js_str(s.material), "#ef7a6a" if cost > s.material else "#7fd38a", Core.js_str(s.material - cost)]
 	var short: bool = cost > s.material
@@ -280,18 +280,29 @@ func _side_head(side: Control, icon: String, name: String, about: String) -> voi
 	UI.label(side, name, Vector2(90, 22), 22, UI.GOLD)
 	UI.label(side, about, Vector2(20, 72), 15, UI.MUTED, 368)
 
-func _amount(side: Control, unit: String, now: int, steps: Array, all_name: String, most: int, on_set: Callable) -> void:
+# 数えらび（ユーザー指示 2026-12-30）：どのボタンも、いまの数から 押した分だけ ふえる・へる。
+# 下の段は、いちどで決めたいとき：1つにもどす・全員分（宝）・置けるだけ。それぞれの数を、先に見せる
+func _amount(side: Control, unit: String, now: int, all_name: String, most: int, on_set: Callable, need := 0) -> void:
 	UI.label(side, "２ 数を決める", Vector2(20, 132), 16, UI.GOLD)
-	UI.button(side, "−", Rect2(20, 158, 52, 38), func(): on_set.call(maxi(1, now - 1)), 20)
-	var l := UI.label(side, "%d%s" % [now, unit], Vector2(76, 162), 20, UI.TEXT)
-	l.size = Vector2(100, 30)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UI.button(side, "＋", Rect2(180, 158, 52, 38), func(): on_set.call(mini(999, now + 1)), 20)
-	UI.button(side, all_name, Rect2(240, 158, 148, 38), func(): on_set.call(maxi(1, most)), 15)
-	for i in steps.size():
-		var b := UI.button(side, "%d%s" % [steps[i], unit], Rect2(20 + i * 125, 200, 118, 30), func(): on_set.call(steps[i]), 14)
-		b.toggle_mode = true
-		b.button_pressed = now == steps[i]
+	var top := maxi(1, most)
+	var x := 20.0
+	for step in [-5, -1, 0, 1, 5]:
+		if step == 0:
+			var l := UI.label(side, "%d%s" % [now, unit], Vector2(x, 161), 22, UI.TEXT)
+			l.size = Vector2(120, 32)
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			x += 124
+			continue
+		var b := UI.button(side, ("＋%d" if step > 0 else "−%d") % absi(step), Rect2(x, 158, 57, 38), func(): on_set.call(clampi(now + step, 1, maxi(top, now) if step < 0 else top)), 17)
+		b.disabled = now >= top if step > 0 else now <= 1
+		x += 61
+	var picks := [["1%s" % unit, 1], ["%s %d%s" % [all_name, top, unit], top]]
+	if need > 1 and need < top:
+		picks.insert(1, ["全員分 %d%s" % [need, unit], need])
+	var w := (368.0 - 7 * (picks.size() - 1)) / picks.size()
+	for i in picks.size():
+		var b := UI.button(side, picks[i][0], Rect2(20 + i * (w + 7), 200, w, 30), func(): on_set.call(picks[i][1]), 14)
+		b.disabled = now == picks[i][1]
 
 # 大きな決定ボタン。押せないときは、わけをボタンに書く
 func _go_button(side: Control, label: String, why: String, on_press: Callable) -> void:
