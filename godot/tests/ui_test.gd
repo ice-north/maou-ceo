@@ -429,12 +429,22 @@ func pad_checks(app) -> void:
 	await joy(app, JOY_BUTTON_DPAD_DOWN)
 	await joy(app, JOY_BUTTON_A)
 	G.giveFirstStore = false
+	for n in 600:  # 暗転と、世界ができるのを待つ
+		if app.screen.has_method("refresh"):
+			break
+		await process_frame
 	var game = app.screen
 	check(game.has_method("refresh") and G.state.turn == 1, "パッド：3つ目の枠で新しいゲームが始まる")
 	if not game.has_method("refresh"):
 		return
 	# はじまりの語り：背景と文字だけ。A で進み、読みおわると物語へ
 	check(game.legend != null and game.talk_view == null, "ニューゲームは、語りの画面から始まる")
+	if not game.legend.started:
+		check(UI.AudioMgr._bgm_name != "vel" and game.legend._text.text == "", "はじめは、暗いまま 曲も文字もない")
+	await create_timer(game.legend.DARK + 0.4).timeout
+	check(UI.AudioMgr._bgm_name == "vel" and UI.AudioMgr._bgm_player.playing and not game.legend.started, "間を置いて、文字より先に 曲が鳴りはじめる")
+	await create_timer(game.legend.SOUND_LEAD).timeout
+	check(game.legend.started and game.legend._text.text != "", "そのあと、文字が始まる")
 	check(game.legend._text.voice == 0.0 and TalkView.VOICE[""] == 0.0, "語りと地の文では、文字の音は鳴らない")
 	var typer: Control = game.legend._text
 	typer.voice = 1.0
@@ -637,6 +647,10 @@ func _init() -> void:
 	root.size = Vector2i(1280, 720)  # 画面なしでは窓が 64×64 になり、字の高さが 2倍くらいに計算される
 	await process_frame
 	check(UI.AudioMgr._bgm_name == "title" and UI.AudioMgr._bgm_player.playing, "タイトルで、曲が鳴る")
+	check(UI.AudioMgr._rising and UI.AudioMgr._fade < 0.9, "曲は、だんだん大きくなる（いま %s）" % UI.AudioMgr._fade)
+	app.screen.t = app.screen.PULSE / 2
+	app.screen._process(0.0)
+	check(app.screen.start_btn.modulate.a < 0.5, "「始める」が、じんわり うすくなる")
 	# セーブえらびの左上「テスター」で、ダンジョンのテスターが開く（開発中だけのボタン）
 	app.screen._show_slots()
 	var tb := find_button(app.screen, "テスター")
@@ -651,7 +665,6 @@ func _init() -> void:
 	app._on_slot(1)
 	# 地図を裏で描いている最中に「初めから」：落ちずに、別の世界の新しい画面になる
 	var first_game = app.screen
-	check(UI.AudioMgr._bgm_name == "vel", "遊びはじめると、ヴェルの曲にかわる")
 	await process_frame
 	var first_seed = G.state.seed
 	first_game._toggle_menu()

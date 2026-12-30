@@ -11,8 +11,12 @@ static var _bgm_name := ""
 static var _cache := {}
 static var _fade := 1.0  # 1＝ふつう、0＝聞こえない
 static var _fade_tween: Tween = null
+static var _rising := false  # だんだん大きくしている途中（_fade_tween が動いている）
 static var _left := {}  # 曲の名前 → 止めた所の秒（もどったとき、つづきから鳴らす）
 const GAIN := {"vel": 1.6, "slots": 0.75, "title": 0.75, "patrol": 0.55}  # もとの音の大きさがちがう曲を、ほかの曲と同じ大きさに
+
+const RISE := 1.0  # 曲は、無音から この秒数で大きくする（ユーザー指示 2026-12-30「音楽をフェードイン」）
+const RISE_LONG := {"title": 3.0}
 
 static func _load_wav(name: String) -> AudioStream:
 	if _cache.has(name):
@@ -64,11 +68,12 @@ static func _apply_volumes() -> void:
 	if _type_player != null and is_instance_valid(_type_player):
 		_type_player.volume_db = -80.0 if se_vol <= 0.001 else linear_to_db(se_vol * 0.3)
 
-static func play_bgm(host: Node, name: String) -> void:
+# rise：大きくするのにかける秒（0なら、曲ごとの決まり）。top：つづきからでなく、頭から
+static func play_bgm(host: Node, name: String, rise := 0.0, top := false) -> void:
 	_ensure(host)
 	if _bgm_player == null or not is_instance_valid(_bgm_player):
 		return
-	if _bgm_name == name and _bgm_player.playing and _fade_tween == null:
+	if _bgm_name == name and _bgm_player.playing and (_fade_tween == null or _rising):
 		return
 	var s := _load_wav("bgm_" + name)
 	if s == null:
@@ -76,14 +81,20 @@ static func play_bgm(host: Node, name: String) -> void:
 	if _fade_tween != null:
 		_fade_tween.kill()
 		_fade_tween = null
-	_fade = 1.0
+	_fade = 0.0
 	if _bgm_name != "" and _bgm_player.playing:
 		_left[_bgm_name] = _bgm_player.get_playback_position()
+	if top:
+		_left.erase(name)
 	_bgm_name = name
 	_bgm_player.stream = s
 	_apply_volumes()
 	if bgm_vol > 0.001:
 		_bgm_player.play(float(_left.get(name, 0.0)) if name == "vel" else 0.0)
+	_rising = true
+	_fade_tween = _bgm_player.create_tween()
+	_fade_tween.tween_method(func(v: float): _fade = v; _apply_volumes(), 0.0, 1.0, rise if rise > 0.0 else float(RISE_LONG.get(name, RISE)))
+	_fade_tween.tween_callback(func(): _fade_tween = null; _rising = false)
 
 # その曲が鳴っているときだけ、小さくして止める
 static func fade_if(host: Node, name: String, sec := 0.8) -> void:
@@ -106,6 +117,7 @@ static func fade_bgm(host: Node, sec := 1.5, next := "") -> void:
 		return
 	if _fade_tween != null:
 		_fade_tween.kill()
+	_rising = false
 	_fade_tween = _bgm_player.create_tween()
 	_fade_tween.tween_method(func(v: float): _fade = v; _apply_volumes(), _fade, 0.0, sec)
 	_fade_tween.tween_callback(func():

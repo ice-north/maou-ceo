@@ -3,6 +3,7 @@ extends Control
 # 押すと次の文へ。文字を出している途中なら、全部出す。最後まで読むか「スキップ」で closed。
 
 signal closed
+signal sound  # 曲を鳴らしはじめるとき
 
 const UI = preload("res://scripts/ui/ui.gd")
 const Motion = preload("res://scripts/ui/motion.gd")
@@ -14,6 +15,13 @@ const TextView = preload("res://scripts/ui/story_text_view.gd")
 const ZOOM := 0.12  # いちばん寄ったとき、もとの絵より何割大きいか
 const ZOOM_TIME := 16.0  # 寄りきるまでの秒数（読むのがおそくても、そこで止まるだけ）
 
+# はじまり：まっ暗のまま間を置く → 曲がだんだん大きくなる → 絵と文字（ユーザー指示 2026-12-30）。押すと、すぐ文字が始まる
+const DARK := 1.0
+const SOUND_LEAD := 1.6
+
+var started := false
+var _sounded := false
+var _skip: Button
 var lines: Array = []
 var index := 0
 var _art: TextureRect
@@ -62,8 +70,24 @@ func _ready() -> void:
 	add_child(_text)
 	_next = UI.label(self, "▽", Vector2(620, 610), 22, UI.GOLD, 40)
 	_next.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UI.button(self, "スキップ", Rect2(1140, 24, 116, 40), func(): closed.emit(), 16)
-	_show()
+	_skip = UI.button(self, "スキップ", Rect2(1140, 24, 116, 40), func(): closed.emit(), 16)
+	_next.visible = false
+	_skip.visible = false
+	_begin()
+
+func _begin() -> void:
+	for i in 2:  # 画面を作った直後の、長い1コマを間に数えない
+		await get_tree().process_frame
+	var tw := create_tween()
+	tw.tween_interval(DARK)
+	tw.tween_callback(_sound)
+	tw.tween_interval(SOUND_LEAD)
+	tw.tween_callback(func(): if not started: _show())
+
+func _sound() -> void:
+	if not _sounded:
+		_sounded = true
+		sound.emit()
 
 func _picture() -> TextureRect:
 	var t := TextureRect.new()
@@ -77,6 +101,9 @@ func _picture() -> TextureRect:
 	return t
 
 func _show() -> void:
+	started = true
+	_skip.visible = true
+	_sound()
 	var line: Dictionary = lines[index]
 	var tex: Texture2D = load(Story.bgPath(str(line.bg)))
 	if tex != _art.texture:
@@ -102,9 +129,12 @@ func _show() -> void:
 	_next.visible = false
 
 func _process(_delta: float) -> void:
-	_next.visible = _text.done()
+	_next.visible = started and _text.done()
 
 func next() -> void:
+	if not started:
+		_show()
+		return
 	if _text.finish():
 		return
 	if index >= lines.size() - 1:

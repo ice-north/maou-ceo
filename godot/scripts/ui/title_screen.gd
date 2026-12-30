@@ -6,6 +6,7 @@ signal tester  # セーブえらびの左上「テスター」（開発中だけ
 
 const UI = preload("res://scripts/ui/ui.gd")
 const G = preload("res://scripts/core/game_core.gd")
+const Motion = preload("res://scripts/ui/motion.gd")
 const Core = preload("res://scripts/core/company_core.gd")
 
 var bg: TextureRect
@@ -13,6 +14,9 @@ var wisps: Array = []
 var t := 0.0
 var layer: Control
 var leaving := false
+var start_btn: Button = null
+const DARKEN := 0.8  # 枠をえらんでから、まっ暗になるまでの秒
+const PULSE := 2.8  # 「始める」が、じんわり暗くなって もどるまでの秒（ユーザー指示 2026-12-30）
 
 func _ready() -> void:
 	bg = TextureRect.new()
@@ -37,6 +41,8 @@ func _process(delta: float) -> void:
 		w.y -= w.s * 22 * delta
 		if w.y < -20:
 			w.y = 740
+	if is_instance_valid(start_btn):
+		start_btn.modulate.a = 1.0 if leaving or Motion.reduced or start_btn.is_hovered() else 0.7 + 0.3 * cos(t * TAU / PULSE)
 	queue_redraw()
 
 func _draw() -> void:
@@ -61,6 +67,8 @@ func _show_title() -> void:
 	if logo.texture == null:
 		UI.label(layer, "魔王CEOのダンジョンカンパニー", Vector2(300, 240), 48, UI.GOLD)
 	var b := UI.button(layer, "始める", Rect2(530, 550, 220, 52), leave, 22)
+	start_btn = b
+	t = 0.0
 	b.add_theme_stylebox_override("normal", _start_style(Color(0.05, 0.04, 0.07, 0.86), Color("#a88a52"), 1))
 	for n in ["hover", "focus", "pressed"]:
 		b.add_theme_stylebox_override(n, _start_style(Color(0.13, 0.09, 0.12, 0.94), UI.GOLD, 2))
@@ -142,8 +150,19 @@ func _choose(slot: int) -> void:
 	if leaving:
 		return
 	leaving = true
+	# 暗転（ユーザー指示 2026-12-30）：曲も いっしょに消える。明けるのは、つづきからなら app.gd、新しいゲームなら語りの画面
+	UI.AudioMgr.fade_bgm(self, DARKEN)
+	var dark := ColorRect.new()
+	dark.color = Color(0, 0, 0, 0)
+	dark.size = Vector2(1280, 720)
+	dark.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(dark)
+	var tw := create_tween()
+	tw.tween_property(dark, "color:a", 1.0, DARKEN)
+	await tw.finished
+	UI.clear(layer)
+	move_child(layer, -1)
 	if G.worldBusy() and G.savedStatus(false, slot) != "ok":
-		UI.clear(layer)
 		UI.label(layer, "世界を 作っています…", Vector2(0, 340), 24, UI.GOLD, 1280).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		while G.worldBusy():
 			await get_tree().process_frame

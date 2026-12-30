@@ -209,7 +209,9 @@ func _ready() -> void:
 	toast.visible = false
 	add_child(toast)
 	last_log = G.state.log[0] if G.state.log.size() else ""
-	UI.AudioMgr.play_bgm(self, "vel")  # 地図でも、はじまりの物語でも、ずっとヴェルの曲（ユーザー指示 2026-12-29）
+	# 地図でも、はじまりの物語でも、ずっとヴェルの曲（ユーザー指示 2026-12-29）。新しいゲームでは、暗いまま間を置いてから（_show_legend）
+	if G.state.introSeen:
+		UI.AudioMgr.play_bgm(self, "vel", 2.0)
 	refresh()
 
 # 上下の帯の板（画面のはしまで。地図がわのふちだけに金の線）
@@ -2800,8 +2802,11 @@ func _show_legend() -> void:
 	G.firstSites()  # 光らせる場所をさがす計算（1秒ほど）は、語りが始まる前にすませる
 	legend = OpeningView.new()
 	legend.lines = Story.storyLines("legend")
+	UI.AudioMgr.fade_bgm(self, 0.5)
+	legend.sound.connect(func(): UI.AudioMgr.play_bgm(self, "vel", 3.0, true))
 	legend.closed.connect(func():
 		legend_told = true
+		legend._sound()  # 間を置いている途中でとじても、曲は鳴らす
 		legend.queue_free()
 		legend = null
 		_update_talk())

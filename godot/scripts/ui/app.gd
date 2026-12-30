@@ -45,6 +45,17 @@ func _exit_tree() -> void:
 func _on_slot(slot: int) -> void:
 	G.chooseSlot(slot)
 	show_game()
+	if G.state.introSeen:  # つづきから：まっ暗から、ゆっくり明ける
+		var dark := ColorRect.new()
+		dark.color = Color.BLACK
+		dark.size = Vector2(1280, 720)
+		dark.z_index = 100
+		dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(dark)
+		var tw := create_tween()
+		tw.tween_interval(0.4)
+		tw.tween_property(dark, "color:a", 0.0, 0.8)
+		tw.tween_callback(dark.queue_free)
 
 func show_game() -> void:
 	G.joinWorld()
