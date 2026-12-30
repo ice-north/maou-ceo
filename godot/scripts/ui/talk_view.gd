@@ -230,6 +230,7 @@ func _build_scene() -> void:
 	_back = UI.button(_box, "◁", Rect2(784, 160, 66, 38), _go_back, 20)
 	_back.tooltip_text = "もどる"
 	_next = UI.primary(UI.button(_box, "▷", Rect2(860, 160, 72, 38), _go_next, 20))
+	_next.set_meta("on_top", true)
 	_next.tooltip_text = "次へ"
 
 func _make_coin_badge(parent: Control, pos: Vector2) -> Control:
@@ -399,6 +400,7 @@ func _build_bust() -> void:
 	_back = UI.button(_box, "◁", Rect2(0, 0, 66, 36), _go_back, 18)
 	_back.tooltip_text = "もどる"
 	_next = UI.primary(UI.button(_box, "▷", Rect2(0, 0, 72, 36), _go_next, 18))
+	_next.set_meta("on_top", true)
 	_next.tooltip_text = "次へ"
 
 # 枠の大きさに合わせて、文とボタンを置く。ボタンは、すみの金の飾りに重ねない（ユーザー指示 2026-12-30）

@@ -370,5 +370,5 @@ func _charts(box: VBoxContainer) -> void:
 		var t := text(v, "%s%s [b][color=#f3dca0]×%.2f[/color][/b]\n[color=#b9aacd]Lv1 いつも%s → 今%d魔貨[/color]" % [UI.icon_bb(UI.ICON_MONSTERS.get(id, ""), 20), _monster_name(id), rate.call(s.turn), Core.js_str(cost), G.monsterBuyPrice("%s:lv1" % id)], 12)
 		t.custom_minimum_size.x = 200
 		v.add_child(RateChart.make(vals, cost, rate.call(s.turn + 1) * cost if head != null else null, 200, 44, RateChart.months_until(s.turn)[0]))
-		var t2 := text(v, RateChart.level_bb(vals, cost, true), 12)
+		var t2 := text(v, RateChart.level_bb(vals, cost), 12)
 		t2.custom_minimum_size.x = 200

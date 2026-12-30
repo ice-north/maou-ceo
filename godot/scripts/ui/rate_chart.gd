@@ -40,15 +40,9 @@ static func level(vals: Array, base_value: float) -> Array:
 	var v: float = vals[vals.size() - 1]
 	return ["high", "いつもより高い"] if v >= base_value * 1.04 else ["low", "いつもより安い"] if v <= base_value * 0.96 else ["usual", "いつもくらい"]
 
-# ヴィータは高い＝緑、魔物の仕入れは高い＝赤
-static func level_bb(vals: Array, base_value: float, buying := false) -> String:
-	var l := level(vals, base_value)
-	var color := "#b9aacd"
-	if l[0] == "high":
-		color = MK_UP if buying else SOUL_UP
-	elif l[0] == "low":
-		color = MK_DOWN if buying else SOUL_DOWN
-	return "[color=%s]%s[/color]" % [color, l[1]]
+# 高い・安いは、売る人と買う人で うれしさが反対なので、色をつけない（色は ▲▼ だけ）
+static func level_bb(vals: Array, base_value: float) -> String:
+	return level(vals, base_value)[1]
 
 static func months_until(now: int) -> Array:
 	var out := []

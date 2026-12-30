@@ -9,6 +9,8 @@ const LINE := Color("#d6b26a")
 const DIM_LINE := Color("#7a6340")
 const PANEL := Color("#21162f")
 const PANEL_DARK := Color("#170f22")
+const PICK := Color("#5a3f86")
+const PICK_LINE := Color("#e9deff")
 const BG := Color("#120b1b")
 const TEXT := Color("#efe4ff")
 const MUTED := Color("#b9aacd")
@@ -59,9 +61,9 @@ static func theme() -> Theme:
 	hover.bottom = Color("#35224c")
 	hover.line = GOLD
 	var pressed := normal.duplicate()
-	pressed.top = Color("#4b3517")
-	pressed.bottom = Color("#735628")
-	pressed.line = GOLD
+	pressed.top = PICK
+	pressed.bottom = Color("#6a4a9c")
+	pressed.line = PICK_LINE  # 選んでいる物は むらさきと白いふち。金は「いま押してほしいボタン」だけ
 	pressed.width = 2.0
 	var disabled := normal.duplicate()
 	disabled.top = Color("#221930")
@@ -76,8 +78,8 @@ static func theme() -> Theme:
 	th.set_stylebox("focus", "Button", StyleBoxEmpty.new())
 	th.set_color("font_color", "Button", TEXT)
 	th.set_color("font_hover_color", "Button", Color.WHITE)
-	th.set_color("font_pressed_color", "Button", GOLD)
-	th.set_color("font_hover_pressed_color", "Button", GOLD)
+	th.set_color("font_pressed_color", "Button", Color.WHITE)
+	th.set_color("font_hover_pressed_color", "Button", Color.WHITE)
 	th.set_color("font_disabled_color", "Button", Color("#94879f"))  # 押せなくても、読める明るさ
 	th.set_color("default_color", "RichTextLabel", TEXT)
 	th.set_color("font_shadow_color", "RichTextLabel", Color(0, 0, 0, 0.72))
@@ -153,10 +155,29 @@ static func panel(parent: Node, r: Rect2, style: StyleBox = null) -> Panel:
 	parent.add_child(p)
 	return p
 
+# 文字の大きさは 5段階：補足14・ふつう16・小見出し20・見出し24・大きな数28（それより大きいのは、物語や結果の見せ場だけ）
+const FONT_STEPS := [14, 16, 20, 24, 28]
+static func fs(size: int) -> int:
+	if size > 29:
+		return size
+	return 14 if size <= 14 else 16 if size <= 17 else 20 if size <= 21 else 24 if size <= 25 else 28
+
+# ボタンの字：入らないときは、1段ずつ下げる
+static func fit_button(b: Button, size: int, width: float) -> void:
+	var at := FONT_STEPS.find(fs(size))
+	while at > 0 and width > 0:
+		var w := 0.0
+		for line in b.text.split("\n"):
+			w = maxf(w, theme().default_font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_STEPS[at]).x)
+		if w <= width - 20:
+			break
+		at -= 1
+	b.add_theme_font_size_override("font_size", FONT_STEPS[at] if at >= 0 else size)
+
 static func label(parent: Node, text: String, pos: Vector2, size := 16, color := TEXT, width := 0.0) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", maxi(14, size))
+	l.add_theme_font_size_override("font_size", fs(size))
 	l.add_theme_color_override("font_color", color)
 	if color.get_luminance() < 0.42:  # 明るい紙の上のこい字。黒い影をつけると二重にブレて見える
 		l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
@@ -177,7 +198,7 @@ static func button(parent: Node, text: String, r: Rect2, on_press: Callable, siz
 	b.text = text
 	b.position = r.position
 	b.size = r.size
-	b.add_theme_font_size_override("font_size", maxi(14, size))
+	fit_button(b, size, r.size.x)
 	b.clip_text = true
 	b.pressed.connect(func(): AudioMgr.play_se(b, "button"))
 	b.pressed.connect(on_press)
@@ -201,7 +222,65 @@ static func primary(b: Button) -> Button:
 	b.add_theme_color_override("font_pressed_color", Color("#2a1a08"))
 	b.add_theme_color_override("font_focus_color", Color("#2a1a08"))
 	b.add_theme_color_override("font_disabled_color", Color("#b7a688"))
+	b.add_to_group("gold")
+	b.set_meta("gold", true)
 	return b
+
+# 金のボタンを、ふつうの色に下げる（ほかに もっと押してほしいボタンがあるとき）。paper：明るい紙の上
+static func calm(b: Button, on: bool, paper := false) -> void:
+	if b.get_meta("gold", true) != on:
+		return
+	if not (b.get_theme_stylebox("normal") is OrnateBox):  # 帳簿など、別の見た目のボタン
+		return
+	b.set_meta("gold", not on)
+	var keep := {}
+	for st in ["normal", "hover", "pressed"]:
+		var old: OrnateBox = b.get_theme_stylebox(st)
+		if on:
+			keep[st] = old
+			var n: OrnateBox = old.duplicate()
+			var hot: bool = st != "normal"
+			n.top = (Color("#fff6de") if hot else Color("#f4e9cd")) if paper else (Color("#614580") if hot else Color("#46315f"))
+			n.bottom = (Color("#ead9b2") if hot else Color("#e2d0a8")) if paper else (Color("#35224c") if hot else Color("#251736"))
+			n.line = Color("#8a6a35") if paper else GOLD if hot else Color("#8d7249")
+			n.shine = 0.1
+			b.add_theme_stylebox_override(st, n)
+		else:
+			b.add_theme_stylebox_override(st, b.get_meta("gold_boxes")[st])
+	if on:
+		b.set_meta("gold_boxes", keep)
+	var ink := Color("#2a1a08") if paper or not on else TEXT
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(k, ink)
+
+# せまい所の大きな数：10万からは「12万」
+static func short_num(n: float) -> String:
+	return "%d万" % int(n / 10000.0) if absf(n) >= 100000 else str(int(n))
+
+# 1行の見出し：幅に入る段階まで下げる。それでも入らない長い名前は「…」
+static func fit_label(l: Label, width: float, size := 20) -> void:
+	var at := FONT_STEPS.find(fs(size))
+	while at > 0 and theme().default_font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_STEPS[at]).x > width:
+		at -= 1
+	l.add_theme_font_size_override("font_size", FONT_STEPS[at])
+	l.clip_text = true
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.size.x = width
+
+# 見出しの横のお知らせ（右づめ・2行まで。長い文が となりのボタンにかからないように）
+static func note(parent: Node, text: String, r: Rect2) -> Label:
+	var l := label(parent, text, r.position, 16, GOOD)
+	l.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.max_lines_visible = 2
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if theme().default_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x > r.size.x:
+		l.add_theme_font_size_override("font_size", 14)
+		l.add_theme_constant_override("line_spacing", -2)
+	l.size = r.size
+	l.position = r.position
+	return l
 
 # もどせない操作のボタン（けす・はじめから）
 static func danger(b: Button) -> Button:
@@ -217,9 +296,8 @@ static func rich(parent: Node, r: Rect2, size := 15) -> RichTextLabel:
 	t.size = r.size
 	t.fit_content = false
 	t.scroll_active = true
-	var fs := maxi(14, size)
-	t.add_theme_font_size_override("normal_font_size", fs)
-	t.add_theme_font_size_override("bold_font_size", fs)
+	t.add_theme_font_size_override("normal_font_size", fs(size))
+	t.add_theme_font_size_override("bold_font_size", fs(size))
 	t.texture_filter = SMOOTH
 	hook_tips(t)
 	parent.add_child(t)

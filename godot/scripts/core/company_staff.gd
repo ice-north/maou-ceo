@@ -962,7 +962,7 @@ static func rankNeeds(s: Dictionary, i: int) -> Array:
 	var t: Dictionary = RANK_TERMS.get(i, {})
 	if t.has("rating"):
 		var rt := companyRating(s)
-		out.append({"id": "rating", "label": "店の評判", "ok": rt >= t.rating, "now": "★%.1f" % rt, "need": "★%.1f" % t.rating})
+		out.append({"id": "rating", "label": "店の口コミ", "ok": rt >= t.rating, "now": "★%.1f" % rt, "need": "★%.1f" % t.rating})
 	if t.has("profit"):
 		var p := float(or0(s.get("cumulativeProfit")))
 		out.append({"id": "profit", "label": "会社のもうけ", "ok": p >= t.profit, "now": js_str(p), "need": js_str(t.profit)})

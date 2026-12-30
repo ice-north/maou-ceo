@@ -1648,9 +1648,9 @@ static func _forecastBattle(d: Dictionary) -> Dictionary:
 	elif not Core.chestGoods(d):
 		warning = "宝箱に宝を入れると冒険者が来ます"
 	elif d.chest.mimic > Core.chestGoods(d):
-		warning = "ミミックが多すぎ！ だまされた冒険者のストレスがたまり、ヴィータより評判が下がりそう"
+		warning = "ミミックが多すぎ！ だまされた冒険者のストレスがたまり、ヴィータより 口コミが下がりそう"
 	elif mood.cause == "defeated":
-		warning = "倒しすぎ注意！ 生きて帰る人が減ると、満足度と評価が下がります"
+		warning = "倒しすぎ注意！ 生きて帰る人が減ると、満足度と口コミが下がります"
 	elif level * 3 > p.total:
 		warning = "冒険者が強すぎて、ボスがけがをしそう。%s" % ("もっと強い魔物に入れかえよう" if defenceOutlook(d).weak.size() else "魔物を増やそう")
 	elif mood.cause == "stressed" and mood.score < 70:
@@ -2299,7 +2299,7 @@ static func visitWhy(d: Dictionary) -> Dictionary:
 	var pr := deptOpen("pr")
 	var list := [
 		[Core.awarenessFactor(d), "まだ店が知られていない", "店がよく知られている", "宣伝する" if pr else "満足させて口コミを広める", "pr" if pr else "voice"],
-		[float(d.rating) / 3.0, "評価%.1fが低い" % d.rating, "評価%.1fが高い" % d.rating, "満足度を上げる", "voice"],
+		[float(d.rating) / 3.0, "口コミ★%.1fが低い" % d.rating, "口コミ★%.1fが高い" % d.rating, "満足度を上げる", "voice"],
 		# 「◎ ちょうどよい」はなれまでは、わけに出さない（場所の札と食いちがわないように）
 		[clampf(1 - maxf(0, (near.d if near != null else 800.0) - 140) / 430, 0.05, 1) if near == null or near.d > SITE_GOOD else 1.0, "街から遠い", "", "次の店は街の近くに", ""],
 		[Core.rivalFactor(state, d), "ライバルに冒険者をとられた", "ライバルより人気", "満足度で勝つ", "town"],
@@ -3112,7 +3112,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	if visitors and float(sim.counts.bored) / maxi(1, escaped) > 0.35:
 		reason.append("宝箱の中身が地味で、ものたりなくて帰る人が多かった" if Core.chestLure(d) < 9 and sim.treasureTaken else "見る所が少なく、ものたりなくて帰る人が多かった")
 	if fame:
-		reason.append("%sを持ち帰った冒険者が自慢して、評判が上がった" % Core.chestText(taken))
+		reason.append("%sを持ち帰った冒険者が自慢して、知名度が上がった" % Core.chestText(taken))
 	if sim.mimicsBeaten + sim.mimicFalls:
 		reason.append("ミミックが%d回おそいかかった%s" % [sim.mimicsBeaten + sim.mimicFalls, "（%d人が倒れた）" % sim.mimicFalls if sim.mimicFalls else ""])
 	if not d.opened:
@@ -3136,7 +3136,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	if visitors and scary > 0:
 		reason.append("倒しすぎて「こわい店」の口コミが%d件ついた%s" % [scary, "（宣伝部の広報のおかげで、%d%%減った）" % int(js_round(guard * 100)) if guard else ""])
 	if visitors and absf(d.rating - rating_before) >= 0.1:
-		reason.append("評価 ★%.1f → ★%.1f（直近%d人の平均）" % [rating_before, d.rating, d.scores.size()])
+		reason.append("口コミ ★%.1f → ★%.1f（直近%d人の平均）" % [rating_before, d.rating, d.scores.size()])
 	if state.debt:
 		reason.append("あと払いが残っている")
 	if not d.integrity:
@@ -3292,9 +3292,9 @@ static func resolveNamed() -> void:
 static func namedResultText(n: Dictionary, result: String, fx: Dictionary) -> String:
 	var t := "ネームド冒険者の%s（Lv%d）が%s" % [n.name, n.level, NAMED_RESULT_TEXT[result]]
 	if result == "defeated":
-		return t + "。ヴィータが %s手に入ったが、うわさが広まって 評価%s・知名度%s" % [js_str(n.vita), js_str(fx.rating), js_str(fx.awareness)]
+		return t + "。ヴィータが %s手に入ったが、うわさが広まって 口コミ%s・知名度%s" % [js_str(n.vita), js_str(fx.rating), js_str(fx.awareness)]
 	if result in ["satisfied", "pinch"]:
-		return t + "。魔導掲示板で 宣伝してくれた（評価+%s・知名度+%s）" % [js_str(fx.rating), js_str(fx.awareness)]
+		return t + "。魔導掲示板で 宣伝してくれた（口コミ+%s・知名度+%s）" % [js_str(fx.rating), js_str(fx.awareness)]
 	if result == "closed":
 		return t
 	return t + "。魔導掲示板に 少しわるい口コミ（知名度%s）" % js_str(fx.awareness)

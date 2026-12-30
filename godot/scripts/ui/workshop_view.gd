@@ -207,7 +207,7 @@ func _treasure(box: VBoxContainer) -> void:
 		UI.label(show, "体力が少しもどる", Vector2(120, 56), 14, UI.TEXT, 350)
 	_stat(right, "呼ぶ力", item.lure, 60, plain.lure)
 	_stat(right, "楽しさ", item.joy, 50, plain.joy)
-	_stat(right, "評判", item.fame, 20, plain.fame)
+	_stat(right, "知名度", item.fame, 20, plain.fame)
 	var can: Dictionary = Core.canCraft(s, shape, soul)
 	text(right, item.hint if can.ok else can.message, 14, 470)
 	var tr := row(right, 6)

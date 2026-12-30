@@ -2473,7 +2473,7 @@ func _init() -> void:
 		G.state.selected = {"type": "dungeon", "id": shop.id}
 		game.detail_tab = "voice"
 		game.refresh(false)
-		check(find_text(game.detail, "冒険者の評価") and find_text(game.detail, G.starText(rv.stars)) and find_text(game.detail, "%.1f" % shop.rating) and find_text(game.detail, "直近%d人の平均" % shop.scores.size()), "店の詳細の「口コミ」に、評価（小数第1位・直近の人数）が出る")
+		check(find_text(game.detail, "冒険者の口コミ") and find_text(game.detail, G.starText(rv.stars)) and find_text(game.detail, "%.1f" % shop.rating) and find_text(game.detail, "直近%d人の平均" % shop.scores.size()), "店の詳細の「口コミ」に、評価（小数第1位・直近の人数）が出る")
 		G.state.selected = null
 		var rating0: float = shop.rating
 		shop.rating = 1.0

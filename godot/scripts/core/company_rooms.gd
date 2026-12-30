@@ -1148,11 +1148,11 @@ static func roomRating(d: Dictionary) -> Dictionary:
 	var stars := 5 if score >= 90 else 4 if score >= 75 else 3 if score >= 55 else 2 if score >= 35 else 1
 	var tips: Array = []
 	if not care.ok:
-		tips.append("ボスの部屋の手前に回復の泉を置くと、評価が大きく上がる")
+		tips.append("ボスの部屋の手前に回復の泉を置くと、形の評価が大きく上がる")
 	if loops < t.loops:
-		tips.append("バイパス（ぐるっと回れる道）をもう少し増やそう" if loops else "ぐるっと回れる道（バイパス）を作ると評価アップ")
+		tips.append("バイパス（ぐるっと回れる道）をもう少し増やそう" if loops else "ぐるっと回れる道（バイパス）を作ると 形の評価アップ")
 	if stats.chests < t.chests:
-		tips.append("宝箱を増やすと評価アップ")
+		tips.append("宝箱を増やすと 形の評価アップ")
 	if lit < 0.7:
 		tips.append("たいまつで明るくしよう")
 	if room_share < 0.3:

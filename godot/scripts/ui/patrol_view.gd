@@ -140,7 +140,7 @@ func _ready() -> void:
 	for i in tools.size():
 		var tb := UI.button(p, tools[i][0], Rect2(tx, 10, tools[i][2], 36), tools[i][1], 14)
 		if i == 5:
-			UI.primary(tb)
+			UI.primary(tb).set_meta("on_top", true)
 			tb.set_meta("pad_default", first)
 		tx += tools[i][2] + 6
 	# 2Dは、作る画面と同じ図面の上を人が歩く（壁の正面は出さない）
@@ -545,6 +545,7 @@ func _result_card() -> void:
 	var go := UI.button(card, "次の店へ" if more > 0 else "月末へ", Rect2(348, 270, 240, 48), func(): closed.emit(), 18)
 	Ledger.on_paper(card)
 	UI.primary(go).set_meta("pad_default", true)
+	go.set_meta("on_top", true)
 	if not Motion.reduced:
 		card.modulate.a = 0.0
 		create_tween().tween_property(card, "modulate:a", 1.0, 0.25)

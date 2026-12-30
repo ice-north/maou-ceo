@@ -303,7 +303,7 @@ func _effects(box: VBoxContainer, dept: String) -> void:
 	var milka := "相談役：秘書の%s（%s）。経理部に 魔商簿記を 持つ魔族を置くと、ヴィータが高く売れる" % [Core.SECRETARY.name, Core.LICENSES[Core.SECRETARY.license].name] if dept == "finance" else ""
 	if head == null:
 		if dept == "pr":
-			hint(box, "担当がいなくても、噂を流す・街の 人の調査はできます。倒しすぎたときに 評判を守るのは、担当の仕事です。", PANE_W)
+			hint(box, "担当がいなくても、噂を流す・街の 人の調査はできます。倒しすぎたときに 口コミを守るのは、担当の仕事です。", PANE_W)
 		if milka != "":
 			hint(box, milka, PANE_W)
 		return
@@ -459,7 +459,7 @@ static func survey_voices(d: Dictionary) -> Array:
 			voices.append(spot[issue.kind])
 			break
 	if s.talksSeen.has("rivalAppear") and L.get("visitors", 0) and Core.rivalLair(s, d) != null:
-		voices.append("「%sのねぐらより、こっちのほうが楽しかったって」" % Core.RIVAL.name if Core.rivalFactor(s, d) > 1 else "「%sのねぐらのほうが、評判いいみたいだよ」" % Core.RIVAL.name)
+		voices.append("「%sのねぐらより、こっちのほうが楽しかったって」" % Core.RIVAL.name if Core.rivalFactor(s, d) > 1 else "「%sのねぐらのほうが、口コミいいみたいだよ」" % Core.RIVAL.name)
 	return voices
 
 # 決算発表会の格付けの見こみ：3級で格付け、2級で3つの点、1級で直し方までわかる

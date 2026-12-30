@@ -81,11 +81,8 @@ func rebuild() -> void:
 	UI.button(_content, "とじる", Rect2(PANEL_RECT.size.x - 100, 12, 84, 34), close, 18).set_meta("pad_cancel", true)  # ゲームパッドの B で押す所（pad.gd）
 	# いちばん新しいお知らせ（地図の画面のお知らせの代わりに、見出しの横に出す）
 	if G.state.log.size() and G.state.log[0] != _log_at_open:
-		var tx := 44 + UI.theme().default_font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
-		var note := UI.label(_content, G.state.log[0], Vector2(tx, 20), 15, UI.GOOD)
-		note.size = Vector2(PANEL_RECT.size.x - 120 - tx, 24)
-		note.clip_text = true
-		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		var tx := 44 + UI.theme().default_font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
+		UI.note(_content, G.state.log[0], Rect2(tx, 8, PANEL_RECT.size.x - 116 - tx, 42))
 	var top := 58.0
 	if tabs.size():
 		var x := 20.0
@@ -116,7 +113,7 @@ func _sheet(keep: int) -> void:
 	UI.label(_content, title, Vector2(x, 11), 24, UI.GOLD)
 	x = maxf(200.0, x + UI.theme().default_font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x + 28)
 	for t in tabs:
-		var w := UI.theme().default_font.get_string_size(t[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 40
+		var w := UI.theme().default_font.get_string_size(t[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 40
 		var b := UI.button(_content, t[1], Rect2(x, 9, w, 40), _on_tab.bind(t[0]), 17)
 		b.toggle_mode = true
 		b.button_pressed = tab == t[0]
@@ -125,10 +122,7 @@ func _sheet(keep: int) -> void:
 	var close_b := UI.button(_content, "とじる", Rect2(rect.size.x - 116, 9, 96, 40), close, 17)
 	close_b.set_meta("pad_cancel", true)
 	if G.state.log.size() and G.state.log[0] != _log_at_open:
-		var note := UI.label(_content, G.state.log[0], Vector2(x + 12, 18), 16, UI.GOOD)
-		note.size = Vector2(rect.size.x - 150 - x, 26)
-		note.clip_text = true
-		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		UI.note(_content, G.state.log[0], Rect2(x + 12, 7, rect.size.x - 146 - x, 44))
 	var area := Control.new()
 	area.position = Vector2(20, SHEET_TOP)
 	area.size = Vector2(SHEET_W, SHEET_H)
@@ -172,6 +166,7 @@ func pick_row(box: Control, name_: String, state_text: String, on: bool, on_pres
 	var b := choice(box, name_ + ("\n" + state_text if state_text != "" else ""), on, on_press, int(LIST_W) - 6, h, 16)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.clip_text = true
+	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	b.custom_minimum_size = Vector2(LIST_W - 6, h)
 	if art != null:
 		b.icon = art
@@ -253,8 +248,8 @@ func text(box: Control, bb: String, size := 15, width := 0.0) -> RichTextLabel:
 	t.fit_content = true
 	t.scroll_active = false
 	t.custom_minimum_size = Vector2(width if width > 0 else BODY_W, 0)
-	t.add_theme_font_size_override("normal_font_size", size)
-	t.add_theme_font_size_override("bold_font_size", size)
+	t.add_theme_font_size_override("normal_font_size", UI.fs(size))
+	t.add_theme_font_size_override("bold_font_size", UI.fs(size))
 	t.text = bb
 	box.add_child(t)
 	return t
@@ -265,7 +260,7 @@ func hint(box: Control, s: String, width := 0.0) -> RichTextLabel:
 func heading(box: Control, s: String, size := 18) -> Label:
 	var l := Label.new()
 	l.text = s
-	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_font_size_override("font_size", UI.fs(size))
 	l.add_theme_color_override("font_color", UI.GOLD)
 	box.add_child(l)
 	return l
@@ -295,7 +290,7 @@ func btn(parent: Control, s: String, on_press: Callable, w := 0, h := 38, size :
 	var b := Button.new()
 	b.text = s
 	b.custom_minimum_size = Vector2(w, h)
-	b.add_theme_font_size_override("font_size", size)
+	UI.fit_button(b, size, w)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.pressed.connect(on_press)
@@ -346,7 +341,7 @@ func bar(parent: Control, value: float, max_v: float, w := 80.0, color := Color(
 func small(parent: Control, s: String, size := 14, color := UI.TEXT) -> Label:
 	var l := Label.new()
 	l.text = s
-	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_font_size_override("font_size", UI.fs(size))
 	l.add_theme_color_override("font_color", color)
 	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	parent.add_child(l)

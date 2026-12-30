@@ -1841,7 +1841,8 @@ func _draw_labels(ci: Control) -> void:
 		var y: float = item.y
 		var spots := [["start", x + g, y - 4], ["end", x - g, y - 4], ["middle", x, y + h + 4], ["middle", x, y - item.top - 4],
 			["start", x + g - 4, y - item.top + 4], ["start", x + g - 4, y + h], ["end", x - g + 4, y - item.top + 4], ["end", x - g + 4, y + h],
-			["start", x + g + 18, y + h * 1.6], ["end", x - g - 18, y - item.top - h * 0.6]]
+			["start", x + g + 18, y + h * 1.6], ["end", x - g - 18, y - item.top - h * 0.6],
+			["middle", x, y + h * 2.6], ["middle", x, y - item.top - h * 1.7], ["end", x - g - 18, y + h * 2.2], ["start", x + g + 18, y - item.top - h * 1.2]]
 		var best = null
 		for i in spots.size():
 			var s: Array = spots[i]
@@ -1856,11 +1857,16 @@ func _draw_labels(ci: Control) -> void:
 				cost += _overlap(b, p) * 5
 			if best == null or cost < best.cost:
 				best = {"cost": cost, "x0": x0, "y": s[2], "b": b}
+		# 廃墟の名前は、どこに置いても ほかの名札に重なるなら出さない（店の名前を かくさない）
+		if item.rank == 2 and placed.any(func(p): return _overlap(best.b, p) > 0):
+			continue
 		placed.append(best.b)
 		item.pos = Vector2(best.x0, best.y)
 		# 山や道の上でも読めるように、うすい板をしく（板は先に全部。となりの名前をかくさない）
 		_plate(ci, Rect2(best.x0 - h * 0.55, best.y - h * 0.98, w + h * 1.1, h * 1.32), item.rank)
 	for item in items:
+		if not item.has("pos"):
+			continue
 		var h: float = item.size
 		ci.draw_string_outline(f, item.pos, item.text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h), int(h * 0.2) + 2, Color(0.07, 0.06, 0.05, 0.88))
 		ci.draw_string(f, item.pos, item.text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h), item.color)

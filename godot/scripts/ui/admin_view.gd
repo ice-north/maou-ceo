@@ -133,7 +133,7 @@ func _person_page(area: Control, p: Dictionary) -> void:
 	photo(ph, p, 104)
 	UI.label(r, p.name, Vector2(140, 14), 26, UI.GOLD)
 	UI.label(r, "%s　Lv%s　月給 %s魔貨" % [p.race, Core.js_str(p.level), Core.js_str(p.wage)], Vector2(140, 52), 17)
-	UI.label(r, "けが：あと%sか月 休む" % Core.js_str(p.injury) if p.injury else job_text(p), Vector2(140, 80), 18, UI.BAD if p.injury else UI.TEXT)
+	UI.fit_label(UI.label(r, "けが：あと%sか月 休む" % Core.js_str(p.injury) if p.injury else job_text(p), Vector2(140, 80), 18, UI.BAD if p.injury else UI.TEXT), 460)
 	UI.label(r, _gain_text(p) + ("" if p.level >= 10 else "　%d / %d" % [int(p.xp), Core.xpNeed(p)]), Vector2(140, 110), 16, UI.GOOD if p.gain.xp else UI.MUTED)
 	if Core.nextRaise(p) > 0:
 		UI.label(r, "Lv%dになると、月給が %s魔貨になる" % [int(p.level) + 1, Core.js_str(p.wage + Core.nextRaise(p))], Vector2(140, 134), 15, UI.MUTED)
@@ -665,7 +665,7 @@ func _goals(area: Control) -> void:
 	elif s.turn == 1 and not s.dungeons.size() and not s.mines.size():
 		UI.label(area, "最初の目標を 選べます", Vector2(0, 356), 16, UI.GOLD)
 	elif not endless:
-		UI.label(area, "称号には 魔力のほかに、配下も要ります。配下 ＝ 店に置いた魔物の数 ＋ 店で働く社員×10。\n上の称号では、店の評判・もうけ・倒しすぎないこと（倒れる人 3〜30%）も見られます。", Vector2(0, 356), 16, UI.MUTED, SHEET_W)
+		UI.label(area, "称号には 魔力のほかに、配下も要ります。配下 ＝ 店に置いた魔物の数 ＋ 店で働く社員×10。\n上の称号では、店の口コミ・もうけ・倒しすぎないこと（倒れる人 3〜30%）も見られます。", Vector2(0, 356), 16, UI.MUTED, SHEET_W)
 	if s.turn == 1 and not s.dungeons.size() and not s.mines.size():
 		var r := hbox(area, 8)
 		r.position = Vector2(0, 384)

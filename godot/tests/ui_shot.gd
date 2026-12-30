@@ -5,7 +5,10 @@ const G = preload("res://scripts/core/game_core.gd")
 const Core = preload("res://scripts/core/company_core.gd")
 const Storage = preload("res://scripts/core/company_storage.gd")
 
+const Fit = preload("res://tests/ui_fit.gd")
+
 var out := "user://"
+var faults := 0  # 点検で見つけた数
 var app
 
 func shot(name: String, frames := 8) -> void:
@@ -13,6 +16,7 @@ func shot(name: String, frames := 8) -> void:
 		await process_frame
 	root.get_texture().get_image().save_png("%s/%s.png" % [out, name])
 	print("shot ", name)
+	faults += Fit.check(root, name)
 
 var talk_shots := {}
 
@@ -467,6 +471,28 @@ func _init() -> void:
 		tv.queue_free()
 		await process_frame
 	G.state.monthReport = []
+	# いちばん厳しい中身：24文字の名前・大きな数・長いお知らせでも、切れたり重なったりしない（docs/spec-ui.md の決まり）
+	var hard: Dictionary = G.state.dungeons[0]
+	var was := {"name": hard.name, "vita": G.state.vita, "maka": G.state.maka, "gold": G.state.gold, "material": G.state.material}
+	hard.name = "とても長い名前の魔王さまのダンジョン第百二十三号店"
+	G.state.merge({"vita": 1234567, "maka": 12345678, "gold": 9876543, "material": 987654}, true)
+	G.state.selected = {"type": "dungeon", "id": hard.id}
+	game.refresh(false)
+	await shot("33z_hard_detail", 12)
+	for id in ["stock", "market", "people", "goals", "sns"]:
+		game._on_command(id)
+		G.addLog("%sで、とても長いお知らせが出たときに、となりのボタンにかからないかを確かめるための、とても長い長い長いお知らせの文。" % hard.name)
+		game.refresh(false)
+		await shot("33z_hard_%s" % id, 6)
+		game._close_view()
+		game._close_modal()
+	game.open_rooms(hard)
+	await shot("33z_hard_rooms", 10)
+	game.overlay.closed.emit()
+	await process_frame
+	hard.name = was.name
+	for k in ["vita", "maka", "gold", "material"]:
+		G.state[k] = was[k]
 	# メニューの「はじめから」：たしかめの小窓を出して、はじめからにする
 	game._toggle_menu()
 	await shot("33_menu", 2)
@@ -487,4 +513,5 @@ func _init() -> void:
 	app.show_title()
 	app.screen._show_slots()
 	await shot("36_slots_saved", 4)
+	print("点検の合計 ", faults)
 	quit()

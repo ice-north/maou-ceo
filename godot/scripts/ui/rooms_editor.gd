@@ -335,8 +335,7 @@ func _sync_floor() -> void:
 	var n := Core.floorsOf(d())
 	var many := n > 1
 	var w := 156 / maxi(2, n)  # ボタンのならぶ はばは、階の数で分ける
-	title.size.x = 176 if many else 336
-	title.clip_text = true
+	UI.fit_label(title, 176 if many else 336)
 	for i in floor_btns.size():
 		var name_ := Core.floorName(d(), i)
 		floor_btns[i].text = name_ if n < 3 else name_.trim_prefix("地下")
@@ -366,7 +365,7 @@ func _tools() -> void:
 	UI.clear(left)
 	var s: Dictionary = G.state
 	var dn := d()
-	UI.label(left, "素材 %s　魔貨 %s" % [Core.js_str(s.material), Core.js_str(s.maka)], Vector2(14, 10), 16, UI.GOLD)
+	UI.label(left, "素材 %s　魔貨 %s" % [UI.short_num(s.material), UI.short_num(s.maka)], Vector2(14, 10), 16, UI.GOLD)
 	_key_cap(left, "L", Vector2(200, 9))
 	var groups := []
 	var rows2 := 0
@@ -891,7 +890,7 @@ func _refresh() -> void:
 	# 1. 次の一手（大きく1つだけ）
 	var move := G.nextMove(dn)
 	if not milca:
-		text += "[color=#ffd98a][font_size=19][b]次の一手[/b][/font_size][/color]\n[font_size=15][b]%s[/b][/font_size]\n\n" % UI.esc(move.title)
+		text += "[color=#ffd98a][font_size=20][b]次の一手[/b][/font_size][/color]\n[font_size=16][b]%s[/b][/font_size]\n\n" % UI.esc(move.title)
 	# 2. 予想（倒す割合・口コミ★・来る人 の3つだけ。1項目1行）
 	text += "[color=#f3dca0][b]予想[/b][/color]\n"
 	text += "・倒す割合：[b]%d%%[/b]（%s）\n" % [kill_pct, m.label]
@@ -1118,7 +1117,7 @@ func _lead_text(dn: Dictionary, stats: Dictionary) -> String:
 	for id in ["secret", "pit", "key", "guard"]:
 		if _open(id):
 			tricks.append(Core.roomParts[id].name)
-	var common := "冒険者は 入口から流れこみ、まだ見ていない所と 宝箱を目ざして 歩きます。%sぐるっと回れる道（バイパス）・たくさんの宝箱%sは 評価が上がり、長すぎる通路や 広すぎる部屋は 下がります。" % ["%sで、冒険者の歩き方を 変えられます。" % "・".join(tricks) if tricks.size() else "", "・明るい道" if _open("torch") else ""]
+	var common := "冒険者は 入口から流れこみ、まだ見ていない所と 宝箱を目ざして 歩きます。%sぐるっと回れる道（バイパス）・たくさんの宝箱%sは 形の評価が上がり、長すぎる通路や 広すぎる部屋は 下がります。" % ["%sで、冒険者の歩き方を 変えられます。" % "・".join(tricks) if tricks.size() else "", "・明るい道" if _open("torch") else ""]
 	var lead := ""
 	if dn.kind == "ruin":
 		lead = "廃墟は壁が こわせないので、新しく掘ることは できません。床の上のパーツだけ 置きかえられます。" + common

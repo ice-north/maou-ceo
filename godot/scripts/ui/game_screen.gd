@@ -201,7 +201,7 @@ func _ready() -> void:
 	toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	toast.add_theme_font_size_override("font_size", 17)
+	toast.add_theme_font_size_override("font_size", 16)
 	var sb := UI.panel_style(true)
 	sb.content_margin_left = 16
 	sb.content_margin_right = 16
@@ -237,10 +237,30 @@ func _process(delta: float) -> void:
 	motion.paused = map.fx_paused or modal_key == "report"  # 結果を見おわってから、上の帯の数がうごく
 	works_panel.paused = motion.paused
 	_guide_shown()
+	_one_gold()
 	if toast.visible:
 		toast_time -= delta
 		if toast_time <= 0:
 			toast.visible = false
+
+# 金のボタンは1画面に1つ。小窓や店の詳細に 押してほしいボタンがあれば、それだけを金にする。
+# なければ「次にやること」。月を進めるだけのときは、右上の「１か月進める」
+var guide_action := ""
+func _one_gold() -> void:
+	var golds: Array = get_tree().get_nodes_in_group("gold").filter(func(b): return b != guide_btn and b != month_btn and not b.disabled and b.is_visible_in_tree())
+	# 上に重なっている画面ほど先（会話・中を作る・巡回 → 小窓 → 店の詳細）
+	var layer := func(b: Node) -> int:
+		if b.has_meta("on_top"):  # 小窓の中で、さらに上に重なる画面（会話・動きを見る）
+			return 4
+		return 3 if [overlay, talk_view, legend].any(func(n): return n != null and n.is_ancestor_of(b)) else 1 if [detail, drawer].any(func(n): return n != null and n.is_ancestor_of(b)) else 2
+	var top := 0
+	for b in golds:
+		top = maxi(top, layer.call(b))
+	for b in golds:
+		UI.calm(b, layer.call(b) < top)
+	var month := guide_action in ["month", "settlement"]
+	UI.calm(month_btn, top > 0 or not month)
+	UI.calm(guide_btn, top > 0 or month, true)
 
 # 1行に入らない長いお知らせは、文の切れ目（。のあと）か、うしろの（ ）の前で行をかえる
 static func _toast_lines(s: String) -> String:
@@ -279,7 +299,8 @@ func refresh(save := true) -> void:
 	var task := nextCompanyTask()
 	_guide_say(task.text)
 	guide_btn.text = task.label
-	guide_btn.add_theme_font_size_override("font_size", 15 if _wide(task.label, 15) <= GUIDE_BTN else 14)
+	guide_action = task.action
+	guide_btn.add_theme_font_size_override("font_size", 16 if _wide(task.label, 16) <= GUIDE_BTN else 14)
 	guide_face.texture = UI.tex(_guide_mood(task))
 	guide_btn.disabled = ["done", "placing"].has(task.action)
 	guide_btn.visible = not G.firstPicking() and task.action != "placing"  # 地図の光を押すときなので、押せないボタンは出さない
@@ -374,11 +395,11 @@ func _status() -> void:
 			var key: String = ["vita", "maka", "gold"][i - 1]
 			motion.money(key, float(s[key]), v, x - 6 - w / 2)
 		if i == 1 and int(s.vita) > 0:
-			_status_note(p, w, Core.js_str(int(G.unsoldVitaCash())), "今売ると約%s魔貨（売るまでは現金ではない）" % Core.js_str(int(G.unsoldVitaCash())), UI.MUTED, true)
+			_status_note(p, w, UI.short_num(G.unsoldVitaCash()), "今売ると約%s魔貨（売るまでは現金ではない）" % Core.js_str(int(G.unsoldVitaCash())), UI.MUTED, true)
 		if i == 2 and s.debt > 0:  # あと払いは、あるときだけ
 			_status_note(p, w, "あと払い %s" % Core.js_str(s.debt), "まだ払っていないお金", Color("#ef7a6a"))
 		if i == 3 and int(s.gold) > 0:
-			_status_note(p, w, Core.js_str(int(G.goldPrice(int(s.turn)) * s.gold)), "人間のお金。今の値段で約%s魔貨" % Core.js_str(int(G.goldPrice(int(s.turn)) * s.gold)), UI.MUTED, true)
+			_status_note(p, w, UI.short_num(G.goldPrice(int(s.turn)) * s.gold), "人間のお金。今の値段で約%s魔貨" % Core.js_str(int(G.goldPrice(int(s.turn)) * s.gold)), UI.MUTED, true)
 		if i == 5:
 			_status_note(p, w, "魔力 %s" % Core.js_str(s.lord.power), "称号を上げる力")
 
@@ -397,7 +418,7 @@ func _status_note(p: Control, w: float, text: String, tip_text: String, color :=
 	l.tooltip_text = tip_text
 	l.mouse_filter = Control.MOUSE_FILTER_PASS
 	if coin:
-		var tw: float = l.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		var tw: float = l.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 		l.size.x = w - 88
 		UI.icon_rect(p, "ui_money", 13, Vector2(w - 4 - tw - 14, 7))
 
@@ -1105,7 +1126,7 @@ func _build_armed_bar() -> void:
 	drawer = UI.panel(self, Rect2(72, 82, 420, 108), UI.semi_panel_style(0.90))
 	drawer.z_index = 25
 	var what := "素材を掘る工場" if s.build.type == "mine" else "魔物飼育場" if s.build.type == "farm" else "魔導薬局" if s.build.type == "pharmacy" else "%s・%s" % [Core.dungeonKinds[s.build.kind].name, "廃墟の大きさ" if s.build.kind == "ruin" else Core.size_info(s.build.size).get("name", "")]
-	UI.label(drawer, "建設：" + what, Vector2(16, 10), 18, UI.GOLD, 388)
+	UI.label(drawer, "建設：" + what, Vector2(16, 6), 18, UI.GOLD, 388)
 	var hint := "光っている廃墟を選ぼう。" if s.build.kind == "ruin" and s.build.type == "dungeon" else "地図で場所を選ぼう。海には作れません。"
 	if not G.worksNow() and s.build.type != "mine" and s.build.kind != "castle" and s.build.relocateId == null:
 		hint += "\nできるまで %dか月。" % Core.workMonths(s, "buildAt", [0, 0, s.build.type]) + ("今の工事のあとに、予約します。" if Core.workNow(s, "build") != null else "")
@@ -1353,7 +1374,7 @@ func _farm_detail(box: Control, f: Dictionary) -> void:
 		var key := "%s:lv1" % m.id
 		var pl := G.farmPlan(f, key)
 		var b := _btn(grid, "%s%s\n%dか月で%d匹" % [m.name, "◎" if home else "", pl.months, pl.count], func(): G.setFarm(f.id, key); refresh(), 138, 48)
-		b.add_theme_font_size_override("font_size", 13)
+		b.add_theme_font_size_override("font_size", 14)
 		b.icon = UI.icon(UI.ICON_MONSTERS[m.id])
 		b.expand_icon = true
 		b.add_theme_constant_override("icon_max_width", 28)
@@ -1397,7 +1418,7 @@ func _name_head(d: Dictionary) -> void:
 	edit.max_length = G.NAME_MAX
 	edit.position = Vector2(14, 8)
 	edit.size = Vector2(326, 36)
-	edit.add_theme_font_size_override("font_size", 15)
+	edit.add_theme_font_size_override("font_size", 16)
 	detail.add_child(edit)
 	var done := func() -> void:
 		if G.renameDungeon(d, edit.text):
@@ -1414,7 +1435,7 @@ func _name_head(d: Dictionary) -> void:
 # 冒険者の評価：星と直近50人の平均（小数第1位）、よい所（○）・わるい所（△）の短い理由
 func _star_review(box: VBoxContainer, d: Dictionary) -> void:
 	var r := G.starReview(d)
-	var head := "[color=#f3dca0][b]冒険者の評価[/b][/color]　" + ("[color=#ffd98a][font_size=20]%s[/font_size]　[b]%.1f[/b][/color]　[color=#b9aacd]%s[/color]" % [G.starText(r.stars), r.rating, "直近%d人の平均" % r.count if r.count else "まだ口コミがない"] if r.stars else "[color=#b9aacd]まだ星はつかない[/color]")
+	var head := "[color=#f3dca0][b]冒険者の口コミ[/b][/color]　" + ("[color=#ffd98a][font_size=20]%s[/font_size]　[b]%.1f[/b][/color]　[color=#b9aacd]%s[/color]" % [G.starText(r.stars), r.rating, "直近%d人の平均" % r.count if r.count else "まだ口コミがない"] if r.stars else "[color=#b9aacd]まだ星はつかない[/color]")
 	var lines: Array = [head]
 	for t in r.good:
 		lines.append("[color=#7fd38a]○[/color] %s" % UI.esc(t))
@@ -1459,8 +1480,8 @@ func _text(box: Control, bb: String, size := 15) -> RichTextLabel:
 	t.fit_content = true
 	t.scroll_active = false
 	t.custom_minimum_size = Vector2(box.custom_minimum_size.x if box.custom_minimum_size.x > 0 else 400, 0)
-	t.add_theme_font_size_override("normal_font_size", size)
-	t.add_theme_font_size_override("bold_font_size", size)
+	t.add_theme_font_size_override("normal_font_size", UI.fs(size))
+	t.add_theme_font_size_override("bold_font_size", UI.fs(size))
 	t.text = bb
 	box.add_child(t)
 	return t
@@ -1482,7 +1503,7 @@ func _threat(box: Control, d: Dictionary) -> void:
 func _heading(box: Control, text: String) -> void:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", 17)
+	l.add_theme_font_size_override("font_size", 16)
 	l.add_theme_color_override("font_color", UI.GOLD)
 	box.add_child(l)
 
@@ -1497,7 +1518,7 @@ func _btn(parent: Control, text: String, on_press: Callable, w := 0, h := 38) ->
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = Vector2(w, h)
-	b.add_theme_font_size_override("font_size", 15)
+	UI.fit_button(b, 16, w)
 	b.pressed.connect(on_press)
 	parent.add_child(b)
 	return b
@@ -1861,7 +1882,7 @@ func _stall_part(r: Dictionary) -> String:
 func _last_detail(box: Control, last: Dictionary) -> void:
 	_text(box, "もうけ [b][color=%s]%s[/color][/b] ＝ ヴィータのねうち %s ＋ 落とし物 %sゴールド%s − 費用 %s\n[color=#b9aacd]費用：魔物 %s・宝 %s・維持費と給料 %s[/color]\n%sヴィータ：ダメージで %s ＋ 倒して %s　魔物の消費 %s匹" % ["#ef7a6a" if last.profit < 0 else "#7fd38a", _signed(last.profit), Core.js_str(last.get("revenue", 0)), Core.js_str(last.get("drops", 0)), _stall_part(last), Core.js_str(last.get("cost", 0)), Core.js_str(last.get("monsterCost", "―")), Core.js_str(last.get("treasureCost", "―")), Core.js_str(last.get("upkeep", 0)), UI.icon_bb(UI.ICON_VITA, 20), Core.js_str(last.get("vitaHurt", 0)), Core.js_str(last.get("vitaKill", 0)), Core.js_str(last.get("monsterLoss", 0))], 14)
 	# 上の数字と同じことは省き、長いときは とちゅうまで（全部は ふきだしに）
-	var why := " / ".join(Array(String(last.reason).split(" / ")).filter(func(t): return not (t.begins_with("満足度") or t.begins_with("ヴィータ") or t.begins_with("評価"))))
+	var why := " / ".join(Array(String(last.reason).split(" / ")).filter(func(t): return not (t.begins_with("満足度") or t.begins_with("ヴィータ") or t.begins_with("口コミ ★"))))
 	_text(box, "[color=#b9aacd]%s[/color]" % UI.esc(why if why.length() <= REASON_SHOWN else why.left(REASON_SHOWN) + "…"), 13).tooltip_text = String(last.reason).replace(" / ", "\n")
 
 # 口コミ：星の評価と、魔導掲示板の新しい書きこみ
@@ -1890,8 +1911,8 @@ func _outcome(box: Control, counts: Dictionary, w: float) -> void:
 	total = maxf(total, 1)
 	var parts := []
 	for k in Sim.OUTCOMES:
-		parts.append("%s%s %d%%" % [UI.icon_bb(UI.ICON_OUTCOMES[k], 18), G.OUTCOME_SHORT[k], int(G.js_round(float(counts.get(k, 0)) / total * 100))])
-	_text(box, "　".join(parts), 13)
+		parts.append("%s%s %d%%" % [UI.icon_bb(UI.ICON_OUTCOMES[k], 16), G.OUTCOME_SHORT[k], int(G.js_round(float(counts.get(k, 0)) / total * 100))])
+	_text(box, "  ".join(parts), 14)
 
 # 倒す割合（experience.js の battleComparisonHTML）
 func _balance(box: VBoxContainer, d: Dictionary) -> void:
@@ -1904,7 +1925,7 @@ func _balance(box: VBoxContainer, d: Dictionary) -> void:
 	var month_reviews := Core.monthReviews(f.counts, int(f.sim.treasureTaken), guard, str(d.id), int(G.state.turn), int(f.sim.get("earlyFled", 0)) + int(f.sim.get("sour", 0)))
 	var after := Core.reviewPreview(d, month_reviews)
 	var scary: int = month_reviews.size() - int(f.counts.satisfied + f.counts.pinch + f.counts.bored + f.counts.stressed)
-	_text(box, "評価 %s%.1f → [b]%s%.1f[/b]%s" % [UI.star_bb(), d.rating, UI.star_bb(), after, "　[color=#ffb08a]「こわい」の★1が%d件つきそう[/color]" % scary if scary > 0 else ""], 14)
+	_text(box, "口コミ %s%.1f → [b]%s%.1f[/b]%s" % [UI.star_bb(), d.rating, UI.star_bb(), after, "　[color=#ffb08a]「こわい」の★1が%d件つきそう[/color]" % scary if scary > 0 else ""], 14)
 	var mx: float = maxf(maxf(f.power, f.pressure), 1)
 	for row in [["ダンジョンの守り", f.power, Color("#8fb6ff")], ["冒険者の戦力", f.pressure, Color("#ef7a6a")]]:
 		var line := Control.new()
@@ -1934,7 +1955,7 @@ func _rival_note(box: Control, d: Dictionary) -> void:
 		return
 	var r := Core.rival(G.state)
 	var f: float = Core.rivalFactor(G.state, d)
-	var how := "満足度で勝っている（来る人×%s）" % Core.js_str(f) if f > 1 else "まだ評判がない（来る人×%s）" % Core.js_str(f) if f == Core.RIVAL.fresh else "満足度%sに負けている（来る人×%s）" % [Core.js_str(r.mood), Core.js_str(f)]
+	var how := "満足度で勝っている（来る人×%s）" % Core.js_str(f) if f > 1 else "まだ口コミがない（来る人×%s）" % Core.js_str(f) if f == Core.RIVAL.fresh else "満足度%sに負けている（来る人×%s）" % [Core.js_str(r.mood), Core.js_str(f)]
 	_text(box, "%s[color=%s][b]%sのねぐら[/b][/color]　%s" % [UI.icon_bb("ui_rival", 22), "#7fd38a" if f > 1 else "#ef7a6a", r.name, how], 14)
 
 # まねっこダンジョン（他社・子会社）
@@ -1957,7 +1978,7 @@ func _named_note(box: Control, d: Dictionary) -> void:
 	if n == null:
 		return
 	var m := Core.namedMet(G.state, n.id)
-	_text(box, "%s[color=#f3dca0][b]今月、%sが来る！[/b][/color]　Lv%d・%s\n倒す → ヴィータ%s、でも評判が下がる\n満足させる → 宣伝してくれる" % [UI.icon_bb("ui_named", 22), n.name, n.level, _adv_bb(n.job, n.type), Core.js_str(n.vita)], 14).tooltip_text = "%s\n%sが好き（なかよし度：%s）\n倒すと「こわい店」の★1が%d件・知名度%s、もう来ない。\n満足して帰すと、★5の口コミと 知名度が上がる。" % [n.personality, "%sのダンジョン" % Core.dungeonKinds[n.kind].name, Core.NAMED_FRIEND[m.friend], int(Core.NAMED_LOSS.reviews), Core.js_str(Core.NAMED_LOSS.awareness)]
+	_text(box, "%s[color=#f3dca0][b]今月、%sが来る！[/b][/color]　Lv%d・%s\n倒す → ヴィータ%s、でも口コミが下がる\n満足させる → 宣伝してくれる" % [UI.icon_bb("ui_named", 22), n.name, n.level, _adv_bb(n.job, n.type), Core.js_str(n.vita)], 14).tooltip_text = "%s\n%sが好き（なかよし度：%s）\n倒すと「こわい店」の★1が%d件・知名度%s、もう来ない。\n満足して帰すと、★5の口コミと 知名度が上がる。" % [n.personality, "%sのダンジョン" % Core.dungeonKinds[n.kind].name, Core.NAMED_FRIEND[m.friend], int(Core.NAMED_LOSS.reviews), Core.js_str(Core.NAMED_LOSS.awareness)]
 
 # はやり（魔導掲示板）がこの店に効いているとき。知らないはやり（兆しで宣伝部がいない）は出さない
 func _trend_note(box: Control, d: Dictionary) -> void:
@@ -2437,7 +2458,7 @@ func _vita_rate_board(box: VBoxContainer) -> void:
 		pad.add_child(v)
 		var t := _text(v, "%s＝[b][color=#f3dca0]%.1f[/color][/b]%s\n%s　%s" % [p[1], now, p[2], trend, RateChart.level_bb(vals, p[4])], 15)
 		t.custom_minimum_size = Vector2(w - 16, 44)
-		v.add_child(RateChart.make(vals, p[4], null, w - 16, 72, months[0]))
+		v.add_child(RateChart.make(vals, p[4], null, w - 16, 60, months[0]))
 		var n = Core.fxLastNews(p[0], G.state.seed, month) if p[0] != "cross" else null
 		var say := "[color=#b9aacd]左の2つの、かけひき。\nヴィータが 強いほど上がる[/color]" if p[0] == "cross" else "[color=#b9aacd]大きなニュースはありません[/color]"
 		if n != null:
@@ -3069,14 +3090,14 @@ func _light_commands() -> void:
 	for id in commands:
 		var b: Button = commands[id]
 		if id == view_command:
-			var lit := UI.box(Color("#5a3f86"), UI.GOLD, 2, 6)
+			var lit := UI.box(UI.PICK, UI.PICK_LINE, 2, 6)
 			var base := b.get_theme_stylebox("pressed")
 			for side in 4:
 				lit.set_content_margin(side, base.get_content_margin(side))
 			if not b.has_meta("plain"):
 				b.set_meta("plain", b.get_theme_stylebox("normal"))
 			b.add_theme_stylebox_override("normal", lit)
-			b.add_theme_color_override("font_color", UI.GOLD)
+			b.add_theme_color_override("font_color", Color.WHITE)
 		else:
 			if b.has_meta("plain"):
 				b.add_theme_stylebox_override("normal", b.get_meta("plain"))

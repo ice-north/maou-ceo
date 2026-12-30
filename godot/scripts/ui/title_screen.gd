@@ -99,6 +99,8 @@ func _show_slots() -> void:
 	bg.modulate = Color(0.34, 0.31, 0.42)  # セーブえらびでは、字が読めるように暗くする
 	UI.clear(layer)
 	UI.label(layer, "セーブを選ぶ", Vector2(540, 70), 28, UI.GOLD)
+	var going: bool = G.SAVE_SLOTS.any(func(n): return G.slotSummary(n).status == "ok")
+	var lit := false
 	for i in G.SAVE_SLOTS.size():
 		var slot: int = G.SAVE_SLOTS[i]
 		var sum: Dictionary = G.slotSummary(slot)
@@ -121,7 +123,11 @@ func _show_slots() -> void:
 				text = "読めないセーブです。新しく始めてください。"
 		UI.label(card, text, Vector2(24, 58), 18, UI.TEXT, 620)
 		var label := "続ける" if sum.status == "ok" else "新しく始める"
-		var b := UI.primary(UI.button(card, label, Rect2(700, 44, 150, 52), _choose.bind(slot), 18))
+		var b := UI.button(card, label, Rect2(700, 44, 150, 52), _choose.bind(slot), 18)
+		if sum.status == "ok" or (i == 0 and not going):  # 金は1つだけ：続きがあれば「続ける」、なければ いちばん上
+			if not lit:
+				UI.primary(b)
+			lit = true
 		if sum.status == "ok":
 			# けす（experience.js の slotDelete）：たしかめてから枠を空にする
 			UI.button(card, "けす", Rect2(610, 50, 76, 40), func():
