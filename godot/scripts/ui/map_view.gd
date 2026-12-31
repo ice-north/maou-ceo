@@ -192,7 +192,7 @@ func _draw_top() -> void:
 		_vignette.fill_to = Vector2(1.08, 0.5)
 	top_fx.draw_texture_rect(_vignette, Rect2(Vector2.ZERO, size), false)
 	top_fx.draw_set_transform_matrix(_view_matrix())
-	if not (G.state.build.armed and G.state.build.type == "dungeon" and G.state.dungeons.is_empty()) and not ruin_picking():  # はじめの場所と 廃墟えらびは、候補の印だけを見せる
+	if not (G.state.build.armed and G.state.build.type == "dungeon" and G.state.dungeons.is_empty()) and not ruin_picking() and G.nextSites().is_empty():  # はじめの場所・光の柱・廃墟えらびは、候補の印だけを見せる
 		_draw_labels(top_fx)
 		_draw_buzz_tags(top_fx)
 

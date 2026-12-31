@@ -13,7 +13,7 @@ first_rooms.png	rooms	10		0.75
 first_patrol.png	stock talks open_shop talks month_patrol patrol_time:10	8		1
 	report_open wait:4	2		
 build.png	newgame:20261218 wait:10 talks wait:4 talks guide talks	8	0,0,800,720	1
-build_armed.png	arm	8		0.75
+	arm	8		
 built.png	build sec:1 talks	12		0.75
 rooms_empty.png	rooms	10		1
 rooms_dig.png	dig:3	2	266,280,280,120	2
@@ -41,3 +41,4 @@ books.png	view_close view:books	8		0.75
 path_choice.png	path_choice:slime	8		0.75
 fork.png	rooms fork lens:flow	8	260,40,660,680	1
 lost.png	lens:flow lost lens:flow	8	260,40,660,680	1
+build_armed.png	close view_close arm wait:4 talks wait:30	8		0.75
