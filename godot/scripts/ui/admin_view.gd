@@ -135,6 +135,13 @@ func appoint(dungeon_id: String) -> void:
 	assign_pick[resume_id] = dungeon_id + "|boss"
 	rebuild()
 
+# 案内から来たとき：手のあいた社員と、すすめる部を えらんでおく（任命するかは、プレイヤーがきめる）
+func suggest(person_id: String, dest: String) -> void:
+	resume_id = person_id
+	place_pick[person_id] = dest
+	assign_pick[person_id] = dest
+	rebuild()
+
 func _person_page(area: Control, p: Dictionary) -> void:
 	var s: Dictionary = G.state
 	var r := right_panel(area)

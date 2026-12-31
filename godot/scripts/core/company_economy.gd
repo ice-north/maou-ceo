@@ -872,7 +872,14 @@ static func fillChest(s: Dictionary, id, item, quantity) -> Dictionary:
 		s.vita -= need_vita
 		_sale_zero(s)
 	d.chest[item] = or0(d.chest.get(item)) + quantity
+	# 先月へった分は、もう足した：同じ宝から引き、あまった分は、それより地味な宝からも引く（いい宝に替えたのに、「入れ直す」で もとの宝がもどらないように）
+	var over: int = quantity - int(or0(d.last.get("used_" + str(item)))) if d.get("last") is Dictionary else 0
 	paidBack(d, "used_" + str(item), quantity)
+	for k in CHEST_IDS:
+		var used: int = int(or0(d.last.get("used_" + k))) if over > 0 else 0
+		if used > 0 and k != item and not t.get("mimic", false) and not chestItems[k].get("mimic", false) and chestItems[k].lure < t.lure:
+			paidBack(d, "used_" + k, over)
+			over -= used
 	if crafted and not s.crafted.has(item):
 		s.crafted.push_front(item)
 		s.crafted.resize(mini(s.crafted.size(), 8))

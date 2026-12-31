@@ -43,6 +43,12 @@ func setup(id = null, page := "") -> void:
 				break
 	tab = page if page != "" else ("chest" if G.totalGarrison(d()) and not Core.chestGoods(d()) else "monster")
 
+# 案内から来たとき：すすめた宝を えらんでおく
+func choose(id: String, n := 0) -> void:
+	item = id
+	tq = n
+	rebuild()
+
 func before_build() -> void:
 	title = "仕入れ"
 	tabs = [["monster", "魔物　%d / %d匹" % [G.totalGarrison(d()), G.dungeonCapacity(d())]], ["chest", "宝箱　%s個" % Core.js_str(Core.chestCount(d()))]]

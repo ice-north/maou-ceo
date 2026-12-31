@@ -187,11 +187,18 @@ func works_checks(game: Control) -> void:
 	s.tutorial.operated = true
 	s.maka = 5000
 	s.material = 0
-	check(game._spend_task().get("action") == "resources", "お金が余っていて素材がなければ、素材のお店をすすめる")
-	s.material = G.monsterLevelResearchCost()
-	check(game._spend_task().get("action") == "research", "素材が足りれば、研究をすすめる")
+	var traded0 = s.tutorial.traded
+	s.tutorial.traded = true
+	check(game._study_task().get("action") == "resources", "お金が余っていて素材がなければ、素材のお店をすすめる")
+	s.material = G.monsterLevelResearchCost() + 1000
+	check(game._study_task().get("action") == "research", "素材が足りれば、研究をすすめる")
+	s.tutorial.traded = false
+	check(game._study_task().is_empty(), "ヴィータを一度も売っていない月は、まだできない研究を すすめない")
+	s.tutorial.traded = traded0
+	s.material = 0
 	s.maka = 1
-	check(game._spend_task().is_empty(), "お金が少なければ、研究をすすめない")
+	check(game._study_task().is_empty(), "お金も素材も少なければ、研究をすすめない")
+	_guide_tips(game)
 	# 先月へった分は、「入れ直す」の1回でもどる
 	var rd: Dictionary = s.dungeons[0]
 	var rkey: String = G.monsterRanks()[0]
@@ -2594,6 +2601,70 @@ func _init() -> void:
 	quit(1 if failures else 0)
 
 # 2店目の案内：社員をやとう話の前は言わない → 話のあとは、まず社員 → 手のあいた社員がいたら店
+# 案内（2026-12-31の直し）：お金の2つの線・弱い魔物の入れかえ・いい宝・面接と手のあいた社員。会社の写しで試して、もとにもどす
+func _guide_tips(game) -> void:
+	var keep: Dictionary = G.state
+	var tips: Dictionary = game.guide_tips
+	G.state = keep.duplicate(true)
+	game.guide_tips = {}
+	var s: Dictionary = G.state
+	s.tutorial.operated = true
+	s.tutorial.traded = true
+	if not s.talksSeen.has("merchant"):
+		s.talksSeen.append("merchant")
+	s.vita = 50
+	s.maka = G.cashNeed() * 0.8
+	check(game._money_task().get("text", "").contains("3か月ぶん"), "お金の案内は、何か月ぶんの支払いかを言う")
+	check(s.maka * game.CASH_FULL >= G.cashNeed() * game.CASH_LOW, "3か月ぶんを少し下回っただけでは、両替をすすめない")
+	# 弱い魔物・いい宝
+	var d: Dictionary = s.dungeons[0]
+	s.turn = 20
+	s.maka = 90000.0
+	s.material = 9000.0
+	s.research.monsterLevel = 3
+	d.opened = true
+	d.operatingMonths = 12
+	d.garrison = {"slime:lv1": 10}
+	for k in d.chest.keys():
+		d.chest[k] = 0
+	d.chest.coins = 5
+	d.last = {"visitors": 40, "profit": 50, "avgLevel": 3, "bossDown": 0, "satisfied": 15, "pinch": 1, "stressed": 1, "bored": 1, "escaped": 18, "souls": 2, "used_coins": 3, "lost_slime:lv1": 2, "reason": "満足度80"}
+	var up := G.upgradePlan(d)
+	check(up.ok and up.item != "" and up.swap.n == 12, "もうかっているダンジョンに、守れる いい宝をすすめる（%s）" % [up])
+	var t: Dictionary = game._better_task(d)
+	check(t.get("action") == "swap" and t.has("level"), "いい宝の前に、先に魔物の入れかえをすすめる")
+	check(G.swapWeak(d, t.level) and G.totalGarrison(d) == 12 and int(d.garrison["slime:lv1"]) == 0 and int(d.last["lost_slime:lv1"]) == 0, "入れかえると、同じ数の強い魔物になり、弱い魔物は もう入れ直さない")
+	t = game._better_task(d)
+	check(t.get("page") == "chest" and t.item == up.item, "魔物がそろったら、宝をすすめる")
+	G.placeTreasure(d, t.item, t.n)
+	check(int(d.last.used_coins) == 0, "いい宝に替えたら、もとの宝は もう入れ直さない")
+	game.guide_tips["chest" + str(d.id)] = 20
+	check(game._better_task(d).get("page", "") != "chest", "1度すすめた宝の話は、しばらくしない")
+	d.last.profit = 5
+	check(not G.upgradePlan(d).ok, "もうけが少ないダンジョンには、いい宝をすすめない")
+	# 守りが足りているのに ボスが負けた月：「守りが足りない」と言わない
+	d.last.merge({"bossDown": 1, "avgLevel": 3}, true)
+	d.garrison = {"slime:lv3": 30}
+	check(G.defenceOutlook(d).ok, "守りは足りている")
+	var c: Dictionary = G.resultWhy(d)[0]
+	check(c.result == "ボスが負けた" and not c.why.contains("足りない") and c.go == "rooms", "守りが足りていれば、「守りが足りない」と言わない（%s）" % [c])
+	# 強い冒険者が来るのを待つ月：宝を下げさせない
+	for k in d.chest.keys():
+		d.chest[k] = 0
+	d.chest.relic = 5
+	d.last = {"visitors": 20, "profit": -30, "avgLevel": 2, "treasureCost": 40, "monsterCost": 3, "upkeep": 9, "satisfaction": 80, "satisfied": 15, "pinch": 1, "stressed": 1, "bored": 1, "escaped": 18, "souls": 2, "reason": "満足度80"}
+	d.awareness = 80
+	var wait: Array = G.resultWhy(d).filter(func(x): return x.result.begins_with("もうけ"))
+	check(wait.size() == 1 and wait[0].fix.contains("待つ") and wait[0].go == "", "強い冒険者が まだ来ていない月は、「待つ」と言う（%s）" % [wait])
+	# 面接・手のあいた社員は、1度押したら くり返さない
+	s.hired.posted = int(s.turn) - 1
+	t = game._tip_task(false)
+	check(t.get("tip") == "visit", "面接の人たちが来た月は、知らせる")
+	game.guide_tips.visit = int(s.turn)
+	check(game._tip_task(false).get("tip") != "visit", "1度見たら、同じ月に くり返さない")
+	G.state = keep
+	game.guide_tips = tips
+
 func _second_store_guide(game) -> void:
 	var keep: Dictionary = G.state
 	var s: Dictionary = keep.duplicate(true)

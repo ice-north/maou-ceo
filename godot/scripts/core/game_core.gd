@@ -2250,7 +2250,15 @@ static func resultWhy(d: Dictionary) -> Array:
 	elif last.get("bossDown", 0) and Core.is_maou(d) and d.bossId == Core.LORD_ID:
 		add.call(110, "bad", "ui_raid", "ヴェルが3回 負けた", "冒険者Lv%sが、元気なまま玉座まで来た" % js_str(last.get("avgLevel", 1)), "いちばん強い魔物に入れかえる" if maouStronger(d) else "研究で、もっと強い魔物をよぶ", "monster" if maouStronger(d) else "research")
 	elif last.get("bossDown", 0) or text.contains("冒険者が強すぎて"):
-		add.call(110, "bad", "ui_raid", "ボスが負けた", "冒険者Lv%sに、守りが足りない" % js_str(last.get("avgLevel", 1)), "強い魔物に入れかえる" if defenceOutlook(d).weak.size() else "魔物を足す", "monster")
+		# わけは、仕入れの画面の「守り」（defenceOutlook）と 同じ見方で言う。守りが足りているのに負けたら、元気なままボスまで来ている（BOSS_BEAT_HP）
+		var o := defenceOutlook(d)
+		var lv := js_str(last.get("avgLevel", 1))
+		if o.weak.size():
+			add.call(110, "bad", "ui_raid", "ボスが負けた", "冒険者Lv%sに、魔物が弱い" % lv, "強い魔物に入れかえる", "monster")
+		elif not o.ok:
+			add.call(110, "bad", "ui_raid", "ボスが負けた", "冒険者Lv%sに、守りが足りない" % lv, "魔物を足す", "monster")
+		else:
+			add.call(110, "bad", "ui_raid", "ボスが負けた", "冒険者Lv%sが、元気なまま来た" % lv, "ボスの手前で戦わせる", "rooms", Core.roomsOf(d).find("boss"), "lair")
 	# 満足度
 	var score := int(last.get("satisfaction", 0))
 	var counts := {"defeated": dead}
@@ -2284,7 +2292,10 @@ static func resultWhy(d: Dictionary) -> Array:
 		for it in items:
 			if it[1] > top[1]:
 				top = it
-		add.call(80, "bad", "ui_profit", pres, "%s %s魔貨が重い" % [top[0], js_str(top[1])], top[2], top[3])
+		if top[3] == "chest" and strongComing(d):  # いい宝のうわさは、おくれて届く。いま宝を下げると、届く前にやめてしまう
+			add.call(80, "bad", "ui_profit", pres, "強い冒険者は、まだ来ていない", "宝はそのままで 待つ")
+		else:
+			add.call(80, "bad", "ui_profit", pres, "%s %s魔貨が重い" % [top[0], js_str(top[1])], top[2], top[3])
 	else:
 		add.call(25, "good", "ui_profit", pres, "ヴィータ%s・落とし物%sゴールド" % [js_str(last.get("vita", 0)), js_str(last.get("drops", 0))], "この調子")
 	# 入口で逃げた・ヴィータがとれない
@@ -2773,6 +2784,81 @@ static func restockPlan() -> Dictionary:
 				out.rows.append({"id": d.id, "item": key, "n": int(d.last[k])})
 	out.ok = out.rows.size() > 0 and state.maka >= out.maka and state.material >= out.material
 	return out
+
+# 弱い魔物の入れかえ：弱い魔物を手持ちにもどし、（先月へった分もふくめて）同じ数だけ、来る冒険者に合う いちばん安い魔物を置く。
+# key が "" なら、合う魔物がまだ買えない（研究が先）
+static func swapPlan(d: Dictionary, level := 0) -> Dictionary:
+	var out := {"n": 0, "from": "", "key": "", "maka": 0, "ok": false, "level": level if level > 0 else int(defenceOutlook(d).level)}
+	var last: Dictionary = d.last if d.get("last") is Dictionary else {}
+	var strong := 0
+	for k in d.garrison:
+		if d.garrison[k] <= 0:
+			continue
+		if monsterFit(k, out.level) == "weak":
+			out.n += int(d.garrison[k]) + int(last.get("lost_" + str(k), 0))
+			out.from = k
+		else:
+			strong += int(d.garrison[k])
+	out.n = mini(out.n, dungeonCapacity(d) - strong)
+	for k in monsterRanks():
+		if monsterFit(k, out.level) == "fit" and (out.key == "" or monsterBuyPrice(k) < monsterBuyPrice(out.key)):
+			out.key = k
+	if out.n > 0 and out.key != "":
+		out.maka = stockCost(out.key, out.n)
+		out.ok = state.settlement == null and not Core.truthy(state.outcome) and state.maka >= out.maka
+	return out
+
+static func swapWeak(d: Dictionary, level := 0) -> bool:
+	var plan := swapPlan(d, level)
+	if not plan.ok:
+		return false
+	for k in d.garrison.keys():
+		if d.garrison[k] > 0 and monsterFit(k, plan.level) == "weak":
+			if not deployMonsters(d, k, int(d.garrison[k]), true):
+				return false
+			Core.paidBack(d, "lost_" + str(k), 999)  # 弱い魔物は、もう入れ直さない
+	return stockMonsters(d, plan.key, plan.n)
+
+# いい宝に替えられるか：もうかっているダンジョンに、いま買える魔物で守れる いちばんいい宝を1つ（UPGRADE_STEP Lvまで）。
+# 鉄の剣から上だけ（霊薬は、銀貨と ほとんど変わらない）。魔物を替えずに宝だけ替えると赤字になる（測った数は docs/treasure-ladder-plan.md）
+const UPGRADE_STEP := 4
+const UPGRADE_PROFIT := 20  # 先月のもうけが これより少ないダンジョンは、宝を替えても もうからない
+static func upgradePlan(d: Dictionary) -> Dictionary:
+	var out := {"item": "", "level": 0, "n": 0, "swap": {}, "ok": false}
+	var last: Dictionary = d.last if d.get("last") is Dictionary else {}
+	if not d.opened or int(Core.or0(d.operatingMonths)) < Core.BEGINNER_MONTHS or Core.is_maou(d) or not Core.chestGoods(d) or last.get("bossDown", 0) or float(last.get("profit", 0)) < UPGRADE_PROFIT:
+		return out
+	var now := _guest_level(d)
+	for id in ["sword", "blade", "relic"]:
+		var level := guestLevelWith(d, Core.chestItems[id].lure)
+		if level <= now or level > now + UPGRADE_STEP:
+			continue
+		var swap := swapPlan(d, level)
+		if swap.key != "" and (swap.n == 0 or swap.ok):
+			out.item = id
+			out.level = level
+			out.swap = swap
+	if out.item == "":
+		return out
+	for k in last:
+		if str(k).begins_with("used_"):
+			out.n += int(last[k])
+	out.n = maxi(3, out.n)
+	out.ok = state.material >= (Core.chestItems[out.item].cost * out.n + treasureUse()) * 2  # 来月も 入れ直せるだけの素材がある（途中で宝がきれると、もうけが へる）
+	return out
+
+# 先月、全部のダンジョンで へった宝の素材
+static func treasureUse() -> float:
+	var n := 0.0
+	for d in state.dungeons:
+		if d.get("last") is Dictionary:
+			n += float(Core.or0(d.last.get("treasureCost")))
+	return n
+
+# 入れた宝に合う冒険者が、まだ来ていない（公開してすぐは初心者だけ・宝を上げたばかり）
+static func strongComing(d: Dictionary) -> bool:
+	var last: Dictionary = d.last if d.get("last") is Dictionary else {}
+	return int(last.get("visitors", 0)) > 0 and _guest_level(d) - int(last.get("avgLevel", 0)) >= 2
 
 static func restockAll() -> bool:
 	var plan := restockPlan()
