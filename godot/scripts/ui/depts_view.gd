@@ -403,7 +403,7 @@ func _pr_page(box: VBoxContainer) -> void:
 	var right := vbox(cols, 540, 8)
 	heading(right, "街の人の調査")
 	var surveyed: bool = s.surveyMonth == s.turn
-	UI.primary(btn(right, "今月は調査しました" if surveyed else "調査する %s魔貨" % Core.js_str(sv.cost), func(): act(G.coreOp("surveyTown", [G.state.turn])), 260, 42)).disabled = surveyed or locked() or s.maka < sv.cost
+	btn(right, "今月は調査しました" if surveyed else "調査する %s魔貨" % Core.js_str(sv.cost), func(): act(G.coreOp("surveyTown", [G.state.turn])), 260, 42).disabled = surveyed or locked() or s.maka < sv.cost
 	if surveyed:
 		var any := false
 		for d in s.dungeons:

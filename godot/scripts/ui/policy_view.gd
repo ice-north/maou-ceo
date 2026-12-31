@@ -3,6 +3,9 @@ extends "res://scripts/ui/dialog_view.gd"
 const Rating = preload("res://scripts/core/company_rating.gd")
 const Story = preload("res://scripts/story/story.gd")
 
+func _init() -> void:
+	rect = Rect2(60, 140, 1160, 420)  # 中身の大きさに合わせる
+
 func before_build() -> void:
 	title = "今年の方針を決める"
 
@@ -23,7 +26,7 @@ func build(box: VBoxContainer) -> void:
 		text(c, "[b]%s[/b]" % (p.goal % Rating.policyGoal(id, last)), 17, 318)
 		small(c, before[id], 14, UI.MUTED)
 		small(c, "届けば、格付けの点 +%d" % Rating.BONUS, 15, UI.GOOD)
-		UI.primary(btn(c, "「%s」にする" % p.name, _pick.bind(id), 318, 46, 17))
+		btn(c, "「%s」にする" % p.name, _pick.bind(id), 318, 46, 17)  # 同じ重さの3つなので、金にしない
 	hint(box, "選べるのは、年の初めの3か月だけ。進みぐあいは、「目標」で見られる。")
 
 func _pick(id: String) -> void:

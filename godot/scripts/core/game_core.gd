@@ -1114,7 +1114,7 @@ static func _original_build_at(point) -> void:
 	var terrain := terrainAt(point.x, point.y)
 	var ruin = ruinNear(point, 1) if state.build.type == "dungeon" and state.build.kind == "ruin" else null
 	if state.build.type == "mine":
-		var mine := {"id": "mine-%d" % state.nextId, "investedMaterials": cost, "name": "採掘施設%d" % (state.mines.size() + 1), "x": point.x, "y": point.y, "terrain": terrain, "yield": miningPreview(point.x, point.y).yield, "total": 0}
+		var mine := {"id": "mine-%d" % state.nextId, "investedMaterials": cost, "name": "素材の工場%d" % (state.mines.size() + 1), "x": point.x, "y": point.y, "terrain": terrain, "yield": miningPreview(point.x, point.y).yield, "total": 0}
 		state.nextId += 1
 		state.mines.append(mine)
 		state.selected = {"type": "mine", "id": mine.id}
@@ -2233,14 +2233,19 @@ static func resultWhy(d: Dictionary) -> Array:
 	counts.merge(outcomeCounts(last))
 	var mood := Sim.mood(counts)
 	var res := "満足度 %d" % score
+	var need := Core.patronNeed(d)
 	if score >= 70:
-		add.call(30, "good", "ui_satisfaction", res, "%d人が楽しんで帰った" % int(last.get("satisfied", 0) + last.get("pinch", 0)), "この形を続ける")
+		var happy := int(last.get("satisfied", 0) + last.get("pinch", 0))
+		if need:
+			add.call(30, "good", "ui_satisfaction", res, "%d人が楽しんだ。でも常連は あきぎみ" % happy, "置き場所を あと%dか所 変える" % need, "rooms")
+		else:
+			add.call(30, "good", "ui_satisfaction", res, "%d人が楽しんで帰った" % happy, "この形を続ける")
 	elif mood.cause == "defeated":
 		add.call(90, "bad", "ui_satisfaction", res, "%d人中 %d人も倒れた" % [n, dead], "魔物を減らすか、奥へ", "rooms", whySpot(d, "defeated"))
 	elif mood.cause == "stressed":
 		add.call(90, "bad", "ui_satisfaction", res, "せまい・くらい道で%d人がつかれた" % int(last.get("stressed", 0)), "道を2マス幅に広げる", "rooms", whySpot(d, "stressed"), "path")
 	elif mood.cause == "bored" and Core.chestLure(d) < 9:
-		add.call(90, "bad", "ui_satisfaction", res, "宝が地味で%d人がものたりない" % int(last.get("bored", 0)), "いい宝を入れる", "chest")
+		add.call(90, "bad", "ui_satisfaction", res, "宝が地味で%d人がものたりない" % int(last.get("bored", 0)), "いい宝を入れる" if defenceOutlook(d).ok else "見る所（かざりなど）を足す", "chest" if defenceOutlook(d).ok else "rooms")  # 守りが足りないうちは、宝を上げない
 	elif mood.cause == "bored":
 		add.call(90, "bad", "ui_satisfaction", res, "見る所が少なく%d人がものたりない" % int(last.get("bored", 0)), "宝箱や部屋を足す", "rooms", whySpot(d, "bored"), "treasure")
 	else:
@@ -2249,7 +2254,8 @@ static func resultWhy(d: Dictionary) -> Array:
 	var profit = last.get("profit", 0)
 	var pres := "もうけ %s%s" % ["+" if profit > 0 else "", js_str(profit)]
 	if profit < 0:
-		var items := [["魔物の買い直し", Core.or0(last.get("monsterCost")), "安い魔物にするか、宝を安く", "monster"], ["持ち帰られた宝", Core.or0(last.get("treasureCost")), "宝を安くする" if Core.chestLure(d) > Core.itemInfo("coins").lure else "宝を奥に置いて、戦う冒険者を増やす" if chestShallow(d) else "魔物を増やしてヴィータを集める", "chest" if Core.chestLure(d) > Core.itemInfo("coins").lure else "rooms" if chestShallow(d) else "monster"], ["維持費・給料", Core.or0(last.get("upkeep")), "宣伝で冒険者を増やす" if deptOpen("pr") else "満足度を上げて冒険者を増やす", "pr" if deptOpen("pr") else ""]]
+		var known: bool = float(d.awareness) >= 70  # もう知られている：宣伝しても、あまり増えない
+		var items := [["魔物の買い直し", Core.or0(last.get("monsterCost")), "安い魔物にするか、宝を安く", "monster"], ["持ち帰られた宝", Core.or0(last.get("treasureCost")), "宝を安くする" if Core.chestLure(d) > Core.itemInfo("coins").lure else "宝を奥に置いて、戦う冒険者を増やす" if chestShallow(d) else "魔物を増やしてヴィータを集める", "chest" if Core.chestLure(d) > Core.itemInfo("coins").lure else "rooms" if chestShallow(d) else "monster"], ["維持費・給料", Core.or0(last.get("upkeep")), "強い魔物と いい宝に 上げる" if known else "宣伝で冒険者を増やす" if deptOpen("pr") else "満足度を上げて冒険者を増やす", "monster" if known else "pr" if deptOpen("pr") else ""]]
 		var top: Array = items[0]
 		for it in items:
 			if it[1] > top[1]:
@@ -2520,6 +2526,30 @@ static func _finish_settlement() -> void:
 static func finishSettlement() -> void:
 	booked_call("settle", func(): _finish_settlement())
 
+# cash 魔貨を作るのに いるゴールド（足りなければ全部）
+static func goldFor(cash: float) -> int:
+	var lo := 1
+	var hi := int(state.gold)
+	while lo < hi:
+		var mid := (lo + hi) / 2
+		if fxQuote("gold", "maka", mid) >= cash:
+			hi = mid
+		else:
+			lo = mid + 1
+	return hi
+
+# 手元にのこしたい魔貨：先月の費用（魔物の買い直し・持ち帰られた宝・維持費と給料）の3か月ぶん。案内だけに使う
+# 公開前・建設中のダンジョンがあれば、掘る・魔物を買う分も足す
+const CASH_MONTHS := 3
+const CASH_NEW_STORE := 60
+static func cashNeed() -> int:
+	var n := Core.fixedCosts(state)
+	var fresh: bool = Core.workPending(state, "buildAt") or (state.tutorial.operated and state.dungeons.any(func(d): return not d.opened and int(d.operatingMonths) == 0))
+	for d in state.dungeons:
+		if d.get("last") is Dictionary:
+			n += Core.or0(d.last.get("monsterCost")) + Core.or0(d.last.get("treasureCost"))
+	return int(ceil(n * CASH_MONTHS)) + (CASH_NEW_STORE if fresh else 0)
+
 static func shortfallSalePlan() -> Dictionary:
 	var remaining := maxf(0, state.debt - state.maka)
 	var plan: Array = []
@@ -2535,9 +2565,10 @@ static func shortfallSalePlan() -> Dictionary:
 static func _auto_settle() -> bool:
 	if state.settlement == null or Core.truthy(state.outcome) or not marketReady():
 		return false
-	# 先にゴールドを魔貨にかえる（足りない分だけでなく全部。手数料は同じ割合）
-	if maxf(0, state.debt - state.maka) > 0 and state.gold > 0:
-		_exchange_gold(int(state.gold))
+	# 先にゴールドを、足りない分だけ魔貨にかえる
+	var lack := maxf(0, state.debt - state.maka)
+	if lack > 0 and state.gold > 0:
+		_exchange_gold(goldFor(lack))
 	var result := shortfallSalePlan()
 	for s in result.plan:
 		sellVita(s.count)

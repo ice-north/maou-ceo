@@ -689,17 +689,20 @@ static func assign(s: Dictionary, id, dungeonId, role) -> Dictionary:
 		if s.depts.get(k) == id:
 			s.depts[k] = null
 	s.general = s.general.filter(func(g): return g != id)
+	var had := false  # 前の人がいたか
 	if target != null:
+		had = target.get(role + "Id") != null
 		target[role + "Id"] = id
 	if dept != null:
+		had = s.depts.get(dept) != null
 		s.depts[dept] = id
 	if general:
 		s.general.append(id)
 	derive(s)
 	var nm: String = person(s, id).name
 	var msg: String
-	if target != null: msg = "%sを%sに任命しました。前任者は待機しています。" % [nm, target.name]
-	elif dept != null: msg = "%sを%sの担当に 任命しました。前の担当は 待機しています。" % [nm, DEPTS[dept].name]
+	if target != null: msg = "%sを%sに任命しました。%s" % [nm, target.name, "前任者は待機しています。" if had else ""]
+	elif dept != null: msg = "%sを%sの担当に 任命しました。%s" % [nm, DEPTS[dept].name, "前の担当は 待機しています。" if had else ""]
 	elif general: msg = "%sを総務部に入れました。" % nm
 	else: msg = "%sは待機になりました。" % nm
 	return {"ok": true, "message": msg}

@@ -64,8 +64,6 @@ func _lane(col: VBoxContainer, lane: String) -> void:
 		var b := btn(k, label, _pick.bind(i), 96, 48, 14)
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		b.disabled = locked()
-		if i.ready and now == null:
-			UI.primary(b)
 
 # 1行だけの字（長いときは切る。全部は説明に出す）
 func _cut(v: VBoxContainer, t: String, fs: int, color: Color) -> Label:

@@ -45,7 +45,7 @@ static func policyState(report: Dictionary):
 	var m := _measures(report)
 	var now: float = m[0] if p.id == "profit" else m[2] if p.id == "cash" else float(report.pl.sales)
 	return {"id": p.id, "name": POLICIES[p.id].name, "goal": p.goal, "now": now, "ok": now >= float(p.goal),
-		"text": "%s/%d%s" % ["%.1f" % maxf(0.0, now) if p.id == "cash" else str(int(round(now))), p.goal, "か月" if p.id == "cash" else "魔貨"]}
+		"text": "まだ売上なし（目標 %d魔貨）" % p.goal if p.id == "profit" and float(report.pl.sales) < 1 else "%s/%d%s" % ["%.1f" % maxf(0.0, now) if p.id == "cash" else str(int(round(now))), p.goal, "か月" if p.id == "cash" else "魔貨"]}
 
 static func validPolicy(p) -> bool:
 	return p == null or (p is Dictionary and p.size() == 2 and POLICY_IDS.has(p.get("id")) and p.get("goal") is int and p.goal > 0 and p.goal <= 1000000000)

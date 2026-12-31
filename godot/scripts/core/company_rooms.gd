@@ -744,7 +744,7 @@ static func roomStats(d: Dictionary) -> Dictionary:
 		key_ok = seen_k.keys().any(func(i): return g[i] == "key")
 	var problem := ""
 	if not in_area:
-		problem = "入口を置こう（使える広さのふち）"
+		problem = "入口を、いちばん外がわの マスに置こう"
 	elif boss < 0:
 		problem = "ボスを置こう"
 	elif not any_chest:
@@ -1216,7 +1216,7 @@ static func templateRooms(s: Dictionary, id, which := "loop") -> Dictionary:
 		lower[lower.find("landing")] = "path" if lower.find("landing") < GRID_CELLS else "landing"
 	d.rooms = g.map(func(v): return "path" if v != "" and not partUnlocked(s, v) else v) + lower
 	d.trapKinds = {}
-	return {"ok": true, "dig": dig, "message": "%sを%sの形にした（掘るのに%d魔貨）。ここから 自分なりに 作りかえよう。" % [d.name, TEMPLATE_NAMES[which], dig]}
+	return {"ok": true, "dig": dig, "message": "%sを%sの形にした（%d魔貨）。宝箱は、あとで奥へ動かそう" % [d.name, TEMPLATE_NAMES[which], dig]}
 
 # ゴーレムのいる店で、今月 あと何マス ただで掘れるか（d.golem＝{turn, n}：その月に ただで掘った数）
 static func freeDigs(s: Dictionary, d: Dictionary) -> int:

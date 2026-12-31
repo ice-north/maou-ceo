@@ -670,7 +670,10 @@ static func monthVita(s: Dictionary) -> Dictionary:
 	return out
 
 # 台本の ｛名前｝ を、いまの数字や店の名前にかえる（せりふはコードに書かない。数字だけ入れる）
-const CITY_GUESTS := {"port": ["港町", "シーフ"], "castle": ["城下町", "戦士"], "magic": ["魔法の町", "魔法使い"], "temple": ["神殿の町", "僧侶"]}
+# 街の種類と、多い職業（種類は地図から決まる。G の地図でないとき（テスト）は 街の kind）
+static func cityGuests(m: Dictionary, city: Dictionary) -> Array:
+	var kind := G.cityKind(city) if is_same(m, G.state.get("map")) else str(city.get("kind", "village"))
+	return [G.CITY_KINDS[kind].name, "ノーマルの冒険者" if kind == "village" else str(G.CITY_KINDS[kind].more)]
 static func talkValues(s: Dictionary, store = null) -> Dictionary:
 	var mv := monthVita(s)
 	var came := 0
@@ -701,9 +704,9 @@ static func talkValues(s: Dictionary, store = null) -> Dictionary:
 					bd = dd
 					best = c
 			if best != null:
-				var kind := str(best.get("kind", "village"))
-				vals["町"] = "%s（%s）" % [str(best.get("name", "街")), CITY_GUESTS[kind][0] if CITY_GUESTS.has(kind) else "村"]
-				vals["来る人"] = CITY_GUESTS[kind][1] if CITY_GUESTS.has(kind) else "いろいろな職業の冒険者"
+				var who_comes := cityGuests(m, best)
+				vals["町"] = "%s（%s）" % [str(best.get("name", "街")), who_comes[0]]
+				vals["来る人"] = who_comes[1]
 	return vals
 
 static func fillTokens(text: String, vals: Dictionary) -> String:

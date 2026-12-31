@@ -41,7 +41,7 @@ func _draw() -> void:
 		if i:
 			aw = clampf(aw - 2 + sum, 0, 100)
 		draw_string(f, Vector2(i * one, floor_y + 17), NAMES[i], HORIZONTAL_ALIGNMENT_CENTER, one, 14, UI.TEXT)
-		draw_string(f, Vector2(i * one, floor_y + 35), "%s%d" % ["知名度 " if i == 0 else "→ 約", int(Core.js_round(aw))], HORIZONTAL_ALIGNMENT_CENTER, one, 14, UI.MUTED)
+		draw_string(f, Vector2(i * one, floor_y + 35), "%s%d" % ["いま " if i == 0 else "→ 約", int(Core.js_round(aw))], HORIZONTAL_ALIGNMENT_CENTER, one, 14, UI.MUTED)
 	draw_line(Vector2(6, floor_y), Vector2(size.x - 6, floor_y), UI.LINE, 1.0)
 
 # 色の見出し（使っている種類だけ）

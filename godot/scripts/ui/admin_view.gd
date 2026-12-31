@@ -125,6 +125,16 @@ func _list(area: Control) -> void:
 	else:
 		_person_page(area, p)
 
+# 「次にやること」から：あいている社員と、ボスのいないダンジョンを えらんだところまで進めておく
+func appoint(dungeon_id: String) -> void:
+	var idle: Array = G.state.people.filter(func(p): return Core.assignment(G.state, p.id) == null)
+	if idle.is_empty():
+		return
+	resume_id = idle[0].id
+	place_pick[resume_id] = dungeon_id
+	assign_pick[resume_id] = dungeon_id + "|boss"
+	rebuild()
+
 func _person_page(area: Control, p: Dictionary) -> void:
 	var s: Dictionary = G.state
 	var r := right_panel(area)
@@ -191,7 +201,7 @@ func _person_page(area: Control, p: Dictionary) -> void:
 	var done: bool = p.trainTurn == s.turn
 	var cap := Core.levelCap(s.lord.power)
 	if p.level < 10:
-		var tb := btn(foot, "魔力が足りない" if p.level >= cap else "今月は研修ずみ" if done else "研修 %d魔貨" % cost, func(): act(G.coreOp("train", [p.id])), 180, 50, 17)
+		var tb := btn(foot, "研修（魔力不足）" if p.level >= cap else "今月は研修ずみ" if done else "研修 %d魔貨" % cost, func(): act(G.coreOp("train", [p.id])), 180, 50, 17)
 		tb.disabled = locked() or done or p.level >= cap or s.maka < cost
 		if p.level >= cap:
 			tb.tooltip_text = "魔王（あなた）の魔力が大きくなると、もっと育つ"

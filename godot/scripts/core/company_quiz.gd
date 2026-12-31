@@ -84,7 +84,7 @@ static func _gap(m: Dictionary):
 	if worth <= 0 or others.size() < 2:
 		return null
 	var at := int(m.turn) % others.size()
-	return {"id": "Gap", "text": "もうけは %s魔貨。手元の魔貨の動きは %s魔貨。ちがいの、いちばんの わけは？" % [_signed(m.net), _signed(m.cash)],
+	return {"id": "Gap", "text": "建物や研究の分も入れた もうけは %s魔貨。手元の魔貨の動きは %s魔貨。ちがいの、いちばんの わけは？" % [_signed(m.net), _signed(m.cash)],
 		"options": [GAPS[top][col], GAPS[others[at]][col], GAPS[others[(at + 1) % others.size()]][col]], "note": "%s魔貨ぶん" % Base.js_str(worth)}
 
 # いちばん大きい費用

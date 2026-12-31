@@ -52,7 +52,7 @@ func _ready() -> void:
 		var d := UI.rich(card, Rect2(130, 122, 316, 160), 16)
 		d.scroll_active = false
 		d.text = "[color=#b9aacd]置けるようになる道具[/color]\n[b]%s[/b]\n%s\n[color=#8fe8ff]%s[/color]" % [String(part.name).trim_suffix(" →"), info.how, info.play]
-		buttons.append(UI.primary(UI.button(card, "この道を進む", Rect2(112, 290, 240, 46), _choose.bind(p.id, id), 18)))
+		buttons.append(UI.button(card, "この道を進む", Rect2(112, 290, 240, 46), _choose.bind(p.id, id), 18))  # 同じ重さの2つなので、金にしない
 		i += 1
 	later = UI.button(panel, "あとで決める", Rect2(400, 542, 200, 40), func(): closed.emit(), 16)
 	later.set_meta("pad_cancel", true)

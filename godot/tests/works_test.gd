@@ -37,7 +37,18 @@ func fresh() -> Dictionary:
 	s.eventHistory = []
 	return s
 
+# 「おまかせ：足りない分だけ」は、ゴールドも 足りない分だけ かえる
+func auto_checks() -> void:
+	var s := fresh()
+	s.tutorial.operated = true
+	s.gold = 71
+	s.vita = 0
+	var one := G.goldFor(6)
+	check(one > 0 and one < 71 and G.fxQuote("gold", "maka", one) >= 6 and (one == 1 or G.fxQuote("gold", "maka", one - 1) < 6), "6魔貨に いる分だけのゴールド（%d）" % one)
+	check(G.goldFor(1000000) == 71, "足りないときは 全部")
+
 func ops_checks() -> void:
+	auto_checks()
 	var s := fresh()
 	var d: Dictionary = s.dungeons[0]
 	G.researchMonsters("type")

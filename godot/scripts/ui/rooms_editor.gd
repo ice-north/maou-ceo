@@ -853,9 +853,12 @@ func _refresh() -> void:
 		base_text = "[color=#f3dca0][b]まだ営業できません[/b][/color]\n%s\n" % stats.problem
 		# まだ何も掘っていないときは、一本道のおてほんをすぐ置ける（rooms-view.js の roomsStart）
 		if dn.kind != "ruin" and not dn.rooms.any(func(c): return Core.truthy(c)):
-			var can: bool = G.state.material >= Core.SIMPLE_TEMPLATE_COST and not Core.truthy(G.state.outcome) and G.state.settlement == null
-			base_text += "\n%s\n%s\n" % [BEGINNER_TIP, ("[url=simple][color=#f3dca0][b]▶ 一本道のおてほんを置く（素材%s）[/b][/color][/url]" if can else "[color=#8a7d9a]一本道のおてほんを置く（素材%s・足りません）[/color]") % Core.js_str(Core.SIMPLE_TEMPLATE_COST)]
-		base_text += _lead_text(dn, stats)
+			var dig := maxi(0, Core.digCount(Core.roomsOf(dn), Core.simpleRooms()) - Core.freeDigs(G.state, dn)) * Core.DIG_COST
+			var price := "素材%s・%d魔貨" % [Core.js_str(Core.SIMPLE_TEMPLATE_COST), dig]
+			var can: bool = G.state.material >= Core.SIMPLE_TEMPLATE_COST and G.state.maka >= dig and not Core.truthy(G.state.outcome) and G.state.settlement == null
+			base_text += "\n%s\n%s\n" % [BEGINNER_TIP, ("[url=simple][color=#f3dca0][b]▶ 一本道のおてほんを置く（%s）[/b][/color][/url]" if can else "[color=#8a7d9a]一本道のおてほんを置く（%s・足りません）[/color]") % price]
+		else:
+			base_text += _lead_text(dn, stats)
 		info.text = _issues_text() + base_text
 		return
 	var ready: bool = G.totalGarrison(dn) > 0
@@ -1109,7 +1112,7 @@ func show_spot(cell: int, part, text: String) -> void:
 	hint.text = text
 	grid.queue_redraw()
 
-const BEGINNER_TIP := "初めてなら、入口→宝の部屋→ボスの部屋の 小さな一本道が おすすめ。公開したばかりの ダンジョンには、Lv1の初心者が やって来ます。"
+const BEGINNER_TIP := "①入口を置く\n②奥まで 道を掘る\n③宝箱と 魔物の巣を置く\n④いちばん奥に ボスを置く\n\n公開してすぐは、Lv1の 初心者が来ます。"
 
 # 大きさと、作り方ごとの説明（rooms-view.js の roomsLead）
 func _lead_text(dn: Dictionary, stats: Dictionary) -> String:

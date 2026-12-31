@@ -56,7 +56,7 @@ func _ready() -> void:
 	panel = UI.panel(self, Rect2(60, 26, 1160, 668), Ledger.new())
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UI.label(panel, "第%s期　決算発表会" % Core.js_str(report.year), Vector2(28, 16), 28, UI.GOLD)
-	UI.label(panel, "%s〜%sか月目　売上 %s魔貨・もうけ %s魔貨" % [Core.js_str(report.from), Core.js_str(report.to), G.bookNumber(report.pl.sales), G.bookNumber(report.pl.net)], Vector2(360, 26), 17, UI.MUTED)
+	UI.label(panel, "%s〜%sか月目　売上 %s魔貨・残ったもうけ %s魔貨" % [Core.js_str(report.from), Core.js_str(report.to), G.bookNumber(report.pl.sales), G.bookNumber(report.pl.operating)], Vector2(360, 26), 17, UI.MUTED)
 	var frame := Control.new()  # リブラの絵（枠の中だけ）
 	frame.position = Vector2(20, 66)
 	frame.size = Vector2(290, 440)

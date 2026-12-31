@@ -153,7 +153,53 @@ func works_checks(game: Control) -> void:
 	game.quiet_turn = int(s.turn)
 	game.refresh(false)
 	await process_frame
-	check(game.quiet != null, "しずかな月は、短い結果が出る")
+	check(game.quiet != null and game.quiet.visible, "しずかな月は、短い結果が出る")
+	# ほかの画面を開いているあいだは、札が前に出ない（確かめるボタンをかくさない）。案内のボタンは、開いている画面を先にとじる
+	game.open_view("admin", "list")
+	await process_frame
+	check(game.quiet == null or not game.quiet.visible, "ほかの画面を開くと、しずかな月の札は かくれる")
+	game._on_guide()
+	await process_frame
+	check(not (game.view != null and game.drawer != null), "案内のボタンで、前の画面と 建設の板が重ならない")
+	game._close_view()
+	game._open_drawer("")
+	s.selected = null
+	game.quiet_turn = int(s.turn)
+	game.refresh(false)
+	await process_frame
+	# 公開しているダンジョンがないまま「１か月進める」：先に確かめる
+	var was_open: Array = s.dungeons.map(func(x): return x.opened)
+	for x in s.dungeons:
+		x.opened = false
+	game.empty_ok = -1
+	var turn0 := int(s.turn)
+	game._on_month()
+	await process_frame
+	check(int(s.turn) == turn0 and s.settlement == null and find_label(game, "まだ ダンジョンを公開していません。"), "公開前に月を進めようとすると、確かめる")
+	find_button(game, "やめる").pressed.emit()
+	await process_frame
+	for i in s.dungeons.size():
+		s.dungeons[i].opened = was_open[i]
+	# お金の守り：支払い3か月ぶんより少なければ、取り込むより先に 売る
+	check(G.cashNeed() >= int(Core.fixedCosts(s)) * 3, "のこしたい魔貨は、支払いの3か月ぶんより多い")
+	# お金が余っている月は、研究をすすめる。足りない素材は、要る分の袋を えらんでおく
+	var purse := [s.maka, s.material, s.tutorial.operated]
+	s.tutorial.operated = true
+	s.maka = 5000
+	s.material = 0
+	check(game._spend_task().get("action") == "resources", "お金が余っていて素材がなければ、素材のお店をすすめる")
+	s.material = G.monsterLevelResearchCost()
+	check(game._spend_task().get("action") == "research", "素材が足りれば、研究をすすめる")
+	s.maka = 1
+	check(game._spend_task().is_empty(), "お金が少なければ、研究をすすめない")
+	s.maka = purse[0]
+	s.material = purse[1]
+	s.tutorial.operated = purse[2]
+	# 名前のある冒険者の結果は、月の結果に出る
+	var why0 = rep.get("reason")
+	rep.reason = "ネームド冒険者のテスト（Lv9）が倒れて、ヴィータになった / ほか"
+	check(game._named_lines(s) == ["テスト（Lv9）が倒れて、ヴィータになった（%s）" % rep.name], "名前のある冒険者の結果が、月の結果に出る")
+	rep.reason = why0
 	if game.quiet != null:
 		find_button(game.quiet, "くわしく").pressed.emit()
 		await process_frame
@@ -2569,6 +2615,7 @@ func _second_store_guide(game) -> void:
 
 # 1か月進める。見まわりは、ぜんぶとばす
 func run_month(game) -> void:
+	game.empty_ok = int(G.state.turn)  # 公開前の確かめは empty_checks で見る
 	game._on_month()
 	if game.report_wait:
 		game.skip_tour()

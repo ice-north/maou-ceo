@@ -96,7 +96,7 @@ func rebuild() -> void:
 		top += 50
 	_scroll = DragScroll.new()
 	_scroll.position = Vector2(20, top)
-	_scroll.size = Vector2(PANEL_RECT.size.x - 32, PANEL_RECT.size.y - top - 14)
+	_scroll.size = Vector2(rect.size.x - 32, rect.size.y - top - 14)
 	_content.add_child(_scroll)
 	var box := VBoxContainer.new()
 	box.custom_minimum_size = Vector2(BODY_W, 0)

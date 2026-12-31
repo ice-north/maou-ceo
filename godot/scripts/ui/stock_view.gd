@@ -244,7 +244,9 @@ func _next_step(side: Control) -> void:
 		_no_step(side)
 	elif not Core.chestGoods(x):
 		if tab == "monster":
-			UI.primary(UI.button(side, "次：宝箱に宝を入れる", Rect2(20, 432, 368, 38), func(): _on_tab("chest"), 16))
+			var to_chest := UI.button(side, "次：宝箱に宝を入れる", Rect2(20, 432, 368, 38), func(): _on_tab("chest"), 16)
+			if _next_gold():
+				UI.primary(to_chest)
 			return
 		_no_step(side)
 	elif not x.opened and G.openChecklist(x).all(func(c): return c.ok):
@@ -304,9 +306,18 @@ func _amount(side: Control, unit: String, now: int, all_name: String, most: int,
 		var b := UI.button(side, picks[i][0], Rect2(20 + i * (w + 7), 200, w, 30), func(): on_set.call(picks[i][1]), 14)
 		b.disabled = now == picks[i][1]
 
+# 下の「次：」を金にするか（魔物がいて宝がない・もう公開できる）
+func _next_gold() -> bool:
+	var x := d()
+	if not G.totalGarrison(x) or x.opened:
+		return false
+	return tab == "monster" if not Core.chestGoods(x) else G.openChecklist(x).all(func(c): return c.ok)
+
 # 大きな決定ボタン。押せないときは、わけをボタンに書く
 func _go_button(side: Control, label: String, why: String, on_press: Callable) -> void:
-	buy_btn = UI.primary(UI.button(side, label if why == "" else why, Rect2(20, 338, 368, 50), on_press, 17))
+	buy_btn = UI.button(side, label if why == "" else why, Rect2(20, 338, 368, 50), on_press, 17)
+	if not _next_gold():  # 金は1つ。次へ進めるときは、下の「次：」が金
+		UI.primary(buy_btn)
 	buy_btn.disabled = why != ""
 	buy_btn.set_meta("pad_default", true)
 
