@@ -502,7 +502,7 @@ func _dungeon_col(box: VBoxContainer) -> void:
 			if int(v) != int(d.size):
 				_rebuild(d.kind, int(v)))
 	_hint(box, "作り方や大きさを 変えると、中はまっさらになります。")
-	_h3(box, "開店して何か月目")
+	_h3(box, "公開して何か月目")
 	_stepper(box, "%dか月目" % (months + 1), func(n): months = clampi(months + n, 0, 12); dungeon().operatingMonths = months; _changed())
 	_hint(box, "初めの3か月は、冒険者のLvに 上限があり、ボスはたおされません。")
 	var acts := HFlowContainer.new()

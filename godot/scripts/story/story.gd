@@ -564,13 +564,13 @@ static func notes() -> Array:
 	var seen := func(s, id): return s.talksSeen.has(id)
 	return [
 		{"id": "bokiMonster", "hint": "魔物を置くと読める", "when": func(s): return s.tutorial.deployed or s.dungeons.any(func(d): return _garrison(d) > 0)},
-		{"id": "bokiBuilding", "hint": "店を公開すると読める", "when": func(s): return s.dungeons.any(func(d): return d.opened)},
+		{"id": "bokiBuilding", "hint": "ダンジョンを公開すると読める", "when": func(s): return s.dungeons.any(func(d): return d.opened)},
 		{"id": "bokiChest", "hint": "冒険者が来ると読める", "when": func(s): return s.tutorial.operated},
 		{"id": "bokiPeople", "hint": "社員が2人になると読める", "when": func(s): return s.people.size() >= 2},
 		{"id": "bokiSoul", "hint": "ヴィータを売ると読める", "when": func(s): return s.tutorial.traded},
 		{"id": "bokiAbsorb", "hint": "ヴィータを取り込むと読める", "when": func(s): return s.lord.power > 0},
 		{"id": "bokiLicense", "hint": "資格を持つ社員がいると読める", "when": func(s): return s.people.any(func(p): return p.licenses.size() > 0)},
-		{"id": "bokiRuin", "hint": "廃墟を店にすると読める", "when": func(s): return s.dungeons.any(func(d): return d.kind == "ruin")},
+		{"id": "bokiRuin", "hint": "廃墟をダンジョンにすると読める", "when": func(s): return s.dungeons.any(func(d): return d.kind == "ruin")},
 		{"id": "bokiRaid", "hint": "討伐隊が来ると読める", "when": func(s): return seen.call(s, "raid")},
 		{"id": "bokiInjury", "hint": "ボスがけがをすると読める", "when": func(s): return int(s.stats.injuries) > 0},
 		{"id": "bokiControl", "hint": "経理部ができると読める", "when": func(s): return seen.call(s, "financeDept")},
@@ -677,7 +677,7 @@ static func talkValues(s: Dictionary, store = null) -> Dictionary:
 	for r in s.get("monthReport", []):
 		came += int(Core.or0(r.get("visitors")))
 	var vals := {"何人分": str(Core.CHEST_SERVE), "来た人": Core.js_str(came), "ヴィータ": Core.js_str(mv.total), "ダメージ": Core.js_str(mv.hurt), "上乗せ": Core.js_str(mv.kill), "すぐ帰った": Core.js_str(mv.quick), "落とし物": Core.js_str(s.dungeons.map(func(d): return Core.or0(d.last.get("drops"))).reduce(func(a, b): return a + b, 0) if s.get("dungeons") is Array else 0), "在庫": Core.js_str(s.get("vita", 0)),
-		"店": "お店", "★": "3.0", "町": "近くの村", "来る人": "いろいろな職業の冒険者"}
+		"店": "ダンジョン", "★": "3.0", "町": "近くの村", "来る人": "いろいろな職業の冒険者"}
 	var better = mended(s) if s.get("dungeons") is Array else null
 	var to_close := Core.monthsToClose(int(s.get("turn", 1)))
 	vals["発表会まで"] = "今月の終わり" if to_close == 0 else "あと%dか月" % to_close
@@ -689,7 +689,7 @@ static func talkValues(s: Dictionary, store = null) -> Dictionary:
 	var ds: Array = s.get("dungeons", [])
 	if ds.size():
 		var d0: Dictionary = store if store != null else ds[0]
-		vals["店"] = str(d0.get("name", "お店"))
+		vals["店"] = str(d0.get("name", "ダンジョン"))
 		vals["★"] = "%.1f" % float(d0.get("rating", Core.REVIEW_START))
 		var m = s.get("map")
 		if m is Dictionary and m.get("cities") is Array and d0.has("x"):

@@ -16,7 +16,7 @@ const GAPS := {
 }
 # いつも答えが同じ問題。needs：その月の帳簿に、この勘定があるときだけ出す
 const CONCEPTS := [
-	{"id": "Use", "needs": "monsterUse", "text": "買った魔物が「費用」になるのは、いつ？", "options": ["倒れたとき", "買ったとき", "店に置いたとき"]},
+	{"id": "Use", "needs": "monsterUse", "text": "買った魔物が「費用」になるのは、いつ？", "options": ["倒れたとき", "買ったとき", "ダンジョンに置いたとき"]},
 	{"id": "Vita", "needs": "soulGain", "text": "ヴィータが「売上」になるのは、いつ？", "options": ["冒険者からとったとき", "両替所で売ったとき", "決算のとき"]},
 	{"id": "Dep", "needs": "depreciation", "text": "「減価償却費」の魔貨は、いつ出ていった？", "options": ["建てたとき", "毎月少しずつ", "これから出ていく"]},
 ]

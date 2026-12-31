@@ -19,13 +19,13 @@ static func campaign_grade() -> Dictionary:
 	if st.loot >= 20:
 		titles.append("お宝たっぷりの魔王")
 	if operated >= 2:
-		titles.append("２店舗のオーナー")
+		titles.append("２つのダンジョンのオーナー")
 	titles.push_front("称号「%s」" % Core.ranks[s.lord.rank].name)
-	var advice := "次は魔物と宝をそろえ、街から道が つながる場所で 営業しよう。" if not st.visitors else "ヴィータを売って、月末の支払いを 先に確かめよう。" if s.debt else "強い宝を置く前に、冒険者の 予想Lvと守りを 比べてみよう。" if st.injuries > 2 else "１店舗目が安定したら、工場で素材を増やして２店舗目へ！" if operated < 2 else "宝や魔物の消費を見て、使う量を少しずつ 調整しよう。" if s.cumulativeProfit <= 0 else "次は違う立地や宝で、新しい経営に 挑戦してみよう。"
+	var advice := "次は魔物と宝をそろえ、街から道が つながる場所で 営業しよう。" if not st.visitors else "ヴィータを売って、月末の支払いを 先に確かめよう。" if s.debt else "強い宝を置く前に、冒険者の 予想Lvと守りを 比べてみよう。" if st.injuries > 2 else "１つめのダンジョンが安定したら、工場で素材を増やして２つめのダンジョンへ！" if operated < 2 else "宝や魔物の消費を見て、使う量を少しずつ 調整しよう。" if s.cumulativeProfit <= 0 else "次は違う立地や宝で、新しい経営に 挑戦してみよう。"
 	return {"score": g.score, "rank": g.rank, "toS": g.toS, "titles": titles, "advice": advice, "breakdown": breakdown}
 
 # 採点の項目（gradeBreakdown の label）→ アイコン
-const SCORE_ICONS := {"もうけ": "ui_profit", "営業した店舗": "ui_open_shops", "称号": "ui_title", "冒険者の帰し方": "score_balance", "ボスの安全": "score_boss_safe"}
+const SCORE_ICONS := {"もうけ": "ui_profit", "ダンジョンの数": "ui_open_shops", "称号": "ui_title", "冒険者の帰し方": "score_balance", "ボスの安全": "score_boss_safe"}
 
 func _init() -> void:
 	sheet = true

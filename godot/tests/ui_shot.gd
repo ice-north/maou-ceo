@@ -474,7 +474,7 @@ func _init() -> void:
 	# いちばん厳しい中身：24文字の名前・大きな数・長いお知らせでも、切れたり重なったりしない（docs/spec-ui.md の決まり）
 	var hard: Dictionary = G.state.dungeons[0]
 	var was := {"name": hard.name, "vita": G.state.vita, "maka": G.state.maka, "gold": G.state.gold, "material": G.state.material}
-	hard.name = "とても長い名前の魔王さまのダンジョン第百二十三号店"
+	hard.name = "とても長い名前の魔王さまのダンジョン第百二十三号"
 	G.state.merge({"vita": 1234567, "maka": 12345678, "gold": 9876543, "material": 987654}, true)
 	G.state.selected = {"type": "dungeon", "id": hard.id}
 	game.refresh(false)

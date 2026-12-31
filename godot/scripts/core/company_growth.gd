@@ -191,7 +191,7 @@ static func _aw(d: Dictionary) -> float:
 	return float(a) if a != null else 70.0
 
 # 知名度の呼び名（0〜100。高いほど、近くの街から来る人がふえる）
-const FAME := [[0, "ほぼ無名"], [25, "町のうわさ"], [50, "知られた店"], [75, "有名な店"], [95, "だれもが知る店"]]
+const FAME := [[0, "ほぼ無名"], [25, "町のうわさ"], [50, "よく知られている"], [75, "有名"], [95, "だれもが知る"]]
 static func fameName(d: Dictionary) -> String:
 	return FAME.filter(func(f): return _aw(d) >= f[0])[-1][1]
 
@@ -264,7 +264,7 @@ static func goIncognito(s: Dictionary, turn) -> Dictionary:
 	for d in s.dungeons:
 		if truthy(d.get("opened")):
 			d.threat = clampf(float(d.threat) + INCOGNITO.threat, 0, 100)
-	return {"ok": true, "message": "噂は聞けたが、帰りぎわに 見つかってしまった！　「魔王が街に来た」と さわぎになり、公開中の店の警戒が %s上がった。" % js_str(INCOGNITO.threat)}
+	return {"ok": true, "message": "噂は聞けたが、帰りぎわに 見つかってしまった！　「魔王が街に来た」と さわぎになり、公開中のダンジョンの警戒が %s上がった。" % js_str(INCOGNITO.threat)}
 
 static func roleSynergy(s: Dictionary) -> Array:
 	var open: Array = s.dungeons.filter(func(d): return truthy(d.get("opened")) and or0(d.get("integrity")) > 0)
@@ -336,7 +336,7 @@ static func gradeBreakdown(s: Dictionary) -> Array:
 	var kill_share: float = 1 - stats.escaped / stats.visitors if truthy(stats.visitors) else 0.0
 	var balance: float = js_round(20 * satisfactionCurve(kill_share) / 100) if truthy(stats.visitors) else 0.0
 	return [{"label": "もうけ", "points": clamp_(js_round(30 * profit / full), 0, 30), "max": 30, "detail": "今回のもうけ %s（%sで満点）" % [js_str(profit), js_str(full)]},
-		{"label": "営業した店舗", "points": clamp_(js_round(20.0 * stores / config.stores), 0, 20), "max": 20, "detail": "営業した店舗 %d / 目標%s" % [stores, js_str(config.stores)]},
+		{"label": "ダンジョンの数", "points": clamp_(js_round(20.0 * stores / config.stores), 0, 20), "max": 20, "detail": "営業したダンジョン %d / 目標%s" % [stores, js_str(config.stores)]},
 		{"label": "称号", "points": clamp_(js_round(20.0 * rankStep(rank) / maxf(1, rankStep(config.rank))), 0, 20), "max": 20, "detail": "今の称号「%s」／目標「%s」" % [ranks[rank].name, ranks[int(config.rank)].name]},
 		{"label": "冒険者の帰し方", "points": balance, "max": 20, "detail": "%s人中%s人を倒し、%s人が生きて帰った（倒す割合8〜18%%で満点）" % [js_str(stats.visitors), js_str(stats.visitors - stats.escaped), js_str(stats.escaped)]},
 		{"label": "ボスの安全", "points": maxf(0, 10 - 2 * stats.injuries) if stats.visitors > 0 else 0.0, "max": 10, "detail": "ボスのけが %s回（1回ごとに−2点）" % js_str(stats.injuries)}]

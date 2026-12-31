@@ -43,7 +43,7 @@ static func workTitle(s: Dictionary, op: String, args: Array) -> String:
 	var d = find_dungeon(s, args[0]) if op in ["expand", "digBelow", "buildInn", "buildSpa", "buildHerbBath"] else null
 	var at: String = d.name if d != null else ""
 	match op:
-		"buildAt": return {"farm": "魔物飼育場", "pharmacy": "魔導薬局"}.get(args[2], "%d店目" % (s.dungeons.size() + 1))
+		"buildAt": return {"farm": "魔物飼育場", "pharmacy": "魔導薬局"}.get(args[2], "%dつめ" % (s.dungeons.size() + 1))
 		"expand": return "%sを広げる" % at
 		"digBelow": return "%sの下の階" % at
 		"buildInn": return "%sの宿" % at

@@ -193,10 +193,10 @@ static func staffHas(s: Dictionary, d: Dictionary, id: String) -> bool:
 
 # 種族のわざ：その店で役についているだけで効く（ユーザーの決定 2026-12-26。けがで休んでいる間は効かない）
 const RACE_HELP := {
-	"ゴーレム": "店にいると、毎月10マスまで ただで掘れる",
-	"オーク": "店の仲間のけがが、1か月早くなおる",
-	"ミイラ": "店の宝を、持ち帰られにくい（2割減る）",
-	"ネクロマンサー": "店でやられた魔物の2割が、次の月にもどる",
+	"ゴーレム": "ダンジョンにいると、毎月10マスまで ただで掘れる",
+	"オーク": "ダンジョンの仲間のけがが、1か月早くなおる",
+	"ミイラ": "ダンジョンの宝を、持ち帰られにくい（2割減る）",
+	"ネクロマンサー": "ダンジョンでやられた魔物の2割が、次の月にもどる",
 }
 const GOLEM_DIG := 10
 const MUMMY_GUARD := 0.2
@@ -962,7 +962,7 @@ static func rankNeeds(s: Dictionary, i: int) -> Array:
 	var t: Dictionary = RANK_TERMS.get(i, {})
 	if t.has("rating"):
 		var rt := companyRating(s)
-		out.append({"id": "rating", "label": "店の口コミ", "ok": rt >= t.rating, "now": "★%.1f" % rt, "need": "★%.1f" % t.rating})
+		out.append({"id": "rating", "label": "ダンジョンの口コミ", "ok": rt >= t.rating, "now": "★%.1f" % rt, "need": "★%.1f" % t.rating})
 	if t.has("profit"):
 		var p := float(or0(s.get("cumulativeProfit")))
 		out.append({"id": "profit", "label": "会社のもうけ", "ok": p >= t.profit, "now": js_str(p), "need": js_str(t.profit)})

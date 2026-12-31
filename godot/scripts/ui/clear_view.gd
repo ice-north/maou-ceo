@@ -45,7 +45,7 @@ func _ready() -> void:
 	var s: Dictionary = G.state
 	_center("魔王誕生", 110, 56, UI.GOLD)
 	_center("%s・%dか月目" % [Core.yearsText(int(s.turn)), int(s.turn)], 200, 22, UI.TEXT)
-	_center("店 %d　来た冒険者 %s人" % [s.dungeons.size(), Core.js_str(s.stats.visitors)], 236, 20, UI.TEXT)
+	_center("ダンジョン %d　来た冒険者 %s人" % [s.dungeons.size(), Core.js_str(s.stats.visitors)], 236, 20, UI.TEXT)
 	_foot = Control.new()
 	_foot.size = size
 	_foot.mouse_filter = Control.MOUSE_FILTER_IGNORE

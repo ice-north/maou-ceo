@@ -15,7 +15,7 @@ const TRIP_IDS := ["rock", "forest", "town", "ruin"]
 const TRIP_FINDS := {
 	"vein": {"name": "鉱脈の地図", "effect": "毎月 素材+6"},
 	"nest": {"name": "けもの道の地図", "effect": "毎月 スライムが2匹 ついて来る"},
-	"tavern": {"name": "顔なじみの酒場", "effect": "毎月 どの店も知名度+1"},
+	"tavern": {"name": "顔なじみの酒場", "effect": "毎月 どのダンジョンも知名度+1"},
 	"trap": {"name": "古代のワナの図面", "effect": "シーフにも見ぬけない「古代のワナ」を置ける"},
 }
 const TRIP_WHO := 2
@@ -76,7 +76,7 @@ static func tripBlock(s: Dictionary, p) -> String:
 		return "けがでお休み"
 	var job = assignment(s, p.id)
 	if job != null and job.role == "boss":
-		return "ボスは店をはなれられない"
+		return "ボスはダンジョンをはなれられない"
 	return ""
 
 static func startTrip(s: Dictionary, place, who: Array) -> Dictionary:

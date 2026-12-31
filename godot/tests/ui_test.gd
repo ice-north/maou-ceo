@@ -840,7 +840,7 @@ func _init() -> void:
 	check(game.view == null and G.state.books.policy.id == "cash" and not game.policy_btn.visible and true, "方針を決めると、地図にもどる")
 	game.open_view("admin", "goals")
 	await process_frame
-	check(find_any(game.view, "ためる年") and find_any(game.view, "営業した店舗"), "目標の画面に、目標と方針の進みぐあいが出る")
+	check(find_any(game.view, "ためる年") and find_any(game.view, "営業したダンジョン"), "目標の画面に、目標と方針の進みぐあいが出る")
 	game._close_view()
 	game.open_view("rating", G.state.books.reports.size() - 1)
 	await process_frame
@@ -1646,7 +1646,7 @@ func _init() -> void:
 	G.state.selected = keep_city
 	game.refresh(false)
 	# 知名度の呼び名
-	check(Core.fameName({"awareness": 0}) == "ほぼ無名" and Core.fameName({"awareness": 45}) == "町のうわさ" and Core.fameName({"awareness": 100}) == "だれもが知る店", "知名度には、段ごとの呼び名がある")
+	check(Core.fameName({"awareness": 0}) == "ほぼ無名" and Core.fameName({"awareness": 45}) == "町のうわさ" and Core.fameName({"awareness": 100}) == "だれもが知る", "知名度には、段ごとの呼び名がある")
 	# 店の詳細が開いているあいだの案内は、詳細のボタンをかくさない
 	var tv = load("res://scripts/ui/talk_view.gd").new()
 	tv.scene = false
@@ -1759,7 +1759,7 @@ func _init() -> void:
 		# 募集：はじめは応募者がいない。「募集を出す」で採用費をはらい、次の月に応募者が来る
 		game.open_view("admin", "people")
 		await process_frame
-		check(not Core.recruitOpen(G.state) and find_any(game.view, "新しい店には、ボスになる社員が") and find_any(game.view, "3人が 面接に来る"), "募集を出す前は、応募者がいない")
+		check(not Core.recruitOpen(G.state) and find_any(game.view, "新しいダンジョンには、ボスになる社員が") and find_any(game.view, "3人が 面接に来る"), "募集を出す前は、応募者がいない")
 		check(not G.coreOp("hire", [0]).ok, "応募者がいないと採用できない")
 		var maka_r: float = G.state.maka
 		var fee_r := Core.recruitFee(G.state)
@@ -1940,7 +1940,7 @@ func _init() -> void:
 				pc = av.get_children().filter(func(n): return n.get_script() == load("res://scripts/ui/path_choice.gd"))
 				pc[0].buttons[1].pressed.emit()
 				await process_frame
-				check(po2.path == "host" and Core.partKnown(G.state, "plaza") and find_any(av, "店の看板役"), "選んだ道が決まり、名簿に出る")
+				check(po2.path == "host" and Core.partKnown(G.state, "plaza") and find_any(av, "ダンジョンの看板役"), "選んだ道が決まり、名簿に出る")
 			po2.path = keep_p.path
 			po2.level = keep_p.level
 			po2.storyTurn = keep_p.storyTurn
@@ -2028,9 +2028,9 @@ func _init() -> void:
 				G.state.townShop.stock = 20
 				game.detail_tab = "shop"
 				game.refresh(false)
-				var cb := find_button(game.detail, "売れ残りをこの店の宝箱へ")
+				var cb := find_button(game.detail, "売れ残りをこのダンジョンの宝箱へ")
 				var pot0: int = int(kshop.chest.get("potion", 0))
-				check(cb != null and not cb.disabled, "棚に品物があると「売れ残りをこの店の宝箱へ」が押せる")
+				check(cb != null and not cb.disabled, "棚に品物があると「売れ残りをこのダンジョンの宝箱へ」が押せる")
 				if cb != null:
 					cb.pressed.emit()
 					await process_frame
@@ -2555,15 +2555,15 @@ func _second_store_guide(game) -> void:
 	d.chest = Core.emptyChest()
 	d.chest.coins = 9
 	d.garrison = {"slime:1": 30}
-	check(not str(game.nextCompanyTask().text).contains("2店舗目"), "社員をやとう話の前は、2店目をすすめない（%s）" % game.nextCompanyTask().text)
+	check(not str(game.nextCompanyTask().text).contains("2つめのダンジョン"), "社員をやとう話の前は、2店目をすすめない（%s）" % game.nextCompanyTask().text)
 	s.talksSeen.append("hiring")
 	var t1: Dictionary = game.nextCompanyTask()
-	check(s.people.size() == 1 and str(t1.text).begins_with("2店舗目には、ボスがもう1人 要ります") and t1.action == "people", "2店目の前に、ボスになる社員を探す（%s）" % t1.text)
+	check(s.people.size() == 1 and str(t1.text).begins_with("2つめのダンジョンには、ボスがもう1人 要ります") and t1.action == "people", "2店目の前に、ボスになる社員を探す（%s）" % t1.text)
 	var extra: Dictionary = s.people[0].duplicate(true)
 	extra.id = "person-guide"
 	s.people.append(extra)
 	var t2: Dictionary = game.nextCompanyTask()
-	check(str(t2.text).contains("2店舗目を建てよう"), "手のあいた社員がいたら、2店目をすすめる（%s）" % t2.text)
+	check(str(t2.text).contains("2つめのダンジョンを建てよう"), "手のあいた社員がいたら、2店目をすすめる（%s）" % t2.text)
 	G.state = keep
 	await process_frame
 

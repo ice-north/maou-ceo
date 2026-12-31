@@ -91,7 +91,7 @@ static func validTownShop(t) -> bool:
 
 static func openTownShop(s: Dictionary) -> Dictionary:
 	if locked(s):
-		return {"ok": false, "message": "今は店を開けません。"}
+		return {"ok": false, "message": "今はダンジョンを開けません。"}
 	if s.townShop.built:
 		return {"ok": false, "message": "街の店は もう開いています。"}
 	if s.maka < TOWN_SHOP.cost:
@@ -119,7 +119,7 @@ static func townShopMonth(s: Dictionary) -> Dictionary:
 		for d in s.dungeons:
 			if truthy(d.get("opened")):
 				d.threat = clampf(float(d.threat) + out.heat, 0, 100)
-	out.lines.append("街の店で回収品が %sゴールドで 売れた（棚のこり %s魔貨ぶん）。%s" % [js_str(out.gold), js_str(t.stock), "繁盛しすぎて目立ち、公開中の店の警戒が %s上がった。" % js_str(out.heat) if out.heat else ""])
+	out.lines.append("街の店で回収品が %sゴールドで 売れた（棚のこり %s魔貨ぶん）。%s" % [js_str(out.gold), js_str(t.stock), "繁盛しすぎて目立ち、公開中のダンジョンの警戒が %s上がった。" % js_str(out.heat) if out.heat else ""])
 	return out
 
 # 売れ残りを店の宝箱へ（霊薬と銀貨にする。はんぱは棚に残る）
@@ -381,7 +381,7 @@ const SNS_TREND_POSTS := {
 	"monster": {
 		"sign": ["{m}って、よく見るとかわいくない？", "{m}から、めずらしい物が出たかも……"],
 		"rumor": ["{m}のレアドロップ、本当に出たらしい！", "{m}がいる洞くつ、どこ？　探してます", "友だちが{m}をたおして自慢してくる"],
-		"boom": ["空前の{m}ブーム！　{m}がいるダンジョンに行列", "{m}たおした！　今日も3人で行ってきた", "{m}のいる店、満員で入れなかった……", "{m}グッズ、街で売り切れ", "{m}に会いたくて、となり町から来ました", "{m}のレアドロップ、ついに出た！！"],
+		"boom": ["空前の{m}ブーム！　{m}がいるダンジョンに行列", "{m}たおした！　今日も3人で行ってきた", "{m}のいるダンジョン、満員で入れなかった……", "{m}グッズ、街で売り切れ", "{m}に会いたくて、となり町から来ました", "{m}のレアドロップ、ついに出た！！"],
 		"end": ["{m}、もう飽きたかな", "{m}ブーム、終わったね"],
 	},
 	"dungeon": {
@@ -598,7 +598,7 @@ static func patronMonth(s: Dictionary, d: Dictionary, sim: Dictionary) -> Array:
 		if not a.outcome in ["satisfied", "pinch"]:
 			p.cold = int(p.cold) + 1
 			if p.cold >= PATRON_COLD:
-				news.append("常連の%s（Lv%d）が「%s」と、よその店へ行ってしまった" % [p.name, p.level, "もう見あきたな" if a.outcome == "bored" else "ここは つかれるよ"])
+				news.append("常連の%s（Lv%d）が「%s」と、よそのダンジョンへ行ってしまった" % [p.name, p.level, "もう見あきたな" if a.outcome == "bored" else "ここは つかれるよ"])
 				continue
 			news.append("常連の%sが%s。次もこうなら、もう来ない" % [p.name, "あきてきた" if a.outcome == "bored" else "つかれて帰った"])
 			stay.append(p)
@@ -632,7 +632,7 @@ static func patronMonth(s: Dictionary, d: Dictionary, sim: Dictionary) -> Array:
 			for st in best.steps:
 				deep = maxi(deep, int(st.cell) / GRID_CELLS)
 			d.patrons.append({"name": name, "type": best.type, "job": best.job, "trait": best.trait, "level": int(best.level), "visits": 1, "deep": deep, "tired": 0, "cold": 0})
-			news.append("%s（Lv%d）が この店を気に入って、常連になった！" % [name, best.level])
+			news.append("%s（Lv%d）が このダンジョンを気に入って、常連になった！" % [name, best.level])
 	return news
 
 # 常連の今の気持ち：{text, tone good/warn/bad}
@@ -643,7 +643,7 @@ static func patronMood(d: Dictionary, p: Dictionary) -> Dictionary:
 		return {"text": "同じ作りに あきてきた", "tone": "warn"}
 	if int(p.deep) < floorsOf(d) - 1:
 		return {"text": "もっと奥の階へ行きたい", "tone": "good"}
-	return {"text": "この店が気に入っている", "tone": "good"}
+	return {"text": "このダンジョンが気に入っている", "tone": "good"}
 
 # あきてきた常連がいるとき、あといくつ置き場所を変えると新しく感じるか（いなければ0）
 static func patronNeed(d: Dictionary) -> int:
@@ -1251,7 +1251,7 @@ static func buildInn(s: Dictionary, id) -> Dictionary:
 	if locked(s) or d == null or not innKnown(s):
 		return {"ok": false, "message": "今は宿を建てられません。"}
 	if d.inn.built:
-		return {"ok": false, "message": "この店の宿は もう建っています。"}
+		return {"ok": false, "message": "このダンジョンの宿は もう建っています。"}
 	if not d.opened:
 		return {"ok": false, "message": "先にダンジョンを 公開しよう。"}
 	if s.maka < INN.cost:

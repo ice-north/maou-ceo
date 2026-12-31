@@ -21,7 +21,7 @@ func letters(n: Node) -> int:
 	return c
 
 func fits(game, when: String) -> void:
-	for t in game.DETAIL_TABS:
+	for t in game.DETAIL_TABS if not OS.get_cmdline_user_args().has("report") else []:
 		game._set_detail_tab(t[0])
 		for i in 4:
 			await process_frame
@@ -31,6 +31,25 @@ func fits(game, when: String) -> void:
 		bad += 0 if ok else 1
 		if out != "":
 			root.get_texture().get_image().save_png("%s/fit_%s_%s.png" % [out, when, t[0]])
+
+func report_fits(game, when: String, shot: String) -> void:
+	game.refresh(false)
+	for i in 30:
+		for c in game.get_children():
+			if c is Control and c != game.modal and c.get_index() > game.modal.get_index() and c.size.x > 1000:
+				c.hide()  # 決算発表会が上に重なる月も、月の結果を見る
+		await process_frame
+	var rc: Control = game.modal_scroll.get_child(0)
+	var fit: bool = rc.size.y <= game.modal_scroll.size.y
+	var small := 99
+	if not fit:
+		print("　".join(rc.get_children().map(func(c): return "%s %d" % [c.get_class().left(8), c.size.y])))
+	for t in rc.find_children("*", "RichTextLabel", true, false):
+		small = mini(small, t.get_theme_font_size("normal_font_size"))
+	print("%s 月の結果 %s：高さ%d／%d　いちばん小さい字%d" % ["ok" if fit else "はみ出し", when, rc.size.y, game.modal_scroll.size.y, small])
+	bad += 0 if fit else 1
+	if out != "":
+		root.get_texture().get_image().save_png("%s/fit_%s.png" % [out, shot])
 
 func _init() -> void:
 	_go.call_deferred()
@@ -120,6 +139,8 @@ func _go() -> void:
 	d.integrity = 100
 	d.garrison = {"slime:lv1": 8}
 	s.monthReport = []
+	var busy := {}
+	var busy_d := {}
 	for k in 4:
 		game._on_month()
 		if game.report_wait:
@@ -131,14 +152,30 @@ func _go() -> void:
 			s.reportOpen = true
 			game.report_anim_month = int(s.settlement.month)
 			game.refresh(false)
-			for i in 6:
-				await process_frame
-			var rc: Control = game.modal_scroll.get_child(0)
-			var fit: bool = rc.size.y <= game.modal_scroll.size.y
-			print("%s 月の結果 %dか月目：高さ%d／%d" % ["ok" if fit else "はみ出し", int(s.settlement.month), rc.size.y, game.modal_scroll.size.y])
-			bad += 0 if fit else 1
-			if out != "":
-				root.get_texture().get_image().save_png("%s/fit_report_%d.png" % [out, k])
+			await report_fits(game, "%dか月目" % int(s.settlement.month), "report_%d" % k)
+			# ダンジョンが多い月・知らせがそろった月（いちばん こむとき）
+			if int(s.monthReport[0].visitors) > 0:
+				busy = s.monthReport[0].duplicate(true)
+				busy_d = d.duplicate(true)
+			if k == 3:
+				d.lastWalk = busy_d.lastWalk
+				d.last = busy_d.last
+				s.monthReport[0] = busy.duplicate(true)
+				s.monthReport[0].name = "とても長い名前の魔王さまのダンジョン第百二十三号"
+				d.patronNews = ["常連のレオン（Lv4）が、ボスの部屋で 倒れてしまった"]
+				s.townNews = ["はじまりの村が、にぎわう町に 育ちました。来る冒険者が ふえます"]
+				d.name = "とても長い名前の魔王さまのダンジョン第百二十三号"
+				for n in [1, 2, 3, 5, 7]:
+					while s.dungeons.size() < n:
+						var dd: Dictionary = d.duplicate(true)
+						dd.id = "fit-%d" % s.dungeons.size()
+						s.dungeons.append(dd)
+						var rr: Dictionary = busy.duplicate(true)
+						rr.name = d.name
+						s.monthReport.append(rr)
+					await report_fits(game, "ダンジョン%dつ・知らせ全部" % n, "report_many%d" % n)
+				s.dungeons.resize(1)
+				s.monthReport.resize(1)
 			G.finishSettlement()
 			game.refresh(false)
 	print("詳細の高さ：%s" % ("すべて1画面におさまる" if bad == 0 else "%dこ はみ出す" % bad))

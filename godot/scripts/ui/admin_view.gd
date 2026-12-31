@@ -37,7 +37,7 @@ func command() -> String:
 func before_build() -> void:
 	if not PAGES.has(tab):
 		tab = "list"
-	title = {"people": "社員", "facilities": "店舗", "goals": "目標"}[command()]
+	title = {"people": "社員", "facilities": "ダンジョン", "goals": "目標"}[command()]
 	title_icon = UI.ICON_COMMANDS[command()]
 	tabs = []
 	if command() == "people":
@@ -278,7 +278,7 @@ func _trip_pick(id) -> void:
 	rebuild()
 
 # ===== 募集・面接：募集を出す → 次の月に面接 → 1人をやとう =====
-const HIRE_STEPS := [["募集を出す", "今月"], ["3人が 面接に来る", "来月"], ["1人を やとう", "来月"], ["店のボスや部に 置く", "来月から"]]
+const HIRE_STEPS := [["募集を出す", "今月"], ["3人が 面接に来る", "来月"], ["1人を やとう", "来月"], ["ボスや部に 置く", "来月から"]]
 
 func _recruit_page(area: Control) -> void:
 	var s: Dictionary = G.state
@@ -295,7 +295,7 @@ func _recruit_page(area: Control) -> void:
 		return
 	# 応募者がいない月：いま どこまで進んだかを、4つの絵で見せる（社員がなぜ要るかも、ここで言う）
 	var at := 1 if pending else 0
-	UI.label(area, "来月、3人が 面接に来ます" if pending else "新しい店には、ボスになる社員が 1人ずつ要ります", Vector2(0, 26), 24, UI.TEXT, SHEET_W).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UI.label(area, "来月、3人が 面接に来ます" if pending else "新しいダンジョンには、ボスになる社員が 1人ずつ要ります", Vector2(0, 26), 24, UI.TEXT, SHEET_W).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for i in HIRE_STEPS.size():
 		var on := i == at
 		var p := UI.panel(area, Rect2(46 + i * 292, 92, 272, 210), UI.box(Color("#33254a") if on else Color("#221933"), UI.GOLD if on else UI.DIM_LINE, 3 if on else 1, 8))
@@ -391,7 +391,7 @@ func _gain_text(p: Dictionary) -> String:
 		return "先月の経験 +%d（%s）" % [p.gain.xp, p.gain.why]
 	if p.injury:
 		return "けがで休む月は育たない。治ったら、また育つ"
-	return "仕事につくと育つ" if Core.assignment(G.state, p.id) == null else "店を開けて1か月 働くと育つ"
+	return "仕事につくと育つ" if Core.assignment(G.state, p.id) == null else "ダンジョンを開けて1か月 働くと育つ"
 
 # 物語の3人：望み・悩みと、えらんだ道（道えらびの会話を「あとで決める」でとじた人は、ここからえらべる）
 func _path_line(info: VBoxContainer, p: Dictionary) -> void:
@@ -451,7 +451,7 @@ func _assign(id) -> void:
 		place_pick.erase(id)
 		act(G.coreOp("assign", [id, dungeon_id, role]))
 	if cur != "wait" or (previous != null and previous != id):
-		ask("%sの仕事を かえます。%s\nボスが いなくなる店は、お休みになります。" % [p.name, "\n%sは 待機になります。" % Core.person(s, previous).name if previous != null and previous != id and Core.person(s, previous) != null else ""], go)
+		ask("%sの仕事を かえます。%s\nボスが いなくなるダンジョンは、お休みになります。" % [p.name, "\n%sは 待機になります。" % Core.person(s, previous).name if previous != null and previous != id and Core.person(s, previous) != null else ""], go)
 	else:
 		go.call()
 
@@ -542,9 +542,9 @@ func _facilities(area: Control) -> void:
 	for f in s.pharmacies:
 		all.append([f.id, f.name, "売店の薬が 半額", UI.tex("map_pharmacy"), _site_page.bind(f, "pharmacy", "売店の薬の仕入れが 半分の値段。どの店番でも 解毒薬を売れます。")])
 	for c in s.copycats:
-		all.append([c.id, c.name, "子会社" if c.owned else "まねっこ店（他社）", UI.icon(UI.ICON_KINDS.get(c.kind, "")), _copy_page.bind(c)])
+		all.append([c.id, c.name, "子会社" if c.owned else "まねっこダンジョン（他社）", UI.icon(UI.ICON_KINDS.get(c.kind, "")), _copy_page.bind(c)])
 	if all.is_empty():
-		UI.label(area, "まだ店がありません。下の「建設」から 建てましょう。", Vector2(0, 180), 20, UI.MUTED, SHEET_W).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		UI.label(area, "まだダンジョンがありません。下の「建設」から 建てましょう。", Vector2(0, 180), 20, UI.MUTED, SHEET_W).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		return
 	if not all.any(func(q): return q[0] == place_id):
 		var sel = s.get("selected")
@@ -608,7 +608,7 @@ func _site_page(r: Panel, f: Dictionary, kind: String, note: String) -> void:
 func _copy_page(r: Panel, c: Dictionary) -> void:
 	var s: Dictionary = G.state
 	var from = Core.find_dungeon(s, c.from)
-	UI.label(r, "「%s」を まねした店（%dか月目から）" % [from.name if from != null else "もうない店", c.month], Vector2(104, 52), 17)
+	UI.label(r, "「%s」を まねしたダンジョン（%dか月目から）" % [from.name if from != null else "もうないダンジョン", c.month], Vector2(104, 52), 17)
 	var info := stack(r, Rect2(20, 196, RIGHT_W - 40, 190), 8)
 	if c.owned:
 		_numbers(r, 104, [["先月 とどいた もうけ", "%d魔貨" % c.lastIncome, UI.GOOD], ["買った月", "%dか月目" % c.bought], ["のれんの のこり", "%s魔貨" % Core.js_str(c.goodwillLeft)]])
@@ -616,8 +616,8 @@ func _copy_page(r: Panel, c: Dictionary) -> void:
 		return
 	var price := Core.copyPrice(c)
 	_numbers(r, 104, [["月の もうけ", "約%d魔貨" % c.profit, UI.GOOD], ["買う値段", "%d魔貨" % price], ["もとが とれるまで", "約%dか月" % int(ceil(float(price) / maxi(1, c.profit)))]])
-	_wrap(info, "買っていないと、まねされた店の 冒険者を 取られます。\n買うと 子会社になり、毎月 もうけを 送ってきます。", 18, RIGHT_W - 40)
-	_wrap(info, "買う値段 %d魔貨 ＝ 純資産 %d ＋ のれん %d\nのれんは「この店が これから かせぐ力」の値段（月のもうけ×%dか月ぶん）。帳簿では、%dか月かけて 費用にします。" % [price, c.assets, c.goodwill, Core.GOODWILL_MONTHS, Core.GOODWILL_AMORT], 16, RIGHT_W - 40, UI.MUTED)
+	_wrap(info, "買っていないと、まねされたダンジョンの 冒険者を 取られます。\n買うと 子会社になり、毎月 もうけを 送ってきます。", 18, RIGHT_W - 40)
+	_wrap(info, "買う値段 %d魔貨 ＝ 純資産 %d ＋ のれん %d\nのれんは「このダンジョンが これから かせぐ力」の値段（月のもうけ×%dか月ぶん）。帳簿では、%dか月かけて 費用にします。" % [price, c.assets, c.goodwill, Core.GOODWILL_MONTHS, Core.GOODWILL_AMORT], 16, RIGHT_W - 40, UI.MUTED)
 	UI.primary(btn(footer(r), "子会社にする（%d魔貨）" % price, func(): ask("%sを%d魔貨で買って、子会社にします。" % [c.name, price], func(): act(G.coreOp("buyCopycat", [c.id]))), 280, 50, 18)).disabled = locked() or s.maka < price
 
 # ===== 目標：3つそろうと達成 =====
@@ -632,11 +632,11 @@ func _goals(area: Control) -> void:
 	by.size.x = 500
 	by.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var cards := [
-		["営業した店舗", "ui_open_shops", "%s / %s" % [Core.js_str(goal.stores), Core.js_str(config.stores)], float(goal.stores) / maxf(1, config.stores), goal.stores >= config.stores, "店を建てて、開ける"],
+		["営業したダンジョン", "ui_open_shops", "%s / %s" % [Core.js_str(goal.stores), Core.js_str(config.stores)], float(goal.stores) / maxf(1, config.stores), goal.stores >= config.stores, "ダンジョンを建てて、開ける"],
 		["もうけ", "ui_profit", "%s / %s" % [Core.js_str(goal.profit), Core.js_str(config.profit)], float(goal.profit) / maxf(1, config.profit), goal.profit >= config.profit, "この目標が はじまってからの 合計"],
 		["称号「%s」" % rank.name, UI.rank_icon(config.rank), Core.ranks[s.lord.rank].name, float(s.lord.rank) / maxf(1, config.rank), goal.rank, "ヴィータを取りこみ、魔物と社員をふやす"]]
 	if endless:
-		cards = [["営業した店舗", "ui_open_shops", "%s店" % Core.js_str(goal.stores), 1.0, false, "まだ増やせる"],
+		cards = [["営業したダンジョン", "ui_open_shops", "%sつ" % Core.js_str(goal.stores), 1.0, false, "まだ増やせる"],
 			["もうけ", "ui_profit", "%s魔貨" % Core.js_str(goal.profit), 1.0, false, "魔王になってからの 合計"],
 			["称号", UI.rank_icon(config.rank), rank.name, 1.0, false, "いちばん上の称号"]]
 	for i in cards.size():
@@ -665,7 +665,7 @@ func _goals(area: Control) -> void:
 	elif s.turn == 1 and not s.dungeons.size() and not s.mines.size():
 		UI.label(area, "最初の目標を 選べます", Vector2(0, 356), 16, UI.GOLD)
 	elif not endless:
-		UI.label(area, "称号には 魔力のほかに、配下も要ります。配下 ＝ 店に置いた魔物の数 ＋ 店で働く社員×10。\n上の称号では、店の口コミ・もうけ・倒しすぎないこと（倒れる人 3〜30%）も見られます。", Vector2(0, 356), 16, UI.MUTED, SHEET_W)
+		UI.label(area, "称号には 魔力のほかに、配下も要ります。配下 ＝ ダンジョンに置いた魔物の数 ＋ ダンジョンで働く社員×10。\n上の称号では、ダンジョンの口コミ・もうけ・倒しすぎないこと（倒れる人 3〜30%）も見られます。", Vector2(0, 356), 16, UI.MUTED, SHEET_W)
 	if s.turn == 1 and not s.dungeons.size() and not s.mines.size():
 		var r := hbox(area, 8)
 		r.position = Vector2(0, 384)

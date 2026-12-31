@@ -97,7 +97,7 @@ func _monsters(box: VBoxContainer, side: Control) -> void:
 	var keys := G.monsterRanks()
 	if not keys.has(monster):
 		monster = keys[0]
-	text(box, "[color=#f3dca0][b]１ 魔物を選ぶ[/b][/color]　[color=#b9aacd]店で冒険者と戦う。倒されると減るので、買いたす[/color]", 15, LEFT_W)
+	text(box, "[color=#f3dca0][b]１ 魔物を選ぶ[/b][/color]　[color=#b9aacd]ダンジョンで冒険者と戦う。倒されると減るので、買いたす[/color]", 15, LEFT_W)
 	_defence(box)
 	var guest := _guest()
 	_fit_line(box, guest)
@@ -144,7 +144,7 @@ func _monsters(box: VBoxContainer, side: Control) -> void:
 	_move(side, info.id, stock, buy, room)
 	if buy:
 		UI.rich(side, Rect2(20, 312, 368, 24), 15).text = "魔貨 [b]%s[/b] → [b][color=%s]%s[/color][/b]" % [Core.js_str(s.maka), "#ef7a6a" if cost > s.maka else "#7fd38a", Core.js_str(s.maka - cost)]
-	var why := "今は仕入れできません" if locked() else "この店はもう満員です" if room <= 0 else "空きが足りません（あと%d匹まで）" % room if mq > room else "魔貨が足りません（あと%s）" % Core.js_str(cost - s.maka) if cost > s.maka else ""
+	var why := "今は仕入れできません" if locked() else "このダンジョンはもう満員です" if room <= 0 else "空きが足りません（あと%d匹まで）" % room if mq > room else "魔貨が足りません（あと%s）" % Core.js_str(cost - s.maka) if cost > s.maka else ""
 	_go_button(side, "買って置く（%d匹・%d魔貨）" % [mq, cost] if buy else "手持ちから置く（%d匹）" % mq, why, func():
 		G.stockMonsters(d(), monster, mq)
 		mq = 0
@@ -248,7 +248,7 @@ func _next_step(side: Control) -> void:
 			return
 		_no_step(side)
 	elif not x.opened and G.openChecklist(x).all(func(c): return c.ok):
-		UI.primary(UI.button(side, "準備ができた！ 店を公開する", Rect2(20, 432, 368, 38), func(): go.emit("open:%s" % x.id), 16)).disabled = locked()
+		UI.primary(UI.button(side, "準備ができた！ ダンジョンを公開する", Rect2(20, 432, 368, 38), func(): go.emit("open:%s" % x.id), 16)).disabled = locked()
 	elif not x.opened:
 		UI.label(side, "あとは：" + "・".join(G.openChecklist(x).filter(func(c): return not c.ok).map(func(c): return c.label)), Vector2(20, 440), 14, UI.MUTED, 368)
 	else:

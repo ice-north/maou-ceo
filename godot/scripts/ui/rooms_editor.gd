@@ -1109,7 +1109,7 @@ func show_spot(cell: int, part, text: String) -> void:
 	hint.text = text
 	grid.queue_redraw()
 
-const BEGINNER_TIP := "初めてなら、入口→宝の部屋→ボスの部屋の 小さな一本道が おすすめ。開店したばかりの ダンジョンには、Lv1の初心者が やって来ます。"
+const BEGINNER_TIP := "初めてなら、入口→宝の部屋→ボスの部屋の 小さな一本道が おすすめ。公開したばかりの ダンジョンには、Lv1の初心者が やって来ます。"
 
 # 大きさと、作り方ごとの説明（rooms-view.js の roomsLead）
 func _lead_text(dn: Dictionary, stats: Dictionary) -> String:

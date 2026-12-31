@@ -100,7 +100,7 @@ func _make() -> void:
 		UI.label(layer, "作り変え %d" % fix, Vector2(410, 662), 18)
 	if ["slots", "chest", "foe"].any(func(k): return s[k] != was[k]):
 		UI.button(layer, "もとにもどす", Rect2(560, 652, 140, 44), func(): s.slots = was.slots.duplicate(); s.chest = was.chest.duplicate(); s.foe = was.foe; _show(), 16)
-	UI.primary(UI.button(layer, "店を開ける", Rect2(1016, 646, 240, 54), open_shop, 20))
+	UI.primary(UI.button(layer, "ダンジョンを開ける", Rect2(1016, 646, 240, 54), open_shop, 20))
 
 const NOTES := {"path": "置いた物を どける。", "treasure": "帰る人が 1人1つ 持っていく。中身は くじ引き。", "lair": "戦って 追いつめる。追いつめるほど ヴィータが出る。",
 	"trap": "知らない人だけが かかる。", "ambush": "帰り道の人を おそう。", "spring": "元気にする。もっと奥まで 進めるように なる。"}
@@ -165,7 +165,7 @@ func is_lie(id: String) -> bool:
 
 func tale_text(id: String, t: Dictionary) -> Array:
 	match id:
-		"lie": return ["「あの店の話は うそだ！」", "人がへる。宝の話も 信じてもらえない"]
+		"lie": return ["「あのダンジョンの話は うそだ！」", "人がへる。宝の話も 信じてもらえない"]
 		"spring": return ["「泉で 生き返ったよ」", "安心して、近くの人が ふえる"]
 		"dull": return ["「行っても 何もない」", "近くの人が へる"]
 		"loot": return ["「%sが 出たぞ！」" % L.ITEM_NAMES[t.item], "宝さがしが 集まる。強い人も まじる"]
@@ -301,7 +301,7 @@ func _inn() -> void:
 			more.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_tales(r.after, false)
 	if book:
-		var text := "ヴィータ　＋%d\n取られた宝（%s）　−%d\n店と魔物　−%d\n作り変え　−%d\n利益率　%d％" % [r.vita, "・".join(L.ITEMS.filter(func(k): return r.got[k] > 0).map(func(k): return "%s%d" % [L.ITEM_NAMES[k], r.got[k]])) if r.taken else "なし", r.lost, r.pay, r.fix, r.rate]
+		var text := "ヴィータ　＋%d\n取られた宝（%s）　−%d\nダンジョンと魔物　−%d\n作り変え　−%d\n利益率　%d％" % [r.vita, "・".join(L.ITEMS.filter(func(k): return r.got[k] > 0).map(func(k): return "%s%d" % [L.ITEM_NAMES[k], r.got[k]])) if r.taken else "なし", r.lost, r.pay, r.fix, r.rate]
 		if r.warn < 1:
 			text += "\n倒しすぎで 警戒された（ヴィータ %d％）" % int(r.warn * 100)
 		UI.label(layer, text, Vector2(RIGHT + 8, 408), 18, UI.TEXT, 500)

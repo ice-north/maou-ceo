@@ -110,7 +110,7 @@ func _show_slots() -> void:
 		var text := ""
 		match sum.status:
 			"ok":
-				text = "%sか月目　魔貨 %s　店 %s　%s" % [Core.js_str(sum.turn), Core.js_str(sum.maka), Core.js_str(sum.stores), sum.rank]
+				text = "%sか月目　魔貨 %s　ダンジョン %s　%s" % [Core.js_str(sum.turn), Core.js_str(sum.maka), Core.js_str(sum.stores), sum.rank]
 				if sum.get("cleared", false) and not str(sum.outcome).begins_with("経営破綻"):
 					text += "\nクリアずみ"
 				elif Core.truthy(sum.get("outcome")):

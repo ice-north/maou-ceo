@@ -126,7 +126,7 @@ func _ready() -> void:
 	var p := UI.panel(self, Rect2(40, 16, 1200, 688))
 	UI.label(p, title, Vector2(18, 12), 20, UI.GOLD)
 	var close_b := UI.button(p, "全部とばす" if first else "とじる", Rect2(1090, 10, 96, 36), func(): (skipped if first else closed).emit(), 14 if first else 16)
-	close_b.tooltip_text = "のこりの店も見ないで、月末へ進みます" if first else ""
+	close_b.tooltip_text = "のこりのダンジョンも見ないで、月末へ進みます" if first else ""
 	var tools := [
 		["一時停止", func(): paused = not paused, 92],
 		["遅い", func(): speed = 0.6; paused = false, 68],
@@ -542,7 +542,7 @@ func _result_card() -> void:
 		UI.label(card, "%s：%s" % [c.result, c.why], Vector2(84, 182), 16, UI.TEXT, 504)
 		UI.label(card, "→ %s" % c.fix, Vector2(84, 212), 16, UI.GOLD, 504)
 	UI.button(card, "もう一度見る", Rect2(32, 276, 150, 42), func(): time = 0.0; paused = false; shown_log = -1, 15)
-	var go := UI.button(card, "次の店へ" if more > 0 else "月末へ", Rect2(348, 270, 240, 48), func(): closed.emit(), 18)
+	var go := UI.button(card, "次のダンジョンへ" if more > 0 else "月末へ", Rect2(348, 270, 240, 48), func(): closed.emit(), 18)
 	Ledger.on_paper(card)
 	UI.primary(go).set_meta("pad_default", true)
 	go.set_meta("on_top", true)

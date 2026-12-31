@@ -134,7 +134,7 @@ func _throne_card(box: VBoxContainer) -> void:
 	var t: Dictionary = s.throne
 	var c := card(box)
 	small(c, "玉座の間：ヴェル Lv%d" % int(t.level), 20, UI.GOLD)
-	text(c, "ボスになる店を選ぼう。給料はいらない。店の冒険者は Lv+%d になるので、魔物も強くしよう。見習い（サブボス）は、ヴェルを見て早く育つ。" % Core.LORD_LURE, 16, PANE_W - 30)
+	text(c, "ボスになるダンジョンを選ぼう。給料はいらない。ダンジョンの冒険者は Lv+%d になるので、魔物も強くしよう。見習い（サブボス）は、ヴェルを見て早く育つ。" % Core.LORD_LURE, 16, PANE_W - 30)
 	var job = Core.assignment(s, Core.LORD_ID)
 	var here: String = job.dungeon.id if job != null else ""
 	var r := row(c, 6)
@@ -142,7 +142,7 @@ func _throne_card(box: VBoxContainer) -> void:
 	for d in s.dungeons:
 		var boss = Core.person(s, d.bossId)
 		choice(r, "%s（今：%s）" % [d.name, "ヴェル" if d.id == here else "%s Lv%d" % [boss.name, int(boss.level)] if boss != null else "ボスなし"], d.id == here, _seat.bind(d.id), 0, 38, 15)
-	small(c, "けがで休み中。あと%dか月（店は代わりの 魔族が開ける）" % int(t.injury) if t.injury else "ボスを務めた月：%dか月" % int(t.months), 14, UI.BAD if t.injury else UI.MUTED)
+	small(c, "けがで休み中。あと%dか月（ダンジョンは代わりの 魔族が開ける）" % int(t.injury) if t.injury else "ボスを務めた月：%dか月" % int(t.months), 14, UI.BAD if t.injury else UI.MUTED)
 
 func _seat(id) -> void:
 	var s: Dictionary = G.state
@@ -320,7 +320,7 @@ func _effects(box: VBoxContainer, dept: String) -> void:
 				items.append("来る冒険者のLv +%s（ヴィータが多い）" % Core.js_str(e.level))
 			if e.rumor != 1:
 				items.append("「噂を流す」の効き目 ×%s" % Core.js_str(e.rumor))
-			items.append("広報：倒しすぎて「こわい店」の口コミがつくとき、その数 −%d%%（%d%%まで）" % [G.js_round(e.guard * 100), G.js_round(Core.GUARD_MAX * 100)])
+			items.append("広報：倒しすぎて「こわいダンジョン」の口コミがつくとき、その数 −%d%%（%d%%まで）" % [G.js_round(e.guard * 100), G.js_round(Core.GUARD_MAX * 100)])
 			_li(box, items)
 		"finance":
 			var month := G.vitaMonth()

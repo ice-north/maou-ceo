@@ -183,14 +183,14 @@ const MOODS := {
 }
 
 const PATHS := {
-	"slime": {"race": "大スライム", "person": "poyon", "level": 3, "wish": "店のみんなの役に立ちたい", "worry": "冒険者に、少しもこわがってもらえない", "paths": {
+	"slime": {"race": "大スライム", "person": "poyon", "level": 3, "wish": "ダンジョンのみんなの役に立ちたい", "worry": "冒険者に、少しもこわがってもらえない", "paths": {
 		"guard": {"name": "守りのボス", "become": "冒険者を逃がさない、たのもしいボスをめざす", "parts": ["sticky"], "how": "ふんだ冒険者の足がくっつき、近くの魔物とかならず戦う", "play": "魔物とかならず戦わせる道が作れる"},
-		"host": {"name": "店の看板役", "become": "冒険者に会いに来てもらえる、店の顔をめざす", "parts": ["plaza"], "how": "冒険者が楽しみ、おみやげも買う。魔物が近いと、こわくて楽しめない", "play": "魔物のいない所で、冒険者をほっとさせられる"}}},
+		"host": {"name": "ダンジョンの看板役", "become": "冒険者に会いに来てもらえる、ダンジョンの顔をめざす", "parts": ["plaza"], "how": "冒険者が楽しみ、おみやげも買う。魔物が近いと、こわくて楽しめない", "play": "魔物のいない所で、冒険者をほっとさせられる"}}},
 	"goblin": {"race": "ゴブリン", "person": "zukku", "level": 3, "wish": "作ったものを、だれかに使ってもらいたい", "worry": "直しても、だれも気づいてくれない", "paths": {
 		"wind": {"name": "通り道の職人", "become": "目立たない所で、冒険者を正しい道へみちびく", "parts": ["wind_r", "wind_l", "wind_u", "wind_d"], "how": "送風機の風の 向きにだけ 進める道。帰り道を ふさがないように", "play": "一方通行の道で、行きと帰りを分けられる"},
 		"show": {"name": "からくり舞台の職人", "become": "みんなが足を止める、目立つものを作る", "parts": ["stage"], "how": "音楽が聞こえた冒険者は、宝より先に舞台へ向かう", "play": "冒険者を、通ってほしい方へ呼びよせられる"}}},
 	"witch": {"race": "魔女", "person": "meia", "level": 4, "wish": "一人前の魔女だとみとめられたい", "worry": "正しい魔法より、いたずらの魔法のほうが得意", "paths": {
-		"trick": {"name": "まぼろしの魔女", "become": "得意ないたずらを、店のしかけにする", "parts": ["mirage"], "how": "冒険者が宝箱と 思って寄ってくる。さわると、けむりになる", "play": "にせの宝箱で、冒険者を奥へさそえる"},
+		"trick": {"name": "まぼろしの魔女", "become": "得意ないたずらを、ダンジョンのしかけにする", "parts": ["mirage"], "how": "冒険者が宝箱と 思って寄ってくる。さわると、けむりになる", "play": "にせの宝箱で、冒険者を奥へさそえる"},
 		"gate": {"name": "転移の魔女", "become": "難しい転移の魔法を、しあげる", "parts": ["warp"], "how": "2つ置くとつながる。入った人を、もう1つへとばす", "play": "冒険者を遠くへとばし、帰り道を長くできる"}}},
 }
 const PATH_IDS := ["slime", "goblin", "witch"]
@@ -1297,7 +1297,7 @@ static func placeProblem(s: Dictionary, id, index, part: String, kind := TRAP_BA
 	if part in ["torch", "fadelight"] and not (g[index] in ["torch", "fadelight"]) and torchCount(d) >= torchLimit(d):
 		return "あかりは 最大%d本までです（油代がかさみ、魔物やワナも 避けられやすくなります）。" % torchLimit(d)
 	if part != "" and roomParts[part].has("limit") and g.count(part) >= int(roomParts[part].limit):
-		return "%sは、1つの店に%dつまでです。" % [roomParts[part].name, int(roomParts[part].limit)]
+		return "%sは、1つのダンジョンに%dつまでです。" % [roomParts[part].name, int(roomParts[part].limit)]
 	if d.rocks.has(index) or d.rocks.has(float(index)):
 		return "かたい岩が あって掘れません。よけて掘ろう。"
 	if d.kind == "ruin" and (g[index] == "" or part == ""):

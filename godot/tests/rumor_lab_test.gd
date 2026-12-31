@@ -85,7 +85,7 @@ func go() -> void:
 	ok("ちがう道なら本当のまま", not L.road_lie(c))
 	c.slots[1] = "trap"
 	ok("うそになる", L.road_lie(c))
-	ok("開店前は ただ", L.change_cost(L.fresh(1), c) == 0)
+	ok("開ける前は ただ", L.change_cost(L.fresh(1), c) == 0)
 	c.month = 2
 	ok("作り変えの代金", L.change_cost(L.fresh(1), c) == L.CHANGE * 2)
 	# 画面：1年ぶん
@@ -128,7 +128,7 @@ func go() -> void:
 			v.s.article = {"slots": v.s.slots.duplicate(), "cells": [0, 2, 5]}
 			v._show()
 			await shot("8_article")
-		ok("店を開ける %d" % m, press(v, "店を開ける") and v.phase == "walk")
+		ok("ダンジョンを開ける %d" % m, press(v, "ダンジョンを開ける") and v.phase == "walk")
 		if m == 3:
 			v.clock = 9.0
 			v.top.queue_redraw()

@@ -1549,7 +1549,7 @@ func _draw_openings(ci: Control) -> void:
 		ci.draw_rect(Rect2(c - s / 2, s).grow(-3 * big), Color(Color("#f3dca0"), fade))
 		var f: Font = UI.font if UI.font != null else get_theme_default_font()
 		var fs := int(26 * big)
-		ci.draw_string(f, c + Vector2(-s.x / 2, fs * 0.36), "開店", HORIZONTAL_ALIGNMENT_CENTER, s.x, fs, Color(Color("#5a2c10"), fade))
+		ci.draw_string(f, c + Vector2(-s.x / 2, fs * 0.36), "公開", HORIZONTAL_ALIGNMENT_CENTER, s.x, fs, Color(Color("#5a2c10"), fade))
 		# はじめの客が、店の近くの道を歩いてくる
 		var pts: PackedVector2Array = route_pts.get(d.id, PackedVector2Array())
 		if t > 0.5 and pts.size() > 1:
