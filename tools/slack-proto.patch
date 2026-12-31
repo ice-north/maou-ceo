@@ -1,0 +1,206 @@
+diff -ruN a/godot/scripts/core/game_core.gd b/godot/scripts/core/game_core.gd
+--- a/godot/scripts/core/game_core.gd
++++ b/godot/scripts/core/game_core.gd
+@@ -4,6 +4,7 @@
+ # 画面を描く（render）・音・保存は、ここでは何もしない（画面を移すときにつなぐ）。
+ # tests/month_compare.gd が、JS で何か月も遊んだ記録を同じ順にくり返して、同じ状態になるかを確かめる。
+ 
++const Slack = preload("res://scripts/core/slack.gd")
+ const Rating = preload("res://scripts/core/company_rating.gd")
+ const Core = preload("res://scripts/core/company_core.gd")
+ const Sim = preload("res://scripts/dungeon_sim.gd")
+@@ -3009,7 +3010,7 @@
+ 	var demand: float = visitDemand(d, near)
+ 	var visitors := 0
+ 	if open:
+-		visitors = mini(Core.visitorCap(d, capUp(d)), int(js_round(demand * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor * (0.9 + _rand(random) * 0.2))))
++		visitors = mini(int(Core.visitorCap(d, capUp(d)) * Slack.cap(d)), int(js_round(demand * Slack.visitors(d) * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor * (0.9 + _rand(random) * 0.2))))
+ 	var level := adventurerLevel(d) if visitors else 0
+ 	var powers := dungeonPowers(d, maxi(1, level))
+ 	var effects: Dictionary = powers.effects
+@@ -3174,7 +3175,7 @@
+ 	var vita_kill: float = vm.kill
+ 	var quick_left: int = vm.quick
+ 	var vita_hurt: float = vm.hurt
+-	var vita_got := int(js_round((vita_hurt + vita_kill) * 1.0)) if open else 0
++	var vita_got := int(js_round((vita_hurt + vita_kill) * Slack.vita(d))) if open else 0
+ 	var vita_kill_i := mini(vita_got, int(js_round(vita_kill))) if open else 0
+ 	state.vita += vita_got
+ 	revenue = vita_got * Core.VITA.base
+@@ -3331,6 +3332,14 @@
+ 	if not d.integrity:
+ 		reason.append("建物がこわれた。修理しよう")
+ 	var treasure_cost: float = Core.chestCost(taken) + stolen_cost + mimic_cost
++	var ww := Slack.waste(d, revenue + drops)
++	consumed_cost += ww.rough
++	treasure_cost += ww.gift
++	upkeep += ww.spend
++	var wsum: float = ww.rough + ww.gift + ww.spend
++	var wpaid := minf(state.maka, wsum)
++	state.maka -= wpaid
++	state.debt += wsum - wpaid
+ 	var cost: float = consumed_cost + treasure_cost + upkeep + stall.cost
+ 	# 宝箱・街の棚にまわした落とし物も、その月のかせぎ（帳簿の「掘り出し物」と同じ）。棚が売れたときは もうけ分だけが足される
+ 	var income: float = revenue + drops + fees + drop_use.goods + stall.sales + inn.gold
+diff -ruN a/godot/scripts/core/slack.gd b/godot/scripts/core/slack.gd
+--- a/godot/scripts/core/slack.gd
++++ b/godot/scripts/core/slack.gd
+@@ -0,0 +1,81 @@
++extends RefCounted
++# 試作：魔族の「いい加減」。目を離すと、社員が自分のやり方を始める。どれも、帳簿の1つの勘定がふくらむ（保存しない・本体には入れない）
++#   gift  気前がよすぎる   → 宝の持ち出しがふえる（来る人は少しふえる）
++#   rough 魔物を無茶に使う → 魔物消耗費がふえる（ヴィータは少しふえる）
++#   spend どんぶり勘定     → 維持費がふえる
++#   nap   昼寝             → 来た人がへる（魔物は やられにくい）
++const IDS := ["gift", "rough", "spend", "nap"]
++static var on := false
++static var rate := 0.08     # 1つのダンジョンで、1か月に新しく始まる割合
++static var grow := 0.25     # ほうっておくと、1か月でふえる重さ
++static var from := 7
++static var calm := 12       # 直したあと、同じことが起きない月
++static var started := 0
++static var fixed := 0
++static var kept := 0
++static var spent := 0.0
++static var slow := 0        # 0＝すぐ直る。2＝会社で1度に1つ、2か月かかる
++static var job := {}
++
++static func of(d: Dictionary) -> Dictionary:
++	if not d.has("slack"):
++		d.slack = {"now": {}, "keep": "", "calm": {}}
++	return d.slack
++static func w(d: Dictionary, id: String) -> float:
++	return float(of(d).now.get(id, 0.0)) if on else 0.0
++static func k(d: Dictionary, id: String) -> bool:
++	return on and of(d).keep == id
++static var leak := 0.15     # むだの重さ1で、かせぎの何割が消えるか
++static func visitors(d: Dictionary) -> float:
++	return (1.20 if k(d, "gift") else 1.0) * (1.15 if k(d, "nap") else 1.0) * (0.90 if k(d, "rough") else 1.0) * maxf(0.2, 1.0 - leak * w(d, "nap"))
++static func cap(d: Dictionary) -> float:
++	return 1.15 if k(d, "spend") else 1.0
++static func vita(d: Dictionary) -> float:
++	return (1.20 if k(d, "rough") else 1.0) * (0.90 if k(d, "nap") else 1.0)
++# かせぎに合わせてふくらむ、むだな費用（宝・魔物・維持費の3つの勘定）
++static func waste(d: Dictionary, income: float) -> Dictionary:
++	return {"gift": roundf(income * (leak * w(d, "gift") + (0.10 if k(d, "gift") else 0.0))), "rough": roundf(income * (leak * w(d, "rough") + (0.05 if k(d, "rough") else 0.0))), "spend": roundf(income * (leak * w(d, "spend") + (0.08 if k(d, "spend") else 0.0)))}
++static func month(s: Dictionary, rnd: Callable) -> void:
++	if not on or int(s.turn) < from:
++		return
++	if job.size():
++		job.left -= 1
++		if job.left <= 0:
++			of(job.d).now.erase(job.id)
++			of(job.d).calm[job.id] = int(s.turn)
++			job = {}
++	for d in s.dungeons:
++		if not d.opened:
++			continue
++		var q := of(d)
++		for id in q.now:
++			q.now[id] = minf(3.0, float(q.now[id]) + grow)
++		var roll: float = rnd.call()
++		var pick: float = rnd.call()
++		if roll < rate:
++			var can: Array = IDS.filter(func(id): return not q.now.has(id) and q.keep != id and int(q.calm.get(id, -99)) + calm <= int(s.turn))
++			if can.size():
++				q.now[can[int(pick * can.size())]] = 0.5
++				started += 1
++static func fix_cost(d: Dictionary) -> float:
++	return 20.0 + 0.10 * float(d.last.get("revenue", 0.0))
++static func fix(s: Dictionary, d: Dictionary, id: String) -> bool:
++	if slow and job.size():
++		return false
++	var c := roundf(fix_cost(d))
++	if s.maka < c:
++		return false
++	s.maka -= c
++	s.cumulativeProfit -= c
++	spent += c
++	fixed += 1
++	if slow:
++		job = {"d": d, "id": id, "left": slow}
++		return true
++	of(d).now.erase(id)
++	of(d).calm[id] = int(s.turn)
++	return true
++static func keep(d: Dictionary, id: String) -> void:
++	of(d).now.erase(id)
++	of(d).keep = id
++	kept += 1
+diff -ruN a/godot/sl.gd b/godot/sl.gd
+--- a/godot/sl.gd
++++ b/godot/sl.gd
+@@ -0,0 +1,73 @@
++extends "res://tools/autoplay.gd"
++const Slack = preload("res://scripts/core/slack.gd")
++func net(d: Dictionary, id: String) -> float:  # 生かしたときの、かせぎの割合の損得
++	var limit := float(Core.visitorCap(d, Core.castleFactor(S())))
++	var x := float(wanted(d)) / limit  # 来たい人÷定員（wanted は、いまのむだを含まない）
++	var full := minf(1.0, x)
++	match id:
++		"gift": return minf(1.0, x * 1.20) / full - 1.10
++		"nap": return minf(1.0, x * 1.15) / full * 0.90 - 1.0
++		"rough": return minf(1.0, x * 0.90) / full * 1.20 - 1.05
++	return minf(1.15, x) / full - 1.08
++func care(m: int) -> void:
++	var how := String(args.get("how", "none"))
++	if how == "none": return
++	if how == "big" or how == "wise":  # 帳簿で、いちばん大きいむだから1つ直す。wise は、合うものは生かす
++		var best: Array = []
++		for d in S().dungeons:
++			if not d.opened: continue
++			var q: Dictionary = Slack.of(d)
++			for id in q.now.keys():
++				if Slack.job.size() and Slack.job.d == d and Slack.job.id == id: continue
++				if how == "wise" and net(d, id) > 0.0 and (q.keep == "" or net(d, id) > net(d, q.keep)):
++					Slack.keep(d, id)
++					continue
++				var x: float = float(q.now[id]) * float(d.last.get("revenue", 0))
++				if best.is_empty() or x > best[0]: best = [x, d, id]
++		if best.size(): Slack.fix(S(), best[1], best[2])
++		return
++	for d in S().dungeons:
++		if not d.opened: continue
++		var q: Dictionary = Slack.of(d)
++		for id in q.now.keys():
++			var w: float = q.now[id]
++			if how == "late" and w < 1.5: continue
++			if how == "keep": Slack.keep(d, id)
++			elif how == "smart" and net(d, id) > 0.0 and (q.keep == "" or net(d, id) > net(d, q.keep)): Slack.keep(d, id)
++			else: Slack.fix(S(), d, id)
++func month_start(m: int) -> void:
++	var r: Callable = G.mulberry32(int(S().seed) * 31 + m * 977)
++	Slack.month(S(), r)
++	care(m)
++	if not args.has("freeze") or m < int(args.freeze):
++		super.month_start(m)
++		return
++	var s := S()
++	for d in s.dungeons:
++		if d.opened:
++			hire_boss(d)
++			if d.integrity < 3 and s.material >= 20: G.repairDungeon(d)
++			restock(d)
++			refill_chest(d)
++	if s.material < 30 and s.maka > 60 + st.reserve: G.buyMaterials(30)
++func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
++	Slack.on = args.has("slack")
++	if args.has("rate"): Slack.rate = float(args.rate)
++	if args.has("grow"): Slack.grow = float(args.grow)
++	if args.has("leak"): Slack.leak = float(args.leak)
++	Slack.slow = int(args.get("slow", 0)); Slack.job = {}
++	Slack.started = 0; Slack.fixed = 0; Slack.kept = 0; Slack.spent = 0.0
++	var r := super.play(seed, strategy, base)
++	var y: Array = []
++	var red := 0
++	var streak := 0; var top := 0
++	for i in r.months.size():
++		var p: float = r.months[i].profit
++		if i % 12 == 0: y.append([0.0, 0])
++		y[-1][0] += p; y[-1][1] += 1
++		if i >= 12:
++			red += int(p < 0)
++			streak = streak + 1 if p < 0 else 0
++			top = maxi(top, streak)
++	print("行 世界%d %s 直し方%s 止%s | 年ごとの月もうけ %s | 赤字%d/%d 続%d | 魔貨%d 店%d 魔王%d 破綻%d | 始%d 直%d 生%d 代%d" % [seed, "あり" if Slack.on else "なし", args.get("how", "none"), args.get("freeze", "-"), "・".join(y.map(func(a): return str(int(a[0] / a[1])))), red, maxi(0, r.months.size() - 12), top, int(r.final.maka), int(r.final.stores), int(r.maou), int(r.bankrupt), Slack.started, Slack.fixed, Slack.kept, int(Slack.spent)])
++	return r
