@@ -5,11 +5,13 @@ extends SceneTree
 #
 # ふつうは godot/tools/autoplay.sh で回す（4つ同時に動かして、最後に報告を作る）。1つずつ動かすとき（godot/ で）：
 #   godot --headless --path . --script res://tools/autoplay.gd -- --seeds 30 --part 0 --parts 4 --json /tmp/a0.json
+#   （--slack wise・fix・keep・leave・off：帳簿の「気になる行」の えらび方。--slacklog：1つずつ出す）
 #   godot --headless --path . --script res://tools/autoplay.gd -- --report /tmp/a0.json,/tmp/a1.json --out ../tools/autoplay-report.md
 # そのほか：--only <遊び方の名前>（1つだけ）・--months 24・--verbose（1ゲームずつ出す）
 const Rating = preload("res://scripts/core/company_rating.gd")
 const Core = preload("res://scripts/core/company_core.gd")
 const G = preload("res://scripts/core/game_core.gd")
+const Slack = preload("res://scripts/core/company_slack.gd")
 const Story = preload("res://scripts/story/story.gd")
 const Sim = preload("res://scripts/dungeon_sim.gd")
 
@@ -693,7 +695,28 @@ func play_fx() -> void:
 			G.coreOp("absorbVita", [int(s.vita)])
 
 # 月のはじめの準備
+# 帳簿の「気になる行」の えらび方。--slack wise（ふだん。入れる人数に空きがあるかで えらぶ）・fix・keep・leave・off（起きない）
+func pick_slack() -> void:
+	var how := String(args.get("slack", "wise"))
+	if how == "off":
+		S().slack.next = int(S().turn) + 5
+		return
+	if not Slack.ready(S()):
+		return
+	var c: Dictionary = S().slack.case
+	if args.has("slacklog"):
+		print("気になる行 %d月 %s %s %s → %s（%s/%s 外%s）" % [S().turn, c.stage, c.id, c.was, c.now, c.now[0], c.cap, c.out])
+	if c.stage == "result" or Slack.KINDS[c.id].good:
+		G.chooseSlack("ok")
+		return
+	if how == "wise":
+		var full: bool = c.now[0] >= c.cap * 0.95
+		how = "keep" if (full and c.out[1] >= c.cap * 0.08 if c.id == "spend" else full and c.out[1] >= c.cap * 0.05 if c.id == "rough" else c.now[0] <= c.cap * 0.9) else "fix"
+	if not G.chooseSlack(how).ok:
+		G.chooseSlack("leave")
+
 func month_start(m: int) -> void:
+	pick_slack()
 	exam_result()
 	# 来年の方針：年ごとに順番にえらぶ（目標の数の点検用）
 	if Core.policyOpen(G.state):

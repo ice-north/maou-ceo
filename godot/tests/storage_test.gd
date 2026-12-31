@@ -508,6 +508,14 @@ func _init() -> void:
 	check(not G.validCompany(old66), "shape のない地図の保存はだめ")
 	var moved67 = Storage.decode(var_to_bytes({"version": 66, "state": old66}), G.validCompany)
 	check(moved67 != null and moved67.state.map.shape == 1, "version 66 のセーブは、前の作り方として読める")
+	# 版68：帳簿の「気になる行」（company_slack.gd）
+	var old67: Dictionary = G.state.duplicate(true)
+	old67.erase("slack")
+	for x in old67.dungeons:
+		x.erase("slack")
+	check(not G.validCompany(old67), "slack のない保存はだめ")
+	var moved68 = Storage.decode(var_to_bytes({"version": 67, "state": old67}), G.validCompany)
+	check(moved68 != null and moved68.state.slack.case == null and moved68.state.dungeons.all(func(x): return x.slack.id == ""), "version 67 のセーブは、まだ何も起きていないとして読める")
 	var probe := func(sd: int) -> Array:
 		var out := []
 		for i in 60:

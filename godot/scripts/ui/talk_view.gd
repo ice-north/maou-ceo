@@ -95,8 +95,8 @@ func _process(_delta: float) -> void:
 			_tex_path(bp)
 
 # ===== 絵 =====
-func lordStage() -> int:
-	var rank := int(state.get("lord", {}).get("rank", 0))
+static func stageOf(s: Dictionary) -> int:
+	var rank := int(s.get("lord", {}).get("rank", 0))
 	return 3 if rank >= Story.LORD_FULL_RANK else 2 if rank >= 3 else 1  # 魔王候補から3・魔物の首領から2
 
 func portrait(who: String, face: String) -> Texture2D:
@@ -109,9 +109,17 @@ func _tex_path(p: String) -> Texture2D:
 	return _hold[p]
 
 func portrait_path(who: String, face: String) -> String:
+	return art_path(who, face, state)
+
+# ほかの画面から、同じ立ち絵を使う
+static func art(who: String, face: String, s: Dictionary) -> Texture2D:
+	var p := art_path(who, face, s)
+	return null if p == "" else load(p) as Texture2D
+
+static func art_path(who: String, face: String, s: Dictionary) -> String:
 	var names: Array = []
 	if who == "lord":
-		for stage in range(lordStage(), 0, -1):
+		for stage in range(stageOf(s), 0, -1):
 			names.append("lord%d_%s" % [stage, face])
 			names.append("lord%d_normal" % stage)
 		names.append_array(["lord_" + face, "lord_normal", "lord"])

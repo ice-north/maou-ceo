@@ -197,6 +197,30 @@ static func yearLine(id: String, n: int) -> Dictionary:
 	var lines := storyLines(id)
 	return lines[n if n < lines.size() else 0 if lines.size() == 1 else 1 + (n - 1) % (lines.size() - 1)]
 
+# 帳簿の「気になる行」の、社員のわけ（story/ledger_lines.txt。人物表の id と くせ → {わけ・ヴェル・直す…}）
+const LEDGER_PATH := "res://story/ledger_lines.txt"
+const LEDGER_KINDS := {"宝": "gift", "魔物": "rough", "維持費": "spend", "よそ見": "nap", "宝の工夫": "guard", "魔物の工夫": "care", "維持費の工夫": "tidy"}
+static var _ledger := {}
+static func ledgerLines() -> Dictionary:
+	if _ledger.is_empty():
+		var ids := {}
+		for who in Core.ROSTER:
+			ids[Core.ROSTER[who].name] = who
+		var key := ""
+		for raw in FileAccess.get_file_as_string(LEDGER_PATH).replace("\r\n", "\n").split("\n"):
+			var l := js_trim(raw)
+			if l.begins_with("＃"):
+				var head := l.substr(1).replace("　", " ").split(" ", false)
+				key = "%s:%s" % [ids.get(head[0], "？" + head[0]), LEDGER_KINDS.get(head[1] if head.size() > 1 else "", "？")]
+				_ledger[key] = {}
+			elif key != "" and l != "" and not l.begins_with("#"):
+				var cut := l.find("：")
+				if cut > 0:
+					_ledger[key][l.substr(0, cut)] = storyRuby(l.substr(cut + 1)).replace("／", "\n")
+	return _ledger
+static func ledgerLine(who: String, id: String, label: String) -> String:
+	return ledgerLines().get("%s:%s" % [who, id], {}).get(label, "……")
+
 static func sceneTitle(id: String) -> String:
 	load_story()
 	return STORY[id].title if STORY.has(id) else ""
@@ -636,6 +660,8 @@ static func monthVoice(s: Dictionary):
 
 # 画面が自分で出す場面（条件の表 talks() にはない）：場所えらびの説明（街の種類ごと）と、1つめのダンジョンを掘る案内（rooms_editor.gd）
 const SCREEN_TALKS := ["siteCastle", "sitePort", "siteMagic", "siteTemple", "siteMine", "siteVillage", "digIntro", "digPath", "digChest", "digLair", "mendMove", "mendDone", "improve", "firstBoss", "digBoss", "digDone", "stockMonster", "stockChest"]
+# 帳簿の「気になる行」の画面（scripts/ui/slack_view.gd）で話す場面。社員のわけは ledger_lines.txt
+const SLACK_TALKS := ["slackFirst", "slackIntro", "slackAgain", "slackLook", "slackOkGuests", "slackOkLevel", "slackOkSales", "slackOkOther", "slackOkTreasure", "slackOkMonster", "slackOkUpkeep", "slackOkProfit", "slackFoundGift", "slackFoundRough", "slackFoundSpend", "slackFoundNap", "slackFoundGuard", "slackFoundCare", "slackFoundTidy", "slackCall", "slackGood", "slackFix", "slackLeave", "slackKeep", "slackDoneFix", "slackDoneFixSame", "slackDoneLeave", "slackDoneKeep", "slackDoneKeepLess", "slackDoneFew"]
 const FULL_TALKS := ["firstBoss"]  # そのうち、全画面の場面
 
 # 1つめのダンジョンができた：町の性質の話のあとに、えらんだ場所の町の説明（site○○）を1つだけはさむ

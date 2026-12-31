@@ -1,6 +1,7 @@
 extends SceneTree
 # 画面の操作のたしかめ（写真はとらない）。ボタンを本当に押して、状態と帳簿が正しく動くかを見る。セーブは MemoryStorage。
 # 使い方：godot --headless --path godot --script res://tests/ui_test.gd
+const Slack = preload("res://scripts/core/company_slack.gd")
 const G = preload("res://scripts/core/game_core.gd")
 const Core = preload("res://scripts/core/company_core.gd")
 const Storage = preload("res://scripts/core/company_storage.gd")
@@ -1588,6 +1589,7 @@ func _init() -> void:
 	var closed_card: Dictionary = G.resultWhy(d)[0]
 	check(closed_card.result == "冒険者 0人" and closed_card.fix != "", "お客が0人の月も、わけと次の一手が出る（%s）" % [closed_card])
 	await _second_store_guide(game)
+	await _slack_screen(game)
 	var picked = G.state.selected
 	game._why_go(d, {"go": "research", "cell": -1})
 	await process_frame
@@ -2736,6 +2738,65 @@ func _guide_tips(game) -> void:
 	check(game._tip_task(false).get("tip") != "visit", "1度見たら、同じ月に くり返さない")
 	G.state = keep
 	game.guide_tips = tips
+
+# 帳簿の「気になる行」：ひとりでに開き、ちがう行 → 気になる行 → 3つのえらび方 → 答え合わせ
+func _slack_screen(game) -> void:
+	var keep: Dictionary = G.state
+	game._close_view()
+	for how in ["fix", "leave", "keep"]:
+		var s: Dictionary = keep.duplicate(true)
+		G.state = s
+		var d: Dictionary = s.dungeons[0]
+		s.maka = 5000
+		s.settlement = null
+		var who: String = s.people.filter(func(p): return p.id == d.bossId)[0].who
+		var id: String = Slack.HABITS[who][0]
+		var row: int = Slack.KINDS[id].row
+		var was := [60.0, 3.0, 180.0, 20.0, 14.0, 12.0, 9.0]
+		var now := was.duplicate()
+		now[row] = 40.0
+		d.slack.merge({"who": who, "id": id, "from": s.turn, "due": int(s.turn) + 5}, true)
+		Slack.note(s, d, "find", "", who, id, was, now, 96, [0, 0])
+		game.open_view("slack")
+		await process_frame
+		var v = game.view
+		check(v != null and v.step == "talk", "気になる行の画面が開く")
+		for k in 5:
+			if v.step == "talk":
+				find_button(v, "つぎへ").pressed.emit()
+				await process_frame
+		check(v.step == "find", "話のあと、行をさがす")
+		for i in 8:
+			if i != row:
+				var b: Array = v.find_children("*", "Button", true, false).filter(func(x): return x.has_meta("row") and x.get_meta("row") == i and not x.is_queued_for_deletion())
+				b[0].pressed.emit()
+				await process_frame
+				check(v.step == "find" and s.maka == 5000, "ちがう行は、わけを聞いて またさがす")
+		v.find_children("*", "Button", true, false).filter(func(x): return x.has_meta("row") and x.get_meta("row") == row and not x.is_queued_for_deletion())[0].pressed.emit()
+		await process_frame
+		for k in 6:
+			if v.step == "talk":
+				find_button(v, "つぎへ").pressed.emit()
+				await process_frame
+		check(v.step == "choose", "見つけると、3つから えらぶ")
+		v.find_children("*", "Button", true, false).filter(func(x): return x.has_meta("how") and x.get_meta("how") == how and not x.is_queued_for_deletion())[0].pressed.emit()
+		await process_frame
+		check((s.maka < 5000) == (how == "fix") and s.slack.case.how == how, "%s を えらべる" % how)
+		for k in 4:
+			if game.view != null:
+				find_button(v, "つぎへ").pressed.emit()
+				await process_frame
+		check(game.view == null, "話しおわると、とじる")
+		Slack.note(s, d, "result", how, who, id, now, was, 96, [0, 0])
+		game.open_view("slack")
+		await process_frame
+		for k in 5:
+			if game.view != null:
+				find_button(game.view, "つぎへ").pressed.emit()
+				await process_frame
+		check(game.view == null and s.slack.case == null, "答え合わせを見て、おわる")
+	G.state = keep
+	await process_frame
 
 func _second_store_guide(game) -> void:
 	var keep: Dictionary = G.state

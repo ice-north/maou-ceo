@@ -447,6 +447,24 @@
 | `checkFull` | 赤丸が5つになったとき（ミルカ） |
 | `checkGap`・`checkCost`・`checkMargin`・`checkUse`・`checkVita`・`checkDep` | 発表会の練習の解説。問題のしゅるいごと |
 
+## 帳簿の「気になる行」
+
+2年目から、社員の「いい加減」か工夫が帳簿の1つの行に出た月のあとに、帳簿の画面（`scripts/ui/slack_view.gd`）の中で話します。
+社員のわけ・ヴェルのひとこと・ボタンの説明は、台本ではなく `godot/story/ledger_lines.txt` に、48人ぶんあります（悪いくせ48・よい工夫24）。だれが何をするかは `godot/scripts/core/company_slack.gd` の `HABITS` です。
+
+| 場面 | いつ |
+| --- | --- |
+| `slackFirst` | はじめて |
+| `slackIntro` | 2回目から（1行が1回ぶん。順番に） |
+| `slackAgain` | 目をつぶって5か月たったあと（1行が1回ぶん） |
+| `slackLook` | 行を押すまで（ヴェルの心の声） |
+| `slackOkGuests`・`slackOkLevel`・`slackOkSales`・`slackOkOther`・`slackOkTreasure`・`slackOkMonster`・`slackOkUpkeep`・`slackOkProfit` | ちがう行を押したとき |
+| `slackFoundGift`・`slackFoundRough`・`slackFoundSpend`・`slackFoundNap`・`slackFoundGuard`・`slackFoundCare`・`slackFoundTidy` | 気になる行を押したとき（くせごと） |
+| `slackCall` | 社員をよぶ（1行が1回ぶん） |
+| `slackGood` | よい工夫だったとき |
+| `slackFix`・`slackLeave`・`slackKeep` | 直す・目をつぶる・生かす をえらんだとき |
+| `slackDoneFix`・`slackDoneFixSame`・`slackDoneLeave`・`slackDoneKeep`・`slackDoneKeepLess`・`slackDoneFew` | つぎの月の答え合わせ。さいごの1つは、来た人が2割より多くへった月 |
+
 ## 資格試験のネタ
 
 「社員と会社」の「資格」で試験を受けたときに出ます（会話ではなく、試験の画面の中の文）。資格を足すときは、`exam＋資格id` の場面に3行（筆記・実技・面接）を書きます。

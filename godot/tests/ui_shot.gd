@@ -5,6 +5,7 @@ const G = preload("res://scripts/core/game_core.gd")
 const Core = preload("res://scripts/core/company_core.gd")
 const Storage = preload("res://scripts/core/company_storage.gd")
 
+const Slack = preload("res://scripts/core/company_slack.gd")
 const Fit = preload("res://tests/ui_fit.gd")
 
 var out := "user://"
@@ -471,6 +472,28 @@ func _init() -> void:
 		tv.queue_free()
 		await process_frame
 	G.state.monthReport = []
+	# 帳簿の「気になる行」：さがす・えらぶ・答え合わせ
+	var sd: Dictionary = G.state.dungeons[0]
+	var boss_who: String = G.state.people.filter(func(p): return p.id == sd.bossId)[0].who
+	var kind: String = Slack.HABITS[boss_who][0]
+	var rows_a := [1062.0, 13.0, 11186.0, 1220.0, 1214.0, 1112.0, 999.0]
+	var rows_b := rows_a.duplicate()
+	rows_b[Slack.KINDS[kind].row] = 3034.0
+	sd.slack.merge({"who": boss_who, "id": kind, "from": G.state.turn, "due": 99}, true)
+	Slack.note(G.state, sd, "find", "", boss_who, kind, rows_a, rows_b, 1096, [0, 1121])
+	game.open_view("slack")
+	await shot("33s_slack_talk", 4)
+	game.view.find(game.view.scene("slackLook")[0], -1)
+	await shot("33s_slack_find", 4)
+	game.view.choose()
+	await shot("33s_slack_choose", 4)
+	game._close_view()
+	Slack.note(G.state, sd, "result", "keep", boss_who, kind, rows_a, rows_b, 1096, [0, 1121])
+	game.open_view("slack")
+	await shot("33s_slack_result", 4)
+	game._close_view()
+	G.state.slack = Slack.empty()
+	sd.slack = Slack.emptyShop()
 	# いちばん厳しい中身：24文字の名前・大きな数・長いお知らせでも、切れたり重なったりしない（docs/spec-ui.md の決まり）
 	var hard: Dictionary = G.state.dungeons[0]
 	var was := {"name": hard.name, "vita": G.state.vita, "maka": G.state.maka, "gold": G.state.gold, "material": G.state.material}

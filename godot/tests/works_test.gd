@@ -3,6 +3,7 @@ extends SceneTree
 #   godot --headless --path godot --script res://tests/works_test.gd
 const G = preload("res://scripts/core/game_core.gd")
 const Core = preload("res://scripts/core/company_core.gd")
+const Slack = preload("res://scripts/core/company_slack.gd")
 const Storage = preload("res://scripts/core/company_storage.gd")
 var bad := 0
 
@@ -226,11 +227,83 @@ func save_checks() -> void:
 	var moved = Storage.decode(var_to_bytes({"version": 63, "state": old}), G.validCompany)
 	check(moved != null and moved.state.works.build.now == null and moved.state.dungeons[0].buzz.waves.is_empty(), "version 63 のセーブは、仕事なしとして読める")
 
+# 帳簿の「気になる行」：始まる・えらぶ・答え合わせ・ほうっておく（company_slack.gd）
+func slack_checks() -> void:
+	check(Slack.clear("gift", [60, 2, 180, 20, 14, 12, 9], [62, 2, 190, 20, 15, 12, 9]) and not Slack.clear("gift", [60, 2, 180, 20, 14, 12, 9], [62, 2, 190, 20, 40, 12, 9]) and not Slack.clear("spend", [5, 2, 180, 20, 14, 12, 9], [6, 2, 190, 20, 15, 12, 9]), "ふつうの月だけ、始まる")
+	for how in ["fix", "keep", "leave"]:
+		var s := fresh()
+		s.turn = 12
+		s.slack.next = 13
+		var d: Dictionary = s.dungeons[0]
+		var poyon: Dictionary = s.people.filter(func(p): return p.get("who", "") == "poyon")[0]
+		if d.bossId != poyon.id:
+			d.managerId = poyon.id
+		var found := false
+		for m in 40:
+			s.maka = 5000
+			d.opened = true
+			d.awareness = 90
+			d.chest.coins = 80
+			d.garrison["slime:lv1"] = 30
+			d.chest.potion = 20
+			d.integrity = 3
+			d.bossState.injury = 0
+			month()
+			check(Slack.valid(s), "%dか月目も 正しい状態" % s.turn)
+			if Slack.ready(s) and s.slack.case.stage == "find" and not Slack.KINDS[s.slack.case.id].good:
+				found = true
+				break
+			if Slack.ready(s):
+				check(not G.chooseSlack("fix").ok and G.chooseSlack("ok").ok, "よい工夫は、聞くだけ")
+		check(found, "社員の くせが 始まる（%s）" % how)
+		if not found:
+			return
+		var c: Dictionary = s.slack.case
+		check(d.slack.id == c.id and c.now[Slack.KINDS[c.id].row] != c.was[Slack.KINDS[c.id].row], "帳簿の行に 出る")
+		check(Slack.profit(c.now) == roundf(d.last.profit), "7行の合計が、営業利益と同じ（%s・%s）" % [Slack.profit(c.now), d.last.profit])
+		var moved = Storage.decode(Storage.encode(Storage.snapshot(s)), G.validCompany)
+		check(moved != null and moved.state.slack == s.slack, "とちゅうで セーブしても のこる")
+		var cost := Slack.fixCost(s)
+		s.maka = cost - 1
+		check(not G.chooseSlack("fix").ok, "お金が 足りないと、直せない")
+		s.maka = 5000
+		var worth := equity()
+		check(G.chooseSlack(how).ok and s.maka == 5000 - (cost if how == "fix" else 0), "%s：お金" % how)
+		check(absf(worth - equity() - (cost if how == "fix" else 0)) < 0.01, "%s：帳簿も 同じだけ動く" % how)
+		check(not G.chooseSlack(how).ok, "2回は えらべない")
+		check((d.slack.id == "") == (how != "leave") and (d.slack.keep != "") == (how == "keep"), "%s：続くか・生かすか" % how)
+		if how == "keep":
+			var k: Dictionary = Slack.KEEP[c.id]
+			check(Slack.want(d) == k.want and Slack.cap(d) == k.cap and Slack.waste(s, d, 100.0)[c.id if c.id != "nap" else "gift"] == roundf(100 * k.cost), "生かした効き目")
+		month()
+		check(Slack.ready(s) and s.slack.case.stage == "result" and s.slack.case.how == how and G.chooseSlack("ok").ok and s.slack.case == null, "つぎの月に、答え合わせ（%s）" % how)
+		if how == "fix":  # よい工夫は1年で終わり、そのダンジョンで また つぎが始まれる
+			d.slack.merge({"who": "poyon", "id": "guard", "from": s.turn, "due": 0, "rate": 0.0}, true)
+			Slack.plan(s)
+			check(d.slack.id == "guard", "よい工夫が続く")
+			s.turn += Slack.GOOD_FOR
+			Slack.plan(s)
+			check(d.slack.id == "", "よい工夫は、1年で終わる")
+			s.turn -= Slack.GOOD_FOR
+		if how == "leave":
+			s.turn = d.slack.due
+			check(Slack.due(s, d) and Slack.plan(s).is_empty(), "しばらくすると、また 話になる")
+		if how == "keep":
+			d.slack.by = "sora"
+			Slack.plan(s)
+			check(d.slack.keep == "", "その社員が いなくなると、生かした効き目も 終わる")
+		var keep: Dictionary = d.slack.duplicate()
+		for wrong in [{"id": "nazo", "who": "poyon"}, {"rate": 2.0}, {"who": "poyon", "id": ""}, {"keep": "guard", "by": "poyon"}]:
+			d.slack.merge(wrong, true)
+			check(not G.validCompany(s), "おかしな くせの保存はだめ（%s）" % [wrong])
+			d.slack = keep.duplicate()
+
 func _init() -> void:
 	ops_checks()
 	money_checks()
 	people_checks()
 	buzz_checks()
 	save_checks()
+	slack_checks()
 	print("works_test：だめ %d件" % bad)
 	quit(1 if bad else 0)

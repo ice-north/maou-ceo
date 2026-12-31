@@ -5,6 +5,7 @@ extends RefCounted
 # tests/month_compare.gd が、JS で何か月も遊んだ記録を同じ順にくり返して、同じ状態になるかを確かめる。
 
 const Rating = preload("res://scripts/core/company_rating.gd")
+const Slack = preload("res://scripts/core/company_slack.gd")
 const Core = preload("res://scripts/core/company_core.gd")
 const Sim = preload("res://scripts/dungeon_sim.gd")
 const WG = preload("res://scripts/core/world_gen.gd")
@@ -1009,6 +1010,7 @@ static func initialState(seed: int) -> Dictionary:
 		"stats": {"visitors": 0, "souls": 0, "escaped": 0, "losses": 0, "loot": 0, "raids": 0, "injuries": 0, "profitableMonths": 0},
 	}
 	var s := Core.newCompany(company)
+	s.slack = Slack.empty()
 	Core.newBooks(s, price_fn())
 	return s
 
@@ -1017,7 +1019,7 @@ static func newDungeon(fields: Dictionary) -> Dictionary:
 	var d := {
 		"garrison": {}, "bossId": null, "subBossId": null, "managerId": null, "clerkId": null, "hostId": null, "inn": Core.emptyInn(), "tonic": "", "stallPrice": "normal",
 		"chest": Core.emptyChest(), "retreat": "safe", "dropPolicy": "sell", "integrity": 3, "operatingMonths": 0,
-		"rating": Core.REVIEW_START, "scores": [], "threat": 0, "awareness": 45, "buzz": Core.emptyBuzz(), "golem": {"turn": 0, "n": 0}, "kind": "cave", "ruinId": null, "rooms": Core.emptyRooms(), "rocks": [], "entranceWide": false, "trapRate": Core.emptyTrapRate(), "trapKinds": {}, "ranRooms": {}, "opened": false, "lastWalk": [], "rumors": {}, "patrons": [], "patronMap": {}, "patronNews": [],
+		"rating": Core.REVIEW_START, "scores": [], "threat": 0, "awareness": 45, "buzz": Core.emptyBuzz(), "golem": {"turn": 0, "n": 0}, "kind": "cave", "ruinId": null, "rooms": Core.emptyRooms(), "rocks": [], "entranceWide": false, "trapRate": Core.emptyTrapRate(), "trapKinds": {}, "ranRooms": {}, "opened": false, "slack": Slack.emptyShop(), "lastWalk": [], "rumors": {}, "patrons": [], "patronMap": {}, "patronNews": [],
 		"reviews": [], "story": {"visitors": 0, "souls": 0, "escaped": 0, "loot": 0, "months": 0},
 		"last": {"visitors": 0, "souls": 0, "avgLevel": 0, "revenue": 0, "cost": 0, "profit": 0, "margin": 0, "raidLoss": 0, "bossReached": 0, "bossDown": 0, "upkeep": 0, "taken": Core.emptyChest()},
 	}
@@ -1061,7 +1063,7 @@ static func dungeonDemand(x: float, y: float, terrain: String, lure: float, rati
 
 # 今月 その店に来たい客の数（中の作りの効き目と、入れる上限の前）
 static func visitDemand(d: Dictionary, near) -> float:
-	return dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * Core.sizePull(d) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.copyFactor(state, d) * Core.trendVisit(state, d) * Core.rankVisitFactor(state)
+	return dungeonDemand(d.x, d.y, d.terrain, Core.chestLure(d), d.rating, near) * Core.sizePull(d) * _effect_visitors() * Core.deptEffect(state, "pr").visitors * Core.awarenessFactor(d) * Core.rivalFactor(state, d) * Core.copyFactor(state, d) * Core.trendVisit(state, d) * Core.rankVisitFactor(state) * Slack.want(d)
 
 # 建てる場所の見こみ：安い宝（古びた銀貨）で開いたときに来る人数とLv、いちばんいい宝（秘宝）のときのLv。街につながらない所は null
 static func siteEstimate(x: float, y: float, kind: String, size: int):
@@ -1075,7 +1077,7 @@ static func siteEstimate(x: float, y: float, kind: String, size: int):
 # 店の客の上限にかける倍率：本社の段と、いちばん近い街のにぎわい
 static func capUp(d: Dictionary) -> float:
 	var near = cityAccess(d.x, d.y)
-	return Core.castleFactor(state) * (Core.townFactor(state, near.city.id) * landRank(near.city).people if near != null else 1.0)
+	return Core.castleFactor(state) * Slack.cap(d) * (Core.townFactor(state, near.city.id) * landRank(near.city).people if near != null else 1.0)
 
 static func addLog(text: String) -> void:
 	state.log.push_front(text)
@@ -1909,6 +1911,10 @@ static func _resolve_story_event(index: int) -> bool:
 	state.eventOpen = false
 	addLog("%s：%s" % [event.title, event.choices[index]])
 	return true
+
+# 帳簿の「気になる行」で えらんだ（直すお金は その場で払う）
+static func chooseSlack(how: String) -> Dictionary:
+	return booked_call("event", func(): return Slack.choose(state, how))
 
 static func resolveStoryEvent(index: int) -> bool:
 	return booked_call("event", func(): return _resolve_story_event(index))
@@ -2933,7 +2939,7 @@ static func _forecastMonth(d: Dictionary) -> Dictionary:
 	r.merge({"drops": js_round(Core.dropCash(d, Core.escapeDrops(sim.counts, level, int(sim.get("calm", 0))) * Core.deptEffect(state, "finance").drops)), "fees": js_round(float(sim.get("springFees", 0.0))), "avgLevel": level, "treasureTaken": sim.treasureTaken, "taken": sim.taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "monsterLoss": minf(garrison, loss), "monstersLeft": garrison - minf(garrison, loss), "goodsLeft": Core.goodsServings(sim.chestLeft), "walk": Sim.sample(sim)})
 	# 予想のヴィータと収支（ヴィータはふつうの月のねだんで数える。費用は維持費・給料・やられる魔物・持ち出される宝）
 	var vm := Core.vitaFromSim(sim) if open else {"hurt": 0.0, "kill": 0.0}
-	var vita := int(js_round(float(vm.hurt) + float(vm.kill)))
+	var vita := int(js_round((float(vm.hurt) + float(vm.kill)) * Slack.vita(state, d)))
 	var monster_cost := 0.0
 	if garrison > 0:
 		for key in d.garrison:
@@ -2944,7 +2950,8 @@ static func _forecastMonth(d: Dictionary) -> Dictionary:
 	r.revenue = vita * Core.VITA.base + float(r.drops) + float(r.fees) + stall.sales + r.inn.gold
 	var loss_cost := float(r.monsterLoss) * monster_cost * (1 - (Core.NECRO_RAISE if Core.raceHelper(state, d, "ネクロマンサー") != null else 0.0))
 	var loot_cost: float = Core.chestCost(Core.chestUsed(d.chest, sim.chestLeft)) * (1 - (Core.MUMMY_GUARD if Core.raceHelper(state, d, "ミイラ") != null else 0.0))
-	r.expense = monthUpkeep(d, near.d if near != null else 800.0) + loss_cost + loot_cost + stall.cost
+	var spent := Slack.waste(state, d, vita * Core.VITA.base)
+	r.expense = monthUpkeep(d, near.d if near != null else 800.0) + loss_cost * (1.0 - Slack.saves(d, "care")) + loot_cost * (1.0 - Slack.saves(d, "guard")) + stall.cost + spent.gift + spent.rough + spent.spend
 	return r
 
 # 店の1か月の維持費・運搬費と給料（建物がこわれていれば0）
@@ -2956,7 +2963,7 @@ static func monthUpkeep(d: Dictionary, distance_to_city: float) -> float:
 	var base_upkeep: float = 2 + d.size * 2 + logistics + torch_oil + Core.innUpkeep(d)
 	if Core.staffHas(state, d, "frugal"):
 		base_upkeep *= Core.Staff.FRUGAL
-	return ceil(base_upkeep * Core.managerUpkeep(state, d) * Core.deptEffect(state, "finance").upkeep) + Core.salary(state, d)
+	return ceil((ceil(base_upkeep * Core.managerUpkeep(state, d) * Core.deptEffect(state, "finance").upkeep) + Core.salary(state, d)) * (1.0 - Slack.saves(d, "tidy")))
 
 static func _effect_visitors() -> float:
 	var e = state.get("monthEffect")
@@ -2993,8 +3000,25 @@ static func threatInfo(d: Dictionary) -> Dictionary:
 		"heat": heat, "intel": intel, "chance": raidChance(d), "coming": raidComing(d)}
 static var lastSims := {}
 static var _month_work := {}  # 今月の店のようす（社員の経験に使う。保存しない）
+static var _slack_new: Array = []   # 今月 始まるかもしれない くせ（Slack.plan）
+static var _slack_wait = null  # 先月えらんだ物の、答え合わせ待ち
+# 帳簿の「気になる行」を、来月のはじめに見せる物として残す：答え合わせ → 今月始まった物 → ほうっておいた物
+static func _slack_note(d: Dictionary, was: Array, begun: bool, limit: int, turned: Array) -> void:
+	var now := Slack.rows(d.last)
+	var w = _slack_wait
+	if w != null and w.d == d.id:
+		if now[0] > 0:
+			Slack.note(state, d, "result", w.how, w.who, w.id, w.now, now, limit, [w.out[1], turned[1]])
+	elif begun:
+		Slack.note(state, d, "find", "", d.slack.who, d.slack.id, was, now, limit, turned)
+	elif _slack_wait == null and state.slack.case == null and Slack.due(state, d) and was[0] > 0 and now[0] > 0:
+		Slack.note(state, d, "again", "", d.slack.who, d.slack.id, was, now, limit, turned)
 static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var boss: Dictionary = d.bossState
+	# 帳簿の「気になる行」：先月の行と、今月 このダンジョンで始まるかもしれない くせ（company_slack.gd）
+	var was := Slack.rows(d.last)
+	var out_was := int(Core.or0(d.last.get("turned")))
+	var begun := false
 	var near = cityAccess(d.x, d.y)
 	var distance_to_city: float = near.d if near != null else 800.0
 	var garrison := totalGarrison(d)
@@ -3008,8 +3032,11 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var open: bool = d.opened and near != null and has_boss and d.integrity > 0 and garrison > 0 and Core.chestGoods(d) > 0 and rooms.ok
 	var demand: float = visitDemand(d, near)
 	var visitors := 0
+	var limit := Core.visitorCap(d, capUp(d))
+	var wanted := 0
 	if open:
-		visitors = mini(Core.visitorCap(d, capUp(d)), int(js_round(demand * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor * (0.9 + _rand(random) * 0.2))))
+		wanted = int(js_round(demand * Core.roomComfort(d).visitorFactor * Core.roomRating(d).visitorFactor * Core.roomDanger(d).visitorFactor * (0.9 + _rand(random) * 0.2)))
+		visitors = mini(limit, wanted)
 	var level := adventurerLevel(d) if visitors else 0
 	var powers := dungeonPowers(d, maxi(1, level))
 	var effects: Dictionary = powers.effects
@@ -3036,6 +3063,14 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	for k in saved_loot:
 		d.chest[k] = int(d.chest[k]) + saved_loot[k]
 		taken[k] = int(taken[k]) - saved_loot[k]
+	var guard_rate := Slack.saves(d, "guard")
+	if guard_rate:
+		var goods := taken.duplicate()
+		goods.erase("mimic")
+		var kept := Core.savedItems(state, d, goods, guard_rate, "guard")
+		for k in kept:
+			d.chest[k] = int(d.chest[k]) + kept[k]
+			taken[k] = int(taken[k]) - kept[k]
 	var mimic_cost: float = Core.or0(taken.get("mimic")) * Core.chestItems.mimic.cost
 	if taken.has("mimic"):
 		taken.mimic = 0
@@ -3066,6 +3101,13 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		d.garrison[key] += raised[key]
 		lost_keys[key] -= raised[key]
 		consumed_cost -= raised[key] * monsterCost(key)
+	var care_rate := Slack.saves(d, "care")
+	if care_rate:
+		var kept := Core.savedItems(state, d, lost_keys, care_rate, "care")
+		for key in kept:
+			d.garrison[key] += kept[key]
+			lost_keys[key] -= kept[key]
+			consumed_cost -= kept[key] * monsterCost(key)
 	# 魔物管理部：やられた魔物を、倉庫の手持ちから自動でうめる
 	var refilled := 0
 	if keeper.refill > 0:
@@ -3159,9 +3201,6 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	if visitors > 0:
 		d.operatingMonths = months_open + 1
 	var upkeep := monthUpkeep(d, distance_to_city)
-	var paid := minf(state.maka, upkeep)
-	state.maka -= paid
-	state.debt += upkeep - paid
 	var revenue := 0.0
 	# ヴィータ（持ち主の決定 2026-12-21）：ダメージを受けて帰った人・ピンチで逃げた人からも、奥まで進んだ人ほど多くとれる。
 	# 倒れた人は担架でヴィータ変換器へ（改善指示3）。運べた人だけ、倒したぶんが上乗せ。仲間に助けられた人は上乗せなし、
@@ -3174,7 +3213,40 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	var vita_kill: float = vm.kill
 	var quick_left: int = vm.quick
 	var vita_hurt: float = vm.hurt
-	var vita_got := int(js_round((vita_hurt + vita_kill) * 1.0)) if open else 0
+	var vita_got := int(js_round((vita_hurt + vita_kill) * Slack.vita(state, d))) if open else 0
+	# 社員の くせが始まる月：ほかの行に まぎれない候補を、先に決まった順に1つ
+	var first := 0.0  # くせで 初めの月に よけいに出たお金
+	if open and not raid and not overwhelmed:
+		var plain := [float(visitors), float(level), vita_got * Core.VITA.base, was[3], Core.chestCost(taken) + mimic_cost, consumed_cost, upkeep]
+		for c in _slack_new:
+			if c.d != d.id or not Slack.clear(c.id, was, plain):
+				continue
+			begun = true
+			var more := Slack.first(plain[Slack.KINDS[c.id].row], plain[2])
+			Slack.begin(state, d, c, Slack.NAP if c.id == "nap" else 0.0 if Slack.KINDS[c.id].good else more / plain[2])
+			match c.id:
+				"guard":
+					var goods := taken.duplicate()
+					goods.erase("mimic")
+					var kept := Core.savedItems(state, d, goods, Slack.GOOD_FIRST, "guard")
+					for k in kept:
+						d.chest[k] = int(d.chest[k]) + kept[k]
+						taken[k] = int(taken[k]) - kept[k]
+						loot -= int(kept[k])
+				"care":
+					var kept := Core.savedItems(state, d, lost_keys, Slack.GOOD_FIRST, "care")
+					for key in kept:
+						d.garrison[key] += kept[key]
+						lost_keys[key] -= kept[key]
+						consumed_cost -= kept[key] * monsterCost(key)
+				"tidy": upkeep = ceil(upkeep * (1.0 - Slack.GOOD_FIRST))
+				"nap": vita_got = int(js_round(vita_got * (1.0 - Slack.NAP_FIRST)))
+				_: first = more
+			_slack_new = []
+			break
+	var paid := minf(state.maka, upkeep)
+	state.maka -= paid
+	state.debt += upkeep - paid
 	var vita_kill_i := mini(vita_got, int(js_round(vita_kill))) if open else 0
 	state.vita += vita_got
 	revenue = vita_got * Core.VITA.base
@@ -3331,13 +3403,27 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 	if not d.integrity:
 		reason.append("建物がこわれた。修理しよう")
 	var treasure_cost: float = Core.chestCost(taken) + stolen_cost + mimic_cost
+	# 社員の くせで よけいに出たお金（宝・魔物・維持費の どの行に出るかは、くせで決まる）
+	var spent := Slack.waste(state, d, revenue)
+	if first:
+		spent[d.slack.id] = first
+	var spent_all: float = spent.gift + spent.rough + spent.spend
+	if spent_all:
+		treasure_cost += spent.gift
+		consumed_cost += spent.rough
+		upkeep += spent.spend
+		var now_paid := minf(state.maka, spent_all)
+		state.maka -= now_paid
+		state.debt += spent_all - now_paid
+	if open:
+		reason.append_array(Slack.reasons(d, spent, begun))
 	var cost: float = consumed_cost + treasure_cost + upkeep + stall.cost
 	# 宝箱・街の棚にまわした落とし物も、その月のかせぎ（帳簿の「掘り出し物」と同じ）。棚が売れたときは もうけ分だけが足される
 	var income: float = revenue + drops + fees + drop_use.goods + stall.sales + inn.gold
 	d.last = {"visitors": visitors, "escaped": escaped, "souls": killed, "rescued": rescued, "avgLevel": level, "revenue": revenue, "vita": vita_got, "vitaKill": vita_kill_i, "vitaHurt": vita_got - vita_kill_i, "quickLeft": quick_left, "drops": drops, "fees": fees, "cost": cost, "profit": income - cost,
 		"margin": js_round((income - cost) / income * 100) if income else 0.0, "upkeep": upkeep, "monsterCost": consumed_cost, "treasureCost": treasure_cost, "monsterLoss": garrison - totalGarrison(d),
 		"monstersLeft": totalGarrison(d), "goodsLeft": Core.goodsServings(sim.chestLeft),  # 営業が終わったときの残り（宝は人数分）。巡回の左上に出す
-		"treasureLoss": loot, "treasureTaken": treasure_taken, "taken": taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "fame": fame, "raidLoss": 1 if raid else 0, "bossReached": sim.bossReached, "bossDown": 1 if boss_down else 0, "satisfaction": satisfied}
+		"treasureLoss": loot, "treasureTaken": treasure_taken, "taken": taken, "mimics": sim.mimicsBeaten + sim.mimicFalls, "fame": fame, "raidLoss": 1 if raid else 0, "bossReached": sim.bossReached, "bossDown": 1 if boss_down else 0, "satisfaction": satisfied, "turned": maxi(0, wanted - limit)}
 	d.last.merge(outcomeCounts(sim.counts))
 	d.last.merge({"stallSold": int(sim.stall.sold), "stallSales": stall.sales, "stallCost": stall.cost, "stallCures": int(sim.stall.cures), "innGuests": inn.guests, "innGold": inn.gold})
 	# 連携が決まった人数と、社員の道の道具を通った人数（月の報告・社員のひとこと）
@@ -3347,6 +3433,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		d.last["tool_" + k] = int(sim.tools[k])
 	d.last.merge({"awareness": d.awareness, "refilled": refilled, "rareValue": drop_use.goods, "reason": _cap_text(" / ".join(reason)) if reason.size() else "冒険者と魔物の強さがちょうどいい"})
 	d.last.merge(reach)
+	_slack_note(d, was, begun, limit, [out_was, d.last.turned])
 	for k in lost_keys:
 		d.last["lost_" + str(k)] = int(lost_keys[k])
 	for k in taken:
@@ -3523,6 +3610,8 @@ static func advanceMonth() -> void:
 	_hurt_now = {}
 	_month_covers = {}
 	_month_work = {}
+	_slack_wait = Slack.waiting(state)
+	_slack_new = Slack.plan(state)
 	for d in state.dungeons:
 		_month_covers[d.id] = Core.standIn(state, d)
 	for d in state.dungeons:
@@ -4145,7 +4234,7 @@ static func validCompany(s) -> bool:
 	var lc = s.get("lastCashReport")
 	if Core.truthy(lc) and (not (lc is Dictionary) or not _vint(lc.get("month"), 1, Core.MAX_MONTHS) or not ["opening", "income", "spent", "closing"].all(func(k): return _vint(lc.get(k))) or not _vnum(lc.get("change"), -1e9)):
 		return false
-	return validExperience(s) and Core.valid(s)
+	return validExperience(s) and Core.valid(s) and Slack.valid(s)
 
 static func validExperience(s: Dictionary) -> bool:
 	var integer := func(n) -> bool: return _vint(n, 0, 1e9)

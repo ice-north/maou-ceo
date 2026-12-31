@@ -34,6 +34,8 @@ const NameSign = preload("res://scripts/ui/name_sign.gd")
 const ClearView = preload("res://scripts/ui/clear_view.gd")
 const PolicyView = preload("res://scripts/ui/policy_view.gd")
 const CheckView = preload("res://scripts/ui/check_view.gd")
+const SlackView = preload("res://scripts/ui/slack_view.gd")
+const Slack = preload("res://scripts/core/company_slack.gd")
 const WorksView = preload("res://scripts/ui/works_view.gd")
 const WorksPanel = preload("res://scripts/ui/works_panel.gd")
 const BuzzChart = preload("res://scripts/ui/buzz_chart.gd")
@@ -341,6 +343,7 @@ func refresh(save := true) -> void:
 	_quiet_strip()
 	_check_books()
 	_check_works()
+	_check_slack()
 	if view != null:
 		# 小窓の中の操作は状態を変えるので作り直す。状態が同じ（ほかの所の描き直し）なら作り直さない
 		var vs := hash(G.state)
@@ -3390,7 +3393,8 @@ func _close_overlay() -> void:
 # ===== 地図の上の大きな小窓：社員と会社・部署・製作部・決算書・成績表 =====
 func open_view(kind: String, page = null) -> void:
 	_close_view()
-	quiet_turn = -1
+	if kind != "slack":  # 帳簿をとじたあとに、しずかな月の札を見せる
+		quiet_turn = -1
 	market_pending = null
 	G.prepareCompany()
 	var v: Control
@@ -3442,6 +3446,10 @@ func open_view(kind: String, page = null) -> void:
 			v = PolicyView.new()
 		"check":
 			v = CheckView.new()
+		"slack":
+			if not Slack.ready(G.state):
+				return
+			v = SlackView.new()
 		"works":
 			v = WorksView.new()
 			v.closed.connect(func(): G.state.works.news = [])
@@ -3545,6 +3553,14 @@ func _check_works() -> void:
 	(func():
 		if view == null and overlay == null and G.state.works.news.size():
 			open_view("works")).call_deferred()
+
+# 帳簿の「気になる行」：月のはじめ、会話やお祝いが 終わってから ひらく
+func _check_slack() -> void:
+	if view != null or overlay != null or modal != null or drawer != null or talk_view != null or legend != null or map_open != null or Core.truthy(G.state.outcome) or G.state.build.armed or G.state.works.news.size() or not Slack.ready(G.state) or Story.pendingTalk(G.state) != null:
+		return
+	(func():
+		if view == null and overlay == null and modal == null and talk_view == null:
+			open_view("slack")).call_deferred()
 
 func _check_books() -> void:
 	var n: int = G.state.books.reports.size()

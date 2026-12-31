@@ -273,6 +273,7 @@
 | bokiGargoyle | 簿記：資産としてのガーゴイル | 研究でガーゴイルが買えるようになったら |
 | bokiTips | 簿記のひとこと | 会話ではなく、決算書の下の「ミルカのひとこと」に月ごとに1行ずつ出る |
 | policyAsk・check〜（9こ） | 方針と帳簿チェック | 会話ではなく、画面の中のミルカの文。policyAsk（方針をえらぶ画面）、ask〜（6こ。問題の前おき）・checkEndRight・checkEndMiss（ヴェルのひとこと）・checkFull（赤丸5つ）・checkRight・checkMiss（答え合わせ）、checkGap・Cost・Margin・Use・Vita・Dep（解説） |
+| slack〜（30こ） | 帳簿の「気になる行」 | 2年目から。会話ではなく、帳簿の画面の中の文。slackFirst（はじめて）・slackIntro（2回目から）・slackOk〜（ちがう行）・slackFound〜（見つけた）・slackDone〜（次の月の答え合わせ）など。社員48人のわけは `godot/story/ledger_lines.txt` |
 | rating〜（11こ） | 決算発表会 | 会話ではなく、発表会の画面の中の文。1行が1年ぶんで、毎年ちがう行が出る。ratingOpen（はじまり）、ratingS〜C（リブラの格付け）、ratingTip〜（ミルカの来年のコツ） |
 | rankRumor | うわさの魔族【全画面】 | 称号が上がったとき（最後に、称号のごほうびと次の目標が自動で出る）。募集がただになる |
 | rankLord | ダンジョンの主【全画面】 | 同上 |

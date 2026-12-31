@@ -8,6 +8,7 @@ extends SceneTree
 #   ・ゲームが使うせりふが、会話の枠に3行までで おさまる（全画面の場面も、地図の下の案内も）
 # 使い方：godot --headless --path godot --script res://tests/story_test.gd
 const Story = preload("res://scripts/story/story.gd")
+const Slack = preload("res://scripts/core/company_slack.gd")
 const TalkView = preload("res://scripts/ui/talk_view.gd")
 const TextView = preload("res://scripts/ui/story_text_view.gd")
 
@@ -35,6 +36,7 @@ func _init() -> void:
 	for n in Story.notes():
 		used.append(n.id)
 	used.append_array(Story.SCREEN_TALKS)
+	used.append_array(Story.SLACK_TALKS)
 	var missing: Array = used.filter(func(id): return not Story.STORY.has(id))
 	check("ゲームが使う場面がすべて台本にある", missing.is_empty(), str(missing))
 	# 会話と出る条件の一覧（docs/talk-events.md）に、台本の場面がすべてのっている
@@ -110,6 +112,34 @@ func _init() -> void:
 					long.append("%s の %d 行目（小さい枠で%d行）" % [pair[0], i + 1, tv.line_count()])
 				tv.size = TalkView.GUIDE - Vector2(72, 88)
 				tv.font_size = 22
+	# 帳簿の「気になる行」（slack_view.gd）：右の せまい欄で3行まで。社員のわけ・ボタンの説明が、くせの数だけ そろっている
+	tv.size = Vector2(496, 140)
+	tv.font_size = 20
+	var big := {"社員": "ネムノキ", "店": "ささやきの地下迷宮", "行名": "落とし物・売店など", "行前": "123,456", "行今": "123,456", "行差": "123,456", "来た前": "1,234", "来た今": "1,234", "1人前": "12.3", "1人今": "12.3", "利益前": "123,456", "利益今": "123,456"}
+	for id in Story.SLACK_TALKS:
+		for l in Story.storyLines(id):
+			tv.text = Story.fillTokens(str(l.text), big)
+			check("%s：知らない｛名前｝がない" % id, not tv.text.contains("｛"))
+			if tv.line_count() > 3:
+				long.append("%s（%d行）%s" % [id, tv.line_count(), tv.text])
+	var wrong: Array = []
+	var need := {}
+	for who in Slack.HABITS:
+		for id in Slack.HABITS[who]:
+			if id == "":
+				continue
+			var key := "%s:%s" % [who, id]
+			need[key] = true
+			var got: Dictionary = Story.ledgerLines().get(key, {})
+			for label in ["わけ", "ヴェル"] + ([] if Slack.KINDS[id].good else ["直す", "生かす", "直した", "ほうった", "生かした"]):
+				tv.text = got.get(label, "")
+				var button: bool = label in ["直す", "生かす"]
+				tv.font_size = 16 if button else 20
+				if tv.text == "" or tv.line_count() > (1 if button else 3):
+					wrong.append("%s %s（%d行）" % [key, label, tv.line_count()])
+	check("社員のわけが そろっていて、枠に おさまる", wrong.is_empty(), str(wrong))
+	check("くせのない人の わけや、名前の まちがいがない", Story.ledgerLines().keys().all(func(k): return need.has(k)), str(Story.ledgerLines().keys().filter(func(k): return not need.has(k))))
+	check("人物表の48人 ぜんぶに、くせがある", Slack.HABITS.size() == Slack.Base.Staff.ROSTER.size() and Slack.HABITS.keys().all(func(w): return Slack.Base.Staff.ROSTER.has(w)))
 	# はじまりの語り（opening_view.gd）：話す人がいなくて、大きな字で2行まで
 	tv.size = Vector2(1080, 200)
 	tv.font_size = 34
@@ -134,7 +164,7 @@ func _init() -> void:
 	# 画面と台本で使う字が、ぜんぶフォントにある（ないと、パソコンごとに別のフォントの形になる。tools/font_symbols.py）
 	var font: Font = load("res://fonts/ShipporiMinchoB1-Bold.woff2")
 	var no_glyph := {}
-	for path in _files("res://scripts") + ["res://story/story_text.txt"]:
+	for path in _files("res://scripts") + ["res://story/story_text.txt", "res://story/ledger_lines.txt"]:
 		var seen_chars := {}
 		for l in read(path).split("\n"):
 			if l.contains("JS_SPACES") or (path.ends_with(".gd") and l.strip_edges().begins_with("#")):
