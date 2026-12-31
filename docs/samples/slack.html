@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>見本：帳簿で いい加減を見つける</title>
+<!-- ゲーム本体には入れていない見本。数は docs/depth-check.md の試作の決まりで計算した。せりふは仮 -->
+<style>
+@font-face{font-family:M;src:url(../../godot/fonts/ShipporiMinchoB1-Bold.woff2)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:M,serif;font-weight:400;background:#120d1c;color:#fff;line-height:1.7;-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:0;text-align:left}
+button:focus-visible{outline:3px solid #2b6cb0;outline-offset:2px}
+.app{max-width:1120px;min-height:100%;margin:0 auto;padding:clamp(16px,9vh,110px) 20px 20px;display:grid;grid-template-columns:1.05fr 1fr;gap:20px;align-content:start}
+.book{background:#ecdfc0;color:#2a1d14;border:6px solid #4a2a1c;padding:18px 22px 16px;align-self:start}
+.book h1{font-size:22px;font-weight:400;color:#74430f}
+.book .info{font-size:16px;color:#6b5440;margin-bottom:8px;min-height:27px}
+table{width:100%;border-collapse:collapse;font-size:18px}
+th{white-space:nowrap;font-weight:400;font-size:14px;color:#6b5440;text-align:right;padding:2px 6px}
+th:first-child,td:first-child{text-align:left}
+td{text-align:right;border-bottom:1px solid #a58d68;padding:0 6px;height:46px;font-variant-numeric:tabular-nums}
+td:first-child{padding:0}
+td button{width:100%;height:46px;padding:0 6px}
+.pick tbody tr.r{cursor:pointer}
+.pick tbody tr.r:hover{background:#dfcd9f}
+tr.on{background:#dccba2}
+tr.sum td{border-bottom:3px double #74430f;font-size:20px}
+.up{color:#2c6433}.down{color:#a8241a}
+.side{display:flex;flex-direction:column;gap:14px}
+.who{height:250px;background:#1d1529 center/cover no-repeat;position:relative;overflow:hidden}
+.who img{position:absolute;left:50%;top:10px;width:300px;transform:translateX(-50%)}
+.say{background:#241a34;border:1px solid #6d5a92;padding:14px 18px;min-height:126px;width:100%;display:block}
+.say b{font-weight:400;color:#f3dca0;display:block;font-size:16px}
+.say span{font-size:19px;white-space:pre-line}
+.next{font-size:15px;color:#b9aacd;text-align:right;display:block;height:24px}
+.ch{display:grid;gap:10px}
+.ch button{background:#35264d;border:1px solid #8a75b5;padding:10px 16px;width:100%}
+.ch button:hover{background:#463366}
+.ch b{font-weight:400;font-size:19px;display:block}
+.ch i{font-style:normal;font-size:15px;color:#cfc3e2}
+.end{grid-column:1/-1;background:#ecdfc0;color:#2a1d14;border:6px solid #4a2a1c;padding:24px}
+.end h1{font-size:24px;font-weight:400;color:#74430f;margin-bottom:10px}
+.end p{font-size:17px;margin:14px 0}
+.end td{height:52px;padding:4px 6px}
+.end .me{background:#d8c496}
+.again{background:#74430f;color:#fff;padding:10px 26px;font-size:18px}
+@media(max-width:760px){.app{grid-template-columns:1fr;padding:10px;gap:10px;align-content:start}.book{padding:12px}td,td button{height:38px}table{font-size:17px}.who{height:104px}.who img{width:170px;top:2px}.say span{font-size:18px}.end{padding:14px;overflow-x:auto}.end table{font-size:15px}}
+</style></head><body><div class="app" id="app"></div>
+<script>
+const ART={milka:"secretary_normal",milkaW:"secretary_worried",milkaE:"secretary_explain",milkaS:"secretary_smile",vel:"lord_normal",velT:"lord_troubled",poyon:"slime_normal",poyonH:"slime_happy",poyonW:"slime_troubled",zuk:"goblin_normal",zukH:"goblin_happy",zukW:"goblin_troubled",meia:"witch_normal",meiaH:"witch_happy",meiaW:"witch_troubled"};
+const src=k=>"../../godot/art/"+ART[k]+".png";
+const ROWS=["来た人","冒険者の強さ","売上高（ヴィータ）","宝の持ち出し","魔物消耗費","維持費"];
+const CASES=[
+{month:31,name:"第1ダンジョン",info:"ボス：ポヨン　　入れるのは 96人まで",was:[62,2,186,14,12,9],now:[66,2,196,34,13,9],bad:3,
+ intro:[["milka","ミルカ","ヴェルさま、今月の帳簿です。\n計算は、1つも まちがっていません。"],["milkaW","ミルカ","……でも、なんだか 落ち着かないんです。\n何かを 見落としているような。"],["vel","ヴェル","見せてみろ。\n……変な所があれば、見れば 分かる。"]],
+ ok:{0:"4人 増えただけです。\n60人くらい来る月は、いつも こんなものです。",1:"強さは、先月と 同じです。",2:"来た人が 増えたぶん、売上も 増えています。\nここは、合っています。",4:"増えたのは 1魔貨です。\n来た人が 増えたぶんですね。",5:"先月と 同じです。"},
+ found:[["milkaW","ミルカ","宝です！　来た人は 4人しか 増えていないのに、\n宝は、倍より 多く 出ています。"],["vel","ヴェル","ポヨン。……宝箱で、何をしている。"],["poyonH","ポヨン","えへへ。1こだけだと、さびしそうだったから。\nもう1こ、あげてた！"],["velT","ヴェル","……お前は、土産屋か。"]],
+ opt:[["直す","「宝は、1人 1個」と 箱に書く（40魔貨）"],["目をつぶる","今月は、見なかったことにする"],["生かす","「宝が2つ もらえる」と、うわさを流す"]],
+ res:[{now:[66,2,196,14,13,9],say:["poyon","ポヨン","がまんした！　1こずつ、わたしたよ！\n……2回だけ、あぶなかった。"]},{now:[66,2,196,44,13,9],say:["poyonH","ポヨン","親分、見て見て！\nきょうは、3こ あげちゃった！"]},{now:[79,2,235,41,16,9],say:["poyonH","ポヨン","親分！　きのうの人が、友だち つれてきた！\nぼくのこと、おぼえてた！"]}],
+ why:"入れる人数に、まだ 空きがあった。だから、うわさで来た人が、そのまま 売上になった。"},
+{month:35,name:"第2ダンジョン",info:"ボス：ズック　　入れるのは 96人まで",was:[52,3,160,12,18,8],now:[58,3,178,13,20,31],bad:5,
+ intro:[["milkaW","ミルカ","ヴェルさま。……また、落ち着きません。\n計算は、合っているのに。"],["vel","ヴェル","今度は、だれだ。"]],
+ ok:{0:"6人 増えました。\nうわさが、少し 広がったようです。",1:"強さは、先月と 同じです。",2:"来た人が 増えたぶん、売上も 増えています。",3:"増えたのは 1魔貨です。\n今度は、だれも 配っていません。",4:"来た人が 増えたぶん、\n魔物も 少し 多く やられました。"},
+ found:[["milka","ミルカ","維持費です。いつもは 8魔貨なのに、31。\nこわれた所は、1つも なかったはずですが……。"],["zuk","ズック","あ、社長。入口の ドアノブ、\n7回 かえたっす。"],["velT","ヴェル","……こわれていたのか。"],["zukW","ズック","いえ。……しっくり こないんす。"]],
+ opt:[["直す","ドアノブは、1個だけと 約束させる（38魔貨）"],["目をつぶる","本人が しっくりくるまで 待つ"],["生かす","その腕で、入口を広げさせる（110人まで 入れる）"]],
+ res:[{now:[58,3,178,13,20,8],say:["zukW","ズック","1個に しぼったっす。\n……8個目が、いちばん よかったんすけどね。"]},{now:[58,3,178,13,20,45],say:["zukH","ズック","ノブは 決まったっす！\n次は、ちょうつがいが 気になってきたっす。"]},{now:[58,3,178,13,20,22],say:["zukW","ズック","入口、広くなったっす！\n……広くなったぶん、さびしいっすね。"]}],
+ why:"まだ 38人ぶんも 空いていた。入口を広げても、来る人は 増えなかった。"},
+{month:40,name:"第3ダンジョン",info:"ボス：メイア　　入れるのは 96人まで　　入れなかった人 21人",was:[96,3,264,18,22,10],now:[96,4,310,30,36,10],bad:3,
+ intro:[["milka","ミルカ","第3ダンジョンは、今月も 満員です。\n強い冒険者も 増えて、売上は 今までで いちばんです。"],["vel","ヴェル","……その顔は、なんだ。"],["milkaW","ミルカ","落ち着かないんです。\nこんなに もうかっているのに。"]],
+ ok:{0:"満員です。\n入れなかった人が、21人も います。",1:"強い冒険者が 増えました。\nいい評判が 広まっているようです。",2:"冒険者が強くなると、ヴィータも 多く とれます。\nここは、合っています。",4:"いちばん 増えた費用です。でも、冒険者が\n強くなったぶん、魔物も 多く やられます。\n……これは、分かる数字です。",5:"先月と 同じです。"},
+ found:[["milka","ミルカ","来た人は 同じ 96人なのに、宝だけ 増えています。\n……前にも、ありましたね。"],["meia","メイア","な、なによ。\nあげたかった わけじゃないわ。"],["meiaW","メイア","箱の ふたが、開いてただけよ。\n……1日じゅう。"],["velT","ヴェル","開けたのは、だれだ。"]],
+ opt:[["直す","ふたを、きちんと 閉めさせる（51魔貨）"],["目をつぶる","風のせいに しておく"],["生かす","「宝が2つ もらえる」と、うわさを流す"]],
+ res:[{now:[96,4,310,18,36,10],say:["meia","メイア","……ふん。閉めたわよ。\nカエルも、箱から 出しておいたわ。"]},{now:[96,4,310,45,36,10],say:["meiaW","メイア","今度は、ふたが 3つとも 開いてたわ。\n……風よ。風。"]},{now:[96,4,310,49,36,10],info:"入れなかった人 44人",say:["meiaW","メイア","外の列が、のびただけじゃない！\n入れない人に、にらまれるのは わたしなのよ！"]}],
+ why:"もう 満員だった。人を呼んでも 入れないので、宝だけが 出ていった。"}];
+const app=document.getElementById("app");let c=0,seen=[],log=[];
+const profit=n=>n[2]-n[3]-n[4]-n[5];
+const f=(i,v)=>i==0?v+"人":i==1?"Lv"+v:v;
+function book(a,b,la,lb,pick,on,info){const k=CASES[c];return `<section class="book ${pick?"pick":""}"><h1>${k.name}　${lb=="来月"?k.month+1:k.month}か月目</h1><div class="info">${(info||k.info).split("　　").map(t=>`<span style="display:inline-block;margin-right:20px">${t}</span>`).join("")}</div><table><thead><tr><th></th><th>${la=="今月"?k.month:k.month-1}か月目</th><th>${lb=="来月"?k.month+1:k.month}か月目</th></tr></thead><tbody>${ROWS.map((r,i)=>`<tr class="r ${on===i?"on":""}" data-i="${i}"><td>${pick?`<button>${r}</button>`:`<span style="padding:0 6px">${r}</span>`}</td><td>${f(i,a[i])}</td><td>${f(i,b[i])}</td></tr>`).join("")}<tr class="sum"><td><span style="padding:0 6px">営業利益（魔貨）</span></td><td>${profit(a)}</td><td>${profit(b)}</td></tr></tbody></table></section>`}
+function side(l,more){return `<section class="side"><div class="who"><img alt="" src="${src(l[0])}"></div>${more===false?`<div class="say"><b>${l[1]}</b><span>${l[2]}</span></div>`:`<button class="say" id="go"><b>${l[1]}</b><span>${l[2]}</span><i class="next" style="font-style:normal">押すと つづく ▼</i></button>`}</section>`}
+function talk(lines,view,then,i=0){app.innerHTML=view()+side(lines[i]);document.getElementById("go").onclick=()=>i+1<lines.length?talk(lines,view,then,i+1):then()}
+function start(){const k=CASES[c];talk(k.intro,()=>book(k.was,k.now,"","",false),()=>find(["vel","ヴェル","（……気になる行は、どれだ）"]))}
+function find(l,on){const k=CASES[c];app.innerHTML=book(k.was,k.now,"","",true,on)+side(l,false);app.querySelectorAll("tr.r").forEach(r=>r.onclick=()=>{const i=+r.dataset.i;if(i==k.bad)talk(k.found,()=>book(k.was,k.now,"","",false,i),choose);else find(["milkaE","ミルカ",k.ok[i]],i)})}
+function choose(){const k=CASES[c],l=k.found[k.found.length-1];app.innerHTML=book(k.was,k.now,"","",false,k.bad)+`<section class="side"><div class="who"><img alt="" src="${src("vel")}"></div><div class="ch">${k.opt.map((o,i)=>`<button data-i="${i}"><b>${o[0]}</b><i>${o[1]}</i></button>`).join("")}</div></section>`;app.querySelectorAll(".ch button").forEach(b=>b.onclick=()=>result(+b.dataset.i))}
+function result(i){const k=CASES[c],r=k.res[i];log[c]=i;const d=profit(r.now)-profit(k.now);talk([r.say,[d>0?"milkaS":"milkaW","ミルカ",(d>0?`営業利益は、${d}魔貨 増えました。`:`営業利益は、${-d}魔貨 減りました。`)+"\n"+(d>0?"……ようやく、落ち着きました。":"……まだ、落ち着きません。")]],()=>book(k.now,r.now,"今月","来月",false,k.bad,r.info),()=>{c++;c<CASES.length?start():end()})}
+function end(){app.innerHTML=`<section class="end"><h1>見本は、ここまでです</h1><table><thead><tr><th>次の月の利益</th><th>直す</th><th>目をつぶる</th><th>生かす</th></tr></thead><tbody>${CASES.map((k,j)=>`<tr><td><span style="padding:0 6px">${k.name}</span></td>${k.res.map((r,i)=>`<td class="${log[j]==i?"me":""}">${profit(r.now)}</td>`).join("")}</tr>`).join("")}</tbody></table><p>色がついている所が、えらんだ物です。「直す」は、ほかに 40〜50魔貨ほどかかります。</p>${CASES.map(k=>`<p>${k.name}：${k.why}</p>`).join("")}<button class="again" id="a">もう一度</button></section>`;document.getElementById("a").onclick=()=>{c=0;log=[];start()}}
+start();
+</script></body></html>
