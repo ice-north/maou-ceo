@@ -899,6 +899,7 @@ func _init() -> void:
 	await process_frame
 	game.view.skip()
 	G.state.books.from = G.state.turn
+	await _rating_lines(game)
 	game.open_view("rating", G.state.books.reports.size() - 1)
 	await process_frame
 	game.view.skip()
@@ -2601,6 +2602,48 @@ func _init() -> void:
 	quit(1 if failures else 0)
 
 # 2店目の案内：社員をやとう話の前は言わない → 話のあとは、まず社員 → 手のあいた社員がいたら店
+# 決算発表会：毎年ちがうことを言う。どの行も、枠におさまる
+func _rating_lines(game) -> void:
+	var keep: Dictionary = G.state
+	G.state = keep.duplicate(true)
+	var base: Dictionary = G.state.books.reports[-1]
+	var seen: Array = []
+	for y in range(1, 11):
+		var r: Dictionary = base.duplicate(true)
+		r.year = y
+		G.state.books.reports.append(r)
+		if G.state.books.reports.size() > 4 or y == 1:
+			G.state.books.reports = G.state.books.reports.slice(-4) if y > 1 else [r]
+		game.open_view("rating", G.state.books.reports.size() - 1)
+		await process_frame
+		var v = game.view
+		seen.append(v.speech.text)
+		v.skip()
+		seen.append(v.speech.text)
+		await process_frame
+		check(v.speech.get_content_height() <= v.speech.size.y, "%d年目の発表のことばが、枠におさまる（%d）" % [y, v.speech.get_content_height()])
+		game._close_view()
+	for i in range(2, seen.size()):
+		check(seen[i] != seen[i - 2], "発表会は、前の年と ちがうことを言う（%d）" % i)
+	G.state = keep
+	var worst := 0.0
+	var tips: Array = ["Profit", "Work", "Cash", "Debt", "Good"]
+	var rich := RichTextLabel.new()
+	rich.bbcode_enabled = true
+	rich.size = Vector2(626, 114)
+	rich.add_theme_font_size_override("normal_font_size", 16)
+	game.add_child(rich)
+	const Show = preload("res://scripts/ui/rating_show.gd")
+	var sh = Show.new()
+	for grade in ["S", "A", "B", "C"]:
+		for i in 6:
+			for tip in tips:
+				rich.text = sh._line("リブラ", "rating" + grade, i) + "\n" + sh._line("ミルカ", "ratingTip" + tip, i % 3)
+				worst = maxf(worst, rich.get_content_height())
+	check(worst <= 114, "格付けと来年のコツの、どの組み合わせも おさまる（%d）" % worst)
+	sh.free()
+	rich.queue_free()
+
 # 案内（2026-12-31の直し）：お金の2つの線・弱い魔物の入れかえ・いい宝・面接と手のあいた社員。会社の写しで試して、もとにもどす
 func _guide_tips(game) -> void:
 	var keep: Dictionary = G.state
@@ -2656,6 +2699,35 @@ func _guide_tips(game) -> void:
 	d.awareness = 80
 	var wait: Array = G.resultWhy(d).filter(func(x): return x.result.begins_with("もうけ"))
 	check(wait.size() == 1 and wait[0].fix.contains("待つ") and wait[0].go == "", "強い冒険者が まだ来ていない月は、「待つ」と言う（%s）" % [wait])
+	# 毎月の補充：7か月目から、ひとりでに。「自分で」にすると しない
+	d.garrison = {"slime:lv3": 5}
+	d.last["lost_slime:lv3"] = 2
+	s.turn = game.AUTO_FROM - 1
+	game._auto_restock(true)
+	check(int(d.garrison["slime:lv3"]) == 5, "6か月目までは、自分で入れ直す")
+	s.turn = 20
+	game.auto_restock = false
+	game._auto_restock(true)
+	check(int(d.garrison["slime:lv3"]) == 5, "「自分で」のときは、ミルカは入れ直さない")
+	game.auto_restock = true
+	game._auto_restock(true)
+	check(int(d.garrison["slime:lv3"]) == 7 and String(s.log[0]).contains("入れ直しました"), "7か月目からは、へった分を ミルカが入れ直して、知らせる")
+	var paid: float = s.maka
+	game._auto_restock(true)
+	check(s.maka == paid, "同じ月に、2回は入れ直さない")
+	# することがない月の話：1か月に1つだけ
+	game.guide_tips = {}
+	var idea: Dictionary = game._idea_task(false)
+	check(idea.has("idea") and idea.has("tip"), "することがない月は、会社をよくする話を1つする（%s）" % [idea.get("text", "")])
+	game.guide_tips["idea"] = 20
+	check(game._idea_task(false).is_empty(), "会社をよくする話は、1か月に1つまで")
+	# 両替は、足りない分に とどく数を えらんでおく
+	s.gold = 0
+	s.vita = 5000
+	s.maka = 0
+	game._fx_preset()
+	var n: int = {"10": 10, "100": 100, "half": 2500, "all": 5000}[game.fx_amount]
+	check(game.fx_from == "vita" and G.fxQuote("vita", "maka", n) >= mini(G.cashNeed(), G.fxQuote("vita", "maka", 5000)), "両替は、支払い3か月ぶんに とどく数を えらんでおく")
 	# 面接・手のあいた社員は、1度押したら くり返さない
 	s.hired.posted = int(s.turn) - 1
 	t = game._tip_task(false)

@@ -192,6 +192,11 @@ static func storyLines(id: String) -> Array:
 		STORY_ERRORS.append("場面「%s」が台本にありません" % id)
 	return [{"text": "……"}]
 
+# くり返し出る文：1行が1回ぶん。n 回目（0＝はじめて）の行。使いきったら、2行目から もう一度（1行目は はじめての文）
+static func yearLine(id: String, n: int) -> Dictionary:
+	var lines := storyLines(id)
+	return lines[n if n < lines.size() else 0 if lines.size() == 1 else 1 + (n - 1) % (lines.size() - 1)]
+
 static func sceneTitle(id: String) -> String:
 	load_story()
 	return STORY[id].title if STORY.has(id) else ""

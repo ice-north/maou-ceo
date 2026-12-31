@@ -10,7 +10,7 @@ func before_build() -> void:
 	title = "今年の方針を決める"
 
 func build(box: VBoxContainer) -> void:
-	text(box, "ミルカ：" + UI.esc(Story.plain(str(Story.storyLines("policyAsk")[0].text))).replace("\n", ""), 17)
+	text(box, "ミルカ：" + UI.esc(Story.plain(str(Story.yearLine("policyAsk", int(G.state.books.reports[-1].year) - 1 if G.state.books.reports.size() else 0).text))).replace("\n", ""), 17)
 	if not Core.policyOpen(G.state):
 		return
 	var last: Dictionary = G.state.books.reports[-1]

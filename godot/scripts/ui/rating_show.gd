@@ -78,7 +78,7 @@ func _ready() -> void:
 	speech = UI.rich(say, Rect2(18, 10, 626, 114), 16)
 	speech.scroll_active = false
 	speech.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_say("リブラ", "ratingOpen")
+	_say("リブラ", "ratingOpen", int(report.year) - 1)
 	result_box = Control.new()
 	result_box.position = Vector2(700, 388)
 	result_box.size = Vector2(440, 256)
@@ -88,11 +88,16 @@ func _ready() -> void:
 	_result()
 	Ledger.on_paper(panel)
 
-func _say(who: String, id: String) -> void:
-	speech.text = Ledger.ink(_line(who, id))
+# 前にも同じ結果があれば、年ごとにちがう行（1〜）。はじめてなら 0（決算書は4年ぶんしか のこらないので、回数ではなく年でえらぶ）
+func _again(past: Array, key: String) -> int:
+	return maxi(1, int(report.year) - 1) if past.any(func(x): return x[key] == rating[key]) else 0
 
-func _line(who: String, id: String) -> String:
-	return "[color=#f3dca0][b]%s[/b][/color]　%s" % [who, UI.esc(Story.plain(str(Story.storyLines(id)[0].text))).replace("\n", "\n　　　　")]
+func _say(who: String, id: String, n: int) -> void:
+	speech.text = Ledger.ink(_line(who, id, n))
+
+# 同じことが n 回目（0＝はじめて）なら、その回のせりふ（毎年ちがうことを言う。台本の1行が1年ぶん）
+func _line(who: String, id: String, n: int) -> String:
+	return "[color=#f3dca0][b]%s[/b][/color]　%s" % [who, UI.esc(Story.plain(str(Story.yearLine(id, n).text))).replace("\n", "\n　　　　")]
 
 func _card(i: int) -> void:
 	var a: Dictionary = Rating.AXES[i]
@@ -190,9 +195,10 @@ func _process(dt: float) -> void:
 
 # 格付けの言葉（リブラ）と、来年のコツ（ミルカ）
 func _verdict() -> void:
-	_say("リブラ", "rating" + rating.grade)
+	var past: Array = G.state.books.reports.slice(0, index).map(func(x): return Rating.rate(x))
+	_say("リブラ", "rating" + rating.grade, _again(past, "grade"))
 	var tip := "ratingTip" + str(rating.weak).capitalize()
-	speech.text += "\n" + Ledger.ink(_line("ミルカ", tip))
+	speech.text += "\n" + Ledger.ink(_line("ミルカ", tip, _again(past, "weak")))
 
 func _gui_input(event: InputEvent) -> void:
 	if busy and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:

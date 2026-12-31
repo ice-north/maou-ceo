@@ -447,6 +447,32 @@ func _cover_talk() -> void:
 	if talk_view != null and is_instance_valid(talk_view) and not talk_view.scene:
 		map.covers.append(talk_view._box.get_global_rect().grow(18))
 
+# 毎月の補充は、ミルカがひとりでにする（2026-12-31：案内どおりだと、毎月「入れ直す」を押すだけになっていた）。
+# はじめの3か月は1つずつ、6か月目までは「入れ直す」で自分でやって、しくみを覚えてから。メニューで「自分で」に もどせる
+const AUTO_FROM := 7
+static var auto_restock := true
+func _auto_restock(all := false) -> void:
+	var s: Dictionary = G.state
+	if not auto_restock or int(s.turn) < AUTO_FROM or not s.tutorial.operated or s.settlement != null or Core.truthy(s.outcome):
+		return
+	# 月のはじめは、魔物や宝を替えたほうがよいダンジョンをのこす（弱い魔物と地味な宝を、また買わない）。月を進めるときは、のこり全部
+	var skip: Array = [] if all else s.dungeons.filter(func(d): return _better_task(d).size() > 0).map(func(d): return d.id)
+	var plan := G.restockPlan(skip)
+	if not G.restockAll(skip):
+		return
+	var text := _restock_text(plan)
+	G.addLog("%sへった分を 入れ直しました：%s（%s）" % ["これからは毎月、ミルカが入れ直します。" if int(s.turn) == AUTO_FROM and not all else "", text[0], text[1]])
+
+# [入れ直す物, はらう物]
+func _restock_text(plan: Dictionary) -> Array:
+	var what: Array = ["魔物%d匹" % plan.monsters] if plan.monsters else []
+	if plan.goods:
+		what.append("宝%d個" % plan.goods)
+	var pay: Array = ["魔貨%d" % plan.maka] if plan.maka else []
+	if plan.material:
+		pay.append("素材%s" % Core.js_str(plan.material))
+	return ["・".join(what), "・".join(pay) if pay.size() else "手持ちから"]
+
 # ===== 次にやること（management.js の nextCompanyTask） =====
 const RESTOCK_FROM := 4
 func nextCompanyTask() -> Dictionary:
@@ -482,13 +508,8 @@ func nextCompanyTask() -> Dictionary:
 	if s.turn >= RESTOCK_FROM and s.tutorial.operated:
 		var plan := G.restockPlan()
 		if plan.ok:
-			var what: Array = ["魔物%d匹" % plan.monsters] if plan.monsters else []
-			if plan.goods:
-				what.append("宝%d個" % plan.goods)
-			var pay: Array = ["魔貨%d" % plan.maka] if plan.maka else []
-			if plan.material:
-				pay.append("素材%s" % Core.js_str(plan.material))
-			return {"text": "先月 へった分を、まとめて入れ直そう。\n%s（%s）" % ["・".join(what), "・".join(pay) if pay.size() else "手持ちから"], "label": "入れ直す", "action": "restock"}
+			var text := _restock_text(plan)
+			return {"text": "先月 へった分を、まとめて入れ直そう。\n%s（%s）" % text, "label": "入れ直す", "action": "restock"}
 	for d in s.dungeons:
 		if G.cityAccess(d.x, d.y) == null:
 			return {"text": "%sには街からの 道がありません。移転か解体で立て直そう" % d.name, "label": "場所を変える", "action": "facilities", "id": d.id}
@@ -591,12 +612,16 @@ func nextCompanyTask() -> Dictionary:
 			return {"text": gap_text, "label": "魔物を置く", "action": "stock", "page": "monster", "id": roomy.id}
 	if next_rank != null and s.lord.rank < goal_rank and s.lord.power >= next_rank.power and follower_gap <= 0:
 		var miss: Array = Core.rankNeeds(s, int(s.lord.rank) + 1).filter(func(x): return not x.ok and x.id != "power" and x.id != "followers")
-		if miss.size():
+		if miss.size() and _tip_ready("need"):
 			var m: Dictionary = miss[0]
 			var how := {"rating": "満足して帰る人を増やして★を上げよう", "profit": "ダンジョンのもうけをためよう", "kill": "倒れる人を1割くらいにしよう（倒しすぎも、ぜんぜん倒さないのもだめ）", "guard": "「部署」の「本社」から建てられる"}
-			return {"text": "「%s」には%sが%sいるよ（今%s）。%s" % [next_rank.name, m.label, m.need, m.now, how.get(m.id, "")], "label": "ダンジョンを見る", "action": "dungeon", "id": s.dungeons[0].id} if s.dungeons.size() else {"text": "", "label": "", "action": "month"}
+			return {"text": "「%s」には%sが%sいるよ（今%s）。%s" % [next_rank.name, m.label, m.need, m.now, how.get(m.id, "")], "label": "ダンジョンを見る", "action": "dungeon", "id": s.dungeons[0].id, "tip": "need"} if s.dungeons.size() else {"text": "", "label": "", "action": "month"}
 	if next_rank != null and s.lord.rank < goal_rank and s.lord.power < next_rank.power and int(s.vita) > 0 and G.marketReady() and s.maka >= maxi(20, G.cashNeed()):
-		return {"text": "お金に よゆうがあるよ。ヴィータを取り込んで魔力を%sにすると「%s」に近づくよ" % [Core.js_str(next_rank.power), next_rank.name], "label": "取り込む", "action": "market"}
+		# 毎月は言わない：称号にとどく月と、何か月かに1回だけ
+		if s.lord.power + int(s.vita) >= next_rank.power:
+			return {"text": "ヴィータを取り込むと、魔力が %sに とどくよ。\n「%s」は もうすぐ！" % [Core.js_str(next_rank.power), next_rank.name], "label": "取り込む", "action": "market", "absorb": true}
+		if _tip_ready("absorb"):
+			return {"text": "お金に よゆうがあるよ。ヴィータを取り込んで魔力を%sにすると「%s」に近づくよ" % [Core.js_str(next_rank.power), next_rank.name], "label": "取り込む", "action": "market", "absorb": true, "tip": "absorb"}
 	for d in s.dungeons:
 		if d.awareness < 40 and d.get("rumorMonth") != s.turn and s.maka >= Core.rumor.cost + 10 and G.deptOpen("pr"):
 			return {"text": "%sはまだ 知られていないよ。宣伝部で噂を 流して冒険者を呼ぼう" % d.name, "label": "宣伝部へ", "action": "pr"}
@@ -605,6 +630,9 @@ func nextCompanyTask() -> Dictionary:
 	for d in s.dungeons:
 		if G.raidComing(d):
 			return {"text": "%sに 来月、討伐隊が来そう！ 魔物を足して備えよう" % d.name, "label": "ダンジョンを見る", "action": "dungeon", "id": d.id}
+	var idea := _idea_task(wants_store)
+	if idea.size():
+		return idea
 	if wants_store:
 		return {"text": "%dつめのダンジョンの 素材をためよう（今%s／目安%d）。工場が 毎月掘ってくれます" % [next_store, Core.js_str(s.material), STORE_MATERIAL_GUIDE], "label": "１か月進める", "action": "month"}
 	return {"text": "準備OK！ １か月進めて冒険者を待とう", "label": "１か月進める", "action": "month"}
@@ -641,7 +669,7 @@ func _better_task(d: Dictionary) -> Dictionary:
 # 自分からは気づきにくいこと：面接に来た人・手のあいた社員・あいている研究・いい宝・担当のいない部。
 # 1度押したら、しばらく言わない（TIP_GAP）。会社を大きくする話（研究・宝・募集）は、1か月に1つまで。
 # saving：次のダンジョンの素材をためている間は、素材や人を使う話をしない
-const TIP_GAP := {"visit": 1, "idle": 2, "general": 6, "research": 1, "swap": 2, "chest": 4, "hire": 4}
+const TIP_GAP := {"visit": 1, "idle": 2, "general": 6, "research": 1, "swap": 2, "chest": 4, "hire": 4, "absorb": 4, "need": 4, "remodel": 4, "build": 4, "people": 4}
 var guide_tips := {}  # 案内した月：何の話か → 月
 func _tip_ready(kind: String, key := "") -> bool:
 	return int(G.state.turn) - int(guide_tips.get(kind + str(key), -99)) >= TIP_GAP[kind]
@@ -675,6 +703,34 @@ func _tip_task(saving: bool) -> Dictionary:
 	if free.size() and idle.is_empty() and not Core.recruitPending(s) and not Core.recruitOpen(s) and s.maka >= G.cashNeed() and _tip_ready("hire"):
 		return {"text": "%sに 担当がいないよ。社員を募集して、仕事をまかせよう" % Core.DEPTS[free[0]].name, "label": "募集を出す", "action": "people", "tip": "hire", "grow": true}
 	return {}
+
+# ほかに することがない月：1か月に1つ、会社をよくする話（ダンジョンの中の直し方・あいている工事・探索と資格）。
+# しばらく言っていない物から順に。どれも、前からある画面へ行くだけ
+func _idea_task(saving: bool) -> Dictionary:
+	var s: Dictionary = G.state
+	if not s.tutorial.operated or int(s.turn) < AUTO_FROM or guide_tips.get("idea", -1) == int(s.turn) or guide_tips.get("grow", -1) == int(s.turn):
+		return {}
+	var list: Array = []  # [前に言った月, 順, 案内]
+	for d in s.dungeons:
+		if not d.opened or not _tip_ready("remodel", d.id):
+			continue
+		for c in G.resultWhy(d):
+			if c.go == "rooms" and c.fix != "" and not (c.result.begins_with("もうけ")):
+				list.append([int(guide_tips.get("remodel" + str(d.id), -99)), list.size(), {"text": "%s：%s。\n「%s」を ためしてみよう" % [d.name, c.why, c.fix], "label": "中を作る", "action": "why", "card": c, "id": d.id, "tip": "remodel" + str(d.id)}])
+				break
+	if s.maka >= G.cashNeed():
+		for lane in ["people"] if saving else ["build", "people"]:
+			if Core.workNow(s, lane) != null or not _tip_ready(lane):
+				continue
+			var ideas: Array = G.workIdeas(lane).filter(func(i): return i.ready)
+			if ideas.size():
+				list.append([int(guide_tips.get(lane, -99)), list.size(), {"text": "%sの手が あいているよ。\n「%s」は どうかな？" % ["工事" if lane == "build" else "人", ideas[0].title], "label": "工事と研究", "action": "works", "tip": lane}])
+	if list.is_empty():
+		return {}
+	list.sort_custom(func(a, b): return a[0] < b[0] if a[0] != b[0] else a[1] < b[1])
+	var out: Dictionary = list[0][2]
+	out.idea = true
+	return out
 
 # 研究の列があいている月：強い魔物の研究をすすめる（素材がなければ、お金があるとき 先に素材）
 func _study_task() -> Dictionary:
@@ -724,6 +780,8 @@ func _on_guide() -> void:
 		guide_mended[task.mend] = int(G.state.turn)
 	if task.has("tip"):
 		guide_tips[task.tip] = int(G.state.turn)
+	if task.has("idea"):
+		guide_tips["idea"] = int(G.state.turn)
 	if task.has("grow"):
 		guide_tips["grow"] = int(G.state.turn)
 		guide_tips["grow_id"] = str(task.get("id", ""))
@@ -738,6 +796,12 @@ func _on_guide() -> void:
 			_open_drawer("build")
 		"restock":
 			G.restockAll()
+		"why":
+			_why_go(Core.find_dungeon(G.state, task.id), task.card)
+			return
+		"works":
+			open_view("works")
+			return
 		"swap":
 			G.swapWeak(Core.find_dungeon(G.state, task.id), int(task.get("level", 0)))
 		"research":
@@ -748,10 +812,7 @@ func _on_guide() -> void:
 					shop_pick = n
 			_open_modal("resources")
 		"market":
-			if G.state.gold >= 10:  # 両替は、ゴールド → 魔貨を えらんでおく
-				fx_from = "gold"
-				fx_to = "maka"
-				fx_amount = "all"
+			_fx_preset()
 			_open_modal("market")
 		"settlement", "month":
 			_on_month()
@@ -846,6 +907,7 @@ func _on_month() -> void:
 	var passed := nextCompanyTask()  # すすめたのに押さずに進めた：しばらく言わない（同じことを毎月くり返さない）
 	if passed.has("tip"):
 		guide_tips[passed.tip] = int(G.state.turn)
+	_auto_restock(true)
 	var rank_before: int = int(G.state.lord.rank)
 	G.advanceMonth()
 	if int(G.state.lord.rank) > rank_before:
@@ -955,6 +1017,7 @@ func _after_tour(rank_before: int) -> void:
 	if _quiet_month(rank_before):
 		G.state.reportOpen = false
 		G.finishSettlement()
+		_auto_restock()
 		quiet_turn = int(G.state.turn)
 	refresh()
 
@@ -991,13 +1054,14 @@ func _toggle_menu() -> void:
 		["BGM：%s" % UI.AudioMgr.label_vol(UI.AudioMgr.bgm_vol), func(): UI.AudioMgr.cycle_bgm(self); _toggle_menu(); _toggle_menu()],
 		["効果音：%s" % UI.AudioMgr.label_vol(UI.AudioMgr.se_vol), func(): UI.AudioMgr.cycle_se(self); _toggle_menu(); _toggle_menu()],
 		["動き：%s" % ("すくなめ" if Motion.reduced else "ふつう"), func(): Motion.reduced = not Motion.reduced; refresh(false); _toggle_menu(); _toggle_menu()],
+		["入れ直し：%s" % ("ミルカ" if auto_restock else "自分で"), func(): auto_restock = not auto_restock; _toggle_menu(); _toggle_menu()],
 		["初めから", _restart],
 		["タイトルへ", func(): to_title.emit()],
 	]
 	if OS.has_feature("editor"):  # 開発中（Godot で動かすとき）だけ。書き出したゲームには出さない
 		items.append(["テスト用", _open_test_panel])
 	for i in items.size():
-		UI.button(menu, items[i][0], Rect2(14, 14 + i * 52, 168, 45), items[i][1], 15)
+		UI.button(menu, items[i][0], Rect2(14, 12 + i * 47, 168, 42), items[i][1], 15)
 
 # 前のセーブ：ひとつ前の自動・手動セーブを読む
 func _open_back() -> void:
@@ -2683,6 +2747,21 @@ func _fx_pick(side: int, cur: String) -> void:
 			fx_from = old
 	refresh(false)
 
+# 案内から来たとき：支払い3か月ぶんに とどく いちばん少ない両替を えらんでおく（ゴールドで足りるなら、ゴールドから）
+func _fx_preset() -> void:
+	var need: int = G.cashNeed() - int(G.state.maka)
+	if need <= 0 and G.state.gold < 10:
+		return
+	fx_to = "maka"
+	var gold_all: int = G.fxQuote("gold", "maka", int(G.state.gold))
+	fx_from = "gold" if G.state.gold >= 10 and (gold_all >= need or int(G.state.vita) < 10) else "vita"
+	var most := int(G.state[fx_from])
+	fx_amount = "all"
+	for a in [["10", 10], ["100", 100], ["half", most / 2]]:
+		if fx_from == "vita" and a[1] <= most and G.fxQuote(fx_from, "maka", a[1]) >= need:
+			fx_amount = a[0]
+			break
+
 func _fx_go(n: int) -> void:
 	var r: Dictionary = G.exchange(fx_from, fx_to, n)
 	G.addLog(r.message)
@@ -2934,6 +3013,7 @@ func _report_foot(p: Control) -> void:
 			G.autoSettle()
 		else:
 			G.finishSettlement()
+		_auto_restock()
 		refresh()
 	UI.primary(UI.button(p, "支払いを確認して\n月末を終える" if shortage else "月末を終える", Rect2(604, 626, 216, 54), finish.bind(false), 15 if shortage else 16))
 	if G.marketReady():

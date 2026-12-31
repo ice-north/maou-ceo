@@ -2753,13 +2753,13 @@ static func stockMonsters(d, key: String, quantity: int) -> bool:
 
 # 先月 へった分を まとめて入れ直す（2026-12-31：毎月、店ごとに同じ買い物をくり返していた）。
 # へった数は d.last の「lost_魔物」「used_宝」（数）。手で足した分は、そこから引いてある
-static func restockPlan() -> Dictionary:
+static func restockPlan(skip := []) -> Dictionary:  # skip＝今は入れ直さないダンジョンの id
 	var out := {"rows": [], "monsters": 0, "goods": 0, "maka": 0, "material": 0.0, "ok": false}
 	if state.settlement != null or Core.truthy(state.outcome):
 		return out
 	var spare: Dictionary = state.monsters.duplicate()
 	for d in state.dungeons:
-		if not d.opened or not (d.get("last") is Dictionary):
+		if not d.opened or not (d.get("last") is Dictionary) or skip.has(d.id):
 			continue
 		var room := dungeonCapacity(d) - totalGarrison(d)
 		for k in d.last:
@@ -2860,8 +2860,8 @@ static func strongComing(d: Dictionary) -> bool:
 	var last: Dictionary = d.last if d.get("last") is Dictionary else {}
 	return int(last.get("visitors", 0)) > 0 and _guest_level(d) - int(last.get("avgLevel", 0)) >= 2
 
-static func restockAll() -> bool:
-	var plan := restockPlan()
+static func restockAll(skip := []) -> bool:
+	var plan := restockPlan(skip)
 	if not plan.ok:
 		return false
 	for r in plan.rows:
