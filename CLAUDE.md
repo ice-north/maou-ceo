@@ -67,6 +67,6 @@ HTML 版は 2026-12-16 に Godot へ一本化して消した（git の履歴に�
 | 絵（アイコン第2弾・ボス・シーフ）の手直しの一覧 | `docs/fix-list-art.md` |
 | Godot 移行の記録 | `godot/MIGRATION.md` |
 | 応募用の企画書（数字は、出す直前の版で測り直す） | `maou-ceo-kikakusho.md` |
-| 企画書の1ページ目の下書き（まだ企画書には入れていない） | `docs/kikakusho/page1.html` |
+| 企画書の骨組み（5ページ）と、そこから出たゲームの宿題。1ページ目の下書き（まだ企画書には入れていない） | `docs/kikakusho/outline.md`・`docs/kikakusho/page1.html` |
 
 コードを読むときは、まず `godot/scripts/core/company_core.gd`・`game_core.gd`・`scripts/ui/game_screen.gd` から。
