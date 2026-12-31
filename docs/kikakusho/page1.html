@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<!-- 企画書1ページ目の下書き（A4よこ）。絵にするとき：1123×794 で開いて撮る。言葉の決まりは docs/contest-plan.md -->
+<html lang="ja"><head><meta charset="utf-8"><title>企画書 1ページ目（下書き）</title>
+<style>
+@font-face{font-family:M;src:url(../../godot/fonts/ShipporiMinchoB1-Bold.woff2)}
+@page{size:A4 landscape;margin:0}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1123px;height:794px;font-family:M,serif;position:relative;overflow:hidden;background:#ecdfbf;color:#33240f;-webkit-print-color-adjust:exact}
+.cave{position:absolute;inset:0 0 auto 0;height:404px;background:#05070d url(../../godot/art/bg_cave.png) 100% 17%/1123px auto no-repeat}
+.cave:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(4,6,14,.88) 0,rgba(4,6,14,.72) 42%,rgba(4,6,14,0) 64%)}
+.cave>*{position:absolute;z-index:1}
+.logo{left:44px;top:26px;font-size:19px;color:#e6c878}
+h1{left:44px;top:112px;font-size:50px;line-height:1.5;color:#fff;font-weight:400}
+.sub{left:46px;top:294px;font-size:20px;line-height:1.8;color:#cfd8ea}
+.a{position:absolute;left:44px;top:430px;width:470px}
+.a p{font-size:20px;line-height:1.75}
+.a .key{font-size:30px;line-height:1.5;margin:14px 0 14px;color:#6d3a08}
+.a .say{font-size:16px;line-height:1.75;border-left:3px solid #a9762a;padding-left:14px}
+.l{position:absolute;left:548px;top:430px;width:531px}
+.l h2{font-size:18px;font-weight:400;color:#6d3a08;padding-bottom:6px;border-bottom:3px double #8a6a35}
+.l table{width:100%;border-collapse:collapse;font-size:17px}
+.l td{padding:6px 2px;border-bottom:1px solid #c6b184}
+.l td+td{text-align:right;color:#6d3a08}
+.pic{position:absolute;left:548px;top:632px;width:300px;height:112px;background:url(../manual/images/patrol.png) -292px -164px/711px auto;border:2px solid #5a3c14}
+.cap{position:absolute;left:864px;top:636px;width:218px;font-size:15px;line-height:1.75}
+.cap b{font-weight:400;font-size:18px;color:#6d3a08}
+.foot{position:absolute;left:44px;top:756px;font-size:14px;color:#6b5a38}
+</style></head><body>
+<div class="cave">
+<div class="logo">魔王CEOのダンジョンカンパニー</div>
+<h1>ダンジョンには、<br>なぜ宝箱があるのか。</h1>
+<div class="sub">だれが、何のために、あんな奥へ置いたのか。</div>
+</div>
+<div class="a">
+<p>魔族が、人間をおびき寄せるためだ。<br>ただし、魔族のやり方は、いい加減だった。</p>
+<p class="key">そこへ、現実から来た会社員が、<br>きっちり経営を持ち込む。</p>
+<p class="say">ミルカ「一晩走って、7人とも逃げられて、集まった<br>　　　　ヴィータは、ゼロ。……合っていますか？」<br>ヴェル「……計算しなくていい。」</p>
+</div>
+<div class="l">
+<h2>秘書ミルカの帳簿では、冒険はこう書かれる</h2>
+<table>
+<tr><td>冒険者が持ち帰った宝</td><td>売上原価</td></tr>
+<tr><td>街に流した、宝のうわさ</td><td>広告宣伝費</td></tr>
+<tr><td>やられた魔物</td><td>魔物消耗費</td></tr>
+<tr><td>冒険者からとれた生命力「ヴィータ」</td><td>売上高</td></tr>
+</table>
+</div>
+<div class="pic"></div>
+<div class="cap">遊ぶ人は社長になり、<br>道と宝箱の置き方で、<br>冒険者の歩く道を変える。<br><b>冒険は、作られている。</b></div>
+<div class="foot">ダンジョン設営パズル × 会社経営シミュレーション　／　小中学生から大人まで　／　PC</div>
+</body></html>
