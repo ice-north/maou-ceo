@@ -376,7 +376,7 @@ func _sea_tick(delta: float) -> void:
 	_watch_stores(delta)
 	if not Motion.reduced:  # 「動き：すくなめ」：船も冒険者も、その場で止まる
 		anim_t += delta
-	if (G.firstPicking() or ruin_picking()) and not Motion.reduced:  # 場所えらびの光は、毎コマなめらかに（海の12コマだと かくかくする）
+	if (G.firstPicking() or ruin_picking() or G.nextSites().size()) and not Motion.reduced:  # 場所えらびの光は、毎コマなめらかに（海の12コマだと かくかくする）
 		site_fx.queue_redraw()
 	_sea_wait -= delta
 	if _sea_wait > 0:
@@ -1009,6 +1009,8 @@ func _draw_site_fx(ci: Control) -> void:
 		var sites := _ruin_sites()
 		var near: Array = sites.filter(func(q): return at != null and q.ruin.id == at.id)
 		_draw_sites(ci, fit() * float(G.state.view.scale), sites, near[0] if near.size() else null)
+	elif G.nextSites().size():
+		_draw_sites(ci, fit() * float(G.state.view.scale), G.nextSites(), G.nextSiteAt({"x": hover_world.x, "y": hover_world.y}) if hover_world != null else null, false)
 	elif hover_world != null:
 		var hw: Vector2 = hover_world
 		var ok: bool = G.isLand({"x": hw.x, "y": hw.y}) and G.inOpenLand({"x": hw.x, "y": hw.y})
@@ -1058,26 +1060,24 @@ func ruin_at(w: Vector2):
 			best = q.ruin
 	return best
 
-var told_site := -1  # ミルカがいま話している場所（会話 firstSite）。その光だけ明るくする
 # はじめの店：えらべる3か所を、光の柱と札で見せる（ユーザー指示 2026-12-29）。指している所は明るく
 func _draw_first_sites(ci: Control, k: float) -> void:
 	var on = G.firstSiteAt({"x": hover_world.x, "y": hover_world.y}) if hover_world != null else null
 	var sites: Array = G.firstSites()
-	if on == null and told_site >= 0 and told_site < sites.size():
-		on = sites[told_site]
 	_draw_sites(ci, k, sites, on)
 
 # 候補の光と札。廃墟の候補は、建物の絵も 光の上に描き直す
-func _draw_sites(ci: Control, k: float, sites: Array, on) -> void:
+func _draw_sites(ci: Control, k: float, sites: Array, on, dim := true) -> void:
 	var now := 0.0 if Motion.reduced else Time.get_ticks_msec() * 0.001
 	var pulse := 0.9 if Motion.reduced else 0.87 + 0.13 * sin(now * 1.8)
 	var inv := 1.0 / maxf(0.2, k)  # 画面での大きさをそろえる
 	var f: Font = UI.theme().default_font
 	var gold := Color("#ffe08a")
-	ci.draw_rect(Rect2(-G.WORLD_W, -G.WORLD_H, G.WORLD_W * 3, G.WORLD_H * 3), Color(0.03, 0.02, 0.1, 0.5), true)  # まわりを暗くして、光を目立たせる
+	if dim:
+		ci.draw_rect(Rect2(-G.WORLD_W, -G.WORLD_H, G.WORLD_W * 3, G.WORLD_H * 3), Color(0.03, 0.02, 0.1, 0.5), true)  # まわりを暗くして、光を目立たせる
 	for q in sites:
 		var hot := on != null and is_same(on, q)
-		var a := 1.0 if hot else pulse * (0.5 if told_site >= 0 else 0.85)
+		var a := 1.0 if hot else pulse * 0.85
 		var at := Vector2(q.pos.x, screen_y(q.pos.y))
 		_ground_light(ci, at, 96.0 * inv, Color(1, 0.76, 0.32, 0.75 * a))
 		_ground_light(ci, at, 40.0 * inv, Color(1, 0.96, 0.8, a))
@@ -1994,7 +1994,7 @@ func pad_siting() -> bool:
 func pad_start() -> Vector2:
 	var at := size / 2
 	var ruin: bool = G.state.build.type == "dungeon" and G.state.build.kind == "ruin" and not G.state.map.ruins.is_empty()
-	var good = Vector2(G.state.map.ruins[0].x, G.state.map.ruins[0].y) if ruin else _first_spot() if G.firstPicking() else G.recommendedBuildPoint()
+	var good = Vector2(G.state.map.ruins[0].x, G.state.map.ruins[0].y) if ruin else _first_spot() if G.firstPicking() else G.nextSites()[0].pos if G.nextSites().size() else G.recommendedBuildPoint()
 	if good != null:
 		at = to_screen(Vector2(good.x, screen_y(good.y)))
 	return global_position + at.clamp(Vector2(40, 40), size - Vector2(40, 40))

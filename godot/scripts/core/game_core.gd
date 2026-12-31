@@ -1283,13 +1283,35 @@ const FIRST_SITE_REACH := 80.0  # このはなれまで押せば、その光る�
 static func firstSites() -> Array:
 	if _first_sites.map != null and is_same(_first_sites.map, state.map):
 		return _first_sites.list
+	_first_sites = {"map": state.map, "list": _good_sites([], 6.0)}
+	return _first_sites.list
+
+# 2つめからの場所えらび：緑（ちょうどよい）の中で、冒険者が多く来る所を 3つまで光らせる（2026-12-31）。
+# 緑の半分は 月に10人ほどしか来ない所で、すすめたとおりに建てると 赤字になっていた。ほかの所にも、いつもどおり建てられる
+const SITE_THIN := 16  # 見こみが これより少ない所は、維持費と給料に とどきにくい（洞くつ・小で測った目安）。光らせず、札に「静かすぎる」と出す
+const NEXT_SITE_GAP := 170.0  # 自分の建物からの はなれ
+static var _next_sites := {"key": "", "map": null, "list": []}
+static func nextSites() -> Array:
+	var b: Dictionary = state.build
+	if not Core.truthy(b.get("armed")) or b.get("type") != "dungeon" or not ["cave", "tower"].has(b.get("kind")) or state.dungeons.is_empty():
+		return []
+	var mine: Array = (state.dungeons + state.mines + state.farms + state.pharmacies + state.copycats).filter(func(f): return b.get("relocateId") == null or f.id != b.relocateId)
+	var key := "%s|%d|%s%d|%s" % [Core.truthy(state.map.get("open")), int(state.turn), b.kind, int(b.size), ",".join(mine.map(func(f): return str(f.id)))]
+	if _next_sites.key != key or not is_same(_next_sites.map, state.map):
+		_next_sites = {"key": key, "map": state.map, "list": _good_sites(mine, 6.0).filter(func(q): return siteEstimate(q.pos.x, q.pos.y, b.kind, int(b.size)).visitors >= SITE_THIN)}
+	return _next_sites.list
+
+static func nextSiteAt(p):
+	return _site_at(nextSites(), p)
+
+static func _good_sites(taken: Array, lure: float) -> Array:
 	var spots: Array = []
 	for c in state.map.cities:
 		for rad in [230, 270, 310]:
 			for a in 12:
 				var ang := a / 12.0 * TAU
 				var p := {"x": float(js_round(c.x + M.js_cos(ang) * rad)), "y": float(js_round(c.y + M.js_sin(ang) * rad))}
-				if isLand(p) and inOpenLand(p) and state.map.cities.all(func(f): return distance(f, p) >= SITE_WATCH):
+				if isLand(p) and inOpenLand(p) and state.map.cities.all(func(f): return distance(f, p) >= SITE_WATCH) and taken.all(func(f): return distance(f, p) >= NEXT_SITE_GAP):
 					spots.append({"p": p, "pop": populationAt(p.x, p.y), "i": spots.size()})
 	spots.sort_custom(func(a, b): return a.pop > b.pop if a.pop != b.pop else a.i < b.i)
 	var good: Array = []
@@ -1300,7 +1322,7 @@ static func firstSites() -> Array:
 		if near == null or siteGrade(near.d) != "good":
 			continue
 		var land := terrainAt(q.p.x, q.p.y)
-		good.append({"pos": q.p, "city": near.city, "terrain": land, "want": dungeonDemand(q.p.x, q.p.y, land, 6, 3, near), "i": good.size()})
+		good.append({"pos": q.p, "city": near.city, "terrain": land, "want": dungeonDemand(q.p.x, q.p.y, land, lure, 3, near), "i": good.size()})
 	good.sort_custom(func(a, b): return a.want > b.want if a.want != b.want else a.i < b.i)
 	var out: Array = []
 	for pass_no in 3:  # 先に、近い街の種類（客層）が ちがう所。客がだいぶ少ない所は、ほかにないときだけ
@@ -1311,7 +1333,6 @@ static func firstSites() -> Array:
 			if out.any(func(o): return distance(o.pos, q.pos) < FIRST_SITE_GAP or (fresh and cityKind(o.city) == cityKind(q.city))):
 				continue
 			out.append(q)
-	_first_sites = {"map": state.map, "list": out}
 	return out
 
 # はじめの店の場所を、いま えらぶところか（物語のあと、まだ1店も建てたことがない）
@@ -1320,8 +1341,11 @@ static func firstPicking() -> bool:
 
 # 押した所にいちばん近い、光る場所（遠ければ null）
 static func firstSiteAt(p):
+	return _site_at(firstSites(), p)
+
+static func _site_at(sites: Array, p):
 	var best = null
-	for q in firstSites():
+	for q in sites:
 		if distance(q.pos, p) <= FIRST_SITE_REACH and (best == null or distance(q.pos, p) < distance(best.pos, p)):
 			best = q
 	return best
@@ -2696,6 +2720,7 @@ static func _deploy_monsters(d, key: String, quantity, withdraw := false) -> boo
 	state.monsters[key] = state.monsters.get(key, 0) - delta
 	d.garrison[key] = d.garrison.get(key, 0) + delta
 	if not withdraw:
+		Core.paidBack(d, "lost_" + key, quantity)
 		state.tutorial.deployed = true
 	addLog("%s: %s %s匹を%s。" % [d.name, monsterLabel(key), js_str(quantity), "回収" if withdraw else "配置"])
 	return true
@@ -2714,6 +2739,52 @@ static func stockMonsters(d, key: String, quantity: int) -> bool:
 	if need > 0 and not buyMonsters(key, need):
 		return false
 	return deployMonsters(d, key, quantity)
+
+# 先月 へった分を まとめて入れ直す（2026-12-31：毎月、店ごとに同じ買い物をくり返していた）。
+# へった数は d.last の「lost_魔物」「used_宝」（数）。手で足した分は、そこから引いてある
+static func restockPlan() -> Dictionary:
+	var out := {"rows": [], "monsters": 0, "goods": 0, "maka": 0, "material": 0.0, "ok": false}
+	if state.settlement != null or Core.truthy(state.outcome):
+		return out
+	var spare: Dictionary = state.monsters.duplicate()
+	for d in state.dungeons:
+		if not d.opened or not (d.get("last") is Dictionary):
+			continue
+		var room := dungeonCapacity(d) - totalGarrison(d)
+		for k in d.last:
+			var key := str(k)
+			if key.begins_with("lost_"):
+				key = key.trim_prefix("lost_")
+				var n := mini(room, int(d.last[k]))
+				if n <= 0 or not monsterRanks().has(key):
+					continue
+				room -= n
+				var have := mini(n, int(spare.get(key, 0)))
+				spare[key] = int(spare.get(key, 0)) - have
+				out.maka += (n - have) * monsterBuyPrice(key)
+				out.monsters += n
+				out.rows.append({"id": d.id, "monster": key, "n": n})
+			elif key.begins_with("used_"):
+				key = key.trim_prefix("used_")
+				if int(d.last[k]) <= 0 or not Core.chestItems.has(key):
+					continue
+				out.material += Core.chestItems[key].cost * int(d.last[k])
+				out.goods += int(d.last[k])
+				out.rows.append({"id": d.id, "item": key, "n": int(d.last[k])})
+	out.ok = out.rows.size() > 0 and state.maka >= out.maka and state.material >= out.material
+	return out
+
+static func restockAll() -> bool:
+	var plan := restockPlan()
+	if not plan.ok:
+		return false
+	for r in plan.rows:
+		var d = Core.find_dungeon(state, r.id)
+		if r.has("monster"):
+			stockMonsters(d, r.monster, r.n)
+		else:
+			placeTreasure(d, r.item, r.n)
+	return true
 
 static func placeTreasure(d, id: String, quantity) -> bool:
 	if d == null:
@@ -2917,6 +2988,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 			if n > 0:
 				state.monsters[key] -= n
 				d.garrison[key] += n
+				lost_keys[key] -= n
 				refilled += int(n)
 	var proximity := clampf((220 - distance_to_city) / 150, 0, 1.5)
 	var threat_now: float = d.threat if d.get("threat") else 0.0
@@ -3189,6 +3261,11 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 		d.last["tool_" + k] = int(sim.tools[k])
 	d.last.merge({"awareness": d.awareness, "refilled": refilled, "rareValue": drop_use.goods, "reason": _cap_text(" / ".join(reason)) if reason.size() else "冒険者と魔物の強さがちょうどいい"})
 	d.last.merge(reach)
+	for k in lost_keys:
+		d.last["lost_" + str(k)] = int(lost_keys[k])
+	for k in taken:
+		if Core.chestItems.has(k) and int(taken[k]) > 0:
+			d.last["used_" + str(k)] = int(taken[k])
 	d.lastWalk = Sim.sample(sim)
 	if visitors:
 		d.rumors = Sim.spreadRumor(d.rumors, Core.roomsOf(d), sim.told)

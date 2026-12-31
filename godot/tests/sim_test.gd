@@ -1115,7 +1115,7 @@ func inn_checks() -> void:
 	# ミルカの提案は、2店目が軌道に乗ってから（3か月以上営業して黒字の店が2つ）
 	var ask = Story.talks().filter(func(t): return t.id == "inn")[0]
 	var shop := func(months: int, profit: float) -> Dictionary: return {"opened": true, "operatingMonths": months, "last": {"profit": profit, "pinch": 5}}
-	var co := {"talksSeen": ["merchant", "secondStore"], "dungeons": [shop.call(9, 80.0)], "turn": 10}
+	var co := {"talksSeen": ["merchant", "secondStore"], "dungeons": [shop.call(9, 80.0)], "turn": 13}
 	check(not ask.when.call(co), "店が1つのうちは、宿の提案は出ない")
 	co.dungeons.append(shop.call(2, 30.0))
 	check(not ask.when.call(co), "2店目が2か月目なら、まだ出ない")
@@ -1123,6 +1123,8 @@ func inn_checks() -> void:
 	check(not ask.when.call(co), "2店目が赤字なら、まだ出ない")
 	co.dungeons[1] = shop.call(3, 30.0)
 	check(ask.when.call(co), "2店目が軌道に乗ると、宿の提案が出る")
+	co.turn = 12
+	check(not ask.when.call(co), "1年目のうちは、宿の提案は出ない")
 	# ゾルガがあせる話：追いこした次の月から、1か月に1つずつ。抜き返されても続く
 	var by_id := {}
 	for t in Story.talks():
@@ -1859,6 +1861,43 @@ func treasure_rank_checks() -> void:
 	d.operatingMonths = 1
 	check(G.adventurerLevel(d) == 2 and G.defenceOutlook(d).soon == 2 and G.defenceOutlook(d).level >= 11, "初心者の時期は弱い客。見通しは そのあとのLvと時期")
 
+# 先月へった分を まとめて入れ直す（2026-12-31）
+func restock_checks() -> void:
+	var keep: Dictionary = G.state
+	G.state = keep.duplicate(true)
+	var s: Dictionary = G.state
+	var d: Dictionary = s.dungeons[0]
+	var key: String = G.monsterRanks()[0]
+	d.opened = true
+	d.garrison = {key: 1}
+	s.monsters[key] = 1
+	s.maka = 1000.0
+	s.material = 1000.0
+	d.last["lost_" + key] = 3
+	d.last["used_coins"] = 2
+	var coins := int(d.chest.coins)
+	var plan := G.restockPlan()
+	check(plan.ok and plan.monsters == 3 and plan.goods == 2 and plan.maka == 2 * G.monsterBuyPrice(key), "へった分の数と、足りない分だけの値段が出る")
+	s.maka = 0.0
+	check(not G.restockPlan().ok and not G.restockAll() and int(d.garrison[key]) == 1, "お金が足りなければ、入れ直さない")
+	s.maka = 1000.0
+	G.placeTreasure(d, "coins", 1)
+	check(G.restockPlan().goods == 1, "手で足した分は、引いてある")
+	check(G.restockAll() and int(d.garrison[key]) == 4 and int(d.chest.coins) == coins + 2 and s.maka == 1000.0 - 2 * G.monsterBuyPrice(key), "1回で、へった分がもどる")
+	check(G.restockPlan().rows.is_empty() and not G.restockAll(), "2回は入れ直せない")
+	G.state = keep
+
+# 2つめからの場所：光の柱は、緑の中でも冒険者が多い所（2026-12-31）
+func next_site_checks() -> void:
+	var s: Dictionary = G.state
+	var keep: Dictionary = s.build.duplicate(true)
+	check(G.nextSites().is_empty(), "建設をえらぶまでは、光らない")
+	s.build = {"type": "dungeon", "kind": "cave", "size": 1, "armed": true, "relocateId": null}
+	var lit := G.nextSites()
+	check(lit.size() >= 1 and lit.all(func(q): return G.siteGrade(G.cityAccess(q.pos.x, q.pos.y).d) == "good" and s.dungeons.all(func(d): return G.distance(d, q.pos) >= G.NEXT_SITE_GAP)), "光るのは「ちょうどよい」はなれで、自分のダンジョンから はなれた所")
+	check(lit.all(func(q): return G.siteEstimate(q.pos.x, q.pos.y, "cave", 1).visitors >= G.SITE_THIN), "光る所は、冒険者が多く来る")
+	s.build = keep
+
 # はじめの30分（2026-12-24）：ミルカの見つけた洞くつ・宝を奥へ・会話は1か月に2場面まで
 func first_store_checks() -> void:
 	for seed in [1000, 5, 777]:
@@ -1899,6 +1938,8 @@ func first_store_checks() -> void:
 	G.firstStore()
 	var s: Dictionary = G.state
 	var d0: Dictionary = s.dungeons[0]
+	restock_checks()
+	next_site_checks()
 	var deep: Dictionary = d0.duplicate(true)
 	deep.rooms[Core._at(5, 6)] = "path"
 	deep.rooms[Core._at(13, 8)] = "treasure"

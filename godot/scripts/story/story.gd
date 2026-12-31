@@ -465,9 +465,9 @@ static func talks() -> Array:
 	# 宣伝部：担当にする社員が要るので、「社員をやとう」のあと
 	out.append(_t("prDept", func(s): return seen.call(s, "merchant") and seen.call(s, "hiring") and s.remodeled and opened.call(s)))
 	# 調査部：討伐隊に来られたあと、早めに手が打てるように
-	out.append(_t("intelDept", func(s): return seen.call(s, "raid") or (seen.call(s, "financeDept") and s.turn >= 8)))
+	out.append(_t("intelDept", func(s): return seen.call(s, "raid") or (seen.call(s, "financeDept") and s.turn >= 15)))
 	# 副業の宿：2店目が軌道に乗り（3か月以上営業して黒字の店が2つ）、けがをして（ピンチで）逃げた客が3人以上いた月
-	out.append(_t("inn", func(s): return seen.call(s, "secondStore") and seen.call(s, "merchant") and s.dungeons.filter(func(d): return onTrack(d)).size() >= 2 and s.dungeons.any(func(d): return d.opened and Core.or0(d.last.get("pinch")) >= 3)))
+	out.append(_t("inn", func(s): return s.turn >= 13 and seen.call(s, "secondStore") and seen.call(s, "merchant") and s.dungeons.filter(func(d): return onTrack(d)).size() >= 2 and s.dungeons.any(func(d): return d.opened and Core.or0(d.last.get("pinch")) >= 3)))
 	# 本社の建てかえ：「魔物の首領」になったら相談、建てたら はじめての部屋の話
 	out.append(_t("manorPlan", func(s): return seen.call(s, "merchant") and s.lord.rank >= int(Core.CASTLES[1].rank)))
 	out.append(_t("manor", func(s): return Core.castleLevel(s) >= 1, {"scene": true, "kind": "event"}))
@@ -630,27 +630,24 @@ static func monthVoice(s: Dictionary):
 	return null
 
 # 画面が自分で出す場面（条件の表 talks() にはない）：場所えらびの説明（街の種類ごと）と、1つめのダンジョンを掘る案内（rooms_editor.gd）
-const SCREEN_TALKS := ["siteCastle", "sitePort", "siteMagic", "siteTemple", "siteMine", "siteVillage", "siteSame", "siteLast", "digIntro", "digPath", "digChest", "digLair", "mendMove", "mendDone", "improve", "firstBoss", "digBoss", "digDone", "stockMonster", "stockChest"]
+const SCREEN_TALKS := ["siteCastle", "sitePort", "siteMagic", "siteTemple", "siteMine", "siteVillage", "digIntro", "digPath", "digChest", "digLair", "mendMove", "mendDone", "improve", "firstBoss", "digBoss", "digDone", "stockMonster", "stockChest"]
 const FULL_TALKS := ["firstBoss"]  # そのうち、全画面の場面
 
-# はじめの場所えらび：光る所を1つずつ、近くの街と客で説明する（site：何番目の場所の話か。地図で明るくする）
-static func firstSiteLines() -> Array:
-	var out: Array = storyLines("firstSite").duplicate(true)
-	var told: Array = []
-	var sites := G.firstSites()
-	for i in sites.size():
-		var kind := G.cityKind(sites[i].city)
-		var id := "siteSame" if told.has(kind) else "site" + kind.capitalize()
-		told.append(kind)
-		for l in storyLines(id).duplicate(true):
-			l.text = fillTokens(str(l.text), {"町": sites[i].city.name, "来る人": G.CITY_KINDS[kind].more})
-			l["site"] = i
-			out.append(l)
-	return out + storyLines("siteLast").duplicate(true)
+# 1つめのダンジョンができた：町の性質の話のあとに、えらんだ場所の町の説明（site○○）を1つだけはさむ
+static func builtLines(s: Dictionary) -> Array:
+	var out: Array = storyLines("built").duplicate(true)
+	var near = G.cityAccess(s.dungeons[0].x, s.dungeons[0].y) if s.dungeons.size() else null
+	if near == null:
+		return out
+	var kind := G.cityKind(near.city)
+	var more: Array = storyLines("site" + kind.capitalize()).duplicate(true)
+	for l in more:
+		l.text = fillTokens(str(l.text), {"町": near.city.name})
+	return out.slice(0, 3) + more + out.slice(3)
 
 static func talkLines(talk: Dictionary, s: Dictionary) -> Array:
-	if talk.id == "firstSite":
-		return firstSiteLines()
+	if talk.id == "built":
+		return builtLines(s)
 	var lines: Array = storyLines(talk.id).duplicate(true)
 	var vals := talkValues(s, newStore(s) if talk.id == "sitingResult" else null)
 	for l in lines:

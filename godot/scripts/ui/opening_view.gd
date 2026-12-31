@@ -1,6 +1,6 @@
 extends Control
 # ニューゲームのはじめの語り（台本の legend）。背景の絵と、まん中の文字だけ（枠・人物・名前は出さない。ユーザー指示 2026-12-28）。
-# 押すと次の文へ。文字を出している途中なら、全部出す。最後まで読むか「スキップ」で closed。
+# 読みおわるころに、ひとりでに次の文へ進む（押す数をへらす、2026-12-31）。押すと、すぐ次の文へ。文字を出している途中なら、全部出す。最後まで読むか「スキップ」で closed。
 
 signal closed
 signal sound  # 曲を鳴らしはじめるとき
@@ -128,8 +128,16 @@ func _show() -> void:
 	_text.position = Vector2(100, 350 - h / 2)
 	_next.visible = false
 
-func _process(_delta: float) -> void:
+const READ_BASE := 1.6  # 文字が出きってから、次へ進むまでの秒（これに、1文字ごとの分を足す）
+const READ_CHAR := 0.07
+var _rest := 0.0
+
+func _process(delta: float) -> void:
 	_next.visible = started and _text.done()
+	_rest = _rest + delta if _next.visible else 0.0
+	if _next.visible and _rest >= READ_BASE + READ_CHAR * str(lines[index].text).length():
+		_rest = 0.0
+		next()
 
 func next() -> void:
 	if not started:

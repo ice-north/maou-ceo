@@ -66,8 +66,6 @@ const ED_USED_IDS = [
   "siteTemple",
   "siteMine",
   "siteVillage",
-  "siteSame",
-  "siteLast",
   "digIntro",
   "digPath",
   "digChest",

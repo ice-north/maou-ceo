@@ -448,6 +448,7 @@ func _cover_talk() -> void:
 		map.covers.append(talk_view._box.get_global_rect().grow(18))
 
 # ===== 次にやること（management.js の nextCompanyTask） =====
+const RESTOCK_FROM := 4
 func nextCompanyTask() -> Dictionary:
 	var s: Dictionary = G.state
 	if Core.truthy(s.outcome):
@@ -461,11 +462,22 @@ func nextCompanyTask() -> Dictionary:
 	if G.firstPicking():
 		return {"text": "光っている所を選んで、\nダンジョンを建てよう", "label": "場所を選ぶ", "action": "placing"}
 	if s.build.armed:
-		return {"text": "光っている廃墟を選ぼう" if map.ruin_picking() else "地図で建てたい場所を選ぼう", "label": "場所を選ぶ", "action": "placing"}
+		return {"text": "光っている廃墟を選ぼう" if map.ruin_picking() else "光の柱は、冒険者が多く来る所。\n地図で 建てたい場所を選ぼう" if G.nextSites().size() else "地図で建てたい場所を選ぼう", "label": "場所を選ぶ", "action": "placing"}
 	if not s.dungeons.size() and not s.mines.size() and s.material < 32:  # 店ができたあとは、宝や修理に足りないときだけ言う（魔物や宝の案内をかくさない）
 		return {"text": "素材が少ないよ。お店で買うか、お助け便を使おう", "label": "素材のお店", "action": "resources"}
 	if not s.dungeons.size():
 		return {"text": "まずはダンジョンを作ろう", "label": "建設を始める", "action": "build"}
+	# 先月 へった分は、1回で入れ直せる（はじめの3か月は、1つずつ自分で）
+	if s.turn >= RESTOCK_FROM and s.tutorial.operated:
+		var plan := G.restockPlan()
+		if plan.ok:
+			var what: Array = ["魔物%d匹" % plan.monsters] if plan.monsters else []
+			if plan.goods:
+				what.append("宝%d個" % plan.goods)
+			var pay: Array = ["魔貨%d" % plan.maka] if plan.maka else []
+			if plan.material:
+				pay.append("素材%s" % Core.js_str(plan.material))
+			return {"text": "先月 へった分を、まとめて入れ直そう。\n%s（%s）" % ["・".join(what), "・".join(pay) if pay.size() else "手持ちから"], "label": "入れ直す", "action": "restock"}
 	for d in s.dungeons:
 		if G.cityAccess(d.x, d.y) == null:
 			return {"text": "%sには街からの 道がありません。移転か解体で立て直そう" % d.name, "label": "場所を変える", "action": "facilities", "id": d.id}
@@ -633,6 +645,8 @@ func _on_guide() -> void:
 		"buildMine":
 			G.state.build.type = "mine"
 			_open_drawer("build")
+		"restock":
+			G.restockAll()
 		"research":
 			_open_drawer("research")
 		"resources":
@@ -1006,6 +1020,9 @@ func _on_build_point(p: Vector2) -> void:
 	if ruin != null:
 		G.buildAt({"x": ruin.x, "y": ruin.y})
 	else:
+		var lit = G.nextSiteAt({"x": p.x, "y": p.y})  # 光の柱の近くを押したら、その場所
+		if lit != null:
+			p = Vector2(lit.pos.x, lit.pos.y)
 		G.buildAt({"x": G.js_round(p.x), "y": G.js_round(p.y)})
 	if G.state.dungeons.size() + G.state.mines.size() + G.state.farms.size() + G.state.pharmacies.size() > before or not G.state.build.armed:  # 工事を始めたときも、板をとじる
 		_open_drawer("")
@@ -1051,6 +1068,10 @@ func _site_text(w: Vector2) -> String:
 			return "光っている廃墟を 選びましょう"
 		w = Vector2(ruin.x, ruin.y)
 		pt = {"x": w.x, "y": w.y}
+	var lit = G.nextSiteAt(pt)
+	if lit != null:
+		w = Vector2(lit.pos.x, lit.pos.y)
+		pt = lit.pos
 	if not G.isLand(pt):
 		return "海には建てられません"
 	if not G.inOpenLand(pt):
@@ -1081,6 +1102,8 @@ func _site_text(w: Vector2) -> String:
 	elif pop > 42:
 		risk = "中"
 	var verdict := G.siteGradeText(G.siteGrade(near.d if near != null else null), near != null)
+	if b.type == "dungeon" and b.kind != "castle" and near != null and G.siteGrade(near.d) == "good" and G.siteEstimate(w.x, w.y, b.kind, int(b.size)).visitors < G.SITE_THIN:
+		verdict = "△ 静かすぎる：冒険者が少なく、赤字になりやすい"
 	var price := "建てる費用は、はらってあります" if b.kind == "castle" and b.relocateId == null else "必要な素材：%d / 持っている素材：%s" % [cost, Core.js_str(G.state.material)]
 	return "%s\n地形：%s　人口：%s　討伐される危険：%s\n%s\n%s\n%s" % [verdict, G.TERRAIN[terrain].name, "高" if pop > 55 else "中" if pop > 22 else "低", risk,
 		"つながる街：%s（%s）　%s%s" % [near.city.name, G.cityKindName(near.city), G.crowdText(near.city), "\n難しさ：" + G.landText(near.city) if Core.truthy(G.state.map.get("open")) else ""] if near != null else "注意：街から陸の道がありません", _guest_text(w, b.kind, int(b.size)), price]
@@ -3041,7 +3064,6 @@ func _update_talk() -> void:
 		v.lines = Story.talkLines(t, s)
 		v.chapter = Story.sceneTitle(t.id) if t.scene else ""
 	v.closed.connect(_on_talk_closed.bind(t))
-	v.turned.connect(func(line): map.told_site = int(line.get("site", -1)))
 	talk_id = t.id
 	talk_view = v
 	add_child(v)
@@ -3071,7 +3093,6 @@ func _show_legend() -> void:
 	add_child(legend)
 
 func _close_talk_view() -> void:
-	map.told_site = -1
 	if talk_view != null:
 		talk_view.queue_free()
 		talk_view = null

@@ -246,6 +246,8 @@ func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
 				bred += f.last.count * G.monsterCost(f.last.key)
 		months.append({"plan": s.books.policy, "met": Rating.policyState(s.books.reports[-1]) if s.books.reports.size() else null, "grade": Rating.current(s), "works": Core.WORK_LANES.keys().filter(func(l): return Core.workNow(s, l) != null).size(), "soon": Core.WORK_LANES.keys().filter(func(l): return Core.workNow(s, l) != null and Core.workNow(s, l).left == 1).size(), "done": s.works.news.size(), "castle": int(s.castle), "guard": int(s.throne.guard) if s.throne != null else 0, "used": used, "bred": bred, "cf": mcf, "material": float(s.material), "m": m, "maka": float(s.maka), "debt": float(s.debt), "visitors": visitors, "souls": souls, "profit": profit, "stores": opened.size(),
 			"rank": int(s.lord.rank), "power": float(s.lord.power), "zero": zero, "reasons": reasons, "raids": raids, "covered": covered, "worth": float(Core.balanceSheet(s, G.price_fn()).get("equity", 0)), "ratings": ratings,
+			"shops": rep.map(func(r): return float(r.profit)),
+			"famous": [s.named.last.id, s.named.last.result] if s.named.last != null and int(s.named.last.month) == m else null,  # その月に来た有名人と結果
 			"sales": Core.monthSales(s)})
 		if Core.truthy(s.map.open) and not frontier:
 			frontier = m
@@ -327,6 +329,12 @@ func best_site(type: String, kind: String, size: int):
 			if best == null or score > best.score:
 				best = {"p": {"x": r.x, "y": r.y}, "cost": G.buildCostAt(r.x, r.y), "score": score}
 		return best
+	if args.has("site") and type == "dungeon":  # --site light＝光の柱の所、--site mid＝緑（ちょうどよい）の まん中くらいの所
+		var lit := G.firstSites() if s.dungeons.is_empty() else G.nextSites()
+		if args.site == "mid" and s.dungeons.size():
+			lit = mid_sites()
+		if lit.size():
+			return {"p": lit[0].pos, "cost": G.buildCostAt(lit[0].pos.x, lit[0].pos.y), "score": 0.0}
 	var others: Array = s.dungeons + s.mines + s.farms + s.pharmacies + s.copycats
 	for c in sites():
 		var p: Dictionary = c.p
@@ -337,6 +345,21 @@ func best_site(type: String, kind: String, size: int):
 		if best == null or score > best.score:
 			best = {"p": p, "cost": cost, "score": score}
 	return best
+
+# 緑の所を、来る人の数でならべた まん中（すすめられた色だけを見て えらんだ人）
+func mid_sites() -> Array:
+	var s := S()
+	var out: Array = []
+	for x in range(0, int(G.WORLD_W), 60):
+		for y in range(0, int(G.WORLD_H), 60):
+			var p := {"x": float(x), "y": float(y)}
+			if not G.isLand(p) or not G.inOpenLand(p) or (s.dungeons + s.mines).any(func(f): return G.distance(f, p) < 100):
+				continue
+			var near = G.cityAccess(p.x, p.y)
+			if near != null and G.siteGrade(near.d) == "good":
+				out.append({"pos": p, "want": G.dungeonDemand(p.x, p.y, G.terrainAt(p.x, p.y), 6, 3, near)})
+	out.sort_custom(func(a, b): return a.want > b.want)
+	return out.slice(out.size() / 2, out.size() / 2 + 1)
 
 # 建てられそうな場所の候補（街のまわり。種ごとに1回だけ計算する：道のさがし方が重いため）
 var _sites := {}

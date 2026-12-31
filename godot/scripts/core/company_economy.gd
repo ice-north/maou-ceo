@@ -306,9 +306,9 @@ static func monsterNewsFactor(seed, month, id, count) -> float:
 	return f
 
 # ----- 流行り（人間の街の はやりすたり）と魔導掲示板 -----
-# 種と月だけで決まり、保存しない。11か月目から6か月で1めぐり：兆し → 噂 → ブーム（2か月）→ 終わり → しずか。
+# 種と月だけで決まり、保存しない。14か月目から6か月で1めぐり：兆し → 噂 → ブーム（2か月）→ 終わり → しずか。
 # ねらわれるのは魔物1種類（仕入れ値と、その魔物を置いた店の来る人が動く）か、ダンジョンの作り方1つ（その作り方の店の来る人が動く）。
-const TREND_FROM := 11  # 会話 sns（魔導掲示板）が出る月と同じ
+const TREND_FROM := 14  # 会話 sns（魔導掲示板）が出る月と同じ
 const TREND_CYCLE := ["sign", "rumor", "boom", "boom", "end", "calm"]
 const TREND_PHASES := {
 	"sign": {"name": "兆し", "price": 1.05, "visit": 1.0, "posts": 1},
@@ -420,18 +420,18 @@ static func snsPosts(seed, month) -> Array:
 #   倒す → たくさんのヴィータ。でも口コミが落ちる（評価と知名度が下がる）。その人はもう来ない
 #   満足して帰る → 魔導掲示板で宣伝してくれる（知名度・評価が上がる）。なかよしの度合いが上がる
 #   ものたりない・ストレスで帰る → 少しわるい口コミ
-const NAMED_FROM := 6
+const NAMED_FROM := 14  # 魔導掲示板（sns）が出る月と同じ。1年目は、しくみを少なく
 const NAMED := [
 	{"id": "pico", "name": "宝探しのピコ", "level": 4, "job": "thief", "type": "treasure", "kind": "cave", "vita": 30, "fans": 1.0, "personality": "ちゃっかり者。宝の話になると 目がかがやく"},
 	{"id": "lulu", "name": "吟遊詩人ルル", "level": 5, "job": "priest", "type": "explorer", "kind": "tower", "vita": 30, "fans": 1.6, "personality": "歌でうわさを 広める人気者。きれいな所が好き"},
 	{"id": "emma", "name": "地図屋のエマ", "level": 6, "job": "normal", "type": "explorer", "kind": "ruin", "vita": 120, "fans": 1.2, "personality": "まだだれも描いていない道を探している"},
 	{"id": "balk", "name": "うで自慢のバルク", "level": 7, "job": "warrior", "type": "fighter", "kind": "cave", "vita": 120, "fans": 1.0, "personality": "負けずぎらい。強い魔物ほど燃える"},
 	{"id": "noa", "name": "めがねの学者ノア", "level": 8, "job": "mage", "type": "explorer", "kind": "ruin", "vita": 120, "fans": 1.3, "personality": "しかけを見ると、しらべずにいられない"},
-	{"id": "gald", "name": "ベテランのガルド", "level": 10, "job": "warrior", "type": "fighter", "kind": "tower", "vita": 1000, "fans": 1.5, "personality": "若い冒険者のあこがれ。かれの話はみんなが聞く"},
+	{"id": "gald", "name": "ベテランのガルド", "level": 10, "job": "warrior", "type": "fighter", "kind": "tower", "vita": 240, "fans": 1.5, "personality": "若い冒険者のあこがれ。かれの話はみんなが聞く"},
 	# あとつぎ（heirOf）：親が倒れて伝説になったあとにだけ来る。親より1つ強く、仲間のかたきを取りに来る
 	{"id": "miko", "name": "ピコの妹分ミコ", "level": 5, "job": "thief", "type": "treasure", "kind": "cave", "vita": 30, "fans": 1.2, "heirOf": "pico", "personality": "ピコの地図を受けついだ。宝探しの腕はピコゆずり"},
 	{"id": "ganto", "name": "バルクの弟子ガント", "level": 8, "job": "warrior", "type": "fighter", "kind": "cave", "vita": 120, "fans": 1.1, "heirOf": "balk", "personality": "師匠バルクを こえるのが夢。強い魔物を 見ると止まらない"},
-	{"id": "sera", "name": "ガルドの娘セラ", "level": 10, "job": "priest", "type": "explorer", "kind": "tower", "vita": 1000, "fans": 1.6, "heirOf": "gald", "personality": "父ガルドの話を 聞いて育った。みんなを守る僧侶"},
+	{"id": "sera", "name": "ガルドの娘セラ", "level": 10, "job": "priest", "type": "explorer", "kind": "tower", "vita": 240, "fans": 1.6, "heirOf": "gald", "personality": "父ガルドの話を 聞いて育った。みんなを守る僧侶"},
 ]
 const NAMED_FRIEND := ["初めて", "顔なじみ", "常連", "大ファン"]
 # reviews：口コミの数（ネームドの口コミはファンが多いので、何人ぶんにもなる）と、そのときの★
@@ -837,6 +837,11 @@ static func _sale_zero(s: Dictionary) -> void:
 static func craftVita(t) -> int:
 	return int(VITA_TIER.get(t.get("soul", "none"), 0)) if t is Dictionary and t.get("crafted", false) else 0
 
+# 先月へった分（d.last の lost_○・used_○）から、いま足した分を引く
+static func paidBack(d: Dictionary, key: String, n) -> void:
+	if d.get("last") is Dictionary and d.last.has(key):
+		d.last[key] = maxi(0, int(d.last[key]) - int(n))
+
 static func fillChest(s: Dictionary, id, item, quantity) -> Dictionary:
 	var d = find_dungeon(s, id)
 	var t = itemInfo(item)
@@ -867,6 +872,7 @@ static func fillChest(s: Dictionary, id, item, quantity) -> Dictionary:
 		s.vita -= need_vita
 		_sale_zero(s)
 	d.chest[item] = or0(d.chest.get(item)) + quantity
+	paidBack(d, "used_" + str(item), quantity)
 	if crafted and not s.crafted.has(item):
 		s.crafted.push_front(item)
 		s.crafted.resize(mini(s.crafted.size(), 8))

@@ -192,6 +192,23 @@ func works_checks(game: Control) -> void:
 	check(game._spend_task().get("action") == "research", "素材が足りれば、研究をすすめる")
 	s.maka = 1
 	check(game._spend_task().is_empty(), "お金が少なければ、研究をすすめない")
+	# 先月へった分は、「入れ直す」の1回でもどる
+	var rd: Dictionary = s.dungeons[0]
+	var rkey: String = G.monsterRanks()[0]
+	var rkeep := [rd.opened, rd.garrison.duplicate(), rd.last.duplicate(true), int(s.turn), s.monsters.duplicate()]
+	rd.opened = true
+	rd.garrison = {rkey: 1}
+	rd.last["lost_" + rkey] = 2
+	s.turn = maxi(int(s.turn), game.RESTOCK_FROM)
+	s.maka = 5000
+	check(G.restockPlan().ok and game.nextCompanyTask().action == "restock", "へった分があれば、まとめて入れ直すのを すすめる")
+	game._on_guide()
+	check(int(rd.garrison[rkey]) == 3, "まとめて入れ直すと、へった分がもどる")
+	rd.opened = rkeep[0]
+	rd.garrison = rkeep[1]
+	rd.last = rkeep[2]
+	s.turn = rkeep[3]
+	s.monsters = rkeep[4]
 	s.maka = purse[0]
 	s.material = purse[1]
 	s.tutorial.operated = purse[2]
@@ -744,8 +761,7 @@ func _init() -> void:
 
 	# はじまりの物語のあと、地図の光る所から1店目の場所をえらぶ
 	check(G.firstPicking() and G.state.dungeons.is_empty() and G.state.build.armed and game.talk_view == null and G.state.talksSeen.has("firstSite"), "はじまりの物語のあと、場所の説明を聞いて、1店目の場所を選ぶ")
-	var told: Array = Story.talkLines({"id": "firstSite"}, G.state)
-	check(range(G.firstSites().size()).all(func(i): return told.any(func(l): return l.get("site", -1) == i and l.text.contains(G.firstSites()[i].city.name))), "ミルカが、光る場所を1つずつ話す")
+	check(Story.talkLines({"id": "firstSite"}, G.state).size() <= 2, "場所えらびの前の話は、短い")
 	check(game.drawer == null and game.guide_paper.visible and game.guide_text.text.contains("光っている所") and not game.guide_btn.visible and game.month_btn.disabled, "場所を選ぶまで、月は進めない")
 	check(G.firstSites().size() >= 2 and game.map._first_spot() == Vector2(G.firstSites()[0].pos.x, G.firstSites()[0].pos.y), "選べる所が2つより多く光る")
 	game._on_build_point(Vector2(50, 50))
@@ -756,6 +772,7 @@ func _init() -> void:
 	check(G.state.dungeons.size() == 1 and G.state.dungeons[0].x == spot.x and G.state.selected == null, "選んだ所に、1店目ができる")
 	await process_frame
 	check(game.talk_id == "built", "建つと、ミルカの案内が出る（%s）" % game.talk_id)
+	check(Story.talkLines({"id": "built"}, G.state).any(func(l): return l.text.contains(G.cityAccess(spot.x, spot.y).city.name)), "建ったあと、えらんだ所の町の話をする")
 	check(game.month_btn.disabled, "中ができるまで、月は進めない")
 	await close_talks(game)
 	await first_dig(game)
