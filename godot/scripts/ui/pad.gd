@@ -11,6 +11,8 @@ extends CanvasLayer
 #   　　　　　　　　　　スティックか十字キーでうごかし、A で決める。L を押している間はゆっくり
 #   方眼紙（中を作る）　十字キーかスティックでマスをえらび、A で置く（押したまま うごかすと続けて掘る）、X でけす
 #   L・R（キーボードも同じ）　中を作るで、L＝左のパーツの欄へ、R＝右の欄へ とぶ。もう一度押すと方眼紙へもどる
+#   　　　　　　　　　　ほかの画面では、となりの見出し（meta pad_tab）へ切りかえる
+#   X　　　　　　　　　「１か月進める」（meta pad_month）をえらぶ。押すのは A（うっかり月を進めないように）
 #   右スティック上下　　スクロール（スクロールする物がないときは、まん中でホイール＝地図の拡大・縮小）
 #   Y　　　　　　　　　元にもどす（中を作る）
 #   ＋（START）　　　　☰メニュー
@@ -20,12 +22,15 @@ extends CanvasLayer
 #   pad_default＝開いたとき最初にえらぶ所　pad_cancel＝B で押す所　pad_click＝ボタンでないが押せる所
 #   pad_grid＝マスの集まり（grid_view.gd の pad_step・pad_rect で中をうごく）　pad_next＝押したあとに えらぶ所
 #   pad_menu＝下のメニュー（決定しても えらんだまま。左右で となりへ続けて動ける。ユーザー指示 2027-01-01）　pad_lit＝いま開いているメニュー　pad_group＝作り直しても同じ小窓とみなす名前
+#   pad_tab＝見出し（L・R で切りかえる）　pad_month＝X でえらぶ所　pad_keys＝方眼紙で手を止めたとき、マスのそばに出すキーの説明を答える関数（[["A", "掘る"], …]）
+#   ボタンの角には、押すキーの印を出す（_badges。パッドを使っている間だけ。キーボードは L・R だけ）
 #   pad_plain＝光らせない（会話の枠。名前の札に重なるため。ユーザー指摘 2026-12-28）
 #   pad_links＝文の中の［url］を1つずつえらべる RichTextLabel　pad_point＝地図の上の店や街（map_view.gd の pad_sync が置く）
 # グループ：pad_new＝いま開いた画面（1回だけ、その中をえらぶ）　pad_points＝地図（pad_sync・pad_siting・pad_start）　pad_panel＝いま開いている画面や小窓（左右は その中だけをうごく。下のメニューから上で入る）　pad_first＝先に読む物（会話。出ている間は矢印を出さない）
 # マウスをうごかすと、えらんでいる光とカーソルは消える（マウスの操作はこれまでと同じ）。
 
 const Motion = preload("res://scripts/ui/motion.gd")
+const FONT = preload("res://fonts/ShipporiMinchoB1-Bold.woff2")
 
 enum Mode { MOUSE, FOCUS, POINTER }
 
@@ -53,6 +58,7 @@ var pointer := STAGE / 2
 var _overlay: Control
 var _tip: Label
 var _light: Control  # ボタンの上に足す光（下の色に足し算で重ねる）
+var _caps: Control  # ボタンの角の、キーの印
 var _hot: Control = null  # マウスを重ねているボタン
 var _axes := {}
 var _synth := false
@@ -69,6 +75,12 @@ var _last_text := ""
 var _last_group := 0
 var _trail: Array = []  # 板・小窓ごとの、さいごに えらんでいた所（とじたら、そこへもどる）
 var _time := 0.0
+var _badges: Array = []  # [{n: ボタン, key: "B" など, right: 右の角に出すか}]
+var _badge_wait := 0.0
+var _rest := 0.0  # 方眼紙の同じマスに とどまっている秒数
+var _rest_at := Vector2.ZERO
+var _keys: Array = []  # いま出しているキーの説明
+static var by_pad := false  # いまコントローラーで遊んでいる（画面の言葉を変えるのに使う。変わると、グループ pad_words の pad_words() を呼ぶ）
 
 func _ready() -> void:
 	layer = 100
@@ -87,9 +99,16 @@ func _ready() -> void:
 	_light.draw.connect(_draw_light)
 	_overlay.draw.connect(_light.queue_redraw)
 	add_child(_light)
+	_caps = Control.new()
+	_caps.size = STAGE
+	_caps.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_caps.draw.connect(_draw_badges)
+	_overlay.draw.connect(_caps.queue_redraw)
+	add_child(_caps)
 	_tip = Label.new()
 	_tip.visible = false
 	_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tip.add_theme_font_override("font", FONT)
 	_tip.add_theme_font_size_override("font_size", 14)
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.08, 0.05, 0.1, 0.94)
@@ -114,6 +133,10 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		_set_mode(Mode.MOUSE)
 		return
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) > DEADZONE:
+		_use_pad(true, event.device)
+	elif event is InputEventKey and event.pressed:
+		_use_pad(false, 0)
 	if event is InputEventJoypadMotion:
 		var jm := event as InputEventJoypadMotion
 		_axes[jm.axis] = jm.axis_value
@@ -127,7 +150,7 @@ func _input(event: InputEvent) -> void:
 	var k := event as InputEventKey
 	if k == null or not k.pressed or _typing():
 		return
-	if (k.keycode == KEY_L or k.keycode == KEY_R) and not k.echo and not k.ctrl_pressed and _jump(-1 if k.keycode == KEY_L else 1):
+	if (k.keycode == KEY_L or k.keycode == KEY_R) and not k.echo and not k.ctrl_pressed and _side(-1 if k.keycode == KEY_L else 1):
 		get_viewport().set_input_as_handled()
 		return
 	if _keys_owned():
@@ -179,7 +202,7 @@ func _button(b: int, pressed: bool) -> void:
 		JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER:
 			_slow = pressed and b == JOY_BUTTON_LEFT_SHOULDER
 			if pressed and mode != Mode.POINTER:
-				_jump(-1 if b == JOY_BUTTON_LEFT_SHOULDER else 1)
+				_side(-1 if b == JOY_BUTTON_LEFT_SHOULDER else 1)
 		_:
 			if pressed and SHORTCUTS.has(b):
 				_press_text(SHORTCUTS[b])
@@ -198,6 +221,34 @@ func _press(button: int, pressed: bool) -> void:
 		_mouse_button(_press_at, button, true)
 	elif button == MOUSE_BUTTON_LEFT:
 		_accept()
+	else:
+		for t in targets():
+			if t.n.has_meta("pad_month"):
+				_set_mode(Mode.FOCUS)
+				_select(t.n)
+
+# L・R：中を作るでは左右の欄へ、ほかの画面では となりの見出しへ
+func _side(side: int) -> bool:
+	return _jump(side) or _turn_tab(side)
+
+# いちばん手前の見出しの列
+func _tabs(ts: Array) -> Array:
+	var list := ts.filter(func(t): return t.n.has_meta("pad_tab"))
+	return list.filter(func(t): return t.n.get_parent() == list[-1].n.get_parent()).map(func(t): return t.n)
+
+func _turn_tab(side: int) -> bool:
+	var tabs := _tabs(targets())
+	if tabs.size() < 2:
+		return false
+	var at := 0
+	for i in tabs.size():
+		if (tabs[i] as BaseButton).button_pressed:
+			at = i
+	var to: Control = tabs[posmod(at + side, tabs.size())]
+	_set_mode(Mode.FOCUS)
+	_select(to)
+	_click(to)
+	return true
 
 # L・R で左右の欄へとぶ（画面の pad_side が、欄と、はじめにえらぶ物を教える）。その欄にいるときは、方眼紙へもどる
 func _jump(side: int) -> bool:
@@ -291,6 +342,17 @@ func _process(delta: float) -> void:
 			_move(_held_dir, true)
 	if mode == Mode.FOCUS:
 		_keep_selection()
+	_badge_wait -= delta
+	if mode != Mode.MOUSE and _badge_wait <= 0:
+		_badge_wait = BADGE_EVERY
+		_find_badges()
+	var here: Vector2 = selected.pad_rect().position if mode == Mode.FOCUS and _on_grid() else Vector2(-1, -1)
+	_rest = _rest + delta if here == _rest_at and _mask == 0 and here.x >= 0 else 0.0
+	if _rest == 0.0:
+		_keys = []
+	elif _rest >= REST and _rest - delta < REST and by_pad and selected.has_meta("pad_keys"):
+		_keys = (selected.get_meta("pad_keys") as Callable).call()
+	_rest_at = here
 	var was := _hot
 	var h := get_viewport().gui_get_hovered_control() as Button if mode == Mode.MOUSE else null
 	_hot = h if h != null and not h.disabled else null
@@ -888,6 +950,94 @@ func _draw_halo() -> void:
 	for i in q.size():
 		var j := (i + 1) % q.size()
 		_overlay.draw_polygon(PackedVector2Array([q[i], q[j], w[j], w[i]]), PackedColorArray([c, c, z, z]))
+
+# ===== 押すキーの印 =====
+const BADGE_EVERY := 0.12
+const BADGE := 21.0
+const REST := 0.7  # 方眼紙で、これだけ手を止めたら、キーの説明を出す
+# コントローラーごとの、ボタンの字（下・右・左・上の順。並びは Godot の A・B・X・Y）
+const PAD_KEYS := {"": ["A", "B", "X", "Y"], "nintendo": ["B", "A", "Y", "X"], "sony": ["×", "○", "□", "△"]}
+static var maker := ""
+
+static func key_name(k: String) -> String:
+	var i := ["A", "B", "X", "Y"].find(k)
+	return k if i < 0 else PAD_KEYS[maker][i]
+
+static func maker_of(joy: String) -> String:
+	var j := joy.to_lower()
+	for w in ["nintendo", "switch", "joy-con", "joycon"]:
+		if w in j:
+			return "nintendo"
+	for w in ["sony", "playstation", "dualsense", "dualshock", "ps4", "ps5"]:
+		if w in j:
+			return "sony"
+	return ""
+
+func _use_pad(on: bool, device: int) -> void:
+	if on:
+		maker = maker_of(Input.get_joy_name(device))
+	if on == by_pad:
+		return
+	by_pad = on
+	_badge_wait = 0.0
+	get_tree().call_group("pad_words", "pad_words")
+
+func _find_badges() -> void:
+	_badges = []
+	var ts := targets()
+	var tabs := _tabs(ts) if get_tree().get_nodes_in_group("pad_own_keys").is_empty() else []
+	if tabs.size() > 1:
+		_badges.append({"n": tabs[0], "key": "L", "right": false})
+		_badges.append({"n": tabs[-1], "key": "R", "right": true})
+	if not by_pad:
+		return
+	var cancel: Control = null
+	for t in ts:
+		if _is_cancel(t.n):
+			cancel = t.n
+		elif t.n is BaseButton and _text_of(t.n).begins_with(SHORTCUTS[JOY_BUTTON_Y]):
+			_badges.append({"n": t.n, "key": "Y", "right": false})
+		elif t.n.has_meta("pad_month") and not _on_grid() and mode == Mode.FOCUS:
+			_badges.append({"n": t.n, "key": "X", "right": false})
+	if cancel != null and not cancel.has_meta("pad_plain"):
+		_badges.append({"n": cancel, "key": "B", "right": false})
+
+func _draw_cap(c: Vector2, key: String) -> void:
+	var r := Rect2(c - Vector2.ONE * BADGE / 2, Vector2.ONE * BADGE)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("#efe6d2")
+	sb.border_color = Color("#7a6340")
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(5)
+	_caps.draw_style_box(sb, r)
+	_caps.draw_string(FONT, Vector2(r.position.x, c.y + 5), key, HORIZONTAL_ALIGNMENT_CENTER, BADGE, 14, Color("#2a1c10"))
+
+func _draw_badges() -> void:
+	if mode == Mode.MOUSE:
+		return
+	for b in _badges:
+		if not _valid(b.n):
+			continue
+		var r: Rect2 = b.n.get_global_rect()
+		_draw_cap(Vector2(r.end.x - 3 if b.right else r.position.x + 3, r.position.y + 3), key_name(b.key))
+	if _keys.size() and _on_grid():
+		_draw_keys(selected.pad_rect(), _keys)
+
+# マスのそばの、キーの説明：[["A", "掘る"], ["X", "けす"]]
+func _draw_keys(cell: Rect2, keys: Array) -> void:
+	var w := 8.0
+	for k in keys:
+		w += BADGE + 5 + FONT.get_string_size(k[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 10
+	var at := Vector2(clampf(cell.get_center().x - w / 2, 4, STAGE.x - w - 4), cell.position.y - 38)
+	if at.y < 50:
+		at.y = cell.end.y + 8
+	_caps.draw_style_box(_tip.get_theme_stylebox("normal"), Rect2(at, Vector2(w, 30)))
+	var x := at.x + 8
+	for k in keys:
+		_draw_cap(Vector2(x + BADGE / 2, at.y + 15), key_name(k[0]))
+		x += BADGE + 5
+		_caps.draw_string(FONT, Vector2(x, at.y + 20), k[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#f6ead2"))
+		x += FONT.get_string_size(k[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 10
 
 func _draw_overlay() -> void:
 	_tip.visible = false

@@ -10,6 +10,7 @@ const G = preload("res://scripts/core/game_core.gd")
 const Core = preload("res://scripts/core/company_core.gd")
 const Sim = preload("res://scripts/dungeon_sim.gd")
 const GridView = preload("res://scripts/grid_view.gd")
+const Pad = preload("res://scripts/ui/pad.gd")
 const HpLine = preload("res://scripts/ui/hp_line.gd")
 const TalkView = preload("res://scripts/ui/talk_view.gd")
 const Story = preload("res://scripts/story/story.gd")
@@ -115,10 +116,8 @@ func _ready() -> void:
 	grid.hovered.connect(_hover)
 	grid.set_meta("pad_grid", true)
 	grid.set_meta("pad_default", true)
-	grid.pad_used.connect(func():
-		if not pad_told:
-			pad_told = true
-			hint.text = "A：置く　X：けす　L：左のパーツ　R：右の欄　Y：元にもどす　B：とじる")
+	grid.set_meta("pad_keys", _pad_keys)
+	add_to_group("pad_words")
 	hint = UI.label(mid, "", Vector2(16, 678), 14, UI.MUTED)
 	hint.size = Vector2(632, 22)
 	hint.clip_text = true
@@ -155,7 +154,7 @@ func _ready() -> void:
 		pdca_labels.append(l)
 	trial_btn = UI.primary(UI.button(right, TRIAL_NAME, Rect2(14, 56, 320, 46), _trial, 17))
 	_key_cap(trial_btn, "R", Vector2(10, 11))
-	undo_btn = UI.button(right, "元にもどす（Ctrl+Z）", Rect2(14, 108, 320, 36), _undo, 15)
+	undo_btn = UI.button(right, "元にもどす" if Pad.by_pad else "元にもどす（Ctrl+Z）", Rect2(14, 108, 320, 36), _undo, 15)
 	# いまえらんでいるパーツ：絵・名前・ねだん・みじかい説明（くわしい説明は ふきだし）
 	var card := UI.panel(right, Rect2(14, 152, 320, 92), UI.box(Color("#2d1f42"), UI.DIM_LINE, 1, 4))
 	card_icon = TextureRect.new()
@@ -494,7 +493,11 @@ func _lesson_parts() -> Array:
 
 const WIND_TURN := {"wind_r": "wind_d", "wind_d": "wind_l", "wind_l": "wind_u", "wind_u": "wind_r",
 	"gate_r": "gate_d", "gate_d": "gate_l", "gate_l": "gate_u", "gate_u": "gate_r"}
-var pad_told := false  # パッドの押しかたを、下の行に出した
+
+# コントローラーに持ちかえた・やめたとき（pad.gd）：キーの名前が出る所を書き直す
+func pad_words() -> void:
+	undo_btn.text = "元にもどす" if Pad.by_pad else "元にもどす（Ctrl+Z）"
+	_show_card()
 
 # L・R（パッドもキーボードも）：左のパーツの欄・右の欄へとぶ先（pad.gd の _jump。ユーザー指示 2026-12-29）
 func pad_side(side: int) -> Dictionary:
@@ -552,7 +555,7 @@ func _pick(id: String) -> void:
 const RUIN_KEY := "明るい所＝床（パーツを置ける）　こげ茶・灰色の×＝壁（廃墟はこわせない）"
 const MAP_KEY := "明るい所＝掘った床　こげ茶＝土（掘れる）　灰色の×＝かたい岩（掘れない）"
 const MOVE_HINT := "置いた物を押したまま 動かして、床の上で離す"
-const CARD_SHORT := {"move": MOVE_HINT, "path": "ドラッグで掘れる。1マス幅は細い道、2マス幅より 広いと部屋になる", "": "掘った所を土にもどす。どのパーツのときも、右クリックでけせる",
+const CARD_SHORT := {"move": MOVE_HINT, "path": "押したまま動かして掘る。1マス幅は道、2マス幅より 広いと部屋になる", "": "掘った所を土にもどす。どのパーツのときも、%sでけせる",
 	"lair": "まわり6歩を うろついて戦う（赤い所）。出るのは2匹まで、残りは控え", "guard": "魔物が まわり3マスを 見回る（青い所）。宝を持って帰る人を追う", "treasure": "いくつでも置ける。冒険者は宝箱を 目ざして歩く",
 	"backtrap": "帰る人にだけ動く。奥で弱った人に、もう一押し", "ambush": "行きは見えない巣。帰る人が 3歩いないを 通るとおそう（緑の所）",
 	"entrance": "冒険者が入ってくる所。いちばん外側の マスに1つだけ", "boss": "ボスが待つ所。1つだけ。入口から遠い奥が おすすめ",
@@ -572,6 +575,8 @@ func _show_card() -> void:
 	var short: String = CARD_SHORT.get(tool, "")
 	if short == "":  # 書いていないパーツは、説明のはじめの1文
 		short = full.get_slice("。", 0)
+	if tool == "":
+		short = short % (Pad.key_name("X") if Pad.by_pad else "右クリック")
 	if WIND_TURN.has(tool):
 		short = ("この向きにだけ通れて、もどれない扉。" if tool.begins_with("gate") else "この向きにだけ進める道。") + "もう一度ボタンを押すと、向きが変わる"
 	if tool == "trap":
@@ -887,6 +892,27 @@ func _hover(c: int) -> void:
 	what += _fork_text(c)
 	var act := ("もとの所にもどす" if grid.carry == c else "ここへ動かす" if grid.carry >= 0 else "持ち上げる") if moving else "けす" if tool == "" else ("掘る（ただ）" if Core.freeDigs(G.state, dn) > 0 else "掘る（%d魔貨）" % Core.DIG_COST) if tool == "path" and v == "" else "%sを置く" % Core.roomParts[tool].name if tool != "path" else "床にもどす"
 	hint.text = what + ("" if v == tool and tool != "trap" else "　→　押すと、" + act if problem == "" else "　→　" + problem)
+
+# パッドで手を止めたとき、マスのそばに出すキーの説明（いま押せることだけ）
+func _pad_keys() -> Array:
+	var c: int = grid.cursor
+	if c < 0 or sim_view != null:
+		return []
+	var v: String = d().rooms[c]
+	var out := []
+	if tool == "move":
+		if grid.carry == c:
+			out.append(["A", "もとにもどす"])
+		elif grid.carry >= 0:
+			if Core.moveProblem(G.state, dungeon_id, grid.carry, c) == "":
+				out.append(["A", "ここへ動かす"])
+		elif Core.canMove(d(), c):
+			out.append(["A", "持ち上げる"])
+	elif (v != tool or tool == "trap") and Core.placeProblem(G.state, dungeon_id, c, tool, trap_kind if tool == "trap" else Core.TRAP_BASE) == "":
+		out.append(["A", "けす" if tool == "" else "掘る" if tool == "path" and v == "" else "床にもどす" if tool == "path" else "置く"])
+	if tool != "" and v != "" and grid.carry < 0 and Core.placeProblem(G.state, dungeon_id, c, "") == "":
+		out.append(["X", "けす"])
+	return out
 
 # ===== 予想 =====
 const TRAP_TOOLS := ["trap", "pit", "backtrap"]

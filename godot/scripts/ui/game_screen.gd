@@ -141,6 +141,7 @@ func _ready() -> void:
 	var menu_btn := UI.set_icon(UI.button(top, "", Rect2(1221, 7, 50, 54), _toggle_menu, 22), "btn_menu", 34)
 	menu_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	menu_btn.tooltip_text = "メニュー"
+	month_btn.set_meta("pad_month", true)
 	menu_btn.set_meta("pad_text", "☰")  # ゲームパッドのスタートボタン・B で押す所（pad.gd）
 	for i in 3:
 		var b := UI.set_icon(UI.button(self, "", Rect2(16, 84 + i * 48, 42, 42), _map_tool.bind(i), 20), ["btn_zoom_in", "btn_zoom_out", "btn_fit"][i], 30)
@@ -1596,6 +1597,7 @@ func _detail() -> void:
 			var tw := 72.0 if String(t[1]).length() > 2 else 62.0
 			var tb := UI.button(detail, t[1], Rect2(x, 50, tw, 32), _set_detail_tab.bind(t[0]), 14)
 			tb.toggle_mode = true
+			tb.set_meta("pad_tab", true)
 			tb.button_pressed = detail_tab == t[0]
 			x += tw + 4
 		scroll.position.y = 92
@@ -3451,6 +3453,7 @@ func open_view(kind: String, page = null) -> void:
 			if page != null:
 				v.tab = page
 			v.relocate.connect(_begin_relocation)
+			v.open_rooms.connect(func(id): _close_view(); open_rooms(Core.find_dungeon(G.state, id)))
 		"depts":
 			if not DeptsView.any_open():
 				return

@@ -626,6 +626,14 @@ func pad_checks(app) -> void:
 	# 押せる物は、どれも手前にあって かくれていない
 	var names: Array = pad.targets().map(func(t): return pad._text_of(t.n))
 	check(names.has("☰") and names.has("１か月進める") and names.has("建設"), "パッド：上の帯と下のコマンドに届く")
+	# 押すキーの印：ボタンの角に出る。X で「１か月進める」をえらぶ（押すのは A なので、月は進まない）
+	pad._find_badges()
+	check(pad._badges.any(func(b): return b.key == "X" and b.n == game.month_btn), "パッド：「１か月進める」に X の印が出る")
+	var turn0: int = G.state.turn
+	await joy(app, JOY_BUTTON_X)
+	check(pad.selected == game.month_btn and G.state.turn == turn0, "パッド：X で「１か月進める」をえらぶだけ。月は進まない")
+	check(pad.maker_of("Nintendo Switch Pro Controller") == "nintendo" and pad.maker_of("DualSense Wireless Controller") == "sony" and pad.maker_of("Xbox Series X Controller") == "", "コントローラーの種類で、印の字を変える")
+	pad._select(game.guide_btn)
 	# 小窓：開くと小窓の中だけをえらべる。B でとじる
 	game.open_view("score")
 	await process_frame
@@ -638,6 +646,14 @@ func pad_checks(app) -> void:
 	await process_frame
 	names = pad.targets().map(func(t): return str(t.n.get("text")))
 	check(not names.has("１か月進める") and names.has("とじる"), "パッド：小窓の後ろのボタンは 選べない")
+	# L・R：となりの見出しへ。はしから はしへも回る
+	pad._find_badges()
+	check(["L", "R", "B"].all(func(k): return pad._badges.any(func(b): return b.key == k)), "パッド：見出しに L・R、とじるに B の印が出る")
+	await joy(app, JOY_BUTTON_RIGHT_SHOULDER)
+	check(game.view.tab == "bs", "パッド：R で となりの見出しへ（%s）" % game.view.tab)
+	await joy(app, JOY_BUTTON_LEFT_SHOULDER)
+	await joy(app, JOY_BUTTON_LEFT_SHOULDER)
+	check(game.view.tab == "notes" and game.view.is_ancestor_of(pad.selected), "パッド：L で、はじめの見出しから おわりへ回る（%s）" % game.view.tab)
 	await joy(app, JOY_BUTTON_B)
 	check(game.view == null, "パッド：B で小窓がとじる")
 	check(pad.selected == game.guide_btn, "パッド：小窓をとじたら「次にやること」にもどる（後ろの「１か月進める」をえらばない。%s）" % pad_text(app))
@@ -750,7 +766,15 @@ func pad_checks(app) -> void:
 	G.state.settlement = null
 	G.state.outcome = null
 	G.coreOp("resetRooms", [d.id])
-	game.open_rooms(d)
+	game.open_view("admin", "facilities")
+	await process_frame
+	var go_rooms := find_button(game.view, "中を作る")
+	check(go_rooms != null, "「ダンジョン」の画面に「中を作る」がある")
+	if go_rooms != null:
+		go_rooms.pressed.emit()
+	check(game.view == null and game.overlay != null and game.overlay.dungeon_id == d.id, "「ダンジョン」の画面から、中を作る画面へ行ける")
+	if game.overlay == null:
+		game.open_rooms(d)
 	await process_frame
 	await process_frame
 	var ed = game.overlay
@@ -768,6 +792,16 @@ func pad_checks(app) -> void:
 	check(d.rooms != before, "パッド：マスを選んで A で置ける（%s）" % ed.hint.text)
 	await joy(app, JOY_BUTTON_Y)
 	check(d.rooms == before, "パッド：Y で元にもどす")
+	# 手を止めると、そのマスで押せるキーの説明が出る。マウス用の言葉は出ない
+	check(pad.by_pad and ed.undo_btn.text == "元にもどす", "パッド：元にもどすに、キーボードの名前を書かない")
+	ed._pick("")
+	check(ed.card_text.text.contains("Xでけせる") and not ed.card_text.text.contains("右クリック"), "パッド：けす説明が、パッドのボタンの名前になる（%s）" % ed.card_text.text)
+	ed._pick("path")
+	grid.cursor = Core.roomsOf(d).find("entrance")
+	if grid.cursor >= 0:
+		check(ed._pad_keys().any(func(k): return k[0] == "X"), "パッド：置いた物の上では、X でけすと出る")
+	grid.cursor = d.rocks[0] if d.rocks.size() else 0
+	check(d.rocks.is_empty() or ed._pad_keys().is_empty(), "パッド：岩の上では、押せるキーを出さない（%s）" % [ed._pad_keys()])
 	# A を押したまま うごかすと、続けて掘れる
 	ed._pick("path")
 	var free := -1
@@ -777,6 +811,8 @@ func pad_checks(app) -> void:
 			free = c
 			break
 	check(free >= 0, "パッド：掘る場所がある")
+	grid.cursor = free
+	check(ed._pad_keys() == [["A", "掘る"]], "パッド：土の上では、A で掘ると出る（%s）" % [ed._pad_keys()])
 	pad._select(grid)
 	grid.cursor = free
 	for pressed in [true, false]:

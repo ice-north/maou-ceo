@@ -4,6 +4,7 @@ extends "res://scripts/ui/dialog_view.gd"
 # どのページも、左でえらび、右で見て決める（形は dialog_view.gd の sheet）。
 
 signal relocate(id: String)
+signal open_rooms(id: String)
 
 const Rating = preload("res://scripts/core/company_rating.gd")
 const PathChoice = preload("res://scripts/ui/path_choice.gd")
@@ -599,6 +600,7 @@ func _store_page(r: Panel, d: Dictionary) -> void:
 		var mv := btn(foot, "移転する", func(): relocate.emit(d.id), 130, 50, 16)
 		mv.disabled = locked()
 		mv.tooltip_text = "社員・魔物・宝は そのまま、別の場所へ"
+	btn(foot, "中を作る", func(): open_rooms.emit(d.id), 130, 50, 16).disabled = locked()
 	if size >= Core.MAX_SIZE or d.kind == "ruin":
 		UI.label(r, "これより 広くは できません", Vector2(20, 200), 16, UI.MUTED)
 		return

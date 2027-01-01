@@ -436,7 +436,7 @@ static func set_icon(b: Button, name: String, size := 24, top := false) -> Butto
 		return b
 	b.icon = t
 	b.texture_filter = SMOOTH
-	if b.tooltip_text == "":
+	if b.tooltip_text == "" and b.text == "":  # 字のあるボタンには、絵の名前は出さない（字と食いちがい、パッドでは下の文字にかぶる）
 		b.tooltip_text = icon_tip(name)
 	b.expand_icon = false
 	b.add_theme_constant_override("icon_max_width", size)

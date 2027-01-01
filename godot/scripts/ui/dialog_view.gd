@@ -91,6 +91,7 @@ func rebuild() -> void:
 			var w := UI.theme().default_font.get_string_size(t[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 34
 			var b := UI.button(_content, t[1], Rect2(x, top, w, 38), _on_tab.bind(t[0]), 16)
 			b.toggle_mode = true
+			b.set_meta("pad_tab", true)
 			b.button_pressed = tab == t[0]
 			b.disabled = t.size() > 2 and not t[2]
 			x += w + 6
@@ -117,6 +118,7 @@ func _sheet(keep: int) -> void:
 		var w := UI.theme().default_font.get_string_size(t[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 40
 		var b := UI.button(_content, t[1], Rect2(x, 9, w, 40), _on_tab.bind(t[0]), 17)
 		b.toggle_mode = true
+		b.set_meta("pad_tab", true)
 		b.button_pressed = tab == t[0]
 		b.disabled = t.size() > 2 and not t[2]
 		x += w + 8
