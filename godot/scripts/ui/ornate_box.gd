@@ -12,6 +12,7 @@ extends StyleBox
 @export var shine := 0.0  # 上のふちの明るい線のこさ
 @export var gems := false  # 四すみのひし形
 @export var shadow := 0.0  # 影のひろがり
+@export var glow := Color(0, 0, 0, 0)  # まわりに もれる光（選んでいるボタン。透明なら出さない）
 @export var edges := 15  # 線を引く辺（1 上・2 右・4 下・8 左）。15 でなければ角も落とさない
 
 func _shape(r: Rect2, c: float) -> PackedVector2Array:
@@ -41,6 +42,10 @@ func _draw(ci: RID, rect: Rect2) -> void:
 		for i in 4:
 			var g := shadow * (4 - i) / 4.0
 			RenderingServer.canvas_item_add_polygon(ci, _shape(rect.grow(g), c + g), PackedColorArray([Color(0, 0, 0, 0.13)]))
+	if glow.a > 0:
+		for i in 4:
+			var g := 7.0 * (4 - i) / 4.0
+			RenderingServer.canvas_item_add_polygon(ci, _shape(rect.grow(g), c + g), PackedColorArray([Color(glow, glow.a / 4)]))
 	_fill(ci, _shape(rect, c), rect)
 	if edges != 15:
 		var a := rect.position

@@ -482,6 +482,7 @@ func pad_checks(app) -> void:
 	app.show_title()
 	await process_frame
 	await joy(app, JOY_BUTTON_A)
+	check(pad._lit_rect() == pad.selected.get_global_rect(), "パッド：えらんだボタンが光る")
 	check(pad.mode == pad.Mode.FOCUS and pad_text(app) == "始める", "パッド：最初のひと押しで「始める」を選ぶ（%s）" % pad_text(app))
 	await joy(app, JOY_BUTTON_A)
 	await wait_button(app, "もどる")
@@ -518,6 +519,7 @@ func pad_checks(app) -> void:
 	check(UI.AudioMgr._bgm_name == "vel" and UI.AudioMgr._bgm_player.playing and not game.legend.started, "間を置いて、文字より先に 曲が鳴りはじめる")
 	await create_timer(game.legend.SOUND_LEAD).timeout
 	check(game.legend.started and game.legend._text.text != "", "そのあと、文字が始まる")
+	check(game.legend._text.done() and game.legend._text.modulate.a < 1.0 and game.legend.finish() and game.legend._text.modulate.a == 1.0 and not game.legend.finish(), "語りは、文がまるごと浮かび上がる。押すと出しきる")
 	check(game.legend._text.voice == 0.0 and TalkView.VOICE[""] == 0.0, "語りと地の文では、文字の音は鳴らない")
 	var typer: Control = game.legend._text
 	typer.voice = 1.0

@@ -1,6 +1,6 @@
 extends CanvasLayer
 # ゲームパッド（とキーボード）だけで遊ぶための共通のしくみ。画面のファイルには手を入れず、ここだけで動く。
-# 画面にあるボタンを自分でさがし、えらんでいる所に金色のわくを出し、決定のときはそこを「押した」ことにする。
+# 画面にあるボタンを自分でさがし、えらんでいる所を光らせ（ユーザー指示 2027-01-01「枠で囲むのではなく、光らせる」。マウスを重ねたボタンも同じ光り方）、決定のときはそこを「押した」ことにする。
 # だから、新しい画面やボタンを足しても、そのままゲームパッドで押せる（とくべつな用意はいらない）。
 #
 #   十字キー・矢印キー　えらぶ所をうごかす（押しっぱなしでくり返す）
@@ -19,10 +19,12 @@ extends CanvasLayer
 # 画面のほうで合図を出したいときは、ボタンに meta をつける：
 #   pad_default＝開いたとき最初にえらぶ所　pad_cancel＝B で押す所　pad_click＝ボタンでないが押せる所
 #   pad_grid＝マスの集まり（grid_view.gd の pad_step・pad_rect で中をうごく）　pad_next＝押したあとに えらぶ所
-#   pad_plain＝えらんでいる金のわくを出さない（会話の枠。名前の札に重なるため。ユーザー指摘 2026-12-28）
+#   pad_plain＝光らせない（会話の枠。名前の札に重なるため。ユーザー指摘 2026-12-28）
 #   pad_links＝文の中の［url］を1つずつえらべる RichTextLabel　pad_point＝地図の上の店や街（map_view.gd の pad_sync が置く）
 # グループ：pad_new＝いま開いた画面（1回だけ、その中をえらぶ）　pad_points＝地図（pad_sync・pad_siting・pad_start）　pad_first＝先に読む物（会話。出ている間は矢印を出さない）
-# マウスをうごかすと、わくとカーソルは消える（マウスの操作はこれまでと同じ）。
+# マウスをうごかすと、えらんでいる光とカーソルは消える（マウスの操作はこれまでと同じ）。
+
+const Motion = preload("res://scripts/ui/motion.gd")
 
 enum Mode { MOUSE, FOCUS, POINTER }
 
@@ -49,6 +51,8 @@ var selected: Control = null
 var pointer := STAGE / 2
 var _overlay: Control
 var _tip: Label
+var _light: Control  # ボタンの上に足す光（下の色に足し算で重ねる）
+var _hot: Control = null  # マウスを重ねているボタン
 var _axes := {}
 var _synth := false
 var _held_dir := Vector2.ZERO
@@ -72,6 +76,15 @@ func _ready() -> void:
 	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay.draw.connect(_draw_overlay)
 	add_child(_overlay)
+	_light = Control.new()
+	_light.size = STAGE
+	_light.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var add := CanvasItemMaterial.new()
+	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_light.material = add
+	_light.draw.connect(_draw_light)
+	_overlay.draw.connect(_light.queue_redraw)
+	add_child(_light)
 	_tip = Label.new()
 	_tip.visible = false
 	_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -276,7 +289,10 @@ func _process(delta: float) -> void:
 			_move(_held_dir, true)
 	if mode == Mode.FOCUS:
 		_keep_selection()
-	if mode != Mode.MOUSE:
+	var was := _hot
+	var h := get_viewport().gui_get_hovered_control() as Button if mode == Mode.MOUSE else null
+	_hot = h if h != null and not h.disabled else null
+	if mode != Mode.MOUSE or _hot != null or is_instance_valid(was):
 		_overlay.queue_redraw()
 
 func _set_mode(m: int) -> void:
@@ -726,20 +742,72 @@ func _wheel(pos: Vector2, sign: int) -> void:
 		ev.factor = 1.0
 		_push(ev)
 
-# ===== えらんでいる所のわく・カーソル =====
+# ===== えらんでいる所の光・カーソル =====
+const HALO := 9.0  # まわりに もれる光のはば
+const CUT := 5.0  # ボタンの角の大きさ（UI.ornate と同じ）
+
+static func _shape(r: Rect2, cut: float) -> PackedVector2Array:
+	var c := minf(cut, minf(r.size.x, r.size.y) / 3)
+	var a := r.position
+	var b := r.end
+	return PackedVector2Array([Vector2(a.x + c, a.y), Vector2(b.x - c, a.y), Vector2(b.x, a.y + c), Vector2(b.x, b.y - c), Vector2(b.x - c, b.y), Vector2(a.x + c, b.y), Vector2(a.x, b.y - c), Vector2(a.x, a.y + c)])
+
+# 見えている四角（切りぬきの外は のぞく）
+func _seen(n: Control, r: Rect2) -> Rect2:
+	var p := n.get_parent()
+	while p != null:
+		if p is Control and (p as Control).clip_contents:
+			r = r.intersection((p as Control).get_global_rect())
+		p = p.get_parent()
+	return r
+
+# 光らせる四角（なければ空）。マスの上だけは、どのマスか分かるように _draw_overlay が線で出す
+func _lit_rect() -> Rect2:
+	if mode == Mode.MOUSE and is_instance_valid(_hot) and _hot.is_visible_in_tree():
+		return _seen(_hot, _hot.get_global_rect())
+	if mode == Mode.FOCUS and _valid(selected) and not selected.has_meta("pad_plain") and not selected.has_meta("pad_grid"):
+		return _seen(selected, _focus_rect())
+	return Rect2()
+
+func _pulse() -> float:
+	return 1.0 if mode == Mode.MOUSE or Motion.reduced else 0.8 + 0.2 * sin(_time * 4.0)
+
+func _draw_light() -> void:
+	var r := _lit_rect()
+	if not r.has_area():
+		return
+	var k := _pulse() * clampf(90.0 / r.size.y, 0.45, 1.0)  # 大きな札は、字が読めるように ひかえめ
+	# ボタンの中：上から下へ うすくなる光
+	var a := Color(0.32, 0.25, 0.15) * k
+	var b := Color(0.17, 0.12, 0.07) * k
+	var pts := _shape(r, CUT)
+	var cols := PackedColorArray()
+	for p in pts:
+		cols.append(a.lerp(b, (p.y - r.position.y) / r.size.y))
+	_light.draw_polygon(pts, cols)
+
+func _draw_halo() -> void:
+	var r := _lit_rect()
+	if not r.has_area():
+		return
+	# ボタンの外：ふちの線はなく、外へ とけて消える光
+	var c := Color(1.0, 0.8, 0.36, 0.6 * _pulse())
+	var z := Color(c, 0.0)
+	var q := _shape(r, CUT)
+	var w := _shape(r.grow(HALO), CUT + HALO * 0.8)
+	for i in q.size():
+		var j := (i + 1) % q.size()
+		_overlay.draw_polygon(PackedVector2Array([q[i], q[j], w[j], w[i]]), PackedColorArray([c, c, z, z]))
+
 func _draw_overlay() -> void:
 	_tip.visible = false
+	_draw_halo()
 	if mode == Mode.FOCUS and _valid(selected):
-		var r := _focus_rect()
-		var p := selected.get_parent()
-		while p != null:
-			if p is Control and (p as Control).clip_contents:
-				r = r.intersection((p as Control).get_global_rect())
-			p = p.get_parent()
+		var r := _seen(selected, _focus_rect())
 		if r.has_area() and not selected.has_meta("pad_plain"):
-			var glow := 0.75 + 0.25 * sin(_time * 5.0)
-			_overlay.draw_rect(r.grow(5), Color(0, 0, 0, 0.55), false, 2.0)
-			_overlay.draw_rect(r.grow(3), Color(1.0, 0.86, 0.45, glow), false, 3.0)
+			if selected.has_meta("pad_grid"):
+				_overlay.draw_rect(r.grow(5), Color(0, 0, 0, 0.55), false, 2.0)
+				_overlay.draw_rect(r.grow(3), Color(1.0, 0.86, 0.45, 0.75 + 0.25 * sin(_time * 5.0)), false, 3.0)
 			var tip := selected.tooltip_text
 			if selected.has_meta("pad_links"):
 				var l := _links(selected)

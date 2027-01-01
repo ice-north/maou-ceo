@@ -71,8 +71,9 @@ func _show_title() -> void:
 	start_btn = b
 	t = 0.0
 	b.add_theme_stylebox_override("normal", _start_style(Color(0.05, 0.04, 0.07, 0.86), Color("#a88a52"), 1))
-	for n in ["hover", "focus", "pressed"]:
-		b.add_theme_stylebox_override(n, _start_style(Color(0.13, 0.09, 0.12, 0.94), UI.GOLD, 2))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	for n in ["hover", "pressed"]:
+		b.add_theme_stylebox_override(n, _start_style(Color(0.24, 0.17, 0.16, 0.94), Color("#a88a52"), 1))
 	for n in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
 		b.add_theme_color_override(n, Color("#f0dca8"))
 	b.grab_focus()

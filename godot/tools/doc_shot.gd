@@ -162,7 +162,7 @@ func run_token(tok: String) -> void:
 		"legend_line":  # はじまりの語りの、arg 番目の文を出しきる
 			game().legend.index = int(arg)
 			game().legend._show()
-			game().legend._text.finish()
+			game().legend.finish()
 		"legend_done":  # はじまりの語りを読みおえる（すぐあとに、はじまりの物語が出る）
 			game().legend.closed.emit()
 		"talk_finish":  # 出ている会話の行を、全部出しきる

@@ -3485,10 +3485,7 @@ func _light_commands() -> void:
 	for id in commands:
 		var b: Button = commands[id]
 		if id == view_command:
-			var lit := UI.box(UI.PICK, UI.PICK_LINE, 2, 6)
-			var base := b.get_theme_stylebox("pressed")
-			for side in 4:
-				lit.set_content_margin(side, base.get_content_margin(side))
+			var lit := UI.pick_box(b.get_theme_stylebox("pressed").duplicate())
 			if not b.has_meta("plain"):
 				b.set_meta("plain", b.get_theme_stylebox("normal"))
 			b.add_theme_stylebox_override("normal", lit)

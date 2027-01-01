@@ -9,8 +9,9 @@ const LINE := Color("#d6b26a")
 const DIM_LINE := Color("#7a6340")
 const PANEL := Color("#21162f")
 const PANEL_DARK := Color("#170f22")
-const PICK := Color("#5a3f86")
-const PICK_LINE := Color("#e9deff")
+const PICK := Color("#8a62c4")      # 選んでいるボタンの明るい むらさき
+const PICK_LOW := Color("#57378c")
+const PICK_GLOW := Color("#b48cff", 0.5)  # まわりに もれる光
 const BG := Color("#120b1b")
 const TEXT := Color("#efe4ff")
 const MUTED := Color("#b9aacd")
@@ -59,12 +60,8 @@ static func theme() -> Theme:
 	var hover := normal.duplicate()
 	hover.top = Color("#614580")
 	hover.bottom = Color("#35224c")
-	hover.line = GOLD
 	var pressed := normal.duplicate()
-	pressed.top = PICK
-	pressed.bottom = Color("#6a4a9c")
-	pressed.line = PICK_LINE  # 選んでいる物は むらさきと白いふち。金は「いま押してほしいボタン」だけ
-	pressed.width = 2.0
+	pick_box(pressed)
 	var disabled := normal.duplicate()
 	disabled.top = Color("#221930")
 	disabled.bottom = Color("#1a1224")
@@ -102,6 +99,15 @@ static func theme() -> Theme:
 	th.set_stylebox("scroll", "VScrollBar", track)
 	_theme = th
 	return th
+
+# 選んでいる物は、枠で囲まず、ボタンそのものを むらさきに光らせる（ユーザー指示 2027-01-01）。金は「いま押してほしいボタン」だけ
+static func pick_box(sb: OrnateBox) -> OrnateBox:
+	sb.top = PICK
+	sb.bottom = PICK_LOW
+	sb.line = PICK
+	sb.shine = 0.45
+	sb.glow = PICK_GLOW
+	return sb
 
 static func box(bg: Color, border: Color, width := 2, radius := 4) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -210,7 +216,7 @@ static func primary(b: Button) -> Button:
 	var n := ornate(Color("#f0cf7c"), Color("#a97a2c"), Color("#fff0bd"), 1.6, 6)
 	n.shine = 0.55
 	n.inner = Color(0.35, 0.2, 0.04, 0.3)
-	var h := ornate(Color("#ffe6a4"), Color("#c99640"), Color.WHITE, 2, 6)
+	var h := ornate(Color("#ffe6a4"), Color("#c99640"), Color("#fff0bd"), 1.6, 6)
 	h.shine = 0.7
 	var d := ornate(Color("#4f412e"), Color("#382d1f"), Color("#6a5638"), 1.5, 6)
 	b.add_theme_stylebox_override("normal", n)
@@ -242,7 +248,7 @@ static func calm(b: Button, on: bool, paper := false) -> void:
 			var hot: bool = st != "normal"
 			n.top = (Color("#fff6de") if hot else Color("#f4e9cd")) if paper else (Color("#614580") if hot else Color("#46315f"))
 			n.bottom = (Color("#ead9b2") if hot else Color("#e2d0a8")) if paper else (Color("#35224c") if hot else Color("#251736"))
-			n.line = Color("#8a6a35") if paper else GOLD if hot else Color("#8d7249")
+			n.line = Color("#8a6a35") if paper else Color("#8d7249")
 			n.shine = 0.1
 			b.add_theme_stylebox_override(st, n)
 		else:
@@ -285,7 +291,7 @@ static func note(parent: Node, text: String, r: Rect2) -> Label:
 # もどせない操作のボタン（けす・はじめから）
 static func danger(b: Button) -> Button:
 	b.add_theme_stylebox_override("normal", ornate(Color("#5a2230"), Color("#34121c"), Color("#b0535a"), 1.6, 6))
-	b.add_theme_stylebox_override("hover", ornate(Color("#7a2c3c"), Color("#4a1a26"), Color("#ef7a6a"), 2, 6))
+	b.add_theme_stylebox_override("hover", ornate(Color("#7a2c3c"), Color("#4a1a26"), Color("#b0535a"), 1.6, 6))
 	b.add_theme_color_override("font_color", Color("#ffd9d2"))
 	return b
 

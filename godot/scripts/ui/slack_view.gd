@@ -112,8 +112,7 @@ func _draw_book(live: bool, lit: bool, looked := -1) -> void:
 		if live:
 			var b := UI.button(_book, "", r, look.bind(i))
 			for st in ["normal", "hover", "pressed", "focus"]:
-				var sb := UI.box(Color(0.45, 0.3, 0.1, 0.0 if st == "normal" else 0.16), Color(0, 0, 0, 0) if st != "focus" else Ledger.HEAD, 2 if st == "focus" else 0, 0)
-				b.add_theme_stylebox_override(st, sb)
+				b.add_theme_stylebox_override(st, UI.box(Color(0.45, 0.3, 0.1, 0.16 if st in ["hover", "pressed"] else 0.0), Color(0, 0, 0, 0), 0, 0))
 			b.set_meta("row", i)
 			b.tooltip_text = ""
 			if i == 0:

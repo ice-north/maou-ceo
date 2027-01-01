@@ -1,6 +1,6 @@
 extends Control
 # ニューゲームのはじめの語り（台本の legend）。背景の絵と、まん中の文字だけ（枠・人物・名前は出さない。ユーザー指示 2026-12-28）。
-# 読みおわるころに、ひとりでに次の文へ進む（押す数をへらす、2026-12-31）。押すと、すぐ次の文へ。文字を出している途中なら、全部出す。最後まで読むか「スキップ」で closed。
+# 読みおわるころに、ひとりでに次の文へ進む（押す数をへらす、2026-12-31）。文は1文字ずつでなく、まるごと ふわっと浮かび上がる（ユーザー指示 2027-01-01）。押すと、すぐ次の文へ。浮かび上がる途中なら、出しきる。最後まで読むか「スキップ」で closed。
 
 signal closed
 signal sound  # 曲を鳴らしはじめるとき
@@ -66,7 +66,6 @@ func _ready() -> void:
 	_text.size = Vector2(1080, 200)
 	_text.font_size = 34
 	_text.centered = true
-	_text.pace = 2.2  # 語りは、ゆっくり（ユーザー指示 2026-12-29）
 	add_child(_text)
 	_next = UI.label(self, "▽", Vector2(620, 610), 22, UI.GOLD, 40)
 	_next.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -123,19 +122,45 @@ func _show() -> void:
 			_zoom = create_tween()
 			_zoom.tween_property(_art, "scale", Vector2(to, to), ZOOM_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		_shots += 1
-	_text.text = line.text
+	_next.visible = false
+	if _fade != null:
+		_fade.kill()
+	_fade = create_tween()
+	if _text.text != "":  # 前の文は、先に すっと消える
+		_fade.tween_property(_text, "modulate:a", 0.0, FADE_OUT)
+	_fade.tween_callback(_put.bind(str(line.text)))
+	_fade.tween_property(_text, "modulate:a", 1.0, FADE_IN).from(0.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if _text.text == "":
+		_text.modulate.a = 0.0
+		_put(str(line.text))
+
+const FADE_OUT := 0.35
+const FADE_IN := 1.2
+var _fade: Tween
+
+func _put(t: String) -> void:
+	_text.text = t
+	_text.finish()
 	var h: float = _text.line_count() * _text.font_size * 1.85
 	_text.position = Vector2(100, 350 - h / 2)
-	_next.visible = false
 
-const READ_BASE := 1.6  # 文字が出きってから、次へ進むまでの秒（これに、1文字ごとの分を足す）
-const READ_CHAR := 0.07
+# 文を出しきる。もう出ていたら false
+func finish() -> bool:
+	if _fade == null or not _fade.is_running():
+		return false
+	_fade.kill()
+	_put(str(lines[index].text))
+	_text.modulate.a = 1.0
+	return true
+
+const READ_BASE := 1.6  # 文が出きってから、次へ進むまでの秒（これに、1文字ごとの分を足す）
+const READ_CHAR := 0.13  # ふりがなは数えない
 var _rest := 0.0
 
 func _process(delta: float) -> void:
-	_next.visible = started and _text.done()
+	_next.visible = started and not (_fade != null and _fade.is_running())
 	_rest = _rest + delta if _next.visible else 0.0
-	if _next.visible and _rest >= READ_BASE + READ_CHAR * str(lines[index].text).length():
+	if _next.visible and _rest >= READ_BASE + READ_CHAR * _text._count:
 		_rest = 0.0
 		next()
 
@@ -143,7 +168,7 @@ func next() -> void:
 	if not started:
 		_show()
 		return
-	if _text.finish():
+	if finish():
 		return
 	if index >= lines.size() - 1:
 		closed.emit()
