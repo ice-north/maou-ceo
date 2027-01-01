@@ -550,6 +550,16 @@ func _init() -> void:
 			old69.dungeons[0].rooms[old69.dungeons[0].rooms.find("path")] = "converter"
 		var moved69 = Storage.decode(var_to_bytes({"version": old_v[0], "state": old69}), G.validCompany)
 		check(moved69 != null and not moved69.state.has("fx") and not moved69.state.dungeons[0].rooms.has("converter"), "version %d のセーブは、買った記録をすて、ヴィータ変換器を 床にもどして読める" % old_v[0])
+	# 版70：先月の記録に「どの直しが効いたか」
+	var last70: Dictionary = d.last
+	var good70 := {"was": {"reach": 30, "vita": 1.0, "down": 5, "score": 80}, "now": {"reach": 60, "vita": 1.8, "down": 8, "score": 82}, "diff": [{"id": "reach", "good": true, "size": 3.0, "what": "宝箱を奥へ動かした", "cells": [405]}]}
+	d.last = last70.merged({"change": good70})
+	check(G.validCompany(G.state), "効いた直しの記録がある店も正しい")
+	check(Storage.decode(var_to_bytes({"version": 69, "state": G.state}), G.validCompany) != null, "version 69 のセーブも読める")
+	for wrong in [null, {}, good70.merged({"diff": []}, true), good70.merged({"was": {}}, true), good70.merged({"diff": [{"id": "money", "good": true, "size": 1.0, "what": "", "cells": []}]}, true), good70.merged({"diff": [{"id": "vita", "good": true, "size": 1.0, "what": "", "cells": [-1]}]}, true)]:
+		d.last = last70.merged({"change": wrong})
+		check(not G.validCompany(G.state), "おかしな記録はだめ（%s）" % [wrong])
+	d.last = last70
 	# 版49：店ごとに、生還者の宿（inn）と店主（hostId）がふえる
 	check(d.inn == {"built": false, "price": "normal", "spa": false, "herb": false} and d.hostId == null, "新しい店は、宿がない")
 	d.inn = {"built": true, "price": "rip", "spa": true, "herb": false}

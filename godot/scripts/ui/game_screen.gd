@@ -949,7 +949,7 @@ func _quiet_month(rank_before: int) -> bool:
 	var month := int(s.settlement.month)
 	if int(s.lord.rank) > rank_before or Core.closingMonth(s, month) or Story.settlementTalk(s) != null or (s.tripLast != null and int(s.tripLast.turn) == month) or s.townNews.size():
 		return false
-	if G.reachTop(s.monthReport) >= 0:  # 中を変えた効き目を見せる
+	if G.reachTop(s.monthReport) >= 0 or s.monthReport.any(func(r): return G.changeLine(r).size() > 0):  # 中を変えた効き目を見せる
 		return false
 	var profit := -float(Core.deptWage(s))
 	for i in s.monthReport.size():
@@ -2203,7 +2203,7 @@ func _why_go(d: Dictionary, c: Dictionary) -> void:
 		"rooms":
 			open_rooms(d)
 			if c.cell >= 0 and overlay is Rooms:
-				overlay.show_spot(c.cell, c.part, "%s：%s → %s" % [c.result, c.why, c.fix])
+				overlay.show_spot(c.cell, c.part, "%s：%s%s" % [c.result, c.why, " → %s" % c.fix if c.fix != "" else ""], c.get("cells", []))
 		"monster", "chest": open_view("stock", [d.id, c.go])
 		"research":
 			G.state.selected = null
@@ -2922,12 +2922,21 @@ func _report(box: VBoxContainer) -> void:
 	if not s.monthReport.size():
 		_text(box, "営業した ダンジョンは ありません。")
 	var reach := G.reachTop(s.monthReport)
+	var mended := reach  # 中を変えた効き目を出す店（1つだけ）
+	for i in s.monthReport.size():
+		if mended < 0 and G.changeLine(s.monthReport[i]).size():
+			mended = i
 	for i in s.monthReport.size():
 		_report_shop(box, s.monthReport[i], s.dungeons[i] if i < s.dungeons.size() else null, 2 if s.monthReport.size() == 1 and reach != i else 1, reach == i)
 		if reach == i:
 			var row := ReachRow.new(s.monthReport[i].reachWas, s.monthReport[i].reachNow)
 			row.after = null if board.finished else board  # 上のまとめが 出おわってから、ふえた人が色づく
 			box.add_child(row)
+		if i == mended:
+			var line := G.changeLine(s.monthReport[i], reach == i)
+			if line.size():
+				var said: Array = line.map(func(x): return "　→　".join((["%s" % UI.esc(x.what)] if x.what != "" else []) + (["・".join(x.words.map(func(w): return "[color=%s]%s[/color]" % ["#7fd38a" if w[1] else "#ef7a6a", UI.esc(w[0])]))] if x.words.size() else [])))
+				_text(box, ("" if reach == i else "[color=#f3dca0][b]中を変えた効き目[/b][/color]　") + "　／　".join(said), 15)
 	for t in _raise_lines(s):
 		_text(box, t, 14)
 	if s.tripLast != null and int(s.tripLast.turn) == cur_m:
@@ -2996,7 +3005,7 @@ func _report_shop(box: Control, r: Dictionary, d, n: int, only_bad := false) -> 
 		_btn(row, "この月の巡回を見る", func(): open_patrol(d, r, "%sの巡回：%sか月目" % [d.name, Core.js_str(G.state.turn - 1)], d.lastWalk), 150, 32).add_theme_font_size_override("font_size", 14)
 	if d == null:
 		return
-	for c in G.resultWhy(d).filter(func(x): return x.tone == "bad" or not (only_bad or x.result.begins_with("もうけ"))).slice(0, n):
+	for c in G.resultWhy(d).filter(func(x): return not x.has("change") and (x.tone == "bad" or not (only_bad or x.result.begins_with("もうけ")))).slice(0, n):
 		var shown: Dictionary = c.duplicate()
 		shown.go = ""
 		_why_card(box, d, shown, 784)
@@ -3010,7 +3019,9 @@ func _named_lines(s: Dictionary) -> Array:
 	for r in s.monthReport:
 		var t := str(r.get("reason", ""))
 		if t.begins_with("ネームド冒険者の"):
-			out.append("%s（%s）" % [t.get_slice(" / ", 0).trim_prefix("ネームド冒険者の"), r.name])
+			var told := t.get_slice(" / ", 0).trim_prefix("ネームド冒険者の")
+			var shop := str(r.name)
+			out.append(told if s.monthReport.size() == 1 else "%s（%s）" % [told, shop if shop.length() <= 12 else shop.left(11) + "…"])  # 店が1つなら、名前は上にある
 	return out
 
 # ダンジョンが3つ以上の月：1つを1行の表にする（名前・来た人・もうけ・困っていることと直し方。常連の知らせは「くわしい内訳」）

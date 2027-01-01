@@ -1544,9 +1544,8 @@ static func regularShare(d: Dictionary) -> float:
 
 # 中を変えた効き目：先月の形といまの形を、同じ客（人数・Lv・持ち物・運）に歩かせて、ボスの部屋まで来た人の割合をくらべる。
 # 月の計算には使わない（見せるだけ）。REACH_SHOW より小さい差は、ゆれと見分けられないので出さない。階をふやした月は、道がまるごと変わるのでくらべない
-const REACH_GUESTS := 40
-const REACH_RUNS := 3
-const REACH_SHOW := 10
+const REACH_GUESTS := 16
+const REACH_RUNS := 12
 static func reachChange(d: Dictionary, level: int) -> Dictionary:
 	var now: Array = Core.roomsOf(d)
 	if d.ranRooms.is_empty() or d.ranRooms == Core.packRooms(now):
@@ -1554,9 +1553,133 @@ static func reachChange(d: Dictionary, level: int) -> Dictionary:
 	var was: Array = Core.unpackRooms(d.ranRooms, now.size())
 	if was.count("stairs") != now.count("stairs"):
 		return {}
-	var a := reachRate(d, was, level)
-	var b := reachRate(d, now, level)
-	return {"reachWas": a, "reachNow": b} if absi(b - a) >= REACH_SHOW else {}
+	var sa := shapeScore(d, was, level)
+	var sb := shapeScore(d, now, level)
+	var a := closeScore(sa)
+	var b := closeScore(sb)
+	var diff := scoreDiff(sa, sb)
+	var out := {"reachWas": a.reach, "reachNow": b.reach} if diff.any(func(x): return x.id == "reach") else {}
+	if diff.size():
+		changeCause(d, was, now, level, sa, sb, diff)
+		out["change"] = {"was": a, "now": b, "diff": diff}
+	return out
+
+# 形1つの点数：同じ客を REACH_RUNS 回に分けて歩かせた、足し算のとちゅう（closeScore で点数にする）
+# 点数：{"reach": ボスの部屋まで来た人の%, "vita": 1回のヴィータ, "down": 倒れた人の%, "score": 満足度}
+static func shapeScore(d: Dictionary, rooms: Array, level: int, runs := REACH_RUNS) -> Dictionary:
+	var input := simInput(shapeShop(d, rooms), REACH_GUESTS, maxi(1, level), "")
+	var sum := {}
+	for k in runs:
+		input.seed = "reach%d" % k
+		addScore(sum, rooms, Sim.run(input))
+	return sum
+
+static func shapeShop(d: Dictionary, rooms: Array) -> Dictionary:
+	var shop := d.duplicate()
+	shop.merge({"rooms": rooms, "rumors": {}, "patrons": [], "last": {}}, true)  # うわさと常連は、形のちがいではないので入れない
+	return shop
+
+static func addScore(sum: Dictionary, rooms: Array, sim: Dictionary) -> void:
+	var one := {}
+	_add_sim(one, rooms, sim)
+	_add_sim(sum, rooms, sim)
+	sum.get_or_add("runs", []).append(closeScore(one))
+
+static func _add_sim(sum: Dictionary, rooms: Array, sim: Dictionary) -> void:
+	var side := Core.bossSide(rooms)
+	sum["n"] = int(sum.get("n", 0)) + int(sim.visitors)
+	sum["deep"] = int(sum.get("deep", 0)) + sim.adventurers.filter(func(a): return a.steps.any(func(q): return side.has(int(q.cell)))).size()
+	var v := Core.vitaFromSim(sim)
+	sum["vita"] = float(sum.get("vita", 0.0)) + v.hurt + v.kill
+	for o in sim.counts:
+		sum[o] = int(sum.get(o, 0)) + int(sim.counts[o])
+
+static func closeScore(sum: Dictionary) -> Dictionary:
+	var n := maxi(1, int(sum.get("n", 0)))
+	return {"reach": int(js_round(100.0 * sum.get("deep", 0) / n)), "vita": js_round(1000.0 * sum.get("vita", 0.0) / n) / 1000.0, "down": int(js_round(100.0 * sum.get("defeated", 0) / n)), "score": Sim.mood(sum).score}
+
+# 2つの形（shapeScore）で、はっきり変わったものを、大きい順に：[{"id", "good": よくなったか, "size": めやすの何倍か}]
+# 冒険者の動きは、同じ形でも 月ごとに大きくゆれる。1回ごとの差のばらつきとくらべて、ゆれでは めったに出ない差（SURE 倍）だけを言う
+const SCORE_GAP := {"reach": 10.0, "down": 5.0, "score": 6.0}  # これより小さい差は、たしかでも言わない
+const VITA_GAP := 1.25  # ヴィータは何倍か
+const SURE := {"reach": 2.0, "vita": 2.5, "down": 2.5, "score": 2.5}
+static func scoreDiff(sa: Dictionary, sb: Dictionary) -> Array:
+	var a := closeScore(sa)
+	var b := closeScore(sb)
+	var n := mini(sa.runs.size(), sb.runs.size())
+	var out: Array = []
+	for id in ["vita", "reach", "down", "score"]:
+		var gaps := range(n).map(func(k): return float(sb.runs[k][id]) - float(sa.runs[k][id]))
+		var mean: float = gaps.reduce(func(x, y): return x + y, 0.0) / n
+		var spread: float = sqrt(gaps.reduce(func(x, y): return x + (y - mean) * (y - mean), 0.0) / maxi(1, n - 1) / n)
+		if absf(mean) < SURE[id] * spread or is_zero_approx(mean):
+			continue
+		var size: float = absf(float(b[id]) - float(a[id])) / SCORE_GAP[id] if id != "vita" else minf(4.0, (maxf(a.vita, b.vita) / maxf(0.001, minf(a.vita, b.vita)) - 1) / (VITA_GAP - 1))
+		if id == "down" and maxi(a.down, b.down) <= Core.sweetZone.high * 100 or id == "score" and mini(a.score, b.score) >= 70:
+			continue  # どちらも ちょうどいい範囲なら、言わない
+		if size >= 1:
+			out.append({"id": id, "good": (b[id] > a[id]) == (id != "down"), "size": size})
+	out.sort_custom(func(x, y): return x.size > y.size if x.size != y.size else x.id < y.id)
+	return out
+
+# 変わった数を、短い言葉で。vita：その月にとれたヴィータ（月の結果。なければ「約○倍」で言う）
+static func scoreWords(id: String, a: Dictionary, b: Dictionary, vita := -1) -> String:
+	match id:
+		"vita":
+			if vita > 0:
+				var gap := int(js_round(vita * (1 - float(a.vita) / maxf(0.001, b.vita))))
+				return "ヴィータ %s%d" % ["+" if gap > 0 else "", gap]
+			return "ヴィータ 約%.1f倍" % (b.vita / maxf(0.001, a.vita)) if a.vita > 0.001 and b.vita / a.vita < 5 else "ヴィータが とれるようになる" if b.vita > a.vita else "ヴィータが へる"
+		"reach": return "奥まで来る人 %d%%→%d%%" % [a.reach, b.reach]
+		"down": return "倒れる人 %d%%→%d%%" % [a.down, b.down]
+	return "満足度 %d→%d" % [a.score, b.score]
+
+# どの直しが効いたか（diff の1つずつに、わけになった直し "what" とそのマス "cells" を書く。決まらなければ "" と []）：
+# その直しだけを前にもどして、もう一度歩かせる。変わった分の半分以上が消えたら、それがわけ。くらべるのは、さわったマスの多い順に CAUSE_MAX 個まで
+const CAUSE_MAX := 3
+const CAUSE_RUNS := 6  # くらべるのは、はじめの この回数だけ（月の計算を 待たせない）
+static func changeCause(d: Dictionary, was: Array, now: Array, level: int, sa: Dictionary, sb: Dictionary, diff: Array) -> void:
+	var list := Core.roomChanges(was, now)
+	for x in diff:
+		x.merge({"what": list[0].text if list.size() == 1 else "", "cells": list[0].cells if list.size() == 1 else []})
+	if list.size() <= 1:
+		return
+	var order := range(list.size())
+	order.sort_custom(func(x, y): return list[x].back.size() > list[y].back.size() if list[x].back.size() != list[y].back.size() else x < y)
+	var most := {}
+	for k in order.slice(0, CAUSE_MAX):
+		var rooms: Array = now.duplicate()
+		for i in list[k].back:
+			rooms[i] = list[k].back[i]
+		if not Core.roomStats(shapeShop(d, rooms)).ok:
+			continue
+		var sc := shapeScore(d, rooms, level, CAUSE_RUNS)
+		for x in diff:
+			var total := _runs_mean(sb, x.id) - _runs_mean(sa, x.id)
+			if is_zero_approx(total):
+				continue
+			var part := (_runs_mean(sb, x.id) - _runs_mean(sc, x.id)) / total
+			if part >= float(most.get(x.id, 0.5)):
+				most[x.id] = part
+				x.what = list[k].text
+				x.cells = list[k].cells
+
+static func _runs_mean(sum: Dictionary, id: String) -> float:
+	return sum.runs.slice(0, CAUSE_RUNS).reduce(func(x, y): return x + float(y[id]), 0.0) / CAUSE_RUNS
+
+# 月の結果の「直したこと → 変わったこと」：[{"what": 直したこと（決まらなければ ""）, "words": [[変わった数, よくなったか]…]}]。2つの数まで
+# 絵で人数を見せる月（pic）は、奥まで来た人の数を くり返さない（わけだけを書く）
+static func changeLine(r: Dictionary, pic := false) -> Array:
+	var ch = r.get("change")
+	if not (ch is Dictionary):
+		return []
+	var out: Array = []
+	for x in ch.diff.slice(0, 2):
+		if out.is_empty() or out[-1].what != x.what:
+			out.append({"what": x.what, "words": []})
+		if not (pic and x.id == "reach"):
+			out[-1].words.append([scoreWords(x.id, ch.was, ch.now, int(r.get("vita", 0))), x.good])
+	return out.filter(func(x): return x.words.size() > 0 or (pic and x.what != ""))
 
 # 報告に絵で出す店（いちばん大きく変わった1つ。なければ -1）
 static func reachTop(reports: Array) -> int:
@@ -1568,16 +1691,6 @@ static func reachTop(reports: Array) -> int:
 			best = gap
 			top = i
 	return top
-
-static func reachRate(d: Dictionary, rooms: Array, level: int) -> int:
-	var shop := d.duplicate()
-	shop.merge({"rooms": rooms, "rumors": {}, "patrons": [], "last": {}}, true)  # うわさと常連は、形のちがいではないので入れない
-	var side := Core.bossSide(rooms)
-	var n := 0
-	for k in REACH_RUNS:
-		for a in Sim.run(simInput(shop, REACH_GUESTS, maxi(1, level), "reach%d" % k)).adventurers:
-			n += int(a.steps.any(func(q): return side.has(int(q.cell))))
-	return int(js_round(100.0 * n / (REACH_GUESTS * REACH_RUNS)))
 
 # いまある しかけのうち、街に場所を知られているもの：{all: しかけの数, known: [マス…]（広まり RUMOR_LOUD 以上）, old: 動かしたのに まだ信じられている所の数}
 const RUMOR_LOUD := 50
@@ -2191,7 +2304,7 @@ static func lossAdvice(r) -> String:
 # 店の詳細「先月」の「なぜこうなった？」：結果・わけ・つぎの一手を、大事な順に WHY_MAX こまで。
 # 数字は先月の記録（d.last・d.lastWalk）から。「お客」のわけだけは、いまの来やすさから（保存しない。ゲームの動きは変えない）
 # {"tone": "bad"・"good", "icon", "result", "why", "fix", "go": "rooms"・"monster"・"chest"・"people"・"pr"・"town"・"shop"・"voice"・"", "cell": 場所（なければ -1）, "part": 向いたパーツ}
-const WHY_MAX := 3
+const WHY_MAX := 2
 # 買える魔物の中に、いま置いている魔物より強いものがあるか（なければ研究をすすめる）
 static func maouStronger(d: Dictionary) -> bool:
 	var best := 0.0
@@ -2243,6 +2356,10 @@ static func resultWhy(d: Dictionary) -> Array:
 			add.call(30, "good", "ui_satisfaction", res, "%d人が楽しんで帰った" % happy, "この形を続ける")
 	elif mood.cause == "defeated":
 		add.call(90, "bad", "ui_satisfaction", res, "%d人中 %d人も倒れた" % [n, dead], "魔物を減らすか、奥へ", "rooms", whySpot(d, "defeated"))
+		if Core.roomsOf(d).has("backtrap"):
+			cards[-1].fix = "帰りのワナを減らす"
+		elif Core.partUnlocked(state, "spring") and not Core.roomsOf(d).has("spring"):
+			cards[-1].fix = "回復の泉を足すか、魔物を減らす"
 	elif mood.cause == "stressed":
 		add.call(90, "bad", "ui_satisfaction", res, "せまい・くらい道で%d人がつかれた" % int(last.get("stressed", 0)), "道を2マス幅に広げる", "rooms", whySpot(d, "stressed"), "path")
 	elif mood.cause == "bored" and Core.chestLure(d) < 9:
@@ -2275,6 +2392,14 @@ static func resultWhy(d: Dictionary) -> Array:
 	# お客の数
 	var v := visitWhy(d)
 	add.call(40 if v.bad else 20, "bad" if v.bad else "good", "ui_awareness", "冒険者 %d人" % n, v.why, v.fix, v.go)
+	# 中を変えた月：いちばん変わった数と、そのわけになった直し（reachChange で測ったもの）
+	var ch: Dictionary = last.get("change", {}) if last.get("change") is Dictionary else {}
+	var diff: Array = ch.get("diff", [])
+	if diff.size() and String(diff[0].what) != "":
+		var top: Dictionary = diff[0]
+		add.call(95 if not top.good else 60, "good" if top.good else "bad", {"vita": "soul_normal", "reach": "ui_awareness", "down": "ui_raid", "score": "ui_satisfaction"}[top.id], scoreWords(top.id, ch.was, ch.now, int(last.get("vita", 0))), top.what, "" if top.good else "前の形に もどすのも手", "rooms", int(top.cells[0]) if top.cells.size() else -1)
+		cards[-1]["cells"] = top.cells.map(func(i): return int(i))
+		cards[-1]["change"] = true
 	var idx: Array = range(cards.size())
 	idx.sort_custom(func(a, b): return cards[a].weight > cards[b].weight if cards[a].weight != cards[b].weight else a < b)
 	var out: Array = idx.slice(0, WHY_MAX).map(func(i): return cards[i])
@@ -4131,6 +4256,15 @@ static func _vcounts(v) -> bool:
 static func _cap_text(t: String) -> String:
 	return t if t.length() <= 500 else t.substr(0, 499) + "…"
 
+# 中を変えた効き目の記録（reachChange）：前と今の点数と、変わった数ごとのわけ
+static func _vchange(c) -> bool:
+	if not (c is Dictionary) or c.size() != 3:
+		return false
+	for k in ["was", "now"]:
+		if not (c.get(k) is Dictionary) or c[k].size() != 4 or not ["reach", "vita", "down", "score"].all(func(id): return _vnum(c[k].get(id))):
+			return false
+	return _vlist(c.get("diff"), func(x): return x is Dictionary and x.size() == 5 and x.get("id") in ["reach", "vita", "down", "score"] and x.get("good") is bool and _vnum(x.get("size")) and _vtext(x.get("what")) and _vlist(x.get("cells"), func(i): return _vint(i, 0, Core.GRID_CELLS * Core.FLOOR_MAX - 1)), 4) and c.diff.size() > 0
+
 static func _vreport(r: Dictionary, texts: Array) -> bool:
 	for k in r:
 		var v = r[k]
@@ -4139,6 +4273,9 @@ static func _vreport(r: Dictionary, texts: Array) -> bool:
 				return false
 		elif k == "taken":
 			if not Core.validChest(v):
+				return false
+		elif k == "change":
+			if not _vchange(v):
 				return false
 		elif not _vnum(v, -1e9):
 			return false

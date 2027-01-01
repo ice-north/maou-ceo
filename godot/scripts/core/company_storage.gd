@@ -5,7 +5,7 @@ extends RefCounted
 
 const Staff = preload("res://scripts/core/staff_roster.gd")
 const Slack = preload("res://scripts/core/company_slack.gd")
-const VERSION := 69
+const VERSION := 70
 # 画面の開閉や操作中の値、正本から作り直せる値は保存しない
 const TRANSIENT := ["adminOpen", "marketOpen", "resourcesOpen", "eventOpen", "scoreOpen", "reportOpen", "vitaValue"]
 
@@ -379,8 +379,14 @@ static func _no_converter(box) -> void:
 		elif box[k] is String and box[k] == "converter":
 			box[k] = "path"
 
+# 69→70：月の記録に「どの直しが効いたか」（last.change）がのることがある。前の記録にはないだけなので、そのまま読める
+static func migrate70(saved):
+	if not (saved is Dictionary) or not (saved.get("version") is int) or saved.version != 69 or not (saved.get("state") is Dictionary):
+		return saved
+	return {"version": 70, "state": saved.state}
+
 static func decode(raw, validate: Callable):
-	var saved = migrate69(migrate68(migrate67(migrate66(migrate65(migrate64(migrate63(migrate62(migrate61(migrate60(migrate59(migrate58(migrate57(migrate56(migrate55(migrate54(migrate53(migrate52(migrate51(migrate50(migrate49(migrate48(migrate47(migrate46(migrate45(migrate44(migrate43(migrate42(migrate(_parse(raw))))))))))))))))))))))))))))))
+	var saved = migrate70(migrate69(migrate68(migrate67(migrate66(migrate65(migrate64(migrate63(migrate62(migrate61(migrate60(migrate59(migrate58(migrate57(migrate56(migrate55(migrate54(migrate53(migrate52(migrate51(migrate50(migrate49(migrate48(migrate47(migrate46(migrate45(migrate44(migrate43(migrate42(migrate(_parse(raw)))))))))))))))))))))))))))))))
 	if saved is Dictionary and saved.get("version") is int and saved.version == VERSION and saved.get("state") is Dictionary and validate.call(saved.state):
 		return saved
 	return null

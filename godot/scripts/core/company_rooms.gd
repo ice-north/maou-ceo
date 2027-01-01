@@ -649,6 +649,77 @@ static func unpackRooms(p: Dictionary, size: int) -> Array:
 static func validRanRooms(p) -> bool:
 	return p is Dictionary and p.keys().all(func(k): return k is String and k.is_valid_int() and int(k) >= 0 and int(k) < GRID_CELLS * FLOOR_MAX and str(int(k)) == k and p[k] is String and p[k] != "" and roomParts.has(p[k]))
 
+# 2つの形のちがいを「直したこと」に分ける（パーツごとに1つ、掘った・うめたで1つ）：[{"text": "宝箱を奥へ動かした", "part", "cells": [いまの場所], "back": {マス: 前のパーツ}}]
+# back は、その直しだけを前にもどすときのマス。新しく掘った所に置いたパーツは、床にもどす（道は切らない）
+static func roomChanges(was: Array, now: Array) -> Array:
+	var gone := {}  # パーツ → なくなったマス
+	var come := {}  # パーツ → ふえたマス
+	var dug: Array = []
+	var filled: Array = []
+	for i in now.size():
+		if was[i] == now[i]:
+			continue
+		if was[i] == "" and now[i] != "":
+			dug.append(i)
+		elif was[i] != "" and now[i] == "":
+			filled.append(i)
+		if not was[i] in ["", "path"]:
+			gone.get_or_add(was[i], []).append(i)
+		if not now[i] in ["", "path"]:
+			come.get_or_add(now[i], []).append(i)
+	var out: Array = []
+	for part in roomParts:  # 順番は、いつもパーツの表の順
+		if part == "path" or not (gone.has(part) or come.has(part)):
+			continue
+		var a: Array = gone.get(part, [])
+		var b: Array = come.get(part, [])
+		var back := {}
+		for i in b:
+			back[i] = was[i] if was[i] != "" else "path"
+		for i in a:
+			back[i] = part
+		var name: String = String(roomParts[part].name).get_slice(" ", 0)
+		var text := ""
+		if a.size() and b.size() >= a.size():
+			var gap := _mean_steps(now, b) - _mean_steps(was, a)
+			text = "%sを%s" % [name, "奥へ動かした" if gap >= 2 else "手前へ動かした" if gap <= -2 else "動かした"]
+		elif b.size() > a.size():
+			text = "%sを%s足した" % [name, "%dつ" % b.size() if b.size() > 1 and b.size() < 10 else ""]
+		else:
+			text = "%sをへらした" % name
+		out.append({"text": text, "part": part, "cells": b if b.size() else a, "back": back})
+	# 掘っただけ・うめただけのマス（パーツを置いた所は、上にふくめる）
+	var plain := dug.filter(func(i): return now[i] == "path") + filled.filter(func(i): return was[i] == "path")
+	if plain.size():
+		var back := {}
+		for i in plain:
+			back[i] = was[i]
+		out.append({"text": "道の形を変えた" if dug.size() and filled.size() else "道を掘った" if dug.size() else "道をうめた", "part": "path", "cells": plain, "back": back})
+	return out
+
+# 入口からの歩数の平均（行けないマスは数えない）
+static func _mean_steps(g: Array, cells: Array) -> float:
+	var open := func(i: int) -> bool: return walkable(g[i])
+	var from := entranceOf(g)
+	if from < 0:
+		return 0.0
+	var far := {from: 0}
+	var queue: Array = [from]
+	var k := 0
+	while k < queue.size():
+		for n in gridNear(queue[k], open, stairMate(g, queue[k])):
+			if not far.has(n):
+				far[n] = far[queue[k]] + 1
+				queue.append(n)
+		k += 1
+	var sum := 0.0
+	var count := 0
+	for i in cells:
+		if far.has(i):
+			sum += far[i]
+			count += 1
+	return sum / count if count else 0.0
+
 # ボスの部屋：ボスから歩いて BOSS_SIDE 歩までのマス
 const BOSS_SIDE := 2
 static func bossSide(g: Array) -> Dictionary:

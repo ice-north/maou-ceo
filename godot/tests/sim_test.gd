@@ -1981,12 +1981,32 @@ func first_store_checks() -> void:
 	G.coreOp("placeRoom", [rs.id, 13 + 8 * Core.GRID_W, "treasure"])
 	var before_state := var_to_bytes(rs)
 	var reach := G.reachChange(rs, 2)
-	check(reach.size() == 2 and reach.reachNow >= reach.reachWas + 15 and reach == G.reachChange(rs, 2), "宝を奥へ動かすと、ボスの部屋まで 来る人が増える。何度でも同じ（%s）" % [reach])
+	check(reach.reachNow >= reach.reachWas + 15 and reach == G.reachChange(rs, 2), "宝を奥へ動かすと、ボスの部屋まで 来る人が増える。何度でも同じ（%s）" % [reach])
 	check(var_to_bytes(rs) == before_state, "比べても、店は変わらない")
+	# どの直しが効いたか：その直しだけを元にもどしてくらべる。効いた直しの名前と、マスが分かる
+	var top_diff: Dictionary = reach.change.diff[0]
+	check(reach.change.diff.any(func(x): return x.id == "reach" and x.good and x.what == "宝箱を奥へ動かした" and x.cells == [13 + 8 * Core.GRID_W]), "ふえたわけは、宝箱を動かしたこと（%s）" % [reach.change.diff])
+	check(G.changeLine({"change": reach.change, "vita": 30}, true)[0].what == top_diff.what and not str(G.changeLine({"change": reach.change, "vita": 30}, true)).contains("奥まで"), "人の絵が出る月は、同じ数をくり返さない")
+	var two: Array = rs.rooms.duplicate()
+	two[two.find("path")] = "decor"
+	two[two.rfind("path")] = ""
+	check(Core.roomChanges(rs.rooms, two).map(func(c): return c.text) == ["かざりを足した", "道をうめた"] and Core.roomChanges(two, two).is_empty(), "直したことは、パーツごとと 道とに分ける")
+	var same := G.shapeScore(rs, rs.rooms, 2)
+	check(G.scoreDiff(same, same).is_empty() and G.closeScore(same) == G.closeScore(G.shapeScore(rs, rs.rooms, 2)), "同じ形なら、何も変わったと言わない。何度でも同じ数")
+	var flat := {"runs": [], "n": 1}
+	var jumpy := {"runs": [], "n": 1, "deep": 1}
+	for k in 12:
+		flat.runs.append({"reach": 50, "vita": 1.0, "down": 30, "score": 50})
+		jumpy.runs.append({"reach": 50 + (60 if k == 0 else -3), "vita": 1.0, "down": 30, "score": 50})
+	check(G.scoreDiff(flat, jumpy).is_empty(), "1回だけの ゆれは、効いたと言わない")
 	check(G.reachTop([{}, {"reachWas": 40, "reachNow": 55}, {"reachWas": 70, "reachNow": 40}]) == 2 and G.reachTop([{}]) == -1, "報告に出すのは、いちばん変わった1店")
 	G.openDungeon(rs)
 	G.advanceMonth()
 	check(rs.last.get("reachNow") != null and G.state.monthReport[0].get("reachNow") == rs.last.reachNow and rs.ranRooms == Core.packRooms(rs.rooms) and G.validCompany(G.state), "営業した月の報告にのり、その形を覚える")
+	var why_cards := G.resultWhy(rs)
+	check(rs.last.change.diff.size() and why_cards.size() <= G.WHY_MAX and why_cards.any(func(c): return c.has("change") and c.why == rs.last.change.diff[0].what and c.cells.size() > 0), "「なぜこうなった？」に、直したことが わけとして出る（%s）" % [why_cards])
+	var kept: Dictionary = JSON.parse_string(JSON.stringify(rs.last.change))
+	check(str(G.changeLine({"change": kept, "vita": 30})) == str(G.changeLine({"change": rs.last.change, "vita": 30})), "保存して読んでも、同じ文になる")
 	s.introSeen = true
 	var ids: Array = []
 	var take := func() -> void:

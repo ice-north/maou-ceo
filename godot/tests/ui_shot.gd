@@ -12,6 +12,7 @@ var out := "user://"
 var faults := 0  # 点検で見つけた数
 var app
 
+var change_last := {}
 func shot(name: String, frames := 8) -> void:
 	for i in frames:
 		await process_frame
@@ -204,6 +205,21 @@ func _init() -> void:
 	await shot("10_ready")
 	for i in 5:
 		await close_talks(game, "m%d" % i)
+		if i == 2:  # 直した直後の見こみ → 月の結果の「中を変えた効き目」→ 店の「先月」のわけ
+			game.open_rooms(d)
+			var ed = game.overlay
+			var spots: Array = Core.mendSpots(d)
+			ed._pick("move")
+			ed._stroke_start()
+			ed.grid.carry = Core.roomsOf(d).find("treasure")
+			if spots.size():
+				ed._drop_at(spots[0])
+			ed._stroke_end()
+			while ed.watch.size():
+				ed._watch_step()
+			await shot("10c_rooms_watch")
+			ed.closed.emit()
+			await process_frame
 		game._on_month()
 		if game.report_wait:
 			await shot("10b_first_patrol_%d" % i, 40)
@@ -212,6 +228,8 @@ func _init() -> void:
 		await close_talks(game, "s%d" % i)
 		if G.state.settlement != null:
 			await shot("11_report_%d" % i)
+			if i == 2:
+				change_last = d.last.duplicate(true)
 			G.finishSettlement()
 			game.refresh()
 			await close_talks(game, "f%d" % i)
@@ -228,6 +246,11 @@ func _init() -> void:
 	G.state.selected = {"type": "dungeon", "id": d.id}
 	game.refresh(false)
 	await process_frame
+	var last_now: Dictionary = d.last
+	d.last = change_last
+	game._set_detail_tab("last")
+	await shot("12c_detail_change", 3)
+	d.last = last_now
 	for t in game.DETAIL_TABS:
 		game._set_detail_tab(t[0])
 		await shot("12b_detail_%s" % t[0], 3)

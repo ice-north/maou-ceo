@@ -158,6 +158,10 @@ func _go() -> void:
 				busy = s.monthReport[0].duplicate(true)
 				busy_d = d.duplicate(true)
 			if k == 3:
+				# 2つの直しが、べつべつの数に効いた月（いちばん長い）
+				busy.merge({"reachWas": 28, "reachNow": 53, "change": {"was": {"reach": 28, "vita": 1.0, "down": 24, "score": 40}, "now": {"reach": 53, "vita": 1.9, "down": 44, "score": 20}, "diff": [
+					{"id": "down", "good": false, "size": 4.0, "what": "帰りに消えるあかりを3つ足した", "cells": [5]}, {"id": "score", "good": false, "size": 3.0, "what": "記念撮影スポットを手前へ動かした", "cells": [9]}]}}, true)
+				busy_d.last = busy.duplicate(true)
 				d.lastWalk = busy_d.lastWalk
 				d.last = busy_d.last
 				s.monthReport[0] = busy.duplicate(true)
@@ -172,6 +176,7 @@ func _go() -> void:
 						s.dungeons.append(dd)
 						var rr: Dictionary = busy.duplicate(true)
 						rr.name = d.name
+						rr.reason = ""  # 名前のある冒険者は、ひと月に1人だけ
 						s.monthReport.append(rr)
 					await report_fits(game, "ダンジョン%dつ・知らせ全部" % n, "report_many%d" % n)
 				s.dungeons.resize(1)

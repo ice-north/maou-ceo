@@ -706,7 +706,7 @@ func _undo() -> void:
 	var h: Dictionary = history.pop_back()
 	var r: Dictionary = G.coreOp("undoRooms", [dungeon_id, h.rooms, h.spent, h.get("money", 0), h.get("kinds", {})])
 	hint.text = r.message
-	_after_change()
+	_after_change(false)
 
 # 階段まで来た人が、次の階へ進んだか・やめたわけ（階ごとに）
 func _down_text(dn: Dictionary, sim: Dictionary) -> String:
@@ -799,16 +799,70 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	elif k != null and k.pressed and k.keycode == KEY_ESCAPE:
 		closed.emit()
 
-func _after_change() -> void:
+func _after_change(watch := true) -> void:
 	before = history[history.size() - 1].before if history.size() else null
 	issues_stale = issues.size() > 0
 	grid.focus = -1
+	grid.marks = []
 	_sync_lesson()
 	_tools()
 	_show_card()
 	_refresh()
 	_sync_mend()
+	_watch_start(watch)
 	changed.emit()
+
+# ===== 直した直後の見こみ（因果の改善案 A-2、2027-01-01）=====
+# 1回の直しの前と後の形を、同じ客に歩かせてくらべ、変わった数を 上の説明の札に出す。重いので、手が止まってから 1コマに1回ずつ歩かせる
+const WATCH_WAIT := 0.35
+const WATCH_RUNS := 20
+const WATCH_GUESTS := 16
+var watch := {}  # {was, now, text, a, b: 足した数, k: 何回目, wait, level, plain: 道だけの直し}
+
+func _watch_start(on: bool) -> void:
+	watch = {}
+	if not on or history.is_empty() or step != "" or mend or not G.totalGarrison(d()) or not Core.chestGoods(d()):
+		return
+	var was: Array = history[-1].rooms
+	var now: Array = Core.roomsOf(d()).duplicate()
+	if was.size() != now.size() or not Core.roomStats(d()).ok or not Core.roomStats(G.shapeShop(d(), was)).ok:
+		return
+	var list := Core.roomChanges(was, now)
+	if list.is_empty():  # ワナの種類だけ
+		return
+	var parts := list.filter(func(c): return c.part != "path")
+	watch = {"was": was, "now": now, "text": "・".join((parts if parts.size() else list).slice(0, 2).map(func(c): return c.text)), "a": {}, "b": {}, "k": 0, "wait": WATCH_WAIT, "level": maxi(1, int(G.adventurerLevel(d()))), "plain": parts.is_empty()}
+
+func _process(dt: float) -> void:
+	if watch.is_empty() or stroke != null or grid.carry >= 0 or sim_view != null:
+		return
+	watch.wait -= dt
+	if watch.wait > 0:
+		return
+	_watch_step()
+
+func _watch_step() -> void:
+	var side: String = "a" if watch.k % 2 == 0 else "b"
+	var rooms: Array = watch.was if side == "a" else watch.now
+	if not watch.has("in_" + side):
+		watch["in_" + side] = G.simInput(G.shapeShop(d(), rooms), WATCH_GUESTS, watch.level, "")
+	watch["in_" + side].seed = "watch%d" % (watch.k / 2)
+	G.addScore(watch[side], rooms, Sim.run(watch["in_" + side]))
+	watch.k += 1
+	if watch.k >= WATCH_RUNS * 2:
+		var w := watch
+		watch = {}
+		_watch_show(w)
+
+func _watch_show(w: Dictionary) -> void:
+	var a := G.closeScore(w.a)
+	var b := G.closeScore(w.b)
+	var diff := G.scoreDiff(w.a, w.b)
+	if diff.is_empty() and w.plain:  # 少し掘っただけなら、いつもの説明のまま
+		return
+	var words: Array = diff.slice(0, 2).map(func(x): return "[color=%s]%s[/color]" % ["#7fd38a" if x.good else "#ef7a6a", G.scoreWords(x.id, a, b)])
+	card_text.text = "[color=#f3dca0][b]%s[/b][/color]\n%s" % [UI.esc(w.text), "\n".join(words) if words.size() else "人の動きは、あまり変わらなさそう"]
+	card_text.tooltip_text = "直す前と後の形を、同じ冒険者%d人に歩かせて くらべた見こみ。パーツを選ぶと、いつもの説明にもどる" % (WATCH_RUNS * WATCH_GUESTS)
 
 func _hover(c: int) -> void:
 	if lens == "flow":
@@ -909,7 +963,8 @@ func _refresh() -> void:
 	if milca:
 		move_box.text = "[color=#f3dca0][b]ミルカ[/b][/color]\n[font_size=16][b]%s[/b][/font_size]" % ("「シミュレーション」で、人の動きを 見てみましょう" if treasure_moved else "宝を、奥に 置いてみましょう")
 	else:
-		move_box.text = "[color=#f3dca0][b]次の一手[/b][/color]\n[font_size=16][b]%s[/b][/font_size]" % UI.esc(G.nextMove(dn).title)
+		var next: String = G.nextMove(dn).title
+		move_box.text = "[color=#f3dca0][b]次の一手[/b][/color]%s[font_size=%d][b]%s[/b][/font_size]" % (["\n", 16, UI.esc(next)] if next.length() <= 19 else ["　", 15, UI.esc(next)])  # 長いときは、見出しのとなりから
 	# 予想（1項目1行。行の順はいつも同じ。直して変わった数だけ、前の数をそえる）
 	var old: Dictionary = before if before != null and before.has("star") else {}
 	var text := "・倒す割合：[b]%d%%[/b]%s（%s）\n" % [kill_pct, _was("%d%%" % int(old.kill_pct)) if old.size() and int(old.kill_pct) != kill_pct else "", m.label]
@@ -1137,8 +1192,9 @@ func _issue_clicked(meta) -> void:
 	show_spot(int(it.cell), info2.tool, info2.hint)
 
 # そのマスへ飛び、向いたパーツを持って、言葉を出す（気づいた所・店の詳細の「場所を見る」）
-func show_spot(cell: int, part, text: String) -> void:
+func show_spot(cell: int, part, text: String, cells: Array = []) -> void:
 	grid.focus = cell
+	grid.marks = cells
 	if cell >= 0:
 		show_floor(cell / Core.GRID_CELLS)
 		grid.focus = cell

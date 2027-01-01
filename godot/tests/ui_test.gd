@@ -245,7 +245,7 @@ func works_checks(game: Control) -> void:
 	# 名前のある冒険者の結果は、月の結果に出る
 	var why0 = rep.get("reason")
 	rep.reason = "ネームド冒険者のテスト（Lv9）が倒れて、ヴィータになった / ほか"
-	check(game._named_lines(s) == ["テスト（Lv9）が倒れて、ヴィータになった（%s）" % rep.name], "名前のある冒険者の結果が、月の結果に出る")
+	check(game._named_lines(s) == ["テスト（Lv9）が倒れて、ヴィータになった"], "名前のある冒険者の結果が、月の結果に出る")
 	rep.reason = why0
 	if game.quiet != null:
 		find_button(game.quiet, "くわしく").pressed.emit()
@@ -262,6 +262,11 @@ func works_checks(game: Control) -> void:
 	await process_frame
 	var shown_reach: Array = reach_rows.call()
 	check(shown_reach.size() == 1 and shown_reach[0].was == 5 and shown_reach[0].now == 7, "中を変えた月は、10人のうち何人かを前といまで見せる")
+	rep.change = {"was": {"reach": 47, "vita": 1.0, "down": 10, "score": 60}, "now": {"reach": 71, "vita": 2.0, "down": 10, "score": 60}, "diff": [{"id": "vita", "good": true, "size": 3.0, "what": "帰りのワナを足した", "cells": [5]}, {"id": "reach", "good": true, "size": 2.4, "what": "宝箱を奥へ動かした", "cells": [9]}]}
+	game.refresh(false)
+	await process_frame
+	check(find_text(game.modal, "帰りのワナを足した") and find_text(game.modal, "宝箱を奥へ動かした"), "どの直しが どの数に効いたかが、月の結果に出る")
+	rep.erase("change")
 	game._close_modal()
 	# 効き目の動き：上の表のあとで、ふえた人だけが1人ずつ色づく
 	var rows_like = load("res://scripts/ui/report_board.gd").new()
@@ -1546,6 +1551,24 @@ func _init() -> void:
 	ed._undo()
 	ed._undo()
 	check(d.rooms[floor_at] == "path", "元にもどすと床にもどる")
+	# 直した直後の見こみ：手が止まると、直したことと 変わりそうな数が 上の札に出る。元にもどした時は出ない
+	var kept_in := [d.garrison, d.chest]
+	d.garrison = {"slime:lv1": 5}
+	d.chest = d.chest.duplicate()
+	d.chest.coins = 5
+	check(Core.roomStats(d).ok, "見こみを確かめられる形になっている")
+	ed._pick("bell")
+	ed._stroke_start()
+	ed._paint(floor_at, false)
+	ed._stroke_end()
+	check(ed.watch.size() > 0 and ed.watch.text == "よびがねを足した", "直すと、前の形とくらべ始める（%s）" % [ed.watch.get("text")])
+	while ed.watch.size():
+		ed._watch_step()
+	check(ed.card_text.text.contains("よびがねを足した"), "くらべ終わると、直したことが札に出る（%s）" % ed.card_text.text)
+	ed._undo()
+	check(ed.watch.is_empty() and not ed.card_text.text.contains("足した"), "元にもどすと、いつもの説明にもどる")
+	d.garrison = kept_in[0]
+	d.chest = kept_in[1]
 	# 人の流れ：分かれ道に矢印と割合が出て、道の口を指すと、だれがえらんだか分かる
 	var fork_rooms: Array = d.rooms.duplicate()
 	ed.forecast = {"result": {"forks": {"10-11": {"treasure": [8, 10], "fighter": [1, 4]}}}}
@@ -1690,6 +1713,11 @@ func _init() -> void:
 	await _second_store_guide(game)
 	await _slack_screen(game)
 	var picked = G.state.selected
+	game._why_go(d, {"go": "rooms", "cell": 5, "cells": [5, 9], "part": null, "result": "ヴィータ +14", "why": "帰りのワナを2つ足した", "fix": ""})
+	await process_frame
+	check(game.overlay.grid.focus == 5 and game.overlay.grid.marks == [5, 9], "「場所を見る」で、効いた直しのマスを全部 囲む")
+	game.overlay.closed.emit()
+	await process_frame
 	game._why_go(d, {"go": "research", "cell": -1})
 	await process_frame
 	check(game.drawer != null and game.drawer_name == "research", "「直しに行く」で、研究が開く")

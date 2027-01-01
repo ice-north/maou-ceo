@@ -58,6 +58,7 @@ var posts := {}  # Core.postMonsters
 var issues: Array = []  # Sim.issues（番号の札）
 var issues_stale := false
 var focus := -1
+var marks: Array = []  # focus のほかに、いっしょに囲むマス（直した所がいくつもあるとき）
 var bad := false  # いま指しているマスに、えらんだパーツを置けない（中を作る画面が決める）
 var tool_lv := 1  # からくり舞台の届く広さ（ゴブリンのLv）
 const PS = preload("res://scripts/pixel_sprites.gd")
@@ -600,6 +601,9 @@ func _draw_overlays() -> void:
 		draw_string(font, Vector2(c.x - r, c.y + fs2 * 0.36), str(k + 1), HORIZONTAL_ALIGNMENT_CENTER, r * 2, fs2, Color(1, 0.97, 0.91, a))
 	if focus >= 0:
 		draw_dashed_line_rect(_cell_rect(focus).grow(3))
+		for m in marks:
+			if m != focus and m / Core.GRID_CELLS == focus / Core.GRID_CELLS:
+				draw_dashed_line_rect(_cell_rect(m).grow(1))
 	if cursor >= 0:
 		draw_rect(_cell_rect(cursor).grow(-1), Color("#fff6e3"), false, 2.0)
 
