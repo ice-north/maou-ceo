@@ -1731,16 +1731,16 @@ func _init() -> void:
 	d.last.merge({"visitors": 18, "souls": 9, "escaped": 9, "satisfied": 2, "pinch": 3, "stressed": 2, "bored": 2, "profit": -12, "margin": 0, "satisfaction": 23, "vita": 9, "vitaHurt": 5, "vitaKill": 4, "revenue": 2, "drops": 12, "cost": 28, "upkeep": 6, "monsterCost": 16, "treasureCost": 6, "monsterLoss": 6, "quickLeft": 0, "avgLevel": 3, "reason": "満足度23"}, true)
 	d.lastWalk = [{"outcome": "defeated", "steps": [[hot, "fall:boss", 0, 10]]}]
 	var cards: Array = G.resultWhy(d)
-	check(cards.size() == G.WHY_MAX and cards[0].result == "満足度 23" and cards[0].why == "18人中 9人も倒れた" and cards[0].cell == hot, "満足度が低いわけは、倒れた人の多さとその場所（%s）" % [cards[0]])
-	check(cards[1].result == "もうけ -12" and cards[1].why == "魔物の買い直し 16魔貨が重い" and cards[1].go == "monster", "赤字のわけは、いちばん大きい費用（%s）" % [cards[1]])
+	check(cards.size() == G.WHY_MAX and cards[0].result == "もうけ -12" and cards[0].why.contains("9人も倒れて、口コミが下がる") and cards[0].cell == hot, "赤字のわけは、まず置き方（倒しすぎと、その場所）（%s）" % [cards[0]])
+	check(not cards.any(func(c): return c.result.begins_with("満足度")), "赤字の月は、同じ「倒しすぎ」を満足度でくり返さない（%s）" % [cards])
 	game._set_detail_tab("last")
-	check(find_text(game.detail, "なぜこうなった？") and find_text(game.detail, "18人中 9人も倒れた"), "「先月」に、結果とわけが出る")
+	check(find_text(game.detail, "なぜこうなった？") and find_text(game.detail, "9人も倒れて"), "「先月」に、結果とわけが出る")
 	find_button(game.detail, "くわしい数字").pressed.emit()
 	check(find_text(game.detail, "ヴィータのねうち") and find_button(game.detail, "わけを見る") != null, "「くわしい数字」で お金の計算に切り変わる")
 	find_button(game.detail, "わけを見る").pressed.emit()
-	find_button(game.detail, "場所を見る").pressed.emit()
+	find_button(game.detail, "ここを直す").pressed.emit()
 	await process_frame
-	check(game.overlay != null and game.overlay.grid.focus == hot and game.overlay.hint.text.contains("9人も倒れた"), "「場所を見る」で、中を作る画面のそのマスへ行く")
+	check(game.overlay != null and game.overlay.grid.focus == hot and game.overlay.hint.text.contains("9人も倒れて"), "「ここを直す」で、中を作る画面のそのマスへ行く")
 	game.overlay.closed.emit()
 	await process_frame
 	d.last = {"visitors": 0, "reason": "魔物がいないので、お休み"}
@@ -1748,6 +1748,7 @@ func _init() -> void:
 	check(closed_card.result == "冒険者 0人" and closed_card.fix != "", "お客が0人の月も、わけと次の一手が出る（%s）" % [closed_card])
 	await _second_store_guide(game)
 	await _slack_screen(game)
+	await _cause_screens(game, d)
 	var picked = G.state.selected
 	game._why_go(d, {"go": "rooms", "cell": 5, "cells": [5, 9], "part": null, "result": "ヴィータ +14", "why": "帰りのワナを2つ足した", "fix": ""})
 	await process_frame
@@ -2973,6 +2974,70 @@ func _slack_screen(game) -> void:
 				await process_frame
 		check(game.view == null and s.slack.case == null, "答え合わせを見て、おわる")
 	G.state = keep
+	await process_frame
+
+# 早見表「しくみ」・見出しがふえる月・月の結果の「ここを直す」（B・C改善指示書 2027-01-01）
+func _cause_screens(game, d: Dictionary) -> void:
+	var s: Dictionary = G.state
+	var keep := {"turn": s.turn, "last": d.last, "report": s.monthReport, "settlement": s.settlement, "debt": s.debt, "open": s.get("reportOpen", false)}
+	for x in [[1, ["guess", "shape"], ["comfort", "chain", "danger"]], [2, ["comfort"], ["chain", "danger"]], [4, ["comfort", "chain", "danger"], []]]:
+		s.turn = x[0]
+		game.open_rooms(d)
+		await process_frame
+		var ed = game.overlay
+		check(x[1].all(func(k): return ed.page_btns[k].visible) and not x[2].any(func(k): return ed.page_btns[k].visible), "%dか月目の見出し（%s）" % [x[0], ed.page_btns.keys().filter(func(k): return ed.page_btns[k].visible)])
+		if x[0] > 1:
+			check(ed.hint.text.contains("増えた"), "見出しが増えた月は、何ができるかを言う（%s）" % ed.hint.text)
+			ed._page_news()
+			ed.hint.text = ""
+			ed._page_news()
+			check(ed.hint.text == "", "言うのは1回だけ")
+		ed.closed.emit()
+		await process_frame
+	s.turn = maxi(6, keep.turn)
+	game.open_rooms(d)
+	await process_frame
+	var lit_was = s.unlocks.get("light")
+	s.unlocks.light = 1
+	find_button(game.overlay, "しくみを見る").pressed.emit()
+	await process_frame
+	var tv = game.overlay.sim_view
+	check(tv != null and find_text(tv, "通路を2マス幅にする"), "「しくみを見る」で早見表が開く")
+	find_button(tv, "明るさ").pressed.emit()
+	await process_frame
+	check(find_text(tv, "明るくする"), "早見表のページをめくれる")
+	if lit_was == null:
+		s.unlocks.erase("light")
+	else:
+		s.unlocks.light = lit_was
+	find_button(tv, "とじる").pressed.emit()
+	await process_frame
+	check(game.overlay.sim_view == null and game.overlay.is_in_group("pad_own_keys"), "早見表をとじると、方眼紙にもどる")
+	game.overlay.closed.emit()
+	await process_frame
+	# 月の結果から：月末を終えて、そのマスへ
+	d.last = {"visitors": 18, "souls": 9, "escaped": 9, "satisfied": 2, "pinch": 3, "stressed": 2, "bored": 2, "profit": -12, "margin": 0, "satisfaction": 23, "vita": 9, "vitaHurt": 5, "vitaKill": 4, "revenue": 2, "drops": 12, "cost": 28, "upkeep": 6, "monsterCost": 16, "treasureCost": 6, "monsterLoss": 6, "treasureLoss": 0, "quickLeft": 0, "avgLevel": 3, "reason": "満足度23"}
+	s.monthReport = [d.last.merged({"name": d.name})]
+	s.settlement = null
+	s.reportOpen = true
+	game.refresh(false)
+	await process_frame
+	check(find_button(game.modal, "しくみを見る") != null, "月の結果から、早見表を開ける")
+	var c: Dictionary = G.resultWhy(d)[0]
+	var b := find_button(game.modal, "ここを直す")
+	check((b != null) == game._can_report_fix(c) and b != null, "月の結果の わけの札に「ここを直す」がある")
+	if b != null:
+		b.pressed.emit()
+		await process_frame
+		check(game.overlay != null and game.overlay.get("grid") != null and game.overlay.grid.focus == c.cell and game.modal_key != "report", "「ここを直す」で、そのマスが光る")
+		game.overlay.closed.emit()
+		await process_frame
+	d.last = keep.last
+	s.turn = keep.turn
+	s.monthReport = keep.report
+	s.settlement = keep.settlement
+	s.reportOpen = keep.open
+	game.refresh(false)
 	await process_frame
 
 func _second_store_guide(game) -> void:

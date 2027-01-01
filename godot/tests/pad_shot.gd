@@ -97,4 +97,21 @@ func _go() -> void:
 	await joy(JOY_BUTTON_X)
 	await create_timer(1.0).timeout
 	await shot("p6_rooms_erase")
+	G.state.turn = 6
+	d.chest.coins = 20
+	d.opened = true
+	ed.pending_issues = G.roomIssues(G.ghostWalk(d, 10, 0), d)
+	ed._trial_done()
+	await shot("p7_found")
+	if ed.talk != null:
+		ed._talk_done("improve")
+	await shot("p7b_found")
+	ed.grid.cursor = -1
+	for x in Core.PART_STEPS:
+		G.state.unlocks[x.id] = 1
+	ed.open_tricks()
+	await shot("p8_tricks")
+	for k in ["light", "home", "parts", "chain"]:
+		ed.sim_view._on_tab(k)
+		await shot("p8_tricks_" + k)
 	quit()

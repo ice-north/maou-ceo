@@ -16,6 +16,7 @@ const TalkView = preload("res://scripts/ui/talk_view.gd")
 const Story = preload("res://scripts/story/story.gd")
 const PatrolCore = preload("res://scripts/patrol_core.gd")
 const PatrolView = preload("res://scripts/ui/patrol_view.gd")
+const Tricks = preload("res://scripts/ui/tricks_view.gd")
 
 const TRIAL_WALKERS := 10
 const TRIAL_NAME := "シミュレーション（%d人）" % TRIAL_WALKERS
@@ -60,7 +61,10 @@ const PDCA := ["つくる", "ためす", "みつける", "なおす"]
 var lens := ""  # "" / "comfort" / "flow"
 # 右の欄のページ（ユーザー指示 2027-01-01：1本の長い文だと、開く・動かすたびに全部ずれて 分かりにくい）。
 # 見出しのボタンは いつも同じ所。ページは自分でえらんだときだけかわる（例外：シミュレーションのあと＝気づき、ワナを持つ＝ワナ）
-const PAGES := [["guess", "予想"], ["found", "気づき"], ["chain", "連携"], ["shape", "形"], ["danger", "難しさ"], ["comfort", "いごこち"], ["taste", "好み"], ["trap", "ワナ"]]
+const PAGE_FROM := {"comfort": 2, "taste": 2, "chain": 4, "danger": 4, "trap": 4}  # この月から見せる見出し（はじめは「予想・気づき・形」だけ。C-2）
+const PAGE_NEWS := {"comfort": "右に「いごこち」と「好み」が増えた。つかれる所と、だれが喜ぶ形かが分かるよ", "chain": "右に「連携」と「難しさ」が増えた。部品を置く順番で、効き目が変わるよ"}
+static var told_pages := {}  # 見せた知らせ：会社の種＋見出し（1回だけ。遊んでいる間だけ おぼえる）
+const PAGES := [["guess", "予想"], ["found", "気づき"], ["shape", "形"], ["comfort", "いごこち"], ["taste", "好み"], ["chain", "連携"], ["danger", "難しさ"], ["trap", "ワナ"]]  # ふえる順（あいだが あかない）
 const PAGE_TOP := 318.0
 var page := "guess"
 var page_back := "guess"  # ワナを置きおわったら、もどるページ
@@ -154,7 +158,8 @@ func _ready() -> void:
 		pdca_labels.append(l)
 	trial_btn = UI.primary(UI.button(right, TRIAL_NAME, Rect2(14, 56, 320, 46), _trial, 17))
 	_key_cap(trial_btn, "R", Vector2(10, 11))
-	undo_btn = UI.button(right, "元にもどす" if Pad.by_pad else "元にもどす（Ctrl+Z）", Rect2(14, 108, 320, 36), _undo, 15)
+	undo_btn = UI.button(right, "元にもどす" if Pad.by_pad else "元にもどす（Ctrl+Z）", Rect2(14, 108, 196, 36), _undo, 15)
+	UI.button(right, "しくみを見る", Rect2(216, 108, 118, 36), open_tricks, 15).tooltip_text = "どうすると、何が起きるかの早見表"
 	# いまえらんでいるパーツ：絵・名前・ねだん・みじかい説明（くわしい説明は ふきだし）
 	var card := UI.panel(right, Rect2(14, 152, 320, 92), UI.box(Color("#2d1f42"), UI.DIM_LINE, 1, 4))
 	card_icon = TextureRect.new()
@@ -191,6 +196,35 @@ func _ready() -> void:
 	_sync_mend()
 	if step == "dig" and d().rooms.filter(func(v): return v != "").size() == 1:
 		_say("digIntro")
+	_page_news()
+
+# まだ見せない見出しか
+func _page_wait(id: String) -> bool:
+	return int(G.state.turn) < int(PAGE_FROM.get(id, 0)) and not (id == "trap" and (tool in TRAP_TOOLS or d().rooms.any(func(v): return v in TRAP_TOOLS)))  # 持っている・置いてあるなら、いつでも
+
+# 見出しが増えた月に はじめて開いたら、何ができるかを1回だけ言い、その見出しを光らせる
+func _page_news() -> void:
+	for id in PAGE_NEWS:
+		var key := "%s|%s" % [str(G.state.get("seed", "")), id]
+		if int(G.state.turn) == PAGE_FROM[id] and step == "" and not mend and page_btns[id].visible and not told_pages.has(key):
+			told_pages[key] = true
+			hint.text = PAGE_NEWS[id]
+			for k in PAGE_FROM:
+				if PAGE_FROM[k] == PAGE_FROM[id] and page_btns[k].visible:
+					page_btns[k].modulate = Color(1.35, 1.25, 0.95)
+
+# 早見表「しくみ」を、この画面の上に開く（とじると、もとの所から続けられる）
+func open_tricks() -> void:
+	if sim_view != null:
+		return
+	var v := Tricks.new()
+	v.closed.connect(func():
+		v.queue_free()
+		sim_view = null
+		add_to_group("pad_own_keys"))
+	sim_view = v
+	remove_from_group("pad_own_keys")
+	add_child(v)
 
 # ===== 1つめのダンジョンを、ミルカと掘る（Core.lessonStep。ユーザー指示 2026-12-29）=====
 # 右の欄に、いますること を1つだけ出す。左のパーツも、要るものだけにする
@@ -1028,12 +1062,16 @@ static func _was(t: String) -> String:
 
 func _open_page(id: String) -> void:
 	page = id
+	page_btns[id].modulate = Color.WHITE
 	page_back = id if id != "trap" else page_back
 	_show_page()
 
 # いまのページを出す。同じページの文を書きかえるときは、見ていた所から動かさない
 var _page_shown := ""
 func _show_page() -> void:
+	for id in PAGE_FROM:
+		if _page_wait(id):
+			pages.erase(id)
 	if not pages.has(page):
 		page = "guess"
 	for id in page_btns:
@@ -1169,7 +1207,7 @@ func _trap_kind_text(dn: Dictionary) -> String:
 func _issues_text() -> String:
 	if issues.is_empty():
 		return ""
-	var text := "[color=#c8b8a0]%s[/color]\n" % ("形を変えたので、前の結果です" if issues_stale else "押すと その場所へ")
+	var text := "[color=#c8b8a0]%s[/color]\n" % ("形を変えたので、前の結果です。もう一度「シミュレーション」で確認" if issues_stale else "押すと その場所へ")
 	for i in issues.size():
 		var info2 := _issue_info(issues[i])
 		text += "[url=%d][color=#%s]%d.[/color] %s[/url]\n[color=#c8b8a0]　%s[/color]\n" % [i, GridView.ISSUE_COLORS.get(issues[i].kind, Color.WHITE).to_html(false), i + 1, UI.esc(info2.title), UI.esc(info2.hint)]
@@ -1345,7 +1383,7 @@ func _trial() -> void:
 	var input := G.patrolInput(dn, {}, Sim.sample(sim, TRIAL_WALKERS))
 	input.garrison = {}
 	input.bossName = null
-	pending_issues = G.ghostIssues(sim, dn)
+	pending_issues = G.roomIssues(sim, dn)
 	issues = []
 	grid.issues = []
 	grid.focus = -1
@@ -1410,6 +1448,25 @@ func _issue_info(it: Dictionary) -> Dictionary:
 	var by := "ボス" if top == "boss" else "ワナ" if top == "trap" or top == "pit" else "魔物"
 	var dark: bool = not Core.roomComfort(d()).lit[int(it.cell)]
 	match it.kind:
+		"fell":
+			if it.ok:
+				return {"title": "ここで倒れた人：%s" % of, "hint": "倒れる人は1割くらいが いちばん。このままでいい", "tool": null}
+			if G.nearEntrance(d(), int(it.cell)):
+				return {"title": "ここで倒れた人：%s" % of, "hint": "入口の近くで倒しすぎ → 魔物を奥へ", "tool": "move"}
+			return {"title": "ここで倒れた人：%s" % of, "hint": "倒しすぎ。口コミが下がる → 魔物を減らす", "tool": null}
+		"empty":
+			var p := ["move", "入口の近くで魔物におそわれて逃げた → 魔物を奥へ" if G.nearEntrance(d(), int(it.cell)) else "魔物に負けそうで逃げた → 魔物を減らすか、奥へ"]
+			if top == "stressed":
+				p = _pick_opt([["torch", "つかれて帰った → たいまつで明るくする"], ["path", "つかれて帰った → 道を2マス幅に広げる"]])
+			elif top != "pinch":
+				p = _pick_opt([["sign", "宝を見つける前に帰った → 道しるべで教える"], ["treasure", "宝を見つける前に帰った → とちゅうに宝箱を"]])
+			return {"title": "宝を取らずに 引き返した人：%s" % of, "hint": p[1], "tool": p[0]}
+		"grabbed":
+			if G.chestShallow(d()):
+				return {"title": "宝だけ取って 引き返した人：%s" % of, "hint": "宝が手前 → 奥に動かすと、ヴィータが増える見込み", "tool": "move"}
+			return {"title": "宝だけ取って 引き返した人：%s" % of, "hint": "この先にも宝や部屋があると、もっと奥へ来る", "tool": "treasure"}
+		"lost":
+			return {"title": "ここで道に迷った人：%s" % of, "hint": "迷うほどヴィータは増える。つかれて帰る人が多ければ、道しるべを", "tool": null}
 		"defeated":
 			if by == "ワナ":
 				return {"title": "%sが、ここで倒れた（ワナ）" % of, "hint": "倒しすぎ。ワナを減らすか、奥に移そう。", "tool": null}

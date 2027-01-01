@@ -13,6 +13,7 @@ const Core = preload("res://scripts/core/company_core.gd")
 const Sim = preload("res://scripts/dungeon_sim.gd")
 const MapView = preload("res://scripts/ui/map_view.gd")
 const Rooms = preload("res://scripts/ui/rooms_editor.gd")
+const Tricks = preload("res://scripts/ui/tricks_view.gd")
 const Patrol = preload("res://scripts/ui/patrol_view.gd")
 const Story = preload("res://scripts/story/story.gd")
 const PathChoice = preload("res://scripts/ui/path_choice.gd")
@@ -664,7 +665,7 @@ func _money_task() -> Dictionary:
 	if (int(s.vita) < 10 and int(s.gold) < 10) or not G.marketReady() or not s.tutorial.operated or s.maka >= G.cashNeed():
 		return {}
 	var have := "ヴィータ" if int(s.gold) < 10 else "ゴールド" if int(s.vita) < 10 else "ヴィータかゴールド"
-	return {"text": "手元は%s魔貨。支払い3か月ぶん（約%d）に たりないよ。%sを 魔貨にかえよう" % [Core.js_str(s.maka), G.cashNeed(), have], "label": "両替所へ", "action": "market"}
+	return {"text": "手元は%s魔貨。3か月ぶんの支払い（約%d）に たりず、黒字でも お金が切れそう。%sを かえよう" % [Core.js_str(s.maka), G.cashNeed(), have], "label": "両替所へ", "action": "market"}
 
 # 来る冒険者に弱い魔物を、合う魔物に入れかえる。もうかっているダンジョンは、いい宝へ（先に魔物、つぎに宝。宝だけ替えると赤字になる）。
 # 払っても、支払い CASH_LOW か月ぶんは のこるときだけ
@@ -675,7 +676,7 @@ func _better_task(d: Dictionary) -> Dictionary:
 	var spare := func(maka: int) -> bool: return (s.maka - maka) * CASH_FULL >= G.cashNeed() * CASH_LOW
 	var swap := G.swapPlan(d)
 	if swap.ok and spare.call(swap.maka) and _tip_ready("swap", d.id):
-		return {"text": "%sに Lv%dの冒険者が来る。\n魔物を %sに替えよう（%d匹・魔貨%d）" % [d.name, swap.level, G.monsterLabel(swap.key), swap.n, swap.maka], "label": "入れかえる", "action": "swap", "id": d.id, "tip": "swap" + str(d.id)}
+		return {"text": "%sの魔物は、Lv%dの冒険者に弱く、元気なまま帰られる。\n%sに替えよう（%d匹・魔貨%d）" % [d.name, swap.level, G.monsterLabel(swap.key), swap.n, swap.maka], "label": "入れかえる", "action": "swap", "id": d.id, "tip": "swap" + str(d.id)}
 	if not _tip_ready("chest", d.id) or guide_tips.get("grow", -1) == int(s.turn) and guide_tips.get("grow_id", "") != str(d.id):
 		return {}
 	var up := G.upgradePlan(d)
@@ -683,8 +684,8 @@ func _better_task(d: Dictionary) -> Dictionary:
 		return {}
 	var gem: String = Core.chestItems[up.item].name
 	if up.swap.n > 0:
-		return {"text": "いい宝を入れる前に、%sの魔物を\n%sに替えよう（%d匹・魔貨%d）" % [d.name, G.monsterLabel(up.swap.key), up.swap.n, up.swap.maka], "label": "入れかえる", "action": "swap", "level": up.level, "id": d.id, "grow": true}
-	return {"text": "%sの宝を「%s」に替えよう。\nLv%dの冒険者が来て、ヴィータが ふえるよ" % [d.name, gem, up.level], "label": "宝を入れる", "action": "stock", "page": "chest", "item": up.item, "n": up.n, "id": d.id, "tip": "chest" + str(d.id), "grow": true}
+		return {"text": "いい宝には、強い冒険者が来る。先に %sの魔物を\n%sに替えよう（%d匹・魔貨%d）" % [d.name, G.monsterLabel(up.swap.key), up.swap.n, up.swap.maka], "label": "入れかえる", "action": "swap", "level": up.level, "id": d.id, "grow": true}
+	return {"text": "%sの宝を「%s」に替えよう。\n強い冒険者（Lv%d）ほど、ヴィータが多いよ" % [d.name, gem, up.level], "label": "宝を入れる", "action": "stock", "page": "chest", "item": up.item, "n": up.n, "id": d.id, "tip": "chest" + str(d.id), "grow": true}
 
 # 自分からは気づきにくいこと：面接に来た人・手のあいた社員・あいている研究・いい宝・担当のいない部。
 # 1度押したら、しばらく言わない（TIP_GAP）。会社を大きくする話（研究・宝・募集）は、1か月に1つまで。
@@ -734,10 +735,17 @@ func _idea_task(saving: bool) -> Dictionary:
 	for d in s.dungeons:
 		if not d.opened or not _tip_ready("remodel", d.id):
 			continue
+		var ideas := []
 		for c in G.resultWhy(d):
 			if c.go == "rooms" and c.fix != "" and not (c.result.begins_with("もうけ")):
-				list.append([int(guide_tips.get("remodel" + str(d.id), -99)), list.size(), {"text": "%s：%s。\n「%s」を ためしてみよう" % [d.name, c.why, c.fix], "label": "中を作る", "action": "why", "card": c, "id": d.id, "tip": "remodel" + str(d.id)}])
+				ideas.append(c)
 				break
+		if ideas.is_empty():  # 困っていないダンジョンは、試すと効きそうなことを1つ
+			var t := G.tryIdea(d)
+			if t.size():
+				ideas.append(t)
+		for c in ideas:
+			list.append([int(guide_tips.get("remodel" + str(d.id), -99)), list.size(), {"text": "%s：%s。\n「%s」を ためしてみよう" % [d.name, c.why, c.fix], "label": "中を作る", "action": "why", "card": c, "id": d.id, "tip": "remodel" + str(d.id)}])
 	if s.maka >= G.cashNeed():
 		for lane in ["people"] if saving else ["build", "people"]:
 			if Core.workNow(s, lane) != null or not _tip_ready(lane):
@@ -775,10 +783,10 @@ func _mend_task(d: Dictionary) -> Dictionary:
 	for c in G.resultWhy(d):
 		if c.tone != "bad" or c.fix == "" or (c.go == "" and c.fix.contains("待つ")):  # 待てばよいときは、直させない
 			continue
-		var out := {"text": "%sが 先月%s魔貨の赤字。%s。次は「%s」" % [d.name, Core.js_str(d.last.profit), c.why, c.fix], "id": d.id, "mend": d.id}
+		var out := {"text": "%sが 先月%s魔貨の赤字。%s。\n「%s」を ためそう" % [d.name, Core.js_str(d.last.profit), c.why.trim_suffix("1割くらいが いちばん").trim_suffix("。"), c.fix], "id": d.id, "mend": d.id}
 		match c.go:
-			"rooms":
-				out.merge({"label": "中を作る", "action": "rooms"})
+			"rooms":  # 直す場所が光る
+				out.merge({"label": "中を作る", "action": "why", "card": c} if c.cell >= 0 else {"label": "中を作る", "action": "rooms"})
 			"monster", "chest":
 				out.merge({"label": "魔物を置く" if c.go == "monster" else "宝を入れる", "action": "stock", "page": c.go})
 			"pr":
@@ -2173,7 +2181,7 @@ func _detail_last(box: VBoxContainer, d: Dictionary) -> void:
 	for c in why:
 		_why_card(box, d, c)
 
-func _why_card(box: Control, d: Dictionary, c: Dictionary, w := DETAIL_W) -> void:
+func _why_card(box: Control, d: Dictionary, c: Dictionary, w := DETAIL_W, go_to := Callable()) -> void:
 	var bad: bool = c.tone == "bad"
 	var card := PanelContainer.new()
 	var cs := UI.box(Color("#2a1722") if bad else Color("#17261f"), Color("#b0604a") if bad else Color("#4f8f62"), 1, 6)
@@ -2195,7 +2203,7 @@ func _why_card(box: Control, d: Dictionary, c: Dictionary, w := DETAIL_W) -> voi
 	mid.set_meta("join", true)  # 月の結果がこみあうときは、わけと直し方を1行にする
 	mid.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	if go:
-		var b := UI.button(row, "場所を見る" if c.go == "rooms" and c.cell >= 0 else "直しに行く", Rect2(0, 0, 100, 36), _why_go.bind(d, c), 14)
+		var b := UI.button(row, "直しに行く" if c.go != "rooms" else "ここを直す" if bad else "場所を見る", Rect2(0, 0, 100, 36), go_to if go_to.is_valid() else _why_go.bind(d, c), 14)
 		b.custom_minimum_size = Vector2(100, 36)
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
@@ -2215,6 +2223,22 @@ func _why_go(d: Dictionary, c: Dictionary) -> void:
 		"facilities": open_view("admin", "facilities")
 		"pr": open_view("depts", "pr")
 		_: _set_detail_tab(c.go)
+
+# 月の結果のカードの「ここを直す」：月末を終えて、そのまま中を作る画面の そのマスへ（精算のあいだは 中を直せないため）
+func _report_fix(d: Dictionary, c: Dictionary) -> void:
+	if G.state.settlement != null:
+		G.finishSettlement()
+		_auto_restock()
+	else:
+		_close_modal()
+	_why_go(d, c)
+	refresh()
+
+# 月の結果から直しに行けるか：直す場所がある悪い知らせだけ。あと払いが残る月は、先に支払いを決める。
+# はじめての「宝を奥へ」は、このあとミルカが案内する（会話 chestDeep）ので、ここには出さない
+func _can_report_fix(c: Dictionary) -> bool:
+	var s: Dictionary = G.state
+	return c.tone == "bad" and c.go == "rooms" and c.cell >= 0 and (s.settlement == null or s.debt <= s.maka) and (s.talksSeen.has("chestDeep") or int(s.turn) > G.FIRST_LESSONS)
 
 # もうけの式に足す、売店の売上（売れた月だけ）
 func _stall_part(r: Dictionary) -> String:
@@ -2461,6 +2485,7 @@ func _modal() -> void:
 	box.add_theme_constant_override("separation", 10)
 	scroll.add_child(box)
 	UI.button(p, "くわしい内訳をとじる" if report_detail else "くわしい内訳を見る", Rect2(640 if s.settlement != null else 550, 12, 184, 34), func(): report_detail = not report_detail; refresh(false), 15)
+	UI.button(p, "しくみを見る", Rect2(520 if s.settlement != null else 430, 12, 112, 34), open_tricks, 15).tooltip_text = "どうすると、何が起きるかの早見表"
 	_report(box)
 	if s.settlement != null:
 		_report_foot(p)
@@ -3009,8 +3034,9 @@ func _report_shop(box: Control, r: Dictionary, d, n: int, only_bad := false) -> 
 		return
 	for c in G.resultWhy(d).filter(func(x): return not x.has("change") and (x.tone == "bad" or not (only_bad or x.result.begins_with("もうけ")))).slice(0, n):
 		var shown: Dictionary = c.duplicate()
-		shown.go = ""
-		_why_card(box, d, shown, 784)
+		if not _can_report_fix(c):
+			shown.go = ""
+		_why_card(box, d, shown, 784, _report_fix.bind(d, c))
 	# 常連の知らせは1つだけ（倒れた・はなれた → 新しい → 育った の順。のこりは「くわしい内訳」）
 	if d.patronNews.size():
 		_text(box, "[color=#ffd98a]%s[/color]" % UI.esc(G.patronTopNews(d)), 14)
@@ -3037,7 +3063,7 @@ func _report_line(box: Control, r: Dictionary, d) -> void:
 		var what: String = c.why if c.result.begins_with("もうけ") or c.result.begins_with("冒険者") else c.result  # 同じ数字は、左の列にある
 		why = "[color=#ef7a6a]%s[/color]%s" % [UI.esc(what), "　→ %s" % UI.esc(c.fix) if c.fix != "" else ""]
 	var walk: bool = d != null and r.visitors and d.lastWalk.size()
-	var cells := [["[color=#f3dca0][b]%s[/b][/color]" % UI.esc(r.name), 170], ["来た %s人" % Core.js_str(r.visitors), 74], ["もうけ [color=%s]%s[/color]" % ["#ef7a6a" if r.profit < 0 else "#7fd38a", _signed(r.profit)], 96], [why, 784 - 340 - 24 - (112 if walk else 0)]]
+	var cells := [["[color=#f3dca0][b]%s[/b][/color]" % UI.esc(r.name), 170], ["来た %s人" % Core.js_str(r.visitors), 74], ["もうけ [color=%s]%s[/color]" % ["#ef7a6a" if r.profit < 0 else "#7fd38a", _signed(r.profit)], 96], [why, 784 - 340 - 24 - (112 if walk or bad.size() and _can_report_fix(bad[0]) else 0)]]
 	for c in cells:
 		var t := _text(row, c[0], 14)
 		t.custom_minimum_size.x = c[1]
@@ -3046,7 +3072,9 @@ func _report_line(box: Control, r: Dictionary, d) -> void:
 		t.autowrap_mode = TextServer.AUTOWRAP_OFF
 		t.clip_contents = true
 		t.custom_minimum_size.y = 24
-	if walk:
+	if bad.size() and _can_report_fix(bad[0]):  # 直す場所があるダンジョンは、そこへ（巡回は、ダンジョンの「先月」でも見られる）
+		_btn(row, "ここを直す", _report_fix.bind(d, bad[0]), 104, 26).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	elif walk:
 		_btn(row, "巡回を見る", func(): open_patrol(d, r, "%sの巡回：%sか月目" % [d.name, Core.js_str(G.state.turn - 1)], d.lastWalk), 104, 26).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 # 月の結果の いちばん下：支払いと「月末を終える」（いつも見えている所）
@@ -3412,6 +3440,14 @@ func open_rooms(d) -> void:
 	r.changed.connect(func(): refresh())
 	overlay = r
 	add_child(r)
+
+# 早見表「しくみ」（とじると、もとの画面にもどる）
+func open_tricks() -> void:
+	_close_overlay()
+	var v := Tricks.new()
+	v.closed.connect(func(): _close_overlay(); refresh(false))
+	overlay = v
+	add_child(v)
 
 func open_patrol(d: Dictionary, report: Dictionary, title: String, walk = null, touring := false) -> void:
 	_close_overlay()  # ここで report_wait がおりるので、見まわりの印は このあとで立てる

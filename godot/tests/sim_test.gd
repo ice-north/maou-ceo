@@ -11,6 +11,7 @@ extends SceneTree
 # godot --headless --path godot --script res://tests/sim_test.gd
 const Core = preload("res://scripts/core/company_core.gd")
 const Sim = preload("res://scripts/dungeon_sim.gd")
+const Tricks = preload("res://scripts/core/tricks.gd")
 const G = preload("res://scripts/core/game_core.gd")
 const Story = preload("res://scripts/story/story.gd")
 const PatrolCore = preload("res://scripts/patrol_core.gd")
@@ -99,6 +100,7 @@ func _init() -> void:
 	vita_checks()
 	path_checks()
 	ghost_checks()
+	cause_checks()
 	home_checks()
 	gimmick_checks()
 	risk_checks()
@@ -2754,6 +2756,59 @@ func ghost_checks() -> void:
 		if d.rooms[i] != "entrance":
 			d.rooms[i] = ""
 	check(not G.canGhostWalk(d), "入口だけでは歩けない")
+	G.state = keep
+
+# 人が止まった所（気づき）・置き方のわけ・試すと効きそうなこと・早見表（B・C改善指示書 2027-01-01）
+func cause_checks() -> void:
+	var keep = G.state
+	G.state = G.initialState(12345)
+	G.firstStore()
+	G.state.talksSeen.append("chestDeep")
+	var d: Dictionary = G.state.dungeons[0]
+	d.garrison = {"slime:lv1": 6}
+	d.chest.coins = 20
+	d.opened = true
+	var rooms: Array = Core.simpleRooms()
+	d.rooms = rooms
+	# 1つの帰り方につき1か所。人数は、まわり2マスまでの合計
+	var spot := G.crowdSpot({rooms.find("entrance"): 1, rooms.find("boss"): 4}, rooms)
+	check(spot.cell == rooms.find("boss") and spot.count == 4, "人がいちばん集まっている所を出す（%s）" % [spot])
+	var hash0 := [G.state.hash(), d.hash()]
+	var sim: Dictionary = G.forecastBattle(d).sim
+	var spots := G.tripSpots(sim, d)
+	check([G.state.hash(), d.hash()] == hash0, "気づきを出しても、状態は変わらない")
+	check(spots.size() > 0 and spots.all(func(x): return x.count >= 4 and x.count <= x.visitors and Core.walkable(rooms[x.cell])), "人が止まった所は、1割より多い所だけ（%s）" % [spots])
+	var deep: int = sim.adventurers.filter(func(a): return a.steps.any(func(q): return Core.bossSide(rooms).has(int(q.cell)))).size()
+	var short: int = spots.filter(func(x): return x.kind in ["empty", "grabbed"]).reduce(func(n, x): return n + x.count, 0)
+	check(short <= sim.visitors - deep, "引き返した人に、奥まで来た人は入れない（引き返した %d・奥まで %d）" % [short, deep])
+	check(G.roomIssues(G.ghostWalk(d, 10), d).size() <= G.ISSUE_MAX, "気づきは%dか所まで" % G.ISSUE_MAX)
+	# 赤字のわけ：置き方を先に、2つまで。同じことを2回言わない
+	d.last = {"visitors": 20, "souls": 1, "bossReached": 2, "quickLeft": 12, "satisfied": 14, "pinch": 3, "stressed": 1, "bored": 1, "satisfaction": 80, "profit": -9, "monsterCost": 5, "treasureCost": 6, "upkeep": 9, "avgLevel": 1, "vita": 3, "reason": "満足度80"}
+	var causes := G.placeCauses(d)
+	check(causes.any(func(x): return x.id == "easy"), "無傷で帰った人が多い（%s）" % [causes.map(func(x): return x.id)])
+	check(not causes.any(func(x): return x.id == "shallow"), "巡回の記録がなければ、「宝が手前」とは言わない")
+	d.lastWalk = [{"outcome": "satisfied", "back": [], "steps": [[rooms.find("entrance"), "walk", 100, 0]]}]
+	check(G.deepShare(d) == 0.0 and G.placeCauses(d).any(func(x): return x.id == "shallow") == G.chestShallow(d), "奥まで来ない人が多く、宝が手前なら言う")
+	d.lastWalk = []
+	var cards := G.resultWhy(d)
+	check(cards[0].result == "もうけ -9" and cards[0].why.begins_with(causes[0].result) and cards.size() == G.WHY_MAX, "赤字のわけは、置き方から（%s）" % [cards])
+	d.last.souls = 9
+	check(G.placeCauses(d)[0].id == "deadly" and G.placeCauses(d)[0].fix != "", "倒しすぎが、いちばん先")
+	d.last.merge({"souls": 2, "quickLeft": 0, "bossReached": 18, "profit": -9}, true)
+	check(G.placeCauses(d).is_empty() and G.resultWhy(d)[0].why.contains("魔貨が重い"), "置き方に困りごとがなければ、いちばん重い費用を言う（%s）" % [G.resultWhy(d)[0]])
+	# 試すと効きそうなこと：使えるようになって、まだ置いていない物だけ
+	d.last.profit = 20
+	d.lastWalk = Sim.sample(sim)
+	check(G.tryIdea(d).is_empty(), "まだ使えない部品は すすめない（%s）" % [G.tryIdea(d)])
+	G.state.unlocks.monsters = 1
+	var idea := G.tryIdea(d)
+	check(idea.get("part") == "ambush" and d.rooms[idea.cell] == "path" and not G.nearEntrance(d, idea.cell), "帰り道の床に、伏兵の巣をすすめる（%s）" % [idea])
+	d.last.souls = 9
+	check(G.tryIdea(d).is_empty(), "倒しすぎのダンジョンには すすめない")
+	# 早見表：知っているパーツの行だけ
+	var all: int = Tricks.PAGES.reduce(func(n, p): return n + Tricks.ROWS[p[0]].size(), 0)
+	var few: int = Tricks.PAGES.reduce(func(n, p): return n + Tricks.rows(G.state, p[0]).size(), 0)
+	check(few > 0 and few < all and Tricks.ROWS.values().all(func(l): return l.size() <= 7 and l.all(func(x): return Core.roomParts.has(x[0]) and (x[2] != "" or x[3] != ""))), "早見表は、知っているパーツの分だけ（%d／%d行）" % [few, all])
 	G.state = keep
 
 # 持ち場から出るのは2匹まで・帰り道のしかけ（ユーザー指示 2026-12-23）

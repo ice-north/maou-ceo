@@ -69,7 +69,7 @@ const Core = preload("res://scripts/core/company_core.gd")
 const ROAM_RANGE := 6
 const GUARD_RANGE := 3
 const FLOW_COLORS := {"satisfied": Color("#38b071"), "pinch": Color("#e09a2e"), "stressed": Color("#b070f0"), "bored": Color("#a8b2c4"), "defeated": Color("#e8503c")}
-const ISSUE_COLORS := {"defeated": Color("#e8503c"), "stressed": Color("#b070f0"), "bored": Color("#a8b2c4"), "deadEnd": Color("#e09a2e"), "trap": Color("#d0a050"), "bossDown": Color("#f0c75e"), "guarded": Color("#f0c75e"), "lonelyChest": Color("#6aa8d8"), "unseen": Color("#6aa8d8")}
+const ISSUE_COLORS := {"fell": Color("#e8503c"), "empty": Color("#a8b2c4"), "grabbed": Color("#f0c75e"), "lost": Color("#b070f0"), "defeated": Color("#e8503c"), "stressed": Color("#b070f0"), "bored": Color("#a8b2c4"), "deadEnd": Color("#e09a2e"), "trap": Color("#d0a050"), "bossDown": Color("#f0c75e"), "guarded": Color("#f0c75e"), "lonelyChest": Color("#6aa8d8"), "unseen": Color("#6aa8d8")}
 
 func _ready() -> void:
 	for name in ["room_floor_cave", "room_floor_ruin", "room_floor_tower", "room_floor_castle", "room_rock_cave", "room_chest_open", "unit_adv_explorer", "unit_adv_treasure", "unit_adv_warrior", "unit_slime", "unit_boss_slime"]:
