@@ -19,8 +19,7 @@ const TOWN_SHOP := {"cost": 40, "sell": 0.5, "cap": 200, "markup": 1.2, "loud": 
 #   波：wave か月に1つ（±1か月）の折り返し点の高さ（−1〜1）を直線でむすび、amp をかけて exp にする（いつもの約0.8〜1.26倍、月に約4%動く）。noise は月ごとの小さなゆれ。
 #   折り返し点の月に、次の波の向きを知らせるニュースが出る（動きが newsMin より大きい波だけ）。lie の割合で、うわさははずれる。
 #   手数料 fee：両替のたびにひく。店で集めたヴィータを魔貨に売るときだけは、かからない（もうけの本すじ）。
-#   vitaCap：1か月に買えるヴィータの上限（お金で魔力を買いすぎて、魔王が早まらないように）
-const FX := {"wave": 5, "amp": 0.3, "noise": 0.015, "newsMin": 0.1, "lie": 0.2, "fee": 0.05, "vitaCap": 100, "from": 12}
+const FX := {"wave": 5, "amp": 0.3, "noise": 0.015, "newsMin": 0.1, "lie": 0.2, "fee": 0.05, "from": 12}
 const FX_SALT := {"vita": 3100, "gold": 3200}
 const FX_NAMES := {"maka": "魔貨", "vita": "ヴィータ", "gold": "ゴールド"}
 const FX_NEWS := {
@@ -70,18 +69,6 @@ static func fxLastNews(cur: String, seed, month):
 # 1ゴールド＝何魔貨
 static func goldRate(seed, month) -> float:
 	return js_round(fxLevel("gold", seed, month) * 100) / 100.0
-
-static func emptyFx() -> Dictionary:
-	return {"turn": 0, "vita": 0}
-
-# 今月 買ったヴィータの記録 s.fx
-static func validFx(s: Dictionary) -> bool:
-	var x = s.get("fx")
-	return x is Dictionary and x.size() == 2 and is_int(x.get("turn")) and x.turn >= 0 and x.turn <= s.turn and is_int(x.get("vita")) and x.vita >= 0 and x.vita <= FX.vitaCap
-
-# 今月、あと何ヴィータ買えるか
-static func vitaBuyLeft(s: Dictionary) -> int:
-	return int(FX.vitaCap) - (int(s.fx.vita) if int(s.fx.turn) == int(s.turn) else 0)
 
 static func emptyTownShop() -> Dictionary:
 	return {"built": false, "stock": 0, "lastSold": 0}
@@ -206,7 +193,7 @@ static func vitaRate(seed, month) -> float:
 #   a：シミュレーションの1人ぶん（level・outcome・hpMax・low（いちばん減った体力）・lowAt（そのとき歩いていたマスの数）・cells・stepCount・earlyFled）
 #   入口のそば（early マス以内）で帰った人は0。奥で（lowAt が深いほど）、長くいて（stepCount）、体力が減った人ほど多い（濃い）。
 #   ダメージを受けなかった人からは とれない。倒れた人は「体力が0まで減った」ぶんに、倒したぶん（kill）が上乗せ
-#   （上乗せはヴィータ変換器へ運べたときだけ。vitaFromSim を見る）
+#   （仲間に助けられた人は上乗せなし。vitaFromSim を見る）
 #   配置くらべ（tools/layout-compare.md）で、奥引き込みが適当配置より2割以上高く、死亡率15%前後がいちばん得になるように決めた
 const VITA_RULE := {"early": 6, "deep": 30, "stay": 80, "staySpan": 0.3, "survive": 1.15, "hurtBase": 0.6, "kill": 1.15, "warnFrom": 0.18, "warnSlope": 2.0, "warnFloor": 0.4, "floor": 0.6}
 # 行ったいちばん深い階でヴィータがふえる：次の階から1つごとに +floor（1・1.6・2.2・2.8倍。ユーザーの決定 2026-12-24）
@@ -246,12 +233,11 @@ static func vitaWarn(kill_rate: float) -> float:
 	return maxf(VITA_RULE.warnFloor, 1.0 - (kill_rate - VITA_RULE.warnFrom) * VITA_RULE.warnSlope)
 
 # ひと月の店のヴィータ（シミュレーションの答えから）：hurt＝ダメージで集まったぶん・kill＝倒して上乗せしたぶん・quick＝ダメージなし／すぐ帰って0だった人・warn＝警戒の倍率
-#   倒れた人は担架でヴィータ変換器へ。仲間に助けられた人（rescued）は上乗せなし、遠くまで運んだ人（decayed）は半分、奥のそばで倒れた人（upgraded）は1.5倍
+#   倒れた人のヴィータは その場でとれる。仲間に助けられた人（rescued）は上乗せなし、奥で倒れた人（upgraded）は1.5倍
 static func vitaFromSim(sim: Dictionary) -> Dictionary:
 	var carry: Dictionary = sim.get("carry", {})
 	var killed := int(sim.counts.defeated)
 	var rescued := int(carry.get("rescued", 0))
-	var decayed := int(carry.get("decayed", 0))
 	var upgraded := int(carry.get("upgraded", 0))
 	var hurt := 0.0
 	var kill_sum := 0.0
@@ -268,7 +254,7 @@ static func vitaFromSim(sim: Dictionary) -> Dictionary:
 	var kill := 0.0
 	if killed > 0:
 		var carried_n := maxi(0, killed - rescued)
-		kill = kill_sum / killed * maxf(0.0, carried_n + 0.5 * mini(upgraded, carried_n) - 0.5 * mini(decayed, carried_n))
+		kill = kill_sum / killed * maxf(0.0, carried_n + 0.5 * mini(upgraded, carried_n))
 	var warn := vitaWarn(float(killed) / n) if n > 0 else 1.0
 	return {"hurt": hurt * warn, "kill": kill * warn, "quick": quick, "warn": warn}
 
@@ -1010,7 +996,7 @@ static func reviewAverage(list: Array) -> float:
 # その月の口コミ（ならびは店と月で決まるまぜかた。50人をこえる月も、帰り方の割合がかたよらない）
 # early：入口の近くで いきなり襲われて逃げた人の数（ピンチのうち。★REVIEW_EARLY）
 const REVIEW_EARLY := 2.0
-const REVIEW_SEEN := 3.0  # 仲間が運ばれていくのを見た
+const REVIEW_SEEN := 3.0  # ボッタクリの売店で、いやな思いをした
 const REVIEW_PHOTO := 0.5  # 出口の記念撮影
 static func monthReviews(counts: Dictionary, treasure: int, guard: float, key: String, month: int, early := 0, seen := 0, photo := 0) -> Array:
 	var out: Array = []
@@ -1036,7 +1022,7 @@ static func monthReviews(counts: Dictionary, treasure: int, guard: float, key: S
 		if out[i] < 5.0:
 			out[i] = minf(5.0, out[i] + REVIEW_PHOTO)
 			snapped += 1
-	# 仲間が担架で運ばれていくのを見た人の口コミ（改善指示3）：★の高い人から REVIEW_SEEN まで下がる
+	# ボッタクリの値段で買った人の口コミ（seen 人）：★の高い人から REVIEW_SEEN まで下がる
 	var lowered := 0
 	for i in range(out.size() - 1, -1, -1):
 		if lowered >= seen:

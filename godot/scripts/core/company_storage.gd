@@ -5,7 +5,7 @@ extends RefCounted
 
 const Staff = preload("res://scripts/core/staff_roster.gd")
 const Slack = preload("res://scripts/core/company_slack.gd")
-const VERSION := 68
+const VERSION := 69
 # 画面の開閉や操作中の値、正本から作り直せる値は保存しない
 const TRANSIENT := ["adminOpen", "marketOpen", "resourcesOpen", "eventOpen", "scoreOpen", "reportOpen", "vitaValue"]
 
@@ -363,8 +363,24 @@ static func migrate68(saved):
 				d.merge({"slack": Slack.emptyShop()})
 	return {"version": 68, "state": s}
 
+# 68→69：お金でヴィータを買えなくした（今月 買った数の記録 fx をすてる）。ヴィータ変換器をなくした（置いてあった所は 床にもどす。工事の図面の中も）
+static func migrate69(saved):
+	if not (saved is Dictionary) or not (saved.get("version") is int) or saved.version != 68 or not (saved.get("state") is Dictionary):
+		return saved
+	var s: Dictionary = saved.state.duplicate(true)
+	s.erase("fx")
+	_no_converter(s)
+	return {"version": 69, "state": s}
+
+static func _no_converter(box) -> void:
+	for k in box if box is Dictionary else box.size():
+		if box[k] is Dictionary or box[k] is Array:
+			_no_converter(box[k])
+		elif box[k] is String and box[k] == "converter":
+			box[k] = "path"
+
 static func decode(raw, validate: Callable):
-	var saved = migrate68(migrate67(migrate66(migrate65(migrate64(migrate63(migrate62(migrate61(migrate60(migrate59(migrate58(migrate57(migrate56(migrate55(migrate54(migrate53(migrate52(migrate51(migrate50(migrate49(migrate48(migrate47(migrate46(migrate45(migrate44(migrate43(migrate42(migrate(_parse(raw)))))))))))))))))))))))))))))
+	var saved = migrate69(migrate68(migrate67(migrate66(migrate65(migrate64(migrate63(migrate62(migrate61(migrate60(migrate59(migrate58(migrate57(migrate56(migrate55(migrate54(migrate53(migrate52(migrate51(migrate50(migrate49(migrate48(migrate47(migrate46(migrate45(migrate44(migrate43(migrate42(migrate(_parse(raw))))))))))))))))))))))))))))))
 	if saved is Dictionary and saved.get("version") is int and saved.version == VERSION and saved.get("state") is Dictionary and validate.call(saved.state):
 		return saved
 	return null

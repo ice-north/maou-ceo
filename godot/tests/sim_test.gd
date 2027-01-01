@@ -2325,41 +2325,35 @@ func dull_checks() -> void:
 	check(int(near.earlyFled) > 0, "入口の近くの強い魔物からは、逃げ出す人が出る（%d人）" % int(near.earlyFled))
 	var fled: Array = near.adventurers.filter(func(a): return a.earlyFled)
 	check(fled.size() == int(near.earlyFled) and fled.all(func(a): return a.outcome == "pinch"), "逃げ出した人は、そのままピンチで帰る（僧侶のいのりでも奥へ進まない）")
-	# ヴィータの運搬（改善指示3）：変換器がなければ入口から外へ。ボスのそばに変換器を置くと運ぶ歩数がへる
+	# 倒れた人のヴィータは その場でとれる（ヴィータ変換器は 2027-01-01 になくした）
 	var g3 := Core.simpleRooms()
 	var run3 := func(rooms: Array) -> Dictionary:
 		var dd3 := {"kind": "tower", "size": 1, "rooms": rooms, "entranceWide": true}
 		var ch3 := {"coins": 40}
 		return Sim.run({"rooms": rooms, "cols": 20, "rows": 20, "comfort": Core.roomComfort(dd3), "visitors": 120, "level": 2, "monsterPower": 60, "bossPower": 30, "chest": ch3, "items": Core.chestItemsFor(ch3), "forge": {}, "seed": "carry", "dark": false, "mix": null})
-	var no_conv: Dictionary = run3.call(g3)
-	check(no_conv.carry.outside and int(no_conv.counts.defeated) > 0, "ヴィータ変換器がないと、入口から外まで運ぶ（倒れた%d人）" % int(no_conv.counts.defeated))
-	check(int(no_conv.carry.carried) + int(no_conv.carry.rescued) == int(no_conv.counts.defeated), "運んだ人＋助けられた人＝倒れた人")
-	var g4: Array = g3.duplicate()
-	var boss_i: int = g4.find("boss")
+	var fell: Dictionary = run3.call(g3)
+	check(int(fell.counts.defeated) > 0, "倒れる人がいる")
+	check(int(fell.carry.carried) + int(fell.carry.rescued) == int(fell.counts.defeated), "ヴィータをとれた人＋助けられた人＝倒れた人")
+	var boss_i: int = g3.find("boss")
 	var spot := -1
 	for o in [1, -1, Core.GRID_W, -Core.GRID_W]:
-		if boss_i + o >= 0 and boss_i + o < g4.size() and g4[boss_i + o] == "path":
+		if boss_i + o >= 0 and boss_i + o < g3.size() and g3[boss_i + o] == "path":
 			spot = boss_i + o
 			break
 	check(spot >= 0, "ボスのとなりに床がある")
 	if spot >= 0:
-		g4[spot] = "converter"
-		var conv: Dictionary = run3.call(g4)
-		var per := func(r: Dictionary) -> float: return float(r.carry.steps) / maxi(1, int(r.counts.defeated))
-		check(not conv.carry.outside and per.call(conv) < per.call(no_conv), "ボスのそばの変換器で運ぶ歩数が減る（%.1f → %.1f）" % [per.call(no_conv), per.call(conv)])
-		# 奥で倒れた人のヴィータ（配置くらべの案3）：入口から DEEP_SOUL_STEPS 歩より奥で倒れ、質が下がらずに運べた魂は、ときどき1段よくなる。
+		# 奥で倒れた人のヴィータ（配置くらべの案3）：入口から DEEP_SOUL_STEPS 歩より奥で倒れた人は、ときどき1.5倍とれる。
 		# おてほんのボス（入口から14歩）では上がらず、ボスを奥（18歩）へ動かすと上がる
-		check(int(conv.carry.upgraded) == 0, "入口から近いボスで倒れても、ヴィータは増えない")
+		check(int(fell.carry.upgraded) == 0, "入口から近いボスで倒れても、ヴィータは増えない")
 		var g5: Array = g3.duplicate()
 		g5[boss_i] = "path"
 		for x in [15, 16, 17]:
 			g5[9 * Core.GRID_W + x] = "path"
 		g5[9 * Core.GRID_W + 18] = "boss"
-		g5[8 * Core.GRID_W + 18] = "converter"
 		var ch5 := {"coins": 40}
 		# 魔物は弱く、ボスは強く（倒れるのは ほとんどボスの前＝入口から18歩）
 		var deep: Dictionary = Sim.run({"rooms": g5, "cols": 20, "rows": 20, "comfort": Core.roomComfort({"kind": "tower", "size": 1, "rooms": g5, "entranceWide": true}), "visitors": 120, "level": 2, "monsterPower": 3, "bossPower": 90, "chest": ch5, "items": Core.chestItemsFor(ch5), "forge": {}, "seed": "carry", "dark": false, "mix": null})
-		check(int(deep.carry.upgraded) > 0 and int(deep.carry.upgraded) + int(deep.carry.decayed) <= int(deep.carry.carried), "奥で倒れた人のヴィータが増える（%d/%d人）" % [int(deep.carry.upgraded), int(deep.carry.carried)])
+		check(int(deep.carry.upgraded) > 0 and int(deep.carry.upgraded) <= int(deep.carry.carried), "奥で倒れた人のヴィータが増える（%d/%d人）" % [int(deep.carry.upgraded), int(deep.carry.carried)])
 	# 勘定科目の札（試作）：札がなければ結果は同じ。従業員の札を魔物の近くに置くと、倒れる人がふえる
 	var cg: Array = g3.duplicate()
 	var cbase: Dictionary = run3.call(cg)
@@ -2383,21 +2377,17 @@ func dull_checks() -> void:
 	check(tcount.size() == 4 and int(tcount.usual) > int(tcount.coward), "性格は4つ（ふつうがいちばん多い）%s" % str(tcount))
 	check(float(Sim.TRAITS.coward.pinch) > float(Sim.TRAITS.usual.pinch) and float(Sim.TRAITS.brave.pinch) < float(Sim.TRAITS.usual.pinch), "臆病は早く、勇敢はぎりぎりまで逃げない")
 	var by_trait := {}
-	for a in no_conv.adventurers:
+	for a in fell.adventurers:
 		var bt: Dictionary = by_trait.get(a["trait"], {"n": 0, "pinch": 0})
 		bt.n += 1
 		bt.pinch += 1 if a.outcome == "pinch" else 0
 		by_trait[a["trait"]] = bt
 	check(by_trait.has("coward") and by_trait.has("brave"), "冒険者に性格がつく")
-	var smp: Array = Sim.sample(no_conv)
+	var smp: Array = Sim.sample(fell)
 	check(smp.size() and smp.all(func(a): return Sim.TRAITS.has(a["trait"])) and Sim.valid_walk(smp), "見本の冒険者にも性格が入り、セーブの検証を通る")
 	var bad_smp: Array = smp.duplicate(true)
 	bad_smp[0]["trait"] = "angry"
 	check(not Sim.valid_walk(bad_smp), "知らない性格はセーブの検証で落とす")
-	check(int(no_conv.carry.partySaved) <= int(no_conv.carry.rescued), "仲間が連れ帰った人は、助けられた人に入る")
-	if spot >= 0:
-		var conv2: Dictionary = run3.call(g4)
-		check(float(conv2.carry.partySaved) / maxi(1, int(conv2.counts.defeated)) <= float(no_conv.carry.partySaved) / maxi(1, int(no_conv.counts.defeated)) + 0.001, "変換器が近いと、仲間に先に連れ帰られにくい（%d/%d → %d/%d）" % [int(no_conv.carry.partySaved), int(no_conv.counts.defeated), int(conv2.carry.partySaved), int(conv2.counts.defeated)])
 	# しかけ（改善指示5）：有料の回復泉は料金が入る。記念撮影スポットは帰る人が写真をとる
 	if spot >= 0:
 		var g5: Array = g3.duplicate()
@@ -2421,7 +2411,7 @@ func dull_checks() -> void:
 	check(Core.dropCash({"dropPolicy": "sell"}, 15.0) == 15.0 and Core.dropCash({"dropPolicy": "return"}, 15.0) == 0.0 and Core.dropCash({"dropPolicy": "chest"}, 17.0) == 2.0, "予想の落とし物の現金も、店の扱いにあわせる")
 	check(String(Core.roomParts.photo.get("short", "")) == "写真" and String(Core.roomParts.paidspring.get("short", "")) == "有料泉", "長いパーツ名には3列用の短い名前がある")
 	var seen_rv := Core.monthReviews({"satisfied": 4, "pinch": 0, "bored": 0, "stressed": 0, "defeated": 0}, 0, 0.0, "d1", 1, 0, 2)
-	check(seen_rv.count(Core.REVIEW_SEEN) == 2 and seen_rv.size() == 4, "運ばれる仲間を見た人の口コミは★2（人数は変わらない）")
+	check(seen_rv.count(Core.REVIEW_SEEN) == 2 and seen_rv.size() == 4, "ボッタクリにあった人の口コミは下がる（人数は変わらない）")
 	var rv := Core.monthReviews({"satisfied": 0, "pinch": 3, "bored": 0, "stressed": 0, "defeated": 0}, 0, 0.0, "d1", 1, 2)
 	check(rv.count(Core.REVIEW_EARLY) == 2, "いきなり襲われて逃げた人の口コミは★2")
 
@@ -2481,7 +2471,7 @@ func fx_checks() -> void:
 		G.state.seed = seed * 77 + 5
 		for turn in [3, 14, 40]:
 			G.state.turn = turn
-			for path in [["maka", "gold", "maka"], ["maka", "vita", "maka"], ["maka", "gold", "vita", "maka"], ["maka", "vita", "gold", "maka"]]:
+			for path in [["maka", "gold", "maka"], ["gold", "maka", "gold"]]:
 				for amount in [1, 7, 50, 60]:
 					var n: int = amount
 					for i in path.size() - 1:
@@ -2491,14 +2481,10 @@ func fx_checks() -> void:
 	check(bad_loop == "", "同じ月に両替をくり返しても、増えない %s" % bad_loop)
 	G.state.turn = 14
 	G.state.maka = 1000
-	G.state.vita = 0
+	G.state.vita = 100
 	G.state.gold = 0
-	check(G.exchange("maka", "vita", G.fxMax("maka", "vita")).ok and int(G.state.vita) == int(Core.FX.vitaCap), "ヴィータは1か月の上限まで買える（%s）" % G.state.vita)
-	check(not G.exchange("maka", "vita", 10).ok and G.fxMax("maka", "vita") == 0, "上限をこえては買えない")
-	check(G.exchange("maka", "gold", 500).ok and G.state.gold > 0 and G.state.maka < 500, "魔貨でゴールドを買える")
-	check(not G.exchange("gold", "vita", 50).ok, "ゴールドでも、上限をこえてヴィータは買えない")
-	G.state.turn = 15
-	check(G.exchange("gold", "vita", G.fxMax("gold", "vita")).ok and Core.vitaBuyLeft(G.state) <= 1, "次の月になると、また買える（ゴールドからも）")
+	check(not G.exchange("maka", "vita", 50).ok and not G.exchange("gold", "vita", 50).ok and G.fxQuote("maka", "vita", 50) == 0 and G.state.vita == 100, "お金でヴィータは買えない（人間からだけ）")
+	check(G.exchange("maka", "gold", 500).ok and G.state.gold > 0 and G.state.maka <= 500, "魔貨でゴールドを買える")
 	check(G.exchange("vita", "gold", 50).ok and absf(float(G.state.books.pl.get("other", 0))) < 0.01, "ヴィータをゴールドにかえられ、帳簿も合う")
 	check(not G.exchange("gold", "gold", 5).ok and not G.exchange("gold", "maka", 0).ok and not G.exchange("gold", "maka", 999999).ok, "おかしな両替はできない")
 	G.state = old

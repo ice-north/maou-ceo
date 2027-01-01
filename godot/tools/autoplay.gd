@@ -57,7 +57,6 @@ const STRATEGIES := [
 	{"id": "強壮薬型", "note": "薬局型と同じで、危険呪物取扱者もとって、飲める月はいつも強壮薬を飲ませる", "aim": [0.06, 0.16], "deep": true, "rumor": true, "stall": "normal", "pharmacy": true, "tonic": true},
 	{"id": "薬局型", "note": "売店型と同じで、魔導薬師をとって魔導薬局を建てる", "aim": [0.06, 0.16], "deep": true, "rumor": true, "stall": "normal", "pharmacy": true},
 	{"id": "波乗り型", "note": "奥引き込み型と同じ作りで、200魔貨をこえたお金を、上がりそうなニュースの出たゴールドにかえ、波が終わったらもどす", "aim": [0.06, 0.16], "deep": true, "rumor": true, "fx": "ride"},
-	{"id": "魔力買い型", "note": "奥引き込み型と同じ作りで、毎月 買えるだけヴィータを買って取り込む", "aim": [0.06, 0.16], "deep": true, "rumor": true, "fx": "absorb"},
 	{"id": "放置に近い型", "note": "最初のダンジョンを開けたら、あとは月を進めて精算するだけ", "idle": true},
 ]
 const GOAL_IDS := ["starter", "growth", "master"]
@@ -515,38 +514,6 @@ func relayout(d: Dictionary) -> void:
 		layout_step[d.id] = key
 		deepen(d)
 
-# ヴィータ変換器が置けるようになったら、ボスのそばの床に1つ置く（倒れる人はボスの近くが多い）。st.noConverter なら置かない
-func place_converter(d: Dictionary) -> void:
-	var s := S()
-	if st.get("noConverter", false) or d.kind == "ruin" or not Core.partUnlocked(s, "converter") or d.rooms.has("converter") or s.material < 12:
-		return
-	var boss: int = d.rooms.find("boss")
-	if boss < 0:
-		return
-	var best := -1
-	var best_d := 1 << 30
-	var bx := boss % Core.GRID_W
-	var by := boss / Core.GRID_W
-	for i in d.rooms.size():
-		if d.rooms[i] != "path":
-			continue
-		var dd: int = absi(i % Core.GRID_W - bx) + absi(i / Core.GRID_W - by)
-		var open_n := 0
-		for o in [-1, 1, -Core.GRID_W, Core.GRID_W]:
-			var n: int = i + o
-			if n >= 0 and n < d.rooms.size() and d.rooms[n] != "" and d.rooms[n] != "tunnel":
-				open_n += 1
-		dd += 0 if open_n <= 1 else 4  # 行き止まり（冒険者が通らない所）を先に
-		if dd >= 2 and dd < best_d:
-			best_d = dd
-			best = i
-	if best >= 0:
-		var before: Dictionary = Core.roomStats(d)
-		var old: String = d.rooms[best]
-		G.coreOp("placeRoom", [d.id, best, "converter"])
-		if before.ok and not Core.roomStats(d).ok:
-			G.coreOp("placeRoom", [d.id, best, old])
-
 # 宿屋型：宿を建てて、店主を任命する
 func place_inn(d: Dictionary) -> void:
 	var s := S()
@@ -682,17 +649,13 @@ func gold_rising() -> bool:
 	var n = Core.fxLastNews("gold", S().seed, m)
 	return n != null and n.up and (int(n.month) == m or G.goldPrice(m) >= G.goldPrice(m - 1) * 0.97)
 
-# 波乗り型・魔力買い型：月のはじめの買い物のあと、のこったお金で両替する
+# 波乗り型：月のはじめの買い物のあと、のこったお金で両替する
 func play_fx() -> void:
 	var s := S()
 	if st.fx == "" or not G.fxOpen():
 		return
 	if st.fx == "ride" and gold_rising() and G.goldPrice() < 1.08 and s.maka > 210:
 		G.exchange("maka", "gold", int(s.maka) - 200)
-	elif st.fx == "absorb" and s.maka > 100:
-		var n := mini(int(s.maka) - 90, G.fxMax("maka", "vita"))
-		if G.fxQuote("maka", "vita", n) > 0 and G.exchange("maka", "vita", n).ok:
-			G.coreOp("absorbVita", [int(s.vita)])
 
 # 月のはじめの準備
 # 帳簿の「気になる行」の えらび方。--slack wise（ふだん。入れる人数に空きがあるかで えらぶ）・fix・keep・leave・off（起きない）
@@ -727,7 +690,6 @@ func month_start(m: int) -> void:
 		G.coreOp("openTownShop", [])
 	for d in s.dungeons:
 		relayout(d)
-		place_converter(d)
 		place_stall(d)
 		place_inn(d)
 		if drop_policy != "" and Core.DROP_POLICIES.has(drop_policy) and (drop_policy != "shop" or s.townShop.built):

@@ -19,9 +19,10 @@ extends CanvasLayer
 # 画面のほうで合図を出したいときは、ボタンに meta をつける：
 #   pad_default＝開いたとき最初にえらぶ所　pad_cancel＝B で押す所　pad_click＝ボタンでないが押せる所
 #   pad_grid＝マスの集まり（grid_view.gd の pad_step・pad_rect で中をうごく）　pad_next＝押したあとに えらぶ所
+#   pad_menu＝下のメニュー（決定しても えらんだまま。左右で となりへ続けて動ける。ユーザー指示 2027-01-01）　pad_lit＝いま開いているメニュー　pad_group＝作り直しても同じ小窓とみなす名前
 #   pad_plain＝光らせない（会話の枠。名前の札に重なるため。ユーザー指摘 2026-12-28）
 #   pad_links＝文の中の［url］を1つずつえらべる RichTextLabel　pad_point＝地図の上の店や街（map_view.gd の pad_sync が置く）
-# グループ：pad_new＝いま開いた画面（1回だけ、その中をえらぶ）　pad_points＝地図（pad_sync・pad_siting・pad_start）　pad_first＝先に読む物（会話。出ている間は矢印を出さない）
+# グループ：pad_new＝いま開いた画面（1回だけ、その中をえらぶ）　pad_points＝地図（pad_sync・pad_siting・pad_start）　pad_panel＝いま開いている画面や小窓（左右は その中だけをうごく。下のメニューから上で入る）　pad_first＝先に読む物（会話。出ている間は矢印を出さない）
 # マウスをうごかすと、えらんでいる光とカーソルは消える（マウスの操作はこれまでと同じ）。
 
 const Motion = preload("res://scripts/ui/motion.gd")
@@ -66,6 +67,7 @@ var _slow := false
 var _last_center := Vector2(-1, -1)
 var _last_text := ""
 var _last_group := 0
+var _trail: Array = []  # 板・小窓ごとの、さいごに えらんでいた所（とじたら、そこへもどる）
 var _time := 0.0
 
 func _ready() -> void:
@@ -469,6 +471,11 @@ func _select(n: Control) -> void:
 	_last_center = n.get_global_rect().get_center()
 	_last_text = _text_of(n)
 	_last_group = _group(n)
+	if not n.has_meta("pad_point"):
+		_trail = _trail.filter(func(k): return k.group != _last_group)
+		_trail.append({"group": _last_group, "text": _last_text, "at": _last_center})
+		if _trail.size() > 6:
+			_trail.pop_front()
 	# スクロールの中なら、見える所まで動かす
 	var p := n.get_parent()
 	while p != null:
@@ -482,6 +489,8 @@ static func _group(n: Node) -> int:
 	var chain: Array = []
 	var p := n
 	while p != null:
+		if p.has_meta("pad_group"):
+			return hash(p.get_meta("pad_group"))
 		chain.append(p)
 		p = p.get_parent()
 	return (chain[chain.size() - 4] if chain.size() >= 4 else n).get_instance_id()
@@ -508,6 +517,8 @@ func _default(list: Array) -> Control:
 func _keep_selection() -> void:
 	for n in get_tree().get_nodes_in_group("pad_new"):  # いま開いた画面（下のメニューの画面）の中へうつる
 		n.remove_from_group("pad_new")
+		if _valid(selected) and selected.has_meta("pad_menu"):  # 下のメニューから開いた：メニューに のこる
+			continue
 		var inside := targets().filter(func(t): return n.is_ancestor_of(t.n))
 		if inside.size():
 			_select(_default(inside))
@@ -530,7 +541,33 @@ func _keep_selection() -> void:
 			if d < best_d:
 				best_d = d
 				best = t.n
-	_select(best if best != null else _default(ts))
+	if best == null and _last_center.x >= 0:  # 画面をとじた：その画面を開く前に いた所へもどる（新しいものから）
+		for i in range(_trail.size() - 1, -1, -1):
+			var k: Dictionary = _trail[i]
+			for t in ts:
+				if k.group != _last_group and _group(t.n) == k.group and _text_of(t.n) == k.text and t.rect.get_center().distance_to(k.at) < 200:
+					best = t.n
+			if best != null:
+				break
+	if best == null:  # 開いている小窓があれば、その中から（うしろの地図へ とばない）
+		var open := _open_panel()
+		var inside := ts.filter(func(t): return open != null and open.is_ancestor_of(t.n))
+		best = _default(inside if inside.size() else ts)
+	_select(best)
+
+# いま開いている画面・小窓（いちばん手前）
+func _open_panel() -> Control:
+	var out: Control = null
+	for n in get_tree().get_nodes_in_group("pad_panel"):
+		if _valid(n) and not n.is_queued_for_deletion():
+			out = n
+	return out
+
+static func _lit_menu(list: Array) -> Control:
+	for t in list:
+		if t.n.has_meta("pad_menu") and t.n.get_meta("pad_lit", false):
+			return t.n
+	return null
 
 # again＝押しっぱなしのくり返し
 func _move(dir: Vector2, again := false) -> void:
@@ -545,31 +582,83 @@ func _move(dir: Vector2, again := false) -> void:
 		return
 	var from := _focus_rect()
 	var best: Control = null
+	var list := targets()
+	var open := _open_panel()
+	if open != null and selected.has_meta("pad_menu") and dir.y < 0:  # 下のメニューから上：開いている画面の中へ
+		var inside := list.filter(func(t): return open.is_ancestor_of(t.n))
+		if inside.size():
+			_select(_default(inside))
+			return
+	# 来た道をもどる：いま来た向きの 反対を押したら、かならず前の所へ
+	if dir == -_came_dir and _valid(_came_from) and _came_to == selected and list.any(func(t): return t.n == _came_from):
+		best = _came_from
+	else:
+		best = next_of(selected, from, dir, list, open)
+	if best != null:
+		var was := selected
+		_select(best)
+		_came_from = was
+		_came_to = best
+		_came_dir = dir
+	elif dir.y != 0 and open != null and open.is_ancestor_of(selected):  # 先に押す物がない：長い中身なら、そのまま送る
+		_scroll(int(dir.y), false)
+
+var _came_from: Control
+var _came_to: Control
+var _came_dir := Vector2.ZERO
+const OVERLAP := 6.0  # これだけ重なっていれば、同じ行（列）とみなす
+
+# 押した向きの「すぐとなり」。①同じ行（列）にある物の中で、いちばん近い物 ②なければ、ななめ先の いちばん近い物。
+# 中心どうしでなく、はしと はしの すきまで くらべる（大きいボタンのとなりの 小さいボタンを とばさない）
+func next_of(sel: Control, from: Rect2, dir: Vector2, list: Array, open: Control) -> Control:
+	var within: bool = open != null and open.is_ancestor_of(sel)
+	var my_sc = null
+	for t in list:
+		if t.n == sel:
+			my_sc = t.sc
+	var best: Control = null
 	var best_score := INF
-	for t in targets():
-		if t.n == selected:
+	for t in list:
+		if t.n == sel or (within and dir.x != 0 and not open.is_ancestor_of(t.n)):
 			continue
 		var r: Rect2 = t.rect
+		var src := from
 		if t.n.has_meta("pad_grid"):  # 大きな方眼紙は、いちばん近いはしで くらべる
 			r = Rect2(from.get_center().clamp(r.position, r.end) - Vector2(4, 4), Vector2(8, 8))
-		var d := r.get_center() - from.get_center()
-		var along := d.dot(dir)
-		if along < 6:
-			continue
-		# 進む向きと直角の向きに、重なっていれば まっすぐ先にあるとみなす
-		var across := 0.0
+		elif t.sc != null and t.sc != my_sc:  # ほかの箱の、スクロールして見えていない物へは とばない
+			r = r.intersection(t.sc.get_global_rect())
+			if r.size.x < 4 or r.size.y < 4:
+				continue
+		if t.n.has_meta("pad_grid"):
+			pass
+		elif from.encloses(r):  # 枠の中のボタン（会話の ◁ ▷ など）：枠のまん中から見る
+			src = Rect2(from.get_center(), Vector2.ZERO)
+		elif r.encloses(from):
+			r = Rect2(r.get_center(), Vector2.ZERO)
+		var gap: float
+		var cross: float  # 横にずれている すきま（マイナスは重なり）
+		var off: float
 		if dir.x != 0:
-			across = maxf(0.0, maxf(r.position.y - from.end.y, from.position.y - r.end.y))
-			across = absf(d.y) * 0.3 if across == 0 else across + absf(d.y)
+			gap = r.position.x - src.end.x if dir.x > 0 else src.position.x - r.end.x
+			cross = maxf(r.position.y - src.end.y, src.position.y - r.end.y)
+			off = absf(r.get_center().y - src.get_center().y)
 		else:
-			across = maxf(0.0, maxf(r.position.x - from.end.x, from.position.x - r.end.x))
-			across = absf(d.x) * 0.3 if across == 0 else across + absf(d.x)
-		var score := along + across * 2.2
+			gap = r.position.y - src.end.y if dir.y > 0 else src.position.y - r.end.y
+			cross = maxf(r.position.x - src.end.x, src.position.x - r.end.x)
+			off = absf(r.get_center().x - src.get_center().x)
+		if gap < -OVERLAP:
+			continue
+		var score := maxf(gap, 0.0)
+		if cross < -OVERLAP or (cross < 0 and minf(r.size.y, src.size.y) * minf(r.size.x, src.size.x) < 1):
+			score += off * 0.3
+		else:
+			score += 1000.0 + maxf(cross, 0.0) * 2.0 + off * 0.3
 		if score < best_score:
 			best_score = score
 			best = t.n
-	if best != null:
-		_select(best)
+	if best != null and within and best.has_meta("pad_menu") and _lit_menu(list) != null:  # 中から下へ出るときは、いま開いているメニューへ
+		best = _lit_menu(list)
+	return best
 
 # ゲームパッドを使いはじめた：いまフォーカスのある物か、最初の所をえらぶ
 func _wake() -> void:
@@ -662,7 +751,7 @@ func _cancel() -> void:
 	ev.pressed = true
 	_push(ev)
 
-func _scroll(sign: int) -> void:
+func _scroll(sign: int, wheel := true) -> void:
 	if mode == Mode.POINTER:
 		_wheel(pointer, sign)
 		return
@@ -687,7 +776,8 @@ func _scroll(sign: int) -> void:
 				if not hidden:
 					box = n
 	if box == null:
-		_wheel(Vector2(640, 356), sign)
+		if wheel:
+			_wheel(Vector2(640, 356), sign)
 		return
 	var bar: VScrollBar = box.call("get_v_scroll_bar")
 	bar.value += sign * SCROLL_STEP

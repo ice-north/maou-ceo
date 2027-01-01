@@ -108,6 +108,8 @@ func works_checks(game: Control) -> void:
 	game.view._pick({"op": "research", "args": ["type"], "go": ""})
 	await process_frame
 	check(s.works.study.now != null and s.research.monsterTypes == 1, "研究が始まる（まだできない）")
+	var on_sign := func(t: String) -> bool: return game.work_sign.visible and game.work_sign.find_children("*", "Label", true, false).any(func(l): return l.text.contains(t))
+	check(on_sign.call("研究を始めた") and on_sign.call("新しい魔物") and on_sign.call("%dか月目に できる" % (int(s.turn) + 2)), "始めると、何を始めて いつできるかが出る")
 	var book := find_button(game.view, "予約する")
 	check(book != null, "うまっている列は「予約する」になる")
 	if book != null:
@@ -136,6 +138,26 @@ func works_checks(game: Control) -> void:
 		game.view.close()
 	await process_frame
 	check(s.works.news.is_empty() or game.view == null and Story.pendingTalk(s) != null, "とじると、知らせは消える")
+	# 研究の小窓：押した行が「研究中」で残る。ほかの行は予約になる
+	s.works = Core.emptyWorks()
+	s.settlement = null
+	s.tutorial.traded = true
+	s.talkLog = {"turn": int(s.turn), "ids": ["a", "b", "c", "d"]}
+	game.work_sign.visible = false
+	game.refresh(false)
+	game._open_drawer("research")
+	var row_of := func(t: String): return game.drawer.find_children("*", "Button", true, false).filter(func(b): return b.tooltip_text.begins_with(t))[0]
+	var says := func(b: Button, t: String) -> bool: return b.find_children("*", "Label", true, false).any(func(l): return l.text.contains(t))
+	row_of.call("魔物のレベル").pressed.emit()
+	await process_frame
+	check(s.works.study.now != null and says.call(row_of.call("魔物のレベル"), "研究中　あと2か月") and not row_of.call("魔物のレベル").disabled, "始めた研究は、その行に「研究中」と残る")
+	check(game.works_panel.visible and not game.works_panel.get_rect().intersects(game.drawer.get_rect()), "小窓を開いていても、「進行中」の帯が となりに見える")
+	check(G.workLabel("research", ["level"], "x") == "研究中 あと2か月" and G.workOff("research", false, ["level"]), "同じ仕事のボタンは、進行中と出る")
+	row_of.call("新しい魔物").pressed.emit()
+	await process_frame
+	check(on_sign.call("次の仕事に 予約した") and says.call(row_of.call("新しい魔物"), "予約ずみ"), "次の研究は、予約したと出る")
+	game._open_drawer("")
+	s.works = Core.emptyWorks()
 	# うわさの棒
 	s.works.news = []
 	var d: Dictionary = s.dungeons[0]
@@ -415,7 +437,39 @@ func first_dig(game) -> void:
 	check(e.step == "" and e.talk != null and Core.roomStats(d).ok and Core.freeDigs(G.state, d) == 0, "ボスの部屋を置くと、中が できあがる")
 	e.talk.get_child(0).closed.emit()
 	await process_frame
-	check(game.overlay == null, "説明のあと、地図にもどる")
+	var v = game.view
+	check(game.overlay == null and v != null and v.command() == "stock" and v.tab == "monster" and game.month_btn.disabled, "中ができたら、そのまま魔物の仕入れへ。月はまだ進められない")
+	await process_frame
+	check(v.talk != null and v.mark.visible and v.mark.get_global_rect().encloses(game._status_chip("魔貨")) and game._status_chip("魔貨").has_area(), "「魔貨で買う」と話すあいだ、上の魔貨が赤く囲まれる")
+	v.talk.get_child(0)._go_next()
+	v.talk.get_child(0)._go_next()
+	check(not v.mark.visible, "話が進むと、囲みは消える")
+	v.talk.get_child(0).closed.emit()
+	await process_frame
+	var kept := [G.state.maka, G.state.books.duplicate(true), G.state.monsters.duplicate(), G.state.material]
+	v.buy_btn.pressed.emit()
+	await process_frame
+	await process_frame
+	check(G.totalGarrison(d) == 5 and v.tab == "chest" and v.talk != null, "魔物を置くと、ひとりでに宝箱のページへ移る")
+	check(v.mark.visible and v.mark.get_global_rect().encloses(game._status_chip("素材")) and game._status_chip("素材").has_area(), "「素材で作る」と話すあいだ、上の素材が赤く囲まれる")
+	v.talk.get_child(0).closed.emit()
+	await process_frame
+	game.refresh()
+	check(game.month_btn.disabled and game.guide_btn.text == "宝を入れる", "宝を入れて公開するまでは、月を進められない（%s）" % game.guide_btn.text)
+	d.garrison = {}
+	G.state.maka = 0
+	G.state.monsters = {}
+	check(not G.setupOn(), "魔物を買うお金がないときは、とじこめない")
+	G.state.maka = kept[0]
+	G.state.monsters = kept[2].duplicate()
+	G.state.material = 0
+	check(not G.setupOn(), "宝を作る素材がないときは、とじこめない")
+	G.state.books = kept[1]
+	G.state.monsters = kept[2]
+	G.state.material = kept[3]
+	G.state.talksSeen = G.state.talksSeen.filter(func(t): return not t in ["stockMonster", "stockChest"])
+	game._close_view()
+	game.refresh()
 	await close_talks(game)
 
 # ゲームパッドのボタンを押して、はなす（pad.gd にじかにわたす）
@@ -641,6 +695,45 @@ func pad_checks(app) -> void:
 			check(game.detail != null and game.detail.is_ancestor_of(pad.selected), "パッド：店を A で押すと、詳細の中を選ぶ（%s）" % pad_text(app))
 			await joy(app, JOY_BUTTON_B)
 			check(game.detail == null, "パッド：B で詳細がとじる")
+	# 建設の小窓：押すたびに作り直されても、えらんだ所は動かず、左右で となりへ（地図へは とばない。ユーザー指摘 2027-01-01）
+	var seen_keep: Array = G.state.talksSeen.duplicate()
+	var op_keep: bool = G.state.tutorial.operated
+	G.state.talksSeen.append_array(["stockMonster", "stockChest"])
+	G.state.tutorial.operated = true
+	game._open_drawer("build")
+	await process_frame
+	for t in pad.targets():
+		if pad._text_of(t.n) == "素材を掘る工場":
+			pad._select(t.n)
+	for side in 2:
+		await joy(app, JOY_BUTTON_A)
+		await joy(app, JOY_BUTTON_DPAD_LEFT if side == 0 else JOY_BUTTON_DPAD_RIGHT)
+		check(game.drawer.is_ancestor_of(pad.selected) and pad_text(app) == ["ダンジョン", "素材を掘る工場"][side], "パッド：建設の小窓で、押したあとも 左右で となりへ（%s）" % pad_text(app))
+	await joy(app, JOY_BUTTON_DPAD_RIGHT)
+	check(game.drawer.is_ancestor_of(pad.selected), "パッド：建設の小窓から、左右では 地図へ出ない（%s）" % pad_text(app))
+	G.state.build.type = "dungeon"
+	game._open_drawer("")
+	game.refresh(false)
+	await process_frame
+	# 下のメニュー：決定しても えらんだまま。左右で となりへ、上で中へ、中から下で もどる
+	pad._select(game.commands.stock)
+	await joy(app, JOY_BUTTON_A)
+	check(game.view != null and pad.selected == game.commands.stock, "パッド：下のメニューで決定しても、メニューをえらんだまま（%s）" % pad_text(app))
+	await joy(app, JOY_BUTTON_DPAD_LEFT)
+	check(pad.selected.has_meta("pad_menu") and pad.selected != game.commands.stock, "パッド：そのまま左右で となりのメニューへ（%s）" % pad_text(app))
+	await joy(app, JOY_BUTTON_DPAD_UP)
+	check(game.view.is_ancestor_of(pad.selected), "パッド：上で 開いている画面の中へ（%s）" % pad_text(app))
+	for n in 12:
+		if pad.selected.has_meta("pad_menu"):
+			break
+		await joy(app, JOY_BUTTON_DPAD_DOWN)
+	check(pad.selected == game.commands.stock, "パッド：下で、いま開いているメニューへもどる（%s）" % pad_text(app))
+	await joy(app, JOY_BUTTON_B)
+	check(game.view == null, "パッド：B でメニューの画面がとじる")
+	G.state.talksSeen = seen_keep
+	G.state.tutorial.operated = op_keep
+	game.refresh(false)
+	await process_frame
 
 	# 中を作る：十字キーでマスをえらんで掘れる。Y で元にもどす、B でとじる
 	app.show_title()
@@ -709,14 +802,10 @@ func pad_checks(app) -> void:
 	check(ed.right_panel.is_ancestor_of(pad.selected), "キーボード：R で 右の欄へとぶ")
 	await key(app, KEY_R)
 	check(pad.selected == grid, "キーボード：もう一度 R で もどる")
-	# 右の欄の文の中の、押せる所
-	if pad._clickable(ed.info):
-		var was: bool = ed.show_points
-		pad._select(ed.info)
-		pad._link = pad._links(ed.info).map(func(l): return l.meta).find("points")
-		if pad._link >= 0:
-			await joy(app, JOY_BUTTON_A)
-			check(ed.show_points != was, "パッド：文の中の「詳しく見る」を A で押せる")
+	# 右の欄のページ
+	pad._select(ed.page_btns.found)
+	await joy(app, JOY_BUTTON_A)
+	check(ed.page == "found", "パッド：右の欄のページを A でえらべる")
 	await joy(app, JOY_BUTTON_B)
 	check(game.overlay == null, "パッド：B で中を作る画面がとじる")
 
@@ -786,7 +875,7 @@ func _init() -> void:
 	check(game.month_btn.disabled, "中ができるまで、月は進めない")
 	await close_talks(game)
 	await first_dig(game)
-	check(not game.month_btn.disabled, "中ができたら、月を進められる")
+	check(game.month_btn.disabled, "公開するまで、月は進められない")
 	game._guide_say("ヴィータを取り込んで魔力を150にすると「うわさの魔族」に近づくよ")
 	check(not game.guide_text.text.contains("うわ\n") and game.guide_text.text.contains("「うわさの魔族」") and game.guide_text.text.count("\n") == 1, "「次にやること」は、ことばの途中で折らない（%s）" % game.guide_text.text)
 	var src := FileAccess.get_file_as_string("res://scripts/ui/game_screen.gd")
@@ -825,6 +914,7 @@ func _init() -> void:
 	check(idea.length() > 0 and G.nameIdeas(d1).has(idea) and G.nameIdeas(d1).all(func(n): return G.nameOk(n) and n.length() <= 14), "名前の案を出せる（%s）" % str(G.nameIdeas(d1)))
 	find_button(sign, "この名前で公開する").pressed.emit()
 	await process_frame
+	check(not game.month_btn.disabled, "公開したら、月を進められる")
 	check(d1.opened and d1.name == idea and not G.unnamed(d1) and game.overlay == null, "付けた名前で公開する")
 	await close_talks(game)
 	game._on_month()
@@ -1371,17 +1461,24 @@ func _init() -> void:
 	# いちばん効く次の一手を1つ大きく出し、点数の棒は「点数のうちわけを見る」で開く
 	ed._refresh()
 	# 「すること」を言うのは1つだけ：ミルカが話している間は「次の一手」を出さず、ためしたあとは「次の一手」が出る
-	check(ed.info.text.contains("ミルカ：") != ed.info.text.contains("次の一手"), "ミルカの案内と「次の一手」は、どちらか1つだけ出る")
+	check(ed.move_box.text.contains("ミルカ") != ed.move_box.text.contains("次の一手"), "ミルカの案内と「次の一手」は、どちらか1つだけ出る")
 	var was_tried: bool = ed.tried
 	ed.tried = true
 	ed._refresh()
-	check(ed.info.text.contains("次の一手") and not ed.info.text.contains("ミルカ："), "ためしたあとは「次の一手」が出る")
+	check(ed.move_box.text.contains("次の一手") and not ed.move_box.text.contains("ミルカ"), "ためしたあとは「次の一手」が出る")
 	ed.tried = was_tried
 	ed._refresh()
-	check(not ed.info.text.contains("細い道と広い所"), "点数の棒は、初めはとじている")
-	ed._issue_clicked("points")
-	check(ed.show_points and ed.info.text.contains("詳しい情報・住みごこちをとじる"), "「詳しく見る」で詳細が開く")
-	ed._issue_clicked("points")
+	check(ed.page == "guess" and not ed.info.text.contains("せまい道"), "右の欄は、予想のページから")
+	var tab_at: Array = ed.page_btns.values().map(func(b): return b.position)
+	for p in ed.PAGES:
+		if ed.page_btns[p[0]].visible:
+			ed.page_btns[p[0]].pressed.emit()
+			await process_frame
+			await process_frame
+			check(ed.page == p[0] and ed.info.text != "" and ed.page_btns.values().map(func(b): return b.position) == tab_at, "右の欄の「%s」が開き、ボタンは動かない" % p[1])
+			if p[0] != "comfort":
+				check(ed.info.get_content_height() <= ed.info.size.y, "「%s」は、動かさずに全部読める（%d / %d）" % [p[1], ed.info.get_content_height(), ed.info.size.y])
+	ed._open_page("guess")
 	# 「動かす」：宝箱を押したまま動かして、床の上で離す（もどす で元どおり）
 	ed._pick("move")
 	var mv_from: int = d.rooms.find("treasure")
@@ -1532,7 +1629,7 @@ func _init() -> void:
 		check(ed.sim_view.PS.texture(id, "down", 0) != null, "村人の絵がある：" + id)
 	find_button(ed.sim_view, "気づいた所を見る").pressed.emit()
 	await process_frame
-	check(not ed.moods.is_empty() and ed.info.text.contains("歩いた人の気持ち") and ed.info.text.contains("気づいた所"), "シミュレーションのあと、気づいた所と、歩いた人の気持ちが出る")
+	check(not ed.moods.is_empty() and ed.page == "found" and ed.info.text.contains("歩いた人の気持ち"), "シミュレーションのあと、気づいた所と、歩いた人の気持ちが出る")
 	check(ed.trial_btn.text == "もう一度シミュレーション" and not ed.trial_btn.disabled, "もう一度見られる")
 	ed.closed.emit()
 	await process_frame
@@ -2110,7 +2207,15 @@ func _init() -> void:
 					cb.pressed.emit()
 					await process_frame
 					check(int(kshop.chest.potion) > pot0 and G.state.townShop.stock < 20, "押すと売れ残りが宝箱の霊薬になる")
-				# ヴィータの両替所：10売る → 確認 → 確定で現金、10取り込む → 魔力、10買う → 手数料こみで現金がへる
+				# ヴィータの両替所：10売る → 確認 → 確定で現金、10取り込む → 魔力
+				# （3つのお金が開く前の形。開いたあとは「売る」の札がなく、両替の札にまとまる）
+				var fx_keep := [G.state.gold, G.state.townShop.built, G.state.talksSeen.has("fx"), G.state.dungeons.map(func(x): return x.inn.built)]
+				G.state.gold = 0
+				G.state.townShop.built = false
+				G.state.talksSeen.erase("fx")
+				for x in G.state.dungeons:
+					x.inn.built = false
+				check(not G.fxOpen(), "3つのお金は、まだ開いていない")
 				G.state.vita = 40
 				G.state.marketOpen = true
 				game.refresh(false)
@@ -2141,24 +2246,30 @@ func _init() -> void:
 					check(G.state.vita == 20 and G.state.lord.power == pw0 + 10, "取り込むとヴェルの魔力が10増える")
 				G.state.marketOpen = false
 				G.state.vita = 0
-				# 3つのお金の両替：なにを・なにに・いくつ をえらんで、かえる
+				G.state.gold = fx_keep[0]
+				G.state.townShop.built = fx_keep[1]
+				if fx_keep[2]:
+					G.state.talksSeen.append("fx")
+				for x in G.state.dungeons.size():
+					G.state.dungeons[x].inn.built = fx_keep[3][x]
+				# 3つのお金の両替：向きと数をえらんで、かえる
 				G.state.gold = 30
 				G.state.maka = 500
 				G.state.debt = 0
 				G.state.marketOpen = true
 				game.fx_from = "maka"
-				game.fx_to = "vita"
+				game.fx_to = "gold"
 				game.refresh(false)
 				await process_frame
+				check(find_button(game.modal, "10売る") == null and find_button(game.modal, "ヴィータ → 魔貨") != null, "「売る」は、両替の札にまとまる")
 				check(find_text(game.modal, "お金の両替") and find_text(game.modal, "10ゴールド"), "両替所に、3つのお金とグラフが出る")
-				for press in ["ゴールド", "魔貨", "100", "半分"]:
-					# 「なにを」と「なにに」に同じ名前のボタンがならぶ：魔貨は下の「なにに」の方
-					var same: Array = game.modal.find_children("*", "Button", true, false).filter(func(n): return n.text == press)
-					var pb: Button = null if same.is_empty() else same[-1] if press == "魔貨" else same[0]
+				for press in ["ゴールド → 魔貨", "100", "半分"]:
+					var pb: Button = find_button(game.modal, press)
 					check(pb != null, "「%s」のボタンがある" % press)
 					if pb != null:
 						pb.pressed.emit()
 						await process_frame
+				check(find_button(game.modal, "→ ヴィータ") == null and game.modal.find_children("*", "Button", true, false).all(func(n): return not n.text.ends_with("→ ヴィータ")), "ヴィータにかえるボタンはない")
 				check(game.fx_from == "gold" and game.fx_to == "maka", "ゴールドを魔貨に、が選べる")
 				var expect: int = G.fxQuote("gold", "maka", 15)
 				var gb: Button = find_button(game.modal, "ゴールド 15 → 魔貨 %d" % expect)
@@ -2504,7 +2615,7 @@ func _init() -> void:
 		shop.threat = 90.0
 		var keep_last: Dictionary = shop.last
 		shop.last = keep_last.duplicate(true)
-		shop.last.merge({"visitors": 18, "souls": 9, "escaped": 9, "profit": -12, "satisfaction": 23, "vita": 9, "revenue": 2, "drops": 12, "cost": 28, "upkeep": 6, "reason": " / ".join(["満足度23", "倒しすぎて人間が警戒し、お守りでヴィータを守った（とれる量が8%減った）", "入口の近くで いきなり 襲われた1人が 逃げ出した（ヴィータはとれず、口コミが悪い。強い魔物は奥に置こう）", "担架で外へ3人（平均19歩）", "ピンチで逃げた4人が、あわてて装備やお金を落としていった", "せまい・くらい道でストレスがたまり、とちゅうで帰る人が多かった"])}, true)
+		shop.last.merge({"visitors": 18, "souls": 9, "escaped": 9, "profit": -12, "satisfaction": 23, "vita": 9, "revenue": 2, "drops": 12, "cost": 28, "upkeep": 6, "reason": " / ".join(["満足度23", "倒しすぎて人間が警戒し、お守りでヴィータを守った（とれる量が8%減った）", "入口の近くで いきなり 襲われた1人が 逃げ出した（ヴィータはとれず、口コミが悪い。強い魔物は奥に置こう）", "倒れた2人は、仲間が連れ帰った（上乗せは とれない）", "ピンチで逃げた4人が、あわてて装備やお金を落としていった", "せまい・くらい道でストレスがたまり、とちゅうで帰る人が多かった"])}, true)
 		await check_detail_fits(game, "ネームド・警戒・口コミがそろった店")
 		shop.reviews = keep_rv
 		shop.threat = keep_threat

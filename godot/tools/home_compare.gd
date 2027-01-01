@@ -54,7 +54,6 @@ static func build(shape: String, put: Dictionary) -> Array:
 	for i in [1, 3, 5, 7]:
 		g[(ROOMS[i][1] - 1) * W + ROOMS[i][0] - 1] = "torch"
 	g[13 * W + 13] = "boss"
-	g[14 * W + 12] = "converter"
 	for i in BASE.size():
 		var parts: Array = put.get(i, []) + BASE[i]
 		for j in parts.size():
@@ -75,7 +74,7 @@ func _init() -> void:
 				var sim := Sim.run({"rooms": g, "cols": 20, "rows": 20, "comfort": Core.roomComfort(d), "visitors": VISITORS, "level": LEVEL, "monsterPower": ONE * int(n), "monsterCount": int(n), "bossPower": 5.0,
 					"chest": chest, "items": Core.chestItemsFor(chest), "forge": {}, "seed": "home|%d" % k, "dark": false, "mix": null})
 				var vm := Core.vitaFromSim(sim)
-				var rev: Array = Core.monthReviews(sim.counts, int(sim.treasureTaken), 0.0, p, k, int(sim.earlyFled) + int(sim.sour), int(sim.carry.seen), int(sim.photos))
+				var rev: Array = Core.monthReviews(sim.counts, int(sim.treasureTaken), 0.0, p, k, int(sim.earlyFled) + int(sim.sour), 0, int(sim.photos))
 				var sum := 0.0
 				for v in rev:
 					sum += float(v)

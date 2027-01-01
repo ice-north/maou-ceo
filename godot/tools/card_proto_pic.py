@@ -12,8 +12,8 @@ C = 40; pad = 20; legend_w = 330
 img = Image.new("RGB", ((x1-x0+1)*C + pad*2 + legend_w, (y1-y0+1)*C + pad*2 + 50), "#160f20")
 d = ImageDraw.Draw(img)
 d.text((pad, 10), "勘定科目の札の試作：「考えて3枚」の置き方（色のついたマスが札の効く範囲、3歩まで）", font=small, fill="#f3dca0")
-col = {"path": "#3a2d4a", "entrance": "#5a8a5a", "boss": "#8a3a3a", "treasure": "#b8902a", "lair": "#6a3a7a", "converter": "#4a6a8a", "decor": "#4a5a7a", "bench": "#5a6a5a"}
-lab = {"entrance": "入", "boss": "ボ", "treasure": "宝", "lair": "巣", "converter": "変", "decor": "飾", "bench": "休"}
+col = {"path": "#3a2d4a", "entrance": "#5a8a5a", "boss": "#8a3a3a", "treasure": "#b8902a", "lair": "#6a3a7a", "decor": "#4a5a7a", "bench": "#5a6a5a"}
+lab = {"entrance": "入", "boss": "ボ", "treasure": "宝", "lair": "巣", "decor": "飾", "bench": "休"}
 cardcol = {"staff": (230, 90, 90), "supply": (230, 160, 70), "stock": (230, 210, 80), "guest": (90, 190, 230), "debt": (160, 160, 160)}
 # 効く範囲（歩数3まで、床の上で幅優先）
 nb = lambda i: [j for j in (i-1, i+1, i-W, i+W) if 0 <= j < len(g) and g[j]]
@@ -50,6 +50,6 @@ for kind, t in items:
     d.text((lx+40, ly+6), t, font=small, fill="#e8dcc0")
     ly += 44
 ly += 10
-for t in ["入：入口　ボ：ボス　宝：宝箱", "巣：魔物の巣　変：魂変換器", "飾：かざり　休：休けい所"]:
+for t in ["入：入口　ボ：ボス　宝：宝箱", "巣：魔物の巣", "飾：かざり　休：休けい所"]:
     d.text((lx, ly), t, font=small, fill="#b9aacd"); ly += 24
 img.save(out)

@@ -39,6 +39,7 @@ func _ready() -> void:
 	size = Vector2(1280, 720)
 	if sheet:
 		rect = SHEET_RECT
+		add_to_group("pad_panel")
 		add_to_group("pad_new")  # ゲームパッドは、開いたら この板の中をえらぶ（後ろのボタンも見えているため）
 		mouse_filter = Control.MOUSE_FILTER_IGNORE  # 上と下の帯は、そのまま押せる
 	else:

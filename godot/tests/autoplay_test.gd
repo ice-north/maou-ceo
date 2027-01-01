@@ -163,7 +163,7 @@ func random_op() -> String:
 			var have := int(s.vita)
 			var vroll := rng.randf()
 			if vroll < 0.15:
-				G.buyVita(1 + rng.randi() % 30)
+				G.exchange("maka", "gold", 1 + rng.randi() % 30)
 			elif have > 0:
 				if vroll < 0.6:
 					G.sellVita(1 + rng.randi() % have)

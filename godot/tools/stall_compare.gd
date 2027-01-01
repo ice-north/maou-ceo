@@ -29,7 +29,7 @@ func run_all(spot: String, price: String, clerk: Array, extra := []) -> Dictiona
 			s[f] += sim.stall[f]
 		s.dead += float(sim.counts.defeated) / VISITORS
 		s.total += vita * Core.VITA.base + m.sales - m.cost + Core.escapeDrops(sim.counts, 4, int(sim.calm)) - Core.chestCost(sim.taken)
-		for v in Core.monthReviews(sim.counts, int(sim.treasureTaken), 0.0, "s", k, int(sim.earlyFled) + int(sim.sour), int(sim.carry.seen) + int(sim.stall.gouged), int(sim.photos) + int(sim.stall.kind) * Core.STALL_TALK):
+		for v in Core.monthReviews(sim.counts, int(sim.treasureTaken), 0.0, "s", k, int(sim.earlyFled) + int(sim.sour), int(sim.stall.gouged), int(sim.photos) + int(sim.stall.kind) * Core.STALL_TALK):
 			s.star += float(v)
 			s.nrev += 1
 	for k in s:

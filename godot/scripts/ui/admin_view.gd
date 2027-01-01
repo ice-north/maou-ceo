@@ -527,7 +527,7 @@ func _license_card(area: Control, id: String) -> void:
 	if taker != null and taker.licenses.is_empty():
 		UI.label(r, "受かると、%sの月給が %s魔貨になる" % [taker.name, Core.js_str(taker.wage + 1)], Vector2(20, SHEET_H - 52), 16, UI.MUTED)
 	var eb := UI.primary(btn(footer(r), "%s（%s魔貨）" % [G.workLabel("beginExam", [pick, id], "講習に出す" if not G.worksNow() else "試験を受ける"), Core.js_str(L.fee)], _begin_exam.bind(pick, id), 310, 50, 18))
-	eb.disabled = pick == null or G.workOff("beginExam", s.maka < L.fee)
+	eb.disabled = pick == null or G.workOff("beginExam", s.maka < L.fee, [pick, id])
 
 func _begin_exam(pid, id: String) -> void:
 	var r: Dictionary = G.coreOp("beginExam", [pid, id])
@@ -615,7 +615,7 @@ func _store_page(r: Panel, d: Dictionary) -> void:
 		UI.label(r, "総務部に「%s」の社員がいると、広げられる" % Core.LICENSES[Core.sizeLicense(size + 1)].name, Vector2(20, 304), 16, UI.MUTED)
 	else:
 		UI.label(r, "素材 %s を使う（手持ち %s）" % [Core.js_str(quote), Core.js_str(s.material)], Vector2(20, 304), 17, UI.TEXT if s.material >= quote else UI.BAD)
-	UI.primary(btn(foot, G.workLabel("expand", [d.id, pick], "広げる"), func(): act(G.coreOp("expand", [d.id, pick])), 220, 50, 18)).disabled = quote == null or G.workOff("expand", s.material < quote)
+	UI.primary(btn(foot, G.workLabel("expand", [d.id, pick], "広げる"), func(): act(G.coreOp("expand", [d.id, pick])), 220, 50, 18)).disabled = quote == null or G.workOff("expand", s.material < quote, [d.id])
 
 func _site_page(r: Panel, f: Dictionary, kind: String, note: String) -> void:
 	_wrap(stack(r, Rect2(20, 104, RIGHT_W - 40, 60)), note, 18, RIGHT_W - 40)

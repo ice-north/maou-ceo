@@ -75,7 +75,7 @@ const PROPS := {"torch": ["iso_torch", 0.3, -0.35], "spring": ["iso_spring", 0.1
 	"scare": ["iso_scare", 0.24, -0.35], "bell": ["iso_bell", 0.22, -0.4], "fadelight": ["iso_fadelight", 0.3, -0.35],
 	"gate_r": ["iso_gate_x", 0.0, 0.0], "gate_l": ["iso_gate_x", 0.0, 0.0], "gate_u": ["iso_gate_y", 0.0, 0.0], "gate_d": ["iso_gate_y", 0.0, 0.0]}
 # まっすぐ前から見た絵のまま立てる物
-const STANDS := {"converter": "room_converter", "photo": "room_photo", "stage": "room_stage", "mirage": "iso_chest"}
+const STANDS := {"photo": "room_photo", "stage": "room_stage", "mirage": "iso_chest"}
 const DUST := 14  # 入口の光にうかぶ ほこりの数
 # 作るときは2D、見るときは3Dが基本（ユーザー指示 2026-12-22）。開くたびに3Dで始まり、ボタンで2Dにも切りかえられる
 var mode := "iso"  # "iso"＝3D（斜め）・"flat"＝2D（真上）

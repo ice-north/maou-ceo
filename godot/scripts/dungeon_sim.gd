@@ -157,19 +157,7 @@ const JOB_WEIGHTS := {
 
 const OUTCOMES := ["satisfied", "pinch", "stressed", "bored", "defeated"]
 const LABELS := {"satisfied": "満足して帰った", "pinch": "ピンチで逃げ帰った", "stressed": "ストレスで帰った", "bored": "ものたりなくて帰った", "defeated": "倒れた（魂になった）"}
-const NO_FIGHT := ["boss", "treasure", "trap", "pit", "key", "door", "bench", "decor", "sign", "stairs", "landing", "converter", "paidspring", "photo", "stall", "plaza", "stage", "mirage", "warp"]
-# 倒れた人の運搬（改善指示3）：倒れた冒険者は、魔物が担架でヴィータ変換器まで運ぶ（変換器がなければ入口から外へ）。
-#   CARRY_FREE 歩をこえた1歩ごとに、倒したぶんの上乗せが半分になる見こみ +CARRY_DECAY（上限 CARRY_DECAY_MAX）
-#   冒険者の歩く床を通る1歩ごとに、ほかの冒険者に見つかる見こみ +CARRY_SEEN（上限 CARRY_SEEN_MAX。魔物の抜け道は見つからない）
-#   見つかると、そのうち CARRY_RESCUE の割合で仲間が助けて連れ帰る（上乗せなし）。変換器を見た冒険者はストレス +CONVERTER_STRESS
-const CARRY_FREE := 6
-const CARRY_OUTSIDE := 8
-const CARRY_DECAY := 0.02
-const CARRY_DECAY_MAX := 0.5
-const CARRY_SEEN := 0.008
-const CARRY_SEEN_MAX := 0.3
-const CARRY_RESCUE := 0.3
-const CONVERTER_STRESS := 1.0
+const NO_FIGHT := ["boss", "treasure", "trap", "pit", "key", "door", "bench", "decor", "sign", "stairs", "landing", "paidspring", "photo", "stall", "plaza", "stage", "mirage", "warp"]
 # 勘定科目の札（試作。改善指示6）：input.cards＝{"マスの番号": 札の種類}。本体のゲームはまだ使わない（godot/tools/card_proto.gd だけ）。
 #   札から CARD_RADIUS 歩までのマスに効く。staff 従業員＝魔物が強い／supply 消耗品＝魔物が少し強い（補充が速い）／
 #   stock 在庫＝宝が見えて楽しい／guest 客＝立ち止まってひと休み／debt 負債＝歩き方には効かない（維持費と警戒は道具の側で）
@@ -178,7 +166,7 @@ const CARD_STAFF := 1.3
 const CARD_SUPPLY := 1.1
 const CARD_STOCK_JOY := 1.0
 const CARD_GUEST_REST := 1.5
-# 奥で倒れた人のヴィータ（配置くらべの案3）：入口から DEEP_SOUL_STEPS 歩より奥で倒れ、遠すぎずに運べた人は、
+# 奥で倒れた人のヴィータ（配置くらべの案3）：入口から DEEP_SOUL_STEPS 歩より奥で倒れた人は、
 #   DEEP_SOUL_UP の見こみで上乗せが1.5倍（宝を目ざして奥まで来た人は、ヴィータが濃い）
 # 下の階へ下りるか：体力の割合（度胸で割る）・ストレスの割合・上の階で楽しめた割合。下では、目標のこの割合だけ もっと楽しみたい
 const DOWN_HP := 0.6
@@ -284,11 +272,10 @@ const LOST_MEET := 0.5  # 迷いこんだ先の巣の魔物に見つかる
 const WAY_REST := ["spring", "paidspring", "stall", "bench", "decor", "plaza"]
 
 # パーティ（改善指示4）：3人ずつの組のうち PARTY_RATE がパーティ。倒れた仲間を、生きている仲間が運び出そうとする。
-#   こちらの担架が遠いほど（運ぶ歩数1歩ごとに PARTY_RACE）、仲間が先に連れ帰る（上限 PARTY_SAVE_MAX）
+#   その組に生きて帰る仲間がいると、PARTY_SAVE の見こみで連れ帰る（倒した上乗せなし）
 const PARTY_SIZE := 3
 const PARTY_RATE := 0.5
-const PARTY_RACE := 0.025
-const PARTY_SAVE_MAX := 0.6
+const PARTY_SAVE := 0.15
 # パーティの動き（ユーザー指示 2026-12-23「仲間で行動するパーティ」）：Lvのいちばん高い人がリーダー。みんなで同じ道を歩き、同じ魔物と戦い、いっしょに帰る
 # うわさと常連（ユーザー指示 2026-12-24）：生きて帰った人が、見たしかけ・宝の場所を街で話す。聞いた人はしかけをよけ、宝へまっすぐ向かう。
 #   しかけを動かすと、古いうわさを信じた人は油断して、動かした先のワナにかかりやすい。倒れた人からは広まらない
@@ -404,7 +391,6 @@ class Grid:
 	# ボスの部屋：ボスのマスと、そのとなり（入口はのぞく）。ボスに挑まない人は入らない。
 	# 挑む人は入るとボスが立ちはだかる（ボスの横をすり抜けて、うしろの宝箱だけ取れないように）
 	var boss_zone := {}
-	var has_converter := false
 	# 分かれ道：マス→部屋（十字路）の番号（1マス幅の道は -1）、番号→{道の口のマス: のぞいて見えるマス（近い順）}
 	var node_of := PackedInt32Array()
 	var ways: Array = []
@@ -489,7 +475,7 @@ class Grid:
 		for i in cells_n:
 			nb.append(_around(i, open_cell) if open_cell[i] else PackedInt32Array())
 			mnb.append(_around(i, monster_open) if monster_open[i] else PackedInt32Array())
-		# 階段：上の階の階段と、ま下の下り口は「となり」（人は歩き、担架も通る。魔物はうろつく階を出ない）
+		# 階段：上の階の階段と、ま下の下り口は「となり」（人は歩く。魔物はうろつく階を出ない）
 		stairs.resize(cells_n / CELLS)
 		stairs.fill(-1)
 		for f in stairs.size() - 1:
@@ -513,7 +499,6 @@ class Grid:
 						ways.append(n)
 				nb.append(ways)
 		entrance = g.find("entrance")
-		has_converter = g.has("converter")
 		var from_entrance := dist_from(entrance)
 		var reach: Array = []
 		for i in cells_n:
@@ -626,7 +611,7 @@ class Grid:
 	func same_floor(a: int, b: int) -> bool:
 		return a / CELLS == b / CELLS
 
-	# 魔物の通り道に、階段の先を足したもの（担架・持ち場とどくか）
+	# 魔物の通り道に、階段の先を足したもの（持ち場にとどくか）
 	func _with_stairs(i: int) -> PackedInt32Array:
 		if not is_stairs(i):
 			return mnb[i]
@@ -688,36 +673,6 @@ class Grid:
 							q.append(m)
 			k += 1
 		return d
-
-	# 担架の運び先（ヴィータ変換器。なければ入口）までの歩数と、そのうち冒険者の床を通る歩数（全マス分）
-	func carry_map() -> Dictionary:
-		var targets: Array = []
-		for i in cells_n:
-			if g[i] == "converter" and monster_open[i]:
-				targets.append(i)
-		var outside := targets.is_empty()
-		if outside and entrance >= 0:
-			targets.append(entrance)
-		var steps := PackedInt32Array()
-		steps.resize(cells_n)
-		steps.fill(-1)
-		var seen := PackedInt32Array()
-		seen.resize(cells_n)
-		seen.fill(0)
-		var q: Array = []
-		for t in targets:
-			steps[t] = 0
-			q.append(t)
-		var k := 0
-		while k < q.size():
-			var c: int = q[k]
-			for m in _with_stairs(c):
-				if steps[m] < 0:
-					steps[m] = steps[c] + 1
-					seen[m] = seen[c] + (0 if g[m] == "tunnel" else 1)
-					q.append(m)
-			k += 1
-		return {"steps": steps, "seen": seen, "outside": outside, "converters": targets.size() if not outside else 0}
 
 	# どのマスからでも、to まで歩く歩数（風の向きも考える。とどかないマスは -1）
 	func dist_to(to: int) -> PackedInt32Array:
@@ -834,7 +789,6 @@ class Walker:
 	var fled_now := false
 	var pinch_line := PINCH
 	var trait_id := "usual"
-	var saw_converter := false
 	var card_zones := {}  # 札の種類 → {マス: true}（試作。ふだんは空）
 	var card_seen := {}
 	var paid_spring := false  # いまの戦いで入口から逃げ出した（勝ったことにしない）
@@ -1779,10 +1733,6 @@ class Walker:
 		dark_run = dark_run + 1 if lit.size() and not lit[cell] else 0
 		if dark_run == MOOD_DARK_RUN:
 			moods.append([steps.size() - 1, "dark"])
-		# ヴィータ変換器を見てしまうと、こわくなる（1人1回）
-		if not saw_converter and map.has_converter and (part == "converter" or Array(map.nb[cell]).any(func(n): return map.g[n] == "converter")):
-			saw_converter = true
-			stress += CONVERTER_STRESS
 		# 勘定科目の札（試作）：在庫＝宝が見えて楽しい、客＝立ち止まってひと休み（1人1回ずつ）
 		if not card_zones.is_empty():
 			if not card_seen.has("stock") and card_zones.get("stock", {}).has(cell):
@@ -2632,9 +2582,8 @@ static func run(input: Dictionary) -> Dictionary:
 		counts[k] = 0
 	for a in adventurers:
 		counts[a.outcome] += 1
-	# 倒れた人を担架で運ぶ（歩くのが終わってから。乱数の順はここまで同じ）
-	var cm := map.carry_map()
-	var carry := {"carried": 0, "decayed": 0, "upgraded": 0, "seen": 0, "rescued": 0, "partySaved": 0, "steps": 0, "outside": cm.outside, "converters": cm.converters}
+	# 倒れた人のヴィータは、その場でとれる（歩くのが終わってから数える。乱数の順はここまで同じ）
+	var carry := {"carried": 0, "upgraded": 0, "rescued": 0}
 	var depth := map.dist_from(map.entrance)
 	var party_alive := {}
 	for i in adventurers.size():
@@ -2645,27 +2594,13 @@ static func run(input: Dictionary) -> Dictionary:
 		if a.outcome != "defeated":
 			continue
 		var spot: int = a.at
-		var n: int = cm.steps[spot] if spot >= 0 and cm.steps[spot] >= 0 else 30
-		var vis: int = cm.seen[spot] if spot >= 0 and cm.steps[spot] >= 0 else 30
-		if cm.outside:
-			n += CARRY_OUTSIDE
-		carry.steps += n
-		# 生きている仲間が、こちらの担架より先に運び出す（パーティ）
-		if Walker.in_party(seed_i, ai) and party_alive.has(int(ai / PARTY_SIZE)) and rng.next() < minf(PARTY_SAVE_MAX, PARTY_RACE * n):
+		# 生きている仲間が、先に連れ帰る（パーティ）
+		if Walker.in_party(seed_i, ai) and party_alive.has(int(ai / PARTY_SIZE)) and rng.next() < PARTY_SAVE:
 			carry.rescued += 1
-			carry.partySaved += 1
 			a.rescued = true
 			continue
-		if rng.next() < minf(CARRY_SEEN_MAX, CARRY_SEEN * vis):
-			carry.seen += 1
-			if rng.next() < CARRY_RESCUE:
-				carry.rescued += 1
-				a.rescued = true
-				continue
 		carry.carried += 1
-		if rng.next() < minf(CARRY_DECAY_MAX, CARRY_DECAY * maxi(0, n - CARRY_FREE)):
-			carry.decayed += 1
-		elif spot >= 0 and depth[spot] >= DEEP_SOUL_STEPS and rng.next() < DEEP_SOUL_UP:
+		if spot >= 0 and depth[spot] >= DEEP_SOUL_STEPS and rng.next() < DEEP_SOUL_UP:
 			carry.upgraded += 1
 	var taken := {}
 	for k in chest:

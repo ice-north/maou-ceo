@@ -28,7 +28,7 @@ func board() -> Array:
 		if g[i] == "treasure" or g[i] == "lair":
 			g[i] = "path"
 	g[at(4, 11)] = "decor"; g[at(9, 5)] = "bench"; g[at(9, 13)] = "bench"
-	g[at(11, 17)] = "treasure"; g[at(13, 12)] = "treasure"; g[at(10, 16)] = "lair"; g[at(12, 10)] = "lair"; g[at(14, 10)] = "converter"
+	g[at(11, 17)] = "treasure"; g[at(13, 12)] = "treasure"; g[at(10, 16)] = "lair"; g[at(12, 10)] = "lair"
 	return g
 
 # (x, y) にいちばん近い床のマス（札は床の上に置く）
@@ -88,7 +88,7 @@ func _init() -> void:
 				s[o] += int(c[o])
 			var cr: Dictionary = sim.carry
 			s.money += int(cr.carried) * soul_avg + Core.escapeDrops(c, LEVEL, int(sim.calm)) - Core.chestCost(sim.taken)
-			var rev: Array = Core.monthReviews(c, int(sim.treasureTaken), 0.0, p.name, k, int(sim.earlyFled) + int(sim.sour), int(cr.seen), int(sim.photos))
+			var rev: Array = Core.monthReviews(c, int(sim.treasureTaken), 0.0, p.name, k, int(sim.earlyFled) + int(sim.sour), 0, int(sim.photos))
 			for v in rev:
 				s.reviews += float(v)
 			s.nrev += rev.size()

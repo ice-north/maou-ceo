@@ -20,6 +20,10 @@ var charts := false
 var buy_btn: Button
 var talk: Control  # はじめて開いたページの、ミルカの説明（ユーザー指示 2026-12-29）
 const TALKS := {"monster": "stockMonster", "chest": "stockChest"}
+# ミルカが払うものの話をしているあいだ、上の帯のその箱を赤く囲む（ユーザー指示 2027-01-01）
+const POINTS := {"monster": "魔貨", "chest": "素材"}
+var chip_at := Callable()  # 箱の名前 → 画面の中の場所（game_screen._status_chip）
+var mark: Panel
 
 func _init() -> void:
 	sheet = true
@@ -91,11 +95,22 @@ func _explain() -> void:
 	v.state = G.state
 	v.scene = false  # 仕入れの画面を見せたまま話す
 	v.lines = Story.talkLines({"id": id}, G.state)
+	mark = UI.panel(talk, Rect2(), UI.box(Color(0, 0, 0, 0), Color("#ff4a3d"), 4, 8))
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mark.visible = false
+	v.turned.connect(_point.bind(POINTS[tab]))
 	v.closed.connect(func():
 		Story.finishTalk(G.state, {"id": id, "kind": "op"})
 		talk.queue_free()
 		talk = null)
 	talk.add_child(v)
+	talk.move_child(v, 0)  # 囲みは、会話より上
+
+func _point(line: Dictionary, what: String) -> void:
+	var r: Rect2 = chip_at.call(what) if chip_at.is_valid() and str(line.text).contains(what) else Rect2()
+	mark.visible = r.has_area()
+	mark.position = r.position - Vector2(4, 4)
+	mark.size = r.size + Vector2(8, 8)
 
 # ===== 魔物 =====
 func _monsters(box: VBoxContainer, side: Control) -> void:
@@ -152,7 +167,10 @@ func _monsters(box: VBoxContainer, side: Control) -> void:
 		UI.rich(side, Rect2(20, 312, 368, 24), 15).text = "魔貨 [b]%s[/b] → [b][color=%s]%s[/color][/b]" % [Core.js_str(s.maka), "#ef7a6a" if cost > s.maka else "#7fd38a", Core.js_str(s.maka - cost)]
 	var why := "今は仕入れできません" if locked() else "このダンジョンはもう満員です" if room <= 0 else "空きが足りません（あと%d匹まで）" % room if mq > room else "魔貨が足りません（あと%s）" % Core.js_str(cost - s.maka) if cost > s.maka else ""
 	_go_button(side, "買って置く（%d匹・%d魔貨）" % [mq, cost] if buy else "手持ちから置く（%d匹）" % mq, why, func():
-		G.stockMonsters(d(), monster, mq)
+		# 1つめのダンジョンでは、魔物を置いたら そのまま宝箱のページへ（「次：」を さがさせない。ユーザー指示 2027-01-01）
+		if G.stockMonsters(d(), monster, mq) and G.setupOn() and not Core.chestGoods(d()):
+			tab = "chest"
+			_scroll = null
 		mq = 0
 		act(null))
 	var here := int(d().garrison.get(monster, 0))

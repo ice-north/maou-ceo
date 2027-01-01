@@ -18,6 +18,8 @@ func shot(name: String, frames := 8) -> void:
 	root.get_texture().get_image().save_png("%s/%s.png" % [out, name])
 	print("shot ", name)
 	faults += Fit.check(root, name)
+	if app != null and app.get("pad") != null:
+		faults += Fit.pad(app.pad, name)
 
 var talk_shots := {}
 
@@ -143,6 +145,9 @@ func _init() -> void:
 	if game.overlay.issues.size():
 		game.overlay._issue_clicked(0)
 	await shot("08b_rooms_issues")
+	for p in ["guess", "chain", "shape", "danger", "comfort", "taste"]:
+		game.overlay._open_page(p)
+		await shot("08b_rooms_page_" + p, 3)
 	game.overlay._toggle_lens("comfort")
 	await shot("08c_rooms_comfort")
 	game.overlay._toggle_lens("flow")
@@ -168,8 +173,6 @@ func _init() -> void:
 	game.overlay._zoom(1)
 	game.overlay._zoom(1)
 	game.overlay._refresh()
-	var para: int = game.overlay.info.text.left(game.overlay.info.text.find("ワナの作動率")).count("\n")
-	game.overlay.info.scroll_to_paragraph(maxi(0, para - 1))
 	await shot("08f_rooms_trap_kinds")
 	game.overlay._set_cell(game.overlay.fit_cell)
 	d.rooms = keep_t.rooms
@@ -252,6 +255,20 @@ func _init() -> void:
 	game.overlay.closed.emit()
 	game._on_command("research")
 	await shot("15_research")
+	# 研究を始めた直後（知らせの札と、光る行）・次の研究の予約
+	var keep_st: Dictionary = G.state.duplicate(true)
+	G.state.tutorial.traded = true
+	G.state.settlement = null
+	G.state.material = 400
+	G.state.turn = maxi(5, int(G.state.turn))
+	game.refresh(false)
+	game._research("level")
+	await shot("15b_research_started", 20)
+	game._research("type")
+	await shot("15c_research_reserved", 20)
+	G.state = keep_st
+	game.work_sign.visible = false
+	game.refresh(false)
 	game._on_command("log")
 	await shot("16_log")
 	# 社員と会社・部署・製作部・決算書・成績表

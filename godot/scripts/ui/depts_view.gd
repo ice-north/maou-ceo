@@ -126,7 +126,7 @@ func _castle_card(box: VBoxContainer) -> void:
 		price += "＋%sゴールド" % Core.js_str(nxt.gold)
 	text(n, need, 16, PANE_W - 30)
 	var b := UI.primary(btn(n, G.workLabel("buildCastle", [], "%sに建てかえる（%s）" % [nxt.name, price]), func(): act(G.coreOp("buildCastle", [])), 400))
-	b.disabled = not rank_ok or G.workOff("buildCastle", s.maka < nxt.maka or s.gold < nxt.gold)
+	b.disabled = not rank_ok or G.workOff("buildCastle", s.maka < nxt.maka or s.gold < nxt.gold, [])
 
 # 玉座の間：ヴェルをボスに置く店をえらぶ
 func _throne_card(box: VBoxContainer) -> void:

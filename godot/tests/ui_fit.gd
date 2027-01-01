@@ -78,3 +78,39 @@ static func _label(l: Label, found: Array) -> void:
 			found.append("重なる「%s」と「%s」" % [l.text.replace("\n", " ").left(40), q.text.replace("\n", " ").left(24)])
 	if p is Panel and (ink.end.x > p.size.x or ink.end.y > p.size.y):
 		found.append("板からはみ出す「%s」" % l.text.replace("\n", " ").left(40))
+
+# パッドの点検：はじめに えらぶ所から、十字キーだけで どのボタンへも行けるか（pad.next_of を、全部の向きでたどる）。
+# 下のメニュー・地図の店は、小窓をとじれば行けるので数えない
+static func pad(p, screen: String) -> int:
+	var ts: Array = p.targets()
+	var open: Control = p._open_panel()
+	if open != null and not ts.any(func(t): return open.is_ancestor_of(t.n)):  # 会話や ほかの板が手前にある
+		open = null
+	var mine: Array = ts.filter(func(t): return open == null or open.is_ancestor_of(t.n))
+	if mine.size() < 2:
+		return 0
+	var start: Control = p._default(mine)
+	var seen := {start: true}
+	var queue: Array = [start]
+	var rects := {}
+	for t in ts:
+		rects[t.n] = t.rect
+	while queue.size():
+		var n: Control = queue.pop_front()
+		if n.has_meta("pad_grid"):  # 方眼紙からは L・R で出る
+			for e in p.get_tree().get_nodes_in_group("pad_own_keys"):
+				for side in [-1, 1]:
+					var first = e.pad_side(side).get("first") if e.has_method("pad_side") else null
+					if first != null and rects.has(first) and not seen.has(first):
+						seen[first] = true
+						queue.append(first)
+			continue
+		for d in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+			var to: Control = p.next_of(n, rects[n], d, ts, open)
+			if to != null and not seen.has(to) and rects.has(to):
+				seen[to] = true
+				queue.append(to)
+	var lost: Array = mine.filter(func(t): return not seen.has(t.n) and not t.n.has_meta("pad_point")).map(func(t): return p._text_of(t.n).replace("\n", " ") + " " + str(t.rect))
+	if lost.size():
+		print("点検 %s：パッドで行けない %s" % [screen, " / ".join(lost)])
+	return lost.size()

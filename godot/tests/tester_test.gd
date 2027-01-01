@@ -123,14 +123,13 @@ func _run() -> void:
 		var room: Dictionary = t.dungeon()
 		room.rooms[9 * Core.GRID_W + 2] = "trap"
 		ed[0]._refresh()
+		ed[0]._open_page("trap")
 		var before_danger: int = Core.roomDanger(room).score
 		check(ed[0].info.get_parsed_text().contains("ワナの作動率"), "中を作る画面に、ワナの作動率が出る")
 		ed[0]._issue_clicked("rate:trap:5")
 		check(room.trapRate.trap == 5 and ed[0].info.get_parsed_text().contains("［1/5］"), "作動率の文字を押すと変わる")
 		check(Core.roomDanger(room).score <= before_danger, "作動率を下げると、難しさの点が増えない")
 		await process_frame
-		var bar: VScrollBar = ed[0].info.get_v_scroll_bar()
-		bar.value = 560
 		await shot(dir, "t5b_tester_trap_rate")
 		ed[0]._issue_clicked("rate:trap:4")
 		check(room.trapRate.trap == 5, "選べない作動率にはならない")

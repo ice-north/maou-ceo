@@ -18,7 +18,7 @@ const PatrolView = preload("res://scripts/ui/patrol_view.gd")
 
 const TRIAL_WALKERS := 10
 const TRIAL_NAME := "シミュレーション（%d人）" % TRIAL_WALKERS
-const TOOL_GROUPS := [["掘る", ["path", "entrance", "move", ""]], ["置く", ["treasure", "boss", "torch", "stairs"]], ["魔物", ["lair", "guard", "ambush", "tunnel", "converter"]],
+const TOOL_GROUPS := [["掘る", ["path", "entrance", "move", ""]], ["置く", ["treasure", "boss", "torch", "stairs"]], ["魔物", ["lair", "guard", "ambush", "tunnel"]],
 	["いごこち", ["spring", "bench", "decor", "sign", "paidspring", "photo", "stall"]], ["しかけ", ["trap", "backtrap", "pit", "secret", "key", "door", "scare", "bell", "gate_r", "fadelight"]],
 	["社員の技", ["sticky", "plaza", "wind_r", "stage", "mirage", "warp"]]]
 const GRID_BOX := Vector2(632, 632)
@@ -56,9 +56,16 @@ var pending_issues: Array = []
 var tried := false  # シミュレーションを見た（気づいた所の札がある）
 var pdca_labels: Array = []
 const PDCA := ["つくる", "ためす", "みつける", "なおす"]
-var base_text := ""
 var lens := ""  # "" / "comfort" / "flow"
-var show_points := false  # 形の評価・むずかしさの棒を開いているか（保存しない）
+# 右の欄のページ（ユーザー指示 2027-01-01：1本の長い文だと、開く・動かすたびに全部ずれて 分かりにくい）。
+# 見出しのボタンは いつも同じ所。ページは自分でえらんだときだけかわる（例外：シミュレーションのあと＝気づき、ワナを持つ＝ワナ）
+const PAGES := [["guess", "予想"], ["found", "気づき"], ["chain", "連携"], ["shape", "形"], ["danger", "難しさ"], ["comfort", "いごこち"], ["taste", "好み"], ["trap", "ワナ"]]
+const PAGE_TOP := 318.0
+var page := "guess"
+var page_back := "guess"  # ワナを置きおわったら、もどるページ
+var pages := {}  # ページ → 文
+var page_btns := {}
+var move_box: RichTextLabel  # 「予想」のいちばん上：次の一手（ミルカの案内）
 var flow_btn: Button
 var floor_btns: Array = []
 var comfort_btn: Button
@@ -160,11 +167,17 @@ func _ready() -> void:
 	card_text = UI.rich(card, Rect2(60, 6, 254, 82), 14)
 	card_text.scroll_active = false
 	hp_line = HpLine.new()
-	hp_line.position = Vector2(14, 252)
+	hp_line.position = Vector2(14, 386)
 	hp_line.size = Vector2(320, 132)
 	hp_line.tooltip_text = "予想の冒険者の体力。左半分が行き、右半分が帰り。奥まで元気に歩かせ、奥と帰り道で 赤い所の近くまで へらすと、ヴィータが たくさん集まる。灰色の線は直す前"
 	right.add_child(hp_line)
-	info = UI.rich(right, Rect2(14, 252, 320, 442), 14)
+	for i in PAGES.size():
+		var b := UI.button(right, PAGES[i][1], Rect2(14 + (i % 4) * 81, 252 + (i / 4) * 31, 77, 28), _open_page.bind(PAGES[i][0]), 14)
+		b.toggle_mode = true
+		page_btns[PAGES[i][0]] = b
+	move_box = UI.rich(right, Rect2(14, PAGE_TOP, 320, 66), 14)
+	move_box.scroll_active = false
+	info = UI.rich(right, Rect2(14, PAGE_TOP, 320, 694 - PAGE_TOP), 14)
 	info.meta_clicked.connect(_issue_clicked)
 	info.meta_underlined = false
 	info.set_meta("pad_links", true)
@@ -185,6 +198,7 @@ func _ready() -> void:
 var step := ""
 var talk: Control = null
 var lesson_box: Control
+var dug := false  # 1つめのダンジョンを掘りおわって とじる（地図の画面が、そのまま仕入れを開く）
 const LESSON_LINES := {"dig": "digPath", "chest": "digChest", "lair": "digLair", "boss": "digBoss"}
 const LESSON_PARTS := {"dig": "path", "chest": "treasure", "lair": "lair", "boss": "boss"}
 const LESSON_NAMES := ["道を掘る", "宝箱を置く", "魔物の巣を置く", "ボスの部屋を置く"]
@@ -215,9 +229,7 @@ func _sync_mend() -> void:
 		lesson_box.queue_free()
 		lesson_box = null
 	mend = G.mendOn(d())
-	info.visible = not mend
-	if mend:
-		hp_line.visible = false
+	_place_info()
 	grid.guide_floor = mend
 	grid.guide = [] if not mend else Core.mendSpots(d()) if grid.carry >= 0 else Core.mendChests(d())
 	grid.queue_redraw()
@@ -243,7 +255,7 @@ func _mend_skip() -> void:
 	mend = false
 	lesson_box.queue_free()
 	lesson_box = null
-	info.visible = true
+	_place_info()
 	grid.guide = []
 	grid.guide_floor = false
 	grid.queue_redraw()
@@ -267,7 +279,7 @@ func _draw_lesson() -> void:
 	if lesson_box != null:
 		lesson_box.queue_free()
 		lesson_box = null
-	info.visible = step == ""
+	_place_info()
 	for b in [flow_btn, comfort_btn]:  # 掘りおわるまでは使わない
 		b.visible = step == ""
 	if step == "":
@@ -321,6 +333,7 @@ func _talk_done(id: String) -> void:
 	elif id == "improve":
 		Story.finishTalk(G.state, {"id": id, "kind": "op"})
 	elif id in ["digDone", "mendDone"]:
+		dug = id == "digDone"
 		closed.emit()
 
 # 見せる階をかえる
@@ -525,7 +538,13 @@ func _pick(id: String) -> void:
 	var part: Dictionary = Core.roomParts.get(id, {})
 	hint.text = MAP_KEY if d().kind != "ruin" else RUIN_KEY
 	_show_card()
-	if trap_text_on != _trap_text_wanted() or kind_on_top != (tool == "trap"):
+	if id in TRAP_TOOLS:
+		if page != "trap":
+			page_back = page
+			page = "trap"
+		_refresh()
+	elif page == "trap":
+		page = page_back
 		_refresh()
 	if id == "trap":
 		hint.text = "ワナ（%s）：%s。種類は右の欄で選ぶ" % [Core.TRAP_KINDS[trap_kind].name, Core.TRAP_KINDS[trap_kind].hint]
@@ -542,7 +561,7 @@ const CARD_SHORT := {"move": MOVE_HINT, "path": "ドラッグで掘れる。1マ
 	"bench": "ひと休みして ストレスが減る。長い道のとちゅうに", "decor": "見るとわくわくし、まわり2マスは落ちつく", "sign": "宝箱の場所が分かり、行き止まりでも おこりにくい",
 	"tunnel": "魔物だけの道。巣や見張りと ボスの部屋を つなごう", "paidspring": "弱った人が2魔貨はらって、大きく回復する泉", "photo": "帰る人が記念写真をとる。入口の近くに置こう",
 	"stall": "店番が回復薬を売る。弱った人ほど 高くても買う。巣から4歩はなそう",
-	"converter": "倒れた人から ヴィータを 取り出す。倒れやすい所の近くに", "stairs": "次の階への階段。元気な冒険者ほど進み、深いほど ヴィータが増える",
+	"stairs": "次の階への階段。元気な冒険者ほど進み、深いほど ヴィータが増える",
 	"scare": "そばを通ると急に動く。おどろいた人は、すぐ先のワナに 気づきにくい", "bell": "ふむと鳴り、8歩いないの巣や 見張りから 魔物が集まる。巣の手前に",
 	"fadelight": "行きは明るく、帰りは消える。分かれ道に置くと、帰りに迷いやすい",
 	"sticky": "足がくっつき、近くの 魔物とかならず戦う。巣の手前に", "plaza": "楽しくてほっとする広場（2つまで）。巣から4歩はなそう",
@@ -816,11 +835,10 @@ func _hover(c: int) -> void:
 	hint.text = what + ("" if v == tool and tool != "trap" else "　→　押すと、" + act if problem == "" else "　→　" + problem)
 
 # ===== 予想 =====
-var trap_text_on := false
-var kind_on_top := false
-# ワナの割合と種類は、ワナを持っているか、置いてあるときだけ出す
+const TRAP_TOOLS := ["trap", "pit", "backtrap"]
+# 「ワナ」のページは、ワナを知っているか、置いてあるときだけ
 func _trap_text_wanted() -> bool:
-	return tool in ["trap", "pit", "backtrap"] or show_points or d().rooms.any(func(v): return v in ["trap", "pit", "backtrap"])
+	return tool in TRAP_TOOLS or Core.partKnown(G.state, "trap") or d().rooms.any(func(v): return v in TRAP_TOOLS)
 
 func _refresh() -> void:
 	var dn := d()
@@ -848,8 +866,12 @@ func _refresh() -> void:
 	trial_btn.disabled = not can_walk or step != ""
 	trial_btn.tooltip_text = "魔物のいない ダンジョンを、ふつうの人が %d人歩きます。どこを通るか見てみよう" % TRIAL_WALKERS if can_walk else "入口を置いて、道を掘ると見られます"
 	_sync_pdca()
-	_place_info(stats.ok and G.totalGarrison(dn) > 0)
+	pages = {"found": _found_text()}
+	if _trap_text_wanted():
+		pages.trap = (_trap_kind_text(dn) + "\n" if tool == "trap" else "") + _trap_rate_text(dn)
 	if not stats.ok:
+		move_box.text = ""
+		var base_text: String
 		base_text = "[color=#f3dca0][b]まだ営業できません[/b][/color]\n%s\n" % stats.problem
 		# まだ何も掘っていないときは、一本道のおてほんをすぐ置ける（rooms-view.js の roomsStart）
 		if dn.kind != "ruin" and not dn.rooms.any(func(c): return Core.truthy(c)):
@@ -859,7 +881,8 @@ func _refresh() -> void:
 			base_text += "\n%s\n%s\n" % [BEGINNER_TIP, ("[url=simple][color=#f3dca0][b]▶ 一本道のおてほんを置く（%s）[/b][/color][/url]" if can else "[color=#8a7d9a]一本道のおてほんを置く（%s・足りません）[/color]") % price]
 		else:
 			base_text += _lead_text(dn, stats)
-		info.text = _issues_text() + base_text
+		pages.guess = base_text
+		_show_page()
 		return
 	var ready: bool = G.totalGarrison(dn) > 0
 	var f := G.forecastBattle(dn)
@@ -880,64 +903,74 @@ func _refresh() -> void:
 	var est_vis := mini(Core.visitorCap(dn, G.capUp(dn)), int(Sim.js_round(G.dungeonDemand(dn.x, dn.y, dn.terrain, Core.chestLure(dn), float(dn.rating), G.cityAccess(dn.x, dn.y)) * float(rating.visitorFactor) * float(danger.visitorFactor) * Core.sizePull(dn) * Core.awarenessFactor(dn))))
 	forecast.summary = {"score": m.score, "stars": rating.score, "defeated": f.sim.counts.defeated, "stressed": f.sim.counts.stressed, "star": after_star, "kill_pct": kill_pct, "curve": Sim.hpCurve(f.sim)}
 	hp_line.show_curve(forecast.summary.curve, before.curve if before != null and before.has("curve") else {}, _hp_note(forecast.summary.curve, f.sim))
-	var text := ""
-	# 最初の15分：ミルカの案内は1画面に1文だけ
-	var milca := false  # ミルカが話している間は「次の一手」を出さない（言うことは1つだけ）
+	# 「することは1つだけ」言う：最初の15分はミルカの案内、そのあとは次の一手
 	var onboarding: bool = not dn.opened and int(dn.operatingMonths) == 0 and G.state.dungeons.size() == 1
-	if onboarding:
-		milca = not tried
-		if not treasure_moved and not tried:
-			text += "[color=#ffe37a][b]ミルカ：宝を奥に置いてみよう[/b][/color]\n\n"
-		elif not tried:
-			text += "[color=#7fd38a][b]ミルカ：いいですね！「シミュレーション」で人の動きを見よう[/b][/color]\n\n"
-	# 1. 次の一手（大きく1つだけ）
-	var move := G.nextMove(dn)
-	if not milca:
-		text += "[color=#ffd98a][font_size=20][b]次の一手[/b][/font_size][/color]\n[font_size=16][b]%s[/b][/font_size]\n\n" % UI.esc(move.title)
-	# 2. 予想（倒す割合・口コミ★・来る人 の3つだけ。1項目1行）
-	text += "[color=#f3dca0][b]予想[/b][/color]\n"
-	text += "・倒す割合：[b]%d%%[/b]（%s）\n" % [kill_pct, m.label]
-	text += "・口コミ：%s[b]%.1f[/b]\n" % [UI.star_bb(), after_star]
+	var milca: bool = onboarding and not tried
+	if milca:
+		move_box.text = "[color=#f3dca0][b]ミルカ[/b][/color]\n[font_size=16][b]%s[/b][/font_size]" % ("「シミュレーション」で、人の動きを 見てみましょう" if treasure_moved else "宝を、奥に 置いてみましょう")
+	else:
+		move_box.text = "[color=#f3dca0][b]次の一手[/b][/color]\n[font_size=16][b]%s[/b][/font_size]" % UI.esc(G.nextMove(dn).title)
+	# 予想（1項目1行。行の順はいつも同じ。直して変わった数だけ、前の数をそえる）
+	var old: Dictionary = before if before != null and before.has("star") else {}
+	var text := "・倒す割合：[b]%d%%[/b]%s（%s）\n" % [kill_pct, _was("%d%%" % int(old.kill_pct)) if old.size() and int(old.kill_pct) != kill_pct else "", m.label]
+	text += "・口コミ：%s[b]%.1f[/b]%s\n" % [UI.star_bb(), after_star, _was("%.1f" % float(old.star)) if old.size() and "%.1f" % float(old.star) != "%.1f" % after_star else ""]
 	text += "・来る人：約[b]%d人[/b]／月（Lv%s）\n" % [maxi(1, est_vis), Core.js_str(f.level)]
-	text += _down_text(dn, f.sim)
 	text += _wish_text(f.sim)
+	text += _down_text(dn, f.sim)
 	text += _rumor_text(dn)
-	var ways := Core.wayText(f.sim.wayWhy)
-	if ways != "":
-		text += "・分かれ道：%s\n" % ways
-	if int(f.sim.lost) > 0:
-		text += "・帰りに迷う人：[b]%d%%[/b]（人の流れの「？」）\n" % roundi(float(f.sim.lost) * 100 / vis)
-	text += _chain_text(f.sim, false)
 	var said: bool = not milca and (not G.totalGarrison(dn) or not Core.chestGoods(dn) or not Core.roomStats(dn).ok)  # 「次の一手」が同じことを言っている
 	if f.warning != "" and not said:
 		text += "[color=#f3c070]%s[/color]\n" % UI.esc(f.warning)
-	# 5.3 改善の記録（直したら、予想がどう変わったか）
-	if before != null and before.has("star"):
-		text += "\n[color=#7fd38a][b]直した結果[/b][/color]\n口コミ %s%.1f → [b]%.1f[/b] ／ 倒す割合 %d%% → [b]%d%%[/b]\n" % [UI.star_bb(), float(before.star), after_star, int(before.kill_pct), kill_pct]
-	# 4. 詳しく見る（開いたときだけ、形の評価・住みごこち・客の好みを出す）
-	text += "\n[url=points][color=#b9aacd][b]%s[/b][/color][/url]\n" % ("▲ 詳しい情報・住みごこちをとじる" if show_points else "▼ 詳しく見る（形の評価・住みごこち・冒険者の好み）")
-	trap_text_on = _trap_text_wanted()
-	if trap_text_on:
-		text += _trap_rate_text(dn)
-	if show_points:
-		text += _chain_text(f.sim, true)
-		text += "\n[color=#f3dca0][b]形の評価[/b][/color]　%s（%s点・来る人×%.2f）\n" % [UI.stars_bb(int(rating.stars), 18), Core.js_str(rating.score), float(rating.visitorFactor)]
-		for part in rating.parts:
-			text += _meter(part.label, part.points, part.max)
-		var tips: Array = rating.tips.filter(func(t): return not _locked_words(t))
-		text += ("[color=#c8b8a0]%s。[/color]\n" % UI.esc("。".join(tips.slice(0, 2)))) if tips.size() else "[color=#7fd38a]すばらしい形！[/color]\n"
-		text += "\n[color=#f3dca0][b]難しさ[/b][/color]　[b]%s[/b]（%s点）\n" % [danger.label, Core.js_str(danger.score)]
-		for part in danger.parts:
-			text += _meter(part.label, part.points, part.max)
-		if ready:
-			text += _types_text(f.sim)
-		text += _comfort_text(dn, stats)
-		text += _lead_text(dn, stats)
-	if tool == "trap":  # ワナを持っているあいだは、種類えらびを いちばん上に
-		text = _trap_kind_text(dn) + "\n" + text
-	kind_on_top = tool == "trap"
-	base_text = text
-	info.text = _issues_text() + base_text
+	pages.guess = text
+	pages.chain = _chain_text(f.sim, false) + _chain_text(f.sim, true)
+	text = "%s　%s点　来る人×%.2f\n" % [UI.stars_bb(int(rating.stars), 18), Core.js_str(rating.score), float(rating.visitorFactor)]
+	for part in rating.parts:
+		text += _meter(part.label, part.points, part.max)
+	var tips: Array = rating.tips.filter(func(t): return not _locked_words(t))
+	text += ("[color=#c8b8a0]%s。[/color]\n" % UI.esc("。".join(tips.slice(0, 2)))) if tips.size() else "[color=#7fd38a]すばらしい形！[/color]\n"
+	pages.shape = text
+	text = "[b]%s[/b]（%s点）\n" % [danger.label, Core.js_str(danger.score)]
+	for part in danger.parts:
+		text += _meter(part.label, part.points, part.max)
+	var ways := Core.wayText(f.sim.wayWhy)
+	if ways != "":
+		text += "\n・分かれ道：%s\n" % ways
+	if int(f.sim.lost) > 0:
+		text += "・帰りに迷う人：[b]%d%%[/b]（人の流れの「？」）\n" % roundi(float(f.sim.lost) * 100 / vis)
+	pages.danger = text
+	pages.comfort = _comfort_text(dn, stats) + _lead_text(dn, stats)
+	pages.taste = _types_text(f.sim) if ready else "魔物を置くと、冒険者の好みが 分かります。"
+	_show_page()
+
+static func _was(t: String) -> String:
+	return "[color=#b9aacd]（前 %s）[/color]" % t
+
+func _open_page(id: String) -> void:
+	page = id
+	page_back = id if id != "trap" else page_back
+	_show_page()
+
+# いまのページを出す。同じページの文を書きかえるときは、見ていた所から動かさない
+var _page_shown := ""
+func _show_page() -> void:
+	if not pages.has(page):
+		page = "guess"
+	for id in page_btns:
+		page_btns[id].set_pressed_no_signal(id == page)
+	_place_info()
+	var text: String = str(pages[page]).strip_edges()
+	if info.text == text:
+		return
+	var at := info.get_v_scroll_bar().value if _page_shown == page else 0.0
+	_page_shown = page
+	info.text = text
+	info.get_v_scroll_bar().set_deferred("value", at)
+
+# 「気づき」のページ：シミュレーションのあとの、気づいた所と 歩いた人の気持ち
+func _found_text() -> String:
+	if not tried:
+		return "「シミュレーション」で 人を歩かせると、\n気づいた所が ここに出ます。"
+	return _issues_text() if issues.size() else "[color=#7fd38a]動きに、こまった所はありません！[/color]\n\n" + _mood_text()
 
 # 目当てがかなう見こみ（好みごと。来ない好みは出さない）
 static func _wish_text(sim: Dictionary) -> String:
@@ -968,9 +1001,17 @@ static func _rumor_text(dn: Dictionary) -> String:
 		out += "・古いうわさ：[color=#7fd38a][b]%dか所[/b][/color]（信じた人が油断）\n" % r.old
 	return out
 
-func _place_info(line: bool) -> void:
-	hp_line.visible = line and step == "" and not mend
-	info.position.y = 392 if line else 252
+# 右の欄の下半分：見出しのボタンと、いまのページ。掘る案内（lesson・mend）のあいだは しまう
+func _place_info() -> void:
+	var on := step == "" and not mend
+	var stats := Core.roomStats(d())
+	var guess: bool = page == "guess" and stats.ok
+	hp_line.visible = on and guess and G.totalGarrison(d()) > 0
+	move_box.visible = on and guess
+	info.visible = on
+	for id in page_btns:
+		page_btns[id].visible = on and pages.has(id)
+	info.position.y = PAGE_TOP if not guess else 524.0 if hp_line.visible else 386.0
 	info.size.y = 694 - info.position.y
 
 # 体力の線の右上の一言：帰りついたときの体力と、行き・帰りで倒れる人
@@ -980,7 +1021,7 @@ static func _hp_note(c: Dictionary, sim: Dictionary) -> String:
 	var left := float(c.avg[c.avg.size() - 1]) * n / alive  # 生きて帰った人の平均
 	return "帰るとき%d%%　倒れる 行き%d%%・帰り%d%%" % [roundi(left * 100), roundi(c.fallsIn * 100.0 / n), roundi(c.fallsHome * 100.0 / n)]
 
-# 連携：いまの置き方で、予想の客のうち何人に決まるか。決まっていないものの作り方は「詳しく見る」の中（todo）だけ
+# 連携：いまの置き方で、予想の客のうち何人に決まるか。決まっていないもの（todo）は、その下に作り方
 func _chain_text(sim: Dictionary, todo: bool) -> String:
 	var n := maxi(1, int(sim.visitors))
 	var text := "\n[color=#f3dca0][b]連携[/b][/color]　[color=#c8b8a0]6歩いないに 続けて会わせると決まる[/color]\n"
@@ -1019,7 +1060,7 @@ func _trap_rate_text(dn: Dictionary) -> String:
 			opts.append("[color=#ffd98a][b]［%s］[/b][/color]" % label if n == now else "[url=rate:%s:%d][color=#b9aacd]%s[/color][/url]" % [part, n, label])
 		text += "%s（%d個）　%s\n" % [Core.roomParts[part].name, placed, "　".join(opts)]
 	if tool != "trap" and (Core.partKnown(G.state, "trap") or st.traps > 0):
-		text += _trap_kind_text(dn)
+		text += "\n" + _trap_kind_text(dn)
 	if text != "":
 		text = "[color=#f3dca0][b]ワナの作動率[/b][/color]　[color=#c8b8a0]見ぬかれなかったとき、動く割合（1/5＝5回に1回）。低いほど やさしい[/color]\n" + text
 	return text
@@ -1047,7 +1088,7 @@ func _trap_kind_text(dn: Dictionary) -> String:
 func _issues_text() -> String:
 	if issues.is_empty():
 		return ""
-	var text := "[color=#f3dca0][b]気づいた所[/b][/color]%s\n" % ("（形を変えたので、前の結果です）" if issues_stale else "（押すとその場所へ）")
+	var text := "[color=#c8b8a0]%s[/color]\n" % ("形を変えたので、前の結果です" if issues_stale else "押すと その場所へ")
 	for i in issues.size():
 		var info2 := _issue_info(issues[i])
 		text += "[url=%d][color=#%s]%d.[/color] %s[/url]\n[color=#c8b8a0]　%s[/color]\n" % [i, GridView.ISSUE_COLORS.get(issues[i].kind, Color.WHITE).to_html(false), i + 1, UI.esc(info2.title), UI.esc(info2.hint)]
@@ -1069,10 +1110,6 @@ func _mood_text() -> String:
 
 func _issue_clicked(meta) -> void:
 	if str(meta).begins_with("tip:"):  # アイコンの説明（押しても何もしない）
-		return
-	if str(meta) == "points":
-		show_points = not show_points
-		_refresh()
 		return
 	if str(meta) == "simple":
 		_command("simple")
@@ -1230,7 +1267,6 @@ func _trial() -> void:
 	issues = []
 	grid.issues = []
 	grid.focus = -1
-	info.text = base_text
 	G.state.tutorial.rooms = true
 	var p := PatrolView.new()
 	p.input = input
@@ -1255,8 +1291,9 @@ func _trial_done() -> void:
 	issues_stale = false
 	grid.issues = issues
 	grid.issues_stale = false
-	info.text = (_issues_text() if issues.size() else "[color=#f3dca0][b]気づいた所[/b][/color]\n[color=#7fd38a]動きに、こまった所はありません！[/color]\n\n" + _mood_text()) + base_text
-	info.scroll_to_line(0)
+	page = "found"
+	_page_shown = ""
+	_refresh()
 	_sync_lens()
 	_sync_pdca()
 	hint.text = "気づいた所に 番号の札を 立てました。右の文を押すと、その場所へ飛びます。" if issues.size() else "動きに、こまった所はありません。"

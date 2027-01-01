@@ -44,12 +44,12 @@ static func layouts(seed: int) -> Dictionary:
 	var out := {}
 	# 入口固め：入口すぐの部屋に魔物の巣を2つ、宝箱も入口の近くに2つ
 	var front := base()
-	front[at(5, 9)] = "lair"; front[at(6, 10)] = "lair"; front[at(4, 11)] = "treasure"; front[at(7, 8)] = "treasure"; front[at(5, 10)] = "converter"
+	front[at(5, 9)] = "lair"; front[at(6, 10)] = "lair"; front[at(4, 11)] = "treasure"; front[at(7, 8)] = "treasure"
 	out["入口固め"] = front
 	# 奥引き込み：入口の部屋は かざりで楽しく、宝箱は奥だけ、魔物の巣はボスと奥の部屋のそば。長い道に休けい所
 	var deep := base()
 	deep[at(4, 11)] = "decor"; deep[at(9, 5)] = "bench"; deep[at(9, 13)] = "bench"
-	deep[at(11, 17)] = "treasure"; deep[at(13, 12)] = "treasure"; deep[at(10, 16)] = "lair"; deep[at(12, 10)] = "lair"; deep[at(14, 10)] = "converter"
+	deep[at(11, 17)] = "treasure"; deep[at(13, 12)] = "treasure"; deep[at(10, 16)] = "lair"; deep[at(12, 10)] = "lair"
 	out["奥引き込み"] = deep
 	# 奥引き込みに、連携のパーツか 社員の道具を足す（場所のよい例と、わるい例）
 	for n in EXTRA:
@@ -64,7 +64,7 @@ static func layouts(seed: int) -> Dictionary:
 		if rnd[i] == "path":
 			floor_cells.append(i)
 	var h := seed
-	for part in ["treasure", "treasure", "lair", "lair", "converter"]:
+	for part in ["treasure", "treasure", "lair", "lair"]:
 		h = (h * 1103515245 + 12345) & 0x7fffffff
 		var c: int = floor_cells[h % floor_cells.size()]
 		floor_cells.erase(c)
@@ -97,7 +97,7 @@ func measure(n: String, monster_power: float) -> Dictionary:
 		s.drops += Core.escapeDrops(c, LEVEL, int(sim.calm)) + float(sim.springFees)  # 落とし物と、おみやげ
 		s.early += int(sim.earlyFled)
 		s.treasure += Core.chestCost(sim.taken)
-		var rev: Array = Core.monthReviews(c, int(sim.treasureTaken), 0.0, n, k, int(sim.earlyFled) + int(sim.sour), int(cr.seen), int(sim.photos))
+		var rev: Array = Core.monthReviews(c, int(sim.treasureTaken), 0.0, n, k, int(sim.earlyFled) + int(sim.sour), 0, int(sim.photos))
 		s.thrill += Core.THRILL[Core.thrillKind(float(c.defeated) / VISITORS)]
 		for v in rev:
 			s.reviews += float(v)
@@ -129,9 +129,9 @@ func _init() -> void:
 	md.append("")
 	md.append("`godot/tools/layout_compare.gd` で作った報告。おてほん回り道（中くらい）に、宝箱2つ・魔物の巣2つを置き方だけ変えて、冒険者Lv%d を%d人ずつ %d回歩かせた平均（1回＝1か月ぶん）。魔物の強さ%d・ボス%d。宝は銀貨6・霊薬3・鉄の剣2。ヴィータは ふつうの月の値段（1ヴィータ＝%s魔貨）で数えた。" % [LEVEL, VISITORS, SEEDS, int(MONSTER_POWER), int(BOSS_POWER), Core.js_str(Core.VITA.base)])
 	md.append("")
-	md.append("- 適当配置：歩ける床のどこかに置く（ヴィータ変換器も。種で決まる）")
-	md.append("- 入口固め：入口すぐの部屋に 巣2つと宝箱2つ（ヴィータ変換器も入口のそば）")
-	md.append("- 奥引き込み：入口の部屋は かざり、長い道に休けい所、宝箱と巣は奥（ボスと奥の部屋のそば）。ヴィータ変換器はボスのそば")
+	md.append("- 適当配置：歩ける床のどこかに置く（種で決まる）")
+	md.append("- 入口固め：入口すぐの部屋に 巣2つと宝箱2つ")
+	md.append("- 奥引き込み：入口の部屋は かざり、長い道に休けい所、宝箱と巣は奥（ボスと奥の部屋のそば）")
 	md.append("")
 	md.append("| 置き方 | 月収（ヴィータ＋落とし物−持ち出された宝） | ヴィータ（ダメージで） | ヴィータ（倒して上乗せ） | すぐ帰ってヴィータ0 | 落とし物 | 持ち出された宝 | 死亡率 | 帰還率 | ピンチで逃げた | 入口でいきなり逃げた | 仲間が連れ帰った | 口コミ★ | 口コミの広がり | 評判で来る人の倍率（★÷3） | 評判ぶんを入れた月収 |")
 	md.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")

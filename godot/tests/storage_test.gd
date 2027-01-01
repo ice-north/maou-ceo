@@ -540,15 +540,16 @@ func _init() -> void:
 	var moved51 = Storage.decode(var_to_bytes({"version": 50, "state": G.state}), G.validCompany)
 	check(moved51 != null and moved51.state.castle == 0, "version 50 のセーブは、小屋として読める")
 	G.state.castle = 0
-	# 版50：今月 買ったヴィータの数（fx）がふえる
-	check(G.state.fx == {"turn": 0, "vita": 0}, "新しいゲームは、まだヴィータを買っていない")
-	for wrong in [null, {"turn": 0}, {"turn": G.state.turn + 1, "vita": 0}, {"turn": 0, "vita": -1}, {"turn": 0, "vita": 101}]:
-		G.state.fx = wrong
-		check(not G.validCompany(G.state), "おかしな両替の記録はだめ（%s）" % [wrong])
-	G.state.erase("fx")
-	var moved50 = Storage.decode(var_to_bytes({"version": 49, "state": G.state}), G.validCompany)
-	check(moved50 != null and moved50.state.fx == Core.emptyFx(), "version 49 のセーブは、まだ買っていないとして読める")
-	G.state.fx = Core.emptyFx()
+	# 版69：お金でヴィータを買えなくして、今月 買った数（fx）がなくなった
+	check(not G.state.has("fx"), "新しいゲームに、ヴィータを買った記録はない")
+	for old_v in [[49, null], [68, {"turn": 3, "vita": 40}]]:
+		var old69: Dictionary = G.state.duplicate(true)
+		if old_v[1] != null:
+			old69.fx = old_v[1]
+			old69.dungeons[0].rooms = Core.simpleRooms()
+			old69.dungeons[0].rooms[old69.dungeons[0].rooms.find("path")] = "converter"
+		var moved69 = Storage.decode(var_to_bytes({"version": old_v[0], "state": old69}), G.validCompany)
+		check(moved69 != null and not moved69.state.has("fx") and not moved69.state.dungeons[0].rooms.has("converter"), "version %d のセーブは、買った記録をすて、ヴィータ変換器を 床にもどして読める" % old_v[0])
 	# 版49：店ごとに、生還者の宿（inn）と店主（hostId）がふえる
 	check(d.inn == {"built": false, "price": "normal", "spa": false, "herb": false} and d.hostId == null, "新しい店は、宿がない")
 	d.inn = {"built": true, "price": "rip", "spa": true, "herb": false}
