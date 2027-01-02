@@ -535,7 +535,7 @@ static func talks() -> Array:
 	for who in WORK_TALKS:
 		out.append(_t(workTalk(who), func(s): return before.call(s, joinTalk(who)) and workDone(s, who), {"scene": true, "kind": "story"}))
 	out.append(_t("townGrew", func(s): return s.dungeons.size() > 0 and s.towns.keys().any(func(id): return Core.townLevel(s, id) >= 1), {"kind": "event"}))
-	# 街で見つけた「ダンジョンの歩き方」：有名になった2年目から（宣伝部の話を先月までに見た）
+	# 攻略本にのった：有名になった2年目から（宣伝部の話を先月までに見た）
 	out.append(_t("whyGuide", func(s): return before.call(s, "prDept") and s.turn >= 13 and s.dungeons.any(func(d): return d.opened and float(d.awareness) >= 60), {"kind": "story"}))
 	out.append(_t("sns", func(s): return seen.call(s, "firstGuests") and s.turn >= Core.TREND_FROM and opened.call(s), {"scene": true, "kind": "event"}))
 	out.append(_t("market", func(s): return seen.call(s, "firstGuests") and s.turn >= Core.MONSTER_MARKET_FROM and opened.call(s), {"scene": true, "kind": "event"}))
