@@ -431,7 +431,10 @@ func first_dig(game) -> void:
 	put.call("path", e.grid.guide.duplicate())
 	check(e.step == "chest" and G.state.maka == had, "道が奥までのびると宝箱へ。はじめの分は、お金がかからない")
 	put.call("treasure", [Core._at(5, 6)])
-	check(e.step == "lair", "宝箱を置くと、魔物の巣へ")
+	check(e.step == "lair" and e.talk != null and not G.state.talksSeen.has("whyChest"), "はじめて宝箱を置くと、「なぜ 宝箱が」の話が出る")
+	e.talk.get_child(0).closed.emit()
+	await process_frame
+	check(e.step == "lair" and e.talk == null and G.state.talksSeen.has("whyChest"), "話のあとは、魔物の巣へ")
 	put.call("lair", [Core._at(9, 12)])
 	check(e.step == "talk" and e.talk != null and d.bossId == null, "巣を置くと、ボスの会話が出る")
 	check(G.validCompany(G.state), "とちゅうの形でも、セーブできる")
@@ -1587,6 +1590,19 @@ func _init() -> void:
 	ed._undo()
 	ed._undo()
 	check(d.rooms[floor_at] == "path", "元にもどすと床にもどる")
+	# お約束のわけ：回復の泉・道しるべを はじめて自分で置いたときだけ、短い話が出る
+	for w in [["spring", "whySpring"], ["sign", "whySign"]]:
+		for k in 2:
+			ed._pick(w[0])
+			ed._stroke_start()
+			ed._paint(floor_at, false)
+			ed._stroke_end()
+			check(d.rooms[floor_at] == w[0] and (ed.talk != null) == (k == 0), "%sを置いた%d回目：話は はじめだけ" % [w[0], k + 1])
+			if ed.talk != null:
+				ed.talk.get_child(0).closed.emit()
+				await process_frame
+			check(ed.talk == null and G.state.talksSeen.has(w[1]), "%sの話を とじられる" % w[0])
+			ed._undo()
 	# 直した直後の見こみ：手が止まると、直したことと 変わりそうな数が 上の札に出る。元にもどした時は出ない
 	var kept_in := [d.garrison, d.chest]
 	d.garrison = {"slime:lv1": 5}

@@ -247,7 +247,9 @@ func _sync_lesson() -> void:
 		_tools()
 		_refresh()
 	_draw_lesson()
-	if step == "talk":
+	if step in ["lair", "talk"] and not G.state.talksSeen.has("whyChest"):  # はじめて宝箱を置いた（まかせたときは、ボスの話の前）
+		_say("whyChest")
+	elif step == "talk":
 		_say("firstBoss")
 	elif step == "" and Core.roomStats(d()).ok:
 		_say("digDone")
@@ -338,6 +340,14 @@ func _lesson_auto() -> void:
 		_remember(prev, 0)
 		_after_change()
 
+# RPGの「お約束」を はじめて自分で置いたとき、そのわけが分かる短いやりとり（1回だけ。ユーザー指示 2027-01-02）
+const WHY_TALKS := {"spring": "whySpring", "sign": "whySign"}
+
+func _why(was: Array) -> void:
+	var id := str(WHY_TALKS.get(tool, ""))
+	if id != "" and G.state.introSeen and not G.state.talksSeen.has(id) and Core.roomsOf(d()).count(tool) > was.count(tool):
+		_say(id)
+
 # 会話を、この画面の上に出す（出ているあいだは、下の方眼紙にさわれない）
 func _say(id: String) -> void:
 	if talk != null:
@@ -363,8 +373,11 @@ func _talk_done(id: String) -> void:
 		Story.finishTalk(G.state, {"id": id, "kind": "op"})
 		history.clear()  # ボスの会話より前の形には もどさない
 		_after_change()
-	elif id == "improve":
+	elif id == "improve" or id in WHY_TALKS.values():
 		Story.finishTalk(G.state, {"id": id, "kind": "op"})
+	elif id == "whyChest":
+		Story.finishTalk(G.state, {"id": id, "kind": "op"})
+		_sync_lesson()
 	elif id in ["digDone", "mendDone"]:
 		dug = id == "digDone"
 		closed.emit()
@@ -697,8 +710,10 @@ func _stroke_end() -> void:
 	if stroke == null:
 		return
 	_remember(stroke.rooms, int(stroke.material - G.state.material), int(round(stroke.maka - G.state.maka)), stroke.kinds)
+	var was: Array = stroke.rooms
 	stroke = null
 	_after_change()
+	_why(was)
 
 func _remember(rooms: Array, spent: int, money := 0, kinds: Dictionary = {}) -> void:
 	history.append({"rooms": rooms, "kinds": kinds, "spent": maxi(0, spent), "money": maxi(0, money), "before": forecast.get("summary")})

@@ -2046,6 +2046,16 @@ func first_store_checks() -> void:
 	Story.finishTalk(ord, Story.talks().filter(func(t): return t.id == "closingSoon")[0])
 	check(ord.talkLog.ids.is_empty() and not when.call("bookCheck", 9) and when.call("bookCheck", 10) and not when.call("bookCheck", 13) and when.call("bookCheck", 22), "短いお知らせは 月2つの数に入れない。練習は次の月から")
 	check(not when.call("prDept", 10) and not when.call("goblinMeet", 10), "宣伝部と紹介の人は、社員をやとう話のあと")
+	# 攻略記事の話：宣伝部を先月までに見て、2年目で、有名なダンジョンがあるとき
+	ord.talksSeen = ["firstGuests", "prDept"]
+	ord.talkLog = {"turn": 13, "ids": ["prDept"]}
+	for od in ord.dungeons:
+		od.opened = true
+		od.awareness = 60.0
+	check(not when.call("whyGuide", 12) and not when.call("whyGuide", 13) and when.call("whyGuide", 14), "攻略記事の話は、宣伝部の次の月から、2年目に")
+	for od in ord.dungeons:
+		od.awareness = 59.0
+	check(not when.call("whyGuide", 14), "有名なダンジョンがなければ、攻略記事の話は出ない")
 	# ひまな月の小ばなし：ほかの会話がない月にだけ、1つずつ
 	var calm: Dictionary = s.duplicate(true)
 	calm.talksSeen = Story.talks().filter(func(t): return t.kind != "chat").map(func(t): return t.id)

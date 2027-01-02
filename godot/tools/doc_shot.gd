@@ -139,8 +139,9 @@ func run_token(tok: String) -> void:
 		"lesson_done":  # 1つめのダンジョンを、ミルカにまかせて掘り、ボスの部屋を置く
 			var le = game().overlay
 			le._lesson_auto()
-			le.talk.get_child(0).closed.emit()
-			await process_frame
+			for k in 2:  # 「なぜ 宝箱が」→ ボスの話
+				le.talk.get_child(0).closed.emit()
+				await process_frame
 			le._pick("boss")
 			le._stroke_start(); le._paint(9 * Core.GRID_W + 14, false); le._stroke_end()
 			le.talk.get_child(0).closed.emit()

@@ -535,6 +535,8 @@ static func talks() -> Array:
 	for who in WORK_TALKS:
 		out.append(_t(workTalk(who), func(s): return before.call(s, joinTalk(who)) and workDone(s, who), {"scene": true, "kind": "story"}))
 	out.append(_t("townGrew", func(s): return s.dungeons.size() > 0 and s.towns.keys().any(func(id): return Core.townLevel(s, id) >= 1), {"kind": "event"}))
+	# 街で見つけた「ダンジョンの歩き方」：有名になった2年目から（宣伝部の話を先月までに見た）
+	out.append(_t("whyGuide", func(s): return before.call(s, "prDept") and s.turn >= 13 and s.dungeons.any(func(d): return d.opened and float(d.awareness) >= 60), {"kind": "story"}))
 	out.append(_t("sns", func(s): return seen.call(s, "firstGuests") and s.turn >= Core.TREND_FROM and opened.call(s), {"scene": true, "kind": "event"}))
 	out.append(_t("market", func(s): return seen.call(s, "firstGuests") and s.turn >= Core.MONSTER_MARKET_FROM and opened.call(s), {"scene": true, "kind": "event"}))
 	out.append(_t("sitingResult", func(s): return newStore(s) != null, {"kind": "event", "free": true}))
@@ -659,7 +661,7 @@ static func monthVoice(s: Dictionary):
 	return null
 
 # 画面が自分で出す場面（条件の表 talks() にはない）：場所えらびの説明（街の種類ごと）と、1つめのダンジョンを掘る案内（rooms_editor.gd）
-const SCREEN_TALKS := ["siteCastle", "sitePort", "siteMagic", "siteTemple", "siteMine", "siteVillage", "digIntro", "digPath", "digChest", "digLair", "mendMove", "mendDone", "improve", "firstBoss", "digBoss", "digDone", "stockMonster", "stockChest"]
+const SCREEN_TALKS := ["siteCastle", "sitePort", "siteMagic", "siteTemple", "siteMine", "siteVillage", "digIntro", "digPath", "digChest", "whyChest", "digLair", "whySpring", "whySign", "mendMove", "mendDone", "improve", "firstBoss", "digBoss", "digDone", "stockMonster", "stockChest"]
 # 帳簿の「気になる行」の画面（scripts/ui/slack_view.gd）で話す場面。社員のわけは ledger_lines.txt
 const SLACK_TALKS := ["slackFirst", "slackIntro", "slackAgain", "slackLook", "slackOkGuests", "slackOkLevel", "slackOkSales", "slackOkOther", "slackOkTreasure", "slackOkMonster", "slackOkUpkeep", "slackOkProfit", "slackFoundGift", "slackFoundRough", "slackFoundSpend", "slackFoundNap", "slackFoundGuard", "slackFoundCare", "slackFoundTidy", "slackCall", "slackGood", "slackFix", "slackLeave", "slackKeep", "slackDoneFix", "slackDoneFixSame", "slackDoneLeave", "slackDoneKeep", "slackDoneKeepLess", "slackDoneFew"]
 const FULL_TALKS := ["firstBoss"]  # そのうち、全画面の場面
