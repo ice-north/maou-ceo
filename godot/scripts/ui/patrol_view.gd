@@ -31,6 +31,13 @@ var speed := 1.0:
 			last_speed = v
 var paused := false
 var board: Control
+# 仕上げ（にじみ・色・ぼかし。shaders/iso_finish.gdshader）は board の上にかける。文字・体力の線・吹き出しは、そのまた上の words に描く
+const FINISH = preload("res://shaders/iso_finish.gdshader")
+static var fancy := true  # 仕上げ・石のでこぼこ・のびる影（false＝前の見た目。くらべる用）
+var finish: ColorRect
+var words: Control
+var pen: Control  # いま文字を描いている所（ふだんは board、_draw_words のあいだは words）
+var _notes: Array = []
 var sheet: GridView  # 2Dの下じき：中を作る画面と同じ図面
 var status: Label
 var log_label: Label
@@ -76,6 +83,7 @@ const PROPS := {"torch": ["iso_torch", 0.3, -0.35], "spring": ["iso_spring", 0.1
 	"gate_r": ["iso_gate_x", 0.0, 0.0], "gate_l": ["iso_gate_x", 0.0, 0.0], "gate_u": ["iso_gate_y", 0.0, 0.0], "gate_d": ["iso_gate_y", 0.0, 0.0]}
 # まっすぐ前から見た絵のまま立てる物
 const STANDS := {"photo": "room_photo", "stage": "room_stage", "mirage": "iso_chest"}
+const FLAT_PROPS := ["lair", "guard", "trap", "backtrap", "door", "gate_r", "gate_l", "gate_u", "gate_d"]  # 床に近い物・壁になる物は、影をのばさない
 const DUST := 14  # 入口の光にうかぶ ほこりの数
 # 作るときは2D、見るときは3Dが基本（ユーザー指示 2026-12-22）。開くたびに3Dで始まり、ボタンで2Dにも切りかえられる
 var mode := "iso"  # "iso"＝3D（斜め）・"flat"＝2D（真上）
@@ -213,6 +221,23 @@ func _ready() -> void:
 	board.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	board.draw.connect(_draw_board)
 	p.add_child(board)
+	pen = board
+	finish = ColorRect.new()
+	finish.position = place.position
+	finish.size = place.size
+	finish.mouse_filter = MOUSE_FILTER_IGNORE
+	var fm := ShaderMaterial.new()
+	fm.shader = FINISH
+	finish.material = fm
+	p.add_child(finish)
+	words = Control.new()
+	words.position = place.position
+	words.size = place.size
+	words.clip_contents = true
+	words.mouse_filter = MOUSE_FILTER_IGNORE
+	words.texture_filter = board.texture_filter
+	words.draw.connect(_draw_words)
+	p.add_child(words)
 	status = UI.label(bar, "", Vector2(18, 646), 14, UI.MUTED, 660)
 	log_label = UI.label(bar, "", Vector2(18, 580), 14, UI.TEXT, 1160)
 	log_label.size = Vector2(1160, 60)
@@ -243,6 +268,7 @@ func _ready() -> void:
 	walls = _iso_walls()
 	_open_gate()
 	ground.setup(_kind(), plan.map.rooms, gate_gap)
+	ground.set_fancy(fancy)
 	for d in ground.deco:
 		tex[d[1]] = UI.tex(d[1])
 	_fit_iso(ghost or stage)  # シミュレーションは、人の流れが分かるように全体から
@@ -327,6 +353,7 @@ func _sync_buttons() -> void:
 	sheet.visible = not iso
 	for n in [backdrop, ground, glow]:
 		n.visible = iso
+	finish.visible = iso and fancy
 	view_btn.text = "2Dで見る" if iso else "3Dで見る"
 	for b in cam_btns:
 		b.visible = iso
@@ -375,7 +402,9 @@ func _process(delta: float) -> void:
 	if mode == "iso" and follow:
 		_iso_follow(delta)
 	board.queue_redraw()
+	words.queue_redraw()
 	if mode == "iso":
+		ground.flicker(time)
 		ground.position = Vector2(cam.x, cam.y)
 		ground.scale = Vector2(cam.zoom, cam.zoom)
 		glow.queue_redraw()
@@ -580,11 +609,41 @@ func _result_card() -> void:
 		create_tween().tween_property(card, "modulate:a", 1.0, 0.25)
 
 func _draw_board() -> void:
+	_notes = []
 	if mode == "iso":
 		_draw_iso()
 	else:
 		_draw_flat()
-	_draw_tally()
+	_over(_draw_tally)
+
+# 仕上げの上に描く物（あとで _draw_words がまとめて描く）
+func _over(f: Callable) -> void:
+	_notes.append(f)
+
+# 3Dで board を描いているあいだなら、words へ回して true
+func _later(f: Callable) -> bool:
+	if mode != "iso" or pen != board:
+		return false
+	_over(f)
+	return true
+
+# 人物の上に のせる文字と吹き出し
+func _word(at: Vector2, text: String, fs: int, color: Color, edge := 4, align := HORIZONTAL_ALIGNMENT_LEFT, wide := -1.0) -> void:
+	if _later(_word.bind(at, text, fs, color, edge, align, wide)):
+		return
+	var font := UI.theme().default_font
+	pen.draw_string_outline(font, at, text, align, wide, fs, edge, Color("#140c1c"))
+	pen.draw_string(font, at, text, align, wide, fs, color)
+
+func _feel(tip: Vector2, size_px: float, mood: Array) -> void:
+	if not _later(_feel.bind(tip, size_px, mood)):
+		Mood.draw(pen, tip, size_px, mood)
+
+func _draw_words() -> void:
+	pen = words
+	for f in _notes:
+		f.call()
+	pen = board
 
 func _draw_flat() -> void:
 	# 下じきの図面（sheet）の上に、開いた宝箱と人物だけを描く
@@ -657,7 +716,7 @@ func _draw_flat() -> void:
 		var pos: Vector2 = v.pos
 		if ghost:
 			_sprite(_villager(a), pos, FLAT_UNIT * 1.5 * s, v.flip, GHOST_ALPHA, PS.facing(v.to.x - v.from.x, v.to.y - v.from.y) if v.has("from") else "down", GHOST_TINT, 0, not v.staying)
-			Mood.draw(board, pos + Vector2(0, -36 * s), maxf(32, 32 * s), Mood.at(a, time))
+			_feel(pos + Vector2(0, -36 * s), maxf(32, 32 * s), Mood.at(a, time))
 			continue
 		if a.party >= 0:
 			pos += TEAM_FLAT[a.slot % 3] * cell
@@ -703,17 +762,19 @@ func _draw_flat() -> void:
 		if bubble != "" and v.staying:
 			_say(pos + Vector2(0, -19 * s - 5), bubble, int(maxf(11, 13 * s)), chain != "")
 		elif not gone:
-			Mood.draw(board, pos + Vector2(0, -20 * s), maxf(26, 22 * s), Mood.at(a, time))
+			_feel(pos + Vector2(0, -20 * s), maxf(26, 22 * s), Mood.at(a, time))
 
 # 頭の上のひとこと（まん中ぞろえ。長くても切れない）
 	_draw_vita(func(w): return _vita_from(w, center, func(q): return q), FLAT_UNIT * 1.4 * s)
 	_draw_gather(func(w): return center(int(w.cell)), FLAT_UNIT * 1.4 * s)
 
 func _say(at: Vector2, text: String, fs: int, chain: bool) -> void:
+	if _later(_say.bind(at, text, fs, chain)):
+		return
 	var font := UI.theme().default_font
 	var from := at - Vector2(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x / 2, 0)
-	board.draw_string_outline(font, from, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color("#140c1c"))
-	board.draw_string(font, from, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#8fe8ff") if chain else Color("#fff4cf"))
+	pen.draw_string_outline(font, from, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color("#140c1c"))
+	pen.draw_string(font, from, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#8fe8ff") if chain else Color("#fff4cf"))
 
 func _villager(a: Dictionary) -> String:
 	return VILLAGERS[int(str(a.id).substr(1)) % VILLAGERS.size()]
@@ -826,21 +887,21 @@ func _draw_tally() -> void:
 		["btn_stock", "宝物", [["残り", "%d人分" % n.goods], ["取られた", "%d人分" % n.took]]]]
 	var font := UI.theme().default_font
 	var box := Rect2(10, 10, 398, TALLY_H * rows.size() + 8)
-	board.draw_style_box(UI.box(Color(0.08, 0.05, 0.12, 0.9), Color("#c9a85a"), 1, 6), box)
+	pen.draw_style_box(UI.box(Color(0.08, 0.05, 0.12, 0.9), Color("#c9a85a"), 1, 6), box)
 	for i in rows.size():
 		var y := box.position.y + 4 + TALLY_H * i
 		if i:
-			board.draw_line(Vector2(box.position.x + 10, y), Vector2(box.end.x - 10, y), Color(0.79, 0.66, 0.35, 0.3), 1.0)
+			pen.draw_line(Vector2(box.position.x + 10, y), Vector2(box.end.x - 10, y), Color(0.79, 0.66, 0.35, 0.3), 1.0)
 		var pic: Texture2D = tex.get(rows[i][0])
 		if pic != null:
-			board.draw_texture_rect(pic, Rect2(box.position.x + 10, y + 4, 22, 22), false)
-		board.draw_string(font, Vector2(box.position.x + 38, y + 21), rows[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UI.GOLD)
+			pen.draw_texture_rect(pic, Rect2(box.position.x + 10, y + 4, 22, 22), false)
+		pen.draw_string(font, Vector2(box.position.x + 38, y + 21), rows[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UI.GOLD)
 		for j in rows[i][2].size():
 			var x: float = box.position.x + [98.0, 194.0, 298.0][j]
 			var cell: Array = rows[i][2][j]
-			board.draw_string(font, Vector2(x, y + 21), cell[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UI.MUTED)
+			pen.draw_string(font, Vector2(x, y + 21), cell[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UI.MUTED)
 			x += font.get_string_size(cell[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 6
-			board.draw_string(font, Vector2(x, y + 21), cell[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, UI.TEXT)
+			pen.draw_string(font, Vector2(x, y + 21), cell[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, UI.TEXT)
 
 # ===== ヴィータ：けがをした所から少し、倒れた所から大きく うかび、右上の数に すいこまれる（ユーザー指示 2026-12-27） =====
 const VITA_RISE := 0.9     # ふわっと うかぶ秒
@@ -860,6 +921,8 @@ func _drop_box() -> Rect2:
 	return Rect2(board.size.x - 242, 56 if vitas.size() else 10, 232, 40)
 
 func _draw_gather(at: Callable, unit: float) -> void:
+	if _later(_draw_gather.bind(at, unit)):
+		return
 	if drop_all <= 0 or time < gather_at:
 		return
 	var box := _drop_box()
@@ -874,16 +937,16 @@ func _draw_gather(at: Callable, unit: float) -> void:
 			var from: Vector2 = at.call(w)
 			var pos := from.lerp(goal, k * k) - Vector2(0, sin(k * PI) * unit * 1.2)
 			var s := lerpf(unit * (0.95 if w.big else 0.4), 24.0, k * k)
-			board.draw_texture_rect(glow_tex, Rect2(pos - Vector2(s, s), Vector2(s, s) * 2), false, Color(1, 0.78, 0.35, 0.6))
-			board.draw_texture_rect(t, Rect2(pos - Vector2(s, s) / 2, Vector2(s, s)), false)
+			pen.draw_texture_rect(glow_tex, Rect2(pos - Vector2(s, s), Vector2(s, s) * 2), false, Color(1, 0.78, 0.35, 0.6))
+			pen.draw_texture_rect(t, Rect2(pos - Vector2(s, s) / 2, Vector2(s, s)), false)
 	var font := UI.theme().default_font
-	board.draw_style_box(UI.box(Color(0.08, 0.05, 0.12, 0.9), UI.GOLD if done else Color("#c9a85a"), 2 if done else 1, 6), box)
+	pen.draw_style_box(UI.box(Color(0.08, 0.05, 0.12, 0.9), UI.GOLD if done else Color("#c9a85a"), 2 if done else 1, 6), box)
 	var coin: Texture2D = tex.get("ui_gold")
 	if coin != null:
-		board.draw_texture_rect(coin, Rect2(goal - Vector2(13, 13), Vector2(26, 26)), false)
-	board.draw_string(font, box.position + Vector2(40, 26), "落とし物", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UI.MUTED)
+		pen.draw_texture_rect(coin, Rect2(goal - Vector2(13, 13), Vector2(26, 26)), false)
+	pen.draw_string(font, box.position + Vector2(40, 26), "落とし物", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UI.MUTED)
 	if done:
-		board.draw_string(font, box.position + Vector2(96, 28), "+%dゴールド" % drop_all, HORIZONTAL_ALIGNMENT_RIGHT, 128, 18, UI.GOLD)
+		pen.draw_string(font, box.position + Vector2(96, 28), "+%dゴールド" % drop_all, HORIZONTAL_ALIGNMENT_RIGHT, 128, 18, UI.GOLD)
 
 func _vita_box() -> Rect2:
 	return Rect2(board.size.x - (320 if stage else 172), 24 if stage else 10, 162, 40)
@@ -905,6 +968,8 @@ func _vita_shown() -> int:
 
 # at：人の番号 → いまの画面の場所（足もと）。unit＝人の絵の横はば
 func _draw_vita(at: Callable, unit: float) -> void:
+	if _later(_draw_vita.bind(at, unit)):
+		return
 	if vitas.is_empty() and not stage:
 		return
 	var box := _vita_box()
@@ -925,23 +990,25 @@ func _draw_vita(at: Callable, unit: float) -> void:
 		var fly := clampf((dt - VITA_RISE) / VITA_FLY, 0, 1)
 		pos = pos.lerp(goal, fly * fly)
 		s = lerpf(s, 22.0, fly * fly)
-		board.draw_texture_rect(glow_tex, Rect2(pos - Vector2(s, s), Vector2(s, s) * 2), false, Color(0.45, 0.75, 1.0, 0.7 * minf(1.0, dt * 5)))
-		board.draw_texture_rect(t, Rect2(pos - Vector2(s, s) / 2, Vector2(s, s)), false, Color(1, 1, 1, minf(1.0, dt * 5)))
+		pen.draw_texture_rect(glow_tex, Rect2(pos - Vector2(s, s), Vector2(s, s) * 2), false, Color(0.45, 0.75, 1.0, 0.7 * minf(1.0, dt * 5)))
+		pen.draw_texture_rect(t, Rect2(pos - Vector2(s, s) / 2, Vector2(s, s)), false, Color(1, 1, 1, minf(1.0, dt * 5)))
 	var font := UI.theme().default_font
-	board.draw_style_box(UI.box(Color(0.08, 0.05, 0.12, 0.9), Color("#c9a85a").lerp(Color("#bfe6ff"), hit), 1, 6), box)
+	pen.draw_style_box(UI.box(Color(0.08, 0.05, 0.12, 0.9), Color("#c9a85a").lerp(Color("#bfe6ff"), hit), 1, 6), box)
 	if t != null:
-		board.draw_texture_rect(t, Rect2(goal - Vector2(13, 13), Vector2(26, 26)), false)
-	board.draw_string(font, box.position + Vector2(40, 26), "ヴィータ", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UI.MUTED)
-	board.draw_string(font, box.position + Vector2(96, 28), str(_vita_shown()), HORIZONTAL_ALIGNMENT_RIGHT, 56, 20, UI.TEXT.lerp(Color("#bfe6ff"), hit))
+		pen.draw_texture_rect(t, Rect2(goal - Vector2(13, 13), Vector2(26, 26)), false)
+	pen.draw_string(font, box.position + Vector2(40, 26), "ヴィータ", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UI.MUTED)
+	pen.draw_string(font, box.position + Vector2(96, 28), str(_vita_shown()), HORIZONTAL_ALIGNMENT_RIGHT, 56, 20, UI.TEXT.lerp(Color("#bfe6ff"), hit))
 
 func _drop_label(w: Dictionary, at: Vector2, unit: float) -> void:
+	if _later(_drop_label.bind(w, at, unit)):
+		return
 	if w.big and time >= w.t + DROP_FALL and time < w.t + DROP_FALL + DROP_SAY:
 		var fs := int(maxf(13, unit * 0.24))
 		var text := "落とし物：" + str(DROP_NAMES[w.item])
 		var font := UI.theme().default_font
 		var from := at + Vector2(-font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x / 2, fs * 1.4)
-		board.draw_string_outline(font, from, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color("#140c1c"))
-		board.draw_string(font, from, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.GOLD)
+		pen.draw_string_outline(font, from, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color("#140c1c"))
+		pen.draw_string(font, from, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.GOLD)
 
 # あわてて逃げる人の汗：頭の左右から、大きなしずくが はねる（小さくて気づきにくかった。ユーザー指示 2026-12-29）
 # p＝頭のまん中、unit＝人の絵の横はば
@@ -1046,9 +1113,13 @@ func _sprite(name: String, pos: Vector2, w: float, flip: bool, alpha: float, dir
 	var id := name.trim_prefix("unit_")
 	if PS.IDS.has(id) or PS.ART.has(id) or PS.has_sheet(id):
 		var d := dir if dir != "" else ("left" if flip else "down")
+		if mode == "iso" and fancy:
+			_cast(PS.texture(id, d, act), pos, w, alpha)
+			var lit: Color = ground.glow_on(cell_at(pos))
+			mod = Color(mod.r * lit.r, mod.g * lit.g, mod.b * lit.b)
 		var f := act if act > 0 else 0 if not walk else int(floor(time * (3 if id.begins_with("boss_") else 7 if PS.has_sheet(id) else 4) + step_phase)) % (4 if PS.has_sheet(id) else 2)
 		board.draw_set_transform(pos + Vector2(0, w * 0.17), 0, Vector2(1, 0.32))
-		board.draw_circle(Vector2.ZERO, w * 0.32, Color(0, 0, 0, 0.45 * alpha))
+		board.draw_circle(Vector2.ZERO, w * (0.24 if mode == "iso" and fancy else 0.32), Color(0, 0, 0, 0.45 * alpha))
 		board.draw_set_transform(Vector2.ZERO)
 		board.draw_texture_rect(PS.texture(id, d, f), rect, false, Color(mod.r, mod.g, mod.b, alpha))
 		return
@@ -1060,6 +1131,22 @@ func _sprite(name: String, pos: Vector2, w: float, flip: bool, alpha: float, dir
 		board.draw_set_transform(Vector2(pos.x * 2, 0), 0, Vector2(-1, 1))
 	board.draw_texture_rect(t, rect, false, Color(mod.r, mod.g, mod.b, alpha))
 	board.draw_set_transform(Vector2.ZERO)
+
+# 画面の点 → 方眼の場所
+func cell_at(p: Vector2) -> Vector2:
+	var a: float = (p.x - cam.x) / (ISO_TW / 2 * cam.zoom)
+	var b: float = (p.y - cam.y) / (ISO_TH / 2 * cam.zoom)
+	return Vector2((a + b) / 2, (b - a) / 2)
+
+# いちばん近い火の、反対がわへのびる影
+func _cast(t: Texture2D, pos: Vector2, w: float, alpha: float) -> void:
+	var s: Vector3 = ground.shadow_at((pos - Vector2(cam.x, cam.y)) / cam.zoom)
+	if s.z < 0.05:
+		return
+	var feet := pos + Vector2(0, w * 0.17)
+	board.draw_set_transform_matrix(Transform2D(Vector2(1, 0), -Vector2(s.x, s.y), feet))
+	board.draw_texture_rect(t, Rect2(-w / 2, -w * 0.97, w, w), false, Color(0, 0, 0, 0.5 * s.z * alpha))
+	board.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 # いま戦っている相手（魔物の id か "boss"）→ その冒険者の visit
 func _fighting() -> Dictionary:
@@ -1078,8 +1165,8 @@ static func _sick(v: Dictionary) -> bool:
 func _hp(pos: Vector2, rate: float, s: float, sick := false) -> void:
 	var w := 15 * s
 	var top := pos + Vector2(-w / 2, -19 * s)
-	board.draw_rect(Rect2(top, Vector2(w, 4)), Color(0, 0, 0, 0.7))
-	board.draw_rect(Rect2(top, Vector2(w * clampf(rate, 0, 1), 4)), Color("#b45fe0") if sick else Color("#5fd16b") if rate > 0.3 else Color("#e0a040"))
+	pen.draw_rect(Rect2(top, Vector2(w, 4)), Color(0, 0, 0, 0.7))
+	pen.draw_rect(Rect2(top, Vector2(w * clampf(rate, 0, 1), 4)), Color("#b45fe0") if sick else Color("#5fd16b") if rate > 0.3 else Color("#e0a040"))
 
 func _boss_art() -> String:
 	return _staff_art("bossRace")
@@ -1308,7 +1395,7 @@ func _draw_iso() -> void:
 				var pos := iso_point(g.x, g.y) + Vector2(0, -absf(sin(time * 11 + i)) * 2 * z if moving else 0.0)
 				step_phase = i * 1.3
 				_sprite(_villager(a), pos, size * 3.6, flip, GHOST_ALPHA, dir, GHOST_TINT, 0, moving)
-				Mood.draw(board, pos + Vector2(0, -size * 3.1), maxf(28, size * 3.0), mood)])
+				_feel(pos + Vector2(0, -size * 3.1), maxf(28, size * 3.0), mood)])
 			continue
 		items.append([g.x + g.y, false, func():
 			var q := iso_point(g.x, g.y)
@@ -1335,13 +1422,11 @@ func _draw_iso() -> void:
 			if str(a.get("patron", "")) != "":  # 常連は、足もとに名前
 				var fs := int(maxf(12, size * 0.7))
 				var at := pos + Vector2(-font.get_string_size(a.patron, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x / 2, fs + 2)
-				board.draw_string_outline(font, at, a.patron, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color("#140c1c"))
-				board.draw_string(font, at, a.patron, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#ffd98a"))
+				_word(at, a.patron, fs, Color("#ffd98a"), 4)
 			if bubble == "":
-				Mood.draw(board, pos + Vector2(0, -size * 3.7), maxf(28, size * 3.0), mood)
+				_feel(pos + Vector2(0, -size * 3.7), maxf(28, size * 3.0), mood)
 			if stress > 0.6:
-				board.draw_string_outline(font, pos + Vector2(size * 0.7, -size * 2.6), "！", HORIZONTAL_ALIGNMENT_LEFT, -1, int(maxf(10, size * 0.9)), 3, Color("#140c1c"))
-				board.draw_string(font, pos + Vector2(size * 0.7, -size * 2.6), "！", HORIZONTAL_ALIGNMENT_LEFT, -1, int(maxf(10, size * 0.9)), Color("#ff6a5a"))
+				_word(pos + Vector2(size * 0.7, -size * 2.6), "！", int(maxf(10, size * 0.9)), Color("#ff6a5a"), 3)
 			if bubble != "":
 				_say(pos + Vector2(0, -size * 3.6 - 8), bubble, int(maxf(11, size * 0.75)), chain != "")])
 	# 魔物
@@ -1416,8 +1501,7 @@ func _draw_iso() -> void:
 			_hp_bar(pos.x, pos.y - size * 4.2, size * 2.8, hp, maxf(3, size * 0.32))
 			var label := "ボス Lv%s" % Core.js_str(plan.boss.level)
 			var fs := int(maxf(12, size * 0.8))
-			board.draw_string_outline(font, pos + Vector2(-60, size * 1.3 + fs), label, HORIZONTAL_ALIGNMENT_CENTER, 120, fs, 4, Color("#140c1c"))
-			board.draw_string(font, pos + Vector2(-60, size * 1.3 + fs), label, HORIZONTAL_ALIGNMENT_CENTER, 120, fs, Color("#fff3d8"))
+			_word(pos + Vector2(-60, size * 1.3 + fs), label, fs, Color("#fff3d8"), 4, HORIZONTAL_ALIGNMENT_CENTER, 120)
 			pass])
 	# 落とし物（床に残る）
 	if not ghost:
@@ -1517,8 +1601,7 @@ func _draw_iso() -> void:
 		if r.kind == "entrance" and out != Vector2.ZERO:  # 光の扉の上に
 			q = iso_point(r.x + 0.5 + out.x * 0.5, r.y + 0.5 + out.y * 0.5) - Vector2(0, _gate_tall() * 1.2 + size * 0.7)
 		var fs := int(maxf(12, size * 0.8))
-		board.draw_string_outline(font, q + Vector2(-60, size * 0.5), label, HORIZONTAL_ALIGNMENT_CENTER, 120, fs, 5, Color("#140c1c"))
-		board.draw_string(font, q + Vector2(-60, size * 0.5), label, HORIZONTAL_ALIGNMENT_CENTER, 120, fs, Color("#fff3d8"))
+		_word(q + Vector2(-60, size * 0.5), label, fs, Color("#fff3d8"), 5, HORIZONTAL_ALIGNMENT_CENTER, 120)
 	_draw_vita(func(w): return _vita_from(w, func(c): return gcell(c), func(g): return iso_point(g.x, g.y)), size * 3.6)
 	_draw_gather(func(w):
 		var g := gcell(int(w.cell))
@@ -1531,8 +1614,7 @@ func _draw_iso() -> void:
 					top = iso_point(r.x, r.y)
 			var fs := int(clampf(ISO_TW * z * 0.42, 13, 22))
 			var at := top + Vector2(-80, -Ground.TALL * z - fs * 0.6)
-			board.draw_string_outline(font, at, Core.floorName({"kind": _kind()}, f), HORIZONTAL_ALIGNMENT_CENTER, 160, fs, 6, Color("#140c1c"))
-			board.draw_string(font, at, Core.floorName({"kind": _kind()}, f), HORIZONTAL_ALIGNMENT_CENTER, 160, fs, Color("#f3dca0"))
+			_word(at, Core.floorName({"kind": _kind()}, f), fs, Color("#f3dca0"), 6, HORIZONTAL_ALIGNMENT_CENTER, 160)
 	for post in ([] if ghost else plan.get("posts", [])):
 		var g := _groom(post.room)
 		var q := iso_point(g.x, g.y)
@@ -1546,8 +1628,9 @@ func _draw_iso() -> void:
 		box.border_color = Color("#c9a85a")
 		box.set_border_width_all(1)
 		box.set_corner_radius_all(int(th / 2))
-		board.draw_style_box(box, Rect2(c.x - tw / 2, c.y - th / 2, tw, th))
-		board.draw_string(font, Vector2(c.x - tw / 2, c.y + fs * 0.36), label, HORIZONTAL_ALIGNMENT_CENTER, tw, fs, Color("#fff3d8"))
+		_over(func():
+			pen.draw_style_box(box, Rect2(c.x - tw / 2, c.y - th / 2, tw, th))
+			pen.draw_string(font, Vector2(c.x - tw / 2, c.y + fs * 0.36), label, HORIZONTAL_ALIGNMENT_CENTER, tw, fs, Color("#fff3d8")))
 
 # 光の扉の高さ（人が通れる大きさ）
 func _gate_tall() -> float:
@@ -1561,6 +1644,12 @@ func _prop(r: Dictionary, pic: String, back: float, unit: float) -> void:
 	var q := iso_point(r.x + 0.5 - back, r.y + 0.5 - back)
 	if r.kind in ["scare", "bell"] and _gim_on(r, "boo" if r.kind == "scare" else "bell", 0.9, 1):  # おどろかす像はとび上がり、かねはゆれる
 		q += Vector2(sin(time * 34) * 3, -absf(sin(time * 9)) * 7 if r.kind == "scare" else 0.0) * unit
+	if fancy and not r.kind in FLAT_PROPS:  # 置き物の影（火は自分が光るので、影なし）
+		var s: Vector3 = ground.shadow_at((q - Vector2(cam.x, cam.y)) / cam.zoom) if not r.kind in ["torch", "fadelight"] else Vector3.ZERO
+		if s.z > 0.05:
+			board.draw_set_transform_matrix(Transform2D(Vector2(1, 0), -Vector2(s.x, s.y) * 0.8, q))
+			board.draw_texture_rect(t, Rect2(-32 * unit, -(t.get_height() - 14) * unit, 64 * unit, t.get_height() * unit), false, Color(0, 0, 0, 0.45 * s.z))
+			board.draw_set_transform_matrix(Transform2D.IDENTITY)
 	board.draw_texture_rect(t, Rect2(q.x - 32 * unit, q.y - (t.get_height() - 16) * unit, 64 * unit, t.get_height() * unit), false, ground.tint(r.x + 0.5, r.y + 0.5))
 	if r.kind == "torch" or (r.kind == "fadelight" and not _gim_on(r, "fade", FADE_DARK, 5)):
 		var f := int(time * 9 + r.x * 1.7 + r.y) % 4
@@ -1618,18 +1707,22 @@ func _draw_glow() -> void:
 
 # 冒険者のLv：体力の線の左（ユーザー指示 2026-12-29）。to＝字の右はしの まん中
 func _lv_tag(to: Vector2, a: Dictionary, high: float) -> void:
+	if _later(_lv_tag.bind(to, a, high)):
+		return
 	if stage:
 		return
 	var font := UI.theme().default_font
 	var fs := int(clampf(high, 12, 20))
 	var text := "Lv%s" % Core.js_str(a.level)
 	var at := to + Vector2(-font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x - 3, fs * 0.36)
-	board.draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color("#140c1c"))
-	board.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#f4ecd8"))
+	pen.draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color("#140c1c"))
+	pen.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#f4ecd8"))
 
 func _hp_bar(cx: float, top: float, w: float, rate: float, h: float, sick := false) -> void:
-	board.draw_rect(Rect2(cx - w / 2, top, w, h), Color(0, 0, 0, 0.7))
-	board.draw_rect(Rect2(cx - w / 2, top, w * clampf(rate, 0, 1), h), Color("#b45fe0") if sick else Color("#5fd16b") if rate > 0.3 else Color("#e0a040"))
+	if _later(_hp_bar.bind(cx, top, w, rate, h, sick)):
+		return
+	pen.draw_rect(Rect2(cx - w / 2, top, w, h), Color(0, 0, 0, 0.7))
+	pen.draw_rect(Rect2(cx - w / 2, top, w * clampf(rate, 0, 1), h), Color("#b45fe0") if sick else Color("#5fd16b") if rate > 0.3 else Color("#e0a040"))
 
 func _spark(p: Vector2) -> void:
 	for j in 5:

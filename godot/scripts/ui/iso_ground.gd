@@ -69,6 +69,7 @@ func setup(k: String, list: Array, open_side: Array) -> void:
 		floors[Vector2i(r.x, r.y)] = r
 	_shine()
 	_mass()
+	_lamps()
 	queue_redraw()
 
 # 床のマスの明るさ：明るい・暗いに、光る物からの光を足す（壁の向こうへは もれない。歩いてとどく道のりで弱まる）
@@ -268,3 +269,79 @@ func _block(c: Vector2i, rim: Color) -> void:
 func tint(gx: float, gy: float) -> Color:
 	var l: Color = light.get(Vector2i(int(floor(gx)), int(floor(gy))), Color.WHITE)
 	return Color(lerpf(1.0, minf(1.15, l.r), 0.55), lerpf(1.0, minf(1.15, l.g), 0.55), lerpf(1.0, minf(1.15, l.b), 0.55))
+
+# ===== 火の向き（shaders/iso_ground.gdshader）：石の角を光らせ、人物の影をのばす =====
+const SHADER := preload("res://shaders/iso_ground.gdshader")
+const LAMP_MAX := 24
+const LAMPS := {"torch": [30.0, 150.0, 1.0], "fadelight": [26.0, 130.0, 0.9], "entrance": [18.0, 170.0, 0.9], "stall": [16.0, 90.0, 0.6], "stage": [16.0, 90.0, 0.6], "spring": [4.0, 80.0, 0.6], "paidspring": [4.0, 80.0, 0.6], "lair": [2.0, 64.0, 0.55], "boss": [14.0, 100.0, 0.7], "warp": [2.0, 64.0, 0.6]}  # 火の高さ・とどく はなれ・強さ
+var lamps: Array = []  # {at（足もと）, pos（火）, far, power, color, fire, seed}
+
+func _lamps() -> void:
+	for c in floors:
+		var k: String = floors[c].kind
+		if not LAMPS.has(k):
+			continue
+		var l: Array = LAMPS[k]
+		var foot := point(c.x + 0.25, c.y + 0.25) if k == "torch" or k == "fadelight" else point(c.x + 0.5, c.y + 0.5)
+		lamps.append({"at": foot, "pos": foot - Vector2(0, l[0]), "far": l[1], "power": l[2], "color": GLOWS[k][1], "fire": k == "torch", "seed": c.x * 2.1 + c.y})
+
+func set_fancy(on: bool) -> void:
+	if not on:
+		material = null
+		return
+	var m := ShaderMaterial.new()
+	m.shader = SHADER
+	material = m
+	flicker(0.0)
+
+# 火のゆらぎ。画面のまん中に近い 24こまで
+func flicker(time: float) -> void:
+	var m := material as ShaderMaterial
+	if m == null:
+		return
+	var near := lamps
+	if lamps.size() > LAMP_MAX:
+		var mid := (Vector2(640, 300) - position) / maxf(scale.x, 0.01)
+		near = lamps.duplicate()
+		near.sort_custom(func(a, b): return a.at.distance_squared_to(mid) < b.at.distance_squared_to(mid))
+	var at := PackedVector4Array()
+	var co := PackedVector3Array()
+	for i in LAMP_MAX:
+		if i >= near.size():
+			at.append(Vector4(0, 0, 1, 0))
+			co.append(Vector3.ZERO)
+			continue
+		var l: Dictionary = near[i]
+		var beat := 0.9 + 0.07 * sin(time * 9.0 + l.seed) + 0.05 * sin(time * 15.7 + l.seed * 2.3) if l.fire else 1.0
+		at.append(Vector4(l.pos.x, l.pos.y, l.far, l.power * beat))
+		co.append(Vector3(l.color.r, l.color.g, l.color.b))
+	m.set_shader_parameter("clock", time)
+	m.set_shader_parameter("count", mini(near.size(), LAMP_MAX))
+	m.set_shader_parameter("lamp", at)
+	m.set_shader_parameter("lamp_color", co)
+
+# 足もとの明るさ（マスのあいだは なめらかに）
+func glow_on(g: Vector2) -> Color:
+	var x := int(floor(g.x))
+	var y := int(floor(g.y))
+	var f := g - Vector2(x, y)
+	var l := _vlight(x, y).lerp(_vlight(x + 1, y), f.x).lerp(_vlight(x, y + 1).lerp(_vlight(x + 1, y + 1), f.x), f.y)
+	return Color(lerpf(1.0, clampf(l.r, 0.5, 1.25), 0.5), lerpf(1.0, clampf(l.g, 0.5, 1.2), 0.5), lerpf(1.0, clampf(l.b, 0.5, 1.15), 0.5))
+
+# p（ground の中の足もと）の影：x・y＝影の先の向き（人物の高さの何倍か）、z＝こさ
+func shadow_at(p: Vector2) -> Vector3:
+	var push := Vector2.ZERO
+	var best := 0.0
+	for l in lamps:
+		var d: Vector2 = (p - l.at) * Vector2(1, 2)
+		var a := clampf(1.0 - d.length() / (l.far * 1.15), 0, 1) * float(l.power)
+		if a <= 0:
+			continue
+		push += d.normalized() * a
+		best = maxf(best, a)
+	if push.length() < 0.01:
+		return Vector3.ZERO
+	var dir := push.normalized() * Vector2(1, 0.5)
+	if absf(dir.y) < 0.16:
+		dir.y = 0.16 if dir.y >= 0 else -0.16
+	return Vector3(dir.x, dir.y, smoothstep(0.0, 0.45, best) * minf(1.0, push.length() / maxf(best, 0.01))) * Vector3(0.95, 0.95, 1)
