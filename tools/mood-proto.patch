@@ -1,0 +1,252 @@
+diff -ruN a/godot/scripts/dungeon_sim.gd b/godot/scripts/dungeon_sim.gd
+--- a/godot/scripts/dungeon_sim.gd	2027-01-02 08:19:11.191046096 +0000
++++ b/godot/scripts/dungeon_sim.gd	2027-01-02 08:19:11.192525474 +0000
+@@ -12,6 +12,19 @@
+ const HP_BASE := 20
+ const HP_PER_LEVEL := 6
+ const PINCH := 0.3
++# 気分で体力を見まちがえる（試作）。MOOD：off / on / up / down
++const MOOD_LOOT := 0.2
++const MOOD_WIN := 0.15
++const MOOD_SHOCK := 0.45  # 1回でこれより多くへった勝ちは、こわくなる
++const MOOD_DARE := 2.0  # 気分0.25で、あぶなさが半分に見える
++const MOOD_SIGHT := 0.12  # 宝箱が見えている間
++const MOOD_TRAP := -0.2
++const MOOD_BOO := -0.1
++const MOOD_HURT := -0.1
++const MOOD_CAP := 0.25
++const MOOD_FADE := 0.02  # 1歩ごとに正気にもどる
++const MOOD_UP := {"usual": 1.0, "coward": 0.5, "greedy": 1.5, "brave": 1.5}
++const MOOD_DOWN := {"usual": 1.0, "coward": 1.5, "greedy": 0.5, "brave": 0.5}
+ const STRESS_BASE := 26
+ const JOY_BASE := 10
+ const DAMAGE := 0.54
+@@ -1069,6 +1082,43 @@
+ 			t += RISK_RUMOR * (0.5 + like.lure) * (2.0 if trait_id == "greedy" else 1.0)
+ 		return t * nerve * (RISK_SIGHT if hp >= hp_max else 1.0)
+ 
++	static var MOOD_MODE: String = OS.get_environment("MOOD") if OS.get_environment("MOOD") != "" else "off"
++	static var MOOD_SIZE: float = float(OS.get_environment("MOOD_SIZE")) if OS.get_environment("MOOD_SIZE") != "" else 1.0
++	var mood := 0.0
++	var turn_hp := 0.0
++	var turn_out := ""
++	var mood_up := false    # 「まだ、いける」と思って進んだことがある
++	var mood_down := false  # 元気なのに「もう、だめだ」と帰った
++	func feel(v: float) -> void:
++		if MOOD_MODE == "off" or (v > 0 and MOOD_MODE == "down") or (v < 0 and MOOD_MODE == "up") or input.get("citizen", false):
++			return
++		mood = clampf(mood + v * MOOD_SIZE * float((MOOD_UP if v > 0 else MOOD_DOWN)[trait_id]), -MOOD_CAP * MOOD_SIZE, MOOD_CAP * MOOD_SIZE)
++
++	func mood_now() -> float:
++		var m := mood
++		if MOOD_MODE in ["on", "up"] and chest_in_sight(carried):
++			m += MOOD_SIGHT * MOOD_SIZE * float(MOOD_UP[trait_id])
++		return m
++
++	func felt() -> float:
++		var m := mood
++		if MOOD_MODE in ["on", "up"] and chest_in_sight(carried):
++			m += MOOD_SIGHT * MOOD_SIZE * float(MOOD_UP[trait_id])
++		return clampf(hp + hp_max * m, minf(hp, 1.0), float(hp_max)) if m != 0.0 else hp
++
++	# ピンチだと思うか（気分で見まちがえる）
++	func feels_pinch() -> bool:
++		var real := hp < hp_max * pinch_line
++		var f := felt() < hp_max * pinch_line
++		if early_fled:
++			return real
++		if real and not f:
++			mood_up = true
++		if f and not real:
++			mood_down = true
++			wary = true
++		return f
++
+ 	func note_hit(damage: float) -> void:
+ 		hit_sum += damage
+ 		hit_n += 1
+@@ -1077,7 +1127,13 @@
+ 	func give_up(goal: float, carried: String) -> bool:
+ 		if input.get("citizen", false):
+ 			return false
+-		var danger := risk()
++		var real := risk()
++		var danger := real * clampf(1.0 - MOOD_DARE * mood_now(), 0.3, 1.6)
++		var limit := patience(goal, carried, chest_in_sight(carried))
++		if danger <= limit and real > limit:
++			mood_up = true
++		if danger > limit and real <= limit and hp >= hp_max:
++			mood_down = true
+ 		if danger <= patience(goal, carried, false):
+ 			return false
+ 		if danger <= patience(goal, carried, chest_in_sight(carried)):
+@@ -1159,6 +1215,7 @@
+ 			stress += float(SCARE_STRESS[trait_id]) * rate
+ 			chain_at["boo"] = walked_n
+ 			step("boo")
++			feel(MOOD_BOO)
+ 			return
+ 
+ 	# よびがね：近くの持ち場の魔物が集まってくる。倒れたら false
+@@ -1278,6 +1335,7 @@
+ 		shared.wins += 1
+ 		win_n += 1
+ 		step("win", {"opponent": opponent, "damage": damage})
++		feel(MOOD_WIN if damage < hp_max * MOOD_SHOCK else MOOD_HURT)
+ 		chain_at["won"] = walked_n
+ 		return true
+ 
+@@ -1960,6 +2018,7 @@
+ 				sticky_left = maxi(sticky_left, numb)
+ 				shared.numbed += 1
+ 			step("trap", {"damage": damage, "numb": true} if numb > 0 else {"damage": damage})
++			feel(MOOD_TRAP)
+ 			betrayed()
+ 			chain_at["hurt"] = walked_n
+ 		elif first and part == "treasure":
+@@ -2007,6 +2066,7 @@
+ 					if item.get("heal", 0):
+ 						hp = js_round(minf(hp_max, hp + hp_max * float(item.heal)) * 10) / 10
+ 					step("loot", {"opponent": id_})
++					feel(MOOD_LOOT)
+ 			else:
+ 				stress += EMPTY_CHEST_STRESS
+ 				if not chest_missed:
+@@ -2014,6 +2074,7 @@
+ 					shared.chestShort += 1
+ 				step("empty")
+ 		startle()
++		mood = move_toward(mood, 0.0, MOOD_FADE)
+ 		# 僧侶は ピンチのとき1回だけ いのって体力を もどす
+ 		if hp < hp_max * pinch_line and float(job.pray) > 0 and not prayed and not early_fled and not grouped:
+ 			prayed = true
+@@ -2031,7 +2092,7 @@
+ 		dull_joy = joy
+ 		if grouped:
+ 			return  # 帰るかどうかは、みんなの様子を見て決める（team_after）
+-		if hp < hp_max * pinch_line:
++		if feels_pinch():
+ 			outcome = "pinch"
+ 		elif stress >= stress_limit:
+ 			outcome = "stressed"
+@@ -2046,7 +2107,7 @@
+ 
+ 	# 組の中で、自分は帰りたいか（わけ。まだなら ""）
+ 	func wants_home(leading: bool) -> String:
+-		if hp < hp_max * pinch_line:
++		if feels_pinch():
+ 			return "pinch"
+ 		if stress >= stress_limit:
+ 			return "stressed"
+@@ -2228,6 +2289,8 @@
+ 	func finish(id: int) -> Dictionary:
+ 		if outcome == "":
+ 			outcome = "satisfied" if content_end(goal) else "bored"
++		turn_hp = hp / hp_max
++		turn_out = outcome
+ 		var turn := steps.size() - 1  # ここまでが行き。このあとは帰り道
+ 		# 宝を持って帰る人を、帰り道の見張りが追いかける（1つの見張りにつき1回）
+ 		var back: Array = []
+@@ -2283,7 +2346,7 @@
+ 				low = float(st.hp)
+ 				low_at = walked.size()
+ 		return {"id": "a%d" % id, "type": type, "job": job_id, "level": level, "hpMax": hp_max, "cells": visited.size(), "stepCount": steps.size(), "moods": moods, "low": low, "lowAt": low_at, "stressLimit": stress_limit, "goal": goal, "steps": steps, "outcome": outcome, "chains": chained.keys(), "againstWind": against_wind, "loot": carried, "back": back, "turn": turn, "earlyFled": early_fled, "at": cell, "trait": trait_id, "wary": wary, "tempted": tempted, "wish": wish_done(), "lost": lost, "party": party, "parted": was_parted, "regular": regular, "told": told.keys(),
+-			"shopped": shopped, "calm": wary and outcome == "pinch" and hp >= hp_max * pinch_line, "sour": wary and outcome == "pinch" and (low >= hp_max or joy < goal * RISK_SOUR)}
++			"moodUp": mood_up, "turnHp": turn_hp, "turnOut": turn_out, "wary0": wary, "ef": early_fled, "grp": party, "trait0": trait_id, "last": steps[steps.size() - 1].event, "moodDown": mood_down, "shopped": shopped, "calm": wary and outcome == "pinch" and hp >= hp_max * pinch_line, "sour": wary and outcome == "pinch" and (low >= hp_max or joy < goal * RISK_SOUR)}
+ 
+ 	# 帰り道：宝を持つ人は見張りに追われ、だれもが 帰りのワナ・伏兵の巣にあう（1か所につき1人1回）。のこりの道を返す（倒れたら空）
+ 	func _way_home(back: Array, carried: String, wrong := {}) -> Array:
+diff -ruN a/godot/tools/diag.gd b/godot/tools/diag.gd
+--- a/godot/tools/diag.gd	1970-01-01 00:00:00.000000000 +0000
++++ b/godot/tools/diag.gd	2027-01-02 08:19:11.194144171 +0000
+@@ -0,0 +1,23 @@
++extends "res://tools/layout_compare.gd"
++func _init() -> void:
++	var g: Array = layouts(1000)["奥引き込み"]
++	var a := OS.get_cmdline_user_args()
++	Sim.Walker.MOOD_MODE = a[0]
++	var out := {}
++	var n := 0
++	for k in 25:
++		var d := {"kind": "cave", "size": 3, "rooms": g, "entranceWide": false}
++		var chest := {"coins": 6, "potion": 3, "sword": 2}
++		var sim := Sim.run({"rooms": g, "cols": 20, "rows": 20, "comfort": Core.roomComfort(d), "visitors": 60, "level": 4, "monsterPower": 30.0, "bossPower": 5.0, "chest": chest, "items": Core.chestItemsFor(chest), "forge": {}, "seed": "mood|%d" % k, "dark": false, "mix": null, "toolLv": TOOL_LV})
++		for w in sim.adventurers:
++			n += 1
++			var why: String = "倒" if w.turnOut == "defeated" else w.turnOut + ("/慎重" if w.wary0 and w.turnOut == "pinch" else "/あわて" if w.ef else "")
++			var h: float = w.turnHp
++			var key := "%s→%s %s" % [why, w.outcome, "" if w.turnOut != "pinch" else "hp<10" if h < .1 else "hp10-20" if h < .2 else "hp20-30" if h < .3 else "hp30-60" if h < .6 else "hp60-"]
++			out[key] = out.get(key, 0) + 1
++			if int(w.grp) >= 0: out["(組)"] = out.get("(組)", 0) + 1
++			for s in w.steps.slice(0, 400):
++				if s.event == "win": out["(勝った回数)"] = out.get("(勝った回数)", 0) + 1
++	var ks := out.keys(); ks.sort_custom(func(x, y): return out[x] > out[y])
++	for k in ks: print("%5.1f%%  %s" % [100.0 * out[k] / n, k])
++	quit()
+diff -ruN a/godot/tools/mood.gd b/godot/tools/mood.gd
+--- a/godot/tools/mood.gd	1970-01-01 00:00:00.000000000 +0000
++++ b/godot/tools/mood.gd	2027-01-02 08:19:11.194126827 +0000
+@@ -0,0 +1,63 @@
++extends "res://tools/layout_compare.gd"
++# 「まだ、いける」の試作をはかる
++func put(g: Array, list: Array) -> Array:
++	var o := g.duplicate()
++	for e in list:
++		o[at(e[0], e[1])] = e[2]
++	return o
++func run_one(maker: Callable, lv: int, seeds: int) -> Dictionary:
++	var s := {"n": 0, "def": 0, "up": 0, "updef": 0, "down": 0, "vita": 0.0, "drops": 0.0, "tre": 0.0, "rev": 0.0, "nrev": 0, "deep": 0.0, "pin": 0, "sat": 0, "boss": 0}
++	for k in seeds:
++		var g: Array = maker.call(k)
++		var d := {"kind": "cave", "size": 3, "rooms": g, "entranceWide": false}
++		var chest := {"coins": 6, "potion": 3, "sword": 2}
++		var sim := Sim.run({"rooms": g, "cols": 20, "rows": 20, "comfort": Core.roomComfort(d), "visitors": VISITORS, "level": lv, "monsterPower": MONSTER_POWER * lv / 4.0, "bossPower": BOSS_POWER,
++			"chest": chest, "items": Core.chestItemsFor(chest), "forge": {}, "seed": "mood2|%d" % k, "dark": false, "mix": null, "toolLv": TOOL_LV})
++		var c: Dictionary = sim.counts
++		var vm := Core.vitaFromSim(sim)
++		s.n += VISITORS; s.def += int(c.defeated); s.pin += int(c.pinch); s.sat += int(c.satisfied)
++		s.vita += (float(vm.hurt) + float(vm.kill)) * Core.VITA.base
++		s.drops += Core.escapeDrops(c, lv, int(sim.calm)) + float(sim.springFees)
++		s.tre += Core.chestCost(sim.taken)
++		for v in Core.monthReviews(c, int(sim.treasureTaken), 0.0, "mood", k, int(sim.earlyFled) + int(sim.sour), 0, int(sim.photos)):
++			s.rev += float(v); s.nrev += 1
++		for a in sim.adventurers:
++			s.deep += a.cells
++			if a.moodUp:
++				s.up += 1
++				s.updef += 1 if a.outcome == "defeated" else 0
++				s["o_" + a.outcome] = s.get("o_" + a.outcome, 0) + 1
++			if a.moodDown and a.outcome == "pinch":
++				s.down += 1
++	return s
++func _init() -> void:
++	var a := OS.get_cmdline_user_args()
++	var W_ = Sim.Walker
++	var seeds := int(a[1]) if a.size() > 1 else 16
++	var ls := layouts(1000)
++	var deep: Array = ls["奥引き込み"]
++	var sets := {"適当": func(k): return layouts(1000 + k * 7919)["適当配置"], "入口固め": func(_k): return ls["入口固め"], "奥": func(_k): return deep,
++		"奥+巣の手前に宝": func(_k): return put(deep, [[9, 13, "path"], [10, 13, "treasure"]] if deep[at(10, 13)] == "path" else [[10, 14, "treasure"]]),
++		"奥+入口近くに宝": func(_k): return put(deep, [[5, 9, "treasure"]]),
++		"奥+入口近くにワナ": func(_k): return put(deep, [[4, 9, "trap"], [5, 9, "trap"]]),
++		"奥+巣の手前にワナ": func(_k): return put(deep, [[10, 14, "trap"], [13, 7, "trap"]]),
++		"奥+巣の手前に泉": func(_k): return put(deep, [[13, 11, "spring"]])}
++	sets["奥+巣のすぐ先に宝"] = func(_k): return put(deep, [[10, 17, "treasure"], [11, 17, "path"]])
++	var part := int(a[3]) if a.size() > 3 else 0
++	var parts := int(a[4]) if a.size() > 4 else 1
++	for i in range(sets.size() - 1, -1, -1):
++		if i % parts != part:
++			sets.erase(sets.keys()[i])
++	var modes: Array = a[0].split(",")
++	for n in sets:
++		var base := 0.0
++		for m in modes:
++			W_.MOOD_MODE = m.split(":")[0]
++			W_.MOOD_SIZE = float(m.split(":")[1]) if ":" in m else 1.0
++			var s := run_one(sets[n], int(a[2]) if a.size() > 2 else 4, seeds)
++			var star: float = s.rev / maxf(1, s.nrev)
++			var raw: float = (s.vita + s.drops - s.tre) / seeds
++			var inc := raw * star / 3.0
++			if base == 0.0: base = inc
++			print("%s\t%s\tvita %d\traw %d\tstar %.2f\tinc %d (%+d%%)\tdef %.1f%%\tpinch %.1f%%\tsat %.1f%%\tcells %.1f\tup %.1f%% (倒れ %.0f%%)\tdown %.1f%%" % [n, m, s.vita / seeds, raw, star, inc, roundi((inc / base - 1) * 100), 100.0 * s.def / s.n, 100.0 * s.pin / s.n, 100.0 * s.sat / s.n, s.deep / s.n, 100.0 * s.up / s.n, 100.0 * s.updef / maxf(1, s.up), 100.0 * s.down / s.n], " ", s.keys().filter(func(x): return str(x).begins_with("o_")).map(func(x): return "%s %d%%" % [x, 100.0 * s[x] / s.up]))
++	quit()
