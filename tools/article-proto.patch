@@ -1,0 +1,270 @@
+diff --git a/godot/fm.gd b/godot/fm.gd
+new file mode 100644
+index 0000000..5abc8c9
+--- /dev/null
++++ b/godot/fm.gd
+@@ -0,0 +1,38 @@
++extends "res://fz.gd"
++const N := 16
++func one(d: Dictionary, lv: int, tag: String) -> Array:
++	var v := 0.0
++	var dn := 0
++	for k in N:
++		var sim: Dictionary = G.Sim.run(G.simInput(d, 88, lv, "mihon|%d" % k))
++		var m: Dictionary = Core.vitaFromSim(sim)
++		v += (float(m.hurt) + float(m.kill)) * Core.VITA.base
++		dn += int(sim.counts.defeated)
++	return [roundi(v / N), snappedf(float(dn) / N, 0.1)]
++func month_start(m: int) -> void:
++	super.month_start(m)
++	if m != 12: return
++	var d: Dictionary = S().dungeons[0]
++	var lv: int = int(G.adventurerLevel(d))
++	var rooms: Array = Core.roomsOf(d).duplicate()
++	var from := rooms.find("lair")
++	var art: Dictionary = d.guide.duplicate(true)
++	assert(art.out)
++	var p := int(args.mp)
++	if p == 0:
++		print("元 ", JSON.stringify({"from": from, "lv": lv, "aw": d.awareness, "garrison": d.garrison, "art": one(d, lv, ""), "cells": art.cells}))
++		d.guide = {"cells": {}, "same": 0, "out": false}
++		print("記事なし ", one(d, lv, ""))
++	var spots: Array = range(rooms.size()).filter(func(i): return rooms[i] == "path")
++	for j in spots.size():
++		if j % 3 != p or j < int(args.get("from", 0)): continue
++		var g: Array = rooms.duplicate()
++		g[spots[j]] = "lair"
++		g[from] = "path"
++		d.rooms = g
++		if not Core.roomStats(d).ok: continue
++		d.guide = art.duplicate(true)
++		var a := one(d, lv, "")
++		d.guide = {"cells": {}, "same": 0, "out": false}
++		print("マス ", spots[j], " ", a, " ", one(d, lv, ""))
++	quit()
+diff --git a/godot/fz.gd b/godot/fz.gd
+new file mode 100644
+index 0000000..7b5d784
+--- /dev/null
++++ b/godot/fz.gd
+@@ -0,0 +1,57 @@
++extends "res://tools/autoplay.gd"
++var moved := 0
++func play(seed: int, strategy: Dictionary, base: Dictionary) -> Dictionary:
++	G.guideOn = args.has("guide")
++	G.guideOne = not args.has("pile")
++	G.guideEasy = float(args.get("easy", 0.45))
++	G.guideShock = float(args.get("shock", 1.35))
++	G.guideSame = int(args.get("same", 6))
++	G.guideGap = int(args.get("gap", 6))
++	G.guideLast = -99
++	G.guideLog = []
++	moved = 0
++	var r := super.play(seed, strategy, base)
++	var ys: Array = []
++	for y in 10:
++		var ms: Array = r.months.slice(y * 12, y * 12 + 12)
++		if ms.size() == 12:
++			ys.append(int(ms.reduce(func(a, m): return a + m.profit, 0.0) / 12))
++	print("結果 種%d 年ごと%s 赤字%d 破綻%d 魔王%d 魔貨%d 動かした%d 記事%d | %s" % [seed, ys, r.months.slice(12).filter(func(m): return m.profit < 0).size(), r.bankrupt, r.maou, int(r.final.maka), moved, G.guideLog.filter(func(l): return "出た" in l).size(), " / ".join(G.guideLog)])
++	return r
++# 本が出た店だけ、のっている巣・見張りを 4マス以上はなれた床へ動かす
++func dodge(d: Dictionary) -> void:
++	var g = d.get("guide")
++	if g == null or not g.out:
++		return
++	var rooms: Array = Core.roomsOf(d)
++	var known: Array = g.cells.keys().map(func(k): return int(k))
++	var near := func(a, b): return a / 2500 == b / 2500 and absi(a % 50 - b % 50) <= 3 and absi((a % 2500) / 50 - (b % 2500) / 50) <= 3
++	var start := rooms.find("entrance")
++	for from in known:
++		if not ["lair", "guard"].has(rooms[from]):
++			continue
++		var spots: Array = range(rooms.size()).filter(func(i): return rooms[i] == "path" and not near.call(i, start) and not known.any(func(k): return near.call(i, k)))
++		spots.sort_custom(func(a, b): return absi(a % 50 - from % 50) + absi(a / 50 - from / 50) < absi(b % 50 - from % 50) + absi(b / 50 - from / 50) if absi(a % 50 - from % 50) + absi(a / 50 - from / 50) != absi(b % 50 - from % 50) + absi(b / 50 - from / 50) else a < b)
++		for to in spots.slice(0, 12):
++			if G.coreOp("moveRoom", [d.id, from, to]).ok:
++				moved += 1
++				rooms = Core.roomsOf(d)
++				break
++func month_start(m: int) -> void:
++	G.guideMonth()
++	if args.has("dodge"):
++		for d in S().dungeons:
++			if d.opened: dodge(d)
++	if not args.has("freeze") or m < int(args.freeze):
++		super.month_start(m)
++		return
++	var s := S()
++	for d in s.dungeons:
++		if d.opened:
++			hire_boss(d)
++			if d.integrity < 3 and s.material >= 20:
++				G.repairDungeon(d)
++			restock(d)
++			refill_chest(d)
++	if s.material < 30 and s.maka > 60 + st.reserve:
++		G.buyMaterials(30)
+diff --git a/godot/scripts/core/game_core.gd b/godot/scripts/core/game_core.gd
+index 5af9172..974e350 100644
+--- a/godot/scripts/core/game_core.gd
++++ b/godot/scripts/core/game_core.gd
+@@ -1532,11 +1532,76 @@ static func simInput(d: Dictionary, visitors, level, seed) -> Dictionary:
+ 	var p := dungeonPowers(d, level)
+ 	return {"rooms": Core.roomsOf(d), "cols": area.cols, "rows": area.rows, "comfort": Core.roomComfort(d), "visitors": visitors, "level": level, "monsterPower": p.monster, "subPower": p.sub, "monsterCount": totalGarrison(d), "bossPower": p.boss, "chest": Core.chestServings(d.chest), "items": Core.chestItemsFor(d.chest), "forge": state.forge, "trapRate": {"trap": Core.trapChance(d, "trap"), "pit": Core.trapChance(d, "pit")}, "trapKinds": trapKindInput(d), "toolLv": Core.toolLevels(state), "seed": seed, "dark": false, "mix": Core.monthTheme(state).get("mix"), "jobBias": jobBias(d),
+ 		"undead": float(p.effects.undead) * float(p.effects.power) / maxf(0.001, p.monster), "ghost": float(p.effects.ghost) * float(p.effects.power) / maxf(0.001, p.monster),
+-		"foe": foeInput(p), "rumors": d.get("rumors", {}), "regulars": regularShare(d), "patrons": Core.patronInput(d), "stall": Core.stallInput(state, d), "bossLives": Core.MAOU_LIVES if Core.is_maou(d) and Core.throneHere(state, d) else 1}
++		"guide": guideInput(d), "foe": foeInput(p), "rumors": d.get("rumors", {}), "regulars": regularShare(d), "patrons": Core.patronInput(d), "stall": Core.stallInput(state, d), "bossLives": Core.MAOU_LIVES if Core.is_maou(d) and Core.throneHere(state, d) else 1}
+ 
+ # 常連の割合：先月 満足して帰った人の割合の半分まで
+ const REGULAR_RATE := 0.5
+ const REGULAR_MAX := 0.4
++# ----- 攻略記事（試作）-----
++static var guideOn := false
++static var guideEasy := 0.45   # 読んだ人にとっての、書かれた巣・見張りの強さ
++static var guideShock := 1.35  # 書かれていない所の強さ（油断）
++static var guideShare := 0.85  # 知名度100のとき、読んで来る人の割合
++static var guideFrom := 13     # 2年目から
++static var guideSame := 6      # この月数 同じ守りのままだと書かれる
++static var guideFame := 60.0
++static var guideGap := 6       # 会社で、つぎの記事が出るまで
++static var guideOne := true    # 会社で一度に1つまで
++static var guideLast := -99
++static var guideLog: Array = []
++static func guideInput(d: Dictionary):
++	var g = d.get("guide")
++	if not guideOn or not (g is Dictionary) or not g.out:
++		return null
++	return {"easy": guideEasy, "shock": guideShock, "cells": g.cells, "share": guideShare * _awareness(d) / 100.0}
++
++static func guideSnap(d: Dictionary) -> Dictionary:
++	var out := {}
++	var rooms: Array = Core.roomsOf(d)
++	for i in rooms.size():
++		if ["lair", "guard"].has(rooms[i]):
++			out[str(i)] = rooms[i]
++	return out
++
++# 前に見た守りのうち、3マス以内に残っている割合
++static func guideKept(d: Dictionary, cells: Dictionary) -> float:
++	var now := guideSnap(d)
++	var n := 0
++	for k in cells:
++		var a := int(k)
++		if now.keys().any(func(q): return now[q] == cells[k] and int(q) / 2500 == a / 2500 and absi(int(q) % 50 - a % 50) <= 3 and absi(int(q) % 2500 / 50 - a % 2500 / 50) <= 3):
++			n += 1
++	return float(n) / maxi(1, cells.size())
++
++# 月のはじめ（前の月が終わったあと）
++static func guideMonth() -> void:
++	if not guideOn:
++		return
++	for d in state.dungeons:
++		if not d.opened:
++			continue
++		if not d.has("guide"):
++			d.guide = {"cells": guideSnap(d), "same": 0, "out": false}
++		var g: Dictionary = d.guide
++		if guideKept(d, g.cells) <= 0.5 or g.cells.is_empty():
++			if g.out:
++				guideLog.append("%d月 %s 古くなって消えた" % [state.turn, d.name])
++			d.guide = {"cells": guideSnap(d), "same": 0, "out": false}
++		else:
++			g.same += 1
++	if state.turn < guideFrom or state.turn - guideLast < guideGap:
++		return
++	if guideOne and state.dungeons.any(func(d): return d.get("guide", {}).get("out", false)):
++		return
++	var ready: Array = state.dungeons.filter(func(d): return d.has("guide") and not d.guide.out and d.guide.cells.size() and d.guide.same >= guideSame and _awareness(d) >= guideFame)
++	if ready.is_empty():
++		return
++	ready.sort_custom(func(a, b): return float(a.last.get("profit", 0)) > float(b.last.get("profit", 0)))  # いちばん もうかっている所
++	ready[0].guide.out = true
++	ready[0].guide.cells = guideSnap(ready[0])
++	guideLast = state.turn
++	guideLog.append("%d月 %s 記事が出た（知名度%d・ダンジョン%d）" % [state.turn, ready[0].name, int(_awareness(ready[0])), state.dungeons.size()])
++
+ static func regularShare(d: Dictionary) -> float:
+ 	var last: Dictionary = d.get("last", {})
+ 	var n := int(last.get("visitors", 0))
+@@ -3686,6 +3751,7 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
+ 		d.last["tool_" + k] = int(sim.tools[k])
+ 	d.last.merge({"awareness": d.awareness, "refilled": refilled, "rareValue": drop_use.goods, "reason": _cap_text(" / ".join(reason)) if reason.size() else "冒険者と魔物の強さがちょうどいい"})
+ 	d.last.merge(reach)
++	d.last.merge({"readers": sim.readers, "guideEasy": sim.guideEasy, "guideShock": sim.guideShock}, true)
+ 	_slack_note(d, was, begun, limit, [out_was, d.last.turned])
+ 	for k in lost_keys:
+ 		d.last["lost_" + str(k)] = int(lost_keys[k])
+diff --git a/godot/scripts/dungeon_sim.gd b/godot/scripts/dungeon_sim.gd
+index 06cb5cb..4dbfb8c 100644
+--- a/godot/scripts/dungeon_sim.gd
++++ b/godot/scripts/dungeon_sim.gd
+@@ -292,6 +292,7 @@ const PATRON_MAX := 3
+ const PATRON_FREE := 2  # あきるまでの月（この月数までは、同じ作りでも平気）
+ const PATRON_TIRED := 1  # そのあと1か月ごとに、満足に要る楽しさがこれだけふえる
+ const PATRON_DOWN_HP := 0.7  # 次の階を目ざすとき、下りるのに要る体力の倍率
++const GUIDE_NEAR := 3
+ const DUPED_SPOT := 0.2  # 古いうわさを信じて油断した人の、ワナを見ぬく力の倍率
+ const TELL := ["trap", "spot:trap", "knew:trap", "pit", "spot:pit", "knew:pit", "hometrap", "knew:hometrap", "lurk", "knew:lurk", "warp", "knew:warp", "mirage", "spot:mirage", "knew:mirage", "bell", "knew:bell", "loot", "empty"]
+ const TEAM_HELP := 0.15  # 仲間1人につき、これだけ戦いに強くなる（広い所）
+@@ -1217,7 +1218,25 @@ class Walker:
+ 		var foe: Dictionary = input.get("foe", {}) if input.get("foe") is Dictionary else {}
+ 		return 1 - float(job.undead) * float(input.get("undead", 0.0)) - float(job.ghost) * float(input.get("ghost", 0.0)) + FOE_POWER * float(foe.get(job_key, 0.0))
+ 
++	# 攻略本（試作）：本にのった巣・見張りは楽によける。のっていない所では不意をつかれる
++	func guide_mul(post: int) -> float:
++		if not (reader or mates.any(func(m): return m.reader)):
++			return 1.0
++		if in_guide(post):
++			shared.guideEasy += 1
++			return float(input.guide.easy)
++		shared.guideShock += 1
++		return float(input.guide.shock)
++
++	func in_guide(c: int) -> bool:
++		for k in input.guide.cells:
++			var g := int(k)
++			if input.guide.cells[k] == map.g[c] and g / CELLS == c / CELLS and absi(g % W - c % W) <= GUIDE_NEAR and absi((g % CELLS) / W - (c % CELLS) / W) <= GUIDE_NEAR:
++				return true
++		return false
++
+ 	func post_fight(post: int, power: float, opponent: String) -> bool:
++		power *= guide_mul(post)
+ 		if sticky_left <= 0 and power * (EASY_FIGHT if is_easy(cell) else 1.0) < pressure * HIDE_RATIO:
+ 			step("hide")
+ 			return true
+@@ -1321,10 +1340,16 @@ class Walker:
+ 	var guest := {}  # うわさの試作：{type, level, trait, ways:{道の口のマス: えらびやすさ}, chest: 宝があると信じているマス, sure: 安全だと信じているか, known: [知っている しかけのマス], mul: {マス: そこの魔物の強さの倍率}}
+ 	var heard := {}  # うわさで場所を知っている しかけ
+ 	var duped := false  # 古いうわさを信じている
++	var reader := false
+ 	var told := {}  # 生きて帰ったら街で話す場所
+ 
+ 	# 街のうわさを聞いてくる（この人だけの乱数。月の乱数の順は変えない）
+ 	func hear_rumor(id: int) -> void:
++		reader = false
++		if input.get("guide") is Dictionary and not input.get("citizen", false):
++			reader = Rng.new(job_seed ^ Rng.imul(id + 9, 0x27D4EB2F)).next() < float(input.guide.share)
++			if reader:
++				shared.readers += 1
+ 		if int(guest.get("chest", -1)) >= 0:
+ 			known_chests[int(guest.chest)] = true
+ 		duped = duped or bool(guest.get("sure", false))
+@@ -2523,7 +2548,7 @@ static func run(input: Dictionary) -> Dictionary:
+ 		for k in c_in:
+ 			chest[k] = int(c_in[k])
+ 			chest_left += int(c_in[k])
+-	var shared := {"chest": chest, "chestLeft": chest_left, "downs": range(map.stairs.size() - 1).map(func(_f): return {}), "chestShort": 0, "wins": 0, "mimicsBeaten": 0, "bossReached": 0, "bossDown": false, "bossFalls": 0, "left": {}, "emptied": 0, "homeTraps": 0, "homeFights": 0, "homeFalls": 0, "lost": 0, "lostFights": 0, "lostAt": {}, "homes": {}, "earlyFled": 0, "springFees": 0.0, "poisoned": 0, "numbed": 0, "stall": {"sold": 0, "cures": 0, "refused": 0, "scared": 0, "soldOut": 0}, "photos": 0, "knew": 0, "duped": 0, "covers": 0, "healed": 0, "parted": 0, "forks": {}, "wayWhy": {}}
++	var shared := {"readers": 0, "guideEasy": 0, "guideShock": 0, "chest": chest, "chestLeft": chest_left, "downs": range(map.stairs.size() - 1).map(func(_f): return {}), "chestShort": 0, "wins": 0, "mimicsBeaten": 0, "bossReached": 0, "bossDown": false, "bossFalls": 0, "left": {}, "emptied": 0, "homeTraps": 0, "homeFights": 0, "homeFalls": 0, "lost": 0, "lostFights": 0, "lostAt": {}, "homes": {}, "earlyFled": 0, "springFees": 0.0, "poisoned": 0, "numbed": 0, "stall": {"sold": 0, "cures": 0, "refused": 0, "scared": 0, "soldOut": 0}, "photos": 0, "knew": 0, "duped": 0, "covers": 0, "healed": 0, "parted": 0, "forks": {}, "wayWhy": {}}
+ 	var adventurers: Array = []
+ 	# 勘定科目の札（試作）：札から CARD_RADIUS 歩までのマス
+ 	var zones := {}
+@@ -2675,7 +2700,7 @@ static func run(input: Dictionary) -> Dictionary:
+ 	# 売店：生きて帰った人のうち、足もとを見られたと思う人・親切だと思う人（口コミが動く）
+ 	for k in ["gouged", "kind"]:
+ 		shared.stall[k] = adventurers.filter(func(a): return a.shopped == k and a.outcome != "defeated").size()
+-	return {"gridCells": map.cells_n, "downs": shared.downs, "chestShort": shared.chestShort, "stall": shared.stall, "poisoned": shared.poisoned, "numbed": shared.numbed, "forks": shared.forks, "wayWhy": shared.wayWhy, "lost": adventurers.filter(func(a): return a.lost > 0).size(), "lostAt": shared.lostAt, "lostFights": shared.lostFights, "told": told, "knew": shared.knew, "duped": shared.duped, "regulars": adventurers.filter(func(a): return a.regular).size(), "parties": parties, "covers": shared.covers, "healed": shared.healed, "parted": shared.parted, "wishes": wishes, "wary": mind.wary, "calm": mind.calm, "sour": mind.sour, "tempted": mind.tempted, "adventurers": adventurers, "chains": chains, "tools": tools, "gims": gims, "againstWind": against, "counts": counts, "byType": by_type, "byJob": by_job, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "bossFalls": shared.bossFalls, "earlyFled": shared.earlyFled, "carry": carry, "springFees": shared.springFees, "photos": shared.photos, "emptied": shared.emptied, "homeTraps": shared.homeTraps, "homeFights": shared.homeFights, "homeFalls": shared.homeFalls, "links": map.links, "lairs": map.lairs, "guards": map.guards, "lurks": map.lurks}
++	return {"readers": shared.readers, "guideEasy": shared.guideEasy, "guideShock": shared.guideShock, "gridCells": map.cells_n, "downs": shared.downs, "chestShort": shared.chestShort, "stall": shared.stall, "poisoned": shared.poisoned, "numbed": shared.numbed, "forks": shared.forks, "wayWhy": shared.wayWhy, "lost": adventurers.filter(func(a): return a.lost > 0).size(), "lostAt": shared.lostAt, "lostFights": shared.lostFights, "told": told, "knew": shared.knew, "duped": shared.duped, "regulars": adventurers.filter(func(a): return a.regular).size(), "parties": parties, "covers": shared.covers, "healed": shared.healed, "parted": shared.parted, "wishes": wishes, "wary": mind.wary, "calm": mind.calm, "sour": mind.sour, "tempted": mind.tempted, "adventurers": adventurers, "chains": chains, "tools": tools, "gims": gims, "againstWind": against, "counts": counts, "byType": by_type, "byJob": by_job, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "bossFalls": shared.bossFalls, "earlyFled": shared.earlyFled, "carry": carry, "springFees": shared.springFees, "photos": shared.photos, "emptied": shared.emptied, "homeTraps": shared.homeTraps, "homeFights": shared.homeFights, "homeFalls": shared.homeFalls, "links": map.links, "lairs": map.lairs, "guards": map.guards, "lurks": map.lurks}
+ 
+ # ひと月ぶん うわさを進める。rumors＝{"マス": [パーツ, 広まり1〜100]}、told＝run の結果。新しい記録を返す
+ static func spreadRumor(rumors: Dictionary, rooms: Array, told: Dictionary) -> Dictionary:

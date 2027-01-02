@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>見本：攻略記事が出た月</title>
+<!-- ゲーム本体には入れていない見本。数は docs/depth-check.md「攻略記事の見本」のしくみで、本物の歩き方を使って測った。せりふは仮 -->
+<style>
+@font-face{font-family:M;src:url(../../godot/fonts/ShipporiMinchoB1-Bold.woff2)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:M,serif;font-weight:400;background:#120d1c;color:#fff;line-height:1.7;-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:0;text-align:left}
+button:focus-visible{outline:3px solid #2b6cb0;outline-offset:2px}
+.app{max-width:1120px;margin:0 auto;padding:clamp(16px,7vh,80px) 20px 20px;display:grid;grid-template-columns:1.25fr 1fr;gap:20px;align-items:start}
+.paper{background:#ecdfc0;color:#2a1d14;border:6px solid #4a2a1c;padding:16px 20px}
+.paper h1{font-size:22px;font-weight:400;color:#74430f}
+.paper p{font-size:16px;color:#6b5440;min-height:54px}
+svg{display:block;width:100%;height:auto;touch-action:manipulation}
+svg .f{fill:#c9a873;stroke:#a5814f;stroke-width:.04}
+svg .s{cursor:pointer}svg .s:hover{fill:#e3c892}
+svg text{font-family:M,serif;font-size:.62px;text-anchor:middle;fill:#2a1d14}
+.side{display:flex;flex-direction:column;gap:14px}
+.who{height:230px;background:#1d1529;position:relative;overflow:hidden}
+.who img{position:absolute;left:50%;top:10px;width:290px;transform:translateX(-50%)}
+.say{background:#241a34;border:1px solid #6d5a92;padding:14px 18px;min-height:140px;width:100%;display:block}
+.say b{font-weight:400;color:#f3dca0;display:block;font-size:16px}
+.say span{font-size:19px;white-space:pre-line}
+.say i{font-style:normal;font-size:15px;color:#b9aacd;text-align:right;display:block;height:24px}
+.ch{display:grid;gap:10px}
+.ch button{background:#35264d;border:1px solid #8a75b5;padding:10px 16px;width:100%;font-size:19px}
+.ch button:hover{background:#463366}
+table{width:100%;border-collapse:collapse;font-size:18px;background:#ecdfc0;color:#2a1d14}
+th{white-space:nowrap;font-weight:400;font-size:14px;color:#6b5440}
+th,td{text-align:right;padding:5px 12px;border-bottom:1px solid #a58d68;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left}
+.up{color:#2c6433}.down{color:#a8241a}
+.note{grid-column:1/-1;font-size:15px;color:#b9aacd}
+.note table{margin:10px 0}
+@media(max-width:760px){.app{grid-template-columns:1fr;padding:10px;gap:10px}.paper{padding:10px 12px}.paper h1{font-size:20px}.who{height:96px}.who img{width:170px;top:2px}.say{min-height:128px;padding:10px 14px}.say span{font-size:18px}th,td{padding:4px 7px}table{font-size:16px}}
+</style></head><body><div class="app" id="app"></div>
+<script>
+const ART={milka:"secretary_normal",milkaW:"secretary_worried",milkaE:"secretary_explain",milkaS:"secretary_smile",vel:"lord_normal",velT:"lord_troubled",velD:"lord_determined"};
+const src=k=>"../../godot/art/"+ART[k]+".png";
+const ROOMS={"256":"path","257":"path","258":"path","259":"path","260":"path","261":"path","262":"path","263":"path","306":"path","313":"path","356":"path","363":"path","404":"path","405":"torch","406":"path","407":"path","412":"torch","413":"path","414":"path","450":"entrance","451":"path","452":"path","453":"path","454":"path","455":"path","456":"path","457":"path","462":"path","463":"path","464":"boss","504":"path","505":"path","506":"lair","507":"path","512":"path","513":"path","514":"path","554":"decor","555":"path","556":"path","557":"path","563":"path","605":"path","613":"path","655":"path","656":"path","657":"path","658":"path","659":"path","660":"path","661":"path","662":"path","663":"path","710":"path","759":"path","760":"torch","761":"path","809":"path","810":"path","811":"path","859":"path","860":"path","861":"treasure"};
+const V={"256":[182,162],"257":[196,191],"258":[205,182],"259":[193,193],"260":[211,196],"261":[215,213],"262":[223,205],"263":[214,216],"306":[175,187],"313":[224,220],"356":[124,184],"363":[234,230],"404":[108,170],"406":[137,180],"407":[126,181],"414":[228,209],"451":[133,139],"452":[143,137],"453":[114,157],"454":[137,163],"455":[137,169],"456":[136,161],"457":[121,185],"462":[236,201],"463":[239,221],"504":[137,173],"505":[139,163],"507":[129,173],"512":[241,217],"513":[239,218],"514":[219,226],"555":[131,172],"556":[116,181],"557":[134,169],"563":[234,215],"605":[132,181],"613":[232,230],"655":[119,199],"656":[131,196],"657":[135,201],"658":[118,197],"659":[135,213],"660":[218,219],"661":[225,205],"662":[227,216],"663":[232,225],"710":[224,213],"759":[224,207],"761":[222,209],"809":[219,215],"810":[218,211],"811":[220,214],"859":[221,210],"860":[224,210]};
+const YEARS=[["記事なし（いま）", [342, 316, 488, 494]], ["そのまま", [246, 216, 270, 257]], ["巣を動かす", [356, 331, 495, 496]]];
+const NEST=506,BEFORE=161,LEAVE=126,W=50;
+const x=c=>c%W,y=c=>Math.floor(c/W),near=c=>Math.abs(x(c)-x(NEST))<=3&&Math.abs(y(c)-y(NEST))<=3;
+const app=document.getElementById("app");let tried=[],all=false;
+function map(at,pick){let s="";for(const k in ROOMS){const c=+k,p=ROOMS[k],X=x(c),Y=y(c);
+ const can=pick&&p=="path"&&V[c];
+ let fill="";if(all&&V[c]){const v=near(c)?V[c][0]:V[c][1];fill=`style="fill:${v>=195?"#7fb069":v>=165?"#c5cf7a":v>=140?"#e0b070":"#d0705a"}"`}
+ s+=`<rect class="f ${can?"s":""}" ${fill} ${can?`data-c="${c}"`:""} x="${X}" y="${Y}" width="1" height="1"/>`;
+ const t={entrance:"入",boss:"ボ",treasure:"宝"}[p];if(t)s+=`<text x="${X+.5}" y="${Y+.73}">${t}</text>`}
+ s+=`<rect x="${x(NEST)-3}" y="${y(NEST)-3}" width="7" height="7" fill="#a8241a" fill-opacity=".1" stroke="#a8241a" stroke-width=".09" pointer-events="none"/><text x="${x(NEST)+.5}" y="${y(NEST)+4.75}" style="fill:#a8241a" pointer-events="none">記事に書かれた所</text>`;
+ if(!all)tried.forEach(c=>{if(c!=at)s+=`<text x="${x(c)+.5}" y="${y(c)+.7}" style="font-size:.5px" pointer-events="none">${near(c)?V[c][0]:V[c][1]}</text>`});
+ s+=`<g pointer-events="none"><circle cx="${x(at)+.5}" cy="${y(at)+.5}" r=".46" fill="#4b2a7a"/><text x="${x(at)+.5}" y="${y(at)+.73}" style="fill:#fff">巣</text></g>`;
+ return `<svg viewBox="-.3 4.7 19.4 13.6" role="img" aria-label="第1ダンジョンの地図">${s}</svg>`}
+const paper=(h,p,at,pick)=>`<section class="paper"><h1>${h}</h1><p>${p}</p>${map(at,pick)}</section>`;
+const face=k=>`<div class="who"><img alt="" src="${src(k)}"></div>`;
+const box=l=>`<div class="say"><b>${l[1]}</b><span>${l[2]}</span></div>`;
+const ART_T=["「第1ダンジョンの 歩き方」","入ってすぐの部屋に 巣が ある。知っていれば、こわくない。"];
+function talk(ls,left,then,i=0){const l=ls[i];app.innerHTML=left()+`<section class="side">${face(l[0])}<button class="say" id="go"><b>${l[1]}</b><span>${l[2]}</span><i>押すと つづく ▼</i></button></section>`;document.getElementById("go").onclick=()=>i+1<ls.length?talk(ls,left,then,i+1):then()}
+function start(){talk([
+["milkaW","ミルカ","ヴェルさま。街で、こんな紙が\n売られていました。"],
+["velT","ヴェル","……うちの 地図だ。\nだれが 書いた。"],
+["milka","ミルカ","生きて 帰った人です。\n有名になったので、よく 売れるそうです。"],
+["velT","ヴェル","巣の場所まで 書いてあるぞ。\n……字も、うまい。"],
+["milkaE","ミルカ","読んだ人は、巣を 軽く かわします。\nでも、信じきって 来ますから――"],
+["velD","ヴェル","ちがう所に いたら、あわてるな。"]],()=>paper(...ART_T,NEST),choose)}
+function choose(){app.innerHTML=paper(...ART_T,NEST)+`<section class="side">${face("vel")}<div class="ch"><button id="m">巣を 動かす</button><button id="k">そのままにする</button></div></section>`;
+ document.getElementById("m").onclick=()=>place();document.getElementById("k").onclick=()=>result(NEST)}
+function place(){app.innerHTML=paper("巣を どこへ 動かす？","道のマスを 押す。赤い わくの中は、ばれている。",NEST,true)+`<section class="side">${face("milkaE")}${box(["","ミルカ","赤い わくの 外へ 出せば、\n来月には、記事が 古くなります。"])}</section>`;
+ app.querySelectorAll(".s").forEach(r=>r.onclick=()=>result(+r.dataset.c))}
+function result(c){const stay=c==NEST,still=stay||near(c),a=stay?LEAVE:V[c][0],b=still?a:V[c][1];if(!stay&&!tried.includes(c))tried.push(c);
+ const cl=v=>v>BEFORE+8?"up":v<BEFORE-8?"down":"";
+ const l=stay?["milkaW","ミルカ","読んだ人が、巣を かわして いきました。\n来月も、まだ 売れると思います。"]
+ :still?["milkaW","ミルカ","近すぎました。記事のとおりに 歩いたら、\nちゃんと 巣が あったそうです。"]
+ :b>BEFORE+8?["milkaS","ミルカ","「話が ちがう！」と、大さわぎでした。\n記事は もう 売れていません。"]
+ :b<BEFORE-8?["milkaW","ミルカ","記事は 古くなりました。……でも、ここは\n前の場所より、ヴィータが 集まりません。"]
+ :["milka","ミルカ","記事は 古くなりました。\nヴィータは、前と 同じくらいです。"];
+ app.innerHTML=paper(stay?"そのままにした":"巣を 動かした",still?"記事は、来月も 残る。":"記事は、古くなって 消えた。",c)+`<section class="side">${face(l[0])}${box(l)}<table><thead><tr><th>1か月の ヴィータ</th><th>記事の前</th><th>今月</th><th>来月</th></tr></thead><tbody><tr><td>第1ダンジョン</td><td>${BEFORE}</td><td class="${cl(a)}">${a}</td><td class="${cl(b)}">${b}</td></tr></tbody></table><div class="ch"><button id="a">べつの所に 置いてみる</button><button id="e">ここまでにする</button></div></section>`;
+ document.getElementById("a").onclick=()=>place();document.getElementById("e").onclick=end;scrollTo(0,0)}
+function end(){all=true;app.innerHTML=paper("巣を 置く場所と、来月の ヴィータ","緑は 記事の前より 多い所、赤は 少ない所。",NEST)+`<section class="side"><table><thead><tr><th>月の もうけ</th><th>2年目</th><th>3年目</th><th>4年目</th><th>5年目</th></tr></thead><tbody>${YEARS.map(r=>`<tr><td>${r[0]}</td>${r[1].map(v=>`<td>${v}</td>`).join("")}</tr>`).join("")}</tbody></table><p style="font-size:16px;color:#cfc3e2">2年目から 建て増しをやめた会社を、自動で 5年 遊ばせた平均（3つの世界）。記事は 半年に1つまで。そのままだと、残って たまる。</p><div class="ch"><button id="r">もう一度 見る</button></div></section>`;
+ document.getElementById("r").onclick=()=>{all=false;tried=[];start()}}
+start();
+</script></body></html>
