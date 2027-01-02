@@ -9,6 +9,7 @@ extends SceneTree
 #   ・外の土地：はじめは雲の下で建てられず、1か月の売上が届いて会話を見ると一度だけ開く
 #   ・ボスの交代：けがのボスのかわりに非番の魔族・サブボス・臨時の代役が入る（1人が2店をかけもちしない）。討伐隊の予告は種と月で決まる
 # godot --headless --path godot --script res://tests/sim_test.gd
+const FirstTry = preload("res://scripts/core/first_try.gd")
 const Core = preload("res://scripts/core/company_core.gd")
 const Sim = preload("res://scripts/dungeon_sim.gd")
 const Tricks = preload("res://scripts/core/tricks.gd")
@@ -104,6 +105,7 @@ func _init() -> void:
 	home_checks()
 	gimmick_checks()
 	risk_checks()
+	try_checks()
 	wish_checks()
 	party_checks()
 	rumor_checks()
@@ -3011,6 +3013,23 @@ func gimmick_checks() -> void:
 	check(Core.homeProblem(one, 8 * W + 9, "wind_r") == "", "扉がなければ、これまでどおり置ける")
 
 # 冒険者の損得かんじょう（ユーザー指示 2026-12-23「独自の判断で、リスクとリターンを考えながら行動する」）
+# ためしのほら穴（最初の遊び）：巣が入口だと7人とも逃げてヴィータ0、奥ならどこに置いても 同じ7人が奥まで来て、ヴィータがふえる
+# 台本の「7人とも 逃げました。ヴィータは、ゼロ」「同じ 7人です」が、本当のしくみの結果であること
+func try_checks() -> void:
+	var front := FirstTry.run(FirstTry.FRONT)
+	var a := FirstTry.result(front)
+	check(a.n == 7 and a.fled == 7 and a.vita == 0 and a.deep == 0, "ためし：巣が入口だと、7人とも逃げて ヴィータは0（%s）" % str(a))
+	for c in FirstTry.DEEP:
+		var deep := FirstTry.run(c)
+		var b := FirstTry.result(deep)
+		check(b.deep >= 6 and b.vita >= 4 and b.down <= 1, "ためし：巣を奥へ動かすと、奥まで来て ヴィータがふえる（%s）" % str(b))
+		for i in 7:
+			var x: Dictionary = front.adventurers[i]
+			var y: Dictionary = deep.adventurers[i]
+			check(x.type == y.type and x.job == y.job and x.level == y.level and x.trait == y.trait, "ためし：前と同じ人（%d人目）" % (i + 1))
+		check(FirstTry.patrol(c, deep).walk.size() == 7, "ためし：7人とも画面に出る")
+		check(FirstTry.rooms(c).count("lair") == 1 and FirstTry.rooms(c).count("path") == FirstTry.rooms(FirstTry.FRONT).count("path"), "ためし：動いたのは巣だけ")
+
 func risk_checks() -> void:
 	var g: Array = Core.emptyRooms()
 	for e in [[0, 9, 1, 1, "entrance"], [1, 9, 8, 1, "path"], [9, 7, 5, 5, "path"], [12, 9, 1, 1, "treasure"]]:

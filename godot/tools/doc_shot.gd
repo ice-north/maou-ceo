@@ -93,6 +93,8 @@ func close_talks() -> void:
 			return
 		var id: String = g.talk_id
 		g.talk_view.closed.emit()
+		if g.first_try != null:
+			g.first_try.closed.emit()
 		if g.map_open != null:
 			g.map_open.finish()
 		await process_frame
@@ -180,6 +182,8 @@ func run_token(tok: String) -> void:
 			game().talk_view._show()
 		"talks_story":  # いま出ている会話を1つだけ閉じる
 			game().talk_view.closed.emit()
+			if game().first_try != null:
+				game().first_try.closed.emit()
 			if game().map_open != null:
 				game().map_open.finish()
 		"talks":  # 出ている会話をみんな閉じる

@@ -52,6 +52,8 @@ func play(seed: int, months: int) -> void:
 		print("■ 種%d\n  はじまり" % seed)
 	read("legend", "【語り】", Story.storyLines("legend"))
 	read("prologue", "【全画面】", Story.storyLines("prologue"))
+	for id in ["tryStart", "tryFail", "tryWin", "tryCard"]:
+		read(id, "【ためしのほら穴】", Story.storyLines(id))
 	G.state.introSeen = true
 	var t0 := Time.get_ticks_msec()
 	if not G.firstStore():

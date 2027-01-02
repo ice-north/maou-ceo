@@ -1588,6 +1588,7 @@ class Walker:
 			type = guest.type
 			like = TYPES[type]
 			level = int(guest.level)
+			job_id = str(guest.get("job", job_id))
 		job = JOBS[job_id]
 		job_key = job_id
 		trait_id = patron.trait if patron.size() else str(guest.trait) if guest.get("trait", "") != "" else pick_trait(job_seed, id)

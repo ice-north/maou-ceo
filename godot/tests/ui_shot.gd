@@ -25,6 +25,30 @@ func shot(name: String, frames := 8) -> void:
 var talk_shots := {}
 
 # 出ている会話をとじる（はじめて見た会話は、最初の行と、全部出したあとの写真をとる）
+# ためしのほら穴：始まり・入口で逃げる・光る3か所・奥まで来る・題の文・地図へひらく所
+func try_shots(game) -> void:
+	var v = game.first_try
+	await create_timer(1.0).timeout
+	await shot("02d_try_start", 3)
+	v.talk.closed.emit()
+	v.patrol.time = 4.5
+	await shot("02d_try_front", 6)
+	v.patrol.time = 99.0
+	await shot("02d_try_fail", 30)
+	v.talk.closed.emit()
+	await shot("02d_try_move", 6)
+	v.spots[2].pressed.emit()
+	v.patrol.time = 14.0
+	await shot("02d_try_deep", 30)
+	v.patrol.time = 99.0
+	await shot("02d_try_win", 30)
+	v.talk.closed.emit()
+	await create_timer(2.4).timeout
+	await shot("02d_try_card", 3)
+	v._end()
+	await create_timer(1.6).timeout
+	await shot("02d_try_to_map", 3)
+
 func close_talks(game, tag: String) -> void:
 	for n in 12:
 		if game.talk_view == null:
@@ -39,6 +63,8 @@ func close_talks(game, tag: String) -> void:
 			game.talk_view._text.finish()
 			await shot("talk_%s_%s_b" % [tag, id], 3)
 		game.talk_view.closed.emit()
+		if game.first_try != null:
+			await try_shots(game)
 		if game.map_open != null:
 			game.map_open.finish()
 		await process_frame

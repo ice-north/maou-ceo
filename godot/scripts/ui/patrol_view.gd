@@ -81,6 +81,12 @@ const DUST := 14  # 入口の光にうかぶ ほこりの数
 var mode := "iso"  # "iso"＝3D（斜め）・"flat"＝2D（真上）
 # 中を作る画面のシミュレーション：魔物なしで、半透明の村人が歩くだけ（体力のバー・戦い・できごとの文は出さない）
 var ghost := false
+# ためしのほら穴（first_try_view.gd）：枠・ボタン・数の表を出さず、画面いっぱいに 全体を見せる。右上のヴィータだけ、0でも出す
+var stage := false
+const STAGE_TALL := 560.0  # 全体を見せるときは、会話の枠があく 上のほうに おさめる
+const LUGGAGE := [["iron_sword", Vector2(0.2, -0.45)], ["silver_coin", Vector2(-0.22, -0.28)], ["potion", Vector2(0.12, -0.14)]]
+signal watched  # stage：みんな帰った
+var _told := false
 const VILLAGERS := ["villager_m", "villager_f"]
 const GHOST_TINT := Color(1.15, 1.18, 1.25)
 const GHOST_ALPHA := 0.75
@@ -120,12 +126,25 @@ func _ready() -> void:
 		speed = last_speed
 	_side_by_side()
 	var bg := ColorRect.new()
-	bg.color = Color(0, 0, 0, 0.7)
+	bg.color = Ground.VOID if stage else Color(0, 0, 0, 0.7)
 	bg.size = size
 	add_child(bg)
-	var p := UI.panel(self, Rect2(40, 16, 1200, 688))
-	UI.label(p, title, Vector2(18, 12), 20, UI.GOLD)
-	var close_b := UI.button(p, "全部とばす" if first else "とじる", Rect2(1090, 10, 96, 36), func(): (skipped if first else closed).emit(), 14 if first else 16)
+	var p: Control
+	var bar: Control
+	if stage:
+		p = Control.new()
+		p.size = size
+		p.mouse_filter = MOUSE_FILTER_IGNORE
+		add_child(p)
+		bar = Control.new()
+		bar.visible = false
+		p.add_child(bar)
+	else:
+		p = UI.panel(self, Rect2(40, 16, 1200, 688))
+		bar = p
+	var place := Rect2(Vector2.ZERO, size) if stage else Rect2(16, 56, 1168, 520)
+	UI.label(bar, title, Vector2(18, 12), 20, UI.GOLD)
+	var close_b := UI.button(bar, "全部とばす" if first else "とじる", Rect2(1090, 10, 96, 36), func(): (skipped if first else closed).emit(), 14 if first else 16)
 	close_b.tooltip_text = "のこりのダンジョンも見ないで、月末へ進みます" if first else ""
 	var tools := [
 		["一時停止", func(): paused = not paused, 92],
@@ -138,15 +157,15 @@ func _ready() -> void:
 	]
 	var tx := 416.0
 	for i in tools.size():
-		var tb := UI.button(p, tools[i][0], Rect2(tx, 10, tools[i][2], 36), tools[i][1], 14)
+		var tb := UI.button(bar, tools[i][0], Rect2(tx, 10, tools[i][2], 36), tools[i][1], 14)
 		if i == 5:
 			UI.primary(tb).set_meta("on_top", true)
 			tb.set_meta("pad_default", first)
 		tx += tools[i][2] + 6
 	# 2Dは、作る画面と同じ図面の上を人が歩く（壁の正面は出さない）
 	var under := Control.new()
-	under.position = Vector2(16, 56)
-	under.size = Vector2(1168, 520)
+	under.position = place.position
+	under.size = place.size
 	under.clip_contents = true
 	under.mouse_filter = MOUSE_FILTER_IGNORE
 	p.add_child(under)
@@ -188,23 +207,23 @@ func _ready() -> void:
 	soft.height = 128
 	glow_tex = soft
 	board = Control.new()
-	board.position = Vector2(16, 56)
-	board.size = Vector2(1168, 520)
+	board.position = place.position
+	board.size = place.size
 	board.clip_contents = true
 	board.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	board.draw.connect(_draw_board)
 	p.add_child(board)
-	status = UI.label(p, "", Vector2(18, 646), 14, UI.MUTED, 660)
-	log_label = UI.label(p, "", Vector2(18, 580), 14, UI.TEXT, 1160)
+	status = UI.label(bar, "", Vector2(18, 646), 14, UI.MUTED, 660)
+	log_label = UI.label(bar, "", Vector2(18, 580), 14, UI.TEXT, 1160)
 	log_label.size = Vector2(1160, 60)
 	log_label.clip_text = true
 	events = patrol_events(plan)
-	view_btn = UI.button(p, "", Rect2(690, 640, 124, 36), _toggle_mode, 14)
-	cam_btns = [UI.button(p, "＋", Rect2(820, 640, 44, 36), func(): _zoom(1.25), 16), UI.button(p, "−", Rect2(868, 640, 44, 36), func(): _zoom(0.8), 16),
-		UI.button(p, "全体", Rect2(916, 640, 70, 36), func(): _fit_iso(true); _sync_buttons(), 14)]
-	follow_btn = UI.button(p, "", Rect2(990, 640, 190, 36), func(): follow = not follow; _sync_buttons(), 14)
+	view_btn = UI.button(bar, "", Rect2(690, 640, 124, 36), _toggle_mode, 14)
+	cam_btns = [UI.button(bar, "＋", Rect2(820, 640, 44, 36), func(): _zoom(1.25), 16), UI.button(bar, "−", Rect2(868, 640, 44, 36), func(): _zoom(0.8), 16),
+		UI.button(bar, "全体", Rect2(916, 640, 70, 36), func(): _fit_iso(true); _sync_buttons(), 14)]
+	follow_btn = UI.button(bar, "", Rect2(990, 640, 190, 36), func(): follow = not follow; _sync_buttons(), 14)
 	cam_btns.append(follow_btn)
-	floor_btn = UI.button(p, "", Rect2(820, 640, 166, 36), _toggle_floor, 14)
+	floor_btn = UI.button(bar, "", Rect2(820, 640, 166, 36), _toggle_floor, 14)
 	board.gui_input.connect(_board_input)
 	for k in UI.PART_ART:
 		tex[UI.PART_ART[k]] = UI.tex(UI.PART_ART[k])
@@ -214,7 +233,7 @@ func _ready() -> void:
 		for k in dict:
 			tex[dict[k]] = UI.tex(dict[k])
 	tex["vita"] = UI.icon(UI.ICON_VITA)
-	for n in ["ui_awareness", "ui_monsters", "btn_stock"]:  # 左上の数の絵（描くたびに読むと白くなる）
+	for n in ["ui_awareness", "ui_monsters", "btn_stock", "ui_gold"]:  # 左上の数の絵（描くたびに読むと白くなる）
 		tex[n] = UI.icon(n)
 	for k in DROP_NAMES:
 		tex["drop_" + k] = UI.icon("treasure_" + k)
@@ -226,7 +245,7 @@ func _ready() -> void:
 	ground.setup(_kind(), plan.map.rooms, gate_gap)
 	for d in ground.deco:
 		tex[d[1]] = UI.tex(d[1])
-	_fit_iso(ghost)  # シミュレーションは、人の流れが分かるように全体から
+	_fit_iso(ghost or stage)  # シミュレーションは、人の流れが分かるように全体から
 	_sync_buttons()
 
 # 光の扉の向こうには壁を作らない（扉の所と両どなり。となりが床なら、その床の壁は残す。ユーザー指示 2026-12-22）
@@ -367,6 +386,11 @@ func _process(delta: float) -> void:
 	# いままでのできごと：新しい3つ（数は、左上の _draw_tally）
 	var done: Array = events.filter(func(e): return e.t <= time)
 	status.text = "%.0f / %.0f 秒" % [time, plan.duration]
+	if stage:
+		if time >= plan.duration and not _told:
+			_told = true
+			watched.emit()
+		return
 	if time >= plan.duration and plan.duration > 0:
 		if first:
 			_result_card()
@@ -508,6 +532,8 @@ static func patrol_events(p: Dictionary) -> Array:
 	return events
 
 func _unhandled_key_input(event: InputEvent) -> void:
+	if stage:
+		return
 	var k := event as InputEventKey
 	if k != null and k.pressed and k.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()  # 下の画面（中を作る）までとじないように
@@ -792,7 +818,7 @@ func tally() -> Dictionary:
 
 const TALLY_H := 30.0
 func _draw_tally() -> void:
-	if ghost or card != null:  # 成績の紙が出たら、同じ数を ならべない
+	if ghost or stage or card != null:  # 成績の紙が出たら、同じ数を ならべない
 		return
 	var n := tally()
 	var rows := [["ui_awareness", "冒険者", [["来た", "%d人" % n.came], ["帰った", "%d人" % n.home], ["倒れた", "%d人" % n.down]]],
@@ -852,7 +878,7 @@ func _draw_gather(at: Callable, unit: float) -> void:
 			board.draw_texture_rect(t, Rect2(pos - Vector2(s, s) / 2, Vector2(s, s)), false)
 	var font := UI.theme().default_font
 	board.draw_style_box(UI.box(Color(0.08, 0.05, 0.12, 0.9), UI.GOLD if done else Color("#c9a85a"), 2 if done else 1, 6), box)
-	var coin: Texture2D = UI.icon("ui_gold")
+	var coin: Texture2D = tex.get("ui_gold")
 	if coin != null:
 		board.draw_texture_rect(coin, Rect2(goal - Vector2(13, 13), Vector2(26, 26)), false)
 	board.draw_string(font, box.position + Vector2(40, 26), "落とし物", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UI.MUTED)
@@ -860,7 +886,7 @@ func _draw_gather(at: Callable, unit: float) -> void:
 		board.draw_string(font, box.position + Vector2(96, 28), "+%dゴールド" % drop_all, HORIZONTAL_ALIGNMENT_RIGHT, 128, 18, UI.GOLD)
 
 func _vita_box() -> Rect2:
-	return Rect2(board.size.x - 172, 10, 162, 40)
+	return Rect2(board.size.x - (320 if stage else 172), 24 if stage else 10, 162, 40)
 
 # うかび出た時の、その人の場所（うかんでからは人を追わない）
 func _vita_from(w: Dictionary, to_pos: Callable, to_screen: Callable) -> Vector2:
@@ -879,7 +905,7 @@ func _vita_shown() -> int:
 
 # at：人の番号 → いまの画面の場所（足もと）。unit＝人の絵の横はば
 func _draw_vita(at: Callable, unit: float) -> void:
-	if vitas.is_empty():
+	if vitas.is_empty() and not stage:
 		return
 	var box := _vita_box()
 	var goal := box.position + Vector2(22, 20)
@@ -934,7 +960,7 @@ func _greed(p: Vector2, unit: float) -> void:
 	var w := unit * maxf(0.4, absf(turn))
 	var tint := Color(1, 1, 1) if absf(turn) > 0.5 else Color(0.85, 0.75, 0.6)
 	board.draw_circle(p, unit * 0.72, Color(1.0, 0.8, 0.25, 0.22))
-	board.draw_texture_rect(UI.icon("ui_gold"), Rect2(p - Vector2(w, unit) / 2, Vector2(w, unit)), false, tint)
+	board.draw_texture_rect(tex.get("ui_gold"), Rect2(p - Vector2(w, unit) / 2, Vector2(w, unit)), false, tint)
 
 func _sweat(p: Vector2, unit: float) -> void:
 	for k in 6:
@@ -1118,7 +1144,7 @@ func _iso_bounds() -> Rect2:
 # 全体が入る拡大。大きなダンジョンで人物が小さくなりすぎるときは、入口から始めて冒険者を追う（whole なら全体）
 func _fit_iso(whole := false) -> void:
 	var W := board.size.x
-	var H := board.size.y
+	var H := STAGE_TALL if stage else board.size.y
 	var b := _iso_bounds()
 	var fit := minf((W - 20) / b.size.x, (H - 20) / b.size.y)
 	var near := not whole
@@ -1134,6 +1160,12 @@ func _fit_iso(whole := false) -> void:
 				e = r
 				break
 		_iso_center(cam, e.x + 0.5, e.y + 0.5)
+
+# stage：マス (gx, gy) をまん中に、z 倍で見せる（chase なら、冒険者を追う）
+func look_at_cell(gx: float, gy: float, z: float, chase := false) -> void:
+	cam.zoom = z
+	_iso_center(cam, gx, gy)
+	follow = chase
 
 func _iso_center(c: Dictionary, gx: float, gy: float) -> void:
 	c.x = board.size.x / 2 - (gx - gy) * ISO_TW / 2 * c.zoom
@@ -1410,6 +1442,12 @@ func _draw_iso() -> void:
 				board.draw_circle(Vector2(q.x + w * 0.18 + sh, q.y - w * 0.45), w * 0.07, Color("#e33"))
 				_spark(Vector2(q.x, q.y - w * 0.7))
 				return
+			if stage:  # ためしのほら穴の宝は、箱ではなく、7人が落としていった荷物の山
+				for k in LUGGAGE.size():
+					var pic: Texture2D = tex.get("drop_" + LUGGAGE[k][0])
+					if pic != null:
+						board.draw_texture_rect(pic, Rect2(q + LUGGAGE[k][1] * w - Vector2(w, w) * 0.29, Vector2(w, w) * 0.58), false)
+				return
 			_prop({"x": g.x - 0.5, "y": g.y - 0.5, "kind": "treasure"}, "iso_chest_open" if open else "iso_chest", 0.12, unit)])
 	# 入口の光の扉（外がわの辺に立つ）。扉の向こうの壁は _open_gate で はずしてある
 	var ent: int = (input.rooms as Array).find("entrance")
@@ -1580,6 +1618,8 @@ func _draw_glow() -> void:
 
 # 冒険者のLv：体力の線の左（ユーザー指示 2026-12-29）。to＝字の右はしの まん中
 func _lv_tag(to: Vector2, a: Dictionary, high: float) -> void:
+	if stage:
+		return
 	var font := UI.theme().default_font
 	var fs := int(clampf(high, 12, 20))
 	var text := "Lv%s" % Core.js_str(a.level)

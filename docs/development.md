@@ -20,6 +20,7 @@ CLAUDE.md と README.md から移した、開発する人（AI）向けの文書
 | `godot/scripts/core/js_math.gd` | `sin`・`cos`・`exp`・`hypot`（HTML 版と同じ計算） |
 | `godot/scripts/dungeon_sim.gd` | 冒険者のシミュレーション（月の結果・予想・巡回観察の共通の元） |
 | `godot/scripts/patrol_core.gd` | 巡回観察の再生計画 |
+| `godot/scripts/core/first_try.gd` | ためしのほら穴（最初の遊び）のしくみ。画面は `scripts/ui/first_try_view.gd` |
 | `godot/scripts/pixel_sprites.gd` | ドット絵（動くシートの切り出しと、コードで描くキャラ） |
 | `godot/tools/units/make_gold_icon.py` | ゴールド（人間のお金）のアイコンを描く |
 | `godot/tools/units/make_bosses.py` | ボスの動くシートを、ユーザーのポーズ表から作る（`docs/spec-ui.md`） |

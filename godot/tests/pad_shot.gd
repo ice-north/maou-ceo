@@ -47,6 +47,8 @@ func _go() -> void:
 		G.state.talksSeen.append(t.id)
 	if game.talk_view != null:
 		game.talk_view.closed.emit()
+		if game.first_try != null:
+			game.first_try.closed.emit()
 	if game.legend != null:
 		game.legend.queue_free()
 		game.legend = null

@@ -661,7 +661,7 @@ static func monthVoice(s: Dictionary):
 	return null
 
 # 画面が自分で出す場面（条件の表 talks() にはない）：場所えらびの説明（街の種類ごと）と、1つめのダンジョンを掘る案内（rooms_editor.gd）
-const SCREEN_TALKS := ["siteCastle", "sitePort", "siteMagic", "siteTemple", "siteMine", "siteVillage", "digIntro", "digPath", "digChest", "whyChest", "digLair", "whySpring", "whySign", "mendMove", "mendDone", "improve", "firstBoss", "digBoss", "digDone", "stockMonster", "stockChest"]
+const SCREEN_TALKS := ["tryStart", "tryFail", "tryWin", "tryCard", "siteCastle", "sitePort", "siteMagic", "siteTemple", "siteMine", "siteVillage", "digIntro", "digPath", "digChest", "whyChest", "digLair", "whySpring", "whySign", "mendMove", "mendDone", "improve", "firstBoss", "digBoss", "digDone", "stockMonster", "stockChest"]
 # 帳簿の「気になる行」の画面（scripts/ui/slack_view.gd）で話す場面。社員のわけは ledger_lines.txt
 const SLACK_TALKS := ["slackFirst", "slackIntro", "slackAgain", "slackLook", "slackOkGuests", "slackOkLevel", "slackOkSales", "slackOkOther", "slackOkTreasure", "slackOkMonster", "slackOkUpkeep", "slackOkProfit", "slackFoundGift", "slackFoundRough", "slackFoundSpend", "slackFoundNap", "slackFoundGuard", "slackFoundCare", "slackFoundTidy", "slackCall", "slackGood", "slackFix", "slackLeave", "slackKeep", "slackDoneFix", "slackDoneFixSame", "slackDoneLeave", "slackDoneKeep", "slackDoneKeepLess", "slackDoneFew"]
 const FULL_TALKS := ["firstBoss"]  # そのうち、全画面の場面

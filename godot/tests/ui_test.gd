@@ -396,6 +396,37 @@ func works_checks(game: Control) -> void:
 	game.refresh(false)
 	await process_frame
 
+# ためしのほら穴：A だけで、話 → 見る → 巣を動かす → 見る → 題の文 → 地図
+func try_play(app, game) -> void:
+	var v = game.first_try
+	if v == null:
+		return
+	var before := JSON.stringify(G.state)
+	check(v.talk != null and v.lair < 0, "ためし：巣を置く前に、話から始まる")
+	var steps: Array = []
+	for n in 3000:
+		if not is_instance_valid(v) or game.first_try == null:
+			break
+		if steps.is_empty() or steps[-1] != v.step:
+			steps.append(v.step)
+		if v.step in ["front", "deep"]:
+			v.patrol.time = maxf(v.patrol.time, v.patrol.plan.duration - 0.2)  # 見ている時間は、とばす
+			await process_frame
+		elif v.step == "move":
+			await process_frame
+			await process_frame
+			check(v.spots.size() == 3 and v.spots.has(app.pad.selected), "ためし：パッドで、光る所がえらばれている")
+			await joy(app, JOY_BUTTON_DPAD_LEFT)
+			check(v.spots.has(app.pad.selected), "ためし：十字キーで、ほかの光る所へ動く")
+			await joy(app, JOY_BUTTON_A)
+			check(v.lair in v.Try.DEEP, "ためし：A で巣が奥へ動く")
+		elif v.step == "card":
+			v._end()
+		else:
+			await joy(app, JOY_BUTTON_A)
+	check(steps == ["start", "front", "fail", "move", "deep", "win", "card"], "ためし：流れの順（%s）" % str(steps))
+	check(before == JSON.stringify(G.state) or G.state.introSeen, "ためし：会社の状態は動かない")
+
 func close_talks(game) -> void:
 	if game.legend != null:
 		game.legend.closed.emit()
@@ -403,6 +434,8 @@ func close_talks(game) -> void:
 		if game.talk_view == null:
 			return
 		game.talk_view.closed.emit()
+		if game.first_try != null:  # ためしのほら穴は、じぶんの番（try_play）で押す
+			game.first_try.closed.emit()
 		if game.map_open != null:  # 物語から地図へ ひらく動きは、待たない
 			game.map_open.finish()
 		await process_frame
@@ -610,7 +643,9 @@ func pad_checks(app) -> void:
 			if game.talk_view == null or not game.talk_view.scene:
 				break
 			await joy(app, JOY_BUTTON_A)
-		check(G.state.introSeen, "パッド：A だけで はじまりの物語を読み終えられる")
+		check(game.first_try != null and not G.state.introSeen, "パッド：A だけで はじまりの物語を読み終え、ためしのほら穴へ")
+		await try_play(app, game)
+		check(G.state.introSeen and game.first_try == null, "ためしのほら穴が終わると、会社が始まる")
 		# 物語 → 地図：暗くなって、地図がひらいてから、次の会話が出る
 		check(game.map_open != null and game.talk_view != null and not game.talk_view.visible, "物語のあとは、地図がひらくまで 次の会話を出さない")
 		for n in 900:

@@ -4,6 +4,10 @@
 const ED_USED_IDS = [
   "legend",
   "prologue",
+  "tryStart",
+  "tryFail",
+  "tryWin",
+  "tryCard",
   "goal",
   "slimeWish",
   "slimeWorry",

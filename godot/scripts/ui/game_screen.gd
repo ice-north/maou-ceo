@@ -20,6 +20,7 @@ const PathChoice = preload("res://scripts/ui/path_choice.gd")
 const DragScroll = preload("res://scripts/ui/drag_scroll.gd")
 const TalkView = preload("res://scripts/ui/talk_view.gd")
 const OpeningView = preload("res://scripts/ui/opening_view.gd")
+const FirstTry = preload("res://scripts/ui/first_try_view.gd")
 const MapOpen = preload("res://scripts/ui/map_open.gd")
 const Resume = preload("res://scripts/ui/resume.gd")
 const Motion = preload("res://scripts/ui/motion.gd")
@@ -243,7 +244,7 @@ func _guide_mood(task: Dictionary) -> String:
 
 func _process(delta: float) -> void:
 	# 地図をかくす画面（社員と会社などの小窓・中を作る・巡回観察・全画面の会話）が出ている間は、海の動きを止める
-	map.fx_paused = view != null or overlay != null or legend != null or (talk_view != null and talk_view.get("scene") == true)
+	map.fx_paused = view != null or overlay != null or legend != null or first_try != null or (talk_view != null and talk_view.get("scene") == true)
 	# 上の帯が見えている画面（社員など）では、払った分を その場で へらす
 	motion.paused = (map.fx_paused and not (view != null and view.get("sheet") == true and overlay == null and legend == null)) or modal_key == "report"  # 結果を見おわってから、上の帯の数がうごく
 	works_panel.paused = motion.paused
@@ -264,7 +265,7 @@ func _one_gold() -> void:
 	var layer := func(b: Node) -> int:
 		if b.has_meta("on_top"):  # 小窓の中で、さらに上に重なる画面（会話・動きを見る）
 			return 4
-		return 3 if [overlay, talk_view, legend].any(func(n): return n != null and n.is_ancestor_of(b)) else 1 if [detail, drawer].any(func(n): return n != null and n.is_ancestor_of(b)) else 2
+		return 3 if [overlay, talk_view, legend, first_try].any(func(n): return n != null and n.is_ancestor_of(b)) else 1 if [detail, drawer].any(func(n): return n != null and n.is_ancestor_of(b)) else 2
 	var top := 0
 	for b in golds:
 		top = maxi(top, layer.call(b))
@@ -3294,6 +3295,12 @@ func _update_talk() -> void:
 	if not s.introSeen and not legend_told:
 		_show_legend()
 		return
+	if s.introSeen and first_try != null:
+		first_try.queue_free()
+		first_try = null
+	if first_try != null:
+		_show_try()
+		return
 	if not s.introSeen:
 		t = {"id": "prologue", "scene": true}
 	elif overlay == null:
@@ -3357,7 +3364,7 @@ func _close_talk_view() -> void:
 # はじまりの物語から地図へ：物語の画面をのこしたまま暗くして、地図をひらく（map_open.gd）。次の会話は、ひらき終わってから出す
 var map_open: MapOpen = null
 func _open_map() -> void:
-	var old := talk_view
+	var old: Control = first_try if first_try != null else talk_view
 	talk_view = null
 	old.process_mode = Node.PROCESS_MODE_DISABLED
 	map_open = MapOpen.new()
@@ -3371,9 +3378,29 @@ func _open_map() -> void:
 			talk_view.process_mode = Node.PROCESS_MODE_INHERIT)
 	add_child(map_open)
 
+# はじまりの物語のすぐあと：ためしのほら穴（first_try_view.gd）。見おわると、地図へ
+var try_told := false
+var first_try: Control = null
+func _show_try() -> void:
+	if first_try != null:
+		move_child(first_try, -1)
+		return
+	first_try = FirstTry.new()
+	first_try.closed.connect(func():
+		try_told = true
+		_on_talk_closed({"id": "prologue"}))
+	add_child(first_try)
+
 func _on_talk_closed(t: Dictionary) -> void:
-	if t.id == "prologue" and talk_view != null and not Motion.reduced:
+	if t.id == "prologue" and not try_told:
+		_close_talk_view()
+		_show_try()
+		return
+	if t.id == "prologue" and not Motion.reduced and (talk_view != null or first_try != null):
 		_open_map()
+	elif first_try != null:
+		first_try.queue_free()
+	first_try = null
 	_close_talk_view()
 	if t.id == "prologue":
 		G.state.introSeen = true
