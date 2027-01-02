@@ -27,8 +27,9 @@ const GUARD_RANGE := 3
 const BOSS_BEAT := 0.6
 # できごとから分かる気持ち（あとは DungeonSim の mood:〜）
 const EVENT_MOODS := {"loot": "treasure", "heal": "rest", "rest": "rest", "plaza": "rest", "buy": "rest", "gouged": "rest", "cure": "rest", "deadEnd": "deadend"}
-const THINKS := ["shut", "lost", "godown", "nohurt", "notired", "nodull", "wayloot", "wayfight", "waysafe", "waylight", "waydim", "wayrest", "waynarrow", "wayrumor", "waygood", "wary", "tempt", "seekrest", "duped", "cover", "healed", "alone", "rejoin", "mourn", "leadhome"]
+const THINKS := ["shut", "lost", "godown", "nohurt", "notired", "nodull", "wayloot", "wayfight", "waysafe", "waylight", "waydim", "wayrest", "waynarrow", "wayrumor", "waygood", "wary", "tempt", "dare", "oops", "doom", "seekrest", "duped", "cover", "healed", "alone", "rejoin", "mourn", "leadhome"]
 const PARTY_LAG := 0.22  # パーティは、前の人から これだけおくれて1列で歩く
+const GREED_LONG := 12  # 金貨のしるしが出ている歩数（気分がさめるまで）
 const THINK := 0.5  # 考えて立ち止まる秒数
 const EVENTS := ["boo", "bell", "fade", "win", "fall", "trap", "hometrap", "lurk", "loot", "empty", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot", "call", "hunt", "hide", "chase", "dark", "pray", "pick", "knew", "sticky", "plaza", "buy", "gouged", "cure", "pricey", "scared", "song", "mirage", "warp"]
 
@@ -277,9 +278,19 @@ static func plan(input: Dictionary) -> Dictionary:
 			t += stay
 		moods = _stable_sort(moods, func(m): return m.t)
 		var deathVisit: int = visits.size() - 1 if w.outcome == "defeated" else -1
+		# 欲が出ている間（金貨のしるし）：「まだ、いける」から、こわい目にあうか 帰りはじめるまで
+		var greed := 0
+		for v in visits:
+			if v.get("think", "") in ["tempt", "dare"]:
+				greed = GREED_LONG
+			elif v.get("think", "") in ["wary", "oops", "doom", "leadhome"] or v.event in ["trap", "pit", "boo", "fall"]:
+				greed = 0
+			if greed > 0:
+				v.greed = true
+				greed -= 1
 		if w.outcome != "defeated":
 			# ピンチで逃げる人は、あわてて速く走る（改善指示3：汗をかき、ふらふら。絵は patrol_view）
-			var wary: bool = visits.any(func(v): return v.get("think", "") == "wary")  # 落ち着いて引き返す人は走らない
+			var wary: bool = visits.any(func(v): return v.get("think", "") in ["wary", "doom"])  # 落ち着いて引き返す人は走らない
 			var flee: bool = w.outcome == "pinch" and not wary
 			var mv: float = MOVE * (FLEE_SPEED if flee else 1.0)
 			var lk: float = LOOK * (FLEE_SPEED if flee else 1.0)

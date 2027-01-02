@@ -374,13 +374,13 @@ func dig_checks() -> void:
 	check(not bool(Core.templateRooms(co, "g1", "simple").ok), "お金が足りないと、おてほんは使えない")
 
 # 売店（ユーザー指示 2026-12-23）：弱った人ほど高くても買う・店番と仕入れ・泉があると売れない・巣のそばは売れない
-func stall_run(cells: Array, stall: Dictionary) -> Dictionary:
+func stall_run(cells: Array, stall: Dictionary, seed := "stall") -> Dictionary:
 	var g: Array = preload("res://tools/layout_compare.gd").layouts(1000)["奥引き込み"].duplicate()
 	for e in [[6, 5, "trap"], [6, 13, "trap"], [7, 13, "trap"]] + cells:
 		g[e[1] * Core.GRID_W + e[0]] = e[2]
 	var ch := {"coins": 8, "potion": 4, "sword": 3}
 	return Sim.run({"rooms": g, "cols": 20, "rows": 20, "comfort": Core.roomComfort({"kind": "cave", "size": 3, "rooms": g, "entranceWide": false}), "visitors": 150, "level": 4, "monsterPower": 30.0, "monsterCount": 24, "bossPower": 5.0,
-		"chest": ch, "items": Core.chestItemsFor(ch), "forge": {}, "seed": "stall", "dark": false, "mix": null, "stall": stall})
+		"chest": ch, "items": Core.chestItemsFor(ch), "forge": {}, "seed": seed, "dark": false, "mix": null, "stall": stall})
 
 func stall_checks() -> void:
 	var at := [[8, 13, "stall"]]
@@ -402,7 +402,12 @@ func stall_checks() -> void:
 	check(stall_run(at, {}).stall.sold == 0, "店番がいなければ売れない")
 	var few := stall_run(at, {"price": 1.0, "stock": 5, "skill": 1.0})
 	check(few.stall.sold == 5 and few.stall.soldOut > 0, "仕入れた数より多くは売れない")
-	check(stall_run(at, {"price": 3.0, "stock": 999, "skill": 1.4}).stall.sold > usual.stall.sold, "売るのがうまい店番なら、もっと売れる")
+	# 1回だけだと たまたまの差にうもれるので、8回の合計でくらべる
+	var sold := [0, 0]
+	for k in 8:
+		for q in 2:
+			sold[q] += int(stall_run(at, {"price": 3.0, "stock": 999, "skill": [1.0, 1.4][q]}, "stall%d" % k).stall.sold)
+	check(sold[1] > sold[0], "売るのがうまい店番なら、もっと売れる（8回の合計 %d → %d）" % sold)
 	check(stall_run(at + [[7, 5, "spring"], [10, 14, "spring"]], {"price": 3.0, "stock": 999, "skill": 1.0}).stall.sold < usual.stall.sold, "ただの泉があると、回復薬は売れにくい")
 	var scared := stall_run([[13, 9, "stall"]], {"price": 1.0, "stock": 999, "skill": 1.0})
 	check(scared.stall.sold == 0 and scared.stall.scared > 0, "巣のそばの売店では、こわくて買えない")
@@ -1453,7 +1458,11 @@ func job_checks() -> void:
 	check(job_count(thief, "spot:mimic") > job_count(normal, "spot:mimic"), "シーフはミミックをよく見ぬく")
 	var warrior: Dictionary = forced.call("warrior")
 	var mage: Dictionary = forced.call("mage")
-	check(fight_pain(warrior) < fight_pain(normal) and fight_pain(mage) > fight_pain(warrior) * 1.3, "戦士は1回の戦いが軽く、魔法使いは痛い（戦士%.2f・ふつう%.2f・魔法使い%.2f）" % [fight_pain(warrior), fight_pain(normal), fight_pain(mage)])
+	var pain := [0.0, 0.0, 0.0]  # 1回だけだと ゆれるので、8回の平均
+	for k in 8:
+		for q in 3:
+			pain[q] += fight_pain(forced.call(["warrior", "normal", "mage"][q], {"seed": "pain%d" % k})) / 8
+	check(pain[0] < pain[1] and pain[2] > pain[0] * 1.3, "戦士は1回の戦いが軽く、魔法使いは痛い（戦士%.2f・ふつう%.2f・魔法使い%.2f）" % pain)
 	var priest: Dictionary = forced.call("priest")
 	check(job_count(priest, "pray") > 0 and job_count(normal, "pray") == 0, "僧侶だけが ピンチでいのって回復する")
 	var undead_n: Dictionary = forced.call("normal", {"undead": 1.0})
@@ -3036,6 +3045,27 @@ func risk_checks() -> void:
 	var not_lured: Sim.Walker = walker.call("usual", 22.0)
 	check(not_lured.give_up(10.0, "") and not lured.give_up(10.0, "") and lured.tempted, "同じ体力でも、宝が見えていれば つられて進む")
 	check(not walker.call("usual", 40.0).give_up(10.0, ""), "元気なら進む")
+	# 気分で見まちがえる（欲）：いい気分だと「まだ、いける」と進み、こわい気分だと元気なのに帰る
+	var bold: Sim.Walker = walker.call("usual", 20.0)
+	bold.feel(Sim.MOOD_LOOT)
+	check(not bold.give_up(10.0, "") and bold.dared and bold.steps[0].event == "dare", "いい気分だと、同じ危なさでも進む")
+	bold.mood = 0.0
+	check(bold.give_up(10.0, "") and bold.steps[-1].event == "wary", "気分がさめると、引き返す")
+	var shaken: Sim.Walker = walker.call("usual", 26.0)
+	check(not shaken.give_up(10.0, ""), "ふつうの気分なら、まだ進む体力")
+	shaken.feel(Sim.MOOD_TRAP)
+	check(shaken.give_up(10.0, "") and shaken.doomed and shaken.steps[-1].event == "doom", "こわい目にあったあとだと、同じ体力で帰る")
+	var low: Sim.Walker = walker.call("usual", 10.0)
+	low.feel(Sim.MOOD_LOOT)
+	check(not low.feels_pinch(), "いい気分だと、ピンチに気づかない")
+	low.dared = true
+	low.mood = 0.0
+	check(low.feels_pinch() and low.steps[-1].event == "oops", "さめると、体力がないことに気づく")
+	low = walker.call("usual", 10.0)
+	low.input = low.input.duplicate()
+	low.input["noMood"] = true
+	low.feel(Sim.MOOD_LOOT)
+	check(low.feels_pinch(), "noMood なら見まちがえない")
 	# 店ぜんたい：入口に大勢だと すぐ引き返されて ヴィータが少ない。奥に置くとふえる
 	var run := func(cells: Dictionary) -> Dictionary:
 		var rooms := g.duplicate()
@@ -3049,10 +3079,11 @@ func risk_checks() -> void:
 	check(int(front.wary) > 0 and int(front.sour) > int(deep.sour), "入口に大勢だと、楽しむ前に引き返す人が増える（%d人・奥なら%d人）" % [int(front.sour), int(deep.sour)])
 	var gain := func(r: Dictionary) -> float: return Core.vitaFromSim(r).hurt + Core.vitaFromSim(r).kill
 	check(gain.call(deep) > gain.call(front), "奥でむかえるほうが、ヴィータが集まる（%.0f・%.0f）" % [gain.call(front), gain.call(deep)])
+	check(int(deep.greed) > 0 and int(deep.fooled) <= int(deep.greed) and Sim.sample(deep).any(func(w): return w.steps.any(func(st): return st[1] in ["dare", "tempt"])), "欲が出た人がいれば、巡回の見本に入る（%d人）" % int(deep.greed))
 	for r in [front, deep]:
 		for a in r.adventurers:
 			if a.wary and a.outcome == "pinch" and a.calm:
-				check(a.steps[int(a.turn)].event == "wary", "引き返した所に しるしが残る")
+				check(a.steps[int(a.turn)].event in ["wary", "doom"], "引き返した所に しるしが残る")
 				break
 		check(int(r.calm) <= int(r.counts.pinch) and int(r.sour) <= int(r.wary), "引き返した人の数のつじつま")
 		check(Sim.valid_walk(JSON.parse_string(JSON.stringify(Sim.sample(r)))), "足取りは保存できる形（引き返す人）")

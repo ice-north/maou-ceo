@@ -12,6 +12,21 @@ const MAX_STEPS := 800
 const HP_BASE := 20
 const HP_PER_LEVEL := 6
 const PINCH := 0.3
+# 気分で見まちがえる（ユーザー指示 2027-01-02「冒険者にも間違えてほしい」）：いい気分だと、あぶなさが小さく・体力が多く感じて進みすぎる（欲）。こわい気分だと逆。
+#   1歩ごとに さめる。運でなく、直前のできごとで決まる（乱数は使わない）。input.noMood：見まちがえない（くらべる用）。測った数は docs/depth-check.md
+const MOOD_WIN := 0.15    # 勝った
+const MOOD_SHOCK := 0.45  # 1回の戦いで 体力がこれより多くへったら、勝っても こわくなる
+const MOOD_HURT := -0.1
+const MOOD_LOOT := 0.2
+const MOOD_TRAP := -0.2
+const MOOD_BOO := -0.1
+const MOOD_SIGHT := 0.12  # 宝箱が見えている間（体力の見まちがいだけ）
+const MOOD_CAP := 0.25
+const MOOD_FADE := 0.02
+const MOOD_DARE := 2.0    # 気分0.25で、あぶなさが半分に見える
+const MOOD_TIRED := 0.8   # これより元気な人が進むのは、無理ではない
+const MOOD_UP := {"usual": 1.0, "coward": 0.5, "greedy": 1.5, "brave": 1.5}
+const MOOD_DOWN := {"usual": 1.0, "coward": 1.5, "greedy": 0.5, "brave": 0.5}
 const STRESS_BASE := 26
 const JOY_BASE := 10
 const DAMAGE := 0.54
@@ -1069,6 +1084,37 @@ class Walker:
 			t += RISK_RUMOR * (0.5 + like.lure) * (2.0 if trait_id == "greedy" else 1.0)
 		return t * nerve * (RISK_SIGHT if hp >= hp_max else 1.0)
 
+	var mood := 0.0
+	var dared := false   # 「まだ、いける」と思って進んだ
+	var doomed := false  # 元気なのに「もう、だめだ」と帰った
+	func feel(v: float) -> void:
+		if not input.get("noMood", false) and not input.get("citizen", false):
+			mood = clampf(mood + v * float((MOOD_UP if v > 0 else MOOD_DOWN)[trait_id]), -MOOD_CAP, MOOD_CAP)
+
+	func mood_now() -> float:
+		if not input.get("noMood", false) and chest_in_sight(carried):
+			return mood + MOOD_SIGHT * float(MOOD_UP[trait_id])
+		return mood
+
+	func dare() -> void:
+		if not dared and lead == null and hp < hp_max * MOOD_TIRED:
+			dared = true
+			step("dare")
+
+	# ピンチだと思うか。組について行く人は、見まちがえない（リーダーが決める）
+	func feels_pinch() -> bool:
+		var real := hp < hp_max * pinch_line
+		if early_fled or lead != null:
+			return real
+		var felt := hp + hp_max * mood_now() < hp_max * pinch_line
+		if real and dared and felt:
+			step("oops")
+		elif felt and not real:
+			doomed = true
+			wary = true
+			step("doom")
+		return felt
+
 	func note_hit(damage: float) -> void:
 		hit_sum += damage
 		hit_n += 1
@@ -1077,17 +1123,22 @@ class Walker:
 	func give_up(goal: float, carried: String) -> bool:
 		if input.get("citizen", false):
 			return false
-		var danger := risk()
+		var real := risk()
+		var danger := real * clampf(1.0 - MOOD_DARE * mood, 0.3, 1.6)  # 気分で見まちがえる（宝が見えている分は、がまんのほうに入っている）
+		var limit := patience(goal, carried, chest_in_sight(carried))
+		if danger <= limit and real > limit:
+			dare()
 		if danger <= patience(goal, carried, false):
 			return false
-		if danger <= patience(goal, carried, chest_in_sight(carried)):
+		if danger <= limit:
 			if not tempted:
 				tempted = true
 				step("tempt")
 			return false
 		if hp < hp_max and rest_way() != null:
 			return false
-		step("wary")
+		doomed = real <= limit
+		step("doom" if doomed else "wary")
 		return true
 
 	# 弱っていて、近くに見えている休む所があれば、そこへの道
@@ -1159,6 +1210,7 @@ class Walker:
 			stress += float(SCARE_STRESS[trait_id]) * rate
 			chain_at["boo"] = walked_n
 			step("boo")
+			feel(MOOD_BOO)
 			return
 
 	# よびがね：近くの持ち場の魔物が集まってくる。倒れたら false
@@ -1278,6 +1330,7 @@ class Walker:
 		shared.wins += 1
 		win_n += 1
 		step("win", {"opponent": opponent, "damage": damage})
+		feel(MOOD_WIN if damage < hp_max * MOOD_SHOCK else MOOD_HURT)
 		chain_at["won"] = walked_n
 		return true
 
@@ -1960,6 +2013,7 @@ class Walker:
 				sticky_left = maxi(sticky_left, numb)
 				shared.numbed += 1
 			step("trap", {"damage": damage, "numb": true} if numb > 0 else {"damage": damage})
+			feel(MOOD_TRAP)
 			betrayed()
 			chain_at["hurt"] = walked_n
 		elif first and part == "treasure":
@@ -2007,6 +2061,7 @@ class Walker:
 					if item.get("heal", 0):
 						hp = js_round(minf(hp_max, hp + hp_max * float(item.heal)) * 10) / 10
 					step("loot", {"opponent": id_})
+					feel(MOOD_LOOT)
 			else:
 				stress += EMPTY_CHEST_STRESS
 				if not chest_missed:
@@ -2014,6 +2069,7 @@ class Walker:
 					shared.chestShort += 1
 				step("empty")
 		startle()
+		mood = move_toward(mood, 0.0, MOOD_FADE)
 		# 僧侶は ピンチのとき1回だけ いのって体力を もどす
 		if hp < hp_max * pinch_line and float(job.pray) > 0 and not prayed and not early_fled and not grouped:
 			prayed = true
@@ -2031,7 +2087,7 @@ class Walker:
 		dull_joy = joy
 		if grouped:
 			return  # 帰るかどうかは、みんなの様子を見て決める（team_after）
-		if hp < hp_max * pinch_line:
+		if feels_pinch():
 			outcome = "pinch"
 		elif stress >= stress_limit:
 			outcome = "stressed"
@@ -2043,10 +2099,12 @@ class Walker:
 		elif not dark and give_up(goal, carried):
 			wary = true
 			outcome = "pinch"
+		elif hp < hp_max * pinch_line:  # ほんとうはピンチなのに、気づかずに進む
+			dare()
 
 	# 組の中で、自分は帰りたいか（わけ。まだなら ""）
 	func wants_home(leading: bool) -> String:
-		if hp < hp_max * pinch_line:
+		if feels_pinch():
 			return "pinch"
 		if stress >= stress_limit:
 			return "stressed"
@@ -2054,6 +2112,8 @@ class Walker:
 			return "satisfied"
 		if give_up(goal, carried) if leading else risk() > patience(goal, carried, chest_in_sight(carried)):
 			return "wary"
+		if leading and hp < hp_max * pinch_line:
+			dare()
 		return ""
 
 	# 組になる（はじめ・合流）：知っていることを分け合う。先頭は Lvのいちばん高い人
@@ -2159,7 +2219,7 @@ class Walker:
 			home = true
 		if not home:
 			return false
-		if head.steps[head.steps.size() - 1].event != "wary":
+		if not head.steps[head.steps.size() - 1].event in ["wary", "doom", "oops"]:
 			head.step("leadhome")
 		for i in here.size():
 			var w: Walker = here[i]
@@ -2172,7 +2232,7 @@ class Walker:
 				else:
 					w.outcome = "pinch"
 					w.wary = true
-					if w.steps[w.steps.size() - 1].event != "wary":
+					if not w.steps[w.steps.size() - 1].event in ["wary", "doom"]:
 						w.step("wary")
 			else:
 				w.outcome = why[i]
@@ -2282,7 +2342,7 @@ class Walker:
 			if float(st.hp) < low:
 				low = float(st.hp)
 				low_at = walked.size()
-		return {"id": "a%d" % id, "type": type, "job": job_id, "level": level, "hpMax": hp_max, "cells": visited.size(), "stepCount": steps.size(), "moods": moods, "low": low, "lowAt": low_at, "stressLimit": stress_limit, "goal": goal, "steps": steps, "outcome": outcome, "chains": chained.keys(), "againstWind": against_wind, "loot": carried, "back": back, "turn": turn, "earlyFled": early_fled, "at": cell, "trait": trait_id, "wary": wary, "tempted": tempted, "wish": wish_done(), "lost": lost, "party": party, "parted": was_parted, "regular": regular, "told": told.keys(),
+		return {"id": "a%d" % id, "type": type, "job": job_id, "level": level, "hpMax": hp_max, "cells": visited.size(), "stepCount": steps.size(), "moods": moods, "low": low, "lowAt": low_at, "stressLimit": stress_limit, "goal": goal, "steps": steps, "outcome": outcome, "chains": chained.keys(), "againstWind": against_wind, "loot": carried, "back": back, "turn": turn, "earlyFled": early_fled, "at": cell, "trait": trait_id, "wary": wary, "tempted": tempted, "greed": tempted or dared, "fooled": (tempted or dared) and outcome in ["pinch", "defeated"], "doomed": doomed, "wish": wish_done(), "lost": lost, "party": party, "parted": was_parted, "regular": regular, "told": told.keys(),
 			"shopped": shopped, "calm": wary and outcome == "pinch" and hp >= hp_max * pinch_line, "sour": wary and outcome == "pinch" and (low >= hp_max or joy < goal * RISK_SOUR)}
 
 	# 帰り道：宝を持つ人は見張りに追われ、だれもが 帰りのワナ・伏兵の巣にあう（1か所につき1人1回）。のこりの道を返す（倒れたら空）
@@ -2664,7 +2724,7 @@ static func run(input: Dictionary) -> Dictionary:
 		var group := adventurers.filter(func(a): return a.type == t)
 		wishes[t] = [group.size(), group.filter(func(a): return a.wish).size()]
 	var mind := {}
-	for k in ["wary", "calm", "sour", "tempted"]:
+	for k in ["wary", "calm", "sour", "tempted", "greed", "fooled", "doomed"]:
 		mind[k] = adventurers.filter(func(a): return a[k]).size()
 	# 生きて帰った人が見た場所（マス→話す人の数）
 	var told := {}
@@ -2675,7 +2735,7 @@ static func run(input: Dictionary) -> Dictionary:
 	# 売店：生きて帰った人のうち、足もとを見られたと思う人・親切だと思う人（口コミが動く）
 	for k in ["gouged", "kind"]:
 		shared.stall[k] = adventurers.filter(func(a): return a.shopped == k and a.outcome != "defeated").size()
-	return {"gridCells": map.cells_n, "downs": shared.downs, "chestShort": shared.chestShort, "stall": shared.stall, "poisoned": shared.poisoned, "numbed": shared.numbed, "forks": shared.forks, "wayWhy": shared.wayWhy, "lost": adventurers.filter(func(a): return a.lost > 0).size(), "lostAt": shared.lostAt, "lostFights": shared.lostFights, "told": told, "knew": shared.knew, "duped": shared.duped, "regulars": adventurers.filter(func(a): return a.regular).size(), "parties": parties, "covers": shared.covers, "healed": shared.healed, "parted": shared.parted, "wishes": wishes, "wary": mind.wary, "calm": mind.calm, "sour": mind.sour, "tempted": mind.tempted, "adventurers": adventurers, "chains": chains, "tools": tools, "gims": gims, "againstWind": against, "counts": counts, "byType": by_type, "byJob": by_job, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "bossFalls": shared.bossFalls, "earlyFled": shared.earlyFled, "carry": carry, "springFees": shared.springFees, "photos": shared.photos, "emptied": shared.emptied, "homeTraps": shared.homeTraps, "homeFights": shared.homeFights, "homeFalls": shared.homeFalls, "links": map.links, "lairs": map.lairs, "guards": map.guards, "lurks": map.lurks}
+	return {"gridCells": map.cells_n, "downs": shared.downs, "chestShort": shared.chestShort, "stall": shared.stall, "poisoned": shared.poisoned, "numbed": shared.numbed, "forks": shared.forks, "wayWhy": shared.wayWhy, "lost": adventurers.filter(func(a): return a.lost > 0).size(), "lostAt": shared.lostAt, "lostFights": shared.lostFights, "told": told, "knew": shared.knew, "duped": shared.duped, "regulars": adventurers.filter(func(a): return a.regular).size(), "parties": parties, "covers": shared.covers, "healed": shared.healed, "parted": shared.parted, "wishes": wishes, "wary": mind.wary, "calm": mind.calm, "sour": mind.sour, "tempted": mind.tempted, "greed": mind.greed, "fooled": mind.fooled, "doomed": mind.doomed, "adventurers": adventurers, "chains": chains, "tools": tools, "gims": gims, "againstWind": against, "counts": counts, "byType": by_type, "byJob": by_job, "visitors": visitors, "treasureTaken": treasure_taken, "taken": taken, "chestLeft": chest, "mimicsBeaten": shared.mimicsBeaten, "mimicFalls": adventurers.filter(func(a): return a.steps.any(func(st): return st.event == "fall" and st.get("opponent") == "mimic")).size(), "wins": shared.wins, "avgStress": avg_stress, "bossReached": shared.bossReached, "bossDown": shared.bossDown, "bossFalls": shared.bossFalls, "earlyFled": shared.earlyFled, "carry": carry, "springFees": shared.springFees, "photos": shared.photos, "emptied": shared.emptied, "homeTraps": shared.homeTraps, "homeFights": shared.homeFights, "homeFalls": shared.homeFalls, "links": map.links, "lairs": map.lairs, "guards": map.guards, "lurks": map.lurks}
 
 # ひと月ぶん うわさを進める。rumors＝{"マス": [パーツ, 広まり1〜100]}、told＝run の結果。新しい記録を返す
 static func spreadRumor(rumors: Dictionary, rooms: Array, told: Dictionary) -> Dictionary:
@@ -2771,7 +2831,7 @@ static func hpCurve(result: Dictionary) -> Dictionary:
 		out.hi.append(v[mini(v.size() - 1, int(v.size() * 0.8))] if v.size() else 0.0)
 	return out
 
-const EVENTS := ["boo", "bell", "knew:bell", "shut", "fade", "lost", "godown", "nohurt", "notired", "nodull", "wayloot", "wayfight", "waysafe", "waylight", "waydim", "wayrest", "waynarrow", "wayrumor", "waygood", "duped", "knew:trap", "knew:pit", "knew:hometrap", "knew:lurk", "knew:warp", "knew:mirage", "cover", "healed", "alone", "rejoin", "mourn", "leadhome", "wary", "tempt", "seekrest", "enter", "walk", "sticky", "plaza", "buy", "gouged", "cure", "walk:venom", "trap:venom", "pricey", "scared", "song", "mirage", "spot:mirage", "warp", "chain:stagger", "chain:relax", "chain:spoils", "chain:relief", "mood:room", "mood:dark", "mood:long", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot:pit", "spot:trap", "spot:mimic", "win:guard", "fall:guard", "win:surprise", "fall:surprise", "call", "hunt", "hide", "chase", "fall:pit", "win:lair", "win:boss", "win:ambush", "win:mimic", "fall:lair", "fall:boss", "fall:ambush", "fall:mimic", "fall:trap", "trap", "lurk", "win:lurk", "fall:lurk", "hometrap", "empty", "deadEnd", "dark", "pray", "pick", "trap:numb"]
+const EVENTS := ["boo", "bell", "knew:bell", "shut", "fade", "lost", "godown", "nohurt", "notired", "nodull", "wayloot", "wayfight", "waysafe", "waylight", "waydim", "wayrest", "waynarrow", "wayrumor", "waygood", "duped", "knew:trap", "knew:pit", "knew:hometrap", "knew:lurk", "knew:warp", "knew:mirage", "cover", "healed", "alone", "rejoin", "mourn", "leadhome", "wary", "tempt", "dare", "oops", "doom", "seekrest", "enter", "walk", "sticky", "plaza", "buy", "gouged", "cure", "walk:venom", "trap:venom", "pricey", "scared", "song", "mirage", "spot:mirage", "warp", "chain:stagger", "chain:relax", "chain:spoils", "chain:relief", "mood:room", "mood:dark", "mood:long", "heal", "rest", "decor", "sign", "secret", "locked", "key", "door", "pit", "spot:pit", "spot:trap", "spot:mimic", "win:guard", "fall:guard", "win:surprise", "fall:surprise", "call", "hunt", "hide", "chase", "fall:pit", "win:lair", "win:boss", "win:ambush", "win:mimic", "fall:lair", "fall:boss", "fall:ambush", "fall:mimic", "fall:trap", "trap", "lurk", "win:lurk", "fall:lurk", "hometrap", "empty", "deadEnd", "dark", "pray", "pick", "trap:numb"]
 static var _loot_re: RegEx
 static func valid_event(e) -> bool:
 	if not (e is String):
@@ -2847,6 +2907,13 @@ static func sample(result: Dictionary, n := 8) -> Array:
 				if picked[i].outcome == finder.outcome and (team < 0 or picked[i].party != team):
 					picked[i] = finder
 					break
+	# 欲が出た人も、いれば1人は見本に入れる（同じ帰り方の、1人で来た人と入れかえる）
+	if not picked.any(func(a): return a.greed):
+		for a in list:
+			var spot: Array = range(picked.size()).filter(func(i): return a.greed and a.party < 0 and picked[i].outcome == a.outcome and picked[i].party < 0 and picked[i].loot == "")
+			if spot.size():
+				picked[spot[0]] = a
+				break
 	# 育つ常連は、かならず見本に入れる（なるべく同じ帰り方の人と入れかえる）
 	for a in list:
 		if a.has("patron") and not picked.has(a):

@@ -438,6 +438,9 @@ static func patrol_events(p: Dictionary) -> Array:
 				"wayrumor": events.append({"t": v.leave, "text": "分かれ道で、%sはうわさのワナをさけて、別の道を選んだ" % label})
 				"waygood": events.append({"t": v.leave, "text": "%s「この道で正解！」　探していた物が見つかった" % label})
 				"wary": events.append({"t": v.leave, "text": "%s「これ以上は危ない。帰ろう」" % label})
+				"dare": events.append({"t": v.leave, "text": "%s「まだ、いける！」　欲が出て、奥へ進んだ" % label})
+				"oops": events.append({"t": v.leave, "text": "%s「体力が ない！？」　やっと気づいて、逃げ出した" % label})
+				"doom": events.append({"t": v.leave, "text": "%s「もう、だめだ…」　まだ元気なのに、帰ってしまった" % label})
 				"tempt": events.append({"t": v.leave, "text": "%sは、危ないと思いながらも宝につられて進んだ" % label})
 				"shut": events.append({"t": v.leave, "text": "%sが一方通行の 扉を通った。もう もどれない" % label})
 				"lost": events.append({"t": v.leave, "text": "帰り道で、%sが道に迷った！" % label})
@@ -497,7 +500,7 @@ static func patrol_events(p: Dictionary) -> Array:
 				"empty": events.append({"t": v.leave, "text": "%sが宝箱を開けたら、からっぽだった" % label})
 			if opp == "mimic" and fight: events.append({"t": v.arrive, "text": "宝箱がミミックだった！ %sがびっくり" % label})
 		if lost.has(a.id): events.append({"t": lost[a.id].t, "text": "%sが あわてて逃げながら、%sを落としていった！" % [label, DROP_NAMES[lost[a.id].item]]})
-		if a.fate == "escaped": events.append({"t": a.end, "text": "%sが%s" % [label, "無理をせずに引き返した" if a.visits.any(func(v): return v.get("think", "") == "wary") else LEAVE.get(a.reason, "帰った")], "kind": "escaped"})
+		if a.fate == "escaped": events.append({"t": a.end, "text": "%sが%s" % [label, "無理をせずに引き返した" if a.visits.any(func(v): return v.get("think", "") in ["wary", "doom"]) else LEAVE.get(a.reason, "帰った")], "kind": "escaped"})
 	# 時刻の順（同じ時刻は元の順のまま）
 	for i in events.size():
 		events[i].i = i
@@ -655,6 +658,8 @@ func _draw_flat() -> void:
 			_lv_tag(pos + Vector2(-FLAT_UNIT * 0.5 * s, -FLAT_UNIT * 0.5 * s), a, 10 * s)
 		if fleeing:
 			_sweat(pos + Vector2(0, -FLAT_UNIT * 0.62 * s), FLAT_UNIT * 1.2 * s)
+		elif _greedy(a):
+			_greed(pos + Vector2(FLAT_UNIT * 0.62 * s, -FLAT_UNIT * 0.3 * s), maxf(16, FLAT_UNIT * 0.5 * s))
 		if not ap.is_empty():
 			FM.draw_attack(board, pos, FLAT_UNIT * s, 1, ap, str(a.get("job", "")))
 			FM.draw_impact(board, pos + Vector2(0, -8 * s), FLAT_UNIT * s, ap)
@@ -915,6 +920,22 @@ func _drop_label(w: Dictionary, at: Vector2, unit: float) -> void:
 # あわてて逃げる人の汗：頭の左右から、大きなしずくが はねる（小さくて気づきにくかった。ユーザー指示 2026-12-29）
 # p＝頭のまん中、unit＝人の絵の横はば
 const SWEAT_TINT := Color(0.8, 0.92, 1.15)  # 顔が青ざめる
+# 欲が出ている人：頭の横で、金貨がくるくる回る（ユーザーの案 2027-01-02）。逃げるときは汗に変わる
+func _greedy(a: Dictionary) -> bool:
+	var on := false
+	for v in a.visits:
+		if time < float(v.arrive):
+			break
+		on = v.get("greed", false) and not (v.get("think", "") in ["tempt", "dare"] and time < float(v.leave) - PatrolCore.THINK)
+	return on
+
+func _greed(p: Vector2, unit: float) -> void:
+	var turn := cos(time * 5.0)
+	var w := unit * maxf(0.4, absf(turn))
+	var tint := Color(1, 1, 1) if absf(turn) > 0.5 else Color(0.85, 0.75, 0.6)
+	board.draw_circle(p, unit * 0.72, Color(1.0, 0.8, 0.25, 0.22))
+	board.draw_texture_rect(UI.icon("ui_gold"), Rect2(p - Vector2(w, unit) / 2, Vector2(w, unit)), false, tint)
+
 func _sweat(p: Vector2, unit: float) -> void:
 	for k in 6:
 		var side := -1.0 if k % 2 == 0 else 1.0
@@ -1277,6 +1298,8 @@ func _draw_iso() -> void:
 			_lv_tag(Vector2(pos.x - size * 1.1, pos.y - size * 3.15), a, size * 0.75)
 			if fleeing:
 				_sweat(pos + Vector2(0, -size * 2.5), size * 3.6)
+			elif _greedy(a):
+				_greed(pos + Vector2(size * 1.55, -size * 2.2), maxf(18, size * 1.3))
 			if str(a.get("patron", "")) != "":  # 常連は、足もとに名前
 				var fs := int(maxf(12, size * 0.7))
 				var at := pos + Vector2(-font.get_string_size(a.patron, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x / 2, fs + 2)

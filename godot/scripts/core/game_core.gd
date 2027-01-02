@@ -3607,8 +3607,8 @@ static func operatingMonth(d: Dictionary, random: Callable) -> Dictionary:
 			reason.append("うわさで場所を知っていて、しかけを%d回よけられた（場所を変えると、また きくよ）" % int(sim.knew))
 		if int(sim.duped) > 0:
 			reason.append("古いうわさを信じた%d人が油断して、ワナにかかった" % int(sim.duped))
-		if int(sim.tempted) > 0:
-			reason.append("%d人は、危ないと思っても宝につられて進んだ" % int(sim.tempted))
+		if int(sim.greed) > 0:
+			reason.append("欲が出た%d人が、危ないのに奥へ進んだ%s" % [int(sim.greed), "（%d人は、そのあとピンチになるか倒れた）" % int(sim.fooled) if int(sim.fooled) else ""])
 		if int(sim.homeTraps) + int(sim.homeFights) > 0:
 			reason.append("帰り道のしかけが%d回きまった%s" % [int(sim.homeTraps) + int(sim.homeFights), "（%d人が倒れた）" % int(sim.homeFalls) if int(sim.homeFalls) else ""])
 		var g: Dictionary = sim.gims
